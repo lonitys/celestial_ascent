@@ -144,6 +144,7 @@ final class SheetPainter {
 
     static double extraShare(Spec s) {
         if (s.kind() == Kind.DOME && s.material() == Fx2.Material.VOID && s.has(Fx2.RIM)) return 1; // its band follows its silhouette
+        if (s.kind() == Kind.TUBE && s.material() == Fx2.Material.WATER && s.has(Fx2.TURBULENT)) return 0.75; // foam streaks along it
         int k = switch (s.kind()) {
             case WAVE -> 0;
             case WALL -> 1;

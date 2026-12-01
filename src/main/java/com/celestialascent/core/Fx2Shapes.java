@@ -670,6 +670,11 @@ public final class Fx2Shapes {
         double body = smooth(0, 1.5, t) * (head - tail > 1e-4 ? 1 : 0);
         out[BODY] = body;
         out[BAND] = smooth(head - Math.min(1, 1.2 / len), head, f) * body;
+        if (s.has(Fx2.TURBULENT) && s.material() == Fx2.Material.WATER) {
+            // churning water: white-water streaks running along it with the flow (the foam band), not a smooth pipe
+            double streak = noise(f * len * 0.6 - t * 0.5, Math.cos(a) * 2.2, Math.sin(a) * 2.2, s.seed() + 41);
+            out[BAND] = Math.max(out[BAND], smooth(0.25, 0.6, streak) * 0.85 * body);
+        }
         out[DEEP] = 0.6;
         out[CRUST] = s.material() == Fx2.Material.LAVA
                 ? 0.8 * smooth(0, 0.4, noise(f * len * 0.5 - t * 0.15, Math.cos(a) * 1.2, Math.sin(a) * 1.2, s.seed() + 13)) : 0;
@@ -1198,6 +1203,9 @@ public final class Fx2Shapes {
         return b;
     }
 
+    /** How far a churning water jet's spray reaches past its sides and head, and how far its droplets fall below it. */
+    static final double JET_SPRAY_REACH = 2.2, JET_DROP_FALL = 2.8;
+
     /** How far above a lava sheet its embers can rise (0.075 a tick for 35 ticks, and their size). */
     static final double EMBER_RISE = 3;
     /** How high above a whirlpool's centre its eye spray and lip spray can reach. */
@@ -1242,7 +1250,10 @@ public final class Fx2Shapes {
             case TUBE -> {
                 double r = Math.max(w, s.inner()) * (s.material() == Fx2.Material.ICE ? 3.2
                         : s.has(Fx2.TURBULENT) ? 1.13 + TURBULENT_SWELL + TURBULENT_LUMPS : 1.12) + 0.01;
-                return new AABB(from, to).expandTowards(0, Math.max(0, h), 0).inflate(r);
+                AABB b = new AABB(from, to).expandTowards(0, Math.max(0, h), 0).inflate(r);
+                // a churning jet of water throws spray off its sides and round its head, droplets fall from it
+                if (s.has(Fx2.TURBULENT) && s.material() == Fx2.Material.WATER) b = b.inflate(JET_SPRAY_REACH).expandTowards(0, -JET_DROP_FALL, 0);
+                return b;
             }
             case POOL -> { // an ice pool grows crystals: up to 1.8 high, leaning out past its edge, their feet sunk
                 boolean ice = s.material() == Fx2.Material.ICE;

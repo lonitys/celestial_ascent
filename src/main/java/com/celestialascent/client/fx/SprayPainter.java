@@ -45,6 +45,9 @@ final class SprayPainter {
         } else if (s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) && s.material() == Fx2.Material.WATER) {
             int r = rimDrops(s, quality);
             n = 16 + r + r / 2;
+        } else if (jetDetails(s)) {
+            n = nested(seed, 1501, jetPuffs(s, quality), jetPuffs(s, FxQuality.HIGH))
+                    + nested(seed, 1521, jetDrops(s, quality), jetDrops(s, FxQuality.HIGH)) + JET_CROWN;
         }
         if (s.material() == Fx2.Material.LAVA) n += embers(s, quality);
         return n * 4;
@@ -134,6 +137,8 @@ final class SprayPainter {
         } else if (s.kind() == Kind.FUNNEL && s.has(Fx2.VORTEX) && water) {
             eye(be, s, t, fade, be.sprite(FxSprites.SPRAY), cx, cy, cz, light);
             rim(be, s, t, fade, quality, be.sprite(FxSprites.SPRAY), be.sprite(FxSprites.MIST), cx, cy, cz, light);
+        } else if (jetDetails(s)) {
+            jet(be, s, t, fade, quality, be.sprite(FxSprites.SPRAY), be.sprite(FxSprites.MIST), cx, cy, cz, light);
         }
         if (s.material() == Fx2.Material.LAVA) embers(be, s, t, fade, quality, be.sprite(FxSprites.EMBER), cx, cy, cz);
     }
@@ -450,6 +455,98 @@ final class SprayPainter {
             billboard(be, Layer.SHEET, mist, (float) (out[0] - cx), (float) (out[1] + size * 0.4 + 0.03 * age - cy), (float) (out[2] - cz),
                     (float) (size * 1.5), (float) size, 0, SheetPainter.argb(a, 1f, 1f, 1f), SheetPainter.argb(a * 0.7f, 0.9f, 0.95f, 1f),
                     light);
+        }
+    }
+
+    // ------------------------------------------------------------------ a jet of water
+
+    /**
+     * Whether a sheet is a churning jet of water ({@code TURBULENT} water tube: the Tide's water jet and riptide) that
+     * throws off spray: a mist skin peeling off its sides, droplets breaking off and falling, spray at its head, and where
+     * it has landed a crown of spray rising round its end.
+     */
+    static boolean jetDetails(Spec s) {
+        return s.kind() == Kind.TUBE && s.material() == Fx2.Material.WATER && s.has(Fx2.TURBULENT);
+    }
+
+    private static int jetPuffs(Spec s, FxQuality q) {
+        return (int) clamp(Math.round(s.from().distanceTo(s.to()) * 1.1 * Math.max(0.35, q.sparkle)), 4, 36);
+    }
+
+    private static int jetDrops(Spec s, FxQuality q) {
+        return (int) clamp(Math.round(s.from().distanceTo(s.to()) * 1.4 * Math.max(0.35, q.sparkle)), 4, 44);
+    }
+
+    /** Spray streaks in the crown round a landed jet's end (or puffs round its head while it shoots out). */
+    static final int JET_CROWN = 10;
+    private final double[] jp = new double[3];
+
+    private void jet(FxBackend be, Spec s, double t, float fade, FxQuality quality, Sprite spray, Sprite mist, double cx, double cy, double cz,
+                     int light) {
+        double head = Fx2Hits.tubeHead(s, t), tail = Fx2Hits.tubeTail(s, t);
+        if (head - tail < 0.02) return;
+        long seed = s.seed();
+        double ax = s.to().x - s.from().x, ay = s.to().y - s.from().y, az = s.to().z - s.from().z, al = Math.sqrt(ax * ax + ay * ay + az * az);
+        if (al < 1e-3) return;
+        ax /= al;
+        ay /= al;
+        az /= al;
+        double sxv = az, szv = -ax, sl = Math.max(1e-4, Math.hypot(sxv, szv)); // sideways, flat
+        sxv /= sl;
+        szv /= sl;
+        double uxv = ay * szv, uyv = az * sxv - ax * szv, uzv = -ay * sxv; // the jet's own up
+        // the mist skin: soft puffs peeling off its sides and drifting away, thinning
+        int n = jetPuffs(s, quality), n0 = jetPuffs(s, FxQuality.HIGH);
+        for (int j = 0; j < Math.max(n, n0); j++) {
+            if (!kept(seed, 1501, j, n, n0)) continue;
+            double period = 12, phase = Fx2Shapes.hash(seed, 1502, j) * period;
+            double cyc = Math.floor((t + phase) / period), age = t + phase - cyc * period;
+            double f = tail + (head - tail) * Fx2Shapes.hash(seed, 1503 + (long) cyc * 7, j);
+            Fx2Hits.tubePoint(s, f, jp);
+            double r = Fx2Hits.tubeRadius(s, f), a = Fx2Shapes.hash(seed, 1504 + (long) cyc * 7, j) * Math.PI * 2;
+            double ox = sxv * Math.cos(a) + uxv * Math.sin(a), oy = uyv * Math.sin(a), oz = szv * Math.cos(a) + uzv * Math.sin(a);
+            double d = r * 1.05 + 0.06 * age;
+            float x = (float) (jp[0] + ox * d - cx), y = (float) (jp[1] + oy * d - 0.004 * age * age - cy), z = (float) (jp[2] + oz * d - cz);
+            float size = (float) (r * 0.75 + 0.05 * age), al1 = (float) (0.32 * (1 - age / period) * Math.min(1, age / 2) * fade);
+            if (al1 < 0.02f) continue;
+            billboard(be, Layer.SHEET, mist, x, y, z, size, size, (float) (a * 0.3), SheetPainter.argb(al1, 0.96f, 0.98f, 1f),
+                    SheetPainter.argb(al1 * 0.8f, 0.86f, 0.93f, 0.97f), light);
+        }
+        // droplets breaking off and falling
+        int m = jetDrops(s, quality), m0 = jetDrops(s, FxQuality.HIGH);
+        for (int j = 0; j < Math.max(m, m0); j++) {
+            if (!kept(seed, 1521, j, m, m0)) continue;
+            double period = 10, phase = Fx2Shapes.hash(seed, 1522, j) * period;
+            double cyc = Math.floor((t + phase) / period), age = t + phase - cyc * period;
+            double f = tail + (head - tail) * Fx2Shapes.hash(seed, 1523 + (long) cyc * 7, j);
+            Fx2Hits.tubePoint(s, f, jp);
+            double r = Fx2Hits.tubeRadius(s, f), a = Fx2Shapes.hash(seed, 1524 + (long) cyc * 7, j) * Math.PI * 2;
+            double vx = ax * 0.12 + sxv * Math.cos(a) * 0.05, vy = -0.02, vz = az * 0.12 + szv * Math.cos(a) * 0.05;
+            double x = jp[0] + sxv * Math.cos(a) * r + vx * age, y = jp[1] - r * 0.8 + vy * age - 0.02 * age * age, z = jp[2] + szv * Math.cos(a) * r + vz * age;
+            float al1 = (float) (0.7 * (1 - age / period) * fade);
+            if (al1 < 0.03f) continue;
+            streak(be, spray, (float) (x - cx), (float) (y - cy), (float) (z - cz), vx, vy - 0.04 * age, vz, 0.035f, 2.2f,
+                    SheetPainter.argb(al1, 1f, 1f, 1f), SheetPainter.argb(al1 * 0.7f, 0.85f, 0.93f, 1f), light);
+        }
+        // its head: spray bursting off it while it shoots out; landed, a crown of spray rising round its end
+        boolean landed = head >= 0.999;
+        Fx2Hits.tubePoint(s, head, jp);
+        for (int k = 0; k < JET_CROWN; k++) {
+            double period = 8, phase = Fx2Shapes.hash(seed, 1541, k) * period;
+            double age = (t + phase) % period, a = (k + Fx2Shapes.hash(seed, 1542, k)) / JET_CROWN * Math.PI * 2;
+            double r = Fx2Hits.tubeRadius(s, head);
+            double out = landed ? r + 0.12 * age : r * 0.6 + 0.08 * age, up = landed ? 0.22 * age - 0.025 * age * age : 0.05 * age;
+            double x = jp[0] + Math.cos(a) * out, y = jp[1] + up, z = jp[2] + Math.sin(a) * out;
+            float al1 = (float) (0.75 * (1 - age / period) * fade);
+            if (al1 < 0.03f) continue;
+            if (landed) {
+                streak(be, spray, (float) (x - cx), (float) (y - cy), (float) (z - cz), Math.cos(a) * 0.12, 0.22 - 0.05 * age, Math.sin(a) * 0.12,
+                        0.05f, 2.4f, SheetPainter.argb(al1, 1f, 1f, 1f), SheetPainter.argb(al1 * 0.7f, 0.85f, 0.93f, 1f), light);
+            } else {
+                float size = (float) (r * 0.9 + 0.06 * age);
+                billboard(be, Layer.SHEET, mist, (float) (x - cx), (float) (y - cy), (float) (z - cz), size, size, (float) a,
+                        SheetPainter.argb(al1 * 0.6f, 1f, 1f, 1f), SheetPainter.argb(al1 * 0.5f, 0.88f, 0.94f, 0.98f), light);
+            }
         }
     }
 
