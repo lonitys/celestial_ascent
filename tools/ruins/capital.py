@@ -1224,7 +1224,8 @@ def main():
     # max_distance 56 keeps every piece within 56 blocks of the core's middle (the star gate's exclusion zone); 56 + 24 +
     # 14 <= 128. The throne hall reaches beyond the sampled core radius: its zone must stand on ground (solid_zones).
     D.ruin_structure(SID, P + 'core', size=8, max_distance=56, terrain='none', ground_level=G, skirt={
-        'margin': 14, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16}, site=SITE, solid_zones=[HALL_ZONE])
+        'margin': 14, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16}, site=SITE, solid_zones=[HALL_ZONE],
+        avoid=[('minecraft:end_cities', 4)])  # 4 chunks off a vanilla end city (R-2a's avoid; its set has no zone of its own)
     D.structure_set(SID, 28, 12, 715262001)  # the old grid; no exclusion zone (the star gate's names this set)
     D.tags(SID, BIOMES)
     print('ruined capital:', len(counts), 'templates,', sum(counts.values()), 'blocks')

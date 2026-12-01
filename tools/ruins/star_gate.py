@@ -77,6 +77,9 @@ MEDIUM_SITE = {'search_radius': 16, 'search_step': 8, 'core_radius': 38, 'sample
                'max_outer_rise': 9, 'max_outer_drop': 8, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
                'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}}
 MEDIUM_SID = 'star_gate_medium'
+# Every gate keeps 4 chunks off a vanilla end city cell whose biome takes one (R-2a's avoid, the merge's decision): the
+# set's one exclusion zone is the capital's, and end cities share the gates' biomes (2 of 110 gates touched one).
+END_CITIES = [('minecraft:end_cities', 4)]
 MW = 47            # the medium core: the main core cut to 47 x 47 round the pedestal (its ring wall ends at 23)
 MC = MW // 2
 
@@ -977,17 +980,17 @@ def main():
         'margin': 12, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16}, site={
         'search_radius': 16, 'search_step': 8, 'core_radius': 52, 'sample_step': 6, 'max_spread': 6,
         'outer_radius': 60, 'max_outer_rise': 8, 'max_outer_drop': 7, 'water': 'any', 'biome_share': 0.7, 'min_y': 40,
-        'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}})
+        'void': {'mode': 'ignore', 'depth': 24, 'min_solid': 1.0}}, avoid=END_CITIES)
     # The compact gate (R-2c fix round): its whole surface within 19.2 of the pedestal, the island solid out to 20; it stands
     # where the main one finds no island big enough. Same biomes, the main gate's vault rooms and loot, built into its core.
     D.ruin_structure(COMPACT_SID, P + 'compact_core', size=1, max_distance=56, terrain='none', ground_level=KG,
                      biomes_tag='#%s:has_structure/%s' % (NS, SID), skirt={'margin': 16, 'building_margin': 8, 'max_cut': 16, 'max_fill': 16},
-                     site=COMPACT_SITE)
+                     site=COMPACT_SITE, avoid=END_CITIES)
     # The medium gate (R-2c second fix round): the main core cut to its ring wall, the archive and the vault north, the
     # arrival arch south; reach about 38 (capital zone: 144 - 24 - 16 = 104 >= 56 + 38).
     D.ruin_structure(MEDIUM_SID, P + 'medium_core', size=7, max_distance=56, terrain='none', ground_level=GL,
                      biomes_tag='#%s:has_structure/%s' % (NS, SID), skirt={'margin': 12, 'building_margin': 10, 'max_cut': 16, 'max_fill': 16},
-                     site=MEDIUM_SITE)
+                     site=MEDIUM_SITE, avoid=END_CITIES)
     # One set, three gates (vanilla draws one by weight and tries the others when it finds no site: ChunkGenerator
     # .createStructures): the main gate first nine times in ten, the medium one most other times.
     set_obj = {'structures': [{'structure': NS + ':' + SID, 'weight': 90}, {'structure': NS + ':' + MEDIUM_SID, 'weight': 9},

@@ -31,5 +31,11 @@
     "building_margin": 8,
     "max_cut": 16,
     "max_fill": 16
-  }
+  },
+  "avoid": [
+    {
+      "set": "minecraft:end_cities",
+      "chunks": 4
+    }
+  ]
 }
