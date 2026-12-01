@@ -139,8 +139,8 @@ public class SentinelConstruct extends CelestialBoss {
     public static final int SHELLS = 6, SHELL_GAP = 4, SHELL_FLIGHT = 20, SHELL_HITS_MAX = 2, SHELL_HIT_GAP = 11;
     public static final double SHELL_RADIUS = 2.5, SHELL_SCATTER = 3.5;
     /**
-     * How high the stomp's and a shell's blasts rise (blocks): tall enough to read as shells drawn as rims from a player's
-     * eyes (a rim shell 1.1 high is edge-on all over from there and turns to a band).
+     * How high the stomp's and a shell's blasts rise (blocks): tall enough to read as shells of light, not flat lenses
+     * (no rim: a rim of light seen from a player's eyes is edge-on nearly all over and read as a white bubble).
      */
     public static final double STOMP_SHELL = 2.6, SHELL_BLAST = 2.1;
     public static final float SHELL_DAMAGE = 10;
@@ -650,8 +650,9 @@ public class SentinelConstruct extends CelestialBoss {
      * along the circle's edge, chunks of the ground thrown out round its foot, a crackle of sparks.
      */
     private void stompFx(Vec3 c) {
-        // a shell of its light racing out over the circle, drawn as a rim (clear face-on, bright edge-on), its ring at its foot
-        EmpireFx.blast(this, c, 4.5, STOMP_SHELL, 11, Fx2.Material.LIGHT, VIOLET, true);
+        // a tall shell of its violet light over the circle (not a flat lens) and its ring racing out at its foot; no rim: a
+        // rim of light seen from a player's eyes was a white bubble
+        EmpireFx.blast(this, c, 4.5, STOMP_SHELL, 11, Fx2.Material.LIGHT, VIOLET, false);
         fx(Fx2.debris(c.add(0, 0.2, 0), c, 4.0, Fx2.Piece.ROCK, 30).count(18).height(1.7).inner(0.3));
         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, c.x, c.y + 0.3, c.z, 10, 1.2, 0.1, 1.2, 0.1);
     }
@@ -968,7 +969,7 @@ public class SentinelConstruct extends CelestialBoss {
      * the ground and shards of the shell burst out, a crackle of sparks.
      */
     private void shellBurst(Vec3 spot) {
-        EmpireFx.blast(this, spot, SHELL_RADIUS, SHELL_BLAST, 8, Fx2.Material.LIGHT, SHELL_FLASH, true);
+        EmpireFx.blast(this, spot, SHELL_RADIUS, SHELL_BLAST, 8, Fx2.Material.LIGHT, SHELL_FLASH, false);
         fx(Fx2.debris(spot.add(0, 0.3, 0), spot, SHELL_RADIUS * 0.9, Fx2.Piece.ROCK, 28).count(9).height(1.6).inner(0.22));
         fx(Fx2.debris(spot.add(0, 0.4, 0), spot, SHELL_RADIUS * 1.2, Fx2.Piece.ARMOR, 24).count(5).height(2.0).inner(0.2).color(SHELL_TINT));
         sl().sendParticles(ParticleTypes.ELECTRIC_SPARK, spot.x, spot.y + 0.4, spot.z, 8, 0.6, 0.2, 0.6, 0.12);

@@ -753,14 +753,16 @@ pinned by `FxPolishTests`, the gallery's `fx_gallery_polish_*`.
 - **RIM on void** (`SheetPainter`, `Mat.voidRim`): a void dome with `RIM` is drawn as a shell of void: clear face-on, dark
   edge-on, its band (violet glow) laid along its silhouette (its estimate counts every cell's band). Not for a low dome
   seen from eye height (edge-on all over: a solid dark band). A light rim now keeps more of a saturated colour
-  (`Mat.rimWhite`: its whitening times 1 - 0.55 of its tint's saturation): the Sentinel's violet blasts read violet, not as
-  white bubbles; pale and white-hot light (the Herald's, the Seraph's) whitens nearly as before.
+  (`Mat.rimWhite`: its whitening times 1 - 0.55 of its tint's saturation); pale and white-hot light (the Herald's, the
+  Seraph's) whitens nearly as before. A rim of light a few blocks high seen from eye height still reads as a white
+  bubble (the Sentinel's blasts were tried with it): its blasts are tall plain light domes.
 - **Blasts** (`EmpireFx.blast`): a shell over a circle swelling to its size in its first ticks (as before: it stands over
   the circle the hit struck; a `SPREAD` shell lagged far behind the hit), drawn as a rim where it is tall enough to read
   as one from a player's eyes (`rim`), and a `SPREAD` ring racing out at its foot to its edge in about half the shell's
   life (band `FOOT_BAND` 1.1): the
-  Sentinel's stomp, shells and bursts, the Colossus's slam, crush and stage burst, the Sovereign's meteors, Unmaking
-  blasts and stage burst. The stage bursts stay low and round the feet, without a rim.
+  Sentinel's stomp, shells and bursts (light, no rim), the Colossus's slam, crush and stage burst, the Sovereign's
+  meteors, Unmaking blasts and stage burst (void, a rim where tall). The stage bursts stay low and round the feet,
+  without a rim.
 - **The storm's sky** (`FxBackend.sky`, `FxRenderer.SKY_MOST` 0.85): while the camera stands in a storm cloud's rain (a
   `CLOUD` volume: the Storm Titan's storm and downpour), the sky disc fogs over toward the local fog's slate colour (the
   sky's fog ends at 6 blocks at full gloom, so its zenith keeps a little of the day's blue at 0.85), moving in and out

@@ -693,12 +693,10 @@ final class FxShowcase {
             a.fxStartedAgo(rim, 6);
             a.fxStartedAgo(plain, 6);
         });
-        int violet = com.celestialascent.empire.SentinelConstruct.VIOLET;
-        for (int k : new int[]{3, 7}) {
+        for (int k : new int[]{3, 7}) { // a blast of void (EmpireFx.blast with a rim): the Colossus's slam
             shot("fx_gallery_polish_blast_t" + k, eyes(0, 201.62, 2, 0, 201, 14), k, (p, a) -> {
-                a.fx(Fx2.dome(at(0, 14), 4.5, 11).height(2.6).material(Material.LIGHT).color(violet).with(Fx2.RIM)
-                        .with(Fx2.NO_BAND).seed(1307));
-                a.fx(Fx2.pool(new Vec3(0, 200.03, 14), 4.8, 6).inner(3.7).height(0.12).material(Material.LIGHT).color(violet)
+                a.fx(Fx2.dome(at(0, 14), 4.5, 11).height(3).material(Material.VOID).with(Fx2.RIM).seed(1307));
+                a.fx(Fx2.pool(new Vec3(0, 200.03, 14), 4.8, 6).inner(3.7).height(0.12).material(Material.VOID)
                         .with(Fx2.SPREAD).seed(1308));
             });
         }

@@ -350,9 +350,10 @@ Its shells of light are blasts now, not lenses: `EmpireFx.blast` (the polish pas
 its edge in about half the shell's life (band `FOOT_BAND` 1.1, on its ring grid). A first try spread the shell itself at
 a steady speed: it lagged far behind the hit (a tiny shell on the tick the whole circle was struck). Looks only: every
 blast's hit is its zone, unchanged.
-- the stomp: a shell 2.6 high (`STOMP_SHELL`) drawn as a rim of violet light, its ring racing out (its old standing rim
-  pool is gone: the blast's foot ring takes its place);
-- each mortar shell's burst: 2.1 high (`SHELL_BLAST`), a rim, its ring;
+- the stomp: a shell of violet light 2.6 high (`STOMP_SHELL`: a dome, not a flat lens), its ring racing out (its old
+  standing rim pool is gone: the blast's foot ring takes its place); no rim: drawn as a rim of light it read as a white
+  bubble from a player's eyes (`stomp_t5_eye`, the second showcase run), even with the light rim's colour kept;
+- each mortar shell's burst: 2.1 high (`SHELL_BLAST`), its ring, no rim;
 - the overload's burst and the stage burst: low (1.3, 1.1), round its feet, no rim (a low rim shell is edge-on all
   over from eye height and turns white), each with its ring.
 By day its lasers and shell trails keep the violet band the daylight unification gave them (`laser_t3`,
