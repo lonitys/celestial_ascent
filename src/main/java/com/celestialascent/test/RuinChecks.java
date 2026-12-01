@@ -103,13 +103,18 @@ public final class RuinChecks {
      * underside and vault hang 26 blocks under the floor; at the superflat ground they would lie under the world's bottom)
      * at its site's {@code fixed_y}; another core at a fixed height (R-2b: the Abyss citadel's hall) at the ground raised by
      * its layers under its floor ({@code ground_level}: its shell), so its bottom layer stands on the superflat ground
-     * (three blocks over the world's bottom: no room under it there); every other ruin at the ground, whatever its
-     * {@code ground_level} (the tide's and the star gate's layers under the floor go into the ground, as in the world).
+     * (a few blocks over the world's bottom: no room under it there); every other ruin at the ground, its layers under the
+     * floor in the ground as in the world (the tide's and the star gate's two), unless they would reach under the world's
+     * bottom: then raised by them as well (R-2b: the ruined capital's keel of 6; the compact star gate's rock of 19).
      */
     static int floorY(ServerLevel level, Case c, int x, int z) {
         RuinStructure r = c.ruin(level);
         var fixedY = r.site().fixedY();
-        return r.skyIsland() && fixedY.isPresent() ? fixedY.get() : ground(level, x, z) + (fixedY.isPresent() ? r.groundLevel() : 0);
+        if (r.skyIsland() && fixedY.isPresent()) return fixedY.get();
+        int ground = ground(level, x, z);
+        // the core's bottom layer lies at ground + 1 - ground_level: it must stand over the world's bottom
+        boolean lift = fixedY.isPresent() || r.groundLevel() > ground - level.getMinBuildHeight();
+        return ground + (lift ? r.groundLevel() : 0);
     }
 
     /** The ruin's start with its core centred on (x, z), its floor at {@link #floorY}, its layout from {@code seed}. */
