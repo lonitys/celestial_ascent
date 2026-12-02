@@ -1896,3 +1896,85 @@ The reviewer's list at the lane's end (after the Magma Titan's stage-b review), 
    - the bake's 0.35-degree key reduction lets a planted sole drift up to ~0.07 (the Magma intro's tick 4: 0.05).
 9. **Pulls:** `SafePush.walkablePull` should replace the Tide's `WHIRL_PULL` 0.09 and the Storm's eye pull (on land the
    cap is 0.0733).
+
+## Phase 3: the animation round (lane T, branch `feature/bosses-2-titans`)
+
+The brief's lane T items (P3-C), in order. `tools/art/animkit/` changed additively: lane SE's files rebuild
+byte-identical (every `tools/art/bosses/` script and `gen_stages.py` run, `bosses/validate.py` 0 errors).
+
+**0. A build fix found first.** `titans/build_all.py` painted the Magma Titan's texture unlike its own script (13056
+pixels): each titan wraps the painter's AO once per process to keep its hidden parts out of its base cubes' AO, and only
+the first wrapper took (the Frost Titan's, blind to the shell plates). build_all now puts the plain AO back and installs
+each titan's own wrapper before painting it (d5d0554e).
+
+**1. Euler for every titan** (9f678b83 animkit, 803573cc Tide, 5e6414b3 Frost, 7b68f1ed Storm, 9737d4bc Magma).
+- `euler.keys(c, bone, keys, rest)` with `euler.free(v)`: a solved key's triple is chosen with every fixed key before
+  AND after it in view, and what the clip already sums on the channel (a stage pose); a held solved pose stays one
+  triple, `k * free` scales the chosen one. The Tide's local `near` is gone; every solved trident turn goes through it:
+  the whirlpool's trident turns 488 degrees over the clip (was 895; its opening step 67, was 250), phase2 665 (698),
+  phase3 620 (653); the water jet (71), the throw and the rising tide keep theirs.
+- `rig.Legs.apply(..., continuous=True)`: the leg IK through `euler.track` (its grid solves cached apart, so the other
+  channels bake bit-identical); `euler.settle` last in every clip (intro "end", held death "start"); the Tide samples
+  its trident chain finer (`euler.sample_finer`). No leg solve of any titan wraps today: the Frost, Storm and Magma
+  files rebuilt byte-identical; the tracks guard the clips to come.
+- `euler.check(..., spins=)`; `titanlib.export_anims` runs it after every export of every titans-family model, over its
+  geo's rests, sparing only the model's own `SPINS` (the Storm's rings and shards; the shardling's and the wisp's death
+  tumbles, per clip; none for the rest). Hand-keyed fling arms take the short path and are in no list.
+
+**2. The Frost Titan's `_transition`** (3da1f002): both feet slid out together over ticks 6-14, both up at 10; now the
+right steps 3-7, then the left 7-11, the other planted.
+
+**3. Walk strides** (30dd95f1). The feet did not slide 8-16 %: measured against the titans' real ground speed they slid
+6-38 % (Frost 32/29/6, Tide 38/35/13, Magma 30/24/34), too slow, so the titans skated forward. A titan walks
+`TitanBoss.walkSpeed` = 0.98 s^2 / (1 - 0.546) blocks a tick (an attribute of 0.24: 2.5 blocks a second); `TitanAnimTests`
+holds it to the game (each titan driven by its move control, within 1 %; the Magma Titan enraged too). `exportWalk`
+writes `walk_speed` (model pixels a second per stage) and `stage_size` into the three walkers' timings; the walks stride
+by `rig.stride(speed, size, duty, period)`, their cycles quicker so each stride stays within its crouch's reach (Frost
+0.85/1.0/1.2 s, Tide 0.8/0.95/1.15, Magma 0.95/1.1/0.9): slides 0.1-0.3 % in every stage. `check.foot_slide` measures
+the middle half of each contact; `titans/validate.py` fails a walk over 3 % (`SLIDE_MAX`). Tested in `test_rig`.
+
+**4. Contacts in animkit** (117e74f1; d835f6c8, b7348f44, 97572fb6, b65efa2a). `rig.solve(..., strict=, ground=,
+corners=, verify=, follow=)` and `rig.check_contacts` are the Magma script's, for every titan (the Magma file rebuilt
+byte-identical through them); `rig.shrug`/`shrug_pos` replace the four identical shrugs. New: `follow` allows for what
+a later step adds to the arm (the shrug), so a contact lands where it was solved in the finished clip. The check found
+the Storm intro's overhead clap 4 units apart in the finished clip (fixed: the hands meet); every titan's contacts moved
+by the shrug's share. Still warnings (loose contacts): the Frost slam's fists stop 4.3 short of their mark horizontally
+(they do strike the ground: the lowest corner 0.8 in at the impact), the ice spikes' fist 1.5.
+
+**5. Planted soles in the bake** (4bbe73c7; aa653090, f79168aa, b3248c18). `clip.Chain` reduces a leg's channels
+together in world space: a sole on the ground stays within 0.005 of its authored spot on the bake's samples, and halfway
+between samples (where frames land too) within that, or a tenth of how far it moves there. Before: up to 0.2-0.26 on a
+sample (the Magma fire geyser, tick 26) and 0.6-1.3 between samples (a body dropping within a tick). Now every clip but
+the deaths' break-ups and the 1.x `phase` is within 0.005 on samples and 0.007 between. Cost: the walkers' animation
+files grow 1.7-1.9x (Magma 250 to 468 KB, 123 KB zipped). Tested in `test_rig`.
+
+**6. Magma limb overlaps: no model fix.** Measured over the frames where the arms rise or cross (the chest-beats, the
+guard, the slams), the deepest the boulder and its vents sink into the chest and the hump: 9.8 as built; moved out 2:
+10.0; down 2: 8.5; tilted 25 degrees: 9.9; shrunk 1.5 on every side by a negative inflate (UVs kept): 7.0-8.3. The
+overlap comes from the poses (the arms crossing over the chest), not the boulders' size, so the geo stays as it was;
+the chest-beats got a pose fix in the quality pass. Left in: obsidian_shell's guard (the upper arms 8.4 into the chest
+at t4), the stagger's slumped forearm (7.1), the slams' held fists (5-6).
+
+**7. The obsidian shell as model parts** was done in stage c (7af31f88, "The obsidian shell as parts of the model"
+above): eight `shell_*` bones shown by `SHELL_SHOWN`/`SHELL_ROSE` (entity data), grown in, a plate dropped per eighth
+lost, all gone with shards when broken, turning with the body; the mechanic and its tests unchanged. Nothing to add.
+
+**8. The quality pass.** Every clip's sheet looked at (surveys in the lane's scratch folder). Picked, and why:
+- **Magma intro and phase2, the chest-beats** (a45e3c9b): the arms sank 8 units into the chest on every beat (item 6).
+  The shoulders square out, up and forward through the beats (`POUND_SHOULDER`), the fists solved onto the chest with
+  it: the deepest overlap 8.1 to 5.1 (intro), 7.9 to 4.7 (phase2); the beats read broader. Verdict: better, not gone
+  (the forearms still cross the chest plates where they strike).
+- **Storm death** (87249f02): from the last bolt (80) to the burst (96) it held one pose, and its blow-apart barely
+  moved the arms (8 units) and the head (6). Now the charge builds over 80-93 (arching back, the arms straining, the
+  shudder growing), it gathers itself over 93-96, and at the burst the arms are flung off out and up, tumbling, and
+  fall, the head thrown up and back. Verdict: reads as an explosion now; the torso still only shrinks.
+- **Frost slam, tried and dropped**: the warning "4.3 short" looked like hovering fists; measured, they already strike
+  the ground (the lowest corner 0.77 in at the impact, 3.1 at the overshoot), and a solve on a nearer mark only tucked
+  them in. Reverted.
+- The Frost and Tide Titans got no clip of their own beyond items 1-5, which changed their big moves already (the Frost
+  stage changes' steps, the Tide whirlpool's and stage changes' trident, every walk and every planted foot).
+
+**Still weak** (for a later round): the Magma guard and the forearms on the chest plates in the beats; the Frost slam's
+fists land nearer than its mark; the Storm torso has no break-up of its own; the Tide's trident has no overlap of its
+own (it is solved onto contacts, so a drag would move its butt off them); the walk cadence is quick for titans that size
+(2.3-3.6 blocks a second is what they really walk).

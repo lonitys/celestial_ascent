@@ -359,7 +359,8 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
   reference-counted by the titans that hold the storm; the last to let go restores it) and 831011f (a sky strike due
   within `STRIKE_GAP` 11 ticks of the rods' strike warns longer and falls after it). Step B review (338d245): with
   `doWeatherCycle` turned off mid-fight the last to let go restores a storm still thundering whatever its age.
-- [ ] **Magma** (T): the obsidian shell as model parts instead of block displays moved at 20 Hz (with Fx 2.0).
+- [x] **Magma** (T): the obsidian shell as model parts instead of block displays moved at 20 Hz (with Fx 2.0). Done in
+  stage c (7af31f88): eight `shell_*` bones, shown and dropped per the synced shell state (LANE-NOTES-titans).
 - [x] **Seraph and Leviathan** (S): the Seraph's lance (`AstralSeraph.java:484`) and the Leviathan's stars
   (`NebulaLeviathan.java:692`) lead by `getDeltaMovement()`, which never holds a player's walking on the server: use
   `getKnownMovement()`, as the Herald's rain does. Done in 438962d (`lanceLead`, `starLead`).
@@ -383,14 +384,21 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
 - [ ] **Euler for every boss** (S, T): key solved rotations through `animkit.euler.track`, call `euler.settle` (and
   `euler.sample_finer` for a held prop's chain) last in each clip, run `euler.check` after the export, as the Herald's
   build does. Make the shared helper pick the branch with the following fixed keys in view (the Tide's local `near`
-  fixes only the two flagged trident keys; applied to all it would lengthen the water jet's turn).
-- [ ] **The Frost Titan's `_transition`** lifts both feet at once and holds them up until the strike (T): step one foot at
-  a time and rear up with the trunk, as the Magma Titan's fix did.
-- [ ] **Walk strides vs `stageSize`** (T): the feet slide 8-16 % in stages 2 and 3 (every titan, the Frost Titan too).
-- [ ] **Move `solve(..., ground=)` and the Magma script's `check_contacts` into `animkit.rig`** (T).
-- [ ] **The bake's 0.35-degree key reduction** lets a planted sole drift up to ~0.07 (T; Magma intro tick 4: 0.05).
-- [ ] **Magma limb overlaps** (T): the shoulder boulders against the chest ("Limb overlaps left in"); a model change if
-  wanted.
+  fixes only the two flagged trident keys; applied to all it would lengthen the water jet's turn). T done (9f678b83 and
+  the four titans' commits after it): `euler.keys`/`euler.free` with the following keys in view (the Tide's `near` gone),
+  the leg IK through `euler.track`, settle and sample_finer, the export's check with each model's explicit `SPINS`.
+- [x] **The Frost Titan's `_transition`** lifts both feet at once and holds them up until the strike (T): step one foot at
+  a time and rear up with the trunk, as the Magma Titan's fix did. Done in 3da1f002 (right 3-7, left 7-11).
+- [x] **Walk strides vs `stageSize`** (T): the feet slide 8-16 % in stages 2 and 3 (every titan, the Frost Titan too).
+  Done in 30dd95f1: strides from the exported ground speed and stage size (`rig.stride`); they had slid 6-38 %, now
+  0.1-0.3 %; validate fails a walk over 3 % (`check.foot_slide`); `TitanAnimTests` measures the speed in game.
+- [x] **Move `solve(..., ground=)` and the Magma script's `check_contacts` into `animkit.rig`** (T). Done in 117e74f1
+  (with the shrug, and `follow` for it) and used by all four titans (the Storm intro's clap meets now).
+- [x] **The bake's 0.35-degree key reduction** lets a planted sole drift up to ~0.07 (T; Magma intro tick 4: 0.05).
+  Done in 4bbe73c7 (`clip.Chain`, `Legs.apply(planted=)`): planted soles within 0.005 on samples, 0.007 between.
+- [x] **Magma limb overlaps** (T): the shoulder boulders against the chest ("Limb overlaps left in"); a model change if
+  wanted. Not a model fix: no boulder placement or size helps (measured, LANE-NOTES-titans "Phase 3"); the chest-beats'
+  pose squares the shoulders (a45e3c9b, 8 to 5); the guard and the slumps keep theirs.
 
 ### Balance (with sub-project B's presets)
 
