@@ -1,0 +1,118 @@
+package com.celestialascent.test;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.boss.difficulty.Preset;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+
+/** The difficulty presets and the one resolver (B1 spec §1). */
+@GameTestHolder(CelestialAscent.MODID)
+@PrefixGameTestTemplate(false)
+public final class TuningTests {
+    private TuningTests() {}
+
+    static final String PURE = "b1_pure";
+
+    /** Doubles equal to 1e-6 (B1's pure tests compare floats widened to double too). */
+    static void near(GameTestHelper h, double expected, double actual, String what) {
+        if (Math.abs(expected - actual) > 1e-6) h.fail(what + ": expected " + expected + " but was " + actual);
+    }
+
+    /** The spec's table, value for value. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void presetsMatchTheSpecTable(GameTestHelper h) {
+        double[][] want = {
+                // health, damage, attack pace, gear scaling, min fight share, per-player factor
+                {0.7, 0.7, 1.25, 0.0, 0.0, 0.7},
+                {1.0, 1.0, 1.0, 0.5, 0.4, 1.0},
+                {1.25, 1.5, 0.8, 1.0, 0.7, 1.2}};
+        Preset[] presets = {Preset.RELAXED, Preset.STANDARD, Preset.FINALE};
+        for (int i = 0; i < 3; i++) {
+            Preset p = presets[i];
+            double[] got = {p.health, p.damage, p.attackPace, p.gearScaling, p.minFightShare, p.perPlayerFactor};
+            for (int k = 0; k < 6; k++) near(h, want[i][k], got[k], p.id + " value " + k);
+        }
+        CoreTests.eq(h, List.of("relaxed", "standard", "finale"), Preset.ids(), "config ids in order");
+        h.succeed();
+    }
+
+    /** An unknown, empty or missing preset reads as Standard, as an old config file without the key does. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void presetByNameDefaultsToStandard(GameTestHelper h) {
+        CoreTests.eq(h, Preset.FINALE, Preset.byName("finale"), "finale");
+        CoreTests.eq(h, Preset.RELAXED, Preset.byName(" Relaxed "), "any case, trimmed");
+        CoreTests.eq(h, Preset.STANDARD, Preset.byName("hardcore"), "unknown");
+        CoreTests.eq(h, Preset.STANDARD, Preset.byName(""), "empty");
+        CoreTests.eq(h, Preset.STANDARD, Preset.byName(null), "missing");
+        h.succeed();
+    }
+
+    /** The preset, then the global options, then the boss's section; -1 falls through to the preset. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void resolveTakesPresetThenGlobalsThenSection(GameTestHelper h) {
+        BossTuning.Globals g = new BossTuning.Globals(2.0, 3.0, 0.5, true);
+        BossTuning std = BossTuning.resolve(Preset.STANDARD, g, BossTuning.Overrides.NONE);
+        near(h, 2.0, std.health(), "standard health x global");
+        near(h, 3.0, std.damage(), "standard damage x global");
+        near(h, 0.5, std.perPlayer(), "standard per player");
+        BossTuning fin = BossTuning.resolve(Preset.FINALE, g, BossTuning.Overrides.NONE);
+        near(h, 2.5, fin.health(), "finale health x global");
+        near(h, 4.5, fin.damage(), "finale damage x global");
+        near(h, 0.6, fin.perPlayer(), "finale per player: 0.5 x 1.2");
+        near(h, 0.8, fin.attackPace(), "finale pace");
+        near(h, 1.0, fin.gearScaling(), "finale gear scaling");
+        near(h, 0.7, fin.minFightShare(), "finale min fight share");
+        near(h, 1.0, fin.referenceGear(), "reference gear without a section");
+
+        BossTuning.Overrides o = new BossTuning.Overrides(1.5, -1, 0.5, 0, 0.2, 2.0);
+        BossTuning own = BossTuning.resolve(Preset.FINALE, BossTuning.Globals.DEFAULT, o);
+        near(h, 1.5, own.health(), "the section's health replaces the preset's");
+        near(h, 1.5, own.damage(), "-1 damage falls through to the preset");
+        near(h, 0.5, own.attackPace(), "the section's pace");
+        near(h, 0.0, own.gearScaling(), "0 gear scaling is a value (off), not a fall-through");
+        near(h, 0.2, own.minFightShare(), "the section's min fight share");
+        near(h, 2.0, own.referenceGear(), "the section's reference gear");
+        BossTuning withGlobal = BossTuning.resolve(Preset.FINALE, g, o);
+        near(h, 3.0, withGlobal.health(), "the global multiplier still multiplies the section's health");
+
+        BossTuning fallThrough = BossTuning.resolve(Preset.FINALE, BossTuning.Globals.DEFAULT, BossTuning.Overrides.NONE);
+        CoreTests.eq(h, BossTuning.forPreset(Preset.FINALE), fallThrough, "every -1 falls through to the preset");
+        CoreTests.eq(h, Preset.STANDARD, BossTuning.DEFAULT.preset(), "the default is Standard");
+        h.succeed();
+    }
+
+    /** Attack pace scales the gaps between attacks; a faster pace never takes a gap below 20 ticks. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void pacedGapScalesTheGaps(GameTestHelper h) {
+        CoreTests.eq(h, 160, BossTuning.pacedGap(160, 1.0), "standard keeps it");
+        CoreTests.eq(h, 128, BossTuning.pacedGap(160, 0.8), "finale shortens it");
+        CoreTests.eq(h, 200, BossTuning.pacedGap(160, 1.25), "relaxed lengthens it");
+        CoreTests.eq(h, 20, BossTuning.pacedGap(22, 0.8), "never below 20 ticks");
+        CoreTests.eq(h, 20, BossTuning.pacedGap(20, 0.8), "20 stays 20");
+        CoreTests.eq(h, 12, BossTuning.pacedGap(12, 0.8), "a gap already shorter than 20 is never shortened");
+        CoreTests.eq(h, 6, BossTuning.pacedGap(6, 0.8), "the stage-3 global gap stays");
+        CoreTests.eq(h, 25, BossTuning.pacedGap(20, 1.25), "relaxed global gap");
+        CoreTests.eq(h, 8, BossTuning.pacedGap(6, 1.25), "relaxed stage-3 global gap (7.5 rounds up)");
+        CoreTests.eq(h, 0, BossTuning.pacedGap(0, 0.8), "no gap stays none");
+        h.succeed();
+    }
+
+    /** legacy(): Standard without gear scaling and safety net, the boss as phase 3 left it (for old tests). */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void legacyHasNoGearScalingOrSafetyNet(GameTestHelper h) {
+        BossTuning l = BossTuning.legacy();
+        CoreTests.eq(h, Preset.STANDARD, l.preset(), "standard");
+        near(h, 0, l.gearScaling(), "no gear scaling");
+        near(h, 0, l.minFightShare(), "no safety net");
+        near(h, 1, l.health(), "health");
+        near(h, 1, l.damage(), "damage");
+        near(h, 2.5, BossTuning.DEFAULT.withDamage(2.5).damage(), "withDamage");
+        h.assertFalse(BossTuning.DEFAULT.withShowScaling(false).showScaling(), "withShowScaling");
+        h.succeed();
+    }
+}
