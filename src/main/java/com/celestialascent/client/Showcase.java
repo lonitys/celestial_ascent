@@ -7978,9 +7978,10 @@ public final class Showcase {
      * each: {@code suffix} "" with cinematic scenes, "_plain" without.
      */
     private static void stormDeathShots(String suffix) {
-        String[] deaths = {"death_1", "death_2", "death_3"};
-        int[] at = {25, 81, 100};
-        for (int k = 0; k < 3; k++) {
+        // 94: gathered for the burst; 104: the arms flung off, tumbling (phase 3's animation round)
+        String[] deaths = {"death_1", "death_2", "death_gather", "death_3", "death_burst"};
+        int[] at = {25, 81, 94, 100, 104};
+        for (int k = 0; k < deaths.length; k++) {
             int t = at[k];
             String shot = "boss2_storm_titan_" + deaths[k] + suffix;
             step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> stormSceneSetup(p, 0, true, false));
@@ -8576,7 +8577,7 @@ public final class Showcase {
             if (languageBefore != null) language(languageBefore);
             languageBefore = null;
         }), null, 0, 0, CameraType.FIRST_PERSON));
-        for (int t : new int[]{4, 11, 16, 20, 30, 40, 56, 72, 88, 100}) {
+        for (int t : new int[]{4, 11, 16, 20, 30, 40, 51, 56, 72, 88, 100}) {   // 51: a chest-beat
             step(20, "boss2_magma_titan_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
                 cmd(p, "tick unfreeze");
                 magmaStage(p, 6000);
