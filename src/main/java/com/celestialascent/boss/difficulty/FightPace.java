@@ -53,9 +53,9 @@ public final class FightPace {
         return sum;
     }
 
-    /** How much more may be lost now; {@link Float#MAX_VALUE} without a cap (infinite, NaN or negative window share). */
+    /** How much more may be lost now; {@link Float#MAX_VALUE} without a cap (infinite, NaN, zero or negative window share: fails open). */
     public float allowed(long now, double windowShare) {
-        if (!(windowShare >= 0) || Double.isInfinite(windowShare)) return Float.MAX_VALUE;
+        if (!(windowShare > 0) || Double.isInfinite(windowShare)) return Float.MAX_VALUE;
         return (float) Math.max(0, windowShare - lostIn(now));
     }
 

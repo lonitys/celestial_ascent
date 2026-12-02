@@ -37,7 +37,7 @@ public final class FightPaceTests {
             worst = Math.max(worst, pace.lostIn(t));
         }
         h.assertTrue(worst <= 0.1f + 1e-6f, "never more than the share in a window: " + worst);
-        h.assertTrue(total >= 0.3f - 1e-4f && total <= 0.4f, "about 0.1 per 100 ticks over 300 ticks, not 1.83: " + total);
+        h.assertTrue(total >= 0.3f - 1e-4f && total <= 0.33f + 1e-4f, "about 0.1 per 100 ticks over 300 ticks, not 1.83: " + total);
         FightPace burst = new FightPace();
         h.assertTrue(burst.allowed(0, share) >= 0.04f, "the first hit of a burst");
         burst.record(0, 0.04f);
@@ -86,6 +86,36 @@ public final class FightPaceTests {
         TuningTests.near(h, 0, pace.lostIn(0), "nothing recorded");
         h.assertTrue(pace.allowed(0, Double.NaN) == Float.MAX_VALUE, "NaN window share: no cap");
         h.assertTrue(pace.allowed(0, -1) == Float.MAX_VALUE, "negative window share: no cap");
+        h.assertTrue(pace.allowed(0, 0) == Float.MAX_VALUE, "zero window share: no cap");
+        h.succeed();
+    }
+
+    /** Losses either side of a slot boundary: the window slides, it is not aligned to the first record. */
+    @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
+    public static void straddlingLossesSlideOut(GameTestHelper h) {
+        FightPace pace = new FightPace();
+        pace.record(95, 0.04f);
+        pace.record(105, 0.03f);
+        TuningTests.near(h, 0.03, pace.allowed(105, 0.1), "both losses count at 105");
+        TuningTests.near(h, 0.07f, pace.lostIn(105), "0.04 + 0.03");
+        TuningTests.near(h, 0.07, pace.allowed(194, 0.14), "both still in at 194");
+        TuningTests.near(h, 0.03f, pace.lostIn(195), "only the 105 loss at 195");
+        TuningTests.near(h, 0.07, pace.allowed(195, 0.1), "so 0.07 is left");
+        TuningTests.near(h, 0f, pace.lostIn(205), "none at 205");
+        h.succeed();
+    }
+
+    /** A long gap empties the window; a clock that runs backwards ignores the future and fails open. */
+    @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
+    public static void longGapAndBackwardsClock(GameTestHelper h) {
+        FightPace pace = new FightPace();
+        pace.record(0, 0.1f);
+        pace.record(50, 0.1f);
+        TuningTests.near(h, 0f, pace.lostIn(10_000), "a long gap empties the window");
+        pace = new FightPace();
+        pace.record(500, 0.1f);
+        TuningTests.near(h, 0f, pace.lostIn(100), "the slot of tick 500 is in the future at 100");
+        TuningTests.near(h, 0.1, pace.allowed(100, 0.1), "fails open");
         h.succeed();
     }
 }
