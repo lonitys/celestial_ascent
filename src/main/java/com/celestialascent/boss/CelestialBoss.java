@@ -5,6 +5,7 @@ import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.FightPace;
 import com.celestialascent.boss.difficulty.GearScaling;
 import com.celestialascent.boss.difficulty.GearScore;
+import com.celestialascent.boss.difficulty.ScalingNotice;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.ModConfig;
@@ -277,6 +278,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private final GearScaling gear = new GearScaling();
     /** The gear scaling's multipliers since the last scaling update (x1 before the first, and always on a client). */
     private GearScaling.Multipliers gearMult = GearScaling.Multipliers.NONE;
+    /**
+     * When the participants hear that it adapts to their gear (B1 spec §3), one per boss. Not saved, deliberately
+     * (accepted in review): after a reload the boss announces its scaling once more.
+     */
+    private final ScalingNotice notice = new ScalingNotice();
     private float damageScale = 1f;
     /**
      * The safety net's window (B1 spec §2): the shares of max health lost over the last {@link FightPace#WINDOW} ticks of
@@ -2468,6 +2474,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             inst.setBaseValue(attribute);
             setHealth((float) (fraction * attribute));
         }
+        // showScaling first: with the switch off the notice must not mark the line as said
+        if (t.showScaling() && notice.update(gearMult.health(), gearMult.damage())) announceScaling(around);
     }
 
     /**
@@ -2497,6 +2505,19 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             present.add(p.getUUID());
         }
         return gear.multipliers(present, t.gearScaling(), t.referenceGear());
+    }
+
+    /**
+     * The chat line to the participants (B1 spec §3; {@link ScalingNotice} decides when): "The Frost Titan adapts to your
+     * gear: health x1.6, damage x1.3", in the boss's colour. Every participant gets it, creative players too: they count for
+     * the health per player and see the fight, though their gear is not scored. The boss's name with its article and the
+     * decimals are translated by each reader's client.
+     */
+    private void announceScaling(List<Player> around) {
+        Component msg = Component.translatable("message.celestialascent.boss_adapts",
+                Component.translatable("boss." + bossId().getNamespace() + "." + bossId().getPath() + ".the"),
+                ScalingNotice.decimal(gearMult.health()), ScalingNotice.decimal(gearMult.damage())).withColor(stageColor());
+        for (Player p : around) if (p instanceof ServerPlayer sp) sp.sendSystemMessage(msg);
     }
 
     /**

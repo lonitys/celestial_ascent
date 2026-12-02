@@ -297,6 +297,7 @@ public class LangGen extends LanguageProvider {
         nebulaLeviathan();
         sunHerald();
         voidSovereign();
+        difficulty();
 
         // ---- attack hints ----
         add("message.celestialascent.hint.absolute_zero", "Keep moving or freeze!");
@@ -566,5 +567,24 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.void_chains", "Void chains: stay within 8 blocks of it!");
         add("message.celestialascent.hint.unmaking", "The Unmaking: leave each circle before it strikes!");
         add("message.celestialascent.hint.abyssal_throne", "The floor crumbles from the edge: get close to it!");
+    }
+
+    // ---- B1: boss difficulty (the chat line when a boss adapts to the players' gear) ----
+
+    private void difficulty() {
+        add("message.celestialascent.boss_adapts", "%s adapts to your gear: health ×%s, damage ×%s");
+        // A multiplier's whole and tenth, two ints (ScalingNotice.decimal), so each reader sees their own decimal mark.
+        // Minecraft reads %1$d as %1$s when it loads a language file.
+        add("message.celestialascent.decimal", "%1$d.%2$d");
+        add("boss.celestialascent.frost_titan.the", "The Frost Titan");
+        add("boss.celestialascent.tide_titan.the", "The Tide Titan");
+        add("boss.celestialascent.storm_titan.the", "The Storm Titan");
+        add("boss.celestialascent.magma_titan.the", "The Magma Titan");
+        add("boss.celestialascent.sentinel_construct.the", "The Sentinel Construct");
+        add("boss.celestialascent.ender_colossus.the", "The Ender Colossus");
+        add("boss.celestialascent.astral_seraph.the", "The Astral Seraph");
+        add("boss.celestialascent.nebula_leviathan.the", "The Nebula Leviathan");
+        add("boss.celestialascent.sun_herald.the", "The Sun Herald");
+        add("boss.celestialascent.void_sovereign.the", "The Void Sovereign");
     }
 }

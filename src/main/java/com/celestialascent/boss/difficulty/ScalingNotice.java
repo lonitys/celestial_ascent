@@ -10,7 +10,10 @@ import net.minecraft.network.chat.Component;
  */
 public final class ScalingNotice {
     public static final double SHOW_ABOVE = 1.05, CHANGE = 0.1;
-    /** Floating-point slack: 1.1 - 1.0 is 0.10000000000000009 in binary, yet "exactly 0.1" is not more than 0.1. */
+    /**
+     * Floating-point slack, on both thresholds: 1.1 - 1.0 is 0.10000000000000009 in binary, yet "exactly 0.1" is not more
+     * than 0.1; likewise x1.05 computed as 1.0500000000000003 is not above x1.05.
+     */
     private static final double EPS = 1e-9;
 
     private boolean shown;
@@ -20,7 +23,7 @@ public final class ScalingNotice {
     public boolean update(double h, double d) {
         h = sane(h);
         d = sane(d);
-        if (Math.max(h, d) <= SHOW_ABOVE) return false;
+        if (Math.max(h, d) <= SHOW_ABOVE + EPS) return false;
         if (shown && Math.abs(h - health) <= CHANGE + EPS && Math.abs(d - damage) <= CHANGE + EPS) return false;
         shown = true;
         health = h;

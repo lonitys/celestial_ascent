@@ -48,6 +48,16 @@ public final class ScalingNoticeTests {
         h.succeed();
     }
 
+    /** x1.05 with floating-point noise (1.0500000000000003) is still x1.05, as a change of 0.1 with noise is still 0.1. */
+    @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
+    public static void chatLineThresholdHasSlack(GameTestHelper h) {
+        ScalingNotice n = new ScalingNotice();
+        h.assertFalse(n.update(1.0500000000000003, 1.0), "health at x1.05 plus noise: quiet");
+        h.assertFalse(n.update(1.0, 1.0500000000000003), "damage at x1.05 plus noise: quiet");
+        h.assertTrue(n.update(1.051, 1.0), "just above x1.05: the line");
+        h.succeed();
+    }
+
     @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
     public static void chatLineIgnoresNonFinite(GameTestHelper h) {
         ScalingNotice n = new ScalingNotice();

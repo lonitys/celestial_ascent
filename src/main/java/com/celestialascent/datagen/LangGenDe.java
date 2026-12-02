@@ -341,6 +341,7 @@ public class LangGenDe extends LanguageProvider {
         nebulaLeviathan();
         sunHerald();
         voidSovereign();
+        difficulty();
 
         // ---- attack hints ----
         de("message.celestialascent.hint.absolute_zero", "Bleib in Bewegung oder erfriere!");
@@ -600,5 +601,23 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.hint.void_chains", "Leerenketten: bleib innerhalb von 8 Blöcken bei ihm!");
         de("message.celestialascent.hint.unmaking", "Die Auslöschung: raus aus jedem Kreis, bevor er zuschlägt!");
         de("message.celestialascent.hint.abyssal_throne", "Der Boden zerbröckelt vom Rand her: rück nah an ihn heran!");
+    }
+
+    // ---- B1: boss difficulty ----
+
+    private static void difficulty() {
+        // "Lebenspunkte", as the config comments and the Codex say it
+        de("message.celestialascent.boss_adapts", "%s passt sich eurer Ausrüstung an: Lebenspunkte ×%s, Schaden ×%s");
+        de("message.celestialascent.decimal", "%1$d,%2$d");
+        de("boss.celestialascent.frost_titan.the", "Der Frosttitan");
+        de("boss.celestialascent.tide_titan.the", "Der Gezeitentitan");
+        de("boss.celestialascent.storm_titan.the", "Der Sturmtitan");
+        de("boss.celestialascent.magma_titan.the", "Der Magmatitan");
+        de("boss.celestialascent.sentinel_construct.the", "Das Wächterkonstrukt");
+        de("boss.celestialascent.ender_colossus.the", "Der Ender-Koloss");
+        de("boss.celestialascent.astral_seraph.the", "Der Astralseraph");
+        de("boss.celestialascent.nebula_leviathan.the", "Der Nebelleviathan");
+        de("boss.celestialascent.sun_herald.the", "Der Sonnenherold");
+        de("boss.celestialascent.void_sovereign.the", "Der Leerenherrscher");
     }
 }
