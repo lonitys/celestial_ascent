@@ -1,7 +1,8 @@
 """Leg IK for a model whose legs hang from the body bone (animkit.rig.BodyLegs): with the pelvis moved and turned, each
 ankle lands where it is told and the foot stays flat, measured by forward kinematics on the posed model (the family's
 geometry maths, as the preview and the game draw it); the root-hung Legs on the same pose would be off. And
-``Legs.apply(..., continuous=True)``: a foot tipped past 180 (a kneel) keys its solved rotation without a jump.
+``Legs.apply(..., continuous=True)``: a foot tipped past 180 (a kneel) keys its solved rotation without a jump. And a walk
+strided by ``stride`` for its stage's speed and size keeps its planted feet on the ground (``check.foot_slide``).
 
     cd tools/art && python -m unittest animkit.test_rig -v
 """
@@ -25,6 +26,8 @@ def _geo(hips=False, body_rot=None, root=False):
     for s, nm in ((-1, "right"), (1, "left")):
         bones += [bone(f"{nm}_leg", "root" if root else "hips" if hips else "body", (5.5 * s, 19, 0)),
                   bone(f"{nm}_shin", f"{nm}_leg", (5.5 * s, 11, 0)), bone(f"{nm}_foot", f"{nm}_shin", (5.5 * s, 2, -0.5))]
+        if root:   # a sole: a foot box from the ground up to the ankle
+            bones[-1]["cubes"] = [{"origin": [5.5 * s - 2.5, 0, -5.5], "size": [5, 2, 8], "uv": [0, 0]}]
     return {"bones": bones}
 
 
@@ -91,6 +94,50 @@ class ContinuousLegsTest(unittest.TestCase):
         self.assertLess(max(euler.distance(a, b) for (_, a), (_, b) in zip(got, got[1:])), 70.0 + 1e-3)   # its real turn
         self.assertEqual(euler.long_way({"animations": {"kneel": {"bones": {"right_foot": {"rotation": {
             repr(t): v for t, v in got}}}}}}), [])
+
+
+class StrideTest(unittest.TestCase):
+    """A walk loop as the titans' (each foot planted for ``duty`` of the cycle, sliding back from +half to -half
+    ahead of the hip, then swung forward lifted), its stride from ``rk.stride`` for a stage's speed and size."""
+
+    def setUp(self):
+        self.gp = family.load("titans").gp
+        self.geo = _geo(root=True)
+        self.rig = rk.Rig(self.geo, self.gp)
+
+    def _walk(self, half, period=1.4, duty=0.62):
+        import math
+        from animkit.clip import Clip
+
+        def foot(f):
+            if f < duty:
+                return -half + 2 * half * f / duty, 0.0
+            g = (f - duty) / (1 - duty)
+            return half - 2 * half * g * g * (3 - 2 * g), 3.0 * math.sin(math.pi * g)
+
+        def feet(t):
+            out = {}
+            for nm, off in (("right", 0.0), ("left", 0.5)):
+                z, y = foot((t / period + off) % 1.0)
+                out[nm] = ((0, y, z), (0, 0, 0))
+            return out
+        c = Clip("walk", period, loop=True)
+        rk.Legs(self.rig).apply(c, hip=lambda t: (0, -3.0, 0), feet=feet)
+        return c.bake()
+
+    def test_a_stride_for_the_stage_keeps_the_feet_planted(self):
+        from animkit import check
+        speed, size, duty, period = 21.7, 1.16, 0.62, 1.4
+        half = rk.stride(speed, size, duty, period)
+        self.assertAlmostEqual(half, speed / size * duty * period / 2)
+        feet = {"right": "right_foot", "left": "left_foot"}
+        geo = self.gp.load_geo({"minecraft:geometry": [{"description": {}, "bones": self.geo["bones"]}]})
+        med, worst = check.foot_slide(self.gp, geo, self._walk(half, period, duty), feet, speed, size)
+        self.assertLess(med, 0.01)
+        # the stage-1 stride drawn 16 % bigger slides 16 %: the check sees it
+        med, _ = check.foot_slide(self.gp, geo, self._walk(rk.stride(speed, 1.0, duty, period), period, duty), feet, speed, size)
+        self.assertAlmostEqual(med, 0.16, delta=0.01)
+        self.assertGreater(med, check.SLIDE_MAX)
 
 
 if __name__ == "__main__":

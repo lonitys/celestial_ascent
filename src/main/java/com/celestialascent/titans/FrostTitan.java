@@ -1230,6 +1230,7 @@ public class FrostTitan extends TitanBoss {
         x.beat("intro", "burst", INTRO_BURST);
         x.beat("death", "cracks", DEATH_CRACKS.stream().mapToInt(Integer::intValue).toArray());
         x.beat("death", "shatter", DEATH_SHATTER);
+        exportWalk(x);
     }
 
     /** The DEATH scene tick of the shatter's burst (the clip's {@link #DEATH_SHATTER} + 1), in either mode. */

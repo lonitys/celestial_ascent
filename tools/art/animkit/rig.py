@@ -227,6 +227,16 @@ class BodyLegs(Legs):
         return out
 
 
+def stride(speed, size, duty, period):
+    """Half a walk's stride (model units: how far a planted foot slides each side of the hip) for its planted feet to
+    keep to the ground. The ground passes under the boss at ``speed`` (model pixels a second: the timings' ``walk_speed``
+    of the stage), its model drawn ``size`` times its size (``stage_size``), and a foot stays planted for ``duty`` of a
+    ``period``-second cycle, sliding back 2 x half in it: so half = speed / size x duty x period / 2. Scale the stride
+    by the stage's size and speed, or choose the cycle (``period``) for the stride wanted; ``check.foot_slide`` measures
+    the finished clip."""
+    return speed / size * duty * period / 2.0
+
+
 def step_arc(t, t0, t1, frm, to, lift):
     """An ankle offset that steps from ``frm`` to ``to`` between t0 and t1, lifting ``lift`` units at mid-step."""
     frm, to = np.asarray(frm, float), np.asarray(to, float)

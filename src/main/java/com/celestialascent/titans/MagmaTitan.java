@@ -2011,10 +2011,19 @@ public class MagmaTitan extends TitanBoss {
         fx(Fx2.debris(c.add(0, 0.5, 0), c, r - 1, Fx2.Piece.ROCK, 36).count(14).height(1.6).inner(0.3));
     }
 
+    /** How much faster it moves in stage 3 (the 1.x enrage), a share of its base speed. */
+    public static final double ENRAGE_SPEED = 0.25;
+
     /** Stage 3: it moves a quarter faster (the 1.x enrage; a transient modifier, so it is put back on load). */
     private void enrage() {
         AttributeInstance speed = getAttribute(Attributes.MOVEMENT_SPEED);
-        if (speed != null) speed.addOrUpdateTransientModifier(new AttributeModifier(ENRAGE, 0.25, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+        if (speed != null) speed.addOrUpdateTransientModifier(new AttributeModifier(ENRAGE, ENRAGE_SPEED, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+    }
+
+    /** Stage 3 enrages it ({@link #ENRAGE_SPEED}): its walk clip strides for that. */
+    @Override
+    protected double stageSpeed(int phase) {
+        return phase >= 2 ? 1 + ENRAGE_SPEED : 1;
     }
 
     /** A hidden target: it melts through the cover (arena edits, restored after the fight), or teleports if it cannot. */
@@ -2357,6 +2366,7 @@ public class MagmaTitan extends TitanBoss {
         x.beat("death", "knees", DEATH_KNEES);
         x.beat("death", "fists", DEATH_FISTS);
         x.beat("death", "crumble", DEATH_CRUMBLE);
+        exportWalk(x);
     }
 
     // ------------------------------------------------------------------ end, saving

@@ -39,6 +39,15 @@ FAMILY = Family.of(gp, sp, tl)
 TIMINGS = timings.load(NAME)
 
 SIDES = ((-1, "right"), (1, "left"))
+# The walk, from Java (TitanBoss.exportWalk): the titan's steady ground speed in each stage (model pixels a second) and
+# each stage's render scale. The walks' strides follow from them (animkit.rig.stride), so planted feet keep to the
+# ground at every stage's size and speed (validate.py measures it: animkit.check.foot_slide).
+WALK_SPEED = TIMINGS.point("walk_speed")
+STAGE_SIZE = TIMINGS.point("stage_size")
+# The walks' cycles (seconds, whole ticks), stages 1-3. The first draft's (1.2, 1.3, 1.15, its strides typed in) slid
+# its planted feet 38, 35 and 13 % of the way the ground passed (it walks 2.7 blocks a second, 43 pixels: faster than
+# the strides had it): the steps come quicker now, each as long as its crouch lets the legs reach.
+WALK_PERIOD = (0.8, 0.95, 1.15)
 _RIG = {}
 
 # Where the trident's butt strikes the ground (model pixels): the stage changes, rising_tide and the intro's slam, where
@@ -447,15 +456,15 @@ def anim_idle_p(p):
 def anim_walk_p(p):
     """Walk loops, feet on IK paths: planted through the stance (sliding back at the boss's ground speed), lifted
     through the swing. The trident is carried upright beside it, its butt swinging a little; the claw arm swings; the
-    tail swings against the hips. Stage 2: lower and heavier, the trident forward. Stage 3: crouched, longer strides,
+    tail swings against the hips. Stage 2: lower and heavier, the trident forward. Stage 3: crouched, the longest strides,
     the trident levelled."""
     name = ["walk", "walk_p2", "walk_p3"][p]
-    Tl = [1.2, 1.3, 1.15][p]
-    half = [10.0, 10.5, 11.5][p]            # foot travel each side of the hip (model units)
+    Tl = WALK_PERIOD[p]
+    duty = 0.62
+    half = rk.stride(WALK_SPEED[p], STAGE_SIZE[p], duty, Tl)   # foot travel each side of the hip (model units)
     lift = [3.2, 3.0, 3.8][p]
     base = [-3.6, -4.8, -6.6][p]
     bobA = [1.8, 2.4, 2.2][p]
-    duty = 0.62
     b = POSE[p]
     c = Clip(name, Tl, loop=True)
     ph = lambda t: (t / Tl) % 1.0
@@ -1160,9 +1169,9 @@ SHEETS = {
     "idle": (1, "0:base,16:breath in,32:,48:breath out"),
     "idle_p2": (2, "0:base,12:,24:,36:"),
     "idle_p3": (3, "0:base,8:,16:,24:"),
-    "walk": (1, "0:R strike,3:,6:,9:,12:L strike,18:"),
-    "walk_p2": (2, "0:R strike,3:,6:,9:,13:L strike,19:"),
-    "walk_p3": (3, "0:R strike,3:,6:,9:,11:L strike,17:"),
+    "walk": (1, "0:R strike,2:,4:,6:,8:L strike,12:"),
+    "walk_p2": (2, "0:R strike,2:,5:,7:,9.5:L strike,14:"),
+    "walk_p3": (3, "0:R strike,3:,6:,9:,11.5:L strike,17:"),
     "intro": (1, "0:in whirl,8:swirl,15:,16:SURGE,24:rising,40:risen (veteran end),60:roar,84:,88:SLAM,106:glare,120:end"),
     "phase2": (2, "0:start,3:jolt,10:raised,14:SURGE,20:,30:roar,44:hold,58:settling,70:end=idle_p2"),
     "phase3": (3, "0:start,3:jolt,10:raised,14:SURGE,20:,30:roar,44:hold,58:settling,70:end=idle_p3"),

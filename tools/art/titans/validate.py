@@ -14,7 +14,7 @@ import geo_preview as gp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.dirname(HERE))  # tools/art, for the shared animkit
-from animkit import contract, timings  # noqa: E402
+from animkit import check as anim_check, contract, family, timings  # noqa: E402
 ASSETS = os.path.abspath(os.path.join(HERE, "..", "..", "..", "src", "main", "resources", "assets", "celestialascent"))
 
 COMMON_ANIMS = {"idle": 3.0, "walk": 1.6, "death": 2.8, "phase": 2.0}
@@ -28,14 +28,14 @@ TITANS = {
         # the scene clips their scene, as the timings file says (animkit.contract), and attacks start and end on the
         # base pose of the lowest stage they run in
         "hitbox": (2.0, 4.0), "legs": True,
-        "common": {"idle": 3.6, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.2, "walk_p2": 1.3, "walk_p3": 1.15,
+        "common": {"idle": 3.6, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 0.85, "walk_p2": 1.0, "walk_p3": 1.2,
                    "phase": 2.0},
         "anims": {},
     },
     "tide_titan": {
         # the 2.0 set (tide_titan_anims.py), as for the Frost Titan: the loops' lengths here, the rest from the timings
         "hitbox": (2.0, 4.2), "legs": True,
-        "common": {"idle": 3.2, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.2, "walk_p2": 1.3, "walk_p3": 1.15,
+        "common": {"idle": 3.2, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 0.8, "walk_p2": 0.95, "walk_p3": 1.15,
                    "phase": 2.0},
         "anims": {},
     },
@@ -51,7 +51,7 @@ TITANS = {
         "hitbox": (2.4, 4.6), "legs": True,
         # bones shown and hidden in the fight (MagmaTitan.SHELL_BONES), counted apart from the base cubes
         "toggled": ("shell_",),
-        "common": {"idle": 3.0, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.25, "walk_p2": 1.35, "walk_p3": 1.15,
+        "common": {"idle": 3.0, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 0.95, "walk_p2": 1.1, "walk_p3": 0.9,
                    "phase": 2.0},
         "anims": {},
     },
@@ -296,6 +296,8 @@ def check_titan(name, spec, R):
                 R.err(f"{name}: {an} must not loop")
         for m in contract.check(anims, tm, wrap=lambda bn: bn.startswith("vortex_ring")):
             R.err(f"{name}: {m}")
+        if spec.get("legs") and "walk_speed" in tm.data.get("points", {}):
+            check_walks(name, tm, anims, R)
     for an, a in anims.items():
         L = a.get("animation_length", 0)
         for bn, bd in a.get("bones", {}).items():
@@ -340,6 +342,25 @@ def check_titan(name, spec, R):
             if worst > 1.0:
                 R.err(f"{name}: {an} does not start/end near rest pose ({where})")
     R.note(f"{name}: animations {sorted(anims)}")
+
+
+def check_walks(name, tm, anims, R):
+    """A converted titan's walks keep their planted feet on the ground: each stage's walk against that stage's ground
+    speed and size (the timings' walk_speed and stage_size, TitanBoss.exportWalk), at most animkit.check.SLIDE_MAX of
+    the way the ground passes (animkit.check.foot_slide)."""
+    fam = family.load("titans")
+    speed, size = tm.point("walk_speed"), tm.point("stage_size")
+    geo0 = gp.load_geo(os.path.join(ASSETS, "geo", "entity", f"{name}.geo.json"))
+    for st, an in enumerate(("walk", "walk_p2", "walk_p3")):
+        if an not in anims:
+            continue
+        med, worst = anim_check.foot_slide(gp, fam.stage_geo(geo0, st + 1), anims[an],
+                                           {"right": "right_foot", "left": "left_foot"}, speed[st], size[st])
+        if med > anim_check.SLIDE_MAX:
+            R.err(f"{name}: {an}'s planted feet slide {100 * med:.1f} % of the ground's way (at most "
+                  f"{100 * anim_check.SLIDE_MAX:.0f} %; stride it with animkit.rig.stride)")
+        else:
+            R.note(f"{name}: {an} planted feet slide {100 * med:.1f} % (worst contact {100 * worst:.1f} %)")
 
 
 def main():

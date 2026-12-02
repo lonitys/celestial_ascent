@@ -3,6 +3,7 @@
 * limb clipping: how deep each limb's cubes sink into the trunk, the other arm or the legs (oriented-box overlap,
   SAT depth), beyond what the rest pose already has (shoulders and hips overlap by design);
 * feet: how far each sole sinks below the ground, lifts and slides (planted feet: no slide, no sink);
+* a walk's planted feet against the ground speed of its stage (``foot_slide``, validate.py's check per stage);
 * ground: how deep anything else goes below the ground (a fist driven into it may, a little).
 
 The bone groups, the pairs to test and the feet are the model's own: its anim script defines ``CHECK`` (a dict with
@@ -86,6 +87,44 @@ def lowest(gp, geo, pose, bones):
     if not faces:
         return 0.0
     return float(min(f[2][:, 1].min() for f in faces))
+
+
+# A walk's planted feet may slide this share of the ground speed at most (validate.py fails a walk above it).
+SLIDE_MAX = 0.03
+
+
+def foot_slide(gp, geo, anim, feet, speed, size, ground=0.1, sub=4):
+    """How much a walk's planted feet slide over the ground, a share of how far the ground passes meanwhile: the boss
+    walks forward (-z) at ``speed`` model pixels a second (the timings' ``walk_speed`` of the stage), its model drawn
+    ``size`` times its size (``stage_size``), so a planted sole must slide back in the model at speed / size. Each sole
+    is sampled ``sub`` times a tick over two cycles of the loop; each time it is down (its lowest corner within
+    ``ground`` of the floor), over the middle half of that contact (its touch-down and its toe-off left out: a sole
+    rolling off its toes is near the ground for a while), its middle's way over the ground (its way in the model times
+    size, less the boss's own way) is measured against the boss's way. Returns (median, worst) over the contacts of both
+    feet."""
+    L = anim.get("animation_length", 0)
+    n = max(1, int(round(L * 20 * sub)))
+    dt = L / n
+    ts = [dt * i for i in range(2 * n + 1)]
+    pts = [soles(gp, geo, gp.sample_anim(anim, t % L if t < 2 * L else L), feet) for t in ts]
+    errs = []
+    for side in feet:
+        down = [p[side][:, 1].min() <= ground for p in pts]
+        i = 0
+        while i < len(ts):
+            if not down[i]:
+                i += 1
+                continue
+            j = i
+            while j + 1 < len(ts) and down[j + 1]:
+                j += 1
+            a, b = i + (j - i) // 4, j - (j - i) // 4
+            if i > 0 and j < len(ts) - 1 and b - a >= sub:     # a whole contact, not one cut by the sampled span
+                way = (pts[b][side].mean(0) - pts[a][side].mean(0)) * size - np.array([0.0, 0.0, speed * (ts[b] - ts[a])])
+                errs.append(float(np.linalg.norm(way[[0, 2]])) / (speed * (ts[b] - ts[a])))
+            i = j + 1
+    assert errs, "no whole contact in two cycles: is it a walk?"
+    return float(np.median(errs)), float(max(errs))
 
 
 def check(fam, name, config, clips=None, stage=1, depth_tol=1.0, every=2, verbose=True):
