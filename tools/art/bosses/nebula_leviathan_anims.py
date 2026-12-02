@@ -391,8 +391,8 @@ def anim_coil():
     c.rot("body", K((0, (0, 0, 0)), (SW, (-8, 0, 4), "io"), (14, (10, 0, -13), "in"), (20, (5, 0, -16), "out"), (58, (4, 0, -14)),
                     (66, (0, 0, -4), "io"), (72, (0, 0, 0), "io")))
     c.f("body", "rotation", lambda t: (0, 0, -3 * clench(t) * env(t, tk(18), tk(20), tk(58), tk(62))))
-    c.pos("body", K((0, (0, 0, 0)), (SW, (0, 4.5, 0), "io"), (14, (0, 3.0, 0), "in"), (20, (0, 5.5, 0), "out"), (58, (0, 5.5, 0)),
-                    (66, (0, 1.5, 0), "io"), (72, (0, 0, 0), "io")))
+    c.pos("body", K((0, (0, 0, 0)), (SW, (0, 3.5, 0), "io"), (14, (0, 2.0, 0), "in"), (20, (0, 4.5, 0), "out"), (58, (0, 4.5, 0)),
+                    (66, (0, 1.2, 0), "io"), (72, (0, 0, 0), "io")))
     c.rot("neck", K((0, (0, 0, 0)), (SW, (-14, 0, 0), "io"), (14, (6, 18, 10), "in"), (20, (12, 28, 12), "io"), (58, (12, 28, 12)),
                     (72, (0, 0, 0), "io")))
     c.f("neck", "rotation", lambda t: (5 * clench(t), 0, 0))
@@ -408,9 +408,10 @@ def anim_coil():
 
 
 # The coil: Java moves it onto the ring from the swoop (NebulaLeviathan.coilPoint: its position COIL_HOVER blocks over
-# the ground from the impact to the end, coming down to it before), and draws it RENDER_SCALE times its model (the
-# renderer's scale, ContentClient), grown STAGE_GROWTH a stage (CelestialBoss.STAGE_GROWTH): asserted for the largest.
-COIL_HOVER, RENDER_SCALE, STAGE_GROWTH = 0.4, 1.2, 0.08
+# the ground from the impact to the end, coming down to it before), and draws its model at the stage's size, 16 pixels a
+# block grown STAGE_GROWTH a stage (CelestialBoss.stageScale; the float BossRenderer takes is its shadow's radius, not a
+# scale): asserted for the largest.
+COIL_HOVER, STAGE_GROWTH = 0.4, 0.08
 
 
 def coil_ground_check(c, first, last):
@@ -418,7 +419,7 @@ def coil_ground_check(c, first, last):
     it over, at that stage's size, on any server tick from ``first`` (the swoop: it comes down from its hover, taken as
     already on the ring) to ``last``."""
     top = max(TIMINGS.attack("coil").stages)
-    size = RENDER_SCALE * (1 + STAGE_GROWTH * (top - 1))
+    size = 1 + STAGE_GROWTH * (top - 1)
     ground = -COIL_HOVER * 16 / size
     geo = FAMILY.stage_geo(rig().geo, top)
     worst = (float("inf"), "", 0)
