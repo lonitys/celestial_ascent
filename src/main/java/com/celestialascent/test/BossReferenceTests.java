@@ -7,6 +7,7 @@ import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.GearScore;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.weapons.BossCounters;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
@@ -72,9 +73,7 @@ public final class BossReferenceTests {
         for (BossReference.Row row : BossReference.ROWS) {
             h.assertTrue(BuiltInRegistries.ENTITY_TYPE.containsKey(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, row.boss())),
                     "a boss " + row.boss());
-            List<BossReference.Gear> gear = new ArrayList<>(row.weapons());
-            gear.addAll(row.armor());
-            for (BossReference.Gear g : gear) {
+            for (BossReference.Gear g : gearOf(row)) {
                 h.assertTrue(BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(g.id())), "an item " + g.id());
                 if (g.element() == null) continue;
                 h.assertTrue(Arrays.stream(Element.values()).anyMatch(e -> e.key.equals(g.element())), "an element " + g.element());
@@ -84,6 +83,38 @@ public final class BossReferenceTests {
             h.assertTrue(row.typicalHit() > 0 && row.targetTicks() > 0, row.boss() + " has a typical hit and a target length");
         }
         h.assertTrue(BossReference.row("no_such_boss") == null, "no row for an unknown boss");
+        h.succeed();
+    }
+
+    /** A row's weapons and armor. */
+    private static List<BossReference.Gear> gearOf(BossReference.Row row) {
+        List<BossReference.Gear> out = new ArrayList<>(row.weapons());
+        out.addAll(row.armor());
+        return out;
+    }
+
+    /**
+     * No reference item carries an element its row's boss is weak to or resists (BossCounters), so the fight bench
+     * measures neutral fights; the Empire's Titan kit carries one on every item, so the bench sees its abilities.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
+    public static void referenceElementsAreNeutral(GameTestHelper h) {
+        List<String> problems = new ArrayList<>();
+        for (BossReference.Row row : BossReference.ROWS) {
+            BossCounters.Counter counter = BossCounters.COUNTERS.get(row.boss());
+            h.assertTrue(counter != null, row.boss() + " has weaknesses and resistances");
+            for (BossReference.Gear g : gearOf(row)) {
+                if (g.element() == null) continue;
+                Element e = Arrays.stream(Element.values()).filter(x -> x.key.equals(g.element())).findFirst().orElse(null);
+                if (e == null) problems.add(row.boss() + ": " + g.id() + " names no element: " + g.element());
+                else if (counter.weakElements().contains(e)) problems.add(row.boss() + " is weak to " + g.id() + " (" + e.key + ")");
+                else if (counter.resists().contains(e)) problems.add(row.boss() + " resists " + g.id() + " (" + e.key + ")");
+            }
+        }
+        CoreTests.eq(h, List.of(), problems, "reference items on a weakness or resistance");
+        for (String boss : List.of("sentinel_construct", "ender_colossus")) {
+            h.assertTrue(gearOf(BossReference.row(boss)).stream().allMatch(g -> g.element() != null), boss + ": every Titan item infused");
+        }
         h.succeed();
     }
 
