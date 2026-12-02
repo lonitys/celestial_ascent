@@ -15,7 +15,7 @@ import java.util.List;
 
 /**
  * The fight bench's runs (B1 spec §4): every boss, every preset BenchCompat knows, 1 and 4 players, one test per batch
- * ({@link BossBench#RUNS} fights in it, the median counts).
+ * ({@link BossBench#runs} fights in it, the median counts).
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -29,8 +29,9 @@ public final class BenchTests {
             for (String preset : BenchCompat.presets()) {
                 for (int players : new int[]{1, 4}) {
                     String name = BossBench.BATCH_PREFIX + "fight_" + boss + "_" + preset + "_" + players;
-                    out.add(new TestFunction(name, name, CelestialAscent.MODID + ":" + CoreTests.FLOOR, BossBench.TIMEOUT, 0, true,
-                            h -> BossBench.fights(h, boss, preset, players, BossBench.RUNS, m -> check(h, m))));
+                    int runs = BossBench.runs(boss);
+                    out.add(new TestFunction(name, name, CelestialAscent.MODID + ":" + CoreTests.FLOOR, BossBench.timeout(runs), 0, true,
+                            h -> BossBench.fights(h, boss, preset, players, runs, m -> check(h, m))));
                 }
             }
         }

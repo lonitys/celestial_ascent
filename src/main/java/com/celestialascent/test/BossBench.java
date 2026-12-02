@@ -72,9 +72,9 @@ import java.util.function.Consumer;
  * <b>Chores</b> ({@link BenchCompat#chores}): what a group breaks or kills in a real fight, done by a helper
  * {@link #REACTION} ticks after it appears, without costing the attackers time.
  * <p>
- * <b>Runs.</b> A test fights {@link #RUNS} times in a row, each with a fresh boss and fresh attackers on swept ground
- * ({@link Arena}), and the median fight length counts ({@link Median}): random repairs, drones and crystals make single
- * fights vary by up to a third.
+ * <b>Runs.</b> A test fights {@link #runs} times in a row (5, 9 for bosses with random heals), each with a fresh boss
+ * and fresh attackers on swept ground ({@link Arena}), and the median fight length counts ({@link Median}): random
+ * repairs, drones and crystals make single fights vary by up to a third.
  * <p>
  * <b>Recorded</b> per fight ({@link Result}): the fight length in ticks the boss could be hurt (the safety net's target
  * length is in these ticks), the total ticks, the most adds alive at once, whether it ended, the boss's farthest
@@ -97,12 +97,24 @@ public final class BossBench {
     public static final int REACTION = 100;
     /** The longest fight the bench waits for. */
     public static final int MAX_TICKS = 36_000;
-    /** Fights per test; the median counts. */
+    /** Fights per test; the median counts ({@link #runs}). */
     public static final int RUNS = 5;
+    /**
+     * Bosses that need more fights for a steady median: their heals come at random (the Astral Seraph's choir, the Ender
+     * Colossus's crystals), so their fights fall into clusters by how many heals came.
+     */
+    public static final Map<String, Integer> RUNS_BY_BOSS = Map.of("astral_seraph", 9, "ender_colossus", 9);
     /** Ticks between two fights of a test. */
     static final int GAP = 20;
-    /** A test's timeout: {@link #RUNS} fights of at most {@link #MAX_TICKS}, the gaps between them, and a margin. */
-    public static final int TIMEOUT = RUNS * (MAX_TICKS + GAP + 1) + 400;
+    /** How many fights a test of this boss runs: {@link #RUNS_BY_BOSS}, else {@link #RUNS}. */
+    public static int runs(String bossId) {
+        return RUNS_BY_BOSS.getOrDefault(bossId, RUNS);
+    }
+
+    /** A test's timeout: {@code runs} fights of at most {@link #MAX_TICKS}, the gaps between them, and a margin. */
+    public static int timeout(int runs) {
+        return runs * (MAX_TICKS + GAP + 1) + 400;
+    }
     /** Where the boss spawns (relative to the test). */
     static final BlockPos AT = new BlockPos(8, 2, 8);
     /** How much farther than its half width from the boss's feet the attackers stand (its chase stops at 2.5). */
@@ -308,7 +320,8 @@ public final class BossBench {
 
         /** Everything but players on the fight's ground goes: what a fight left (drops, adds, projectiles, leftovers). */
         void sweep() {
-            for (Entity e : level.getEntities((Entity) null, area, e -> !(e instanceof Player))) e.discard();
+            // A discarded boss takes its minions along, which may come up later in this list: skip what is gone.
+            for (Entity e : level.getEntities((Entity) null, area, e -> !(e instanceof Player))) if (!e.isRemoved()) e.discard();
             CoreTests.clearWeather(level);
         }
 
@@ -326,10 +339,10 @@ public final class BossBench {
     /** What a benched boss heals, as it heals: the final amount, after every other listener, as far as its max health lets it. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void healed(LivingHealEvent e) {
-        if (HEALED.isEmpty()) return;
         LivingEntity b = e.getEntity();
+        if (b.level().isClientSide || HEALED.isEmpty()) return; // a dev client's /test shares this static map
         double[] sum = HEALED.get(b.getUUID());
-        if (sum == null || b.level().isClientSide || b.getHealth() <= 0 || !(e.getAmount() > 0)) return;
+        if (sum == null || b.getHealth() <= 0 || !(e.getAmount() > 0)) return;
         sum[0] += Math.min(e.getAmount(), b.getMaxHealth() - b.getHealth()) / b.getMaxHealth();
     }
 

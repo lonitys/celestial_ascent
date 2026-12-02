@@ -111,7 +111,8 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
 - **Chores** a helper does 100 ticks after the thing appears: minions and the Void Sovereign's wraiths die, the Ender
   Colossus's healing crystals and the Astral Seraph's pillar and choir crystals break. The Colossus's guards are left
   alone.
-- **Runs:** 5 fights per test; the median fight length counts (min and max are logged).
+- **Runs:** 5 fights per test, 9 for the Astral Seraph and the Ender Colossus (their heals come at random, so their
+  fights cluster by how many came); the median fight length counts (min and max are logged).
 - **Bias:** the same in both versions (the same vanilla immunity and attack timing, the same harness), except for heals
   over time that only 2.0 has: the Colossus's healing crystals and the Sentinel's self-repair. How much of them lands
   depends on the chores' 100-tick reaction, so they lengthen 2.0's fights against 1.1.0's. (The Seraph's choir heals
