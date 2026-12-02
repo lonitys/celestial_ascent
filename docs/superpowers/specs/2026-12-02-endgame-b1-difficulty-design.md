@@ -83,7 +83,7 @@ The score is taken per participant. A participant is a player within 64 blocks o
 
 The mod's own weakness and resistance multipliers are left out, and so are the permanent constellation bonuses a player earns by killing bosses. A player who brings the right element or tier, or who has climbed the ladder, must never make the boss tougher. Full armor set bonuses come from the gear itself: they count, and the reference includes them when its armor is a full set. Ranged and magic damage don't appear in attributes; the safety net covers them.
 
-**Defense.** The player's effective health against a typical hit of this boss: the median of its attack damages at the current preset, before any gear scaling. It counts:
+**Defense.** The player's effective health against a typical hit of this boss: the median of its attack damages at the current preset, before any gear scaling, and as the world's difficulty scales a mob's hit on a player (vanilla's rule: Easy min(hit/2+1, hit), Normal hit, Hard 1.5 x hit). Strong armor gains more against harder hits, so on Hard the same gear rates higher than on Easy. It counts:
 - max health;
 - armor and toughness, through vanilla's armor formula;
 - protection enchantments, through vanilla's enchantment protection.
