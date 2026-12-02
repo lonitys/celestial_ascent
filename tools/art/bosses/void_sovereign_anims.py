@@ -40,7 +40,9 @@ import numpy as np
 import geo_preview as gp
 import stage_preview as sp
 import bosslib as bl
+import euler_local
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.clip import Clip, Track, ease, env, shake
@@ -76,12 +78,24 @@ CHECK = {
 }
 
 
+# The bones keyed to turn whole turns on purpose, which the Euler check leaves out (euler_local.check): the halo and
+# the chest star spin in the renderer (VoidSovereign.spinningBones); no bone is keyed to spin.
+SPIN_BONES = ()
+
+
 def rig():
     if "rig" not in _RIG:
         from void_sovereign import build_model
         _RIG["rig"] = rk.Rig(build_model(), gp)
         _RIG["legs"] = rk.BodyLegs(_RIG["rig"])
     return _RIG["rig"]
+
+
+def _rests():
+    """{bone: rest rotation} of the built model (euler_local.rests), for the Euler check."""
+    if "rests" not in _RIG:
+        _RIG["rests"] = euler_local.rests(rig())
+    return _RIG["rests"]
 
 
 class _StageLegs:
@@ -109,7 +123,7 @@ class _StageLegs:
                     st = stance(fx)[side][0]
                     f[side] = (tuple(np.asarray(a_off, float) + np.asarray(st, float)), eul)
             return f
-        return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + add(t, "hip"),
+        return euler_local.tracked_legs(self.legs, c, lambda t: np.asarray(hip0(t), float) + add(t, "hip"),
                                lambda t: np.asarray(body0(t), float) + add(t, "body"),
                                feet_s, lambda t: knee0(t) + sum(POSE[p]["knee"] * w(t) for p, w, _ in poses()), hinge_follow)
 
@@ -505,12 +519,15 @@ def shrug(c, sides=("right", "left")):
         c.f(f"{nm}_arm", "position", f)
 
 
-def finish(c, cloak=True, active=None, shrugs=("right", "left")):
+def finish(c, cloak=True, active=None, shrugs=("right", "left"), ends="both"):
     """Last in every clip: raised arms shrug, the pauldrons and the cloth follow, then the cloak kept off the ground."""
     shrug(c, shrugs)
     secondary(c)
     if cloak:
         cloak_clear(c, active)
+    # the solved rotations (animkit.euler.track) start and end on the triples the clip's neighbours start from:
+    # "both", "end" for the intro (its start is free), "start" for the held death
+    euler.settle(c, ends)
     return c
 
 
@@ -1318,7 +1335,7 @@ def anim_intro():
         c.rot(low, K((0, (0, 0, 0)), (ROAR - 1, (-6, 0, 0)), (ROAR + 2, (18, 0, 0), "snap"), (86, (14, 0, 0)), (108, (0, 0, 0))))
     ambient(c, tk(120), amp=1.0, shards=0.0)
     shards_flight(c, c, down=False, t0=RISE, t1=30)
-    finish(c)
+    finish(c, ends="end")
     tabard_clear(c)
     star_point_check(c, IGN, "intro_star")
     ground_check(c, 0, 120, skip=tuple(shard_name(i) for i in range(shard_count())))
@@ -1389,7 +1406,7 @@ def anim_death():
                      (140, (30 + 4 * k, 0, 0))))
     ambient(c, tk(140), amp=0.8, shards=0.0)
     shards_flight(c, c, down=True, t0=H + 2, t1=H + 18)
-    finish(c, active=lambda t: t < tk(F - 20))
+    finish(c, active=lambda t: t < tk(F - 20), ends="start")
     tabard_clear(c, active=lambda t: t < tk(F - 20))
     star_point_check(c, C - 1, "death_star")
     ground_check(c, 0, C + 4, skip=tuple(shard_name(i) for i in range(shard_count())))
@@ -1450,9 +1467,18 @@ SHEETS = {
 }
 
 
+def euler_check(data):
+    """No rotation key pair of the exported file turns the long way round (animkit.euler, through euler_local.check:
+    ``SPIN_BONES`` left out), over the model's rest rotations. Both builds run it: this script's ``write`` and
+    void_sovereign.py's ``main``."""
+    return euler_local.check(data, _rests(), NAME, SPIN_BONES, rig().bones)
+
+
 def write(names=None):
     """Exports the animation file only (no texture painting): the quick loop while posing."""
-    bl.export_anims(clips(), bl.asset_paths(NAME)["anim"], NAME)
+    data = bl.export_anims(clips(), bl.asset_paths(NAME)["anim"], NAME)
+    euler_check(data)
+    return data
 
 
 def sheets(names=None, views=("front", "3/4", "side")):
