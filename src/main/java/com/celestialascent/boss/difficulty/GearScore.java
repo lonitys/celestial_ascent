@@ -38,7 +38,9 @@ public final class GearScore {
      * toughness, then after enchantment protection (vanilla's: capped at 20 points, 4 % each).
      */
     public static double effectiveHealth(double maxHealth, double armor, double toughness, double protection, double hit) {
-        double taken = afterArmor(hit, armor, toughness) * (1 - Mth.clamp(protection, 0, 20) / 25);
-        return taken <= 0 ? Double.POSITIVE_INFINITY : maxHealth * hit / taken;
+        double magic = 1 - Mth.clamp(protection, 0, 20) / 25;
+        if (hit <= 0) return maxHealth / ((1 - Math.min(armor, 20) / 25) * magic); // the zero-hit limit of the formula below
+        double taken = afterArmor(hit, armor, toughness) * magic;
+        return maxHealth * hit / taken;
     }
 }
