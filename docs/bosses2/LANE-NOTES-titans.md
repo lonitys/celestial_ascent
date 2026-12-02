@@ -1985,3 +1985,60 @@ throws its arms off (`_death_3`, `_death_burst`), the Magma beats square their s
 fists land nearer than its mark; the Storm torso has no break-up of its own; the Tide's trident has no overlap of its
 own (it is solved onto contacts, so a drag would move its butt off them); the walk cadence is quick for titans that size
 (2.3-3.6 blocks a second is what they really walk).
+
+## Phase 3: the animation round's fix round (after the review: READY AFTER FIXES)
+
+Both lanes merged at 7f1b4712; the review's items, in order (one commit each; the walkers' foot-slide check and the
+Chain fix went in before the walkers' fit, so the walks were fitted against the final check and bake).
+
+**Important**
+1. **The Void's death flash on its chest** (65367b3e). The arch began on 95-96, the tick the flash fires (deathFx's
+   sphere on DEATH_STAR): the star 13.9 px off on 96, 25-26 on 97-98. The body holds the flare's pose under the flash
+   for its first two scene ticks in both modes (clip 96, 97 cinematic; 96.5, 98.25 plain at 1.75x) and arches from 99;
+   `star_point_check` checks every one (`flash_ticks`; 0.03 px). The hands, spines and cloak hold their kneel to the arch
+   (a snap ease from the kneel had flung them most of the way there by t70). `animkit.timings`: `scene_speed`,
+   `scene_tick`, `clip_tick` (Java's sceneSpeed / sceneTickOf and the inverse). Shot: `_death_collapse` (and `_plain`).
+2. **The Void's veterans' intro** (706d5a2d). INTRO_STAND 33 (sceneTickOf 39, was 42 with 36); the rise retimed into
+   22-33; the asserts lag-aware (Void and Herald, `scene_tick`); `VoidSovereignTests.introFollowsTheClip` asserts the
+   stand shows before the cut; INTRO_STAR re-measured (0.0, 45.9, -10.5). Shot: `_intro_veteran` (scene tick 39).
+3. **The Leviathan's coil** (24b5dc08, eabd0d80). The 22-26 degree bank put the curled tail under the ground Java coils
+   it over (0.95 blocks at stage 1, 1.24 at stage 3). It banks 13-16 degrees and its body rides up 4.5 px as it banks;
+   `coil_ground_check` asserts every tick from the swoop against 0.4 x 16 / stage size (the model is drawn at its stage
+   size: BossRenderer's float is the shadow radius, not a scale, so the review's "scale 1.2" was too strict).
+4. **`euler.keys`'s tests can fail** (08c33d52): margins of 10 degrees and more, a held solve turning toward the fixed
+   key after, a held Free whose stage pose differs between its keys. Each of the review's six mutations now fails 1-2
+   tests.
+5. **`Legs.apply(planted=)` for `BodyLegs`** (bfe710ba): the body in the soles' kinematics and the chain; chains that
+   share the body take turns until none adds a key. `test_body_hung_soles_too`: 0.217 -> 0.0037.
+
+**euler_local into animkit** (ea2aa23f): the bosses' walkers key their legs through `Legs.apply(continuous=True,
+shared_cache=True)` (the grid solves in the samples' cache, as euler_local did: their files byte-identical);
+`bosslib.euler_check`/`spins_of` (titanlib's twin); both libs check before `json.dump`; SPINS are (clip, bone) pairs or
+`()` (the Storm `()`, the Sentinel's plates in intro/phase3/phase, the Colossus's crown in phase, the minions' death
+pieces and the drone's rune), `euler.check_spins` refuses anything else; `euler._product` refuses more than KEYS_MAX;
+euler_local.py deleted.
+
+**Walkers** (db483434 export and speed tests; c41eb1f2 the fit; b3e2ae9c the Sentinel's charge). walkSpeed/exportWalk
+moved to CelestialBoss; the Herald, Void, Sentinel and Colossus export walk_speed (50.4/50.4/46.7/43.2 px a second) and
+are held to it in game (Stars/EmpireAnimTests). Their planted feet slid 27-79 % (worst contact); now 0.1-1.6 %, each
+cycle as quick as its legs reach (Sentinel 0.6/0.65/0.8 s, Colossus 0.85/1.0/1.15, Void 0.9/1.0/1.1, Herald 13/14/15
+ticks), the feet rolled on their soles (`Legs.pivoted`) and held in the bake. bosses/validate.py fails a walk over 3 %.
+The charge's run lifted each foot while it slid back: now lifted as it swings forward.
+
+**Minor**: the foot-slide check measures every sole corner on the ground over the whole contact and fails on the worst
+(9b6fd5dc; it found 1.2-3.4 px toe-off scuffs on the Frost/Tide/Magma stage 1-2 walks, fixed with `Legs.pivoted`);
+`Chain.refine` probes eighths and each contact's edge (35953275; titans' planted clips rebaked); Magma phase2's
+forearms 4.0 -> 2.0 (POUND_HIT 7 px out), Frost phase2's shin 1.78 -> 1.05 (hips back at t10); the Herald's flare sun
+0.06-0.58 px at every tick (was 0.8-2.1); spinningBonesAreNeverKeyed checks 4 bosses, spinsOnItsOwn pins the state
+speeds; the Titan previews regenerated and complete (deterministic); stale docs.
+
+**Verified**: the suite three times in a row, 1231 of 1231 each (1225 plus the six walk-speed tests); `runData` leaves
+the tree clean; the animkit tests (48), `titans/validate.py` and `bosses/validate.py` 0 errors; every titans and
+bosses art script rebuilds byte-identical (gen_stages too) and a second `build_all.py` leaves the tree clean.
+Showcase (`anim_check.*`, the Sovereign's death collapse in both modes, intro t33 and the veterans' intro, the coil,
+every walker's walks, the Sentinel's charge, the Magma and Frost phase2 frames, the Herald's flare):
+`[AnimCheck] PASS: 49033 frames watched`, no FAIL.
+
+**Still open**: the walkers' cadences are as quick as their gameplay speed asks (2.7-3.1 blocks a second: the Herald
+and the Sentinel nearly run); in the Sovereign's plain death the arch starts within the flash's second tick (clip 99,
+the tick spans 98.25-100); the Leviathan's coil body rides 4.5 px over the ring.
