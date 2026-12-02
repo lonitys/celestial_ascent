@@ -68,8 +68,11 @@ public final class ArmorSets {
         return set == null ? List.of() : ABILITIES.getOrDefault(set, List.of());
     }
 
-    /** Applies or removes set attribute bonuses so they match {@code set}. */
-    static void syncBonuses(ServerPlayer p, SetId set) {
+    /**
+     * Applies or removes set attribute bonuses so they match {@code set}. Public for test.BenchGear, which applies them to
+     * mock players (they never tick) the way the player tick does.
+     */
+    public static void syncBonuses(ServerPlayer p, SetId set) {
         for (Map.Entry<SetId, List<AttrBonus>> e : BONUSES.entrySet()) {
             for (AttrBonus b : e.getValue()) {
                 AttributeInstance inst = p.getAttribute(b.attribute());

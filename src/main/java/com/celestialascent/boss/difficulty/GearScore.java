@@ -30,8 +30,9 @@ import java.util.Map;
  * this boss, and defense, the effective health against the boss's typical hit. The mod's own bonuses are left out, so a
  * player who brings the right element or tier, or has earned constellations, never makes a boss tougher: the weakness
  * and resistance multipliers, Celestial Oil and Starward (they act in damage events, not in attributes or enchantment
- * effects) and the constellations (their attribute modifiers are skipped by id). Ranged and magic damage are not in
- * attributes (the safety net covers them).
+ * effects) and the constellations (their attribute modifiers are skipped by id). A full armor set's bonuses (ArmorSets)
+ * come from the gear itself and count, as the reference counts them. Ranged and magic damage are not in attributes (the
+ * safety net covers them).
  * <p>
  * Equipment is read from the items ({@link #withEquipment}), not from the attribute alone: a mock player never ticks, so
  * its items' modifiers are never applied, and the offense needs each hotbar item as if it were in the main hand.
@@ -202,5 +203,10 @@ public final class GearScore {
     /** Defense: the effective health against a hit of {@code hit} damage of this boss (0 if that is not finite). */
     public static double defense(Player p, CelestialBoss boss, double hit) {
         return sane(effectiveHealth(maxHealth(p), armor(p), toughness(p), protection(p, boss), hit));
+    }
+
+    /** The reference's defense against a hit of {@code hit}: a player in the row's gear (its max health, armor, toughness, protection). */
+    public static double referenceDefense(BossReference.Row row, double hit) {
+        return effectiveHealth(row.maxHealth(), row.armorPoints(), row.toughness(), row.protectionPoints(), hit);
     }
 }
