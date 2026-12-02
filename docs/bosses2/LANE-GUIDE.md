@@ -936,8 +936,9 @@ How a clip is made is in FROST-PILOT-NOTES ("How a clip is authored", "Bedrock a
       that is no attack in the timings fails (a typo, a stale timings file). Tests:
       `python -m unittest animkit.test_attacks` from `tools/art`.
 - [ ] **The clip list:** `idle`, `idle_p2`, `idle_p3`, `walk`/`fly` and `_p2`, `_p3` (loops, starting on their base
-      pose, a whole number of periods per term), `intro`, `phase2`, `phase3`, `death`, `stagger`, `attack.<id>` for
-      every attack. Keep `phase` (the AI's grounding pulse falls back to it).
+      pose, a whole number of periods per term; one accepted exception, the Sun Herald's walk: §10), `intro`, `phase2`,
+      `phase3`, `death`, `stagger`, `attack.<id>` for every attack. Keep `phase` (the AI's grounding pulse falls back to
+      it).
 - [ ] **Lengths come from the timings file**, never typed in: `ATTACKS.clip("slam", 18, 4, 16)` asserts the windows and
       makes the clip exactly as long as the attack; scene clips as long as their scenes (intro 120, phase 70, death 140,
       stagger 50); `ATTACKS.beat(clip, name, ticks)` for beats inside an attack (and `TIMINGS.beat` for a scene clip's).
@@ -1295,7 +1296,7 @@ before you judge a shot. Back up the shots you report.
 | Ender Colossus (900) | spec `:214` | `empire/EnderColossus.java` | `bosses/ender_colossus.py` | **yes** (`torso`) | 5 | `:149` (onPhaseChange) |
 | Astral Seraph (1,200, flies) | spec `:224` | `stars/AstralSeraph.java` | `bosses/astral_seraph.py` | no | 5 (halo, inner ring in the renderer) | `:65` (lance: light_lances, onPhaseChange's harmless lances) |
 | Nebula Leviathan (1,400, flies) | spec `:234` | `stars/NebulaLeviathan.java` | `bosses/nebula_leviathan.py` (+ `_mats`, `_view`) | no | 5 | `:121` (star_rain) |
-| Sun Herald (1,600) | spec `:244` | `stars/SunHerald.java` | `bosses/sun_herald.py` (+ `_mats`) | **yes** (`torso`) | 5 (flame disc, rays in the renderer) | `:109` (eclipse) |
+| Sun Herald (1,600) | spec `:244` | `stars/SunHerald.java` | `bosses/sun_herald.py` (+ `_mats`) | **yes** (`torso`) | 5 (flame disc, rays in the renderer; the walk starts sunk under the idle, the accepted exception to §5: below) | `:109` (eclipse) |
 | Void Sovereign (3,000) | spec `:254` | `abyss/VoidSovereign.java` | `bosses/void_sovereign.py` (+ `_mats`) | **yes** (`torso`) | 5 (halo, chest star in the renderer) | `:61` (meteor: void_meteors), `:152` (collapse), `:167` (unmaking: also `asUltimate`) |
 
 Spec line numbers are in `docs/superpowers/specs/2026-11-25-bosses-2-design.md`. Which helper replaces a raw use:
@@ -1341,6 +1342,15 @@ Per boss, what to watch:
 - **Sun Herald.** Moves: solar_flare, sunburst, corona_ring, eclipse, supernova. The Stars lane makes the `sun_fire`
   block (never spreads, hurts standing players, restored as an arena edit) in the 16x pipeline. heliacal_rise lifts the
   boss 8 blocks: it must come back down within the home leash. `flinchBones` stays on the torso.
+  **Its walk does not start on its base pose** (the one accepted exception to §5's loop rule): `walk`, `walk_p2` and
+  `walk_p3` start at the passing position with the hips `SINK` = 4.2/3.2/2.2 px under the stage's idle
+  (`sun_herald_anims.py`, `LT, SINK, BOB`: the lowered stance of the P3-C fix round). Accepted because "main"'s 5-tick
+  blend carries the hips down over those ticks, which reads as the Herald settling into its stride; a loop that started
+  on the idle's height would rise to it at every passing position and lose the stance. The cost, measured: per-axis
+  lerping the legs from the idle's angles to the walk's dips the planted soles into the ground for about 2 ticks (blend
+  ticks 2-3), at most 0.98 px in stage 1 (from the idle's first frame; 0.49 at its least), 0.25 in stage 2, 0.09 in
+  stage 3, back on the ground once the walk plays. Nothing checks loop starts in code (`animkit.contract` checks only
+  attacks' stage poses): it is deliberate, recorded here and in LANE-NOTES-stars, "The Herald's walk starts sunk".
 
 ---
 

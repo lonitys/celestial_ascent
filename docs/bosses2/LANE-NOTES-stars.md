@@ -1742,3 +1742,29 @@ runs (`shots_before/`, `shots_after/`). Timings, impacts, beats and Java's paths
 - **Herald solar_flare:** the weight goes back in the windup, the left foot steps forward and it lunges into the
   thrust, low and turned into it, then steps back. The right arm is solved so the staff's sun stays where Java starts
   the beam (`flare_check`: 1.26 px off `FLARE_SUN`). Verdict: clearly better, the move has a body behind it now.
+
+### The Herald's walk starts sunk: an accepted exception (P3-C fix round 3)
+
+Since the fix round's calmer walk (`7a3c14e7`), `walk`, `walk_p2` and `walk_p3` start at the passing position with the
+hips `SINK` = 4.2/3.2/2.2 px under the stage's idle (the body at -4.2 in every stage, the idles at 0/-1/-2;
+`sun_herald_anims.py`, `LT, SINK, BOB`). That breaks LANE-GUIDE §5's "loops start on their base pose", and the narrow
+re-review of `1ead91ec` accepted it as an exception, written into LANE-GUIDE §10's Herald row and pointer:
+
+- **Why it stays.** "main" blends 5 ticks (`animTransition()` 5), so the hips go down over those ticks instead of
+  popping: it reads as the Herald settling into its stride. A walk starting on the idle's height would come back up to
+  it at every passing position (a loop's first frame is its passing pose, twice a cycle) and lose the lowered stance.
+- **What it costs: the blend dip.** GeckoLib lerps every channel per axis from the pose it leaves to the walk's first
+  frame; halfway between the idle's straighter legs and the walk's bent ones the planted soles go into the ground. Lowest
+  sole point per blend tick, from the idle's first frame (the worst of its phases):
+
+  | Stage | blend tick 1 | 2 | 3 | 4 | worst, over the idle's phases |
+  |---|---|---|---|---|---|
+  | 1 | -0.66 | -0.98 | -0.97 | -0.64 | -0.49 to -0.98 |
+  | 2 | -0.17 | -0.25 | -0.25 | -0.17 | -0.16 to -0.25 |
+  | 3 | -0.06 | -0.09 | -0.09 | -0.06 | -0.05 to -0.09 |
+
+  So at most 0.98 px, for about 2 ticks, in stage 1 only noticeably; the soles are back on the ground (0.00) when the
+  walk itself starts. Measured with the round's scratch `p3c/fix3/herald_blend.py` (the blend done the way GeckoLib does
+  it, on the anim script's clips).
+- **Nothing enforces §5's loop rule in code** (`animkit.contract` checks only the attacks' stage poses), so nothing
+  needed exempting: this note and LANE-GUIDE §10 are the record that it is on purpose.
