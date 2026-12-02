@@ -139,6 +139,8 @@ public final class DifficultyVisibilityTests {
             ByteBuf buf = Unpooled.buffer();
             BossStagePayload.STREAM_CODEC.encode(buf, m);
             CoreTests.eq(h, m, BossStagePayload.STREAM_CODEC.decode(buf), "round trip, flags " + flags);
+            CoreTests.eq(h, 0, buf.readableBytes(), "the decode reads the whole payload, flags " + flags);
+            buf.release();
         }
         h.succeed();
     }

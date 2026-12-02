@@ -12,6 +12,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.neoforged.api.distmarker.Dist;
@@ -112,7 +113,7 @@ public final class BossBarOverlay {
         trail = trail > progress ? trail + (progress - trail) * 0.04f : progress;
         TRAIL.put(e.getBossEvent().getId(), trail);
 
-        net.minecraft.network.chat.MutableComponent name = Component.translatable("entity." + info.boss().getNamespace() + "."
+        MutableComponent name = Component.translatable("entity." + info.boss().getNamespace() + "."
                 + info.boss().getPath()).withStyle(ChatFormatting.BOLD);
         if (info.finale()) name.append(" \u2726"); // Modpack Finale (B1)
         g.drawString(font, name, cx - font.width(name) / 2, y - 10, info.color(), true);

@@ -20,8 +20,8 @@ public final class Net {
         // AIM (a running effect re-aimed, stage c). 5 on the ruins branch: the ruins' Lore.Sync joins them (the
         // Ruins 2.0 merge; the ruins branch registered it under 1). 5 on the boss branch: BossFxPayload's late flag (an
         // effect re-sent to a late joiner fades in: the polish pass). 6: both together (the second boss base merge into
-        // the ruins), so neither branch's 5 connects to the merged build.
-        PayloadRegistrar r = e.registrar("6");
+        // the ruins), so neither branch's 5 connects to the merged build. 7: BossStagePayload's flags byte and finale (B1).
+        PayloadRegistrar r = e.registrar("7");
         r.playToClient(ProgressSync.TYPE, ProgressSync.STREAM_CODEC, ProgressSync::handle);
         r.playToServer(AbilityKey.TYPE, AbilityKey.STREAM_CODEC, AbilityKey::handle);
         r.playToClient(com.celestialascent.boss.BossStagePayload.TYPE, com.celestialascent.boss.BossStagePayload.STREAM_CODEC,

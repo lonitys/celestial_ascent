@@ -397,7 +397,7 @@ kinds (beam, ...) and materials at the end of `Fx2.Kind` / `Fx2.Material`, never
 gets an id it does not know drops that effect and logs it once (`Kind.byId` is null), so an old client never draws a new
 kind as an old one; `isSheet()` names the sheet kinds, so a new kind is no sheet unless it says so. Every id is
 pinned by `Fx2Tests.kindAndMaterialIdsAreSafe` (stage c appended one material, `CLOUD`, id 6). Bump the payload
-registrar version (`core/Net.java`, now `"6"` after the second boss base merge into the ruins) whenever a payload's layout or decoding changes.
+registrar version (`core/Net.java`, now `"7"` after B1's flags byte in `BossStagePayload`) whenever a payload's layout or decoding changes.
 
 **What the framework does for you.** `fx` sends the spec to every player tracking the boss. An effect longer than
 `BossFx.LONG` (40) ticks is sent again, with the ticks it has run, to a player who starts tracking the boss later, so a

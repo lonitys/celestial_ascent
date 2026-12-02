@@ -285,7 +285,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * (accepted in review): after a reload the boss announces its scaling once more.
      */
     private final ScalingNotice notice = new ScalingNotice();
-    /** Whether the boss bar shows the Finale star now (to notice a preset change on a scaling update). */
+    /**
+     * Whether the boss bar shows the Finale star now ({@link #refreshBarName} records it), so a scaling update notices a
+     * preset change and resends the flag.
+     */
     private boolean finaleShown;
     private float damageScale = 1f;
     /**
@@ -2056,7 +2059,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private void refreshBarName() {
         Component stage = stageName();
         MutableComponent name = Component.empty().append(getDisplayName());
-        if (finaleMarked()) name.append(Component.literal(" \u2726").withColor(stageColor())); // Modpack Finale (B1)
+        finaleShown = finaleMarked();
+        if (finaleShown) name.append(Component.literal(" \u2726").withColor(stageColor())); // Modpack Finale (B1)
         if (stage != null) name.append(Component.literal(" \u00B7 ").withColor(0xAAAAAA)).append(stage.copy().withColor(stageColor()));
         bossEvent.setName(name);
     }
@@ -2483,9 +2487,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             inst.setBaseValue(attribute);
             setHealth((float) (fraction * attribute));
         }
-        boolean finale = finaleMarked();
-        if (finale != finaleShown) {
-            finaleShown = finale;
+        if (finaleMarked() != finaleShown) { // the preset changed: rename the bar (which records it) and resend the flag
             refreshBarName();
             syncBar();
         }
