@@ -225,17 +225,40 @@ class Legs:
         chans = [(sd["leg"], "position"), (sd["leg"], "rotation"), (sd["shin"], "rotation"), (sd["foot"], "rotation")]
         return chans + ([(self.body, "position"), (self.body, "rotation")] if self.HUNG else [])
 
+    def sole_corners(self, sd):
+        """The four corners of a leg's sole, bind space: the bottom of its foot's biggest box (``check.soles``'s)."""
+        foot = self.rig.bones[sd["foot"]]
+        cube = max(foot["cubes"], key=lambda c: c["size"][0] * c["size"][2])
+        o, z = np.array(cube["origin"], float), np.array(cube["size"], float)
+        cm = self.rig.gp.cube_matrix(np.eye(4), cube)
+        return np.array([(cm @ np.r_[o[0] + fx * z[0], o[1], o[2] + fz * z[2], 1.0])[:3] for fx in (0, 1) for fz in (0, 1)])
+
+    def pivoted(self, feet):
+        """``feet`` (t -> {side: (ankle offset, foot euler)}) with each foot rolling on its sole: where a foot is turned
+        (a toe-off, a heel strike, a foot tipped to its side) its ankle moves so that the sole's lowest corner is where
+        that corner is under the flat foot at that offset. A toe then pivots off the ground and a heel lands, where
+        turning the foot about its ankle would drag them along it (``check.foot_slide`` measures every corner on the
+        ground). A flat foot is left as it is."""
+        rel = {sd["name"]: self.sole_corners(sd) - sd["ankle"] for sd in self.sides}
+
+        def f(t):
+            out = dict(feet(t))
+            for nm, (a_off, eul) in list(out.items()):
+                if nm not in rel or not np.any(np.asarray(eul, float)):
+                    continue
+                turned = rel[nm] @ self.rig.rot(eul).T
+                k = int(np.argmin(turned[:, 1]))
+                out[nm] = (tuple(np.asarray(a_off, float) + rel[nm][k] - turned[k]), eul)
+            return out
+        return f
+
     def sole_error(self, sd):
         """A ``Chain`` error for one leg: at each sample where its sole is on the ground as authored (the lowest corner
         of the foot's biggest box within ``PLANTED_Y``), how far the reduced channels put that sole's corners from the
         authored ones (forward kinematics from the root, as geo_preview's: the legs hang from it, or from the body bone
         under it, ``HUNG``, whose turn about its pivot and offset then carry them)."""
         rig = self.rig
-        foot = rig.bones[sd["foot"]]
-        cube = max(foot["cubes"], key=lambda c: c["size"][0] * c["size"][2])
-        o, z = np.array(cube["origin"], float), np.array(cube["size"], float)
-        cm = rig.gp.cube_matrix(np.eye(4), cube)
-        corners = np.array([(cm @ np.r_[o[0] + fx * z[0], o[1], o[2] + fz * z[2], 1.0])[:3] for fx in (0, 1) for fz in (0, 1)])
+        corners = self.sole_corners(sd)
         piv = [rig.pivot(sd[k]) for k in ("leg", "shin", "foot")]
         chans = [(sd["leg"], "rotation"), (sd["shin"], "rotation"), (sd["foot"], "rotation")]
         body, body_piv = (self.body, "rotation"), self.body_pivot

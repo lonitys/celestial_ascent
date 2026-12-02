@@ -2,7 +2,9 @@
 ankle lands where it is told and the foot stays flat, measured by forward kinematics on the posed model (the family's
 geometry maths, as the preview and the game draw it); the root-hung Legs on the same pose would be off. And
 ``Legs.apply(..., continuous=True)``: a foot tipped past 180 (a kneel) keys its solved rotation without a jump. And a walk
-strided by ``stride`` for its stage's speed and size keeps its planted feet on the ground (``check.foot_slide``). And the
+strided by ``stride`` for its stage's speed and size keeps its planted feet on the ground (``check.foot_slide``), over
+the whole contact: a toe dragged along the ground as the foot swings off it fails, the same foot rolled on its sole
+(``Legs.pivoted``) passes, and a clip with no whole contact is refused. And the
 contacts (``solve``: a fist set on the ground by its lowest corner, a strict one, the shrug allowed for with ``follow``)
 and their check in the finished clip (``check_contacts``). And the bake's planted soles (``Legs.apply(..., planted=)``, a
 ``clip.Chain`` per leg): within 0.01 of where they are authored, on the samples and between them, also where the legs
@@ -109,25 +111,34 @@ class StrideTest(unittest.TestCase):
         self.geo = _geo(root=True)
         self.rig = rk.Rig(self.geo, self.gp)
 
-    def _walk(self, half, period=1.4, duty=0.62):
+    def _walk(self, half, period=1.4, duty=0.62, toe=0.0, pivot=False, lift=3.0):
+        """toe: the foot tips toe-down by up to that many degrees as it swings off (the titans' toe-off), about its ankle
+        unless ``pivot`` rolls it on its sole."""
         import math
         from animkit.clip import Clip
 
         def foot(f):
             if f < duty:
-                return -half + 2 * half * f / duty, 0.0
+                return -half + 2 * half * f / duty, 0.0, 0.0
             g = (f - duty) / (1 - duty)
-            return half - 2 * half * g * g * (3 - 2 * g), 3.0 * math.sin(math.pi * g)
+            return half - 2 * half * g * g * (3 - 2 * g), lift * math.sin(math.pi * g), toe * math.sin(math.pi * min(1, g * 1.6)) * (1 - g)
 
         def feet(t):
             out = {}
             for nm, off in (("right", 0.0), ("left", 0.5)):
-                z, y = foot((t / period + off) % 1.0)
-                out[nm] = ((0, y, z), (0, 0, 0))
+                z, y, pitch = foot((t / period + off) % 1.0)
+                out[nm] = ((0, y, z), (pitch, 0, 0))
             return out
         c = Clip("walk", period, loop=True)
-        rk.Legs(self.rig).apply(c, hip=lambda t: (0, -3.0, 0), feet=feet)
+        legs = rk.Legs(self.rig)
+        legs.apply(c, hip=lambda t: (0, -3.0, 0), feet=legs.pivoted(feet) if pivot else feet,
+                   planted=rk.PLANTED_DRIFT if toe else None)     # as the walks: the soles held in the bake
         return c.bake()
+
+    def _slide(self, anim, speed=21.7, size=1.16):
+        from animkit import check
+        geo = self.gp.load_geo({"minecraft:geometry": [{"description": {}, "bones": self.geo["bones"]}]})
+        return check.foot_slide(self.gp, geo, anim, {"right": "right_foot", "left": "left_foot"}, speed, size)
 
     def test_a_stride_for_the_stage_keeps_the_feet_planted(self):
         from animkit import check
@@ -142,6 +153,28 @@ class StrideTest(unittest.TestCase):
         med, _ = check.foot_slide(self.gp, geo, self._walk(rk.stride(speed, 1.0, duty, period), period, duty), feet, speed, size)
         self.assertAlmostEqual(med, 0.16, delta=0.01)
         self.assertGreater(med, check.SLIDE_MAX)
+
+    def test_the_whole_contact_is_measured(self):
+        # the foot tips toe-down as it swings off: about its ankle the toe stays on the ground for a while and is dragged
+        # along it (the middle of the contact is clean: a check of its middle half passed it); rolled on its sole, the
+        # toe pivots off where it stood
+        from animkit import check
+        half = rk.stride(21.7, 1.16, 0.62, 1.4)
+        _, dragged = self._slide(self._walk(half, toe=24.0))
+        self.assertGreater(dragged, check.SLIDE_MAX)
+        _, rolled = self._slide(self._walk(half, toe=24.0, pivot=True))
+        self.assertLess(rolled, 0.01)
+
+    def test_a_clip_with_no_whole_contact_is_refused(self):
+        from animkit import check
+        with self.assertRaises(check.NoContact):     # both feet held up off the ground all through
+            self._slide(self._float())
+
+    def _float(self):
+        from animkit.clip import Clip
+        c = Clip("walk", 1.0, loop=True)
+        rk.Legs(self.rig).apply(c, hip=lambda t: (0, -1.0, 0), feet=lambda t: {nm: ((0, 2.0, 0), (0, 0, 0)) for nm in ("right", "left")})
+        return c.bake()
 
 
 def _arm_geo():

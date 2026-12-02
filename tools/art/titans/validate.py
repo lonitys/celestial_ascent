@@ -346,21 +346,27 @@ def check_titan(name, spec, R):
 
 def check_walks(name, tm, anims, R):
     """A converted titan's walks keep their planted feet on the ground: each stage's walk against that stage's ground
-    speed and size (the timings' walk_speed and stage_size, TitanBoss.exportWalk), at most animkit.check.SLIDE_MAX of
-    the way the ground passes (animkit.check.foot_slide)."""
+    speed and size (the timings' walk_speed and stage_size, CelestialBoss.exportWalk), its worst contact at most
+    animkit.check.SLIDE_MAX of the way the ground passes (animkit.check.foot_slide); a walk with no whole contact is an
+    error too."""
     fam = family.load("titans")
     speed, size = tm.point("walk_speed"), tm.point("stage_size")
     geo0 = gp.load_geo(os.path.join(ASSETS, "geo", "entity", f"{name}.geo.json"))
     for st, an in enumerate(("walk", "walk_p2", "walk_p3")):
         if an not in anims:
             continue
-        med, worst = anim_check.foot_slide(gp, fam.stage_geo(geo0, st + 1), anims[an],
-                                           {"right": "right_foot", "left": "left_foot"}, speed[st], size[st])
-        if med > anim_check.SLIDE_MAX:
-            R.err(f"{name}: {an}'s planted feet slide {100 * med:.1f} % of the ground's way (at most "
-                  f"{100 * anim_check.SLIDE_MAX:.0f} %; stride it with animkit.rig.stride)")
+        try:
+            med, worst = anim_check.foot_slide(gp, fam.stage_geo(geo0, st + 1), anims[an],
+                                               {"right": "right_foot", "left": "left_foot"}, speed[st], size[st])
+        except anim_check.NoContact as e:
+            R.err(f"{name}: {an}: {e}")
+            continue
+        if worst > anim_check.SLIDE_MAX:
+            R.err(f"{name}: {an}'s planted feet slide {100 * worst:.1f} % of the ground's way in its worst contact (at most "
+                  f"{100 * anim_check.SLIDE_MAX:.0f} %; stride it with animkit.rig.stride, roll the feet with "
+                  f"Legs.pivoted)")
         else:
-            R.note(f"{name}: {an} planted feet slide {100 * med:.1f} % (worst contact {100 * worst:.1f} %)")
+            R.note(f"{name}: {an} planted feet slide {100 * worst:.1f} % at worst (median {100 * med:.1f} %)")
 
 
 def main():

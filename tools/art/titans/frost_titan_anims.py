@@ -366,7 +366,7 @@ def anim_walk_p(p):
     def body(t):
         return (b["body"][0] + 2 * strike(t), -[6, 7, 9][p] * math.sin(TAU * (ph(t) - 0.55)),
                 [3.5, 4, 4.5][p] * math.sin(TAU * (ph(t) - 0.05)))
-    legs().apply(c, hip=hip, body_rot=body, feet=feet, knee_out=lambda t: b["knee"] * 0.7)
+    legs().apply(c, hip=hip, body_rot=body, feet=_RIG["legs"].pivoted(feet), knee_out=lambda t: b["knee"] * 0.7)   # the feet roll on their soles
     lean = [4, 9, 17][p]
     c.f("chest", "rotation", lambda t: (lean + 2.5 * strike(t) + [1.0, 2.0, 1.5][p] * shud(t),
                                         [8, 10, 12][p] * math.sin(TAU * (ph(t) - 0.55)),
