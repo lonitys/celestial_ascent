@@ -1,6 +1,5 @@
 package com.celestialascent.test;
 
-import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.Holder;
@@ -44,8 +43,9 @@ public final class BenchGear {
     /**
      * Applies every equipped item's attribute modifiers to the player's attributes (a mock player never ticks to do it),
      * after removing the ones this method added to the player the last time, as a real player's tick swaps old gear for
-     * new. Then the full armor set's bonuses, through ArmorSets.syncBonuses with their ids, as ArmorSets' player tick
-     * applies them: a full set's on, every other set's off. Modifiers applied any other way are left alone.
+     * new. Then the full armor set's bonuses with their ids, as ArmorSets' player tick applies them: a full set's on,
+     * every other set's off ({@link BenchCompat#syncBonuses}: the call differs in 1.1.0, so the bench's copy there only
+     * swaps BenchCompat). Modifiers applied any other way are left alone.
      */
     public static void applyEquipment(ServerPlayer p) {
         for (Map.Entry<Holder<Attribute>, ResourceLocation> old : APPLIED.getOrDefault(p, List.of())) {
@@ -64,7 +64,7 @@ public final class BenchGear {
             });
         }
         APPLIED.put(p, added);
-        ArmorSets.syncBonuses(p);
+        BenchCompat.syncBonuses(p);
     }
 
     /**

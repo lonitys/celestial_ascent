@@ -304,6 +304,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Game time of the last shimmer ({@link #shimmer}), and how many there were (a GameTest hook). Not saved. */
     private long lastShimmerTime = Long.MIN_VALUE / 2;
     private int absorbShimmers;
+    /** What the safety net has held back so far, in shares of max health ({@link #netHeld}). Not saved. */
+    private double netHeld;
     /** Where the boss belongs: its altar (summoned), else where it appeared (set on its first tick). Saved. */
     private BlockPos home;
     /** This boss's arena edits, made on first use. */
@@ -2801,6 +2803,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         float allowed = pace.allowed(level().getGameTime(), share) * getMaxHealth();
         if (damage <= allowed) return damage;
         absorbedThisHit += damage - allowed;
+        netHeld += (damage - allowed) / getMaxHealth();
         shimmer();
         return allowed;
     }
@@ -2808,6 +2811,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** GameTest hook: how often the boss shimmered because the safety net held damage back. */
     public int absorbShimmers() {
         return absorbShimmers;
+    }
+
+    /**
+     * GameTest and fight bench hook: everything the safety net has held back from this boss so far, as shares of its
+     * max health, each hit's part counted against the max health it had then (as the window counts). Not saved.
+     */
+    public double netHeld() {
+        return netHeld;
     }
 
     /**

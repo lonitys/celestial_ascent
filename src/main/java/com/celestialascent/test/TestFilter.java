@@ -29,7 +29,7 @@ public final class TestFilter {
     private TestFilter() {}
 
     private static final Logger LOGGER = LogUtils.getLogger();
-    /** Every bench batch starts with this (Task 19's BossBench.BATCH_PREFIX must say the same; TestFilterTests gets that check when BossBench lands). */
+    /** Every bench batch starts with this; BossBench.BATCH_PREFIX says the same (TestFilterTests checks it). */
     public static final String BENCH_PREFIX = "bench_";
 
     @SubscribeEvent

@@ -30,6 +30,7 @@ public final class TestFilterTests {
         h.assertTrue(TestFilter.pattern("") == null && TestFilter.pattern("  ") == null && TestFilter.pattern(null) == null,
                 "a blank filter is none");
         h.assertTrue(TestFilter.keep("B1_PURE", "x", TestFilter.pattern("^b1_pure:"), false), "case-insensitive");
+        CoreTests.eq(h, TestFilter.BENCH_PREFIX, BossBench.BATCH_PREFIX, "one bench prefix for the filter and the bench");
         h.succeed();
     }
 }

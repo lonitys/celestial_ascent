@@ -1,0 +1,134 @@
+package com.celestialascent.test;
+
+import com.celestialascent.armor.ArmorSets;
+import com.celestialascent.boss.BossMinion;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.boss.difficulty.Preset;
+import com.celestialascent.empire.HealingCrystal;
+import com.celestialascent.empire.SentinelConstruct;
+import com.celestialascent.stars.AstralSeraph;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.AABB;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The 2.0 side of the fight bench: the intro skipped, a preset through {@code retune}, scenes as the time the boss can't be
+ * hurt, the chores a group does in a real fight, and what the bench reads of B1 (the safety net, staggers, the gear
+ * scaling). Everything {@link BossBench}, {@link BenchGear}, {@link BenchTests} and {@code BossReference} need that 1.1.0
+ * lacks or has otherwise is here: Task 22 swaps this file for the 1.1.0 one in the old code, the rest compiles there as it is.
+ */
+final class BenchCompat {
+    private BenchCompat() {}
+
+    static final String VERSION = "2.0";
+
+    static List<String> presets() {
+        return List.of("relaxed", "standard", "finale");
+    }
+
+    /** After the attackers stand: no intro, and the preset, which rescales at once (players and their gear). */
+    static void prepare(CelestialBoss boss, String preset) {
+        boss.skipIntro();
+        boss.retune(BossTuning.forPreset(Preset.byName(preset)));
+    }
+
+    static boolean canBeHurt(CelestialBoss boss) {
+        return !boss.inScene() && !boss.isDeadOrDying();
+    }
+
+    /** The fight's ground beyond the floor: a failed neighbour's cleanup leaves it alone, the bench's own failure sweeps it. */
+    static void holdGround(GameTestHelper h, AABB area) {
+        FailedTestCleanup.holdGround(h, area);
+    }
+
+    /** A full armor set's bonuses on, every other set's off, as ArmorSets' player tick does ({@link BenchGear#applyEquipment}). */
+    static void syncBonuses(ServerPlayer p) {
+        ArmorSets.syncBonuses(p);
+    }
+
+    /** Star crystals standing (the Seraph's pillars and choir), by "boss uuid/kind/position": the bench tick each was first seen. */
+    private static final Map<String, Integer> CRYSTAL_SEEN = new HashMap<>();
+
+    /**
+     * What a group deals with in a real fight, {@link BossBench#REACTION} ticks after it appears: the boss's minions die
+     * (the Sentinel's shield drones and the Colossus's Riftlings among them), the Ender Colossus's healing crystals
+     * shatter, the Astral Seraph's pillar crystals (its ward) and choir crystals (they heal it) break. The Colossus's
+     * guards are adds the attackers leave alone (they hit the boss only).
+     */
+    static void chores(CelestialBoss boss, int tick) {
+        ServerLevel level = (ServerLevel) boss.level();
+        for (BossMinion m : boss.minions()) if (m.tickCount >= BossBench.REACTION) m.kill();
+        for (HealingCrystal c : level.getEntitiesOfClass(HealingCrystal.class, boss.getBoundingBox().inflate(48))) {
+            if (c.tickCount >= BossBench.REACTION) c.shatter();
+        }
+        if (boss instanceof AstralSeraph s) {
+            List<BlockPos> pillars = new ArrayList<>();
+            for (int k = 0; k < AstralSeraph.PILLARS; k++) {
+                BlockPos crystal = s.pillarCrystal(k);
+                if (crystal != null) pillars.add(crystal);
+            }
+            breakCrystals(level, s.getStringUUID() + "/pillar/", pillars, tick);
+            breakCrystals(level, s.getStringUUID() + "/choir/", s.choirCrystals(), tick);
+        }
+    }
+
+    /** Breaks each standing crystal {@link BossBench#REACTION} ticks after it was first seen; forgets those gone. */
+    private static void breakCrystals(ServerLevel level, String owner, List<BlockPos> standing, int tick) {
+        Set<String> now = new HashSet<>();
+        for (BlockPos c : standing) {
+            String key = owner + c.asLong();
+            now.add(key);
+            int seen = CRYSTAL_SEEN.computeIfAbsent(key, x -> tick);
+            if (tick - seen >= BossBench.REACTION) level.destroyBlock(c, false);
+        }
+        CRYSTAL_SEEN.keySet().removeIf(k -> k.startsWith(owner) && !now.contains(k));
+    }
+
+    /** Forgets what {@link #chores} noted of this boss (the fight is over). */
+    static void done(CelestialBoss boss) {
+        String id = boss.getStringUUID() + "/";
+        CRYSTAL_SEEN.keySet().removeIf(k -> k.startsWith(id));
+    }
+
+    /** Adds alive now: its minions and, for the Ender Colossus, its guards (minor bosses). */
+    static int adds(CelestialBoss boss) {
+        AABB around = boss.getBoundingBox().inflate(64);
+        int guards = boss.level().getEntitiesOfClass(SentinelConstruct.class, around, g -> g != boss && g.minorBoss() && g.isAlive()).size();
+        return boss.minionCount() + guards;
+    }
+
+    /** Whether the boss is staggered (exhausted) now. */
+    static boolean staggered(CelestialBoss boss) {
+        return boss.isStaggered();
+    }
+
+    /** What the safety net has held back so far, in shares of the boss's max health. */
+    static double netHeld(CelestialBoss boss) {
+        return boss.netHeld();
+    }
+
+    /** How often the safety net's shimmer showed (at most once every 10 ticks). */
+    static int shimmers(CelestialBoss boss) {
+        return boss.absorbShimmers();
+    }
+
+    /** The gear scaling's health multiplier now (x1 at reference gear: the attackers' ratios are 1). */
+    static double gearHealth(CelestialBoss boss) {
+        return boss.gearMultipliers().health();
+    }
+
+    /** The gear scaling's damage multiplier now. */
+    static double gearDamage(CelestialBoss boss) {
+        return boss.gearMultipliers().damage();
+    }
+}
