@@ -95,6 +95,28 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
 
 ## Fight bench (2.0)
 
+### Bench model
+
+`test/BossBench.java` (Task 19). The same harness runs on 1.1.0 (Task 22); only `BenchCompat` differs.
+
+- **Attackers:** survival test players in the boss's reference gear (`BossReference`), in a ring `bbWidth / 2 + 2`
+  blocks round the boss (inside the distance at which its chase stops, `2.5 + bbWidth / 2`), attacker 0 between the
+  boss and its spawn. They are made whole every tick (health, absorption, no effects); their max health stays a
+  player's, so the gear score rates them as the reference (gear x1).
+- **Hits:** full strength only, through the real damage path (`boss.hurt` with a player attack), at ideal uptime: only
+  while the boss can be hurt, no walking, no dodging. Critical hits and sweeps are skipped.
+- **Solo** is bound by the weapon: vanilla's shortest full-strength gap, 12 ticks at attack speed 1.6.
+- **A group** is bound by the boss's hurt immunity: a full hit lands when its `invulnerableTime` is 10 or less, so one
+  every 10 ticks (2 a second, the gear score's cap), the ready attackers taking turns.
+- **Chores** a helper does 100 ticks after the thing appears: minions and the Void Sovereign's wraiths die, the Ender
+  Colossus's healing crystals and the Astral Seraph's pillar and choir crystals break. The Colossus's guards are left
+  alone.
+- **Runs:** 5 fights per test; the median fight length counts (min and max are logged).
+- **Bias:** the same in both versions (the same vanilla immunity and attack timing, the same harness), except for heals
+  over time that only 2.0 has: the Colossus's healing crystals and the Sentinel's self-repair. How much of them lands
+  depends on the chores' 100-tick reaction, so they lengthen 2.0's fights against 1.1.0's. (The Seraph's choir heals
+  in both.)
+
 ## 1.1.0 baseline
 
 ## Balance decisions

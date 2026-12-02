@@ -4,11 +4,15 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.mojang.authlib.GameProfile;
+import com.mojang.logging.LogUtils;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestInfo;
+import net.minecraft.gametest.framework.GameTestListener;
+import net.minecraft.gametest.framework.GameTestRunner;
 import net.minecraft.network.Connection;
 import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.ResourceLocation;
@@ -17,15 +21,25 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingHealEvent;
+import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -37,169 +51,422 @@ import java.util.function.Consumer;
  * The fight bench (B1 spec §4): one boss fight measured the same way every time, on 2.0 and (copied into a temporary
  * worktree, plan Task 22) on 1.1.0. What differs between the versions is in {@link BenchCompat}; this file, {@link BenchGear},
  * {@link BenchTests} and {@link BossReference} use only what both have.
- * <ul>
- *   <li>Attackers: survival test players with the boss's reference gear ({@link BossReference}), kept at fixed spots round
- *       the boss. The boss's attacks go through their real path onto them; every tick they are made whole again (health,
- *       {@link #SOAK} absorption, no effects, fire or frost: a mock player never ticks an effect away, and a minion's
- *       Weakness would cut their damage for good). Their max health stays a player's: the gear scaling reads it. Each hits
- *       through the real damage path, {@code boss.hurt} with a player attack for its attack damage plus its enchantment
- *       damage, every {@code ceil(20 / attack speed)} ticks whenever the boss can be hurt (ideal uptime), their swings
- *       spread evenly. The boss's hurt immunity (10 ticks) applies to them all together, as it does to real players.</li>
- *   <li>Chores ({@link BenchCompat#chores}): what a group breaks or kills in a real fight, done by a helper
- *       {@link #REACTION} ticks after it appears, without costing the attackers time.</li>
- *   <li>Recorded: the fight length in ticks the boss could be hurt (scenes and transitions left out: the safety net's
- *       target length is in these ticks), the total ticks, the most adds alive at once, whether it ended; and what
- *       BenchCompat reads of the boss (none in 1.1.0): its staggers, what the safety net held back in shares of max health
- *       (all of it, and while the boss was staggered), the net's shimmers, the gear scaling's multipliers at the end.</li>
- * </ul>
+ * <p>
+ * <b>The model.</b> The attackers are survival test players with the boss's reference gear ({@link BossReference}). Each
+ * swings at full strength as soon as vanilla allows it ({@link #fullStrengthTicks}: 12 ticks at attack speed 1.6), and a
+ * swing lands whenever the boss's hurt immunity allows a full hit (its {@code invulnerableTime} at 10 or below, as
+ * {@code LivingEntity.hurt} has it): of the attackers ready then, the next in turn swings (round-robin), one hit a tick.
+ * So one attacker is bound by its weapon (a hit every 12 ticks), a group by the boss's immunity (a hit every 10 ticks, 2
+ * a second, the gear score's cap), and nobody swings into the immunity for nothing. Hits go through the real damage
+ * path ({@code boss.hurt} with a player attack, for the attack damage plus the enchantment damage, as Player.attack) and
+ * only while the boss can be hurt (ideal uptime: no walking, no dodging, scenes and transitions left out). Critical hits
+ * and sweeps are left out. The bias is the same in both versions.
+ * <p>
+ * <b>Where they stand.</b> In a ring round the boss, {@code bbWidth / 2 + 2} blocks from its feet: inside the distance at
+ * which its chase stops ({@code 2.5 + bbWidth / 2}, both versions), so it never walks after them, and within its reach.
+ * The ring turns with the boss: attacker 0 stands between it and where it spawned, so a lunge at it heads back into the
+ * arena. The boss's attacks go through their real path onto them; every tick they are made whole again ({@link #restore}:
+ * health, {@link #SOAK} absorption, no effects, fire or frost, since a mock player never ticks an effect away and a
+ * minion's Weakness would cut their damage for good). Their max health stays a player's: the gear score reads it.
+ * <p>
+ * <b>Chores</b> ({@link BenchCompat#chores}): what a group breaks or kills in a real fight, done by a helper
+ * {@link #REACTION} ticks after it appears, without costing the attackers time.
+ * <p>
+ * <b>Runs.</b> A test fights {@link #RUNS} times in a row, each with a fresh boss and fresh attackers on swept ground
+ * ({@link Arena}), and the median fight length counts ({@link Median}): random repairs, drones and crystals make single
+ * fights vary by up to a third.
+ * <p>
+ * <b>Recorded</b> per fight ({@link Result}): the fight length in ticks the boss could be hurt (the safety net's target
+ * length is in these ticks), the total ticks, the most adds alive at once, whether it ended, the boss's farthest
+ * distance from its spawn, its health left and what it healed (shares of max health, every heal through
+ * {@code LivingEntity.heal}); and what BenchCompat reads of the boss (none in 1.1.0): its staggers, what the safety net
+ * held back in shares of max health (all of it, and while the boss was staggered), the net's shimmers, the gear
+ * scaling's multipliers at the end.
  */
+@EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class BossBench {
     private BossBench() {}
+
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     /** Every bench batch starts with this; TestFilter runs them only with -Pbench. */
     public static final String BATCH_PREFIX = "bench_";
     public static final String LOG = "[Bench]";
+    public static final String LOG_MEDIAN = "[BenchMedian]";
     /** Ticks a chore waits for its helper (an add to kill, a crystal to break). */
     public static final int REACTION = 100;
     /** The longest fight the bench waits for. */
     public static final int MAX_TICKS = 36_000;
-    /** Where the boss stands, and how far from its feet the attackers stand. */
+    /** Fights per test; the median counts. */
+    public static final int RUNS = 5;
+    /** Ticks between two fights of a test. */
+    static final int GAP = 20;
+    /** A test's timeout: {@link #RUNS} fights of at most {@link #MAX_TICKS}, the gaps between them, and a margin. */
+    public static final int TIMEOUT = RUNS * (MAX_TICKS + GAP + 1) + 400;
+    /** Where the boss spawns (relative to the test). */
     static final BlockPos AT = new BlockPos(8, 2, 8);
-    static final double RING = 3.5;
+    /** How much farther than its half width from the boss's feet the attackers stand (its chase stops at 2.5). */
+    static final double RING = 2.0;
     /**
      * Absorption the attackers get back every tick (the attribute's top), so no hit kills them. Absorption, not max health:
      * the gear score counts max health, and an attacker with more of it than the reference would raise the boss's damage.
      */
     static final float SOAK = 2048;
     /**
-     * Chunks round the boss's chunk that tick for the fight ({@link #tickArea}): 4, so 64 to 79 blocks every way, beyond its
-     * home leash (48 blocks) and what stands round it there.
+     * Chunks round the spawn's chunk that tick for the fight ({@link Arena}): 4, so 64 to 79 blocks every way, beyond a
+     * boss's home leash (48 blocks) and what stands round it there.
      */
     static final int CHUNKS = 4;
+    /** The boss's hurt immunity at or below which a full hit lands (LivingEntity.hurt: above 10 only what exceeds the last hit). */
+    static final int IMMUNE_ABOVE = 10;
 
     /**
-     * The 1.1.0 baseline (plan Task 22): fight ticks at reference gear by "boss_players". A Standard fight of the 2.0 bench
-     * with an entry must land within ±20 % of it (spec §4, BenchTests.check).
+     * The 1.1.0 baseline (plan Task 22): median fight ticks at reference gear by "boss_players". A Standard median of the
+     * 2.0 bench with an entry must land within ±20 % of it (spec §4, BenchTests.check).
      */
     public static final Map<String, Integer> BASELINE_110 = Map.of();
 
     /**
-     * One fight's numbers ({@link #line}). {@code netHeld} and {@code netHeldStaggered} are shares of the boss's max health
-     * (0.01 is 1 %); {@code gearHealth} and {@code gearDamage} the gear scaling's multipliers when the fight ended.
+     * One fight's numbers ({@link #line}). {@code netHeld}, {@code netHeldStaggered}, {@code hpLeft} and {@code healed} are
+     * shares of the boss's max health (0.01 is 1 %); {@code gearHealth} and {@code gearDamage} the gear scaling's
+     * multipliers when the fight ended; {@code maxDrift} the boss's farthest horizontal distance from its spawn, in blocks.
      */
-    public record Result(String boss, String preset, int players, int fightTicks, int totalTicks, int maxAdds, boolean finished,
-                         int staggers, double netHeld, double netHeldStaggered, int shimmers, double gearHealth, double gearDamage) {
+    public record Result(String boss, String preset, int players, int run, int fightTicks, int totalTicks, int maxAdds,
+                         boolean finished, int staggers, double netHeld, double netHeldStaggered, int shimmers, double gearHealth,
+                         double gearDamage, double maxDrift, double hpLeft, double healed) {
         public String line() {
             return LOG + " version=" + BenchCompat.VERSION + " boss=" + boss + " preset=" + preset + " players=" + players
-                    + " fightTicks=" + fightTicks + " totalTicks=" + totalTicks + " maxAdds=" + maxAdds + " finished=" + finished
-                    + String.format(Locale.ROOT, " staggers=%d netHeld=%.4f netHeldStaggered=%.4f shimmers=%d gearH=%.2f gearD=%.2f",
-                    staggers, netHeld, netHeldStaggered, shimmers, gearHealth, gearDamage);
+                    + " run=" + run + " fightTicks=" + fightTicks + " totalTicks=" + totalTicks + " maxAdds=" + maxAdds
+                    + " finished=" + finished + String.format(Locale.ROOT,
+                    " staggers=%d netHeld=%.4f netHeldStaggered=%.4f shimmers=%d gearH=%.2f gearD=%.2f maxDrift=%.1f hpLeft=%.4f healed=%.4f",
+                    staggers, netHeld, netHeldStaggered, shimmers, gearHealth, gearDamage, maxDrift, hpLeft, healed);
         }
     }
 
-    /** One fight, set up on this tick; {@code done} gets the result once the boss dies or MAX_TICKS have passed. */
-    public static void fight(GameTestHelper h, String bossId, String preset, int players, Consumer<Result> done) {
-        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
-        BossReference.Row row = BossReference.row(bossId);
-        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, bossId));
-        CelestialBoss boss = (CelestialBoss) h.spawn(type, AT);
-        Runnable release = tickArea(h, boss.blockPosition(), CHUNKS);
-        List<ServerPlayer> attackers = new ArrayList<>();
-        List<Vec3> offsets = new ArrayList<>();
-        for (int i = 0; i < players; i++) {
-            double a = Math.PI * 2 * i / players;
-            Vec3 off = new Vec3(Math.cos(a) * RING, 0, Math.sin(a) * RING);
-            ServerPlayer p = player(h, boss.position().add(off));
-            p.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(SOAK);
-            BenchGear.equip(p, row);
-            restore(p);
-            attackers.add(p);
-            offsets.add(off);
+    /**
+     * A test's fights ({@link #line}): {@code requested} were asked for; {@code runs} holds those fought, which stop at the
+     * first that did not end. {@link #fightTicks} is the median of their fight lengths.
+     */
+    public record Median(String boss, String preset, int players, int requested, List<Result> runs) {
+        public int fightTicks() {
+            return median(runs.stream().mapToInt(Result::fightTicks).toArray());
         }
-        // After the attackers stand, so the boss's first scaling counts them and their gear.
-        BenchCompat.prepare(boss, preset);
-        int interval = (int) Math.ceil(20 / attackers.get(0).getAttributeValue(Attributes.ATTACK_SPEED));
-        int[] ticks = {0, 0, 0, 0}; // total, fight, most adds, staggers
-        double[] held = {0, 0}; // the net's total at the last look, held back while staggered
-        boolean[] state = {false, false}; // over, staggered at the last look
-        h.onEachTick(() -> {
-            if (state[0]) return;
-            if (!boss.isAlive() || boss.isDeadOrDying() || ticks[0] >= MAX_TICKS) {
-                state[0] = true;
-                Result r = new Result(bossId, preset, players, ticks[1], ticks[0], ticks[2], boss.isDeadOrDying(), ticks[3],
-                        BenchCompat.netHeld(boss), held[1], BenchCompat.shimmers(boss), BenchCompat.gearHealth(boss),
-                        BenchCompat.gearDamage(boss));
-                BenchCompat.done(boss);
-                boss.discard();
-                for (ServerPlayer p : attackers) h.getLevel().getServer().getPlayerList().remove(p);
-                CoreTests.clearWeather(h.getLevel());
-                release.run();
-                done.accept(r);
-                return;
-            }
-            ticks[0]++;
-            for (int i = 0; i < attackers.size(); i++) {
-                ServerPlayer p = attackers.get(i);
-                Vec3 to = boss.position().add(offsets.get(i));
-                p.teleportTo(to.x, to.y, to.z);
-                p.setDeltaMovement(Vec3.ZERO);
-                restore(p);
-            }
-            BenchCompat.chores(boss, ticks[0]);
-            ticks[2] = Math.max(ticks[2], BenchCompat.adds(boss));
-            if (BenchCompat.canBeHurt(boss)) {
-                ticks[1]++;
-                for (int i = 0; i < attackers.size(); i++) {
-                    if ((ticks[1] + i * interval / attackers.size()) % interval == 0) hit(boss, attackers.get(i));
+
+        public int minTicks() {
+            return runs.stream().mapToInt(Result::fightTicks).min().orElse(0);
+        }
+
+        public int maxTicks() {
+            return runs.stream().mapToInt(Result::fightTicks).max().orElse(0);
+        }
+
+        /** Whether every fight asked for was fought and ended. */
+        public boolean finished() {
+            return runs.size() == requested && runs.stream().allMatch(Result::finished);
+        }
+
+        public String line() {
+            return LOG_MEDIAN + " version=" + BenchCompat.VERSION + " boss=" + boss + " preset=" + preset + " players=" + players
+                    + " runs=" + runs.size() + "/" + requested + " fightTicks=" + fightTicks() + " min=" + minTicks()
+                    + " max=" + maxTicks() + " finished=" + finished();
+        }
+    }
+
+    /** The median of some values (the upper one of the middle two for an even count; 0 for none). */
+    static int median(int[] values) {
+        if (values.length == 0) return 0;
+        int[] sorted = values.clone();
+        Arrays.sort(sorted);
+        return sorted[sorted.length / 2];
+    }
+
+    /**
+     * Vanilla's shortest gap between two full-strength swings at this attack speed: the attack strength ticker counts the
+     * player's ticks from its last swing (Player.tick), and Player.attack hits at full strength once
+     * {@code getAttackStrengthScale(0.5f)} reaches 1, i.e. once {@code (ticks + 0.5) / (20 / speed)} does, in floats as
+     * vanilla computes it: 12 ticks at 1.6.
+     */
+    static int fullStrengthTicks(double attackSpeed) {
+        float delay = (float) (1.0 / attackSpeed * 20.0);
+        int ticks = 1;
+        while ((ticks + 0.5F) / delay < 1.0F && ticks < 10_000) ticks++;
+        return ticks;
+    }
+
+    /**
+     * {@code runs} fights of one boss, one after another from this tick; {@code done} gets them once all have ended, or
+     * once one has not ended within {@link #MAX_TICKS}.
+     */
+    public static void fights(GameTestHelper h, String bossId, String preset, int players, int runs, Consumer<Median> done) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        Arena arena = new Arena(h, h.absolutePos(AT), CHUNKS);
+        List<Result> results = new ArrayList<>();
+        Runnable[] next = new Runnable[1];
+        next[0] = () -> {
+            arena.sweep();
+            new Fight(h, arena, bossId, preset, players, results.size() + 1, r -> {
+                LOGGER.info(r.line());
+                results.add(r);
+                arena.sweep();
+                if (r.finished() && results.size() < runs) {
+                    later(h, GAP, next[0]);
+                } else {
+                    arena.release();
+                    done.accept(new Median(bossId, preset, players, runs, List.copyOf(results)));
                 }
+            }).start();
+        };
+        next[0].run();
+    }
+
+    /**
+     * Runs {@code task} after {@code delay} ticks as a new schedule entry. GameTestInfo keys its schedule by the Runnable
+     * and, while iterating it, runs an entry and then removes it: a callback that put the same instance back would lose it
+     * at once. A callback that adds a new entry is safe here: a bench test schedules nothing else, so its schedule holds
+     * one entry at a time (and the new one is due on a later tick).
+     */
+    static void later(GameTestHelper h, int delay, Runnable task) {
+        h.runAfterDelay(delay, new Runnable() {
+            @Override
+            public void run() {
+                task.run();
             }
-            // Staggers, and what the net held back since the last look while the boss is staggered.
-            boolean staggered = BenchCompat.staggered(boss);
-            double net = BenchCompat.netHeld(boss);
-            if (staggered) held[1] += net - held[0];
-            held[0] = net;
-            if (staggered && !state[1]) ticks[3]++;
-            state[1] = staggered;
         });
     }
 
     /**
-     * Forces the chunks within {@code radius} chunks of {@code at} that are not forced yet, and waits (on the server thread,
-     * running the chunk system's tasks, 10 s at most) until all of them tick entities: the GameTest grid forces only the
-     * floor's chunks, and a boss that walks off them stops (its AI, its hurt immunity running out), as do the attackers
-     * that follow it. The area is the fight's ground for FailedTestCleanup too ({@link BenchCompat#holdGround}). Vanilla
-     * calls only, the same in 1.1.0. Returns what puts the chunks back.
+     * The ground of a test's fights: the chunks round the spawn forced (the GameTest grid forces only the floor's, and a
+     * boss that walks off them stops: its AI, its hurt immunity running out; so do the attackers following it), held as
+     * the test's ground for FailedTestCleanup ({@link BenchCompat#holdGround}), swept between fights, and given back
+     * however the test ends (a listener on the test: passed, failed, or a fight that threw). Vanilla calls only, the same
+     * in 1.1.0.
      */
-    static Runnable tickArea(GameTestHelper h, BlockPos at, int radius) {
-        ServerLevel level = h.getLevel();
-        ChunkPos mid = new ChunkPos(at);
-        BenchCompat.holdGround(h, new AABB((mid.x - radius) << 4, at.getY() - 64, (mid.z - radius) << 4,
-                (mid.x + radius + 1) << 4, at.getY() + 64, (mid.z + radius + 1) << 4));
-        List<ChunkPos> forced = new ArrayList<>();
-        for (int dx = -radius; dx <= radius; dx++) {
-            for (int dz = -radius; dz <= radius; dz++) {
-                ChunkPos c = new ChunkPos(mid.x + dx, mid.z + dz);
-                if (level.getForcedChunks().contains(c.toLong())) continue;
-                level.setChunkForced(c.x, c.z, true);
-                forced.add(c);
+    static final class Arena {
+        private final GameTestHelper h;
+        private final ServerLevel level;
+        private final AABB area;
+        private final List<ChunkPos> forced = new ArrayList<>();
+        private boolean released;
+        /** The fight running now, cleaned up if the test fails. */
+        private Fight current;
+
+        Arena(GameTestHelper h, BlockPos at, int radius) {
+            this.h = h;
+            this.level = h.getLevel();
+            ChunkPos mid = new ChunkPos(at);
+            area = new AABB((mid.x - radius) << 4, at.getY() - 64, (mid.z - radius) << 4,
+                    (mid.x + radius + 1) << 4, at.getY() + 64, (mid.z + radius + 1) << 4);
+            BenchCompat.holdGround(h, area);
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    ChunkPos c = new ChunkPos(mid.x + dx, mid.z + dz);
+                    if (level.getForcedChunks().contains(c.toLong())) continue;
+                    level.setChunkForced(c.x, c.z, true);
+                    forced.add(c);
+                }
             }
+            // Forced is not ticking yet: run the chunk system on the server thread until they all tick, 10 s at most.
+            long until = Util.getMillis() + 10_000;
+            while (Util.getMillis() < until && !allTick(mid, radius)) {
+                if (!level.getChunkSource().pollTask()) LockSupport.parkNanos(100_000L);
+            }
+            h.testInfo.addListener(new GameTestListener() {
+                @Override
+                public void testStructureLoaded(GameTestInfo test) {}
+
+                @Override
+                public void testPassed(GameTestInfo test, GameTestRunner runner) {
+                    release();
+                }
+
+                @Override
+                public void testFailed(GameTestInfo test, GameTestRunner runner) {
+                    // Called from inside the test's tick: never throw out of it.
+                    try {
+                        if (current != null) current.cleanUp();
+                        sweep();
+                    } catch (RuntimeException e) {
+                        LOGGER.warn("{} could not clean up after {}", LOG, test.getTestName(), e);
+                    } finally {
+                        release();
+                    }
+                }
+
+                @Override
+                public void testAddedForRerun(GameTestInfo oldTest, GameTestInfo newTest, GameTestRunner runner) {}
+            });
         }
-        long until = Util.getMillis() + 10_000;
-        while (Util.getMillis() < until && !allTick(level, mid, radius)) {
-            if (!level.getChunkSource().pollTask()) LockSupport.parkNanos(100_000L);
+
+        private boolean allTick(ChunkPos mid, int radius) {
+            for (int x = mid.x - radius; x <= mid.x + radius; x++) {
+                for (int z = mid.z - radius; z <= mid.z + radius; z++) {
+                    if (!level.isPositionEntityTicking(new BlockPos(x << 4, 0, z << 4))) return false;
+                }
+            }
+            return true;
         }
-        return () -> {
+
+        /** Everything but players on the fight's ground goes: what a fight left (drops, adds, projectiles, leftovers). */
+        void sweep() {
+            for (Entity e : level.getEntities((Entity) null, area, e -> !(e instanceof Player))) e.discard();
+            CoreTests.clearWeather(level);
+        }
+
+        /** The forced chunks back as they were (once). */
+        void release() {
+            if (released) return;
+            released = true;
             for (ChunkPos c : forced) level.setChunkForced(c.x, c.z, false);
-        };
+        }
     }
 
-    private static boolean allTick(ServerLevel level, ChunkPos mid, int radius) {
-        for (int x = mid.x - radius; x <= mid.x + radius; x++) {
-            for (int z = mid.z - radius; z <= mid.z + radius; z++) {
-                if (!level.isPositionEntityTicking(new BlockPos(x << 4, 0, z << 4))) return false;
+    /** Healing of the bosses being benched, by UUID: shares of max health (server thread). */
+    private static final Map<UUID, double[]> HEALED = new HashMap<>();
+
+    /** What a benched boss heals, as it heals: the final amount, after every other listener, as far as its max health lets it. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void healed(LivingHealEvent e) {
+        if (HEALED.isEmpty()) return;
+        LivingEntity b = e.getEntity();
+        double[] sum = HEALED.get(b.getUUID());
+        if (sum == null || b.level().isClientSide || b.getHealth() <= 0 || !(e.getAmount() > 0)) return;
+        sum[0] += Math.min(e.getAmount(), b.getMaxHealth() - b.getHealth()) / b.getMaxHealth();
+    }
+
+    /** One fight of a test: a fresh boss and fresh attackers, stepped every tick until the boss dies or MAX_TICKS pass. */
+    private static final class Fight {
+        private final GameTestHelper h;
+        private final Arena arena;
+        private final String bossId, preset;
+        private final int players, run;
+        private final Consumer<Result> done;
+        private final List<ServerPlayer> attackers = new ArrayList<>();
+        private CelestialBoss boss;
+        private Vec3 spawn;
+        private double[] healed;
+        /** Ticks between an attacker's full-strength swings; the bench tick each may swing next; whose turn it is. */
+        private int interval;
+        private int[] ready;
+        private int turn;
+        private int total, fight, maxAdds, staggers;
+        /** The net's total at the last look, and what it held back while the boss was staggered. */
+        private double netSeen, netStaggered;
+        private boolean wasStaggered, over, cleaned;
+        /** The ring's turn: the angle from the boss toward its spawn (kept while the boss stands on it). */
+        private double facing;
+        private double maxDrift;
+
+        Fight(GameTestHelper h, Arena arena, String bossId, String preset, int players, int run, Consumer<Result> done) {
+            this.h = h;
+            this.arena = arena;
+            this.bossId = bossId;
+            this.preset = preset;
+            this.players = players;
+            this.run = run;
+            this.done = done;
+        }
+
+        void start() {
+            BossReference.Row row = BossReference.row(bossId);
+            EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, bossId));
+            boss = (CelestialBoss) h.spawn(type, AT);
+            spawn = boss.position();
+            healed = new double[1];
+            HEALED.put(boss.getUUID(), healed);
+            arena.current = this;
+            for (int i = 0; i < players; i++) {
+                ServerPlayer p = player(h, boss.position());
+                p.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(SOAK);
+                BenchGear.equip(p, row);
+                restore(p);
+                attackers.add(p);
+            }
+            place();
+            // After the attackers stand, so the boss's first scaling counts them and their gear.
+            BenchCompat.prepare(boss, preset);
+            interval = fullStrengthTicks(attackers.get(0).getAttributeValue(Attributes.ATTACK_SPEED));
+            ready = new int[players];
+            later(h, 1, this::step);
+        }
+
+        private void step() {
+            if (over) return;
+            if (!boss.isAlive() || boss.isDeadOrDying() || total >= MAX_TICKS) {
+                finish();
+                return;
+            }
+            total++;
+            place();
+            for (ServerPlayer p : attackers) restore(p);
+            double dx = boss.getX() - spawn.x, dz = boss.getZ() - spawn.z;
+            maxDrift = Math.max(maxDrift, Math.sqrt(dx * dx + dz * dz));
+            BenchCompat.chores(boss, total);
+            maxAdds = Math.max(maxAdds, BenchCompat.adds(boss));
+            if (BenchCompat.canBeHurt(boss)) {
+                fight++;
+                swing();
+            }
+            // Staggers, and what the net held back since the last look while the boss is staggered.
+            boolean staggered = BenchCompat.staggered(boss);
+            double net = BenchCompat.netHeld(boss);
+            if (staggered) netStaggered += net - netSeen;
+            netSeen = net;
+            if (staggered && !wasStaggered) staggers++;
+            wasStaggered = staggered;
+            later(h, 1, this::step);
+        }
+
+        /**
+         * The attackers round the boss: {@link #RING} blocks beyond its half width (it grows with its stages), attacker 0
+         * between it and its spawn, the others evenly round.
+         */
+        private void place() {
+            double tx = spawn.x - boss.getX(), tz = spawn.z - boss.getZ();
+            if (tx * tx + tz * tz >= 1) facing = Math.atan2(tz, tx);
+            double r = boss.getBbWidth() / 2 + RING;
+            for (int i = 0; i < attackers.size(); i++) {
+                double a = facing + Math.PI * 2 * i / attackers.size();
+                ServerPlayer p = attackers.get(i);
+                p.teleportTo(boss.getX() + Math.cos(a) * r, boss.getY(), boss.getZ() + Math.sin(a) * r);
+                p.setDeltaMovement(Vec3.ZERO);
             }
         }
-        return true;
+
+        /** One full-strength hit if the boss's immunity allows one: the next ready attacker in turn swings. */
+        private void swing() {
+            if (boss.invulnerableTime > IMMUNE_ABOVE) return;
+            for (int k = 0; k < attackers.size(); k++) {
+                int i = (turn + k) % attackers.size();
+                if (total < ready[i]) continue;
+                hit(boss, attackers.get(i));
+                ready[i] = total + interval;
+                turn = (i + 1) % attackers.size();
+                return;
+            }
+        }
+
+        private void finish() {
+            over = true;
+            Result r = new Result(bossId, preset, players, run, fight, total, maxAdds, boss.isDeadOrDying(), staggers,
+                    BenchCompat.netHeld(boss), netStaggered, BenchCompat.shimmers(boss), BenchCompat.gearHealth(boss),
+                    BenchCompat.gearDamage(boss), maxDrift, Math.max(0, boss.getHealth()) / boss.getMaxHealth(), healed[0]);
+            cleanUp();
+            done.accept(r);
+        }
+
+        /** The boss and the attackers gone (once): the boss takes its minions and arena edits with it. */
+        void cleanUp() {
+            if (cleaned) return;
+            cleaned = true;
+            over = true;
+            if (arena.current == this) arena.current = null;
+            HEALED.remove(boss.getUUID());
+            BenchCompat.done(boss);
+            if (!boss.isRemoved()) boss.discard();
+            var list = h.getLevel().getServer().getPlayerList();
+            for (ServerPlayer p : attackers) if (list.getPlayer(p.getUUID()) == p) list.remove(p);
+            CoreTests.clearWeather(h.getLevel());
+        }
     }
 
     /**

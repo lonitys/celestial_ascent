@@ -1,10 +1,13 @@
 package com.celestialascent.test;
 
+import com.celestialascent.abyss.VoidSovereign;
+import com.celestialascent.abyss.VoidWraith;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.Preset;
+import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.empire.HealingCrystal;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.stars.AstralSeraph;
@@ -36,7 +39,11 @@ final class BenchCompat {
         return List.of("relaxed", "standard", "finale");
     }
 
-    /** After the attackers stand: no intro, and the preset, which rescales at once (players and their gear). */
+    /**
+     * After the attackers stand: no intro, and the preset, which rescales at once (players and their gear). Only this boss
+     * gets the bench's preset: the Ender Colossus's guards are bosses of their own type and take their tuning from the
+     * config (preset and the sentinel_construct section), as in a real fight.
+     */
     static void prepare(CelestialBoss boss, String preset) {
         boss.skipIntro();
         boss.retune(BossTuning.forPreset(Preset.byName(preset)));
@@ -61,15 +68,18 @@ final class BenchCompat {
 
     /**
      * What a group deals with in a real fight, {@link BossBench#REACTION} ticks after it appears: the boss's minions die
-     * (the Sentinel's shield drones and the Colossus's Riftlings among them), the Ender Colossus's healing crystals
-     * shatter, the Astral Seraph's pillar crystals (its ward) and choir crystals (they heal it) break. The Colossus's
-     * guards are adds the attackers leave alone (they hit the boss only).
+     * (the Sentinel's shield drones and the Colossus's Riftlings among them), and so do the Void Sovereign's wraiths, the
+     * Ender Colossus's healing crystals shatter, the Astral Seraph's pillar crystals (its ward) and choir crystals (they
+     * heal it) break. The Colossus's guards are adds the attackers leave alone (they hit the boss only).
      */
     static void chores(CelestialBoss boss, int tick) {
         ServerLevel level = (ServerLevel) boss.level();
         for (BossMinion m : boss.minions()) if (m.tickCount >= BossBench.REACTION) m.kill();
-        for (HealingCrystal c : level.getEntitiesOfClass(HealingCrystal.class, boss.getBoundingBox().inflate(48))) {
-            if (c.tickCount >= BossBench.REACTION) c.shatter();
+        if (boss instanceof VoidSovereign v) {
+            for (VoidWraith w : v.wraiths()) if (w.tickCount >= BossBench.REACTION) w.kill();
+        }
+        if (boss instanceof EnderColossus c) {
+            for (HealingCrystal crystal : c.healingCrystals()) if (crystal.tickCount >= BossBench.REACTION) crystal.shatter();
         }
         if (boss instanceof AstralSeraph s) {
             List<BlockPos> pillars = new ArrayList<>();
@@ -100,11 +110,12 @@ final class BenchCompat {
         CRYSTAL_SEEN.keySet().removeIf(k -> k.startsWith(id));
     }
 
-    /** Adds alive now: its minions and, for the Ender Colossus, its guards (minor bosses). */
+    /** Adds alive now: its minions, the Void Sovereign's wraiths and, for the Ender Colossus, its guards (minor bosses). */
     static int adds(CelestialBoss boss) {
         AABB around = boss.getBoundingBox().inflate(64);
         int guards = boss.level().getEntitiesOfClass(SentinelConstruct.class, around, g -> g != boss && g.minorBoss() && g.isAlive()).size();
-        return boss.minionCount() + guards;
+        int wraiths = boss instanceof VoidSovereign v ? v.wraiths().size() : 0;
+        return boss.minionCount() + guards + wraiths;
     }
 
     /** Whether the boss is staggered (exhausted) now. */
