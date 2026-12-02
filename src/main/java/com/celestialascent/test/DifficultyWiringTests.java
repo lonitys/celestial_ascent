@@ -8,6 +8,7 @@ import com.celestialascent.boss.difficulty.GearScaling;
 import com.celestialascent.boss.difficulty.GearScore;
 import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.core.ModConfig;
+import com.celestialascent.progress.Progress;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.titans.FrostTitan;
@@ -339,7 +340,8 @@ public final class DifficultyWiringTests {
     /**
      * The reference gear applies at once (review fix): raising it lowers the multipliers of a player already seen, with
      * no new observation (the player is bare by then, so a new one adds nothing). The ratchet holds the ratios before
-     * the reference gear and doesn't change.
+     * the reference gear and doesn't change. Both reference gears come from the player's own best, so no balance number
+     * can break the test.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_refgear")
     public static void referenceGearAppliesAtOnce(GameTestHelper h) {
@@ -350,14 +352,18 @@ public final class DifficultyWiringTests {
         GearScaling.Ratios best = boss.gearBest(p.getUUID());
         h.assertTrue(boss.gearMultipliers().health() > 1.25, "Ascendant gear raises it: x" + boss.gearMultipliers().health());
         p.getInventory().clearContent(); // the hotbar and the armor
-        boss.retune(BossTuning.DEFAULT.withReferenceGear(1.25));
-        CoreTests.eq(h, best, boss.gearBest(p.getUUID()), "the ratchet after reference gear 1.25");
-        near(h, GearScaling.health(best.offense() / 1.25, 0.5), boss.gearMultipliers().health(), 1e-9, "health at reference gear 1.25");
-        near(h, GearScaling.damage(best.defense() / 1.25, 0.5), boss.gearMultipliers().damage(), 1e-9, "damage at reference gear 1.25");
-        boss.retune(BossTuning.DEFAULT.withReferenceGear(2.0));
-        CoreTests.eq(h, GearScaling.Multipliers.NONE, boss.gearMultipliers(), "at reference gear 2 the Ascendant set is below it");
+        double low = Math.min(best.offense(), best.defense()), high = Math.max(best.offense(), best.defense());
+        h.assertTrue(low > 1.05, "both ratios above the reference: " + best);
+        double partway = (1 + low) / 2; // above 1, below both ratios: both multipliers drop and stay above x1
+        boss.retune(BossTuning.DEFAULT.withReferenceGear(partway));
+        CoreTests.eq(h, best, boss.gearBest(p.getUUID()), "the ratchet after reference gear " + partway);
+        near(h, GearScaling.health(best.offense() / partway, 0.5), boss.gearMultipliers().health(), 1e-9, "health at reference gear " + partway);
+        near(h, GearScaling.damage(best.defense() / partway, 0.5), boss.gearMultipliers().damage(), 1e-9, "damage at reference gear " + partway);
+        double above = high * 1.01;
+        boss.retune(BossTuning.DEFAULT.withReferenceGear(above));
+        CoreTests.eq(h, GearScaling.Multipliers.NONE, boss.gearMultipliers(), "at reference gear " + above + " the set is below it");
         near(h, boss.baseMaxHealth(), boss.effectiveMaxHealth(), 0.05, "the health back at x1");
-        CoreTests.eq(h, best, boss.gearBest(p.getUUID()), "the ratchet after reference gear 2");
+        CoreTests.eq(h, best, boss.gearBest(p.getUUID()), "the ratchet after reference gear " + above);
         CoreTests.cleanUp(h, boss, p);
         h.succeed();
     }
@@ -402,6 +408,32 @@ public final class DifficultyWiringTests {
         h.assertTrue(boss.eligiblePlayers().contains(late), "1.2 times the share of the new max");
         CoreTests.cleanUp(h, boss, early);
         h.getLevel().getServer().getPlayerList().remove(late);
+        h.succeed();
+    }
+
+    /**
+     * The killing blow counts toward the loot share (review fix; the bug is older than B1): the share is credited where
+     * the hit takes the health (actuallyHurt), before LivingEntity.hurt calls die(), which fixes the loot recipients and
+     * records the kill for each one online. A hit counts once: just under the share by 3 %, a hit of 2 % leaves the player
+     * 1 % short; then the killing blow takes the last 3 % and the player gets the kill.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_loot_kill")
+    public static void killingBlowCountsTowardTheLootShare(GameTestHelper h) {
+        FrostTitan boss = frost(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        boss.retune(BossTuning.legacy());
+        double need = ModConfig.BOSS_LOOT_SHARE.get();
+        h.assertTrue(need > 0.03 && need < 0.9, "a loot share this test can deal: " + need);
+        h.assertFalse(Progress.has(p, boss.bossId()), "a fresh player has no kill");
+        boss.creditDamage(p, (float) ((need - 0.03) * boss.getMaxHealth()));
+        boss.hurt(boss.damageSources().indirectMagic(p, p), boss.getMaxHealth() * 0.02f);
+        h.assertFalse(boss.eligiblePlayers().contains(p), "a hit counts once: 1 % short of the share");
+        boss.setHealth(boss.getMaxHealth() * 0.03f);
+        boss.invulnerableTime = 0;
+        boss.hurt(boss.damageSources().indirectMagic(p, p), boss.getMaxHealth() * 0.05f); // under the 8 % cap; 3 % are left
+        h.assertTrue(boss.isDeadOrDying(), "the killing blow");
+        h.assertTrue(Progress.has(p, boss.bossId()), "the killing blow's share counted: the player is a loot recipient");
+        CoreTests.cleanUp(h, boss, p);
         h.succeed();
     }
 }

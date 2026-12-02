@@ -17,8 +17,9 @@ import java.util.UUID;
  * health = clamp(1 + (mean of max(offense ratio, 1) - 1) x strength, 1, 4)
  * damage = clamp(1 + (mean of max(defense ratio, 1) - 1) x strength, 1, 2.5)
  * </pre>
- * Only up, per player: gear below the reference never makes a boss weaker than its preset, and never dilutes another
- * player's scaling (each ratio counts as at least 1 in the mean, so an idle companion in no armor can't cancel a tank's).
+ * Only up, per player: gear below the reference never makes a boss weaker than its preset, and counts as reference
+ * gear in the mean (each ratio counts as at least 1), so an idle companion in no armor dilutes a tank's scaling no more
+ * than a companion in reference gear would.
  * The ratchet: within one fight (one boss entity, saved with it) each player counts with the highest ratios they have
  * shown, so starting with a weak weapon and switching later doesn't help; a player who leaves drops out of the mean. The
  * ratchet holds the ratios before the referenceGear, which divides them when the mean is taken, so a change to it
@@ -79,7 +80,7 @@ public final class GearScaling {
 
     /**
      * The multipliers for the players present: the mean of their best ratios, each divided by the boss's
-     * {@code referenceGear} and counted as at least 1 per component (gear below the reference never dilutes the scaling).
+     * {@code referenceGear} and counted as at least 1 per component (gear below the reference counts as reference gear).
      * A reference gear that is not finite or not above 0 counts as 1, as the resolver reads the config (BossTuning). None
      * for nobody or strength 0.
      */

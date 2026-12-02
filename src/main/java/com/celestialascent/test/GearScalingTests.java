@@ -119,11 +119,12 @@ public final class GearScalingTests {
     }
 
     /**
-     * Gear below the reference never dilutes the scaling (review fix): each player's ratio counts as at least 1 in the
-     * mean, per component, so an idle companion in no armor can't cancel a tank's scaling.
+     * Gear below the reference counts as reference gear (review fix): each player's ratio counts as at least 1 in the
+     * mean, per component, so an idle companion in no armor dilutes a tank's scaling no more than a companion in
+     * reference gear would.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
-    public static void belowReferenceGearNeverDilutes(GameTestHelper h) {
+    public static void belowReferenceGearCountsAsReference(GameTestHelper h) {
         GearScaling g = new GearScaling();
         g.observe(A, new GearScaling.Ratios(2.0, 1.6));
         g.observe(B, new GearScaling.Ratios(0.2, 0.3));

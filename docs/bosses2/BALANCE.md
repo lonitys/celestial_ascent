@@ -76,8 +76,8 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
   and a creative player's gear doesn't count; their survival players are bare, hold a single item below a boss's
   reference, or wear strong armor only in checks without a boss's hit. No multiplier rises, and the full suite (1288 with
   the world-difficulty hit) passed unchanged. Boss tests run on Normal, where the difficulty changes nothing. The review
-  fixes (reference gear live, loot share as shares of max health, no dilution below the reference) pinned none either
-  (1292).
+  fixes (reference gear live, loot share as shares of max health, gear below the reference counting as reference gear,
+  the killing blow's share) pinned none either (1293).
 
 ## Attack survey (2.0)
 

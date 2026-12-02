@@ -2583,12 +2583,25 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (hit && !level().isClientSide) {
             float lost = Math.max(0, before - getHealth());
             Entity attacker = src.getEntity();
-            if (attacker instanceof Player p) creditShare(p.getUUID(), lost);
             // The AI step staggers the boss when its poise breaks. An ally's damage (its own reflected arrow) adds none.
             if (attacker != null && !isAlly(attacker)) recordPoise(lost);
             ai.recordDamage(src, lost); // the ranged rule
         }
         return hit;
+    }
+
+    /**
+     * Credits a player's loot share where the hit takes the health, once per hit: LivingEntity.hurt calls this, then
+     * checks for death and calls {@link #die}, which fixes the loot recipients, so the killing blow's share counts. The
+     * health actually lost: after armor, absorption and the damage events, in attribute points (the damage scale already
+     * divided the hit in {@link #hurt}). Nothing for a hit that never gets here (a scene, invulnerability, a cancelled
+     * event).
+     */
+    @Override
+    protected void actuallyHurt(DamageSource src, float amount) {
+        float before = getHealth();
+        super.actuallyHurt(src, amount);
+        if (!level().isClientSide && src.getEntity() instanceof Player p) creditShare(p.getUUID(), Math.max(0, before - getHealth()));
     }
 
     /**
