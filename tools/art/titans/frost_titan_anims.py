@@ -889,17 +889,15 @@ def _transition(name, frm, to, burst):
     trem = lambda t: tremor(t, 16, 20, 42, 48, 1.0, 20)
     hipT = T((0, a["hip"]), *burst["hip"], (44, burst["hold"]["hip"]), (60, b["hip"]), (70, b["hip"]))
     bodyT = T((0, a["body"]), *burst["body"], (44, burst["hold"]["body"]), (60, b["body"]), (70, b["body"]))
-    feet = feet_track((0, (a["fx"],) + tuple(a["fz"])), (6, (a["fx"],) + tuple(a["fz"])),
-                      (14, (b["fx"],) + tuple(b["fz"])), (70, (b["fx"],) + tuple(b["fz"])))
+    # It steps into the new stance one foot after the other (the right 3-7, the left 7-11), the other planted where it
+    # stands, as the Magma Titan does (both feet used to slide out together over 6-14, both off the ground at 10).
+    sa, sb = stance(a["fx"], a["fz"]), stance(b["fx"], b["fz"])
+    step = 2.4 if (a["fx"], tuple(a["fz"])) != (b["fx"], tuple(b["fz"])) else 0.0
 
     def feet_fn(t):
-        f = feet(t)
         k = t / 0.05
-        for nm, o in (("right", 6), ("left", 9)):
-            y = 2.4 * math.sin(math.pi * min(1, max(0, (k - o) / 5))) if (a["fx"] != b["fx"]) else 0.0
-            p0 = f[nm][0]
-            f[nm] = ((p0[0], y, p0[2]), (0, 0, 0))
-        return f
+        return {nm: (tuple(rk.step_arc(k, t0, t0 + 4, sa[nm][0], sb[nm][0], step)), (0, 0, 0))
+                for nm, t0 in (("right", 3), ("left", 7))}
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, 0.4 * trem(t), 0)), body_rot=v3(bodyT), feet=feet_fn,
                  knee_out=lambda t: float(T((0, (a["knee"], 0, 0)), (14, (burst["knee"], 0, 0)), (44, (burst["knee"], 0, 0)),
                                             (60, (b["knee"], 0, 0)), (70, (b["knee"], 0, 0)))(t)[0]))
