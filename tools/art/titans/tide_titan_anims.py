@@ -16,7 +16,6 @@ out of it, risen by tick 40 for the veterans' 40-tick intro), phase2/phase3 (70:
 ground and the tide surges), death (140, held: it collapses and dissolves into water), stagger (50). They are not
 retimed: Java times what it does around them to the clip (CelestialBoss.sceneTickOf).
 """
-import itertools
 import math
 
 import numpy as np
@@ -28,6 +27,7 @@ import titanlib as tl
 from titanlib import Clip, Track, env, shake
 from anim_helpers import TAU
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.family import Family
@@ -82,7 +82,7 @@ class _StageLegs:
     def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
         p = getattr(c, "stage", 0)
         if not p:
-            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow)
+            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow, continuous=True)
         b, w = POSE[p], c.stage_w
         zero = lambda t: (0.0, 0.0, 0.0)
         hip0, body0 = hip or zero, body_rot or zero
@@ -97,7 +97,7 @@ class _StageLegs:
             return f
         return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
                                lambda t: np.asarray(body0(t), float) + np.asarray(b["body"], float) * w(t),
-                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow)
+                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow, continuous=True)
 
 
 def legs():
@@ -267,23 +267,13 @@ def aim(c, t_tick, direction, guess=(0.0, 0.0, 0.0), arm=None):
     return tuple(float(x) for x in r.x)
 
 
-def near(v, prev):
-    """The Euler triple turning the trident as ``v`` does that lies nearest ``prev`` (each angle +-360, or the other
-    branch (x+180, 180-y, z+180); nearest by the largest angle change, then the sum of squares), ``v`` itself unless
-    another is nearer. GeckoLib interpolates each angle on its own between two keys, so a solved turn (``aim``,
-    ``strike``) written as a far triple of the same rotation swings the long way round from the key before it (the
-    tidal wave's sweep went 260 degrees where 100 do). Kept local to this script: a shared animkit helper comes in
-    phase 3."""
-    x, y, z = (float(a) for a in v)
-    p = [float(a) for a in prev]
-    cost = lambda q: (max(abs(q[i] - p[i]) for i in range(3)), sum((q[i] - p[i]) ** 2 for i in range(3)))
-    best = (x, y, z)
-    for b in ((x, y, z), (x + 180, 180 - y, z + 180)):
-        for d in itertools.product((-360, 0, 360), repeat=3):
-            q = (b[0] + d[0], b[1] + d[1], b[2] + d[2])
-            if cost(q) < cost(best):
-                best = q
-    return best
+def trident_keys(c, *keys):
+    """The trident's rotation keys over ticks; solved turns (``aim``, ``strike``) passed as ``euler.free(v)`` (or a share
+    of one, ``0.8 * free``). GeckoLib interpolates each angle on its own between two keys, so a solved turn written as a
+    far triple of the same rotation swings the long way round (the tidal wave's sweep went 260 degrees where 100 do):
+    ``animkit.euler.keys`` picks each solved key's triple with every fixed key before and after it in view, the stage
+    pose the clip already has on the trident included."""
+    c.rot("trident", euler.keys(c, "trident", K(*keys), rig().rest_rot("trident")))
 
 
 def strike(c, t_tick, target, guess=(25, 0, 4, -60), up=(0.05, 1.0, 0.1), strict=1.0):
@@ -334,10 +324,23 @@ def shrug(c):
         c.f(f"{nm}_arm", "position", f)
 
 
-def finish(c, loop=False):
+def solved(c, ends="both"):
+    """The solved rotations (the legs' IK) settled on the triples the clip's neighbours start from (``ends``: "both", "end"
+    for the intro, whose start is free, "start" for the held death; animkit.euler.settle), and the bake sampled finer
+    wherever GeckoLib's per-axis lerp would carry the trident off its path between two samples (``TRIDENT_CHAIN``)."""
+    euler.settle(c, ends)
+    euler.sample_finer(c, TRIDENT_CHAIN, {b: rig().rest_rot(b) for b in TRIDENT_CHAIN})
+    return c
+
+
+# The trident's chain, root first: what GeckoLib lerps per axis between two samples to place it (euler.sample_finer).
+TRIDENT_CHAIN = ["body", "chest", "right_arm", "right_forearm", "trident"]
+
+
+def finish(c, loop=False, ends="both"):
     shrug(c)
     secondary(c, loop)
-    return c
+    return solved(c, ends)
 
 
 # ------------------------------------------------------------------------------------------------ base poses
@@ -436,7 +439,7 @@ def anim_idle_p(p):
     c.f("tail", "rotation", lambda t: (b["tail"][0] + 1.5 * w(t, 2), ta * w(t), 0))
     c.f("tail_tip", "rotation", lambda t: (b["tail_tip"][0] + 2.0 * w0(t, 2, -0.6), 1.5 * ta * w0(t, 1, -0.9), 0))
     shrug(c)
-    return c
+    return solved(c)
 
 
 # ------------------------------------------------------------------------------------------------ walks
@@ -511,7 +514,7 @@ def anim_walk_p(p):
     c.f("tail_tip", "rotation", lambda t: (b["tail_tip"][0] + 4 * math.sin(2 * TAU * ph(t) - 0.6),
                                            -20 * math.sin(TAU * (ph(t) - 0.45)), 0))
     shrug(c)
-    return c
+    return solved(c)
 
 
 # ------------------------------------------------------------------------------------------------ attacks
@@ -547,9 +550,9 @@ def anim_trident_throw():
             [(0, (0, 0, 0)), (10, (-12, 0, 0)), (15, (-24, 0, 0)), (30, (0, 0, 0))])
     # The trident points forward and up over the shoulder while it is drawn back (a javelin), along the throw at the
     # release; it vanishes as it leaves the hand and forms again from water in the hand.
-    back = near(aim(c, 12, (0.15, 0.45, -1.0), (190, 0, 0)), (0, 0, 0))   # from the rest the short way, not 247 degrees
-    c.rot("trident", K((0, (0, 0, 0)), (8, tuple(0.8 * np.asarray(back))), (12, back), (14, back), (15, back),
-                       (20, back), (21, (0, 0, 0), "hold"), (30, (0, 0, 0))))
+    back = euler.free(aim(c, 12, (0.15, 0.45, -1.0), (190, 0, 0)))
+    trident_keys(c, (0, (0, 0, 0)), (8, 0.8 * back), (12, back), (14, back), (15, back), (20, back), (21, (0, 0, 0), "hold"),
+                 (30, (0, 0, 0)))
     c.scl("trident", K((0, (1, 1, 1)), (14.6, (1, 1, 1)), (15, (0.01, 0.01, 0.01), "lin"), (21, (0.01, 0.01, 0.01)),
                        (27, (1.08, 1.08, 1.08), "out"), (30, (1, 1, 1))))
     return finish(c)
@@ -583,9 +586,9 @@ def anim_tidal_wave():
     for s, nm in SIDES:
         c.f(f"{nm}_arm", "rotation", lambda t: (-8 * push(t), 0, 0))
     # the trident trails low behind, then sweeps round with the arm, prongs leading forward
-    trail = near(aim(c, 12, (0.4, -0.5, 0.75), (40, 0, 0)), (0, 0, 0))
-    lead = near(aim(c, 16, (0.3, 0.25, -1.0), (180, 0, 0)), trail)   # the sweep the short way, not 260 degrees
-    c.rot("trident", K((0, (0, 0, 0)), (12, trail), (15, trail), (16, lead, "snap"), (end, lead), (41, (0, 0, 0))))
+    trail = euler.free(aim(c, 12, (0.4, -0.5, 0.75), (40, 0, 0)))
+    lead = euler.free(aim(c, 16, (0.3, 0.25, -1.0), (180, 0, 0)))
+    trident_keys(c, (0, (0, 0, 0)), (12, trail), (15, trail), (16, lead, "snap"), (end, lead), (41, (0, 0, 0)))
     return finish(c)
 
 
@@ -621,10 +624,9 @@ def anim_whirlpool():
     # both hands on the shaft circle the same way round (the left's values not mirrored)
     for s, nm in SIDES:
         c.f(f"{nm}_arm", "rotation", lambda t: (18 * math.sin(om(t)) * chan(t), 0, 14 * math.cos(om(t)) * chan(t)))
-    down = aim(c, 10, (0.05, -1.0, -0.25), (150, 0, 0))
-    lift = aim(c, 8, (0.0, -1.0, -0.4), (150, 0, 0))
-    c.rot("trident", K((0, (0, 0, 0)), (6, tuple(0.8 * np.asarray(lift))), (8, lift), (10, down, "snap"), (end, down),
-                       (54, lift), (64, (0, 0, 0))))
+    down = euler.free(aim(c, 10, (0.05, -1.0, -0.25), (150, 0, 0)))
+    lift = euler.free(aim(c, 8, (0.0, -1.0, -0.4), (150, 0, 0)))
+    trident_keys(c, (0, (0, 0, 0)), (6, 0.8 * lift), (8, lift), (10, down, "snap"), (end, down), (54, lift), (64, (0, 0, 0)))
     return finish(c)
 
 
@@ -665,9 +667,9 @@ def anim_riptide_lunge():
             [(0, (0, 0, 0)), (9, (-60, 0, 0)), (11, (-62, 0, 0)), (12, (-6, 0, 0), "snap"), (end, (-6, 0, 0)), (22, (-30, 0, 0)),
              (35, (0, 0, 0))],
             [(0, (0, 0, 0)), (9, (-58, 0, 0)), (12, (-30, 0, 0), "snap"), (end, (-30, 0, 0)), (22, (-20, 0, 0)), (35, (0, 0, 0))])
-    level = aim(c, 10, (0.0, 0.05, -1.0), (100, 0, 0))
-    thrust = aim(c, 13, (0.0, -0.05, -1.0), (180, 0, 0))
-    c.rot("trident", K((0, (0, 0, 0)), (7, level), (11, level), (12, thrust, "snap"), (end, thrust), (24, (40, 0, 0)), (35, (0, 0, 0))))
+    level = euler.free(aim(c, 10, (0.0, 0.05, -1.0), (100, 0, 0)))
+    thrust = euler.free(aim(c, 13, (0.0, -0.05, -1.0), (180, 0, 0)))
+    trident_keys(c, (0, (0, 0, 0)), (7, level), (11, level), (12, thrust, "snap"), (end, thrust), (24, (40, 0, 0)), (35, (0, 0, 0)))
     return finish(c)
 
 
@@ -694,9 +696,9 @@ def anim_trident_volley():
             [(0, (0, 0, 0)), (12, (-30, 0, 0)), (15, (-8, 0, 0), "snap"), (arrive, (-8, 0, 0)), (34, (0, 0, 0))],
             [(0, (0, 0, 0)), (12, (-40, 0, 0)), (15, (-14, 0, 0), "snap"), (arrive, (-14, 0, 0)), (34, (0, 0, 0))])
     c.f("right_arm", "rotation", lambda t: (-4 * pulse(t, arrive, 1, 4), 0, 0))
-    up = aim(c, 15, (0.0, 1.0, -0.35), (180, 0, 0))
-    low = aim(c, 12, (0.1, -0.35, -1.0), (60, 0, 0))
-    c.rot("trident", K((0, (0, 0, 0)), (12, low), (14, low), (15, up, "snap"), (arrive, up), (26, (60, 0, 0)), (34, (0, 0, 0))))
+    up = euler.free(aim(c, 15, (0.0, 1.0, -0.35), (180, 0, 0)))
+    low = euler.free(aim(c, 12, (0.1, -0.35, -1.0), (60, 0, 0)))
+    trident_keys(c, (0, (0, 0, 0)), (12, low), (14, low), (15, up, "snap"), (arrive, up), (26, (60, 0, 0)), (34, (0, 0, 0)))
     return finish(c)
 
 
@@ -722,8 +724,8 @@ def anim_water_jet():
                          (48, (0, 0, 0))))
     c.rot("right_forearm", K((0, (0, 0, 0)), (8, (-6, 0, 0)), (end, (-6, 0, 0)), (48, (0, 0, 0))))
     c.f("right_arm", "rotation", lambda t: (6 * kick(t) + tremor(t, 12, 14, end - 2, end, 1.0, 19, 4), 0, 0))
-    ahead = aim(c, 12, (0.0, -0.05, -1.0), (180, 0, 0))
-    c.rot("trident", K((0, (0, 0, 0)), (8, ahead), (end, ahead), (40, ahead), (48, (0, 0, 0))))
+    ahead = euler.free(aim(c, 12, (0.0, -0.05, -1.0), (180, 0, 0)))
+    trident_keys(c, (0, (0, 0, 0)), (8, ahead), (end, ahead), (40, ahead), (48, (0, 0, 0)))
     # the claw held up under the shaft before its chest, steadying the aim
     c.rot("left_arm", K((0, (0, 0, 0)), (8, M((-62, 0, -26), 1)), (12, M((-64, 0, -28), 1)), (end, M((-64, 0, -28), 1)),
                         (40, M((-50, 0, -20), 1)), (48, (0, 0, 0))))
@@ -777,13 +779,14 @@ def anim_rising_tide():
     # overhead in both hands, prongs to the sky, then the butt onto TRIDENT_BUTT at the impact (the right hand and the
     # trident's turn, solved)
     raised = ((-150, 0, 4), (-24, 0, 0))
-    up = aim(c, 12, (0.0, 1.0, 0.05), (175, 0, 0), arm=raised)
+    up = euler.free(aim(c, 12, (0.0, 1.0, 0.05), (175, 0, 0), arm=raised))
     hit, trot = strike(c, 16, TRIDENT_BUTT)
+    trot = euler.free(trot)
     c.rot("right_arm", K((0, (0, 0, 0)), (12, raised[0]), (15, (-154, 0, 4)), (16, tuple(hit.arm), "in3"), (26, tuple(hit.arm)),
                          (40, (0, 0, 0))))
     c.rot("right_forearm", K((0, (0, 0, 0)), (12, raised[1]), (15, (-26, 0, 0)), (16, tuple(hit.fore), "in3"),
                              (26, tuple(hit.fore)), (40, (0, 0, 0))))
-    c.rot("trident", K((0, (0, 0, 0)), (12, up), (15, up), (16, trot, "in3"), (26, trot), (40, (0, 0, 0))))
+    trident_keys(c, (0, (0, 0, 0)), (12, up), (15, up), (16, trot, "in3"), (26, trot), (40, (0, 0, 0)))
     c.rot("left_arm", K((0, (0, 0, 0)), (12, M((-140, 0, -14), 1)), (15, M((-144, 0, -14), 1)), (16, M((14, 0, 48), 1), "in3"),
                         (26, M((12, 0, 46), 1)), (40, (0, 0, 0))))
     c.rot("left_forearm", K((0, (0, 0, 0)), (12, (-40, 0, 0)), (16, (-30, 0, 0), "in3"), (26, (-30, 0, 0)), (40, (0, 0, 0))))
@@ -865,7 +868,8 @@ def anim_undertow():
              (76, (0, 0, 0))])
     c.f("left_arm", "rotation", lambda t: M((14 * haul(t) * chan(t), 0, 0), 1))
     c.f("left_forearm", "rotation", lambda t: (-16 * haul(t) * chan(t), 0, 0))
-    c.rot("trident", K((0, (0, 0, 0)), (12, r0), (crash - 3, r1), (crash, (40, 0, 0), "in3"), (66, (30, 0, 0)), (76, (0, 0, 0))))
+    trident_keys(c, (0, (0, 0, 0)), (12, euler.free(r0)), (crash - 3, euler.free(r1)), (crash, (40, 0, 0), "in3"), (66, (30, 0, 0)),
+                 (76, (0, 0, 0)))
     return finish(c)
 
 
@@ -903,7 +907,8 @@ def anim_stagger():
     plant = (-21.0, 0.0, -24.0)
     lean, lrot = strike(c, 12, plant, up=(0.05, 1.0, 0.3), strict=1.0)
     rise, rrot = strike(c, 38, plant, guess=tuple(lean.arm) + (lean.fore[0],), up=(0.05, 1.0, 0.3), strict=1.0)
-    c.rot("trident", K((0, (0, 0, 0)), (4, (-10, 0, 0), "out"), (12, lrot), (38, rrot), (48, (4, 0, 0)), (50, (0, 0, 0))))
+    trident_keys(c, (0, (0, 0, 0)), (4, (-10, 0, 0), "out"), (12, euler.free(lrot)), (38, euler.free(rrot)), (48, (4, 0, 0)),
+                 (50, (0, 0, 0)))
     c.rot("right_arm", K((0, (0, 0, 0)), (4, (24, 0, 30), "out"), (12, tuple(lean.arm)), (38, tuple(rise.arm)), (48, (-4, 0, 0)),
                          (50, (0, 0, 0))))
     c.rot("right_forearm", K((0, (0, 0, 0)), (4, (-14, 0, 0)), (12, tuple(lean.fore)), (38, tuple(rise.fore)), (50, (0, 0, 0))))
@@ -955,13 +960,15 @@ def _transition(name, frm, to, surge, two_hands, roar):
     # the trident: up over its head (the right hand, the left too with two_hands), the butt struck onto TRIDENT_BUTT at
     # the surge (solved), up again as it roars
     raised = ((-152, 0, 6), (-24, 0, 0))
-    up = aim(c, S - 4, (0.0, 1.0, 0.05), (175, 0, 0), arm=raised)
+    up = euler.free(aim(c, S - 4, (0.0, 1.0, 0.05), (175, 0, 0), arm=raised))
     hit, trot = strike(c, S, TRIDENT_BUTT)
+    trot = euler.free(trot)
     rk_ = {k[0]: k[1] for k in roar["rarm"]}
     rf_ = {k[0]: k[1] for k in roar["rfore"]}
-    roar_t = [(k, aim(c, k, d, (120, 0, 0), arm=(rk_[k], rf_[k])), "out" if i == 0 else "io") for i, (k, d) in enumerate(roar["aim"])]
-    c.rot("trident", K((0, a["trident"]), (3, (20, 0, 0), "out"), (S - 4, up), (S - 1, up), (S, trot, "in3"), (S + 8, trot),
-                       *roar_t, (60, b["trident"]), (70, b["trident"])))
+    roar_t = [(k, euler.free(aim(c, k, d, (120, 0, 0), arm=(rk_[k], rf_[k]))), "out" if i == 0 else "io")
+              for i, (k, d) in enumerate(roar["aim"])]
+    trident_keys(c, (0, a["trident"]), (3, (20, 0, 0), "out"), (S - 4, up), (S - 1, up), (S, trot, "in3"), (S + 8, trot),
+                 *roar_t, (60, b["trident"]), (70, b["trident"]))
     c.rot("right_arm", K((0, a["rarm"]), (3, (-30, 0, 20), "out"), (S - 4, raised[0]), (S - 1, (-156, 0, 6)), (S, tuple(hit.arm), "in3"),
                          (S + 8, tuple(hit.arm)), *roar["rarm"], (60, b["rarm"]), (70, b["rarm"])))
     c.rot("right_forearm", K((0, a["rfore"]), (3, (-20, 0, 0)), (S - 4, raised[1]), (S - 1, (-26, 0, 0)), (S, tuple(hit.fore), "in3"),
@@ -1057,12 +1064,13 @@ def anim_intro():
     # butt struck onto TRIDENT_BUTT on the slam (solved), the claw arm wide
     raised = ((-150, 0, 4), (-8, 0, 0))
     crouch = ((-40, 0, -4), (-70, 0, 0))
-    low = aim(c, 0, (0.0, 1.0, 0.25), (110, 0, 0), arm=crouch)
-    up = aim(c, 50, (0.1, 1.0, 0.0), (175, 0, 0), arm=raised)
-    down = aim(c, S - 2, (0.05, 1.0, 0.0), (120, 0, 0), arm=((-120, 0, 6), (-30, 0, 0)))
+    low = euler.free(aim(c, 0, (0.0, 1.0, 0.25), (110, 0, 0), arm=crouch))
+    up = euler.free(aim(c, 50, (0.1, 1.0, 0.0), (175, 0, 0), arm=raised))
+    down = euler.free(aim(c, S - 2, (0.05, 1.0, 0.0), (120, 0, 0), arm=((-120, 0, 6), (-30, 0, 0))))
     hit, trot = strike(c, S, TRIDENT_BUTT)
-    c.rot("trident", K((0, low), (U - 1, low), (U + 1, (10, 0, -10), "snap"), (40, (20, 0, -8)), (50, up),
-                       (76, up), (S - 2, down), (S, trot, "in3"), (106, trot), (120, (0, 0, 0))))
+    trot = euler.free(trot)
+    trident_keys(c, (0, low), (U - 1, low), (U + 1, (10, 0, -10), "snap"), (40, (20, 0, -8)), (50, up), (76, up), (S - 2, down),
+                 (S, trot, "in3"), (106, trot), (120, (0, 0, 0)))
     c.rot("right_arm", K((0, crouch[0]), (U - 1, (-42, 0, -4)), (U + 1, (-30, 0, 70), "snap"), (34, (-20, 0, 60)), (40, (-24, 0, 50)),
                          (50, raised[0]), (76, (-148, 0, 4)), (S - 2, (-120, 0, 6)), (S, tuple(hit.arm), "in3"), (106, tuple(hit.arm)),
                          (120, (0, 0, 0))))
@@ -1076,7 +1084,7 @@ def anim_intro():
                             (76, (-34, 0, 0)), (S, (-40, 0, 0), "in3"), (106, (-40, 0, 0)), (120, (0, 0, 0))))
     for s, nm in SIDES:
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((tremor(t, 0, U - 2, U - 1, U + 1, 1.8, 23, s), 0, 4 * shud(t)), s))
-    return finish(c)
+    return finish(c, ends="end")
 
 
 def anim_death():
@@ -1128,7 +1136,7 @@ def anim_death():
     c.f("root", "position", lambda t: (0, -10 * (sink(t) ** 1.5), 0))
     c.f("root", "scale", lambda t: ((1 + 0.35 * sink(t)) * (1.0 if sink(t) < 1 else 0.01), max(0.01, 1 - sink(t)) if sink(t) < 1 else 0.01,
                                     (1 + 0.35 * sink(t)) * (1.0 if sink(t) < 1 else 0.01)))
-    return finish(c)
+    return finish(c, ends="start")
 
 
 # ------------------------------------------------------------------------------------------------ the set
