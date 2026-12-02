@@ -42,6 +42,7 @@ import geo_preview as gp
 import stage_preview as sp
 import bosslib as tl
 import sun_herald as sh
+import euler_local
 from animkit import attacks
 from animkit import euler
 from animkit import rig as rk
@@ -71,6 +72,12 @@ CHECK = {
     "pairs": [("r_arm", "trunk"), ("l_arm", "trunk"), ("r_arm", "l_arm"), ("r_arm", "legs"), ("l_arm", "legs")],
     "feet": {"right": "right_foot", "left": "left_foot"},
 }
+
+
+# The bones keyed to turn whole turns on purpose, which the Euler check leaves out (euler_local.check): the flame disc
+# and the rays spin in the renderer (SunHerald.spinningBones); the staff's twirls are solved and continuous (checked
+# like every bone).
+SPIN_BONES = ()
 
 
 def rig():
@@ -1156,10 +1163,11 @@ SHEETS = {
 
 
 def euler_check(data):
-    """No rotation key pair of the exported file turns the long way round (animkit.euler.check), over the model's rest
-    rotations. Both builds run it: this script's ``write`` and sun_herald.py's ``main``."""
+    """No rotation key pair of the exported file turns the long way round (animkit.euler, through euler_local.check:
+    ``SPIN_BONES`` left out), over the model's rest rotations. Both builds run it: this script's ``write`` and
+    sun_herald.py's ``main``."""
     rests = {nm: tuple(sh.rest_rot(nm)) for nm in sh.MODEL.bones if np.any(sh.rest_rot(nm))}
-    return euler.check(data, rests, NAME)
+    return euler_local.check(data, rests, NAME, SPIN_BONES, sh.MODEL.bones)
 
 
 def write(names=None):
