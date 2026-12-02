@@ -83,7 +83,8 @@ class _StageLegs:
     def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
         p = getattr(c, "stage", 0)
         if not p:
-            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow, continuous=True)
+            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow, continuous=True,
+                                   planted=rk.PLANTED_DRIFT)
         b, w = POSE[p], c.stage_w
         zero = lambda t: (0.0, 0.0, 0.0)
         hip0, body0 = hip or zero, body_rot or zero
@@ -98,7 +99,8 @@ class _StageLegs:
             return f
         return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
                                lambda t: np.asarray(body0(t), float) + np.asarray(b["body"], float) * w(t),
-                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow, continuous=True)
+                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow, continuous=True,
+                               planted=rk.PLANTED_DRIFT)
 
 
 def legs():
