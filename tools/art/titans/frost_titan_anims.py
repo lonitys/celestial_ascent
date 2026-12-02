@@ -923,8 +923,10 @@ def anim_phase2():
     a roar at the sky, arms out, fists clenched (10-18), holds it shaking (to 44), sinks into the tense stage-2 stance."""
     hold = dict(hip=(0, -2.0, 0.4), body=(-4, 0, 0), chest=(-18, 0, 0), neck=(-26, 0, 0), jaw=(40, 0, 0), arm=(-12, 76, 82),
                 fore=(-96, 0, 0), armpos=(-0.6, 2.2, 0))
+    # doubled over at 10, its hips sit back over its heels (z 2.2): with them under it the planted right shin, tipped
+    # forward, sank 1.8 into the ground
     return _transition("phase2", 0, 1, dict(
-        hip=[(3, (0, -1.0, 1.6), "out"), (10, (0, -6.4, 0.6)), (18, hold["hip"], "out")],
+        hip=[(3, (0, -1.0, 1.6), "out"), (10, (0, -6.0, 2.2)), (18, hold["hip"], "out")],
         body=[(3, (-6, 0, 0), "out"), (10, (14, 0, 0)), (18, hold["body"], "out")],
         chest=[(3, (-22, 0, 0), "out"), (10, (32, 0, 0)), (18, hold["chest"], "out")],
         neck=[(3, (-26, 0, 0), "out"), (10, (18, 0, 0)), (18, hold["neck"], "out")],
