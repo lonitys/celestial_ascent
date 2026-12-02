@@ -78,9 +78,10 @@ The score is taken per participant. A participant is a player within 64 blocks o
 
 **Offense.** The best melee damage per second from the hotbar:
 - the attack damage the player would have with that item in the main hand, effects included, plus the item's enchantment damage against this boss;
-- times the attack speed with that item.
+- times the attack speed with that item, at most 2 hits a second: a boss takes a full hit at most every 10 ticks
+  (vanilla's hurt immunity), so a faster swing never lands more damage.
 
-The mod's own weakness and resistance multipliers are left out. A player who brings the right element or tier must never make the boss tougher. Ranged and magic damage don't appear in attributes; the safety net covers them.
+The mod's own weakness and resistance multipliers are left out, and so are the permanent constellation bonuses a player earns by killing bosses. A player who brings the right element or tier, or who has climbed the ladder, must never make the boss tougher. Full armor set bonuses come from the gear itself: they count, and the reference includes them when its armor is a full set. Ranged and magic damage don't appear in attributes; the safety net covers them.
 
 **Defense.** The player's effective health against a typical hit of this boss: the median of its attack damages at the current preset, before any gear scaling. It counts:
 - max health;
