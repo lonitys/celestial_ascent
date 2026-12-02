@@ -67,23 +67,29 @@ public final class BenchGear {
     }
 
     /**
-     * Gives a player a reference row's gear: its weapons on the hotbar from slot 0 (infused with the row's element, with
-     * its Sharpness), slot 0 selected, its armor worn (with its Protection), and applies the equipment (a full set's
-     * bonuses included). The rest of the inventory is cleared.
+     * Gives a player a reference row's gear, tiers mixed as the row names them: its weapons on the hotbar from slot 0
+     * (with its Sharpness), slot 0 selected, its armor worn (with its Protection), each item infused with its element if
+     * it names one, and applies the equipment (a full set's bonuses only for a full set). The rest of the inventory is
+     * cleared.
      */
     public static void equip(ServerPlayer p, BossReference.Row row) {
         ServerLevel level = p.serverLevel();
         p.getInventory().clearContent();
         for (int i = 0; i < row.weapons().size(); i++) {
-            ItemStack s = enchanted(level, row.weapons().get(i), Enchantments.SHARPNESS, row.sharpness());
-            if (row.element() != null) s.set(Titans.ELEMENT.get(), Element.valueOf(row.element().toUpperCase(Locale.ROOT)));
-            p.getInventory().setItem(i, s);
+            p.getInventory().setItem(i, stack(level, row.weapons().get(i), Enchantments.SHARPNESS, row.sharpness()));
         }
         p.getInventory().selected = 0;
-        for (String id : row.armor()) {
-            ItemStack s = enchanted(level, id, Enchantments.PROTECTION, row.protection());
+        for (BossReference.Gear g : row.armor()) {
+            ItemStack s = stack(level, g, Enchantments.PROTECTION, row.protection());
             p.setItemSlot(p.getEquipmentSlotForItem(s), s);
         }
         applyEquipment(p);
+    }
+
+    /** A row's item: enchanted, and infused with its titan element if it names one. */
+    public static ItemStack stack(ServerLevel level, BossReference.Gear g, ResourceKey<Enchantment> enchantment, int lvl) {
+        ItemStack s = enchanted(level, g.id(), enchantment, lvl);
+        if (g.element() != null) s.set(Titans.ELEMENT.get(), Element.valueOf(g.element().toUpperCase(Locale.ROOT)));
+        return s;
     }
 }
