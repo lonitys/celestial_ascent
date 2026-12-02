@@ -586,16 +586,19 @@ def anim_charge():
             lz = rk.step_arc(k, end + 3, end + 8, (0, 0, -3.0), (0, 0, 0), 2.0)
         f = (k - 10) / 7.0
         g = run(t)
-        r = np.asarray(r, float) + g * np.array([0, 3.2 * max(0.0, math.sin(TAU * f)), -6.0 * math.sin(TAU * f + 1.2) - 5.0])
-        lz = np.asarray(lz, float) + g * np.array([0, 3.2 * max(0.0, -math.sin(TAU * f)), 6.0 * math.sin(TAU * f + 1.2) + 3.0])
+        # each foot runs a loop: back along the ground (z rising, planted) and forward through the air (z falling,
+        # lifted), up highest as it passes under the hip; a stride of 7 ticks, the feet half a stride apart
+        r = np.asarray(r, float) + g * np.array([0, 3.2 * max(0.0, math.cos(TAU * f + 1.2)), -6.0 * math.sin(TAU * f + 1.2) - 5.0])
+        lz = np.asarray(lz, float) + g * np.array([0, 3.2 * max(0.0, -math.cos(TAU * f + 1.2)), 6.0 * math.sin(TAU * f + 1.2) + 3.0])
         return {"right": (tuple(r), (0, 0, 0)), "left": (tuple(lz), (0, 0, 0))}
-    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, -0.8 * run(t) * abs(math.sin(TAU * (t / 0.05 - 10) / 7.0)), 0)),
+    # the hips lowest over each planted foot's mid-stance (as the other foot passes under them in the air)
+    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, -0.8 * run(t) * abs(math.cos(TAU * (t / 0.05 - 10) / 7.0 + 1.2)), 0)),
                  body_rot=v3(bodyT), feet=feet, knee_out=lambda t: 4 * env(t, tk(2), tk(8), tk(28), tk(36)))
     c.rot("torso", K((0, (0, 0, 0)), (8, (16, -14, 0)), (10, (26, -16, 0), "snap"), (end, (24, -14, 0)), (end + 2, (2, -10, 0), "out"),
                      (end + 5, (15, -6, 0), "io"), (30, (6, -2, 0)), (38, (0, 0, 0))))
     c.f("torso", "rotation", lambda t: (tremor(t, 10, 11, end - 1, end + 1, 0.8, 13), 0, 0))
     # the run: the torso counter-turns with each stride and the free arm drives against the legs (the bashing arm stays
-    # tucked, pumping a little)
+    # tucked, pumping a little): stride is 1 as the right foot reaches farthest forward (landing), -1 the left
     stride = lambda t: math.sin(TAU * (t / 0.05 - 10) / 7.0 + 1.2) * run(t)
     c.f("torso", "rotation", lambda t: (1.5 * abs(stride(t)), 6.0 * stride(t), 2.0 * stride(t)))
     c.f("left_arm", "rotation", lambda t: M((-28.0 * stride(t), 0, 0), 1))
