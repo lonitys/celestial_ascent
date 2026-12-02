@@ -220,24 +220,19 @@ def fist(s, where="bottom"):
     return {"bottom": (16.0, 15.5, -3.0), "front": (16.0, 18.0, -6.0), "grip": (16.0, 19.5, -4.0)}[where]
 
 
-def _check(c, t_tick, nm, r, strict, what):
-    if strict is not None:
-        assert r.err <= strict, f"{c.name} t{t_tick}: the {nm} {what} cannot reach its target, misses by {r.err:.2f}"
-    elif r.err > 1.0:
-        print(f"  ! {c.name} t{t_tick} {nm} {what} misses its target by {r.err:.1f}")
-
-
 def solve(c, t_tick, s, target, guess, where="bottom", strict=None, point=None, **kw):
     """Arm/forearm rotation that puts that side's hand point (or ``point``, bind space on the forearm) on ``target`` at
-    that tick, every other bone as keyed. A contact the gameplay depends on passes ``strict`` (units): missing it by
-    more fails the build; a looser one only warns past a unit."""
+    that tick, every other bone as keyed: a contact through ``animkit.rig.solve``. A contact the gameplay depends on
+    passes ``strict`` (units): missing it by more fails the build; a looser one only warns past a unit. Every contact is
+    measured again in the finished clip (``finish``: animkit.rig.check_contacts)."""
     nm = "right" if s < 0 else "left"
     if getattr(c, "stage", 0):
         assert c.stage_w(tk(t_tick)) == 0, f"{c.name} t{t_tick}: solve where the stage pose has faded out"
     p = point if point is not None else fist(s, where)
-    r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", p, target, M(guess[:3], s) + (guess[3],), **kw)
-    _check(c, t_tick, nm, r, strict, "hand" if point is None else "trident")
-    return r
+    what = "hand" if point is None else "trident"
+    return rk.solve(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", p, target, M(guess[:3], s) + (guess[3],),
+                    strict=strict, label=f"{nm} {what}",
+                    follow=lambda a: rk.shrug_pos(rig(), f"{nm}_arm", s, a, *SHRUG), **kw)
 
 
 def butt_point(trot=(0.0, 0.0, 0.0)):
@@ -316,21 +311,14 @@ def v3(f):
     return lambda t: np.asarray(f(t), float)
 
 
+# How far a raised arm's shoulder moves out and up (animkit.rig.shrug_pos), in full at 140 degrees.
+SHRUG = (3.0, 2.0)
+
+
 def shrug(c):
     """Raised arms lift their shoulders out of the trunk: the shell pauldron sits above the shoulder pivot, so an arm
     raised past about 60 degrees would swing it into the head and the crown. The arm bone moves out and up with it."""
-    rest = {s: rig().rest_rot(f"{nm}_arm") for s, nm in SIDES}
-    for s, nm in SIDES:
-        def f(t, s=s, nm=nm):
-            a = c.eval(f"{nm}_arm", "rotation", t)
-            if a is None:
-                return (0.0, 0.0, 0.0)
-            down = rig().rot(rest[s] + a) @ np.array([0.0, -1.0, 0.0])
-            raise_deg = math.degrees(math.acos(max(-1.0, min(1.0, -down[1]))))
-            k = min(1.0, max(0.0, (raise_deg - 60.0) / 80.0))
-            k = k * k * (3 - 2 * k)
-            return (s * 3.0 * k, 2.0 * k, 0.0)
-        c.f(f"{nm}_arm", "position", f)
+    rk.shrug(rig(), c, SIDES, *SHRUG)
 
 
 def solved(c, ends="both"):
@@ -349,6 +337,7 @@ TRIDENT_CHAIN = ["body", "chest", "right_arm", "right_forearm", "trident"]
 def finish(c, loop=False, ends="both"):
     shrug(c)
     secondary(c, loop)
+    rk.check_contacts(rig(), c)
     return solved(c, ends)
 
 
