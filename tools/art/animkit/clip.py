@@ -209,8 +209,17 @@ class Clip:
                                           f"by GeckoLib's look; key it on the neck")
                 vals[(bone, chan)] = v
                 keeps[(bone, chan)] = simplify(times, v, tol[chan])
+            # chains that share channels (both legs' with the body they hang from) take turns until none adds a key: keys
+            # only grow, so what a later chain adds never undoes an earlier one's (disjoint chains: one turn, as before)
+            chains = getattr(self, "chains", [])
+            while chains:
+                n0 = sum(len(k) for k in keeps.values())
+                for chain in chains:
+                    chain.refine(times, at, vals, keeps)
+                if sum(len(k) for k in keeps.values()) == n0:
+                    break
             need = set()
-            for chain in getattr(self, "chains", []):
+            for chain in chains:
                 need |= chain.refine(times, at, vals, keeps, self)
             if not need - extra:
                 break

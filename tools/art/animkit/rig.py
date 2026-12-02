@@ -93,6 +93,8 @@ class Legs:
     rotation for a heel lift, a toe-off, a turned foot). The hips follow the pelvis, so the thighs stay under it
     when it turns or tilts.
     """
+    # Whether the leg bones hang from the body bone (``BodyLegs``): then the body's turn and offset carry the soles too.
+    HUNG = False
 
     def __init__(self, rig, body="body", sides=(("right", -1), ("left", 1)), names=("{}_leg", "{}_shin", "{}_foot")):
         self.rig = rig
@@ -208,14 +210,20 @@ class Legs:
         if planted is not None:
             chains = clip.__dict__.setdefault("chains", [])
             for sd in self.sides:
-                chans = [(sd["leg"], "position"), (sd["leg"], "rotation"), (sd["shin"], "rotation"), (sd["foot"], "rotation")]
-                chains.append(Chain(chans, self.sole_error(sd), planted))
+                chains.append(Chain(self.sole_channels(sd), self.sole_error(sd), planted))
         return at
+
+    def sole_channels(self, sd):
+        """The channels a leg's sole hangs from, which its ``Chain`` reduces together: the thigh's offset and turn, the
+        shin's and the foot's turns, and the body's offset and turn where the legs hang from it (``HUNG``)."""
+        chans = [(sd["leg"], "position"), (sd["leg"], "rotation"), (sd["shin"], "rotation"), (sd["foot"], "rotation")]
+        return chans + ([(self.body, "position"), (self.body, "rotation")] if self.HUNG else [])
 
     def sole_error(self, sd):
         """A ``Chain`` error for one leg: at each sample where its sole is on the ground as authored (the lowest corner
         of the foot's biggest box within ``PLANTED_Y``), how far the reduced channels put that sole's corners from the
-        authored ones (forward kinematics from the root, as geo_preview's: the legs hang from it)."""
+        authored ones (forward kinematics from the root, as geo_preview's: the legs hang from it, or from the body bone
+        under it, ``HUNG``, whose turn about its pivot and offset then carry them)."""
         rig = self.rig
         foot = rig.bones[sd["foot"]]
         cube = max(foot["cubes"], key=lambda c: c["size"][0] * c["size"][2])
@@ -224,6 +232,7 @@ class Legs:
         corners = np.array([(cm @ np.r_[o[0] + fx * z[0], o[1], o[2] + fz * z[2], 1.0])[:3] for fx in (0, 1) for fz in (0, 1)])
         piv = [rig.pivot(sd[k]) for k in ("leg", "shin", "foot")]
         chans = [(sd["leg"], "rotation"), (sd["shin"], "rotation"), (sd["foot"], "rotation")]
+        body, body_piv = (self.body, "rotation"), self.body_pivot
 
         def soles(v):
             n = len(next(iter(v.values())))
@@ -232,7 +241,12 @@ class Legs:
             p = np.broadcast_to(corners, (n, 4, 3))
             for k in (2, 1, 0):          # foot, then shin, then thigh: p = pivot + R (p - pivot)
                 p = piv[k] + np.einsum("nij,nkj->nki", R[k], p - piv[k])
-            return p + pos[:, None, :]
+            p = p + pos[:, None, :]
+            if self.HUNG:                # then the body the thighs hang from: its turn about its pivot, its offset
+                Rb = _rots(v[body]) if body in v else np.broadcast_to(np.eye(3), (n, 3, 3))
+                p = body_piv + np.einsum("nij,nkj->nki", Rb, p - body_piv)
+                p = p + v.get((self.body, "position"), np.zeros((n, 3)))[:, None, :]
+            return p
 
         def error(at, vals, approx):
             a, b = soles(vals), soles(approx)
@@ -269,7 +283,10 @@ class BodyLegs(Legs):
     each thigh in the body's frame.
 
     It assumes each thigh hangs straight from the body bone and the body bone has no rest rotation: a rig with a bone
-    between them (hips) or a rotated body would get wrong IK without a word, so the constructor refuses both."""
+    between them (hips) or a rotated body would get wrong IK without a word, so the constructor refuses both.
+
+    ``apply(..., planted=)`` reduces the body's channels with each leg's (``HUNG``): the body carries the soles."""
+    HUNG = True
 
     def __init__(self, rig, body="body", sides=(("right", -1), ("left", 1)), names=("{}_leg", "{}_shin", "{}_foot")):
         super().__init__(rig, body, sides, names)

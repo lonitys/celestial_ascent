@@ -5,7 +5,8 @@ geometry maths, as the preview and the game draw it); the root-hung Legs on the 
 strided by ``stride`` for its stage's speed and size keeps its planted feet on the ground (``check.foot_slide``). And the
 contacts (``solve``: a fist set on the ground by its lowest corner, a strict one, the shrug allowed for with ``follow``)
 and their check in the finished clip (``check_contacts``). And the bake's planted soles (``Legs.apply(..., planted=)``, a
-``clip.Chain`` per leg): within 0.01 of where they are authored, on the samples and between them.
+``clip.Chain`` per leg): within 0.01 of where they are authored, on the samples and between them, also where the legs
+hang from the body (``BodyLegs``: the body's channels carry the soles, and both legs' chains share them).
 
     cd tools/art && python -m unittest animkit.test_rig -v
 """
@@ -16,10 +17,10 @@ import numpy as np
 from animkit import family, rig as rk
 
 
-def _geo(hips=False, body_rot=None, root=False):
+def _geo(hips=False, body_rot=None, root=False, soles=None):
     """A body with two legs hanging from it (hip 19, knee 11, ankle 2), as the Sentinel Construct's. hips: the legs hang
     from a "hips" bone under the body instead; body_rot: the body bone's rest rotation; root: the legs hang from the root
-    (the titans)."""
+    (the titans); soles (default: root): each foot gets a box from the ground up to its ankle."""
     bone = lambda name, parent, pivot: {"name": name, "parent": parent, "pivot": list(pivot), "cubes": []}
     bones = [{"name": "root", "pivot": [0, 0, 0], "cubes": []}, bone("body", "root", (0, 19, 0))]
     if body_rot is not None:
@@ -29,7 +30,7 @@ def _geo(hips=False, body_rot=None, root=False):
     for s, nm in ((-1, "right"), (1, "left")):
         bones += [bone(f"{nm}_leg", "root" if root else "hips" if hips else "body", (5.5 * s, 19, 0)),
                   bone(f"{nm}_shin", f"{nm}_leg", (5.5 * s, 11, 0)), bone(f"{nm}_foot", f"{nm}_shin", (5.5 * s, 2, -0.5))]
-        if root:   # a sole: a foot box from the ground up to the ankle
+        if root if soles is None else soles:   # a sole: a foot box from the ground up to the ankle
             bones[-1]["cubes"] = [{"origin": [5.5 * s - 2.5, 0, -5.5], "size": [5, 2, 8], "uv": [0, 0]}]
     return {"bones": bones}
 
@@ -209,20 +210,20 @@ class PlantedTest(unittest.TestCase):
 
     def setUp(self):
         self.gp = family.load("titans").gp
-        self.geo = _geo(root=True)
-        self.rig = rk.Rig(self.geo, self.gp)
 
-    def _drift(self, planted):
+    def _drift(self, planted, hung=False):
         from animkit import check
         from animkit.clip import Clip, Track
+        bones = _geo(root=not hung, soles=True)["bones"]
+        rig = rk.Rig({"bones": bones}, self.gp)
         c = Clip("crouch", 2.0)
         hip = Track([(0.0, (0, -2.0, 0)), (0.6, (0, -3.0, 0.5)), (0.65, (0, -7.0, -1.0), "snap"), (2.0, (0, -3.0, 0))])
         body = Track([(0.0, (0, 0, 0)), (0.65, (14, 6, 0), "snap"), (2.0, (4, 0, 0))])
-        rk.Legs(self.rig).apply(c, hip=hip, body_rot=body, feet=lambda t: {"left": ((0, 0, -3.0), (0, 0, 0))},
-                                planted=planted)
+        (rk.BodyLegs if hung else rk.Legs)(rig).apply(c, hip=hip, body_rot=body, feet=lambda t: {"left": ((0, 0, -3.0), (0, 0, 0))},
+                                                     planted=planted)
         anim = c.bake()
         feet = {"right": "right_foot", "left": "left_foot"}
-        geo = self.gp.load_geo({"minecraft:geometry": [{"description": {}, "bones": self.geo["bones"]}]})
+        geo = self.gp.load_geo({"minecraft:geometry": [{"description": {}, "bones": bones}]})
         worst = 0.0
         for k in range(0, 161):            # quarter ticks: GeckoLib's frames land between the samples too
             t = k * 0.0125
@@ -236,6 +237,12 @@ class PlantedTest(unittest.TestCase):
     def test_planted_soles_stay_within_a_hundredth(self):
         self.assertGreater(self._drift(None), 0.02)                 # the bake alone lets them drift
         self.assertLess(self._drift(rk.PLANTED_DRIFT), 0.01)
+
+    def test_body_hung_soles_too(self):
+        # the legs under the body (BodyLegs): the body's offset and turn carry the soles, so the chain must reduce the
+        # body with each leg; without it no sole ever counted as down and they drifted 0.22 either way
+        self.assertGreater(self._drift(None, hung=True), 0.02)
+        self.assertLess(self._drift(rk.PLANTED_DRIFT, hung=True), 0.01)
 
 
 if __name__ == "__main__":
