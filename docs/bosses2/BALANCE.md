@@ -76,3 +76,8 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
 ## 1.1.0 baseline
 
 ## Balance decisions
+
+- **Attack pace under Relaxed lengthens the short gaps too** (Task 2, `BossTuning.pacedGap`). The spec only forbids a
+  faster pace from shortening a gap below 20 ticks or shortening the 12/6-tick gaps of stages 2 and 3. A slower pace
+  scales every gap, so under Relaxed (×1.25) the 12- and 6-tick gaps become 15 and 8. This is deliberate: "gaps ×1.25"
+  holds for every gap, and stage 3 stays a little calmer on Relaxed. `TuningTests.pacedGapScalesTheGaps` pins it.
