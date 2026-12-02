@@ -1780,6 +1780,16 @@ public class MagmaTitan extends TitanBoss {
     private Telegraph heatZone;
     /** Game time of the pulse {@link #heatZone} is for. */
     private long heatAt = -1;
+    /**
+     * GameTest hook: no heat round it (the attack survey: it burns whoever stands near on every pulse, summed into the
+     * same hit as a pool's burn, and would blur what an attack deals). Not saved.
+     */
+    private boolean heatCalm;
+
+    /** GameTest hook: calms its stage-3 heat (no ring, no burn) or lets it burn again. */
+    public void setHeatCalm(boolean calm) {
+        heatCalm = calm;
+    }
 
     /**
      * Its heat (stage 3), its own aura: on each pulse of the burn clock the ring round it shows, and burns from its second
@@ -1788,7 +1798,7 @@ public class MagmaTitan extends TitanBoss {
      */
     @Override
     protected void auraTick(LivingEntity target) {
-        if (!(level() instanceof ServerLevel) || phase() < 2) return;
+        if (!(level() instanceof ServerLevel) || phase() < 2 || heatCalm) return;
         long now = level().getGameTime();
         if (now % BURN_EVERY != 0) return;
         Telegraph z = Telegraph.circle(floor(position()), AURA_RADIUS).moving();

@@ -250,8 +250,10 @@ public final class BossBench {
      * The ground of a test's fights: the chunks round the spawn forced (the GameTest grid forces only the floor's, and a
      * boss that walks off them stops: its AI, its hurt immunity running out; so do the attackers following it), held as
      * the test's ground for FailedTestCleanup ({@link BenchCompat#holdGround}), swept between fights, and given back
-     * however the test ends (a listener on the test: passed, failed, or a fight that threw). Vanilla calls only, the same
-     * in 1.1.0.
+     * however the test ends: by {@link #release} before the test passes or fails on its own (the fights' end, the
+     * survey's), and otherwise (a fight that threw, a timeout) by the GameTest runner, which frees every forced chunk as a
+     * batch ends, and a bench batch holds one test. A listener on the test sweeps after a failure. Vanilla calls only, the
+     * same in 1.1.0.
      */
     static final class Arena {
         private final GameTestHelper h;
@@ -287,10 +289,15 @@ public final class BossBench {
                 public void testStructureLoaded(GameTestInfo test) {}
 
                 @Override
-                public void testPassed(GameTestInfo test, GameTestRunner runner) {
-                    release();
-                }
+                public void testPassed(GameTestInfo test, GameTestRunner runner) {}
 
+                /*
+                 * No release() in this listener. The runner's own listener on the test, added before this one
+                 * (GameTestRunner.runBatch), has already run as the one-test batch ended: it freed every forced chunk,
+                 * these too, and placed the next batch, whose structures force chunks of their own. Freeing ours now would
+                 * free those of theirs it shares, and a test waits for its chunks forever (it never starts, so it never
+                 * times out).
+                 */
                 @Override
                 public void testFailed(GameTestInfo test, GameTestRunner runner) {
                     // Called from inside the test's tick: never throw out of it.
@@ -299,8 +306,6 @@ public final class BossBench {
                         sweep();
                     } catch (RuntimeException e) {
                         LOGGER.warn("{} could not clean up after {}", LOG, test.getTestName(), e);
-                    } finally {
-                        release();
                     }
                 }
 
@@ -325,7 +330,7 @@ public final class BossBench {
             CoreTests.clearWeather(level);
         }
 
-        /** The forced chunks back as they were (once). */
+        /** The forced chunks back as they were (once): call it before the test passes or fails, never from its listeners. */
         void release() {
             if (released) return;
             released = true;
