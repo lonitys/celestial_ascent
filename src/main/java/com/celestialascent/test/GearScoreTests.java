@@ -1,12 +1,16 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.boss.difficulty.GearScore;
+import com.celestialascent.progress.Constellations;
+import com.celestialascent.progress.Progress;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
@@ -14,6 +18,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageSource;
@@ -23,6 +29,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -38,7 +45,7 @@ public final class GearScoreTests {
     static final String ITEMS = "b1_items";
 
     static void near(GameTestHelper h, double expected, double actual, double eps, String what) {
-        if (Math.abs(expected - actual) > eps) h.fail(what + ": expected " + expected + " but was " + actual);
+        if (!(Math.abs(expected - actual) <= eps)) h.fail(what + ": expected " + expected + " but was " + actual); // NaN fails too
     }
 
     private static AttributeModifier mod(String id, double amount, AttributeModifier.Operation op) {
@@ -122,6 +129,20 @@ public final class GearScoreTests {
         h.succeed();
     }
 
+    /** A non-finite score becomes 0 (NaN would pass Mth.clamp and reach the boss's health), a negative one too. */
+    @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
+    public static void saneScoresAreFiniteAndNotNegative(GameTestHelper h) {
+        double nanHit = GearScore.effectiveHealth(20, 20, 12, 16, Double.NaN);
+        h.assertTrue(Double.isNaN(nanHit), "the raw formula passes a NaN hit on: " + nanHit);
+        near(h, 0, GearScore.sane(nanHit), 0, "NaN");
+        near(h, 0, GearScore.sane(GearScore.effectiveHealth(20, 20, 12, 16, Double.POSITIVE_INFINITY)), 0, "an infinite hit (Inf / Inf)");
+        near(h, 0, GearScore.sane(Double.POSITIVE_INFINITY), 0, "+infinity");
+        near(h, 0, GearScore.sane(Double.NEGATIVE_INFINITY), 0, "-infinity");
+        near(h, 0, GearScore.sane(-3), 0, "negative");
+        near(h, 16.8, GearScore.sane(16.8), 0, "a finite score as it is");
+        h.succeed();
+    }
+
     // ---- players: offense and defense, read from the items ----------------------------------
 
     private static ServerPlayer bare(GameTestHelper h) {
@@ -149,7 +170,15 @@ public final class GearScoreTests {
         p.getInventory().setItem(4, ItemStack.EMPTY);
         near(h, 6.4, GearScore.offense(p, boss), 1e-3, "the wooden sword: (1 + 3) x 1.6");
         p.getInventory().clearContent();
-        near(h, 4.0, GearScore.offense(p, boss), 1e-3, "an empty hotbar: the fist, 1 x 4");
+        near(h, 2.0, GearScore.offense(p, boss), 1e-3, "an empty hotbar: the fist, 1 x 2 (speed 4, but at most 2 hits a second land)");
+        p.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.NETHERITE_SWORD));
+        near(h, 2.0, GearScore.offense(p, boss), 1e-3, "a sword in the off hand: its main-hand modifiers do not count");
+        // Another mod's trinket: +50 attack damage in the main hand (attribute modifiers component), no speed modifier.
+        ItemStack trinket = new ItemStack(Items.STICK);
+        trinket.set(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.builder()
+                .add(Attributes.ATTACK_DAMAGE, mod("trinket", 50, AttributeModifier.Operation.ADD_VALUE), EquipmentSlotGroup.MAINHAND).build());
+        p.getInventory().setItem(8, trinket);
+        near(h, 102, GearScore.offense(p, boss), 1e-3, "a +50 trinket: 51 x 2, not 51 x 4");
         done(h, p);
     }
 
@@ -168,6 +197,11 @@ public final class GearScoreTests {
         p.getInventory().setItem(0, frostSword);
         near(h, 14.4, GearScore.offense(p, magma), 1e-3, "a frost titan sword against the Magma Titan (weak to it): 9 x 1.6");
         near(h, GearScore.offense(p, magma), GearScore.offense(p, frost), 1e-9, "the same against the Frost Titan (resists it)");
+        frostSword.set(ArmorStages.STAGE.get(), 2);
+        near(h, 16.0, GearScore.offense(p, magma), 1e-3, "stage II (+1 damage through ItemAttributeModifierEvent): 10 x 1.6");
+        p.getInventory().clearContent();
+        p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 600, 0));
+        near(h, 8.0, GearScore.offense(p, frost), 1e-3, "the fist with Strength I: 2 x its 4 damage");
         done(h, p);
     }
 
@@ -183,7 +217,16 @@ public final class GearScoreTests {
         near(h, 8, p.getAttributeValue(Attributes.ATTACK_DAMAGE), 1e-6, "applied: 8 damage");
         near(h, 1.6, p.getAttributeValue(Attributes.ATTACK_SPEED), 1e-6, "applied: 1.6 attacks per second");
         near(h, 16.8, GearScore.offense(p, boss), 1e-3, "after: still once");
-        near(h, 4.0, GearScore.offenseWith(p, boss, ItemStack.EMPTY), 1e-3, "after: the fist in place of the held sword drops its modifiers");
+        near(h, 2.0, GearScore.offenseWith(p, boss, ItemStack.EMPTY), 1e-3, "after: the fist in place of the held sword drops its modifiers");
+        // BenchGear swaps gear as a tick would: the old item's modifiers come off before the new ones go on.
+        p.getInventory().setItem(0, new ItemStack(Items.IRON_AXE));
+        BenchGear.applyEquipment(p);
+        near(h, 9, p.getAttributeValue(Attributes.ATTACK_DAMAGE), 1e-6, "reapplied with an iron axe: 1 + 8");
+        near(h, 0.9, p.getAttributeValue(Attributes.ATTACK_SPEED), 1e-6, "reapplied: 4 - 3.1");
+        p.getInventory().setItem(0, ItemStack.EMPTY);
+        BenchGear.applyEquipment(p);
+        near(h, 1, p.getAttributeValue(Attributes.ATTACK_DAMAGE), 1e-6, "reapplied empty-handed: the base 1");
+        near(h, 4, p.getAttributeValue(Attributes.ATTACK_SPEED), 1e-6, "reapplied empty-handed: the base 4");
         done(h, p);
     }
 
@@ -222,6 +265,33 @@ public final class GearScoreTests {
         near(h, 20, GearScore.defense(p, boss, 9), 1e-6, "bare");
         p.addEffect(new MobEffectInstance(MobEffects.HEALTH_BOOST, 600, 0));
         near(h, 24, GearScore.defense(p, boss, 9), 1e-6, "Health Boost I: 24");
+        near(h, 0, GearScore.defense(p, boss, Double.NaN), 0, "a NaN hit: 0, never NaN");
+        done(h, p);
+    }
+
+    /** The constellations (the mod's own bonuses for bosses beaten) never raise the score: reference gear scores the same. */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void scoreLeavesTheConstellationsOut(GameTestHelper h) {
+        ServerPlayer p = bare(h);
+        FrostTitan boss = Titans.FROST_TITAN.get().create(h.getLevel());
+        for (String piece : List.of("helmet", "chestplate", "leggings", "boots")) {
+            ItemStack s = BenchGear.enchanted(h.getLevel(), "minecraft:netherite_" + piece, Enchantments.PROTECTION, 4);
+            p.setItemSlot(p.getEquipmentSlotForItem(s), s);
+        }
+        p.getInventory().setItem(0, BenchGear.enchanted(h.getLevel(), "minecraft:netherite_sword", Enchantments.SHARPNESS, 4));
+        BenchGear.applyEquipment(p);
+        double offense = GearScore.offense(p, boss), defense = GearScore.defense(p, boss, 9);
+        double health = GearScore.maxHealth(p), armor = GearScore.armor(p), toughness = GearScore.toughness(p);
+        for (Constellations.Entry c : Constellations.ALL) Progress.recordKill(p, c.boss()); // applies them as a kill does
+        near(h, 24, p.getAttributeValue(Attributes.MAX_HEALTH), 1e-6, "the constellations are on the player: dragon and herald +2 health each");
+        near(h, 21, p.getAttributeValue(Attributes.ARMOR), 1e-6, "frost +1 armor");
+        near(h, 13, p.getAttributeValue(Attributes.ARMOR_TOUGHNESS), 1e-6, "colossus +1 toughness");
+        near(h, 8.4, p.getAttributeValue(Attributes.ATTACK_DAMAGE), 1e-6, "sovereign +5 % (multiplied base): 8 x 1.05");
+        near(h, offense, GearScore.offense(p, boss), 0, "offense unchanged");
+        near(h, defense, GearScore.defense(p, boss, 9), 0, "defense unchanged");
+        near(h, health, GearScore.maxHealth(p), 0, "max health unchanged");
+        near(h, armor, GearScore.armor(p), 0, "armor unchanged");
+        near(h, toughness, GearScore.toughness(p), 0, "toughness unchanged");
         done(h, p);
     }
 }

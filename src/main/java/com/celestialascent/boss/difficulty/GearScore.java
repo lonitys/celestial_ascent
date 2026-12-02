@@ -1,6 +1,7 @@
 package com.celestialascent.boss.difficulty;
 
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.progress.Constellations;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -17,15 +18,19 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
  * The gear score (B1 spec §2), taken per participant: offense, the best melee damage per second on the hotbar against
- * this boss, and defense, the effective health against the boss's typical hit. The mod's weakness and resistance
- * multipliers, Celestial Oil and Starward are left out (they act in damage events, not in attributes or enchantment
- * effects; a player who brings the right element or tier never makes a boss tougher); ranged and magic damage are not in
+ * this boss, and defense, the effective health against the boss's typical hit. The mod's own bonuses are left out, so a
+ * player who brings the right element or tier, or has earned constellations, never makes a boss tougher: the weakness
+ * and resistance multipliers, Celestial Oil and Starward (they act in damage events, not in attributes or enchantment
+ * effects) and the constellations (their attribute modifiers are skipped by id). Ranged and magic damage are not in
  * attributes (the safety net covers them).
  * <p>
  * Equipment is read from the items ({@link #withEquipment}), not from the attribute alone: a mock player never ticks, so
@@ -33,6 +38,13 @@ import java.util.Map;
  */
 public final class GearScore {
     private GearScore() {}
+
+    /**
+     * At most two full melee hits a second land on a boss: bosses keep vanilla's hurt immunity (LivingEntity.hurt: 20
+     * ticks after a hit, of which the first 10 take only damage above the last hit's), so a faster attack speed (the fist
+     * and non-weapons stay at the base 4) adds nothing.
+     */
+    public static final double MAX_HITS_PER_SECOND = 2;
 
     /** Vanilla's attribute value (AttributeInstance.calculateValue): add, then multiply the base, then the total; sanitized. */
     public static double attributeValue(Holder<Attribute> attr, double base, Collection<AttributeModifier> mods) {
@@ -62,32 +74,74 @@ public final class GearScore {
         return maxHealth * hit / taken;
     }
 
+    /**
+     * A score as the scaling may use it: 0 for NaN or an infinity (a broken value never scales a boss, since the scaling
+     * only goes up), else at least 0.
+     */
+    public static double sane(double score) {
+        return Double.isFinite(score) ? Math.max(0, score) : 0;
+    }
+
     // ---- players -------------------------------------------------------------------------------
 
     /**
+     * One attribute of an entity, prepared once: its base and its own modifiers (effects, other mods) minus those its
+     * equipped items provide (by id) and minus the constellations, and each worn item's modifiers for its slot
+     * (ItemStack.forEachModifier: the item's attribute modifiers component or defaults for the slot group, NeoForge's
+     * ItemAttributeModifierEvent, enchantment attributes). Empty stacks are skipped, as LivingEntity.collectEquipmentChanges
+     * skips them.
+     * <p>
+     * A real player applies equipment changes in its own tick, so for one tick after a hotbar switch the old item's
+     * modifiers are still applied; they are removed here only if the new item uses the same ids (every vanilla weapon does).
+     */
+    private static final class Equipped {
+        private final Holder<Attribute> attr;
+        private final double base;
+        private final boolean missing;
+        private final Map<ResourceLocation, AttributeModifier> kept = new LinkedHashMap<>();
+        private final Map<EquipmentSlot, List<AttributeModifier>> worn = new EnumMap<>(EquipmentSlot.class);
+
+        Equipped(LivingEntity e, Holder<Attribute> attr) {
+            this.attr = attr;
+            AttributeInstance inst = e.getAttribute(attr);
+            missing = inst == null;
+            base = missing ? attr.value().getDefaultValue() : inst.getBaseValue();
+            if (missing) return;
+            for (AttributeModifier m : inst.getModifiers()) if (!Constellations.isModifier(m.id())) kept.put(m.id(), m);
+            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                List<AttributeModifier> mods = modifiers(e.getItemBySlot(slot), slot);
+                worn.put(slot, mods);
+                for (AttributeModifier m : mods) kept.remove(m.id());
+            }
+        }
+
+        private List<AttributeModifier> modifiers(ItemStack s, EquipmentSlot slot) {
+            if (s.isEmpty()) return List.of();
+            List<AttributeModifier> out = new ArrayList<>();
+            s.forEachModifier(slot, (a, m) -> {
+                if (a.value() == attr.value()) out.add(m);
+            });
+            return out;
+        }
+
+        /** The value with the worn items, one slot ({@code replaced}, may be null) holding {@code with} instead. */
+        double value(@Nullable EquipmentSlot replaced, ItemStack with) {
+            if (missing) return base;
+            Map<ResourceLocation, AttributeModifier> mods = new LinkedHashMap<>(kept);
+            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                for (AttributeModifier m : slot == replaced ? modifiers(with, slot) : worn.get(slot)) mods.put(m.id(), m);
+            }
+            return attributeValue(attr, base, mods.values());
+        }
+    }
+
+    /**
      * An attribute of {@code e} with its current equipment, one slot ({@code replaced}, may be null) holding {@code with}
-     * instead: the attribute's base and its own modifiers (effects, other mods) minus those its equipped items provide
-     * (by id), plus the items' modifiers for their slots (ItemStack.forEachModifier: the item's attribute modifiers
-     * component or defaults for the slot group, NeoForge's ItemAttributeModifierEvent, enchantment attributes). Equal to
-     * the attribute's value for a player whose equipment is applied, as LivingEntity.collectEquipmentChanges applies it.
+     * instead (see {@link Equipped}). Equal to the attribute's value for a player whose equipment is applied, as
+     * LivingEntity.collectEquipmentChanges applies it, less its constellations.
      */
     public static double withEquipment(LivingEntity e, Holder<Attribute> attr, @Nullable EquipmentSlot replaced, ItemStack with) {
-        AttributeInstance inst = e.getAttribute(attr);
-        if (inst == null) return attr.value().getDefaultValue();
-        Map<ResourceLocation, AttributeModifier> mods = new LinkedHashMap<>();
-        for (AttributeModifier m : inst.getModifiers()) mods.put(m.id(), m);
-        for (EquipmentSlot slot : EquipmentSlot.values()) {
-            e.getItemBySlot(slot).forEachModifier(slot, (a, m) -> {
-                if (a.value() == attr.value()) mods.remove(m.id());
-            });
-        }
-        for (EquipmentSlot slot : EquipmentSlot.values()) {
-            ItemStack s = slot == replaced ? with : e.getItemBySlot(slot);
-            s.forEachModifier(slot, (a, m) -> {
-                if (a.value() == attr.value()) mods.put(m.id(), m);
-            });
-        }
-        return attributeValue(attr, inst.getBaseValue(), mods.values());
+        return new Equipped(e, attr).value(replaced, with);
     }
 
     /**
@@ -95,21 +149,28 @@ public final class GearScore {
      * charged hit: the attack damage the player would have (its base 1 plus the weapon's modifiers, effects such as
      * Strength included), plus the weapon's enchantment damage against this boss (ServerPlayer.getEnchantedDamage, i.e.
      * EnchantmentHelper.modifyDamage with a player attack: Sharpness, Smite, Celestial Bane), times the attack speed with
-     * it. Critical hits and an item's own bonus (the mace's fall damage) are left out.
+     * it, at most {@link #MAX_HITS_PER_SECOND}. Critical hits and an item's own bonus (the mace's fall damage) are left out.
      */
     public static double offenseWith(Player p, CelestialBoss boss, ItemStack weapon) {
-        double damage = withEquipment(p, Attributes.ATTACK_DAMAGE, EquipmentSlot.MAINHAND, weapon);
-        double speed = withEquipment(p, Attributes.ATTACK_SPEED, EquipmentSlot.MAINHAND, weapon);
+        return offenseWith(p, boss, weapon, new Equipped(p, Attributes.ATTACK_DAMAGE), new Equipped(p, Attributes.ATTACK_SPEED));
+    }
+
+    private static double offenseWith(Player p, CelestialBoss boss, ItemStack weapon, Equipped damageAttr, Equipped speedAttr) {
+        double damage = damageAttr.value(EquipmentSlot.MAINHAND, weapon);
+        double speed = Math.min(MAX_HITS_PER_SECOND, speedAttr.value(EquipmentSlot.MAINHAND, weapon));
         if (boss.level() instanceof ServerLevel sl) {
             damage = EnchantmentHelper.modifyDamage(sl, weapon, boss, p.damageSources().playerAttack(p), (float) damage);
         }
-        return damage * speed;
+        return sane(damage * speed);
     }
 
     /** Offense: the best {@link #offenseWith} over the hotbar's slots, whichever is selected (an empty slot is the fist). */
     public static double offense(Player p, CelestialBoss boss) {
+        Equipped damage = new Equipped(p, Attributes.ATTACK_DAMAGE), speed = new Equipped(p, Attributes.ATTACK_SPEED);
         double best = 0;
-        for (int i = 0; i < Inventory.getSelectionSize(); i++) best = Math.max(best, offenseWith(p, boss, p.getInventory().getItem(i)));
+        for (int i = 0; i < Inventory.getSelectionSize(); i++) {
+            best = Math.max(best, offenseWith(p, boss, p.getInventory().getItem(i), damage, speed));
+        }
         return best;
     }
 
@@ -135,11 +196,11 @@ public final class GearScore {
      * bullets (a mobProjectile source), an accepted simplification.
      */
     public static double protection(LivingEntity e, CelestialBoss boss) {
-        return boss.level() instanceof ServerLevel sl ? EnchantmentHelper.getDamageProtection(sl, e, boss.damageSources().mobAttack(boss)) : 0;
+        return boss.level() instanceof ServerLevel sl ? sane(EnchantmentHelper.getDamageProtection(sl, e, boss.damageSources().mobAttack(boss))) : 0;
     }
 
-    /** Defense: the effective health against a hit of {@code hit} damage of this boss. */
+    /** Defense: the effective health against a hit of {@code hit} damage of this boss (0 if that is not finite). */
     public static double defense(Player p, CelestialBoss boss, double hit) {
-        return effectiveHealth(maxHealth(p), armor(p), toughness(p), protection(p, boss), hit);
+        return sane(effectiveHealth(maxHealth(p), armor(p), toughness(p), protection(p, boss), hit));
     }
 }

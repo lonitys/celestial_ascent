@@ -11,6 +11,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.neoforge.common.NeoForgeMod;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * One constellation per boss. Defeating the boss adds its constellation to the player's night sky
@@ -51,6 +53,13 @@ public final class Constellations {
 
     private static ResourceLocation modifierId(Entry e) {
         return id("constellation_" + e.key());
+    }
+
+    private static final Set<ResourceLocation> MODIFIER_IDS = ALL.stream().map(Constellations::modifierId).collect(Collectors.toUnmodifiableSet());
+
+    /** True for the id of a constellation's attribute modifier (the boss gear score leaves them out). */
+    public static boolean isModifier(ResourceLocation id) {
+        return MODIFIER_IDS.contains(id);
     }
 
     /** Re-applies every unlocked constellation bonus as a transient attribute modifier. */
