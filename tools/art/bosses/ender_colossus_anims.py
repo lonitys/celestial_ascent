@@ -565,10 +565,14 @@ def anim_void_slam():
 def anim_ender_beam():
     """ender_beam 11+32+12 = 55: plants itself wide and rears back, its arms drawn back and out, the core swelling (0-8),
     flaring (8-10); fires at 11 leaning into the beam, chest presented, shaking, the core blazing, while the beam (and the
-    whole Colossus with it) turns through its wedge (11-42), recovers."""
+    whole Colossus with it) turns through its wedge (11-42): the beam's recoil shoves it back every 8 ticks and it heaves
+    itself into it again, arms bracing out, claws working, sinking lower as the strain builds; recovers."""
     c = attack_clip("ender_beam", 11, 32, 12)
     end = beat("attack.ender_beam", "sweep_end", (42,))[0]
     hipT = T((0, (0, 0, 0)), (8, (0, -3.0, 1.2)), (11, (0, -4.0, 0.2), "snap"), (end, (0, -4.0, 0.4)), (55, (0, 0, 0)))
+    # the beam's recoil: a shove back every 8 ticks of the hold that it heaves into again, and the strain building
+    heave = lambda t: (0.5 - 0.5 * math.cos(TAU * max(0.0, t - tk(13)) / tk(8))) * env(t, tk(12), tk(15), tk(end - 3), tk(end))
+    strain = lambda t: env(t, tk(11), tk(end), tk(end), tk(end + 5))
     bodyT = T((0, (0, 0, 0)), (8, (-4, 0, 0)), (11, (4, 0, 0), "snap"), (end, (4, 0, 0)), (55, (0, 0, 0)))
 
     def feet(t):
@@ -579,7 +583,9 @@ def anim_ender_beam():
             r = rk.step_arc(k, end + 4, end + 9, (-2.5, 0, 3.0), (0, 0, 0), 3.0)
             lz = rk.step_arc(k, end + 6, end + 11, (2.5, 0, -2.5), (0, 0, 0), 3.0)
         return {"right": (tuple(r), (0, 0, 0)), "left": (tuple(lz), (0, 0, 0))}
-    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 11, 13, end - 2, end + 1, 0.35, 21), 0)), body_rot=v3(bodyT),
+    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 11, 13, end - 2, end + 1, 0.35, 21) + 0.4 * heave(t) - 0.9 * strain(t),
+                                                0.4 * heave(t))),
+                 body_rot=v3(lambda t: bodyT(t) + (-1.5 * heave(t), 0, 0)),
                  feet=feet, knee_out=lambda t: 6 * env(t, tk(2), tk(8), tk(end + 2), tk(53)))
     c.rot("torso", K((0, (0, 0, 0)), (8, (-12, 0, 0)), (10, (-13, 0, 0)), (11, (10, 0, 0), "snap"), (13, (11, 0, 0), "out"),
                      (end, (9, 0, 0)), (55, (0, 0, 0))))
@@ -589,6 +595,12 @@ def anim_ender_beam():
         (55, (0, 0, 0)))
     sym(c, "{}_forearm", (0, (0, 0, 0)), (8, (-34, 0, 0)), (11, (-16, 0, 0), "snap"), (end, (-18, 0, 0)), (55, (0, 0, 0)))
     sym(c, "{}_hand", (0, (0, 0, 0)), (8, (10, 0, 14)), (11, (0, 0, 24), "snap"), (end, (0, 0, 22)), (55, (0, 0, 0)))
+    c.f("torso", "rotation", lambda t: (-3.5 * heave(t) + 3.0 * strain(t), 0, 0))
+    c.f("neck", "rotation", lambda t: (2.5 * heave(t) - 1.5 * strain(t), 0, 0))
+    for s_, nm in SIDES:
+        c.f(f"{nm}_arm", "rotation", lambda t, s_=s_: M((-5.0 * heave(t), 0, 7.0 * heave(t) + 3.0 * strain(t)), s_))
+        c.f(f"{nm}_forearm", "rotation", lambda t: (-9.0 * heave(t), 0, 0))
+        c.f(f"{nm}_hand", "rotation", lambda t, s_=s_: M((8.0 * heave(t) * math.sin(TAU * t / tk(5)), 0, 6.0 * strain(t)), s_))
     core(c, ((0, 1.0), (8, 1.3), (10, 1.6, "in"), (11, 1.5, "snap"), (end, 1.45), (52, 1.0)))
     c.f("core", "scale", lambda t: (1 + 0.06 * math.sin(t * 70) * env(t, tk(11), tk(12), tk(end - 1), tk(end + 1)),) * 3)
     c.pos("crown", K((0, (0, 0, 0)), (11, (0, 1.2, 0), "snap"), (end, (0, 1.2, 0)), (55, (0, 0, 0))))
