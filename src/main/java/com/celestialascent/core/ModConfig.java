@@ -1,6 +1,12 @@
 package com.celestialascent.core;
 
+import com.celestialascent.boss.difficulty.BossReference;
+import com.celestialascent.boss.difficulty.Preset;
 import net.neoforged.neoforge.common.ModConfigSpec;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /** Server-side tunables (config/celestialascent-common.toml). */
 public final class ModConfig {
@@ -10,6 +16,17 @@ public final class ModConfig {
     public static final ModConfigSpec.DoubleValue BOSS_DAMAGE_MULT;
     public static final ModConfigSpec.DoubleValue BOSS_SCALE_PER_PLAYER;
     public static final ModConfigSpec.DoubleValue BOSS_LOOT_SHARE;
+    /** relaxed, standard or finale (Preset); read through BossTuning.forBoss. */
+    public static final ModConfigSpec.ConfigValue<String> BOSS_PRESET;
+    public static final ModConfigSpec.BooleanValue BOSS_SHOW_SCALING;
+
+    /** One boss's own section ([bosses.&lt;id&gt;]); -1 takes the preset's value. */
+    public record BossSection(ModConfigSpec.DoubleValue health, ModConfigSpec.DoubleValue damage, ModConfigSpec.DoubleValue attackPace,
+                              ModConfigSpec.DoubleValue gearScaling, ModConfigSpec.DoubleValue minFightShare,
+                              ModConfigSpec.DoubleValue referenceGear) {}
+
+    /** The per-boss sections by boss id path, in ladder order (BossReference.BOSSES). */
+    public static final Map<String, BossSection> BOSS_SECTIONS;
     public static final ModConfigSpec.BooleanValue CINEMATIC_SCENES;
     /** Read by the arena edits ({@link com.celestialascent.boss.ArenaEdits#enabled()}). */
     public static final ModConfigSpec.BooleanValue ARENA_CHANGES;
@@ -29,10 +46,55 @@ public final class ModConfig {
     static {
         ModConfigSpec.Builder b = new ModConfigSpec.Builder();
         b.push("bosses");
-        BOSS_HEALTH_MULT = b.comment("Multiplier for every boss's base health").defineInRange("healthMultiplier", 1.0, 0.1, 20.0);
-        BOSS_DAMAGE_MULT = b.comment("Multiplier for every boss's damage").defineInRange("damageMultiplier", 1.0, 0.1, 20.0);
-        BOSS_SCALE_PER_PLAYER = b.comment("Extra max health per additional player within 64 blocks (0.5 = +50% each)").defineInRange("scalePerPlayer", 0.5, 0.0, 5.0);
-        BOSS_LOOT_SHARE = b.comment("Fraction of a boss's max health a player must deal to receive loot").defineInRange("lootShare", 0.05, 0.0, 1.0);
+        BOSS_PRESET = b.comment(
+                        "Boss difficulty for the whole server: relaxed, standard or finale (Modpack Finale). Standard is the default.",
+                        "Relaxed: 70% health and damage, more time between attacks, no gear scaling, no minimum fight length.",
+                        "Finale: 125% health, 150% damage, less time between attacks, full gear scaling, a minimum fight length of 70%.",
+                        "DE: Bossschwierigkeit für den ganzen Server: relaxed, standard oder finale (Modpack-Finale). Standard ist voreingestellt.",
+                        "DE: Relaxed: 70 % Leben und Schaden, mehr Zeit zwischen den Angriffen, keine Ausrüstungsanpassung, keine Mindestkampfdauer.",
+                        "DE: Finale: 125 % Leben, 150 % Schaden, weniger Zeit zwischen den Angriffen, volle Ausrüstungsanpassung, Mindestkampfdauer 70 %.")
+                .defineInList("preset", Preset.STANDARD.id, Preset.ids());
+        BOSS_HEALTH_MULT = b.comment("Multiplier for every boss's base health, on top of the preset",
+                        "DE: Multiplikator für die Grundlebenspunkte aller Bosse, zusätzlich zur Voreinstellung")
+                .defineInRange("healthMultiplier", 1.0, 0.1, 20.0);
+        BOSS_DAMAGE_MULT = b.comment("Multiplier for every boss's damage (its minions and projectiles too), on top of the preset",
+                        "DE: Multiplikator für den Schaden aller Bosse (auch ihrer Schergen und Geschosse), zusätzlich zur Voreinstellung")
+                .defineInRange("damageMultiplier", 1.0, 0.1, 20.0);
+        BOSS_SCALE_PER_PLAYER = b.comment("Extra max health per additional player within 64 blocks (0.5 = +50% each); the preset multiplies it",
+                        "DE: Zusätzliche Lebenspunkte je weiterem Spieler im Umkreis von 64 Blöcken (0,5 = je +50 %); die Voreinstellung multipliziert das")
+                .defineInRange("scalePerPlayer", 0.5, 0.0, 5.0);
+        BOSS_LOOT_SHARE = b.comment("Fraction of a boss's max health a player must deal to receive loot",
+                        "DE: Anteil der maximalen Lebenspunkte eines Bosses, den ein Spieler als Schaden verursachen muss, um Beute zu erhalten")
+                .defineInRange("lootShare", 0.05, 0.0, 1.0);
+        BOSS_SHOW_SCALING = b.comment("Tell the players in chat when a boss adapts to their gear",
+                        "DE: Den Spielern im Chat sagen, wenn sich ein Boss an ihre Ausrüstung anpasst")
+                .define("showScaling", true);
+        Map<String, BossSection> sections = new LinkedHashMap<>();
+        for (String id : BossReference.BOSSES) {
+            b.comment("Values for this boss only; -1 takes the preset's value",
+                    "DE: Werte nur für diesen Boss; -1 übernimmt den Wert der Voreinstellung").push(id);
+            sections.put(id, new BossSection(
+                    b.comment("Health multiplier instead of the preset's (the global healthMultiplier still applies)",
+                                    "DE: Lebensmultiplikator statt dem der Voreinstellung (der globale healthMultiplier gilt weiter)")
+                            .defineInRange("healthMultiplier", -1.0, -1.0, 20.0),
+                    b.comment("Damage multiplier instead of the preset's (the global damageMultiplier still applies)",
+                                    "DE: Schadensmultiplikator statt dem der Voreinstellung (der globale damageMultiplier gilt weiter)")
+                            .defineInRange("damageMultiplier", -1.0, -1.0, 20.0),
+                    b.comment("Multiplies the time between its attacks (0.8 = 20% less); windups and warnings never change",
+                                    "DE: Multipliziert die Zeit zwischen seinen Angriffen (0,8 = 20 % weniger); Ausholen und Warnungen bleiben gleich")
+                            .defineInRange("attackPace", -1.0, -1.0, 4.0),
+                    b.comment("How strongly it adapts to the players' gear, 0 (off) to 1",
+                                    "DE: Wie stark er sich an die Ausrüstung der Spieler anpasst, 0 (aus) bis 1")
+                            .defineInRange("gearScaling", -1.0, -1.0, 1.0),
+                    b.comment("Share of its target fight length it lasts at least, 0 to 1 (0 = off)",
+                                    "DE: Anteil seiner Ziel-Kampfdauer, den er mindestens hält, 0 bis 1 (0 = aus)")
+                            .defineInRange("minFightShare", -1.0, -1.0, 1.0),
+                    b.comment("Multiplies the gear it expects (2.0 = expect gear twice as strong)",
+                                    "DE: Multipliziert die Ausrüstung, die er erwartet (2,0 = doppelt so starke Ausrüstung)")
+                            .defineInRange("referenceGear", -1.0, -1.0, 10.0)));
+            b.pop();
+        }
+        BOSS_SECTIONS = Collections.unmodifiableMap(sections);
         b.pop();
         b.push("fights");
         CINEMATIC_SCENES = b.comment("Boss scenes: letterbox bars and a title card when a boss appears, changes stage and dies; the boss cannot be hurt",

@@ -1,10 +1,17 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.Preset;
+import com.celestialascent.core.ModConfig;
+import com.electronwill.nightconfig.core.CommentedConfig;
+import com.electronwill.nightconfig.toml.TomlParser;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -114,5 +121,56 @@ public final class TuningTests {
         near(h, 2.5, BossTuning.DEFAULT.withDamage(2.5).damage(), "withDamage");
         h.assertFalse(BossTuning.DEFAULT.withShowScaling(false).showScaling(), "withShowScaling");
         h.succeed();
+    }
+
+    static final String CONFIG = "b1_config";
+
+    /** A config file from before B1 has no preset: it reads as Standard and keeps its own values. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void oldConfigWithoutPresetReadsStandard(GameTestHelper h) {
+        CommentedConfig cfg = new TomlParser().parse(
+                "[bosses]\nhealthMultiplier = 2.0\ndamageMultiplier = 1.5\nscalePerPlayer = 0.5\nlootShare = 0.05\n");
+        h.assertFalse(ModConfig.SPEC.isCorrect(cfg), "the old file lacks the new keys");
+        ModConfig.SPEC.correct(cfg);
+        CoreTests.eq(h, "standard", cfg.get("bosses.preset"), "no preset reads as standard");
+        CoreTests.eq(h, 2.0, cfg.get("bosses.healthMultiplier"), "its own health multiplier stays");
+        CoreTests.eq(h, 1.5, cfg.get("bosses.damageMultiplier"), "its own damage multiplier stays");
+        CoreTests.eq(h, -1.0, cfg.get("bosses.frost_titan.damageMultiplier"), "a new boss section takes the preset's value");
+        CoreTests.eq(h, true, cfg.get("bosses.showScaling"), "the chat line is on");
+        h.succeed();
+    }
+
+    /** One section per boss, in ladder order. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void configHasASectionPerBoss(GameTestHelper h) {
+        CoreTests.eq(h, BossReference.BOSSES, List.copyOf(ModConfig.BOSS_SECTIONS.keySet()), "the sections");
+        h.succeed();
+    }
+
+    /** Values set in the config reach the resolver: the preset, a boss's own section, the fall-through of the others. */
+    @GameTest(template = CoreTests.FLOOR, batch = CONFIG, timeoutTicks = 100)
+    public static void configReachesTheResolver(GameTestHelper h) {
+        ModConfigSpec.DoubleValue frostDamage = ModConfig.BOSS_SECTIONS.get("frost_titan").damage();
+        double global = ModConfig.BOSS_DAMAGE_MULT.get(), globalHealth = ModConfig.BOSS_HEALTH_MULT.get();
+        try {
+            ModConfig.BOSS_PRESET.set("finale");
+            frostDamage.set(2.0);
+            BossTuning frost = BossTuning.forBoss("frost_titan"), tide = BossTuning.forBoss("tide_titan");
+            CoreTests.eq(h, Preset.FINALE, frost.preset(), "the preset");
+            near(h, 2.0 * global, frost.damage(), "the frost titan's own damage");
+            near(h, 1.5 * global, tide.damage(), "the tide titan falls through to finale");
+            near(h, 1.25 * globalHealth, tide.health(), "finale health");
+            near(h, 1.5 * global, BossTuning.forBoss(null).damage(), "no boss: the preset and the global options");
+        } finally {
+            restoreConfig(h.getLevel());
+        }
+        CoreTests.eq(h, Preset.STANDARD, BossTuning.forBoss("frost_titan").preset(), "restored");
+        h.succeed();
+    }
+
+    @AfterBatch(batch = CONFIG)
+    public static void restoreConfig(ServerLevel level) {
+        ModConfig.BOSS_PRESET.set(Preset.STANDARD.id);
+        ModConfig.BOSS_SECTIONS.get("frost_titan").damage().set(-1.0);
     }
 }

@@ -1,5 +1,7 @@
 package com.celestialascent.boss.difficulty;
 
+import com.celestialascent.core.ModConfig;
+
 /**
  * A boss type's effective difficulty values (B1 spec §1): the preset, then the global options, then the boss's own
  * config section. The one resolver: the health scaling and every damage path of a boss read it
@@ -59,6 +61,24 @@ public record BossTuning(Preset preset, double health, double damage, double att
     /** Standard without gear scaling and safety net: the boss as phase 3 left it. For old tests that measure raw numbers. */
     public static BossTuning legacy() {
         return DEFAULT.withGearScaling(0).withMinFightShare(0);
+    }
+
+    /**
+     * A boss type's effective values from the config: {@code bosses.preset}, the global options, then the boss's own
+     * section ({@code bosses.<path>}; none for null or a path without one). Before the config has loaded: {@link #DEFAULT}.
+     */
+    public static BossTuning forBoss(String bossPath) {
+        try {
+            Preset p = Preset.byName(ModConfig.BOSS_PRESET.get());
+            Globals g = new Globals(ModConfig.BOSS_HEALTH_MULT.get(), ModConfig.BOSS_DAMAGE_MULT.get(),
+                    ModConfig.BOSS_SCALE_PER_PLAYER.get(), ModConfig.BOSS_SHOW_SCALING.get());
+            ModConfig.BossSection s = bossPath == null ? null : ModConfig.BOSS_SECTIONS.get(bossPath);
+            Overrides o = s == null ? Overrides.NONE : new Overrides(s.health().get(), s.damage().get(), s.attackPace().get(),
+                    s.gearScaling().get(), s.minFightShare().get(), s.referenceGear().get());
+            return resolve(p, g, o);
+        } catch (IllegalStateException notLoaded) {
+            return DEFAULT;
+        }
     }
 
     /**
