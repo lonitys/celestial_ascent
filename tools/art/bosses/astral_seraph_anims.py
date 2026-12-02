@@ -338,48 +338,60 @@ def anim_idle_p(p):
     return finish(c, loop=True)
 
 
+def beat_phase(f, a=0.45):
+    """A wingbeat's phase (cycles) at loop share f: the downstroke (phase 0.25 to 0.75, wings from the top to the bottom)
+    takes 0.5 - a/pi of the loop and the upstroke the rest, so the wings drive down hard and recover slowly."""
+    return f - a * math.sin(TAU * f) / TAU
+
+
 def anim_fly_p(p):
-    """Glide loops, one wingbeat a loop, starting on the base pose (the wings mid-stroke): the wings sweep forward and
-    down, then feather back and up, the tips a beat behind; the body rocks forward with each downstroke, the robe and the
-    arms trail. Stage 2: wider, quicker beats. Stage 3: fierce and fast, the arms out, a shiver."""
+    """Glide loops: a held glide (the body pitched forward into its flight, the arms and the robe trailing) and one
+    wingbeat a loop with weight in it: the wings recover slowly up and back, feathered (the tips trailing), and drive
+    down and forward hard; the body is lifted by each downstroke and settles through the upstroke, pitching against the
+    beat, the tips and the robe following through a beat behind. Stage 2: bigger, quicker beats; stage 3: fierce, deep
+    beats, the arms out, a shiver. Each starts on its stage's posture plus the glide (``base`` and ``GLIDE``); "main"
+    blends 5 ticks into and out of it."""
     name = ["fly", "fly_p2", "fly_p3"][p]
     Lt = [28, 24, 20][p]
     L = tk(Lt)
     c = Clip(name, L, loop=True)
-    w = TAU / L
-    g = [1.0, 1.2, 1.4][p]
+    u = lambda t, d=0.0: beat_phase((t / L - d) % 1.0)                    # the beat's phase, d cycles behind
+    up = lambda t, d=0.0: math.sin(TAU * u(t, d))                          # +1 wings at the top, -1 at the bottom
+    fwd = lambda t, d=0.0: -math.cos(TAU * u(t, d))                        # +1 mid-downstroke (forward), -1 mid-upstroke
+    A = [26.0, 30.0, 34.0][p]
+    B = [12.0, 14.0, 16.0][p]
+    X = [8.0, 9.0, 10.0][p]
     for k, pos in enumerate(WPOS):
-        ph = -0.7 * k
-        A = (24, 22, 16)[k] * g
-        B = (14, 13, 10)[k] * g
-        X = 7 * g
-        th = lambda t, ph=ph: w * t + ph
-        wingf(c, pos, lambda t, ph=ph, A=A, B=B, X=X: (X * (math.cos(th(t, ph)) - math.cos(ph)),
-                                                       B * (math.cos(th(t, ph)) - math.cos(ph)),
-                                                       A * (math.sin(th(t, ph)) - math.sin(ph))),
-              lambda t, ph=ph, A=A: (0, -8 * g * (math.sin(th(t, ph) - 0.8) - math.sin(ph - 0.8)),
-                                     0.55 * A * (math.sin(th(t, ph) - 0.8) - math.sin(ph - 0.8))))
-    rock = lambda t: (1 - math.cos(w * t)) / 2                                       # 0 at t = 0, 1 mid-loop
-    lean = [6.0, 8.0, 10.0][p]
-    shiver = (lambda t: 0.4 * math.sin(5 * w * t) + 0.25 * math.sin(9 * w * t)) if p == 2 else (lambda t: 0.0)
-    c.f("body", "position", lambda t: (0, -[1.4, 1.6, 1.8][p] * (math.sin(w * t - 0.3) + math.sin(0.3)), 0.6 * math.sin(w * t)))
-    c.f("body", "rotation", lambda t: (lean * rock(t) + 1.5 * math.sin(2 * w * t) + shiver(t), 0, 0))
-    c.f("torso", "rotation", lambda t: (2.0 * rock(t), 0, 0))
-    c.f("neck", "rotation", lambda t: (-0.7 * (lean + 2.0) * rock(t) - 1.0 * math.sin(2 * w * t), 0, 0))
-    trail = [14, 16, 10][p]
-    out = [3, 6, 18][p]
-    symf(c, "{}_arm", lambda t: (trail * rock(t) + 3 * math.sin(w * t), 0, out * rock(t) + (1.0 * math.sin(7 * w * t) if p == 2 else 0)))
-    symf(c, "{}_forearm", lambda t: ([10, 12, -6][p] * rock(t), 0, 0))
-    flow = {"front": 6, "right": 12, "back": 22, "left": 12}
+        d = 0.05 * k
+        g = (1.0, 0.88, 0.72)[k]
+        # (twist, back, up): feathered on the way up (twist), swept forward on the way down (back < 0)
+        wingf(c, pos, lambda t, d=d, g=g: (g * X * -fwd(t, d), g * -B * fwd(t, d), g * A * up(t, d)),
+              lambda t, d=d, g=g: (0.0, g * -0.7 * B * fwd(t, d + 0.1), g * 0.65 * A * up(t, d + 0.1)))
+    lean = GLIDE["lean"][p]
+    H = [1.6, 1.9, 2.2][p]
+    shiver = (lambda t: 0.4 * math.sin(TAU * 5 * t / L) + 0.25 * math.sin(TAU * 9 * t / L)) if p == 2 else (lambda t: 0.0)
+    # lifted by the downstroke (highest just after the wings reach the bottom), settling through the upstroke
+    c.f("body", "position", lambda t: (0, -H * up(t, 0.12), 0.5 * fwd(t, 0.1)))
+    c.f("body", "rotation", lambda t: (lean + 2.5 * up(t, 0.05) + shiver(t), 0, 0))
+    c.f("torso", "rotation", lambda t: (1.5 * fwd(t, 0.1), 0, 0))
+    c.f("neck", "rotation", lambda t: (-0.75 * lean - 2.0 * up(t, 0.05), 0, 0))
+    trail = GLIDE["trail"][p]
+    out = [4, 8, 20][p]
+    symf(c, "{}_arm", lambda t: (trail + 4 * up(t, 0.2), 0, out + 3 * fwd(t, 0.2) + (1.0 * math.sin(TAU * 7 * t / L) if p == 2 else 0)))
+    symf(c, "{}_forearm", lambda t: ([12, 14, -6][p] + 5 * up(t, 0.25), 0, 0))
+    flow = {"front": 10, "right": 16, "back": 28, "left": 16}
     for k, nm in enumerate(("front", "right", "back", "left")):
-        c.f(f"robe_{nm}", "rotation", lambda t, k=k, nm=nm: (g * flow[nm] * rock(t) + 3 * math.sin(2 * w * t + k * 1.1) - 3 * math.sin(k * 1.1),
-                                                             0, 2 * (math.sin(2 * w * t + k * 1.7) - math.sin(k * 1.7))))
-    c.f("halo", "position", lambda t: (0, 0.3 * math.sin(w * t), 0.4 * rock(t)))
+        c.f(f"robe_{nm}", "rotation", lambda t, k=k, nm=nm: ((1 + 0.2 * p) * flow[nm] + 4 * up(t, 0.18 + 0.05 * k), 0,
+                                                             2 * math.sin(TAU * (2 * t / L + 0.27 * k))))
+    c.f("halo", "position", lambda t: (0, -0.4 * up(t, 0.2), 0.6))
     base(c, p)
     return finish(c, loop=True)
 
 
-# ------------------------------------------------------------------------------------------------ attacks
+# The glide's own posture on top of the stage's (the fly loops): the body pitched forward into its flight (degrees) and
+# the arms trailing back.
+GLIDE = {"lean": (14.0, 16.0, 19.0), "trail": (14.0, 16.0, 10.0)}
+
 
 def anim_light_lances():
     """light_lances 16+26+16 = 58, waves landing on 16, 28, 40: both arms raised to the sky (0-10), held trembling
@@ -448,34 +460,40 @@ def anim_wing_gust():
 
 
 def anim_dive():
-    """dive 16+10+16 = 42 (the seraph itself moves: Java swoops it from tick 6, skims it 16-23): rears up, arms and wings
-    back (0-6), swoops down, pitching forward, wings folding back (6-16), skims nearly level with its arms reaching
-    ahead and its wings swept back (16-23), flares up to brake (23-26), settles 26-42."""
+    """dive 16+10+16 = 42 (the seraph itself moves: Java swoops it from tick 6 and skims it 16-23): it rears up and back,
+    the wings flung high (0-6, the anticipation); tips over head first and dives, accelerating, the wings folding tight
+    back, the arms reaching ahead (6-12: steeper than level); bottoms out into the skim, levelling a little (12-16); skims
+    nearly level, the wings swept back, trembling with speed (16-23); pulls up hard: pitches back past upright, the
+    wings flung forward and down in a great braking beat, the robe flying up (23-27), a second, smaller beat (27-31),
+    and settles into its hover by 42."""
     c = attack_clip("dive", 16, 10, 16)
     S = beat("attack.dive", "swoop", (6,))[0]
     E = beat("attack.dive", "skim_end", (23,))[0]
-    c.rot("body", K((0, (0, 0, 0)), (S, (-14, 0, 0), "io"), (14, (58, 0, 0), "in"), (16, (68, 0, 0)), (E, (66, 0, 0)),
-                    (E + 3, (-16, 0, 0), "out"), (30, (-6, 0, 0)), (42, (0, 0, 0), "io")))
-    c.f("body", "rotation", lambda t: (tremor(t, 16, 17, E, E + 1, 1.2, 21), 0, tremor(t, 16, 17, E, E + 1, 1.0, 17, 3)))
-    c.pos("body", K((0, (0, 0, 0)), (S, (0, 2.0, 1.0), "io"), (16, (0, 4.0, 0), "in"), (E, (0, 4.0, 0)), (E + 3, (0, 1.0, 1.0)),
+    c.rot("body", K((0, (0, 0, 0)), (S, (-22, 0, 0), "io"), (S + 1, (-20, 0, 0)), (12, (82, 0, 0), "in"), (16, (70, 0, 0), "out"),
+                    (E, (72, 0, 0)), (E + 4, (-32, 0, 0), "out"), (E + 7, (-12, 0, 0), "io"), (E + 9, (-16, 0, 0), "io"),
                     (42, (0, 0, 0), "io")))
-    c.rot("neck", K((0, (0, 0, 0)), (S, (8, 0, 0)), (16, (-34, 0, 0), "in"), (E, (-32, 0, 0)), (E + 3, (10, 0, 0)), (42, (0, 0, 0))))
-    sym(c, "{}_arm", (0, (0, 0, 0)), (S, (30, 0, 26), "io"), (14, (-150, 0, 10), "in"), (16, (-166, 0, 8)), (E, (-164, 0, 8)),
-        (E + 3, (-50, 0, 60), "out"), (30, (-30, 0, 30)), (42, (0, 0, 0), "io"))
-    sym(c, "{}_forearm", (0, (0, 0, 0)), (S, (-30, 0, 0)), (16, (20, 0, 0), "in"), (E, (18, 0, 0)), (E + 3, (-10, 0, 0)),
+    c.f("body", "rotation", lambda t: (tremor(t, 16, 17, E, E + 1, 1.4, 21), 0, tremor(t, 16, 17, E, E + 1, 1.2, 17, 3)))
+    c.pos("body", K((0, (0, 0, 0)), (S, (0, 2.6, 1.2), "io"), (12, (0, 3.6, -0.8), "in"), (16, (0, 4.0, 0), "out"), (E, (0, 4.0, 0)),
+                    (E + 4, (0, 1.6, 1.8), "out"), (E + 9, (0, 0.8, 0.8), "io"), (42, (0, 0, 0), "io")))
+    c.rot("neck", K((0, (0, 0, 0)), (S, (10, 0, 0)), (12, (-38, 0, 0), "in"), (16, (-32, 0, 0)), (E, (-32, 0, 0)), (E + 4, (16, 0, 0), "out"),
+                    (E + 9, (6, 0, 0)), (42, (0, 0, 0), "io")))
+    sym(c, "{}_arm", (0, (0, 0, 0)), (S, (36, 0, 30), "io"), (12, (-158, 0, 0), "in"), (16, (-166, 0, 0)), (E, (-164, 0, 0)),
+        (E + 4, (-56, 0, 66), "out"), (E + 9, (-34, 0, 34), "io"), (42, (0, 0, 0), "io"))
+    sym(c, "{}_forearm", (0, (0, 0, 0)), (S, (-34, 0, 0)), (12, (16, 0, 0), "in"), (16, (20, 0, 0)), (E, (18, 0, 0)), (E + 4, (-14, 0, 0)),
         (42, (0, 0, 0)))
     for k, pos in enumerate(WPOS):
-        d = k
-        rear_up = (30, 18, 8)[k]
-        wing(c, pos, [(0, (0, 0, 0)), (S, (6, 26, rear_up), "io"), (14 + d, (16, 70, (-26, -10, 14)[k]), "in"),
-                      (E, (14, 64, (-22, -8, 12)[k])), (E + 3, (-12, -34, (24, 14, 4)[k]), "out"), (30, (-4, -10, 6)),
-                      (42, (0, 0, 0), "io")],
-             [(0, (0, 0, 0)), (S, (0, 18, 6)), (15 + d, (0, 40, -8), "in"), (E, (0, 36, -6)), (E + 3, (0, -24, 10), "out"),
-              (42, (0, 0, 0), "io")])
-    for nm, amt in (("front", 14), ("back", 36), ("right", 22), ("left", 22)):
-        c.rot(f"robe_{nm}", K((0, (0, 0, 0)), (S, (-amt * 0.3, 0, 0)), (16, (amt, 0, 0), "in"), (E, (amt, 0, 0)),
-                              (E + 3, (-amt * 0.4, 0, 0), "out"), (42, (0, 0, 0), "io")))
-    c.pos("halo", K((0, (0, 0, 0)), (16, (0, -0.5, 1.6), "in"), (E, (0, -0.5, 1.6)), (42, (0, 0, 0))))
+        d = k * 0.5
+        rear = (40, 26, 12)[k]
+        brake = (-34, -18, 4)[k]
+        wing(c, pos, [(0, (0, 0, 0)), (S, (6, 30, rear), "io"), (S + 1, (6, 32, rear)), (12 + d, (18, 80, (-30, -12, 14)[k]), "in"),
+                      (E, (16, 74, (-26, -10, 12)[k])), (E + 4 + d, (-16, -44, brake), "out"), (E + 6 + d, (-6, -10, rear * 0.8), "io"),
+                      (E + 9 + d, (-10, -30, brake * 0.6), "io"), (34, (-2, -6, 6), "io"), (42, (0, 0, 0), "io")],
+             [(0, (0, 0, 0)), (S, (0, 22, 8)), (13 + d, (0, 46, -10), "in"), (E, (0, 42, -8)), (E + 5 + d, (0, -30, -12), "out"),
+              (E + 7 + d, (0, 6, 14)), (E + 10 + d, (0, -18, -6)), (42, (0, 0, 0), "io")])
+    for nm, amt in (("front", 16), ("back", 40), ("right", 26), ("left", 26)):
+        c.rot(f"robe_{nm}", K((0, (0, 0, 0)), (S, (-amt * 0.35, 0, 0)), (12, (amt, 0, 0), "in"), (E, (amt, 0, 0)),
+                              (E + 4, (-amt * 0.6, 0, 0), "out"), (E + 9, (-amt * 0.2, 0, 0)), (42, (0, 0, 0), "io")))
+    c.pos("halo", K((0, (0, 0, 0)), (12, (0, -0.6, 1.8), "in"), (E, (0, -0.5, 1.6)), (E + 4, (0, 0.4, -0.8), "out"), (42, (0, 0, 0))))
     return finish(c)
 
 
