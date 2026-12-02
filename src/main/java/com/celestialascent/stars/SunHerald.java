@@ -249,7 +249,34 @@ public class SunHerald extends CelestialBoss {
     @Override public List<String> flinchBones() { return List.of("torso", "head"); }
     @Override public double baseMaxHealth() { return 1600; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.YELLOW; }
-    @Override protected int animTransition() { return 0; } // spinning halo/crown parts
+    /**
+     * "main" blends 5 ticks, as every boss's: its flame disc and rays spin on their own ({@link #spinningBones()}), so no
+     * clip keys them and no blend can turn them back the long way (stage b keyed them in whole symmetry steps per clip,
+     * which is why it had no blend). With the blend the stages have postures of their own.
+     */
+    @Override protected int animTransition() { return 5; }
+
+    /** The flame disc (24-fold) and its rays (16-fold) the other way round, each about its own z (they face forward). */
+    private static final List<SpinningBone> SPINNING = List.of(new SpinningBone("halo", 0.6f, net.minecraft.core.Direction.Axis.Z),
+            new SpinningBone("halo_rays", -0.9f, net.minecraft.core.Direction.Axis.Z));
+
+    @Override
+    public List<SpinningBone> spinningBones() {
+        return SPINNING;
+    }
+
+    /**
+     * Slow in stage 1, racing in stage 3; quicker as it walks and in an attack, blazing up through a stage change and the
+     * intro, guttering while it is exhausted, and dying down as it burns out.
+     */
+    @Override
+    public float spinSpeed(boolean moving) {
+        if (scene() == BossScene.DEATH) return 0.3f;
+        if (isStaggered()) return 0.25f;
+        if (scene() == BossScene.TRANSITION) return 5f;
+        if (scene() == BossScene.INTRO) return 2.5f;
+        return (1 + 1.2f * Mth.clamp(phase(), 0, 2)) * (moving ? 1.2f : 1f) * (isAttacking() ? 2f : 1f);
+    }
     @Override protected EntityType<? extends BossMinion> minionType() { return Stars.EMBER_ACOLYTE.get(); }
 
     private ServerLevel sl() { return (ServerLevel) level(); }

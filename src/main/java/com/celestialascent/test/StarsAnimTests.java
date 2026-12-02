@@ -50,4 +50,10 @@ public final class StarsAnimTests {
         spinsOnItsOwn(h, Stars.SERAPH.get().create(h.getLevel()), List.of("halo", "halo_inner"));
         h.succeed();
     }
+
+    @GameTest(template = CoreTests.FLOOR)
+    public static void heraldHaloSpinsOnItsOwn(GameTestHelper h) {
+        spinsOnItsOwn(h, Stars.HERALD.get().create(h.getLevel()), List.of("halo", "halo_rays"));
+        h.succeed();
+    }
 }

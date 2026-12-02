@@ -10,16 +10,18 @@ timing table reads; ``attack_clip`` (animkit.attacks, the shared timing contract
 and bakes the clip ``lead`` ticks earlier (animkit.clip.Retime), since GeckoLib shows an attack clip that late, so on
 screen every impact lands on the server's impact tick.
 
-**One base pose for every stage.** The herald's "main" controller has no blend (``animTransition()`` 0: a blend would spin
-its halo backwards), so nothing hides a jump between two clips: every clip starts and ends exactly on the pose its
-neighbours start from. A stage-1 attack also plays in stages 2 and 3 and ends on stage 1's base pose, where "main" takes
-over with that stage's loop at its first frame, at once: a stage posture of its own would pop there. So all three stages
-share one base pose (``POSE``: the model's rest pose, standing, the staff upright in its right hand), every loop starts
-on it (every term of a loop is 0 at its first frame), and the stages differ in how they move (stage 2 alert: the staff's
-head swaying, the free hand open, the halo pulsing; stage 3 fierce: trembling with heat, the free hand clawing, the robe
-lifting, the halo racing) and in the parts the renderer grows in (the ring of fire and the sun plates, then the wings of
-light and the sun crown). The walks pass through the base pose at their first frame: the passing position (the right
-foot under its hip, the left swinging past it at the lowest point of its swing), the body at its highest.
+**A posture per stage.** The flame disc ("halo") and its rays spin in the renderer (``SunHerald.spinningBones``, about
+their own z: ``SPINNING``), so no clip keys their rotation, and "main" blends 5 ticks (``animTransition()`` 5) like every
+boss's. Each stage has its base pose (``POSE``): stage 1 stands at rest, the staff upright in its right hand; stage 2 is
+alert (settled lower on its legs, leaning in, the free hand raised before it); stage 3 fierce (lower still, leaning in
+hard, the free hand held out clawing). Every loop starts on its stage's pose (every term of a loop is 0 at its first
+frame), the stage changes end on the new one, and the stage-2/3-only attacks fade it out and back in (``stage_base``,
+the contract's ``ends``); a stage-1 attack played in stage 3 starts from rest ("attack" blends 4 ticks there, "main" 5
+back). The stages also differ in how they move (stage 2: the staff's head swaying, the free hand opening; stage 3:
+trembling with heat, the free hand clawing, the robe lifting), in the disc's spin (``SunHerald.spinSpeed``) and in the
+parts the renderer grows in (the ring of fire and the sun plates, then the wings of light and the sun crown). The walks
+pass through the base pose at their first frame: the passing position (the right foot under its hip, the left swinging
+past it at the lowest point of its swing), the body at its highest.
 
 **Legs under the body.** ``BodyLegs`` is animkit.rig's exact two-bone leg IK for legs that hang from "body": whatever the
 body does (it drops, leans, turns), each foot stays where it is told (planted and flat by default); the thighs are keyed
@@ -79,14 +81,39 @@ def rig():
 
 # ------------------------------------------------------------------------------------------------ the base pose
 
-# The base pose of every stage (see the module notes): the model's rest pose. Loops start on it, attacks start and end
-# on it, the stage changes and the intro end in it.
-POSE = {0: {}, 1: {}, 2: {}}
+# The base pose of each stage (see the module notes): offsets from the rest pose per (bone, channel). The body's offset
+# and lean go to the legs through BodyLegs (the feet stay planted), the robe shortens as the body sinks (``finish``).
+# Loops start on it, the stage changes end in it, the stage-2/3-only attacks start and end on it. Stage 1 is the rest
+# pose: the intro, the stagger, the death and every stage-1 attack start and end there.
+POSE = {
+    0: {},
+    1: {("body", "position"): (0, -1.0, 0.3), ("body", "rotation"): (2, 0, 0), ("torso", "rotation"): (4, 0, 0),
+        ("neck", "rotation"): (-4, 0, 0), ("left_arm", "rotation"): (-12, 0, -8), ("left_forearm", "rotation"): (-18, 0, 0),
+        ("right_arm", "rotation"): (-4, 0, 2), ("mantle", "rotation"): (3, 0, 0)},
+    2: {("body", "position"): (0, -2.0, 0.6), ("body", "rotation"): (4, 0, 0), ("torso", "rotation"): (8, 0, 0),
+        ("neck", "rotation"): (-8, 0, 0), ("left_arm", "rotation"): (-24, 0, -18), ("left_forearm", "rotation"): (-34, 0, 0),
+        ("right_arm", "rotation"): (-8, 0, 4), ("mantle", "rotation"): (6, 0, 0), ("mantle_low", "rotation"): (4, 0, 0)},
+}
+
+# The parts that spin on their own (SunHerald.spinningBones): no clip keys their rotation.
+SPINNING = ("halo", "halo_rays")
+
+
+def base(c, p, w=None):
+    """Adds stage ``p``'s base pose to clip c, weighted by w(t) (authored seconds; None: in full throughout)."""
+    for (bone, chan), v in POSE[p].items():
+        vv = np.asarray(v, float)
+        c.f(bone, chan, (lambda t, vv=vv: vv) if w is None else (lambda t, vv=vv: vv * w(t)))
 
 
 def stage_base(c):
-    """An attack clip's stage pose: nothing, since every stage's base pose is the rest pose (see the module notes)."""
-    assert not POSE[c.stage], "the herald's stages share the rest pose"
+    """An attack clip's stage pose (the stage-2/3-only attacks), weighted by its stage weight."""
+    base(c, c.stage, c.stage_w)
+
+
+def ramp(a, b, e="io"):
+    """0 before tick a, eased to 1 at tick b, 1 after (authored seconds in)."""
+    return lambda t: 0.0 if t <= tk(a) else 1.0 if t >= tk(b) else ease(e, (t - tk(a)) / tk(b - a))
 
 
 # The timing contract of every attack clip lives in animkit.attacks (the windows asserted against Java's, the lead,
@@ -129,19 +156,6 @@ def tremor(t, t0, t1, t2, t3, amp, freq=19.0, seed=0):
 def zero_wave(L, cycles=1):
     """o(t, ph): a wave of whole periods over the clip, 0 at its first and last frame."""
     return lambda t, ph=0.0, k=1: math.sin(TAU * cycles * k * t / L + ph) - math.sin(ph)
-
-
-def spin(c, bone, *keys):
-    """A spinning part's z turn over tick keys (tick, degrees[, ease]). The flame disc ("halo") is 24-fold (end on a
-    multiple of 15), the rays ("halo_rays") 16-fold (a multiple of 22.5): bosslib.wrap_spins keeps the baked angles small,
-    so the clip ends where the next begins."""
-    c.rot(bone, K(*[(k[0], (0, 0, k[1])) + tuple(k[2:]) for k in keys]))
-
-
-def halo_spin(c, ticks, flame, rays, e="lin"):
-    assert abs(flame / 15 - round(flame / 15)) < 1e-9 and abs(rays / 22.5 - round(rays / 22.5)) < 1e-9, (c.name, flame, rays)
-    spin(c, "halo", (0, 0), (ticks, flame, e))
-    spin(c, "halo_rays", (0, 0), (ticks, rays, e))
 
 
 def staff(c, *keys, spin_keys=None):
@@ -385,10 +399,10 @@ def anim_idle_p(p):
     c.f("halo_mount", "rotation", lambda t: (0, 0, [0.8, 1.2, 1.6][p] * o(t, 2.0) + (0.8 * o(t, 0.5, 6) if p == 2 else 0)))
     if p:
         c.f("halo_mount", "scale", lambda t: (1 + [0, 0.05, 0.07][p] * cosw(t, 2),) * 3)
-    halo_spin(c, Lt, [15, 30, 60][p], [22.5, 45, 67.5][p])
     heat = (lambda t: 4.0 * cosw(t) + 1.2 * o(t, 0.4, 6)) if p == 2 else None
     robe(c, [1.5, 1.8, 2.2][p], [1, 1, 2][p], flare=heat)
     mantle(c, [1.5, 1.8, 2.2][p], [1, 1, 2][p], lift=(lambda t: (3.0 * cosw(t), 4.0 * cosw(t))) if p == 2 else None)
+    base(c, p)
     return finish(c, loop=True)
 
 
@@ -444,7 +458,6 @@ def anim_walk_p(p):
     c.f("right_forearm", "rotation", lambda t: (-3.0 * math.sin(ph(t)), 0, 0))
     sh.staff_world(c, [(0, (0, 0, 0))])
     c.f("staff", "rotation", lambda t: (-4.0 * math.sin(ph(t)), 0, 0))
-    halo_spin(c, W["Lt"], [15, 30, 45][p], [22.5, 45, 67.5][p])
     c.f("halo_mount", "position", lambda t: (0, -0.5 * (1 - math.cos(2 * ph(t))) / 2, 0.3 * math.sin(2 * ph(t))))
     c.f("halo_mount", "rotation", lambda t: (1.0 * math.sin(2 * ph(t)), 0, 1.6 * math.sin(ph(t)) + (0.8 * math.sin(7 * ph(t)) if p == 2 else 0)))
 
@@ -468,6 +481,7 @@ def anim_walk_p(p):
         return (0.5 * max(r, l, 0.0), 0, 0)
     robe(c, [1.8, 2.0, 2.4][p], 2, extra=walk_robe)
     mantle(c, [1.6, 1.8, 2.2][p], 2, lift=lambda t: ([3, 4, 6][p] * (1 - math.cos(2 * ph(t))) / 2, [3, 5, 8][p] * (1 - math.cos(2 * ph(t) - 0.0)) / 2))
+    base(c, p)
     return finish(c, loop=True, feet=feet)
 
 
@@ -499,8 +513,6 @@ def anim_solar_flare():
     c.pos("halo_mount", K((0, (0, 0, 0)), (9, (0, 1.0, 1.5)), (14, (0, -0.4, -2.0), "snap"), (E, (0, -0.3, -1.8)), (56, (0, 0, 0))))
     c.scl("halo_mount", K((0, (1, 1, 1)), (9, (0.9, 0.9, 0.9)), (14, (1.18, 1.18, 1.18), "snap"), (E, (1.12, 1.12, 1.12)),
                           (56, (1, 1, 1), "io")))
-    spin(c, "halo", (0, 0), (9, 15, "in"), (E, 105, "out"), (56, 120))
-    spin(c, "halo_rays", (0, 0), (9, -22.5, "in"), (E, -90, "out"), (56, -112.5))
     robe(c, 1.3, flare=lambda t: 7 * ek(t, 13, 16, E - 6, 52, "out"), drag=lambda t: -3 * ek(t, 2, 9, 9, 14) + 8 * ek(t, 13, 16, 20, 50, "out"))
     mantle(c, 1.3, lift=lambda t: (10 * ek(t, 13, 16, E - 6, 52, "out"), 14 * ek(t, 14, 18, E - 4, 54, "out")))
     return finish(c)
@@ -528,8 +540,6 @@ def anim_sunburst():
     c.pos("halo_mount", K((0, (0, 0, 0)), (14, (0, -1.2, 0.5)), (18, (0, 1.6, 0), "snap"), (22, (0, 1.4, 0)), (36, (0, 0, 0), "io")))
     c.scl("halo_mount", K((0, (1, 1, 1)), (14, (0.8, 0.8, 0.8), "in"), (16, (0.78, 0.78, 0.78)), (18, (1.4, 1.4, 1.4), "snap"),
                           (22, (1.32, 1.32, 1.32)), (36, (1, 1, 1), "io")))
-    spin(c, "halo", (0, 0), (14, -15), (24, 60, "out"), (36, 75))
-    spin(c, "halo_rays", (0, 0), (14, 22.5), (24, -45, "out"), (36, -67.5))
     robe(c, 1.2, flare=lambda t: -3 * ek(t, 4, 14, 16, 18) + 22 * ek(t, 17, 19, 22, 35, "snap", "io"))
     mantle(c, 1.2, lift=lambda t: (20 * ek(t, 17, 19, 22, 36, "snap"), 18 * ek(t, 17, 20, 23, 36, "snap")))
     return finish(c)
@@ -559,8 +569,6 @@ def anim_corona_ring():
                           (71, (0, 0, 0))))
     c.scl("halo_mount", K((0, (1, 1, 1)), (8, (1.3, 1.3, 1.3), "io"), (13, (1.36, 1.36, 1.36)), (16, (0.92, 0.92, 0.92), "in3"),
                           (19, (1.32, 1.32, 1.32), "snap"), (40, (1.1, 1.1, 1.1), "io"), (R, (1.0, 1.0, 1.0)), (71, (1, 1, 1))))
-    spin(c, "halo", (0, 0), (4, 0), (13, 180, "io"), (22, 240, "out"), (71, 255))
-    spin(c, "halo_rays", (0, 0), (4, 0), (13, -135, "io"), (22, -180, "out"), (71, -202.5))
     robe(c, 1.4, 2, flare=lambda t: 4 * ek(t, 2, 8, 12, 14) + 24 * ek(t, 15, 17, 20, 46, "snap", "io"),
          drag=lambda t: sh.flutter(t, 2.5 * ek(t, 6, 8, 12, 14), 4.0))
     mantle(c, 1.4, 2, lift=lambda t: (4 * ek(t, 2, 8, 12, 14) + 18 * ek(t, 15, 17, 22, 50, "snap"),
@@ -604,7 +612,6 @@ def anim_dawn_blade():
                     (S3 - 4, (-8, 0, 0)), (S3, (10, 0, 0), "snap"), (59, (0, 0, 0), "io")))
     c.scl("halo_mount", K((0, (1, 1, 1)), *[x for s in (S1, S2, S3) for x in ((s, (1.16, 1.16, 1.16), "snap"), (s + 5, (1.04, 1.04, 1.04)))],
                           (59, (1, 1, 1), "io")))
-    halo_spin(c, 59, 90, -112.5, "io")
     robe(c, 1.3, 2, flare=lambda t: sum(10 * ek(t, s - 1, s + 1, s + 3, s + 10, "snap") for s in (S1, S2, S3)),
          extra=lambda th, t: (0, 0, 6 * (ek(t, S1 - 1, S1 + 1, S1 + 3, S1 + 9) - ek(t, S2 - 1, S2 + 1, S2 + 3, S2 + 9)) * math.cos(math.radians(th))))
     mantle(c, 1.3, 2, lift=lambda t: (sum(8 * ek(t, s - 1, s + 2, s + 4, s + 11, "snap") for s in (S1, S2, S3)),
@@ -627,7 +634,6 @@ def anim_skyward_spears():
     staff(c, (0, (0, 0, 0)), (9, (-4, 0, -2)), (12, (4, 0, -2), "snap"), (33, (0, 0, 0), "io"))
     c.pos("halo_mount", K((0, (0, 0, 0)), (9, (0, -0.6, 0.4)), (12, (0, 1.5, 0), "snap"), (A, (0, 1.3, 0)), (33, (0, 0, 0), "io")))
     c.scl("halo_mount", K((0, (1, 1, 1)), (9, (0.9, 0.9, 0.9)), (12, (1.16, 1.16, 1.16), "snap"), (A, (1.1, 1.1, 1.1)), (33, (1, 1, 1), "io")))
-    halo_spin(c, 33, 60, -67.5, "io")
     robe(c, 1.2, flare=lambda t: 10 * ek(t, 11, 13, 16, 30, "snap"), drag=lambda t: -4 * ek(t, 11, 13, 16, 30, "snap"))
     mantle(c, 1.2, lift=lambda t: (-6 * ek(t, 11, 13, 16, 30, "snap"), -4 * ek(t, 11, 14, 17, 31, "snap")))
     return finish(c)
@@ -671,8 +677,6 @@ def anim_eclipse():
     c.scl("halo_mount", K((0, (1, 1, 1)), (10, (1.1, 1.1, 1.1)), (15, (1.1, 1.1, 1.1)), (S[0], (1.3, 1.3, 1.3), "snap"), (S[0] + 6, (1.16, 1.16, 1.16)),
                           (S[-1] + 3, (1.16, 1.16, 1.16)), (78, (1, 1, 1), "io")))
     c.pos("halo_mount", K((0, (0, 0, 0)), (10, (0, 1.0, 0)), (15, (0, 1.0, 0)), (S[0], (0, 0.2, 0), "snap"), (78, (0, 0, 0))))
-    spin(c, "halo", (0, 0), (10, 15), (15, 30), (S[-1], 120, "io"), (78, 135, "out"))
-    spin(c, "halo_rays", (0, 0), (10, -22.5), (15, -45), (S[-1], -225, "io"), (78, -247.5, "out"))
     robe(c, 1.4, 2, flare=lambda t: 2 * ek(t, 2, 10, 14, 16) + sum(12 * ek(t, s - 1, s + 1, s + 3, s + 12, "snap") for s in S))
     mantle(c, 1.4, 2, lift=lambda t: (sum(10 * ek(t, s - 1, s + 2, s + 4, s + 12, "snap") for s in S),
                                       sum(10 * ek(t, s, s + 3, s + 5, s + 13, "snap") for s in S)))
@@ -708,7 +712,6 @@ def anim_sunspear_volley():
     c.rot("left_forearm", K((0, (0, 0, 0)), (10, (-24, 0, 0)), (30, (-20, 0, 0)), (49, (0, 0, 0), "io")))
     c.rot("neck", K((0, (0, 0, 0)), (10, (-4, 8, 0)), (TH[0], (4, 8, 0), "snap"), (TH[-1], (4, -8, 0)), (49, (0, 0, 0), "io")))
     c.scl("halo_mount", K((0, (1, 1, 1)), (12, (1.1, 1.1, 1.1)), (TH[0], (1.2, 1.2, 1.2), "snap"), (30, (1.12, 1.12, 1.12)), (49, (1, 1, 1), "io")))
-    halo_spin(c, 49, 105, -135, "io")
     robe(c, 1.3, flare=lambda t: 9 * ek(t, TH[0] - 1, TH[0] + 1, 30, 46, "snap"),
          extra=lambda th, t: (0, 0, -8 * ek(t, TH[0], TH[2], TH[-1], 40) * math.cos(math.radians(th))))
     mantle(c, 1.3, lift=lambda t: (9 * ek(t, TH[0] - 1, TH[0] + 2, 30, 46, "snap"), 11 * ek(t, TH[0], TH[0] + 3, 31, 47, "snap")))
@@ -736,8 +739,6 @@ def anim_solar_wind():
     c.pos("halo_mount", K((0, (0, 0, 0)), (10, (0, -0.8, 0.8)), (16, (0, 0.8, -0.6), "snap"), (38, (0, 0, 0), "io")))
     c.scl("halo_mount", K((0, (1, 1, 1)), (10, (0.85, 0.85, 0.85)), (14, (0.84, 0.84, 0.84)), (16, (1.35, 1.35, 1.35), "snap"),
                           (20, (1.28, 1.28, 1.28)), (38, (1, 1, 1), "io")))
-    spin(c, "halo", (0, 0), (14, 15), (22, 90, "out"), (38, 105))
-    spin(c, "halo_rays", (0, 0), (14, -22.5), (22, -112.5, "out"), (38, -135))
     robe(c, 1.3, flare=lambda t: -4 * ek(t, 2, 10, 14, 16) + 12 * ek(t, 15, 17, 20, 34, "snap"),
          drag=lambda t: 16 * ek(t, 15, 17, 20, 34, "snap"))
     mantle(c, 1.3, lift=lambda t: (26 * ek(t, 15, 17, 21, 36, "snap"), 24 * ek(t, 16, 18, 22, 37, "snap")))
@@ -777,8 +778,6 @@ def anim_supernova():
     c.pos("halo_mount", K((0, (0, 0, 0)), (12, (0, 0, 0)), (58, (0, 3.0, 1.5), "io"), (60, (0, -0.5, 0.5), "in3"), (84, (0, 0, 0), "io")))
     c.f("halo_mount", "position", lambda t: (sh.shake_up(t, tk(12), tk(60), 0.55, 31), sh.shake_up(t, tk(12), tk(60), 0.55, 27, 3), 0))
     c.f("halo_mount", "rotation", lambda t: (0, 0, sh.shake_up(t, tk(12), tk(60), 2.0, 13, 7)))
-    spin(c, "halo", (0, 0), (12, 0), (60, 600, "in"), (66, 660, "out"), (84, 660))
-    spin(c, "halo_rays", (0, 0), (12, 0), (60, -540, "in"), (66, -585, "out"), (84, -585))
     charge = lambda t: ease("io", (t - tk(12)) / tk(48)) if tk(12) < t < tk(60) else 0.0
     robe(c, 1.4, 4, flare=lambda t: 16 * charge(t) + sh.flutter(t, 3.5 * charge(t), 7.0) + 26 * ek(t, 59, 60, 63, 80, "snap", "io"))
     mantle(c, 1.4, 4, lift=lambda t: (24 * charge(t) + sh.flutter(t, 4 * charge(t), 6.0, 0.5) + 20 * ek(t, 59, 61, 64, 82, "snap"),
@@ -838,8 +837,6 @@ def anim_heliacal_rise():
                           (LAND, (1.15, 1.15, 1.15)), (LAND + 3, (1.35, 1.35, 1.35), "snap"), (159, (1, 1, 1), "io")))
     c.pos("halo_mount", K((0, (0, 0, 0)), (RISE, (0, -1.0, 0.4)), (14, (0, 1.5, 0.4), "out"), (D, (0, 1.5, 0.4)), (LAND + 3, (0, -0.4, 0)),
                           (159, (0, 0, 0), "io")))
-    spin(c, "halo", (0, 0), (14, 60, "in"), (LAND, 525), (159, 600, "out"))
-    spin(c, "halo_rays", (0, 0), (14, -67.5, "in"), (LAND, -540), (159, -607.5, "out"))
     robe(c, 1.5, 4, flare=lambda t: -6 * ek(t, RISE, RISE + 2, RISE + 6, RISE + 12) + 8 * hang(t) + sh.flutter(t, 3 * hang(t), 5.0)
          + 14 * ek(t, D, D + 6, LAND, LAND + 2) + 18 * ek(t, LAND, LAND + 2, LAND + 4, 155, "snap", "io"))
     mantle(c, 1.5, 4, lift=lambda t: (-8 * ek(t, RISE, RISE + 3, RISE + 6, RISE + 12) + 6 * hang(t) + 18 * ek(t, D, D + 6, LAND, LAND + 3),
@@ -874,16 +871,18 @@ def anim_stagger():
     c.scl("halo_mount", K((0, (1, 1, 1)), (4, (1.12, 1.12, 1.12), "out"), (12, (0.86, 0.86, 0.86)), (38, (0.88, 0.88, 0.88)),
                           (44, (1.06, 1.06, 1.06), "out"), (50, (1, 1, 1))))
     c.f("halo_mount", "scale", lambda t: (1 + 0.05 * math.sin(t * 37) * ek(t, 12, 14, 34, 38),) * 3)
-    spin(c, "halo", (0, 0), (4, 30, "out"), (38, 45), (50, 60, "out"))
-    spin(c, "halo_rays", (0, 0), (4, -22.5, "out"), (50, -45))
     robe(c, 1.2, flare=lambda t: 8 * ek(t, 1, 4, 6, 14, "out") + 4 * ek(t, 12, 16, 34, 40), drag=lambda t: -6 * ek(t, 1, 4, 6, 12, "out"))
     mantle(c, 1.2, lift=lambda t: (-8 * ek(t, 1, 4, 6, 12, "out"), -10 * ek(t, 2, 5, 7, 14, "out")))
     return finish(c)
 
 
-def _transition(c, burst, settle=60):
-    """The common frame of a stage change (70 ticks): from the base pose through ``burst`` (each bone's keys), settling into
-    the base pose by ``settle`` and holding it to the end."""
+def _transition(c, burst, to, hold_end=44, settle=60, out=4):
+    """The common frame of a stage change (70 ticks): from the stage before's base pose (gone by ``out``) through
+    ``burst`` (each bone's keys, on top of the rest pose), settling into stage ``to``'s base pose by ``settle`` and
+    holding it to the end."""
+    if to > 1:
+        base(c, to - 1, lambda t: 1.0 - ramp(0, out, "out")(t))
+    base(c, to, ramp(hold_end, settle))
     end = TIMINGS.scene("transition", "cinematic")
     for (bone, chan), keys in burst.items():
         rest = (1, 1, 1) if chan == "scale" else (0, 0, 0)
@@ -895,7 +894,7 @@ def anim_phase2():
     """phase2 (70): jolted (0-3), gathers itself, crouched, arms drawn in, the halo drawn small, as the ring of fire and
     the sun plates grow (3-12), bursts open on 16, the staff thrust up to the sky, the free arm flung up and out, chest
     and face raised, the halo flaring (Java's burst of light comes on this beat), holds it, blazing (16-44), settles onto
-    the base pose (44-60)."""
+    stage 2's base pose (44-60)."""
     assert TIMINGS.scene("transition", "cinematic") == 70, "phase2: authored for a 70-tick stage change"
     B = TIMINGS.beat("phase", "burst")[0]
     c = Clip("phase2", tk(70))
@@ -913,12 +912,10 @@ def anim_phase2():
         ("halo_mount", "scale"): [(3, (1.08, 1.08, 1.08)), (12, (0.8, 0.8, 0.8)), (B - 2, (0.78, 0.78, 0.78)), (B, (1.5, 1.5, 1.5), "snap"),
                                   (44, (1.36, 1.36, 1.36))],
         ("halo_mount", "position"): [(12, (0, -1.2, 0.5)), (B, (0, 2.5, 0.5), "snap"), (44, (0, 2.2, 0.5))],
-    })
+    }, 1)
     staff(c, (0, (0, 0, 0)), (12, (-6, 0, 6)), (B - 2, (-6, 0, 7)), (B, (-4, 0, -4), "snap"), (44, (-3, 0, -3)), (60, (0, 0, 0), "io"), (70, (0, 0, 0)))
     c.f("torso", "rotation", lambda t: (trem(t, 1.0), trem(t, 0.7, 3), 0))
     c.f("staff", "rotation", lambda t: (trem(t, 0.8, 5), 0, trem(t, 0.6, 7)))
-    spin(c, "halo", (0, 0), (12, -15), (B, 90, "in"), (44, 300), (70, 360, "out"))
-    spin(c, "halo_rays", (0, 0), (12, 22.5), (B, -90, "in"), (44, -315), (70, -360, "out"))
     robe(c, 1.3, flare=lambda t: -3 * ek(t, 3, 12, B - 2, B) + 20 * ek(t, B - 1, B + 1, 40, 58, "snap", "io") + sh.flutter(t, 3 * ek(t, B, B + 4, 40, 46), 6.0))
     mantle(c, 1.3, lift=lambda t: (20 * ek(t, B - 1, B + 2, 40, 60, "snap"), 18 * ek(t, B, B + 3, 42, 60, "snap")))
     return finish(c)
@@ -927,7 +924,7 @@ def anim_phase2():
 def anim_phase3():
     """phase3 (70): struck forward (0-4), rears up, arms and staff spread wide, face to the sky, as its wings of light and
     its crown grow (4-11), slams its staff down in both hands on 16, crouched over it, the halo flashing (Java's burst),
-    holds it, trembling with power (16-44), settles onto the base pose (44-60)."""
+    holds it, trembling with power (16-44), settles onto stage 3's base pose (44-60; it starts from stage 2's, struck out of it by 4)."""
     assert TIMINGS.scene("transition", "cinematic") == 70, "phase3: authored for a 70-tick stage change"
     B = TIMINGS.beat("phase", "burst")[0]
     c = Clip("phase3", tk(70))
@@ -947,13 +944,11 @@ def anim_phase3():
         ("halo_mount", "scale"): [(4, (0.92, 0.92, 0.92), "snap"), (11, (1.25, 1.25, 1.25), "out"), (B - 2, (1.2, 1.2, 1.2)), (B + 1, (1.5, 1.5, 1.5), "snap"),
                                   (44, (1.3, 1.3, 1.3))],
         ("halo_mount", "position"): [(11, (0, 2.0, 0.5), "out"), (B, (0, -0.4, 0.2), "in3"), (44, (0, 0, 0.2))],
-    })
+    }, 2)
     staff(c, (0, (0, 0, 0)), (4, (4, 0, 0), "snap"), (11, (0, 0, -22), "out"), (B - 2, (0, 0, -24)), (B, (6, 0, 0), "in3"), (44, (5, 0, 0)),
           (60, (0, 0, 0), "io"), (70, (0, 0, 0)))
     c.f("torso", "rotation", lambda t: (trem(t, 1.2), trem(t, 0.8, 3), 0))
     c.f("halo_mount", "rotation", lambda t: (0, 0, trem(t, 1.5, 9)))
-    spin(c, "halo", (0, 0), (11, 120, "in"), (44, 330), (70, 360, "out"))
-    spin(c, "halo_rays", (0, 0), (11, -135, "in"), (44, -337.5), (70, -360, "out"))
     robe(c, 1.3, flare=lambda t: 6 * ek(t, 4, 11, 13, B) + 24 * ek(t, B - 1, B + 1, 40, 58, "snap", "io") + sh.flutter(t, 3 * ek(t, B, B + 4, 40, 46), 6.0))
     mantle(c, 1.3, lift=lambda t: (8 * ek(t, 4, 11, 13, B) + 20 * ek(t, B - 1, B + 2, 40, 60, "snap"), 10 * ek(t, 4, 11, 13, B) + 18 * ek(t, B, B + 3, 42, 60, "snap")))
     return finish(c)
@@ -1003,8 +998,6 @@ def anim_intro():
                           (96, (1.32, 1.32, 1.32)), (112, (1, 1, 1), "io"), (120, (1, 1, 1))))
     c.pos("halo_mount", K((0, (0, -1.0, 0.6)), (DAWN, (0, -1.0, 0.6)), (DAWN + 2, (0, 1.2, 0.4), "snap"), (40, (0, 0, 0), "io"), (44, (0, 0, 0)),
                           (PRO, (0, 2.0, 0.5), "out"), (96, (0, 1.8, 0.5)), (112, (0, 0, 0), "io"), (120, (0, 0, 0))))
-    spin(c, "halo", (0, 0), (DAWN, 15), (40, 105, "out"), (PRO, 225, "in"), (96, 330), (120, 360, "out"))
-    spin(c, "halo_rays", (0, 0), (DAWN, -22.5), (40, -112.5, "out"), (PRO, -247.5, "in"), (96, -337.5), (120, -360, "out"))
     c.f("torso", "rotation", lambda t: (tremor(t, PRO, PRO + 4, 92, 98, 0.7, 21), tremor(t, PRO, PRO + 4, 92, 98, 0.5, 17, 2), 0))
     pool = lambda th: 14.0 if abs(th) <= 45 else (4.0 if abs(th) == 90 else 10.0)
     robe(c, 1.2, 2, flare=lambda t: 10 * ek(t, DAWN + 1, DAWN + 3, DAWN + 6, DAWN + 16, "snap") + 8 * ek(t, PLANT - 1, PLANT + 1, PLANT + 3, 40, "snap")
@@ -1081,9 +1074,6 @@ def anim_death():
     c.f("halo_mount", "rotation", lambda t: (0, 0, tremor(t, 2, 4, 20, 30, 3.0, 11)))
     c.scl("halo_mount", K((0, (1, 1, 1)), (BL + 3, (1.12, 1.12, 1.12), "out"), (20, (1.0, 1.0, 1.0)), (EC, (0.9, 0.9, 0.9), "io"), (140, (0.9, 0.9, 0.9))))
     c.f("halo_mount", "scale", lambda t: (1 + 0.06 * math.sin(t * 41) * ek(t, 6, 8, 26, 32),) * 3)
-    c.rot("halo", K((0, (0, 0, 0)), (BL + 4, (0, 0, 40), "out"), (10, (0, 0, 28)), (24, (0, 0, 75), "out"), (EC, (0, 0, 84), "out"), (140, (0, 0, 84))))
-    c.rot("halo_rays", K((0, (0, 0, 0)), (BL + 4, (0, 0, -30), "out"), (10, (0, 0, -20)), (24, (0, 0, -55), "out"), (EC, (0, 0, -62), "out"),
-                         (140, (0, 0, -62))))
     # the robe pools as it kneels: the panels flare and shorten so the hem stays on the ground
     pool = lambda th: 14.0 if abs(th) <= 45 else (4.0 if abs(th) == 90 else 10.0)
     robe(c, 1.2, flare=lambda t: 3 * ek(t, 0, BL + 3, BL + 4, 18), drag=lambda t: -2 * ek(t, 0, BL + 3, BL + 4, 18),
@@ -1121,7 +1111,10 @@ def ember_check(c):
 def anim_phase_legacy():
     """"phase": the 1.x stage-change clip, kept as the fallback the AI's grounding pulse names (unused: the herald has its
     own anti-air move)."""
-    return sh.anim_phase()
+    c = sh.anim_phase()
+    for b in SPINNING:   # they spin on their own; the pulse, should it ever play, must not unwind them
+        c.parts.pop((b, "rotation"), None)
+    return c
 
 
 # ------------------------------------------------------------------------------------------------ the set
