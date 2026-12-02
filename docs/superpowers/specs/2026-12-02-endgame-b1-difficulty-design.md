@@ -37,7 +37,7 @@ One value sets a server's whole boss difficulty: `bosses.preset = relaxed | stan
 
 - **Attack pace** scales only the gaps between attacks: each attack's own cooldown and the global gap after it.
   - It never scales windups, telegraphs, active windows, recoveries or scenes. The telegraphs stay as readable as they are, and every animation keeps its timing.
-  - The gap after an attack never drops below 20 ticks.
+  - A faster pace never takes a gap below 20 ticks, and never shortens a gap that is already shorter (the 12- and 6-tick gaps of stages 2 and 3). Combo cooldowns are paced too.
 - **Health and damage multiply** the existing global `healthMultiplier` and `damageMultiplier`, which stay.
 
 ### Config layout (`celestialascent-common.toml`)
@@ -65,7 +65,7 @@ referenceGear = -1.0         # multiplies this boss's reference gear (2.0 = expe
   - `void_sovereign`.
   
   B3's final boss adds its own section.
-- **Comments** are in English and German, as every option is today.
+- **Comments:** today every option is commented in English only. The new and changed `bosses` options get English plus a `DE:` line.
 - **Existing installs** keep their values. A file without `preset` reads as `standard`, so nothing changes for them.
 - **Changes** to the file take effect at the boss's next scaling update (every 100 ticks).
 - **One resolver** (`BossTuning`) gives a boss type its effective values: the preset, then the global options, then the boss's section.
@@ -91,7 +91,7 @@ The mod's own weakness and resistance multipliers are left out. A player who bri
 - `offenseRatio = offense / reference offense`
 - `defenseRatio = defense / reference defense`
 
-**The reference** is the gear Celestial Ascent gives up to that boss: the weapons and the armor set of the tier before it, with Sharpness and Protection IV for the Titans and V from the Empire bosses on. The table lives in code, one row per boss, and each row names its items and enchantments. A unit test computes the same numbers from the real items and fails if the table drifts.
+**The reference** is the gear Celestial Ascent gives up to that boss: the weapons and the armor set of the tier before it, with Protection IV throughout (a survival player can't get V), Sharpness IV for the Titans and Sharpness V from the Empire bosses on. The table lives in code, one row per boss, and each row names its items and enchantments. A unit test computes the same numbers from the real items and fails if the table drifts.
 
 ### What it changes
 ```
@@ -136,7 +136,7 @@ A GameTest harness that measures a boss fight the same way every time:
 - The numbers go into a table in `docs/bosses2/BALANCE.md`. Each boss's target length in `BossReference` comes from there.
 
 ### The open balance items (PHASE3.md "Balance"), each decided with bench numbers
-- **Poise vs the 8 % cap.** A single capped hit must no longer stagger on its own: `POISE_SHARE` goes from 0.06 to about 0.10, so it takes two capped hits within 3 s, or several normal ones. The shielded Seraph (×0.7) must still be staggerable by two capped hits.
+- **Poise vs the 8 % cap.** A single capped hit must no longer stagger on its own; it should take two capped hits within 3 s, or several normal ones. The 8 % cap applies before the boss's armor, so what one capped hit really takes differs per boss. The share is therefore derived from the measured per-boss numbers by a fixed rule: two capped hits must stagger every boss, the shielded Seraph (×0.7) included, and one must not. The estimate is about 0.09. What the safety net holds back still counts toward poise, so staggers stay possible under Finale.
 - **Magma:**
   - the molten rain (49 to a player standing still);
   - the lava pool (25);
