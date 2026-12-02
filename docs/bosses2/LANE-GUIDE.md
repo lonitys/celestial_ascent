@@ -306,12 +306,13 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 |---|---|
 | `onPhaseChange(newPhase)` | the stage change's arena edits and visuals, at the start of TRANSITION (no damage) |
 | `onIntro(ticks)` | what the intro clip needs around the boss (Frost: the ice shell, `FrostTitan.java:842`) |
-| `deathFx(sl, deathTime)` | the DEATH scene's effects, every tick from deathTime 1 (default: the 1.x smoke) (`:2291`; Frost `FrostTitan.java:966`) |
-| `safeDropSpot(sl)` | where the death drops that would come at the boss land (absent recipients' loot, the plain loot, the XP): the boss with ground within 16 blocks under it (not lava or fire), else the nearest recipient alive in the level, else on top of `home()`'s ground, else at the boss held (no gravity); loot at a present recipient's feet is unchanged (`:2370`) |
-| `sceneTickOf(scene, clipTick)` | the scene tick on which the clip shows `clipTick`, lag and speed included; fixed per scene (`:684`) |
-| `clipLag()` | `animTransition() + 1`: how far a scene or stagger clip shows behind the server at speed 1 (`:609`) |
+| `deathFx(sl, deathTime)` | the DEATH scene's effects, every tick from deathTime 1 (default: the 1.x smoke) (`CelestialBoss.deathFx`; Frost `FrostTitan.deathFx`) |
+| `safeDropSpot(sl)` | where the death drops that would come at the boss land (absent recipients' loot, the plain loot, the XP): the boss with ground within 16 blocks under it (not lava or fire), else the nearest recipient alive in the level, else on top of `home()`'s ground, else at the boss held (no gravity); loot at a present recipient's feet is unchanged (`CelestialBoss.safeDropSpot`) |
+| `sceneTickOf(scene, clipTick)` | the scene tick on which the clip shows `clipTick`, lag and speed included; fixed per scene (`CelestialBoss.sceneTickOf`; the art scripts: `animkit.timings` `scene_tick` / `clip_tick`). An effect fired on a beat finds the body at `clip_tick` of its first scene ticks: check a point it anchors to there, in both modes (the Void's `flash_ticks`) |
+| `clipLag()` | `animTransition() + 1`: how far a scene or stagger clip shows behind the server at speed 1 (`CelestialBoss.clipLag`; `TIMINGS.lead_scene`). A veterans' intro beat shows only if `scene_tick("intro", "veteran", beat)` is under 40 |
 | `attackClipLead()` | the attack blend (4 for a converted boss): how far attack clips are baked early |
-| `animTransition()` | "main"'s blend: 5 for every boss (parts that spin freely spin in the renderer, `spinningBones()`, keyed by no clip) (`:634`) |
+| `animTransition()` | "main"'s blend: 5 for every boss (parts that spin freely spin in the renderer, `spinningBones()`, keyed by no clip) (`CelestialBoss.animTransition`) |
+| `walkSpeed(phase)`, `exportWalk(x)` | a walker's steady ground speed per stage (vanilla's travel at full speed), exported as `walk_speed` and `stage_size`; the walks stride by it (TitanAnimTests / StarsAnimTests / EmpireAnimTests hold it to the game) |
 | `spinningBones()`, `spinSpeed(moving)` | parts that spin on their own (bone, degrees a tick, axis; `SpinningBone`), turned by `client.HeadLookModel` after the clips on the entity's own time, and how fast now (eased in); no clip may key their rotation (`AnimationTests.spinningBonesAreNeverKeyed`). Storm Titan, Astral Seraph, Sun Herald, Void Sovereign |
 | `sceneSpeed(scene)`, `sceneLength()`, `sceneTicksLeft()`, `sceneStart()` | the running scene's speed, length, time left and start |
 | `fullAnimationSet()` | true once the full set exists: `AnimationTests` then checks it strictly (`:2492`) |
@@ -964,6 +965,21 @@ How a clip is made is in FROST-PILOT-NOTES ("How a clip is authored", "Bedrock a
 - [ ] **Clipping and feet** (the 11b `anim_check.py` is `animkit/check.py`):
       `python tools/art/animkit/check.py <boss> [clip ...] --stage N` (bone groups from `CHECK`). Both families load in
       one process (`animkit.family.activate`, 12b).
+- [ ] **Euler.** Key solved rotations through `euler.track` (`Legs.apply(..., continuous=True)` for the legs, the bosses'
+      walkers with `shared_cache=True`), `euler.keys` / `euler.free` for a solved key between fixed ones, `euler.settle`
+      last in every clip, `euler.sample_finer` for a held prop's chain. Both libs' `export_anims` run `euler.check`
+      before the file is written, over the geo's rests, sparing only the model's `SPINS`: `(animation, bone)` pairs, or
+      `()` where nothing spins (titans: the model script; bosses: `<boss>_anims.py`, a minion its model script). A bare
+      name, a pair without its comma, a bone or clip that does not exist fails.
+- [ ] **Walkers.** Export the walk (`exportWalk(x)` in `exportTimings`), stride each stage's walk with
+      `rig.stride(walk_speed, stage_size, duty, period)` for a cycle the legs can reach, roll the feet on their soles
+      (`Legs.pivoted(feet)`: a toe pivots off, a heel lands) and hold them in the bake (`Legs.apply(..., planted=
+      rk.PLANTED_DRIFT)`; `BodyLegs` too). validate.py fails a walk whose worst contact slides over 3 %
+      (`check.foot_slide`: every sole corner on the ground over the whole contact). Add the in-game speed test
+      (`TitanAnimTests.walks`). Fliers have no walk.
+- [ ] **Contacts.** A hand on a mark the gameplay depends on: `rig.solve(..., strict=)`; one set on the ground:
+      `ground=` with its corners; write the arm's position keys first, allow for a later shrug with `follow=`, then
+      `rig.check_contacts` once the clip has every channel.
 - [ ] **`validate.py`** of your family, 0 errors. Both families decide "converted" the same way: the timings file's
       `fullAnimationSet` (flip `fullAnimationSet()` in Java, run `-PwriteTimings`, and validate applies the 2.0 rules; a
       converted titan's spec gives only its six loops' lengths in `common`). Then the family's full build

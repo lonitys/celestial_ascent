@@ -247,7 +247,7 @@ file) and imports `clips()`. Its legs hang from the root: `animkit.rig.Legs` (no
 | Clip | Ticks | Stage | What it is |
 |---|---|---|---|
 | `idle`, `idle_p2`, `idle_p3` | 64, 48, 32 | 1, 2, 3 | upright, the trident planted beside it, slow breath and look round, the tail swaying → tense, the trident tilted forward, claws working → crouched, the trident levelled like a spear, panting, the tail lashing |
-| `walk`, `walk_p2`, `walk_p3` | 24, 26, 23 | 1, 2, 3 | IK strides as the Frost Titan's; the trident carried upright beside it (its butt clear of the ground), the claw arm and the tail swinging |
+| `walk`, `walk_p2`, `walk_p3` | 16, 19, 23 | 1, 2, 3 | IK strides as the Frost Titan's (cycle and stride from its ground speed and size, `rig.stride`; the feet rolling on their soles); the trident carried upright beside it (its butt clear of the ground), the claw arm and the tail swinging |
 | `intro` | 120 | 1 | crouched in its whirl of water, the trident held upright against it, shuddering on the swirls (6, 11); surges up at 16 (arms flung wide), risen by 40 (the veterans' end); the trident to the sky, roaring (48-76); its butt struck into the ground at 88 (the slam); glares; settles |
 | `phase2` | 70 | 2 | jolted, the trident raised high in both hands, its butt struck into the ground at 14 (the surge), the trident lifted to the sky and a roar with the claw flung out, settles into the stage-2 stance |
 | `phase3` | 70 | 3 | the same strike at 14 with the claw slammed down beside it, then both arms spread wide, the trident held out, a roar down at the player, settles into the crouch |
@@ -1975,7 +1975,7 @@ lost, all gone with shards when broken, turning with the body; the mechanic and 
   stage changes' steps, the Tide whirlpool's and stage changes' trident, every walk and every planted foot).
 
 **Verified**: the suite three times in a row, 1222 of 1222 each (1217 plus the five `TitanAnimTests`); `runData` leaves the
-tree clean; the animkit tests (41), `titans/validate.py` and `bosses/validate.py` 0 errors; every titans and bosses art
+tree clean; the animkit tests (41 then; 48 after the fix round below), `titans/validate.py` and `bosses/validate.py` 0 errors; every titans and bosses art
 script rebuilds byte-identical. Showcase (`boss2_(frost_titan_(walk_p|phase[23]_t)|tide_titan_(walk_p|phase[23]_t|whirlpool)|
 magma_titan_(walk_p|phase2_t|intro_t(40|51|56))|storm_titan_(intro_t(84|100)|death_(1|2|3|gather|burst))).*|anim_check.*`):
 `[AnimCheck] PASS: 10361 frames watched`, no FAIL line; looked at: the Storm intro's clap meets (`_intro_t84`), its death

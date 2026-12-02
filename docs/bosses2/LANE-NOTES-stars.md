@@ -1713,7 +1713,8 @@ Supersedes "One base pose for every stage" (the seraph's and the herald's stage-
 
 ### Euler (round C, item 2)
 
-`tools/art/bosses/euler_local.py` (lane-local, to move into animkit): `tracked_legs`, `check` with a model's explicit
+`tools/art/bosses/euler_local.py` (lane-local; moved into animkit in the P3-C fix round and deleted: `Legs.apply(continuous=)`,
+`bosslib.euler_check`, `SPINS` as (clip, bone) pairs): `tracked_legs`, `check` with a model's explicit
 intended spin bones, `rests`. Seraph, Leviathan: `SPIN_BONES = ()`, finish settles (no solver tracks, a no-op), the
 check runs after `write()` and after the model build; their files byte-identical. Herald: its own check now goes through
 `euler_local.check`, `SPIN_BONES = ()` (the staff's twirls are solved and continuous, checked like every bone).

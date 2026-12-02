@@ -1709,7 +1709,8 @@ Supersedes "One base pose for every stage" and "The idles stay near that pose" (
 
 ### Euler (round C, item 2)
 
-The legs' IK keys thighs, shins and feet through `euler_local.tracked_legs` (Sentinel, Colossus, Void), every finish
+The legs' IK keys thighs, shins and feet through `euler_local.tracked_legs` (Sentinel, Colossus, Void; since the P3-C fix
+round `animkit.rig.Legs.apply(continuous=True, shared_cache=True)`, euler_local gone), every finish
 settles, `euler_check` runs after `write()` and after each model build. `SPIN_BONES`: the Sentinel's two plates (spun
 once round in the intro, phase3, the legacy phase), the Colossus's crown (the legacy phase), none on the Void. The files
 moved by at most 0.24, 0.25 and 0.33 deg. No `euler.sample_finer` on the IK-solved fists and claws: they are solved

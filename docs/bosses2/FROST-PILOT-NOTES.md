@@ -400,7 +400,7 @@ strictly (every own clip present, each at least as long as its attack, the whole
 | Clip | Ticks | Stage shown in | What it is |
 |---|---|---|---|
 | `idle`, `idle_p2`, `idle_p3` | 72, 48, 32 (loops) | 1, 2, 3 | calm and heavy, slow breath and a slow look round → tense, knees bent, fists working, weight shifting → crouched forward, wide, claws out, panting and snarling |
-| `walk`, `walk_p2`, `walk_p3` | 24, 26, 23 (loops) | 1, 2, 3 | heavy stomp → lower, heavier, a shudder at every step → crouched, longer and quicker strides, arms wide and forward |
+| `walk`, `walk_p2`, `walk_p3` | 17, 20, 24 (loops) | 1, 2, 3 | heavy stomp → lower, heavier, a shudder at every step → crouched, its feet reaching farther from the low hips, arms wide and forward (each stage's cycle and stride from its ground speed and size: `rig.stride`; the feet roll on their soles, `Legs.pivoted`) |
 | `intro` | 120 | 1 | curled up in its ice shell, straining (0–14), bursts out (15–16), rises into a double-biceps flex (by 40), roars (40–80), fists together, glares (80–106), settles |
 | `phase2` | 70 | 2 | jolted, doubles over clutching its core while the crown grows, straightens into a roar at the sky, fists flexed up, sinks into the stage-2 stance |
 | `phase3` | 70 | 3 | the back spikes erupt and slam it forward, it rears up chest out (core blazing), drops into a crouched roar, settles into the stage-3 crouch |

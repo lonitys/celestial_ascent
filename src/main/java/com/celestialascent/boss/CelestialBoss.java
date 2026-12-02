@@ -630,7 +630,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     protected String moveAnimation() { return "walk"; }
 
-    /** Blend ticks between base animations (0 for models with free-spinning parts). */
+    /**
+     * Blend ticks between base animations: 5 for every boss (parts that spin freely spin in the renderer,
+     * {@link #spinningBones()}, keyed by no clip, so no blend can turn them back the long way).
+     */
     protected int animTransition() { return 5; }
 
     /**
@@ -2131,7 +2134,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * Bones that spin on their own (client.HeadLookModel): none by default. Their turn is added after the animations,
      * per entity, from its own time, so it runs on unbroken through every clip, blend, scene and stagger. No clip keys
      * them: "main"'s blend would turn a part keyed in whole turns back the long way (why the bosses with spinning halos
-     * have {@link #animTransition()} 0), and an attack clip's blend-in would do the same.
+     * once had {@link #animTransition()} 0; with their parts here they blend 5 like every boss), and an attack clip's
+     * blend-in would do the same.
      */
     public List<SpinningBone> spinningBones() {
         return List.of();

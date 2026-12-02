@@ -387,7 +387,7 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
   fixes only the two flagged trident keys; applied to all it would lengthen the water jet's turn). T done (9f678b83 and
   the four titans' commits after it): `euler.keys`/`euler.free` with the following keys in view (the Tide's `near` gone),
   the leg IK through `euler.track`, settle and sample_finer, the export's check with each model's explicit `SPINS`.
-  S's six bosses done in round C (lane SE): `tools/art/bosses/euler_local.py` (to move into animkit) keys the legs' IK
+  S's six bosses done in round C (lane SE): `tools/art/bosses/euler_local.py` (moved into animkit in the fix round) keys the legs' IK
   through `euler.track` (Sentinel, Colossus, Void), every finish settles, `euler_check` with an explicit `SPIN_BONES`
   runs after each anim script's export and each model build; no held prop is solved per sample outside the Herald's
   staff (the Seraph has no lance bone, the Void no blade; the Colossus's fists are solved at their contacts and keyed
