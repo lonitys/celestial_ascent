@@ -8,8 +8,11 @@
 - ``sample_finer`` samples a fast twirl until the per-axis lerp keeps to its path;
 - ``long_way``/``check`` flag the Sun Herald's long-way keys (its staff in the eclipse, a foot in the kneel), and leave
   step keys, real big turns and short ones alone, and the bones a model spins on purpose;
-- ``keys`` chooses a solved key's triple with the fixed keys after it in view (the Tide Titan's water jet), keeps a
-  held solved pose still, scales a share of it after the choice, and sees what the clip already sums on the channel.
+- ``keys`` chooses a solved key's triple with the fixed keys after it in view (the Tide Titan's water jet), on the other
+  branch where that turns less, keeps a held solved pose still (on its own triple where a stage pose under it changes
+  between its keys), scales a share of it after the choice, and sees what the clip already sums on the channel. Each
+  test wins by a margin (10 degrees and more) over what the wrong choice would turn, so a keys() that drops one of
+  these looks fails.
 
     cd tools/art && python -m unittest animkit.test_euler -v
 """
@@ -272,8 +275,27 @@ class Keys(unittest.TestCase):
         got = euler.keys(c, "trident", ks)
         mid = np.asarray(got[1][1])
         self.assertLess(angle(rot(mid), rot(solved)), 1e-4)          # the same rotation
-        self.assertLess(self.path(got), self.path([(0.0, R), (0.4, solved), (1.0, R)]) - 1.0)
+        self.assertLess(self.path(got), self.path([(0.0, R), (0.4, solved), (1.0, R)]) - 10.0)
+        # and shorter than any triple of the solver's own branch (whole turns only): the other branch wins
+        own = min(self.path([(0.0, R), (0.4, euler._wrap_to(R, solved) + 360.0 * (np.array(k) - 1)), (1.0, R)])
+                  for k in np.ndindex(3, 3, 3))
+        self.assertLess(self.path(got), own - 10.0)
+        np.testing.assert_allclose(mid, (20.0, 170.0, 10.0), atol=1e-6)
         self.assertEqual(got[0][1], (0.0, 0.0, 0.0))                 # fixed keys stay as written
+
+    def test_a_held_solve_turns_toward_the_fixed_key_after(self):
+        # x only: from rest to a solved 170, held, and on to a fixed -340. 170 is nearest the key before; -190 turns 340
+        # in all where 170 turns 680. A single solved key and a held one: both must look past the key before them (a
+        # held pose's second key is no fixed key: the turn that decides comes after it)
+        before, after = np.zeros(3), np.array([-340.0, 0.0, 0.0])
+        for held in (False, True):
+            f = euler.free((170.0, 0.0, 0.0))
+            ks = [(0.0, before), (0.3, f)] + ([(0.6, f)] if held else []) + [(1.0, after)]
+            got = euler.keys(self.Clip("h", 1.0), "b", ks)
+            near = [(k[0], (170.0, 0.0, 0.0)) if isinstance(k[1], euler.Free) else k for k in ks]
+            self.assertLess(self.path(got), self.path(near) - 10.0)
+            for k in got[1:-1]:
+                np.testing.assert_allclose(k[1], (-190.0, 0.0, 0.0), atol=1e-6)
 
     def test_nearest_to_the_key_before_is_not_enough(self):
         # the key before and the key after differ: nearest() to the one before picks a triple that turns farther
@@ -296,6 +318,22 @@ class Keys(unittest.TestCase):
         np.testing.assert_allclose(got[1][1], 0.8 * np.asarray(got[2][1]))
         self.assertEqual(len(got[2]), 2)
 
+    def test_a_held_solve_under_a_stage_pose_that_changes(self):
+        # held at 0.4 and 0.6 while a stage pose under it turns y by 25 between them; its fixed neighbours are its other
+        # branch, which would turn least, but over a changed y the other branch is another rotation: only whole turns of
+        # its own triple are its rotation at both keys
+        fixed = np.array([20.0, 170.0, 10.0])
+        stage = lambda t: np.array([0.0, 25.0, 0.0]) * (1.0 if t >= 0.5 else 0.0)
+        c = self.Clip("staged_hold", 1.0)
+        c.f("b", "rotation", stage)
+        f = euler.free(euler.branches(fixed)[1])                    # (200, 10, 190)
+        got = euler.keys(c, "b", [(0.0, fixed), (0.4, f), (0.6, f), (1.0, fixed)])
+        self.assertEqual(got[1][1], got[2][1])                        # still one triple at both keys
+        for t, v in got[1:3]:
+            self.assertLess(angle(rot(np.asarray(v) + stage(t)), rot(f.v + stage(t))), 1e-4, f"another rotation at {t}")
+        # the branch it may not take: the same rotation at 0.4, 50 degrees off at 0.6
+        self.assertGreater(angle(rot(fixed + stage(0.6)), rot(f.v + stage(0.6))), 10.0)
+
     def test_eases_pass_through(self):
         c = self.Clip("e", 1.0)
         got = euler.keys(c, "b", [(0.0, (0, 0, 0)), (0.5, euler.free((10, 0, 0)), "snap"), (1.0, (0, 0, 0), "io")])
@@ -312,7 +350,7 @@ class Keys(unittest.TestCase):
         got = euler.keys(c, "b", [(0.0, (0, 0, 0)), (0.5, euler.free(solved)), (1.0, (0, 0, 0))])
         other = lambda t: stage * w(t)
         alone = euler.keys(self.Clip("bare", 1.0), "b", [(0.0, (0, 0, 0)), (0.5, euler.free(solved)), (1.0, (0, 0, 0))])
-        self.assertLessEqual(self.path(got, other=other), self.path(alone, other=other) + 1e-6)
+        self.assertLess(self.path(got, other=other), self.path(alone, other=other) - 10.0)
         self.assertLess(angle(rot(got[1][1]), rot(solved)), 1e-4)
 
 
