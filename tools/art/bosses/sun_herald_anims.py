@@ -517,24 +517,32 @@ def anim_solar_flare():
     forward (10-13); thrust forward on 14 as it lunges onto that foot, low, the pelvis driving round, the staff's sun
     down the beam along the ground, the free hand braced under the shaft, overshooting into the lunge (16); held
     trembling while the beam burns (the server turns it after its target), then it draws the staff back, the foot
-    steps back (44-50) and it rises to rest by 56. The staff's sun stays on Java's ``FLARE_SUN`` (``flare_check``): the
-    lunge carries the hand down and forward, so the right arm is solved (two passes) to keep the sun where the beam
-    starts on the thrust (14), the overshoot (16) and the beam's end."""
+    steps back (44-50) and it rises to rest by 56. The staff's sun stays on Java's ``FLARE_SUN`` at every tick of the
+    beam (``flare_check``): the lunge carries the hand down and forward, so the right arm is solved to keep the sun where
+    the beam starts on the thrust (14), the overshoot (16), every 4 ticks of the hold and the beam's end (``FLARE_HOLD``),
+    each solve repeated on the clip it made (the staff turns with the hand)."""
     c = _solar_flare()
     held = {}
-    for s_ in (14, 16, 39):
-        sun = rk.world_point(rig(), c, tk(s_), "staff", SUN_PX)
-        grip = rk.world_point(rig(), c, tk(s_), "right_forearm", GRIP_PX)
-        r = rk.reach(rig(), c, tk(s_), "right_arm", "right_forearm", GRIP_PX, grip - (sun - FLARE_SUN), (-74, -8, 2, 12))
-        held[s_] = (tuple(float(x) for x in r.arm), float(r.fore[0]))
-    c = _solar_flare(held)
+    for _ in range(3):
+        for s_ in FLARE_HOLD:
+            sun = rk.world_point(rig(), c, tk(s_), "staff", SUN_PX)
+            grip = rk.world_point(rig(), c, tk(s_), "right_forearm", GRIP_PX)
+            guess = held[s_][0] + (held[s_][1],) if s_ in held else (-74, -8, 2, 12)
+            r = rk.reach(rig(), c, tk(s_), "right_arm", "right_forearm", GRIP_PX, grip - (sun - FLARE_SUN), guess)
+            held[s_] = (tuple(float(x) for x in r.arm), float(r.fore[0]))
+        c = _solar_flare(held)
     flare_check(c)
     return c
 
 
+# The ticks the right arm is solved on to hold the staff's sun on FLARE_SUN through the beam (14 to its end, 39).
+FLARE_HOLD = (14, 16, 20, 24, 28, 32, 36, 39)
+
+
 def _solar_flare(held=None):
-    """solar_flare's clip; ``held``: the right arm's solved (arm, forearm) on server ticks 14, 16 and 39."""
+    """solar_flare's clip; ``held``: the right arm's solved (arm, forearm) on the server ticks of ``FLARE_HOLD``."""
     held = held or {14: ((-74, -8, 2), 12), 16: ((-74, -8, 2), 12), 39: ((-72, -6, 2), 10)}
+    mid = [(s_, held[s_]) for s_ in sorted(held) if 16 < s_ < 39]       # the hold's keys, linear between
     c = attack_clip("solar_flare", 14, 26, 16)
     E = beat("attack.solar_flare", "beam_end", (39,))[0]
     c.rot("torso", K((0, (0, 0, 0)), (9, (-8, 16, 0), "io"), (12, (-9, 18, 0)), (14, (10, -10, 0), "snap"), (E, (8, -8, 0)),
@@ -546,9 +554,10 @@ def _solar_flare(held=None):
     c.pos("body", K((0, (0, 0, 0)), (9, (0.6, -0.8, 1.8), "io"), (12, (0.6, -1.0, 2.0)), (14, (-0.2, -2.8, -1.8), "snap"),
                     (16, (-0.2, -3.2, -2.0), "out"), (E, (-0.2, -2.6, -1.6)), (50, (0, -0.6, -0.2), "io"), (56, (0, 0, 0), "io")))
     c.rot("right_arm", K((0, (0, 0, 0)), (9, (-58, 8, 16), "io"), (12, (-62, 8, 17)), (14, held[14][0], "snap"), (16, held[16][0], "out"),
-                         (E, held[39][0]), (56, (0, 0, 0), "io")))
+                         *[(s_, h[0], "lin") for s_, h in mid], (E, held[39][0], "lin" if mid else "io"), (56, (0, 0, 0), "io")))
     c.rot("right_forearm", K((0, (0, 0, 0)), (9, (-26, 0, 0)), (12, (-28, 0, 0)), (14, (held[14][1], 0, 0), "snap"),
-                             (16, (held[16][1], 0, 0), "out"), (E, (held[39][1], 0, 0)), (56, (0, 0, 0), "io")))
+                             (16, (held[16][1], 0, 0), "out"), *[(s_, (h[1], 0, 0), "lin") for s_, h in mid],
+                             (E, (held[39][1], 0, 0), "lin" if mid else "io"), (56, (0, 0, 0), "io")))
     c.rot("left_arm", K((0, (0, 0, 0)), (9, (22, 0, -26), "io"), (12, (24, 0, -27)), (14, (-58, 20, 16), "snap"), (E, (-56, 18, 15)),
                         (56, (0, 0, 0), "io")))
     c.rot("left_forearm", K((0, (0, 0, 0)), (9, (-46, 0, 0)), (14, (-30, 0, 0), "snap"), (E, (-28, 0, 0)), (56, (0, 0, 0))))
@@ -583,12 +592,14 @@ GRIP_PX = (-11.5, 21.5, -0.2)
 
 
 def flare_check(c, tol=1.5):
-    """The staff's sun, averaged over the held flare, where Java starts the beam (``FLARE_SUN``, within ``tol`` pixels)."""
-    pts = [rk.world_point(rig(), c, tk(s), "staff", SUN_PX) for s in range(14, 40)]
-    mean = np.mean(pts, axis=0)
-    off = float(np.linalg.norm(mean - FLARE_SUN))
-    print(f"  attack.solar_flare: the staff's sun over the held flare at {np.round(mean, 1)}, {off:.2f} from FLARE_SUN")
-    assert off <= tol, f"attack.solar_flare: the staff's sun is {off:.2f} from Java's FLARE_SUN {FLARE_SUN}"
+    """The staff's sun where Java starts the beam (``FLARE_SUN``) at every tick of the held flare (server ticks 14 to 39),
+    within ``tol`` pixels at the worst one."""
+    offs = [float(np.linalg.norm(rk.world_point(rig(), c, tk(s), "staff", SUN_PX) - FLARE_SUN)) for s in range(14, 40)]
+    worst = max(range(len(offs)), key=lambda i: offs[i])
+    print(f"  attack.solar_flare: the staff's sun over the held flare {min(offs):.2f}-{offs[worst]:.2f} from FLARE_SUN "
+          f"(worst at tick {14 + worst}, mean {np.mean(offs):.2f})")
+    assert offs[worst] <= tol, (f"attack.solar_flare: the staff's sun is {offs[worst]:.2f} from Java's FLARE_SUN {FLARE_SUN} at tick "
+                                f"{14 + worst}")
 
 
 def anim_sunburst():
