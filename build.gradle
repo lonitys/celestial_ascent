@@ -98,6 +98,10 @@ neoForge {
             // The bosses' timings files the art scripts read (TimingsTests checks them; -PwriteTimings writes them).
             systemProperty 'celestialascent.timings.dir', file('tools/art/timings').absolutePath
             if (project.hasProperty('writeTimings')) systemProperty 'celestialascent.timings.write', 'true'
+            // -PtestOnly=<regex>: only the tests whose "batch:name" the regex finds (test/TestFilter); -Pbench adds the
+            // bench batches (bench_*), which a normal run leaves out.
+            if (project.hasProperty('testOnly')) systemProperty 'celestialascent.test.only', project.findProperty('testOnly').toString()
+            if (project.hasProperty('bench')) systemProperty 'celestialascent.bench', 'true'
         }
 
         data {
