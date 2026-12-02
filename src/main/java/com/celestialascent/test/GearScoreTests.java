@@ -2,10 +2,17 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.difficulty.GearScore;
+import com.celestialascent.titans.Element;
+import com.celestialascent.titans.FrostTitan;
+import com.celestialascent.titans.MagmaTitan;
+import com.celestialascent.titans.Titans;
 import net.minecraft.core.Holder;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.CombatRules;
@@ -14,6 +21,9 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -110,5 +120,108 @@ public final class GearScoreTests {
         near(h, GearScore.effectiveHealth(20, 20, 12, 16, 0), GearScore.effectiveHealth(20, 20, 12, 16, -3), 1e-9, "negative hit");
         near(h, GearScore.effectiveHealth(20, 20, 12, 16, 1e-6), GearScore.effectiveHealth(20, 20, 12, 16, 0), 1e-3, "continuous at zero");
         h.succeed();
+    }
+
+    // ---- players: offense and defense, read from the items ----------------------------------
+
+    private static ServerPlayer bare(GameTestHelper h) {
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        p.getInventory().clearContent();
+        p.removeAllEffects();
+        return p;
+    }
+
+    private static void done(GameTestHelper h, ServerPlayer p) {
+        h.getLevel().getServer().getPlayerList().remove(p);
+        h.succeed();
+    }
+
+    /** Offense: the best melee damage per second on the hotbar, whichever slot is selected; the main inventory does not count. */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void offenseTakesTheBestHotbarItem(GameTestHelper h) {
+        ServerPlayer p = bare(h);
+        FrostTitan boss = Titans.FROST_TITAN.get().create(h.getLevel());
+        p.getInventory().setItem(0, new ItemStack(Items.WOODEN_SWORD));
+        p.getInventory().setItem(4, BenchGear.enchanted(h.getLevel(), "minecraft:netherite_sword", Enchantments.SHARPNESS, 4));
+        p.getInventory().setItem(9, BenchGear.enchanted(h.getLevel(), "celestialascent:ascendant_sword", Enchantments.SHARPNESS, 0)); // off the hotbar
+        p.getInventory().selected = 0;
+        near(h, 16.8, GearScore.offense(p, boss), 1e-3, "the netherite sword in slot 5 with Sharpness IV: (1 + 7 + 2.5) x 1.6");
+        p.getInventory().setItem(4, ItemStack.EMPTY);
+        near(h, 6.4, GearScore.offense(p, boss), 1e-3, "the wooden sword: (1 + 3) x 1.6");
+        p.getInventory().clearContent();
+        near(h, 4.0, GearScore.offense(p, boss), 1e-3, "an empty hotbar: the fist, 1 x 4");
+        done(h, p);
+    }
+
+    /** Effects count (Strength); the mod's weakness and resistance multipliers do not (a titan weapon of either element). */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void offenseCountsEffectsNotTheModsCounters(GameTestHelper h) {
+        ServerPlayer p = bare(h);
+        FrostTitan frost = Titans.FROST_TITAN.get().create(h.getLevel());
+        MagmaTitan magma = Titans.MAGMA_TITAN.get().create(h.getLevel());
+        p.getInventory().setItem(0, BenchGear.enchanted(h.getLevel(), "minecraft:netherite_sword", Enchantments.SHARPNESS, 4));
+        p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 600, 0));
+        near(h, 21.6, GearScore.offense(p, frost), 1e-3, "Strength I: (8 + 3 + 2.5) x 1.6");
+        p.removeAllEffects();
+        ItemStack frostSword = BenchGear.enchanted(h.getLevel(), "celestialascent:titan_sword", Enchantments.SHARPNESS, 0);
+        frostSword.set(Titans.ELEMENT.get(), Element.FROST);
+        p.getInventory().setItem(0, frostSword);
+        near(h, 14.4, GearScore.offense(p, magma), 1e-3, "a frost titan sword against the Magma Titan (weak to it): 9 x 1.6");
+        near(h, GearScore.offense(p, magma), GearScore.offense(p, frost), 1e-9, "the same against the Frost Titan (resists it)");
+        done(h, p);
+    }
+
+    /** A real player's held item (its modifiers applied to the attribute) counts once, as on a mock player. */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void offenseCountsTheHeldItemOnce(GameTestHelper h) {
+        ServerPlayer p = bare(h);
+        FrostTitan boss = Titans.FROST_TITAN.get().create(h.getLevel());
+        p.getInventory().setItem(0, BenchGear.enchanted(h.getLevel(), "minecraft:netherite_sword", Enchantments.SHARPNESS, 4));
+        p.getInventory().selected = 0;
+        near(h, 16.8, GearScore.offense(p, boss), 1e-3, "before the modifiers are applied");
+        BenchGear.applyEquipment(p);
+        near(h, 8, p.getAttributeValue(Attributes.ATTACK_DAMAGE), 1e-6, "applied: 8 damage");
+        near(h, 1.6, p.getAttributeValue(Attributes.ATTACK_SPEED), 1e-6, "applied: 1.6 attacks per second");
+        near(h, 16.8, GearScore.offense(p, boss), 1e-3, "after: still once");
+        near(h, 4.0, GearScore.offenseWith(p, boss, ItemStack.EMPTY), 1e-3, "after: the fist in place of the held sword drops its modifiers");
+        done(h, p);
+    }
+
+    /** Defense: armor, toughness and Protection from the worn items, counted once also when applied; armor floored as vanilla's. */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void defenseCountsArmorToughnessAndProtection(GameTestHelper h) {
+        ServerPlayer p = bare(h);
+        FrostTitan boss = Titans.FROST_TITAN.get().create(h.getLevel());
+        for (String piece : List.of("helmet", "chestplate", "leggings", "boots")) {
+            ItemStack s = BenchGear.enchanted(h.getLevel(), "minecraft:netherite_" + piece, Enchantments.PROTECTION, 4);
+            p.setItemSlot(p.getEquipmentSlotForItem(s), s);
+        }
+        near(h, 20, GearScore.armor(p), 1e-6, "netherite armor points");
+        near(h, 12, GearScore.toughness(p), 1e-6, "netherite toughness");
+        near(h, 16, GearScore.protection(p, boss), 1e-6, "Protection IV on four pieces");
+        near(h, 20, GearScore.maxHealth(p), 1e-6, "max health");
+        near(h, 180 / 0.88128, GearScore.defense(p, boss, 9), 1e-3, "effective health against a 9-damage hit");
+        BenchGear.applyEquipment(p);
+        near(h, 20, GearScore.armor(p), 1e-6, "applied: still once");
+        near(h, p.getArmorValue(), GearScore.armor(p), 1e-9, "applied: vanilla's armor value");
+        // A fractional armor modifier: vanilla floors armor (LivingEntity.getArmorValue), not toughness.
+        p.getAttribute(Attributes.ARMOR).addTransientModifier(mod("frac_armor", 0.7, AttributeModifier.Operation.ADD_VALUE));
+        p.getAttribute(Attributes.ARMOR_TOUGHNESS).addTransientModifier(mod("frac_toughness", 0.5, AttributeModifier.Operation.ADD_VALUE));
+        near(h, 20, GearScore.armor(p), 1e-9, "20.7 armor counts as 20");
+        near(h, p.getArmorValue(), GearScore.armor(p), 1e-9, "as vanilla's getArmorValue");
+        near(h, 12.5, GearScore.toughness(p), 1e-9, "toughness is not floored");
+        near(h, GearScore.effectiveHealth(20, 20, 12.5, 16, 9), GearScore.defense(p, boss, 9), 1e-9, "defense uses the floored armor");
+        done(h, p);
+    }
+
+    /** Without armor the defense is the max health, Health Boost included. */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void defenseWithoutArmorIsTheHealth(GameTestHelper h) {
+        ServerPlayer p = bare(h);
+        FrostTitan boss = Titans.FROST_TITAN.get().create(h.getLevel());
+        near(h, 20, GearScore.defense(p, boss, 9), 1e-6, "bare");
+        p.addEffect(new MobEffectInstance(MobEffects.HEALTH_BOOST, 600, 0));
+        near(h, 24, GearScore.defense(p, boss, 9), 1e-6, "Health Boost I: 24");
+        done(h, p);
     }
 }
