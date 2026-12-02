@@ -111,28 +111,32 @@ class StrideTest(unittest.TestCase):
         self.geo = _geo(root=True)
         self.rig = rk.Rig(self.geo, self.gp)
 
-    def _walk(self, half, period=1.4, duty=0.62, toe=0.0, pivot=False, lift=3.0):
-        """toe: the foot tips toe-down by up to that many degrees as it swings off (the titans' toe-off), about its ankle
-        unless ``pivot`` rolls it on its sole."""
+    def _walk(self, half, period=1.4, duty=0.62, toe=0.0, pivot=False, lift=3.0, heel=0.0, wobble=0.0, left_half=None):
+        """toe: the foot tips toe-down by up to that many degrees as it swings off (the titans' toe-off); heel: it comes
+        down heel first, toe up by that many degrees, and rolls flat over the first quarter of its stance; both about its
+        ankle unless ``pivot`` rolls it on its sole. wobble: a planted foot slides that far forward and back again in its
+        stance. left_half: the left foot's own stride (the right keeps ``half``)."""
         import math
         from animkit.clip import Clip
 
-        def foot(f):
+        def foot(f, h):
             if f < duty:
-                return -half + 2 * half * f / duty, 0.0, 0.0
+                roll = -heel * max(0.0, 1 - f / (0.25 * duty)) ** 2
+                return -h + 2 * h * f / duty - wobble * math.sin(math.pi * f / duty) ** 2, 0.0, roll
             g = (f - duty) / (1 - duty)
-            return half - 2 * half * g * g * (3 - 2 * g), lift * math.sin(math.pi * g), toe * math.sin(math.pi * min(1, g * 1.6)) * (1 - g)
+            pitch = toe * math.sin(math.pi * min(1, g * 1.6)) * (1 - g) - heel * max(0.0, 2 * g - 1) ** 2
+            return h - 2 * h * g * g * (3 - 2 * g), lift * math.sin(math.pi * g), pitch
 
         def feet(t):
             out = {}
             for nm, off in (("right", 0.0), ("left", 0.5)):
-                z, y, pitch = foot((t / period + off) % 1.0)
+                z, y, pitch = foot((t / period + off) % 1.0, left_half if nm == "left" and left_half is not None else half)
                 out[nm] = ((0, y, z), (pitch, 0, 0))
             return out
         c = Clip("walk", period, loop=True)
         legs = rk.Legs(self.rig)
         legs.apply(c, hip=lambda t: (0, -3.0, 0), feet=legs.pivoted(feet) if pivot else feet,
-                   planted=rk.PLANTED_DRIFT if toe else None)     # as the walks: the soles held in the bake
+                   planted=rk.PLANTED_DRIFT if toe or heel else None)     # as the walks: the soles held in the bake
         return c.bake()
 
     def _slide(self, anim, speed=21.7, size=1.16):
@@ -163,6 +167,35 @@ class StrideTest(unittest.TestCase):
         _, dragged = self._slide(self._walk(half, toe=24.0))
         self.assertGreater(dragged, check.SLIDE_MAX)
         _, rolled = self._slide(self._walk(half, toe=24.0, pivot=True))
+        self.assertLess(rolled, 0.01)
+
+    def test_the_worst_foot_counts(self):
+        # only the left foot slides (its stride half again too long, 50 %): two of the four contacts, so the median says
+        # 25 %; the check fails on the worst
+        from animkit import check
+        half = rk.stride(21.7, 1.16, 0.62, 1.4)
+        med, worst = self._slide(self._walk(half, left_half=1.5 * half))
+        self.assertAlmostEqual(worst, 0.5, delta=0.03)
+        self.assertLess(med, worst - 0.15)
+        self.assertGreater(worst, check.SLIDE_MAX)
+
+    def test_a_slide_that_comes_back(self):
+        # a planted foot slides 2 px forward and back to where it stood within its stance: no net way, but a slide
+        from animkit import check
+        half = rk.stride(21.7, 1.16, 0.62, 1.4)
+        _, worst = self._slide(self._walk(half, wobble=2.0))
+        self.assertGreater(worst, 2.0 * 1.16 / (21.7 * 0.62 * 1.4) - 0.01)       # the 2 px, of the contact's way
+        self.assertGreater(worst, check.SLIDE_MAX)
+
+    def test_every_corner_counts(self):
+        # the foot comes down heel first and rolls flat: about its ankle, the heel corners (not the first corner, a toe
+        # one) are dragged along the ground as they land; rolled on the sole, the heel lands where it stays, the toe
+        # corners touch down after it (corners down at different times: the toe's move while it is still up is no slide)
+        from animkit import check
+        half = rk.stride(21.7, 1.16, 0.62, 1.4)
+        _, dragged = self._slide(self._walk(half, heel=30.0))
+        self.assertGreater(dragged, check.SLIDE_MAX)
+        _, rolled = self._slide(self._walk(half, heel=30.0, pivot=True))
         self.assertLess(rolled, 0.01)
 
     def test_a_clip_with_no_whole_contact_is_refused(self):
@@ -301,6 +334,31 @@ class PlantedTest(unittest.TestCase):
                     if a[sd][:, 1].min() < rk.PLANTED_Y:
                         worst = max(worst, float(np.linalg.norm(a[sd] - b[sd], axis=1).max()))
             self.assertLess(worst, rk.PLANTED_DRIFT, f"lifting at {lift}")
+
+    def test_a_sole_that_trembles_between_two_samples(self):
+        # the left foot trembles on the ground at the tick rate (a quake under it), on its rest at every sample and
+        # every half-tick: only the chain's probes between those (its eighths) see the 0.3 px it strays; the bake samples
+        # there, and the sole keeps to a tenth of its tremor (the share a moving sole may stray)
+        import math
+        from animkit import check
+        from animkit.clip import Clip
+        bones = _geo(root=True)["bones"]
+        rig = rk.Rig({"bones": bones}, self.gp)
+        geo = self.gp.load_geo({"minecraft:geometry": [{"description": {}, "bones": bones}]})
+        feet_b = {"right": "right_foot", "left": "left_foot"}
+        amp = 0.3
+        quake = lambda t: amp * math.sin(2 * math.pi * 20 * t) * (1.0 if 0.3 <= t <= 0.7 else 0.0)
+        c = Clip("quake", 1.0)
+        rk.Legs(rig).apply(c, hip=lambda t: (0, -3.0 + 0.5 * math.sin(3 * t), 0), feet=lambda t: {"left": ((0, 0, quake(t)), (0, 0, 0))},
+                           planted=rk.PLANTED_DRIFT)
+        anim = c.bake()
+        worst = 0.0
+        for k in range(0, 20 * 32 + 1):
+            t = k / 640
+            a = check.soles(self.gp, geo, rk.clip_pose(c, t), feet_b)
+            b = check.soles(self.gp, geo, self.gp.sample_anim(anim, t), feet_b)
+            worst = max(worst, float(np.linalg.norm(a["left"] - b["left"], axis=1).max()))
+        self.assertLess(worst, 0.1 * amp)
 
     def test_body_hung_soles_too(self):
         # the legs under the body (BodyLegs): the body's offset and turn carry the soles, so the chain must reduce the
