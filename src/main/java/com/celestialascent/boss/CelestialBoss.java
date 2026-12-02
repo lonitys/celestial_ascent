@@ -5,6 +5,7 @@ import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.FightPace;
 import com.celestialascent.boss.difficulty.GearScaling;
 import com.celestialascent.boss.difficulty.GearScore;
+import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.boss.difficulty.ScalingNotice;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
@@ -17,6 +18,7 @@ import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -283,6 +285,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * (accepted in review): after a reload the boss announces its scaling once more.
      */
     private final ScalingNotice notice = new ScalingNotice();
+    /** Whether the boss bar shows the Finale star now (to notice a preset change on a scaling update). */
+    private boolean finaleShown;
     private float damageScale = 1f;
     /**
      * The safety net's window (B1 spec §2): the shares of max health lost over the last {@link FightPace#WINDOW} ticks of
@@ -2051,8 +2055,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     private void refreshBarName() {
         Component stage = stageName();
-        bossEvent.setName(stage == null ? getDisplayName()
-                : Component.empty().append(getDisplayName()).append(Component.literal(" \u00B7 ").withColor(0xAAAAAA)).append(stage.copy().withColor(stageColor())));
+        MutableComponent name = Component.empty().append(getDisplayName());
+        if (finaleMarked()) name.append(Component.literal(" \u2726").withColor(stageColor())); // Modpack Finale (B1)
+        if (stage != null) name.append(Component.literal(" \u00B7 ").withColor(0xAAAAAA)).append(stage.copy().withColor(stageColor()));
+        bossEvent.setName(name);
     }
 
     /**
@@ -2064,14 +2070,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         for (ServerPlayer p : bossEvent.getPlayers()) sendStage(p, !minorBoss && !seesScene(p));
     }
 
-    /** Tells a client which boss its bar belongs to, the current stage and the exhaustion, for the custom boss bar. */
+    /**
+     * Tells a client which boss its bar belongs to, the current stage, the exhaustion and the Finale star
+     * ({@link #finaleMarked}), for the custom boss bar.
+     */
     private void sendStage(ServerPlayer p, boolean announce) {
         if (p.connection == null || !p.connection.hasChannel(BossStagePayload.TYPE)) return; // mock players, vanilla clients
         net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p,
-                new BossStagePayload(bossEvent.getId(), bossId(), phase(), stageColor(), announce, isStaggered()));
+                new BossStagePayload(bossEvent.getId(), bossId(), phase(), stageColor(), announce, isStaggered(), finaleMarked()));
     }
 
-    /** Sends the boss bar's state (stage, exhaustion) again to everyone watching it, without the banner. */
+    /** Sends the boss bar's state (stage, exhaustion, Finale star) again to everyone watching it, without the banner. */
     private void syncBar() {
         for (ServerPlayer p : bossEvent.getPlayers()) sendStage(p, false);
     }
@@ -2474,6 +2483,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             inst.setBaseValue(attribute);
             setHealth((float) (fraction * attribute));
         }
+        boolean finale = finaleMarked();
+        if (finale != finaleShown) {
+            finaleShown = finale;
+            refreshBarName();
+            syncBar();
+        }
         // showScaling first: with the switch off the notice must not mark the line as said
         if (t.showScaling() && notice.update(gearMult.health(), gearMult.damage())) announceScaling(around);
     }
@@ -2518,6 +2533,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 Component.translatable("boss." + bossId().getNamespace() + "." + bossId().getPath() + ".the"),
                 ScalingNotice.decimal(gearMult.health()), ScalingNotice.decimal(gearMult.damage())).withColor(stageColor());
         for (Player p : around) if (p instanceof ServerPlayer sp) sp.sendSystemMessage(msg);
+    }
+
+    /** Whether its boss bar shows the Modpack Finale star (B1 spec §3). */
+    public boolean finaleMarked() {
+        return tuning().preset() == Preset.FINALE;
+    }
+
+    /** The vanilla boss bar's name (GameTest hook). */
+    public Component barName() {
+        return bossEvent.getName();
     }
 
     /**
@@ -3378,7 +3403,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     @Override
     public void setCustomName(Component name) {
         super.setCustomName(name);
-        bossEvent.setName(getDisplayName());
+        refreshBarName();
     }
 
     // ---- persistence & anti-cheese flags ------------------------------------------------------

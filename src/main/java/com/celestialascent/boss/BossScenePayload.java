@@ -13,7 +13,7 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * {@link CelestialBoss#SCENE_RADIUS} of the boss: letterbox bars and a title card for {@code length} more ticks
  * (client.SceneOverlay). Sent at the start of every scene, and with the time left to a player who starts seeing the
  * boss during one. Only sent while cinematic scenes are on ({@code fights.cinematicScenes}). Its own payload because
- * {@link BossStagePayload} already has the six fields a StreamCodec composite takes.
+ * {@link BossStagePayload} already has more fields than a StreamCodec composite takes (six).
  *
  * @param entity the boss's entity id
  * @param boss   the boss's id (its name, epithet and accent colour), so the card works before the entity is known

@@ -28,8 +28,8 @@ import java.util.UUID;
 /**
  * The boss bar for Celestial bosses (replacing the vanilla one): an ornate frame in the boss's colour,
  * threshold notches at the stage changes, a trail of recently lost health, three stage gems and the
- * stage name, plus a pulsing "Exhausted" tag while the boss is staggered. When a boss evolves the bar
- * flashes and a large stage banner slides in.
+ * stage name, plus a pulsing "Exhausted" tag while the boss is staggered, and a star after the name when
+ * the server plays Modpack Finale (B1). When a boss evolves the bar flashes and a large stage banner slides in.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
 public final class BossBarOverlay {
@@ -41,7 +41,7 @@ public final class BossBarOverlay {
     /** The gold of the banner's lines (the scene cards share it). */
     static final int GOLD = 0xE6C25A;
 
-    private record Info(ResourceLocation boss, int stage, int color, long changedAt, boolean staggered) {}
+    private record Info(ResourceLocation boss, int stage, int color, long changedAt, boolean staggered, boolean finale) {}
 
     private static final Map<UUID, Info> BARS = new HashMap<>();
     /** Health shown by the lagging trail, per bar. */
@@ -55,7 +55,8 @@ public final class BossBarOverlay {
         long now = Util.getMillis();
         Info old = BARS.get(m.bar());
         boolean changed = m.announce() || (old != null && old.stage() != m.stage());
-        BARS.put(m.bar(), new Info(m.boss(), m.stage(), m.color(), changed ? now : old == null ? Long.MIN_VALUE / 2 : old.changedAt(), m.staggered()));
+        BARS.put(m.bar(), new Info(m.boss(), m.stage(), m.color(), changed ? now : old == null ? Long.MIN_VALUE / 2 : old.changedAt(), m.staggered(),
+                m.finale()));
         if (m.announce()) {
             bannerBoss = Component.translatable("entity." + m.boss().getNamespace() + "." + m.boss().getPath());
             bannerStage = Component.translatable("boss." + m.boss().getNamespace() + "." + m.boss().getPath() + ".stage" + (m.stage() + 1));
@@ -111,7 +112,9 @@ public final class BossBarOverlay {
         trail = trail > progress ? trail + (progress - trail) * 0.04f : progress;
         TRAIL.put(e.getBossEvent().getId(), trail);
 
-        Component name = Component.translatable("entity." + info.boss().getNamespace() + "." + info.boss().getPath()).withStyle(ChatFormatting.BOLD);
+        net.minecraft.network.chat.MutableComponent name = Component.translatable("entity." + info.boss().getNamespace() + "."
+                + info.boss().getPath()).withStyle(ChatFormatting.BOLD);
+        if (info.finale()) name.append(" \u2726"); // Modpack Finale (B1)
         g.drawString(font, name, cx - font.width(name) / 2, y - 10, info.color(), true);
 
         RenderSystem.enableBlend();

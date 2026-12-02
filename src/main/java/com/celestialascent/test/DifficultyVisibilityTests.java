@@ -1,10 +1,14 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossStagePayload;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.GearScaling;
+import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.titans.FrostTitan;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -12,6 +16,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -19,6 +24,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * What players see of B1 (spec §3): the chat line, the boss bar's star, the operator command. Every test that depends on
@@ -121,6 +127,33 @@ public final class DifficultyVisibilityTests {
             String d = de.getOrDefault(key, "");
             h.assertTrue(d.startsWith("Der ") || d.startsWith("Das ") || d.startsWith("Die "), "German name with its article: " + key);
         }
+        h.succeed();
+    }
+
+    /** The payload carries the finale flag with the other two, in every combination. */
+    @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
+    public static void stagePayloadCarriesTheFinaleFlag(GameTestHelper h) {
+        ResourceLocation frost = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan");
+        for (int flags = 0; flags < 8; flags++) {
+            BossStagePayload m = new BossStagePayload(UUID.randomUUID(), frost, 2, 0x7FE6F5, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);
+            ByteBuf buf = Unpooled.buffer();
+            BossStagePayload.STREAM_CODEC.encode(buf, m);
+            CoreTests.eq(h, m, BossStagePayload.STREAM_CODEC.decode(buf), "round trip, flags " + flags);
+        }
+        h.succeed();
+    }
+
+    /** Under Finale the boss bar names the boss with a star; under every other preset it is unchanged. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_bar")
+    public static void finaleMarksTheBossBar(GameTestHelper h) {
+        FrostTitan boss = DifficultyWiringTests.frost(h);
+        boss.retune(BossTuning.forPreset(Preset.FINALE));
+        h.assertTrue(boss.finaleMarked(), "finale marks the bar");
+        h.assertTrue(boss.barName().getString().contains("\u2726"), "the bar's name has the star: " + boss.barName().getString());
+        boss.retune(BossTuning.forPreset(Preset.RELAXED));
+        h.assertFalse(boss.finaleMarked(), "relaxed does not");
+        h.assertFalse(boss.barName().getString().contains("\u2726"), "nor its name");
+        boss.discard();
         h.succeed();
     }
 }
