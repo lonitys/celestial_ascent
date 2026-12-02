@@ -33,7 +33,9 @@ import geo_preview as gp
 import stage_preview as sp
 import bosslib as tl
 import nebula_leviathan as nl
+import euler_local
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.clip import Clip, Track, ease, env, shake, tk
@@ -70,10 +72,22 @@ CHECK = {
 }
 
 
+# The bones keyed to turn whole turns on purpose, which the Euler check leaves out (euler_local.check): no bone is
+# keyed to spin.
+SPIN_BONES = ()
+
+
 def rig():
     if "rig" not in _RIG:
         _RIG["rig"] = rk.Rig(nl.build_model(), gp)
     return _RIG["rig"]
+
+
+def _rests():
+    """{bone: rest rotation} of the built model (euler_local.rests), for the Euler check and sample_finer."""
+    if "rests" not in _RIG:
+        _RIG["rests"] = euler_local.rests(rig())
+    return _RIG["rests"]
 
 
 # ------------------------------------------------------------------------------------------------ the base poses
@@ -224,11 +238,14 @@ def drag(c, bone, srcs, lag=0.12, clamp=20.0, loop=False, axes=(1.0, 1.0, 1.0)):
     c.f(bone, "rotation", f)
 
 
-def finish(c, loop=False):
+def finish(c, loop=False, ends="both"):
     """Secondary motion: the fan trails the tail's turns, the whiskers the neck's."""
     drag(c, "fan", [("tail", 0.6), ("seg8", 0.4)], lag=0.12, clamp=18, loop=loop, axes=(0.6, 1, 0))
     for _, nm in SIDES:
         drag(c, f"whisker_{nm}", [("neck", 0.5)], lag=0.1, clamp=14, loop=loop)
+    # the solved rotations (animkit.euler.track) start and end on the triples the clip's neighbours start from:
+    # "both", "end" for the intro (its start is free), "start" for the held death
+    euler.settle(c, ends)
     return c
 
 
@@ -637,7 +654,7 @@ def anim_intro():
     for _, nm in SIDES:
         c.scl(f"frill_{nm}", K((0, (1, 1, 1)), (48, (1, 1, 1)), (R, (1.2, 1.2, 1.2), "snap"), (80, (1.15, 1.15, 1.15)), (104, (1, 1, 1), "io"),
                                (120, (1, 1, 1))))
-    return finish(c)
+    return finish(c, ends="end")
 
 
 # The middle of its head (bind space; NebulaLeviathan.HEAD_AT): where its last stardust bursts from.
@@ -696,7 +713,7 @@ def anim_death():
     gone = lambda t, a: 1.0 if t < tk(a) else max(0.0, 1.0 - ease("in", (t - tk(a)) / tk(4)))
     for k, part in enumerate(reversed(CHAIN)):
         c.f(part, "scale", lambda t, a=UN[k]: (gone(t, a),) * 3)
-    finish(c)
+    finish(c, ends="start")
     return c
 
 
@@ -769,11 +786,20 @@ SHEETS = {
 }
 
 
+def euler_check(data):
+    """No rotation key pair of the exported file turns the long way round (animkit.euler, through euler_local.check:
+    ``SPIN_BONES`` left out), over the model's rest rotations. Both builds run it: this script's ``write`` and
+    nebula_leviathan.py's ``main``."""
+    return euler_local.check(data, _rests(), NAME, SPIN_BONES, rig().bones)
+
+
 def write(names=None):
     """Exports the animation file only (no texture painting): the quick loop while posing."""
     cl = clips()
     death_check(next(c for c in cl if c.name == "death"))
-    return tl.export_anims(cl, tl.asset_paths(NAME)["anim"], NAME)
+    data = tl.export_anims(cl, tl.asset_paths(NAME)["anim"], NAME)
+    euler_check(data)
+    return data
 
 
 # Sheet framing: the serpent is long (its head 2 blocks before its hitbox, its tail 6 behind), so each view is centred

@@ -577,6 +577,8 @@ def sanity(geo, anims, rgba):
 def main():
     m = build_model()
     geo, rgba, glow, anims = tl.build(NAME, m, nm.SHADERS, clips(), visible=(12, 5, 1.0))
+    import nebula_leviathan_anims
+    nebula_leviathan_anims.euler_check(anims)      # no key pair turns the long way round (animkit.euler)
     sanity(geo, anims, rgba)
     if "--preview" in sys.argv:
         print(nv.rest_sheet(NAME, geo, rgba, glow, HITBOX))
