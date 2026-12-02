@@ -15,6 +15,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
@@ -22,15 +23,18 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.damagesource.CombatRules;
+import net.minecraft.world.damagesource.DamageScaling;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.GameType;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -293,5 +297,49 @@ public final class GearScoreTests {
         near(h, armor, GearScore.armor(p), 0, "armor unchanged");
         near(h, toughness, GearScore.toughness(p), 0, "toughness unchanged");
         done(h, p);
+    }
+
+    /**
+     * The hit as the world's difficulty scales it, against vanilla's own path: the damage type's scaling function that
+     * Player.hurt applies, on a mock player, for every difficulty and hits around Easy's turn (min(hit / 2 + 1, hit) turns
+     * at 2). The Frost Titan's melee source scales (mob_attack: "when caused by a living non-player"); a player's attack
+     * doesn't. In a batch of its own: it sets the world's difficulty, and puts it back within the tick.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_difficulty_hit")
+    public static void difficultyHitIsVanillas(GameTestHelper h) {
+        // The rule as the source writes it (IScalingFunction.DEFAULT).
+        near(h, 0, GearScore.difficultyHit(9, Difficulty.PEACEFUL, true), 0, "peaceful");
+        near(h, 5.5, GearScore.difficultyHit(9, Difficulty.EASY, true), 1e-12, "easy: 9 / 2 + 1");
+        near(h, 1, GearScore.difficultyHit(1, Difficulty.EASY, true), 1e-12, "easy: a hit of 1 stays 1");
+        near(h, 9, GearScore.difficultyHit(9, Difficulty.NORMAL, true), 0, "normal");
+        near(h, 13.5, GearScore.difficultyHit(9, Difficulty.HARD, true), 1e-12, "hard: 1.5 x 9");
+        near(h, 9, GearScore.difficultyHit(9, Difficulty.HARD, false), 0, "a source that doesn't scale");
+        var server = h.getLevel().getServer();
+        Difficulty before = h.getLevel().getDifficulty();
+        FrostTitan boss = Titans.FROST_TITAN.get().create(h.getLevel()); // never added to the world: only its damage source
+        Player p = h.makeMockPlayer(GameType.SURVIVAL);
+        DamageSource melee = boss.damageSources().mobAttack(boss), byPlayer = p.damageSources().playerAttack(p);
+        try {
+            CoreTests.eq(h, DamageScaling.WHEN_CAUSED_BY_LIVING_NON_PLAYER, melee.type().scaling(), "mob_attack's scaling");
+            h.assertTrue(melee.scalesWithDifficulty(), "a boss's hit scales with difficulty");
+            h.assertFalse(byPlayer.scalesWithDifficulty(), "a player's attack doesn't");
+            for (Difficulty d : Difficulty.values()) {
+                server.setDifficulty(d, true); // the default scaling function reads the target's world, not its argument
+                for (double hit : new double[]{0, 0.5, 1, 2, 3, 9, 13.5}) {
+                    near(h, vanilla(melee, p, hit, d), GearScore.difficultyHit(boss, hit), 1e-5, d + ", the boss's hit of " + hit);
+                    near(h, vanilla(melee, p, hit, d), GearScore.difficultyHit(hit, d, true), 1e-5, d + ", a scaling hit of " + hit);
+                    near(h, vanilla(byPlayer, p, hit, d), GearScore.difficultyHit(hit, d, false), 1e-5, d + ", a player's hit of " + hit);
+                }
+            }
+        } finally {
+            server.setDifficulty(before, true);
+            p.discard();
+        }
+        h.succeed();
+    }
+
+    /** What Player.hurt makes of a hit before armor: the damage type's scaling function, never below 0. */
+    private static double vanilla(DamageSource s, Player target, double hit, Difficulty d) {
+        return Math.max(0, s.type().scaling().getScalingFunction().scaleDamage(s, target, (float) hit, d));
     }
 }

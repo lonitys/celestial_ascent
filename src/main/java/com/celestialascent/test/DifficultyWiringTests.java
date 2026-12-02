@@ -131,7 +131,7 @@ public final class DifficultyWiringTests {
         ascendant(h, p, true);
         boss.retune(BossTuning.DEFAULT);
         BossReference.Row row = BossReference.row("frost_titan");
-        double hit = row.typicalHit() * BossTuning.DEFAULT.damage();
+        double hit = GearScore.difficultyHit(boss, row.typicalHit() * BossTuning.DEFAULT.damage()); // Normal: the hit as it is
         double off = GearScore.offense(p, boss) / row.offense();
         double def = GearScore.defense(p, boss, hit) / GearScore.referenceDefense(row, hit);
         double hm = GearScaling.health(off, 0.5), dm = GearScaling.damage(def, 0.5);
@@ -288,6 +288,43 @@ public final class DifficultyWiringTests {
         CoreTests.eq(h, GearScaling.Multipliers.NONE, boss.gearMultipliers(), "no scaling");
         near(h, boss.baseMaxHealth(), boss.effectiveMaxHealth(), 0.05, "the health stays finite and unscaled");
         CoreTests.cleanUp(h, boss, p);
+        h.succeed();
+    }
+
+    /**
+     * The defense ratio uses the typical hit as the world's difficulty scales it (vanilla, before armor): the same
+     * Ascendant set, whose armor is at vanilla's cap of 20, earns a higher damage multiplier on Hard than on Normal, and on
+     * Normal than on Easy (a bigger hit gets past netherite's armor more easily). A fresh boss for each difficulty, so no
+     * ratchet carries over. In a batch of its own: it sets the world's difficulty, and puts it back.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_difficulty")
+    public static void hardWorldsRaiseTheDamageMultiplierMore(GameTestHelper h) {
+        var server = h.getLevel().getServer();
+        Difficulty before = h.getLevel().getDifficulty();
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        ascendant(h, p, true);
+        BossReference.Row row = BossReference.row("frost_titan");
+        List<Difficulty> order = List.of(Difficulty.EASY, Difficulty.NORMAL, Difficulty.HARD);
+        double[] dm = new double[order.size()];
+        try {
+            for (int i = 0; i < order.size(); i++) {
+                server.setDifficulty(order.get(i), true);
+                FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), AT);
+                boss.setNoAi(true);
+                boss.skipIntro();
+                boss.retune(BossTuning.DEFAULT);
+                double hit = GearScore.difficultyHit(boss, row.typicalHit() * BossTuning.DEFAULT.damage());
+                double def = GearScore.defense(p, boss, hit) / GearScore.referenceDefense(row, hit);
+                dm[i] = boss.gearMultipliers().damage();
+                boss.discard();
+                near(h, GearScaling.damage(def, 0.5), dm[i], 1e-6, order.get(i) + ": the damage multiplier");
+            }
+        } finally {
+            server.setDifficulty(before, true);
+        }
+        h.assertTrue(dm[2] > dm[1] + 0.05 && dm[1] > dm[0] + 0.05,
+                "hard above normal above easy: x" + dm[2] + ", x" + dm[1] + ", x" + dm[0]);
+        h.getLevel().getServer().getPlayerList().remove(p);
         h.succeed();
     }
 }

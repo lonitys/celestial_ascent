@@ -6,6 +6,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -27,12 +28,12 @@ import java.util.Map;
 
 /**
  * The gear score (B1 spec §2), taken per participant: offense, the best melee damage per second on the hotbar against
- * this boss, and defense, the effective health against the boss's typical hit. The mod's own bonuses are left out, so a
- * player who brings the right element or tier, or has earned constellations, never makes a boss tougher: the weakness
- * and resistance multipliers, Celestial Oil and Starward (they act in damage events, not in attributes or enchantment
- * effects) and the constellations (their attribute modifiers are skipped by id). A full armor set's bonuses (ArmorSets)
- * come from the gear itself and count, as the reference counts them. Ranged and magic damage are not in attributes (the
- * safety net covers them).
+ * this boss, and defense, the effective health against the boss's typical hit as the world's difficulty scales it
+ * ({@link #difficultyHit}). The mod's own bonuses are left out, so a player who brings the right element or tier, or
+ * has earned constellations, never makes a boss tougher: the weakness and resistance multipliers, Celestial Oil and
+ * Starward (they act in damage events, not in attributes or enchantment effects) and the constellations (their
+ * attribute modifiers are skipped by id). A full armor set's bonuses (ArmorSets) come from the gear itself and count,
+ * as the reference counts them. Ranged and magic damage are not in attributes (the safety net covers them).
  * <p>
  * Equipment is read from the items ({@link #withEquipment}), not from the attribute alone: a mock player never ticks, so
  * its items' modifiers are never applied, and the offense needs each hotbar item as if it were in the main hand.
@@ -73,6 +74,31 @@ public final class GearScore {
         if (hit <= 0) return maxHealth / ((1 - Math.min(armor, 20) / 25) * magic); // the zero-hit limit of the formula below
         double taken = afterArmor(hit, armor, toughness) * magic;
         return maxHealth * hit / taken;
+    }
+
+    /**
+     * A hit on a player as the world's difficulty scales it, before armor: vanilla's rule (Player.hurt applies the damage
+     * type's scaling function; for the vanilla scalings that is NeoForge's IScalingFunction.DEFAULT). A source that scales
+     * with difficulty (DamageSource.scalesWithDifficulty) does 0 on Peaceful, {@code min(hit / 2 + 1, hit)} on Easy, the hit
+     * on Normal and 1.5 times it on Hard; any other source the hit. Never below 0. In doubles: vanilla's floats differ by
+     * rounding only.
+     */
+    public static double difficultyHit(double hit, Difficulty difficulty, boolean scalesWithDifficulty) {
+        if (!scalesWithDifficulty) return Math.max(0, hit);
+        return Math.max(0, switch (difficulty) {
+            case PEACEFUL -> 0;
+            case EASY -> Math.min(hit / 2 + 1, hit);
+            case NORMAL -> hit;
+            case HARD -> hit * 1.5;
+        });
+    }
+
+    /**
+     * {@link #difficultyHit(double, Difficulty, boolean)} for a melee hit of this boss in its world: its mobAttack source,
+     * as {@link #protection} uses (the type mob_attack scales "when caused by a living non-player", so a boss's hit does).
+     */
+    public static double difficultyHit(CelestialBoss boss, double hit) {
+        return difficultyHit(hit, boss.level().getDifficulty(), boss.damageSources().mobAttack(boss).scalesWithDifficulty());
     }
 
     /**

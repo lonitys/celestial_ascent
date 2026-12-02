@@ -2411,9 +2411,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * the present players' best becomes the multipliers. The ratios are the player's offense over the reference offense,
      * and its defense over the reference defense, both against the boss's typical hit at its tuning's damage (the preset,
      * the global option, its section), before any gear scaling, so the damage multiplier never feeds back into the ratio;
-     * each reference is multiplied by the boss's referenceGear. The world difficulty, which vanilla applies to a mob's hit
-     * on a player before armor, is left out ("at the current preset"): it moves a defense ratio near the reference by
-     * about 2 %, one with armor at vanilla's cap of 20 by up to 13 % (Hard, Easy the other way).
+     * each reference is multiplied by the boss's referenceGear. That hit is taken as the world's difficulty scales it,
+     * as vanilla does to a mob's hit on a player before armor ({@link GearScore#difficultyHit(CelestialBoss, double)}).
      * <p>
      * Creative players are not scored (no ratchet entry, not in the mean), so a bystander's hotbar never raises the boss;
      * they still count for the health per player. A ratio that is not finite is never observed (GearScore.sane makes it
@@ -2422,7 +2421,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private GearScaling.Multipliers scaleToGear(List<Player> around, BossTuning t) {
         BossReference.Row row = BossReference.row(bossId().getPath());
         if (row == null || t.gearScaling() <= 0) return GearScaling.Multipliers.NONE;
-        double hit = row.typicalHit() * t.damage();
+        double hit = GearScore.difficultyHit(this, row.typicalHit() * t.damage());
         double offenseRef = row.offense() * t.referenceGear();
         double defenseRef = GearScore.referenceDefense(row, hit) * t.referenceGear();
         List<UUID> present = new ArrayList<>();
