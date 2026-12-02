@@ -180,7 +180,8 @@ public final class AnimationTests {
                 problems.add(id.getPath() + ": unreadable animation file (" + e + ")");
             }
         }
-        h.assertTrue(checked >= 1, "bosses with spinning bones checked (the Storm Titan at least), was " + checked);
+        h.assertTrue(checked >= 4, "bosses with spinning bones checked (the Storm Titan, the Seraph, the Herald, the Sovereign), was "
+                + checked);
         CoreTests.eq(h, List.of(), problems, "clips that key a spinning bone's rotation");
         h.succeed();
     }

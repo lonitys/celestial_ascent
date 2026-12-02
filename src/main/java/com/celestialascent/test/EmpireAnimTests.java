@@ -21,7 +21,8 @@ public final class EmpireAnimTests {
 
     @GameTest(template = CoreTests.FLOOR)
     public static void sovereignHaloAndStarSpinOnTheirOwn(GameTestHelper h) {
-        StarsAnimTests.spinsOnItsOwn(h, Abyss.VOID_SOVEREIGN.get().create(h.getLevel()), List.of("halo", "chest_star"));
+        StarsAnimTests.spinsOnItsOwn(h, Abyss.VOID_SOVEREIGN.get().create(h.getLevel()), List.of("halo", "chest_star"), 2.2f, 0.35f, 3.5f,
+                1.5f);
         h.succeed();
     }
 
