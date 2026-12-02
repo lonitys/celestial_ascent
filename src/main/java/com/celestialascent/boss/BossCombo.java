@@ -61,7 +61,10 @@ public final class BossCombo {
     public BossCombo weight(int w) { this.weight = w; return this; }
     /** Ticks before the combo may be picked again, counted from its end (200 by default). */
     public BossCombo cooldown(int ticks) { this.cooldown = ticks; return this; }
-    /** Ticks before the combo may be picked again, counted from its end. */
+    /**
+     * Ticks before the combo may be picked again, counted from its end, at the Standard pace (the boss scales it:
+     * BossTuning.pacedGap).
+     */
     public int cooldownTicks() { return cooldown; }
     /** Distance to the target in which the combo may start; its first link's own range applies too. */
     public BossCombo range(double min, double max) { this.minRange = min; this.maxRange = max; return this; }

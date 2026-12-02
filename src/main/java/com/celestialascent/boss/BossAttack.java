@@ -235,6 +235,12 @@ public final class BossAttack {
     public int duration() { return windup + active + recovery; }
     /** Attack tick on which the hit lands: the first ACTIVE tick. */
     public int impactTick() { return windup; }
+    /** Its cooldown in ticks at the Standard pace (the boss scales it: BossTuning.pacedGap). */
+    public int cooldownTicks() { return cooldown; }
+    /** The lowest stage (0 to 2) it runs in. */
+    public int minPhase() { return minPhase; }
+    public double minRange() { return minRange; }
+    public double maxRange() { return maxRange; }
 
     /** The window an attack tick (0-based, as passed to onTick) falls in; ticks past the end count as RECOVERY. */
     public Window window(int tick) {

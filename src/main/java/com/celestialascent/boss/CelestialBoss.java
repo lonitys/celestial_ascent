@@ -1029,6 +1029,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Ticks until the combo may be picked again; its cooldown starts when it ends. Server only. */
     public int cooldownLeft(BossCombo c) { return comboCooldowns.getOrDefault(c.id, 0); }
 
+    /** Ticks until the boss may pick its next attack (the global gap after an attack). Server only; a GameTest hook. */
+    public int globalCooldownLeft() {
+        return globalCooldown;
+    }
+
     /** GameTest hook: puts an attack's cooldown lane (its {@link BossAttack#baseId()}) on cooldown for that many ticks. */
     public void setCooldown(BossAttack a, int ticks) { cooldowns.put(a.baseId(), ticks); }
 
@@ -1530,7 +1535,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (early) for (com.celestialascent.core.Fx2.Handle h : run.effects) h.stop();
             run.effects.clear();
         }
-        cooldowns.put(ended.baseId(), ended.cooldown);
+        cooldowns.put(ended.baseId(), BossTuning.pacedGap(ended.cooldown, tuning().attackPace()));
         current = null;
         run = null;
         if (ended.ultimate && !early) {
@@ -1552,13 +1557,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         // with the attack, so "main" blends from that pose into the boss's walk or idle at once (no feet sliding under a
         // held pose when it walks off). A 1.x set's clips are not baked early and keep playing as they always did.
         if (ended.animated && !early && fullAnimationSet()) stopTriggeredAnim("attack", null);
-        globalCooldown = phase() >= 2 ? 6 : phase() == 1 ? 12 : 20;
+        // The gap after an attack, at the tuning's attack pace (B1): windups, active windows and scenes never change.
+        globalCooldown = BossTuning.pacedGap(phase() >= 2 ? 6 : phase() == 1 ? 12 : 20, tuning().attackPace());
     }
 
     /** Ends the running combo, if any: its cooldown starts now, when it ends, whether it completed or was cut short. */
     private void finishCombo() {
         if (combo == null) return;
-        comboCooldowns.put(combo.id, combo.cooldown);
+        comboCooldowns.put(combo.id, BossTuning.pacedGap(combo.cooldown, tuning().attackPace()));
         combo = null;
     }
 
