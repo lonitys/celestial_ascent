@@ -495,34 +495,83 @@ def anim_walk_p(p):
 # ------------------------------------------------------------------------------------------------ attacks
 
 def anim_solar_flare():
-    """solar_flare 14+26+16 = 56 (the beam burns from 14 to its end, 39): the staff drawn back over its shoulder, the body
-    coiled and leaning back (0-9), held (9-12), thrust forward on 14 so its sun points down the beam along the ground, the
-    free hand braced under the shaft, crouched into it; held trembling while the beam burns (the server turns it after its
-    target), drawn back to rest 40-56."""
+    """solar_flare 14+26+16 = 56 (the beam burns from 14 to its end, 39): the weight goes back onto its right leg, the
+    pelvis turning away and the staff drawn back over its shoulder, coiled (0-9), held (9-12) as the left foot steps
+    forward (10-13); thrust forward on 14 as it lunges onto that foot, low, the pelvis driving round, the staff's sun
+    down the beam along the ground, the free hand braced under the shaft, overshooting into the lunge (16); held
+    trembling while the beam burns (the server turns it after its target), then it draws the staff back, the foot
+    steps back (44-50) and it rises to rest by 56. The staff's sun stays on Java's ``FLARE_SUN`` (``flare_check``): the
+    lunge carries the hand down and forward, so the right arm is solved (two passes) to keep the sun where the beam
+    starts on the thrust (14), the overshoot (16) and the beam's end."""
+    c = _solar_flare()
+    held = {}
+    for s_ in (14, 16, 39):
+        sun = rk.world_point(rig(), c, tk(s_), "staff", SUN_PX)
+        grip = rk.world_point(rig(), c, tk(s_), "right_forearm", GRIP_PX)
+        r = rk.reach(rig(), c, tk(s_), "right_arm", "right_forearm", GRIP_PX, grip - (sun - FLARE_SUN), (-74, -8, 2, 12))
+        held[s_] = (tuple(float(x) for x in r.arm), float(r.fore[0]))
+    c = _solar_flare(held)
+    flare_check(c)
+    return c
+
+
+def _solar_flare(held=None):
+    """solar_flare's clip; ``held``: the right arm's solved (arm, forearm) on server ticks 14, 16 and 39."""
+    held = held or {14: ((-74, -8, 2), 12), 16: ((-74, -8, 2), 12), 39: ((-72, -6, 2), 10)}
     c = attack_clip("solar_flare", 14, 26, 16)
     E = beat("attack.solar_flare", "beam_end", (39,))[0]
     c.rot("torso", K((0, (0, 0, 0)), (9, (-8, 16, 0), "io"), (12, (-9, 18, 0)), (14, (10, -10, 0), "snap"), (E, (8, -8, 0)),
                      (56, (0, 0, 0), "io")))
     c.f("torso", "rotation", lambda t: (tremor(t, 14, 16, E - 4, E, 0.8, 24), tremor(t, 14, 16, E - 4, E, 0.6, 19, 2), 0))
-    c.pos("body", K((0, (0, 0, 0)), (9, (0, -1.0, 1.2), "io"), (12, (0, -1.2, 1.3)), (14, (0, -2.2, -1.4), "snap"),
-                    (E, (0, -2.0, -1.2)), (56, (0, 0, 0), "io")))
-    c.rot("right_arm", K((0, (0, 0, 0)), (9, (-58, 8, 16), "io"), (12, (-62, 8, 17)), (14, (-74, -8, 2), "snap"), (E, (-72, -6, 2)),
-                         (56, (0, 0, 0), "io")))
-    c.rot("right_forearm", K((0, (0, 0, 0)), (9, (-26, 0, 0)), (12, (-28, 0, 0)), (14, (12, 0, 0), "snap"), (E, (10, 0, 0)),
-                             (56, (0, 0, 0), "io")))
+    # the pelvis: back and turned away in the windup, driving round and down into the lunge, overshooting a little
+    c.rot("body", K((0, (0, 0, 0)), (9, (-4, 12, 0), "io"), (12, (-5, 13, 0)), (14, (7, -8, 0), "snap"), (16, (8, -9, 0), "out"),
+                    (E, (6, -7, 0)), (48, (2, -2, 0), "io"), (56, (0, 0, 0), "io")))
+    c.pos("body", K((0, (0, 0, 0)), (9, (0.6, -0.8, 1.8), "io"), (12, (0.6, -1.0, 2.0)), (14, (-0.2, -2.8, -1.8), "snap"),
+                    (16, (-0.2, -3.2, -2.0), "out"), (E, (-0.2, -2.6, -1.6)), (50, (0, -0.6, -0.2), "io"), (56, (0, 0, 0), "io")))
+    c.rot("right_arm", K((0, (0, 0, 0)), (9, (-58, 8, 16), "io"), (12, (-62, 8, 17)), (14, held[14][0], "snap"), (16, held[16][0], "out"),
+                         (E, held[39][0]), (56, (0, 0, 0), "io")))
+    c.rot("right_forearm", K((0, (0, 0, 0)), (9, (-26, 0, 0)), (12, (-28, 0, 0)), (14, (held[14][1], 0, 0), "snap"),
+                             (16, (held[16][1], 0, 0), "out"), (E, (held[39][1], 0, 0)), (56, (0, 0, 0), "io")))
     c.rot("left_arm", K((0, (0, 0, 0)), (9, (22, 0, -26), "io"), (12, (24, 0, -27)), (14, (-58, 20, 16), "snap"), (E, (-56, 18, 15)),
                         (56, (0, 0, 0), "io")))
     c.rot("left_forearm", K((0, (0, 0, 0)), (9, (-46, 0, 0)), (14, (-30, 0, 0), "snap"), (E, (-28, 0, 0)), (56, (0, 0, 0))))
     staff(c, (0, (0, 0, 0)), (9, (-22, 0, -8), "io"), (12, (-24, 0, -8)), (14, (104, 0, 0), "snap"), (E, (100, 0, 0)),
           (48, (30, 0, 0), "io"), (56, (0, 0, 0), "io"))
     c.f("staff", "rotation", lambda t: (tremor(t, 14, 16, E - 4, E, 0.7, 22, 3), 0, tremor(t, 14, 16, E - 4, E, 0.5, 17, 1)))
-    c.rot("neck", K((0, (0, 0, 0)), (9, (-7, -6, 0)), (14, (8, 4, 0), "snap"), (E, (6, 3, 0)), (56, (0, 0, 0))))
+    c.rot("neck", K((0, (0, 0, 0)), (9, (-7, -10, 0)), (14, (6, 8, 0), "snap"), (E, (5, 6, 0)), (56, (0, 0, 0))))
     c.pos("halo_mount", K((0, (0, 0, 0)), (9, (0, 1.0, 1.5)), (14, (0, -0.4, -2.0), "snap"), (E, (0, -0.3, -1.8)), (56, (0, 0, 0))))
     c.scl("halo_mount", K((0, (1, 1, 1)), (9, (0.9, 0.9, 0.9)), (14, (1.18, 1.18, 1.18), "snap"), (E, (1.12, 1.12, 1.12)),
                           (56, (1, 1, 1), "io")))
-    robe(c, 1.3, flare=lambda t: 7 * ek(t, 13, 16, E - 6, 52, "out"), drag=lambda t: -3 * ek(t, 2, 9, 9, 14) + 8 * ek(t, 13, 16, 20, 50, "out"))
-    mantle(c, 1.3, lift=lambda t: (10 * ek(t, 13, 16, E - 6, 52, "out"), 14 * ek(t, 14, 18, E - 4, 54, "out")))
-    return finish(c)
+    robe(c, 1.3, flare=lambda t: 7 * ek(t, 13, 16, E - 6, 52, "out"), drag=lambda t: -3 * ek(t, 2, 9, 9, 14) + 9 * ek(t, 13, 16, 20, 50, "out"))
+    mantle(c, 1.3, lift=lambda t: (12 * ek(t, 13, 16, E - 6, 52, "out"), 16 * ek(t, 14, 18, E - 4, 54, "out")))
+
+    def feet(t):
+        """The left foot steps forward into the lunge (10-13) and back (44-50), lifted as it moves."""
+        k = t / 0.05
+        out_ = rk.step_arc(k, 10, 13, (0, 0, 0), FLARE_STEP, 2.4)
+        if k > 43:
+            out_ = rk.step_arc(k, 44, 50, FLARE_STEP, (0, 0, 0), 2.0)
+        return {"left": (tuple(out_), (0.0, 0.0, 0.0))}
+    return finish(c, feet=feet)
+
+
+# Where the left foot steps to for the flare's lunge (its ankle's offset: forward is -z).
+FLARE_STEP = (0.6, 0.0, -5.0)
+# Java's FLARE_SUN (SunHerald.java, model pixels): the mean of the staff's sun over the held flare (server ticks 14 to
+# 39), where the beam starts. The staff's sun is its bind-space point SUN_PX.
+FLARE_SUN = np.array([-5.4, 29.8, -64.9])
+SUN_PX = (-11.5, 64.5, -0.2)
+# Where the right hand grips the staff (bind space, on the right forearm).
+GRIP_PX = (-11.5, 21.5, -0.2)
+
+
+def flare_check(c, tol=1.5):
+    """The staff's sun, averaged over the held flare, where Java starts the beam (``FLARE_SUN``, within ``tol`` pixels)."""
+    pts = [rk.world_point(rig(), c, tk(s), "staff", SUN_PX) for s in range(14, 40)]
+    mean = np.mean(pts, axis=0)
+    off = float(np.linalg.norm(mean - FLARE_SUN))
+    print(f"  attack.solar_flare: the staff's sun over the held flare at {np.round(mean, 1)}, {off:.2f} from FLARE_SUN")
+    assert off <= tol, f"attack.solar_flare: the staff's sun is {off:.2f} from Java's FLARE_SUN {FLARE_SUN}"
 
 
 def anim_sunburst():
