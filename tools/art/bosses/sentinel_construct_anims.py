@@ -26,7 +26,9 @@ import numpy as np
 import geo_preview as gp
 import stage_preview as sp
 import bosslib as bl
+import euler_local
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.clip import Clip, Track, ease, env, shake
@@ -69,12 +71,24 @@ CHECK = {
 }
 
 
+# The bones keyed to turn whole turns on purpose, which the Euler check leaves out (euler_local.check): its plates
+# spin once round about y in the intro, phase3 and the legacy phase (bosslib.SPIN_WRAP folds the whole turn back).
+SPIN_BONES = ("right_pauldron", "left_pauldron")
+
+
 def rig():
     if "rig" not in _RIG:
         from sentinel_construct import build_model
         _RIG["rig"] = rk.Rig(build_model(), gp)
         _RIG["legs"] = rk.BodyLegs(_RIG["rig"])
     return _RIG["rig"]
+
+
+def _rests():
+    """{bone: rest rotation} of the built model (euler_local.rests), for the Euler check."""
+    if "rests" not in _RIG:
+        _RIG["rests"] = euler_local.rests(rig())
+    return _RIG["rests"]
 
 
 class _StageLegs:
@@ -86,7 +100,7 @@ class _StageLegs:
     def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
         p = getattr(c, "stage", 0)
         if not p:
-            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow)
+            return euler_local.tracked_legs(self.legs, c, hip, body_rot, feet, knee_out, hinge_follow)
         b, w = POSE[p], c.stage_w
         zero = lambda t: (0.0, 0.0, 0.0)
         hip0, body0 = hip or zero, body_rot or zero
@@ -99,7 +113,7 @@ class _StageLegs:
                 a_off, eul = f.get(side, ((0, 0, 0), (0, 0, 0)))
                 f[side] = (tuple(np.asarray(a_off, float) + np.asarray(st[side][0], float) * k), eul)
             return f
-        return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
+        return euler_local.tracked_legs(self.legs, c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
                                lambda t: np.asarray(body0(t), float) + np.asarray(b["body"], float) * w(t),
                                feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow)
 
@@ -403,9 +417,12 @@ def shrug(c):
         c.f(f"{nm}_arm", "position", f)
 
 
-def finish(c):
+def finish(c, ends="both"):
     """Last in every clip: raised arms shrug out of the chest."""
     shrug(c)
+    # the solved rotations (animkit.euler.track) start and end on the triples the clip's neighbours start from:
+    # "both", "end" for the intro (its start is free), "start" for the held death
+    euler.settle(c, ends)
     return c
 
 
@@ -910,7 +927,7 @@ def anim_intro():
     c.rot("masts", K((0, (16, 0, 0)), (B, (16, 0, 0)), (B + 4, (-10, 0, 0), "out"), (B + 14, (0, 0, 0)), (84, (0, 0, 0)),
                      (88, (-14, 0, 0), "out"), (100, (-8, 0, 0)), (120, (0, 0, 0))))
     c.f("masts", "rotation", lambda t: (-6 * surge(t), 0, 0))
-    return finish(c)
+    return finish(c, ends="end")
 
 
 def anim_death():
@@ -978,7 +995,7 @@ def anim_death():
     for bn in ("torso", "right_arm", "left_arm", "right_leg", "left_leg"):
         c.f(bn, "scale", lambda t: (gone(t, O + 4, O + 14),) * 3)
     c.f("body", "scale", lambda t: (gone(t, O + 8, O + 16),) * 3)
-    finish(c)
+    finish(c, ends="start")
     short_check(c, SH)
     return c
 
@@ -1023,9 +1040,18 @@ SHEETS = {
 }
 
 
+def euler_check(data):
+    """No rotation key pair of the exported file turns the long way round (animkit.euler, through euler_local.check:
+    ``SPIN_BONES`` left out), over the model's rest rotations. Both builds run it: this script's ``write`` and
+    sentinel_construct.py's ``main``."""
+    return euler_local.check(data, _rests(), NAME, SPIN_BONES, rig().bones)
+
+
 def write(names=None):
     """Exports the animation file only (no texture painting): the quick loop while posing."""
-    bl.export_anims(clips(), bl.asset_paths(NAME)["anim"], NAME)
+    data = bl.export_anims(clips(), bl.asset_paths(NAME)["anim"], NAME)
+    euler_check(data)
+    return data
 
 
 def sheets(names=None, views=("front", "3/4", "side")):
