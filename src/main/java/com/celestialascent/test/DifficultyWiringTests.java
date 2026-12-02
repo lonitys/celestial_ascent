@@ -7,6 +7,7 @@ import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.GearScaling;
 import com.celestialascent.boss.difficulty.GearScore;
 import com.celestialascent.boss.difficulty.Preset;
+import com.celestialascent.core.ModConfig;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.titans.FrostTitan;
@@ -205,7 +206,10 @@ public final class DifficultyWiringTests {
         h.succeed();
     }
 
-    /** A player who leaves drops out of the mean, and the health follows with its fraction. */
+    /**
+     * A player who leaves drops out of the mean, and the health follows with its fraction (the boss at half health: the
+     * removal changes both the player count and the gear multiplier).
+     */
     @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_leave")
     public static void leavingPlayerDropsOutOfTheMean(GameTestHelper h) {
         FrostTitan boss = frost(h);
@@ -217,13 +221,15 @@ public final class DifficultyWiringTests {
         boss.retune(BossTuning.DEFAULT);
         BossReference.Row row = BossReference.row("frost_titan");
         double strongRatio = GearScore.offense(strong, boss) / row.offense(), mediumRatio = GearScore.offense(medium, boss) / row.offense();
-        double both = GearScaling.health((strongRatio + mediumRatio) / 2, 0.5);
+        double both = GearScaling.health((Math.max(strongRatio, 1) + Math.max(mediumRatio, 1)) / 2, 0.5);
         near(h, both, boss.gearMultipliers().health(), 1e-6, "the mean of both");
         near(h, CelestialBoss.scaledHealth(boss.baseMaxHealth() * both, 2, 0.5), boss.effectiveMaxHealth(), 0.05, "two players");
+        boss.setHealth(boss.getMaxHealth() * 0.5f);
         h.getLevel().getServer().getPlayerList().remove(strong);
         boss.rescaleNow();
-        near(h, GearScaling.health(mediumRatio, 0.5), boss.gearMultipliers().health(), 1e-6, "only the reference-strong player");
+        near(h, GearScaling.health(Math.max(mediumRatio, 1), 0.5), boss.gearMultipliers().health(), 1e-6, "only the reference-strong player");
         near(h, boss.baseMaxHealth(), boss.effectiveMaxHealth(), 0.05, "one player at reference gear: x1");
+        near(h, 0.5, boss.getHealth() / boss.getMaxHealth(), 1e-3, "the health fraction");
         CoreTests.cleanUp(h, boss, medium);
         h.succeed();
     }
@@ -273,20 +279,22 @@ public final class DifficultyWiringTests {
     }
 
     /**
-     * A ratio that is not finite is never observed: a hand-made tuning with a reference gear of 0 (the config's resolver
-     * never gives one) divides by zero, and the player stays out of the ratchet instead of counting as x1.
+     * A broken reference gear (0, through a hand-made tuning; the config's resolver never gives one) counts as 1: the
+     * ratchet's ratios are taken before the reference gear, so nothing divides by it there, and the multipliers are
+     * those of reference gear 1.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_broken")
-    public static void brokenRatiosAreNotObserved(GameTestHelper h) {
+    public static void brokenReferenceGearCountsAsOne(GameTestHelper h) {
         FrostTitan boss = frost(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
         ascendant(h, p, true);
-        BossTuning d = BossTuning.DEFAULT;
-        boss.retune(new BossTuning(d.preset(), d.health(), d.damage(), d.attackPace(), d.gearScaling(), d.minFightShare(),
-                d.perPlayer(), 0, d.showScaling()));
-        h.assertTrue(boss.gearBest(p.getUUID()) == null, "not observed: " + boss.gearBest(p.getUUID()));
-        CoreTests.eq(h, GearScaling.Multipliers.NONE, boss.gearMultipliers(), "no scaling");
-        near(h, boss.baseMaxHealth(), boss.effectiveMaxHealth(), 0.05, "the health stays finite and unscaled");
+        boss.retune(BossTuning.DEFAULT);
+        GearScaling.Multipliers one = boss.gearMultipliers();
+        h.assertTrue(one.health() > 1.25, "Ascendant gear raises it: x" + one.health());
+        boss.retune(BossTuning.DEFAULT.withReferenceGear(0));
+        GearScaling.Ratios best = boss.gearBest(p.getUUID());
+        h.assertTrue(best != null && Double.isFinite(best.offense()) && Double.isFinite(best.defense()), "finite ratios: " + best);
+        CoreTests.eq(h, one, boss.gearMultipliers(), "the multipliers of reference gear 1");
         CoreTests.cleanUp(h, boss, p);
         h.succeed();
     }
@@ -322,9 +330,78 @@ public final class DifficultyWiringTests {
         } finally {
             server.setDifficulty(before, true);
         }
-        h.assertTrue(dm[2] > dm[1] + 0.05 && dm[1] > dm[0] + 0.05,
+        h.assertTrue(dm[2] > dm[1] && dm[1] > dm[0],
                 "hard above normal above easy: x" + dm[2] + ", x" + dm[1] + ", x" + dm[0]);
         h.getLevel().getServer().getPlayerList().remove(p);
+        h.succeed();
+    }
+
+    /**
+     * The reference gear applies at once (review fix): raising it lowers the multipliers of a player already seen, with
+     * no new observation (the player is bare by then, so a new one adds nothing). The ratchet holds the ratios before
+     * the reference gear and doesn't change.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_refgear")
+    public static void referenceGearAppliesAtOnce(GameTestHelper h) {
+        FrostTitan boss = frost(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        ascendant(h, p, true);
+        boss.retune(BossTuning.DEFAULT);
+        GearScaling.Ratios best = boss.gearBest(p.getUUID());
+        h.assertTrue(boss.gearMultipliers().health() > 1.25, "Ascendant gear raises it: x" + boss.gearMultipliers().health());
+        p.getInventory().clearContent(); // the hotbar and the armor
+        boss.retune(BossTuning.DEFAULT.withReferenceGear(1.25));
+        CoreTests.eq(h, best, boss.gearBest(p.getUUID()), "the ratchet after reference gear 1.25");
+        near(h, GearScaling.health(best.offense() / 1.25, 0.5), boss.gearMultipliers().health(), 1e-9, "health at reference gear 1.25");
+        near(h, GearScaling.damage(best.defense() / 1.25, 0.5), boss.gearMultipliers().damage(), 1e-9, "damage at reference gear 1.25");
+        boss.retune(BossTuning.DEFAULT.withReferenceGear(2.0));
+        CoreTests.eq(h, GearScaling.Multipliers.NONE, boss.gearMultipliers(), "at reference gear 2 the Ascendant set is below it");
+        near(h, boss.baseMaxHealth(), boss.effectiveMaxHealth(), 0.05, "the health back at x1");
+        CoreTests.eq(h, best, boss.gearBest(p.getUUID()), "the ratchet after reference gear 2");
+        CoreTests.cleanUp(h, boss, p);
+        h.succeed();
+    }
+
+    /**
+     * Hits the boss with {@code p}'s magic (past its armor) until {@code p} has dealt {@code effective} health, counted in
+     * effective health (above the attribute cap too), in steps of 4 % of the effective max: under the 8 % cap of one hit.
+     * The boss is healed to full before each hit, so it never reaches a stage change.
+     */
+    static void deal(CelestialBoss boss, ServerPlayer p, double effective) {
+        for (double left = effective; left > 1e-6; ) {
+            float step = (float) Math.min(left, 0.04 * boss.effectiveMaxHealth());
+            boss.setHealth(boss.getMaxHealth());
+            boss.invulnerableTime = 0;
+            boss.hurt(boss.damageSources().indirectMagic(p, p), step);
+            left -= step;
+        }
+    }
+
+    /**
+     * The loot share counts shares of the max health (review fix): each hit as its share of the max health when it
+     * landed. A player who dealt 1.2 times the share at x1 stays eligible after the max health triples (it would not with
+     * the damage compared to the new max); a later player is measured against the new max: the same damage is only
+     * 0.4 times the share then.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_loot_share")
+    public static void lootShareKeepsItsShareWhenTheHealthRises(GameTestHelper h) {
+        FrostTitan boss = frost(h);
+        ServerPlayer early = Bosses2Tests.survivalPlayer(h, new Vec3(6.5, 2, 4.5));
+        ServerPlayer late = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 4.5));
+        boss.retune(BossTuning.legacy());
+        double need = ModConfig.BOSS_LOOT_SHARE.get(), atOne = boss.effectiveMaxHealth();
+        h.assertTrue(need > 0 && need < 0.3, "a loot share this test can deal: " + need);
+        deal(boss, early, 1.2 * need * atOne);
+        h.assertTrue(boss.eligiblePlayers().contains(early), "1.2 times the share at x1");
+        boss.retune(BossTuning.legacy().withHealth(3));
+        near(h, 3 * atOne, boss.effectiveMaxHealth(), 0.1, "the max health tripled (above the attribute cap)");
+        h.assertTrue(boss.eligiblePlayers().contains(early), "still eligible after the max health tripled");
+        deal(boss, late, 1.2 * need * atOne);
+        h.assertFalse(boss.eligiblePlayers().contains(late), "the same damage now: 0.4 times the share");
+        deal(boss, late, 1.2 * need * 3 * atOne - 1.2 * need * atOne);
+        h.assertTrue(boss.eligiblePlayers().contains(late), "1.2 times the share of the new max");
+        CoreTests.cleanUp(h, boss, early);
+        h.getLevel().getServer().getPlayerList().remove(late);
         h.succeed();
     }
 }

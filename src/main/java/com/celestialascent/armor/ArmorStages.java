@@ -223,6 +223,7 @@ public final class ArmorStages {
 
     /** Resonance a kill is worth: bosses half their (true) health, the dragon 300, monsters a third of theirs. */
     public static int worth(LivingEntity victim) {
+        // With the preset's and the gear scaling's health on purpose: a longer fight pays more, about the same per minute.
         if (victim instanceof CelestialBoss boss) return (int) (boss.effectiveMaxHealth() / 2);
         if (victim instanceof EnderDragon) return 300;
         if (victim instanceof Enemy) return Mth.ceil(victim.getMaxHealth() / 3f);

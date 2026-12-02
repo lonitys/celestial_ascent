@@ -75,7 +75,9 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
 - **Task 11** (gear scaling at Standard 0.5, with the ratchet): none. The mock players of old tests report creative,
   and a creative player's gear doesn't count; their survival players are bare, hold a single item below a boss's
   reference, or wear strong armor only in checks without a boss's hit. No multiplier rises, and the full suite (1288 with
-  the world-difficulty hit) passed unchanged. Boss tests run on Normal, where the difficulty changes nothing.
+  the world-difficulty hit) passed unchanged. Boss tests run on Normal, where the difficulty changes nothing. The review
+  fixes (reference gear live, loot share as shares of max health, no dilution below the reference) pinned none either
+  (1292).
 
 ## Attack survey (2.0)
 

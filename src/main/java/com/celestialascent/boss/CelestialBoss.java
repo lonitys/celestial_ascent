@@ -156,7 +156,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     private final ServerBossEvent bossEvent;
-    private final Map<UUID, Float> damageBy = new HashMap<>();
+    /**
+     * Each player's damage as shares of the boss's max health, each hit counted against the max health when it landed
+     * ({@link #eligibleIds}). Not saved, as before: a boss loaded mid-fight starts counting again.
+     */
+    private final Map<UUID, Double> lootShares = new HashMap<>();
+    /** A rounding error in a sum of shares never costs a player the loot: a millionth of the max health. */
+    private static final double LOOT_SHARE_EPS = 1e-6;
     protected final List<BossAttack> attacks = new ArrayList<>();
     /** Chains of {@link #attacks}, filled in {@link #registerAttacks()} too. */
     protected final List<BossCombo> combos = new ArrayList<>();
@@ -255,9 +261,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** A GameTest's or the bench's tuning ({@link #retune}), used instead of the config; never saved. */
     private BossTuning tuningOverride;
     /**
-     * The gear scaling's ratchet: each player's best ratios in this fight (B1 spec §2). Saved ("GearBest"). It lives as long
-     * as the boss entity, deliberately also across a party wipe: a party that comes back to the same boss in weaker gear
-     * keeps counting with the best it showed. A new boss starts empty.
+     * The gear scaling's ratchet: each player's best ratios in this fight (B1 spec §2), before the boss's referenceGear.
+     * Saved ("GearBest"). It lives as long as the boss entity, deliberately also across a party wipe: a party that comes
+     * back to the same boss in weaker gear keeps counting with the best it showed. A new boss starts empty.
+     * <p>
+     * What shapes the defense ratio's hit, the tuning's damage (preset, global option, section) and the world's
+     * difficulty, is frozen in each observation: the ratchet keeps the highest ratio a player has shown, so lowering
+     * either later lowers no stored ratio. An operator steers through the referenceGear and the gear scaling's strength,
+     * which apply live to every player's stored best ({@link GearScaling#multipliers(java.util.Collection, double, double)}).
      */
     private final GearScaling gear = new GearScaling();
     /** The gear scaling's multipliers since the last scaling update (x1 before the first, and always on a client). */
@@ -2382,7 +2393,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return gearMult;
     }
 
-    /** A player's best gear ratios in this fight (the ratchet), or null if never seen. Server side. */
+    /** A player's best gear ratios in this fight (the ratchet, before the referenceGear), or null if never seen. Server side. */
     public @org.jetbrains.annotations.Nullable GearScaling.Ratios gearBest(UUID player) {
         return gear.best(player);
     }
@@ -2410,9 +2421,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * Gear scaling (B1 spec §2): each participant's ratios to this boss's reference go into the ratchet, and the mean of
      * the present players' best becomes the multipliers. The ratios are the player's offense over the reference offense,
      * and its defense over the reference defense, both against the boss's typical hit at its tuning's damage (the preset,
-     * the global option, its section), before any gear scaling, so the damage multiplier never feeds back into the ratio;
-     * each reference is multiplied by the boss's referenceGear. That hit is taken as the world's difficulty scales it,
-     * as vanilla does to a mob's hit on a player before armor ({@link GearScore#difficultyHit(CelestialBoss, double)}).
+     * the global option, its section), before any gear scaling, so the damage multiplier never feeds back into the ratio.
+     * That hit is taken as the world's difficulty scales it, as vanilla does to a mob's hit on a player before armor
+     * ({@link GearScore#difficultyHit(CelestialBoss, double)}). The ratchet holds the ratios before the boss's
+     * referenceGear, which divides them when the mean is taken, each counted as at least 1 there ({@link GearScaling}).
      * <p>
      * Creative players are not scored (no ratchet entry, not in the mean), so a bystander's hotbar never raises the boss;
      * they still count for the health per player. A ratio that is not finite is never observed (GearScore.sane makes it
@@ -2422,16 +2434,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         BossReference.Row row = BossReference.row(bossId().getPath());
         if (row == null || t.gearScaling() <= 0) return GearScaling.Multipliers.NONE;
         double hit = GearScore.difficultyHit(this, row.typicalHit() * t.damage());
-        double offenseRef = row.offense() * t.referenceGear();
-        double defenseRef = GearScore.referenceDefense(row, hit) * t.referenceGear();
+        double defenseRef = GearScore.referenceDefense(row, hit);
         List<UUID> present = new ArrayList<>();
         for (Player p : around) {
-            if (p.isCreative() || p.isSpectator()) continue;
-            double offense = GearScore.offense(p, this) / offenseRef, defense = GearScore.defense(p, this, hit) / defenseRef;
+            if (p.isCreative()) continue; // participants() already leaves spectators out
+            double offense = GearScore.offense(p, this) / row.offense(), defense = GearScore.defense(p, this, hit) / defenseRef;
             if (Double.isFinite(offense) && Double.isFinite(defense)) gear.observe(p.getUUID(), new GearScaling.Ratios(offense, defense));
             present.add(p.getUUID());
         }
-        return gear.multipliers(present, t.gearScaling());
+        return gear.multipliers(present, t.gearScaling(), t.referenceGear());
     }
 
     /**
@@ -2572,9 +2583,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (hit && !level().isClientSide) {
             float lost = Math.max(0, before - getHealth());
             Entity attacker = src.getEntity();
-            if (attacker instanceof Player p) {
-                damageBy.merge(p.getUUID(), lost, Float::sum);
-            }
+            if (attacker instanceof Player p) creditShare(p.getUUID(), lost);
             // The AI step staggers the boss when its poise breaks. An ally's damage (its own reflected arrow) adds none.
             if (attacker != null && !isAlly(attacker)) recordPoise(lost);
             ai.recordDamage(src, lost); // the ranged rule
@@ -2747,14 +2756,28 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return diesWithParent ? null : super.getKillCredit();
     }
 
-    /** The players (online or not) who dealt at least the configured share of max health. */
+    /**
+     * The players (online or not) who dealt at least the configured share of max health ({@code bosses.lootShare}), each
+     * hit counted as its share of the max health when it landed: a max health that rises later (players arriving, the
+     * gear scaling) never takes a share away, and a later hit counts against the max health then.
+     */
     private List<UUID> eligibleIds() {
         List<UUID> out = new ArrayList<>();
-        float need = (float) (getMaxHealth() * ModConfig.BOSS_LOOT_SHARE.get());
-        damageBy.forEach((id, dmg) -> {
-            if (dmg >= need) out.add(id);
+        double need = ModConfig.BOSS_LOOT_SHARE.get() - LOOT_SHARE_EPS;
+        lootShares.forEach((id, share) -> {
+            if (share >= need) out.add(id);
         });
         return out;
+    }
+
+    /**
+     * Adds {@code lost} health points to a player's loot share, as a share of the max health now. Both in attribute
+     * points: above the attribute cap the damage scale divides each the same, so the share is the share of the effective
+     * max health.
+     */
+    private void creditShare(UUID player, float lost) {
+        float max = getMaxHealth();
+        if (max > 0) lootShares.merge(player, (double) lost / max, Double::sum);
     }
 
     /** Players who dealt at least the configured share of max health and are online, in any dimension. */
@@ -2773,9 +2796,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         creditDamage(p.getUUID(), amount);
     }
 
-    /** Test hook: credits damage to a player by UUID, who may be offline (or no player at all). */
+    /**
+     * Test hook: credits damage to a player by UUID, who may be offline (or no player at all), as a hit now would: its share
+     * of the max health now.
+     */
     public void creditDamage(UUID player, float amount) {
-        damageBy.merge(player, amount, Float::sum);
+        creditShare(player, amount);
     }
 
     /**

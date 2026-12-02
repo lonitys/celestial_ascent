@@ -7,6 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -179,14 +180,16 @@ public final class GearScore {
      * it, at most {@link #MAX_HITS_PER_SECOND}. Critical hits and an item's own bonus (the mace's fall damage) are left out.
      */
     public static double offenseWith(Player p, CelestialBoss boss, ItemStack weapon) {
-        return offenseWith(p, boss, weapon, new Equipped(p, Attributes.ATTACK_DAMAGE), new Equipped(p, Attributes.ATTACK_SPEED));
+        return offenseWith(p, boss, weapon, new Equipped(p, Attributes.ATTACK_DAMAGE), new Equipped(p, Attributes.ATTACK_SPEED),
+                p.damageSources().playerAttack(p));
     }
 
-    private static double offenseWith(Player p, CelestialBoss boss, ItemStack weapon, Equipped damageAttr, Equipped speedAttr) {
+    private static double offenseWith(Player p, CelestialBoss boss, ItemStack weapon, Equipped damageAttr, Equipped speedAttr,
+                                      DamageSource attack) {
         double damage = damageAttr.value(EquipmentSlot.MAINHAND, weapon);
         double speed = Math.min(MAX_HITS_PER_SECOND, speedAttr.value(EquipmentSlot.MAINHAND, weapon));
         if (boss.level() instanceof ServerLevel sl) {
-            damage = EnchantmentHelper.modifyDamage(sl, weapon, boss, p.damageSources().playerAttack(p), (float) damage);
+            damage = EnchantmentHelper.modifyDamage(sl, weapon, boss, attack, (float) damage);
         }
         return sane(damage * speed);
     }
@@ -194,9 +197,10 @@ public final class GearScore {
     /** Offense: the best {@link #offenseWith} over the hotbar's slots, whichever is selected (an empty slot is the fist). */
     public static double offense(Player p, CelestialBoss boss) {
         Equipped damage = new Equipped(p, Attributes.ATTACK_DAMAGE), speed = new Equipped(p, Attributes.ATTACK_SPEED);
+        DamageSource attack = p.damageSources().playerAttack(p);
         double best = 0;
         for (int i = 0; i < Inventory.getSelectionSize(); i++) {
-            best = Math.max(best, offenseWith(p, boss, p.getInventory().getItem(i), damage, speed));
+            best = Math.max(best, offenseWith(p, boss, p.getInventory().getItem(i), damage, speed, attack));
         }
         return best;
     }

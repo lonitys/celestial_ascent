@@ -12,14 +12,17 @@ import java.util.UUID;
 
 /**
  * Gear scaling (B1 spec §2). The participants' gear ratios to the boss's reference ({@link GearScore},
- * {@link BossReference}) become a health and a damage multiplier:
+ * {@link BossReference}) become a health and a damage multiplier, each ratio divided by the boss's referenceGear:
  * <pre>
- * health = clamp(1 + (mean offense ratio - 1) x strength, 1, 4)
- * damage = clamp(1 + (mean defense ratio - 1) x strength, 1, 2.5)
+ * health = clamp(1 + (mean of max(offense ratio, 1) - 1) x strength, 1, 4)
+ * damage = clamp(1 + (mean of max(defense ratio, 1) - 1) x strength, 1, 2.5)
  * </pre>
- * Only up: gear below the reference never makes a boss weaker than its preset. The ratchet: within one fight (one boss
- * entity, saved with it) each player counts with the highest ratios they have shown, so starting with a weak weapon and
- * switching later doesn't help; a player who leaves drops out of the mean.
+ * Only up, per player: gear below the reference never makes a boss weaker than its preset, and never dilutes another
+ * player's scaling (each ratio counts as at least 1 in the mean, so an idle companion in no armor can't cancel a tank's).
+ * The ratchet: within one fight (one boss entity, saved with it) each player counts with the highest ratios they have
+ * shown, so starting with a weak weapon and switching later doesn't help; a player who leaves drops out of the mean. The
+ * ratchet holds the ratios before the referenceGear, which divides them when the mean is taken, so a change to it
+ * applies at once to every player already seen.
  * <p>
  * Nothing non-finite gets through: a NaN or infinite ratio counts as 1 (no scaling), a negative one as 0, and a huge one
  * is capped, so sums and means stay finite and {@code Mth.clamp} never sees a NaN (it would return it, and the boss's
@@ -30,7 +33,10 @@ public final class GearScaling {
     /** A ratio above this is capped: far past both clamps, and small enough that a sum of ratios cannot overflow. */
     static final double MAX_RATIO = 1.0e6;
 
-    /** A player's gear divided by the reference (times the boss's referenceGear). Always finite, 0 to {@link #MAX_RATIO}. */
+    /**
+     * A player's gear divided by the boss's reference row, before the boss's referenceGear ({@link #multipliers} divides by
+     * it). Always finite, 0 to {@link #MAX_RATIO}.
+     */
     public record Ratios(double offense, double defense) {
         public Ratios {
             offense = ratio(offense);
@@ -66,19 +72,35 @@ public final class GearScaling {
         return best.get(player);
     }
 
-    /** The multipliers for the players present (their best ratios); none for nobody or strength 0. */
+    /** {@link #multipliers(Collection, double, double)} at reference gear 1. */
     public Multipliers multipliers(Collection<UUID> present, double strength) {
+        return multipliers(present, strength, 1);
+    }
+
+    /**
+     * The multipliers for the players present: the mean of their best ratios, each divided by the boss's
+     * {@code referenceGear} and counted as at least 1 per component (gear below the reference never dilutes the scaling).
+     * A reference gear that is not finite or not above 0 counts as 1, as the resolver reads the config (BossTuning). None
+     * for nobody or strength 0.
+     */
+    public Multipliers multipliers(Collection<UUID> present, double strength, double referenceGear) {
+        double ref = Double.isFinite(referenceGear) && referenceGear > 0 ? referenceGear : 1;
         double off = 0, def = 0;
         int n = 0;
         for (UUID id : present) {
             Ratios r = best.get(id);
             if (r == null) continue;
-            off += r.offense();
-            def += r.defense();
+            off += atLeastOne(r.offense() / ref);
+            def += atLeastOne(r.defense() / ref);
             n++;
         }
         if (n == 0 || strength(strength) <= 0) return Multipliers.NONE;
         return new Multipliers(health(off / n, strength), damage(def / n, strength));
+    }
+
+    /** A ratio as the mean counts it: at least 1, at most {@link #MAX_RATIO} (a tiny reference gear can't overflow the sum). */
+    private static double atLeastOne(double ratio) {
+        return Mth.clamp(ratio, 1, MAX_RATIO);
     }
 
     public CompoundTag save() {
@@ -95,7 +117,11 @@ public final class GearScaling {
         return tag;
     }
 
-    /** Loads a saved ratchet; a stored NaN or infinity (an older or edited save) comes back as a sane ratio. */
+    /**
+     * Loads a saved ratchet; a stored NaN or infinity (an older or edited save) comes back as a sane ratio. The ratios are
+     * read as before the referenceGear: a save from before it divided at the mean holds them after a referenceGear,
+     * always 1 unless a boss's section set another, so they read the same.
+     */
     public void load(CompoundTag tag) {
         best.clear();
         for (Tag t : tag.getList("Players", Tag.TAG_COMPOUND)) {

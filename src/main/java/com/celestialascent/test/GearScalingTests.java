@@ -117,4 +117,45 @@ public final class GearScalingTests {
         CoreTests.eq(h, g.best(B), copy.best(B), "B");
         h.succeed();
     }
+
+    /**
+     * Gear below the reference never dilutes the scaling (review fix): each player's ratio counts as at least 1 in the
+     * mean, per component, so an idle companion in no armor can't cancel a tank's scaling.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
+    public static void belowReferenceGearNeverDilutes(GameTestHelper h) {
+        GearScaling g = new GearScaling();
+        g.observe(A, new GearScaling.Ratios(2.0, 1.6));
+        g.observe(B, new GearScaling.Ratios(0.2, 0.3));
+        GearScaling.Multipliers m = g.multipliers(List.of(A, B), 1.0);
+        TuningTests.near(h, 1.5, m.health(), "(2.0 + 1) / 2, not (2.0 + 0.2) / 2");
+        TuningTests.near(h, 1.3, m.damage(), "(1.6 + 1) / 2, not (1.6 + 0.3) / 2");
+        CoreTests.eq(h, GearScaling.Multipliers.NONE, g.multipliers(List.of(B), 1.0), "B alone: x1");
+        h.succeed();
+    }
+
+    /**
+     * The boss's referenceGear divides the stored ratios when the mean is taken (review fix), so a change applies at once
+     * to every player already seen; the ratchet keeps the ratios before it. One that is not finite or not above 0 counts
+     * as 1, as the resolver reads the config.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
+    public static void referenceGearDividesWhenTheMeanIsTaken(GameTestHelper h) {
+        GearScaling g = new GearScaling();
+        g.observe(A, new GearScaling.Ratios(2.0, 1.6));
+        g.observe(B, new GearScaling.Ratios(1.0, 1.0));
+        GearScaling.Multipliers m = g.multipliers(List.of(A), 1.0, 1.25);
+        TuningTests.near(h, 1.6, m.health(), "2.0 / 1.25");
+        TuningTests.near(h, 1.28, m.damage(), "1.6 / 1.25");
+        TuningTests.near(h, 1.3, g.multipliers(List.of(A, B), 1.0, 1.25).health(), "B's 1.0 / 1.25 counts as 1: (1.6 + 1) / 2");
+        CoreTests.eq(h, GearScaling.Multipliers.NONE, g.multipliers(List.of(A), 1.0, 2.5), "2.0 / 2.5 and 1.6 / 2.5 count as 1");
+        CoreTests.eq(h, new GearScaling.Ratios(2.0, 1.6), g.best(A), "the ratchet keeps the ratios before reference gear");
+        GearScaling.Multipliers one = g.multipliers(List.of(A), 1.0, 1.0);
+        CoreTests.eq(h, one, g.multipliers(List.of(A), 1.0), "the overload without reference gear: 1");
+        for (double broken : new double[]{0, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
+            CoreTests.eq(h, one, g.multipliers(List.of(A), 1.0, broken), "reference gear " + broken + " counts as 1");
+        }
+        TuningTests.near(h, 4.0, g.multipliers(List.of(A), 1.0, Double.MIN_VALUE).health(), "a tiny reference gear clamps, no overflow");
+        h.succeed();
+    }
 }
