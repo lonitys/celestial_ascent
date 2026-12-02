@@ -1,6 +1,7 @@
 package com.celestialascent.abyss;
 
 import com.celestialascent.boss.BossKnockback;
+import com.celestialascent.boss.difficulty.BossTuning;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
@@ -64,15 +65,17 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
     }
 
     /**
-     * Its melee hit, as vanilla's ({@code Mob.doHurtTarget}): its damage, its knockback, the weapon's after-effects; then
-     * Darkness. A Sovereign's wraith fights on its side ({@link BossKnockback.Ally}): the hit's own knockback is made safe
-     * by the framework's listener, and its knockback on top of the hit (a Knockback weapon) goes through
+     * Its melee hit, as vanilla's ({@code Mob.doHurtTarget}): its damage (a Sovereign's wraith's times its
+     * Sovereign's damage factor, {@link #bossDamageFactor}), its knockback, the weapon's after-effects; then Darkness.
+     * A Sovereign's wraith fights on its side ({@link BossKnockback.Ally}): the hit's own knockback is made safe by the
+     * framework's listener, and its knockback on top of the hit (a Knockback weapon) goes through
      * {@link BossKnockback#knockback}, so neither carries a player off an edge of the Abyss into the void. A wild wraith
-     * knocks back as vanilla.
+     * hits and knocks back as vanilla.
      */
     @Override
     public boolean doHurtTarget(Entity target) {
         float damage = (float) getAttributeValue(Attributes.ATTACK_DAMAGE);
+        damage *= (float) bossDamageFactor();
         DamageSource src = damageSources().mobAttack(this);
         if (level() instanceof ServerLevel sl) damage = EnchantmentHelper.modifyDamage(sl, getWeaponItem(), target, src, damage);
         boolean hit = target.hurt(src, damage);
@@ -95,6 +98,20 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
     @Override
     public boolean fightsForBoss() {
         return sovereign != null;
+    }
+
+    /**
+     * The multiplier on its hit (B1 spec §1): a Sovereign's wraith hits with its Sovereign's damage factor
+     * ({@code CelestialBoss.damageFactor}: preset, config, gear scaling); while its Sovereign is not loaded or dead (it
+     * leaves on its own checks) with the Sovereign type's tuning without gear scaling. A wild one hits as vanilla (1).
+     * Server side, as damage is.
+     */
+    private double bossDamageFactor() {
+        if (sovereign == null) return 1.0;
+        if (level() instanceof ServerLevel sl && sl.getEntity(sovereign) instanceof VoidSovereign s && s.isAlive()) {
+            return s.damageFactor();
+        }
+        return BossTuning.forBoss(Abyss.VOID_SOVEREIGN.getId().getPath()).damage();
     }
 
     @Override

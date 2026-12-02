@@ -16,7 +16,6 @@ import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2Hits;
-import com.celestialascent.core.ModConfig;
 import com.mojang.math.Transformation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -1182,11 +1181,11 @@ public class EnderColossus extends CelestialBoss {
 
     /**
      * One of its shulker bullets reaches a creature (instead of vanilla's hit, {@link Bullets}): it bursts; on an enemy
-     * it hits for {@link #BULLET_DAMAGE} as a projectile (the bullet's: a shield blocks it by where the bullet is,
-     * Projectile Protection counts), unless a bullet of the Colossus landed on that creature in the last
-     * {@link #BULLET_GAP} ticks. Only a hit that landed lifts it ({@link #BULLET_LEVITATION} ticks) and starts the gap: a
-     * blocked bullet or one swallowed by the creature's damage immunity does neither, so the next one may land. Its
-     * allies, its guards and its crystals take nothing.
+     * it hits for {@link #BULLET_DAMAGE} times its {@link #damageFactor()} as a projectile (the bullet's: a shield
+     * blocks it by where the bullet is, Projectile Protection counts), unless a bullet of the Colossus landed on that
+     * creature in the last {@link #BULLET_GAP} ticks. Only a hit that landed lifts it ({@link #BULLET_LEVITATION}
+     * ticks) and starts the gap: a blocked bullet or one swallowed by the creature's damage immunity does neither, so
+     * the next one may land. Its allies, its guards and its crystals take nothing.
      */
     public void bulletHit(ShulkerBullet bullet, Entity hit) {
         // it bursts: a small ball of void popping where it is
@@ -1198,7 +1197,7 @@ public class EnderColossus extends CelestialBoss {
         bulletLanded.values().removeIf(t -> now - t > 200);
         Long last = bulletLanded.get(e.getUUID());
         if (last != null && now - last < BULLET_GAP) return;
-        float damage = (float) (BULLET_DAMAGE * ModConfig.BOSS_DAMAGE_MULT.get());
+        float damage = (float) (BULLET_DAMAGE * damageFactor());
         if (!e.hurt(damageSources().mobProjectile(bullet, this), damage)) return; // blocked or swallowed: tried again
         bulletLanded.put(e.getUUID(), now);
         e.addEffect(new MobEffectInstance(MobEffects.LEVITATION, BULLET_LEVITATION, 0), this);

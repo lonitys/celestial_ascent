@@ -17,7 +17,6 @@ import com.celestialascent.core.Fx;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.core.Fx2.Spec;
-import com.celestialascent.core.ModConfig;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -1556,15 +1555,16 @@ public class SunHerald extends CelestialBoss {
     }
 
     /**
-     * One pulse of its sun fire on {@code e}: scaled boss damage ({@code bosses.damageMultiplier}) of its own type,
+     * One pulse of its sun fire on {@code e}: scaled boss damage ({@link #damageFactor()}) of its own type,
      * {@link SunFireDamage} (the herald's: no knockback, past shields, no fire damage), never to an ally. Not a blow:
      * {@link #strike} would knock the victim away from wherever the herald stands and a raised shield would block it.
+     * Public for the B1 routing test.
      *
      * @return whether the burn landed
      */
-    private boolean burn(LivingEntity e) {
+    public boolean burn(LivingEntity e) {
         if (isAlly(e)) return false;
-        return e.hurt(SunFireDamage.of(this), (float) (SUN_FIRE_DAMAGE * ModConfig.BOSS_DAMAGE_MULT.get()));
+        return e.hurt(SunFireDamage.of(this), (float) (SUN_FIRE_DAMAGE * damageFactor()));
     }
 
     /** Where its stage patches stand as sun fire now (from the saved record). A GameTest hook. */

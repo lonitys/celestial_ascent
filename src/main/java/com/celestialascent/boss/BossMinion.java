@@ -1,6 +1,6 @@
 package com.celestialascent.boss;
 
-import com.celestialascent.core.ModConfig;
+import com.celestialascent.boss.difficulty.BossTuning;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
@@ -49,8 +49,8 @@ import java.util.UUID;
  * unless that boss is alive and loaded in its level (waiting a little while the boss's chunk is not loaded, see
  * below); it dies with it ({@link #dieWithBoss}). It targets players only,
  * never its boss, other minions or other bosses, and it walks up and swings at them: a telegraphed hit that lands on
- * {@link #attackImpactTick()} if the target is still within reach, for its attack damage times the boss damage
- * multiplier ({@code bosses.damageMultiplier}), like the bosses' own hits. Allies ({@link #isAlly}: its boss, its
+ * {@link #attackImpactTick()} if the target is still within reach, for its attack damage times its boss's damage
+ * factor ({@link #damageFactor}), like the bosses' own hits. Allies ({@link #isAlly}: its boss, its
  * siblings, their projectiles) never hurt or debuff it, and it never hurts them. It stays with its boss ({@link #LEASH})
  * and never despawns far from players (it leaves with its boss instead). It drops no loot and gives {@link #XP} XP when
  * a player kills it.
@@ -115,7 +115,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         this.xpReward = XP;
     }
 
-    /** Attributes of a minion: health, attack damage (before the boss damage multiplier), speed and armor. */
+    /** Attributes of a minion: health, attack damage (before its {@link #damageFactor}), speed and armor. */
     public static AttributeSupplier.Builder minionAttributes(double health, double damage, double speed, double armor) {
         return Monster.createMonsterAttributes()
                 .add(Attributes.MAX_HEALTH, health)
@@ -382,24 +382,27 @@ public abstract class BossMinion extends Monster implements GeoEntity {
 
     // ---- attacks -------------------------------------------------------------------------------
 
-    /** The boss damage multiplier ({@code bosses.damageMultiplier}; its default before the config loads). */
-    public static double damageMultiplier() {
-        try {
-            return ModConfig.BOSS_DAMAGE_MULT.get();
-        } catch (IllegalStateException notLoaded) {
-            return ModConfig.BOSS_DAMAGE_MULT.getDefault();
-        }
+    /**
+     * Its damage multiplier: its boss's ({@link CelestialBoss#damageFactor}: preset, config, gear scaling), or while
+     * its boss is not loaded (a ruin's guardian, or its boss gone before its next check) the tuning of no boss in
+     * particular (the preset and the global options; {@link BossTuning#DEFAULT} before the config loads). Server side,
+     * as damage is.
+     */
+    public double damageFactor() {
+        CelestialBoss b = boss();
+        return b != null ? b.damageFactor() : BossTuning.forBoss(null).damage();
     }
 
     /**
-     * Its melee hit: its attack damage times the boss damage multiplier (as {@link CelestialBoss#hitTarget}), its
-     * knockback (made safe, as the hit's own: {@link BossKnockback}), then {@link #onHit}. Never on an ally.
+     * Its melee hit: its attack damage times its damage factor ({@link #damageFactor}, as
+     * {@link CelestialBoss#hitTarget}), its knockback (made safe, as the hit's own: {@link BossKnockback}), then
+     * {@link #onHit}. Never on an ally.
      */
     @Override
     public boolean doHurtTarget(Entity target) {
         if (!(target instanceof LivingEntity living) || isAlly(target)) return false;
         DamageSource src = damageSources().mobAttack(this);
-        boolean hit = living.hurt(src, (float) (getAttributeValue(Attributes.ATTACK_DAMAGE) * damageMultiplier()));
+        boolean hit = living.hurt(src, (float) (getAttributeValue(Attributes.ATTACK_DAMAGE) * damageFactor()));
         if (hit) {
             float knockback = getKnockback(target, src);
             if (knockback > 0) {
@@ -421,7 +424,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
      */
     public boolean hitTarget(LivingEntity e, float damage) {
         if (isAlly(e) || e instanceof CelestialBoss || e instanceof BossMinion) return false;
-        return e.hurt(damageSources().mobAttack(this), (float) (damage * damageMultiplier()));
+        return e.hurt(damageSources().mobAttack(this), (float) (damage * damageFactor()));
     }
 
     /** Tick of the running swing (0 on its first), or -1 between swings. Server only. */
