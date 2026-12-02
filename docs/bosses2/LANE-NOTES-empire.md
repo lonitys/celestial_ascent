@@ -1666,3 +1666,21 @@ Everything the Empire and Abyss lane leaves for the integration pass, from its s
 - **The port pass:** `VoidWraith.doHurtTarget` copies vanilla's (to send a Knockback weapon's push through
   `BossKnockback.knockback`), and its signature changes in 1.21.2 and later.
 - **The Colossus's own items** in its "Open for phase 3 (balance)" section.
+
+## Phase 3, round C: animations (lane SE)
+
+### Quality pass: the picks, and why (written before changing them)
+
+Every clip's key-frame sheet of the three bosses was rendered before the round (kept in the round's scratch
+`p3c/SE/before/`) and looked at. The Ender Colossus's and the Sentinel's big moves read well already (anticipation,
+an impact pose, a follow-through: the Colossus's void_slam, the Sentinel's stomp); the weakest the player sees often:
+
+- **Sentinel Construct, `attack.charge`.** The shoulder bash freezes for the whole dash (server ticks 10 to 23 are one
+  pose on the sheet: no running, no bob) and snaps upright in 5 ticks after it, with no skid or brake.
+- **Ender Colossus, `attack.ender_beam`.** The beam is held 26 ticks in one pose with only a shake on it (ticks 18,
+  28 and 37 are the same frame): no strain, no push against the beam's recoil.
+- **Void Sovereign, `phase2` and `phase3` (one shape, `_surge`).** The last boss of the modpack: the jolt at the start
+  barely shows from the front (phase3's "doubled over" is almost upright on the front view), and the surge is a
+  modest spread of the arms, no bigger than the Colossus's.
+- **Void Sovereign, `death`.** Its implosion (ticks 96-100) straightens it from its knees into an upright T pose, arms
+  level, which reads as the model's rest pose, not as a sovereign torn apart by its own star.

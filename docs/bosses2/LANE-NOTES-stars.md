@@ -1659,3 +1659,24 @@ two fixed seeds (`Fx2Tests.hitFrontsAreUnchanged`).
   batch's ground (a herald raining sun fire onto the Leviathan's island). The base's `FailedTestCleanup` (f1b85d3,
   merged after the review round) cleans up after a failed test now; before it, a second failure was often only the
   first one's echo.
+
+## Phase 3, round C: animations (lane SE)
+
+### Quality pass: the picks, and why (written before changing them)
+
+Every clip's key-frame sheet of the three bosses was rendered before the round (`<boss>_anims.py`, kept in the
+round's scratch `p3c/SE/before/`) and looked at; these are the weakest of the moves a player sees most:
+
+- **Astral Seraph, the glide loops (`fly`, `fly_p2`, `fly_p3`, one function).** The side view shows it bolt upright
+  while it flies (blend 0 forbade a held lean, so the glide only rocked), and the wingbeat is a plain sine: the
+  wings go up as fast as they come down, so nothing in it has weight.
+- **Astral Seraph, `attack.dive`.** The brief's "a real dive and pull-up": at the swoop (server tick 11) it is still
+  nearly upright and only pitches in the last 2 ticks before the skim, the skim is 66 degrees (not level), and the
+  pull-up is a quick return to upright with no braking beat.
+- **Nebula Leviathan, the swim loops (`fly`, `fly_p2`, `fly_p3`).** The undulation is mostly sideways and small, the
+  side view barely moves, the fins stroke as evenly up as down: it drifts more than it swims.
+- **Nebula Leviathan, `attack.coil`.** It curls round its prey level, with no bank into the turn (the body only rolls
+  8 degrees), so the coil reads as a flat bend seen from the side.
+- **Sun Herald, `attack.solar_flare`** (its first and most frequent move). The windup and the thrust are all staff and
+  arms: the pelvis neither shifts back nor lunges, the feet never move, the "crouched into it" impact is upright from
+  the side.
