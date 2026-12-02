@@ -287,6 +287,8 @@ public final class GuideTests {
         }
         String p = GuideBook.PREFIX + "difficulty.";
         double perPlayer = BossTuning.Globals.DEFAULT.scalePerPlayer();
+        // "instead of 50 %" is the config's default scalePerPlayer: the text can't drift from it.
+        CoreTests.eq(h, perPlayer, com.celestialascent.core.ModConfig.BOSS_SCALE_PER_PLAYER.getDefault(), "the default scalePerPlayer the text names");
         String relaxedPlayer = pct(perPlayer * Preset.RELAXED.perPlayerFactor), finalePlayer = pct(perPlayer * Preset.FINALE.perPlayerFactor);
         String presets = en.get(p + "presets.list");
         for (String part : List.of(pct(Preset.RELAXED.health) + "%% health", pct(Preset.RELAXED.damage) + "%% damage",
@@ -338,6 +340,16 @@ public final class GuideTests {
         }
         String deScore = de.get(p + "gear.score");
         h.assertTrue(deScore.contains("höchstens " + numDe(GearScore.MAX_HITS_PER_SECOND) + " Treffer pro Sekunde"), "German hits a second: " + deScore);
+        // Vanilla's German names (de_de): the hotbar, armor toughness, the world's difficulties.
+        h.assertTrue(deGear.contains("Schnellzugriffsleiste"), "the vanilla hotbar name: " + deGear);
+        for (String part : List.of("Rüstungshärte", "(Einfach, Normal oder Schwer)")) {
+            h.assertTrue(deScore.contains(part), "German gear score text says \"" + part + "\": " + deScore);
+        }
+        // The loot share counts shares of max health; what the net holds back exhausts only with an attacker (boss_fights).
+        h.assertTrue(en.get(p + "gear.loot").contains("maximum health") && de.get(p + "gear.loot").contains("maximalen Lebenspunkten"),
+                "the loot tip says maximum health: " + en.get(p + "gear.loot") + " / " + de.get(p + "gear.loot"));
+        h.assertTrue(en.get(p + "net.burst").contains("as long as it has an attacker") && de.get(p + "net.burst").contains("sofern es einen Angreifer gibt"),
+                "held-back damage exhausts only with an attacker: " + en.get(p + "net.burst") + " / " + de.get(p + "net.burst"));
         for (String part : List.of(pct(Preset.STANDARD.minFightShare) + " %%", pct(Preset.FINALE.minFightShare) + " %%",
                 "In " + secondsDe(FightPace.WINDOW) + " Sekunden", "Mindestkampfdauer")) {
             h.assertTrue(deNet.contains(part), "German safety net text says \"" + part + "\": " + deNet);
