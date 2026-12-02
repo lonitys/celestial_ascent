@@ -849,11 +849,21 @@ public class TideTitan extends TitanBoss {
     }
 
     /**
-     * How long the jet is: {@link #JET_LENGTH}, or to the first wall on its way, as it is drawn: from the trident down to a
-     * block above the ground at its far end (a low step in front of the titan does not cut it).
+     * Where the jet leaves the trident: 1.5 ahead along its line ({@code aimDir}) at shoulder height. Its tube starts
+     * here ({@link #jetSpec}), and its length is measured from here ({@link #jetLength}), on the jet's own line,
+     * whichever way the titan faced as the attack started.
+     */
+    private Vec3 jetStart() {
+        return aimFrom.add(aimDir.scale(1.5)).add(0, getBbHeight() * 0.7, 0);
+    }
+
+    /**
+     * How long the jet is: {@link #JET_LENGTH}, or to the first wall on its way, as it is drawn: from where it leaves
+     * the trident ({@link #jetStart}) down to a block above the ground at its far end (a low step in front of the titan
+     * does not cut it). Along the jet's own line, never the titan's facing: in onStart the titan has not turned yet.
      */
     private double jetLength() {
-        Vec3 from = front(1.5, 0.7);
+        Vec3 from = jetStart();
         Vec3 far = floor(aimFrom.add(aimDir.scale(JET_LENGTH + 1))).add(0, 1.0, 0);
         HitResult r = level().clip(new ClipContext(from, far, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
         Vec3 end = r.getType() == HitResult.Type.MISS ? far : r.getLocation();
@@ -893,7 +903,7 @@ public class TideTitan extends TitanBoss {
      * follows in the recovery.
      */
     private Fx2.Spec jetSpec(int active) {
-        Vec3 from = position().add(aimDir.scale(1.5)).add(0, getBbHeight() * 0.7, 0);
+        Vec3 from = jetStart();
         Vec3 end = waterTop(floor(aimZone.origin().add(aimDir.scale(aimZone.length())))).add(0, 1.0, 0);
         // churning water thrown (TURBULENT: it swells and tears into lumps; looks only, its hit radius is the tube's)
         return Fx2.tube(from, end, JET_RADIUS, 2 * JET_LEAD + active).inner(JET_END_RADIUS).height(JET_ARC).with(Fx2.TURBULENT);

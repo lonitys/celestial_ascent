@@ -370,6 +370,52 @@ public final class TideTitanTests {
     }
 
     /**
+     * water_jet measures its length along its own line, not along where the titan faces as it starts: the titan faces
+     * away from its target, with a pillar right behind it (where a point 1.5 ahead of its facing lies, at the jet's
+     * height), and a wall on the jet's line past the target. Its zone reaches the target and stops at the wall, half a
+     * block short of it, as before. In a batch of its own: it builds on its floor.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "tide_jet_facing")
+    public static void waterJetLengthFollowsItsLine(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        TideTitan boss = titan(h, TITAN_ON, 1);
+        boss.setNoAi(true);
+        List<BlockPos> built = new ArrayList<>();
+        for (int y = 2; y <= 6; y++) {
+            built.add(new BlockPos(8, y, 13)); // the pillar behind it
+            for (int x = 7; x <= 9; x++) built.add(new BlockPos(x, y, 4)); // the wall past the target, on its line
+        }
+        for (BlockPos b : built) h.setBlock(b, Blocks.STONE);
+        h.runAfterDelay(2, () -> {
+            try {
+                // A quarter block on toward the pillar, facing it: the titan (2 wide) stays clear of it, while the
+                // point 1.5 ahead of its facing at the jet's height lies inside it, not on a face.
+                Vec3 c = boss.position();
+                boss.moveTo(c.x, c.y, c.z + 0.25, 0, 0);
+                boss.setYBodyRot(0);
+                boss.setYHeadRot(0);
+                h.assertTrue(h.getLevel().getBlockState(BlockPos.containing(boss.front(1.5, 0.7))).is(Blocks.STONE),
+                        "the pillar stands where its facing's front point is");
+                h.assertTrue(h.getLevel().noCollision(boss, boss.getBoundingBox()), "the titan is clear of the pillar");
+                boss.forceAttack("water_jet", p);
+                List<WarningZone> zones = h.getLevel().getEntitiesOfClass(WarningZone.class,
+                        boss.getBoundingBox().inflate(24), z -> z.shape() == Telegraph.Shape.LINE && !z.isRemoved());
+                CoreTests.eq(h, 1, zones.size(), "the jet's zone");
+                Telegraph zone = zones.get(0).telegraph();
+                h.assertTrue(zone.contains(p.position()), "the zone reaches its target: " + zone.length() + " long");
+                double wallFace = h.absoluteVec(new Vec3(8.5, 2, 5)).z; // the wall's face toward the titan
+                double end = zone.origin().z - zone.length(); // the jet runs toward -z
+                h.assertTrue(end >= wallFace - 1e-6 && end <= wallFace + 1, "it stops at the wall: ends "
+                        + (end - wallFace) + " before its face");
+            } finally {
+                for (BlockPos b : built) h.setBlock(b, Blocks.AIR);
+                done(h, boss, p);
+            }
+            h.succeed();
+        });
+    }
+
+    /**
      * A creative-style flier hovering only 3 blocks up (below the flying rule's 6-block height; its flight counts at once)
      * is answered by the trident volley and grounded, though no zone on the ground reaches it.
      */
