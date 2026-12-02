@@ -1205,10 +1205,12 @@ def anim_stagger():
     return c
 
 
-def _surge(c, S, a_keys, arms_wide, hunched, to, crown_peak=6.0, star_peak=2.1):
+def _surge(c, S, a_keys, arms_wide, hunched, to, crown_peak=6.0, star_peak=2.1, jolt=(3, (0, 0.5, 1.2), "out")):
     """The stage changes' shared shape: from the stage before's posture (gone by 4), the lead-in keys ``a_keys`` (torso,
     arms), then the surge on ``S``: arms flung wide, head back, the crown flared and the star blazing; held shaking (to
-    44), settling into stage ``to``'s posture by 62."""
+    44), settling into stage ``to``'s posture by 62. ``jolt``: the pelvis's key as the jolt lands (phase3 drops it).
+    The last boss of the modpack: the surge is its biggest pose (arched back, the arms torn up into a V, the crown and
+    the star at their widest), held shaking hard."""
     if to > 1:
         posed(c, to - 1, lambda t: 1.0 - ramp(0, 4, "out")(t), stance=False)
     posed(c, to, ramp(44, 62), stance=False)
@@ -1222,25 +1224,25 @@ def _surge(c, S, a_keys, arms_wide, hunched, to, crown_peak=6.0, star_peak=2.1):
             fx = POSE[to - 1]["fx"] * (1 - f) + POSE[to]["fx"] * f
             out[nm] = ((sgn * fx, 2.6 * math.sin(math.pi * f), 0.0), (0.0, 0.0, 0.0))
         return out
-    trem = lambda t: tremor(t, S + 2, S + 6, 42, 48, 1.0, 20)
-    hipT = T((0, (0, 0, 0)), (3, (0, 0.5, 1.2), "out"), (S - 2, (0, -4.5, 0.8)), (S, (0, -0.5, 0.2), "snap"), (44, (0, -1.0, 0.2)),
+    trem = lambda t: tremor(t, S + 2, S + 6, 42, 48, 1.6, 20)
+    hipT = T((0, (0, 0, 0)), jolt, (S - 2, (0, -4.8, 0.8)), (S, (0, -0.2, 0.2), "snap"), (S + 4, (0, -0.4, 0.2)), (44, (0, -1.0, 0.2)),
              (62, (0, 0, 0)), (70, (0, 0, 0)))
-    bodyT = T((0, (0, 0, 0)), (3, (-5, 0, 0), "out"), (S - 2, (hunched * 0.4, 0, 0)), (S, (-5, 0, 0), "snap"), (44, (-4, 0, 0)), (62, (0, 0, 0)),
-              (70, (0, 0, 0)))
+    bodyT = T((0, (0, 0, 0)), (3, (-6, 0, 0), "out"), (S - 2, (hunched * 0.45, 0, 0)), (S, (-9, 0, 0), "snap"), (S + 4, (-7, 0, 0)),
+              (44, (-6, 0, 0)), (62, (0, 0, 0)), (70, (0, 0, 0)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, 0.4 * trem(t), 0)), body_rot=v3(bodyT), feet=feet,
                  knee_out=lambda t: float(T((0, (0, 0, 0)), (S - 2, (8, 0, 0)), (44, (4, 0, 0)), (62, (0, 0, 0)))(t)[0]))
-    c.rot("torso", K(*a_keys["torso"], (S, (-20, 0, 0), "snap"), (44, (-18, 0, 0)), (62, (0, 0, 0)), (70, (0, 0, 0))))
+    c.rot("torso", K(*a_keys["torso"], (S, (-30, 0, 0), "snap"), (S + 4, (-26, 0, 0)), (44, (-24, 0, 0)), (62, (0, 0, 0)), (70, (0, 0, 0))))
     c.f("torso", "rotation", lambda t: (1.4 * trem(t), shake(t, 16, 1.0, 3) * env(t, tk(S + 2), tk(S + 6), tk(42), tk(48)), 0))
     c.rot("neck", K((0, (0, 0, 0)), (3, (-6, 0, 0), "out"), (S - 2, (8, 0, 0)), (S, (-10, 0, 0), "snap"), (44, (-9, 0, 0)), (62, (0, 0, 0))))
-    c.rot("head", K((0, (0, 0, 0)), (3, (-10, 0, 0), "out"), (S - 2, (14, 0, 0)), (S, (-22, 0, 0), "snap"), (44, (-20, 0, 0)), (62, (0, 0, 0)),
+    c.rot("head", K((0, (0, 0, 0)), (3, (-12, 0, 0), "out"), (S - 2, (18, 0, 0)), (S, (-32, 0, 0), "snap"), (44, (-28, 0, 0)), (62, (0, 0, 0)),
                     (70, (0, 0, 0))))
     sym(c, "{}_arm", *a_keys["arm"], (S, arms_wide, "snap"), (44, tuple(np.asarray(arms_wide) * 0.95)), (62, (0, 0, 0)), (70, (0, 0, 0)))
     sym(c, "{}_forearm", *a_keys["fore"], (S, (-18, 0, 0), "snap"), (44, (-20, 0, 0)), (62, (0, 0, 0)))
     sym(c, "{}_hand", (0, (0, 0, 0)), (S - 2, (20, 0, 0)), (S, (-20, 0, 30), "snap"), (44, (-18, 0, 28)), (62, (0, 0, 0)))
     for s, nm in SIDES:
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((shake(t, 23, 1.4, s) * env(t, tk(S + 2), tk(S + 6), tk(42), tk(48)), 0, 0), s))
-        c.pos(f"{nm}_pauldron", K((0, (0, 0, 0)), (S - 2, MP((0.5, -1.0, 0), s)), (S, MP((-3.0, 4.0, 0), s), "snap"),
-                                  (44, MP((-2.8, 3.6, 0), s)), (62, (0, 0, 0), "io")))
+        c.pos(f"{nm}_pauldron", K((0, (0, 0, 0)), (S - 2, MP((0.5, -1.0, 0), s)), (S, MP((-4.0, 5.5, 0), s), "snap"),
+                                  (44, MP((-3.6, 4.8, 0), s)), (62, (0, 0, 0), "io")))
     c.rot("spines", K((0, (0, 0, 0)), (S - 2, (6, 0, 0)), (S, (-10, 0, 0), "snap"), (44, (-9, 0, 0)), (62, (0, 0, 0))))
     star(c, ((0, 1.0), (S - 2, 0.55), (S, star_peak, "snap"), (44, star_peak * 0.86), (62, 1.0)))
     halo_scale(c, ((0, 1.0), (S - 2, 0.75), (S, 1.45, "snap"), (44, 1.38), (62, 1.0)))
@@ -1248,8 +1250,8 @@ def _surge(c, S, a_keys, arms_wide, hunched, to, crown_peak=6.0, star_peak=2.1):
     shard_burst(c, ((0, 0), (S - 2, -2.0), (S, crown_peak, "snap"), (44, crown_peak * 0.83), (62, 0)))
     ambient(c, tk(70), amp=1.2)
     for k, (up, low) in enumerate(CLOAK):
-        c.rot(up, K((0, (0, 0, 0)), (S - 2, (-4, 0, 0)), (S, (14, 0, 0), "snap"), (44, (12, 0, 0)), (62, (0, 0, 0))))
-        c.rot(low, K((0, (0, 0, 0)), (S - 1, (-6, 0, 0)), (S + 2, (18, 0, 0), "snap"), (44, (14, 0, 0)), (62, (0, 0, 0))))
+        c.rot(up, K((0, (0, 0, 0)), (S - 2, (-4, 0, 0)), (S, (22, 0, 0), "snap"), (44, (18, 0, 0)), (62, (0, 0, 0))))
+        c.rot(low, K((0, (0, 0, 0)), (S - 1, (-6, 0, 0)), (S + 2, (26, 0, 0), "snap"), (44, (20, 0, 0)), (62, (0, 0, 0))))
     return finish(c)
 
 
@@ -1260,10 +1262,10 @@ def anim_phase2():
     assert TIMINGS.scene("transition", "cinematic") == 70, "phase2: authored for a 70-tick stage change"
     c = Clip("phase2", tk(70))
     S = TIMINGS.beat("phase2", "surge")[0]
-    return _surge(c, S, {"torso": ((0, (0, 0, 0)), (3, (-8, 0, 0), "out"), (S - 2, (18, 0, 0))),
-                         "arm": ((0, (0, 0, 0)), (3, (10, 0, 24), "out"), (S - 2, (-72, -16, 24))),
+    return _surge(c, S, {"torso": ((0, (0, 0, 0)), (3, (-14, 0, 0), "out"), (S - 2, (26, 0, 0))),
+                         "arm": ((0, (0, 0, 0)), (3, (10, 0, 30), "out"), (S - 2, (-72, -16, 24))),
                          "fore": ((0, (0, 0, 0)), (3, (-10, 0, 0), "out"), (S - 2, (-62, 0, 0)))},
-                  (15, 0, 112), 18.0, 1)
+                  (-10, 0, 128), 22.0, 1, crown_peak=8.0, star_peak=2.6)
 
 
 def anim_phase3():
@@ -1273,10 +1275,10 @@ def anim_phase3():
     assert TIMINGS.scene("transition", "cinematic") == 70, "phase3: authored for a 70-tick stage change"
     c = Clip("phase3", tk(70))
     S = TIMINGS.beat("phase3", "surge")[0]
-    return _surge(c, S, {"torso": ((0, (0, 0, 0)), (4, (28, 0, 0), "snap"), (S - 2, (-10, 0, 0), "out")),
-                         "arm": ((0, (0, 0, 0)), (4, (-44, 0, 8), "snap"), (S - 2, (-14, 0, 150), "out")),
-                         "fore": ((0, (0, 0, 0)), (4, (-40, 0, 0), "snap"), (S - 2, (-24, 0, 0), "out"))},
-                  (18, 0, 118), -6.0, 2, crown_peak=8.0, star_peak=2.4)
+    return _surge(c, S, {"torso": ((0, (0, 0, 0)), (4, (42, 0, 0), "snap"), (S - 2, (-10, 0, 0), "out")),
+                         "arm": ((0, (0, 0, 0)), (4, (-50, 0, 10), "snap"), (S - 2, (-14, 0, 150), "out")),
+                         "fore": ((0, (0, 0, 0)), (4, (-48, 0, 0), "snap"), (S - 2, (-24, 0, 0), "out"))},
+                  (-16, 0, 138), -6.0, 2, crown_peak=10.0, star_peak=3.0, jolt=(4, (0, -2.6, 1.8), "snap"))
 
 
 def anim_intro():
@@ -1356,8 +1358,10 @@ def anim_death():
     """death (140, held): rocked by the blow (0-5); clutches its guttering star with its right claw, reeling back a step
     (5-28); its halo breaks on "halo" (30) and the crown's shards fall to the floor round it (32-58); it sinks onto both
     knees (36-62, kneeling on "kneel"), its claws on the ground before it, head hanging, the star dimming; it shudders as
-    the star flares one last time (84-95) and implodes on "collapse" (96: it arches back, arms flung out); it slumps and
-    fades into the void, from its claws and crown inward (100-128: "fade"). Removed at 140."""
+    the star flares one last time (84-95) and implodes on "collapse" (96): the implosion wrenches it back on its knees,
+    arched hard, its head thrown back, its arms torn up and out into a V over it, claws splayed, the cloak flung up,
+    shuddering (96-104); then the void has it: it slumps forward over its knees, its claws falling to the ground, and
+    fades into the void from its claws and crown inward (104-128: "fade"). Removed at 140."""
     assert TIMINGS.scene("death", "cinematic") == 140, "death: authored for 140 ticks"
     c = Clip("death", tk(140), loop="hold")
     H = TIMINGS.beat("death", "halo")[0]
@@ -1367,41 +1371,45 @@ def anim_death():
     assert 5 < H < KN < C < F <= 132, "death: the beats must fit the clip"
     build = lambda t: env(t, tk(84), tk(92), tk(C - 1), tk(C))
     hipT = T((0, (0, 0, 0)), (5, (0, 0.6, 2.0), "out"), (20, (0, -1.5, 2.6)), (36, (0, -3.0, 1.6)), (KN, (0, KNEEL_HIP + 1.4, 0.8)),
-             (C, (0, KNEEL_HIP + 1.2, 0.8)), (C + 3, (0, KNEEL_HIP + 2.0, 1.2), "snap"), (F, (0, KNEEL_HIP + 0.6, 0.8)), (140, (0, KNEEL_HIP + 0.6, 0.8)))
-    bodyT = T((0, (0, 0, 0)), (5, (-7, 0, 0), "out"), (20, (-3, 6, 0)), (36, (2, 0, 2)), (KN, (12, 0, 2)), (C, (12, 0, 2)), (C + 3, (-6, 0, 0), "snap"),
-              (F - 16, (12, 0, 2)), (140, (12, 0, 2)))
+             (C, (0, KNEEL_HIP + 1.2, 0.8)), (C + 3, (0, KNEEL_HIP + 1.7, 1.4), "snap"), (C + 8, (0, KNEEL_HIP + 1.2, 1.0)),
+             (F, (0, KNEEL_HIP + 0.6, 0.8)), (140, (0, KNEEL_HIP + 0.6, 0.8)))
+    bodyT = T((0, (0, 0, 0)), (5, (-7, 0, 0), "out"), (20, (-3, 6, 0)), (36, (2, 0, 2)), (KN, (12, 0, 2)), (C, (12, 0, 2)), (C + 3, (-10, 0, 0), "snap"),
+              (C + 8, (-8, 0, 0)), (F - 16, (12, 0, 2), "io"), (140, (12, 0, 2)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 84, 90, 92, C, 0.6, 24), 0)), body_rot=v3(bodyT),
                  feet=lambda t: {**kneel_feet(t, right=(40, 52), left=(48, 60)),
                                  **({} if t / 0.05 >= 46 else {"left": (tuple(rk.step_arc(t / 0.05, 8, 14, (0, 0, 0), (0.5, 0, 4.0), 2.5)
                                                                               if t / 0.05 < 40 else rk.step_arc(t / 0.05, 40, 46, (0.5, 0, 4.0), (0, 0, 0), 2.0)), (0, 0, 0))})},
                  knee_out=lambda t: 6 * min(1.0, t / tk(50)))
     c.rot("torso", K((0, (0, 0, 0)), (5, (-18, 0, -4), "out"), (14, (-6, 10, 4)), (28, (8, -4, 6)), (KN, (38, 0, 2), "io"),
-                     (84, (40, 0, 2)), (C - 1, (24, 0, 0), "in"), (C + 3, (-12, 0, 0), "snap"), (F - 16, (36, 0, 4), "io"), (140, (36, 0, 4))))
-    c.f("torso", "rotation", lambda t: (tremor(t, 5, 8, 26, 32, 1.6, 21) + tremor(t, 84, 90, 92, C, 2.2, 26),
-                                        tremor(t, 5, 8, 26, 32, 1.0, 17, 3) + tremor(t, 84, 90, 92, C, 1.2, 23, 2), 0))
-    c.rot("neck", K((0, (0, 0, 0)), (5, (-14, 0, 0), "out"), (28, (6, 0, 0)), (KN, (14, 0, 0)), (C - 1, (16, 0, 0)), (C + 2, (-14, 0, 0), "snap"),
-                    (F - 16, (20, 0, 0)), (140, (20, 0, 0))))
-    c.rot("head", K((0, (0, 0, 0)), (5, (-16, 0, 0), "out"), (28, (8, 0, 4)), (KN, (22, 0, 6)), (C - 1, (22, 0, 6)), (C + 2, (-24, 0, 0), "snap"),
-                    (F - 16, (26, 0, -10), "io"), (140, (26, 0, -10))))
+                     (84, (40, 0, 2)), (C - 1, (24, 0, 0), "in"), (C + 3, (-30, 0, 0), "snap"), (C + 8, (-25, 0, 0)), (F - 16, (38, 0, 4), "io"),
+                     (140, (38, 0, 4))))
+    c.f("torso", "rotation", lambda t: (tremor(t, 5, 8, 26, 32, 1.6, 21) + tremor(t, 84, 90, 92, C, 2.2, 26) + tremor(t, C + 2, C + 3, C + 7, C + 10, 2.6, 27),
+                                        tremor(t, 5, 8, 26, 32, 1.0, 17, 3) + tremor(t, 84, 90, 92, C, 1.2, 23, 2) + tremor(t, C + 2, C + 3, C + 7, C + 10, 1.6, 22, 5), 0))
+    c.rot("neck", K((0, (0, 0, 0)), (5, (-14, 0, 0), "out"), (28, (6, 0, 0)), (KN, (14, 0, 0)), (C - 1, (16, 0, 0)), (C + 2, (-24, 0, 0), "snap"),
+                    (C + 8, (-20, 0, 0)), (F - 16, (20, 0, 0), "io"), (140, (20, 0, 0))))
+    c.rot("head", K((0, (0, 0, 0)), (5, (-16, 0, 0), "out"), (28, (8, 0, 4)), (KN, (22, 0, 6)), (C - 1, (22, 0, 6)), (C + 2, (-36, 0, 0), "snap"),
+                    (C + 8, (-30, 0, 4)), (F - 16, (26, 0, -10), "io"), (140, (26, 0, -10))))
     # the right claw clutches the star; both claws to the ground as it kneels; flung out as the star implodes
     kneel = {s: solve(c, KN, s, MP((-16.0, 0.4, -18.0), s), (-30, 0, 16, -20), strict=CONTACT_TOL) for s, _ in SIDES}
     for s, nm in SIDES:
         g = kneel[s]
         clutch = (M((-56, -26, 12), s), -72) if s < 0 else (M((-24, 0, 26), s), -30)
         solved_arm(c, nm, ((0, ((0, 0, 0), 0)), (5, (M((-30, 0, 36), s), -30), "out"), (14, clutch), (28, clutch), (KN, g, "io"), (84, g),
-                           (C - 1, g), (C + 3, (M((10, 0, 84), s), -20), "snap"), (F - 16, g, "io"), (140, g)))
+                           (C - 1, g), (C + 3, (M((-20, 0, 135), s), -14), "snap"), (C + 8, (M((-16, 0, 126), s), -22)), (F - 16, g, "io"), (140, g)))
     for s, nm in SIDES:
-        c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((tremor(t, 84, 90, 92, C, 2.0, 23, s), 0, 0), s))
-    sym(c, "{}_hand", (0, (0, 0, 0)), (5, (-30, 0, 30), "out"), (14, (50, 0, 0)), (28, (46, 0, 0)), (KN, (20, 0, 0)), (C + 3, (-20, 0, 20), "snap"),
-        (F - 16, (20, 0, 0)), (140, (20, 0, 0)))
-    c.rot("spines", K((0, (0, 0, 0)), (5, (-8, 0, 0), "out"), (28, (2, 0, 0)), (KN, (10, 0, 0)), (C + 3, (-8, 0, 0), "snap"), (F - 16, (10, 0, 0)), (140, (10, 0, 0))))
+        c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((tremor(t, 84, 90, 92, C, 2.0, 23, s) + tremor(t, C + 2, C + 3, C + 7, C + 10, 3.0, 25, s), 0, 0), s))
+    sym(c, "{}_hand", (0, (0, 0, 0)), (5, (-30, 0, 30), "out"), (14, (50, 0, 0)), (28, (46, 0, 0)), (KN, (20, 0, 0)), (C + 3, (-34, 0, 30), "snap"),
+        (C + 8, (-28, 0, 26)), (F - 16, (20, 0, 0), "io"), (140, (20, 0, 0)))
+    c.rot("spines", K((0, (0, 0, 0)), (5, (-8, 0, 0), "out"), (28, (2, 0, 0)), (KN, (10, 0, 0)), (C + 3, (-16, 0, 0), "snap"), (C + 8, (-12, 0, 0)),
+                      (F - 16, (10, 0, 0), "io"), (140, (10, 0, 0))))
     # the star gutters, flares one last time and implodes; the halo breaks; the shards fall
     c.f("chest_star", "scale", lambda t: (max(0.0, float(T((0, (1, 0, 0)), (5, (1.8, 0, 0), "out"), (28, (1.1, 0, 0)), (KN, (0.7, 0, 0)),
                                                             (84, (0.55, 0, 0)), (C - 1, (2.2, 0, 0), "in"), (C, (0.0, 0, 0), "snap"), (140, (0.0, 0, 0)))(t)[0])
                                               * (1 + 0.35 * math.sin(t * 61) * env(t, tk(6), tk(10), tk(KN), tk(80)))),) * 3)
     halo_scale(c, ((0, 1.0), (5, 1.3, "out"), (H - 2, 1.1), (H, 1.35, "snap"), (H + 5, 0.0, "in"), (140, 0.0)))
     for k, (up, low) in enumerate(CLOAK):
-        c.rot(up, K((0, (0, 0, 0)), (5, (-8, 0, 0), "out"), (28, (2, 0, 0)), (KN, (-10, 0, 0)), (C + 3, (8, 0, 0), "snap"), (F - 16, (-14, 0, 0)), (140, (-14, 0, 0))))
+        c.rot(up, K((0, (0, 0, 0)), (5, (-8, 0, 0), "out"), (28, (2, 0, 0)), (KN, (-10, 0, 0)), (C + 3, (18, 0, 0), "snap"), (C + 8, (14, 0, 0)),
+                    (F - 16, (-14, 0, 0), "io"), (140, (-14, 0, 0))))
         c.rot(low, K((0, (0, 0, 0)), (6, (-10, 0, 0), "out"), (28, (4, 0, 0)), (KN, (20, 0, 0)), (C + 3, (8, 0, 0), "snap"), (F - 16, (30 + 4 * k, 0, 0)),
                      (140, (30 + 4 * k, 0, 0))))
     ambient(c, tk(140), amp=0.8, shards=0.0)
