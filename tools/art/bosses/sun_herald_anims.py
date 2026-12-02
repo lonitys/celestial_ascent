@@ -418,13 +418,14 @@ def anim_idle_p(p):
     return finish(c, loop=True)
 
 
-# The walk: one full cycle (two steps) a loop; phase u = 0 is the passing position (the base pose). It walks 3.1 blocks a
-# second (SunHerald's speed, the timings' walk_speed), so each stage's cycle (Lt ticks) is as quick as the stride its legs
-# reach asks: the stride is rig.stride's for that cycle at the stage's speed and size (``walk_stride``), the hips lower
-# under the robe (``hip``: at double support) for the reach.
-LT, HIP = (13, 14, 15), (2.6, 2.8, 3.0)
-WALK = {p: dict(Lt=LT[p], lift=(3.2, 3.4, 3.8)[p], hip=HIP[p]) for p in range(3)}
-DUTY = 0.6
+# The walk: one full cycle (two steps) a loop; phase u = 0 is the passing position. It walks 3.1 blocks a second
+# (SunHerald's speed, the timings' walk_speed): a long, unhurried stride from a lowered stance, the knees bent under the
+# robe (the hips ``sink`` pixels down through the whole walk: hip to ankle about 0.82 of the leg at mid-stance, ``hip``
+# more in double support), each foot planted for DUTY of the cycle (Lt ticks), its stride rig.stride's for that cycle
+# at the stage's speed and size (``walk_stride``).
+LT, SINK, BOB = (18, 19, 20), (4.2, 3.2, 2.2), (1.4, 1.6, 1.8)
+WALK = {p: dict(Lt=LT[p], lift=(3.2, 3.4, 3.8)[p], sink=SINK[p], hip=BOB[p]) for p in range(3)}
+DUTY = 0.55
 
 
 def walk_stride(p):
@@ -445,16 +446,20 @@ def walk_foot(u, S, lift):
         F = -9.0 * (1 - float(sh.fx.smoothstep(0.0, 0.22, f))) + 18.0 * float(sh.fx.smoothstep(0.72, 1.0, f))
         return z, 0.0, F
     f = (u - DUTY / 2) / (1 - DUTY) if u > 0 else (u + 1 - DUTY / 2) / (1 - DUTY)   # 0 toe-off .. 1 heel strike
-    z = S / 2 - S * ease("io", f)
+    # forward from S/2 behind to S/2 ahead, leaving and landing at the stance's speed back (a Hermite path): a foot
+    # still moving with the hip as its heel nears the ground would skid over it
+    m = S * (1 - DUTY) / DUTY
+    z = S / 2 * (2 * f ** 3 - 3 * f ** 2 + 1) - S / 2 * (3 * f ** 2 - 2 * f ** 3) + m * (2 * f ** 3 - 3 * f ** 2 + f)
     F = 18.0 * (1 - float(sh.fx.smoothstep(0.0, 0.42, f))) - 9.0 * float(sh.fx.smoothstep(0.62, 1.0, f))
     up = lift * math.sin(TAU * f) ** 2 * (1.0 if f < 0.5 else 0.6)
     return z, up, F
 
 
 def anim_walk_p(p):
-    """Walk loops, one cycle (two steps) a loop, starting on the base pose (the passing position), the feet planted at
-    its ground speed (``walk_stride``; held in the bake). Stage 1: stately, the staff a walking staff swinging with the
-    hand. Stage 2: purposeful, lower. Stage 3: driving forward, the free arm swinging hard, the halo racing, a shiver."""
+    """Walk loops, one cycle (two steps) a loop, starting on the passing position sunk into its stance ("main" blends
+    the 4 px down from the idle), the feet planted at its ground speed (``walk_stride``; held in the bake). Stage 1:
+    stately, the staff a walking staff swinging with the hand. Stage 2: purposeful, lower. Stage 3: driving forward, the
+    free arm swinging hard, the halo racing, a shiver."""
     name = ["walk", "walk_p2", "walk_p3"][p]
     W = WALK[p]
     L = tk(W["Lt"])
@@ -470,8 +475,8 @@ def anim_walk_p(p):
             out[nm] = ((0.0, dy, dz), (F, 0.0, 0.0))
         return out
     feet = body_legs().legs.pivoted(flat)          # the feet roll on their soles
-    # the body is highest at the passing positions (u = 0, 0.5), lowest in double support
-    c.f("body", "position", lambda t: (0, -W["hip"] * (1 - math.cos(2 * ph(t))) / 2, 0))
+    # the body sunk into its stance, highest at the passing positions (u = 0, 0.5), lowest in double support
+    c.f("body", "position", lambda t: (0, -W["sink"] - W["hip"] * (1 - math.cos(2 * ph(t))) / 2, 0))
     c.f("body", "rotation", lambda t: (0, -3.0 * math.sin(ph(t)), 0))
     c.f("torso", "rotation", lambda t: ([1.0, 1.2, 1.6][p] * math.sin(2 * ph(t)), 5.0 * math.sin(ph(t)), -1.0 * math.sin(ph(t))))
     c.f("neck", "rotation", lambda t: (-1.0 * (math.sin(2 * ph(t) - 0.3) + math.sin(0.3)), -2.0 * math.sin(ph(t)), 0))
