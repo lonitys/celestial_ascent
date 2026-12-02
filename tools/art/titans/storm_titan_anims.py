@@ -186,22 +186,15 @@ def secondary(c, loop=False):
          axes=(1.0, 0.4, 0.8))
 
 
+# How far a raised arm's shoulder moves out and up (animkit.rig.shrug_pos), in full at 140 degrees.
+SHRUG = (3.0, 2.5)
+
+
 def shrug(c):
     """Raised arms lift their shoulders out of the trunk: the pauldron and the shoulder's thunderhead sit above the
     shoulder pivot, so an arm raised past about 60 degrees would swing them into the head and the mane. The arm bone
     moves out and up with it."""
-    rest = {s: rig().rest_rot(f"{nm}_arm") for s, nm in SIDES}
-    for s, nm in SIDES:
-        def f(t, s=s, nm=nm):
-            a = c.eval(f"{nm}_arm", "rotation", t)
-            if a is None:
-                return (0.0, 0.0, 0.0)
-            down = rig().rot(rest[s] + a) @ np.array([0.0, -1.0, 0.0])
-            raise_deg = math.degrees(math.acos(max(-1.0, min(1.0, -down[1]))))
-            k = min(1.0, max(0.0, (raise_deg - 60.0) / 80.0))
-            k = k * k * (3 - 2 * k)
-            return (s * 3.0 * k, 2.5 * k, 0.0)
-        c.f(f"{nm}_arm", "position", f)
+    rk.shrug(rig(), c, SIDES, *SHRUG)
 
 
 def solved(c, ends="both"):
@@ -216,6 +209,7 @@ def solved(c, ends="both"):
 def finish(c, loop=False, ends="both"):
     shrug(c)
     secondary(c, loop)
+    rk.check_contacts(rig(), c)
     return solved(c, ends)
 
 
@@ -225,22 +219,17 @@ def fist(s, where="palm"):
     return {"palm": (x, 17.0, -0.5), "front": (x, 21.0, -5.0), "heel": (x, 19.0, -4.5)}[where]
 
 
-def _check(c, t_tick, nm, r, strict):
-    if strict is not None:
-        assert r.err <= strict, f"{c.name} t{t_tick}: the {nm} hand cannot reach its target, misses by {r.err:.2f}"
-    elif r.err > 1.0:
-        print(f"  ! {c.name} t{t_tick} {nm} hand misses its target by {r.err:.1f}")
-
-
-def solve(c, t_tick, s, target, guess, where="palm", strict=None, **kw):
-    """Arm/forearm rotation that puts that side's hand point on ``target`` at that tick, every other bone as keyed. A
-    contact the gameplay depends on passes ``strict`` (units): missing it by more fails the build."""
+def solve(c, t_tick, s, target, guess, where="palm", strict=None, verify=True, **kw):
+    """Arm/forearm rotation that puts that side's hand point on ``target`` at that tick, every other bone as keyed: a
+    contact through ``animkit.rig.solve``. A contact the gameplay depends on passes ``strict`` (units): missing it by
+    more fails the build. Every contact is measured again in the finished clip (``finish``: animkit.rig.check_contacts);
+    ``verify`` False for a hand ``aimed`` solves off its point on purpose (it measures the finished hand itself)."""
     nm = "right" if s < 0 else "left"
     if getattr(c, "stage", 0):
         assert c.stage_w(tk(t_tick)) == 0, f"{c.name} t{t_tick}: solve where the stage pose has faded out"
-    r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), target, M(guess[:3], s) + (guess[3],), **kw)
-    _check(c, t_tick, nm, r, strict)
-    return r
+    return rk.solve(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), target, M(guess[:3], s) + (guess[3],),
+                    strict=strict, verify=verify, label=f"{nm} hand",
+                    follow=lambda a: rk.shrug_pos(rig(), f"{nm}_arm", s, a, *SHRUG), **kw)
 
 
 def hand_at(c, t_tick, s, where="palm"):
@@ -424,11 +413,11 @@ def anim_thunder_clap():
     c.rot("neck", K((0, (0, 0, 0)), (12, (-12, 0, 0)), (16, (-8, 0, 0), "snap"), (19, (-8, 0, 0)), (30, (0, 0, 0))))
     c.rot("jaw", K((0, (0, 0, 0)), (12, (18, 0, 0)), (15, (20, 0, 0)), (16, (6, 0, 0), "snap"), (18, (28, 0, 0)), (22, (18, 0, 0)), (30, (0, 0, 0))))
     # the hands meet before its chest on the impact (solved: the inner side of each hand on the middle)
-    hands = {s: rk.reach(rig(), c, tk(16), f"{nm}_arm", f"{nm}_forearm", (13.5 * s, 21.0, -1.0), (1.6 * s, 43.0, -24.0),
-                         M((-70, 0, -8), s) + (-24,)) for s, nm in SIDES}
+    hands = {s: rk.solve(rig(), c, tk(16), f"{nm}_arm", f"{nm}_forearm", (13.5 * s, 21.0, -1.0), (1.6 * s, 43.0, -24.0),
+                         M((-70, 0, -8), s) + (-24,), strict=1.5, label=f"{nm} hand",
+                         follow=lambda a, s=s, nm=nm: rk.shrug_pos(rig(), f"{nm}_arm", s, a, *SHRUG)) for s, nm in SIDES}
     for s, nm in SIDES:
         r = hands[s]
-        _check(c, 16, nm, r, 1.5)
         arm, fore = tuple(r.arm), tuple(r.fore)
         c.rot(f"{nm}_arm", K((0, (0, 0, 0)), (12, M((-28, 0, 84), s), "io"), (15, M((-30, 0, 86), s)), (16, arm, "snap"), (19, arm),
                              (30, (0, 0, 0), "io")))
@@ -467,7 +456,7 @@ def _thunder_spear(shift):
     c.rot("neck", K((0, (0, 0, 0)), (11, (-4, -18, 0)), (13, (-4, -20, 0)), (14, (-10, 18, 0), "snap"), (burst, (-8, 14, 0)), (36, (0, 0, 0))))
     c.rot("jaw", K((0, (0, 0, 0)), (11, (6, 0, 0)), (14, (28, 0, 0), "snap"), (20, (12, 0, 0)), (burst, (18, 0, 0)), (28, (8, 0, 0)), (36, (0, 0, 0))))
     # the release: the right fist on SPEAR_HAND (solved with the trunk as keyed there)
-    rel = solve(c, 14, -1, np.asarray(SPEAR_HAND) + shift, (-112, 0, 8, -12), where="front")
+    rel = solve(c, 14, -1, np.asarray(SPEAR_HAND) + shift, (-112, 0, 8, -12), where="front", verify=False)
     c.rot("right_arm", K((0, (0, 0, 0)), (11, (-172, 0, -14)), (13, (-176, 0, -14)), (14, tuple(rel.arm), "snap"), (17, (-48, 0, -6), "out"),
                          (22, (-40, 0, -4)), (36, (0, 0, 0))))
     c.rot("right_forearm", K((0, (0, 0, 0)), (11, (-72, 0, 0)), (13, (-76, 0, 0)), (14, tuple(rel.fore), "snap"), (17, (-12, 0, 0)), (36, (0, 0, 0))))
@@ -549,7 +538,7 @@ def _chain_lightning(shift):
     c.f("neck", "rotation", lambda t: (0, -6 * math.sin(TAU * (t - tk(16)) / tk(30)) * chan(t), 0))
     c.rot("jaw", K((0, (0, 0, 0)), (13, (8, 0, 0)), (16, (26, 0, 0), "snap"), (62, (18, 0, 0)), (75, (0, 0, 0))))
     c.f("jaw", "rotation", lambda t: (8 * kick(t), 0, 0))
-    out = solve(c, 16, -1, np.asarray(CHAIN_HAND) + shift, (-88, 0, -4, -6), where="front")
+    out = solve(c, 16, -1, np.asarray(CHAIN_HAND) + shift, (-88, 0, -4, -6), where="front", verify=False)
     c.rot("right_arm", K((0, (0, 0, 0)), (13, (34, 0, 40)), (15, (36, 0, 42)), (16, tuple(out.arm), "snap"), (62, tuple(out.arm)), (75, (0, 0, 0))))
     c.rot("right_forearm", K((0, (0, 0, 0)), (13, (-104, 0, 0)), (15, (-106, 0, 0)), (16, tuple(out.fore), "snap"), (62, tuple(out.fore)),
                              (75, (0, 0, 0))))
@@ -766,11 +755,11 @@ def anim_intro():
     c.rot("jaw", K((0, (0, 0, 0)), (W - 1, (2, 0, 0)), (W + 3, (36, 0, 0), "out"), (26, (20, 0, 0)), (38, (6, 0, 0)), (48, (40, 0, 0)),
                    (76, (38, 0, 0)), (CL - 1, (14, 0, 0)), (CL, (28, 0, 0), "snap"), (96, (10, 0, 0)), (120, (0, 0, 0))))
     # the clap over its head (solved: the inner sides of the hands meet above it)
-    claps = {s: rk.reach(rig(), c, tk(CL), f"{nm}_arm", f"{nm}_forearm", (13.5 * s, 21.0, -1.0), (0.3 * s, 75.0, -12.0),
-                         M((-168, 0, -4), s) + (-20,)) for s, nm in SIDES}
+    claps = {s: rk.solve(rig(), c, tk(CL), f"{nm}_arm", f"{nm}_forearm", (13.5 * s, 21.0, -1.0), (0.3 * s, 75.0, -12.0),
+                         M((-168, 0, -4), s) + (-20,), strict=2.0, label=f"{nm} hand",
+                         follow=lambda a, s=s, nm=nm: rk.shrug_pos(rig(), f"{nm}_arm", s, a, *SHRUG)) for s, nm in SIDES}
     for s, nm in SIDES:
         r = claps[s]
-        _check(c, CL, nm, r, 2.0)
         arm, fore = tuple(r.arm), tuple(r.fore)
         c.rot(f"{nm}_arm", K((0, M((-52, 0, -34), s)), (ST - 1, M((-52, 0, -36), s)), (W - 1, M((-54, 0, -36), s)), (W + 3, M((-36, 0, 96), s), "out"),
                              (30, M((-16, 0, 40), s)), (38, (0, 0, 0)), (44, M((-30, 0, 30), s)), (56, M((-156, 0, -24), s)), (78, M((-160, 0, -26), s)),
