@@ -924,12 +924,14 @@ public final class MagmaTitanTests {
     /**
      * The hit that breaks the shell: only the part the shell still had is halved, the rest goes through in full. With 5
      * shell health left, a hit of 48 (the 8 % cap of 600) costs the titan 2.5 + 43 = 45.5 (here measured against the same
-     * hit on the bare titan, in case the cap is scaled).
+     * hit on the bare titan, in case the cap is scaled). Legacy tuning: the hits that wear the shell down in one tick take
+     * more than the safety net's window allows (B1), which would hold the breaking hit back.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_shell_break")
     public static void shellBreakingHitPassesTheRestInFull(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
         MagmaTitan boss = titan(h, TITAN_AT, 1);
+        boss.retune(com.celestialascent.boss.difficulty.BossTuning.legacy());
         float[] bare = {0};
         h.runAfterDelay(START - 4, () -> {
             boss.setNoAi(true);
@@ -954,6 +956,33 @@ public final class MagmaTitanTests {
         });
         h.runAfterDelay(START + 22, () -> {
             done(h, shelled, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The safety net (B1) cuts after the shell, whatever the order of their listeners: the shell takes the whole hit and
+     * the titan's half of it is what the window meters. A window of 4 % and a hit of 6 %: the titan loses 3 %, nothing is
+     * held back, and the shell lost all 6 % (were the net first, it would cut the hit to 4 % before the shell, shimmer,
+     * and the shell would wear down slower than the hits).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "b1_net_shell")
+    public static void safetyNetCutsAfterTheShell(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        MagmaTitan boss = shelled(h, p, TITAN_AT, 1);
+        int target = com.celestialascent.boss.difficulty.BossReference.row("magma_titan").targetTicks();
+        boss.retune(com.celestialascent.boss.difficulty.BossTuning.DEFAULT.withGearScaling(0).withMinFightShare(2500.0 / target));
+        h.runAfterDelay(START + 20, () -> {
+            CoreTests.eq(h, 2500, boss.minFightTicks(), "the minimum fight");
+            CoreTests.eq(h, 0f, boss.paceLost(), "a fresh window");
+            float max = boss.getMaxHealth(), shellBefore = boss.shellHealth();
+            h.assertTrue(shellBefore > 0.06f * max, "the shell can take the whole hit: " + shellBefore);
+            float lost = bareHit(boss, (float) (0.06 * boss.effectiveMaxHealth()));
+            h.assertTrue(Math.abs(shellBefore - boss.shellHealth() - 0.06f * max) < 0.01f * max * 0.06f,
+                    "the shell took the whole hit: " + (shellBefore - boss.shellHealth()) / max);
+            h.assertTrue(Math.abs(lost / max - 0.06f * (1 - MagmaTitan.SHELL_CUT)) < 0.001f, "the titan lost its half: " + lost / max);
+            CoreTests.eq(h, 0, boss.absorbShimmers(), "nothing held back");
+            done(h, boss, p);
             h.succeed();
         });
     }

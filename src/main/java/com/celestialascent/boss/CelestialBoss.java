@@ -2,6 +2,7 @@ package com.celestialascent.boss;
 
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.boss.difficulty.FightPace;
 import com.celestialascent.boss.difficulty.GearScaling;
 import com.celestialascent.boss.difficulty.GearScore;
 import com.celestialascent.core.Fx;
@@ -274,6 +275,19 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** The gear scaling's multipliers since the last scaling update (x1 before the first, and always on a client). */
     private GearScaling.Multipliers gearMult = GearScaling.Multipliers.NONE;
     private float damageScale = 1f;
+    /**
+     * The safety net's window (B1 spec §2): the shares of max health lost over the last {@link FightPace#WINDOW} ticks of
+     * game time (monotonic, unlike {@code tickCount}, which starts again at 0 after a reload). Not saved, deliberately
+     * (accepted in review): after a reload the window starts empty, so one extra window's share can get through once. A
+     * reload needs the boss's chunk unloaded and loaded again, or the world reopened, which takes longer than the 5 s
+     * window itself, so repeating it gains nothing over waiting.
+     */
+    private final FightPace pace = new FightPace();
+    /** Health (attribute points) the safety net held back of the hit being dealt now; the poise counts it ({@link #hurt}). */
+    private float absorbedThisHit;
+    /** Game time of the last shimmer ({@link #shimmer}), and how many there were (a GameTest hook). Not saved. */
+    private long lastShimmerTime = Long.MIN_VALUE / 2;
+    private int absorbShimmers;
     /** Where the boss belongs: its altar (summoned), else where it appeared (set on its first tick). Saved. */
     private BlockPos home;
     /** This boss's arena edits, made on first use. */
@@ -1120,6 +1134,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * next position they hear of is put down at once ({@link #lerpTo}) instead of glided to.
      */
     public static final byte BLINK_EVENT = 102;
+    /** Entity event: the safety net held damage back; the clients show a short shimmer of the ward's shell. */
+    public static final byte ABSORB_EVENT = 103;
     /** Client ticks a blink's flag waits for the position it announced, at most (the server sends a move every 3 ticks). */
     public static final int BLINK_WAIT = 10;
 
@@ -2042,19 +2058,32 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private int wardChangedTick = -1000, wardHitTick = -1000;
     /** Ticks the shell takes to appear and to fade, and a hit's flash to fade. */
     private static final float WARD_IN = 5, WARD_OUT = 7, WARD_FLASH = 8;
+    /** Client tick the safety net last held damage back ({@link #ABSORB_EVENT}). */
+    private int absorbTick = -1000;
+    /** Ticks the safety net's shimmer takes to fade. */
+    private static final float ABSORB_FADE = 10;
 
     /**
      * How much of the ward's shell shows (client): 0 to 1, easing in over {@link #WARD_IN} ticks as it rises and out
-     * over {@link #WARD_OUT} ticks after it drops.
+     * over {@link #WARD_OUT} ticks after it drops; at least the safety net's shimmer ({@link #absorbShimmer}).
      */
     public float wardShell(float partialTick) {
         float age = tickCount + partialTick - wardChangedTick;
+        float ward;
         if (isWarded()) {
             float t = Mth.clamp(age / WARD_IN, 0, 1);
-            return 1 - (1 - t) * (1 - t) * (1 - t);
+            ward = 1 - (1 - t) * (1 - t) * (1 - t);
+        } else {
+            float t = Mth.clamp(age / WARD_OUT, 0, 1);
+            ward = (1 - t) * (1 - t);
         }
-        float t = Mth.clamp(age / WARD_OUT, 0, 1);
-        return (1 - t) * (1 - t);
+        return Math.max(ward, absorbShimmer(partialTick));
+    }
+
+    /** The ward's shell as a shimmer when the safety net held damage back (client): 0.55, fading to nothing. */
+    public float absorbShimmer(float partialTick) {
+        float t = Mth.clamp((tickCount + partialTick - absorbTick) / ABSORB_FADE, 0, 1);
+        return 0.55f * (1 - t) * (1 - t);
     }
 
     /** 1 as a projectile bounces off the ward, fading to 0 over {@link #WARD_FLASH} ticks (client). */
@@ -2076,6 +2105,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }
         if (id == BLINK_EVENT) {
             blinkAt = tickCount;
+            return;
+        }
+        if (id == ABSORB_EVENT) {
+            absorbTick = tickCount;
             return;
         }
         super.handleEntityEvent(id);
@@ -2563,6 +2596,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * invulnerability, without a hurt sound. Its minions' damage (their hits, their projectiles) never reaches it. Only
      * damage with an attacker entity (a player, a projectile's or a pet's owner, owned TNT) counts toward its poise: lava,
      * fire and unowned magic never stagger it, nor do its allies ({@link #isAlly}: its own reflected arrow).
+     * <p>
+     * Two caps, in this order: the 8 % per-hit cap here, on the hit as dealt (before armor), then the safety net's window
+     * on the health the hit would take ({@link #paceDamage}, inside {@code super.hurt}, after armor and every other
+     * damage listener). The poise and the ranged rule count what the net held back too: a stagger stays possible under
+     * every preset, and the boss still answers an archer whose arrows the net holds back.
      */
     @Override
     public boolean hurt(DamageSource src, float amount) {
@@ -2579,13 +2617,19 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             amount = Math.min(amount, getMaxHealth() * 0.08f * damageScale) / damageScale;
         }
         float before = getHealth();
+        float outer = absorbedThisHit; // a hit dealt from within another (a damage listener's) keeps that one's count
+        absorbedThisHit = 0;
         boolean hit = super.hurt(src, amount);
+        float absorbed = absorbedThisHit;
+        absorbedThisHit = outer;
         if (hit && !level().isClientSide) {
             float lost = Math.max(0, before - getHealth());
             Entity attacker = src.getEntity();
-            // The AI step staggers the boss when its poise breaks. An ally's damage (its own reflected arrow) adds none.
-            if (attacker != null && !isAlly(attacker)) recordPoise(lost);
-            ai.recordDamage(src, lost); // the ranged rule
+            // The AI step staggers the boss when its poise breaks; what the safety net held back counts too, so a stagger
+            // stays possible under every preset. An ally's damage (its own reflected arrow) adds none.
+            if (attacker != null && !isAlly(attacker)) recordPoise(lost + absorbed);
+            // The ranged rule: how the boss is attacked, so the hit as dealt (an archer the net holds back still shoots).
+            ai.recordDamage(src, lost + absorbed);
         }
         return hit;
     }
@@ -2593,15 +2637,83 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * Credits a player's loot share where the hit takes the health, once per hit: LivingEntity.hurt calls this, then
      * checks for death and calls {@link #die}, which fixes the loot recipients, so the killing blow's share counts. The
-     * health actually lost: after armor, absorption and the damage events, in attribute points (the damage scale already
-     * divided the hit in {@link #hurt}). Nothing for a hit that never gets here (a scene, invulnerability, a cancelled
-     * event).
+     * health actually lost: after armor, absorption and the damage events (the safety net's cut included: it runs in
+     * {@code super.actuallyHurt}, before the health is set), in attribute points (the damage scale already divided the
+     * hit in {@link #hurt}). Nothing for a hit that never gets here (a scene, invulnerability, a cancelled event).
+     * <p>
+     * The safety net's window records the same health lost, as a share of max health ({@link #paceDamage}).
      */
     @Override
     protected void actuallyHurt(DamageSource src, float amount) {
         float before = getHealth();
         super.actuallyHurt(src, amount);
-        if (!level().isClientSide && src.getEntity() instanceof Player p) creditShare(p.getUUID(), Math.max(0, before - getHealth()));
+        if (level().isClientSide) return;
+        float lost = Math.max(0, before - getHealth());
+        if (paced(src)) pace.record(level().getGameTime(), lost / getMaxHealth());
+        if (src.getEntity() instanceof Player p) creditShare(p.getUUID(), lost);
+    }
+
+    /**
+     * Whether the safety net meters this damage: everything that goes through {@link #hurt} (players, their pets,
+     * turrets, magic, damage over time, the environment), but never damage that bypasses invulnerability (/kill, the
+     * void), which is neither held back nor recorded, and nothing in a scene (it can't be hurt then anyway).
+     */
+    private boolean paced(DamageSource src) {
+        return !src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !inScene();
+    }
+
+    /**
+     * The minimum fight length in ticks (B1 spec §2): its reference target length times its tuning's minFightShare; 0 (no
+     * safety net) without a reference row or a share.
+     */
+    public int minFightTicks() {
+        BossReference.Row row = BossReference.row(bossId().getPath());
+        return row == null ? 0 : FightPace.minFightTicks(row.targetTicks(), tuning().minFightShare());
+    }
+
+    /** The share of its max health it may lose per {@link FightPace#WINDOW} ticks; infinite without a safety net. */
+    public double paceWindowShare() {
+        return FightPace.windowShare(minFightTicks());
+    }
+
+    /** The share of its max health it lost in the current window, damage the net doesn't meter left out (server). */
+    public float paceLost() {
+        return pace.lostIn(level().getGameTime());
+    }
+
+    /**
+     * The safety net (B1 spec §2), called by {@link com.celestialascent.boss.difficulty.SafetyNet} with a hit's final
+     * damage, after the 8 % per-hit cap ({@link #hurt}), armor, enchantments, effects and every other damage listener: cut
+     * to what the window still allows. The part held back counts toward the poise ({@link #hurt}) and shows as a shimmer.
+     * Never for damage the net doesn't meter ({@link #paced}), nor without a minimum fight length.
+     */
+    public float paceDamage(DamageSource src, float damage) {
+        if (!(damage > 0) || level().isClientSide || !paced(src)) return damage;
+        double share = paceWindowShare();
+        if (Double.isInfinite(share)) return damage;
+        float allowed = pace.allowed(level().getGameTime(), share) * getMaxHealth();
+        if (damage <= allowed) return damage;
+        absorbedThisHit += damage - allowed;
+        shimmer();
+        return allowed;
+    }
+
+    /** GameTest hook: how often the boss shimmered because the safety net held damage back. */
+    public int absorbShimmers() {
+        return absorbShimmers;
+    }
+
+    /**
+     * The safety net's shimmer: a short flash of the ward's shell on the clients ({@link #ABSORB_EVENT},
+     * {@link #absorbShimmer}) and a soft chime, at most every {@link FightPace#SHIMMER_EVERY} ticks. Server side.
+     */
+    private void shimmer() {
+        long now = level().getGameTime();
+        if (now - lastShimmerTime < FightPace.SHIMMER_EVERY) return;
+        lastShimmerTime = now;
+        absorbShimmers++;
+        level().broadcastEntityEvent(this, ABSORB_EVENT);
+        playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 0.6f, 1.4f);
     }
 
     /**
@@ -2802,6 +2914,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (sp != null) out.add(sp);
         }
         return out;
+    }
+
+    /** GameTest hook: a player's loot share so far, in shares of max health (0 for none). */
+    public double lootShare(UUID player) {
+        return lootShares.getOrDefault(player, 0.0);
     }
 
     /** Test hook: credits damage to a player as if dealt in combat. */
