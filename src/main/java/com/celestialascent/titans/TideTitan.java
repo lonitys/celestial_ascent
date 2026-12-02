@@ -13,6 +13,7 @@ import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.ZoneGround;
+import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Fx2Hits;
@@ -31,6 +32,7 @@ import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -57,8 +59,10 @@ import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.level.LevelEvent;
 import net.neoforged.neoforge.event.tick.LevelTickEvent;
 
@@ -522,11 +526,13 @@ public class TideTitan extends TitanBoss {
 
     // ------------------------------------------------------------------ attack parts
 
+    /** One of its tridents ({@link #markTrident}: its hit goes through its damage factor, {@link Tridents}). */
     private void throwTrident(LivingEntity target, double spreadDeg) {
         Vec3 hand = front(0.8, 0.75).add(Vec3.directionFromRotation(0, getYRot() + 90).scale(1.1));
         ThrownTrident tr = new ThrownTrident(level(), this, new ItemStack(Items.TRIDENT));
         tr.setPos(hand.x, hand.y, hand.z);
         tr.pickup = AbstractArrow.Pickup.DISALLOWED;
+        markTrident(tr);
         Vec3 aim = target.getEyePosition().subtract(hand);
         double yaw = Math.atan2(aim.z, aim.x) + Math.toRadians(spreadDeg);
         double flat = Math.sqrt(aim.x * aim.x + aim.z * aim.z);
@@ -535,6 +541,54 @@ public class TideTitan extends TitanBoss {
         tridents.removeIf(ThrownTrident::isRemoved);
         tridents.add(tr);
         laterUnlessDead(80, tr::discard); // cleanup; a dead or removed titan's go in remove()
+    }
+
+    /** The persistent-data key that marks a thrown trident as a Tide Titan's (saved with the trident). */
+    private static final String TRIDENT_TAG = CelestialAscent.MODID + ":tide_trident";
+
+    /**
+     * Marks a trident as a Tide Titan's, before it is added: it keeps the mark across unloads and restarts, and its hit
+     * goes through the titan's damage factor ({@link Tridents}).
+     */
+    public static void markTrident(ThrownTrident trident) {
+        trident.getPersistentData().putBoolean(TRIDENT_TAG, true);
+    }
+
+    /** Whether an entity is a trident a Tide Titan threw ({@link #markTrident}), whether or not its titan resolves. */
+    public static boolean isTitanTrident(@org.jetbrains.annotations.Nullable Entity e) {
+        return e instanceof ThrownTrident && e.getPersistentData().getBoolean(TRIDENT_TAG);
+    }
+
+    /**
+     * Its thrown tridents hit through its damage factor (B1 spec §1): vanilla's trident hit (8, the trident's own
+     * enchantments) times the titan's {@link #damageFactor()}, or, its titan gone (unloaded, dead, a restart: vanilla
+     * then makes the trident itself the attacker), the Tide Titan type's tuning without gear scaling. One that strikes
+     * an ally (the titan itself; its minions refuse its damage) is unscaled. Only its marked tridents
+     * ({@link #markTrident}): a player's trident a warded boss reflects belongs to that boss on its way back, unmarked,
+     * and hits as the player threw it.
+     * <p>
+     * At the highest priority of {@code LivingIncomingDamageEvent}, so the factor is the hit's first change, as
+     * {@link #strike} applies it before {@code hurt}. A player's difficulty scaling (vanilla, in {@code Player.hurt})
+     * comes before the event: the same on Normal and Hard, while on Easy the trident hits for (8 / 2 + 1) x factor
+     * where a strike would hit for 8 x factor / 2 + 1.
+     */
+    @EventBusSubscriber(modid = CelestialAscent.MODID)
+    public static final class Tridents {
+        private Tridents() {}
+
+        @SubscribeEvent(priority = EventPriority.HIGHEST)
+        public static void incoming(LivingIncomingDamageEvent e) {
+            if (e.getEntity().level().isClientSide() || !isTitanTrident(e.getSource().getDirectEntity())) return;
+            Entity by = e.getSource().getEntity();
+            double factor;
+            if (by instanceof CelestialBoss b) {
+                if (b.isAlly(e.getEntity())) return;
+                factor = b.damageFactor();
+            } else {
+                factor = BossTuning.forBoss(Titans.TIDE_TITAN.getId().getPath()).damage();
+            }
+            e.setAmount((float) (e.getAmount() * factor));
+        }
     }
 
     /**

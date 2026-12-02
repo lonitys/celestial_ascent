@@ -2432,7 +2432,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * The multiplier on every hit of this boss and its helpers (B1 spec §1, §2): its tuning's damage (preset, global
      * option, its own section) times the gear scaling's damage multiplier. Its minions, the Ender Colossus's bullets, the
-     * Sun Herald's sun fire and the Void Sovereign's wraiths use it too: a new damage path of a boss multiplies by it.
+     * Sun Herald's sun fire, the Tide Titan's thrown tridents and the Void Sovereign's wraiths use it too: a new damage
+     * path of a boss multiplies by it. The effects a hit leaves (Wither and the like, of a boss or a minion) keep their
+     * vanilla level and length: the hit is scaled, never its effect.
      * Server side, as damage is ({@link #tuning()}; on a client the gear scaling is x1).
      */
     public double damageFactor() {
