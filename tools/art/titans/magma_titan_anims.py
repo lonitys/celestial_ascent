@@ -197,95 +197,22 @@ def fist(s, where="bottom"):
 FIST_CORNERS = {s: [(20.0 * s + dx, y, dz) for dx in (-7.5, 7.5) for y in (5.0, 19.0) for dz in (-7.5, 7.5)] for s, _ in SIDES}
 
 
-def arm_shift(c, t_tick, nm):
-    """How far the clip's own position channel of that side's arm moves the arm at that tick (model space; the
-    position keys a clip writes, the stage pose's, the shrug). ``rk.reach`` poses the arm without it, so ``solve``
-    aims that much short and the fist lands on its target in the final pose."""
-    pos = c.eval(f"{nm}_arm", "position", tk(t_tick))
-    if pos is None or not np.any(np.abs(pos) > 1e-9):
-        return np.zeros(3)
-    pose = rk.clip_pose(c, tk(t_tick), skip=rig().descendants(f"{nm}_arm"))
-    piv = rig().pivot(f"{nm}_arm")
-    before = rig().point(rig().matrices(pose), f"{nm}_arm", piv)
-    pose[f"{nm}_arm"] = {"position": np.asarray(pos, float)}
-    return rig().point(rig().matrices(pose), f"{nm}_arm", piv) - before
-
-
-def fist_low(c, t_tick, s, r):
-    """The lowest corner of that side's fist (model y) at that tick, its arm and forearm as ``r`` (a Reach) has them
-    and the arm moved by the clip's own position channel."""
-    nm = "right" if s < 0 else "left"
-    pose = rk.clip_pose(c, tk(t_tick), skip=rig().descendants(f"{nm}_arm"))
-    pose[f"{nm}_arm"] = {"rotation": np.asarray(r.arm, float)}
-    pos = c.eval(f"{nm}_arm", "position", tk(t_tick))
-    if pos is not None:
-        pose[f"{nm}_arm"]["position"] = np.asarray(pos, float)
-    pose[f"{nm}_forearm"] = {"rotation": np.asarray(r.fore, float)}
-    m = rig().matrices(pose)
-    return min(rig().point(m, f"{nm}_forearm", p)[1] for p in FIST_CORNERS[s])
-
-
-# How far a fist set on the ground may end from its depth (units), after solve's iterations and in the final pose; the
-# iterations stop within GROUND_STOP of it (8 at most: a turned fist's corner moves as the arm turns, so each settles
-# a share of what is left).
-GROUND_TOL, GROUND_STOP, GROUND_ITERS = 0.05, 0.02, 8
-
-
 def solve(c, t_tick, s, target, guess, where="bottom", strict=None, ground=None, verify=True, **kw):
-    """Arm/forearm rotation that puts that side's fist point on ``target`` at that tick (other bones as keyed). A
-    contact the gameplay depends on passes ``strict`` (units): missing it by more fails the build; a looser contact (a
-    fist on the ground) only warns past a unit. With ``ground`` (units) the fist is set on the ground instead: its
-    lowest corner ``ground`` units into it (a turned fist's corner reaches lower than its underside's middle), the
-    target's height moved to make it so; the corner must end within GROUND_TOL of that. The arm's own position channel
-    at that tick (``arm_shift``) is allowed for, so write those keys before the solve. Every solved contact is measured
-    again in the finished clip (``check_contacts``, from ``finish``): keys written after the solve must not move it.
-    ``verify`` False for a pose solved at one tick and keyed at others (the chest-beats)."""
+    """Arm/forearm rotation that puts that side's fist point on ``target`` at that tick (other bones as keyed): a contact
+    through ``animkit.rig.solve`` (strict, loose, or set on the ground by its lowest corner with ``ground``: the corners
+    of its box, ``FIST_CORNERS``), recorded and measured again in the finished clip (``check_contacts``, from
+    ``finish``). ``verify`` False for a pose solved at one tick and keyed at others (the chest-beats)."""
     nm = "right" if s < 0 else "left"
     if getattr(c, "stage", 0):
         assert c.stage_w(tk(t_tick)) == 0, f"{c.name} t{t_tick}: solve where the stage pose has faded out"
-    g = M(guess[:3], s) + (guess[3],)
-    shift = arm_shift(c, t_tick, nm)
-    goal = np.asarray(target, float)
-    aim = lambda: tuple(goal - shift)
-    r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), aim(), g, **kw)
-    for _ in range(GROUND_ITERS if ground is not None else 0):
-        low = fist_low(c, t_tick, s, r)
-        if abs(low + ground) <= GROUND_STOP:
-            break
-        goal = goal + np.array([0.0, -ground - low, 0.0])
-        r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), aim(),
-                     tuple(r.arm) + (r.fore[0],), **kw)
-    if ground is not None:
-        low = fist_low(c, t_tick, s, r)
-        assert abs(low + ground) <= GROUND_TOL, \
-            f"{c.name} t{t_tick}: the {nm} fist's lowest corner ends at {low:.2f}, not {-ground:.2f}, after the solve"
-    if strict is not None:
-        assert r.err <= strict, f"{c.name} t{t_tick}: the {nm} fist cannot reach its target, misses by {r.err:.2f}"
-    elif r.err > 1.0:
-        print(f"  ! {c.name} t{t_tick} {nm} fist misses its target by {r.err:.1f}")
-    if verify:
-        if not hasattr(c, "contacts"):
-            c.contacts = []
-        c.contacts.append((t_tick, s, where, goal, strict, ground, r.err))
-    return r
+    return rk.solve(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), target, M(guess[:3], s) + (guess[3],),
+                    strict=strict, ground=ground, corners=FIST_CORNERS[s], verify=verify, label=f"{nm} fist",
+                    follow=lambda a: rk.shrug_pos(rig(), f"{nm}_arm", s, a, *SHRUG), **kw)
 
 
 def check_contacts(c):
-    """Each contact ``solve`` made, measured in the finished clip (every key and function in, the shrug too): a strict
-    one must still be within its tolerance, a fist set on the ground within GROUND_TOL of its depth; a loose one that
-    moved off its target by more than a unit since the solve warns."""
-    for t_tick, s, where, goal, strict, ground, err0 in getattr(c, "contacts", []):
-        nm = "right" if s < 0 else "left"
-        m = rig().matrices(rk.clip_pose(c, tk(t_tick)))
-        err = float(np.linalg.norm(rig().point(m, f"{nm}_forearm", fist(s, where)) - goal))
-        if ground is not None:
-            low = min(rig().point(m, f"{nm}_forearm", p)[1] for p in FIST_CORNERS[s])
-            assert abs(low + ground) <= GROUND_TOL, \
-                f"{c.name} t{t_tick}: the finished clip moves the {nm} fist's lowest corner to {low:.2f}, not {-ground:.2f}"
-        if strict is not None:
-            assert err <= strict, f"{c.name} t{t_tick}: the finished clip moves the {nm} fist {err:.2f} off its target"
-        elif err > max(1.0, err0 + 0.25):
-            print(f"  ! {c.name} t{t_tick} {nm} fist: {err:.1f} off its target in the finished clip (solved {err0:.1f})")
+    """Each contact ``solve`` made, measured in the finished clip (animkit.rig.check_contacts)."""
+    rk.check_contacts(rig(), c)
 
 
 def solve_both(c, t_tick, target_r, guess, **kw):
@@ -341,21 +268,14 @@ def tiptoe(deg):
     return (0.0, -v[1] + TOE_EDGE[1], TOE_EDGE[2] - v[2]), (deg, 0.0, 0.0)
 
 
+# How far a raised arm's shoulder moves out and up (animkit.rig.shrug_pos), in full at 140 degrees.
+SHRUG = (3.5, 2.0)
+
+
 def shrug(c):
     """Raised arms lift their shoulders out of the trunk: the smouldering boulder sits on the shoulder pivot, so an arm
     raised past about 60 degrees would swing it into the hump and the head. The arm bone moves out and up with it."""
-    rest = {s: rig().rest_rot(f"{nm}_arm") for s, nm in SIDES}
-    for s, nm in SIDES:
-        def f(t, s=s, nm=nm):
-            a = c.eval(f"{nm}_arm", "rotation", t)
-            if a is None:
-                return (0.0, 0.0, 0.0)
-            down = rig().rot(rest[s] + a) @ np.array([0.0, -1.0, 0.0])
-            raise_deg = math.degrees(math.acos(max(-1.0, min(1.0, -down[1]))))
-            k = min(1.0, max(0.0, (raise_deg - 60.0) / 80.0))
-            k = k * k * (3 - 2 * k)
-            return (s * 3.5 * k, 2.0 * k, 0.0)
-        c.f(f"{nm}_arm", "position", f)
+    rk.shrug(rig(), c, SIDES, *SHRUG)
 
 
 def solved(c, ends="both"):
