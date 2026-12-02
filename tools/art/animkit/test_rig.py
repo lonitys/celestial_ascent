@@ -271,6 +271,37 @@ class PlantedTest(unittest.TestCase):
         self.assertGreater(self._drift(None), 0.02)                 # the bake alone lets them drift
         self.assertLess(self._drift(rk.PLANTED_DRIFT), 0.01)
 
+    def test_a_contact_that_ends_between_two_samples(self):
+        # the left foot stands while the pelvis drops and turns, and lifts off at ticks 12.15 and 12.2, between the
+        # sample at 12 and the half-tick the chain used to look at only: there the sole had already left the ground, so
+        # its planted end strayed up to 0.22 from where it stands; the chain finds the contact's edge and holds it
+        import math
+        from animkit import check
+        from animkit.clip import Clip, Track
+        bones = _geo(root=True)["bones"]
+        rig = rk.Rig({"bones": bones}, self.gp)
+        geo = self.gp.load_geo({"minecraft:geometry": [{"description": {}, "bones": bones}]})
+        feet_b = {"right": "right_foot", "left": "left_foot"}
+        for lift in (0.6075, 0.61):
+            c = Clip("lift", 1.2)
+            hip = Track([(0.0, (0, -2.0, 0)), (0.5, (0, -3.0, 0.5)), (0.7, (0, -6.0, -1.0), "in"), (1.2, (0, -3.0, 0))])
+            body = Track([(0.0, (0, 0, 0)), (0.7, (12, 8, 0), "in"), (1.2, (4, 0, 0))])
+
+            def feet(t, lift=lift):
+                g = min(1.0, max(0.0, (t - lift) / 0.15))
+                return {"left": ((0, 4.0 * math.sin(0.5 * math.pi * g), -3.0 - 6.0 * g * g), (0, 0, 0))}
+            rk.Legs(rig).apply(c, hip=hip, body_rot=body, feet=feet, planted=rk.PLANTED_DRIFT)
+            anim = c.bake()
+            worst = 0.0
+            for k in range(0, 24 * 32 + 1):                # 32 frames a tick
+                t = k / 640
+                a = check.soles(self.gp, geo, rk.clip_pose(c, t), feet_b)
+                b = check.soles(self.gp, geo, self.gp.sample_anim(anim, t), feet_b)
+                for sd in feet_b:
+                    if a[sd][:, 1].min() < rk.PLANTED_Y:
+                        worst = max(worst, float(np.linalg.norm(a[sd] - b[sd], axis=1).max()))
+            self.assertLess(worst, rk.PLANTED_DRIFT, f"lifting at {lift}")
+
     def test_body_hung_soles_too(self):
         # the legs under the body (BodyLegs): the body's offset and turn carry the soles, so the chain must reduce the
         # body with each leg; without it no sole ever counted as down and they drifted 0.22 either way

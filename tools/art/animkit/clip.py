@@ -246,15 +246,20 @@ class Clip:
 class Chain:
     """Channels whose key reduction is judged by what they do together, in world space (a planted sole): ``bake``
     reduces each channel on its own first, then gives the chain's channels one key set (the union of theirs) and adds the
-    worst sample to it until ``error`` is within ``tol`` at every sample. Then it looks halfway between every two
-    samples, where GeckoLib's frames land too: where a sole strays from the keys there by more than ``tol`` (or, if it
-    moves on between the samples, a ``MOVING`` share of that way: the leg turning fast within a tick as the body drops, a
-    snap, a foot landing), the bake samples the halfway time too and reduces again (``PASSES`` at most, each halving what
-    is left).
+    worst sample to it until ``error`` is within ``tol`` at every sample. Then it looks between every two samples, where
+    GeckoLib's frames land too: at every ``PROBES``-th of the way, and, where the error has a ``down`` (which samples it
+    judges: a sole on the ground), just inside each place a contact begins or ends between them (bisected to the bake's
+    0.1 ms). A contact can end anywhere in there: one that ended between a sample and the half-tick was never looked at,
+    its sole straying 0.75 off on a walk. Where a sole strays from the keys there by more than ``tol`` (or, if it moves
+    on between the samples, a ``MOVING`` share of that way: the leg turning fast within a tick as the body drops, a snap,
+    a foot landing), the bake samples that time too (halfway where it strays there, else the worst) and reduces again
+    (``PASSES`` at most, each cutting what is left).
     error(at, vals, approx) -> an error per sample: ``at`` the authored times, ``vals`` and ``approx`` {(bone, chan): (n,
-    3) array}, the authored values and the reduced ones (linear between the keys, as GeckoLib plays them).
-    animkit.rig.Legs makes one per leg (``planted=``)."""
+    3) array}, the authored values and the reduced ones (linear between the keys, as GeckoLib plays them); optionally
+    error.down(at, vals) -> which samples it judges. animkit.rig.Legs makes one per leg (``planted=``)."""
     PASSES = 5
+    # Between two samples it looks at every PROBES-th of the way.
+    PROBES = 8
     # Halfway between two samples a sole may stray this share of how far it moves from either sample (a sole sliding in a
     # walk, or landing), or ``tol``, whichever is more.
     MOVING = 0.1
@@ -284,19 +289,50 @@ class Chain:
             keeps[ch] = sorted(keep)
         if clip is None:
             return set()
-        mids = (T[:-1] + T[1:]) / 2
         rt = clip.retime
-        mat = [m if rt is None else rt.to_server(m) for m in mids]
-        auth = {ch: np.array([clip.eval(ch[0], ch[1], t) for t in mat]) for ch in chans}
+        server = lambda ts: [t if rt is None else rt.to_server(t) for t in ts]
+        authored = lambda ts: {ch: np.array([clip.eval(ch[0], ch[1], t) for t in server(ts)]) for ch in chans}
+        fr = np.arange(1, self.PROBES) / self.PROBES
+        idx = [(i, float(T[i] + (T[i + 1] - T[i]) * f)) for i in range(len(T) - 1) for f in fr]   # (interval, clip time)
+        down = getattr(self.error, "down", None)
+        if down is not None:      # just inside every contact edge between two samples (or between their probes)
+            pts = sorted(idx + [(i, float(T[i])) for i in range(len(T))])
+            on = np.asarray(down(server([t for _, t in pts]), authored([t for _, t in pts])), bool)
+            for (i, a), (_, b), da, db in zip(pts, pts[1:], on, on[1:]):
+                if da == db or b - a < 2e-4:
+                    continue
+                lo, hi = a, b                               # da at lo, db at hi
+                while hi - lo > 1e-4:
+                    m = (lo + hi) / 2
+                    if bool(down(server([m]), authored([m]))[0]) == da:
+                        lo = m
+                    else:
+                        hi = m
+                edge = lo if da else hi                     # the side on the ground
+                idx.append((min(i, len(T) - 2), edge))
+        iv = np.array([i for i, _ in idx])
+        mids = np.array([t for _, t in idx])
+        mat = server(mids)
+        auth = authored(mids)
         ks = sorted(keep)
         approx = {ch: np.stack([np.interp(mids, T[ks], vals[ch][ks, j]) for j in range(3)], axis=1) for ch in chans}
         err = np.asarray(self.error(mat, auth, approx), float)
         # a sole that moves on between the samples (sliding in a walk, landing) may stray a share of that way
-        left = {ch: vals[ch][:-1] for ch in chans}
-        right = {ch: vals[ch][1:] for ch in chans}
+        left = {ch: vals[ch][iv] for ch in chans}
+        right = {ch: vals[ch][iv + 1] for ch in chans}
         moves = np.maximum(np.asarray(self.error(mat, auth, left), float), np.asarray(self.error(mat, auth, right), float))
-        allow = np.maximum(self.tol, self.MOVING * moves)
-        return {round(float(m), 4) for m, e, a in zip(mids, err, allow) if e > a and round(float(m), 4) not in times}
+        over = err - np.maximum(self.tol, self.MOVING * moves)
+        nfr = (len(T) - 1) * len(fr)                        # an edge's probe gets no share: there the sole lands or lifts,
+        over[nfr:] = err[nfr:] - self.tol                   # and its interval's far sample may be off the ground
+        half = self.PROBES // 2 - 1                         # the probe halfway (each interval's first PROBES - 1 are its own)
+        out = set()
+        for i in sorted(set(iv[over > 0].tolist())):        # halfway if it strays there, as ever; else its worst probe
+            j = i * len(fr) + half
+            k = j if over[j] > 0 else max(np.nonzero(iv == i)[0], key=lambda q: over[q])
+            m = round(float(mids[k]), 4)
+            if m not in times:
+                out.add(m)
+        return out
 
 
 def num(x):

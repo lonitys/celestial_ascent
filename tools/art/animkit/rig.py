@@ -281,6 +281,8 @@ class Legs:
             a, b = soles(vals), soles(approx)
             down = a[:, :, 1].min(axis=1) <= PLANTED_Y
             return np.where(down, np.linalg.norm(a - b, axis=2).max(axis=1), 0.0)
+        # the samples it judges: the sole on the ground as authored (the chain looks at its contacts' edges)
+        error.down = lambda at, vals: soles(vals)[:, :, 1].min(axis=1) <= PLANTED_Y
         return error
 
 
