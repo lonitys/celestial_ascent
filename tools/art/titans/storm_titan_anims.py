@@ -774,8 +774,10 @@ def anim_intro():
 def anim_death():
     """death (140, held): rocked by the blow (0-8), reels, the vortex faltering (8-24), lightning arcs out of it at 24 (a
     convulsion), it sinks, slumping, the vortex shrinking and guttering (24-72), rears up with its arms flung to the sky
-    as the last bolt strikes it (80), hangs there shuddering (80-94), and blows apart at 96: the vortex rings fly out,
-    the arms and head are thrown off and all of it scatters, gone by 112. Removed at 140."""
+    as the last bolt strikes it (80), hangs there arching back further as the charge builds, shuddering harder (80-93),
+    gathers itself for a heartbeat (93-96: arms and chest drawn in) and blows apart at 96: the vortex rings fly out, the
+    arms are flung off tumbling and fall, the head is thrown up and back, and all of it scatters, gone by 112. Removed
+    at 140."""
     assert TIMINGS.scene("death", "cinematic") == 140, "death: authored for 140 ticks"
     c = Clip("death", tk(TIMINGS.scene("death", "cinematic")), loop="hold")
     A = TIMINGS.beat("death", "arcs")[0]
@@ -805,16 +807,33 @@ def anim_death():
     sym(c, "{}_arm", (0, (0, 0, 0)), (6, (30, 0, 40), "out"), (A - 1, (-10, 0, 14)), (A + 2, (-60, 0, 70), "snap"), (70, (-8, 0, 8)),
         (LB - 2, (-6, 0, 6)), (LB, (-164, 0, -18), "snap"), (94, (-160, 0, -24)), (140, (-160, 0, -24)))
     sym(c, "{}_forearm", (0, (0, 0, 0)), (6, (-20, 0, 0)), (A + 2, (-10, 0, 0), "snap"), (70, (-6, 0, 0)), (LB, (-8, 0, 0), "snap"), (140, (-8, 0, 0)))
-    # blown apart: the rings fly out and down, the arms and head are thrown off, everything scales away
+    # hung on the last bolt (80-94) it does not hold still: the charge builds, it arches further back, the arms strain
+    # wider and the shudder grows; then it gathers itself for a heartbeat (93-96: arms and chest drawn in) and bursts
+    strain = lambda t: env(t, tk(LB), tk(B - 3), tk(B - 1), tk(B), "in", "io")
+    gather = lambda t: env(t, tk(B - 4), tk(B - 1), tk(B - 0.5), tk(B), "in", "io")
+    c.f("chest", "rotation", lambda t: (-8 * strain(t) + 14 * gather(t) + tremor(t, LB, B - 6, B - 1, B, 1.0, 31) * (1 + 2 * strain(t)), 0, 0))
+    c.f("neck", "rotation", lambda t: (-10 * strain(t) + 12 * gather(t), 0, 0))
+    c.f("jaw", "rotation", lambda t: (10 * strain(t) - 20 * gather(t), 0, 0))
+    for s, nm in SIDES:
+        c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((12 * strain(t) + 70 * gather(t) + tremor(t, LB, B - 6, B - 1, B, 2.0, 29, s) * (1 + strain(t)),
+                                                        0, -14 * strain(t) + 30 * gather(t)), s))
+        c.f(f"{nm}_forearm", "rotation", lambda t: (-50 * gather(t), 0, 0))
+    # blown apart at the burst: the rings fly out and down, the arms are flung off out and up, tumbling, and fall, the
+    # head is thrown up and back spinning, the shoulder shards shoot away; everything scales away
+    u = lambda t: max(0.0, t - tk(B))                       # seconds since the burst
     for i, nm in enumerate(RINGS):
         c.f(nm, "scale", lambda t, i=i: tuple(np.array([1 + (1.8 - 0.25 * i) * burst(t), 1 - 0.5 * burst(t), 1 + (1.8 - 0.25 * i) * burst(t)]) * gone(t)))
         c.f(nm, "position", lambda t, i=i: (0, -2.0 * i * burst(t), 0))
     for s, nm in SIDES:
-        c.f(f"{nm}_arm", "position", lambda t, s=s: MP((-8 * burst(t), 3 * burst(t), 0), s))
-    c.f("head", "position", lambda t: (0, 6 * burst(t), -2 * burst(t)))
+        c.f(f"{nm}_arm", "position", lambda t, s=s: MP((-40 * u(t), 30 * u(t) - 60 * u(t) ** 2, -8 * u(t)), s))
+        c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((150 * min(1.0, u(t) / 0.8), 0, 120 * min(1.0, u(t) / 0.8)), s))
+        c.f(f"{nm}_forearm", "rotation", lambda t: (-80 * min(1.0, u(t) / 0.5), 0, 0))
+    c.f("head", "position", lambda t: (0, 36 * u(t) - 50 * u(t) ** 2, 14 * u(t)))
+    c.f("head", "rotation", lambda t: (-140 * min(1.0, u(t) / 0.8), 60 * min(1.0, u(t) / 0.8), 0))
+    c.f("chest", "rotation", lambda t: (-30 * burst(t), 0, 0))
     c.f("body", "scale", lambda t: (gone(t),) * 3)
     for sh, sx in (("shard_right", -1), ("shard_left", 1)):
-        c.pos(sh, K((0, (0, 0, 0)), (6, (0, 4, 0)), (LB, (0, 2, 0)), (B, (0, 2, 0)), (B + 10, (6 * sx, 12, 4), "out"), (140, (6 * sx, 12, 4))))
+        c.pos(sh, K((0, (0, 0, 0)), (6, (0, 4, 0)), (LB, (0, 2, 0)), (B, (0, 2, 0)), (B + 10, (16 * sx, 20, 8), "out"), (140, (16 * sx, 20, 8))))
     return finish(c, ends="start")
 
 
