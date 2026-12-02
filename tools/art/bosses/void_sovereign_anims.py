@@ -1358,6 +1358,43 @@ def flash_ticks(scene, clip_ticks, beat, frames=2):
     return sorted(out)
 
 
+def dome_scale(t, ticks):
+    """An Fx2 dome's size at t ticks into its life, a share of its radius (Fx2Hits.domeScale, without SPREAD): it swells
+    with an overshoot over its first max(3, 0.15 x ticks) ticks, holds, and swells 12 % more as it pops over its last
+    max(2, 0.12 x ticks)."""
+    x = min(max(t / min(max(ticks * 0.15, 3), 8), 0.0), 1.0)
+    grow = (1 - (1 - x) ** 3) * (1 + 0.08 * math.sin(x * math.pi))
+    pop_len = min(max(ticks * 0.12, 2), 6)
+    e = min(max((t - (ticks - pop_len)) / pop_len, 0.0), 1.0)
+    return grow * (1 + 0.12 * e * e * (3 - 2 * e))
+
+
+def flash_check(c, beat):
+    """The death's flash (VoidSovereign.deathFx's sphere on DEATH_STAR: the point "death_flash", radius and ticks) holds
+    the chest star inside it at every quarter tick of its life, in both modes: the flash fired on the scene tick the clip
+    shows ``beat`` grows from nothing (the star must be on its middle then) to its radius, drawn at the death's stage size
+    (stage 3: model pixels are 1 / 16 block times that size)."""
+    from void_sovereign import CAV
+    radius, ticks = TIMINGS.point("death_flash")[:2]
+    px = radius * 16 / TIMINGS.point("stage_size")[2]
+    want = np.array(TIMINGS.point("death_star"))
+    for mode in ("cinematic", "plain"):
+        fire = TIMINGS.scene_tick("death", mode, beat, 140)
+        worst, grown = (-1e9, 0, 0, 0), (-1e9, 0, 0, 0)
+        for q in range(int(ticks * 4)):
+            t = q / 4
+            ct = TIMINGS.clip_tick("death", mode, fire + t, 140)
+            d = float(np.linalg.norm(rk.world_point(rig(), c, tk(ct), "chest_star", CAV) - want))
+            room = max(px * dome_scale(t, ticks), 0.5)   # half a pixel as it appears
+            worst = max(worst, (d - room, t, ct, d))
+            if t >= 1:
+                grown = max(grown, (d - room, t, ct, d))
+        print(f"  {c.name}: the star under the flash ({mode}): {-worst[0]:.2f} px inside its edge at worst (its tick {worst[1]:g}); "
+              f"once it has swelled, {grown[3]:.1f} px out at its tick {grown[1]:g} (clip {grown[2]:g}), {-grown[0]:.1f} px inside")
+        assert worst[0] <= 0, (f"{c.name}: the star leaves the flash ({mode}) at its tick {worst[1]:g} (clip {worst[2]:g}): "
+                               f"{worst[3]:.1f} px from its middle, {worst[0]:.1f} px past its edge")
+
+
 def star_point_check(c, ticks, point):
     """The chest star's centre on the exported point (VoidSovereign.INTRO_STAR / DEATH_STAR) at each of those ticks of the
     clip (an effect fired on a beat sits there while its first ticks show: ``flash_ticks``)."""
@@ -1376,10 +1413,12 @@ def anim_death():
     knees (36-62, kneeling on "kneel"), its claws on the ground before it, head hanging, the star dimming; it shudders as
     the star flares one last time (84-95) and implodes on "collapse" (96), held still in the flare's pose under the flash
     (VoidSovereign.deathFx's sphere of light, on DEATH_STAR) for as long as the flash's first two ticks show in either
-    mode (``ARCH``: to 99); then the implosion wrenches it back on its knees, arched hard, its head thrown back, its arms
-    torn up and out into a V over it, claws splayed, the cloak flung up, shuddering (99-107); then the void has it: it
-    slumps forward over its knees, its claws falling to the ground, and fades into the void from its claws and crown
-    inward (107-128: "fade"). Removed at 140."""
+    mode (to 99); then the implosion wrenches it back on its knees: its head thrown back and its arms torn up and out
+    into a V over it at once, claws splayed, the cloak flung up, while the trunk arches back over 6 ticks (99-105), its
+    hips driven forward over its knees, so that the chest (and the star the flash sits on) stays inside the flash for its
+    whole life in both modes (``flash_check``: the plain death plays the clip 1.75 times faster); shuddering (to 109);
+    then the void has it: it slumps forward over its knees, its claws falling to the ground, and fades into the void from
+    its claws and crown inward (107-128: "fade"). Removed at 140."""
     assert TIMINGS.scene("death", "cinematic") == 140, "death: authored for 140 ticks"
     c = Clip("death", tk(140), loop="hold")
     H = TIMINGS.beat("death", "halo")[0]
@@ -1395,17 +1434,17 @@ def anim_death():
     assert A + 8 < F - 16, "death: the arch must be over before it slumps"
     build = lambda t: env(t, tk(84), tk(92), tk(C - 1), tk(C))
     hipT = T((0, (0, 0, 0)), (5, (0, 0.6, 2.0), "out"), (20, (0, -1.5, 2.6)), (36, (0, -3.0, 1.6)), (KN, (0, KNEEL_HIP + 1.4, 0.8)),
-             (A, (0, KNEEL_HIP + 1.2, 0.8)), (A + 3, (0, KNEEL_HIP + 1.7, 1.4), "snap"), (A + 8, (0, KNEEL_HIP + 1.2, 1.0)),
+             (A, (0, KNEEL_HIP + 1.2, 0.8)), (A + 6, (0, KNEEL_HIP + 1.7, -4.0), "io"), (A + 8, (0, KNEEL_HIP + 1.2, -4.4)),
              (F, (0, KNEEL_HIP + 0.6, 0.8)), (140, (0, KNEEL_HIP + 0.6, 0.8)))
-    bodyT = T((0, (0, 0, 0)), (5, (-7, 0, 0), "out"), (20, (-3, 6, 0)), (36, (2, 0, 2)), (KN, (12, 0, 2)), (A, (12, 0, 2)), (A + 3, (-10, 0, 0), "snap"),
-              (A + 8, (-8, 0, 0)), (F - 16, (12, 0, 2), "io"), (140, (12, 0, 2)))
+    bodyT = T((0, (0, 0, 0)), (5, (-7, 0, 0), "out"), (20, (-3, 6, 0)), (36, (2, 0, 2)), (KN, (12, 0, 2)), (A, (12, 0, 2)), (A + 6, (12, 0, 0), "io"),
+              (A + 8, (12, 0, 0)), (F - 16, (12, 0, 2), "io"), (140, (12, 0, 2)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 84, 90, 92, C, 0.6, 24), 0)), body_rot=v3(bodyT),
                  feet=lambda t: {**kneel_feet(t, right=(40, 52), left=(48, 60)),
                                  **({} if t / 0.05 >= 46 else {"left": (tuple(rk.step_arc(t / 0.05, 8, 14, (0, 0, 0), (0.5, 0, 4.0), 2.5)
                                                                               if t / 0.05 < 40 else rk.step_arc(t / 0.05, 40, 46, (0.5, 0, 4.0), (0, 0, 0), 2.0)), (0, 0, 0))})},
                  knee_out=lambda t: 6 * min(1.0, t / tk(50)))
     c.rot("torso", K((0, (0, 0, 0)), (5, (-18, 0, -4), "out"), (14, (-6, 10, 4)), (28, (8, -4, 6)), (KN, (38, 0, 2), "io"),
-                     (84, (40, 0, 2)), (C - 1, (24, 0, 0), "in"), (A, (24, 0, 0)), (A + 3, (-30, 0, 0), "snap"), (A + 8, (-25, 0, 0)), (F - 16, (38, 0, 4), "io"),
+                     (84, (40, 0, 2)), (C - 1, (24, 0, 0), "in"), (A, (24, 0, 0)), (A + 6, (-30, 0, 0), "io"), (A + 8, (-25, 0, 0)), (F - 16, (38, 0, 4), "io"),
                      (140, (38, 0, 4))))
     c.f("torso", "rotation", lambda t: (tremor(t, 5, 8, 26, 32, 1.6, 21) + tremor(t, 84, 90, 92, C, 2.2, 26) + tremor(t, A + 2, A + 3, A + 7, A + 10, 2.6, 27),
                                         tremor(t, 5, 8, 26, 32, 1.0, 17, 3) + tremor(t, 84, 90, 92, C, 1.2, 23, 2) + tremor(t, A + 2, A + 3, A + 7, A + 10, 1.6, 22, 5), 0))
@@ -1441,6 +1480,7 @@ def anim_death():
     finish(c, active=lambda t: t < tk(F - 20), ends="start")
     tabard_clear(c, active=lambda t: t < tk(F - 20))
     star_point_check(c, flash, "death_star")
+    flash_check(c, C)
     ground_check(c, 0, A + 4, skip=tuple(shard_name(i) for i in range(shard_count())))
     # it fades into the void, from its claws, crown and cloak inward; the shards on the floor last
     gone = lambda t, a, b: 1.0 if t < tk(a) else max(0.0, 1 - min(1.0, (t - tk(a)) / tk(b - a)) ** 1.5)

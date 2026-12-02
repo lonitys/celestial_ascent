@@ -6998,6 +6998,24 @@ public final class Showcase {
                 if (boss != null) cmd(p, "tick step " + boss.sceneTickOf(com.celestialascent.boss.BossScene.DEATH, t));
             });
         }
+        // the implosion's flash mid-life (its 3rd and 5th scene ticks: grown to full size, the trunk arching under it),
+        // from in front, in this mode: the sphere round its chest
+        for (int f : new int[]{3, 5}) {
+            String shot = "boss2_void_sovereign_death_flash_t" + f + suffix;
+            step(30, shot + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+                sovereignStage(p);
+                cmd(p, sovereignSummon(0, VS_Z, true));
+                sovereignFront(p);
+            });
+            step(com.celestialascent.abyss.VoidSovereign.DEATH_COLLAPSE + f + FROZEN_MARGIN, shot, 0, 0, CameraType.FIRST_PERSON, p -> {
+                var boss = sovereign(p);
+                if (boss != null) sovereignDeathEye(p);
+                cmd(p, "kill @e[type=celestialascent:void_sovereign]");
+                cmd(p, "tick freeze");
+                if (boss != null) cmd(p, "tick step " + (boss.sceneTickOf(com.celestialascent.boss.BossScene.DEATH,
+                        com.celestialascent.abyss.VoidSovereign.DEATH_COLLAPSE) + f));
+            });
+        }
     }
 
     /**
