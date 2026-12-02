@@ -1,5 +1,7 @@
 package com.celestialascent.boss.difficulty;
 
+import com.celestialascent.titans.Element;
+
 import java.util.List;
 
 /**
@@ -12,32 +14,37 @@ import java.util.List;
  * item keeps its enchantments and replaces the item it was made from.
  * <p>
  * <b>The upgrades:</b> each earlier boss of the same region hands out its region's tier, and the reference holds what
- * their drops make, in this order: the sword first, then the armor pieces by defense (chestplate, leggings, helmet,
- * boots), skipping a piece the drops can't make yet (the Imperial chestplate needs the Colossus's core). Counted are
- * the average base drops of one kill of each earlier boss (no Looting, trades or chests), after the region's crafting
- * station, which is built from the first drops: the Titan Forge (2 shards), the Imperial Forge (2 plating, 3 ender
- * gears), the Sky Altar (3 stardust).
+ * their drops make, in this order: the sword first, unless upgrading it would lose the boss's tier weakness (a rational
+ * player keeps the weak-tier sword); then the armor pieces by defense (chestplate, leggings, helmet, boots), skipping a
+ * piece the drops can't make yet (the Imperial chestplate needs the Colossus's core). Counted are the average base drops
+ * (no Looting) of one kill of each earlier boss, after the region's crafting station, which is built from the first
+ * drops: the Titan Forge (2 shards), the Imperial Forge (2 plating, 3 ender gears), the Sky Altar (3 stardust). Trades
+ * and chests don't count. BossReferenceTests pins these drops and stations: if one changes, re-derive the rows.
  * <ul>
  *   <li>Titan item: 1 core and 4 shards; each Titan drops 1 core and 3-5 shards (4). Tide: 4 - 2 = 2, none. Storm:
  *       8 - 2 = 6, a sword. Magma: 12 - 2 = 10, a sword and a chestplate.</li>
  *   <li>Imperial item: 4 plating and 2 gears; the Sentinel drops 2-4 plating (3) and 1-3 gears (2), short of the
  *       forge's 3 gears. Colossus: none.</li>
  *   <li>Stellar item: 1 star core and 16 stardust (the chestplate 24); each Star boss drops 1 dormant star core and 8-16
- *       stardust (12). Leviathan: 12 - 3 = 9, none. Herald: 24 - 3 = 21, a sword.</li>
+ *       stardust (12). Leviathan: 12 - 3 = 9, none. Herald: 24 - 3 = 21; it is weak to the Imperial tier, so its
+ *       Imperial sword stays, the chestplate is out of reach (24), and the leggings come (16; no number changes, and
+ *       the Imperial set's reach bonus goes).</li>
  * </ul>
  * <p>
- * <b>Neutral elements:</b> no reference item carries an element its row's boss is weak to or resists (BossCounters), so
- * the fight bench measures neutral fights. A Titan item takes the cores available at its row in ladder order (frost,
- * tide, storm, magma), skipping those; armor pieces take them in the order above, starting over when they run out.
- * Storm: a Frost sword (it is weak to Tide). Magma (weak to Frost): a Tide sword, a Storm chestplate. Empire (weak to
- * Storm): Frost weapons; chestplate Frost, leggings Tide, helmet Magma, boots Frost.
+ * <b>Elements:</b> no reference item carries an element its row's boss is weak to or resists (BossCounters), so the
+ * fight bench measures fights neutral in elements; the tier weaknesses stay (Stars vs Imperial, Void vs Stellar). A Titan
+ * item takes the cores available at its row in ladder order (frost, tide, storm, magma), skipping those; armor pieces
+ * take them in the order above, starting over when they run out. Storm: a Frost sword (it is weak to Tide). Magma (weak
+ * to Frost): a Tide sword, a Storm chestplate. Empire (weak to Storm): Frost weapons; chestplate Frost, leggings Tide,
+ * helmet Magma, boots Frost.
  * <p>
  * Each row names its items and enchantments, and its numbers are what GearScore reads from them on a player, so
  * BossReferenceTests computes the same numbers from the real items and fails when the table drifts. They include what
  * the gear itself gives: armor floored and capped at 30, toughness capped at 20 (the attributes' ranges: the Stellar
  * set's 4 x 6 counts as 20), and a full armor set's bonuses (ArmorSets), which no reference set has for the score yet
  * (Titan: none; Imperial: reach; Stellar: none); a row wearing the Void set would have 24 health. Elements change no
- * number. Pure data with no registry access: the 1.1.0 bench copy (plan Task 22) compiles it unchanged.
+ * number. Pure data with no registry access (Element is a plain enum, the same in 1.1.0): the 1.1.0 bench copy (plan
+ * Task 22) compiles it unchanged.
  */
 public final class BossReference {
     private BossReference() {}
@@ -49,8 +56,8 @@ public final class BossReference {
     /** A player's max health without bonuses. */
     public static final double BASE_HEALTH = 20;
 
-    /** One item of a row: its id, and the titan element it is infused with ("frost"; titan items only), or null. */
-    public record Gear(String id, String element) {}
+    /** One item of a row: its id, and the titan element it is infused with (titan items only), or null. */
+    public record Gear(String id, Element element) {}
 
     /**
      * @param boss             the boss's id path
@@ -77,25 +84,25 @@ public final class BossReference {
         return (tier.equals(NETHERITE) ? "minecraft:netherite_" : "celestialascent:" + tier + "_") + item;
     }
 
-    private static Gear sword(String tier, String element) {
+    private static Gear sword(String tier, Element element) {
         return new Gear(id(tier, "sword"), element);
     }
 
     /** The tier's battleaxe (netherite: the axe). */
-    private static Gear battleaxe(String tier, String element) {
+    private static Gear battleaxe(String tier, Element element) {
         return new Gear(id(tier, tier.equals(NETHERITE) ? "axe" : "battleaxe"), element);
     }
 
-    private static List<Gear> weapons(String tier, String element) {
+    private static List<Gear> weapons(String tier, Element element) {
         return List.of(sword(tier, element), battleaxe(tier, element));
     }
 
-    private static Gear piece(String tier, String piece, String element) {
+    private static Gear piece(String tier, String piece, Element element) {
         return new Gear(id(tier, piece), element);
     }
 
     /** A tier's four pieces, helmet first, each with its element (null: none). */
-    private static List<Gear> armor(String tier, String helmet, String chestplate, String leggings, String boots) {
+    private static List<Gear> armor(String tier, Element helmet, Element chestplate, Element leggings, Element boots) {
         return List.of(piece(tier, "helmet", helmet), piece(tier, "chestplate", chestplate), piece(tier, "leggings", leggings),
                 piece(tier, "boots", boots));
     }
@@ -110,31 +117,34 @@ public final class BossReference {
         return new Row(boss, weapons, sharpness, armor, 4, offense, armorPoints, toughness, 16, maxHealth, typicalHit, targetTicks);
     }
 
-    private static final List<Gear> EMPIRE_WEAPONS = weapons(TITAN, "frost");
-    private static final List<Gear> EMPIRE_ARMOR = armor(TITAN, "magma", "frost", "tide", "frost");
+    private static final List<Gear> EMPIRE_WEAPONS = weapons(TITAN, Element.FROST);
+    private static final List<Gear> EMPIRE_ARMOR = armor(TITAN, Element.MAGMA, Element.FROST, Element.TIDE, Element.FROST);
 
     /**
      * Offense is the sword's: netherite (8 + 2.5) x 1.6, Titan with Sharpness IV (9 + 2.5) x 1.6, with Sharpness V Titan
      * (9 + 3) x 1.6, Imperial (10 + 3) x 1.6, Stellar (11 + 3) x 1.6. Armor and toughness: netherite 3 + 8 + 6 + 3 and
      * 4 x 3 (a Titan chestplate: 9 and 4 in place of 8 and 3), Titan 4 + 9 + 7 + 4 and 4 x 4, Imperial 4 + 10 + 8 + 4
-     * and 4 x 5, Stellar 5 + 10 + 8 + 5 and 4 x 6 capped at 20. Typical hits and target lengths: estimates until plan
+     * and 4 x 5 (Stellar leggings: 8 and 6 in place of 8 and 5, toughness still capped at 20), Stellar 5 + 10 + 8 + 5
+     * and 4 x 6 capped at 20. Typical hits and target lengths: estimates until plan
      * Task 21 measures them (BALANCE.md has the numbers).
      */
     public static final List<Row> ROWS = List.of(
             ref("frost_titan", weapons(NETHERITE, null), 4, armor(NETHERITE), 16.8, 20, 12, BASE_HEALTH, 9.0, 860),
             ref("tide_titan", weapons(NETHERITE, null), 4, armor(NETHERITE), 16.8, 20, 12, BASE_HEALTH, 9.0, 980),
-            ref("storm_titan", List.of(sword(TITAN, "frost"), battleaxe(NETHERITE, null)), 4, armor(NETHERITE),
+            ref("storm_titan", List.of(sword(TITAN, Element.FROST), battleaxe(NETHERITE, null)), 4, armor(NETHERITE),
                     18.4, 20, 12, BASE_HEALTH, 12.0, 940),
-            ref("magma_titan", List.of(sword(TITAN, "tide"), battleaxe(NETHERITE, null)), 4,
-                    List.of(piece(NETHERITE, "helmet", null), piece(TITAN, "chestplate", "storm"), piece(NETHERITE, "leggings", null),
+            ref("magma_titan", List.of(sword(TITAN, Element.TIDE), battleaxe(NETHERITE, null)), 4,
+                    List.of(piece(NETHERITE, "helmet", null), piece(TITAN, "chestplate", Element.STORM), piece(NETHERITE, "leggings", null),
                             piece(NETHERITE, "boots", null)),
                     18.4, 21, 13, BASE_HEALTH, 13.0, 1800),
             ref("sentinel_construct", EMPIRE_WEAPONS, 5, EMPIRE_ARMOR, 19.2, 24, 16, BASE_HEALTH, 10.0, 640),
             ref("ender_colossus", EMPIRE_WEAPONS, 5, EMPIRE_ARMOR, 19.2, 24, 16, BASE_HEALTH, 12.0, 3080),
             ref("astral_seraph", weapons(IMPERIAL, null), 5, armor(IMPERIAL), 20.8, 26, 20, BASE_HEALTH, 12.0, 1700),
             ref("nebula_leviathan", weapons(IMPERIAL, null), 5, armor(IMPERIAL), 20.8, 26, 20, BASE_HEALTH, 14.0, 2420),
-            ref("sun_herald", List.of(sword(STELLAR, null), battleaxe(IMPERIAL, null)), 5, armor(IMPERIAL),
-                    22.4, 26, 20, BASE_HEALTH, 14.5, 3740),
+            ref("sun_herald", weapons(IMPERIAL, null), 5,
+                    List.of(piece(IMPERIAL, "helmet", null), piece(IMPERIAL, "chestplate", null), piece(STELLAR, "leggings", null),
+                            piece(IMPERIAL, "boots", null)),
+                    20.8, 26, 20, BASE_HEALTH, 14.5, 3740),
             ref("void_sovereign", weapons(STELLAR, null), 5, armor(STELLAR), 22.4, 28, 20, BASE_HEALTH, 12.0, 8940));
 
     /** The row of a boss by its id path, or null: a boss without a row gets no gear scaling and no safety net. */

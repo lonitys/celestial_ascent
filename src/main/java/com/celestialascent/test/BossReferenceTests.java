@@ -2,9 +2,12 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorSets;
+import com.celestialascent.boss.BossDrops;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.GearScore;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
 import com.celestialascent.weapons.BossCounters;
@@ -14,16 +17,19 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.ItemLike;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 /** The reference gear table (B1 spec §2) against the real items: it fails when an item's stats drift from its row. */
 @GameTestHolder(CelestialAscent.MODID)
@@ -76,7 +82,6 @@ public final class BossReferenceTests {
             for (BossReference.Gear g : gearOf(row)) {
                 h.assertTrue(BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse(g.id())), "an item " + g.id());
                 if (g.element() == null) continue;
-                h.assertTrue(Arrays.stream(Element.values()).anyMatch(e -> e.key.equals(g.element())), "an element " + g.element());
                 h.assertTrue(g.id().startsWith("celestialascent:titan_"), "only titan items carry an element: " + g.id());
             }
             CoreTests.eq(h, 4, row.armor().size(), row.boss() + " wears four pieces");
@@ -93,32 +98,74 @@ public final class BossReferenceTests {
         return out;
     }
 
+    /** The rows whose base weapons are their boss's weak tier (BossCounters): the Stars (Imperial), the Void Sovereign (Stellar). */
+    private static final Set<String> TIER_WEAK = Set.of("astral_seraph", "nebula_leviathan", "sun_herald", "void_sovereign");
+
     /**
-     * No reference item carries an element its row's boss is weak to or resists (BossCounters), so the fight bench
-     * measures neutral fights; the Empire's Titan kit carries one on every item, so the bench sees its abilities.
+     * Every reference weapon, built as BenchGear builds it, hits its row's boss with the row's tier factor
+     * (BossCounters.multiplier): 1, or the weakness factor where the boss is weak to the base tier, the Herald's kept
+     * Imperial sword included. So the fight bench measures fights neutral in elements; the tier weaknesses stay (Stars vs
+     * Imperial, Void vs Stellar). Armor elements avoid the boss's weak and resisted elements too (a convention: they give
+     * abilities, not multipliers), and the Empire's Titan kit carries one on every item, so the bench sees its abilities.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
     public static void referenceElementsAreNeutral(GameTestHelper h) {
         List<String> problems = new ArrayList<>();
         for (BossReference.Row row : BossReference.ROWS) {
+            double factor = TIER_WEAK.contains(row.boss()) ? BossCounters.weakness() : 1;
+            for (BossReference.Gear g : row.weapons()) {
+                double m = BossCounters.multiplier(row.boss(), BenchGear.stack(h.getLevel(), g, Enchantments.SHARPNESS, row.sharpness()));
+                if (Math.abs(m - factor) > 1e-6) problems.add(row.boss() + ": " + g.id() + " hits x" + m + ", the row's tier factor is x" + factor);
+            }
             BossCounters.Counter counter = BossCounters.COUNTERS.get(row.boss());
-            h.assertTrue(counter != null, row.boss() + " has weaknesses and resistances");
-            for (BossReference.Gear g : gearOf(row)) {
-                if (g.element() == null) continue;
-                Element e = Arrays.stream(Element.values()).filter(x -> x.key.equals(g.element())).findFirst().orElse(null);
-                if (e == null) problems.add(row.boss() + ": " + g.id() + " names no element: " + g.element());
-                else if (counter.weakElements().contains(e)) problems.add(row.boss() + " is weak to " + g.id() + " (" + e.key + ")");
-                else if (counter.resists().contains(e)) problems.add(row.boss() + " resists " + g.id() + " (" + e.key + ")");
+            for (BossReference.Gear g : row.armor()) {
+                if (g.element() != null && (counter.weakElements().contains(g.element()) || counter.resists().contains(g.element()))) {
+                    problems.add(row.boss() + ": " + g.id() + " carries " + g.element().key + ", a weakness or resistance");
+                }
             }
         }
-        CoreTests.eq(h, List.of(), problems, "reference items on a weakness or resistance");
+        CoreTests.eq(h, List.of(), problems, "reference items off their row's tier factor");
+        h.assertTrue(BossCounters.weakness() > 1, "the tier weakness is a real factor here");
         for (String boss : List.of("sentinel_construct", "ender_colossus")) {
             h.assertTrue(gearOf(BossReference.row(boss)).stream().allMatch(g -> g.element() != null), boss + ": every Titan item infused");
         }
         h.succeed();
     }
 
-    private static BossReference.Gear gear(String id, String element) {
+    /** The average base drop, (min + max) / 2, of an item from a boss (BossDrops, which the loot tables are built from). */
+    private static double averageDrop(EntityType<?> boss, ItemLike item) {
+        return BossDrops.of(boss).orElseThrow().drops().stream().filter(d -> d.item().get().asItem() == item.asItem())
+                .mapToDouble(d -> (d.min() + d.max()) / 2.0).findFirst().orElse(0);
+    }
+
+    /** How many of a crafting recipe's ingredients take this item. */
+    private static double inRecipe(GameTestHelper h, String recipe, ItemLike item) {
+        return h.getLevel().getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, recipe)).orElseThrow()
+                .value().getIngredients().stream().filter(i -> i.test(new ItemStack(item))).count();
+    }
+
+    /** The average drops and station costs BossReference's rows are derived from (its Javadoc), pinned. */
+    @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
+    public static void referenceDerivationInputsArePinned(GameTestHelper h) {
+        String redo = ": re-derive the BossReference rows (see its Javadoc)";
+        for (Element e : List.of(Element.FROST, Element.TIDE, Element.STORM)) {
+            GearScoreTests.near(h, 4, averageDrop(Titans.titanType(e), Titans.TITAN_SHARD.get()), 0, e.key + " titan shards" + redo);
+            GearScoreTests.near(h, 1, averageDrop(Titans.titanType(e), Titans.CORES.get(e).get()), 0, e.key + " titan core" + redo);
+        }
+        GearScoreTests.near(h, 3, averageDrop(Empire.SENTINEL.get(), Empire.IMPERIAL_PLATING.get()), 0, "sentinel plating" + redo);
+        GearScoreTests.near(h, 2, averageDrop(Empire.SENTINEL.get(), Empire.ENDER_GEAR.get()), 0, "sentinel gears" + redo);
+        for (EntityType<?> star : List.of(Stars.SERAPH.get(), Stars.LEVIATHAN.get())) {
+            GearScoreTests.near(h, 12, averageDrop(star, Stars.STARDUST.get()), 0, star.getDescriptionId() + " stardust" + redo);
+            GearScoreTests.near(h, 1, averageDrop(star, Stars.DORMANT_STAR_CORE.get()), 0, star.getDescriptionId() + " star core" + redo);
+        }
+        GearScoreTests.near(h, 2, inRecipe(h, "titan_forge", Titans.TITAN_SHARD.get()), 0, "titan forge shards" + redo);
+        GearScoreTests.near(h, 2, inRecipe(h, "imperial_forge", Empire.IMPERIAL_PLATING.get()), 0, "imperial forge plating" + redo);
+        GearScoreTests.near(h, 3, inRecipe(h, "imperial_forge", Empire.ENDER_GEAR.get()), 0, "imperial forge gears" + redo);
+        GearScoreTests.near(h, 3, inRecipe(h, "sky_altar", Stars.STARDUST.get()), 0, "sky altar stardust" + redo);
+        h.succeed();
+    }
+
+    private static BossReference.Gear gear(String id, Element element) {
         return new BossReference.Gear(id, element);
     }
 
@@ -193,8 +240,8 @@ public final class BossReferenceTests {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         CelestialBoss boss = create(h, "magma_titan");
         BossReference.Row row = new BossReference.Row("magma_titan",
-                List.of(gear("celestialascent:titan_sword", "frost"), gear("minecraft:netherite_axe", null)), 4,
-                List.of(gear("minecraft:netherite_helmet", null), gear("celestialascent:titan_chestplate", "tide"),
+                List.of(gear("celestialascent:titan_sword", Element.FROST), gear("minecraft:netherite_axe", null)), 4,
+                List.of(gear("minecraft:netherite_helmet", null), gear("celestialascent:titan_chestplate", Element.TIDE),
                         gear("minecraft:netherite_leggings", null), gear("minecraft:netherite_boots", null)), 4,
                 0, 0, 0, 0, 0, 13.0, 1);
         BenchGear.equip(p, row);

@@ -69,10 +69,15 @@ public final class ArmorSets {
     }
 
     /**
-     * Applies or removes set attribute bonuses so they match {@code set}. Public for test.BenchGear, which applies them to
-     * mock players (they never tick) the way the player tick does.
+     * Applies or removes set attribute bonuses so they match the set the player wears ({@link #fullSet}), as the player
+     * tick does when the set changes; calling it again changes nothing. For test.BenchGear: mock players never tick.
      */
-    public static void syncBonuses(ServerPlayer p, SetId set) {
+    public static void syncBonuses(ServerPlayer p) {
+        syncBonuses(p, fullSet(p));
+    }
+
+    /** Applies or removes set attribute bonuses so they match {@code set}. */
+    static void syncBonuses(ServerPlayer p, SetId set) {
         for (Map.Entry<SetId, List<AttrBonus>> e : BONUSES.entrySet()) {
             for (AttrBonus b : e.getValue()) {
                 AttributeInstance inst = p.getAttribute(b.attribute());

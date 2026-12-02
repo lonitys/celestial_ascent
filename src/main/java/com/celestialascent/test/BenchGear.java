@@ -2,7 +2,6 @@ package com.celestialascent.test;
 
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.boss.difficulty.BossReference;
-import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -20,7 +19,6 @@ import net.minecraft.world.item.enchantment.Enchantments;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.WeakHashMap;
 
@@ -37,7 +35,10 @@ public final class BenchGear {
         return s;
     }
 
-    /** What {@link #applyEquipment} last added to each player, to take off again before the next call. */
+    /**
+     * What {@link #applyEquipment} last added to each player, to take off again before the next call. Server thread only
+     * (GameTests).
+     */
     private static final Map<ServerPlayer, List<Map.Entry<Holder<Attribute>, ResourceLocation>>> APPLIED = new WeakHashMap<>();
 
     /**
@@ -63,7 +64,7 @@ public final class BenchGear {
             });
         }
         APPLIED.put(p, added);
-        ArmorSets.syncBonuses(p, ArmorSets.fullSet(p));
+        ArmorSets.syncBonuses(p);
     }
 
     /**
@@ -89,7 +90,7 @@ public final class BenchGear {
     /** A row's item: enchanted, and infused with its titan element if it names one. */
     public static ItemStack stack(ServerLevel level, BossReference.Gear g, ResourceKey<Enchantment> enchantment, int lvl) {
         ItemStack s = enchanted(level, g.id(), enchantment, lvl);
-        if (g.element() != null) s.set(Titans.ELEMENT.get(), Element.valueOf(g.element().toUpperCase(Locale.ROOT)));
+        if (g.element() != null) s.set(Titans.ELEMENT.get(), g.element());
         return s;
     }
 }
