@@ -253,6 +253,11 @@ SHATTER = [
     ("setting", (0, -6, 2), (60, 140, 40), 0.015),
 ]
 
+# The bones this model spins on purpose, as (animation, bone) pairs, which the Euler check spares there
+# (bosslib.euler_check, before every export): every piece its death shatters off tumbles as it flies (SHATTER), in that
+# clip only.
+SPINS = tuple(("death", b) for b, *_ in SHATTER)
+
 
 def anim_death():
     """It recoils (0..0.14 s), shivers as it cracks, then bursts (0.24 s): the crystal's halves, the mask, the shards and

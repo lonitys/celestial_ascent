@@ -40,7 +40,6 @@ import numpy as np
 import geo_preview as gp
 import stage_preview as sp
 import bosslib as bl
-import euler_local
 from animkit import attacks
 from animkit import euler
 from animkit import rig as rk
@@ -78,9 +77,10 @@ CHECK = {
 }
 
 
-# The bones keyed to turn whole turns on purpose, which the Euler check leaves out (euler_local.check): the halo and
-# the chest star spin in the renderer (VoidSovereign.spinningBones); no bone is keyed to spin.
-SPIN_BONES = ()
+# The bones this model spins on purpose, as (animation, bone) pairs, which the Euler check spares there
+# (bosslib.euler_check, before every export): none. The halo and the chest star spin in the renderer
+# (VoidSovereign.spinningBones).
+SPINS = ()
 
 
 def rig():
@@ -91,13 +91,6 @@ def rig():
     return _RIG["rig"]
 
 
-def _rests():
-    """{bone: rest rotation} of the built model (euler_local.rests), for the Euler check."""
-    if "rests" not in _RIG:
-        _RIG["rests"] = euler_local.rests(rig())
-    return _RIG["rests"]
-
-
 class _StageLegs:
     """The legs' IK (animkit.rig.BodyLegs) with the stage poses the clip carries (``posed``: stage, weight) added to the
     pelvis, the lean, the stance and the knees; read as the clip is evaluated, so the order of the calls does not matter."""
@@ -105,7 +98,7 @@ class _StageLegs:
     def __init__(self, legs):
         self.legs = legs
 
-    def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
+    def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5, planted=None):
         zero = lambda t: (0.0, 0.0, 0.0)
         hip0, body0 = hip or zero, body_rot or zero
         feet0, knee0 = feet or (lambda t: {}), knee_out or (lambda t: 0.0)
@@ -123,9 +116,10 @@ class _StageLegs:
                     st = stance(fx)[side][0]
                     f[side] = (tuple(np.asarray(a_off, float) + np.asarray(st, float)), eul)
             return f
-        return euler_local.tracked_legs(self.legs, c, lambda t: np.asarray(hip0(t), float) + add(t, "hip"),
+        return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + add(t, "hip"),
                                lambda t: np.asarray(body0(t), float) + add(t, "body"),
-                               feet_s, lambda t: knee0(t) + sum(POSE[p]["knee"] * w(t) for p, w, _ in poses()), hinge_follow)
+                               feet_s, lambda t: knee0(t) + sum(POSE[p]["knee"] * w(t) for p, w, _ in poses()), hinge_follow,
+                               continuous=True, planted=planted, shared_cache=True)
 
 
 def legs():
@@ -1499,17 +1493,9 @@ SHEETS = {
 }
 
 
-def euler_check(data):
-    """No rotation key pair of the exported file turns the long way round (animkit.euler, through euler_local.check:
-    ``SPIN_BONES`` left out), over the model's rest rotations. Both builds run it: this script's ``write`` and
-    void_sovereign.py's ``main``."""
-    return euler_local.check(data, _rests(), NAME, SPIN_BONES, rig().bones)
-
-
 def write(names=None):
     """Exports the animation file only (no texture painting): the quick loop while posing."""
     data = bl.export_anims(clips(), bl.asset_paths(NAME)["anim"], NAME)
-    euler_check(data)
     return data
 
 

@@ -202,7 +202,7 @@ def anim_spawn():
     return c
 
 
-# The bones this model spins on purpose, spared by the Euler check after every export (titanlib.euler_check): none
+# The bones this model spins on purpose, spared by the Euler check before every export (titanlib.euler_check): none
 # (its death rolls it over and sinks it, no tumble).
 SPINS = ()
 

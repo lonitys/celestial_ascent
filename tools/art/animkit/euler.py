@@ -28,12 +28,14 @@ What is here:
   a pose solved once and held): each solved value's triple is chosen with every key of the channel in view, the fixed
   keys before AND after it (and whatever else the clip already sums on the channel, a stage pose), so the whole
   channel turns the least. A solved key nearest to the key before it can still lie on the far side of the fixed key
-  after it.
+  after it. Every combination of the Frees' candidates is tried: at most ``KEYS_MAX``, or it refuses.
 - ``long_way(data, rests, spins)``: the key pairs of an exported animation file that take the long way. ``check`` raises
   on any. Rule: a pair that turns more than ``RAW_MIN`` on some axis while an equivalent triple of its second key is
   closer than ``RATIO`` times that, and whose lerp turns the bone ``LONG`` degrees farther than the direct turn; pairs
-  under ``STEP`` apart are step keys. ``spins`` names the bones that spin on purpose (a minion's death tumble): each
-  model lists its own, explicitly, and nothing else is spared.
+  under ``STEP`` apart are step keys. ``spins`` names the bones that spin on purpose, as (animation, bone) pairs (a
+  minion's death tumble, a plate spun once round in a stage change): each model lists its own, explicitly, ``()`` where
+  nothing spins, and nothing else is spared. ``check`` refuses a list with anything but such pairs, a bone the model
+  lacks or an animation the file lacks (``check_spins``).
 
 Tests: ``cd tools/art && python -m unittest animkit.test_euler``.
 """
@@ -62,6 +64,9 @@ INVISIBLE = 8.0
 SEAM_MAX = 20.0
 # A fallback seam of whole turns shows a whole turn within it: as short as the bake allows (outside a squeezed opening).
 TURN_SEAM = 0.0001
+# ``keys`` tries every combination of its Frees' candidates: at most this many (a channel with more Frees than that allows
+# is split, or its poses held as one Free).
+KEYS_MAX = 200_000
 
 
 # ------------------------------------------------------------------------------------------------ the family
@@ -460,7 +465,7 @@ def keys(c, bone, ks, rest=(0.0, 0.0, 0.0), chan="rotation"):
         return memo[key]
 
     best = None
-    for combo in _product(cands):
+    for combo in _product(cands, label=f"{getattr(c, 'name', '?')} {bone}"):
         pick = {id(f): v for f, v in zip(frees, combo)}
         tot = [_resolve(k[1], pick) + other[k[0]] for k in ks]
         cost = sum(turn(a, b) for a, b in zip(tot, tot[1:]))
@@ -470,12 +475,22 @@ def keys(c, bone, ks, rest=(0.0, 0.0, 0.0), chan="rotation"):
     return [(k[0], tuple(float(x) for x in _resolve(k[1], pick))) + tuple(k[2:]) for k in ks]
 
 
-def _product(lists):
+def _product(lists, label="keys", limit=None):
+    """Every combination of one value from each list, in order; refuses more than ``limit`` (``KEYS_MAX``) of them."""
+    limit = KEYS_MAX if limit is None else limit
+    n = math.prod(len(v) for v in lists)
+    if n > limit:
+        raise ValueError(f"{label}: {len(lists)} solved keys with {[len(v) for v in lists]} candidates make {n} combinations "
+                         f"to try, over euler.KEYS_MAX ({limit}): hold a pose as one Free, or key the channel in parts")
+    return _combos(lists)
+
+
+def _combos(lists):
     if not lists:
         yield ()
         return
     for v in lists[0]:
-        for rest in _product(lists[1:]):
+        for rest in _combos(lists[1:]):
             yield (v,) + rest
 
 
@@ -547,9 +562,25 @@ def lerp_path(v0, v1, rest=(0.0, 0.0, 0.0), n=24):
 
 
 def spun(spins, name, bone):
-    """Whether ``bone`` spins on purpose in animation ``name``: ``spins`` holds bone names (in every animation) and
-    (animation, bone) pairs."""
-    return bone in spins or (name, bone) in spins
+    """Whether ``bone`` spins on purpose in animation ``name``: ``spins`` holds (animation, bone) pairs."""
+    return (name, bone) in spins
+
+
+def check_spins(spins, data, bones=None, label="animation"):
+    """Raises unless every entry of ``spins`` is an (animation, bone) pair of the file (``data``, its parsed JSON) and,
+    with ``bones`` (the model's bone names), of the model: a bare bone name, which would spare the bone in every clip,
+    or a pair written without its trailing comma (``(("death", "head"))`` is two bare names) fails too."""
+    bad = []
+    names = data["animations"]
+    for e in spins:
+        if not (isinstance(e, (tuple, list)) and len(e) == 2 and all(isinstance(x, str) for x in e)):
+            bad.append(f"{e!r} is no (animation, bone) pair")
+            continue
+        if e[0] not in names:
+            bad.append(f"{tuple(e)}: the file has no animation {e[0]!r}")
+        if bones is not None and e[1] not in bones:
+            bad.append(f"{tuple(e)}: the model has no bone {e[1]!r}")
+    assert not bad, f"{label}: its spin list is wrong:\n  " + "\n  ".join(bad)
 
 
 def long_way(data, rests=None, raw_min=RAW_MIN, ratio=RATIO, step=STEP, long=LONG, spins=()):
@@ -592,9 +623,16 @@ def rests_of(geo):
     return {b["name"]: tuple(float(x) for x in b["rotation"]) for b in g.get("bones", []) if b.get("rotation")}
 
 
-def check(data, rests=None, label="animation", spins=()):
+def bones_of(geo):
+    """The bone names of a geo file (its parsed JSON)."""
+    return {b["name"] for b in geo["minecraft:geometry"][0].get("bones", [])}
+
+
+def check(data, rests=None, label="animation", spins=(), bones=None):
     """Raises if any key pair of the file takes the long way (``long_way``), but on the bones the model spins on purpose
-    (``spins``: bone names, or (animation, bone) pairs; each model's own explicit list)."""
+    (``spins``: (animation, bone) pairs, each model's own explicit list, checked first by ``check_spins`` against the file
+    and, given ``bones``, the model's bone names)."""
+    check_spins(spins, data, bones, label)
     hits = long_way(data, rests, spins=spins)
     lines = [f"  {n} {b}: ticks {t0:g} -> {t1:g} turn {raw:g} deg on an axis where {best:g} would do (the bone turns "
              f"{path:g} deg for a {direct:g} deg change)" for n, b, t0, t1, raw, best, path, direct in hits]

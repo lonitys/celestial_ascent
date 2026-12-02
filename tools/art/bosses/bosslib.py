@@ -637,6 +637,7 @@ def write_png(arr, path):
 from animkit.clip import Clip as SharedClip, Retime, Track, ease, env, shake, tk  # noqa: E402,F401
 from animkit.clip import num as _num, simplify as _simplify, tkey as _tkey  # noqa: E402,F401
 from animkit import attacks as _attacks  # noqa: E402
+from animkit import euler as _euler  # noqa: E402
 
 
 class Clip(SharedClip):
@@ -703,6 +704,38 @@ def wrap_spins(data, spinners):
     return data
 
 
+def spins_of(name):
+    """The bones model ``name`` spins on purpose, which the Euler check spares in those animations: ``SPINS``,
+    (animation, bone) pairs or ``()``, of its anim script (``<name>_anims.py``, a boss with the 2.0 set) or else of its
+    model script (a minion). Every model of this family lists its own, explicitly (a name with neither module, a
+    test's, spares nothing)."""
+    import importlib
+    for mod_name in (f"{name}_anims", name):
+        try:
+            mod = sys.modules.get(mod_name) or importlib.import_module(mod_name)
+        except ModuleNotFoundError as e:
+            if e.name != mod_name:
+                raise
+            continue
+        if mod_name == name or hasattr(mod, "SPINS"):
+            assert hasattr(mod, "SPINS"), f"{name}.py lists no SPINS (the bones it spins on purpose, for animkit.euler.check)"
+            return mod.SPINS
+    return ()
+
+
+def euler_check(name, data):
+    """titanlib.euler_check's twin: no rotation key pair of the model's animation file (its data, before it is written)
+    turns the long way round (animkit.euler.check), over the rest rotations of its geo file (none without one), sparing
+    only the bones it spins on purpose (``spins_of``), each checked against the file and the geo's bones."""
+    geo = asset_paths(name)["geo"]
+    rests, bones = {}, None
+    if os.path.isfile(geo):
+        with open(geo, encoding="utf-8") as f:
+            g = json.load(f)
+        rests, bones = _euler.rests_of(g), _euler.bones_of(g)
+    return _euler.check(data, rests, name, spins_of(name), bones)
+
+
 def export_anims(clips, path, name=None):
     # A converted boss's attack clips must be baked with the lead (animkit.attacks.check; the model by the file's name).
     model = name or os.path.basename(path).split(".")[0]
@@ -712,6 +745,7 @@ def export_anims(clips, path, name=None):
         data["animations"][c.name] = _attacks.baked(c)  # with the lead marker of a retimed attack clip
     if name in SPIN_WRAP:
         wrap_spins(data, SPIN_WRAP[name])
+    euler_check(model, data)    # before every write: no key pair turns the long way round (the model's SPINS spared)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         if _converted(model):   # the 2.0 set (IK and tremors bake to many keys): compact, as the titans' (a third the size)

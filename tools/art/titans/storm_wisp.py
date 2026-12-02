@@ -209,7 +209,7 @@ BURST = [
 ]
 
 
-# The bones this model spins on purpose, spared by the Euler check after every export (titanlib.euler_check): every
+# The bones this model spins on purpose, spared by the Euler check before every export (titanlib.euler_check): every
 # piece its death flings out spins as it flies (BURST), in that clip only.
 SPINS = tuple(("death", b) for b, *_ in BURST)
 

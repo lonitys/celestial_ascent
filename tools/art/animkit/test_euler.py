@@ -7,7 +7,8 @@
   the solver's own triple, settle with a seam where it shows next to nothing, sampled by the bake;
 - ``sample_finer`` samples a fast twirl until the per-axis lerp keeps to its path;
 - ``long_way``/``check`` flag the Sun Herald's long-way keys (its staff in the eclipse, a foot in the kneel), and leave
-  step keys, real big turns and short ones alone, and the bones a model spins on purpose;
+  step keys, real big turns and short ones alone, and the bones a model spins on purpose, in the clips it names
+  ((animation, bone) pairs, each checked against the file and the model: a bare name or a pair missing its comma fails);
 - ``keys`` chooses a solved key's triple with the fixed keys after it in view (the Tide Titan's water jet), on the other
   branch where that turns less, keeps a held solved pose still (on its own triple where a stage pose under it changes
   between its keys), scales a share of it after the choice, and sees what the clip already sums on the channel. Each
@@ -17,6 +18,7 @@
     cd tools/art && python -m unittest animkit.test_euler -v
 """
 import math
+import re
 import unittest
 
 import numpy as np
@@ -238,15 +240,28 @@ class LongWay(unittest.TestCase):
         without = euler.long_way(data)[0][5]
         self.assertNotEqual(with_rest, without)
 
-    def test_spins_are_spared_by_name_or_by_clip(self):
+    def test_spins_are_spared_by_clip(self):
         data = anim("back_shard", [(6, [0, 0, 0]), (20, [252, 0, 0])], "death")
         self.assertEqual(len(euler.long_way(data)), 1)
-        self.assertEqual(euler.long_way(data, spins=("back_shard",)), [])
         self.assertEqual(euler.long_way(data, spins=(("death", "back_shard"),)), [])
         self.assertEqual(len(euler.long_way(data, spins=(("idle", "back_shard"),))), 1)     # only in its own clip
-        euler.check(data, spins=("back_shard",))
+        euler.check(data, spins=(("death", "back_shard"),), bones={"back_shard", "head"})
         with self.assertRaises(AssertionError):
-            euler.check(data, spins=("head",))
+            euler.check(data, spins=(("death", "head"),), bones={"back_shard", "head"})     # another bone: still flagged
+
+    def test_spin_lists_are_checked(self):
+        data = anim("back_shard", [(6, [0, 0, 0]), (20, [12, 0, 0])], "death")
+        bones = {"back_shard", "head"}
+        euler.check(data, spins=(), bones=bones)
+        euler.check(data, spins=(("death", "head"),), bones=bones)
+        for spins, why in ((("back_shard",), "no (animation, bone) pair"),          # a bare name: every clip
+                           ((("death", "head")), "no (animation, bone) pair"),       # the pair without its comma
+                           ((("death", "tail"),), "no bone 'tail'"),
+                           ((("idle", "head"),), "no animation 'idle'"),
+                           ((("death", "head", "x"),), "no (animation, bone) pair")):
+            with self.assertRaisesRegex(AssertionError, re.escape(why)):
+                euler.check(data, spins=spins, bones=bones)
+        euler.check(data, spins=(("death", "tail"),))                               # bones unknown: the clip only
 
     def test_rests_of_a_geo(self):
         geo = {"minecraft:geometry": [{"bones": [{"name": "staff", "rotation": list(STAFF_REST)}, {"name": "body"}]}]}
@@ -339,6 +354,15 @@ class Keys(unittest.TestCase):
         got = euler.keys(c, "b", [(0.0, (0, 0, 0)), (0.5, euler.free((10, 0, 0)), "snap"), (1.0, (0, 0, 0), "io")])
         self.assertEqual(got[1], (0.5, (10.0, 0.0, 0.0), "snap"))
         self.assertEqual(got[2][2], "io")
+
+    def test_refuses_too_many_combinations(self):
+        # every Free's candidates multiply: a channel of many solved keys, each its own Free, would take hours to try
+        ks = [(0.0, (0, 0, 0))] + [(0.05 * (i + 1), euler.free((10.0 * i, 170.0, 5.0 * i))) for i in range(12)] + [(1.0, (300, 200, -300))]
+        with self.assertRaisesRegex(ValueError, "KEYS_MAX"):
+            euler.keys(self.Clip("many", 1.0), "b", ks)
+        self.assertEqual(list(euler._product([[1, 2], [3]])), [(1, 3), (2, 3)])
+        with self.assertRaisesRegex(ValueError, "8 combinations"):
+            euler._product([[1, 2]] * 3, limit=7)
 
     def test_sees_what_the_clip_sums_on_the_channel(self):
         # a stage pose on the channel at the ends (faded out where the solved key sits): the ends' totals decide

@@ -681,7 +681,6 @@ def main():
     m = build_model()
     geo, rgba, glow, anims = tl.build(NAME, m, SHADERS, clips(), visible=(7, 7, 3.2))
     import ender_colossus_anims
-    ender_colossus_anims.euler_check(anims)      # no key pair turns the long way round (animkit.euler)
     if "--preview" in sys.argv:
         print(fx.preview_rest(NAME, geo, rgba, glow, HITBOX))
         print(fx.preview_pose(NAME, geo, rgba, glow, anims, HERO[0], HERO[1]))

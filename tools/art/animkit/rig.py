@@ -63,6 +63,10 @@ class Rig:
     def rest_rot(self, bone):
         return np.array(self.bones[bone].get("rotation", [0, 0, 0]), dtype=float)
 
+    def rests(self):
+        """{bone: rest rotation} of the bones that have one (``euler.sample_finer``'s rests, ``euler.check``'s)."""
+        return {name: tuple(float(x) for x in self.rest_rot(name)) for name in self.bones if np.any(self.rest_rot(name))}
+
     def matrices(self, pose=None):
         return self.gp.bone_matrices(self.geo, pose or {})
 
@@ -168,13 +172,15 @@ class Legs:
         return out
 
     def apply(self, clip, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5, continuous=False,
-              planted=None):
+              planted=None, shared_cache=False):
         """Writes the body and leg channels of ``clip``. hip(t) -> (x, y, z) pelvis offset; body_rot(t) -> euler;
         feet(t) -> {side: (ankle_offset, foot_euler)}; knee_out(t) -> degrees. All optional (default: rest).
 
         ``continuous``: the solved leg rotations (thigh, shin, foot) are keyed through ``animkit.euler.track``, so a
         foot that tips past 180 as it kneels, or a solve that comes out on the other branch, never spins a bone the long
-        way round between two keys; the clip then calls ``euler.settle`` once it has all its channels.
+        way round between two keys; the clip then calls ``euler.settle`` once it has all its channels. The tracks' grid
+        solves are cached apart from the samples' (see below), or with them (``shared_cache``: the bosses family's walkers
+        were baked so, by the lane's local helper before it moved here, and their files stay as they are).
 
         ``planted`` (units): each leg's channels are reduced together in the bake (``animkit.clip.Chain``) so that a sole
         on the ground (its lowest corner within ``PLANTED_Y`` of it, as authored) stays within that of where it was
@@ -197,7 +203,7 @@ class Legs:
         # the continuous tracks walk a grid of their own (euler.Continuous): their solves go to a cache of their own, so
         # the other channels see exactly the times they saw before (a solve cached at a grid time a hair off a sample
         # time would move them by float noise, and the key reduction would then choose other, equally good keys)
-        at_grid = cached() if continuous else at
+        at_grid = cached() if continuous and not shared_cache else at
 
         bones = [(self.body, "position"), (self.body, "rotation")]
         for sd in self.sides:

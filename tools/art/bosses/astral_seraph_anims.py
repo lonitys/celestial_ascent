@@ -34,7 +34,6 @@ import numpy as np
 import geo_preview as gp
 import stage_preview as sp
 import bosslib as tl
-import euler_local
 from animkit import attacks
 from animkit import euler
 from animkit import rig as rk
@@ -72,9 +71,10 @@ CHECK = {
 }
 
 
-# The bones keyed to turn whole turns on purpose, which the Euler check leaves out (euler_local.check): the halo and
-# its inner ring spin in the renderer (AstralSeraph.spinningBones); no bone is keyed to spin.
-SPIN_BONES = ()
+# The bones this model spins on purpose, as (animation, bone) pairs, which the Euler check spares there
+# (bosslib.euler_check, before every export): none. The halo and its inner ring spin in the renderer
+# (AstralSeraph.spinningBones), keyed by no clip.
+SPINS = ()
 
 
 def rig():
@@ -82,13 +82,6 @@ def rig():
         from astral_seraph import build_model
         _RIG["rig"] = rk.Rig(build_model(), gp)
     return _RIG["rig"]
-
-
-def _rests():
-    """{bone: rest rotation} of the built model (euler_local.rests), for the Euler check and sample_finer."""
-    if "rests" not in _RIG:
-        _RIG["rests"] = euler_local.rests(rig())
-    return _RIG["rests"]
 
 
 # ------------------------------------------------------------------------------------------------ the base pose
@@ -1005,19 +998,10 @@ SHEETS = {
 }
 
 
-def euler_check(data):
-    """No rotation key pair of the exported file turns the long way round (animkit.euler, through euler_local.check:
-    ``SPIN_BONES`` left out), over the model's rest rotations. Both builds run it: this script's ``write`` and
-    astral_seraph.py's ``main``."""
-    return euler_local.check(data, _rests(), NAME, SPIN_BONES, rig().bones)
-
-
 def write(names=None):
     """Exports the animation file only (no texture painting): the quick loop while posing."""
     data = tl.export_anims(clips(), tl.asset_paths(NAME)["anim"], NAME)
     halo_check(data["animations"])
-    data = data
-    euler_check(data)
     return data
 
 
