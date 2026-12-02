@@ -48,20 +48,22 @@ public final class ModConfig {
         b.push("bosses");
         BOSS_PRESET = b.comment(
                         "Boss difficulty for the whole server: relaxed, standard or finale (Modpack Finale). Standard is the default.",
-                        "Relaxed: 70% health and damage, more time between attacks, no gear scaling, no minimum fight length.",
-                        "Finale: 125% health, 150% damage, less time between attacks, full gear scaling, a minimum fight length of 70%.",
-                        "DE: Bossschwierigkeit für den ganzen Server: relaxed, standard oder finale (Modpack-Finale). Standard ist voreingestellt.",
-                        "DE: Relaxed: 70 % Leben und Schaden, mehr Zeit zwischen den Angriffen, keine Ausrüstungsanpassung, keine Mindestkampfdauer.",
-                        "DE: Finale: 125 % Leben, 150 % Schaden, weniger Zeit zwischen den Angriffen, volle Ausrüstungsanpassung, Mindestkampfdauer 70 %.")
-                .defineInList("preset", Preset.STANDARD.id, Preset.ids());
-        BOSS_HEALTH_MULT = b.comment("Multiplier for every boss's base health, on top of the preset",
-                        "DE: Multiplikator für die Grundlebenspunkte aller Bosse, zusätzlich zur Voreinstellung")
+                        "Relaxed: 70% health and damage, 25% more time between attacks; bosses ignore the players' gear, no minimum fight length.",
+                        "Standard: 100% health and damage; bosses adapt to the players' gear at half strength (gear scaling 0.5), minimum fight length 40%.",
+                        "Finale: 125% health, 150% damage, 20% less time between attacks; bosses fully adapt to the players' gear, minimum fight length 70%.",
+                        "DE: Schwierigkeitsstufe der Bosse für den ganzen Server: relaxed (Entspannt), standard oder finale (Modpack-Finale). Standard ist voreingestellt.",
+                        "DE: Entspannt: 70 % Lebenspunkte und Schaden, 25 % mehr Zeit zwischen den Angriffen; Bosse achten nicht auf die Ausrüstung, keine Mindestkampfdauer.",
+                        "DE: Standard: 100 % Lebenspunkte und Schaden; Bosse passen sich der Ausrüstung zur Hälfte an (Stärke 0.5), Mindestkampfdauer 40 %.",
+                        "DE: Modpack-Finale: 125 % Lebenspunkte, 150 % Schaden, 20 % weniger Zeit zwischen den Angriffen; Bosse schätzen die Ausrüstung voll ein, Mindestkampfdauer 70 %.")
+                .define("preset", Preset.STANDARD.id, Preset::isId);
+        BOSS_HEALTH_MULT = b.comment("Multiplier for every boss's base health, on top of the difficulty preset",
+                        "DE: Multiplikator für die Grundlebenspunkte aller Bosse, zusätzlich zur Schwierigkeitsstufe")
                 .defineInRange("healthMultiplier", 1.0, 0.1, 20.0);
-        BOSS_DAMAGE_MULT = b.comment("Multiplier for every boss's damage (its minions and projectiles too), on top of the preset",
-                        "DE: Multiplikator für den Schaden aller Bosse (auch ihrer Schergen und Geschosse), zusätzlich zur Voreinstellung")
+        BOSS_DAMAGE_MULT = b.comment("Multiplier for every boss's damage (its minions and projectiles too), on top of the difficulty preset",
+                        "DE: Multiplikator für den Schaden aller Bosse (auch ihrer Schergen und Geschosse), zusätzlich zur Schwierigkeitsstufe")
                 .defineInRange("damageMultiplier", 1.0, 0.1, 20.0);
-        BOSS_SCALE_PER_PLAYER = b.comment("Extra max health per additional player within 64 blocks (0.5 = +50% each); the preset multiplies it",
-                        "DE: Zusätzliche Lebenspunkte je weiterem Spieler im Umkreis von 64 Blöcken (0,5 = je +50 %); die Voreinstellung multipliziert das")
+        BOSS_SCALE_PER_PLAYER = b.comment("Extra max health per additional player within 64 blocks (0.5 = +50% each); the difficulty preset multiplies it",
+                        "DE: Zusätzliche Lebenspunkte je weiterem Spieler im Umkreis von 64 Blöcken (0.5 = je +50 %); die Schwierigkeitsstufe multipliziert das")
                 .defineInRange("scalePerPlayer", 0.5, 0.0, 5.0);
         BOSS_LOOT_SHARE = b.comment("Fraction of a boss's max health a player must deal to receive loot",
                         "DE: Anteil der maximalen Lebenspunkte eines Bosses, den ein Spieler als Schaden verursachen muss, um Beute zu erhalten")
@@ -71,26 +73,26 @@ public final class ModConfig {
                 .define("showScaling", true);
         Map<String, BossSection> sections = new LinkedHashMap<>();
         for (String id : BossReference.BOSSES) {
-            b.comment("Values for this boss only; -1 takes the preset's value",
-                    "DE: Werte nur für diesen Boss; -1 übernimmt den Wert der Voreinstellung").push(id);
+            b.comment("Values for this boss only; -1 takes the difficulty preset's value",
+                    "DE: Werte nur für diesen Boss; -1 übernimmt den Wert der Schwierigkeitsstufe").push(id);
             sections.put(id, new BossSection(
-                    b.comment("Health multiplier instead of the preset's (the global healthMultiplier still applies)",
-                                    "DE: Lebensmultiplikator statt dem der Voreinstellung (der globale healthMultiplier gilt weiter)")
+                    b.comment("Health multiplier instead of the difficulty preset's (the global healthMultiplier still applies); -1 takes the preset's",
+                                    "DE: Lebenspunkte-Multiplikator anstelle des Werts der Schwierigkeitsstufe (der globale healthMultiplier gilt weiter); -1 übernimmt deren Wert")
                             .defineInRange("healthMultiplier", -1.0, -1.0, 20.0),
-                    b.comment("Damage multiplier instead of the preset's (the global damageMultiplier still applies)",
-                                    "DE: Schadensmultiplikator statt dem der Voreinstellung (der globale damageMultiplier gilt weiter)")
+                    b.comment("Damage multiplier instead of the difficulty preset's (the global damageMultiplier still applies); -1 takes the preset's",
+                                    "DE: Schadensmultiplikator anstelle des Werts der Schwierigkeitsstufe (der globale damageMultiplier gilt weiter); -1 übernimmt deren Wert")
                             .defineInRange("damageMultiplier", -1.0, -1.0, 20.0),
-                    b.comment("Multiplies the time between its attacks (0.8 = 20% less); windups and warnings never change",
-                                    "DE: Multipliziert die Zeit zwischen seinen Angriffen (0,8 = 20 % weniger); Ausholen und Warnungen bleiben gleich")
+                    b.comment("Multiplies the time between its attacks (0.8 = 20% less); windups and warnings never change; -1 takes the preset's",
+                                    "DE: Multipliziert die Zeit zwischen seinen Angriffen (0.8 = 20 % weniger); Ausholen und Warnungen bleiben gleich; -1 übernimmt den Wert der Schwierigkeitsstufe")
                             .defineInRange("attackPace", -1.0, -1.0, 4.0),
-                    b.comment("How strongly it adapts to the players' gear, 0 (off) to 1",
-                                    "DE: Wie stark er sich an die Ausrüstung der Spieler anpasst, 0 (aus) bis 1")
+                    b.comment("How strongly it adapts to the players' gear, 0 to 1; 0 is a real value (off), -1 takes the preset's",
+                                    "DE: Wie stark er sich an die Ausrüstung der Spieler anpasst, 0 bis 1; 0 ist ein echter Wert (aus), -1 übernimmt den Wert der Schwierigkeitsstufe")
                             .defineInRange("gearScaling", -1.0, -1.0, 1.0),
-                    b.comment("Share of its target fight length it lasts at least, 0 to 1 (0 = off)",
-                                    "DE: Anteil seiner Ziel-Kampfdauer, den er mindestens hält, 0 bis 1 (0 = aus)")
+                    b.comment("Share of its target fight length it lasts at least, 0 to 1; 0 is a real value (off), -1 takes the preset's",
+                                    "DE: Anteil seiner Ziel-Kampfdauer, den er mindestens hält, 0 bis 1; 0 ist ein echter Wert (aus), -1 übernimmt den Wert der Schwierigkeitsstufe")
                             .defineInRange("minFightShare", -1.0, -1.0, 1.0),
-                    b.comment("Multiplies the gear it expects (2.0 = expect gear twice as strong)",
-                                    "DE: Multipliziert die Ausrüstung, die er erwartet (2,0 = doppelt so starke Ausrüstung)")
+                    b.comment("Multiplies the gear it expects (2.0 = expect gear twice as strong); -1 means the reference as is (1.0), presets have no value for this",
+                                    "DE: Multipliziert die Ausrüstung, die er erwartet (2.0 = doppelt so starke Ausrüstung); -1 bedeutet die Referenz unverändert (1.0), die Schwierigkeitsstufen haben hier keinen Wert")
                             .defineInRange("referenceGear", -1.0, -1.0, 10.0)));
             b.pop();
         }

@@ -140,6 +140,19 @@ public final class TuningTests {
         h.succeed();
     }
 
+    /** The preset key accepts any case; an unknown value is corrected to standard. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void presetKeyAcceptsAnyCase(GameTestHelper h) {
+        CommentedConfig ok = new TomlParser().parse("[bosses]\npreset = \"Finale\"\n");
+        ModConfig.SPEC.correct(ok);
+        CoreTests.eq(h, "Finale", ok.get("bosses.preset"), "an upper-case preset survives correction");
+        CoreTests.eq(h, Preset.FINALE, Preset.byName(ok.get("bosses.preset")), "and reads as finale");
+        CommentedConfig bad = new TomlParser().parse("[bosses]\npreset = \"hard\"\n");
+        ModConfig.SPEC.correct(bad);
+        CoreTests.eq(h, "standard", bad.get("bosses.preset"), "an unknown preset is corrected to standard");
+        h.succeed();
+    }
+
     /** One section per boss, in ladder order. */
     @GameTest(template = CoreTests.FLOOR, batch = PURE)
     public static void configHasASectionPerBoss(GameTestHelper h) {

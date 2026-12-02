@@ -39,6 +39,11 @@ public enum Preset {
         return STANDARD;
     }
 
+    /** Whether a config value names a preset: any case, trimmed, exactly what {@link #byName} accepts as a known id. */
+    public static boolean isId(Object value) {
+        return value instanceof String s && ids().contains(s.trim().toLowerCase(Locale.ROOT));
+    }
+
     /** The config ids in order: relaxed, standard, finale. */
     public static List<String> ids() {
         return Arrays.stream(values()).map(p -> p.id).toList();
