@@ -112,7 +112,8 @@ damage multiplier = clamp(1 + (mean defense ratio - 1) × strength, 1, 2.5)
 - **Target length:** each boss has one in `BossReference`. It is its Standard fight length at reference gear, measured by the bench in §4.
 - **How the cap works:** the boss loses at most `window / minFightTicks` of its effective max health in any window of 100 ticks. Short bursts get through. Sustained melting doesn't.
 - **What it covers:** every damage source that goes through the boss's `hurt`: players, their pets, turrets, magic, damage over time, the environment.
-- **Scenes** don't count: the boss can't be hurt during them anyway.
+- **Scenes** don't count: the boss can't be hurt during them anyway. Damage taken just before a scene stays in the window for the rest of its 100 ticks.
+- **Minor bosses** (the Ender Colossus's guards) skip the safety net and the gear scaling: the net meters the fight against the boss itself. They keep their own type's preset and global health and damage, the health per player, the 8 % per-hit cap and poise.
 - **Absorbed damage shows:** a short shimmer on the boss and a soft sound, at most once every 10 ticks.
 - **Example:** a target of 180 s at Standard (40 %) gives a minimum of 72 s, so at most about 6.9 % of the boss's health in any 5 s.
 
