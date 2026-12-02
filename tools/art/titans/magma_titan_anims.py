@@ -224,6 +224,9 @@ def solve_both(c, t_tick, target_r, guess, **kw):
 
 # The chest-beat: the fist's knuckles on its chest plates, and drawn back out before it (model px, for the right).
 POUND_HIT, POUND_BACK = (-5.0, 44.0, -15.0), (-24.0, 46.0, -34.0)
+# The shoulders through the chest-beats (the right arm's position; the left mirrored): squared out and forward, so the
+# arms beat the chest from its front instead of swinging their shoulder boulders and upper arms into it.
+POUND_SHOULDER = (-4.0, 2.5, -2.0)
 
 
 def pounds_at(c, t_tick):
@@ -855,7 +858,12 @@ def _transition(name, frm, to, roar):
                                        shake(t, 17, 0.9, 1) * env(t, tk(24), tk(28), tk(42), tk(48))))
     # both fists up over its head, struck onto SLAM_FIST and its mirror on the beat (solved strictly: the lava bursts
     # there; the arms' position keys first, so the solve allows for them), then into the roar
-    sym(c, "{}_arm", (0, a["armpos"]), (S, (0, 0.4, 0)), (44, (0, 0.8, 0)), (60, b["armpos"]), (70, b["armpos"]), pos=True)
+    if "pounds" in roar:      # the chest-beat: the shoulders squared out, so the arms beat the chest from its front
+        p0, p1 = roar["pounds"][0], roar["pounds"][-1]
+        sym(c, "{}_arm", (0, a["armpos"]), (S, (0, 0.4, 0)), (p0 - 2, POUND_SHOULDER), (p1, POUND_SHOULDER), (60, b["armpos"]),
+            (70, b["armpos"]), pos=True)
+    else:
+        sym(c, "{}_arm", (0, a["armpos"]), (S, (0, 0.4, 0)), (44, (0, 0.8, 0)), (60, b["armpos"]), (70, b["armpos"]), pos=True)
     hits = solve_both(c, S, SLAM_FIST, (-17, -7, -7, -48), strict=1.0, ground=0.0)
     over = (-170, 0, 6, -32)
     if "pounds" in roar:      # the roar's arm keys are chest-beats, solved on this clip's trunk
@@ -945,6 +953,8 @@ def anim_intro():
                    (120, (0, 0, 0))))
     # curled with the fists drawn in under it, flung wide on the burst, pounding its chest (alternating), up for the
     # slam, the fists struck onto SLAM_FIST (solved strictly: the lava bursts there)
+    sym(c, "{}_arm", (0, (0, 0, 0)), (pounds[0] - 4, (0, 0, 0)), (pounds[0] - 1, POUND_SHOULDER), (pounds[-1] + 1, POUND_SHOULDER),
+        (pounds[-1] + 5, (0, 0, 0)), pos=True)
     hits = solve_both(c, S, SLAM_FIST, (-17, -7, -7, -48), strict=1.0, ground=0.0)
     beats = pounds_at(c, 56)
     over = (-170, 0, 6, -32)
