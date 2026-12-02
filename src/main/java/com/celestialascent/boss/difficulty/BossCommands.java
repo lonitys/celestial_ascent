@@ -27,13 +27,15 @@ public final class BossCommands {
     @SubscribeEvent
     public static void register(RegisterCommandsEvent e) {
         e.getDispatcher().register(Commands.literal("celestialascent").requires(s -> s.hasPermission(2))
-                .then(Commands.literal("boss").then(Commands.literal("info").executes(ctx -> info(ctx.getSource())))));
+                .then(Commands.literal("boss").requires(s -> s.hasPermission(2)).then(Commands.literal("info").executes(ctx -> info(ctx.getSource())))));
     }
 
     public static int info(CommandSourceStack src) {
         CelestialBoss boss = nearest(src.getLevel(), src.getPosition());
         if (boss == null) {
-            src.sendFailure(Component.literal("No Celestial Ascent boss within " + (int) RANGE + " blocks"));
+            Vec3 at = src.getPosition();
+            src.sendFailure(Component.literal(String.format(java.util.Locale.ROOT, "No Celestial Ascent boss within %d blocks of %d %d %d in %s",
+                    (int) RANGE, (int) Math.floor(at.x), (int) Math.floor(at.y), (int) Math.floor(at.z), src.getLevel().dimension().location())));
             return 0;
         }
         for (String line : BossInfo.lines(boss)) src.sendSuccess(() -> Component.literal(line), false);

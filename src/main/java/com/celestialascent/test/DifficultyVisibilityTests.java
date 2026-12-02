@@ -193,35 +193,39 @@ public final class DifficultyVisibilityTests {
                 "before reference gear", "safety net: lost", "left now")) {
             h.assertTrue(all.contains(part), "info shows \"" + part + "\":\n" + all);
         }
-        System.out.println("boss info sample:\n" + all);
         List<String> said = new ArrayList<>();
         h.getLevel().getServer().getCommands().performPrefixedCommand(source(h, boss.position(), said, 4), "celestialascent boss info");
         CoreTests.eq(h, lines, said, "the command says the same lines");
         List<String> denied = new ArrayList<>();
         h.getLevel().getServer().getCommands().performPrefixedCommand(source(h, boss.position(), denied, 1), "celestialascent boss info");
-        h.assertTrue(denied.isEmpty() || denied.stream().noneMatch(l -> l.contains("frost_titan")), "a non-operator gets no boss info");
+        h.assertTrue(!denied.isEmpty() && denied.get(0).toLowerCase().contains("unknown or incomplete command"), "a non-operator gets the unknown-command failure: " + denied);
         CoreTests.cleanUp(h, boss, p);
         h.succeed();
     }
 
     /** The nearest boss is a main boss before a nearer minor one; a minor boss alone says it has no net and no scaling. */
-    @GameTest(template = CoreTests.FLOOR, batch = "b1_info")
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_info_guard")
     public static void bossInfoPrefersMainBossOverGuard(GameTestHelper h) {
         FrostTitan boss = DifficultyWiringTests.frost(h);
-        SentinelConstruct guard = h.spawn(Empire.SENTINEL.get(), new BlockPos(8, 1, 4));
-        guard.setNoAi(true);
-        guard.skipIntro();
-        guard.setMinorBoss(true);
-        List<String> said = new ArrayList<>();
-        Vec3 nearGuard = guard.position();
-        h.getLevel().getServer().getCommands().performPrefixedCommand(source(h, nearGuard, said, 4), "celestialascent boss info");
-        h.assertTrue(said.get(0).contains("frost_titan"), "the main boss, though the guard is nearer: " + said);
-        boss.discard();
-        said.clear();
-        h.getLevel().getServer().getCommands().performPrefixedCommand(source(h, nearGuard, said, 4), "celestialascent boss info");
-        h.assertTrue(said.get(0).contains("sentinel_construct") && said.contains("minor boss: no safety net, no gear scaling"),
-                "alone, the guard is described as minor: " + said);
-        guard.discard();
+        SentinelConstruct guard = null;
+        try {
+            guard = h.spawn(Empire.SENTINEL.get(), new BlockPos(8, 1, 4));
+            guard.setNoAi(true);
+            guard.skipIntro();
+            guard.setMinorBoss(true);
+            List<String> said = new ArrayList<>();
+            Vec3 nearGuard = guard.position();
+            h.getLevel().getServer().getCommands().performPrefixedCommand(source(h, nearGuard, said, 4), "celestialascent boss info");
+            h.assertTrue(said.get(0).contains("frost_titan"), "the main boss, though the guard is nearer: " + said);
+            boss.discard();
+            said.clear();
+            h.getLevel().getServer().getCommands().performPrefixedCommand(source(h, nearGuard, said, 4), "celestialascent boss info");
+            h.assertTrue(said.get(0).contains("sentinel_construct") && said.contains("minor boss: no safety net, no gear scaling"),
+                    "alone, the guard is described as minor: " + said);
+        } finally {
+            boss.discard();
+            if (guard != null) guard.discard();
+        }
         h.succeed();
     }
 }

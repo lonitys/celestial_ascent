@@ -20,17 +20,17 @@ public final class BossInfo {
             out.add(String.format(Locale.ROOT, "preset: %s | damage factor x%.2f", t.preset().id, boss.damageFactor()));
             return out;
         }
-        out.add(String.format(Locale.ROOT,
-                "preset: %s | health x%.2f, damage x%.2f, attack pace x%.2f, gear scaling %.2f, min fight %.0f%%, reference gear x%.2f, +%.0f%% health per added player",
-                t.preset().id, t.health(), t.damage(), t.attackPace(), t.gearScaling(), t.minFightShare() * 100, t.referenceGear(), t.perPlayer() * 100));
+        out.add(String.format(Locale.ROOT, "preset: %s | health x%.2f, damage x%.2f, attack pace x%.2f",
+                t.preset().id, t.health(), t.damage(), t.attackPace()));
+        out.add(String.format(Locale.ROOT, "gear scaling %.2f, min fight %.0f%%, reference gear x%.2f, +%.0f%% health per added player",
+                t.gearScaling(), t.minFightShare() * 100, t.referenceGear(), t.perPlayer() * 100));
         GearScaling.Multipliers m = boss.gearMultipliers();
         out.add(String.format(Locale.ROOT, "max health %.1f (effective %.1f), damage factor x%.2f | gear: health x%.2f, damage x%.2f",
                 boss.getMaxHealth(), boss.effectiveMaxHealth(), boss.damageFactor(), m.health(), m.damage()));
         BossReference.Row row = BossReference.row(boss.bossId().getPath());
         if (row != null) {
             double hit = GearScore.difficultyHit(boss, row.typicalHit() * t.damage());
-            double defenseRef = GearScore.referenceDefense(row, hit);
-            boolean tuned = t.referenceGear() != 1.0;
+            double ref = t.referenceGear();
             boolean any = false;
             for (Player p : boss.participants()) {
                 any = true;
@@ -38,18 +38,17 @@ public final class BossInfo {
                     out.add(String.format(Locale.ROOT, "player %s: creative, not scored", p.getScoreboardName()));
                     continue;
                 }
-                double off = GearScore.offense(p, boss) / row.offense(), def = GearScore.defense(p, boss, hit) / defenseRef;
+                GearScaling.Ratios r = boss.gearRatios(p); // before the reference gear, as the scaling takes it
                 GearScaling.Ratios best = boss.gearBest(p.getUUID());
-                StringBuilder sb = new StringBuilder(String.format(Locale.ROOT,
-                        "player %s: offense %.1f (x%.2f of the boss's reference), defense %.1f (x%.2f)",
-                        p.getScoreboardName(), GearScore.offense(p, boss), off, GearScore.defense(p, boss, hit), def));
-                if (tuned) {
-                    sb.append(String.format(Locale.ROOT, "; against its reference gear x%.2f: offense x%.2f, defense x%.2f",
-                            t.referenceGear(), off / t.referenceGear(), def / t.referenceGear()));
+                out.add(String.format(Locale.ROOT, "player %s: offense %.1f (x%s of the boss's reference), defense %.1f (x%s)",
+                        p.getScoreboardName(), GearScore.offense(p, boss), r == null ? "?" : String.format(Locale.ROOT, "%.2f", r.offense()),
+                        GearScore.defense(p, boss, hit), r == null ? "?" : String.format(Locale.ROOT, "%.2f", r.defense())));
+                if (ref != 1.0 && r != null) {
+                    out.add(String.format(Locale.ROOT, "    against its reference gear x%.2f: offense x%.2f, defense x%.2f (counted as at least x1 in the mean)",
+                            ref, r.offense() / ref, r.defense() / ref));
                 }
-                sb.append(best == null ? "; best this fight: not seen" : String.format(Locale.ROOT,
-                        "; best this fight (before reference gear): offense x%.2f, defense x%.2f", best.offense(), best.defense()));
-                out.add(sb.toString());
+                out.add(best == null ? "    best this fight: not seen" : String.format(Locale.ROOT,
+                        "    best this fight (before reference gear): offense x%.2f, defense x%.2f", best.offense(), best.defense()));
             }
             if (!any) out.add("no players near");
         }

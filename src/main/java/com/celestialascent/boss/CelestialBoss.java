@@ -2510,18 +2510,30 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * boss, not its adds), a boss without a reference row or with gear scaling off.
      */
     private GearScaling.Multipliers scaleToGear(List<Player> around, BossTuning t) {
-        BossReference.Row row = BossReference.row(bossId().getPath());
-        if (minorBoss || row == null || t.gearScaling() <= 0) return GearScaling.Multipliers.NONE;
-        double hit = GearScore.difficultyHit(this, row.typicalHit() * t.damage());
-        double defenseRef = GearScore.referenceDefense(row, hit);
+        if (minorBoss || BossReference.row(bossId().getPath()) == null || t.gearScaling() <= 0) return GearScaling.Multipliers.NONE;
         List<UUID> present = new ArrayList<>();
         for (Player p : around) {
             if (p.isCreative()) continue; // participants() already leaves spectators out
-            double offense = GearScore.offense(p, this) / row.offense(), defense = GearScore.defense(p, this, hit) / defenseRef;
-            if (Double.isFinite(offense) && Double.isFinite(defense)) gear.observe(p.getUUID(), new GearScaling.Ratios(offense, defense));
+            GearScaling.Ratios r = gearRatios(p);
+            if (r != null) gear.observe(p.getUUID(), r);
             present.add(p.getUUID());
         }
         return gear.multipliers(present, t.gearScaling(), t.referenceGear());
+    }
+
+    /**
+     * One player's gear ratios to this boss's reference row, before the boss's referenceGear: offense over the reference
+     * offense, defense over the reference defense against the typical hit at this tuning's damage, as the world's
+     * difficulty scales it. The one place that computes them: the gear scaling and {@code /celestialascent boss info} both
+     * call it. Null without a reference row, or if a ratio is not finite (then it is never observed). Server side.
+     */
+    public @org.jetbrains.annotations.Nullable GearScaling.Ratios gearRatios(Player p) {
+        BossReference.Row row = BossReference.row(bossId().getPath());
+        if (row == null) return null;
+        double hit = GearScore.difficultyHit(this, row.typicalHit() * tuning().damage());
+        double offense = GearScore.offense(p, this) / row.offense();
+        double defense = GearScore.defense(p, this, hit) / GearScore.referenceDefense(row, hit);
+        return Double.isFinite(offense) && Double.isFinite(defense) ? new GearScaling.Ratios(offense, defense) : null;
     }
 
     /**
