@@ -1,10 +1,12 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.core.ModConfig;
+import com.celestialascent.titans.FrostTitan;
 import com.electronwill.nightconfig.core.CommentedConfig;
 import com.electronwill.nightconfig.toml.TomlParser;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -160,12 +162,17 @@ public final class TuningTests {
         h.succeed();
     }
 
-    /** Values set in the config reach the resolver: the preset, a boss's own section, the fall-through of the others. */
+    /**
+     * Values set in the config reach the resolver: the preset, a boss's own section, the fall-through of the others. A
+     * boss that read the config before the change picks it up on its next scaling update.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = CONFIG, timeoutTicks = 100)
     public static void configReachesTheResolver(GameTestHelper h) {
         ModConfigSpec.DoubleValue frostDamage = ModConfig.BOSS_SECTIONS.get("frost_titan").damage();
         double global = ModConfig.BOSS_DAMAGE_MULT.get(), globalHealth = ModConfig.BOSS_HEALTH_MULT.get();
+        FrostTitan boss = DifficultyWiringTests.frost(h);
         try {
+            CoreTests.eq(h, Preset.STANDARD, boss.tuning().preset(), "the boss has read the config before the change");
             ModConfig.BOSS_PRESET.set("finale");
             frostDamage.set(2.0);
             BossTuning frost = BossTuning.forBoss("frost_titan"), tide = BossTuning.forBoss("tide_titan");
@@ -174,16 +181,40 @@ public final class TuningTests {
             near(h, 1.5 * global, tide.damage(), "the tide titan falls through to finale");
             near(h, 1.25 * globalHealth, tide.health(), "finale health");
             near(h, 1.5 * global, BossTuning.forBoss(null).damage(), "no boss: the preset and the global options");
+            boss.rescaleNow();
+            CoreTests.eq(h, Preset.FINALE, boss.tuning().preset(), "a boss picks the config up on its next scaling update");
+            near(h, 2.0 * global, boss.damageFactor(), "with its own section's damage");
+        } finally {
+            restoreConfig(h.getLevel());
+            boss.discard();
+        }
+        CoreTests.eq(h, Preset.STANDARD, BossTuning.forBoss("frost_titan").preset(), "restored");
+        h.succeed();
+    }
+
+    /**
+     * Every boss reads its own section ({@code bosses.<path of its bossId>}): each section gets its own damage, and a boss
+     * whose id path missed its section would fall through to the preset's.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = CONFIG, timeoutTicks = 100)
+    public static void everyBossReadsItsOwnSection(GameTestHelper h) {
+        double global = ModConfig.BOSS_DAMAGE_MULT.get();
+        List<String> ids = BossReference.BOSSES;
+        try {
+            for (int i = 0; i < ids.size(); i++) ModConfig.BOSS_SECTIONS.get(ids.get(i)).damage().set(1.1 + 0.1 * i);
+            for (int i = 0; i < ids.size(); i++) {
+                CelestialBoss boss = BossReferenceTests.create(h, ids.get(i)); // made, never added: its tuning reads the config
+                near(h, (1.1 + 0.1 * i) * global, boss.damageFactor(), ids.get(i) + " (bossId " + boss.bossId() + ") reads its own section");
+            }
         } finally {
             restoreConfig(h.getLevel());
         }
-        CoreTests.eq(h, Preset.STANDARD, BossTuning.forBoss("frost_titan").preset(), "restored");
         h.succeed();
     }
 
     @AfterBatch(batch = CONFIG)
     public static void restoreConfig(ServerLevel level) {
         ModConfig.BOSS_PRESET.set(Preset.STANDARD.id);
-        ModConfig.BOSS_SECTIONS.get("frost_titan").damage().set(-1.0);
+        for (ModConfig.BossSection s : ModConfig.BOSS_SECTIONS.values()) s.damage().set(-1.0);
     }
 }

@@ -69,6 +69,10 @@ All symbols the plan names were found on the merged base; none was renamed. Path
 Old tests that got `boss.retune(BossTuning.legacy())` because B1's defaults (gear scaling, safety net) changed what they
 measure, with the reason. (Filled by Tasks 11 and 12.)
 
+- **Task 10** (bosses read their tuning: preset health, per-player health, damage factor): none. Standard with the
+  default global options gives every old number exactly (health ×1, +50 % per added player, damage ×1); the full suite
+  (1278) passed unchanged.
+
 ## Attack survey (2.0)
 
 ## Fight bench (2.0)

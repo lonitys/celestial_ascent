@@ -1,5 +1,7 @@
 package com.celestialascent.boss;
 
+import com.celestialascent.boss.difficulty.BossReference;
+import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.ModConfig;
@@ -246,6 +248,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** The home teleport waits at most this many ticks for a running attack to end. */
     public static final int HOME_WAIT_MAX = 60;
     private boolean scaledOnce;
+    /** The resolved difficulty, read from the config again on every scaling update ({@link #tuning()}). */
+    private BossTuning tuning;
+    /** A GameTest's or the bench's tuning ({@link #retune}), used instead of the config; never saved. */
+    private BossTuning tuningOverride;
     private float damageScale = 1f;
     /** Where the boss belongs: its altar (summoned), else where it appeared (set on its first tick). Saved. */
     private BlockPos home;
@@ -1194,7 +1200,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-        if (!scaledOnce || tickCount % 100 == 0) updateScaling();
+        if (!scaledOnce || tickCount % SCALING_EVERY == 0) updateScaling();
         bossEvent.setProgress(getHealth() / getMaxHealth());
         if (!introDone) beginIntro();
 
@@ -2294,16 +2300,71 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return effectiveMax > ATTRIBUTE_CAP ? effectiveMax / ATTRIBUTE_CAP : 1.0;
     }
 
-    /** True maximum health: base x config x player scaling (may exceed the 1024 attribute cap). */
+    /** True maximum health: base x tuning x gear x player scaling (may exceed the 1024 attribute cap). */
     public double effectiveMaxHealth() {
         return getMaxHealth() * damageScale;
     }
 
+    /** How often (ticks) a boss rescales to the players around it, their gear and the config. */
+    public static final int SCALING_EVERY = 100;
+    /** Players within this many blocks of a boss are its participants: they scale its health, and their gear counts. */
+    public static final double PARTICIPANT_RADIUS = 64;
+
+    /**
+     * The boss's difficulty values (B1 spec §1): a {@link #retune} if one is set, else the config's for this boss type, read
+     * again on every scaling update, so a changed config takes effect within {@link #SCALING_EVERY} ticks.
+     * <p>
+     * Server side only. The config (COMMON) is not synced: a client would read its own file, so on a client this is
+     * {@link BossTuning#DEFAULT}, never the client's config, and nothing a player sees may depend on it (what players see
+     * of the scaling comes from the server: the health attribute, the boss bar).
+     */
+    public BossTuning tuning() {
+        if (tuningOverride != null) return tuningOverride;
+        if (level().isClientSide) return BossTuning.DEFAULT;
+        if (tuning == null) tuning = configTuning();
+        return tuning;
+    }
+
+    /** This boss type's values from the config: its own section is {@code bosses.<path of bossId()>}. Server side. */
+    private BossTuning configTuning() {
+        return BossTuning.forBoss(bossId().getPath());
+    }
+
+    /** GameTest and bench hook: uses {@code t} instead of the config (null: the config again) and rescales at once. */
+    public void retune(@org.jetbrains.annotations.Nullable BossTuning t) {
+        tuningOverride = t;
+        rescaleNow();
+    }
+
+    /**
+     * GameTest hook: the scaling update now (players, gear, config), as the AI step does every {@link #SCALING_EVERY}
+     * ticks. Server side; nothing on a client.
+     */
+    public void rescaleNow() {
+        updateScaling();
+    }
+
+    /** Players within {@link #PARTICIPANT_RADIUS} blocks, alive and no spectators (creative players count, as in 1.x). */
+    public List<Player> participants() {
+        return level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(PARTICIPANT_RADIUS), p -> !p.isSpectator() && p.isAlive());
+    }
+
+    /**
+     * The multiplier on every hit of this boss and its helpers (B1 spec §1): its tuning's damage (preset, global option,
+     * its own section). Its minions, the Ender Colossus's bullets, the Sun Herald's sun fire and the Void Sovereign's
+     * wraiths use it too: a new damage path of a boss multiplies by it. Server side, as damage is ({@link #tuning()}).
+     */
+    public double damageFactor() {
+        return tuning().damage();
+    }
+
     private void updateScaling() {
+        if (level().isClientSide) return; // the config and the health attribute are the server's (tuning())
         scaledOnce = true;
-        int players = Math.max(1, level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(64),
-                p -> !p.isSpectator() && p.isAlive()).size());
-        double effective = scaledHealth(baseMaxHealth() * ModConfig.BOSS_HEALTH_MULT.get(), players, ModConfig.BOSS_SCALE_PER_PLAYER.get());
+        if (tuningOverride == null) tuning = configTuning();
+        BossTuning t = tuning();
+        int players = Math.max(1, participants().size());
+        double effective = scaledHealth(baseMaxHealth() * t.health(), players, t.perPlayer());
         double attribute = Math.min(effective, ATTRIBUTE_CAP);
         AttributeInstance inst = getAttribute(Attributes.MAX_HEALTH);
         damageScale = (float) damageScaleFor(effective);
@@ -2481,7 +2542,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * Scaled boss damage ({@code bosses.damageMultiplier}) to one target; never to an ally (its minions). {@link #strike}
+     * Scaled boss damage ({@link #damageFactor()}) to one target; never to an ally (its minions). {@link #strike}
      * without its answer: a move that marks targets as struck uses strike.
      */
     public void hitTarget(LivingEntity e, float damage) {
@@ -2489,7 +2550,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * {@link #hitTarget}, telling whether the hit landed: scaled boss damage ({@code bosses.damageMultiplier}) to one
+     * {@link #hitTarget}, telling whether the hit landed: scaled boss damage ({@link #damageFactor()}) to one
      * target, never to an ally, and true when the target's {@code hurt} took it. A hit stronger than the one that started
      * the target's damage immunity lands for the difference, and counts: true.
      * <p>
@@ -2550,7 +2611,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         strikeBlocked = false;
         try {
             DamageSource src = hazard ? BossHazardDamage.of(this) : damageSources().mobAttack(this);
-            boolean landed = e.hurt(src, (float) (damage * ModConfig.BOSS_DAMAGE_MULT.get()));
+            boolean landed = e.hurt(src, (float) (damage * damageFactor()));
             return landed || strikeBlocked;
         } finally {
             // Restored, not cleared: something the hit sets off (a death, a damage event) may strike again in between.
