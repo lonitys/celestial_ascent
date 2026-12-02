@@ -36,39 +36,6 @@ public abstract class TitanBoss extends CelestialBoss {
         };
     }
 
-    /** What a walker keeps of its velocity each tick on ordinary ground: the block's friction 0.6 times the air's 0.91. */
-    public static final double GROUND_KEEP = 0.6 * 0.91;
-
-    /**
-     * The titan's steady walking speed on ordinary ground in a stage (phase 0, 1, 2), blocks a tick. Its move control
-     * drives it at full speed ({@code BossChaseGoal}'s modifier 1), so vanilla's travel gives: its input is its speed
-     * attribute s ({@code Mob.setSpeed} sets zza to it), times 0.98 ({@code LivingEntity.aiStep}); each tick the input
-     * times s is added to its velocity, it moves by that, and {@link #GROUND_KEEP} of it is kept for the next tick. So it
-     * settles at moving 0.98 s&sup2; / (1 - k) a tick (k = 0.546: an attribute of 0.24 walks 0.124 blocks a tick, 2.5 a
-     * second). The walk clips' planted feet slide back at this speed, scaled by the stage's size (exported as the point
-     * {@code walk_speed}; {@code TitanAnimTests} measures it in game).
-     */
-    public double walkSpeed(int phase) {
-        double s = getAttributeBaseValue(Attributes.MOVEMENT_SPEED) * stageSpeed(phase);
-        return 0.98 * s * s / (1 - GROUND_KEEP);
-    }
-
-    /** How much faster than its base speed the titan moves in a stage (phase 0, 1, 2): 1, unless it speeds up. */
-    protected double stageSpeed(int phase) {
-        return 1;
-    }
-
-    /**
-     * The walk's points for the timings file, for a titan that walks: {@code walk_speed}, its steady walking speed in
-     * stages 1, 2 and 3 (model pixels a second: {@link #walkSpeed} times 16 times 20), and {@code stage_size}, the
-     * render scale of each stage ({@link #stageSize}). The walk clips scale their strides by them, so planted feet stay
-     * planted at each stage's size and speed (tools/art/animkit/rig.py, {@code stride}).
-     */
-    protected void exportWalk(com.celestialascent.boss.BossTimings.Extras x) {
-        x.point("walk_speed", walkSpeed(0) * 320, walkSpeed(1) * 320, walkSpeed(2) * 320);
-        x.point("stage_size", 1.0, 1.0 + STAGE_GROWTH, 1.0 + 2 * STAGE_GROWTH);
-    }
-
     public static AttributeSupplier.Builder titanAttributes(double health, double damage, double speed, double armor) {
         return Monster.createMonsterAttributes()
                 .add(Attributes.MAX_HEALTH, health)

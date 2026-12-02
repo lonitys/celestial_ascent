@@ -1826,6 +1826,7 @@ public class EnderColossus extends CelestialBoss {
      */
     @Override
     protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        exportWalk(x);
         x.point("ambush_grip", AMBUSH_GRIP);
         x.point("intro_grip_right", INTRO_GRIP_RIGHT);
         x.point("intro_grip_left", INTRO_GRIP_LEFT);

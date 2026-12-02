@@ -15,6 +15,7 @@ import java.util.List;
 /**
  * Animation hooks of the Stars bosses (Bosses 2.0, phase 3 round C): the parts that spin on their own and the blend they
  * allow. That no clip keys a spinning bone's rotation is checked for every boss in AnimationTests.spinningBonesAreNeverKeyed.
+ * The Herald walks: its exported walk speed is its speed in game (TitanAnimTests.walks; the fliers have no walk).
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -49,6 +50,16 @@ public final class StarsAnimTests {
     public static void seraphHaloSpinsOnItsOwn(GameTestHelper h) {
         spinsOnItsOwn(h, Stars.SERAPH.get().create(h.getLevel()), List.of("halo", "halo_inner"));
         h.succeed();
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = TitanAnimTests.WALK)
+    public static void heraldWalkSpeedIsTheTimings(GameTestHelper h) {
+        TitanAnimTests.walks(h, Stars.HERALD.get(), 0);
+    }
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = TitanAnimTests.WALK)
+    public static void heraldStageThreeWalkSpeedIsTheTimings(GameTestHelper h) {
+        TitanAnimTests.walks(h, Stars.HERALD.get(), 2);
     }
 
     @GameTest(template = CoreTests.FLOOR)

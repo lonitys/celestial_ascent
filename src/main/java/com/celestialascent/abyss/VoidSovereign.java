@@ -1611,6 +1611,7 @@ public class VoidSovereign extends CelestialBoss {
      */
     @Override
     protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        exportWalk(x);
         x.point("intro_star", INTRO_STAR);
         x.point("death_star", DEATH_STAR);
         x.beat("attack.shadow_step", "step", STEP_AT);

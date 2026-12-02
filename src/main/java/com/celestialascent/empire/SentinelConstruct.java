@@ -1439,6 +1439,7 @@ public class SentinelConstruct extends CelestialBoss {
      */
     @Override
     protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        exportWalk(x);
         x.point("repair_right", REPAIR_RIGHT);
         x.point("repair_left", REPAIR_LEFT);
         x.point("repair_core", REPAIR_CORE);

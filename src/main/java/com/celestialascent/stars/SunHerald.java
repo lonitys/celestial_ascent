@@ -1918,6 +1918,7 @@ public class SunHerald extends CelestialBoss {
      */
     @Override
     protected void exportTimings(BossTimings.Extras x) {
+        exportWalk(x);
         BossAttack flare = attack("solar_flare");
         x.beat("attack.solar_flare", "beam_end", flare.impactTick() + flare.activeTicks() - 1);
         x.beat("attack.corona_ring", "ring_end", attack("corona_ring").impactTick() + CORONA_TICKS);

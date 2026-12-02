@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.TitanBoss;
 import com.celestialascent.titans.Titans;
@@ -18,17 +19,18 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * The Titans lane's animation tests (phase 3, the boss animation round).
  *
  * <p>The walk clips slide their planted feet back at the titan's ground speed, scaled by the stage's size: the timings
- * file carries that speed ({@code walk_speed}, from {@link TitanBoss#walkSpeed}) and the stage sizes, and the art scripts
- * stride by them (tools/art/animkit/rig.py, {@code stride}, with the check that fails a stride sliding over 3 %). These
- * tests hold the exported speed to the game: a titan driven by its move control, as {@code BossChaseGoal} drives it,
- * settles at {@link TitanBoss#walkSpeed} on the floor.
+ * file carries that speed ({@code walk_speed}, from {@link CelestialBoss#walkSpeed}) and the stage sizes, and the art
+ * scripts stride by them (tools/art/animkit/rig.py, {@code stride}, with the check that fails a stride sliding over 3 %).
+ * These tests hold the exported speed to the game: a titan driven by its move control, as {@code BossChaseGoal} drives
+ * it, settles at {@link CelestialBoss#walkSpeed} on the floor ({@link #walks}: the other walkers' tests use it too,
+ * StarsAnimTests and EmpireAnimTests).
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class TitanAnimTests {
     private TitanAnimTests() {}
 
-    private static final String WALK = "titan_anim_walk";
+    static final String WALK = "titan_anim_walk";
     /** Where the titan starts (on the floor, its west side) and how far east its move control is sent. */
     private static final BlockPos START = new BlockPos(3, 2, 8);
     private static final double AHEAD = 40;
@@ -36,12 +38,13 @@ public final class TitanAnimTests {
     private static final int FROM = 20, TO = 30;
 
     /**
-     * A titan loaded into {@code phase} (no stage change, no intro), its move control sent east every tick at full speed;
-     * its horizontal speed between its own ticks {@link #FROM} and {@link #TO} must be {@link TitanBoss#walkSpeed} within
-     * 1 %, and the stage's base speed must be the attribute's (a stage speed-up comes from its modifier).
+     * A boss that walks (a titan, the Herald, the Sentinel, the Colossus, the Void) loaded into {@code phase} (no stage
+     * change, no intro), its move control sent east every tick at full speed; its horizontal speed between its own ticks
+     * {@link #FROM} and {@link #TO} must be {@link CelestialBoss#walkSpeed} within 1 %, and the stage's base speed must be
+     * the attribute's (a stage speed-up comes from its modifier).
      */
-    private static void walks(GameTestHelper h, EntityType<? extends TitanBoss> type, int phase) {
-        TitanBoss boss = type.create(h.getLevel());
+    static void walks(GameTestHelper h, EntityType<? extends CelestialBoss> type, int phase) {
+        CelestialBoss boss = type.create(h.getLevel());
         CompoundTag tag = new CompoundTag();
         tag.putInt("Phase", phase);
         tag.putBoolean("IntroDone", true);
