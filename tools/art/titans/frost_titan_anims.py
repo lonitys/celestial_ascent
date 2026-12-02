@@ -25,6 +25,7 @@ import titanlib as tl
 from titanlib import Clip, Track, ease, env, shake
 from anim_helpers import TAU
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.family import Family
@@ -73,7 +74,7 @@ class _StageLegs:
     def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
         p = getattr(c, "stage", 0)
         if not p:
-            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow)
+            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow, continuous=True)
         b, w = POSE[p], c.stage_w
         zero = lambda t: (0.0, 0.0, 0.0)
         hip0, body0 = hip or zero, body_rot or zero
@@ -88,7 +89,7 @@ class _StageLegs:
             return f
         return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
                                lambda t: np.asarray(body0(t), float) + np.asarray(b["body"], float) * w(t),
-                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow)
+                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow, continuous=True)
 
 
 def legs():
@@ -306,7 +307,7 @@ def anim_idle_p(p):
         hh = [1, 2, 2][p]
         c.f(f"{nm}_forearm", "rotation", lambda t, ph=ph: (b["fore"][0] - fa * (w(t, hh, ph) - math.sin(ph)), 0, 0))
     secondary(c, loop=True)
-    return c
+    return solved(c)
 
 
 # ------------------------------------------------------------------------------------------------ walks
@@ -376,7 +377,7 @@ def anim_walk_p(p):
             [-10, -24, -38][p] - 10 * max(0.0, -math.sin(TAU * (ph(t) + off - 0.15))), 0, 0))
         c.f(f"{nm}_arm", "position", lambda t, s=s: MP((0, b["armpos"][1] - 0.4 * strike(t), 0), s))
     secondary(c, loop=True)
-    return c
+    return solved(c)
 
 
 # ------------------------------------------------------------------------------------------------ attacks
@@ -398,10 +399,18 @@ def shrug(c):
         c.f(f"{nm}_arm", "position", f)
 
 
-def finish(c, loop=False):
+def solved(c, ends="both"):
+    """The solved rotations (the legs' IK, keyed through animkit.euler.track) settled on the triples the clip's
+    neighbours start from (``ends``: "both", "end" for the intro, whose start is free, "start" for the held death;
+    animkit.euler.settle). The last step of every clip."""
+    euler.settle(c, ends)
+    return c
+
+
+def finish(c, loop=False, ends="both"):
     shrug(c)
     secondary(c, loop)
-    return c
+    return solved(c, ends)
 
 
 def anim_slam():
@@ -981,7 +990,7 @@ def anim_intro():
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((0, tremor(t, 94, 96, 104, 106, 1.5, 9, s), 0), s))
     sym(c, "{}_arm", (0, (1.0, 0.6, -1.0)), (B - 1, (1.0, 0.6, -1.0)), (B + 1, (-1.4, 2.6, 0), "snap"), (36, (-0.8, 1.6, 0)),
         (80, (-0.8, 1.6, 0)), (92, (0, 0.4, 0)), (120, (0, 0, 0)), pos=True)
-    return finish(c)
+    return finish(c, ends="end")
 
 
 def anim_death():
@@ -1054,7 +1063,7 @@ def anim_death():
     for bn in ("chest", "right_arm", "left_arm", "right_leg", "left_leg", "neck"):
         c.f(bn, "scale", lambda t: (gone(t, S + 4, S + 14),) * 3)
     c.f("body", "scale", lambda t: (gone(t, S + 8, S + 16),) * 3)
-    return finish(c)
+    return finish(c, ends="start")
 
 
 # ------------------------------------------------------------------------------------------------ the set
