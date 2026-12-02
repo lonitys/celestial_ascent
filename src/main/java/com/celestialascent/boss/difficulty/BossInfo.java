@@ -1,0 +1,63 @@
+package com.celestialascent.boss.difficulty;
+
+import com.celestialascent.boss.CelestialBoss;
+import net.minecraft.world.entity.player.Player;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** The text of {@code /celestialascent boss info} (B1 spec §3): plain English for operators. */
+public final class BossInfo {
+    private BossInfo() {}
+
+    public static List<String> lines(CelestialBoss boss) {
+        List<String> out = new ArrayList<>();
+        BossTuning t = boss.tuning();
+        out.add(String.format(Locale.ROOT, "%s at %d %d %d", boss.bossId(), boss.getBlockX(), boss.getBlockY(), boss.getBlockZ()));
+        if (boss.minorBoss()) {
+            out.add("minor boss: no safety net, no gear scaling");
+            out.add(String.format(Locale.ROOT, "preset: %s | damage factor x%.2f", t.preset().id, boss.damageFactor()));
+            return out;
+        }
+        out.add(String.format(Locale.ROOT,
+                "preset: %s | health x%.2f, damage x%.2f, attack pace x%.2f, gear scaling %.2f, min fight %.0f%%, reference gear x%.2f, +%.0f%% health per added player",
+                t.preset().id, t.health(), t.damage(), t.attackPace(), t.gearScaling(), t.minFightShare() * 100, t.referenceGear(), t.perPlayer() * 100));
+        GearScaling.Multipliers m = boss.gearMultipliers();
+        out.add(String.format(Locale.ROOT, "max health %.1f (effective %.1f), damage factor x%.2f | gear: health x%.2f, damage x%.2f",
+                boss.getMaxHealth(), boss.effectiveMaxHealth(), boss.damageFactor(), m.health(), m.damage()));
+        BossReference.Row row = BossReference.row(boss.bossId().getPath());
+        if (row != null) {
+            double hit = GearScore.difficultyHit(boss, row.typicalHit() * t.damage());
+            double defenseRef = GearScore.referenceDefense(row, hit);
+            boolean tuned = t.referenceGear() != 1.0;
+            boolean any = false;
+            for (Player p : boss.participants()) {
+                any = true;
+                if (p.isCreative()) {
+                    out.add(String.format(Locale.ROOT, "player %s: creative, not scored", p.getScoreboardName()));
+                    continue;
+                }
+                double off = GearScore.offense(p, boss) / row.offense(), def = GearScore.defense(p, boss, hit) / defenseRef;
+                GearScaling.Ratios best = boss.gearBest(p.getUUID());
+                StringBuilder sb = new StringBuilder(String.format(Locale.ROOT,
+                        "player %s: offense %.1f (x%.2f of the boss's reference), defense %.1f (x%.2f)",
+                        p.getScoreboardName(), GearScore.offense(p, boss), off, GearScore.defense(p, boss, hit), def));
+                if (tuned) {
+                    sb.append(String.format(Locale.ROOT, "; against its reference gear x%.2f: offense x%.2f, defense x%.2f",
+                            t.referenceGear(), off / t.referenceGear(), def / t.referenceGear()));
+                }
+                sb.append(best == null ? "; best this fight: not seen" : String.format(Locale.ROOT,
+                        "; best this fight (before reference gear): offense x%.2f, defense x%.2f", best.offense(), best.defense()));
+                out.add(sb.toString());
+            }
+            if (!any) out.add("no players near");
+        }
+        double share = boss.paceWindowShare();
+        out.add(Double.isInfinite(share) ? "safety net: off"
+                : String.format(Locale.ROOT, "safety net: lost %.1f%% of max health in the last %d ticks; it lets through %.1f%% per window, %.1f%% left now (min fight %d of target %d ticks)",
+                        boss.paceLost() * 100, FightPace.WINDOW, share * 100, Math.max(0, share - boss.paceLost()) * 100,
+                        boss.minFightTicks(), row == null ? 0 : row.targetTicks()));
+        return out;
+    }
+}

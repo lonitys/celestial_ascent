@@ -2,14 +2,21 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossStagePayload;
+import com.celestialascent.boss.difficulty.BossCommands;
+import com.celestialascent.boss.difficulty.BossInfo;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.GearScaling;
 import com.celestialascent.boss.difficulty.Preset;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.titans.FrostTitan;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.commands.CommandSource;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
@@ -18,11 +25,14 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -156,6 +166,62 @@ public final class DifficultyVisibilityTests {
         h.assertFalse(boss.finaleMarked(), "relaxed does not");
         h.assertFalse(boss.barName().getString().contains("\u2726"), "nor its name");
         boss.discard();
+        h.succeed();
+    }
+
+    private static CommandSourceStack source(GameTestHelper h, Vec3 at, List<String> said, int level) {
+        CommandSource sink = new CommandSource() {
+            @Override public void sendSystemMessage(Component c) { said.add(c.getString()); }
+            @Override public boolean acceptsSuccess() { return true; }
+            @Override public boolean acceptsFailure() { return true; }
+            @Override public boolean shouldInformAdmins() { return false; }
+        };
+        return new CommandSourceStack(sink, at, Vec2.ZERO, h.getLevel(), level, "b1", Component.literal("b1"), h.getLevel().getServer(), null);
+    }
+
+    /** The operator command names the preset, the values, each participant's scores and ratios, and the safety net. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_info")
+    public static void bossInfoNamesPresetGearAndNet(GameTestHelper h) {
+        FrostTitan boss = DifficultyWiringTests.frost(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        DifficultyWiringTests.ascendant(h, p, false);
+        boss.retune(BossTuning.DEFAULT.withReferenceGear(2.0));
+        List<String> lines = BossInfo.lines(boss);
+        String all = String.join("\n", lines);
+        for (String part : List.of("celestialascent:frost_titan", "preset: standard", "gear scaling 0.50", "min fight 40%",
+                "reference gear x2.00", "player " + p.getScoreboardName() + ": offense", "against its reference gear x2.00",
+                "before reference gear", "safety net: lost", "left now")) {
+            h.assertTrue(all.contains(part), "info shows \"" + part + "\":\n" + all);
+        }
+        System.out.println("boss info sample:\n" + all);
+        List<String> said = new ArrayList<>();
+        h.getLevel().getServer().getCommands().performPrefixedCommand(source(h, boss.position(), said, 4), "celestialascent boss info");
+        CoreTests.eq(h, lines, said, "the command says the same lines");
+        List<String> denied = new ArrayList<>();
+        h.getLevel().getServer().getCommands().performPrefixedCommand(source(h, boss.position(), denied, 1), "celestialascent boss info");
+        h.assertTrue(denied.isEmpty() || denied.stream().noneMatch(l -> l.contains("frost_titan")), "a non-operator gets no boss info");
+        CoreTests.cleanUp(h, boss, p);
+        h.succeed();
+    }
+
+    /** The nearest boss is a main boss before a nearer minor one; a minor boss alone says it has no net and no scaling. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_info")
+    public static void bossInfoPrefersMainBossOverGuard(GameTestHelper h) {
+        FrostTitan boss = DifficultyWiringTests.frost(h);
+        SentinelConstruct guard = h.spawn(Empire.SENTINEL.get(), new BlockPos(8, 1, 4));
+        guard.setNoAi(true);
+        guard.skipIntro();
+        guard.setMinorBoss(true);
+        List<String> said = new ArrayList<>();
+        Vec3 nearGuard = guard.position();
+        h.getLevel().getServer().getCommands().performPrefixedCommand(source(h, nearGuard, said, 4), "celestialascent boss info");
+        h.assertTrue(said.get(0).contains("frost_titan"), "the main boss, though the guard is nearer: " + said);
+        boss.discard();
+        said.clear();
+        h.getLevel().getServer().getCommands().performPrefixedCommand(source(h, nearGuard, said, 4), "celestialascent boss info");
+        h.assertTrue(said.get(0).contains("sentinel_construct") && said.contains("minor boss: no safety net, no gear scaling"),
+                "alone, the guard is described as minor: " + said);
+        guard.discard();
         h.succeed();
     }
 }
