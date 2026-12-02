@@ -1986,6 +1986,7 @@ public class TideTitan extends TitanBoss {
         x.beat("death", "trident", DEATH_TRIDENT);
         x.beat("death", "fall", DEATH_FALL);
         x.beat("death", "dissolve", DEATH_DISSOLVE);
+        exportWalk(x);
     }
 
     /** The ticks of an attack's ACTIVE on which a hit repeating every {@code every} ticks lands (from its impact on). */

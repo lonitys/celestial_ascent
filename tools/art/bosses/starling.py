@@ -216,6 +216,11 @@ def anim_death():
     return c
 
 
+# The bones this model spins on purpose, as (animation, bone) pairs, which the Euler check spares there
+# (bosslib.euler_check, before every export): none.
+SPINS = ()
+
+
 def clips():
     return [anim_idle(), anim_fly(), anim_attack(), anim_spawn(), anim_death()]
 

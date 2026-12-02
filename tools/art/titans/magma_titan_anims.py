@@ -28,6 +28,7 @@ import titanlib as tl
 from titanlib import Clip, Track, env, shake
 from anim_helpers import TAU
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.family import Family
@@ -39,6 +40,16 @@ FAMILY = Family.of(gp, sp, tl)
 TIMINGS = timings.load(NAME)
 
 SIDES = ((-1, "right"), (1, "left"))
+# The walk, from Java (TitanBoss.exportWalk): the titan's steady ground speed in each stage (model pixels a second) and
+# each stage's render scale. The walks' strides follow from them (animkit.rig.stride), so planted feet keep to the
+# ground at every stage's size and speed (validate.py measures it: animkit.check.foot_slide).
+WALK_SPEED = TIMINGS.point("walk_speed")
+STAGE_SIZE = TIMINGS.point("stage_size")
+# The walks' cycles (seconds, whole ticks), stages 1-3. The first draft's (1.25, 1.35, 1.15, its strides typed in)
+# slid its planted feet 30, 24 and 34 % of the way the ground passed (it walks 2.3 blocks a second, 37 pixels, and
+# enraged in stage 3 a quarter faster: 3.6 blocks, its ground speed half again): the steps come quicker now, each as
+# long as its crouch lets the legs reach.
+WALK_PERIOD = (0.95, 1.1, 0.9)
 _RIG = {}
 
 # Where the right fist strikes the ground in the intro's slam and the stage changes (MagmaTitan.SLAM_FIST: its effects
@@ -82,7 +93,8 @@ class _StageLegs:
     def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
         p = getattr(c, "stage", 0)
         if not p:
-            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow)
+            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow, continuous=True,
+                                   planted=rk.PLANTED_DRIFT)
         b, w = POSE[p], c.stage_w
         zero = lambda t: (0.0, 0.0, 0.0)
         hip0, body0 = hip or zero, body_rot or zero
@@ -97,7 +109,8 @@ class _StageLegs:
             return f
         return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
                                lambda t: np.asarray(body0(t), float) + np.asarray(b["body"], float) * w(t),
-                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow)
+                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow, continuous=True,
+                               planted=rk.PLANTED_DRIFT)
 
 
 def legs():
@@ -186,95 +199,22 @@ def fist(s, where="bottom"):
 FIST_CORNERS = {s: [(20.0 * s + dx, y, dz) for dx in (-7.5, 7.5) for y in (5.0, 19.0) for dz in (-7.5, 7.5)] for s, _ in SIDES}
 
 
-def arm_shift(c, t_tick, nm):
-    """How far the clip's own position channel of that side's arm moves the arm at that tick (model space; the
-    position keys a clip writes, the stage pose's, the shrug). ``rk.reach`` poses the arm without it, so ``solve``
-    aims that much short and the fist lands on its target in the final pose."""
-    pos = c.eval(f"{nm}_arm", "position", tk(t_tick))
-    if pos is None or not np.any(np.abs(pos) > 1e-9):
-        return np.zeros(3)
-    pose = rk.clip_pose(c, tk(t_tick), skip=rig().descendants(f"{nm}_arm"))
-    piv = rig().pivot(f"{nm}_arm")
-    before = rig().point(rig().matrices(pose), f"{nm}_arm", piv)
-    pose[f"{nm}_arm"] = {"position": np.asarray(pos, float)}
-    return rig().point(rig().matrices(pose), f"{nm}_arm", piv) - before
-
-
-def fist_low(c, t_tick, s, r):
-    """The lowest corner of that side's fist (model y) at that tick, its arm and forearm as ``r`` (a Reach) has them
-    and the arm moved by the clip's own position channel."""
-    nm = "right" if s < 0 else "left"
-    pose = rk.clip_pose(c, tk(t_tick), skip=rig().descendants(f"{nm}_arm"))
-    pose[f"{nm}_arm"] = {"rotation": np.asarray(r.arm, float)}
-    pos = c.eval(f"{nm}_arm", "position", tk(t_tick))
-    if pos is not None:
-        pose[f"{nm}_arm"]["position"] = np.asarray(pos, float)
-    pose[f"{nm}_forearm"] = {"rotation": np.asarray(r.fore, float)}
-    m = rig().matrices(pose)
-    return min(rig().point(m, f"{nm}_forearm", p)[1] for p in FIST_CORNERS[s])
-
-
-# How far a fist set on the ground may end from its depth (units), after solve's iterations and in the final pose; the
-# iterations stop within GROUND_STOP of it (8 at most: a turned fist's corner moves as the arm turns, so each settles
-# a share of what is left).
-GROUND_TOL, GROUND_STOP, GROUND_ITERS = 0.05, 0.02, 8
-
-
 def solve(c, t_tick, s, target, guess, where="bottom", strict=None, ground=None, verify=True, **kw):
-    """Arm/forearm rotation that puts that side's fist point on ``target`` at that tick (other bones as keyed). A
-    contact the gameplay depends on passes ``strict`` (units): missing it by more fails the build; a looser contact (a
-    fist on the ground) only warns past a unit. With ``ground`` (units) the fist is set on the ground instead: its
-    lowest corner ``ground`` units into it (a turned fist's corner reaches lower than its underside's middle), the
-    target's height moved to make it so; the corner must end within GROUND_TOL of that. The arm's own position channel
-    at that tick (``arm_shift``) is allowed for, so write those keys before the solve. Every solved contact is measured
-    again in the finished clip (``check_contacts``, from ``finish``): keys written after the solve must not move it.
-    ``verify`` False for a pose solved at one tick and keyed at others (the chest-beats)."""
+    """Arm/forearm rotation that puts that side's fist point on ``target`` at that tick (other bones as keyed): a contact
+    through ``animkit.rig.solve`` (strict, loose, or set on the ground by its lowest corner with ``ground``: the corners
+    of its box, ``FIST_CORNERS``), recorded and measured again in the finished clip (``check_contacts``, from
+    ``finish``). ``verify`` False for a pose solved at one tick and keyed at others (the chest-beats)."""
     nm = "right" if s < 0 else "left"
     if getattr(c, "stage", 0):
         assert c.stage_w(tk(t_tick)) == 0, f"{c.name} t{t_tick}: solve where the stage pose has faded out"
-    g = M(guess[:3], s) + (guess[3],)
-    shift = arm_shift(c, t_tick, nm)
-    goal = np.asarray(target, float)
-    aim = lambda: tuple(goal - shift)
-    r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), aim(), g, **kw)
-    for _ in range(GROUND_ITERS if ground is not None else 0):
-        low = fist_low(c, t_tick, s, r)
-        if abs(low + ground) <= GROUND_STOP:
-            break
-        goal = goal + np.array([0.0, -ground - low, 0.0])
-        r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), aim(),
-                     tuple(r.arm) + (r.fore[0],), **kw)
-    if ground is not None:
-        low = fist_low(c, t_tick, s, r)
-        assert abs(low + ground) <= GROUND_TOL, \
-            f"{c.name} t{t_tick}: the {nm} fist's lowest corner ends at {low:.2f}, not {-ground:.2f}, after the solve"
-    if strict is not None:
-        assert r.err <= strict, f"{c.name} t{t_tick}: the {nm} fist cannot reach its target, misses by {r.err:.2f}"
-    elif r.err > 1.0:
-        print(f"  ! {c.name} t{t_tick} {nm} fist misses its target by {r.err:.1f}")
-    if verify:
-        if not hasattr(c, "contacts"):
-            c.contacts = []
-        c.contacts.append((t_tick, s, where, goal, strict, ground, r.err))
-    return r
+    return rk.solve(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), target, M(guess[:3], s) + (guess[3],),
+                    strict=strict, ground=ground, corners=FIST_CORNERS[s], verify=verify, label=f"{nm} fist",
+                    follow=lambda a: rk.shrug_pos(rig(), f"{nm}_arm", s, a, *SHRUG), **kw)
 
 
 def check_contacts(c):
-    """Each contact ``solve`` made, measured in the finished clip (every key and function in, the shrug too): a strict
-    one must still be within its tolerance, a fist set on the ground within GROUND_TOL of its depth; a loose one that
-    moved off its target by more than a unit since the solve warns."""
-    for t_tick, s, where, goal, strict, ground, err0 in getattr(c, "contacts", []):
-        nm = "right" if s < 0 else "left"
-        m = rig().matrices(rk.clip_pose(c, tk(t_tick)))
-        err = float(np.linalg.norm(rig().point(m, f"{nm}_forearm", fist(s, where)) - goal))
-        if ground is not None:
-            low = min(rig().point(m, f"{nm}_forearm", p)[1] for p in FIST_CORNERS[s])
-            assert abs(low + ground) <= GROUND_TOL, \
-                f"{c.name} t{t_tick}: the finished clip moves the {nm} fist's lowest corner to {low:.2f}, not {-ground:.2f}"
-        if strict is not None:
-            assert err <= strict, f"{c.name} t{t_tick}: the finished clip moves the {nm} fist {err:.2f} off its target"
-        elif err > max(1.0, err0 + 0.25):
-            print(f"  ! {c.name} t{t_tick} {nm} fist: {err:.1f} off its target in the finished clip (solved {err0:.1f})")
+    """Each contact ``solve`` made, measured in the finished clip (animkit.rig.check_contacts)."""
+    rk.check_contacts(rig(), c)
 
 
 def solve_both(c, t_tick, target_r, guess, **kw):
@@ -282,8 +222,13 @@ def solve_both(c, t_tick, target_r, guess, **kw):
     return {s: solve(c, t_tick, s, MP(target_r, s), guess, **kw) for s, _ in SIDES}
 
 
-# The chest-beat: the fist's knuckles on its chest plates, and drawn back out before it (model px, for the right).
-POUND_HIT, POUND_BACK = (-5.0, 44.0, -15.0), (-24.0, 46.0, -34.0)
+# The chest-beat: the fist's knuckles on its chest plates, and drawn back out before it (model px, for the right). The
+# fists strike the plates 7 px either side of the middle: at 5 the forearms crossed 4 px into each other after the
+# phase2 beats (the old pose's 2.2).
+POUND_HIT, POUND_BACK = (-7.0, 44.0, -15.0), (-24.0, 46.0, -34.0)
+# The shoulders through the chest-beats (the right arm's position; the left mirrored): squared out and forward, so the
+# arms beat the chest from its front instead of swinging their shoulder boulders and upper arms into it.
+POUND_SHOULDER = (-4.0, 2.5, -2.0)
 
 
 def pounds_at(c, t_tick):
@@ -330,27 +275,28 @@ def tiptoe(deg):
     return (0.0, -v[1] + TOE_EDGE[1], TOE_EDGE[2] - v[2]), (deg, 0.0, 0.0)
 
 
+# How far a raised arm's shoulder moves out and up (animkit.rig.shrug_pos), in full at 140 degrees.
+SHRUG = (3.5, 2.0)
+
+
 def shrug(c):
     """Raised arms lift their shoulders out of the trunk: the smouldering boulder sits on the shoulder pivot, so an arm
     raised past about 60 degrees would swing it into the hump and the head. The arm bone moves out and up with it."""
-    rest = {s: rig().rest_rot(f"{nm}_arm") for s, nm in SIDES}
-    for s, nm in SIDES:
-        def f(t, s=s, nm=nm):
-            a = c.eval(f"{nm}_arm", "rotation", t)
-            if a is None:
-                return (0.0, 0.0, 0.0)
-            down = rig().rot(rest[s] + a) @ np.array([0.0, -1.0, 0.0])
-            raise_deg = math.degrees(math.acos(max(-1.0, min(1.0, -down[1]))))
-            k = min(1.0, max(0.0, (raise_deg - 60.0) / 80.0))
-            k = k * k * (3 - 2 * k)
-            return (s * 3.5 * k, 2.0 * k, 0.0)
-        c.f(f"{nm}_arm", "position", f)
+    rk.shrug(rig(), c, SIDES, *SHRUG)
 
 
-def finish(c, loop=False):
+def solved(c, ends="both"):
+    """The solved rotations (the legs' IK, keyed through animkit.euler.track) settled on the triples the clip's
+    neighbours start from (``ends``: "both", "end" for the intro, whose start is free, "start" for the held death;
+    animkit.euler.settle). The last step of every clip."""
+    euler.settle(c, ends)
+    return c
+
+
+def finish(c, loop=False, ends="both"):
     shrug(c)
     check_contacts(c)
-    return c
+    return solved(c, ends)
 
 
 # ------------------------------------------------------------------------------------------------ base poses
@@ -440,15 +386,15 @@ def anim_idle_p(p):
 def anim_walk_p(p):
     """Walk loops, feet on IK paths: planted through the stance (sliding back at the boss's ground speed), lifted
     through the swing. Stage 1: the heavy gorilla walk, the fists swinging against the legs. Stage 2: lower, heavier,
-    a shudder through it at every step. Stage 3 (enraged, a quarter faster): crouched, longer strides, the fists
+    a shudder through it at every step. Stage 3 (enraged, a quarter faster): crouched, the longest strides, the fists
     swinging low and wide, the head thrust out."""
     name = ["walk", "walk_p2", "walk_p3"][p]
-    Tl = [1.25, 1.35, 1.15][p]
-    half = [10.0, 10.8, 11.5][p]            # foot travel each side of the hip (model units): ~26, 26, 32 units a second
+    Tl = WALK_PERIOD[p]
+    duty = 0.62
+    half = rk.stride(WALK_SPEED[p], STAGE_SIZE[p], duty, Tl)   # foot travel each side of the hip (model units)
     lift = [3.4, 3.2, 3.8][p]
     base = [-3.6, -4.8, -6.6][p]
     bobA = [2.2, 2.8, 2.4][p]
-    duty = 0.62
     b = POSE[p]
     c = Clip(name, Tl, loop=True)
     ph = lambda t: (t / Tl) % 1.0
@@ -483,7 +429,7 @@ def anim_walk_p(p):
     def body(t):
         return (b["body"][0] + 2 * strike(t), -[7, 8, 9][p] * math.sin(TAU * (ph(t) - 0.55)),
                 [4.0, 4.5, 4.5][p] * math.sin(TAU * (ph(t) - 0.05)))
-    legs().apply(c, hip=hip, body_rot=body, feet=feet, knee_out=lambda t: b["knee"] * 0.7)
+    legs().apply(c, hip=hip, body_rot=body, feet=_RIG["legs"].pivoted(feet), knee_out=lambda t: b["knee"] * 0.7)   # the feet roll on their soles
     lean = [3, 8, 14][p]
     c.f("chest", "rotation", lambda t: (lean + 2.5 * strike(t) + [1.0, 2.0, 1.5][p] * shud(t),
                                         [9, 10, 12][p] * math.sin(TAU * (ph(t) - 0.55)),
@@ -914,7 +860,12 @@ def _transition(name, frm, to, roar):
                                        shake(t, 17, 0.9, 1) * env(t, tk(24), tk(28), tk(42), tk(48))))
     # both fists up over its head, struck onto SLAM_FIST and its mirror on the beat (solved strictly: the lava bursts
     # there; the arms' position keys first, so the solve allows for them), then into the roar
-    sym(c, "{}_arm", (0, a["armpos"]), (S, (0, 0.4, 0)), (44, (0, 0.8, 0)), (60, b["armpos"]), (70, b["armpos"]), pos=True)
+    if "pounds" in roar:      # the chest-beat: the shoulders squared out, so the arms beat the chest from its front
+        p0, p1 = roar["pounds"][0], roar["pounds"][-1]
+        sym(c, "{}_arm", (0, a["armpos"]), (S, (0, 0.4, 0)), (p0 - 2, POUND_SHOULDER), (p1, POUND_SHOULDER), (60, b["armpos"]),
+            (70, b["armpos"]), pos=True)
+    else:
+        sym(c, "{}_arm", (0, a["armpos"]), (S, (0, 0.4, 0)), (44, (0, 0.8, 0)), (60, b["armpos"]), (70, b["armpos"]), pos=True)
     hits = solve_both(c, S, SLAM_FIST, (-17, -7, -7, -48), strict=1.0, ground=0.0)
     over = (-170, 0, 6, -32)
     if "pounds" in roar:      # the roar's arm keys are chest-beats, solved on this clip's trunk
@@ -1004,6 +955,8 @@ def anim_intro():
                    (120, (0, 0, 0))))
     # curled with the fists drawn in under it, flung wide on the burst, pounding its chest (alternating), up for the
     # slam, the fists struck onto SLAM_FIST (solved strictly: the lava bursts there)
+    sym(c, "{}_arm", (0, (0, 0, 0)), (pounds[0] - 4, (0, 0, 0)), (pounds[0] - 1, POUND_SHOULDER), (pounds[-1] + 1, POUND_SHOULDER),
+        (pounds[-1] + 5, (0, 0, 0)), pos=True)
     hits = solve_both(c, S, SLAM_FIST, (-17, -7, -7, -48), strict=1.0, ground=0.0)
     beats = pounds_at(c, 56)
     over = (-170, 0, 6, -32)
@@ -1025,7 +978,7 @@ def anim_intro():
                                  (S, tuple(h.fore), "in3"), (100, tuple(h.fore)), (120, (0, 0, 0))))
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((tremor(t, 0, B - 2, B - 1, B + 1, 1.8, 23, s) + tremor(t, S, S + 0.5, S + 2, S + 8, 1.4, 26, s),
                                                        0, 4 * heave(t)), s))
-    return finish(c)
+    return finish(c, ends="end")
 
 
 def anim_death():
@@ -1089,7 +1042,7 @@ def anim_death():
     c.f("root", "scale", lambda t: ((1 + 0.3 * crumble(t)) * (1.0 if crumble(t) < 1 else 0.01),
                                     max(0.01, 1 - crumble(t)) if crumble(t) < 1 else 0.01,
                                     (1 + 0.3 * crumble(t)) * (1.0 if crumble(t) < 1 else 0.01)))
-    return finish(c)
+    return finish(c, ends="start")
 
 
 # ------------------------------------------------------------------------------------------------ the set
@@ -1113,9 +1066,9 @@ SHEETS = {
     "idle": (1, "0:base,15:breath in,30:,45:breath out"),
     "idle_p2": (2, "0:base,12:,24:,36:"),
     "idle_p3": (3, "0:base,8:,16:,24:"),
-    "walk": (1, "0:R strike,4:,8:,12:L strike,16:,20:"),
-    "walk_p2": (2, "0:R strike,4:,8:,13:L strike,18:,22:"),
-    "walk_p3": (3, "0:R strike,3:,6:,11:L strike,15:,19:"),
+    "walk": (1, "0:R strike,2:,5:,7:,9.5:L strike,14:"),
+    "walk_p2": (2, "0:R strike,3:,5:,8:,11:L strike,16:"),
+    "walk_p3": (3, "0:R strike,2:,4:,7:,9:L strike,13:"),
     "intro": (1, "0:curled,6:heave,11:heave,16:BURST,26:rising,40:risen (veteran end),51:pound,61:pound,72:roar,84:up,88:SLAM,106:glare,120:end"),
     "phase2": (2, "0:start,3:jolt,10:raised,14:STRIKE,20:,30:pound,37:,44:hold,58:settling,70:end=idle_p2"),
     "phase3": (3, "0:start,3:jolt,10:raised,14:STRIKE,20:,30:roar,44:hold,58:settling,70:end=idle_p3"),

@@ -14,9 +14,11 @@
 * ``animkit.family``: a family's own modules (geo_preview, stage_preview, its lib), passed into the above.
 * ``animkit.euler``: Euler keys that take the short way: solver output made continuous (``track``), settled on the
   triples a clip's neighbours start from (``settle``), sampled finer where a chain's per-axis lerp strays
-  (``sample_finer``), and the check on an exported file (``check``: no key pair turns the long way round). The Sun
-  Herald uses it (its build runs the check); other bosses can adopt it.
+  (``sample_finer``), solved keys whose triple is chosen with the fixed keys around them in view (``keys``), and the
+  check on an exported file (``check``: no key pair turns the long way round, but on the bones a model lists as spinning
+  on purpose). The Sun Herald uses it, and every titan: ``rig.Legs.apply(..., continuous=True)``, and the titans
+  family's export runs the check on every model with its own ``SPINS``.
 
 Scripts in titans/ and bosses/ reach the package through their lib (titanlib / bosslib put tools/art on the path).
-Tests: ``cd tools/art && python -m unittest animkit.test_attacks animkit.test_euler``.
+Tests: ``cd tools/art && python -m unittest animkit.test_attacks animkit.test_euler animkit.test_rig``.
 """

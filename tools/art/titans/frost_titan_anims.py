@@ -25,6 +25,7 @@ import titanlib as tl
 from titanlib import Clip, Track, ease, env, shake
 from anim_helpers import TAU
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.family import Family
@@ -36,6 +37,15 @@ FAMILY = Family.of(gp, sp, tl)
 TIMINGS = timings.load(NAME)
 
 SIDES = ((-1, "right"), (1, "left"))
+# The walk, from Java (TitanBoss.exportWalk): the titan's steady ground speed in each stage (model pixels a second) and
+# each stage's render scale. The walks' strides follow from them (animkit.rig.stride), so planted feet keep to the
+# ground at every stage's size and speed (validate.py measures it: animkit.check.foot_slide).
+WALK_SPEED = TIMINGS.point("walk_speed")
+STAGE_SIZE = TIMINGS.point("stage_size")
+# The walks' cycles (seconds, whole ticks), stages 1-3. The first draft's (1.2, 1.3, 1.15, its strides typed in) slid
+# its planted feet 32, 29 and 6 % of the way the ground passed (it walks 2.5 blocks a second, 40 pixels: faster than
+# the strides had it): the stage-1 and stage-2 steps come quicker now, each as long as its crouch lets the legs reach.
+WALK_PERIOD = (0.85, 1.0, 1.2)
 _RIG = {}
 
 # The grasp's hand (model pixels): the victim is pinned there in game (FrostTitan.GRASP_GRIP, exported as a point).
@@ -73,7 +83,8 @@ class _StageLegs:
     def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
         p = getattr(c, "stage", 0)
         if not p:
-            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow)
+            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow, continuous=True,
+                                   planted=rk.PLANTED_DRIFT)
         b, w = POSE[p], c.stage_w
         zero = lambda t: (0.0, 0.0, 0.0)
         hip0, body0 = hip or zero, body_rot or zero
@@ -88,7 +99,8 @@ class _StageLegs:
             return f
         return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
                                lambda t: np.asarray(body0(t), float) + np.asarray(b["body"], float) * w(t),
-                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow)
+                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow, continuous=True,
+                               planted=rk.PLANTED_DRIFT)
 
 
 def legs():
@@ -200,19 +212,16 @@ def fist(s, where="bottom"):
 
 
 def solve(c, t_tick, s, target, guess, where="bottom", strict=None, **kw):
-    """Arm/forearm rotation that puts that side's fist point on ``target`` at that tick (other bones as keyed). A
-    contact the gameplay depends on passes ``strict`` (units): missing it by more fails the build; a looser contact (a
-    fist on the ground) only warns past a unit."""
+    """Arm/forearm rotation that puts that side's fist point on ``target`` at that tick (other bones as keyed): a contact
+    through ``animkit.rig.solve``. A contact the gameplay depends on passes ``strict`` (units): missing it by more fails
+    the build; a looser contact (a fist on the ground) only warns past a unit. Every contact is measured again in the
+    finished clip (``finish``: animkit.rig.check_contacts)."""
     nm = "right" if s < 0 else "left"
     if getattr(c, "stage", 0):
         assert c.stage_w(tk(t_tick)) == 0, f"{c.name} t{t_tick}: solve where the stage pose has faded out"
-    r = rk.reach(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), target, M(guess[:3], s) + (guess[3],),
-                 **kw)
-    if strict is not None:
-        assert r.err <= strict, f"{c.name} t{t_tick}: the {nm} fist cannot reach its target, misses by {r.err:.2f}"
-    elif r.err > 1.0:
-        print(f"  ! {c.name} t{t_tick} {nm} fist misses its target by {r.err:.1f}")
-    return r
+    return rk.solve(rig(), c, tk(t_tick), f"{nm}_arm", f"{nm}_forearm", fist(s, where), target, M(guess[:3], s) + (guess[3],),
+                    strict=strict, label=f"{nm} fist",
+                    follow=lambda a: rk.shrug_pos(rig(), f"{nm}_arm", s, a, *SHRUG), **kw)
 
 
 def stance(fx=0.0, fz=(0.0, 0.0)):
@@ -306,7 +315,7 @@ def anim_idle_p(p):
         hh = [1, 2, 2][p]
         c.f(f"{nm}_forearm", "rotation", lambda t, ph=ph: (b["fore"][0] - fa * (w(t, hh, ph) - math.sin(ph)), 0, 0))
     secondary(c, loop=True)
-    return c
+    return solved(c)
 
 
 # ------------------------------------------------------------------------------------------------ walks
@@ -314,14 +323,15 @@ def anim_idle_p(p):
 def anim_walk_p(p):
     """Walk loops, feet on IK paths: planted through the stance (sliding back at the boss's ground speed), lifted
     through the swing. Stage 1: heavy stomp. Stage 2: heavier, lower, a shudder through it at every step. Stage 3:
-    crouched, longer and quicker strides, arms wide and forward, the head thrust out."""
+    crouched, the longest strides, arms wide and forward, the head thrust out. Each stage's stride is the
+    ground speed's at its size (WALK_SPEED, STAGE_SIZE: animkit.rig.stride)."""
     name = ["walk", "walk_p2", "walk_p3"][p]
-    Tl = [1.2, 1.3, 1.15][p]
-    half = [10.0, 10.5, 11.5][p]            # foot travel each side of the hip (model units)
+    Tl = WALK_PERIOD[p]
+    duty = 0.62
+    half = rk.stride(WALK_SPEED[p], STAGE_SIZE[p], duty, Tl)   # foot travel each side of the hip (model units)
     lift = [3.2, 3.0, 3.8][p]
     base = [-3.8, -4.8, -6.6][p]
     bobA = [2.0, 2.6, 2.2][p]
-    duty = 0.62
     b = POSE[p]
     c = Clip(name, Tl, loop=True)
     ph = lambda t: (t / Tl) % 1.0
@@ -356,7 +366,7 @@ def anim_walk_p(p):
     def body(t):
         return (b["body"][0] + 2 * strike(t), -[6, 7, 9][p] * math.sin(TAU * (ph(t) - 0.55)),
                 [3.5, 4, 4.5][p] * math.sin(TAU * (ph(t) - 0.05)))
-    legs().apply(c, hip=hip, body_rot=body, feet=feet, knee_out=lambda t: b["knee"] * 0.7)
+    legs().apply(c, hip=hip, body_rot=body, feet=_RIG["legs"].pivoted(feet), knee_out=lambda t: b["knee"] * 0.7)   # the feet roll on their soles
     lean = [4, 9, 17][p]
     c.f("chest", "rotation", lambda t: (lean + 2.5 * strike(t) + [1.0, 2.0, 1.5][p] * shud(t),
                                         [8, 10, 12][p] * math.sin(TAU * (ph(t) - 0.55)),
@@ -376,32 +386,34 @@ def anim_walk_p(p):
             [-10, -24, -38][p] - 10 * max(0.0, -math.sin(TAU * (ph(t) + off - 0.15))), 0, 0))
         c.f(f"{nm}_arm", "position", lambda t, s=s: MP((0, b["armpos"][1] - 0.4 * strike(t), 0), s))
     secondary(c, loop=True)
-    return c
+    return solved(c)
 
 
 # ------------------------------------------------------------------------------------------------ attacks
 
+# How far a raised arm's shoulder moves out and up (animkit.rig.shrug_pos), in full at 140 degrees.
+SHRUG = (3.5, 2.0)
+
+
 def shrug(c):
     """Raised arms lift their shoulders out of the trunk: the pauldron sits above the shoulder pivot, so an arm raised
     past about 60 degrees would swing it into the head and the crown. The arm bone moves out and up with the raise."""
-    rest = {s: rig().rest_rot(f"{nm}_arm") for s, nm in SIDES}
-    for s, nm in SIDES:
-        def f(t, s=s, nm=nm):
-            a = c.eval(f"{nm}_arm", "rotation", t)
-            if a is None:
-                return (0.0, 0.0, 0.0)
-            down = rig().rot(rest[s] + a) @ np.array([0.0, -1.0, 0.0])
-            raise_deg = math.degrees(math.acos(max(-1.0, min(1.0, -down[1]))))
-            k = min(1.0, max(0.0, (raise_deg - 60.0) / 80.0))
-            k = k * k * (3 - 2 * k)
-            return (s * 3.5 * k, 2.0 * k, 0.0)
-        c.f(f"{nm}_arm", "position", f)
+    rk.shrug(rig(), c, SIDES, *SHRUG)
 
 
-def finish(c, loop=False):
+def solved(c, ends="both"):
+    """The solved rotations (the legs' IK, keyed through animkit.euler.track) settled on the triples the clip's
+    neighbours start from (``ends``: "both", "end" for the intro, whose start is free, "start" for the held death;
+    animkit.euler.settle). The last step of every clip."""
+    euler.settle(c, ends)
+    return c
+
+
+def finish(c, loop=False, ends="both"):
     shrug(c)
     secondary(c, loop)
-    return c
+    rk.check_contacts(rig(), c)
+    return solved(c, ends)
 
 
 def anim_slam():
@@ -880,17 +892,15 @@ def _transition(name, frm, to, burst):
     trem = lambda t: tremor(t, 16, 20, 42, 48, 1.0, 20)
     hipT = T((0, a["hip"]), *burst["hip"], (44, burst["hold"]["hip"]), (60, b["hip"]), (70, b["hip"]))
     bodyT = T((0, a["body"]), *burst["body"], (44, burst["hold"]["body"]), (60, b["body"]), (70, b["body"]))
-    feet = feet_track((0, (a["fx"],) + tuple(a["fz"])), (6, (a["fx"],) + tuple(a["fz"])),
-                      (14, (b["fx"],) + tuple(b["fz"])), (70, (b["fx"],) + tuple(b["fz"])))
+    # It steps into the new stance one foot after the other (the right 3-7, the left 7-11), the other planted where it
+    # stands, as the Magma Titan does (both feet used to slide out together over 6-14, both off the ground at 10).
+    sa, sb = stance(a["fx"], a["fz"]), stance(b["fx"], b["fz"])
+    step = 2.4 if (a["fx"], tuple(a["fz"])) != (b["fx"], tuple(b["fz"])) else 0.0
 
     def feet_fn(t):
-        f = feet(t)
         k = t / 0.05
-        for nm, o in (("right", 6), ("left", 9)):
-            y = 2.4 * math.sin(math.pi * min(1, max(0, (k - o) / 5))) if (a["fx"] != b["fx"]) else 0.0
-            p0 = f[nm][0]
-            f[nm] = ((p0[0], y, p0[2]), (0, 0, 0))
-        return f
+        return {nm: (tuple(rk.step_arc(k, t0, t0 + 4, sa[nm][0], sb[nm][0], step)), (0, 0, 0))
+                for nm, t0 in (("right", 3), ("left", 7))}
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, 0.4 * trem(t), 0)), body_rot=v3(bodyT), feet=feet_fn,
                  knee_out=lambda t: float(T((0, (a["knee"], 0, 0)), (14, (burst["knee"], 0, 0)), (44, (burst["knee"], 0, 0)),
                                             (60, (b["knee"], 0, 0)), (70, (b["knee"], 0, 0)))(t)[0]))
@@ -913,8 +923,10 @@ def anim_phase2():
     a roar at the sky, arms out, fists clenched (10-18), holds it shaking (to 44), sinks into the tense stage-2 stance."""
     hold = dict(hip=(0, -2.0, 0.4), body=(-4, 0, 0), chest=(-18, 0, 0), neck=(-26, 0, 0), jaw=(40, 0, 0), arm=(-12, 76, 82),
                 fore=(-96, 0, 0), armpos=(-0.6, 2.2, 0))
+    # doubled over at 10, its hips sit back over its heels (z 2.2): with them under it the planted right shin, tipped
+    # forward, sank 1.8 into the ground
     return _transition("phase2", 0, 1, dict(
-        hip=[(3, (0, -1.0, 1.6), "out"), (10, (0, -6.4, 0.6)), (18, hold["hip"], "out")],
+        hip=[(3, (0, -1.0, 1.6), "out"), (10, (0, -6.0, 2.2)), (18, hold["hip"], "out")],
         body=[(3, (-6, 0, 0), "out"), (10, (14, 0, 0)), (18, hold["body"], "out")],
         chest=[(3, (-22, 0, 0), "out"), (10, (32, 0, 0)), (18, hold["chest"], "out")],
         neck=[(3, (-26, 0, 0), "out"), (10, (18, 0, 0)), (18, hold["neck"], "out")],
@@ -981,7 +993,7 @@ def anim_intro():
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((0, tremor(t, 94, 96, 104, 106, 1.5, 9, s), 0), s))
     sym(c, "{}_arm", (0, (1.0, 0.6, -1.0)), (B - 1, (1.0, 0.6, -1.0)), (B + 1, (-1.4, 2.6, 0), "snap"), (36, (-0.8, 1.6, 0)),
         (80, (-0.8, 1.6, 0)), (92, (0, 0.4, 0)), (120, (0, 0, 0)), pos=True)
-    return finish(c)
+    return finish(c, ends="end")
 
 
 def anim_death():
@@ -1054,7 +1066,7 @@ def anim_death():
     for bn in ("chest", "right_arm", "left_arm", "right_leg", "left_leg", "neck"):
         c.f(bn, "scale", lambda t: (gone(t, S + 4, S + 14),) * 3)
     c.f("body", "scale", lambda t: (gone(t, S + 8, S + 16),) * 3)
-    return finish(c)
+    return finish(c, ends="start")
 
 
 # ------------------------------------------------------------------------------------------------ the set
@@ -1079,9 +1091,9 @@ SHEETS = {
     "idle": (1, "0:base,18:breath in,36:,54:breath out"),
     "idle_p2": (2, "0:base,12:,24:,36:"),
     "idle_p3": (3, "0:base,8:,16:,24:"),
-    "walk": (1, "0:R strike,3:,6:,9:,12:L strike,18:"),
-    "walk_p2": (2, "0:R strike,3:,6:,9:,13:L strike,19:"),
-    "walk_p3": (3, "0:R strike,3:,6:,9:,11:L strike,17:"),
+    "walk": (1, "0:R strike,2:,4:,6:,8.5:L strike,13:"),
+    "walk_p2": (2, "0:R strike,3:,5:,7:,10:L strike,15:"),
+    "walk_p3": (3, "0:R strike,3:,6:,9:,12:L strike,18:"),
     "intro": (1, "0:in shell,12:straining,15:BURST,24:rising,40:risen (veteran end),60:roar,90:fists,106:glare,120:end"),
     "phase2": (2, "0:start,3:jolt,10:doubled over,18:roar,40:hold,58:settling,70:end=idle_p2"),
     "phase3": (3, "0:start,4:spikes erupt,14:rears up,24:crouch roar,44:hold,58:settling,70:end=idle_p3"),

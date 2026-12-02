@@ -178,6 +178,12 @@ def anim_death():
     return c
 
 
+# The bones this model spins on purpose, as (animation, bone) pairs, which the Euler check spares there
+# (bosslib.euler_check, before every export): its rune, spun once round in each of the clips that key it
+# (bosslib.SPIN_WRAP folds the turn back).
+SPINS = tuple((clip, "rune") for clip in ("idle", "fly", "attack", "spawn"))
+
+
 def clips():
     return [anim_idle(), anim_fly(), anim_attack(), anim_spawn(), anim_death()]
 

@@ -584,13 +584,45 @@ def write_png(arr, path):
 from animkit.clip import Clip, Retime, Track, ease, env, shake, tk  # noqa: E402,F401
 from animkit.clip import num as _num, simplify as _simplify, tkey as _tkey  # noqa: E402,F401
 from animkit import attacks as _attacks  # noqa: E402
+from animkit import euler as _euler  # noqa: E402
+
+
+def spins_of(name):
+    """The bones model ``name`` spins on purpose (its module's ``SPINS``: (animation, bone) pairs, ``()`` where nothing
+    spins), which the Euler check spares in those animations. Every model of this family lists its own, explicitly (a
+    name with no module at all, a test's, spares nothing)."""
+    import importlib
+    try:
+        mod = sys.modules.get(name) or importlib.import_module(name)
+    except ModuleNotFoundError as e:
+        if e.name != name:
+            raise
+        return ()
+    assert hasattr(mod, "SPINS"), f"{name}.py lists no SPINS (the bones it spins on purpose, for animkit.euler.check)"
+    return mod.SPINS
+
+
+def euler_check(name, data):
+    """No rotation key pair of the model's animation file (its data, before it is written) turns the long way round
+    (animkit.euler.check), over the rest rotations of its geo file (none without one), sparing only the bones it spins
+    on purpose (``spins_of``), each of them checked against the file and the geo's bones."""
+    geo = asset_paths(name)["geo"]
+    rests, bones = {}, None
+    if os.path.isfile(geo):
+        with open(geo, encoding="utf-8") as f:
+            g = json.load(f)
+        rests, bones = _euler.rests_of(g), _euler.bones_of(g)
+    return _euler.check(data, rests, name, spins_of(name), bones)
+
 
 def export_anims(clips, path):
     # A converted boss's attack clips must be baked with the lead (animkit.attacks.check; the model by the file's name).
-    _attacks.check(os.path.basename(path).split(".")[0], clips)
+    name = os.path.basename(path).split(".")[0]
+    _attacks.check(name, clips)
     data = OrderedDict([("format_version", "1.8.0"), ("animations", OrderedDict())])
     for c in clips:
         data["animations"][c.name] = _attacks.baked(c)  # with the lead marker of a retimed attack clip
+    euler_check(name, data)   # before every write: no key pair turns the long way round (the model's SPINS spared)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(data, f, separators=(",", ":"))  # compact: a third of the indented size

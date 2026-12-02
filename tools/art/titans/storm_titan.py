@@ -611,6 +611,12 @@ def anim_death():
     return c
 
 
+# The bones this model spins on purpose, spared by the Euler check before every export (titanlib.euler_check): none.
+# Its vortex rings and shoulder shards spin in the renderer (StormTitan.spinningBones) and no clip keys them (a key on one
+# is a mistake: AnimationTests.spinningBonesAreNeverKeyed), so the check is not told to spare them.
+SPINS = ()
+
+
 def clips():
     """The 2.0 set (storm_titan_anims.py): base loops per stage, scenes, one clip per attack, plus the 1.x "phase"."""
     import storm_titan_anims

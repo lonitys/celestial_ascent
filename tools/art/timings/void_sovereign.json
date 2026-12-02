@@ -2,12 +2,12 @@
   "boss": "void_sovereign",
   "fullAnimationSet": true,
   "blend": {
-    "main": 0,
+    "main": 5,
     "attack": 4
   },
   "lead": {
     "attack": 4,
-    "scene": 1
+    "scene": 6
   },
   "scenes": {
     "intro": {
@@ -167,8 +167,11 @@
     }
   ],
   "points": {
-    "intro_star": [0.0, 45.7, -10.7],
-    "death_star": [0.6, 43.7, -13.5]
+    "walk_speed": [50.3555947136564, 50.3555947136564, 50.3555947136564],
+    "stage_size": [1.0, 1.0799999982118607, 1.1599999964237213],
+    "intro_star": [0.0, 45.9, -10.5],
+    "death_star": [0.6, 43.7, -13.5],
+    "death_flash": [1.1, 8.0, 0.0]
   },
   "beats": {
     "attack.shadow_step": {
@@ -184,7 +187,7 @@
     "intro": {
       "rise": [6],
       "ignite": [22],
-      "stand": [36],
+      "stand": [33],
       "roar": [70]
     },
     "phase2": {

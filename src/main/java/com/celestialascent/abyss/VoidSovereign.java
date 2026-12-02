@@ -227,21 +227,27 @@ public class VoidSovereign extends CelestialBoss {
     // ---- scene clips (tools/art/bosses/void_sovereign_anims.py reads these through the timings file) ----
     /**
      * "intro" (clip ticks): it kneels as it forms out of the void, the crown's shards lying round it; they rise into its
-     * crown from {@code INTRO_RISE}, its chest star kindles on {@code INTRO_IGNITE} (at {@link #INTRO_STAR}), it stands by
-     * {@code INTRO_STAND} (before the veterans' 40-tick cut) and roars on {@code INTRO_ROAR}.
+     * crown from {@code INTRO_RISE}, its chest star kindles on {@code INTRO_IGNITE} (at {@link #INTRO_STAR}), it stands on
+     * {@code INTRO_STAND} and roars on {@code INTRO_ROAR}. The clip shows {@link #clipLag} (6) ticks behind the scene, so
+     * it shows standing on INTRO tick {@code sceneTickOf(INTRO, INTRO_STAND)} = 39, before the veterans' 40-tick cut.
      */
-    public static final int INTRO_RISE = 6, INTRO_IGNITE = 22, INTRO_STAND = 36, INTRO_ROAR = 70;
+    public static final int INTRO_RISE = 6, INTRO_IGNITE = 22, INTRO_STAND = 33, INTRO_ROAR = 70;
     /** Where its chest star is as it kindles in the intro (model pixels, on the clip's {@link #INTRO_IGNITE}; measured). */
-    public static final Vec3 INTRO_STAR = new Vec3(0.0, 45.7, -10.7);
+    public static final Vec3 INTRO_STAR = new Vec3(0.0, 45.9, -10.5);
     /** "phase2" / "phase3" (clip ticks): the void surges through it, its arms flung wide. */
     public static final int PHASE2_SURGE = 16, PHASE3_SURGE = 16;
     /**
      * "death" (clip ticks, 140, held): the blow rocks it; the halo breaks on {@code DEATH_HALO} and the crown's shards fall
      * round it; it is on its knees by {@code DEATH_KNEEL}; its star flares and implodes on {@code DEATH_COLLAPSE} (at
-     * {@link #DEATH_STAR}); it fades by {@code DEATH_FADE}.
+     * {@link #DEATH_STAR}), the body held still under the flash for its first two ticks in either mode (the plain death
+     * plays the clip 1.75 times faster), then arched back slowly enough that its star stays inside the flash for as long
+     * as the flash lasts ({@link #DEATH_FLASH_TICKS}), in either mode; it fades by {@code DEATH_FADE}.
      */
     public static final int DEATH_HALO = 30, DEATH_KNEEL = 62, DEATH_COLLAPSE = 96, DEATH_FADE = 128;
-    /** Where its chest star is as it implodes in the death (model pixels, on the clip's {@link #DEATH_COLLAPSE}; measured). */
+    /**
+     * Where its chest star is as it implodes in the death (model pixels, on the clip's {@link #DEATH_COLLAPSE}; measured, and
+     * held there while the flash's first two ticks show, in both modes: void_sovereign_anims.py's star_point_check).
+     */
     public static final Vec3 DEATH_STAR = new Vec3(0.6, 43.7, -13.5);
 
     // ---- per-run state (fields set in onStart, rule 4.16) ----
@@ -316,7 +322,35 @@ public class VoidSovereign extends CelestialBoss {
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.PURPLE; }
     /** No vanilla ambient particles (dust squares): a puff of void motes round it now and then instead ({@link #tick}). */
     @Override protected ParticleOptions ambientParticle() { return null; }
-    @Override protected int animTransition() { return 0; } // spinning halo/crown parts
+    /**
+     * "main" blends 5 ticks, as every boss's: its halo and chest star spin on their own ({@link #spinningBones()}), so no
+     * clip keys them and no blend can turn them back the long way (stage b keyed them in whole symmetry steps per clip,
+     * which is why it had no blend). With the blend the stages have postures of their own.
+     */
+    @Override protected int animTransition() { return 5; }
+
+    /** The halo (6-fold) and the chest star (2-fold) the same way round, each about its own z (they face forward). */
+    private static final java.util.List<SpinningBone> SPINNING = java.util.List.of(
+            new SpinningBone("halo", -0.75f, net.minecraft.core.Direction.Axis.Z),
+            new SpinningBone("chest_star", -2.25f, net.minecraft.core.Direction.Axis.Z));
+
+    @Override
+    public java.util.List<SpinningBone> spinningBones() {
+        return SPINNING;
+    }
+
+    /**
+     * A slow, sovereign turn in stage 1, quicker with each stage and in an attack; surging through a stage change, held
+     * back while it is exhausted, and racing as its star gutters and implodes in the death.
+     */
+    @Override
+    public float spinSpeed(boolean moving) {
+        if (scene() == com.celestialascent.boss.BossScene.DEATH) return 2.2f;
+        if (isStaggered()) return 0.35f;
+        if (scene() == com.celestialascent.boss.BossScene.TRANSITION) return 3.5f;
+        if (scene() == com.celestialascent.boss.BossScene.INTRO) return 1.5f;
+        return (1 + 0.6f * net.minecraft.util.Mth.clamp(phase(), 0, 2)) * (isAttacking() ? 1.6f : 1f);
+    }
 
     private ServerLevel sl() { return (ServerLevel) level(); }
 
@@ -1544,6 +1578,13 @@ public class VoidSovereign extends CelestialBoss {
 
     /** How far out the surge's ring of void runs (blocks); the roar's and the death's. */
     public static final double SURGE_RING = 3.6, ROAR_RING = 3.4, DEATH_RING = 3.8;
+    /**
+     * The implosion's flash in the death: a sphere of light on {@link #DEATH_STAR}, this radius (blocks), this many ticks
+     * (it swells over the first three, holds, pops over the last two: Fx2Hits.domeScale). Exported (the point
+     * "death_flash": radius, ticks): void_sovereign_anims.py keeps the star inside it on every tick it shows, in both modes.
+     */
+    public static final double DEATH_FLASH_RADIUS = 1.1;
+    public static final int DEATH_FLASH_TICKS = 8;
 
     /** A ring of void running out round {@code feet} to {@code radius}, under a block wide. */
     public static Fx2.Spec voidRing(Vec3 feet, double radius, int ticks) {
@@ -1578,8 +1619,10 @@ public class VoidSovereign extends CelestialBoss {
      */
     @Override
     protected void exportTimings(com.celestialascent.boss.BossTimings.Extras x) {
+        exportWalk(x);
         x.point("intro_star", INTRO_STAR);
         x.point("death_star", DEATH_STAR);
+        x.point("death_flash", DEATH_FLASH_RADIUS, DEATH_FLASH_TICKS, 0);
         x.beat("attack.shadow_step", "step", STEP_AT);
         int meteorsAt = attack("void_meteors").impactTick();
         int[] launches = new int[METEOR_COUNT];
@@ -1705,7 +1748,8 @@ public class VoidSovereign extends CelestialBoss {
         if (deathTime == beats.collapse()) {
             // its star implodes: a flash of its violet light, a ring of void flung out round its feet
             Vec3 c = modelPoint(DEATH_STAR);
-            fx(Fx2.dome(c.subtract(0, 1.1, 0), 1.1, 8).with(Fx2.SPHERE).height(1.1).material(Fx2.Material.LIGHT).color(VIOLET).with(Fx2.NO_BAND));
+            fx(Fx2.dome(c.subtract(0, DEATH_FLASH_RADIUS, 0), DEATH_FLASH_RADIUS, DEATH_FLASH_TICKS).with(Fx2.SPHERE).height(DEATH_FLASH_RADIUS)
+                    .material(Fx2.Material.LIGHT).color(VIOLET).with(Fx2.NO_BAND));
             fx(voidRing(floor(position()), DEATH_RING, 18));
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 1.2f, 0.5f);
             playSound(SoundEvents.WITHER_DEATH, 0.7f, 1.2f);

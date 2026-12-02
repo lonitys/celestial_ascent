@@ -717,6 +717,7 @@ def main():
     mats = gp.bone_matrices(gp.load_geo(m.to_json()))
     vm.CAVITY["c"] = (mats["torso"] @ np.array([*CAV, 1.0]))[:3]
     geo, rgba, glow, anims = tl.build(NAME, m, vm.SHADERS, clips(m), visible=(8, 8, 3.0))
+    import void_sovereign_anims
     validate(geo, anims)
     if "--preview" in sys.argv:
         print(fx.preview_rest(NAME, geo, rgba, glow, HITBOX))

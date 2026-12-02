@@ -674,6 +674,10 @@ def anim_death():
     return c
 
 
+# The bones this model spins on purpose, spared by the Euler check before every export (titanlib.euler_check): none.
+SPINS = ()
+
+
 def clips():
     """The 2.0 set (magma_titan_anims.py): base loops per stage, scenes, one clip per attack, plus the 1.x "phase". The
     other 1.x clips above stay as reference, unexported."""

@@ -247,7 +247,7 @@ file) and imports `clips()`. Its legs hang from the root: `animkit.rig.Legs` (no
 | Clip | Ticks | Stage | What it is |
 |---|---|---|---|
 | `idle`, `idle_p2`, `idle_p3` | 64, 48, 32 | 1, 2, 3 | upright, the trident planted beside it, slow breath and look round, the tail swaying → tense, the trident tilted forward, claws working → crouched, the trident levelled like a spear, panting, the tail lashing |
-| `walk`, `walk_p2`, `walk_p3` | 24, 26, 23 | 1, 2, 3 | IK strides as the Frost Titan's; the trident carried upright beside it (its butt clear of the ground), the claw arm and the tail swinging |
+| `walk`, `walk_p2`, `walk_p3` | 16, 19, 23 | 1, 2, 3 | IK strides as the Frost Titan's (cycle and stride from its ground speed and size, `rig.stride`; the feet rolling on their soles); the trident carried upright beside it (its butt clear of the ground), the claw arm and the tail swinging |
 | `intro` | 120 | 1 | crouched in its whirl of water, the trident held upright against it, shuddering on the swirls (6, 11); surges up at 16 (arms flung wide), risen by 40 (the veterans' end); the trident to the sky, roaring (48-76); its butt struck into the ground at 88 (the slam); glares; settles |
 | `phase2` | 70 | 2 | jolted, the trident raised high in both hands, its butt struck into the ground at 14 (the surge), the trident lifted to the sky and a roar with the claw flung out, settles into the stage-2 stance |
 | `phase3` | 70 | 3 | the same strike at 14 with the claw slammed down beside it, then both arms spread wide, the trident held out, a roar down at the player, settles into the crouch |
@@ -1896,3 +1896,173 @@ The reviewer's list at the lane's end (after the Magma Titan's stage-b review), 
    - the bake's 0.35-degree key reduction lets a planted sole drift up to ~0.07 (the Magma intro's tick 4: 0.05).
 9. **Pulls:** `SafePush.walkablePull` should replace the Tide's `WHIRL_PULL` 0.09 and the Storm's eye pull (on land the
    cap is 0.0733).
+
+## Phase 3: the animation round (lane T, branch `feature/bosses-2-titans`)
+
+The brief's lane T items (P3-C), in order. `tools/art/animkit/` changed additively: lane SE's files rebuild
+byte-identical (every `tools/art/bosses/` script and `gen_stages.py` run, `bosses/validate.py` 0 errors).
+
+**0. A build fix found first.** `titans/build_all.py` painted the Magma Titan's texture unlike its own script (13056
+pixels): each titan wraps the painter's AO once per process to keep its hidden parts out of its base cubes' AO, and only
+the first wrapper took (the Frost Titan's, blind to the shell plates). build_all now puts the plain AO back and installs
+each titan's own wrapper before painting it (d5d0554e).
+
+**1. Euler for every titan** (9f678b83 animkit, 803573cc Tide, 5e6414b3 Frost, 7b68f1ed Storm, 9737d4bc Magma).
+- `euler.keys(c, bone, keys, rest)` with `euler.free(v)`: a solved key's triple is chosen with every fixed key before
+  AND after it in view, and what the clip already sums on the channel (a stage pose); a held solved pose stays one
+  triple, `k * free` scales the chosen one. The Tide's local `near` is gone; every solved trident turn goes through it:
+  the whirlpool's trident turns 488 degrees over the clip (was 895; its opening step 67, was 250), phase2 665 (698),
+  phase3 620 (653); the water jet (71), the throw and the rising tide keep theirs.
+- `rig.Legs.apply(..., continuous=True)`: the leg IK through `euler.track` (its grid solves cached apart, so the other
+  channels bake bit-identical); `euler.settle` last in every clip (intro "end", held death "start"); the Tide samples
+  its trident chain finer (`euler.sample_finer`). No leg solve of any titan wraps today: the Frost, Storm and Magma
+  files rebuilt byte-identical; the tracks guard the clips to come.
+- `euler.check(..., spins=)`; `titanlib.export_anims` runs it after every export of every titans-family model, over its
+  geo's rests, sparing only the model's own `SPINS` (the Storm's rings and shards; the shardling's and the wisp's death
+  tumbles, per clip; none for the rest). Hand-keyed fling arms take the short path and are in no list.
+
+**2. The Frost Titan's `_transition`** (3da1f002): both feet slid out together over ticks 6-14, both up at 10; now the
+right steps 3-7, then the left 7-11, the other planted.
+
+**3. Walk strides** (30dd95f1). The feet did not slide 8-16 %: measured against the titans' real ground speed they slid
+6-38 % (Frost 32/29/6, Tide 38/35/13, Magma 30/24/34), too slow, so the titans skated forward. A titan walks
+`TitanBoss.walkSpeed` = 0.98 s^2 / (1 - 0.546) blocks a tick (an attribute of 0.24: 2.5 blocks a second); `TitanAnimTests`
+holds it to the game (each titan driven by its move control, within 1 %; the Magma Titan enraged too). `exportWalk`
+writes `walk_speed` (model pixels a second per stage) and `stage_size` into the three walkers' timings; the walks stride
+by `rig.stride(speed, size, duty, period)`, their cycles quicker so each stride stays within its crouch's reach (Frost
+0.85/1.0/1.2 s, Tide 0.8/0.95/1.15, Magma 0.95/1.1/0.9): slides 0.1-0.3 % in every stage. `check.foot_slide` measures
+the middle half of each contact; `titans/validate.py` fails a walk over 3 % (`SLIDE_MAX`). Tested in `test_rig`.
+
+**4. Contacts in animkit** (117e74f1; d835f6c8, b7348f44, 97572fb6, b65efa2a). `rig.solve(..., strict=, ground=,
+corners=, verify=, follow=)` and `rig.check_contacts` are the Magma script's, for every titan (the Magma file rebuilt
+byte-identical through them); `rig.shrug`/`shrug_pos` replace the four identical shrugs. New: `follow` allows for what
+a later step adds to the arm (the shrug), so a contact lands where it was solved in the finished clip. The check found
+the Storm intro's overhead clap 4 units apart in the finished clip (fixed: the hands meet); every titan's contacts moved
+by the shrug's share. Still warnings (loose contacts): the Frost slam's fists stop 4.3 short of their mark horizontally
+(they do strike the ground: the lowest corner 0.8 in at the impact), the ice spikes' fist 1.5.
+
+**5. Planted soles in the bake** (4bbe73c7; aa653090, f79168aa, b3248c18). `clip.Chain` reduces a leg's channels
+together in world space: a sole on the ground stays within 0.005 of its authored spot on the bake's samples, and halfway
+between samples (where frames land too) within that, or a tenth of how far it moves there. Before: up to 0.2-0.26 on a
+sample (the Magma fire geyser, tick 26) and 0.6-1.3 between samples (a body dropping within a tick). Now every clip but
+the deaths' break-ups and the 1.x `phase` is within 0.005 on samples and 0.007 between. Cost: the walkers' animation
+files grow 1.7-1.9x (Magma 250 to 468 KB, 123 KB zipped). Tested in `test_rig`.
+
+**6. Magma limb overlaps: no model fix.** Measured over the frames where the arms rise or cross (the chest-beats, the
+guard, the slams), the deepest the boulder and its vents sink into the chest and the hump: 9.8 as built; moved out 2:
+10.0; down 2: 8.5; tilted 25 degrees: 9.9; shrunk 1.5 on every side by a negative inflate (UVs kept): 7.0-8.3. The
+overlap comes from the poses (the arms crossing over the chest), not the boulders' size, so the geo stays as it was;
+the chest-beats got a pose fix in the quality pass. Left in: obsidian_shell's guard (the upper arms 8.4 into the chest
+at t4), the stagger's slumped forearm (7.1), the slams' held fists (5-6).
+
+**7. The obsidian shell as model parts** was done in stage c (7af31f88, "The obsidian shell as parts of the model"
+above): eight `shell_*` bones shown by `SHELL_SHOWN`/`SHELL_ROSE` (entity data), grown in, a plate dropped per eighth
+lost, all gone with shards when broken, turning with the body; the mechanic and its tests unchanged. Nothing to add.
+
+**8. The quality pass.** Every clip's sheet looked at (surveys in the lane's scratch folder). Picked, and why:
+- **Magma intro and phase2, the chest-beats** (a45e3c9b): the arms sank 8 units into the chest on every beat (item 6).
+  The shoulders square out, up and forward through the beats (`POUND_SHOULDER`), the fists solved onto the chest with
+  it: the deepest overlap 8.1 to 5.1 (intro), 7.9 to 4.7 (phase2); the beats read broader. Verdict: better, not gone
+  (the forearms still cross the chest plates where they strike).
+- **Storm death** (87249f02): from the last bolt (80) to the burst (96) it held one pose, and its blow-apart barely
+  moved the arms (8 units) and the head (6). Now the charge builds over 80-93 (arching back, the arms straining, the
+  shudder growing), it gathers itself over 93-96, and at the burst the arms are flung off out and up, tumbling, and
+  fall, the head thrown up and back. Verdict: reads as an explosion now; the torso still only shrinks.
+- **Frost slam, tried and dropped**: the warning "4.3 short" looked like hovering fists; measured, they already strike
+  the ground (the lowest corner 0.77 in at the impact, 3.1 at the overshoot), and a solve on a nearer mark only tucked
+  them in. Reverted.
+- The Frost and Tide Titans got no clip of their own beyond items 1-5, which changed their big moves already (the Frost
+  stage changes' steps, the Tide whirlpool's and stage changes' trident, every walk and every planted foot).
+
+**Verified**: the suite three times in a row, 1222 of 1222 each (1217 plus the five `TitanAnimTests`); `runData` leaves the
+tree clean; the animkit tests (41 then; 52 after the fix rounds below), `titans/validate.py` and `bosses/validate.py` 0 errors; every titans and bosses art
+script rebuilds byte-identical. Showcase (`boss2_(frost_titan_(walk_p|phase[23]_t)|tide_titan_(walk_p|phase[23]_t|whirlpool)|
+magma_titan_(walk_p|phase2_t|intro_t(40|51|56))|storm_titan_(intro_t(84|100)|death_(1|2|3|gather|burst))).*|anim_check.*`):
+`[AnimCheck] PASS: 10361 frames watched`, no FAIL line; looked at: the Storm intro's clap meets (`_intro_t84`), its death
+throws its arms off (`_death_3`, `_death_burst`), the Magma beats square their shoulders, the walks keep their feet.
+
+**Still weak** (for a later round): the Magma guard and the forearms on the chest plates in the beats; the Frost slam's
+fists land nearer than its mark; the Storm torso has no break-up of its own; the Tide's trident has no overlap of its
+own (it is solved onto contacts, so a drag would move its butt off them); the walk cadence is quick for titans that size
+(2.3-3.6 blocks a second is what they really walk).
+
+## Phase 3: the animation round's fix round (after the review: READY AFTER FIXES)
+
+Both lanes merged at 7f1b4712; the review's items, in order (one commit each; the walkers' foot-slide check and the
+Chain fix went in before the walkers' fit, so the walks were fitted against the final check and bake).
+
+**Important**
+1. **The Void's death flash on its chest** (65367b3e). The arch began on 95-96, the tick the flash fires (deathFx's
+   sphere on DEATH_STAR): the star 13.9 px off on 96, 25-26 on 97-98. The body holds the flare's pose under the flash
+   for its first two scene ticks in both modes (clip 96, 97 cinematic; 96.5, 98.25 plain at 1.75x) and arches from 99;
+   `star_point_check` checks every one (`flash_ticks`; 0.03 px). The hands, spines and cloak hold their kneel to the arch
+   (a snap ease from the kneel had flung them most of the way there by t70). `animkit.timings`: `scene_speed`,
+   `scene_tick`, `clip_tick` (Java's sceneSpeed / sceneTickOf and the inverse). Shot: `_death_collapse` (and `_plain`).
+2. **The Void's veterans' intro** (706d5a2d). INTRO_STAND 33 (sceneTickOf 39, was 42 with 36); the rise retimed into
+   22-33; the asserts lag-aware (Void and Herald, `scene_tick`); `VoidSovereignTests.introFollowsTheClip` asserts the
+   stand shows before the cut; INTRO_STAR re-measured (0.0, 45.9, -10.5). Shot: `_intro_veteran` (scene tick 39).
+3. **The Leviathan's coil** (24b5dc08, eabd0d80). The 22-26 degree bank put the curled tail under the ground Java coils
+   it over (0.95 blocks at stage 1, 1.24 at stage 3). It banks 13-16 degrees and its body rides up 4.5 px as it banks;
+   `coil_ground_check` asserts every tick from the swoop against 0.4 x 16 / stage size (the model is drawn at its stage
+   size: BossRenderer's float is the shadow radius, not a scale, so the review's "scale 1.2" was too strict).
+4. **`euler.keys`'s tests can fail** (08c33d52): margins of 10 degrees and more, a held solve turning toward the fixed
+   key after, a held Free whose stage pose differs between its keys. Each of the review's six mutations now fails 1-2
+   tests.
+5. **`Legs.apply(planted=)` for `BodyLegs`** (bfe710ba): the body in the soles' kinematics and the chain; chains that
+   share the body take turns until none adds a key. `test_body_hung_soles_too`: 0.217 -> 0.0037.
+
+**euler_local into animkit** (ea2aa23f): the bosses' walkers key their legs through `Legs.apply(continuous=True,
+shared_cache=True)` (the grid solves in the samples' cache, as euler_local did: their files byte-identical);
+`bosslib.euler_check`/`spins_of` (titanlib's twin); both libs check before `json.dump`; SPINS are (clip, bone) pairs or
+`()` (the Storm `()`, the Sentinel's plates in intro/phase3/phase, the Colossus's crown in phase, the minions' death
+pieces and the drone's rune), `euler.check_spins` refuses anything else; `euler._product` refuses more than KEYS_MAX;
+euler_local.py deleted.
+
+**Walkers** (db483434 export and speed tests; c41eb1f2 the fit; b3e2ae9c the Sentinel's charge). walkSpeed/exportWalk
+moved to CelestialBoss; the Herald, Void, Sentinel and Colossus export walk_speed (50.4/50.4/46.7/43.2 px a second) and
+are held to it in game (Stars/EmpireAnimTests). Their planted feet slid 27-79 % (worst contact); now 0.1-1.6 %, each
+cycle as quick as its legs reach (Sentinel 0.6/0.65/0.8 s, Colossus 0.85/1.0/1.15, Void 0.9/1.0/1.1, Herald 13/14/15
+ticks), the feet rolled on their soles (`Legs.pivoted`) and held in the bake. bosses/validate.py fails a walk over 3 %.
+The charge's run lifted each foot while it slid back: now lifted as it swings forward.
+
+**Minor**: the foot-slide check measures every sole corner on the ground over the whole contact and fails on the worst
+(9b6fd5dc; it found 1.2-3.4 px toe-off scuffs on the Frost/Tide/Magma stage 1-2 walks, fixed with `Legs.pivoted`);
+`Chain.refine` probes eighths and each contact's edge (35953275; titans' planted clips rebaked); Magma phase2's
+forearms 4.0 -> 2.0 (POUND_HIT 7 px out), Frost phase2's shin 1.78 -> 1.05 (hips back at t10); the Herald's flare sun
+0.06-0.58 px at every tick (was 0.8-2.1); spinningBonesAreNeverKeyed checks 4 bosses, spinsOnItsOwn pins the state
+speeds; the Titan previews regenerated and complete (deterministic); stale docs.
+
+**Verified**: the suite three times in a row, 1231 of 1231 each (1225 plus the six walk-speed tests); `runData` leaves
+the tree clean; the animkit tests (48), `titans/validate.py` and `bosses/validate.py` 0 errors; every titans and
+bosses art script rebuilds byte-identical (gen_stages too) and a second `build_all.py` leaves the tree clean.
+Showcase (`anim_check.*`, the Sovereign's death collapse in both modes, intro t33 and the veterans' intro, the coil,
+every walker's walks, the Sentinel's charge, the Magma and Frost phase2 frames, the Herald's flare):
+`[AnimCheck] PASS: 49033 frames watched`, no FAIL.
+
+**Still open**: the walkers' cadences are as quick as their gameplay speed asks (2.7-3.1 blocks a second: the Herald
+and the Sentinel nearly run); in the Sovereign's plain death the arch starts within the flash's second tick (clip 99,
+the tick spans 98.25-100); the Leviathan's coil body rides 4.5 px over the ring.
+
+### Fix round 2 (after the re-review of 1d58387c)
+
+1. **The Void's flash covers the star for its whole life** (e27abef3). The flash lives 8 scene ticks (swells over 3,
+   holds, pops over 2); the half-tick snap of the arch left it 12-27 px off from clip 99.5 on (outside its 15.2 px
+   radius). The trunk now arches over 6 ticks (io) with the pelvis kept forward and the hips driven 4.8 px forward
+   (the head and the arms still snap back at once); `flash_check` holds the star within the radius it has at every
+   quarter tick, both modes: once swelled 4.2 px inside its edge cinematic, 1.3 px plain. The flash is not shortened.
+   `DEATH_FLASH_RADIUS` / `DEATH_FLASH_TICKS` exported as "death_flash". Shots: `_death_flash_t3`, `_t5` (and `_plain`).
+2. **Foot-slide tests** (35825133): the worst foot, a slide that comes back, every corner (a heel drag), corners
+   touching down at different times, and a sole trembling between samples that only the Chain's eighths see (they
+   stay: 0.30 px with PROBES 2, 0.012 with 8). Every mutation in the review's mutate2.py now fails.
+3. **The coil hover** (c4c70c90): `NebulaLeviathan.COIL_HOVER`, exported as "coil_hover" with "stage_size".
+4. **One euler cache: not done.** Without `shared_cache` the Sentinel's, Colossus's and Void's files differ by up to
+   0.35 degrees (the body's rotation keys choosing other, equally good samples: within the bake's 0.35 tolerance,
+   positions 0.04 px), above the 0.1 degree bar; `shared_cache` stays.
+5. **The Herald's calmer walk** (7a3c14e7): hips sunk under the robe (hip to ankle 0.82 of the leg at mid-stance, was
+   1.00/0.95/0.91), duty 0.55, cycles 18/19/20 ticks (were 13/14/15), the swing leaving and landing at the stance's
+   speed; slide 0.05/0.56/0.61 % (was 1.6/0.8/0.3). The Void's walk stays: its feet-together frames, where a foot is
+   under the hip, are the base pose (base_check).
+
+**Verified**: the suite three times, 1231 of 1231 each; `runData` clean; the animkit tests (52) and both validators 0
+errors; every art script rebuilds byte-identical and a second `build_all.py` leaves the tree clean; showcase (the
+flash mid-life in both modes, the Herald's walks, `anim_check.*`): `[AnimCheck] PASS: 36111 frames watched`.

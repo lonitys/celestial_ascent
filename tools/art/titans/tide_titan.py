@@ -615,6 +615,10 @@ def anim_phase():
     return c
 
 
+# The bones this model spins on purpose, spared by the Euler check before every export (titanlib.euler_check): none.
+SPINS = ()
+
+
 def clips():
     """The 2.0 set (tide_titan_anims.py): base loops per stage, scenes, one clip per attack, plus the 1.x "phase"."""
     import tide_titan_anims

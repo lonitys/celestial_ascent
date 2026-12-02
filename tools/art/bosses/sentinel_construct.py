@@ -511,6 +511,7 @@ HERO = ("attack.laser", 0.6)
 def main():
     m = build_model()
     geo, rgba, glow, anims = tl.build(NAME, m, SHADERS, clips(), visible=(4, 4, 1.6))
+    import sentinel_construct_anims
     if "--preview" in sys.argv:
         print(fx.preview_rest(NAME, geo, rgba, glow, HITBOX))
         print(fx.preview_pose(NAME, geo, rgba, glow, anims, HERO[0], HERO[1]))

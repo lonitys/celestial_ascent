@@ -27,6 +27,7 @@ import geo_preview as gp
 import stage_preview as sp
 import bosslib as bl
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.clip import Clip, Track, ease, env, shake
@@ -69,6 +70,12 @@ CHECK = {
 }
 
 
+# The bones this model spins on purpose, as (animation, bone) pairs, which the Euler check spares there
+# (bosslib.euler_check, before every export): its plates spin once round about y in the intro, phase3 and the legacy
+# phase, nowhere else (bosslib.SPIN_WRAP folds the whole turn back).
+SPINS = tuple((clip, f"{side}_pauldron") for clip in ("intro", "phase3", "phase") for side in ("right", "left"))
+
+
 def rig():
     if "rig" not in _RIG:
         from sentinel_construct import build_model
@@ -83,10 +90,10 @@ class _StageLegs:
     def __init__(self, legs):
         self.legs = legs
 
-    def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
+    def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5, planted=None):
         p = getattr(c, "stage", 0)
         if not p:
-            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow)
+            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow, continuous=True, planted=planted, shared_cache=True)
         b, w = POSE[p], c.stage_w
         zero = lambda t: (0.0, 0.0, 0.0)
         hip0, body0 = hip or zero, body_rot or zero
@@ -101,7 +108,7 @@ class _StageLegs:
             return f
         return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
                                lambda t: np.asarray(body0(t), float) + np.asarray(b["body"], float) * w(t),
-                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow)
+                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow, continuous=True, planted=planted, shared_cache=True)
 
 
 def legs():
@@ -321,15 +328,21 @@ def anim_idle_p(p):
 
 # ------------------------------------------------------------------------------------------------ walks
 
+# Each stage's walk cycle (seconds, whole ticks): its stride (rig.stride) is what the ground passing at its walk_speed,
+# its model drawn stage_size, asks of a foot planted for the cycle's duty.
+WALK_CYCLE = [0.6, 0.65, 0.8]
+
 def anim_walk_p(p):
     """Walk loops, the feet on IK paths (planted through the stance, sliding back at its ground speed, lifted through
-    the swing). Stage 1: a heavy, even march. Stage 2: lower, the fists up, a jolt through the torso at each step.
-    Stage 3: crouched, longer and quicker strides, arms wide."""
+    the swing; held in the bake: ``planted``). It walks 2.9 blocks a second (SentinelConstruct's speed, the timings'
+    walk_speed), so each stage's cycle (``WALK_CYCLE``) is as quick as the stride its legs reach needs: the stride is
+    rig.stride's for that cycle at the stage's speed and size. Stage 1: a heavy, even march. Stage 2: lower, the fists up,
+    a jolt through the torso at each step. Stage 3: crouched, its feet reaching farther from the low hips, arms wide."""
     name = ["walk", "walk_p2", "walk_p3"][p]
-    Tl = [1.6, 1.5, 1.3][p]
-    half = [8.0, 8.5, 9.5][p]
-    lift = [3.4, 3.2, 3.8][p]
+    Tl = WALK_CYCLE[p]
     duty = 0.6
+    half = rk.stride(TIMINGS.point("walk_speed")[p], TIMINGS.point("stage_size")[p], duty, Tl)
+    lift = [3.4, 3.2, 3.8][p]
     b = POSE[p]
     c = Clip(name, Tl, loop=True)
     ph = lambda t: (t / Tl) % 1.0
@@ -362,7 +375,8 @@ def anim_walk_p(p):
     def body(t):
         return (b["body"][0] + 1.5 * strike(t), -[5, 6, 8][p] * math.sin(TAU * (ph(t) - 0.55)),
                 [2.5, 3.0, 3.5][p] * math.sin(TAU * (ph(t) - 0.05)))
-    legs().apply(c, hip=hip, body_rot=body, feet=feet, knee_out=lambda t: b["knee"] * 0.6)
+    legs().apply(c, hip=hip, body_rot=body, feet=_RIG["legs"].pivoted(feet), knee_out=lambda t: b["knee"] * 0.6,
+                 planted=rk.PLANTED_DRIFT)   # the feet roll on their soles, held in the bake
     c.f("torso", "rotation", lambda t: (b["torso"][0] + 2.0 * strike(t) + [0.0, 1.5, 1.0][p] * jolt(t),
                                         [6, 7, 8][p] * math.sin(TAU * (ph(t) - 0.55)),
                                         -1.6 * math.sin(TAU * (ph(t) - 0.05))))
@@ -403,9 +417,12 @@ def shrug(c):
         c.f(f"{nm}_arm", "position", f)
 
 
-def finish(c):
+def finish(c, ends="both"):
     """Last in every clip: raised arms shrug out of the chest."""
     shrug(c)
+    # the solved rotations (animkit.euler.track) start and end on the triples the clip's neighbours start from:
+    # "both", "end" for the intro (its start is free), "start" for the held death
+    euler.settle(c, ends)
     return c
 
 
@@ -548,13 +565,16 @@ def anim_mortar_salvo():
 
 def anim_charge():
     """charge 10+14+14 = 38 (from stage 2): drops into a crouch with its right shoulder forward, the right arm tucked
-    against it (0-9), bursts off at 10 and runs the line, leaning into a shoulder bash, legs pumping (10-23), plants its
-    feet and straightens into the stage-2 stance (24-38)."""
+    against it (0-9), bursts off at 10 and runs the line, leaning into a shoulder bash, legs pumping, the torso
+    counter-turning and the left arm driving with each stride (10-23), then brakes: it plants its feet and skids,
+    rocked back as they bite (24-25), pitched forward again by its own weight (28), and straightens into the stage-2
+    stance (38)."""
     c = attack_clip("charge", 10, 14, 14, ends=(6, 30))
     end = beat("attack.charge", "dash_end", (23,))[0]
-    hipT = T((0, (0, 0, 0)), (8, (0, -4.0, 1.4)), (10, (0, -2.6, -2.0), "snap"), (end, (0, -2.8, -2.0)), (27, (0, -3.6, 0.6), "out"),
-             (38, (0, 0, 0)))
-    bodyT = T((0, (0, 0, 0)), (8, (10, -10, 0)), (10, (18, -14, 0), "snap"), (end, (18, -12, 0)), (27, (6, -4, 0)), (38, (0, 0, 0)))
+    hipT = T((0, (0, 0, 0)), (8, (0, -4.0, 1.4)), (10, (0, -2.6, -2.0), "snap"), (end, (0, -2.8, -2.0)), (end + 2, (0, -4.2, 1.2), "out"),
+             (end + 5, (0, -3.4, -0.4), "io"), (30, (0, -2.0, 0.2)), (38, (0, 0, 0)))
+    bodyT = T((0, (0, 0, 0)), (8, (10, -10, 0)), (10, (18, -14, 0), "snap"), (end, (18, -12, 0)), (end + 2, (-5, -8, 0), "out"),
+              (end + 5, (9, -5, 0), "io"), (30, (3, -2, 0)), (38, (0, 0, 0)))
     run = lambda t: env(t, tk(10), tk(11), tk(end), tk(end + 2))
 
     def feet(t):
@@ -566,14 +586,24 @@ def anim_charge():
             lz = rk.step_arc(k, end + 3, end + 8, (0, 0, -3.0), (0, 0, 0), 2.0)
         f = (k - 10) / 7.0
         g = run(t)
-        r = np.asarray(r, float) + g * np.array([0, 3.2 * max(0.0, math.sin(TAU * f)), -6.0 * math.sin(TAU * f + 1.2) - 5.0])
-        lz = np.asarray(lz, float) + g * np.array([0, 3.2 * max(0.0, -math.sin(TAU * f)), 6.0 * math.sin(TAU * f + 1.2) + 3.0])
+        # each foot runs a loop: back along the ground (z rising, planted) and forward through the air (z falling,
+        # lifted), up highest as it passes under the hip; a stride of 7 ticks, the feet half a stride apart
+        r = np.asarray(r, float) + g * np.array([0, 3.2 * max(0.0, math.cos(TAU * f + 1.2)), -6.0 * math.sin(TAU * f + 1.2) - 5.0])
+        lz = np.asarray(lz, float) + g * np.array([0, 3.2 * max(0.0, -math.cos(TAU * f + 1.2)), 6.0 * math.sin(TAU * f + 1.2) + 3.0])
         return {"right": (tuple(r), (0, 0, 0)), "left": (tuple(lz), (0, 0, 0))}
-    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, -0.8 * run(t) * abs(math.sin(TAU * (t / 0.05 - 10) / 7.0)), 0)),
+    # the hips lowest over each planted foot's mid-stance (as the other foot passes under them in the air)
+    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, -0.8 * run(t) * abs(math.cos(TAU * (t / 0.05 - 10) / 7.0 + 1.2)), 0)),
                  body_rot=v3(bodyT), feet=feet, knee_out=lambda t: 4 * env(t, tk(2), tk(8), tk(28), tk(36)))
-    c.rot("torso", K((0, (0, 0, 0)), (8, (16, -14, 0)), (10, (26, -16, 0), "snap"), (end, (24, -14, 0)), (27, (8, -4, 0), "out"),
-                     (38, (0, 0, 0))))
+    c.rot("torso", K((0, (0, 0, 0)), (8, (16, -14, 0)), (10, (26, -16, 0), "snap"), (end, (24, -14, 0)), (end + 2, (2, -10, 0), "out"),
+                     (end + 5, (15, -6, 0), "io"), (30, (6, -2, 0)), (38, (0, 0, 0))))
     c.f("torso", "rotation", lambda t: (tremor(t, 10, 11, end - 1, end + 1, 0.8, 13), 0, 0))
+    # the run: the torso counter-turns with each stride and the free arm drives against the legs (the bashing arm stays
+    # tucked, pumping a little): stride is 1 as the right foot reaches farthest forward (landing), -1 the left
+    stride = lambda t: math.sin(TAU * (t / 0.05 - 10) / 7.0 + 1.2) * run(t)
+    c.f("torso", "rotation", lambda t: (1.5 * abs(stride(t)), 6.0 * stride(t), 2.0 * stride(t)))
+    c.f("left_arm", "rotation", lambda t: M((-28.0 * stride(t), 0, 0), 1))
+    c.f("left_forearm", "rotation", lambda t: (-14.0 * max(0.0, stride(t)), 0, 0))
+    c.f("right_arm", "rotation", lambda t: (8.0 * stride(t), 0, 0))
     c.rot("right_arm", K((0, (0, 0, 0)), (8, (-36, 20, 10)), (10, (-58, 22, 16), "snap"), (end, (-54, 20, 14)), (27, (-20, 6, 6)),
                          (38, (0, 0, 0))))
     c.rot("right_forearm", K((0, (0, 0, 0)), (8, (-62, 0, 0)), (10, (-70, 0, 0), "snap"), (end, (-68, 0, 0)), (27, (-30, 0, 0)),
@@ -910,7 +940,7 @@ def anim_intro():
     c.rot("masts", K((0, (16, 0, 0)), (B, (16, 0, 0)), (B + 4, (-10, 0, 0), "out"), (B + 14, (0, 0, 0)), (84, (0, 0, 0)),
                      (88, (-14, 0, 0), "out"), (100, (-8, 0, 0)), (120, (0, 0, 0))))
     c.f("masts", "rotation", lambda t: (-6 * surge(t), 0, 0))
-    return finish(c)
+    return finish(c, ends="end")
 
 
 def anim_death():
@@ -978,7 +1008,7 @@ def anim_death():
     for bn in ("torso", "right_arm", "left_arm", "right_leg", "left_leg"):
         c.f(bn, "scale", lambda t: (gone(t, O + 4, O + 14),) * 3)
     c.f("body", "scale", lambda t: (gone(t, O + 8, O + 16),) * 3)
-    finish(c)
+    finish(c, ends="start")
     short_check(c, SH)
     return c
 
@@ -1025,7 +1055,8 @@ SHEETS = {
 
 def write(names=None):
     """Exports the animation file only (no texture painting): the quick loop while posing."""
-    bl.export_anims(clips(), bl.asset_paths(NAME)["anim"], NAME)
+    data = bl.export_anims(clips(), bl.asset_paths(NAME)["anim"], NAME)
+    return data
 
 
 def sheets(names=None, views=("front", "3/4", "side")):

@@ -400,7 +400,7 @@ strictly (every own clip present, each at least as long as its attack, the whole
 | Clip | Ticks | Stage shown in | What it is |
 |---|---|---|---|
 | `idle`, `idle_p2`, `idle_p3` | 72, 48, 32 (loops) | 1, 2, 3 | calm and heavy, slow breath and a slow look round → tense, knees bent, fists working, weight shifting → crouched forward, wide, claws out, panting and snarling |
-| `walk`, `walk_p2`, `walk_p3` | 24, 26, 23 (loops) | 1, 2, 3 | heavy stomp → lower, heavier, a shudder at every step → crouched, longer and quicker strides, arms wide and forward |
+| `walk`, `walk_p2`, `walk_p3` | 17, 20, 24 (loops) | 1, 2, 3 | heavy stomp → lower, heavier, a shudder at every step → crouched, its feet reaching farther from the low hips, arms wide and forward (each stage's cycle and stride from its ground speed and size: `rig.stride`; the feet roll on their soles, `Legs.pivoted`) |
 | `intro` | 120 | 1 | curled up in its ice shell, straining (0–14), bursts out (15–16), rises into a double-biceps flex (by 40), roars (40–80), fists together, glares (80–106), settles |
 | `phase2` | 70 | 2 | jolted, doubles over clutching its core while the crown grows, straightens into a roar at the sky, fists flexed up, sinks into the stage-2 stance |
 | `phase3` | 70 | 3 | the back spikes erupt and slam it forward, it rears up chest out (core blazing), drops into a crouched roar, settles into the stage-3 crouch |
@@ -490,7 +490,8 @@ strictly (every own clip present, each at least as long as its attack, the whole
   clip it holds the clip's first frame, then starts it. An attack clip shows `attackClipLead()` = the attack blend
   (4 ticks) late (the trigger goes out a tick before the attack's tick 0 and arrives a tick later); the art scripts bake
   attack clips that much earlier. Scene and stagger clips show `clipLag()` = "main"'s blend + 1 behind the scene (6 on
-  Frost, 1 on the bosses with free-spinning parts and no blend); the server times what it does in step with a scene clip
+  every boss since phase 3 round C; the bosses with free-spinning parts had no blend and 1 before their parts moved to
+  the renderer's `spinningBones`); the server times what it does in step with a scene clip
   with `sceneTickOf(scene, clipTick)` (the shell's cracks and burst, the death's effects), never with a number of its own.
 - **The veterans' intro is 40 ticks** and cuts the intro clip there: the intro is built so the titan has burst out and
   risen by tick 40, and the shell bursts long before. INTRO always plays at speed 1.
@@ -579,7 +580,7 @@ checks they fly in the plain death). Lanes: override `deathFx` with effects in s
   shows the impact pose (the clips lead by the blend), a scene's clip tick is frozen on `sceneTickOf(scene, t)`, the
   stagger's `clipLag()` after it starts.
 - `boss2_anim_attack_long_*` moved to the Sentinel Construct's overload (84 ticks on a 36-tick clip): the Frost Titan has
-  no attack longer than its clip any more.
+  no attack longer than its clip any more. Retired in phase 3 round C: no boss has an attack longer than its clip.
 
 ## Animation framework (Task 12a)
 

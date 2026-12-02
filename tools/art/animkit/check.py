@@ -3,6 +3,7 @@
 * limb clipping: how deep each limb's cubes sink into the trunk, the other arm or the legs (oriented-box overlap,
   SAT depth), beyond what the rest pose already has (shoulders and hips overlap by design);
 * feet: how far each sole sinks below the ground, lifts and slides (planted feet: no slide, no sink);
+* a walk's planted feet against the ground speed of its stage (``foot_slide``, validate.py's check per stage);
 * ground: how deep anything else goes below the ground (a fist driven into it may, a little).
 
 The bone groups, the pairs to test and the feet are the model's own: its anim script defines ``CHECK`` (a dict with
@@ -86,6 +87,71 @@ def lowest(gp, geo, pose, bones):
     if not faces:
         return 0.0
     return float(min(f[2][:, 1].min() for f in faces))
+
+
+# A walk's planted feet may slide this share of the ground speed at most (validate.py fails a walk whose worst contact
+# slides more).
+SLIDE_MAX = 0.03
+
+
+class NoContact(ValueError):
+    """A walk in which no foot makes a whole contact with the ground in two cycles (``foot_slide``)."""
+
+
+def contacts(down, sub):
+    """The whole contacts in a sampled run of ``down`` flags (a foot on the ground at each sample): [(first, last)]
+    sample indices, each at least ``sub`` samples long and inside the run (one cut by its start or end is no whole
+    contact)."""
+    out, i = [], 0
+    while i < len(down):
+        if not down[i]:
+            i += 1
+            continue
+        j = i
+        while j + 1 < len(down) and down[j + 1]:
+            j += 1
+        if i > 0 and j < len(down) - 1 and j - i >= sub:
+            out.append((i, j))
+        i = j + 1
+    return out
+
+
+def corner_slide(ts, P, down, speed):
+    """How far any corner of a sole slides over the ground while it is on it: ``P`` its corners' places (samples, 4, 3;
+    model pixels times the stage's size), ``down`` which are on the ground; the ground passes back (+z) at ``speed``. For
+    each corner, over each stretch it stays down, the most its place on the ground moves between any two samples of it
+    (a sole that slides and comes back counts; a corner a rolling foot pivots on does not move). Pixels."""
+    worst = 0.0
+    for k in range(P.shape[1]):
+        for a, b in contacts(np.r_[False, down[:, k], False], 0):
+            seg = P[a - 1:b, k][:, [0, 2]] - np.outer(ts[a - 1:b] - ts[a - 1], [0.0, speed])
+            worst = max(worst, float(np.linalg.norm(seg[:, None, :] - seg[None, :, :], axis=2).max()))
+    return worst
+
+
+def foot_slide(gp, geo, anim, feet, speed, size, ground=0.1, sub=4):
+    """How much a walk's planted feet slide over the ground, a share of how far the ground passes meanwhile: the boss
+    walks forward (-z) at ``speed`` model pixels a second (the timings' ``walk_speed`` of the stage), its model drawn
+    ``size`` times its size (``stage_size``), so a planted sole must slide back in the model at speed / size. Each sole
+    is sampled ``sub`` times a tick over two cycles of the loop. A contact is the whole time a foot touches the ground
+    (any corner of its sole within ``ground`` of the floor), its touch-down and its toe-off included: every corner on
+    the ground must stay put there (``corner_slide``: a heel landing and a toe pivoting off stay put, a toe dragged as the
+    foot swings does not), its worst slide measured against the ground's way over the contact. Returns (median, worst)
+    over the contacts of both feet; raises NoContact for a clip with none (no walk)."""
+    L = anim.get("animation_length", 0)
+    n = max(1, int(round(L * 20 * sub)))
+    dt = L / n
+    ts = np.array([dt * i for i in range(2 * n + 1)])
+    pts = [soles(gp, geo, gp.sample_anim(anim, t % L if t < 2 * L else L), feet) for t in ts]
+    errs = []
+    for side in feet:
+        P = np.array([p[side] for p in pts]) * size
+        down = np.array([p[side][:, 1] <= ground for p in pts])
+        for i, j in contacts(down.any(axis=1), sub):
+            errs.append(corner_slide(ts[i:j + 1], P[i:j + 1], down[i:j + 1], speed) / (speed * (ts[j] - ts[i])))
+    if not errs:
+        raise NoContact(f"no whole contact of a foot with the ground in two cycles of {L} s: is it a walk?")
+    return float(np.median(errs)), float(max(errs))
 
 
 def check(fam, name, config, clips=None, stage=1, depth_tol=1.0, every=2, verbose=True):

@@ -180,6 +180,11 @@ SHATTER = [   # (bone, velocity x, y, z in units/s, spin deg/s, start delay)
     ("left_forearm", (28, 10, -16), (-240, 0, -280), 0.05),
 ]
 
+# The bones this model spins on purpose, as (animation, bone) pairs, which the Euler check spares there
+# (bosslib.euler_check, before every export): every piece its death flings off tumbles as it flies (SHATTER), in that
+# clip only.
+SPINS = tuple(("death", b) for b, *_ in SHATTER)
+
 
 def anim_death():
     """It recoils (to 0.14 s), shudders as its eye flares (to 0.26 s), then comes apart: its crest, head and claws fly

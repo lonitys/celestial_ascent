@@ -800,7 +800,6 @@ def main():
     m = build_model()
     geo, rgba, glow, anims = tl.build(NAME, m, SHADERS, clips(), visible=(6, 7, 3.0))
     import sun_herald_anims
-    sun_herald_anims.euler_check(anims)      # no key pair turns the long way round (animkit.euler)
     if "--preview" in sys.argv:
         print(fx.preview_rest(NAME, geo, rgba, glow, HITBOX))
         if "--hero" in sys.argv or "--all" in sys.argv:

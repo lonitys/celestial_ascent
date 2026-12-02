@@ -306,12 +306,14 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 |---|---|
 | `onPhaseChange(newPhase)` | the stage change's arena edits and visuals, at the start of TRANSITION (no damage) |
 | `onIntro(ticks)` | what the intro clip needs around the boss (Frost: the ice shell, `FrostTitan.java:842`) |
-| `deathFx(sl, deathTime)` | the DEATH scene's effects, every tick from deathTime 1 (default: the 1.x smoke) (`:2291`; Frost `FrostTitan.java:966`) |
-| `safeDropSpot(sl)` | where the death drops that would come at the boss land (absent recipients' loot, the plain loot, the XP): the boss with ground within 16 blocks under it (not lava or fire), else the nearest recipient alive in the level, else on top of `home()`'s ground, else at the boss held (no gravity); loot at a present recipient's feet is unchanged (`:2370`) |
-| `sceneTickOf(scene, clipTick)` | the scene tick on which the clip shows `clipTick`, lag and speed included; fixed per scene (`:684`) |
-| `clipLag()` | `animTransition() + 1`: how far a scene or stagger clip shows behind the server at speed 1 (`:609`) |
+| `deathFx(sl, deathTime)` | the DEATH scene's effects, every tick from deathTime 1 (default: the 1.x smoke) (`CelestialBoss.deathFx`; Frost `FrostTitan.deathFx`) |
+| `safeDropSpot(sl)` | where the death drops that would come at the boss land (absent recipients' loot, the plain loot, the XP): the boss with ground within 16 blocks under it (not lava or fire), else the nearest recipient alive in the level, else on top of `home()`'s ground, else at the boss held (no gravity); loot at a present recipient's feet is unchanged (`CelestialBoss.safeDropSpot`) |
+| `sceneTickOf(scene, clipTick)` | the scene tick on which the clip shows `clipTick`, lag and speed included; fixed per scene (`CelestialBoss.sceneTickOf`; the art scripts: `animkit.timings` `scene_tick` / `clip_tick`). An effect fired on a beat finds the body at `clip_tick` of its first scene ticks: check a point it anchors to there, in both modes (the Void's `flash_ticks`) |
+| `clipLag()` | `animTransition() + 1`: how far a scene or stagger clip shows behind the server at speed 1 (`CelestialBoss.clipLag`; `TIMINGS.lead_scene`). A veterans' intro beat shows only if `scene_tick("intro", "veteran", beat)` is under 40 |
 | `attackClipLead()` | the attack blend (4 for a converted boss): how far attack clips are baked early |
-| `animTransition()` | "main"'s blend (5; 0 for models with free-spinning parts) (`:572`) |
+| `animTransition()` | "main"'s blend: 5 for every boss (parts that spin freely spin in the renderer, `spinningBones()`, keyed by no clip) (`CelestialBoss.animTransition`) |
+| `walkSpeed(phase)`, `exportWalk(x)` | a walker's steady ground speed per stage (vanilla's travel at full speed), exported as `walk_speed` and `stage_size`; the walks stride by it (TitanAnimTests / StarsAnimTests / EmpireAnimTests hold it to the game) |
+| `spinningBones()`, `spinSpeed(moving)` | parts that spin on their own (bone, degrees a tick, axis; `SpinningBone`), turned by `client.HeadLookModel` after the clips on the entity's own time, and how fast now (eased in); no clip may key their rotation (`AnimationTests.spinningBonesAreNeverKeyed`). Storm Titan, Astral Seraph, Sun Herald, Void Sovereign |
 | `sceneSpeed(scene)`, `sceneLength()`, `sceneTicksLeft()`, `sceneStart()` | the running scene's speed, length, time left and start |
 | `fullAnimationSet()` | true once the full set exists: `AnimationTests` then checks it strictly (`:2492`) |
 | `flinchBones()` | bones the procedural flinch tilts (default `body`, `head`) (`:1834`) |
@@ -870,12 +872,14 @@ Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in 
     would swing the planted feet. If your new model renames the torso, follow it.
 12. **Decide per boss whether its element effects hit its own minions.** The default is no: `enemiesIn` excludes them.
     Write the decision in your notes.
-13. **`animTransition()` 0 or 5, and what it does to `clipLag()`.** "main" blends 5 ticks between base clips; a model
-    with free-spinning parts (Storm's vortex rings, Seraph, Herald, Void: spinning halos and crowns) uses 0, since a
-    blend would spin the parts backwards. A scene clip shows `clipLag()` = `animTransition() + 1` ticks behind the scene
-    (6 or 1). Never hard-code a lag: time effects with `sceneTickOf`, and the art scripts read the lead from the timings
-    file. With 0 there is no blend to hide a pose jump: start and end your clips exactly on the neighbouring clip's
-    pose.
+13. **`animTransition()` 5, and what it does to `clipLag()`.** "main" blends 5 ticks between base clips, for every boss.
+    A part that spins freely (the Storm's vortex rings, the Seraph's halo and inner ring, the Herald's flame disc and
+    rays, the Void's halo and chest star) is never keyed by a clip, since every blend (and the attack controller's
+    blend-in) would turn it back the long way: it spins in the renderer (`spinningBones()`, `spinSpeed()`, phase 3
+    round C; before it these bosses had blend 0 and one base pose for every stage). A scene clip shows `clipLag()` =
+    `animTransition() + 1` = 6 ticks behind the scene. Never hard-code a lag: time effects with `sceneTickOf`, and the
+    art scripts read the lead from the timings file. Keep a spinning bone untilted (tilt a mount bone it hangs from:
+    the Seraph's and the Herald's `halo_mount`, the Void's `crown`).
 14. **Telegraphs keep their `Telegraph` and hit with it** (`enemiesIn(t)` or `t.contains`), so what is shown is what
     hits. Never `hitArea(position(), r, ...)` for a telegraphed hit: it measures distance plus width, not the zone.
 15. **Lingering hazards use steady zones** (`Hazard`, or `telegraph(t.steady(), color, ticks)` with `laterUnlessDead`
@@ -932,8 +936,9 @@ How a clip is made is in FROST-PILOT-NOTES ("How a clip is authored", "Bedrock a
       that is no attack in the timings fails (a typo, a stale timings file). Tests:
       `python -m unittest animkit.test_attacks` from `tools/art`.
 - [ ] **The clip list:** `idle`, `idle_p2`, `idle_p3`, `walk`/`fly` and `_p2`, `_p3` (loops, starting on their base
-      pose, a whole number of periods per term), `intro`, `phase2`, `phase3`, `death`, `stagger`, `attack.<id>` for
-      every attack. Keep `phase` (the AI's grounding pulse falls back to it).
+      pose, a whole number of periods per term; one accepted exception, the Sun Herald's walk: §10), `intro`, `phase2`,
+      `phase3`, `death`, `stagger`, `attack.<id>` for every attack. Keep `phase` (the AI's grounding pulse falls back to
+      it).
 - [ ] **Lengths come from the timings file**, never typed in: `ATTACKS.clip("slam", 18, 4, 16)` asserts the windows and
       makes the clip exactly as long as the attack; scene clips as long as their scenes (intro 120, phase 70, death 140,
       stagger 50); `ATTACKS.beat(clip, name, ticks)` for beats inside an attack (and `TIMINGS.beat` for a scene clip's).
@@ -961,6 +966,21 @@ How a clip is made is in FROST-PILOT-NOTES ("How a clip is authored", "Bedrock a
 - [ ] **Clipping and feet** (the 11b `anim_check.py` is `animkit/check.py`):
       `python tools/art/animkit/check.py <boss> [clip ...] --stage N` (bone groups from `CHECK`). Both families load in
       one process (`animkit.family.activate`, 12b).
+- [ ] **Euler.** Key solved rotations through `euler.track` (`Legs.apply(..., continuous=True)` for the legs, the bosses'
+      walkers with `shared_cache=True`), `euler.keys` / `euler.free` for a solved key between fixed ones, `euler.settle`
+      last in every clip, `euler.sample_finer` for a held prop's chain. Both libs' `export_anims` run `euler.check`
+      before the file is written, over the geo's rests, sparing only the model's `SPINS`: `(animation, bone)` pairs, or
+      `()` where nothing spins (titans: the model script; bosses: `<boss>_anims.py`, a minion its model script). A bare
+      name, a pair without its comma, a bone or clip that does not exist fails.
+- [ ] **Walkers.** Export the walk (`exportWalk(x)` in `exportTimings`), stride each stage's walk with
+      `rig.stride(walk_speed, stage_size, duty, period)` for a cycle the legs can reach, roll the feet on their soles
+      (`Legs.pivoted(feet)`: a toe pivots off, a heel lands) and hold them in the bake (`Legs.apply(..., planted=
+      rk.PLANTED_DRIFT)`; `BodyLegs` too). validate.py fails a walk whose worst contact slides over 3 %
+      (`check.foot_slide`: every sole corner on the ground over the whole contact). Add the in-game speed test
+      (`TitanAnimTests.walks`). Fliers have no walk.
+- [ ] **Contacts.** A hand on a mark the gameplay depends on: `rig.solve(..., strict=)`; one set on the ground:
+      `ground=` with its corners; write the arm's position keys first, allow for a later shrug with `follow=`, then
+      `rig.check_contacts` once the clip has every channel.
 - [ ] **`validate.py`** of your family, 0 errors. Both families decide "converted" the same way: the timings file's
       `fullAnimationSet` (flip `fullAnimationSet()` in Java, run `-PwriteTimings`, and validate applies the 2.0 rules; a
       converted titan's spec gives only its six loops' lengths in `common`). Then the family's full build
@@ -1270,14 +1290,14 @@ before you judge a shot. Back up the shots you report.
 | Boss | Spec §2 | Java | Art script | Legs under `body` | `animTransition()` | Raw `Scheduler.later` to convert |
 |---|---|---|---|---|---|---|
 | Tide Titan (450) | spec `:168` | `titans/TideTitan.java` | `titans/tide_titan.py` | no | 5 | `:51` (trident cleanup), `:80` (tidal_wave) |
-| Storm Titan (500) | spec `:178` | `titans/StormTitan.java` | `titans/storm_titan.py` | no | **0** (vortex rings) | `:81` (lightning_call), `:191` (passiveTick strikes), `:206` (onPhaseChange ring) |
+| Storm Titan (500) | spec `:178` | `titans/StormTitan.java` | `titans/storm_titan.py` | no | 5 (vortex rings in the renderer) | `:81` (lightning_call), `:191` (passiveTick strikes), `:206` (onPhaseChange ring) |
 | Magma Titan (600) | spec `:191` | `titans/MagmaTitan.java` | `titans/magma_titan.py` | no | 5 | `:42` (meteorAt, meteor), `:105` (eruption), `:145` (lava_pool) |
 | Sentinel Construct (300) | spec `:204` | `empire/SentinelConstruct.java` | `bosses/sentinel_construct.py` | **yes** (`torso`) | 5 | none |
 | Ender Colossus (900) | spec `:214` | `empire/EnderColossus.java` | `bosses/ender_colossus.py` | **yes** (`torso`) | 5 | `:149` (onPhaseChange) |
-| Astral Seraph (1,200, flies) | spec `:224` | `stars/AstralSeraph.java` | `bosses/astral_seraph.py` | no | **0** (halo, crown) | `:65` (lance: light_lances, onPhaseChange's harmless lances) |
+| Astral Seraph (1,200, flies) | spec `:224` | `stars/AstralSeraph.java` | `bosses/astral_seraph.py` | no | 5 (halo, inner ring in the renderer) | `:65` (lance: light_lances, onPhaseChange's harmless lances) |
 | Nebula Leviathan (1,400, flies) | spec `:234` | `stars/NebulaLeviathan.java` | `bosses/nebula_leviathan.py` (+ `_mats`, `_view`) | no | 5 | `:121` (star_rain) |
-| Sun Herald (1,600) | spec `:244` | `stars/SunHerald.java` | `bosses/sun_herald.py` (+ `_mats`) | **yes** (`torso`) | **0** (halo, crown) | `:109` (eclipse) |
-| Void Sovereign (3,000) | spec `:254` | `abyss/VoidSovereign.java` | `bosses/void_sovereign.py` (+ `_mats`) | **yes** (`torso`) | **0** (halo, crown) | `:61` (meteor: void_meteors), `:152` (collapse), `:167` (unmaking: also `asUltimate`) |
+| Sun Herald (1,600) | spec `:244` | `stars/SunHerald.java` | `bosses/sun_herald.py` (+ `_mats`) | **yes** (`torso`) | 5 (flame disc, rays in the renderer; the walk starts sunk under the idle, the accepted exception to §5: below) | `:109` (eclipse) |
+| Void Sovereign (3,000) | spec `:254` | `abyss/VoidSovereign.java` | `bosses/void_sovereign.py` (+ `_mats`) | **yes** (`torso`) | 5 (halo, chest star in the renderer) | `:61` (meteor: void_meteors), `:152` (collapse), `:167` (unmaking: also `asUltimate`) |
 
 Spec line numbers are in `docs/superpowers/specs/2026-11-25-bosses-2-design.md`. Which helper replaces a raw use:
 `later()` for an attack's own delayed hits; `laterUnlessDead()` for hazard pulses and cleanup (the trident discard, a
@@ -1291,8 +1311,8 @@ Per boss, what to watch:
   sources go; the fallback is a damage zone. bubble_prison needs "hitting the bubble pops it early": an entity or a
   tagged edit, not a zone. Minion: Brine Crawler.
 - **Storm Titan.** Moves: lightning_call, wind_gust, thunder_clap, storm_dash, tempest (ult; borrows
-  `attack.lightning_call` today). Its lightning is the one allowed white flash. `animTransition()` is 0: scene effects
-  lag only 1 tick. The lightning rods: vanilla's `lightning_rod` does not weather in 1.21.1 (copper blocks do: axes scrape
+  `attack.lightning_call` today). Its lightning is the one allowed white flash. `animTransition()` is 5 (its rings spin in
+  the renderer): scene effects lag 6 ticks. The lightning rods: vanilla's `lightning_rod` does not weather in 1.21.1 (copper blocks do: axes scrape
   and wax them, so never place those); its `powered` state changing still counts as the boss's block. Players may break
   the rods (not restored; the ground under them is). Re-check the rod in the port pass, where newer versions add
   weathering copper parts. Its stage change starts a thunderstorm (tests clear it). Minion: Storm Wisp (flies: `fly`).
@@ -1322,6 +1342,15 @@ Per boss, what to watch:
 - **Sun Herald.** Moves: solar_flare, sunburst, corona_ring, eclipse, supernova. The Stars lane makes the `sun_fire`
   block (never spreads, hurts standing players, restored as an arena edit) in the 16x pipeline. heliacal_rise lifts the
   boss 8 blocks: it must come back down within the home leash. `flinchBones` stays on the torso.
+  **Its walk does not start on its base pose** (the one accepted exception to §5's loop rule): `walk`, `walk_p2` and
+  `walk_p3` start at the passing position with the hips `SINK` = 4.2/3.2/2.2 px under the stage's idle
+  (`sun_herald_anims.py`, `LT, SINK, BOB`: the lowered stance of the P3-C fix round). Accepted because "main"'s 5-tick
+  blend carries the hips down over those ticks, which reads as the Herald settling into its stride; a loop that started
+  on the idle's height would rise to it at every passing position and lose the stance. The cost, measured: per-axis
+  lerping the legs from the idle's angles to the walk's dips the planted soles into the ground for about 2 ticks (blend
+  ticks 2-3), at most 0.98 px in stage 1 (from the idle's first frame; 0.49 at its least), 0.25 in stage 2, 0.09 in
+  stage 3, back on the ground once the walk plays. Nothing checks loop starts in code (`animkit.contract` checks only
+  attacks' stage poses): it is deliberate, recorded here and in LANE-NOTES-stars, "The Herald's walk starts sunk".
 
 ---
 
