@@ -4,7 +4,8 @@ geometry maths, as the preview and the game draw it); the root-hung Legs on the 
 ``Legs.apply(..., continuous=True)``: a foot tipped past 180 (a kneel) keys its solved rotation without a jump. And a walk
 strided by ``stride`` for its stage's speed and size keeps its planted feet on the ground (``check.foot_slide``). And the
 contacts (``solve``: a fist set on the ground by its lowest corner, a strict one, the shrug allowed for with ``follow``)
-and their check in the finished clip (``check_contacts``).
+and their check in the finished clip (``check_contacts``). And the bake's planted soles (``Legs.apply(..., planted=)``, a
+``clip.Chain`` per leg): within 0.01 of where they are authored, on the samples and between them.
 
     cd tools/art && python -m unittest animkit.test_rig -v
 """
@@ -200,6 +201,41 @@ class ContactTest(unittest.TestCase):
             else:
                 with self.assertRaises(AssertionError):    # the shrug moves the hand off by its 4 units
                     rk.check_contacts(self.rig, c)
+
+
+class PlantedTest(unittest.TestCase):
+    """A crouch that drops the pelvis hard (a snap), both feet planted: the per-channel 0.35 degrees let the soles drift
+    off the floor; the planted chain holds them."""
+
+    def setUp(self):
+        self.gp = family.load("titans").gp
+        self.geo = _geo(root=True)
+        self.rig = rk.Rig(self.geo, self.gp)
+
+    def _drift(self, planted):
+        from animkit import check
+        from animkit.clip import Clip, Track
+        c = Clip("crouch", 2.0)
+        hip = Track([(0.0, (0, -2.0, 0)), (0.6, (0, -3.0, 0.5)), (0.65, (0, -7.0, -1.0), "snap"), (2.0, (0, -3.0, 0))])
+        body = Track([(0.0, (0, 0, 0)), (0.65, (14, 6, 0), "snap"), (2.0, (4, 0, 0))])
+        rk.Legs(self.rig).apply(c, hip=hip, body_rot=body, feet=lambda t: {"left": ((0, 0, -3.0), (0, 0, 0))},
+                                planted=planted)
+        anim = c.bake()
+        feet = {"right": "right_foot", "left": "left_foot"}
+        geo = self.gp.load_geo({"minecraft:geometry": [{"description": {}, "bones": self.geo["bones"]}]})
+        worst = 0.0
+        for k in range(0, 161):            # quarter ticks: GeckoLib's frames land between the samples too
+            t = k * 0.0125
+            a = check.soles(self.gp, geo, rk.clip_pose(c, t), feet)
+            b = check.soles(self.gp, geo, self.gp.sample_anim(anim, t), feet)
+            for sd in feet:
+                self.assertLess(a[sd][:, 1].min(), rk.PLANTED_Y)  # planted as authored, all through
+                worst = max(worst, float(np.linalg.norm(a[sd] - b[sd], axis=1).max()))
+        return worst
+
+    def test_planted_soles_stay_within_a_hundredth(self):
+        self.assertGreater(self._drift(None), 0.02)                 # the bake alone lets them drift
+        self.assertLess(self._drift(rk.PLANTED_DRIFT), 0.01)
 
 
 if __name__ == "__main__":

@@ -23,7 +23,7 @@ import numpy as np
 from scipy.optimize import least_squares
 
 from . import euler
-from .clip import TICK, tk  # noqa: F401  (re-exported: rig.tk is what the anim scripts write keys with)
+from .clip import TICK, Chain, tk  # noqa: F401  (re-exported: rig.tk is what the anim scripts write keys with)
 
 
 def clip_pose(clip, t, skip=()):
@@ -165,13 +165,18 @@ class Legs:
             out[sd["foot"]] = {"rotation": euler(R_foot)}
         return out
 
-    def apply(self, clip, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5, continuous=False):
+    def apply(self, clip, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5, continuous=False,
+              planted=None):
         """Writes the body and leg channels of ``clip``. hip(t) -> (x, y, z) pelvis offset; body_rot(t) -> euler;
         feet(t) -> {side: (ankle_offset, foot_euler)}; knee_out(t) -> degrees. All optional (default: rest).
 
         ``continuous``: the solved leg rotations (thigh, shin, foot) are keyed through ``animkit.euler.track``, so a
         foot that tips past 180 as it kneels, or a solve that comes out on the other branch, never spins a bone the long
-        way round between two keys; the clip then calls ``euler.settle`` once it has all its channels."""
+        way round between two keys; the clip then calls ``euler.settle`` once it has all its channels.
+
+        ``planted`` (units): each leg's channels are reduced together in the bake (``animkit.clip.Chain``) so that a sole
+        on the ground (its lowest corner within ``PLANTED_Y`` of it, as authored) stays within that of where it was
+        authored: the per-channel 0.35 degrees let one drift up to ~0.07 across the leg's three bones."""
         zero = lambda t: (0.0, 0.0, 0.0)
         hip = hip or zero
         body_rot = body_rot or zero
@@ -200,7 +205,60 @@ class Legs:
                 euler.track(clip, b, lambda t, b=b: at_grid(t)[b]["rotation"], self.rig.rest_rot(b))
             else:
                 clip.f(b, ch, lambda t, b=b, ch=ch: at(t)[b][ch])
+        if planted is not None:
+            chains = clip.__dict__.setdefault("chains", [])
+            for sd in self.sides:
+                chans = [(sd["leg"], "position"), (sd["leg"], "rotation"), (sd["shin"], "rotation"), (sd["foot"], "rotation")]
+                chains.append(Chain(chans, self.sole_error(sd), planted))
         return at
+
+    def sole_error(self, sd):
+        """A ``Chain`` error for one leg: at each sample where its sole is on the ground as authored (the lowest corner
+        of the foot's biggest box within ``PLANTED_Y``), how far the reduced channels put that sole's corners from the
+        authored ones (forward kinematics from the root, as geo_preview's: the legs hang from it)."""
+        rig = self.rig
+        foot = rig.bones[sd["foot"]]
+        cube = max(foot["cubes"], key=lambda c: c["size"][0] * c["size"][2])
+        o, z = np.array(cube["origin"], float), np.array(cube["size"], float)
+        cm = rig.gp.cube_matrix(np.eye(4), cube)
+        corners = np.array([(cm @ np.r_[o[0] + fx * z[0], o[1], o[2] + fz * z[2], 1.0])[:3] for fx in (0, 1) for fz in (0, 1)])
+        piv = [rig.pivot(sd[k]) for k in ("leg", "shin", "foot")]
+        chans = [(sd["leg"], "rotation"), (sd["shin"], "rotation"), (sd["foot"], "rotation")]
+
+        def soles(v):
+            n = len(next(iter(v.values())))
+            pos = v.get((sd["leg"], "position"), np.zeros((n, 3)))
+            R = [_rots(v[ch]) if ch in v else np.broadcast_to(np.eye(3), (n, 3, 3)) for ch in chans]
+            p = np.broadcast_to(corners, (n, 4, 3))
+            for k in (2, 1, 0):          # foot, then shin, then thigh: p = pivot + R (p - pivot)
+                p = piv[k] + np.einsum("nij,nkj->nki", R[k], p - piv[k])
+            return p + pos[:, None, :]
+
+        def error(at, vals, approx):
+            a, b = soles(vals), soles(approx)
+            down = a[:, :, 1].min(axis=1) <= PLANTED_Y
+            return np.where(down, np.linalg.norm(a - b, axis=2).max(axis=1), 0.0)
+        return error
+
+
+
+# A sole is on the ground, for ``Legs.apply(..., planted=)``, when its lowest corner is within this of it (units).
+PLANTED_Y = 0.02
+# What ``Legs.apply(..., planted=PLANTED_DRIFT)`` holds a planted sole to (units): half the 0.01 it may drift, so the
+# frames GeckoLib shows between the bake's samples stay under that too.
+PLANTED_DRIFT = 0.005
+
+
+def _rots(e):
+    """(n, 3) Bedrock Euler degrees to (n, 3, 3) matrices, as geo_preview.rot_b: Rz(-z) Ry(y) Rx(-x)."""
+    x, y, z = (np.radians(np.asarray(e, float)[:, i]) for i in range(3))
+    cx, sx, cy, sy, cz, sz = np.cos(-x), np.sin(-x), np.cos(y), np.sin(y), np.cos(-z), np.sin(-z)
+    n = len(x)
+    o, i1 = np.zeros(n), np.ones(n)
+    Rx = np.stack([np.stack([i1, o, o], -1), np.stack([o, cx, -sx], -1), np.stack([o, sx, cx], -1)], -2)
+    Ry = np.stack([np.stack([cy, o, sy], -1), np.stack([o, i1, o], -1), np.stack([-sy, o, cy], -1)], -2)
+    Rz = np.stack([np.stack([cz, -sz, o], -1), np.stack([sz, cz, o], -1), np.stack([o, o, i1], -1)], -2)
+    return Rz @ Ry @ Rx
 
 
 class BodyLegs(Legs):
