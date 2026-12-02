@@ -565,13 +565,16 @@ def anim_mortar_salvo():
 
 def anim_charge():
     """charge 10+14+14 = 38 (from stage 2): drops into a crouch with its right shoulder forward, the right arm tucked
-    against it (0-9), bursts off at 10 and runs the line, leaning into a shoulder bash, legs pumping (10-23), plants its
-    feet and straightens into the stage-2 stance (24-38)."""
+    against it (0-9), bursts off at 10 and runs the line, leaning into a shoulder bash, legs pumping, the torso
+    counter-turning and the left arm driving with each stride (10-23), then brakes: it plants its feet and skids,
+    rocked back as they bite (24-25), pitched forward again by its own weight (28), and straightens into the stage-2
+    stance (38)."""
     c = attack_clip("charge", 10, 14, 14, ends=(6, 30))
     end = beat("attack.charge", "dash_end", (23,))[0]
-    hipT = T((0, (0, 0, 0)), (8, (0, -4.0, 1.4)), (10, (0, -2.6, -2.0), "snap"), (end, (0, -2.8, -2.0)), (27, (0, -3.6, 0.6), "out"),
-             (38, (0, 0, 0)))
-    bodyT = T((0, (0, 0, 0)), (8, (10, -10, 0)), (10, (18, -14, 0), "snap"), (end, (18, -12, 0)), (27, (6, -4, 0)), (38, (0, 0, 0)))
+    hipT = T((0, (0, 0, 0)), (8, (0, -4.0, 1.4)), (10, (0, -2.6, -2.0), "snap"), (end, (0, -2.8, -2.0)), (end + 2, (0, -4.2, 1.2), "out"),
+             (end + 5, (0, -3.4, -0.4), "io"), (30, (0, -2.0, 0.2)), (38, (0, 0, 0)))
+    bodyT = T((0, (0, 0, 0)), (8, (10, -10, 0)), (10, (18, -14, 0), "snap"), (end, (18, -12, 0)), (end + 2, (-5, -8, 0), "out"),
+              (end + 5, (9, -5, 0), "io"), (30, (3, -2, 0)), (38, (0, 0, 0)))
     run = lambda t: env(t, tk(10), tk(11), tk(end), tk(end + 2))
 
     def feet(t):
@@ -588,9 +591,16 @@ def anim_charge():
         return {"right": (tuple(r), (0, 0, 0)), "left": (tuple(lz), (0, 0, 0))}
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, -0.8 * run(t) * abs(math.sin(TAU * (t / 0.05 - 10) / 7.0)), 0)),
                  body_rot=v3(bodyT), feet=feet, knee_out=lambda t: 4 * env(t, tk(2), tk(8), tk(28), tk(36)))
-    c.rot("torso", K((0, (0, 0, 0)), (8, (16, -14, 0)), (10, (26, -16, 0), "snap"), (end, (24, -14, 0)), (27, (8, -4, 0), "out"),
-                     (38, (0, 0, 0))))
+    c.rot("torso", K((0, (0, 0, 0)), (8, (16, -14, 0)), (10, (26, -16, 0), "snap"), (end, (24, -14, 0)), (end + 2, (2, -10, 0), "out"),
+                     (end + 5, (15, -6, 0), "io"), (30, (6, -2, 0)), (38, (0, 0, 0))))
     c.f("torso", "rotation", lambda t: (tremor(t, 10, 11, end - 1, end + 1, 0.8, 13), 0, 0))
+    # the run: the torso counter-turns with each stride and the free arm drives against the legs (the bashing arm stays
+    # tucked, pumping a little)
+    stride = lambda t: math.sin(TAU * (t / 0.05 - 10) / 7.0 + 1.2) * run(t)
+    c.f("torso", "rotation", lambda t: (1.5 * abs(stride(t)), 6.0 * stride(t), 2.0 * stride(t)))
+    c.f("left_arm", "rotation", lambda t: M((-28.0 * stride(t), 0, 0), 1))
+    c.f("left_forearm", "rotation", lambda t: (-14.0 * max(0.0, stride(t)), 0, 0))
+    c.f("right_arm", "rotation", lambda t: (8.0 * stride(t), 0, 0))
     c.rot("right_arm", K((0, (0, 0, 0)), (8, (-36, 20, 10)), (10, (-58, 22, 16), "snap"), (end, (-54, 20, 14)), (27, (-20, 6, 6)),
                          (38, (0, 0, 0))))
     c.rot("right_forearm", K((0, (0, 0, 0)), (8, (-62, 0, 0)), (10, (-70, 0, 0), "snap"), (end, (-68, 0, 0)), (27, (-30, 0, 0)),
