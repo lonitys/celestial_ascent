@@ -80,12 +80,16 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
   the killing blow's share) pinned none either (1293).
 - **Task 12** (the safety net at Standard, 40 % of each boss's target length, a 100-tick window on the final damage):
   one, the only old test that failed in the full suite (run at Standard, every boss with its net). The other Magma
-  shell tests pass unchanged: the net cuts after the shell, so the shell still takes every whole hit and breaks on
-  schedule (`MagmaTitanTests.safetyNetCutsAfterTheShell`). Minor bosses (the Colossus's guards) skip the net and
-  the gear scaling (`SafetyNetTests.minorBossSkipsTheSafetyNetAndTheGearScaling`). Suite after Task 12: 1304.
+  shell tests pass unchanged: the boss's own cut (the shell, the Seraph's ward) runs before the window in one step
+  (`CelestialBoss.finalDamage`), so the shell still takes every whole hit and breaks on schedule
+  (`MagmaTitanTests.safetyNetCutsAfterTheShell`, `shellBreaksAndStaggersUnderAFullWindow`,
+  `AstralSeraphTests.safetyNetCutsAfterTheWard`). Minor bosses (the Colossus's guards) skip the net and the gear
+  scaling (`SafetyNetTests.minorBossSkipsTheSafetyNetAndTheGearScaling`). Suite after Task 12: 1307.
   - `MagmaTitanTests.shellBreakingHitPassesTheRestInFull`: what the shell-breaking hit costs the titan (2.5 + 43 of a
-    48 hit); the hits that wear the shell down in one tick use up the Magma Titan's window (13.9 % per 100 ticks),
-    so the net held the breaking hit back; safety net (Task 12).
+    48 hit). Within one window the titan loses the bare 8 % hit 24 ticks earlier and about 7.1 % while the shell is
+    worn down (half of the 85 the shell takes), 15.1 % against the Magma Titan's 13.9 % per 100 ticks, so the net held
+    the breaking hit back whole; even without the bare hit, the wear and the breaking hit (7.6 %) would pass the
+    window; safety net (Task 12).
 
 ## Attack survey (2.0)
 

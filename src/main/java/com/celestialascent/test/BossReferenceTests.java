@@ -17,6 +17,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -88,6 +89,37 @@ public final class BossReferenceTests {
             h.assertTrue(row.typicalHit() > 0 && row.targetTicks() > 0, row.boss() + " has a typical hit and a target length");
         }
         h.assertTrue(BossReference.row("no_such_boss") == null, "no row for an unknown boss");
+        h.succeed();
+    }
+
+    /**
+     * Boss types that only ever appear as minor bosses ({@code CelestialBoss.minorBoss()}): B1 skips them, so they need no
+     * row. None today: the Ender Colossus's guards are Sentinel Constructs, which have their row as a boss of their own.
+     */
+    private static final Set<String> MINOR_ONLY = Set.of();
+
+    /**
+     * Every boss type of the mod has a reference row (B1: a boss without one gets no gear scaling and no safety net):
+     * each mod entity type whose instance is a {@link CelestialBoss}, looked up by its {@code bossId} as the boss does,
+     * unless it only ever appears as a minor boss ({@link #MINOR_ONLY}). So a new boss can't ship without a row.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = GearScoreTests.ITEMS)
+    public static void everyBossTypeHasAReferenceRow(GameTestHelper h) {
+        List<String> missing = new ArrayList<>(), found = new ArrayList<>();
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+            if (!id.getNamespace().equals(CelestialAscent.MODID)) continue;
+            Entity e = type.create(h.getLevel());
+            if (e == null) continue;
+            if (e instanceof CelestialBoss boss) {
+                String path = boss.bossId().getPath();
+                found.add(path);
+                if (!MINOR_ONLY.contains(path) && BossReference.row(path) == null) missing.add(id + " (" + path + ")");
+            }
+            e.discard();
+        }
+        CoreTests.eq(h, List.of(), missing, "boss types without a reference row");
+        h.assertTrue(found.containsAll(BossReference.BOSSES), "the scan found every boss of the ladder: " + found);
         h.succeed();
     }
 
