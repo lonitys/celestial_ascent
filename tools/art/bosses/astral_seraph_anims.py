@@ -34,7 +34,9 @@ import numpy as np
 import geo_preview as gp
 import stage_preview as sp
 import bosslib as tl
+import euler_local
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.clip import Clip, Track, ease, env, shake, tk
@@ -70,11 +72,23 @@ CHECK = {
 }
 
 
+# The bones keyed to turn whole turns on purpose, which the Euler check leaves out (euler_local.check): the halo and
+# its inner ring spin in the renderer (AstralSeraph.spinningBones); no bone is keyed to spin.
+SPIN_BONES = ()
+
+
 def rig():
     if "rig" not in _RIG:
         from astral_seraph import build_model
         _RIG["rig"] = rk.Rig(build_model(), gp)
     return _RIG["rig"]
+
+
+def _rests():
+    """{bone: rest rotation} of the built model (euler_local.rests), for the Euler check and sample_finer."""
+    if "rests" not in _RIG:
+        _RIG["rests"] = euler_local.rests(rig())
+    return _RIG["rests"]
 
 
 # ------------------------------------------------------------------------------------------------ the base pose
@@ -268,9 +282,12 @@ def shrug(c):
         c.f(f"{nm}_arm", "position", f)
 
 
-def finish(c, loop=False):
+def finish(c, loop=False, ends="both"):
     shrug(c)
     secondary(c, loop)
+    # the solved rotations (animkit.euler.track) start and end on the triples the clip's neighbours start from:
+    # "both", "end" for the intro (its start is free), "start" for the held death
+    euler.settle(c, ends)
     return c
 
 
@@ -819,7 +836,7 @@ def anim_intro():
                     (70, (1.35, 1.35, 1), "io"), (96, (1.3, 1.3, 1)), (112, (1, 1, 1), "io"), (120, (1, 1, 1))))
     c.scl("halo_inner", K((0, (0.5, 0.5, 1)), (U - 2, (0.6, 0.6, 1)), (U + 2, (1.6, 1.6, 1), "snap"), (30, (1, 1, 1)), (44, (1, 1, 1)),
                           (70, (1.5, 1.5, 1), "io"), (96, (1.4, 1.4, 1)), (112, (1, 1, 1), "io"), (120, (1, 1, 1))))
-    return finish(c)
+    return finish(c, ends="end")
 
 
 def anim_death():
@@ -897,7 +914,7 @@ def anim_death():
     c.f("head", "scale", lambda t: (gone(t, D + 6, D + 13),) * 3)
     c.f("torso", "scale", lambda t: (gone(t, D + 7, D + 14),) * 3)
     c.f("body", "scale", lambda t: (gone(t, D + 9, D + 16),) * 3)
-    finish(c)
+    finish(c, ends="start")
     # the fall: the body drops so that its chest ends on death_core (Java's burst comes from there), measured on the
     # posed clip at the dissolve
     at = rk.world_point(rig(), c, tk(D), "torso", CHEST)
@@ -970,10 +987,19 @@ SHEETS = {
 }
 
 
+def euler_check(data):
+    """No rotation key pair of the exported file turns the long way round (animkit.euler, through euler_local.check:
+    ``SPIN_BONES`` left out), over the model's rest rotations. Both builds run it: this script's ``write`` and
+    astral_seraph.py's ``main``."""
+    return euler_local.check(data, _rests(), NAME, SPIN_BONES, rig().bones)
+
+
 def write(names=None):
     """Exports the animation file only (no texture painting): the quick loop while posing."""
     data = tl.export_anims(clips(), tl.asset_paths(NAME)["anim"], NAME)
     halo_check(data["animations"])
+    data = data
+    euler_check(data)
     return data
 
 
