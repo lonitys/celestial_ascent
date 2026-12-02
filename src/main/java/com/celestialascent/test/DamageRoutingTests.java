@@ -17,13 +17,17 @@ import com.celestialascent.titans.FrostShardling;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.TideTitan;
 import com.celestialascent.titans.Titans;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
@@ -35,6 +39,9 @@ import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 
@@ -53,23 +60,38 @@ public final class DamageRoutingTests {
     private DamageRoutingTests() {}
 
     static final String BATCH = "b1_routing";
-    /** The fallback tests: they set the preset (and the Sovereign's section) for the one tick of their hit. */
+    /** The fallback tests: they set the preset (and some bosses' sections) for the one tick of their hit. */
     static final String CONFIG = "b1_routing_config";
     private static final Vec3 VICTIM = new Vec3(8.5, 2, 4.5);
-    /** The Sovereign's and the Tide Titan's own sections' damage in the fallback tests: not Finale's, not 1, not 2. */
-    private static final double SOVEREIGN_SECTION = 1.8, TIDE_SECTION = 1.7;
+    /** The bosses' own sections' damage in the fallback tests ({@link #atFinale}): not Finale's, not 1, not 2. */
+    private static final double SOVEREIGN_SECTION = 1.8, TIDE_SECTION = 1.7, FROST_SECTION = 1.6;
 
     private static BossTuning doubled() {
         return BossTuning.DEFAULT.withGearScaling(0).withMinFightShare(0).withDamage(2.0);
     }
 
     private static <T extends CelestialBoss> T boss(GameTestHelper h, EntityType<T> type) {
+        return boss(h, type, DifficultyWiringTests.AT);
+    }
+
+    private static <T extends CelestialBoss> T boss(GameTestHelper h, EntityType<T> type, BlockPos at) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
-        T boss = h.spawn(type, DifficultyWiringTests.AT);
+        T boss = h.spawn(type, at);
         boss.setNoAi(true);
         boss.skipIntro();
         boss.retune(doubled());
         return boss;
+    }
+
+    /**
+     * A helper whose boss is not loaded, as after an unload: its own record saved and read back with its boss's UUID
+     * (under {@code key}) one that resolves to nothing. All else stays as saved (its boss's type, place); it is still
+     * in the level.
+     */
+    private static void bossUnloaded(Entity helper, String key) {
+        CompoundTag tag = helper.saveWithoutId(new CompoundTag());
+        tag.putUUID(key, UUID.randomUUID());
+        helper.load(tag);
     }
 
     /**
@@ -177,10 +199,13 @@ public final class DamageRoutingTests {
     /** Vanilla's thrown trident hit (ThrownTrident.onHitEntity) with a plain trident. */
     private static final float VANILLA_TRIDENT = 8;
 
+    /** Ticks after its start a projectile test waits for the hit before it fails as a miss. */
+    private static final int HIT_WITHIN = 40;
+
     /**
      * For a hit that lands on a later tick (a projectile in flight): once the victim can be hurt, {@code start}; the
-     * first health it loses after that must be {@code want}, and {@code check} looks at the hit's source. The cleanup
-     * runs whatever happens.
+     * first health it loses after that must be {@code want}, and {@code check} looks at the hit's source. No hit within
+     * {@link #HIT_WITHIN} ticks fails as a miss. The cleanup runs whatever happens.
      */
     private static void expectLaterLoss(GameTestHelper h, ServerPlayer victim, float want, Runnable start,
                                         Consumer<DamageSource> check, Runnable cleanup, String what) {
@@ -195,6 +220,12 @@ public final class DamageRoutingTests {
                 cleanup.run();
                 throw e;
             }
+            h.runAfterDelay(HIT_WITHIN, () -> {
+                if (done[0]) return;
+                done[0] = true;
+                cleanup.run();
+                h.fail(what + ": the trident missed (no hit within " + HIT_WITHIN + " ticks)");
+            });
         });
         h.onEachTick(() -> {
             if (before[0] < 0 || done[0] || victim.getHealth() >= before[0]) return;
@@ -210,11 +241,15 @@ public final class DamageRoutingTests {
         });
     }
 
-    /** The Tide Titan's trident_throw as it plays: its trident is marked and hits for vanilla's hit times its factor. */
+    /**
+     * The Tide Titan's trident_throw as it plays: its trident is marked and hits for vanilla's hit times its factor. At
+     * the Tide tests' live-attack places (the titan on the floor, the player 4.5 blocks before it); it spawns facing
+     * away and turns to throw.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 200)
     public static void tideTridentGoesThroughTheTuning(GameTestHelper h) {
-        TideTitan boss = boss(h, Titans.TIDE_TITAN.get());
-        ServerPlayer victim = Bosses2Tests.survivalPlayer(h, VICTIM);
+        TideTitan boss = boss(h, Titans.TIDE_TITAN.get(), new BlockPos(8, 2, 11));
+        ServerPlayer victim = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 6.5));
         AiRuleTests.pin(boss, victim); // the batch's other players stand near: it throws at this one
         AiRuleTests.idle(boss);
         expectLaterLoss(h, victim, 2 * VANILLA_TRIDENT, () -> {
@@ -225,6 +260,10 @@ public final class DamageRoutingTests {
             h.assertTrue(src != null && src.getDirectEntity() instanceof ThrownTrident, "a trident hit, by " + src);
             h.assertTrue(TideTitan.isTitanTrident(src.getDirectEntity()), "the titan's trident is marked");
             h.assertTrue(src.getEntity() == boss, "the titan threw it");
+            double dx = victim.getX() - boss.getX(), dz = victim.getZ() - boss.getZ();
+            float toVictim = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90f;
+            float off = Math.abs(Mth.wrapDegrees(boss.getYRot() - toVictim));
+            h.assertTrue(off < 10, "it turned to its target to throw: " + off + " degrees off");
         }, () -> {
             AiRuleTests.unpin(boss);
             CoreTests.cleanUp(h, boss, victim); // its tridents go with it
@@ -233,11 +272,12 @@ public final class DamageRoutingTests {
 
     /**
      * A player's trident a warded boss sends back belongs to the boss on its way, but it is no trident of a Tide
-     * Titan's (unmarked): it hits as the player threw it, whatever the boss's factor.
+     * Titan's (unmarked): it hits as the player threw it, whatever the boss's factor. The warded boss is a Tide Titan
+     * itself, so a hook keyed on the boss's type instead of the mark would fail here.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 200)
     public static void reflectedPlayerTridentIsNotScaled(GameTestHelper h) {
-        FrostTitan boss = boss(h, Titans.FROST_TITAN.get());
+        TideTitan boss = boss(h, Titans.TIDE_TITAN.get());
         ServerPlayer victim = Bosses2Tests.survivalPlayer(h, VICTIM);
         ThrownTrident[] trident = {null};
         expectLaterLoss(h, victim, VANILLA_TRIDENT, () -> {
@@ -258,6 +298,20 @@ public final class DamageRoutingTests {
         }, "a reflected player's trident");
     }
 
+    /** The trident mark is saved with it: a marked trident read back is still the titan's, a plain one is not. */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH)
+    public static void tideTridentMarkSurvivesASave(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        ThrownTrident marked = EntityType.TRIDENT.create(level), plain = EntityType.TRIDENT.create(level);
+        TideTitan.markTrident(marked);
+        ThrownTrident markedBack = EntityType.TRIDENT.create(level), plainBack = EntityType.TRIDENT.create(level);
+        markedBack.load(marked.saveWithoutId(new CompoundTag()));
+        plainBack.load(plain.saveWithoutId(new CompoundTag()));
+        h.assertTrue(TideTitan.isTitanTrident(markedBack), "the marked trident read back is still the titan's");
+        h.assertFalse(TideTitan.isTitanTrident(plainBack), "a plain trident read back is no titan's");
+        h.succeed();
+    }
+
     // ---- fallbacks, at the Finale preset ------------------------------------------------------------
 
     /** A wraith beside the victim, without AI, not yet any Sovereign's. */
@@ -269,24 +323,28 @@ public final class DamageRoutingTests {
         return w;
     }
 
+    /** The sections {@link #atFinale} sets, with their damage. */
+    private static final Map<String, Double> SECTIONS = Map.of(
+            "void_sovereign", SOVEREIGN_SECTION, "tide_titan", TIDE_SECTION, "frost_titan", FROST_SECTION);
+
     /**
-     * Runs {@code hit} at the Finale preset, the Void Sovereign's section at {@link #SOVEREIGN_SECTION} and the Tide
-     * Titan's at {@link #TIDE_SECTION}; all three are put back right after (and in {@link #restoreConfig}).
+     * Runs {@code hit} at the Finale preset, with the Void Sovereign's, the Tide Titan's and the Frost Titan's sections
+     * at {@link #SECTIONS}; all are put back right after (and in {@link #restoreConfig}).
      */
     private static void atFinale(Runnable hit) {
-        ModConfigSpec.DoubleValue sovereign = ModConfig.BOSS_SECTIONS.get("void_sovereign").damage();
-        ModConfigSpec.DoubleValue tide = ModConfig.BOSS_SECTIONS.get("tide_titan").damage();
         String preset = ModConfig.BOSS_PRESET.get();
-        double sovereignWas = sovereign.get(), tideWas = tide.get();
+        Map<String, Double> was = new HashMap<>();
         try {
             ModConfig.BOSS_PRESET.set(Preset.FINALE.id);
-            sovereign.set(SOVEREIGN_SECTION);
-            tide.set(TIDE_SECTION);
+            SECTIONS.forEach((id, damage) -> {
+                ModConfigSpec.DoubleValue v = ModConfig.BOSS_SECTIONS.get(id).damage();
+                was.put(id, v.get());
+                v.set(damage);
+            });
             hit.run();
         } finally {
             ModConfig.BOSS_PRESET.set(preset);
-            sovereign.set(sovereignWas);
-            tide.set(tideWas);
+            was.forEach((id, damage) -> ModConfig.BOSS_SECTIONS.get(id).damage().set(damage));
         }
     }
 
@@ -299,7 +357,7 @@ public final class DamageRoutingTests {
     public static void minionWithoutItsBossUsesTheGlobalTuning(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         ServerPlayer victim = Bosses2Tests.survivalPlayer(h, VICTIM);
-        FrostShardling m = h.spawn(Titans.FROST_SHARDLING.get(), new net.minecraft.core.BlockPos(8, 2, 8));
+        FrostShardling m = h.spawn(Titans.FROST_SHARDLING.get(), new BlockPos(8, 2, 8));
         m.setNoAi(true);
         m.setGuardian(true); // a ruin's guardian: a minion of no boss (any other bossless minion leaves on its first check)
         expectLoss(h, victim, () -> 5 * finale(), () -> atFinale(() -> m.hitTarget(victim, 5)), () -> {
@@ -308,17 +366,22 @@ public final class DamageRoutingTests {
         }, "a minion without a boss");
     }
 
-    /** Its boss gone (dead, unloaded) before the minion's next check: the preset and the global options, not the boss's. */
+    /**
+     * Its boss not loaded (an unload, or gone before the minion's next check): its boss type's tuning (that boss's
+     * section), no gear scaling; the type survives the minion's save.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = CONFIG, timeoutTicks = 200)
-    public static void minionOfAGoneBossUsesTheGlobalTuning(GameTestHelper h) {
+    public static void minionOfAGoneBossUsesItsTypeTuning(GameTestHelper h) {
         FrostTitan boss = boss(h, Titans.FROST_TITAN.get());
         ServerPlayer victim = Bosses2Tests.survivalPlayer(h, VICTIM);
         BossMinion[] m = {null};
-        expectLoss(h, victim, () -> 5 * finale(), () -> {
+        expectLoss(h, victim, () -> 5 * FROST_SECTION * ModConfig.BOSS_DAMAGE_MULT.get(), () -> {
             h.assertTrue(boss.summonMinions(1) == 1, "a minion appears");
             m[0] = boss.minions().get(0);
-            boss.discard();
-            h.assertTrue(m[0].boss() == null, "its boss is gone");
+            bossUnloaded(m[0], "Boss");
+            h.assertTrue(m[0].bossId() != null && m[0].boss() == null, "its boss is not loaded");
+            h.assertFalse(m[0].isRemoved(), "the minion is still here");
+            CoreTests.eq(h, "frost_titan", m[0].bossType(), "its boss's type, read back from its record");
             atFinale(() -> m[0].hitTarget(victim, 5));
         }, () -> {
             if (m[0] != null) m[0].discard();
@@ -326,7 +389,10 @@ public final class DamageRoutingTests {
         }, "a minion of a gone boss");
     }
 
-    /** A Sovereign's wraith whose Sovereign is gone: the Sovereign type's tuning (its own section), no gear scaling. */
+    /**
+     * A Sovereign's wraith whose Sovereign is not loaded: the Sovereign type's tuning (its own section), no gear
+     * scaling.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = CONFIG, timeoutTicks = 200)
     public static void wraithOfAGoneSovereignUsesItsTypeTuning(GameTestHelper h) {
         VoidSovereign boss = boss(h, Abyss.VOID_SOVEREIGN.get());
@@ -335,7 +401,9 @@ public final class DamageRoutingTests {
         w.setSovereign(boss);
         float base = (float) w.getAttributeValue(Attributes.ATTACK_DAMAGE);
         expectLoss(h, victim, () -> base * SOVEREIGN_SECTION * ModConfig.BOSS_DAMAGE_MULT.get(), () -> {
-            boss.discard();
+            bossUnloaded(w, "Sovereign");
+            h.assertTrue(w.sovereignId() != null && w.sovereign() == null, "its Sovereign is not loaded");
+            h.assertFalse(w.isRemoved(), "the wraith is still here");
             atFinale(() -> w.doHurtTarget(victim));
         }, () -> {
             w.discard();

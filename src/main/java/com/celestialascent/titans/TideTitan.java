@@ -309,9 +309,15 @@ public class TideTitan extends TitanBoss {
 
     private void registerStageOne() {
         // One trident at the target (three in a fan from stage 2). Projectiles: no ground zone, the throw is the tell.
+        // It turns to the target through the windup and as it throws, so the trident leaves its throwing hand in
+        // front of it: throwTrident starts from front(), which reads its yaw, and a titan standing still keeps its yaw.
         attacks.add(BossAttack.of("trident_throw").range(4, 30).cooldown(60).weight(12)
                 .windup(15).active(3).recovery(12)
+                .onTick((b, t, i) -> {
+                    if (b.currentWindow() == BossAttack.Window.WINDUP) holdFacing(t.position());
+                })
                 .onImpact((b, t, i) -> {
+                    holdFacing(t.position());
                     throwTrident(t, 0);
                     if (phase() >= 1) {
                         throwTrident(t, -12);

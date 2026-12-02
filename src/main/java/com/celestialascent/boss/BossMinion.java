@@ -96,6 +96,9 @@ public abstract class BossMinion extends Monster implements GeoEntity {
     /** Where its boss was when last seen, or null: its leash's centre, and the chunk a missed check looks at. Saved ("BossPos"). */
     @Nullable
     private BlockPos bossPos;
+    /** Its boss's type as last seen ({@link #bossType()}), or null. Saved ("BossType"). */
+    @Nullable
+    private String bossType;
     /** Checks in a row that missed its boss while the boss's chunk was not loaded. */
     private int missedChecks;
     /** Where a guardian keeps watch (its leash's centre), or null. Saved ("GuardPos"). */
@@ -177,15 +180,32 @@ public abstract class BossMinion extends Monster implements GeoEntity {
     /** Makes it this boss's minion, leashed to it ({@link #LEASH}). */
     public void setBoss(CelestialBoss boss) {
         setBoss(boss.getUUID());
-        seenBossAt(boss.blockPosition());
+        seenBoss(boss);
     }
 
     /**
-     * Makes it the minion of the boss with this UUID (GameTest and screenshot hook; null for none). It knows no place of
-     * its boss then, so the first check that misses the boss gives it up.
+     * Makes it the minion of the boss with this UUID (GameTest and screenshot hook; null for none). It knows neither
+     * the place nor the type of its boss then, so the first check that misses the boss gives it up.
      */
     public void setBoss(@Nullable UUID boss) {
         this.bossId = boss;
+        this.bossType = null;
+    }
+
+    /** Its boss is alive and loaded here: its type and place are remembered, and the leash moves there. */
+    private void seenBoss(CelestialBoss b) {
+        bossType = b.bossId().getPath();
+        seenBossAt(b.blockPosition());
+    }
+
+    /**
+     * Its boss's type (the path of its {@link CelestialBoss#bossId}, also its config section), as last seen, or null
+     * for a minion that never saw a boss (a ruin's guardian). Saved ("BossType"): its damage falls back to that type's
+     * tuning while its boss is not loaded ({@link #damageFactor}).
+     */
+    @Nullable
+    public String bossType() {
+        return bossType;
     }
 
     /** Its boss is at {@code pos}: remembered, and the leash moves there. */
@@ -209,7 +229,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         }
         CelestialBoss b = boss();
         if (b != null) {
-            seenBossAt(b.blockPosition());
+            seenBoss(b);
             return;
         }
         if (bossPos == null || !(level() instanceof ServerLevel sl) || entitiesLoadedAround(sl, bossPos) || ++missedChecks >= MAX_MISSED_CHECKS) {
@@ -383,14 +403,15 @@ public abstract class BossMinion extends Monster implements GeoEntity {
     // ---- attacks -------------------------------------------------------------------------------
 
     /**
-     * Its damage multiplier: its boss's ({@link CelestialBoss#damageFactor}: preset, config, gear scaling), or while
-     * its boss is not loaded (a ruin's guardian, or its boss gone before its next check) the tuning of no boss in
-     * particular (the preset and the global options; {@link BossTuning#DEFAULT} before the config loads). Server side,
-     * as damage is.
+     * Its damage multiplier: its boss's ({@link CelestialBoss#damageFactor}: preset, config, gear scaling); while its
+     * boss is not loaded (unloaded, or gone before its next check) the tuning of its boss's type ({@link #bossType}:
+     * the preset, the global options and that boss's section, without gear scaling); for a minion of no boss (a ruin's
+     * guardian) the tuning of no boss in particular (the preset and the global options). {@link BossTuning#DEFAULT}
+     * before the config loads. Server side, as damage is.
      */
     public double damageFactor() {
         CelestialBoss b = boss();
-        return b != null ? b.damageFactor() : BossTuning.forBoss(null).damage();
+        return b != null ? b.damageFactor() : BossTuning.forBoss(bossType).damage();
     }
 
     /**
@@ -575,8 +596,9 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         super.addAdditionalSaveData(tag);
         if (bossId != null) tag.putUUID("Boss", bossId);
         CelestialBoss b = boss();
-        if (b != null) seenBossAt(b.blockPosition()); // where it is now, not at the last check; the leash follows
+        if (b != null) seenBoss(b); // where it is now, not at the last check; the leash follows
         if (bossPos != null) tag.put("BossPos", NbtUtils.writeBlockPos(bossPos));
+        if (bossType != null) tag.putString("BossType", bossType);
         if (isGuardian()) tag.putBoolean("Guardian", true);
         if (guardPos != null) tag.put("GuardPos", NbtUtils.writeBlockPos(guardPos));
     }
@@ -586,6 +608,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         bossId = tag.hasUUID("Boss") ? tag.getUUID("Boss") : null;
+        bossType = tag.contains("BossType", net.minecraft.nbt.Tag.TAG_STRING) ? tag.getString("BossType") : null;
         bossPos = null;
         NbtUtils.readBlockPos(tag, "BossPos").ifPresent(this::seenBossAt);
         setGuardian(tag.getBoolean("Guardian"));

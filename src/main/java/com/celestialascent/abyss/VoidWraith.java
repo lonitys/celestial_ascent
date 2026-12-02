@@ -108,10 +108,8 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
      */
     private double bossDamageFactor() {
         if (sovereign == null) return 1.0;
-        if (level() instanceof ServerLevel sl && sl.getEntity(sovereign) instanceof VoidSovereign s && s.isAlive()) {
-            return s.damageFactor();
-        }
-        return BossTuning.forBoss(Abyss.VOID_SOVEREIGN.getId().getPath()).damage();
+        VoidSovereign s = sovereign();
+        return s != null ? s.damageFactor() : BossTuning.forBoss(Abyss.VOID_SOVEREIGN.getId().getPath()).damage();
     }
 
     @Override
@@ -133,6 +131,13 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
     @Nullable
     public UUID sovereignId() {
         return sovereign;
+    }
+
+    /** Its Sovereign if that is alive and loaded in this level, else null (always for a wild wraith). Server only. */
+    @Nullable
+    public VoidSovereign sovereign() {
+        if (sovereign == null || !(level() instanceof ServerLevel sl)) return null;
+        return sl.getEntity(sovereign) instanceof VoidSovereign s && s.isAlive() ? s : null;
     }
 
     /** Dies with its Sovereign: no loot, no XP. */
@@ -169,7 +174,8 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
 
     private void checkSovereign() {
         ServerLevel sl = (ServerLevel) level();
-        if (sl.getEntity(sovereign) instanceof VoidSovereign s && s.isAlive()) {
+        VoidSovereign s = sovereign();
+        if (s != null) {
             sovereignPos = s.blockPosition();
             missed = 0;
             s.trackWraith(this); // counts toward its cap again after a time in an unloaded chunk
