@@ -1,6 +1,7 @@
 """Leg IK for a model whose legs hang from the body bone (animkit.rig.BodyLegs): with the pelvis moved and turned, each
 ankle lands where it is told and the foot stays flat, measured by forward kinematics on the posed model (the family's
-geometry maths, as the preview and the game draw it); the root-hung Legs on the same pose would be off.
+geometry maths, as the preview and the game draw it); the root-hung Legs on the same pose would be off. And
+``Legs.apply(..., continuous=True)``: a foot tipped past 180 (a kneel) keys its solved rotation without a jump.
 
     cd tools/art && python -m unittest animkit.test_rig -v
 """
@@ -11,9 +12,10 @@ import numpy as np
 from animkit import family, rig as rk
 
 
-def _geo(hips=False, body_rot=None):
+def _geo(hips=False, body_rot=None, root=False):
     """A body with two legs hanging from it (hip 19, knee 11, ankle 2), as the Sentinel Construct's. hips: the legs hang
-    from a "hips" bone under the body instead; body_rot: the body bone's rest rotation."""
+    from a "hips" bone under the body instead; body_rot: the body bone's rest rotation; root: the legs hang from the root
+    (the titans)."""
     bone = lambda name, parent, pivot: {"name": name, "parent": parent, "pivot": list(pivot), "cubes": []}
     bones = [{"name": "root", "pivot": [0, 0, 0], "cubes": []}, bone("body", "root", (0, 19, 0))]
     if body_rot is not None:
@@ -21,7 +23,7 @@ def _geo(hips=False, body_rot=None):
     if hips:
         bones.append(bone("hips", "body", (0, 19, 0)))
     for s, nm in ((-1, "right"), (1, "left")):
-        bones += [bone(f"{nm}_leg", "hips" if hips else "body", (5.5 * s, 19, 0)),
+        bones += [bone(f"{nm}_leg", "root" if root else "hips" if hips else "body", (5.5 * s, 19, 0)),
                   bone(f"{nm}_shin", f"{nm}_leg", (5.5 * s, 11, 0)), bone(f"{nm}_foot", f"{nm}_shin", (5.5 * s, 2, -0.5))]
     return {"bones": bones}
 
@@ -62,6 +64,33 @@ class BodyLegsTest(unittest.TestCase):
     def test_root_legs_do_not_fit_a_body_hung_model(self):
         res = self._check(rk.Legs, (0, -4.0, 1.0), (8, 10, 0), {})
         self.assertGreater(max(e for e, _ in res.values()), 0.5)
+
+
+class ContinuousLegsTest(unittest.TestCase):
+    def setUp(self):
+        self.gp = family.load("titans").gp
+        self.rig = rk.Rig(_geo(root=True), self.gp)
+
+    def _foot_keys(self, continuous):
+        from animkit import euler
+        from animkit.clip import Clip
+        c = Clip("kneel", 1.0)
+        # the right foot tips over as it kneels, until it turns past 180 against the bent shin (146 -> 216 degrees)
+        feet = lambda t: {"right": ((0, 4.0, 6.0), (240.0 + 70.0 * t, 0, 0))}
+        rk.Legs(self.rig).apply(c, hip=lambda t: (0, -6.0, 0), feet=feet, continuous=continuous)
+        if continuous:
+            euler.settle(c, "start")
+        ch = c.bake()["bones"]["right_foot"]["rotation"]
+        return [(float(t), v) for t, v in sorted(ch.items(), key=lambda kv: float(kv[0]))]
+
+    def test_a_foot_past_180_keys_without_a_jump(self):
+        from animkit import euler
+        raw = self._foot_keys(False)
+        self.assertGreater(max(euler.distance(a, b) for (_, a), (_, b) in zip(raw, raw[1:])), 180.0)   # the solver wraps
+        got = self._foot_keys(True)
+        self.assertLess(max(euler.distance(a, b) for (_, a), (_, b) in zip(got, got[1:])), 70.0 + 1e-3)   # its real turn
+        self.assertEqual(euler.long_way({"animations": {"kneel": {"bones": {"right_foot": {"rotation": {
+            repr(t): v for t, v in got}}}}}}), [])
 
 
 if __name__ == "__main__":

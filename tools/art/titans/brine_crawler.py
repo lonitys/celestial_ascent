@@ -202,6 +202,11 @@ def anim_spawn():
     return c
 
 
+# The bones this model spins on purpose, spared by the Euler check after every export (titanlib.euler_check): none
+# (its death rolls it over and sinks it, no tumble).
+SPINS = ()
+
+
 def anim_death():
     """It reels back (0..0.15 s), its claws drop and its legs curl up under it, it keels over onto its side (by 0.5 s)
     and sinks into the ground, shrinking like foam: gone by 0.95 s (it is removed at 1.0 s). 1.0 s, held."""

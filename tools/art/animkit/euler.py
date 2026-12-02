@@ -24,10 +24,16 @@ What is here:
   back: two samples ``SEAM`` apart, placed where the switch shows least.
 - ``sample_finer(c, chain, rests)``: more samples where GeckoLib's per-axis lerp of a bone chain between two samples
   strays from the real path (a fast twirl, an arm and a held staff turning against each other within a tick).
-- ``long_way(data, rests)``: the key pairs of an exported animation file that take the long way. ``check`` raises on
-  any. Rule: a pair that turns more than ``RAW_MIN`` on some axis while an equivalent triple of its second key is closer
-  than ``RATIO`` times that, and whose lerp turns the bone ``LONG`` degrees farther than the direct turn; pairs under
-  ``STEP`` apart are step keys.
+- ``keys(c, bone, keys, rest)`` with ``free(v)``: solved rotations written as keys (a held prop aimed at a few ticks,
+  a pose solved once and held): each solved value's triple is chosen with every key of the channel in view, the fixed
+  keys before AND after it (and whatever else the clip already sums on the channel, a stage pose), so the whole
+  channel turns the least. A solved key nearest to the key before it can still lie on the far side of the fixed key
+  after it.
+- ``long_way(data, rests, spins)``: the key pairs of an exported animation file that take the long way. ``check`` raises
+  on any. Rule: a pair that turns more than ``RAW_MIN`` on some axis while an equivalent triple of its second key is
+  closer than ``RATIO`` times that, and whose lerp turns the bone ``LONG`` degrees farther than the direct turn; pairs
+  under ``STEP`` apart are step keys. ``spins`` names the bones that spin on purpose (a minion's death tumble): each
+  model lists its own, explicitly, and nothing else is spared.
 
 Tests: ``cd tools/art && python -m unittest animkit.test_euler``.
 """
@@ -366,6 +372,113 @@ def settle(c, ends="both"):
     return seams
 
 
+# ------------------------------------------------------------------------------------------------ solved keys
+
+class Free:
+    """A solved rotation (a solver's Euler triple) written as a key whose triple ``keys`` may choose. The same instance at
+    several keys is one choice, so a pose held between them stays still; ``k * free`` is a share of whatever triple it
+    gets (a pose coming in a part of the way)."""
+
+    def __init__(self, v):
+        self.v = np.asarray(v, dtype=float)
+
+    def __rmul__(self, k):
+        return Scaled(self, float(k))
+
+    __mul__ = __rmul__
+
+
+class Scaled:
+    """``k * free``: k times the triple ``keys`` chooses for that Free."""
+
+    def __init__(self, free, k):
+        self.free, self.k = free, k
+
+
+def free(v):
+    """``Free(v)``: a solved rotation, its triple to be chosen by ``keys``."""
+    return Free(v)
+
+
+def _resolve(val, pick):
+    if isinstance(val, Free):
+        return pick[id(val)]
+    if isinstance(val, Scaled):
+        return val.k * pick[id(val.free)]
+    return np.asarray(val, dtype=float)
+
+
+def keys(c, bone, ks, rest=(0.0, 0.0, 0.0), chan="rotation"):
+    """Rotation keys ``ks`` ([(t, value[, ease]), ...], seconds, as ``Track`` takes them) of which some values are
+    solved (``Free``, or ``k * Free``), the rest fixed: returns them with each Free's triple chosen so that the channel
+    turns the least over the whole clip, as GeckoLib lerps each axis from key to key (``lerp_path``), with every fixed key
+    before AND after it in view. The channel is these keys plus whatever clip c already sums on it at those times (a
+    stage pose, written before), so call it after those. A Free keeps its own triple unless another is shorter.
+
+    A key nearest to the key before it (``nearest``) can lie on the far side of the fixed key after it: the Tide Titan's
+    water jet turned its trident 119 degrees so, where 71 do. Each Free picks among its family (each axis +-360, and the
+    other branch where the channel's other parts are the same at all its keys, so the branch is the same rotation at
+    each), every combination of the candidates is tried."""
+    ks = [tuple(k) for k in ks]
+    other = {}
+    for k in ks:
+        o = c.eval(bone, chan, k[0])
+        other[k[0]] = np.zeros(3) if o is None else np.asarray(o, dtype=float)
+    rest = np.asarray(rest, dtype=float)
+    frees, at = [], {}
+    for k in ks:
+        f = k[1].free if isinstance(k[1], Scaled) else k[1]
+        if isinstance(f, Free):
+            if id(f) not in at:
+                frees.append(f)
+                at[id(f)] = []
+            at[id(f)].append(k[0])
+    if not frees:
+        return [(k[0], tuple(float(x) for x in k[1])) + tuple(k[2:]) for k in ks]
+    refs = [np.asarray(k[1], dtype=float) + other[k[0]] for k in ks if not isinstance(k[1], (Free, Scaled))]
+    cands = []
+    for f in frees:
+        o0 = other[at[id(f)][0]]
+        same = all(np.allclose(other[t], o0, atol=1e-6) for t in at[id(f)])
+        bases = branches(f.v, rest + o0) if same else (f.v,)
+        seen, out = set(), []
+        for base in bases:
+            for r in refs + [f.v + o0]:
+                v = _wrap_to(r - o0, np.asarray(base, dtype=float))
+                key = tuple(np.round(v, 6))
+                if key not in seen:
+                    seen.add(key)
+                    out.append(v)
+        out.sort(key=lambda v: float(np.abs(v - f.v).max()))    # the solver's own triple first: it wins a tie
+        cands.append(out)
+    memo = {}
+
+    def turn(a, b):
+        key = (tuple(np.round(a, 6)), tuple(np.round(b, 6)))
+        if key not in memo:
+            memo[key] = lerp_path(a, b, rest)[0]
+        return memo[key]
+
+    best = None
+    for combo in _product(cands):
+        pick = {id(f): v for f, v in zip(frees, combo)}
+        tot = [_resolve(k[1], pick) + other[k[0]] for k in ks]
+        cost = sum(turn(a, b) for a, b in zip(tot, tot[1:]))
+        if best is None or cost < best[0] - 1e-6:
+            best = (cost, pick)
+    pick = best[1]
+    return [(k[0], tuple(float(x) for x in _resolve(k[1], pick))) + tuple(k[2:]) for k in ks]
+
+
+def _product(lists):
+    if not lists:
+        yield ()
+        return
+    for v in lists[0]:
+        for rest in _product(lists[1:]):
+            yield (v,) + rest
+
+
 def sample_at(c, bone, times):
     """Make the bake sample clip c at these authored times too: a zero track on bone's rotation (it adds nothing; the
     bake samples every key time of a track)."""
@@ -433,19 +546,27 @@ def lerp_path(v0, v1, rest=(0.0, 0.0, 0.0), n=24):
     return sum(angle(a, b) for a, b in zip(Rs, Rs[1:])), angle(Rs[0], Rs[-1])
 
 
-def long_way(data, rests=None, raw_min=RAW_MIN, ratio=RATIO, step=STEP, long=LONG):
+def spun(spins, name, bone):
+    """Whether ``bone`` spins on purpose in animation ``name``: ``spins`` holds bone names (in every animation) and
+    (animation, bone) pairs."""
+    return bone in spins or (name, bone) in spins
+
+
+def long_way(data, rests=None, raw_min=RAW_MIN, ratio=RATIO, step=STEP, long=LONG, spins=()):
     """Key pairs of an animation file (its parsed JSON) whose interpolation takes the long way: a pair that turns more
     than ``raw_min`` on some axis while an equivalent triple of its second key is closer than ``ratio`` times that, and
     whose lerp really does turn the bone more than ``long`` degrees farther than the direct turn (``lerp_path``). The
     last test spares the keys of a path passing close to the lock (y = +-90): there x and z swing fast together while
     the bone barely turns, and the other branch is close too. rests: {bone: rest rotation} from the geo (bones not in
-    it rest at 0). Returns [(animation, bone, tick0, tick1, raw, best, path, direct)]."""
+    it rest at 0). spins: the bones that spin on purpose (``spun``), left out. Returns [(animation, bone, tick0, tick1,
+    raw, best, path, direct)]."""
     rests = rests or {}
+    spins = set(spins)
     hits = []
     for name, a in data["animations"].items():
         for bone, chs in a.get("bones", {}).items():
             ch = chs.get("rotation") if isinstance(chs, dict) else None
-            if not isinstance(ch, dict):
+            if not isinstance(ch, dict) or spun(spins, name, bone):
                 continue
             rest = rests.get(bone, (0.0, 0.0, 0.0))
             ks = _keys(ch)
@@ -471,9 +592,10 @@ def rests_of(geo):
     return {b["name"]: tuple(float(x) for x in b["rotation"]) for b in g.get("bones", []) if b.get("rotation")}
 
 
-def check(data, rests=None, label="animation"):
-    """Raises if any key pair of the file takes the long way (``long_way``)."""
-    hits = long_way(data, rests)
+def check(data, rests=None, label="animation", spins=()):
+    """Raises if any key pair of the file takes the long way (``long_way``), but on the bones the model spins on purpose
+    (``spins``: bone names, or (animation, bone) pairs; each model's own explicit list)."""
+    hits = long_way(data, rests, spins=spins)
     lines = [f"  {n} {b}: ticks {t0:g} -> {t1:g} turn {raw:g} deg on an axis where {best:g} would do (the bone turns "
              f"{path:g} deg for a {direct:g} deg change)" for n, b, t0, t1, raw, best, path, direct in hits]
     assert not hits, f"{label}: {len(hits)} rotation key pair(s) take the long way round:\n" + "\n".join(lines)

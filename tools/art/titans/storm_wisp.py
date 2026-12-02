@@ -209,6 +209,11 @@ BURST = [
 ]
 
 
+# The bones this model spins on purpose, spared by the Euler check after every export (titanlib.euler_check): every
+# piece its death flings out spins as it flies (BURST), in that clip only.
+SPINS = tuple(("death", b) for b, *_ in BURST)
+
+
 def anim_death():
     """It jolts (0..0.14 s), crackles as its core swells, then bursts (0.24 s): the core flares and goes out, its cloud
     puffs, head, arms and shards fly out on their own arcs, spinning and shrinking, the vortex sinks away; all gone by

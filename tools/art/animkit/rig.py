@@ -7,6 +7,7 @@ imported here.
   a point solved here lands where the preview and the game draw it.
 * ``Legs``: exact two-bone leg IK. The pelvis moves and turns, each foot stays where it is told (planted by default)
   and flat, the knees point forward (or out by ``knee_out``). Leg bones that hang from the root, as on the titans.
+  ``apply(..., continuous=True)`` keys the solved rotations through ``animkit.euler.track``.
 * ``reach``: numeric arm IK. With every other bone posed as the clip has it at time t, finds the arm and forearm
   angles that put a point of the fist on a target (a fist on the ground, a hand round a victim).
 * ``clip_pose``: a Clip's pose at time t, as geo_preview.bone_matrices takes it.
@@ -18,6 +19,7 @@ import math
 import numpy as np
 from scipy.optimize import least_squares
 
+from . import euler
 from .clip import TICK, tk  # noqa: F401  (re-exported: rig.tk is what the anim scripts write keys with)
 
 
@@ -160,27 +162,41 @@ class Legs:
             out[sd["foot"]] = {"rotation": euler(R_foot)}
         return out
 
-    def apply(self, clip, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
+    def apply(self, clip, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5, continuous=False):
         """Writes the body and leg channels of ``clip``. hip(t) -> (x, y, z) pelvis offset; body_rot(t) -> euler;
-        feet(t) -> {side: (ankle_offset, foot_euler)}; knee_out(t) -> degrees. All optional (default: rest)."""
+        feet(t) -> {side: (ankle_offset, foot_euler)}; knee_out(t) -> degrees. All optional (default: rest).
+
+        ``continuous``: the solved leg rotations (thigh, shin, foot) are keyed through ``animkit.euler.track``, so a
+        foot that tips past 180 as it kneels, or a solve that comes out on the other branch, never spins a bone the long
+        way round between two keys; the clip then calls ``euler.settle`` once it has all its channels."""
         zero = lambda t: (0.0, 0.0, 0.0)
         hip = hip or zero
         body_rot = body_rot or zero
         feet = feet or (lambda t: {})
         knee_out = knee_out or (lambda t: 0.0)
-        cache = {}
+        def cached():
+            cache = {}
 
-        def at(t):
-            key = round(t, 6)
-            if key not in cache:
-                cache[key] = self.solve(hip(t), body_rot(t), feet(t), knee_out(t), hinge_follow)
-            return cache[key]
+            def at(t):
+                key = round(t, 6)
+                if key not in cache:
+                    cache[key] = self.solve(hip(t), body_rot(t), feet(t), knee_out(t), hinge_follow)
+                return cache[key]
+            return at
+        at = cached()
+        # the continuous tracks walk a grid of their own (euler.Continuous): their solves go to a cache of their own, so
+        # the other channels see exactly the times they saw before (a solve cached at a grid time a hair off a sample
+        # time would move them by float noise, and the key reduction would then choose other, equally good keys)
+        at_grid = cached() if continuous else at
 
         bones = [(self.body, "position"), (self.body, "rotation")]
         for sd in self.sides:
             bones += [(sd["leg"], "position"), (sd["leg"], "rotation"), (sd["shin"], "rotation"), (sd["foot"], "rotation")]
         for b, ch in bones:
-            clip.f(b, ch, lambda t, b=b, ch=ch: at(t)[b][ch])
+            if continuous and ch == "rotation" and b != self.body:
+                euler.track(clip, b, lambda t, b=b: at_grid(t)[b]["rotation"], self.rig.rest_rot(b))
+            else:
+                clip.f(b, ch, lambda t, b=b, ch=ch: at(t)[b][ch])
         return at
 
 

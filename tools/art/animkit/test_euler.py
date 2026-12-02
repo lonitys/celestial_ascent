@@ -7,7 +7,9 @@
   the solver's own triple, settle with a seam where it shows next to nothing, sampled by the bake;
 - ``sample_finer`` samples a fast twirl until the per-axis lerp keeps to its path;
 - ``long_way``/``check`` flag the Sun Herald's long-way keys (its staff in the eclipse, a foot in the kneel), and leave
-  step keys, real big turns and short ones alone.
+  step keys, real big turns and short ones alone, and the bones a model spins on purpose;
+- ``keys`` chooses a solved key's triple with the fixed keys after it in view (the Tide Titan's water jet), keeps a
+  held solved pose still, scales a share of it after the choice, and sees what the clip already sums on the channel.
 
     cd tools/art && python -m unittest animkit.test_euler -v
 """
@@ -233,9 +235,85 @@ class LongWay(unittest.TestCase):
         without = euler.long_way(data)[0][5]
         self.assertNotEqual(with_rest, without)
 
+    def test_spins_are_spared_by_name_or_by_clip(self):
+        data = anim("back_shard", [(6, [0, 0, 0]), (20, [252, 0, 0])], "death")
+        self.assertEqual(len(euler.long_way(data)), 1)
+        self.assertEqual(euler.long_way(data, spins=("back_shard",)), [])
+        self.assertEqual(euler.long_way(data, spins=(("death", "back_shard"),)), [])
+        self.assertEqual(len(euler.long_way(data, spins=(("idle", "back_shard"),))), 1)     # only in its own clip
+        euler.check(data, spins=("back_shard",))
+        with self.assertRaises(AssertionError):
+            euler.check(data, spins=("head",))
+
     def test_rests_of_a_geo(self):
         geo = {"minecraft:geometry": [{"bones": [{"name": "staff", "rotation": list(STAFF_REST)}, {"name": "body"}]}]}
         self.assertEqual(euler.rests_of(geo), {"staff": STAFF_REST})
+
+
+class Keys(unittest.TestCase):
+    """Solved keys between fixed ones (``euler.keys``)."""
+
+    def setUp(self):
+        from animkit.clip import Clip
+        self.Clip = Clip
+
+    @staticmethod
+    def path(ks, rest=(0, 0, 0), other=lambda t: np.zeros(3)):
+        tot = [np.asarray(k[1], float) + other(k[0]) for k in ks]
+        return sum(euler.lerp_path(a, b, rest)[0] for a, b in zip(tot, tot[1:]))
+
+    def test_the_fixed_key_after_decides(self):
+        # a prop at rest, turned to a solved pose and back: the solver's triple and the one nearest the rest are both
+        # 180-odd degrees off one axis, but only one of them comes back to the fixed key after it the short way
+        R = np.array([0.0, 0.0, 0.0])
+        solved = euler.branches([20.0, 170.0, 10.0])[1]            # (200, 10, 190): far per axis from the rest
+        c = self.Clip("jet", 1.0)
+        ks = [(0.0, R), (0.4, euler.free(solved)), (1.0, R)]
+        got = euler.keys(c, "trident", ks)
+        mid = np.asarray(got[1][1])
+        self.assertLess(angle(rot(mid), rot(solved)), 1e-4)          # the same rotation
+        self.assertLess(self.path(got), self.path([(0.0, R), (0.4, solved), (1.0, R)]) - 1.0)
+        self.assertEqual(got[0][1], (0.0, 0.0, 0.0))                 # fixed keys stay as written
+
+    def test_nearest_to_the_key_before_is_not_enough(self):
+        # the key before and the key after differ: nearest() to the one before picks a triple that turns farther
+        # over the whole channel than the one keys() picks with both in view
+        before, after = np.array([0.0, 0.0, 0.0]), np.array([150.0, 60.0, 150.0])
+        solved = np.array([100.0, 80.0, 100.0])
+        for s in (solved, euler.branches(solved)[1]):
+            near = euler.nearest(before, s)
+            c = self.Clip("x", 1.0)
+            got = euler.keys(c, "b", [(0.0, before), (0.5, euler.free(s)), (1.0, after)])
+            self.assertLessEqual(self.path(got), self.path([(0.0, before), (0.5, near), (1.0, after)]) + 1e-6)
+
+    def test_a_held_pose_and_its_share(self):
+        R = np.zeros(3)
+        solved = euler.branches([10.0, 175.0, -20.0])[1]
+        f = euler.free(solved)
+        c = self.Clip("hold", 1.0)
+        got = euler.keys(c, "b", [(0.0, R), (0.2, 0.8 * f), (0.4, f), (0.6, f), (1.0, R)])
+        self.assertEqual(got[2][1], got[3][1])                        # held: one triple at both keys
+        np.testing.assert_allclose(got[1][1], 0.8 * np.asarray(got[2][1]))
+        self.assertEqual(len(got[2]), 2)
+
+    def test_eases_pass_through(self):
+        c = self.Clip("e", 1.0)
+        got = euler.keys(c, "b", [(0.0, (0, 0, 0)), (0.5, euler.free((10, 0, 0)), "snap"), (1.0, (0, 0, 0), "io")])
+        self.assertEqual(got[1], (0.5, (10.0, 0.0, 0.0), "snap"))
+        self.assertEqual(got[2][2], "io")
+
+    def test_sees_what_the_clip_sums_on_the_channel(self):
+        # a stage pose on the channel at the ends (faded out where the solved key sits): the ends' totals decide
+        stage = np.array([200.0, 10.0, 190.0])                        # (20, 170, 10) on the other branch
+        w = lambda t: 1.0 if t <= 0.0 or t >= 1.0 else 0.0
+        c = self.Clip("staged", 1.0)
+        c.f("b", "rotation", lambda t: stage * w(t))
+        solved = np.array([25.0, 165.0, 12.0])
+        got = euler.keys(c, "b", [(0.0, (0, 0, 0)), (0.5, euler.free(solved)), (1.0, (0, 0, 0))])
+        other = lambda t: stage * w(t)
+        alone = euler.keys(self.Clip("bare", 1.0), "b", [(0.0, (0, 0, 0)), (0.5, euler.free(solved)), (1.0, (0, 0, 0))])
+        self.assertLessEqual(self.path(got, other=other), self.path(alone, other=other) + 1e-6)
+        self.assertLess(angle(rot(got[1][1]), rot(solved)), 1e-4)
 
 
 if __name__ == "__main__":
