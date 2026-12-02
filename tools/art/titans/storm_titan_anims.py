@@ -31,6 +31,7 @@ import titanlib as tl
 from titanlib import Clip, Track, env, shake
 from anim_helpers import TAU
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.family import Family
@@ -203,10 +204,19 @@ def shrug(c):
         c.f(f"{nm}_arm", "position", f)
 
 
-def finish(c, loop=False):
+def solved(c, ends="both"):
+    """The rotations keyed through animkit.euler.track settled on the triples the clip's neighbours start from
+    (``ends``: "both", "end" for the intro, whose start is free, "start" for the held death; animkit.euler.settle).
+    The last step of every clip. The titan floats (no leg IK) and its hands are solved once per key, so none is keyed
+    so yet: it settles nothing today, and a clip that adds such a track is settled with the rest."""
+    euler.settle(c, ends)
+    return c
+
+
+def finish(c, loop=False, ends="both"):
     shrug(c)
     secondary(c, loop)
-    return c
+    return solved(c, ends)
 
 
 def fist(s, where="palm"):
@@ -320,7 +330,7 @@ def anim_idle_p(p):
     for sh, ph in (("shard_right", 0.0), ("shard_left", 2.2)):
         c.f(sh, "position", lambda t, ph=ph: (0, 1.4 * w0(t, 1, ph), 0))
     shrug(c)
-    return c
+    return solved(c)
 
 
 # ------------------------------------------------------------------------------------------------ walks
@@ -353,7 +363,7 @@ def anim_walk_p(p):
     for sh, ph in (("shard_right", 0.0), ("shard_left", 2.0)):
         c.f(sh, "position", lambda t, ph=ph: (0, 1.2 * w(t, 1, ph), 1.5))
     shrug(c)
-    return c
+    return solved(c)
 
 
 # ------------------------------------------------------------------------------------------------ attacks
@@ -769,7 +779,7 @@ def anim_intro():
         c.rot(f"{nm}_forearm", K((0, (-112, 0, 0)), (W - 1, (-114, 0, 0)), (W + 3, (-18, 0, 0), "out"), (38, (0, 0, 0)), (56, (-20, 0, 0)),
                                  (78, (-24, 0, 0)), (CL - 1, (-30, 0, 0)), (CL, fore, "snap"), (CL + 4, fore), (96, (-16, 0, 0)), (120, (0, 0, 0))))
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((tremor(t, 56, 62, 76, 80, 1.6, 23, s) + 4 * jolt(t), 0, 0), s))
-    return finish(c)
+    return finish(c, ends="end")
 
 
 def anim_death():
@@ -816,7 +826,7 @@ def anim_death():
     c.f("body", "scale", lambda t: (gone(t),) * 3)
     for sh, sx in (("shard_right", -1), ("shard_left", 1)):
         c.pos(sh, K((0, (0, 0, 0)), (6, (0, 4, 0)), (LB, (0, 2, 0)), (B, (0, 2, 0)), (B + 10, (6 * sx, 12, 4), "out"), (140, (6 * sx, 12, 4))))
-    return finish(c)
+    return finish(c, ends="start")
 
 
 # ------------------------------------------------------------------------------------------------ the set
