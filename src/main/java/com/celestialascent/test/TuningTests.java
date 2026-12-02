@@ -172,6 +172,7 @@ public final class TuningTests {
         double global = ModConfig.BOSS_DAMAGE_MULT.get(), globalHealth = ModConfig.BOSS_HEALTH_MULT.get();
         FrostTitan boss = DifficultyWiringTests.frost(h);
         try {
+            ModConfig.BOSS_PRESET.set(Preset.STANDARD.id); // run/config is shared with the dev client: never assume its preset
             CoreTests.eq(h, Preset.STANDARD, boss.tuning().preset(), "the boss has read the config before the change");
             ModConfig.BOSS_PRESET.set("finale");
             frostDamage.set(2.0);

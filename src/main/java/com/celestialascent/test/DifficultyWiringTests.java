@@ -90,7 +90,11 @@ public final class DifficultyWiringTests {
             near(h, CelestialBoss.scaledHealth(boss.baseMaxHealth() * p.health, 3, 0.5 * p.perPlayerFactor), boss.effectiveMaxHealth(), 0.05,
                     p.id + " with three players");
         }
-        h.assertTrue(boss.getMaxHealth() <= CelestialBoss.ATTRIBUTE_CAP, "the attribute stays at or under the cap");
+        // The loop ends on Finale: 400 x 1.25 x (1 + 2 x 0.6) = 1100, above the cap. The attribute stops at the cap and the
+        // rest goes through the damage scale (effectiveMaxHealth above checked the full 1100).
+        h.assertTrue(CelestialBoss.scaledHealth(boss.baseMaxHealth() * Preset.FINALE.health, 3, 0.5 * Preset.FINALE.perPlayerFactor)
+                > CelestialBoss.ATTRIBUTE_CAP, "finale with three players is above the cap");
+        near(h, CelestialBoss.ATTRIBUTE_CAP, boss.getMaxHealth(), 0.5, "finale with three players: the attribute is at the cap");
         boss.discard();
         for (ServerPlayer pl : players) h.getLevel().getServer().getPlayerList().remove(pl);
         h.succeed();

@@ -2307,7 +2307,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /** How often (ticks) a boss rescales to the players around it, their gear and the config. */
     public static final int SCALING_EVERY = 100;
-    /** Players within this many blocks of a boss are its participants: they scale its health, and their gear counts. */
+    /**
+     * Players within this many blocks of a boss are its participants: they scale its health, and their gear counts. "Within"
+     * is a box, not a sphere: the boss's bounding box grown by this much on every side ({@link #participants()}).
+     */
     public static final double PARTICIPANT_RADIUS = 64;
 
     /**
@@ -2344,7 +2347,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         updateScaling();
     }
 
-    /** Players within {@link #PARTICIPANT_RADIUS} blocks, alive and no spectators (creative players count, as in 1.x). */
+    /**
+     * Players within {@link #PARTICIPANT_RADIUS} blocks, alive and no spectators (creative players count, as in 1.x).
+     * "Within" is a box around the boss: its bounding box inflated by the radius on every side (an AABB
+     * inflate), so a player near a corner of that box, more than 64 blocks away in a straight line, still counts.
+     */
     public List<Player> participants() {
         return level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(PARTICIPANT_RADIUS), p -> !p.isSpectator() && p.isAlive());
     }
