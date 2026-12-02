@@ -49,11 +49,11 @@ public final class ModConfig {
         BOSS_PRESET = b.comment(
                         "Boss difficulty for the whole server: relaxed, standard or finale (Modpack Finale). Standard is the default.",
                         "Relaxed: 70% health and damage, 25% more time between attacks; bosses ignore the players' gear, no minimum fight length.",
-                        "Standard: 100% health and damage; bosses adapt to the players' gear at half strength (gear scaling 0.5), minimum fight length 40%.",
+                        "Standard: 100% health and damage; bosses adapt to the players' gear at half strength (gearScaling 0.5), minimum fight length 40%.",
                         "Finale: 125% health, 150% damage, 20% less time between attacks; bosses fully adapt to the players' gear, minimum fight length 70%.",
                         "DE: Schwierigkeitsstufe der Bosse für den ganzen Server: relaxed (Entspannt), standard oder finale (Modpack-Finale). Standard ist voreingestellt.",
                         "DE: Entspannt: 70 % Lebenspunkte und Schaden, 25 % mehr Zeit zwischen den Angriffen; Bosse achten nicht auf die Ausrüstung, keine Mindestkampfdauer.",
-                        "DE: Standard: 100 % Lebenspunkte und Schaden; Bosse passen sich der Ausrüstung zur Hälfte an (Stärke 0.5), Mindestkampfdauer 40 %.",
+                        "DE: Standard: 100 % Lebenspunkte und Schaden; Bosse passen sich mit halber Stärke an die Ausrüstung an (gearScaling 0.5), Mindestkampfdauer 40 %.",
                         "DE: Modpack-Finale: 125 % Lebenspunkte, 150 % Schaden, 20 % weniger Zeit zwischen den Angriffen; Bosse schätzen die Ausrüstung voll ein, Mindestkampfdauer 70 %.")
                 .define("preset", Preset.STANDARD.id, Preset::isId);
         BOSS_HEALTH_MULT = b.comment("Multiplier for every boss's base health, on top of the difficulty preset",
@@ -73,8 +73,8 @@ public final class ModConfig {
                 .define("showScaling", true);
         Map<String, BossSection> sections = new LinkedHashMap<>();
         for (String id : BossReference.BOSSES) {
-            b.comment("Values for this boss only; -1 takes the difficulty preset's value",
-                    "DE: Werte nur für diesen Boss; -1 übernimmt den Wert der Schwierigkeitsstufe").push(id);
+            b.comment("Values for this boss only; -1 takes the difficulty preset's value (see each key)",
+                    "DE: Werte nur für diesen Boss; -1 übernimmt den Wert der Schwierigkeitsstufe (siehe die einzelnen Werte)").push(id);
             sections.put(id, new BossSection(
                     b.comment("Health multiplier instead of the difficulty preset's (the global healthMultiplier still applies); -1 takes the preset's",
                                     "DE: Lebenspunkte-Multiplikator anstelle des Werts der Schwierigkeitsstufe (der globale healthMultiplier gilt weiter); -1 übernimmt deren Wert")

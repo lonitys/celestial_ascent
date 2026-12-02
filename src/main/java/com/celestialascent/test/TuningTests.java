@@ -145,7 +145,7 @@ public final class TuningTests {
     public static void presetKeyAcceptsAnyCase(GameTestHelper h) {
         CommentedConfig ok = new TomlParser().parse("[bosses]\npreset = \"Finale\"\n");
         ModConfig.SPEC.correct(ok);
-        CoreTests.eq(h, "Finale", ok.get("bosses.preset"), "an upper-case preset survives correction");
+        CoreTests.eq(h, "Finale", ok.get("bosses.preset"), "a mixed-case preset survives correction");
         CoreTests.eq(h, Preset.FINALE, Preset.byName(ok.get("bosses.preset")), "and reads as finale");
         CommentedConfig bad = new TomlParser().parse("[bosses]\npreset = \"hard\"\n");
         ModConfig.SPEC.correct(bad);
