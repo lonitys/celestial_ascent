@@ -222,8 +222,10 @@ def solve_both(c, t_tick, target_r, guess, **kw):
     return {s: solve(c, t_tick, s, MP(target_r, s), guess, **kw) for s, _ in SIDES}
 
 
-# The chest-beat: the fist's knuckles on its chest plates, and drawn back out before it (model px, for the right).
-POUND_HIT, POUND_BACK = (-5.0, 44.0, -15.0), (-24.0, 46.0, -34.0)
+# The chest-beat: the fist's knuckles on its chest plates, and drawn back out before it (model px, for the right). The
+# fists strike the plates 7 px either side of the middle: at 5 the forearms crossed 4 px into each other after the
+# phase2 beats (the old pose's 2.2).
+POUND_HIT, POUND_BACK = (-7.0, 44.0, -15.0), (-24.0, 46.0, -34.0)
 # The shoulders through the chest-beats (the right arm's position; the left mirrored): squared out and forward, so the
 # arms beat the chest from its front instead of swinging their shoulder boulders and upper arms into it.
 POUND_SHOULDER = (-4.0, 2.5, -2.0)
