@@ -754,26 +754,10 @@ public final class Showcase {
             step(t[0], "boss2_anim_attack_end_t" + t[1], -60, 6, CameraType.FIRST_PERSON, p -> {});
         }
         step(5, null, 0, 0, "kill @e[type=minecraft:armor_stand]");
-        // An attack longer than its clip (the Sentinel Construct's overload, 84 ticks, plays its 36-tick laser clip; the
-        // Frost Titan has its own clip for every attack now): mid-clip, then after the clip, where "main" keeps the idle
-        // loop instead of easing into the rest pose.
-        step(20, "boss2_anim_attack_long_setup", -60, 6, CameraType.FIRST_PERSON, p -> {
-            aiStage(p, "smooth_quartz", 6000);
-            cmd(p, "summon celestialascent:sentinel_construct 0 200 8 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:2}");
-            cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
-            cmd(p, "tp @s -7 202.5 1 -60 6");
-        });
-        step(20, "boss2_anim_attack_long_mid", -60, 6, CameraType.FIRST_PERSON, p -> {
-            var stand = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(32))
-                    .stream().findFirst().orElse(null);
-            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
-                if (stand == null) continue;
-                b.setTarget(stand);
-                b.forceAttack("overload", stand);
-            }
-        });
-        step(40, "boss2_anim_attack_long_after", -60, 6, CameraType.FIRST_PERSON, p -> {}); // clip over at 36, attack runs to 84
-        step(5, null, 0, 0, "kill @e[type=minecraft:armor_stand]");
+        // The boss2_anim_attack_long_* steps (an attack running on past its clip, "main" keeping the idle loop under it)
+        // are retired: every boss has the full 2.0 set now, whose attack clips are each exactly as long as their attack
+        // (AnimationTests.animationSetsComplete checks it strictly, validate.py's contract too), so no attack outlasts
+        // its clip any more (the Sentinel's overload, the last stand-in, has had its own 96-tick clip since stage b).
         // Side view: it faces north (to the camera's right); the hit comes from in front of it.
         step(40, "boss2_anim_flinch_rest", 90, 4, CameraType.FIRST_PERSON, p -> {
             aiStage(p, "smooth_quartz", 6000);
