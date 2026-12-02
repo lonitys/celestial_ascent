@@ -99,7 +99,8 @@ neoForge {
             systemProperty 'celestialascent.timings.dir', file('tools/art/timings').absolutePath
             if (project.hasProperty('writeTimings')) systemProperty 'celestialascent.timings.write', 'true'
             // -PtestOnly=<regex>: only the tests whose "batch:name" the regex finds (test/TestFilter); -Pbench adds the
-            // bench batches (bench_*), which a normal run leaves out.
+            // bench batches (bench_*), which a normal run leaves out. In Git Bash quote the regex with single
+            // quotes: -PtestOnly='^b1_pure:'.
             if (project.hasProperty('testOnly')) systemProperty 'celestialascent.test.only', project.findProperty('testOnly').toString()
             if (project.hasProperty('bench')) systemProperty 'celestialascent.bench', 'true'
         }

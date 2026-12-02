@@ -12,6 +12,7 @@ import org.slf4j.Logger;
 
 import java.lang.reflect.Field;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -28,7 +29,7 @@ public final class TestFilter {
     private TestFilter() {}
 
     private static final Logger LOGGER = LogUtils.getLogger();
-    /** Every bench batch starts with this (BossBench.BATCH_PREFIX says the same; TestFilterTests checks it). */
+    /** Every bench batch starts with this (Task 19's BossBench.BATCH_PREFIX must say the same; TestFilterTests gets that check when BossBench lands). */
     public static final String BENCH_PREFIX = "bench_";
 
     @SubscribeEvent
@@ -39,8 +40,17 @@ public final class TestFilter {
         List<TestFunction> tests = testFunctions(server);
         int before = tests.size();
         tests.removeIf(t -> !keep(t.batchName(), t.testName(), only, bench));
-        LOGGER.info("[TestFilter] {} of {} tests run (filter '{}', bench {})", tests.size(), before,
-                only == null ? "" : only.pattern(), bench);
+        String shown = only == null ? "none" : "'" + only.pattern() + "'";
+        LOGGER.info("[TestFilter] {} of {} tests run (filter {}, bench {})", tests.size(), before, shown, bench);
+        failIfEmpty(tests.size(), shown, bench);
+    }
+
+    /** A run that keeps no test would print "All 0 required tests passed" and exit 0: fail it instead. */
+    static void failIfEmpty(int kept, String filter, boolean bench) {
+        if (kept == 0) {
+            throw new IllegalStateException("[TestFilter] the filter " + filter + " (bench " + bench
+                    + ") keeps no test: check the -PtestOnly regex (or add -Pbench for the bench batches)");
+        }
     }
 
     /** The filter for a -PtestOnly value, or null for none (blank). */
@@ -50,13 +60,14 @@ public final class TestFilter {
 
     /** Whether a test runs: no bench batch without -Pbench, and the filter (if any) finds its {@code batch:name}. */
     public static boolean keep(String batch, String name, Pattern only, boolean bench) {
-        if (batch.toLowerCase(java.util.Locale.ROOT).startsWith(BENCH_PREFIX) && !bench) return false;
+        if (batch.toLowerCase(Locale.ROOT).startsWith(BENCH_PREFIX) && !bench) return false;
         return only == null || only.matcher(batch + ":" + name).find();
     }
 
     @SuppressWarnings("unchecked")
     private static List<TestFunction> testFunctions(GameTestServer server) {
         try {
+            // findField throwing UnableToFindFieldException (a renamed field) is the intended loud failure.
             Field f = ObfuscationReflectionHelper.findField(GameTestServer.class, "testFunctions");
             return (List<TestFunction>) f.get(server);
         } catch (IllegalAccessException ex) {
