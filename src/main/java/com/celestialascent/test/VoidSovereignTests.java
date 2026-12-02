@@ -1650,6 +1650,9 @@ public final class VoidSovereignTests {
         });
         clock.at(1 + VoidSovereign.INTRO_ROAR + 12, () -> {
             CoreTests.eq(h, 1 + boss.mainBlendTicks() + VoidSovereign.INTRO_IGNITE, boss.introIgniteTick(), "the ignite's tick");
+            int stand = boss.sceneTickOf(com.celestialascent.boss.BossScene.INTRO, VoidSovereign.INTRO_STAND);
+            h.assertTrue(stand < CelestialBoss.INTRO_TICKS_SEEN, "it shows standing on INTRO tick " + stand
+                    + ", after the veterans' intro (" + CelestialBoss.INTRO_TICKS_SEEN + " ticks) is cut");
             CoreTests.eq(h, Map.of(boss.introIgniteTick(), 1), ignite, "the star's kindling (INTRO tick -> sounds)");
             if (veteran) {
                 h.assertTrue(boss.introRoarTick() >= CelestialBoss.INTRO_TICKS_SEEN, "the roar comes after the veterans' intro");

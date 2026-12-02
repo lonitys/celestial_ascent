@@ -27,8 +27,8 @@ star carry the expression there. Its pauldrons float after their arms, and its c
 (``secondary``), the cloak's hem kept off the ground (``cloak_clear``).
 
 Scene clips (lengths and beats from the timings file): intro (120: it kneels as it forms out of the void, the crown's
-shards lying round it; they rise and gather into its crown, its chest star kindles on "ignite", it stands, risen by
-the veterans' 40-tick cut, and roars on "roar"), phase2 / phase3 (70: the void surges through it on "surge"), death
+shards lying round it; they rise and gather into its crown, its chest star kindles on "ignite", it stands, shown risen
+before the veterans' 40-tick cut, and roars on "roar"), phase2 / phase3 (70: the void surges through it on "surge"), death
 (140, held: the star gutters, the halo breaks on "halo" and the crown's shards fall round it, it sinks to its knees,
 the star flares one last time and implodes on "collapse", it slumps and fades), stagger (50). They are not retimed: Java
 times what it does around them to the clip (CelestialBoss.sceneTickOf).
@@ -1285,16 +1285,18 @@ def anim_intro():
     """intro (120): it kneels as it forms out of the void (VoidSovereign.onIntro's mist), head bowed, its claws on the
     ground, its halo gone and its star dark, the crown's shards lying on the floor round it; they rise and gather into
     its crown ("rise": 6, the last back by 30), the halo grows back, its star kindles on "ignite" (22, its centre on
-    VoidSovereign.INTRO_STAR), it rises off its knees onto its feet (22-36: standing on "stand", risen by the veterans'
-    40-tick cut), straightens and looks about the arena (36-60), gathers (60-68) and roars on "roar" (70: arms flung wide,
-    head back, the crown flared, the star blazing), holds it (to 86), settles into the idle's pose (86-108)."""
+    VoidSovereign.INTRO_STAR), it rises off its knees onto its feet (22-33: standing on "stand", which the clip shows on
+    scene tick 39, ``lead_scene`` behind it, before the veterans' 40-tick cut), straightens and looks about the arena
+    (33-60), gathers (60-68) and roars on "roar" (70: arms flung wide, head back, the crown flared, the star blazing),
+    holds it (to 86), settles into the idle's pose (86-108)."""
     assert (TIMINGS.scene("intro", "cinematic"), TIMINGS.scene("intro", "veteran")) == (120, 40), "intro: authored for 120 / 40"
     c = Clip("intro", tk(120))
     RISE = TIMINGS.beat("intro", "rise")[0]
     IGN = TIMINGS.beat("intro", "ignite")[0]
     ST = TIMINGS.beat("intro", "stand")[0]
     ROAR = TIMINGS.beat("intro", "roar")[0]
-    assert IGN < ST < 40 < ROAR < 100, "intro: the beats must fit the clip and the veterans' cut"
+    VET = TIMINGS.scene("intro", "veteran")
+    assert IGN < ST and TIMINGS.scene_tick("intro", "veteran", ST) < VET <= TIMINGS.scene_tick("intro", "veteran", ROAR) and ROAR < 100,         "intro: the beats must fit the clip, and it must show standing before the veterans' cut (the clip lags lead_scene)"
     trem = lambda t: tremor(t, ROAR + 1, ROAR + 4, 84, 90, 1.0, 20)
     hipT = T((0, (0, KNEEL_HIP + 1.0, 1.0)), (IGN, (0, KNEEL_HIP + 1.0, 1.0)), (IGN + 6, (0, KNEEL_HIP + 6.0, 0.6), "io"),
              (ST, (0, 0, 0), "io"), (60, (0, 0, 0)), (ROAR - 2, (0, -3.5, 0.4)), (ROAR, (0, -0.5, 0.2), "snap"), (86, (0, -0.8, 0.2)),
@@ -1339,7 +1341,7 @@ def anim_intro():
     shards_flight(c, c, down=False, t0=RISE, t1=30)
     finish(c, ends="end")
     tabard_clear(c)
-    star_point_check(c, IGN, "intro_star")
+    star_point_check(c, flash_ticks("intro", 120, IGN), "intro_star")
     ground_check(c, 0, 120, skip=tuple(shard_name(i) for i in range(shard_count())))
     return c
 

@@ -1013,14 +1013,16 @@ def anim_phase3():
 def anim_intro():
     """intro (120): kneels before its staff in an eclipse, its moon over its sun, head bowed (0-11); dawn on 12 (the moon
     slides off, the halo flares: Java's light), it lifts its head and rises (16-28), lifts its staff and strikes it on the
-    ground on 30 (Java's ring of fire), standing on the base pose by 40 (where the veterans' intro ends); raises its staff
+    ground on 30 (Java's ring of fire; the clip shows it on scene tick 36, ``lead_scene`` behind, before the veterans'
+    40-tick cut), standing on the base pose by 40; raises its staff
     to the sky and proclaims, its free hand open, the halo blazing (44-70, Java's blaze on 70), holds it (70-96) and
     lowers it again (96-112, the base pose by 112)."""
     assert (TIMINGS.scene("intro", "cinematic"), TIMINGS.scene("intro", "veteran")) == (120, 40), "intro: authored for 120 / 40"
     DAWN = TIMINGS.beat("intro", "dawn")[0]
     PLANT = TIMINGS.beat("intro", "plant")[0]
     PRO = TIMINGS.beat("intro", "proclaim")[0]
-    assert DAWN + 16 < PLANT < 36, "intro: it must rise and strike its staff well before the veterans' 40 ticks end"
+    assert DAWN + 16 < PLANT and TIMINGS.scene_tick("intro", "veteran", PLANT + 3) < TIMINGS.scene("intro", "veteran"), \
+        "intro: it must rise and strike its staff (and the robe flare up) before the veterans' cut (the clip lags lead_scene)"
     c = Clip("intro", tk(TIMINGS.scene("intro", "cinematic")))
     knelt = T((0, 1.0), (DAWN + 4, 1.0), (DAWN + 16, 0.0, "io"), (120, 0.0))
     kneel = lambda t: float(knelt(t))

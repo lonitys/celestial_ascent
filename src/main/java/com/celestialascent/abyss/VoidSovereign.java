@@ -227,12 +227,13 @@ public class VoidSovereign extends CelestialBoss {
     // ---- scene clips (tools/art/bosses/void_sovereign_anims.py reads these through the timings file) ----
     /**
      * "intro" (clip ticks): it kneels as it forms out of the void, the crown's shards lying round it; they rise into its
-     * crown from {@code INTRO_RISE}, its chest star kindles on {@code INTRO_IGNITE} (at {@link #INTRO_STAR}), it stands by
-     * {@code INTRO_STAND} (before the veterans' 40-tick cut) and roars on {@code INTRO_ROAR}.
+     * crown from {@code INTRO_RISE}, its chest star kindles on {@code INTRO_IGNITE} (at {@link #INTRO_STAR}), it stands on
+     * {@code INTRO_STAND} and roars on {@code INTRO_ROAR}. The clip shows {@link #clipLag} (6) ticks behind the scene, so
+     * it shows standing on INTRO tick {@code sceneTickOf(INTRO, INTRO_STAND)} = 39, before the veterans' 40-tick cut.
      */
-    public static final int INTRO_RISE = 6, INTRO_IGNITE = 22, INTRO_STAND = 36, INTRO_ROAR = 70;
+    public static final int INTRO_RISE = 6, INTRO_IGNITE = 22, INTRO_STAND = 33, INTRO_ROAR = 70;
     /** Where its chest star is as it kindles in the intro (model pixels, on the clip's {@link #INTRO_IGNITE}; measured). */
-    public static final Vec3 INTRO_STAR = new Vec3(0.0, 45.7, -10.7);
+    public static final Vec3 INTRO_STAR = new Vec3(0.0, 45.9, -10.5);
     /** "phase2" / "phase3" (clip ticks): the void surges through it, its arms flung wide. */
     public static final int PHASE2_SURGE = 16, PHASE3_SURGE = 16;
     /**

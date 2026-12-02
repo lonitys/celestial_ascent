@@ -167,7 +167,7 @@
     }
   ],
   "points": {
-    "intro_star": [0.0, 45.7, -10.7],
+    "intro_star": [0.0, 45.9, -10.5],
     "death_star": [0.6, 43.7, -13.5]
   },
   "beats": {
@@ -184,7 +184,7 @@
     "intro": {
       "rise": [6],
       "ignite": [22],
-      "stand": [36],
+      "stand": [33],
       "roar": [70]
     },
     "phase2": {
