@@ -311,7 +311,8 @@ gravity block, a block entity or half a two-block thing is a programming error: 
 | `sceneTickOf(scene, clipTick)` | the scene tick on which the clip shows `clipTick`, lag and speed included; fixed per scene (`:684`) |
 | `clipLag()` | `animTransition() + 1`: how far a scene or stagger clip shows behind the server at speed 1 (`:609`) |
 | `attackClipLead()` | the attack blend (4 for a converted boss): how far attack clips are baked early |
-| `animTransition()` | "main"'s blend (5; 0 for models with free-spinning parts) (`:572`) |
+| `animTransition()` | "main"'s blend: 5 for every boss (parts that spin freely spin in the renderer, `spinningBones()`, keyed by no clip) (`:634`) |
+| `spinningBones()`, `spinSpeed(moving)` | parts that spin on their own (bone, degrees a tick, axis; `SpinningBone`), turned by `client.HeadLookModel` after the clips on the entity's own time, and how fast now (eased in); no clip may key their rotation (`AnimationTests.spinningBonesAreNeverKeyed`). Storm Titan, Astral Seraph, Sun Herald, Void Sovereign |
 | `sceneSpeed(scene)`, `sceneLength()`, `sceneTicksLeft()`, `sceneStart()` | the running scene's speed, length, time left and start |
 | `fullAnimationSet()` | true once the full set exists: `AnimationTests` then checks it strictly (`:2492`) |
 | `flinchBones()` | bones the procedural flinch tilts (default `body`, `head`) (`:1834`) |
@@ -870,12 +871,14 @@ Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in 
     would swing the planted feet. If your new model renames the torso, follow it.
 12. **Decide per boss whether its element effects hit its own minions.** The default is no: `enemiesIn` excludes them.
     Write the decision in your notes.
-13. **`animTransition()` 0 or 5, and what it does to `clipLag()`.** "main" blends 5 ticks between base clips; a model
-    with free-spinning parts (Storm's vortex rings, Seraph, Herald, Void: spinning halos and crowns) uses 0, since a
-    blend would spin the parts backwards. A scene clip shows `clipLag()` = `animTransition() + 1` ticks behind the scene
-    (6 or 1). Never hard-code a lag: time effects with `sceneTickOf`, and the art scripts read the lead from the timings
-    file. With 0 there is no blend to hide a pose jump: start and end your clips exactly on the neighbouring clip's
-    pose.
+13. **`animTransition()` 5, and what it does to `clipLag()`.** "main" blends 5 ticks between base clips, for every boss.
+    A part that spins freely (the Storm's vortex rings, the Seraph's halo and inner ring, the Herald's flame disc and
+    rays, the Void's halo and chest star) is never keyed by a clip, since every blend (and the attack controller's
+    blend-in) would turn it back the long way: it spins in the renderer (`spinningBones()`, `spinSpeed()`, phase 3
+    round C; before it these bosses had blend 0 and one base pose for every stage). A scene clip shows `clipLag()` =
+    `animTransition() + 1` = 6 ticks behind the scene. Never hard-code a lag: time effects with `sceneTickOf`, and the
+    art scripts read the lead from the timings file. Keep a spinning bone untilted (tilt a mount bone it hangs from:
+    the Seraph's and the Herald's `halo_mount`, the Void's `crown`).
 14. **Telegraphs keep their `Telegraph` and hit with it** (`enemiesIn(t)` or `t.contains`), so what is shown is what
     hits. Never `hitArea(position(), r, ...)` for a telegraphed hit: it measures distance plus width, not the zone.
 15. **Lingering hazards use steady zones** (`Hazard`, or `telegraph(t.steady(), color, ticks)` with `laterUnlessDead`
@@ -1270,14 +1273,14 @@ before you judge a shot. Back up the shots you report.
 | Boss | Spec §2 | Java | Art script | Legs under `body` | `animTransition()` | Raw `Scheduler.later` to convert |
 |---|---|---|---|---|---|---|
 | Tide Titan (450) | spec `:168` | `titans/TideTitan.java` | `titans/tide_titan.py` | no | 5 | `:51` (trident cleanup), `:80` (tidal_wave) |
-| Storm Titan (500) | spec `:178` | `titans/StormTitan.java` | `titans/storm_titan.py` | no | **0** (vortex rings) | `:81` (lightning_call), `:191` (passiveTick strikes), `:206` (onPhaseChange ring) |
+| Storm Titan (500) | spec `:178` | `titans/StormTitan.java` | `titans/storm_titan.py` | no | 5 (vortex rings in the renderer) | `:81` (lightning_call), `:191` (passiveTick strikes), `:206` (onPhaseChange ring) |
 | Magma Titan (600) | spec `:191` | `titans/MagmaTitan.java` | `titans/magma_titan.py` | no | 5 | `:42` (meteorAt, meteor), `:105` (eruption), `:145` (lava_pool) |
 | Sentinel Construct (300) | spec `:204` | `empire/SentinelConstruct.java` | `bosses/sentinel_construct.py` | **yes** (`torso`) | 5 | none |
 | Ender Colossus (900) | spec `:214` | `empire/EnderColossus.java` | `bosses/ender_colossus.py` | **yes** (`torso`) | 5 | `:149` (onPhaseChange) |
-| Astral Seraph (1,200, flies) | spec `:224` | `stars/AstralSeraph.java` | `bosses/astral_seraph.py` | no | **0** (halo, crown) | `:65` (lance: light_lances, onPhaseChange's harmless lances) |
+| Astral Seraph (1,200, flies) | spec `:224` | `stars/AstralSeraph.java` | `bosses/astral_seraph.py` | no | 5 (halo, inner ring in the renderer) | `:65` (lance: light_lances, onPhaseChange's harmless lances) |
 | Nebula Leviathan (1,400, flies) | spec `:234` | `stars/NebulaLeviathan.java` | `bosses/nebula_leviathan.py` (+ `_mats`, `_view`) | no | 5 | `:121` (star_rain) |
-| Sun Herald (1,600) | spec `:244` | `stars/SunHerald.java` | `bosses/sun_herald.py` (+ `_mats`) | **yes** (`torso`) | **0** (halo, crown) | `:109` (eclipse) |
-| Void Sovereign (3,000) | spec `:254` | `abyss/VoidSovereign.java` | `bosses/void_sovereign.py` (+ `_mats`) | **yes** (`torso`) | **0** (halo, crown) | `:61` (meteor: void_meteors), `:152` (collapse), `:167` (unmaking: also `asUltimate`) |
+| Sun Herald (1,600) | spec `:244` | `stars/SunHerald.java` | `bosses/sun_herald.py` (+ `_mats`) | **yes** (`torso`) | 5 (flame disc, rays in the renderer) | `:109` (eclipse) |
+| Void Sovereign (3,000) | spec `:254` | `abyss/VoidSovereign.java` | `bosses/void_sovereign.py` (+ `_mats`) | **yes** (`torso`) | 5 (halo, chest star in the renderer) | `:61` (meteor: void_meteors), `:152` (collapse), `:167` (unmaking: also `asUltimate`) |
 
 Spec line numbers are in `docs/superpowers/specs/2026-11-25-bosses-2-design.md`. Which helper replaces a raw use:
 `later()` for an attack's own delayed hits; `laterUnlessDead()` for hazard pulses and cleanup (the trident discard, a
@@ -1291,8 +1294,8 @@ Per boss, what to watch:
   sources go; the fallback is a damage zone. bubble_prison needs "hitting the bubble pops it early": an entity or a
   tagged edit, not a zone. Minion: Brine Crawler.
 - **Storm Titan.** Moves: lightning_call, wind_gust, thunder_clap, storm_dash, tempest (ult; borrows
-  `attack.lightning_call` today). Its lightning is the one allowed white flash. `animTransition()` is 0: scene effects
-  lag only 1 tick. The lightning rods: vanilla's `lightning_rod` does not weather in 1.21.1 (copper blocks do: axes scrape
+  `attack.lightning_call` today). Its lightning is the one allowed white flash. `animTransition()` is 5 (its rings spin in
+  the renderer): scene effects lag 6 ticks. The lightning rods: vanilla's `lightning_rod` does not weather in 1.21.1 (copper blocks do: axes scrape
   and wax them, so never place those); its `powered` state changing still counts as the boss's block. Players may break
   the rods (not restored; the ground under them is). Re-check the rod in the port pass, where newer versions add
   weathering copper parts. Its stage change starts a thunderstorm (tests clear it). Minion: Storm Wisp (flies: `fly`).

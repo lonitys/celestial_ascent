@@ -1069,8 +1069,17 @@
      ]
     },
     {
-     "name": "halo",
+     "name": "halo_mount",
      "parent": "head",
+     "pivot": [
+      0.0,
+      43.0,
+      5.2
+     ]
+    },
+    {
+     "name": "halo",
+     "parent": "halo_mount",
      "pivot": [
       0.0,
       43.0,
@@ -1105,7 +1114,7 @@
     },
     {
      "name": "halo_inner",
-     "parent": "head",
+     "parent": "halo_mount",
      "pivot": [
       0.0,
       43.0,

@@ -1659,3 +1659,85 @@ two fixed seeds (`Fx2Tests.hitFrontsAreUnchanged`).
   batch's ground (a herald raining sun fire onto the Leviathan's island). The base's `FailedTestCleanup` (f1b85d3,
   merged after the review round) cleans up after a failed test now; before it, a second failure was often only the
   first one's echo.
+
+## Phase 3, round C: animations (lane SE)
+
+### Quality pass: the picks, and why (written before changing them)
+
+Every clip's key-frame sheet of the three bosses was rendered before the round (`<boss>_anims.py`, kept in the
+round's scratch `p3c/SE/before/`) and looked at; these are the weakest of the moves a player sees most:
+
+- **Astral Seraph, the glide loops (`fly`, `fly_p2`, `fly_p3`, one function).** The side view shows it bolt upright
+  while it flies (blend 0 forbade a held lean, so the glide only rocked), and the wingbeat is a plain sine: the
+  wings go up as fast as they come down, so nothing in it has weight.
+- **Astral Seraph, `attack.dive`.** The brief's "a real dive and pull-up": at the swoop (server tick 11) it is still
+  nearly upright and only pitches in the last 2 ticks before the skim, the skim is 66 degrees (not level), and the
+  pull-up is a quick return to upright with no braking beat.
+- **Nebula Leviathan, the swim loops (`fly`, `fly_p2`, `fly_p3`).** The undulation is mostly sideways and small, the
+  side view barely moves, the fins stroke as evenly up as down: it drifts more than it swims.
+- **Nebula Leviathan, `attack.coil`.** It curls round its prey level, with no bank into the turn (the body only rolls
+  8 degrees), so the coil reads as a flat bend seen from the side.
+- **Sun Herald, `attack.solar_flare`** (its first and most frequent move). The windup and the thrust are all staff and
+  arms: the pelvis neither shifts back nor lunges, the feet never move, the "crouched into it" impact is upright from
+  the side.
+
+### The halos spin in the renderer, "main" blends 5, a posture per stage (round C, item 1)
+
+Supersedes "One base pose for every stage" (the seraph's and the herald's stage-b decisions above).
+
+- **Seraph:** `halo` (0.75 deg a tick) and `halo_inner` (-1.1) are `spinningBones` about their own z;
+  `spinSpeed` is 1 + 0.9 a stage, x1.3 in flight, x1.8 in an attack, 4.5 through a stage change, 2 in the intro, 0.3
+  staggered, 0.2 dying (the halo dims and falls with it). The rings now hang from an empty `halo_mount` (the model's one
+  change: a bone, no cube, the texture and the stage textures byte-identical), which takes the stagger's and the death's
+  tilts, since no clip may key a spinning bone's rotation. Stage postures (`POSE`): stage 2 raised a pixel, leaning in
+  3 deg, the arms forward and open, the wings half raised; stage 3 raised 1.8, leaning in 7, the arms spread and
+  clawing, the wings raised high.
+- **Herald:** `halo` (0.6) and `halo_rays` (-0.9) about their own z (they hang from the existing `halo_mount`);
+  `spinSpeed` 1 + 1.2 a stage, x1.2 walking, x2 attacking, 5 through a stage change, 2.5 in the intro, 0.25 staggered,
+  0.3 burning out. Postures: stage 2 settled a pixel lower on its legs, leaning in, the free hand raised before it;
+  stage 3 two pixels lower, leaning in hard, the free hand held out (the legs follow through `BodyLegs`).
+- Every loop starts on its stage's pose, the stage changes go from the old stage's pose (gone by tick 4) into the new
+  one (44-60), the stage-2/3-only attacks fade it out and back in (`stage_base`); stage-1 attacks played later start
+  from rest, the attack controller's 4-tick blend and "main"'s 5 hiding the change. The 1.x "phase" clips lose the
+  rings' rotation tracks, `bosslib.SPIN_WRAP` loses their entries.
+- **Scene leads:** `clipLag()` 1 -> 6 (`lead.scene` in the timings files). Every scene effect is timed through
+  `sceneTickOf`, so it moved with the clip: the seraph's unfurl to intro tick 21 (16 before), its stage-change burst to
+  22 (17; plain 12, was 9), its dissolve to death tick 103 (98; plain 59, was 56); the herald's dawn to 18 (13), its
+  staff strike to 36 (31, still inside the veterans' 40), its proclamation to 76 (71), its burst to 22 (17; plain 12),
+  its first embers to 99 (94). The tests that pin them read `clipLag()`/`sceneTickOf` and pass
+  (`AstralSeraphTests` intro/death, `SunHeraldTests.introFollowsTheClip...`, `SceneTimingTests.plainScenesFitTheirClips`).
+- Tests: `StarsAnimTests.seraphHaloSpinsOnItsOwn`, `heraldHaloSpinsOnItsOwn` (the bones, their z axis, blend 5, lag
+  6, the spin quickening in stage 3); `AnimationTests.spinningBonesAreNeverKeyed` now reads both files.
+- Shots: `boss2_<boss>_blend_stagger_attack_t*` and `_blend_scene_attack_t*` (new, `Showcase.cutSequence`): the attack
+  frozen mid-way, then the stagger or the stage change cutting into it, frame by frame.
+
+### Euler (round C, item 2)
+
+`tools/art/bosses/euler_local.py` (lane-local, to move into animkit): `tracked_legs`, `check` with a model's explicit
+intended spin bones, `rests`. Seraph, Leviathan: `SPIN_BONES = ()`, finish settles (no solver tracks, a no-op), the
+check runs after `write()` and after the model build; their files byte-identical. Herald: its own check now goes through
+`euler_local.check`, `SPIN_BONES = ()` (the staff's twirls are solved and continuous, checked like every bone).
+
+### Quality pass: what changed, and a verdict (round C, item 5)
+
+Sheets before and after (round scratch `p3c/SE/before/`, `p3c/SE/after/`); in-game shots from the round's showcase
+runs (`shots_before/`, `shots_after/`). Timings, impacts, beats and Java's paths unchanged in every clip.
+
+- **Seraph glide loops:** a held glide (pitched forward 14/16/19 deg on top of the stage pose, the arms and robe
+  trailing), one beat a loop with a warped phase (`beat_phase`): the wings drive down and forward hard and recover
+  slowly up and back, feathered, the tips a beat behind; the body lifts on the downstroke and settles on the upstroke.
+  Verdict: clearly better; it now flies instead of standing in the air. The lean stays modest (it also hovers while it
+  circles its target, and "fly" and "idle" alternate often).
+- **Seraph dive:** a bigger rear-up (the anticipation), head first and accelerating to 82 deg by tick 12, the wings
+  folded tight, bottoming out into the 70-72 deg skim, then a real pull-up: pitched back past upright (-32) with a
+  braking beat of all six wings and a second smaller one. Verdict: a real dive and pull-up now; the in-between of the
+  swoop (7-12) is only seen for a few frames in game.
+- **Leviathan swim loops:** the vertical undulation about doubled, a surge forward and up with each wave, a roll of
+  6-8 deg into each sideways swing of the front (banking with the wave), fins that drive fast and recover slowly.
+  Verdict: better weight; still a calm swim (stage 3 is the strong one). Banking in its real turns (circling its
+  target) would need a roll from the body's yaw rate in the renderer, a framework hook this round did not add.
+- **Leviathan coil:** banks hard into the curl (its right side down toward the ring's middle, 22-26 deg), the curl
+  deeper, the bank deepening on each squeeze. Verdict: reads as a turn now; from straight above the bank barely shows.
+- **Herald solar_flare:** the weight goes back in the windup, the left foot steps forward and it lunges into the
+  thrust, low and turned into it, then steps back. The right arm is solved so the staff's sun stays where Java starts
+  the beam (`flare_check`: 1.26 px off `FLARE_SUN`). Verdict: clearly better, the move has a body behind it now.

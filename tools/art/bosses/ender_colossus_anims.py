@@ -25,7 +25,9 @@ import numpy as np
 import geo_preview as gp
 import stage_preview as sp
 import bosslib as bl
+import euler_local
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.clip import Clip, Track, ease, env, shake
@@ -72,12 +74,24 @@ CHECK = {
 }
 
 
+# The bones keyed to turn whole turns on purpose, which the Euler check leaves out (euler_local.check): the legacy
+# phase spins its crown once round (bosslib.SPIN_WRAP folds the whole turn back).
+SPIN_BONES = ("crown",)
+
+
 def rig():
     if "rig" not in _RIG:
         from ender_colossus import build_model
         _RIG["rig"] = rk.Rig(build_model(), gp)
         _RIG["legs"] = rk.BodyLegs(_RIG["rig"])
     return _RIG["rig"]
+
+
+def _rests():
+    """{bone: rest rotation} of the built model (euler_local.rests), for the Euler check."""
+    if "rests" not in _RIG:
+        _RIG["rests"] = euler_local.rests(rig())
+    return _RIG["rests"]
 
 
 class _StageLegs:
@@ -89,7 +103,7 @@ class _StageLegs:
     def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
         p = getattr(c, "stage", 0)
         if not p:
-            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow)
+            return euler_local.tracked_legs(self.legs, c, hip, body_rot, feet, knee_out, hinge_follow)
         b, w = POSE[p], c.stage_w
         zero = lambda t: (0.0, 0.0, 0.0)
         hip0, body0 = hip or zero, body_rot or zero
@@ -102,7 +116,7 @@ class _StageLegs:
                 a_off, eul = f.get(side, ((0, 0, 0), (0, 0, 0)))
                 f[side] = (tuple(np.asarray(a_off, float) + np.asarray(st[side][0], float) * k), eul)
             return f
-        return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
+        return euler_local.tracked_legs(self.legs, c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
                                lambda t: np.asarray(body0(t), float) + np.asarray(b["body"], float) * w(t),
                                feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow)
 
@@ -376,13 +390,16 @@ def shrug(c, sides=("right", "left")):
         c.f(f"{nm}_arm", "position", f)
 
 
-def finish(c, cape=True, active=None, shrugs=("right", "left")):
+def finish(c, cape=True, active=None, shrugs=("right", "left"), ends="both"):
     """Last in every clip: the derived motion (raised arms shrug, the pauldrons, the cape and the tabard), then the cape
     kept off the ground. ``shrugs``: the arms that shrug (not one whose fist holds a gameplay point)."""
     shrug(c, shrugs)
     secondary(c)
     if cape:
         cape_clear(c, active)
+    # the solved rotations (animkit.euler.track) start and end on the triples the clip's neighbours start from:
+    # "both", "end" for the intro (its start is free), "start" for the held death
+    euler.settle(c, ends)
     return c
 
 
@@ -548,10 +565,14 @@ def anim_void_slam():
 def anim_ender_beam():
     """ender_beam 11+32+12 = 55: plants itself wide and rears back, its arms drawn back and out, the core swelling (0-8),
     flaring (8-10); fires at 11 leaning into the beam, chest presented, shaking, the core blazing, while the beam (and the
-    whole Colossus with it) turns through its wedge (11-42), recovers."""
+    whole Colossus with it) turns through its wedge (11-42): the beam's recoil shoves it back every 8 ticks and it heaves
+    itself into it again, arms bracing out, claws working, sinking lower as the strain builds; recovers."""
     c = attack_clip("ender_beam", 11, 32, 12)
     end = beat("attack.ender_beam", "sweep_end", (42,))[0]
     hipT = T((0, (0, 0, 0)), (8, (0, -3.0, 1.2)), (11, (0, -4.0, 0.2), "snap"), (end, (0, -4.0, 0.4)), (55, (0, 0, 0)))
+    # the beam's recoil: a shove back every 8 ticks of the hold that it heaves into again, and the strain building
+    heave = lambda t: (0.5 - 0.5 * math.cos(TAU * max(0.0, t - tk(13)) / tk(8))) * env(t, tk(12), tk(15), tk(end - 3), tk(end))
+    strain = lambda t: env(t, tk(11), tk(end), tk(end), tk(end + 5))
     bodyT = T((0, (0, 0, 0)), (8, (-4, 0, 0)), (11, (4, 0, 0), "snap"), (end, (4, 0, 0)), (55, (0, 0, 0)))
 
     def feet(t):
@@ -562,7 +583,9 @@ def anim_ender_beam():
             r = rk.step_arc(k, end + 4, end + 9, (-2.5, 0, 3.0), (0, 0, 0), 3.0)
             lz = rk.step_arc(k, end + 6, end + 11, (2.5, 0, -2.5), (0, 0, 0), 3.0)
         return {"right": (tuple(r), (0, 0, 0)), "left": (tuple(lz), (0, 0, 0))}
-    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 11, 13, end - 2, end + 1, 0.35, 21), 0)), body_rot=v3(bodyT),
+    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 11, 13, end - 2, end + 1, 0.35, 21) + 0.4 * heave(t) - 0.9 * strain(t),
+                                                0.4 * heave(t))),
+                 body_rot=v3(lambda t: bodyT(t) + (-1.5 * heave(t), 0, 0)),
                  feet=feet, knee_out=lambda t: 6 * env(t, tk(2), tk(8), tk(end + 2), tk(53)))
     c.rot("torso", K((0, (0, 0, 0)), (8, (-12, 0, 0)), (10, (-13, 0, 0)), (11, (10, 0, 0), "snap"), (13, (11, 0, 0), "out"),
                      (end, (9, 0, 0)), (55, (0, 0, 0))))
@@ -572,6 +595,12 @@ def anim_ender_beam():
         (55, (0, 0, 0)))
     sym(c, "{}_forearm", (0, (0, 0, 0)), (8, (-34, 0, 0)), (11, (-16, 0, 0), "snap"), (end, (-18, 0, 0)), (55, (0, 0, 0)))
     sym(c, "{}_hand", (0, (0, 0, 0)), (8, (10, 0, 14)), (11, (0, 0, 24), "snap"), (end, (0, 0, 22)), (55, (0, 0, 0)))
+    c.f("torso", "rotation", lambda t: (-3.5 * heave(t) + 3.0 * strain(t), 0, 0))
+    c.f("neck", "rotation", lambda t: (2.5 * heave(t) - 1.5 * strain(t), 0, 0))
+    for s_, nm in SIDES:
+        c.f(f"{nm}_arm", "rotation", lambda t, s_=s_: M((-5.0 * heave(t), 0, 7.0 * heave(t) + 3.0 * strain(t)), s_))
+        c.f(f"{nm}_forearm", "rotation", lambda t: (-9.0 * heave(t), 0, 0))
+        c.f(f"{nm}_hand", "rotation", lambda t, s_=s_: M((8.0 * heave(t) * math.sin(TAU * t / tk(5)), 0, 6.0 * strain(t)), s_))
     core(c, ((0, 1.0), (8, 1.3), (10, 1.6, "in"), (11, 1.5, "snap"), (end, 1.45), (52, 1.0)))
     c.f("core", "scale", lambda t: (1 + 0.06 * math.sin(t * 70) * env(t, tk(11), tk(12), tk(end - 1), tk(end + 1)),) * 3)
     c.pos("crown", K((0, (0, 0, 0)), (11, (0, 1.2, 0), "snap"), (end, (0, 1.2, 0)), (55, (0, 0, 0))))
@@ -1188,7 +1217,7 @@ def anim_intro():
     c.pos("crown", K((0, (0, 0, 0)), (R, (0, 2.0, 0), "snap"), (88, (0, 1.8, 0)), (104, (0, 0, 0))))
     ambient(c, tk(120), amp=1.0)
     _cape_track(c, ((0, 0), (20, 0), (O, 6), (O + 8, 0), (R - 6, -2), (R, 18, "snap"), (88, 14), (104, 0), (120, 0)))
-    finish(c, active=lambda t: hy(t) > -12)
+    finish(c, active=lambda t: hy(t) > -12, ends="end")
     for s, nm in SIDES:
         point_check(c, f"{nm}_hand", fist(s), INTRO_GRIP[nm], G, 20, f"the {nm} fist on the rim")
     pool_check(c, G, 20)
@@ -1265,7 +1294,7 @@ def anim_death():
     for k, nm in enumerate(CAPES):
         c.rot(nm, K((0, (0, 0, 0)), (5, (10 + 4 * k, 0, 0)), (30, (4, 0, 0)), (C, (6, 0, 0)), (C + 6, (14 + 4 * k, 0, 0), "out"),
                     (140, (14 + 4 * k, 0, 0))))
-    finish(c, active=lambda t: t < tk(C + 2))
+    finish(c, active=lambda t: t < tk(C + 2), ends="start")
     tabard_clear(c, active=lambda t: t < tk(C + 2))
     crack_check(c, CR)
     ground_check(c, 0, C)
@@ -1314,9 +1343,18 @@ SHEETS = {
 }
 
 
+def euler_check(data):
+    """No rotation key pair of the exported file turns the long way round (animkit.euler, through euler_local.check:
+    ``SPIN_BONES`` left out), over the model's rest rotations. Both builds run it: this script's ``write`` and
+    ender_colossus.py's ``main``."""
+    return euler_local.check(data, _rests(), NAME, SPIN_BONES, rig().bones)
+
+
 def write(names=None):
     """Exports the animation file only (no texture painting): the quick loop while posing."""
-    bl.export_anims(clips(), bl.asset_paths(NAME)["anim"], NAME)
+    data = bl.export_anims(clips(), bl.asset_paths(NAME)["anim"], NAME)
+    euler_check(data)
+    return data
 
 
 def sheets(names=None, views=("front", "3/4", "side")):

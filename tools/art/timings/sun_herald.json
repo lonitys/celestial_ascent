@@ -2,12 +2,12 @@
   "boss": "sun_herald",
   "fullAnimationSet": true,
   "blend": {
-    "main": 0,
+    "main": 5,
     "attack": 4
   },
   "lead": {
     "attack": 4,
-    "scene": 1
+    "scene": 6
   },
   "scenes": {
     "intro": {

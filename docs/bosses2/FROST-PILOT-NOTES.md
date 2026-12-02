@@ -490,7 +490,8 @@ strictly (every own clip present, each at least as long as its attack, the whole
   clip it holds the clip's first frame, then starts it. An attack clip shows `attackClipLead()` = the attack blend
   (4 ticks) late (the trigger goes out a tick before the attack's tick 0 and arrives a tick later); the art scripts bake
   attack clips that much earlier. Scene and stagger clips show `clipLag()` = "main"'s blend + 1 behind the scene (6 on
-  Frost, 1 on the bosses with free-spinning parts and no blend); the server times what it does in step with a scene clip
+  every boss since phase 3 round C; the bosses with free-spinning parts had no blend and 1 before their parts moved to
+  the renderer's `spinningBones`); the server times what it does in step with a scene clip
   with `sceneTickOf(scene, clipTick)` (the shell's cracks and burst, the death's effects), never with a number of its own.
 - **The veterans' intro is 40 ticks** and cuts the intro clip there: the intro is built so the titan has burst out and
   risen by tick 40, and the shell bursts long before. INTRO always plays at speed 1.
@@ -579,7 +580,7 @@ checks they fly in the plain death). Lanes: override `deathFx` with effects in s
   shows the impact pose (the clips lead by the blend), a scene's clip tick is frozen on `sceneTickOf(scene, t)`, the
   stagger's `clipLag()` after it starts.
 - `boss2_anim_attack_long_*` moved to the Sentinel Construct's overload (84 ticks on a 36-tick clip): the Frost Titan has
-  no attack longer than its clip any more.
+  no attack longer than its clip any more. Retired in phase 3 round C: no boss has an attack longer than its clip.
 
 ## Animation framework (Task 12a)
 

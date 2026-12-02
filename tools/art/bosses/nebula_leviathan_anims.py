@@ -33,7 +33,9 @@ import geo_preview as gp
 import stage_preview as sp
 import bosslib as tl
 import nebula_leviathan as nl
+import euler_local
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.clip import Clip, Track, ease, env, shake, tk
@@ -70,10 +72,22 @@ CHECK = {
 }
 
 
+# The bones keyed to turn whole turns on purpose, which the Euler check leaves out (euler_local.check): no bone is
+# keyed to spin.
+SPIN_BONES = ()
+
+
 def rig():
     if "rig" not in _RIG:
         _RIG["rig"] = rk.Rig(nl.build_model(), gp)
     return _RIG["rig"]
+
+
+def _rests():
+    """{bone: rest rotation} of the built model (euler_local.rests), for the Euler check and sample_finer."""
+    if "rests" not in _RIG:
+        _RIG["rests"] = euler_local.rests(rig())
+    return _RIG["rests"]
 
 
 # ------------------------------------------------------------------------------------------------ the base poses
@@ -224,11 +238,14 @@ def drag(c, bone, srcs, lag=0.12, clamp=20.0, loop=False, axes=(1.0, 1.0, 1.0)):
     c.f(bone, "rotation", f)
 
 
-def finish(c, loop=False):
+def finish(c, loop=False, ends="both"):
     """Secondary motion: the fan trails the tail's turns, the whiskers the neck's."""
     drag(c, "fan", [("tail", 0.6), ("seg8", 0.4)], lag=0.12, clamp=18, loop=loop, axes=(0.6, 1, 0))
     for _, nm in SIDES:
         drag(c, f"whisker_{nm}", [("neck", 0.5)], lag=0.1, clamp=14, loop=loop)
+    # the solved rotations (animkit.euler.track) start and end on the triples the clip's neighbours start from:
+    # "both", "end" for the intro (its start is free), "start" for the held death
+    euler.settle(c, ends)
     return c
 
 
@@ -270,9 +287,12 @@ def anim_idle_p(p):
 
 
 def anim_fly_p(p):
-    """Swim loops (it flies as it swims), starting on their stage's base pose: a wave travelling down the body once a
-    loop, the body rocking forward with it, the pectoral fins stroking twice, the frills and whiskers streaming back as
-    it surges. Stage 2: quicker, stronger strokes. Stage 3: fast, the jaw open and snapping."""
+    """Swim loops (it flies as it swims), starting on their stage's base pose, one stroke a loop with weight in it: a
+    wave travels down the body, sideways and (more than the hover's) up and down, so the serpent rides it like a sea
+    serpent; the body surges forward and lifts as the wave leaves the front and sinks back as the next gathers, and rolls
+    into each sideways swing of the front (it banks with the wave); the pectoral fins drive down and back hard and
+    recover slowly forward and up, twice a loop; the frills and whiskers stream back, flicking a beat behind the strokes.
+    Stage 2: quicker, stronger strokes. Stage 3: fast and deep, the jaw open and snapping."""
     name = ["fly", "fly_p2", "fly_p3"][p]
     Lt = [40, 32, 24][p]
     L = tk(Lt)
@@ -282,22 +302,29 @@ def anim_fly_p(p):
     o = lambda t, h=1, ph=0.0: math.sin(h * w * t + ph) - math.sin(ph)
     rock = lambda t, h=1: (1 - math.cos(h * w * t)) / 2                      # 0 at t = 0, 1 mid-stroke
     ya = [(4.0, 31.0), (4.5, 33.0), (5.0, 35.0)][p]
-    pa = [(1.5, 9.0), (2.0, 10.0), (2.5, 11.0)][p]
+    pa = [(3.0, 15.0), (3.5, 17.0), (4.0, 19.0)][p]
     wave(c, lambda t: w * t, lambda t: 1.0, ya, pa)
-    c.f("root", "position", lambda t: (0, -[0.8, 1.0, 1.2][p] * o(t, 1, 0.6), 0))
-    c.f("body", "rotation", lambda t: ([3.0, 3.5, 4.0][p] * rock(t, 2), 0, [2.5, 3.0, 3.0][p] * o(t, 1, 0.4)))
-    c.f("neck", "rotation", lambda t: (-[3.0, 3.5, 4.0][p] * rock(t, 2) - 1.0 * o(t, 2, 1.4), 0, 0))
+
+    def stroke(t, h=2, a=0.5):
+        """A fin stroke's phase (radians), h strokes a loop: the drive (down and back) quick, the recovery slow."""
+        f = (h * t / L) % 1.0
+        return TAU * (f - a * math.sin(TAU * f) / TAU)
+    # the surge: forward and up as the wave leaves the front, back and down as the next gathers (0 at t = 0)
+    c.f("root", "position", lambda t: (0, -[1.4, 1.7, 2.0][p] * o(t, 1, 0.6), -[0.8, 1.0, 1.2][p] * o(t, 1, 1.6)))
+    # pitching with the vertical wave and rolling into each sideways swing of the front (the bank)
+    c.f("body", "rotation", lambda t: ([3.5, 4.0, 4.5][p] * rock(t, 2), 0, [6.0, 7.0, 8.0][p] * o(t, 1, 0.4)))
+    c.f("neck", "rotation", lambda t: (-[3.5, 4.0, 4.5][p] * rock(t, 2) - 1.5 * o(t, 2, 1.4), 0, -[3.0, 3.5, 4.0][p] * o(t, 1, 0.4)))
     snap = (lambda t: 10.0 * max(0.0, math.sin(2 * w * t)) ** 4) if p == 2 else (lambda t: 0.0)
     c.f("jaw", "rotation", lambda t: (1.5 * o(t, 2, 0.3) + snap(t), 0, 0))
     c.f("head", "rotation", lambda t: (0, 0, 2.0 * o(t, 1, 1.0)))
-    stroke = [12.0, 15.0, 18.0][p]
-    sidef(c, "fin", lambda t: (2 * o(t, 2, 0.4), [10.0, 12.0, 14.0][p] * rock(t, 2) + 3 * o(t, 2, 1.0), stroke * o(t, 2, 0.0)))
-    sidef(c, "frill", lambda t: (0, [10.0, 12.0, 14.0][p] * rock(t) + 2 * o(t, 4, 0.4), 1.5 * o(t, 2, 1.2)))
-    sidef(c, "whisker", lambda t: (2 * o(t, 2, -1.2), [8.0, 10.0, 12.0][p] * rock(t) + 3 * o(t, 2, -0.8), 2 * o(t, 2, -1.6)))
+    A = [16.0, 19.0, 22.0][p]
+    sidef(c, "fin", lambda t: (3 * (math.cos(stroke(t)) - 1), [12.0, 14.0, 16.0][p] * rock(t, 2) + 5 * (1 - math.cos(stroke(t))) / 2,
+                               A * math.sin(stroke(t))))
+    lagged = lambda t: stroke(t - tk(3))
+    sidef(c, "frill", lambda t: (0, [12.0, 14.0, 16.0][p] * rock(t) + 3 * (math.sin(lagged(t)) - math.sin(stroke(-tk(3)))), 2.0 * o(t, 2, 1.2)))
+    sidef(c, "whisker", lambda t: (2 * o(t, 2, -1.2), [10.0, 12.0, 14.0][p] * rock(t) + 4 * o(t, 2, -0.8), 3 * o(t, 2, -1.6)))
     return finish(c, loop=True)
 
-
-# ------------------------------------------------------------------------------------------------ attacks
 
 def anim_void_bite():
     """void_bite 14+4+14 = 32 (Java rears it back a block to tick 8, then lunges it so its jaws are over the circle on
@@ -354,25 +381,31 @@ def anim_nebula_breath():
 
 def anim_coil():
     """coil 20+38+14 = 72 (Java swoops it to the ring's edge from tick 6 and laps it round its target from the impact,
-    its body turned along the ring): it gathers, head raised (0-6), swoops, its body curling round to its right toward
-    the ring's middle, the head turned in and down at its prey (6-20); squeezes on 20, 32, 44, 56: the coil clenches
-    tighter, the jaw snaps; uncoils into its hover by 72."""
+    its body turned along the ring): it gathers, head raised, rolling away a little (0-6); swoops down into the turn,
+    banking hard to its right into the curl (its right side down, toward the ring's middle) as its body curls round to
+    its right, the head turned in and down at its prey (6-20); squeezes on 20, 32, 44, 56: the coil clenches tighter,
+    the bank deepens with each clench and the jaw snaps; uncoils, rolling level, into its hover by 72."""
     c = attack_clip("coil", 20, 38, 14)
     SW = beat("attack.coil", "swoop", (6,))[0]
     SQ = beat("attack.coil", "squeezes", (20, 32, 44, 56))
     held = S((0, 0), (SW, 0.15, "io"), (20, 1.0, "io"), (58, 1.0), (72, 0.0, "io"))
     clench = lambda t: sum(pulse(t, a, 2, 6) for a in SQ)
-    curl(c, held, lambda t: 15.0 * (1 + 0.22 * clench(t)), pitch=0.6)
+    curl(c, held, lambda t: 18.0 * (1 + 0.24 * clench(t)), pitch=0.8)
     wave(c, lambda t: TAU * t / tk(18), E(18, 24, 54, 60), (2.0, 10.0), (0.0, 3.0))
-    c.rot("body", K((0, (0, 0, 0)), (SW, (-6, 0, 0), "io"), (20, (4, 0, -8), "io"), (58, (4, 0, -8)), (72, (0, 0, 0), "io")))
-    c.rot("neck", K((0, (0, 0, 0)), (SW, (-12, 0, 0), "io"), (20, (10, 24, 0), "io"), (58, (10, 24, 0)), (72, (0, 0, 0), "io")))
-    c.f("neck", "rotation", lambda t: (4 * clench(t), 0, 0))
-    c.rot("jaw", K((0, (0, 0, 0)), (SW, (10, 0, 0)), (18, (24, 0, 0)), (58, (20, 0, 0)), (66, (0, 0, 0), "io"), (72, (0, 0, 0))))
-    c.f("jaw", "rotation", lambda t: (-20 * sum(pulse(t, a, 1, 5) for a in SQ) * env(t, tk(18), tk(19), tk(58), tk(60)), 0, 0))
-    c.f("head", "rotation", lambda t: (0, 0, 6 * env(t, tk(SW), tk(20), tk(58), tk(70))))
-    side(c, "frill", (0, (0, 0, 0)), (SW, (0, -10, 2)), (20, (0, -26, 6)), (58, (0, -24, 6)), (72, (0, 0, 0), "io"))
+    # the bank: z < 0 rolls its right side down, into the turn round the ring's middle on its right
+    c.rot("body", K((0, (0, 0, 0)), (SW, (-8, 0, 6), "io"), (14, (10, 0, -22), "in"), (20, (5, 0, -26), "out"), (58, (4, 0, -24)),
+                    (66, (0, 0, -6), "io"), (72, (0, 0, 0), "io")))
+    c.f("body", "rotation", lambda t: (0, 0, -5 * clench(t) * env(t, tk(18), tk(20), tk(58), tk(62))))
+    c.pos("body", K((0, (0, 0, 0)), (SW, (0, 1.5, 0), "io"), (14, (0, -1.0, 0), "in"), (20, (0, 0, 0), "out"), (72, (0, 0, 0))))
+    c.rot("neck", K((0, (0, 0, 0)), (SW, (-14, 0, 0), "io"), (14, (6, 18, 10), "in"), (20, (12, 28, 12), "io"), (58, (12, 28, 12)),
+                    (72, (0, 0, 0), "io")))
+    c.f("neck", "rotation", lambda t: (5 * clench(t), 0, 0))
+    c.rot("jaw", K((0, (0, 0, 0)), (SW, (10, 0, 0)), (18, (26, 0, 0)), (58, (22, 0, 0)), (66, (0, 0, 0), "io"), (72, (0, 0, 0))))
+    c.f("jaw", "rotation", lambda t: (-22 * sum(pulse(t, a, 1, 5) for a in SQ) * env(t, tk(18), tk(19), tk(58), tk(60)), 0, 0))
+    c.f("head", "rotation", lambda t: (0, 0, 8 * env(t, tk(SW), tk(20), tk(58), tk(70))))
+    side(c, "frill", (0, (0, 0, 0)), (SW, (0, -10, 2)), (14, (0, -30, 8), "in"), (20, (0, -26, 6)), (58, (0, -24, 6)), (72, (0, 0, 0), "io"))
     sidef(c, "frill", lambda t: (0, -8 * clench(t), 3 * clench(t)))
-    side(c, "fin", (0, (0, 0, 0)), (20, (0, 26, -8)), (58, (0, 24, -8)), (72, (0, 0, 0), "io"))
+    side(c, "fin", (0, (0, 0, 0)), (SW, (0, -6, 14), "io"), (14, (0, 30, -12), "in"), (20, (0, 26, -8)), (58, (0, 24, -8)), (72, (0, 0, 0), "io"))
     return finish(c)
 
 
@@ -637,7 +670,7 @@ def anim_intro():
     for _, nm in SIDES:
         c.scl(f"frill_{nm}", K((0, (1, 1, 1)), (48, (1, 1, 1)), (R, (1.2, 1.2, 1.2), "snap"), (80, (1.15, 1.15, 1.15)), (104, (1, 1, 1), "io"),
                                (120, (1, 1, 1))))
-    return finish(c)
+    return finish(c, ends="end")
 
 
 # The middle of its head (bind space; NebulaLeviathan.HEAD_AT): where its last stardust bursts from.
@@ -696,7 +729,7 @@ def anim_death():
     gone = lambda t, a: 1.0 if t < tk(a) else max(0.0, 1.0 - ease("in", (t - tk(a)) / tk(4)))
     for k, part in enumerate(reversed(CHAIN)):
         c.f(part, "scale", lambda t, a=UN[k]: (gone(t, a),) * 3)
-    finish(c)
+    finish(c, ends="start")
     return c
 
 
@@ -769,11 +802,20 @@ SHEETS = {
 }
 
 
+def euler_check(data):
+    """No rotation key pair of the exported file turns the long way round (animkit.euler, through euler_local.check:
+    ``SPIN_BONES`` left out), over the model's rest rotations. Both builds run it: this script's ``write`` and
+    nebula_leviathan.py's ``main``."""
+    return euler_local.check(data, _rests(), NAME, SPIN_BONES, rig().bones)
+
+
 def write(names=None):
     """Exports the animation file only (no texture painting): the quick loop while posing."""
     cl = clips()
     death_check(next(c for c in cl if c.name == "death"))
-    return tl.export_anims(cl, tl.asset_paths(NAME)["anim"], NAME)
+    data = tl.export_anims(cl, tl.asset_paths(NAME)["anim"], NAME)
+    euler_check(data)
+    return data
 
 
 # Sheet framing: the serpent is long (its head 2 blocks before its hitbox, its tail 6 behind), so each view is centred

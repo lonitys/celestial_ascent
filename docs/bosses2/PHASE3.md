@@ -381,12 +381,17 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
 
 ### Animation
 
-- [ ] **Euler for every boss** (S, T): key solved rotations through `animkit.euler.track`, call `euler.settle` (and
+- [x] **Euler for every boss** (S, T): key solved rotations through `animkit.euler.track`, call `euler.settle` (and
   `euler.sample_finer` for a held prop's chain) last in each clip, run `euler.check` after the export, as the Herald's
   build does. Make the shared helper pick the branch with the following fixed keys in view (the Tide's local `near`
   fixes only the two flagged trident keys; applied to all it would lengthen the water jet's turn). T done (9f678b83 and
   the four titans' commits after it): `euler.keys`/`euler.free` with the following keys in view (the Tide's `near` gone),
   the leg IK through `euler.track`, settle and sample_finer, the export's check with each model's explicit `SPINS`.
+  S's six bosses done in round C (lane SE): `tools/art/bosses/euler_local.py` (to move into animkit) keys the legs' IK
+  through `euler.track` (Sentinel, Colossus, Void), every finish settles, `euler_check` with an explicit `SPIN_BONES`
+  runs after each anim script's export and each model build; no held prop is solved per sample outside the Herald's
+  staff (the Seraph has no lance bone, the Void no blade; the Colossus's fists are solved at their contacts and keyed
+  between, where `sample_finer` only brought back sub-tick ease spikes, so it is left out there).
 - [x] **The Frost Titan's `_transition`** lifts both feet at once and holds them up until the strike (T): step one foot at
   a time and rear up with the trunk, as the Magma Titan's fix did. Done in 3da1f002 (right 3-7, left 7-11).
 - [x] **Walk strides vs `stageSize`** (T): the feet slide 8-16 % in stages 2 and 3 (every titan, the Frost Titan too).
@@ -399,6 +404,13 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
 - [x] **Magma limb overlaps** (T): the shoulder boulders against the chest ("Limb overlaps left in"); a model change if
   wanted. Not a model fix: no boulder placement or size helps (measured, LANE-NOTES-titans "Phase 3"); the chest-beats'
   pose squares the shoulders (a45e3c9b, 8 to 5); the guard and the slumps keep theirs.
+- [x] **Spinning bones for the Seraph, the Herald and the Void Sovereign** (S, E): their halos (the Seraph's inner ring,
+  the Herald's rays, the Void's chest star) spin in the renderer (`spinningBones`, `spinSpeed`, about their own z),
+  keyed by no clip, so "main" blends 5 (`clipLag` 6, the timings files and every `sceneTickOf` beat follow) and each has
+  a posture per stage; round C, lane SE (StarsAnimTests, EmpireAnimTests).
+- [x] **`boss2_anim_attack_long_*`** (S): retired in round C; no boss has an attack longer than its clip.
+- [x] **The quality pass of the Stars and Empire bosses** (S, E): round C, lane SE; picks, changes and verdicts in
+  `LANE-NOTES-stars.md` and `LANE-NOTES-empire.md` ("Phase 3, round C").
 
 ### Balance (with sub-project B's presets)
 

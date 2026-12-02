@@ -316,7 +316,35 @@ public class VoidSovereign extends CelestialBoss {
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.PURPLE; }
     /** No vanilla ambient particles (dust squares): a puff of void motes round it now and then instead ({@link #tick}). */
     @Override protected ParticleOptions ambientParticle() { return null; }
-    @Override protected int animTransition() { return 0; } // spinning halo/crown parts
+    /**
+     * "main" blends 5 ticks, as every boss's: its halo and chest star spin on their own ({@link #spinningBones()}), so no
+     * clip keys them and no blend can turn them back the long way (stage b keyed them in whole symmetry steps per clip,
+     * which is why it had no blend). With the blend the stages have postures of their own.
+     */
+    @Override protected int animTransition() { return 5; }
+
+    /** The halo (6-fold) and the chest star (2-fold) the same way round, each about its own z (they face forward). */
+    private static final java.util.List<SpinningBone> SPINNING = java.util.List.of(
+            new SpinningBone("halo", -0.75f, net.minecraft.core.Direction.Axis.Z),
+            new SpinningBone("chest_star", -2.25f, net.minecraft.core.Direction.Axis.Z));
+
+    @Override
+    public java.util.List<SpinningBone> spinningBones() {
+        return SPINNING;
+    }
+
+    /**
+     * A slow, sovereign turn in stage 1, quicker with each stage and in an attack; surging through a stage change, held
+     * back while it is exhausted, and racing as its star gutters and implodes in the death.
+     */
+    @Override
+    public float spinSpeed(boolean moving) {
+        if (scene() == com.celestialascent.boss.BossScene.DEATH) return 2.2f;
+        if (isStaggered()) return 0.35f;
+        if (scene() == com.celestialascent.boss.BossScene.TRANSITION) return 3.5f;
+        if (scene() == com.celestialascent.boss.BossScene.INTRO) return 1.5f;
+        return (1 + 0.6f * net.minecraft.util.Mth.clamp(phase(), 0, 2)) * (isAttacking() ? 1.6f : 1f);
+    }
 
     private ServerLevel sl() { return (ServerLevel) level(); }
 

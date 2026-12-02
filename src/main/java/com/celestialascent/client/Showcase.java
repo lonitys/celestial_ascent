@@ -754,26 +754,10 @@ public final class Showcase {
             step(t[0], "boss2_anim_attack_end_t" + t[1], -60, 6, CameraType.FIRST_PERSON, p -> {});
         }
         step(5, null, 0, 0, "kill @e[type=minecraft:armor_stand]");
-        // An attack longer than its clip (the Sentinel Construct's overload, 84 ticks, plays its 36-tick laser clip; the
-        // Frost Titan has its own clip for every attack now): mid-clip, then after the clip, where "main" keeps the idle
-        // loop instead of easing into the rest pose.
-        step(20, "boss2_anim_attack_long_setup", -60, 6, CameraType.FIRST_PERSON, p -> {
-            aiStage(p, "smooth_quartz", 6000);
-            cmd(p, "summon celestialascent:sentinel_construct 0 200 8 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:2}");
-            cmd(p, "summon armor_stand 0 200 4 {Rotation:[0f,0f]}");
-            cmd(p, "tp @s -7 202.5 1 -60 6");
-        });
-        step(20, "boss2_anim_attack_long_mid", -60, 6, CameraType.FIRST_PERSON, p -> {
-            var stand = p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class, p.getBoundingBox().inflate(32))
-                    .stream().findFirst().orElse(null);
-            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
-                if (stand == null) continue;
-                b.setTarget(stand);
-                b.forceAttack("overload", stand);
-            }
-        });
-        step(40, "boss2_anim_attack_long_after", -60, 6, CameraType.FIRST_PERSON, p -> {}); // clip over at 36, attack runs to 84
-        step(5, null, 0, 0, "kill @e[type=minecraft:armor_stand]");
+        // The boss2_anim_attack_long_* steps (an attack running on past its clip, "main" keeping the idle loop under it)
+        // are retired: every boss has the full 2.0 set now, whose attack clips are each exactly as long as their attack
+        // (AnimationTests.animationSetsComplete checks it strictly, validate.py's contract too), so no attack outlasts
+        // its clip any more (the Sentinel's overload, the last stand-in, has had its own 96-tick clip since stage b).
         // Side view: it faces north (to the camera's right); the hit comes from in front of it.
         step(40, "boss2_anim_flinch_rest", 90, 4, CameraType.FIRST_PERSON, p -> {
             aiStage(p, "smooth_quartz", 6000);
@@ -2728,6 +2712,87 @@ public final class Showcase {
                 b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
             }
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
+        // A stagger and its stage change cutting into light_lances 12 ticks in (its arms raised to the sky).
+        Consumer<ServerPlayer> setup = p -> {
+            seraphSceneSetup(p, 0, true);
+            cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+        };
+        cutSequence("boss2_astral_seraph_blend_stagger_attack", setup, p -> seraphForce(p, "light_lances"), 12, Showcase::staggerHit, false,
+                new int[]{1, 2, 3, 4, 6, 8});
+        cutSequence("boss2_astral_seraph_blend_scene_attack", setup, p -> seraphForce(p, "light_lances"), 12, Showcase::nextStage, true,
+                new int[]{1, 2, 3, 4, 6, 8});
+    }
+
+    /**
+     * A cut into a running attack, frame by frame (phase 3 round C: the bosses whose halos spin in the renderer blend
+     * "main" 5 ticks now): {@code setup} puts the boss (with its AI) and its target in place, the game freezes,
+     * {@code force} starts an attack and the game steps {@code mid} ticks into it ({@code <name>_t0}: the attack's pose),
+     * then {@code cut} staggers it or starts its stage change; the game steps a tick at a time until the boss is
+     * staggered or in its scene ({@code scene}), and {@code <name>_t<k>} are the frames {@code k} ticks after that (its
+     * stagger or scene clip shows {@link CelestialBoss#clipLag} after it began, "main" blending from the attack's pose).
+     */
+    private static void cutSequence(String name, Consumer<ServerPlayer> setup, Consumer<ServerPlayer> force, int mid,
+                                    Consumer<ServerPlayer> cut, boolean scene, int[] frames) {
+        step(40, name + "_setup", 0, 0, CameraType.FIRST_PERSON, setup);
+        step(10, name + "_hold", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick freeze"));
+        step(mid + 12, name + "_t0", 0, 0, CameraType.FIRST_PERSON, p -> {
+            force.accept(p);
+            cmd(p, "tick step " + mid);
+            cutArmed = true;
+        });
+        int[] stepped = {0};
+        step(6, null, 0, 0, CameraType.FIRST_PERSON, p -> { // unnamed: armed by _t0, so a run without these shots cuts nothing
+            if (!cutArmed) return;
+            cutArmed = false;
+            cut.accept(p);
+            cutAwait = true;
+            stepped[0] = 0;
+        });
+        for (int i = 0; i < STAGGER_PROBES; i++) {
+            STEPS.add(new Step(3, p -> {
+                if (!cutAwait) return;
+                CelestialBoss b = p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48)).stream()
+                        .findFirst().orElse(null);
+                if (b == null || (scene ? b.inScene() : b.isStaggered())) {
+                    cutAwait = false;
+                    com.mojang.logging.LogUtils.getLogger().info("[showcase] {}: cut {} ticks after the call", name, stepped[0]);
+                } else {
+                    cmd(p, "tick step 1");
+                    stepped[0]++;
+                }
+            }, null, 0, 0, CameraType.FIRST_PERSON));
+        }
+        int[] at = {0};
+        for (int k : frames) {
+            int from = at[0];
+            at[0] = k;
+            step(10, name + "_t" + k, 0, 0, CameraType.FIRST_PERSON, p -> {
+                cutAwait = false;
+                cmd(p, "tick step " + (k - from));
+            });
+        }
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** Set by a cut: the probe steps after it step the game a tick at a time until the stagger or the scene begins. */
+    private static boolean cutAwait;
+    /** Set by a cut sequence's {@code _t0} shot: its unnamed cut step acts only then. */
+    private static boolean cutArmed;
+
+    /** A stagger's hit, past the boss's armour (as the blend_stagger shots'). */
+    private static void staggerHit(ServerPlayer p) {
+        for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+            b.setNoAi(false);
+            b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth()));
+        }
+    }
+
+    /** The boss's health set into its next stage (by share, whatever its maximum is scaled to): its stage change follows. */
+    private static void nextStage(ServerPlayer p) {
+        for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
+            b.setNoAi(false);
+            b.setHealth(b.getMaxHealth() * (b.phase() == 0 ? 0.6f : 0.28f));
+        }
     }
 
     /** {@link #frostSequence} for the seraph: one seraph (stage {@code phase}, with its AI) frozen, started, stepped. */
@@ -3880,6 +3945,15 @@ public final class Showcase {
                 b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
             }
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
+        // A stagger and its stage change cutting into dawn_blade 12 ticks in (the staff swung up over its shoulder).
+        Consumer<ServerPlayer> setup = p -> {
+            heraldSceneSetup(p, 0, true);
+            cmd(p, "summon armor_stand 0 200 3 {Rotation:[0f,0f]}");
+        };
+        cutSequence("boss2_sun_herald_blend_stagger_attack", setup, p -> heraldForce(p, "dawn_blade"), 12, Showcase::staggerHit, false,
+                new int[]{1, 2, 3, 4, 6, 8});
+        cutSequence("boss2_sun_herald_blend_scene_attack", setup, p -> heraldForce(p, "dawn_blade"), 12, Showcase::nextStage, true,
+                new int[]{1, 2, 3, 4, 6, 8});
     }
 
     /** {@link #frostSequence} for the herald: one herald (stage {@code phase}, with its AI if {@code ai}) frozen, started, stepped. */
@@ -6949,6 +7023,22 @@ public final class Showcase {
             Vec3 to = b.position().add(new Vec3(-toCam.z, 0, toCam.x).scale(12)); // across the view
             b.getNavigation().moveTo(to.x, to.y, to.z, 1.0);
         }, 0, new int[]{1, 2, 3, 4, 5, 6, 8}, false, SEEK_WALK, true, Showcase::sovereignFront);
+        // A stagger and its stage change cutting into abyssal_rend 16 ticks in (its claws raised high over its head), from
+        // the stage-2 stance: it faces the camera, its target behind the camera.
+        Consumer<ServerPlayer> setup = p -> {
+            sovereignStage(p);
+            Vec3 toCam = sovereignFrontDir();
+            float yaw = (float) Math.toDegrees(Math.atan2(-toCam.x, toCam.z));
+            cmd(p, "summon celestialascent:void_sovereign " + VS_X + " " + VS_Y + " " + VS_Z + " {Rotation:[" + yaw
+                    + "f,0f],PersistenceRequired:1b,IntroDone:1b,Phase:1,NoAI:1b,attributes:[{id:\"minecraft:generic.movement_speed\",base:0.0d}]}");
+            Vec3 stand = new Vec3(VS_X, VS_Y, VS_Z).add(toCam.scale(14));
+            cmd(p, "summon armor_stand " + stand.x + " 200 " + stand.z + " {Rotation:[0f,0f]}");
+            sovereignFront(p);
+        };
+        cutSequence("boss2_void_sovereign_blend_stagger_attack", setup, p -> sovereignForce(p, "abyssal_rend"), 16, Showcase::staggerHit, false,
+                new int[]{1, 2, 3, 4, 6, 8});
+        cutSequence("boss2_void_sovereign_blend_scene_attack", setup, p -> sovereignForce(p, "abyssal_rend"), 16, Showcase::nextStage, true,
+                new int[]{1, 2, 3, 4, 6, 8});
     }
 
     /**
