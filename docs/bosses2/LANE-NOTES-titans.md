@@ -1975,7 +1975,7 @@ lost, all gone with shards when broken, turning with the body; the mechanic and 
   stage changes' steps, the Tide whirlpool's and stage changes' trident, every walk and every planted foot).
 
 **Verified**: the suite three times in a row, 1222 of 1222 each (1217 plus the five `TitanAnimTests`); `runData` leaves the
-tree clean; the animkit tests (41 then; 48 after the fix round below), `titans/validate.py` and `bosses/validate.py` 0 errors; every titans and bosses art
+tree clean; the animkit tests (41 then; 52 after the fix rounds below), `titans/validate.py` and `bosses/validate.py` 0 errors; every titans and bosses art
 script rebuilds byte-identical. Showcase (`boss2_(frost_titan_(walk_p|phase[23]_t)|tide_titan_(walk_p|phase[23]_t|whirlpool)|
 magma_titan_(walk_p|phase2_t|intro_t(40|51|56))|storm_titan_(intro_t(84|100)|death_(1|2|3|gather|burst))).*|anim_check.*`):
 `[AnimCheck] PASS: 10361 frames watched`, no FAIL line; looked at: the Storm intro's clap meets (`_intro_t84`), its death
@@ -2042,3 +2042,27 @@ every walker's walks, the Sentinel's charge, the Magma and Frost phase2 frames, 
 **Still open**: the walkers' cadences are as quick as their gameplay speed asks (2.7-3.1 blocks a second: the Herald
 and the Sentinel nearly run); in the Sovereign's plain death the arch starts within the flash's second tick (clip 99,
 the tick spans 98.25-100); the Leviathan's coil body rides 4.5 px over the ring.
+
+### Fix round 2 (after the re-review of 1d58387c)
+
+1. **The Void's flash covers the star for its whole life** (e27abef3). The flash lives 8 scene ticks (swells over 3,
+   holds, pops over 2); the half-tick snap of the arch left it 12-27 px off from clip 99.5 on (outside its 15.2 px
+   radius). The trunk now arches over 6 ticks (io) with the pelvis kept forward and the hips driven 4.8 px forward
+   (the head and the arms still snap back at once); `flash_check` holds the star within the radius it has at every
+   quarter tick, both modes: once swelled 4.2 px inside its edge cinematic, 1.3 px plain. The flash is not shortened.
+   `DEATH_FLASH_RADIUS` / `DEATH_FLASH_TICKS` exported as "death_flash". Shots: `_death_flash_t3`, `_t5` (and `_plain`).
+2. **Foot-slide tests** (35825133): the worst foot, a slide that comes back, every corner (a heel drag), corners
+   touching down at different times, and a sole trembling between samples that only the Chain's eighths see (they
+   stay: 0.30 px with PROBES 2, 0.012 with 8). Every mutation in the review's mutate2.py now fails.
+3. **The coil hover** (c4c70c90): `NebulaLeviathan.COIL_HOVER`, exported as "coil_hover" with "stage_size".
+4. **One euler cache: not done.** Without `shared_cache` the Sentinel's, Colossus's and Void's files differ by up to
+   0.35 degrees (the body's rotation keys choosing other, equally good samples: within the bake's 0.35 tolerance,
+   positions 0.04 px), above the 0.1 degree bar; `shared_cache` stays.
+5. **The Herald's calmer walk** (7a3c14e7): hips sunk under the robe (hip to ankle 0.82 of the leg at mid-stance, was
+   1.00/0.95/0.91), duty 0.55, cycles 18/19/20 ticks (were 13/14/15), the swing leaving and landing at the stance's
+   speed; slide 0.05/0.56/0.61 % (was 1.6/0.8/0.3). The Void's walk stays: its feet-together frames, where a foot is
+   under the hip, are the base pose (base_check).
+
+**Verified**: the suite three times, 1231 of 1231 each; `runData` clean; the animkit tests (52) and both validators 0
+errors; every art script rebuilds byte-identical and a second `build_all.py` leaves the tree clean; showcase (the
+flash mid-life in both modes, the Herald's walks, `anim_check.*`): `[AnimCheck] PASS: 36111 frames watched`.
