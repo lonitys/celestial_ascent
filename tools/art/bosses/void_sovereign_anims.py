@@ -1416,7 +1416,8 @@ def anim_death():
     mode (to 99); then the implosion wrenches it back on its knees: its head thrown back and its arms torn up and out
     into a V over it at once, claws splayed, the cloak flung up, while the trunk arches back over 6 ticks (99-105), its
     hips driven forward over its knees, so that the chest (and the star the flash sits on) stays inside the flash for its
-    whole life in both modes (``flash_check``: the plain death plays the clip 1.75 times faster); shuddering (to 109);
+    whole life in both modes (``flash_check``: the plain death plays the clip 1.75 times faster), its knees skidding
+    forward with them (``KNEE_FOLLOW``: the shins stay out of the ground); shuddering (to 109);
     then the void has it: it slumps forward over its knees, its claws falling to the ground, and fades into the void from
     its claws and crown inward (107-128: "fade"). Removed at 140."""
     assert TIMINGS.scene("death", "cinematic") == 140, "death: authored for 140 ticks"
@@ -1438,8 +1439,12 @@ def anim_death():
              (F, (0, KNEEL_HIP + 0.6, 0.8)), (140, (0, KNEEL_HIP + 0.6, 0.8)))
     bodyT = T((0, (0, 0, 0)), (5, (-7, 0, 0), "out"), (20, (-3, 6, 0)), (36, (2, 0, 2)), (KN, (12, 0, 2)), (A, (12, 0, 2)), (A + 6, (12, 0, 0), "io"),
               (A + 8, (12, 0, 0)), (F - 16, (12, 0, 2), "io"), (140, (12, 0, 2)))
+    # the knees (and the shins on the ground) go forward with the hips' drive in the arch, a fifth farther: with the
+    # knees left behind, the hips driven 4.8 px forward tipped the shins up to 1.6 px into the ground (104-116)
+    knees = lambda t: KNEE_FOLLOW * min(0.0, float(hipT(t)[2]) - 0.8)
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 84, 90, 92, C, 0.6, 24), 0)), body_rot=v3(bodyT),
-                 feet=lambda t: {**kneel_feet(t, right=(40, 52), left=(48, 60)),
+                 feet=lambda t: {**{nm: ((v[0][0], v[0][1], v[0][2] + knees(t)), v[1])
+                                    for nm, v in kneel_feet(t, right=(40, 52), left=(48, 60)).items()},
                                  **({} if t / 0.05 >= 46 else {"left": (tuple(rk.step_arc(t / 0.05, 8, 14, (0, 0, 0), (0.5, 0, 4.0), 2.5)
                                                                               if t / 0.05 < 40 else rk.step_arc(t / 0.05, 40, 46, (0.5, 0, 4.0), (0, 0, 0), 2.0)), (0, 0, 0))})},
                  knee_out=lambda t: 6 * min(1.0, t / tk(50)))
@@ -1481,7 +1486,6 @@ def anim_death():
     tabard_clear(c, active=lambda t: t < tk(F - 20))
     star_point_check(c, flash, "death_star")
     flash_check(c, C)
-    ground_check(c, 0, A + 4, skip=tuple(shard_name(i) for i in range(shard_count())))
     # it fades into the void, from its claws, crown and cloak inward; the shards on the floor last
     gone = lambda t, a, b: 1.0 if t < tk(a) else max(0.0, 1 - min(1.0, (t - tk(a)) / tk(b - a)) ** 1.5)
     for bn in ("right_hand", "left_hand", "crown", "right_pauldron", "left_pauldron", "cloak_right", "cloak_left", "cloak_mid", "spines"):
@@ -1491,7 +1495,14 @@ def anim_death():
     for bn in ("torso", "right_leg", "left_leg"):
         c.f(bn, "scale", lambda t: (gone(t, A + 15, F),) * 3)
     c.f("body", "scale", lambda t: (gone(t, F - 4, F),) * 3)
+    # nothing under the ground through the kneel, the arch, the slump and the fade, as shown (a fading part shrinks
+    # to its pivot): the shins too, which the hips' drive in the arch had tipped in
+    ground_check(c, 0, F, skip=tuple(shard_name(i) for i in range(shard_count())))
     return c
+
+
+# How far the death's kneeling feet go forward for each pixel its hips are driven forward in the arch.
+KNEE_FOLLOW = 1.2
 
 
 # ------------------------------------------------------------------------------------------------ the set
