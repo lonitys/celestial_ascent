@@ -2,7 +2,9 @@
 ankle lands where it is told and the foot stays flat, measured by forward kinematics on the posed model (the family's
 geometry maths, as the preview and the game draw it); the root-hung Legs on the same pose would be off. And
 ``Legs.apply(..., continuous=True)``: a foot tipped past 180 (a kneel) keys its solved rotation without a jump. And a walk
-strided by ``stride`` for its stage's speed and size keeps its planted feet on the ground (``check.foot_slide``).
+strided by ``stride`` for its stage's speed and size keeps its planted feet on the ground (``check.foot_slide``). And the
+contacts (``solve``: a fist set on the ground by its lowest corner, a strict one, the shrug allowed for with ``follow``)
+and their check in the finished clip (``check_contacts``).
 
     cd tools/art && python -m unittest animkit.test_rig -v
 """
@@ -138,6 +140,66 @@ class StrideTest(unittest.TestCase):
         med, _ = check.foot_slide(self.gp, geo, self._walk(rk.stride(speed, 1.0, duty, period), period, duty), feet, speed, size)
         self.assertAlmostEqual(med, 0.16, delta=0.01)
         self.assertGreater(med, check.SLIDE_MAX)
+
+
+def _arm_geo():
+    """A trunk with a right arm (shoulder at 30, elbow 14 below it) and a fist box at the forearm's end (20 below)."""
+    bone = lambda name, parent, pivot: {"name": name, "parent": parent, "pivot": list(pivot), "cubes": []}
+    bones = [{"name": "root", "pivot": [0, 0, 0], "cubes": []}, bone("chest", "root", (0, 20, 0)),
+             bone("right_arm", "chest", (-12, 30, 0)), bone("right_forearm", "right_arm", (-12, 16, 0))]
+    bones[-1]["cubes"] = [{"origin": [-16, -4, -4], "size": [8, 8, 8], "uv": [0, 0]}]
+    return {"bones": bones}
+
+
+FIST = [(-16.0 + dx, y, dz) for dx in (0, 8) for y in (-4.0, 4.0) for dz in (-4.0, 4.0)]
+
+
+class ContactTest(unittest.TestCase):
+    def setUp(self):
+        from animkit.clip import Clip
+        self.gp = family.load("titans").gp
+        self.rig = rk.Rig(_arm_geo(), self.gp)
+        self.Clip = Clip
+
+    def _solve(self, c, target, guess, **kw):
+        return rk.solve(self.rig, c, 0.5, "right_arm", "right_forearm", (-12.0, -4.0, 0.0), target, guess, **kw)
+
+    def test_ground_sets_the_lowest_corner(self):
+        c = self.Clip("slam", 1.0)
+        c.rot("chest", [(0, (0, 0, 0)), (1.0, (20, 0, 0))])
+        r = self._solve(c, (-12.0, 0.0, -14.0), (-30, 0, 0, -10), ground=0.5, corners=FIST)
+        self.assertAlmostEqual(rk.lowest(self.rig, c, 0.5, "right_arm", "right_forearm", r, FIST), -0.5, delta=rk.GROUND_TOL)
+        c.rot("right_arm", [(0.5, tuple(r.arm))])
+        c.rot("right_forearm", [(0.5, tuple(r.fore))])
+        rk.check_contacts(self.rig, c)                       # keyed as solved: the corner stays
+        c.f("right_arm", "position", lambda t: (0, 1.0, 0))  # a key written after the solve lifts the fist
+        with self.assertRaisesRegex(AssertionError, "lowest corner"):
+            rk.check_contacts(self.rig, c)
+
+    def test_a_strict_contact_moved_later_fails(self):
+        c = self.Clip("grip", 1.0)
+        r = self._solve(c, (-12.0, 10.0, -26.0), (-38, 0, 0, -25), strict=0.3)
+        c.rot("right_arm", [(0.5, tuple(r.arm))])
+        c.rot("right_forearm", [(0.5, tuple(r.fore))])
+        self.assertLess(rk.check_contacts(self.rig, c)[0], 0.3)
+        c.f("right_arm", "rotation", lambda t: (6.0, 0, 0))
+        with self.assertRaisesRegex(AssertionError, "off its target"):
+            rk.check_contacts(self.rig, c)
+
+    def test_follow_allows_for_the_shrug(self):
+        target, guess = (-8.0, 60.0, -6.0), (-165, 0, 0, -10)      # overhead, where the shrug is in full
+        follow = lambda a: rk.shrug_pos(self.rig, "right_arm", -1, a, 3.5, 2.0)
+        for kw, ok in (({}, False), ({"follow": follow}, True)):
+            c = self.Clip("clap", 1.0)
+            r = self._solve(c, target, guess, strict=1.0, **kw)
+            c.rot("right_arm", [(0.5, tuple(r.arm))])
+            c.rot("right_forearm", [(0.5, tuple(r.fore))])
+            rk.shrug(self.rig, c, ((-1, "right"),), 3.5, 2.0)
+            if ok:
+                self.assertLess(rk.check_contacts(self.rig, c)[0], 0.1)
+            else:
+                with self.assertRaises(AssertionError):    # the shrug moves the hand off by its 4 units
+                    rk.check_contacts(self.rig, c)
 
 
 if __name__ == "__main__":
