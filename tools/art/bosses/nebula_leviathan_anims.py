@@ -381,10 +381,12 @@ def anim_nebula_breath():
 
 def anim_coil():
     """coil 20+38+14 = 72 (Java swoops it to the ring's edge from tick 6 and laps it round its target from the impact,
-    its body turned along the ring): it gathers, head raised, rolling away a little (0-6); swoops down into the turn,
-    banking hard to its right into the curl (its right side down, toward the ring's middle) as its body curls round to
-    its right, the head turned in and down at its prey (6-20); squeezes on 20, 32, 44, 56: the coil clenches tighter,
-    the bank deepens with each clench and the jaw snaps; uncoils, rolling level, into its hover by 72."""
+    its body turned along the ring): it gathers, head raised, rising and rolling away a little (0-6); swoops into the
+    turn, banking to its right into the curl (its right side down, toward the ring's middle, 13-16 degrees) as its body
+    curls round to its right, riding up as it banks so the curled tail stays over the ground, the head turned in and
+    down at its prey (6-20); squeezes on 20, 32, 44, 56: the coil clenches tighter, the bank deepens with each clench and
+    the jaw snaps; uncoils, rolling level, into its hover by 72. Nothing of it goes below the ground Java coils it over
+    (``coil_ground_check``)."""
     c = attack_clip("coil", 20, 38, 14)
     SW = beat("attack.coil", "swoop", (6,))[0]
     SQ = beat("attack.coil", "squeezes", (20, 32, 44, 56))
@@ -392,11 +394,13 @@ def anim_coil():
     clench = lambda t: sum(pulse(t, a, 2, 6) for a in SQ)
     curl(c, held, lambda t: 18.0 * (1 + 0.24 * clench(t)), pitch=0.8)
     wave(c, lambda t: TAU * t / tk(18), E(18, 24, 54, 60), (2.0, 10.0), (0.0, 3.0))
-    # the bank: z < 0 rolls its right side down, into the turn round the ring's middle on its right
-    c.rot("body", K((0, (0, 0, 0)), (SW, (-8, 0, 6), "io"), (14, (10, 0, -22), "in"), (20, (5, 0, -26), "out"), (58, (4, 0, -24)),
-                    (66, (0, 0, -6), "io"), (72, (0, 0, 0), "io")))
-    c.f("body", "rotation", lambda t: (0, 0, -5 * clench(t) * env(t, tk(18), tk(20), tk(58), tk(62))))
-    c.pos("body", K((0, (0, 0, 0)), (SW, (0, 1.5, 0), "io"), (14, (0, -1.0, 0), "in"), (20, (0, 0, 0), "out"), (72, (0, 0, 0))))
+    # the bank: z < 0 rolls its right side down, into the turn round the ring's middle on its right; the body rides up
+    # as it banks (the curled tail on that side would go under the ground: 22-26 degrees put it 1.2 blocks under)
+    c.rot("body", K((0, (0, 0, 0)), (SW, (-8, 0, 4), "io"), (14, (10, 0, -13), "in"), (20, (5, 0, -16), "out"), (58, (4, 0, -14)),
+                    (66, (0, 0, -4), "io"), (72, (0, 0, 0), "io")))
+    c.f("body", "rotation", lambda t: (0, 0, -3 * clench(t) * env(t, tk(18), tk(20), tk(58), tk(62))))
+    c.pos("body", K((0, (0, 0, 0)), (SW, (0, 4.5, 0), "io"), (14, (0, 3.0, 0), "in"), (20, (0, 5.5, 0), "out"), (58, (0, 5.5, 0)),
+                    (66, (0, 1.5, 0), "io"), (72, (0, 0, 0), "io")))
     c.rot("neck", K((0, (0, 0, 0)), (SW, (-14, 0, 0), "io"), (14, (6, 18, 10), "in"), (20, (12, 28, 12), "io"), (58, (12, 28, 12)),
                     (72, (0, 0, 0), "io")))
     c.f("neck", "rotation", lambda t: (5 * clench(t), 0, 0))
@@ -406,7 +410,32 @@ def anim_coil():
     side(c, "frill", (0, (0, 0, 0)), (SW, (0, -10, 2)), (14, (0, -30, 8), "in"), (20, (0, -26, 6)), (58, (0, -24, 6)), (72, (0, 0, 0), "io"))
     sidef(c, "frill", lambda t: (0, -8 * clench(t), 3 * clench(t)))
     side(c, "fin", (0, (0, 0, 0)), (SW, (0, -6, 14), "io"), (14, (0, 30, -12), "in"), (20, (0, 26, -8)), (58, (0, 24, -8)), (72, (0, 0, 0), "io"))
-    return finish(c)
+    finish(c)
+    coil_ground_check(c, SW, TIMINGS.attack("coil").duration)
+    return c
+
+
+# The coil: Java moves it onto the ring from the swoop (NebulaLeviathan.coilPoint: its position COIL_HOVER blocks over
+# the ground from the impact to the end, coming down to it before), and draws it RENDER_SCALE times its model (the
+# renderer's scale, ContentClient), grown STAGE_GROWTH a stage (CelestialBoss.STAGE_GROWTH): asserted for the largest.
+COIL_HOVER, RENDER_SCALE, STAGE_GROWTH = 0.4, 1.2, 0.08
+
+
+def coil_ground_check(c, first, last):
+    """No part of the coiling body (the stage parts of the last stage it coils in included) below the ground Java holds
+    it over, at that stage's size, on any server tick from ``first`` (the swoop: it comes down from its hover, taken as
+    already on the ring) to ``last``."""
+    top = max(TIMINGS.attack("coil").stages)
+    size = RENDER_SCALE * (1 + STAGE_GROWTH * (top - 1))
+    ground = -COIL_HOVER * 16 / size
+    geo = FAMILY.stage_geo(rig().geo, top)
+    worst = (float("inf"), "", 0)
+    for k in range(first, last + 1):
+        for f in gp.collect_faces(geo, rk.clip_pose(c, tk(k))):
+            worst = min(worst, (float(f[2][:, 1].min()), f[0], k))
+    print(f"  {c.name}: lowest {worst[0]:.2f} ({worst[1]} at tick {worst[2]}), the ground {ground:.2f} (stage {top})")
+    assert worst[0] >= ground, (f"{c.name}: the {worst[1]} goes {ground - worst[0]:.2f} px below the ground Java coils it over "
+                                f"at tick {worst[2]}")
 
 
 def anim_tail_whip():
