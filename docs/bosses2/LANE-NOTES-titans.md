@@ -1974,6 +1974,13 @@ lost, all gone with shards when broken, turning with the body; the mechanic and 
 - The Frost and Tide Titans got no clip of their own beyond items 1-5, which changed their big moves already (the Frost
   stage changes' steps, the Tide whirlpool's and stage changes' trident, every walk and every planted foot).
 
+**Verified**: the suite three times in a row, 1222 of 1222 each (1217 plus the five `TitanAnimTests`); `runData` leaves the
+tree clean; the animkit tests (41), `titans/validate.py` and `bosses/validate.py` 0 errors; every titans and bosses art
+script rebuilds byte-identical. Showcase (`boss2_(frost_titan_(walk_p|phase[23]_t)|tide_titan_(walk_p|phase[23]_t|whirlpool)|
+magma_titan_(walk_p|phase2_t|intro_t(40|51|56))|storm_titan_(intro_t(84|100)|death_(1|2|3|gather|burst))).*|anim_check.*`):
+`[AnimCheck] PASS: 10361 frames watched`, no FAIL line; looked at: the Storm intro's clap meets (`_intro_t84`), its death
+throws its arms off (`_death_3`, `_death_burst`), the Magma beats square their shoulders, the walks keep their feet.
+
 **Still weak** (for a later round): the Magma guard and the forearms on the chest plates in the beats; the Frost slam's
 fists land nearer than its mark; the Storm torso has no break-up of its own; the Tide's trident has no overlap of its
 own (it is solved onto contacts, so a drag would move its butt off them); the walk cadence is quick for titans that size
