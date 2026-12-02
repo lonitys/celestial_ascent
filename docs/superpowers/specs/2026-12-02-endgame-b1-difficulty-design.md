@@ -99,12 +99,13 @@ The mod's own weakness and resistance multipliers are left out, and so are the p
 health multiplier = clamp(1 + (mean offense ratio - 1) × strength, 1, 4)
 damage multiplier = clamp(1 + (mean defense ratio - 1) × strength, 1, 2.5)
 ```
-- **The mean** is over the current participants. The player count is already scaled on its own.
+- **The mean** is over the current participants, with each player's ratio counted as at least 1, so gear below the reference never dilutes a stronger player's scaling (a companion in no armor standing by can't cancel a tank's). The player count is already scaled on its own. Creative and spectator players count for the player count but not for the gear score.
 - **Strength** is the preset's gear scaling: 0, 0.5 or 1. The boss's `gearScaling` overrides it.
 - **It only scales up.** Gear below the reference never makes a boss weaker than its preset.
-- **Ratchet:** within one fight, each player counts with the highest score they have shown. Starting with a weak weapon and switching later doesn't help. A player who leaves drops out of the mean.
+- **Ratchet:** within one fight, each player counts with the highest score they have shown. Starting with a weak weapon and switching later doesn't help. A player who leaves drops out of the mean. The ratchet keeps each ratio before the boss's `referenceGear`, so a change to `referenceGear` applies at once to every player already seen; the preset's damage and the world difficulty that shape a defense ratio are taken when it is observed. The ratchet lives as long as the boss, also across a party wipe.
 - **When:** in the existing scaling update, every 100 ticks. It keeps the health fraction, as a rescale for players arriving or leaving does today, and works through the existing effective-health path (`damageScale`) above the 1024 attribute cap.
 - **The 8 % per-hit cap stays.** It is a share of effective max health, as now.
+- **The loot share** counts each player's damage as a share of the boss's max health at the time of each hit, so a rise in max health later in the fight never takes a player below `lootShare`. Resonance keeps following the boss's effective max health, gear and preset scaling included, so a longer fight against a scaled boss pays about the same per minute.
 
 ### The safety net (minimum fight length)
 - **The rule:** a boss can't die faster than its target length × `minFightShare`.
