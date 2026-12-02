@@ -9,14 +9,16 @@ timing table reads; ``attack_clip`` (animkit.attacks, the shared timing contract
 and bakes the clip ``lead`` ticks earlier (animkit.clip.Retime), since GeckoLib shows an attack clip that late, so on
 screen every impact lands on the server's impact tick.
 
-**One base pose for every stage.** The seraph's "main" controller has no blend (``animTransition()`` 0: a blend would spin
-its halo backwards), so nothing hides a jump between two clips: every clip starts and ends exactly on the pose its
-neighbours start from. A stage-1 attack also plays in stages 2 and 3 and ends on stage 1's base pose, where "main" takes
-over with that stage's loop at its first frame, at once: a stage posture of its own would pop there. So all three stages
-share one base pose (``POSE``: the model's rest pose), every loop starts on it, and the stages differ in how they move
-(the wingbeat's size and tempo, the arms, the halo's spin, a shiver in stage 3) and in the parts the renderer grows in
-(the veil wings, the crown wings and the crystal halo). A stage-2/3-only attack still names its ends to
-``attack_clip`` (the contract asks for them); its stage pose adds nothing.
+**A posture per stage.** The halo and its inner ring spin in the renderer (``AstralSeraph.spinningBones``, about their
+own z: ``SPINNING``), so no clip keys their rotation, and "main" blends 5 ticks (``animTransition()`` 5) like every
+boss's. Each stage has its base pose (``POSE``): stage 1 hovers at rest, stage 2 is alert (raised, leaning in, the arms
+forward and open, the wings half raised), stage 3 fierce (higher, leaning in harder, the arms spread and clawing, the
+wings raised high). Every loop starts on its stage's pose, the stage changes end on the new one, and the stage-2/3-only
+attacks fade it out and back in (``stage_base``, the contract's ``ends``). A stage-1 attack played in stage 3 starts
+from rest: the "attack" controller's 4-tick blend takes it there, "main"'s 5-tick blend back. The stages also differ
+in how they move (the wingbeat's size and tempo, the arms, a shiver in stage 3), in the halo's spin
+(``AstralSeraph.spinSpeed``) and in the parts the renderer grows in (the veil wings, the crown wings, the crystal halo).
+The halo's tilts (the stagger's, the death's) go on ``halo_mount``, the bone both rings hang from.
 
 Scene clips (their lengths and beats from the timings file too): intro (120 ticks; back near the base pose by tick 40,
 where the veterans' 40-tick intro cuts it), phase2/phase3 (70), death (140, held), stagger (50). They are not retimed:
@@ -77,14 +79,43 @@ def rig():
 
 # ------------------------------------------------------------------------------------------------ the base pose
 
-# The base pose of every stage (see the module notes): the model's rest pose. Loops start on it, attacks start and end
-# on it, the stage changes and the intro end in it.
-POSE = {0: {}, 1: {}, 2: {}}
+# The base pose of each stage (see the module notes): offsets from the rest pose per (bone, channel); "{}" bones are
+# authored for the right side and mirrored (wings: twist, back, up). Loops start on it, the stage changes end in it, the
+# stage-2/3-only attacks start and end on it. Stage 1 is the rest pose: the intro, the stagger, the death and every
+# stage-1 attack start and end there.
+POSE = {
+    0: {},
+    1: {("body", "position"): (0, 1.0, 0.2), ("body", "rotation"): (3, 0, 0), ("torso", "rotation"): (2, 0, 0),
+        ("neck", "rotation"): (-4, 0, 0), ("{}_arm", "rotation"): (-12, 0, 10), ("{}_forearm", "rotation"): (-16, 0, 0),
+        ("wing_upper_{}", "rotation"): (-3, -6, 8), ("wing_middle_{}", "rotation"): (-2, -5, 5),
+        ("wing_lower_{}", "rotation"): (-1, -3, 2), ("robe_back", "rotation"): (4, 0, 0)},
+    2: {("body", "position"): (0, 1.8, 0.6), ("body", "rotation"): (7, 0, 0), ("torso", "rotation"): (3, 0, 0),
+        ("neck", "rotation"): (-8, 0, 0), ("{}_arm", "rotation"): (-24, 0, 26), ("{}_forearm", "rotation"): (-34, 0, 0),
+        ("wing_upper_{}", "rotation"): (-5, -12, 18), ("wing_middle_{}", "rotation"): (-4, -9, 12),
+        ("wing_lower_{}", "rotation"): (-2, -6, 5), ("robe_back", "rotation"): (8, 0, 0), ("robe_front", "rotation"): (-3, 0, 0)},
+}
+
+# The parts that spin on their own (AstralSeraph.spinningBones): no clip keys their rotation.
+SPINNING = ("halo", "halo_inner")
+
+
+def base(c, p, w=None):
+    """Adds stage ``p``'s base pose to clip c, weighted by w(t) (authored seconds; None: in full throughout)."""
+    for (bone, chan), v in POSE[p].items():
+        for s, nm in (SIDES if "{}" in bone else ((-1, None),)):
+            b = bone.format(nm) if nm else bone
+            vv = np.asarray((MP if chan == "position" else M)(v, s) if nm else v, float)
+            c.f(b, chan, (lambda t, vv=vv: vv) if w is None else (lambda t, vv=vv: vv * w(t)))
 
 
 def stage_base(c):
-    """An attack clip's stage pose: nothing, since every stage's base pose is the rest pose (see the module notes)."""
-    assert not POSE[c.stage], "the seraph's stages share the rest pose"
+    """An attack clip's stage pose (the stage-2/3-only attacks), weighted by its stage weight."""
+    base(c, c.stage, c.stage_w)
+
+
+def ramp(a, b, e="io"):
+    """0 before tick a, eased to 1 at tick b, 1 after (authored seconds in)."""
+    return lambda t: 0.0 if t <= tk(a) else 1.0 if t >= tk(b) else ease(e, (t - tk(a)) / tk(b - a))
 
 
 # The timing contract of every attack clip lives in animkit.attacks (the windows asserted against Java's, the lead,
@@ -193,19 +224,6 @@ def wingf(c, pos, fn, tip_fn=None):
         symf(c, f"wing_{pos}_{{}}_tip", tip_fn)
 
 
-def spin(c, bone, *keys):
-    """A spinning part's z turn over tick keys (tick, degrees[, ease]). The halo is 12-fold (end on a multiple of 30),
-    the inner ring 8-fold (a multiple of 45): bosslib.wrap_spins keeps the baked angles small, so the clip ends where
-    the next begins."""
-    c.rot(bone, K(*[(k[0], (0, 0, k[1])) + tuple(k[2:]) for k in keys]))
-
-
-def halo_spin(c, ticks, outer, inner, e="lin"):
-    assert outer % 30 == 0 and inner % 45 == 0, (outer, inner)
-    spin(c, "halo", (0, 0), (ticks, outer, e))
-    spin(c, "halo_inner", (0, 0), (ticks, inner, e))
-
-
 def drag(c, bone, srcs, lag=0.12, clamp=20.0, loop=False, axes=(1.0, 1.0, 1.0)):
     """Overlapping action: ``bone`` turns against how its sources moved over the last ``lag`` seconds (the robe after the
     body, a wing tip after its wing). srcs: [(bone, gain)]. Settled on a non-looping clip's first and last frame."""
@@ -299,7 +317,7 @@ def anim_idle_p(p):
         c.f(f"robe_{nm}", "rotation", lambda t, k=k: ([2.0, 2.6, 3.2][p] * o(t, 2, k * 1.3 + 0.6), 0,
                                                        [1.2, 1.5, 1.8][p] * o(t, 2, k * 1.7)))
     c.f("halo", "position", lambda t: (0, [0.35, 0.45, 0.5][p] * o(t, 1, 1.0), 0))
-    halo_spin(c, Lt, [30, 60, 90][p], [-45, -90, -135][p])
+    base(c, p)
     return finish(c, loop=True)
 
 
@@ -340,7 +358,7 @@ def anim_fly_p(p):
         c.f(f"robe_{nm}", "rotation", lambda t, k=k, nm=nm: (g * flow[nm] * rock(t) + 3 * math.sin(2 * w * t + k * 1.1) - 3 * math.sin(k * 1.1),
                                                              0, 2 * (math.sin(2 * w * t + k * 1.7) - math.sin(k * 1.7))))
     c.f("halo", "position", lambda t: (0, 0.3 * math.sin(w * t), 0.4 * rock(t)))
-    halo_spin(c, Lt, [30, 30, 60][p], [-45, -45, -90][p])
+    base(c, p)
     return finish(c, loop=True)
 
 
@@ -389,7 +407,6 @@ def anim_light_lances():
     wings(c, wk, tk_)
     c.scl("halo", K((0, (1, 1, 1)), (10, (1.15, 1.15, 1)), *[x for at in W for x in ((at, (1.3, 1.3, 1), "snap"), (at + 6, (1.12, 1.12, 1)))],
                     (58, (1, 1, 1), "io")))
-    halo_spin(c, 58, 120, -135, "io")
     return finish(c)
 
 
@@ -410,7 +427,6 @@ def anim_wing_gust():
               (32, (0, 0, 0), "io")],
           [(0, (0, 0, 0)), (10, (0, -26, 8), "io"), (12, (0, -28, 9)), (14, (0, 34, -10), "in3"), (18, (0, 18, -4)),
            (32, (0, 0, 0), "io")], lag=(0, 0, 1))
-    halo_spin(c, 32, 60, -90, "io")
     return finish(c)
 
 
@@ -443,7 +459,6 @@ def anim_dive():
         c.rot(f"robe_{nm}", K((0, (0, 0, 0)), (S, (-amt * 0.3, 0, 0)), (16, (amt, 0, 0), "in"), (E, (amt, 0, 0)),
                               (E + 3, (-amt * 0.4, 0, 0), "out"), (42, (0, 0, 0), "io")))
     c.pos("halo", K((0, (0, 0, 0)), (16, (0, -0.5, 1.6), "in"), (E, (0, -0.5, 1.6)), (42, (0, 0, 0))))
-    halo_spin(c, 42, 60, -90, "io")
     return finish(c)
 
 
@@ -481,8 +496,6 @@ def anim_halo_disc():
     c.scl("halo", K((0, (1, 1, 1)), (9, (1.1, 1.1, 1)), (TH - 1, (1.2, 1.2, 1)), (TH, (0, 0, 0), "hold"), (CA, (0, 0, 0)),
                     (CA, (0, 0, 0)), (CA + 1, (1.3, 1.3, 1), "snap"), (CA + 4, (1.0, 1.0, 1)), (48, (1, 1, 1))))
     c.pos("halo", K((0, (0, 0, 0)), (9, (-1.0, 0.6, 0)), (TH - 1, (-1.6, 0.2, -1.0)), (TH, (0, 0, 0), "hold"), (48, (0, 0, 0))))
-    spin(c, "halo", (0, 0), (TH, 150, "in"), (CA, 330), (48, 360, "out"))
-    spin(c, "halo_inner", (0, 0), (TH, -135, "in"), (CA, -315), (48, -360, "out"))
     c.scl("halo_inner", K((0, (1, 1, 1)), (TH, (1.15, 1.15, 1), "snap"), (CA, (1.1, 1.1, 1)), (CA + 1, (1.3, 1.3, 1), "snap"),
                           (48, (1, 1, 1), "io")))
     return finish(c)
@@ -519,7 +532,6 @@ def anim_radiant_nova():
     c.scl("halo_inner", K((0, (1, 1, 1)), (14, (0.7, 0.7, 1), "io"), (20, (1.9, 1.9, 1), "snap"), (R - 1, (1.7, 1.7, 1)),
                           (64, (1, 1, 1), "io")))
     c.pos("halo", K((0, (0, 0, 0)), (14, (0, 0, 0)), (20, (0, 0, 1.6), "snap"), (R - 1, (0, 0, 1.4)), (64, (0, 0, 0), "io")))
-    halo_spin(c, 64, 240, -270, "io")
     return finish(c)
 
 
@@ -555,7 +567,6 @@ def anim_feather_storm():
     sym(c, "{}_arm", *arm)
     sym(c, "{}_forearm", *fore)
     c.rot("neck", K((0, (0, 0, 0)), (10, (-6, 0, 0)), (V[0], (6, 0, 0), "in3"), (V[-1] + 4, (5, 0, 0)), (56, (0, 0, 0))))
-    halo_spin(c, 56, 90, -135, "io")
     return finish(c)
 
 
@@ -576,8 +587,6 @@ def anim_crystal_wardens():
               (34, (0, 0, 0), "io")],
           [(0, (0, 0, 0)), (12, (0, 4, 4)), (16, (0, -8, 8), "in3"), (34, (0, 0, 0), "io")])
     c.scl("halo_inner", K((0, (1, 1, 1)), (12, (1.25, 1.25, 1), "io"), (16, (1.5, 1.5, 1), "snap"), (34, (1, 1, 1), "io")))
-    spin(c, "halo", (0, 0), (34, 60, "io"))
-    spin(c, "halo_inner", (0, 0), (16, -180, "in"), (34, -270, "out"))
     return finish(c)
 
 
@@ -606,7 +615,6 @@ def anim_crystal_choir():
     c.scl("halo", K((0, (1, 1, 1)), (12, (1.12, 1.12, 1), "io"), (16, (1.13, 1.13, 1)), (18, (1.22, 1.22, 1), "snap"), (24, (1.16, 1.16, 1)),
                     (38, (1, 1, 1), "io")))
     c.scl("halo_inner", K((0, (1, 1, 1)), (12, (1.4, 1.4, 1)), (18, (1.8, 1.8, 1), "snap"), (38, (1, 1, 1), "io")))
-    halo_spin(c, 38, 180, -180, "io")
     return finish(c)
 
 
@@ -647,7 +655,6 @@ def anim_judgement_beam():
     wings(c, wk, [(0, (0, 0, 0)), (12, (0, -2, 8)), (S[-1] + 4, (0, 2, 4)), (72, (0, 0, 0), "io")])
     c.scl("halo", K((0, (1, 1, 1)), (12, (1.05, 1.05, 1)), *[x for at in S for x in ((at, (1.16, 1.16, 1), "snap"), (at + 5, (1.05, 1.05, 1)))],
                     (72, (1, 1, 1), "io")))
-    halo_spin(c, 72, 180, -225, "io")
     return finish(c)
 
 
@@ -676,16 +683,19 @@ def anim_stagger():
           [(0, (0, 0, 0)), (4, (0, -20, 10), "out"), (12, (0, 10, -14)), (38, (0, 10, -14)), (42, (0, -16, 12)), (50, (0, 0, 0))])
     for k, pos in enumerate(WPOS):   # feeble twitches of each pair while it hangs
         wingf(c, pos, lambda t, k=k: (0, 0, 5 * math.sin(TAU * (t - tk(14 + 3 * k)) / 0.9) * env(t, tk(14), tk(18), tk(32), tk(37))))
-    c.rot("halo", K((0, (0, 0, 0)), (4, (-10, 0, 30)), (12, (14, 0, 45)), (38, (12, 0, 75)), (44, (0, 0, 120), "out"), (50, (0, 0, 120))))
+    c.rot("halo_mount", K((0, (0, 0, 0)), (4, (-10, 0, 0)), (12, (14, 0, 0)), (38, (12, 0, 0)), (44, (0, 0, 0), "out"), (50, (0, 0, 0))))
     c.scl("halo", K((0, (1, 1, 1)), (4, (1.15, 1.15, 1), "out"), (12, (0.8, 0.8, 1)), (38, (0.82, 0.82, 1)), (42, (1.12, 1.12, 1), "out"),
                     (50, (1, 1, 1))))
-    spin(c, "halo_inner", (0, 0), (12, -45), (38, -90), (50, -180, "out"))
     return finish(c)
 
 
-def _transition(c, burst, hold_end=44, settle=60):
-    """The common frame of a stage change (70 ticks): from the base pose through ``burst`` (each bone's keys between
-    0 and ``hold_end``), settling into the base pose by ``settle`` and holding it to the end."""
+def _transition(c, burst, to, hold_end=44, settle=60, out=4):
+    """The common frame of a stage change (70 ticks): from the stage before's base pose (gone by ``out``) through
+    ``burst`` (each bone's keys between 0 and ``hold_end``, on top of the rest pose), settling into stage ``to``'s base
+    pose by ``settle`` and holding it to the end."""
+    if to > 1:
+        base(c, to - 1, lambda t: 1.0 - ramp(0, out, "out")(t))
+    base(c, to, ramp(hold_end, settle))
     end = tk(TIMINGS.scene("transition", "cinematic")) / 0.05
     for (bone, chan), keys in burst.items():
         ks = [(0, (1, 1, 1) if chan == "scale" else (0, 0, 0))] + list(keys)
@@ -700,7 +710,7 @@ def _transition(c, burst, hold_end=44, settle=60):
 def anim_phase2():
     """phase2 (70): jolted (0-3), curls into its wings, arms crossed, head bowed, as the veil wings grow (3-12), bursts
     open, wings flung wide and up, arms out, chest to the sky, the halo flaring (12-16), holds it, beating, shining
-    (16-44), settles into its hover (44-60, the base pose)."""
+    (16-44), settles into its stage-2 hover (44-60, the stage's base pose)."""
     assert TIMINGS.scene("transition", "cinematic") == 70, "phase2: authored for a 70-tick stage change"
     c = Clip("phase2", tk(70))
     trem = lambda t, a=1.0, s=0: tremor(t, 16, 20, 40, 46, a, 20, s)
@@ -715,7 +725,7 @@ def anim_phase2():
         ("halo", "scale"): [(3, (1.1, 1.1, 1)), (12, (0.7, 0.7, 1)), (16, (1.6, 1.6, 1), "snap"), (44, (1.5, 1.5, 1))],
         ("halo_inner", "scale"): [(12, (0.7, 0.7, 1)), (16, (1.7, 1.7, 1), "snap"), (44, (1.6, 1.6, 1))],
         ("halo", "position"): [(12, (0, 0, 0)), (16, (0, 0, 2.6), "snap"), (44, (0, 0, 2.4))],
-    })
+    }, 1)
     spread = {"upper": 26, "middle": 8, "lower": -14}
     for k, pos in enumerate(WPOS):
         wing(c, pos, [(0, (0, 0, 0)), (3, (-6, -26, 18), "out"), (12, (-6, -56, (-10, -4, 12)[k])),
@@ -726,15 +736,13 @@ def anim_phase2():
         wingf(c, pos, lambda t, k=k: (0, trem(t, 1.0, k + 4), trem(t, 1.5, k)))
     c.f("body", "rotation", lambda t: (trem(t, 1.2), trem(t, 0.8, 3), 0))
     symf(c, "{}_arm", lambda t: (trem(t, 1.4, 5), 0, 0))
-    spin(c, "halo", (0, 0), (16, 90, "in"), (44, 300), (70, 360, "out"))
-    spin(c, "halo_inner", (0, 0), (16, -90, "in"), (44, -315), (70, -360, "out"))
     return finish(c)
 
 
 def anim_phase3():
     """phase3 (70): struck forward as the crown wings break out behind it (0-4), rears up, arms raised to the sky, wings
     swept up into a crown, head thrown back, the halo spinning up (4-14), brings its arms down and forward in one great
-    beat, commanding (14-20), holds it, beating hard (20-44), settles into its hover (44-60, the base pose)."""
+    beat, commanding (14-20), holds it, beating hard (20-44), settles into its stage-3 hover (44-60, the stage's base pose; it starts from stage 2's, struck out of it by 4)."""
     assert TIMINGS.scene("transition", "cinematic") == 70, "phase3: authored for a 70-tick stage change"
     c = Clip("phase3", tk(70))
     trem = lambda t, a=1.0, s=0: tremor(t, 20, 24, 40, 46, a, 21, s)
@@ -748,7 +756,7 @@ def anim_phase3():
         ("{}_forearm", "rotation"): [(4, (-14, 0, 0)), (14, (-10, 0, 0), "out"), (20, (12, 0, 0), "in3"), (44, (10, 0, 0))],
         ("halo", "scale"): [(4, (0.9, 0.9, 1)), (14, (1.16, 1.16, 1), "out"), (20, (1.1, 1.1, 1)), (44, (1.08, 1.08, 1))],
         ("halo_inner", "scale"): [(4, (0.9, 0.9, 1)), (14, (1.6, 1.6, 1), "out"), (44, (1.4, 1.4, 1))],
-    })
+    }, 2)
     for k, pos in enumerate(WPOS):
         up = (40, 28, 14)[k]
         wing(c, pos, [(0, (0, 0, 0)), (4, (6, 12, -8), "snap"), (14 + k, (-4, 10, up), "out"), (20, (8, 30, -12), "in3"),
@@ -758,8 +766,6 @@ def anim_phase3():
               (39, (0, -4, 6)), (60, (0, 0, 0), "io"), (70, (0, 0, 0))])
         wingf(c, pos, lambda t, k=k: (0, 0, trem(t, 1.4, k)))
     c.f("body", "rotation", lambda t: (trem(t, 1.0), trem(t, 0.8, 3), 0))
-    spin(c, "halo", (0, 0), (14, 120, "in"), (44, 330), (70, 360, "out"))
-    spin(c, "halo_inner", (0, 0), (14, -135, "in"), (44, -315), (70, -360, "out"))
     return finish(c)
 
 
@@ -813,8 +819,6 @@ def anim_intro():
                     (70, (1.35, 1.35, 1), "io"), (96, (1.3, 1.3, 1)), (112, (1, 1, 1), "io"), (120, (1, 1, 1))))
     c.scl("halo_inner", K((0, (0.5, 0.5, 1)), (U - 2, (0.6, 0.6, 1)), (U + 2, (1.6, 1.6, 1), "snap"), (30, (1, 1, 1)), (44, (1, 1, 1)),
                           (70, (1.5, 1.5, 1), "io"), (96, (1.4, 1.4, 1)), (112, (1, 1, 1), "io"), (120, (1, 1, 1))))
-    spin(c, "halo", (0, 0), (U, 30, "in"), (40, 60, "out"), (70, 150, "in"), (96, 330), (120, 360, "out"))
-    spin(c, "halo_inner", (0, 0), (U, -45, "in"), (40, -90, "out"), (70, -225, "in"), (96, -315), (120, -360, "out"))
     return finish(c)
 
 
@@ -874,10 +878,9 @@ def anim_death():
     c.scl("halo", K((0, (1, 1, 1)), (BL + 3, (1.3, 1.3, 1), "out"), (14, (0.95, 0.95, 1)), (WG[0], (0.85, 0.85, 1)), (WG[-1] + 4, (0.7, 0.7, 1)),
                     (D, (0.6, 0.6, 1))))
     c.f("halo", "scale", lambda t: (1 + 0.08 * math.sin(t * 41) * env(t, tk(8), tk(10), tk(60), tk(70)),) * 2 + (1,))
-    c.rot("halo", K((0, (0, 0, 0)), (BL + 3, (0, 0, 30), "out"), (WG[-1] + 6, (14, 6, 90)), (D, (18, 8, 120), "out"), (140, (18, 8, 120))))
+    c.rot("halo_mount", K((0, (0, 0, 0)), (BL + 3, (0, 0, 0), "out"), (WG[-1] + 6, (14, 6, 0)), (D, (18, 8, 0), "out"), (140, (18, 8, 0))))
     c.pos("halo", K((0, (0, 0, 0)), (WG[-1] + 6, (0, -1.0, 0.6)), (D, (0, -1.6, 1.0))))
     c.scl("halo_inner", K((0, (1, 1, 1)), (BL + 3, (1.4, 1.4, 1), "out"), (20, (0.9, 0.9, 1)), (WG[-1] + 6, (0.5, 0.5, 1)), (D, (0.4, 0.4, 1))))
-    spin(c, "halo_inner", (0, 0), (BL + 3, -45, "out"), (D, -135, "out"), (140, -135))
     # the dissolve: from the wing tips inward, the body last; gone by D + 16
     gone = lambda t, a, b: 1.0 if t < tk(a) else max(0.0, 1 - min(1.0, (t - tk(a)) / tk(b - a)) ** 1.5)
     for pos in WPOS:
@@ -911,7 +914,10 @@ def anim_phase_legacy():
     """"phase": the 1.x stage-change clip, kept as the fallback the AI's grounding pulse names (unused: a flier never gets
     the pulse)."""
     from astral_seraph import anim_phase
-    return anim_phase()
+    c = anim_phase()
+    for b in SPINNING:   # they spin on their own; the pulse, should it ever play, must not unwind them
+        c.parts.pop((b, "rotation"), None)
+    return c
 
 
 # ------------------------------------------------------------------------------------------------ the set

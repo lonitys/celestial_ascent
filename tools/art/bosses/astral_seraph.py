@@ -215,9 +215,12 @@ def build_model():
         head.box((4.0 * s, 41.6, -3.3), (2, 8, 2), "hood_rim")                      # cowl lappets
     head.box((0, 42.5, -3.6), (6, 6, 2), "mask")                                    # mask
     head.box((0, 38.5, -3.6), (4, 2, 2), "mask", lower=True)                        # mask chin
-    halo = m.bone("halo", "head", (0, 43.0, 5.2))
+    # the halo and its inner ring spin in the renderer (AstralSeraph.spinningBones, about their own z): a clip never
+    # turns them, so the tilts the clips give them (the stagger's, the death's) go on the mount they hang from
+    m.bone("halo_mount", "head", (0, 43.0, 5.2))
+    halo = m.bone("halo", "halo_mount", (0, 43.0, 5.2))
     halo.plane((0, 43.0, 5.2), 28, 28, "halo")
-    halo_in = m.bone("halo_inner", "head", (0, 43.0, 5.0))
+    halo_in = m.bone("halo_inner", "halo_mount", (0, 43.0, 5.0))
     halo_in.plane((0, 43.0, 5.0), 15, 15, "halo_inner")
 
     for s, nm in sides():
