@@ -119,7 +119,7 @@ damage multiplier = clamp(1 + (mean defense ratio - 1) × strength, 1, 2.5)
 - **Example:** a target of 180 s at Standard (40 %) gives a minimum of 72 s, so at most about 6.9 % of the boss's health in any 5 s.
 
 ## 3. What players see
-- **A chat line** to the participants when the scaling first applies, and again when a multiplier changes by more than 0.1. For example: "The Frost Titan adapts to your gear: health ×1.6, damage ×1.3" ("Der Frosttitan passt sich eurer Ausrüstung an: Leben ×1,6, Schaden ×1,3").
+- **A chat line** to the participants when the scaling first applies, and again when a multiplier changes by more than 0.1. For example: "The Frost Titan adapts to your gear: health ×1.6, damage ×1.3" ("Der Frosttitan passt sich eurer Ausrüstung an: Lebenspunkte ×1,6, Schaden ×1,3").
   - It is sent only when a multiplier is above ×1.05.
   - `showScaling = false` turns it off.
 - **The boss bar:** under Finale, a ✦ after the boss's name. Otherwise it is unchanged.
