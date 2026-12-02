@@ -7,18 +7,19 @@ Attack keys are written in server ticks (``K``/``T``: tick 0 = the attack's firs
 ``lead`` ticks earlier, so on screen every impact lands on the server's impact tick. Every attack clip runs exactly its
 attack's ticks.
 
-**One base pose for every stage.** Its halo and chest star spin (the halo 60 degrees a loop, the star 180: their
-symmetry steps, which ``bosslib.SPIN_WRAP`` folds back at the export), so "main" blends 0 ticks
-(VoidSovereign.animTransition, guide rule 13): every clip that follows another without a blend must begin where the other
-ended. An attack that runs in every stage ends on stage 1's base pose (the contract) and "main" then cuts straight to
-the stage's idle, so the stage idles cannot start from postures of their own: idle, idle_p2 and idle_p3 all begin on the
-rest pose (``POSE`` stays all zero; ``stage_base`` is there for the contract's API). "main" also cuts from whatever frame
-an idle is on into the stagger, the death and the walk, so the idles never go far from that pose either (``base_check``:
-within 10 degrees and 2 pixels on every channel at every frame; the legs, straight at rest, stay so): a stage shows in
-its timing, in how much the upper body moves and in the parts it grows (BossRenderer's stage bones: the void crown and
-shoulder blades at stage 2, the spectral arms and the shard wheel at stage 3, which the stage idles move). The walks
-are a processional step-and-close whose feet stand together on the first frame and halfway: the base pose there, so the
-cut into a walk is seamless too.
+**A posture per stage.** Its halo and chest star spin in the renderer (``VoidSovereign.spinningBones``, about their own
+z: ``SPINNING``), so no clip keys their rotation, and "main" blends 5 ticks (``animTransition()`` 5) like every boss's.
+Each stage has its base pose (``POSE``, ``posed``): stage 1 stands at rest, straight-legged; stage 2 is restless (sunk
+onto bent knees in a wider stance, leaning in, the arms lifted out and the claws forward); stage 3 ravenous (lower and
+wider still, bowed forward, the arms spread). Every loop starts on its stage's pose, the stage changes end on the new
+one, and the stage-2/3-only attacks fade it out and back in (``stage_base``, the contract's ``ends``; the legs take
+their share through ``legs()``). A stage-1 attack played in stage 3 starts from rest: "attack" blends 4 ticks there,
+"main" 5 back, and "main" blends every cut out of an idle or a walk (into the stagger, the death, the walk, the idle).
+The idles still stay near their stage's pose (``base_check``: within 10 degrees and 2 pixels of their first frame on
+every channel at every frame). A stage also shows in its timing, in how much the upper body moves, in the halo's spin
+(``VoidSovereign.spinSpeed``) and in the parts it grows (BossRenderer's stage bones: the void crown and shoulder blades
+at stage 2, the spectral arms and the shard wheel at stage 3, which the stage idles move). The walks are a processional
+step-and-close whose feet stand together on the first frame and halfway.
 
 The model's legs hang from "body": they go through animkit.rig.BodyLegs (feet planted, or stepping where a key says).
 Its head looks (GeckoLib's head turn) in every clip but the scenes and the stagger: the neck, the torso and the chest
@@ -83,23 +84,83 @@ def rig():
     return _RIG["rig"]
 
 
+class _StageLegs:
+    """The legs' IK (animkit.rig.BodyLegs) with the stage poses the clip carries (``posed``: stage, weight) added to the
+    pelvis, the lean, the stance and the knees; read as the clip is evaluated, so the order of the calls does not matter."""
+
+    def __init__(self, legs):
+        self.legs = legs
+
+    def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
+        zero = lambda t: (0.0, 0.0, 0.0)
+        hip0, body0 = hip or zero, body_rot or zero
+        feet0, knee0 = feet or (lambda t: {}), knee_out or (lambda t: 0.0)
+        poses = lambda: getattr(c, "poses", [])
+
+        def add(t, key):
+            return sum((np.asarray(POSE[p][key], float) * w(t) for p, w, _ in poses()), np.zeros(3))
+
+        def feet_s(t):
+            f = dict(feet0(t))
+            fx = sum(POSE[p]["fx"] * w(t) for p, w, st in poses() if st)
+            if fx:
+                for side in ("right", "left"):
+                    a_off, eul = f.get(side, ((0, 0, 0), (0, 0, 0)))
+                    st = stance(fx)[side][0]
+                    f[side] = (tuple(np.asarray(a_off, float) + np.asarray(st, float)), eul)
+            return f
+        return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + add(t, "hip"),
+                               lambda t: np.asarray(body0(t), float) + add(t, "body"),
+                               feet_s, lambda t: knee0(t) + sum(POSE[p]["knee"] * w(t) for p, w, _ in poses()), hinge_follow)
+
+
 def legs():
     rig()
-    return _RIG["legs"]
+    return _StageLegs(_RIG["legs"])
 
 
 # ------------------------------------------------------------------------------------------------ attack clips
 
-# The stage postures (see the module notes: one base pose for every stage, so all zero).
-POSE = {p: dict(torso=(0, 0, 0), neck=(0, 0, 0)) for p in (0, 1, 2)}
+# The stage postures the loops start from and the stage-change clips end in (see the module notes). hip, body: the
+# pelvis's offset and lean (through the legs); torso, neck, arm (the right one, mirrored), fore: rotations on top of the
+# rest; fx: the feet set out to the sides (pixels); knee: the knees out; cloak: its upper panels swung back.
+POSE = {
+    0: dict(hip=(0, 0, 0), body=(0, 0, 0), torso=(0, 0, 0), neck=(0, 0, 0), arm=(0, 0, 0), fore=(0, 0, 0), fx=0.0, knee=0.0,
+            cloak=0.0),
+    1: dict(hip=(0, -1.6, 0.3), body=(3, 0, 0), torso=(4, 0, 0), neck=(-4, 0, 0), arm=(-6, 0, 8), fore=(-14, 0, 0), fx=1.2,
+            knee=4.0, cloak=3.0),
+    2: dict(hip=(0, -3.2, 0.6), body=(5, 0, 0), torso=(8, 0, 0), neck=(-8, 0, 0), arm=(-12, 0, 16), fore=(-28, 0, 0), fx=2.4,
+            knee=8.0, cloak=6.0),
+}
+
+# The parts that spin on their own (VoidSovereign.spinningBones): no clip keys their rotation.
+SPINNING = ("halo", "chest_star")
+
+
+def posed(c, p, w=None, stance=True):
+    """Stage ``p``'s base pose on clip c, weighted by w(t) (authored seconds; None: in full): the upper body here, the
+    pelvis, the lean, the stance and the knees through ``legs()`` (which reads ``c.poses``). ``stance`` False: the feet
+    are set by the clip itself (a stage change steps them into the new stance instead of sliding them)."""
+    w = w or (lambda t: 1.0)
+    c.__dict__.setdefault("poses", []).append((p, w, stance))
+    b = POSE[p]
+    c.f("torso", "rotation", lambda t, v=np.asarray(b["torso"], float): v * w(t))
+    c.f("neck", "rotation", lambda t, v=np.asarray(b["neck"], float): v * w(t))
+    for s, nm in SIDES:
+        c.f(f"{nm}_arm", "rotation", lambda t, v=np.asarray(M(b["arm"], s), float): v * w(t))
+        c.f(f"{nm}_forearm", "rotation", lambda t, v=np.asarray(b["fore"], float): v * w(t))
+    for up, _ in CLOAK:
+        c.f(up, "rotation", lambda t: (b["cloak"] * w(t), 0.0, 0.0))
 
 
 def stage_base(c):
-    """The clip's stage pose, weighted: the rest pose at every stage (``POSE``), so nothing to add."""
-    b, w = POSE[c.stage], c.stage_w
-    if any(any(v) for v in b.values()):
-        c.f("torso", "rotation", lambda t, v=np.asarray(b["torso"], float): v * w(t))
-        c.f("neck", "rotation", lambda t, v=np.asarray(b["neck"], float): v * w(t))
+    """An attack clip's stage pose (the stage-2/3-only attacks), weighted by its stage weight."""
+    posed(c, c.stage, c.stage_w)
+
+
+def ramp(a, b, e="io"):
+    """0 before tick a, eased to 1 at tick b, 1 after (authored seconds in)."""
+    return lambda t: 0.0 if t <= tk(a) else 1.0 if t >= tk(b) else ease(e, (t - tk(a)) / tk(b - a))
 
 
 # The timing contract of every attack clip lives in animkit.attacks.
@@ -182,21 +243,6 @@ def scale_track(c, bone, keys):
 def star(c, keys):
     """The chest star's scale by a track over ticks (uniform; 1 = as built)."""
     scale_track(c, "chest_star", keys)
-
-
-def turn(c, bone, step, keys):
-    """A spinning part's extra turn about z over tick keys: (tick, share of its symmetry step[, ease]). A clip ends on a
-    whole step (bosslib.SPIN_WRAP folds it back), so the next clip takes over without a jump."""
-    tr = T(*[(k[0], (k[1], 0, 0)) + tuple(k[2:]) for k in keys])
-    c.f(bone, "rotation", lambda t: (0.0, 0.0, -step * float(tr(t)[0])))
-
-
-def halo_turn(c, keys):
-    turn(c, "halo", 60.0, keys)
-
-
-def star_turn(c, keys):
-    turn(c, "chest_star", 180.0, keys)
 
 
 # Bind-space points of a hand (on the hand bone): its palm and the tip of its middle talon (curled in under the palm).
@@ -335,22 +381,17 @@ def shards_flight(c, legs_of, down=True, t0=None, t1=None, stagger_ticks=1.4, gr
 
 # ------------------------------------------------------------------------------------------------ secondary motion
 
-def ambient(c, Tl, amp=1.0, crown=1.0, shards=1.0, star_amp=0.06, star_h=2, halo=True, spin=True, hold=None):
+def ambient(c, Tl, amp=1.0, crown=1.0, shards=1.0, star_amp=0.06, star_h=2, hold=None):
     """Layers every clip carries, 0 at t = 0 and whole periods of Tl (loops seamless, attacks back where they began): the
-    crown's sway and bob, its shards hovering along their rays, the halo's turn (one symmetry step a period) and the
-    chest star's (one step) and pulse, the pauldrons floating, the cloak's ripple, the tabard's sway. Held past Tl (a
-    retimed attack clip samples its last frame ``lead`` ticks past its authored end). ``spin``: whether the halo and the
-    star turn their step over the clip (a scene clip that turns them itself passes False)."""
+    crown's sway and bob, its shards hovering along their rays, the chest star's pulse (the halo and the star spin in the
+    renderer), the pauldrons floating, the cloak's ripple, the tabard's sway. Held past Tl (a retimed attack clip samples
+    its last frame ``lead`` ticks past its authored end)."""
     from void_sovereign import shard_dir as sdir
     cl = lambda t: min(max(t, 0.0), Tl)
     m = max(1, int(round(Tl / 2.0)))
     w = lambda t, h, ph: math.sin(TAU * h * cl(t) / Tl + ph) - math.sin(ph)
     c.f("crown", "rotation", lambda t: (0, 0, crown * 2.5 * w(t, m, 0.6)))
     c.f("crown", "position", lambda t: (0, crown * 0.45 * w(t, m, 0.0), 0))
-    if spin:
-        if halo:
-            c.f("halo", "rotation", lambda t: (0, 0, -60.0 * cl(t) / Tl))
-        c.f("chest_star", "rotation", lambda t: (0, 0, -180.0 * cl(t) / Tl))
     c.f("chest_star", "scale", lambda t: (1 + star_amp * math.sin(TAU * star_h * m * cl(t) / Tl),) * 3)
     for i in range(shard_count()):
         d = sdir(i)
@@ -488,35 +529,30 @@ def ground_check(c, first, last, skip=()):
 
 # ------------------------------------------------------------------------------------------------ base pose check
 
-# How far a stage idle may go from the base pose (every channel zero) on any channel at any frame, and a walk on the
-# frames "main" cuts into it (its first, and halfway: both feet together): "main" blends 0 ticks (module notes), so it
-# cuts from any idle frame into the stagger, the death and the walk. Degrees for rotations, pixels for positions; the
-# halo's and the star's turn about z (whole symmetry steps a loop, bosslib.SPIN_WRAP) aside. Asserted.
+# How far a stage idle may go from its stage's base pose (its first frame) on any channel at any frame, and a walk on its
+# feet-together frames (its first, and halfway): the idles stay near their posture, and the walks stand on it with the
+# feet together. Degrees for rotations, pixels for positions. Asserted.
 BASE_TOL_DEG = 10.0
 BASE_TOL_PX = 2.0
-SPINNING = {("halo", 2), ("chest_star", 2)}
 
 
 def base_check(c, ticks, label):
-    """Every rotation of the clip within BASE_TOL_DEG and every position within BASE_TOL_PX of the base pose on those
-    clip ticks (the spinning parts' turn aside), and a loop's last frame equal to its first (the seam). Returns the
-    worst rotation and position, each (value, bone, axis, tick)."""
+    """Every rotation of the clip within BASE_TOL_DEG and every position within BASE_TOL_PX of its first frame (its
+    stage's base pose) on those clip ticks, and a loop's last frame equal to its first (the seam). Returns the worst
+    rotation and position, each (value, bone, axis, tick)."""
     worst = {"rotation": (0.0, "", "", 0), "position": (0.0, "", "", 0)}
     for (bone, chan) in sorted(c.parts):
         if chan not in worst:
             continue
+        v0 = c.eval(bone, chan, 0.0)
         for k in ticks:
             v = c.eval(bone, chan, tk(k))
-            for i, x in enumerate(v):
-                if chan == "rotation" and (bone, i) in SPINNING:
-                    continue
+            for i, x in enumerate(v - v0):
                 if abs(x) > worst[chan][0]:
                     worst[chan] = (abs(float(x)), bone, "xyz"[i], k)
         if c.loop is True:
             a, b = c.eval(bone, chan, 0.0), c.eval(bone, chan, c.length)
             for i in range(3):
-                if chan == "rotation" and (bone, i) in SPINNING:
-                    continue
                 assert abs(a[i] - b[i]) < 1e-3, f"{c.name}: {bone} {chan} {'xyz'[i]} does not loop ({a[i]:.3f} -> {b[i]:.3f})"
     r, q = worst["rotation"], worst["position"]
     print(f"  {c.name} ({label}): furthest from the base pose {r[0]:.1f} deg ({r[1]} {r[2]} at tick {r[3]}), "
@@ -529,11 +565,10 @@ def base_check(c, ticks, label):
 # ------------------------------------------------------------------------------------------------ idles
 
 def anim_idle_p(p):
-    """Stand loops, all from the rest pose and never far from it (module notes, ``base_check``: within 10 degrees and 2
-    pixels on every channel at every frame), so "main" can cut from any frame into the stagger, the death or the walk.
-    The legs stay straight under it (they are straight in the rest pose: a tenth of a pixel lower bends the knees 10
-    degrees), so no stage crouches; a stage shows in its timing, in how much the upper body moves and in the parts it
-    grows. Stage 1: a sovereign at rest, one slow breath a loop, the claws curling, the crown swaying, the star turning.
+    """Stand loops, each on its stage's posture and never far from it (module notes, ``base_check``: within 10 degrees and
+    2 pixels on every channel at every frame). Within a loop the pelvis only tips and turns (no sink, no roll: either
+    would bend the legs further); a stage shows in its posture, its timing, how much the upper body moves and the parts
+    it grows. Stage 1: a sovereign at rest, one slow breath a loop, the claws curling, the crown swaying, the star turning.
     Stage 2: restless, two breaths a loop: its shoulders heave, its arms lift out and its claws flex, the crown's shards
     pulse outward, the star throbs, the cloak stirs, its shoulder blades flex. Stage 3: ravenous, two quick breaths:
     each bows it a little forward, the arms spread with the claws twitching, the shards flare, the star blazes and
@@ -541,6 +576,7 @@ def anim_idle_p(p):
     name = ["idle", "idle_p2", "idle_p3"][p]
     Tl = [4.0, 3.2, 2.4][p]
     c = Clip(name, Tl, loop=True)
+    posed(c, p)
     w = lambda t, h=1, ph=0.0: math.sin(TAU * h * t / Tl + ph) - math.sin(ph)
     nb = [1, 2, 2][p]                                               # breaths a loop
     breath = lambda t: (1 - math.cos(TAU * nb * t / Tl)) / 2        # 0 at the ends, 1 at each breath's deepest
@@ -628,6 +664,7 @@ def anim_walk_p(p):
     vH = [12.5, 16.7, 20.4][p] * H                 # how far a planted foot slides back in a half loop (pixels)
     lift = [3.0, 3.4, 4.0][p]
     c = Clip(name, Tl, loop=True)
+    posed(c, p)
     half = lambda t: (int(t // H) % 2, (t - (t // H) * H) / H)   # (0: the right leads, 1: the left; u in the half)
     stepping = lambda t: math.sin(math.pi * half(t)[1]) ** 2  # 0 with the feet together, 1 at the step's widest
 
@@ -659,9 +696,7 @@ def anim_walk_p(p):
         c.f(f"{nm}_forearm", "rotation", lambda t, sw=sw: (-[6, 12, 20][p] * stepping(t) * (0.7 + 0.3 * max(0.0, -sw(t))), 0, 0))
         c.f(f"{nm}_hand", "rotation", lambda t, s=s, sw=sw: M((6 * sw(t), 0, [0, 6, 12][p] * stepping(t)), s))
     ambient(c, H, amp=[0.8, 1.1, 1.5][p], crown=[1.0, 1.2, 1.5][p], shards=[1.0, 1.4, 2.0][p],
-            star_amp=[0.05, 0.08, 0.12][p], star_h=1, spin=False)
-    c.f("halo", "rotation", lambda t: (0, 0, -60.0 * t / Tl))
-    c.f("chest_star", "rotation", lambda t: (0, 0, -180.0 * t / Tl))
+            star_amp=[0.05, 0.08, 0.12][p], star_h=1)
     # the cloak trails behind each step; the tabard flaps with the thighs (secondary)
     for k, (up, low) in enumerate(CLOAK):
         c.f(up, "rotation", lambda t: ([3, 4, 6][p] * stepping(t), 0, 0))
@@ -762,7 +797,6 @@ def anim_void_cleave():
     c.rot("left_hand", K((0, (0, 0, 0)), (16, (0, 0, -20), "snap"), (30, (0, 0, 0))))
     c.rot("spines", K((0, (0, 0, 0)), (11, (-4, 0, 0)), (16, (5, 0, 0), "snap"), (30, (0, 0, 0))))
     star(c, ((0, 1.0), (12, 1.25), (16, 1.6, "snap"), (22, 1.2), (30, 1.0)))
-    halo_turn(c, ((0, 0), (11, 0.15), (18, 0.8, "out"), (30, 1.0)))
     shard_burst(c, ((0, 0), (12, -0.8), (16, 2.5, "snap"), (30, 0)))
     ambient(c, tk(30), amp=0.6)
     for k, (up, low) in enumerate(CLOAK):
@@ -796,7 +830,6 @@ def anim_void_meteors():
     crown_lift(c, ((0, 0), (10, 4.0, "out"), (50, 4.0), (66, 0)))
     shard_burst(c, ((0, 0), (10, 2.5), (50, 2.5), (66, 0)))
     star(c, ((0, 1.0), (10, 1.35), (50, 1.35), (66, 1.0)))
-    halo_turn(c, ((0, 0), (10, 0.2), (50, 0.9), (72, 1.0)))
     ambient(c, tk(72), amp=0.8)
     for k, (up_, low) in enumerate(CLOAK):
         c.rot(up_, K((0, (0, 0, 0)), (10, (4, 0, 0)), (50, (4, 0, 0)), (66, (0, 0, 0))))
@@ -825,10 +858,8 @@ def anim_black_hole():
         c.f(f"{nm}_hand", "rotation", lambda t, s=s: (tremor(t, 15, 18, 68, 74, 3, 26, 1 + s), 0, 0))
     c.rot("spines", K((0, (0, 0, 0)), (11, (4, 0, 0)), (14, (-4, 0, 0), "snap"), (86, (0, 0, 0))))
     star(c, ((0, 1.0), (11, 1.9, "in"), (14, 0.5, "snap"), (20, 1.15), (72, 1.15), (86, 1.0)))
-    star_turn(c, ((0, 0), (11, 0.6, "in"), (14, 0.7), (86, 1.0)))
     shard_burst(c, ((0, 0), (11, -1.5), (14, -3.0, "snap"), (72, -3.0), (86, 0)))
     crown_lift(c, ((0, 0), (14, -1.5, "snap"), (72, -1.5), (86, 0)))
-    halo_turn(c, ((0, 0), (14, 0.2), (72, 0.9), (86, 1.0)))
     ambient(c, tk(86), amp=0.5)
     for k, (up, low) in enumerate(CLOAK):
         c.rot(up, K((0, (0, 0, 0)), (11, (-2, 0, 0)), (14, (-6, 0, 0), "snap"), (72, (-5, 0, 0)), (86, (0, 0, 0))))
@@ -855,7 +886,6 @@ def anim_abyssal_rend():
         c.rot(f"{nm}_hand", K((0, (0, 0, 0)), (16, (-25, 0, 0)), (20, (25, 0, 0), "snap"), (28, (22, 0, 0)), (40, (0, 0, 0))))
     c.rot("spines", K((0, (0, 0, 0)), (16, (-6, 0, 0)), (20, (8, 0, 0), "snap"), (40, (0, 0, 0))))
     star(c, ((0, 1.0), (16, 1.3), (20, 1.75, "snap"), (28, 1.5), (40, 1.0)))
-    halo_turn(c, ((0, 0), (16, 0.25), (21, 0.75, "snap"), (40, 1.0)))
     crown_lift(c, ((0, 0), (16, 2.5), (20, -1.0, "snap"), (28, -0.5), (40, 0)))
     shard_burst(c, ((0, 0), (16, -1.0), (20, 3.0, "snap"), (28, 2.5), (40, 0)))
     ambient(c, tk(40), amp=0.6)
@@ -898,7 +928,6 @@ def anim_shadow_step():
     warp(c, st - 1, st)
     star(c, ((0, 1.0), (6, 0.6), (st - 1, 0.4), (st, 1.5, "snap"), (14, 1.6, "snap"), (20, 1.2), (30, 1.0)))
     halo_scale(c, ((0, 1.0), (st - 2, 1.0), (st - 1, 0.6, "in"), (st, 1.2, "snap"), (st + 3, 1.0, "out"), (30, 1.0)))
-    halo_turn(c, ((0, 0), (st, 0.4, "snap"), (14, 0.8, "snap"), (30, 1.0)))
     shard_burst(c, ((0, 0), (st - 1, -2.5), (st, 3.0, "snap"), (12, 1.0), (14, 2.5, "snap"), (30, 0)))
     ambient(c, tk(30), amp=0.5)
     for k, (up, low) in enumerate(CLOAK):
@@ -929,7 +958,6 @@ def anim_void_snare():
     c.rot("left_forearm", K((0, (0, 0, 0)), (8, (-20, 0, 0)), (12, (-50, 0, 0), "snap"), (30, (0, 0, 0))))
     c.rot("spines", K((0, (0, 0, 0)), (8, (-4, 0, 0)), (12, (6, 0, 0), "snap"), (30, (0, 0, 0))))
     star(c, ((0, 1.0), (8, 1.3), (12, 1.6, "snap"), (18, 1.3), (30, 1.0)))
-    halo_turn(c, ((0, 0), (8, 0.2), (13, 0.8, "snap"), (30, 1.0)))
     crown_lift(c, ((0, 0), (8, 1.5), (12, -1.0, "snap"), (30, 0)))
     ambient(c, tk(30), amp=0.5)
     for k, (up, low) in enumerate(CLOAK):
@@ -954,7 +982,6 @@ def anim_wraith_call():
     c.rot("right_hand", K((0, (0, 0, 0)), (15, (0, 0, 25), "snap"), (30, (0, 0, 0))))
     c.rot("spines", K((0, (0, 0, 0)), (12, (4, 0, 0)), (15, (-8, 0, 0), "snap"), (30, (0, 0, 0))))
     star(c, ((0, 1.0), (12, 1.2), (15, 1.55, "snap"), (30, 1.0)))
-    halo_turn(c, ((0, 0), (15, 0.6, "io"), (30, 1.0)))
     crown_lift(c, ((0, 0), (12, 1.5), (15, 4.0, "snap"), (30, 0)))
     ambient(c, tk(30), amp=0.6)
     for k, (up, low) in enumerate(CLOAK):
@@ -983,7 +1010,6 @@ def anim_collapse():
                            (25, h, "in3"), (30, h), (40, ((0, 0, 0), 0), "io")))
     c.rot("spines", K((0, (0, 0, 0)), (20, (-5, 0, 0)), (25, (8, 0, 0), "in3"), (30, (6, 0, 0)), (40, (0, 0, 0))))
     star(c, ((0, 1.0), (20, 1.25), (25, 1.6, "snap"), (30, 1.4), (40, 1.0)))
-    halo_turn(c, ((0, 0), (25, 0.45, "in"), (40, 1.0)))
     crown_lift(c, ((0, 0), (20, 2.0), (25, -2.0, "snap"), (30, -1.5), (40, 0)))
     shard_burst(c, ((0, 0), (20, -1.0), (25, 3.5, "snap"), (30, 3.0), (40, 0)))
     ambient(c, tk(40), amp=0.6)
@@ -1015,7 +1041,6 @@ def anim_void_chains():
     c.rot("spines", K((0, (0, 0, 0)), (12, (4, 0, 0)), (16, (-6, 0, 0), "snap"), (108, (0, 0, 0))))
     star(c, ((0, 1.0), (12, 1.2), (16, 1.5, "snap"), (94, 1.4), (108, 1.0)))
     c.f("chest_star", "scale", lambda t: (1 + 0.12 * heave(t),) * 3)
-    halo_turn(c, ((0, 0), (16, 0.3, "snap"), (94, 0.9), (108, 1.0)))
     shard_burst(c, ((0, 0), (12, -1.0), (16, 2.0, "snap"), (94, 2.0), (108, 0)))
     ambient(c, tk(108), amp=0.6)
     for k, (up, low) in enumerate(CLOAK):
@@ -1056,7 +1081,6 @@ def anim_unmaking():
     for i in range(shard_count()):
         c.f(shard_name(i), "position", lambda t, d=sdir(i): tuple(d * (4.0 * up(t) + 2.0 * bl_(t) - 2.0 * pre(t))))
     c.f("crown", "position", lambda t: (0, 2.0 * up(t), 0))
-    halo_turn(c, ((0, 0), (16, 0.2), (92, 1.8, "lin"), (110, 2.0)))
     ambient(c, tk(110), amp=1.0)
     for k, (u, lo) in enumerate(CLOAK):
         c.f(u, "rotation", lambda t: (12 * up(t) + 6 * bl_(t), 0, 0))
@@ -1087,7 +1111,6 @@ def anim_abyssal_throne():
     c.rot("spines", K((0, (0, 0, 0)), (14, (4, 0, 0)), (26, (-8, 0, 0)), (30, (6, 0, 0), "snap"), (50, (0, 0, 0))))
     star(c, ((0, 1.0), (14, 1.1), (26, 1.8, "in"), (30, 2.0, "snap"), (36, 1.6), (50, 1.0)))
     halo_scale(c, ((0, 1.0), (26, 1.3), (30, 1.5, "snap"), (36, 1.4), (50, 1.0)))
-    halo_turn(c, ((0, 0), (26, 0.5), (31, 1.6, "snap"), (50, 2.0)))
     crown_lift(c, ((0, 0), (26, 4.0), (30, 3.0, "snap"), (36, 3.0), (50, 0)))
     shard_burst(c, ((0, 0), (14, -1.0), (26, 2.0), (30, 5.0, "snap"), (36, 4.5), (50, 0)))
     ambient(c, tk(50), amp=0.8)
@@ -1165,15 +1188,29 @@ def anim_stagger():
     return c
 
 
-def _surge(c, S, a_keys, arms_wide, hunched, crown_peak=6.0, star_peak=2.1):
-    """The stage changes' shared shape: the lead-in keys ``a_keys`` (torso, arms), then the surge on ``S``: arms flung wide,
-    head back, the crown flared and the star blazing; held shaking (to 44), settling back to the base pose by 62."""
+def _surge(c, S, a_keys, arms_wide, hunched, to, crown_peak=6.0, star_peak=2.1):
+    """The stage changes' shared shape: from the stage before's posture (gone by 4), the lead-in keys ``a_keys`` (torso,
+    arms), then the surge on ``S``: arms flung wide, head back, the crown flared and the star blazing; held shaking (to
+    44), settling into stage ``to``'s posture by 62."""
+    if to > 1:
+        posed(c, to - 1, lambda t: 1.0 - ramp(0, 4, "out")(t), stance=False)
+    posed(c, to, ramp(44, 62), stance=False)
+
+    def feet(t):
+        """The old stage's stance held, then a step into the new one as it settles: the right foot (46-52), the left
+        (50-56), each lifted as it moves, so no planted foot slides."""
+        out, k = {}, t / 0.05
+        for nm, at, sgn in (("right", 46, -1), ("left", 50, 1)):
+            f = ease("io", min(1.0, max(0.0, (k - at) / 6.0)))
+            fx = POSE[to - 1]["fx"] * (1 - f) + POSE[to]["fx"] * f
+            out[nm] = ((sgn * fx, 2.6 * math.sin(math.pi * f), 0.0), (0.0, 0.0, 0.0))
+        return out
     trem = lambda t: tremor(t, S + 2, S + 6, 42, 48, 1.0, 20)
     hipT = T((0, (0, 0, 0)), (3, (0, 0.5, 1.2), "out"), (S - 2, (0, -4.5, 0.8)), (S, (0, -0.5, 0.2), "snap"), (44, (0, -1.0, 0.2)),
              (62, (0, 0, 0)), (70, (0, 0, 0)))
     bodyT = T((0, (0, 0, 0)), (3, (-5, 0, 0), "out"), (S - 2, (hunched * 0.4, 0, 0)), (S, (-5, 0, 0), "snap"), (44, (-4, 0, 0)), (62, (0, 0, 0)),
               (70, (0, 0, 0)))
-    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, 0.4 * trem(t), 0)), body_rot=v3(bodyT),
+    legs().apply(c, hip=v3(lambda t: hipT(t) + (0, 0.4 * trem(t), 0)), body_rot=v3(bodyT), feet=feet,
                  knee_out=lambda t: float(T((0, (0, 0, 0)), (S - 2, (8, 0, 0)), (44, (4, 0, 0)), (62, (0, 0, 0)))(t)[0]))
     c.rot("torso", K(*a_keys["torso"], (S, (-20, 0, 0), "snap"), (44, (-18, 0, 0)), (62, (0, 0, 0)), (70, (0, 0, 0))))
     c.f("torso", "rotation", lambda t: (1.4 * trem(t), shake(t, 16, 1.0, 3) * env(t, tk(S + 2), tk(S + 6), tk(42), tk(48)), 0))
@@ -1190,11 +1227,9 @@ def _surge(c, S, a_keys, arms_wide, hunched, crown_peak=6.0, star_peak=2.1):
     c.rot("spines", K((0, (0, 0, 0)), (S - 2, (6, 0, 0)), (S, (-10, 0, 0), "snap"), (44, (-9, 0, 0)), (62, (0, 0, 0))))
     star(c, ((0, 1.0), (S - 2, 0.55), (S, star_peak, "snap"), (44, star_peak * 0.86), (62, 1.0)))
     halo_scale(c, ((0, 1.0), (S - 2, 0.75), (S, 1.45, "snap"), (44, 1.38), (62, 1.0)))
-    halo_turn(c, ((0, 0), (S - 2, 0.1), (S + 4, 1.4, "out"), (62, 2.0), (70, 2.0)))
-    star_turn(c, ((0, 0), (S - 2, 0.1), (S + 4, 0.7, "out"), (62, 1.0), (70, 1.0)))
     crown_lift(c, ((0, 0), (S - 2, -1.5), (S, 4.0, "snap"), (44, 3.5), (62, 0)))
     shard_burst(c, ((0, 0), (S - 2, -2.0), (S, crown_peak, "snap"), (44, crown_peak * 0.83), (62, 0)))
-    ambient(c, tk(70), amp=1.2, spin=False)
+    ambient(c, tk(70), amp=1.2)
     for k, (up, low) in enumerate(CLOAK):
         c.rot(up, K((0, (0, 0, 0)), (S - 2, (-4, 0, 0)), (S, (14, 0, 0), "snap"), (44, (12, 0, 0)), (62, (0, 0, 0))))
         c.rot(low, K((0, (0, 0, 0)), (S - 1, (-6, 0, 0)), (S + 2, (18, 0, 0), "snap"), (44, (14, 0, 0)), (62, (0, 0, 0))))
@@ -1204,27 +1239,27 @@ def _surge(c, S, a_keys, arms_wide, hunched, crown_peak=6.0, star_peak=2.1):
 def anim_phase2():
     """phase2 (70): jolted as the void wells up in it (0-3), hunches, crossing its arms over its chest star (3-14), and on
     "surge" (16) flings them wide, chest out, head back, the crown flared, the star blazing, the cloak flung up; holds it,
-    shaking (to 44), settles back to its stance (44-62)."""
+    shaking (to 44), settles into its stage-2 stance (44-62)."""
     assert TIMINGS.scene("transition", "cinematic") == 70, "phase2: authored for a 70-tick stage change"
     c = Clip("phase2", tk(70))
     S = TIMINGS.beat("phase2", "surge")[0]
     return _surge(c, S, {"torso": ((0, (0, 0, 0)), (3, (-8, 0, 0), "out"), (S - 2, (18, 0, 0))),
                          "arm": ((0, (0, 0, 0)), (3, (10, 0, 24), "out"), (S - 2, (-72, -16, 24))),
                          "fore": ((0, (0, 0, 0)), (3, (-10, 0, 0), "out"), (S - 2, (-62, 0, 0)))},
-                  (15, 0, 112), 18.0)
+                  (15, 0, 112), 18.0, 1)
 
 
 def anim_phase3():
     """phase3 (70): doubled over as the void slams through it (0-5), rises with its claws climbing over its head (5-14),
     and on "surge" (16) throws them wide, head back, a roar, the crown flared further, the star blazing; holds it, shaking
-    (to 44), settles back to its stance (44-62)."""
+    (to 44), settles into its stage-3 stance (44-62; it starts from stage 2's, doubled over out of it by 4)."""
     assert TIMINGS.scene("transition", "cinematic") == 70, "phase3: authored for a 70-tick stage change"
     c = Clip("phase3", tk(70))
     S = TIMINGS.beat("phase3", "surge")[0]
     return _surge(c, S, {"torso": ((0, (0, 0, 0)), (4, (28, 0, 0), "snap"), (S - 2, (-10, 0, 0), "out")),
                          "arm": ((0, (0, 0, 0)), (4, (-44, 0, 8), "snap"), (S - 2, (-14, 0, 150), "out")),
                          "fore": ((0, (0, 0, 0)), (4, (-40, 0, 0), "snap"), (S - 2, (-24, 0, 0), "out"))},
-                  (18, 0, 118), -6.0, crown_peak=8.0, star_peak=2.4)
+                  (18, 0, 118), -6.0, 2, crown_peak=8.0, star_peak=2.4)
 
 
 def anim_intro():
@@ -1275,15 +1310,13 @@ def anim_intro():
     star(c, ((0, 0.02), (IGN - 1, 0.05), (IGN, 1.6, "snap"), (IGN + 6, 1.0, "out"), (ROAR - 2, 0.7), (ROAR, 2.2, "snap"), (86, 1.9),
              (108, 1.0), (120, 1.0)))
     halo_scale(c, ((0, 0.01), (RISE + 10, 0.01), (30, 1.0, "out"), (ROAR, 1.45, "snap"), (86, 1.38), (108, 1.0), (120, 1.0)))
-    halo_turn(c, ((0, 0), (30, 0.0), (ROAR + 4, 1.4, "out"), (108, 2.0), (120, 2.0)))
-    star_turn(c, ((0, 0), (IGN, 0.0), (ROAR + 4, 1.4, "out"), (108, 2.0), (120, 2.0)))
     crown_lift(c, ((0, 0), (30, 0), (ROAR - 2, -1.0), (ROAR, 4.0, "snap"), (86, 3.5), (108, 0)))
     shard_burst(c, ((0, 0), (32, 0), (ROAR - 2, -2.0), (ROAR, 6.0, "snap"), (86, 5.0), (108, 0)))
     for k, (up, low) in enumerate(CLOAK):
         c.rot(up, K((0, (-6, 0, 0)), (IGN, (-6, 0, 0)), (ST, (0, 0, 0)), (ROAR - 2, (-4, 0, 0)), (ROAR, (14, 0, 0), "snap"), (86, (12, 0, 0)),
                     (108, (0, 0, 0))))
         c.rot(low, K((0, (0, 0, 0)), (ROAR - 1, (-6, 0, 0)), (ROAR + 2, (18, 0, 0), "snap"), (86, (14, 0, 0)), (108, (0, 0, 0))))
-    ambient(c, tk(120), amp=1.0, shards=0.0, spin=False)
+    ambient(c, tk(120), amp=1.0, shards=0.0)
     shards_flight(c, c, down=False, t0=RISE, t1=30)
     finish(c)
     tabard_clear(c)
@@ -1349,14 +1382,12 @@ def anim_death():
     c.f("chest_star", "scale", lambda t: (max(0.0, float(T((0, (1, 0, 0)), (5, (1.8, 0, 0), "out"), (28, (1.1, 0, 0)), (KN, (0.7, 0, 0)),
                                                             (84, (0.55, 0, 0)), (C - 1, (2.2, 0, 0), "in"), (C, (0.0, 0, 0), "snap"), (140, (0.0, 0, 0)))(t)[0])
                                               * (1 + 0.35 * math.sin(t * 61) * env(t, tk(6), tk(10), tk(KN), tk(80)))),) * 3)
-    star_turn(c, ((0, 0), (C, 2.0, "out"), (140, 2.0)))
     halo_scale(c, ((0, 1.0), (5, 1.3, "out"), (H - 2, 1.1), (H, 1.35, "snap"), (H + 5, 0.0, "in"), (140, 0.0)))
-    halo_turn(c, ((0, 0), (H, 1.0, "out"), (140, 1.0)))
     for k, (up, low) in enumerate(CLOAK):
         c.rot(up, K((0, (0, 0, 0)), (5, (-8, 0, 0), "out"), (28, (2, 0, 0)), (KN, (-10, 0, 0)), (C + 3, (8, 0, 0), "snap"), (F - 16, (-14, 0, 0)), (140, (-14, 0, 0))))
         c.rot(low, K((0, (0, 0, 0)), (6, (-10, 0, 0), "out"), (28, (4, 0, 0)), (KN, (20, 0, 0)), (C + 3, (8, 0, 0), "snap"), (F - 16, (30 + 4 * k, 0, 0)),
                      (140, (30 + 4 * k, 0, 0))))
-    ambient(c, tk(140), amp=0.8, shards=0.0, spin=False)
+    ambient(c, tk(140), amp=0.8, shards=0.0)
     shards_flight(c, c, down=True, t0=H + 2, t1=H + 18)
     finish(c, active=lambda t: t < tk(F - 20))
     tabard_clear(c, active=lambda t: t < tk(F - 20))
@@ -1379,7 +1410,10 @@ def anim_death():
 def anim_phase_legacy():
     """"phase": the 1.x stage-change clip, kept as the fallback the AI's grounding pulse names."""
     from void_sovereign import anim_phase
-    return anim_phase()
+    c = anim_phase()
+    for b in SPINNING:   # they spin on their own; the pulse, should it ever play, must not unwind them
+        c.parts.pop((b, "rotation"), None)
+    return c
 
 
 def clips():

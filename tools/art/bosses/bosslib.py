@@ -649,12 +649,11 @@ class Clip(SharedClip):
 # Euler angles, so a halo that ends an attack at 157.5 deg would visibly spin back to the next clip's 0.
 # wrap_spins keeps each listed angle inside [-step/2, step/2) by inserting invisible 0.1 ms micro-steps
 # of exactly one symmetry step. That's exact for single-axis spins, and a 360 step is exact for any bone.
-# A boss whose halo spins in the renderer (its spinningBones: the Astral Seraph, the Sun Herald, the Void Sovereign)
-# keys no clip with it, so it needs no wrap.
+# The halos of the Astral Seraph, the Sun Herald and the Void Sovereign spin in the renderer now (their
+# spinningBones), keyed by no clip, so they need no wrap.
 SPIN_WRAP = {
     "sentinel_construct": [("right_pauldron", 1, 360.0), ("left_pauldron", 1, 360.0)],
     "ender_colossus": [("crown", 1, 360.0)],
-    "void_sovereign": [("chest_star", 2, 180.0), ("halo", 2, 60.0)],
     "shield_drone": [("rune", 1, 360.0)],
 }
 _SPIN_EPS = 0.0001
