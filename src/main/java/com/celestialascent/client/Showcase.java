@@ -2698,8 +2698,9 @@ public final class Showcase {
     }
 
     /**
-     * The blends, frame by frame, where a pop would show (the seraph's "main" has no blend: every clip must start and end
-     * on its neighbours' pose): a stage-3 attack (judgement_beam) starting from idle_p3, 0 (still idle) to 6 ticks after it
+     * The blends, frame by frame, where a pop would show (the seraph's "main" blends 5 ticks, its halo spinning in the
+     * renderer; a clip should still start and end on its neighbours' pose): a stage-3 attack (judgement_beam) starting from
+     * idle_p3, 0 (still idle) to 6 ticks after it
      * is forced (the "attack" controller blends 4 ticks); its end back into the loop (72 ticks: from its last ticks to 6
      * after); and the stagger starting, the head turned to the camera (the look fades out over 5 ticks while the stagger
      * clip takes the head over), 0 to 7 ticks.
@@ -6862,7 +6863,7 @@ public final class Showcase {
             if (languageBefore != null) language(languageBefore);
             languageBefore = null;
         }), null, 0, 0, CameraType.FIRST_PERSON));
-        for (int t : new int[]{2, 12, 20, 23, 28, 36, 52, 66, 72, 86, 104}) {
+        for (int t : new int[]{2, 12, 20, 23, 28, com.celestialascent.abyss.VoidSovereign.INTRO_STAND, 52, 66, 72, 86, 104}) {
             step(20, "boss2_void_sovereign_intro_t" + t + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
                 sovereignStage(p);
                 forgetKill(p, "void_sovereign");
@@ -6876,6 +6877,20 @@ public final class Showcase {
             });
         }
         STEPS.add(new Step(5, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON));
+        // the veterans' 40-tick intro (the kill remembered) on the tick that shows "stand": standing before the cut
+        step(20, "boss2_void_sovereign_intro_veteran_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            sovereignStage(p);
+            sovereignIntroCam(p);
+        });
+        step(com.celestialascent.abyss.VoidSovereign.INTRO_STAND + FROZEN_MARGIN, "boss2_void_sovereign_intro_veteran", 0, 0,
+                CameraType.FIRST_PERSON, p -> {
+            cmd(p, sovereignIntroSummon());
+            cmd(p, "tick freeze");
+            var boss = sovereign(p);
+            if (boss != null) cmd(p, "tick step " + (1 + boss.sceneTickOf(com.celestialascent.boss.BossScene.INTRO,
+                    com.celestialascent.abyss.VoidSovereign.INTRO_STAND)));
+        });
+        STEPS.add(new Step(5, p -> cmd(p, "tick unfreeze"), null, 0, 0, CameraType.FIRST_PERSON));
     }
 
     /**
