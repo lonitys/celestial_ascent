@@ -408,10 +408,9 @@ def anim_coil():
 
 
 # The coil: Java moves it onto the ring from the swoop (NebulaLeviathan.coilPoint: its position COIL_HOVER blocks over
-# the ground from the impact to the end, coming down to it before), and draws its model at the stage's size, 16 pixels a
-# block grown STAGE_GROWTH a stage (CelestialBoss.stageScale; the float BossRenderer takes is its shadow's radius, not a
-# scale): asserted for the largest.
-COIL_HOVER, STAGE_GROWTH = 0.4, 0.08
+# the ground from the impact to the end, coming down to it before; the timings' point "coil_hover"), and draws its model
+# at the stage's size, 16 pixels a block times the timings' "stage_size" (CelestialBoss.stageScale; the float
+# BossRenderer takes is its shadow's radius, not a scale): asserted for the largest.
 
 
 def coil_ground_check(c, first, last):
@@ -419,8 +418,8 @@ def coil_ground_check(c, first, last):
     it over, at that stage's size, on any server tick from ``first`` (the swoop: it comes down from its hover, taken as
     already on the ring) to ``last``."""
     top = max(TIMINGS.attack("coil").stages)
-    size = 1 + STAGE_GROWTH * (top - 1)
-    ground = -COIL_HOVER * 16 / size
+    size = TIMINGS.point("stage_size")[top - 1]
+    ground = -TIMINGS.point("coil_hover")[0] * 16 / size
     geo = FAMILY.stage_geo(rig().geo, top)
     worst = (float("inf"), "", 0)
     for k in range(first, last + 1):

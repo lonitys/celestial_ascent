@@ -136,6 +136,11 @@ public class NebulaLeviathan extends FlyingBoss {
     // ---- coil ----
     /** The coiled ring's radius, the path its body circles on, the windup, the squeezes and how fast it laps (ticks a lap). */
     public static final double COIL_RADIUS = 4, COIL_PATH = 4.5;
+    /**
+     * How high over the ground the coil holds it (blocks; {@link #coilPoint}). Exported (the point "coil_hover", with
+     * "stage_size"): nebula_leviathan_anims.py keeps the coiling body over that ground at every stage's size.
+     */
+    public static final double COIL_HOVER = 0.4;
     public static final int COIL_WINDUP = 20, COIL_SQUEEZES = 4, COIL_GAP = HIT_GAP, COIL_LAP = 16;
     /** The windup tick it starts to swoop round its target. */
     public static final int COIL_SWOOP_FROM = 6;
@@ -667,7 +672,7 @@ public class NebulaLeviathan extends FlyingBoss {
 
     /** A point of the coil's lap: on the ring's path at angle {@code a}, its body just over the ground. */
     private Vec3 coilPoint(double a) {
-        return new Vec3(coilCentre.x + Math.cos(a) * COIL_PATH, coilCentre.y + 0.4, coilCentre.z + Math.sin(a) * COIL_PATH);
+        return new Vec3(coilCentre.x + Math.cos(a) * COIL_PATH, coilCentre.y + COIL_HOVER, coilCentre.z + Math.sin(a) * COIL_PATH);
     }
 
     /**
@@ -1766,6 +1771,8 @@ public class NebulaLeviathan extends FlyingBoss {
      */
     @Override
     protected void exportTimings(BossTimings.Extras x) {
+        x.point("coil_hover", COIL_HOVER, 0, 0);
+        exportStageSize(x);
         for (int k = 0; k < DEATH_DUST.size(); k++) x.point("dust_" + k, DEATH_DUST.get(k));
         x.point("death_head", DEATH_HEAD);
         x.beat("attack.void_bite", "lunge", BITE_LUNGE_FROM);

@@ -2270,6 +2270,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      */
     protected void exportWalk(BossTimings.Extras x) {
         x.point("walk_speed", walkSpeed(0) * 320, walkSpeed(1) * 320, walkSpeed(2) * 320);
+        exportStageSize(x);
+    }
+
+    /** The point {@code stage_size}: the render scale of each stage ({@link #stageSize}), for the art scripts' checks. */
+    protected void exportStageSize(BossTimings.Extras x) {
         x.point("stage_size", 1.0, 1.0 + STAGE_GROWTH, 1.0 + 2 * STAGE_GROWTH);
     }
 
