@@ -223,6 +223,54 @@ public final class GuideChapters {
                             "Versteckst du dich hinter einer Mauer oder in einem Loch? Nach ein paar Sekunden bricht der Boss durch deine Deckung oder steht plötzlich direkt neben dir.")
                     .build(),
 
+            // ------------------------------------------------------------------ difficulty (B1)
+            // The numbers mirror Preset, the default scalePerPlayer, GearScore, GearScaling, FightPace and CelestialBoss
+            // (SCALING_EVERY, PARTICIPANT_RADIUS); the German words those of the config's comments. GuideTests checks them.
+            chapter("difficulty", com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.ASCENDANT, com.celestialascent.weapons.WeaponKind.SWORD), "Difficulty", "Schwierigkeit")
+                    .p("intro",
+                            "How hard the bosses are is the server owner's choice: one setting in the config, the difficulty preset, applies to every boss. Standard is the default, and it is how this book describes every boss.",
+                            "Wie schwer die Bosse sind, entscheidet der Serverbetreiber: Eine Einstellung in der Konfiguration, die Schwierigkeitsstufe, gilt für alle Bosse. Standard ist voreingestellt, und so beschreibt dieses Buch jeden Boss.")
+                    .h("presets", "Three presets", "Drei Stufen")
+                    .p("presets.list",
+                            "Relaxed: 70%% health, 70%% damage, 25%% more time between attacks, 35%% more health for each extra player instead of 50%%. Bosses ignore your gear and have no minimum fight length.\n\nStandard: the bosses as this book describes them. They adapt to your gear at half strength.\n\nModpack Finale: 125%% health, 150%% damage, 20%% less time between attacks, 60%% more health for each extra player instead of 50%%. Bosses adapt to your gear in full. Their boss bars show a ✦ after the name.",
+                            "Entspannt: 70 %% Lebenspunkte, 70 %% Schaden, 25 %% mehr Zeit zwischen den Angriffen, für jeden weiteren Spieler 35 %% mehr Lebenspunkte statt 50 %%. Bosse achten nicht auf die Ausrüstung und haben keine Mindestkampfdauer.\n\nStandard: die Bosse, wie dieses Buch sie beschreibt. Sie passen sich mit halber Stärke an die Ausrüstung an.\n\nModpack-Finale: 125 %% Lebenspunkte, 150 %% Schaden, 20 %% weniger Zeit zwischen den Angriffen, für jeden weiteren Spieler 60 %% mehr Lebenspunkte statt 50 %%. Bosse schätzen die Ausrüstung voll ein. Ihre Lebensleisten zeigen ein ✦ hinter dem Namen.")
+                    .tip("presets.pace",
+                            "The pace changes only the pauses between attacks: wind-ups and warning zones take as long under every preset, so every attack stays just as easy to read.",
+                            "Das Tempo ändert nur die Pausen zwischen den Angriffen: Ausholen und Warnzonen dauern auf jeder Schwierigkeitsstufe gleich lang, jeder Angriff bleibt also genauso gut zu erkennen.")
+                    .tip("presets.config",
+                            "Server owners: bosses.preset = relaxed, standard or finale. Each boss also has a section of its own (bosses.frost_titan and so on) to change just its values. Operators can check the nearest boss with /celestialascent boss info: its preset and values, each player's gear score and how much damage its minimum fight length lets through right now.",
+                            "Für Serverbetreiber: bosses.preset = relaxed, standard oder finale. Jeder Boss hat außerdem einen eigenen Abschnitt (bosses.frost_titan und so weiter), um nur seine Werte zu ändern. Operatoren prüfen den nächsten Boss mit /celestialascent boss info: Schwierigkeitsstufe und Werte, den Ausrüstungswert jedes Spielers und wie viel Schaden seine Mindestkampfdauer gerade durchlässt.")
+                    .h("gear", "Your gear", "Deine Ausrüstung")
+                    .p("gear.text",
+                            "When the fight starts and every 5 seconds after, bosses size up the gear of every player within 64 blocks: the best melee weapon on your hotbar and your armor. If your weapon is stronger than the one this mod gives you before that boss, the boss gets more health; if your armor is stronger, it hits harder: at most 4 times its health and 2.5 times its damage. Weaker gear never makes a boss weaker.",
+                            "Zu Beginn des Kampfes und danach alle 5 Sekunden schätzen Bosse die Ausrüstung aller Spieler im Umkreis von 64 Blöcken ein: die beste Nahkampfwaffe in deiner Schnellzugriffsleiste und deine Rüstung. Ist deine Waffe stärker als die, die dir diese Mod vor diesem Boss gibt, bekommt er mehr Lebenspunkte; ist deine Rüstung stärker, schlägt er härter zu: höchstens das 4-Fache seiner Lebenspunkte und das 2,5-Fache seines Schadens. Schwächere Ausrüstung macht einen Boss nie schwächer.")
+                    .p("gear.score",
+                            "Your weapon counts with its damage, enchantments and effects such as Strength included, times its attack speed, but at most 2 hits a second, since a boss can't be hit more often than that. Your armor counts as how many typical hits of that boss you can take at your world's difficulty (Easy, Normal or Hard), with your health, armor, armor toughness and Protection.",
+                            "Deine Waffe zählt mit ihrem Schaden samt Verzauberungen und Effekten wie Stärke, mal ihre Angriffsgeschwindigkeit, aber höchstens 2 Treffer pro Sekunde, denn öfter lässt sich ein Boss nicht treffen. Deine Rüstung zählt danach, wie viele typische Treffer dieses Bosses du bei der Schwierigkeit deiner Welt (Einfach, Normal oder Schwer) aushältst, mit Lebenspunkten, Rüstung, Rüstungshärte und Schutz.")
+                    .tip("gear.counters",
+                            "A weapon a boss is weak to doesn't count extra, and neither do your constellations: bringing the right weapon or climbing the ladder never makes a boss tougher. A full armor set's bonuses do count, since they come from the gear itself.",
+                            "Eine Waffe, gegen die ein Boss schwach ist, zählt nicht extra, deine Sternbilder auch nicht: Die richtige Waffe oder dein Weg die Leiter hinauf macht einen Boss nie zäher. Die Boni eines vollen Rüstungssets zählen dagegen, denn sie kommen von der Ausrüstung selbst.")
+                    .p("gear.group",
+                            "In a group, the boss takes the average. Weaker gear counts as if it matched the mod's, so a weakly geared friend doesn't soften the boss, and one far over-geared player can push it all the way to the cap on their own. Players in creative or spectator mode don't count for the gear.",
+                            "In einer Gruppe nimmt der Boss den Durchschnitt. Schwächere Ausrüstung zählt wie die der Mod: Ein schwach ausgerüsteter Freund macht den Boss also nicht leichter, und ein einzelner weit besser ausgerüsteter Spieler kann ihn allein bis zur Obergrenze hochtreiben. Spieler im Kreativ- oder Zuschauermodus zählen bei der Ausrüstung nicht mit.")
+                    .tip("gear.ratchet",
+                            "Bringing out your best weapon later doesn't help: as long as a boss lives, each player counts with the best gear they have shown it. A chat line tells you when a boss adapts to your gear, and by how much. Server owners can turn it off in the config (showScaling).",
+                            "Die beste Waffe erst später hervorzuholen, hilft nicht: Solange ein Boss lebt, zählt jeder Spieler mit der besten Ausrüstung, die er ihm gezeigt hat. Eine Chatzeile sagt dir, wann und wie stark sich ein Boss an eure Ausrüstung anpasst. Serverbetreiber können sie in der Konfiguration abschalten (showScaling).")
+                    .tip("gear.loot",
+                            "Loot stays fair: each hit counts as a share of the boss's full health at that moment, so a better-geared player joining later never costs anyone their loot.",
+                            "Die Beute bleibt fair: Jeder Treffer zählt als Anteil an den vollen Lebenspunkten, die der Boss in diesem Moment hat. Kommt später ein besser ausgerüsteter Spieler dazu, kostet das niemanden seine Beute.")
+                    .h("net", "No melting", "Kein Wegschmelzen")
+                    .p("net.text",
+                            "Every boss has a target fight length: how long a fight against it takes under Standard with the gear this mod gives you. Its minimum fight length is 40%% of that under Standard and 70%% under Modpack Finale: in any 5 seconds a boss loses at most the share of its health this allows.",
+                            "Jeder Boss hat eine Ziel-Kampfdauer: So lange dauert ein Kampf gegen ihn unter Standard mit der Ausrüstung, die dir diese Mod gibt. Seine Mindestkampfdauer beträgt unter Standard 40 %% davon, unter Modpack-Finale 70 %%. In 5 Sekunden verliert ein Boss also höchstens den Anteil seiner Lebenspunkte, den das erlaubt.")
+                    .p("net.burst",
+                            "Every kind of damage counts: weapons, arrows, pets, turrets, magic, damage over time. A short burst gets through; only damage that comes too fast for too long is held back. Then the boss shimmers with a soft chime, and what it holds back still counts toward exhausting it.",
+                            "Jeder Schaden zählt: Waffen, Pfeile, Haustiere, Geschütztürme, Magie, Schaden über Zeit. Eine kurze Salve kommt durch; zurückgehalten wird nur Schaden, der zu lange zu schnell kommt. Dann schimmert der Boss, ein leiser Klang ertönt, und was er zurückhält, zählt trotzdem zur Erschöpfung.")
+                    .tip("net.exceptions",
+                            "Under Relaxed there is no minimum fight length. The Sentinel Constructs the Ender Colossus calls to its side never have one, and they don't adapt to your gear either: both are meant for the boss itself.",
+                            "Unter Entspannt gibt es keine Mindestkampfdauer. Die Wächterkonstrukte, die der Ender-Koloss zu Hilfe ruft, haben nie eine und passen sich auch nicht an die Ausrüstung an: Beides gilt dem Boss selbst.")
+                    .build(),
+
             // ------------------------------------------------------------------ titans
             chapter("titans", Titans.CORES.get(Element.FROST), "Elemental Titans", "Elementar-Titanen")
                     .anchor("titans")

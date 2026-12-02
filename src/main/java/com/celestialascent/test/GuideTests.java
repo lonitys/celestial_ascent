@@ -6,6 +6,11 @@ import com.celestialascent.abyss.VoidSovereign;
 import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossSummons;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.boss.difficulty.FightPace;
+import com.celestialascent.boss.difficulty.GearScaling;
+import com.celestialascent.boss.difficulty.GearScore;
+import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.datagen.LangGenDe;
 import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.guide.Guide;
@@ -247,6 +252,112 @@ public final class GuideTests {
             h.assertFalse(text.matches("(?s).*\\d%.*"), "a space before the percent sign in German: " + text);
         }
         h.succeed();
+    }
+
+    /**
+     * The Difficulty chapter (B1 spec §3): right after Boss Fights, every string in both generated language files, and its
+     * numbers the ones the code uses (Preset, the default scalePerPlayer, GearScore, GearScaling, FightPace,
+     * CelestialBoss.SCALING_EVERY and PARTICIPANT_RADIUS), in German with German numbers and the words of the config's
+     * comments.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void difficultyChapter(GameTestHelper h) {
+        GuideBook.Chapter c = GuideChapters.byId("difficulty");
+        h.assertTrue(c != null, "the codex has a difficulty chapter");
+        List<String> order = GuideChapters.ALL.stream().map(GuideBook.Chapter::id).toList();
+        h.assertTrue(order.indexOf("difficulty") == order.indexOf("boss_fights") + 1, "right after Boss Fights: " + order);
+        Map<String, String> en = langFile("en_us"), de = langFile("de_de");
+        List<String> keys = new ArrayList<>();
+        keys.add(c.titleKey());
+        for (GuideBook.Element e : c.elements()) {
+            if (e instanceof GuideBook.Heading hd) keys.add(hd.key());
+            else if (e instanceof GuideBook.Text t) keys.add(t.key());
+        }
+        var strings = GuideBook.strings();
+        for (String key : keys) {
+            String e = en.get(key), d = de.get(key);
+            h.assertTrue(e != null && !e.isBlank() && !e.equals(key), "English text for " + key + " (run runData?)");
+            h.assertTrue(d != null && !d.isBlank() && !d.equals(key), "German text for " + key + " (run runData?)");
+            h.assertTrue(!e.equals(d), "German differs from English: " + key);
+            CoreTests.eq(h, strings.get(key)[0], e, "en_us is up to date for " + key);
+            CoreTests.eq(h, strings.get(key)[1], d, "de_de is up to date for " + key);
+            // German numbers: a decimal comma and a space before the percent sign ("2,5", "40 %").
+            h.assertFalse(d.matches("(?s).*\\d\\.\\d.*"), "no decimal point in German: " + d);
+            h.assertFalse(d.matches("(?s).*\\d%.*"), "a space before the percent sign in German: " + d);
+        }
+        String p = GuideBook.PREFIX + "difficulty.";
+        double perPlayer = BossTuning.Globals.DEFAULT.scalePerPlayer();
+        String relaxedPlayer = pct(perPlayer * Preset.RELAXED.perPlayerFactor), finalePlayer = pct(perPlayer * Preset.FINALE.perPlayerFactor);
+        String presets = en.get(p + "presets.list");
+        for (String part : List.of(pct(Preset.RELAXED.health) + "%% health", pct(Preset.RELAXED.damage) + "%% damage",
+                pct(Preset.RELAXED.attackPace - 1) + "%% more time between attacks",
+                relaxedPlayer + "%% more health for each extra player instead of " + pct(perPlayer) + "%%",
+                pct(Preset.FINALE.health) + "%% health", pct(Preset.FINALE.damage) + "%% damage",
+                pct(1 - Preset.FINALE.attackPace) + "%% less time between attacks",
+                finalePlayer + "%% more health for each extra player instead of " + pct(perPlayer) + "%%", "\u2726")) {
+            h.assertTrue(presets.contains(part), "presets text says \"" + part + "\": " + presets);
+        }
+        // The gear scaling's strength in words: off, half, full.
+        CoreTests.eq(h, List.of(0.0, 0.5, 1.0), List.of(Preset.RELAXED.gearScaling, Preset.STANDARD.gearScaling, Preset.FINALE.gearScaling),
+                "the presets' gear scaling the text describes as ignore, half strength, in full");
+        CoreTests.eq(h, 0.0, Preset.RELAXED.minFightShare, "Relaxed has no minimum fight length, as the text says");
+        for (String part : List.of("ignore your gear", "adapt to your gear at half strength", "adapt to your gear in full")) {
+            h.assertTrue(presets.contains(part), "presets text says \"" + part + "\": " + presets);
+        }
+        String gear = en.get(p + "gear.text");
+        for (String part : List.of("every " + seconds(CelestialBoss.SCALING_EVERY) + " seconds",
+                "within " + (int) CelestialBoss.PARTICIPANT_RADIUS + " blocks",
+                num(GearScaling.MAX_HEALTH) + " times its health", num(GearScaling.MAX_DAMAGE) + " times its damage")) {
+            h.assertTrue(gear.contains(part), "gear text says \"" + part + "\": " + gear);
+        }
+        String score = en.get(p + "gear.score");
+        h.assertTrue(score.contains("at most " + num(GearScore.MAX_HITS_PER_SECOND) + " hits a second"), "hits a second: " + score);
+        String net = en.get(p + "net.text");
+        for (String part : List.of(pct(Preset.STANDARD.minFightShare) + "%%", pct(Preset.FINALE.minFightShare) + "%%",
+                "in any " + seconds(FightPace.WINDOW) + " seconds")) {
+            h.assertTrue(net.contains(part), "safety net text says \"" + part + "\": " + net);
+        }
+
+        // German, with the words of the config's comments and the chat line.
+        String dePresets = de.get(p + "presets.list"), deGear = de.get(p + "gear.text"), deNet = de.get(p + "net.text");
+        for (String part : List.of(pct(Preset.RELAXED.health) + " %% Lebenspunkte", pct(Preset.RELAXED.damage) + " %% Schaden",
+                pct(Preset.RELAXED.attackPace - 1) + " %% mehr Zeit",
+                relaxedPlayer + " %% mehr Lebenspunkte statt " + pct(perPlayer) + " %%",
+                pct(Preset.FINALE.health) + " %% Lebenspunkte", pct(Preset.FINALE.damage) + " %% Schaden",
+                pct(1 - Preset.FINALE.attackPace) + " %% weniger Zeit",
+                finalePlayer + " %% mehr Lebenspunkte statt " + pct(perPlayer) + " %%", "\u2726",
+                "Entspannt:", "Standard:", "Modpack-Finale:", "Bosse achten nicht auf die Ausrüstung",
+                "passen sich mit halber Stärke an die Ausrüstung an", "schätzen die Ausrüstung voll ein", "keine Mindestkampfdauer")) {
+            h.assertTrue(dePresets.contains(part), "German presets text says \"" + part + "\": " + dePresets);
+        }
+        h.assertTrue(de.get(p + "intro").contains("Schwierigkeitsstufe"), "German intro names the Schwierigkeitsstufe: " + de.get(p + "intro"));
+        for (String part : List.of("alle " + secondsDe(CelestialBoss.SCALING_EVERY) + " Sekunden",
+                "im Umkreis von " + (int) CelestialBoss.PARTICIPANT_RADIUS + " Blöcken",
+                "das " + numDe(GearScaling.MAX_HEALTH) + "-Fache seiner Lebenspunkte", "das " + numDe(GearScaling.MAX_DAMAGE) + "-Fache seines Schadens")) {
+            h.assertTrue(deGear.contains(part), "German gear text says \"" + part + "\": " + deGear);
+        }
+        String deScore = de.get(p + "gear.score");
+        h.assertTrue(deScore.contains("höchstens " + numDe(GearScore.MAX_HITS_PER_SECOND) + " Treffer pro Sekunde"), "German hits a second: " + deScore);
+        for (String part : List.of(pct(Preset.STANDARD.minFightShare) + " %%", pct(Preset.FINALE.minFightShare) + " %%",
+                "In " + secondsDe(FightPace.WINDOW) + " Sekunden", "Mindestkampfdauer")) {
+            h.assertTrue(deNet.contains(part), "German safety net text says \"" + part + "\": " + deNet);
+        }
+        h.succeed();
+    }
+
+    /** A share as a whole percent ("70"). */
+    private static String pct(double share) {
+        return String.valueOf(Math.round(share * 100));
+    }
+
+    /** A number as the texts write it: "4", "2.5". */
+    private static String num(double v) {
+        return v == Math.rint(v) ? String.valueOf((int) v) : String.valueOf(v);
+    }
+
+    /** A number as the German texts write it: "4", "2,5". */
+    private static String numDe(double v) {
+        return num(v).replace('.', ',');
     }
 
     /** Ticks as seconds the way the texts write them: "3", "2.5". */
