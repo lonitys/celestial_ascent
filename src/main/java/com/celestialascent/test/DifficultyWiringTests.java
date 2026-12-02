@@ -2,16 +2,24 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.boss.difficulty.GearScaling;
+import com.celestialascent.boss.difficulty.GearScore;
 import com.celestialascent.boss.difficulty.Preset;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -113,5 +121,173 @@ public final class DifficultyWiringTests {
             CoreTests.cleanUp(h, boss, victim);
             h.succeed();
         });
+    }
+
+    /** Ascendant gear raises the Frost Titan's health and damage as the formulas say (Standard: strength 0.5). */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_apply")
+    public static void gearScalingRaisesHealthAndDamage(GameTestHelper h) {
+        FrostTitan boss = frost(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        ascendant(h, p, true);
+        boss.retune(BossTuning.DEFAULT);
+        BossReference.Row row = BossReference.row("frost_titan");
+        double hit = row.typicalHit() * BossTuning.DEFAULT.damage();
+        double off = GearScore.offense(p, boss) / row.offense();
+        double def = GearScore.defense(p, boss, hit) / GearScore.referenceDefense(row, hit);
+        double hm = GearScaling.health(off, 0.5), dm = GearScaling.damage(def, 0.5);
+        near(h, hm, boss.gearMultipliers().health(), 1e-6, "health multiplier");
+        near(h, dm, boss.gearMultipliers().damage(), 1e-6, "damage multiplier");
+        near(h, boss.baseMaxHealth() * hm, boss.effectiveMaxHealth(), 0.05, "max health");
+        near(h, dm, boss.damageFactor(), 1e-6, "damage factor");
+        h.assertTrue(hm > 1.25 && dm > 1.1, "Ascendant gear is far above netherite: health x" + hm + ", damage x" + dm);
+        near(h, off, boss.gearBest(p.getUUID()).offense(), 1e-9, "the ratchet holds the offense ratio");
+        // The typical hit is the boss's before any gear scaling: a second update, with the damage factor now raised, gives
+        // the same defense ratio (a hit grown with the factor would raise it again: the Ascendant set's toughness stands
+        // up better to a bigger hit than netherite's).
+        boss.rescaleNow();
+        near(h, def, boss.gearBest(p.getUUID()).defense(), 1e-9, "the defense ratio after a second update");
+        near(h, dm, boss.gearMultipliers().damage(), 1e-6, "the damage multiplier after a second update");
+        CoreTests.cleanUp(h, boss, p);
+        h.succeed();
+    }
+
+    /** Rescaling for gear keeps the health fraction, as a rescale for players arriving does. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_fraction")
+    public static void gearScalingKeepsTheHealthFraction(GameTestHelper h) {
+        FrostTitan boss = frost(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        p.getInventory().clearContent();
+        boss.retune(BossTuning.DEFAULT);
+        near(h, boss.baseMaxHealth(), boss.effectiveMaxHealth(), 0.05, "a bare player: no gear scaling");
+        boss.setHealth(boss.getMaxHealth() * 0.5f);
+        ascendant(h, p, false);
+        boss.rescaleNow();
+        h.assertTrue(boss.effectiveMaxHealth() > 1.1 * boss.baseMaxHealth(), "raised: " + boss.effectiveMaxHealth());
+        near(h, 0.5, boss.getHealth() / boss.getMaxHealth(), 1e-3, "the health fraction");
+        CoreTests.cleanUp(h, boss, p);
+        h.succeed();
+    }
+
+    /** Above the 1024 attribute cap the gear scaling works through the damage scale. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_cap")
+    public static void gearScalingPassesTheAttributeCap(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        EnderColossus boss = h.spawn(Empire.COLOSSUS.get(), AT);
+        boss.setNoAi(true);
+        boss.skipIntro();
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        ascendant(h, p, false);
+        boss.retune(BossTuning.forPreset(Preset.FINALE));
+        double off = GearScore.offense(p, boss) / BossReference.row("ender_colossus").offense();
+        near(h, boss.baseMaxHealth() * 1.25 * GearScaling.health(off, 1.0), boss.effectiveMaxHealth(), 0.1, "finale x gear");
+        near(h, CelestialBoss.ATTRIBUTE_CAP, boss.getMaxHealth(), 1e-3, "the attribute at the cap");
+        CoreTests.cleanUp(h, boss, p);
+        h.succeed();
+    }
+
+    /** The ratchet: a player who switches back to a weak weapon keeps counting with the strong one. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_ratchet")
+    public static void ratchetKeepsTheBestWeapon(GameTestHelper h) {
+        FrostTitan boss = frost(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        p.getInventory().clearContent();
+        p.getInventory().setItem(0, new ItemStack(Items.WOODEN_SWORD));
+        boss.retune(BossTuning.DEFAULT);
+        near(h, 1, boss.gearMultipliers().health(), 1e-9, "a wooden sword: no scaling");
+        ascendant(h, p, false);
+        boss.rescaleNow();
+        double raised = boss.gearMultipliers().health();
+        h.assertTrue(raised > 1.25, "the Ascendant sword raises it: x" + raised);
+        p.getInventory().setItem(0, new ItemStack(Items.WOODEN_SWORD));
+        boss.rescaleNow();
+        near(h, raised, boss.gearMultipliers().health(), 1e-9, "back to the wooden sword: still raised");
+        CoreTests.cleanUp(h, boss, p);
+        h.succeed();
+    }
+
+    /** A player who leaves drops out of the mean, and the health follows with its fraction. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_leave")
+    public static void leavingPlayerDropsOutOfTheMean(GameTestHelper h) {
+        FrostTitan boss = frost(h);
+        ServerPlayer strong = Bosses2Tests.survivalPlayer(h, new Vec3(6.5, 2, 4.5));
+        ServerPlayer medium = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 4.5));
+        ascendant(h, strong, false);
+        medium.getInventory().clearContent();
+        medium.getInventory().setItem(0, BenchGear.enchanted(h.getLevel(), "minecraft:netherite_sword", Enchantments.SHARPNESS, 4));
+        boss.retune(BossTuning.DEFAULT);
+        BossReference.Row row = BossReference.row("frost_titan");
+        double strongRatio = GearScore.offense(strong, boss) / row.offense(), mediumRatio = GearScore.offense(medium, boss) / row.offense();
+        double both = GearScaling.health((strongRatio + mediumRatio) / 2, 0.5);
+        near(h, both, boss.gearMultipliers().health(), 1e-6, "the mean of both");
+        near(h, CelestialBoss.scaledHealth(boss.baseMaxHealth() * both, 2, 0.5), boss.effectiveMaxHealth(), 0.05, "two players");
+        h.getLevel().getServer().getPlayerList().remove(strong);
+        boss.rescaleNow();
+        near(h, GearScaling.health(mediumRatio, 0.5), boss.gearMultipliers().health(), 1e-6, "only the reference-strong player");
+        near(h, boss.baseMaxHealth(), boss.effectiveMaxHealth(), 0.05, "one player at reference gear: x1");
+        CoreTests.cleanUp(h, boss, medium);
+        h.succeed();
+    }
+
+    /** The ratchet is saved with the boss: a reload mid-fight keeps each player's best. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_reload")
+    public static void gearRatchetSurvivesAReload(GameTestHelper h) {
+        FrostTitan boss = frost(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        ascendant(h, p, true);
+        boss.retune(BossTuning.DEFAULT);
+        GearScaling.Ratios best = boss.gearBest(p.getUUID());
+        h.assertTrue(best != null, "the player was seen");
+        CompoundTag tag = boss.saveWithoutId(new CompoundTag());
+        FrostTitan copy = Titans.FROST_TITAN.get().create(h.getLevel());
+        copy.load(tag);
+        CoreTests.eq(h, best, copy.gearBest(p.getUUID()), "the ratchet after a reload");
+        CoreTests.cleanUp(h, boss, p);
+        h.succeed();
+    }
+
+    /**
+     * A creative player's gear doesn't count, so a bystander's hotbar never ratchets the score: no ratchet entry, not in
+     * the mean. The player still counts as a participant for the health per player.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_creative")
+    public static void creativeGearDoesNotScale(GameTestHelper h) {
+        FrostTitan boss = frost(h);
+        ServerPlayer creative = Bosses2Tests.survivalPlayer(h, new Vec3(6.5, 2, 4.5));
+        ServerPlayer reference = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 4.5));
+        ascendant(h, creative, true);
+        creative.setGameMode(GameType.CREATIVE);
+        reference.getInventory().clearContent();
+        reference.getInventory().setItem(0, BenchGear.enchanted(h.getLevel(), "minecraft:netherite_sword", Enchantments.SHARPNESS, 4));
+        boss.retune(BossTuning.DEFAULT);
+        h.assertTrue(boss.gearBest(creative.getUUID()) == null, "the creative player is not in the ratchet");
+        near(h, 1, boss.gearMultipliers().health(), 1e-9, "health multiplier: only the reference-strong player's gear counts");
+        near(h, 1, boss.gearMultipliers().damage(), 1e-9, "damage multiplier");
+        near(h, CelestialBoss.scaledHealth(boss.baseMaxHealth(), 2, 0.5), boss.effectiveMaxHealth(), 0.05,
+                "both count for the health per player");
+        creative.setGameMode(GameType.SURVIVAL);
+        boss.rescaleNow();
+        h.assertTrue(boss.gearMultipliers().health() > 1.1, "in survival the same gear raises it: x" + boss.gearMultipliers().health());
+        CoreTests.cleanUp(h, boss, creative);
+        h.getLevel().getServer().getPlayerList().remove(reference);
+        h.succeed();
+    }
+
+    /**
+     * A ratio that is not finite is never observed: a hand-made tuning with a reference gear of 0 (the config's resolver
+     * never gives one) divides by zero, and the player stays out of the ratchet instead of counting as x1.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_gear_broken")
+    public static void brokenRatiosAreNotObserved(GameTestHelper h) {
+        FrostTitan boss = frost(h);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        ascendant(h, p, true);
+        BossTuning d = BossTuning.DEFAULT;
+        boss.retune(new BossTuning(d.preset(), d.health(), d.damage(), d.attackPace(), d.gearScaling(), d.minFightShare(),
+                d.perPlayer(), 0, d.showScaling()));
+        h.assertTrue(boss.gearBest(p.getUUID()) == null, "not observed: " + boss.gearBest(p.getUUID()));
+        CoreTests.eq(h, GearScaling.Multipliers.NONE, boss.gearMultipliers(), "no scaling");
+        near(h, boss.baseMaxHealth(), boss.effectiveMaxHealth(), 0.05, "the health stays finite and unscaled");
+        CoreTests.cleanUp(h, boss, p);
+        h.succeed();
     }
 }

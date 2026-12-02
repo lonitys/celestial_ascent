@@ -72,6 +72,10 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
 - **Task 10** (bosses read their tuning: preset health, per-player health, damage factor): none. Standard with the
   default global options gives every old number exactly (health ×1, +50 % per added player, damage ×1); the full suite
   (1278) passed unchanged.
+- **Task 11** (gear scaling at Standard 0.5, with the ratchet): none. The mock players of old tests report creative,
+  and a creative player's gear doesn't count; their survival players are bare, hold a single item below a boss's
+  reference, or wear strong armor only in checks without a boss's hit. No multiplier rises, and the full suite (1286)
+  passed unchanged.
 
 ## Attack survey (2.0)
 

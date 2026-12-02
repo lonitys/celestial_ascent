@@ -2,6 +2,8 @@ package com.celestialascent.boss;
 
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.boss.difficulty.GearScaling;
+import com.celestialascent.boss.difficulty.GearScore;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.ModConfig;
@@ -252,6 +254,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private BossTuning tuning;
     /** A GameTest's or the bench's tuning ({@link #retune}), used instead of the config; never saved. */
     private BossTuning tuningOverride;
+    /**
+     * The gear scaling's ratchet: each player's best ratios in this fight (B1 spec §2). Saved ("GearBest"). It lives as long
+     * as the boss entity, deliberately also across a party wipe: a party that comes back to the same boss in weaker gear
+     * keeps counting with the best it showed. A new boss starts empty.
+     */
+    private final GearScaling gear = new GearScaling();
+    /** The gear scaling's multipliers since the last scaling update (x1 before the first, and always on a client). */
+    private GearScaling.Multipliers gearMult = GearScaling.Multipliers.NONE;
     private float damageScale = 1f;
     /** Where the boss belongs: its altar (summoned), else where it appeared (set on its first tick). Saved. */
     private BlockPos home;
@@ -2348,21 +2358,33 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * Players within {@link #PARTICIPANT_RADIUS} blocks, alive and no spectators (creative players count, as in 1.x).
-     * "Within" is a box around the boss: its bounding box inflated by the radius on every side (an AABB
-     * inflate), so a player near a corner of that box, more than 64 blocks away in a straight line, still counts.
+     * Players within {@link #PARTICIPANT_RADIUS} blocks, alive and no spectators (creative players count, as in 1.x, for
+     * the health per player; their gear doesn't count, {@link #scaleToGear}). "Within" is a box around the boss: its
+     * bounding box inflated by the radius on every side (an AABB inflate), so a player near a corner of that box, more
+     * than 64 blocks away in a straight line, still counts.
      */
     public List<Player> participants() {
         return level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(PARTICIPANT_RADIUS), p -> !p.isSpectator() && p.isAlive());
     }
 
     /**
-     * The multiplier on every hit of this boss and its helpers (B1 spec §1): its tuning's damage (preset, global option,
-     * its own section). Its minions, the Ender Colossus's bullets, the Sun Herald's sun fire and the Void Sovereign's
-     * wraiths use it too: a new damage path of a boss multiplies by it. Server side, as damage is ({@link #tuning()}).
+     * The multiplier on every hit of this boss and its helpers (B1 spec §1, §2): its tuning's damage (preset, global
+     * option, its own section) times the gear scaling's damage multiplier. Its minions, the Ender Colossus's bullets, the
+     * Sun Herald's sun fire and the Void Sovereign's wraiths use it too: a new damage path of a boss multiplies by it.
+     * Server side, as damage is ({@link #tuning()}; on a client the gear scaling is x1).
      */
     public double damageFactor() {
-        return tuning().damage();
+        return tuning().damage() * gearMult.damage();
+    }
+
+    /** The gear scaling's multipliers since the last scaling update (x1 without it). Server side. */
+    public GearScaling.Multipliers gearMultipliers() {
+        return gearMult;
+    }
+
+    /** A player's best gear ratios in this fight (the ratchet), or null if never seen. Server side. */
+    public @org.jetbrains.annotations.Nullable GearScaling.Ratios gearBest(UUID player) {
+        return gear.best(player);
     }
 
     private void updateScaling() {
@@ -2370,8 +2392,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         scaledOnce = true;
         if (tuningOverride == null) tuning = configTuning();
         BossTuning t = tuning();
-        int players = Math.max(1, participants().size());
-        double effective = scaledHealth(baseMaxHealth() * t.health(), players, t.perPlayer());
+        List<Player> around = participants();
+        int players = Math.max(1, around.size());
+        gearMult = scaleToGear(around, t);
+        double effective = scaledHealth(baseMaxHealth() * t.health() * gearMult.health(), players, t.perPlayer());
         double attribute = Math.min(effective, ATTRIBUTE_CAP);
         AttributeInstance inst = getAttribute(Attributes.MAX_HEALTH);
         damageScale = (float) damageScaleFor(effective);
@@ -2380,6 +2404,35 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             inst.setBaseValue(attribute);
             setHealth((float) (fraction * attribute));
         }
+    }
+
+    /**
+     * Gear scaling (B1 spec §2): each participant's ratios to this boss's reference go into the ratchet, and the mean of
+     * the present players' best becomes the multipliers. The ratios are the player's offense over the reference offense,
+     * and its defense over the reference defense, both against the boss's typical hit at its tuning's damage (the preset,
+     * the global option, its section), before any gear scaling, so the damage multiplier never feeds back into the ratio;
+     * each reference is multiplied by the boss's referenceGear. The world difficulty, which vanilla applies to a mob's hit
+     * on a player before armor, is left out ("at the current preset"): it moves a defense ratio near the reference by
+     * about 2 %, one with armor at vanilla's cap of 20 by up to 13 % (Hard, Easy the other way).
+     * <p>
+     * Creative players are not scored (no ratchet entry, not in the mean), so a bystander's hotbar never raises the boss;
+     * they still count for the health per player. A ratio that is not finite is never observed (GearScore.sane makes it
+     * unlikely). None for a boss without a reference row or with gear scaling off.
+     */
+    private GearScaling.Multipliers scaleToGear(List<Player> around, BossTuning t) {
+        BossReference.Row row = BossReference.row(bossId().getPath());
+        if (row == null || t.gearScaling() <= 0) return GearScaling.Multipliers.NONE;
+        double hit = row.typicalHit() * t.damage();
+        double offenseRef = row.offense() * t.referenceGear();
+        double defenseRef = GearScore.referenceDefense(row, hit) * t.referenceGear();
+        List<UUID> present = new ArrayList<>();
+        for (Player p : around) {
+            if (p.isCreative() || p.isSpectator()) continue;
+            double offense = GearScore.offense(p, this) / offenseRef, defense = GearScore.defense(p, this, hit) / defenseRef;
+            if (Double.isFinite(offense) && Double.isFinite(defense)) gear.observe(p.getUUID(), new GearScaling.Ratios(offense, defense));
+            present.add(p.getUUID());
+        }
+        return gear.multipliers(present, t.gearScaling());
     }
 
     /**
@@ -3121,6 +3174,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         super.addAdditionalSaveData(tag);
         tag.putInt("Phase", phase());
         tag.putFloat("DamageScale", damageScale);
+        tag.put("GearBest", gear.save());
         if (home != null) tag.put("Home", NbtUtils.writeBlockPos(home));
         tag.putBoolean("IntroDone", introDone);
         if (minorBoss) tag.putBoolean("MinorBoss", true);
@@ -3185,6 +3239,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         sceneResumed = s != BossScene.NONE;
         entityData.set(PHASE, tag.getInt("Phase"));
         damageScale = tag.contains("DamageScale") ? Math.max(1f, tag.getFloat("DamageScale")) : 1f;
+        if (tag.contains("GearBest")) gear.load(tag.getCompound("GearBest"));
         NbtUtils.readBlockPos(tag, "Home").ifPresent(p -> home = p);
         refreshBarName();
     }
