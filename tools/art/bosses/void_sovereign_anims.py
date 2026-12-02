@@ -638,6 +638,8 @@ def anim_idle_p(p):
 
 # ------------------------------------------------------------------------------------------------ walks
 
+# Each stage's walk cycle (seconds, whole ticks): two steps and two closes, quick enough for its ground speed.
+WALK_CYCLE = [0.9, 1.0, 1.1]
 # Within each half of a walk loop: the leading foot's swing, then the closing foot's (shares of the half).
 LEAD_SWING, CLOSE_SWING = (0.0, 0.4), (0.5, 0.9)
 
@@ -665,14 +667,18 @@ def anim_walk_p(p):
     """Walk loops: a processional step-and-close. In each half of the loop one foot steps out ahead and the other closes
     up beside it (the right leads in the first half, the left in the second), so both feet stand together under it on
     the first frame and halfway: the base pose there (``base_check``), which "main" cuts into from any idle frame. The
-    feet are on IK paths (planted feet slide back at its ground speed, the old stride's: 12.5, 16.7 and 20.4 pixels a
-    second; a stepping foot lifts through its swing), the hips dip as the feet spread. Stage 1: a slow, stately
-    procession, the cloak trailing. Stage 2: heavier, the shoulders rolling into each step, the arms out. Stage 3: a
-    stalk, quicker and longer steps, leaning into each, the arms flung wide and the claws spread."""
+    feet are on IK paths (planted feet slide back at its ground speed; a stepping foot lifts through its swing, rolling on
+    its sole; held in the bake: ``planted``), the hips dip as the feet spread. It walks 3.1 blocks a second
+    (VoidSovereign's speed, the timings' walk_speed), so each stage's cycle (``WALK_CYCLE``) is as quick as its legs'
+    reach asks: the ground passes ``vH`` in a half loop (rig.stride for the whole half), the leading foot lands 0.6 of
+    that ahead. Stage 1: a stately procession, the cloak trailing. Stage 2: heavier, the shoulders rolling into each
+    step, the arms out. Stage 3: a stalk, lower and longer steps, leaning into each, the arms flung wide and the claws
+    spread."""
     name = ["walk", "walk_p2", "walk_p3"][p]
-    Tl = [2.4, 2.0, 1.8][p]
+    Tl = WALK_CYCLE[p]
     H = Tl / 2
-    vH = [12.5, 16.7, 20.4][p] * H                 # how far a planted foot slides back in a half loop (pixels)
+    # how far a planted foot slides back in a half loop (pixels): the ground's way over it at the stage's speed and size
+    vH = 2 * rk.stride(TIMINGS.point("walk_speed")[p], TIMINGS.point("stage_size")[p], 1.0, H)
     lift = [3.0, 3.4, 4.0][p]
     c = Clip(name, Tl, loop=True)
     posed(c, p)
@@ -687,7 +693,7 @@ def anim_walk_p(p):
             z, y, pt = step_close(u, vH, ll, swing)
             out[nm] = ((0.0, y, z), (pt, 0, 0))
         return out
-    dip = [1.6, 1.9, 2.3][p]                      # the hips dip as the feet spread (the legs are straight at rest)
+    dip = [3.5, 3.8, 4.2][p]                      # the hips dip as the feet spread (the legs are straight at rest)
     lean = [0.0, 2.5, 4.0][p]
     side = lambda t: math.sin(TAU * t / Tl)                  # + while the right leads
     # the weight goes over the planted foot: the left while the right steps out, the right while the left closes, and
@@ -695,7 +701,7 @@ def anim_walk_p(p):
     weight = lambda t: math.sin(TAU * half(t)[1]) * (1 if half(t)[0] == 0 else -1)
     legs().apply(c, hip=lambda t: (0.5 * weight(t), -dip * math.sin(math.pi * half(t)[1]) ** 1.5, 0.0),
                  body_rot=lambda t: ((1.0 + 0.4 * lean) * stepping(t), -[4, 5, 6][p] * side(t), [1.0, 1.3, 1.6][p] * weight(t)),
-                 feet=feet, knee_out=lambda t: [0.0, 2.0, 4.0][p] * stepping(t))
+                 feet=_RIG["legs"].pivoted(feet), knee_out=lambda t: [0.0, 2.0, 4.0][p] * stepping(t), planted=rk.PLANTED_DRIFT)
     c.f("torso", "rotation", lambda t: ((1.5 + lean) * stepping(t), [6, 7, 8][p] * side(t), -1.2 * side(t)))
     c.f("neck", "rotation", lambda t: (-(1.0 + 0.8 * lean) * stepping(t), -[3, 3.5, 4][p] * side(t), 0))
     swing = [12, 13, 15][p]

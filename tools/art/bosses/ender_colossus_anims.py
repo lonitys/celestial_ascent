@@ -453,15 +453,23 @@ def anim_idle_p(p):
 
 # ------------------------------------------------------------------------------------------------ walks
 
+# Each stage's walk cycle (seconds, whole ticks): its stride (rig.stride) is what the ground passing at its walk_speed,
+# its model drawn stage_size, asks of a foot planted for the cycle's duty.
+WALK_CYCLE = [0.85, 1.0, 1.15]
+
+
 def anim_walk_p(p):
     """Walk loops, the feet on IK paths (planted through the stance, sliding back at its ground speed, lifted through
-    the swing). Stage 1: a heavy royal march, the cape trailing. Stage 2: lower, the arms out, a jolt at each step.
-    Stage 3: crouched, longer and quicker strides, the arms wide, the cape whipping."""
+    the swing, rolling on their soles; held in the bake: ``planted``). It walks 2.7 blocks a second (EnderColossus's
+    speed, the timings' walk_speed), so each stage's cycle (``WALK_CYCLE``) is as quick as the stride its legs reach
+    needs: the stride is rig.stride's for that cycle at the stage's speed and size. Stage 1: a heavy royal march, the
+    cape trailing. Stage 2: lower, the arms out, a jolt at each step. Stage 3: crouched, its feet reaching farther from
+    the low hips, the arms wide, the cape whipping."""
     name = ["walk", "walk_p2", "walk_p3"][p]
-    Tl = [2.0, 1.8, 1.6][p]
-    half = [11.0, 12.0, 13.0][p]
-    lift = [4.5, 4.4, 5.2][p]
+    Tl = WALK_CYCLE[p]
     duty = 0.6
+    half = rk.stride(TIMINGS.point("walk_speed")[p], TIMINGS.point("stage_size")[p], duty, Tl)
+    lift = [4.5, 4.4, 5.2][p]
     b = POSE[p]
     c = Clip(name, Tl, loop=True)
     ph = lambda t: (t / Tl) % 1.0
@@ -494,7 +502,8 @@ def anim_walk_p(p):
     def body(t):
         return (b["body"][0] + 1.5 * strike(t), -[5, 6, 7][p] * math.sin(TAU * (ph(t) - 0.55)),
                 [2.2, 2.6, 3.0][p] * math.sin(TAU * (ph(t) - 0.05)))
-    legs().apply(c, hip=hip, body_rot=body, feet=feet, knee_out=lambda t: b["knee"] * 0.6)
+    legs().apply(c, hip=hip, body_rot=body, feet=_RIG["legs"].pivoted(feet), knee_out=lambda t: b["knee"] * 0.6,
+                 planted=rk.PLANTED_DRIFT)   # the feet roll on their soles, held in the bake
     c.f("torso", "rotation", lambda t: (b["torso"][0] + 2.0 * strike(t) + [0.0, 1.5, 1.0][p] * jolt(t),
                                         [6, 7, 8][p] * math.sin(TAU * (ph(t) - 0.55)),
                                         -1.6 * math.sin(TAU * (ph(t) - 0.05))))

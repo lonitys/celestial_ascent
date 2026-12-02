@@ -373,6 +373,35 @@ def check_boss(name, spec, R):
         return
     check_png_sizes(name, paths, info["tw"], info["th"], R)
     check_anims(name, spec, anim, info, R)
+    tm = timings.load(name) if timings.exists(name) else None
+    if spec["move"] == "walk" and tm is not None and tm.converted and "walk_speed" in tm.data.get("points", {}):
+        check_walks(name, tm, anim["animations"], R)
+
+
+def check_walks(name, tm, anims, R):
+    """A converted walker's walks keep their planted feet on the ground: each stage's walk against that stage's ground
+    speed and size (the timings' walk_speed and stage_size, CelestialBoss.exportWalk), its worst contact at most
+    animkit.check.SLIDE_MAX of the way the ground passes (animkit.check.foot_slide), as titans/validate.py has it; a walk
+    with no whole contact is an error too. The fliers have no walk."""
+    from animkit import check as anim_check, family
+    fam = family.load("bosses")
+    speed, size = tm.point("walk_speed"), tm.point("stage_size")
+    geo0 = fam.gp.load_geo(os.path.join(ASSETS, "geo", "entity", f"{name}.geo.json"))
+    for st, an in enumerate(("walk", "walk_p2", "walk_p3")):
+        if an not in anims:
+            continue
+        try:
+            med, worst = anim_check.foot_slide(fam.gp, fam.stage_geo(geo0, st + 1), anims[an],
+                                               {"right": "right_foot", "left": "left_foot"}, speed[st], size[st])
+        except anim_check.NoContact as e:
+            R.err(f"{name}: {an}: {e}")
+            continue
+        if worst > anim_check.SLIDE_MAX:
+            R.err(f"{name}: {an}'s planted feet slide {100 * worst:.1f} % of the ground's way in its worst contact (at most "
+                  f"{100 * anim_check.SLIDE_MAX:.0f} %; stride it with animkit.rig.stride, roll the feet with "
+                  f"Legs.pivoted)")
+        else:
+            R.note(f"{name}: {an} planted feet slide {100 * worst:.1f} % at worst (median {100 * med:.1f} %)")
 
 
 def _java_int(src, method, default):

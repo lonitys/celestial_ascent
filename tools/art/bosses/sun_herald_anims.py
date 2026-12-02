@@ -238,12 +238,14 @@ class BodyLegs:
     """Exact two-bone leg IK (animkit.rig.Legs) for legs that hang from "body": the body's own position and rotation are
     read from the clip, each foot stays where it is told (feet(t) -> {side: (ankle offset, foot euler)}; planted and flat
     by default) and the thighs are keyed relative to the body (the shins and feet as Legs has them: their rotations do
-    not depend on the parent)."""
+    not depend on the parent). ``planted``: each leg's channels, with the body's, are reduced together in the bake as
+    animkit.rig.BodyLegs's are (its sole kept within that of where it is authored)."""
 
     def __init__(self):
         self.legs = rk.Legs(rig(), body="body")
+        self.hung = rk.BodyLegs(rig(), body="body")      # its soles' kinematics: the body carries them
 
-    def apply(self, c, feet=None, knee_out=None):
+    def apply(self, c, feet=None, knee_out=None, planted=None):
         legs = self.legs
         zero = np.zeros(3)
         cache = {}
@@ -268,6 +270,10 @@ class BodyLegs:
         for sd in legs.sides:
             for b in (sd["leg"], sd["shin"], sd["foot"]):
                 euler.track(c, b, lambda t, b=b: at(t)[b]["rotation"], sh.rest_rot(b))
+        if planted is not None:
+            chains = c.__dict__.setdefault("chains", [])
+            for sd in self.hung.sides:
+                chains.append(rk.Chain(self.hung.sole_channels(sd), self.hung.sole_error(sd), planted))
         return at
 
 
@@ -304,14 +310,14 @@ def drag(c, bone, srcs, lag=0.12, clamp=20.0, loop=False, axes=(1.0, 1.0, 1.0)):
     c.f(bone, "rotation", f)
 
 
-def finish(c, loop=False, feet=None, knee_out=None, guard=True, ends="both"):
+def finish(c, loop=False, feet=None, knee_out=None, guard=True, ends="both", planted=None):
     """Every clip's last step: the legs (``BodyLegs``: planted and flat unless ``feet`` moves them), the staff slid up
     through the hand wherever its foot would dip below the ground, the robe shortened and flared while the body is lower
     (its hem never under the ground: ``guard``), and the robe and mantle trailing the body's and the torso's turns.
     Then the solved rotations (the staff's, the legs') settle on the triples the clip's neighbours start from (``ends``:
     "both", "end" for the intro, whose start is free, "start" for the held death; animkit.euler.settle), and the bake
     samples finer wherever the staff would stray between two ticks."""
-    body_legs().apply(c, feet, knee_out)
+    body_legs().apply(c, feet, knee_out, planted)
     sh.staff_ground(c)
     if guard:
         for nm, th, *_ in sh.ROBE:
@@ -412,46 +418,58 @@ def anim_idle_p(p):
     return finish(c, loop=True)
 
 
-# The walk: one full cycle (two steps) a loop; phase u = 0 is the passing position (the base pose).
-WALK = {0: dict(Lt=32, S=14.0, lift=3.2, hip=1.2), 1: dict(Lt=28, S=15.0, lift=3.4, hip=1.4), 2: dict(Lt=24, S=16.0, lift=3.8, hip=1.6)}
+# The walk: one full cycle (two steps) a loop; phase u = 0 is the passing position (the base pose). It walks 3.1 blocks a
+# second (SunHerald's speed, the timings' walk_speed), so each stage's cycle (Lt ticks) is as quick as the stride its legs
+# reach asks: the stride is rig.stride's for that cycle at the stage's speed and size (``walk_stride``), the hips lower
+# under the robe (``hip``: at double support) for the reach.
+LT, HIP = (13, 14, 15), (2.6, 2.8, 3.0)
+WALK = {p: dict(Lt=LT[p], lift=(3.2, 3.4, 3.8)[p], hip=HIP[p]) for p in range(3)}
 DUTY = 0.6
+
+
+def walk_stride(p):
+    """Stage p's whole stride (pixels: S/2 ahead of the hip to S/2 behind) for its ground speed and size."""
+    return 2 * rk.stride(TIMINGS.point("walk_speed")[p], TIMINGS.point("stage_size")[p], DUTY, tk(WALK[p]["Lt"]))
 
 
 def walk_foot(u, S, lift):
     """A foot's ankle offset and pitch at gait phase u (0 = this foot under its hip, mid-stance): (dz, dy, pitch). Stance
     from u = -DUTY/2 to DUTY/2, sliding back from S/2 ahead to S/2 behind (heel down at the start, heel lifting at the
     end); swing over the rest, forward, at the lowest point of its swing as it passes the other foot (u = 0.5: flat, on
-    the ground), higher just after the toe leaves and just before the heel comes down."""
+    the ground), higher just after the toe leaves and just before the heel comes down. The pitched foot rolls on its
+    sole (the walk passes these through Legs.pivoted: its lowest corner on the path, a toe or heel not dragged)."""
     u = (u + 0.5) % 1.0 - 0.5                      # -0.5 .. 0.5
     if abs(u) <= DUTY / 2:
         f = (u + DUTY / 2) / DUTY                   # 0 heel strike .. 1 toe-off
         z = -S / 2 + S * f
         F = -9.0 * (1 - float(sh.fx.smoothstep(0.0, 0.22, f))) + 18.0 * float(sh.fx.smoothstep(0.72, 1.0, f))
-        return z, sh.foot_lift_for(F), F
+        return z, 0.0, F
     f = (u - DUTY / 2) / (1 - DUTY) if u > 0 else (u + 1 - DUTY / 2) / (1 - DUTY)   # 0 toe-off .. 1 heel strike
     z = S / 2 - S * ease("io", f)
     F = 18.0 * (1 - float(sh.fx.smoothstep(0.0, 0.42, f))) - 9.0 * float(sh.fx.smoothstep(0.62, 1.0, f))
     up = lift * math.sin(TAU * f) ** 2 * (1.0 if f < 0.5 else 0.6)
-    return z, max(up, sh.foot_lift_for(F)), F
+    return z, up, F
 
 
 def anim_walk_p(p):
-    """Walk loops, one cycle (two steps) a loop, starting on the base pose (the passing position). Stage 1: stately, the
-    staff a walking staff swinging with the hand. Stage 2: purposeful, a longer stride. Stage 3: driving forward, the
-    free arm swinging hard, the halo racing, a shiver."""
+    """Walk loops, one cycle (two steps) a loop, starting on the base pose (the passing position), the feet planted at
+    its ground speed (``walk_stride``; held in the bake). Stage 1: stately, the staff a walking staff swinging with the
+    hand. Stage 2: purposeful, lower. Stage 3: driving forward, the free arm swinging hard, the halo racing, a shiver."""
     name = ["walk", "walk_p2", "walk_p3"][p]
     W = WALK[p]
     L = tk(W["Lt"])
+    S = walk_stride(p)
     c = Clip(name, L, loop=True)
     ph = lambda t: TAU * t / L
     phase = {"right": 0.0, "left": 0.5}
 
-    def feet(t):
+    def flat(t):
         out = {}
         for _, nm in SIDES:
-            dz, dy, F = walk_foot(t / L + phase[nm], W["S"], W["lift"])
+            dz, dy, F = walk_foot(t / L + phase[nm], S, W["lift"])
             out[nm] = ((0.0, dy, dz), (F, 0.0, 0.0))
         return out
+    feet = body_legs().legs.pivoted(flat)          # the feet roll on their soles
     # the body is highest at the passing positions (u = 0, 0.5), lowest in double support
     c.f("body", "position", lambda t: (0, -W["hip"] * (1 - math.cos(2 * ph(t))) / 2, 0))
     c.f("body", "rotation", lambda t: (0, -3.0 * math.sin(ph(t)), 0))
@@ -488,7 +506,7 @@ def anim_walk_p(p):
     robe(c, [1.8, 2.0, 2.4][p], 2, extra=walk_robe)
     mantle(c, [1.6, 1.8, 2.2][p], 2, lift=lambda t: ([3, 4, 6][p] * (1 - math.cos(2 * ph(t))) / 2, [3, 5, 8][p] * (1 - math.cos(2 * ph(t) - 0.0)) / 2))
     base(c, p)
-    return finish(c, loop=True, feet=feet)
+    return finish(c, loop=True, feet=feet, planted=rk.PLANTED_DRIFT)
 
 
 # ------------------------------------------------------------------------------------------------ attacks
