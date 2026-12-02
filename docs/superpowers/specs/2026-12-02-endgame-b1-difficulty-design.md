@@ -1,0 +1,178 @@
+# Boss difficulty for modpacks (Celestial Ascent 2.0, sub-project B1): design
+
+Approved by the user on 2026-12-02. This design answers the feedback that bosses should be "the final challenge of a modpack".
+
+## Where B1 sits
+Sub-project B (Endgame, see the roadmap in `2026-11-25-bosses-2-design.md`) is too large for one plan. The user chose this order:
+
+| Part | Contents |
+|---|---|
+| **B1 (this spec)** | difficulty presets, per-boss values, scaling to the players' gear, a safety net against damage that gear doesn't show, and the balance pass left from phase 3 |
+| B2 | Ascension tiers (rematches at higher tiers) and a boss rush trial, with the ten existing bosses |
+| B3 | the new final boss after the Void Sovereign, tuned against B1's scaling |
+
+Each part gets its own spec, plan and in-game check. B1 is built on `feature/bosses-2`, after the P3-C animation lanes have merged.
+
+## Decisions taken with the user
+- **Scaling:** a gear score plus a safety net. The score is taken from the participants' attributes. The net is a minimum fight length, so the boss can lose only so much health per second.
+- **Presets:** three of them, Relaxed, Standard and Modpack Finale. Standard is the default.
+- **Per-boss values:** in the config file, one section per boss. No datapack files.
+- **What Finale does:** it makes the fight more dangerous, not much longer. Bosses hit harder and attack in a faster rhythm, and the fight runs only about 25 % longer than Standard.
+- **Reference point:** the gear Celestial Ascent itself gives up to each boss. A test keeps it in step with the real items, and the config can shift it per boss.
+- **The four design parts:** approved as presented. Their content is §1–§4 below.
+
+## 1. Presets and config
+
+### Presets
+One value sets a server's whole boss difficulty: `bosses.preset = relaxed | standard | finale`. The default is `standard`.
+
+| Value | Relaxed | Standard | Finale |
+|---|---|---|---|
+| Health | ×0.7 | ×1.0 | ×1.25 |
+| Damage | ×0.7 | ×1.0 | ×1.5 |
+| Attack pace (the gaps between attacks) | ×1.25 | ×1.0 | ×0.8 |
+| Gear scaling strength | 0 (off) | 0.5 | 1.0 |
+| Minimum fight length (share of the boss's target length) | off | 40 % | 70 % |
+| Extra health per added player (× the global `scalePerPlayer`) | ×0.7 (+35 %) | ×1.0 (+50 %) | ×1.2 (+60 %) |
+
+- **Attack pace** scales only the gaps between attacks: each attack's own cooldown and the global gap after it.
+  - It never scales windups, telegraphs, active windows, recoveries or scenes. The telegraphs stay as readable as they are, and every animation keeps its timing.
+  - The gap after an attack never drops below 20 ticks.
+- **Health and damage multiply** the existing global `healthMultiplier` and `damageMultiplier`, which stay.
+
+### Config layout (`celestialascent-common.toml`)
+```toml
+[bosses]
+preset = "standard"          # relaxed | standard | finale
+healthMultiplier = 1.0       # stays, multiplies the preset
+damageMultiplier = 1.0       # stays, multiplies the preset
+scalePerPlayer = 0.5         # stays, the preset multiplies it
+lootShare = 0.05             # stays
+showScaling = true           # the chat line at the start of a fight (see section 3)
+
+[bosses.frost_titan]         # one section per boss; -1 = take the preset's value
+healthMultiplier = -1.0
+damageMultiplier = -1.0
+attackPace = -1.0
+gearScaling = -1.0           # strength, 0..1
+minFightShare = -1.0         # 0..1, 0 = off
+referenceGear = -1.0         # multiplies this boss's reference gear (2.0 = expect gear twice as strong)
+```
+- **Sections:** the ten bosses, in ladder order:
+  - `frost_titan`, `tide_titan`, `storm_titan`, `magma_titan`;
+  - `sentinel_construct`, `ender_colossus`;
+  - `astral_seraph`, `nebula_leviathan`, `sun_herald`;
+  - `void_sovereign`.
+  
+  B3's final boss adds its own section.
+- **Comments** are in English and German, as every option is today.
+- **Existing installs** keep their values. A file without `preset` reads as `standard`, so nothing changes for them.
+- **Changes** to the file take effect at the boss's next scaling update (every 100 ticks).
+- **One resolver** (`BossTuning`) gives a boss type its effective values: the preset, then the global options, then the boss's section.
+  - All boss damage goes through it, including the places that read `ModConfig.BOSS_DAMAGE_MULT` directly today: minions, the Colossus's bullets, the Herald's sun fire, and the boss melee in `CelestialBoss`.
+
+## 2. Gear score and safety net
+
+### The score
+The score is taken per participant. A participant is a player within 64 blocks of the boss, the same set the player-count scaling uses.
+
+**Offense.** The best melee damage per second from the hotbar:
+- the attack damage the player would have with that item in the main hand, effects included, plus the item's enchantment damage against this boss;
+- times the attack speed with that item.
+
+The mod's own weakness and resistance multipliers are left out. A player who brings the right element or tier must never make the boss tougher. Ranged and magic damage don't appear in attributes; the safety net covers them.
+
+**Defense.** The player's effective health against a typical hit of this boss: the median of its attack damages at the current preset, before any gear scaling. It counts:
+- max health;
+- armor and toughness, through vanilla's armor formula;
+- protection enchantments, through vanilla's enchantment protection.
+
+**Ratios.** Each score is divided by the boss's reference, from `BossReference`, times the boss's `referenceGear`:
+- `offenseRatio = offense / reference offense`
+- `defenseRatio = defense / reference defense`
+
+**The reference** is the gear Celestial Ascent gives up to that boss: the weapons and the armor set of the tier before it, with Sharpness and Protection IV for the Titans and V from the Empire bosses on. The table lives in code, one row per boss, and each row names its items and enchantments. A unit test computes the same numbers from the real items and fails if the table drifts.
+
+### What it changes
+```
+health multiplier = clamp(1 + (mean offense ratio - 1) × strength, 1, 4)
+damage multiplier = clamp(1 + (mean defense ratio - 1) × strength, 1, 2.5)
+```
+- **The mean** is over the current participants. The player count is already scaled on its own.
+- **Strength** is the preset's gear scaling: 0, 0.5 or 1. The boss's `gearScaling` overrides it.
+- **It only scales up.** Gear below the reference never makes a boss weaker than its preset.
+- **Ratchet:** within one fight, each player counts with the highest score they have shown. Starting with a weak weapon and switching later doesn't help. A player who leaves drops out of the mean.
+- **When:** in the existing scaling update, every 100 ticks. It keeps the health fraction, as a rescale for players arriving or leaving does today, and works through the existing effective-health path (`damageScale`) above the 1024 attribute cap.
+- **The 8 % per-hit cap stays.** It is a share of effective max health, as now.
+
+### The safety net (minimum fight length)
+- **The rule:** a boss can't die faster than its target length × `minFightShare`.
+- **Target length:** each boss has one in `BossReference`. It is its Standard fight length at reference gear, measured by the bench in §4.
+- **How the cap works:** the boss loses at most `window / minFightTicks` of its effective max health in any window of 100 ticks. Short bursts get through. Sustained melting doesn't.
+- **What it covers:** every damage source that goes through the boss's `hurt`: players, their pets, turrets, magic, damage over time, the environment.
+- **Scenes** don't count: the boss can't be hurt during them anyway.
+- **Absorbed damage shows:** a short shimmer on the boss and a soft sound, at most once every 10 ticks.
+- **Example:** a target of 180 s at Standard (40 %) gives a minimum of 72 s, so at most about 6.9 % of the boss's health in any 5 s.
+
+## 3. What players see
+- **A chat line** to the participants when the scaling first applies, and again when a multiplier changes by more than 0.1. For example: "The Frost Titan adapts to your gear: health ×1.6, damage ×1.3" ("Der Frosttitan passt sich eurer Ausrüstung an: Leben ×1,6, Schaden ×1,3").
+  - It is sent only when a multiplier is above ×1.05.
+  - `showScaling = false` turns it off.
+- **The boss bar:** under Finale, a ✦ after the boss's name. Otherwise it is unchanged.
+- **The Codex:** a new page, "Difficulty" / "Schwierigkeit", explaining the presets, the gear score and the safety net. Generated for both languages like the other pages.
+- **`/celestialascent boss info`** (operators): for the nearest boss, the preset, the effective values, each participant's ratios and score, the multipliers, and the safety net's current window.
+
+## 4. Balance pass and tests
+
+### The fight bench
+A GameTest harness that measures a boss fight the same way every time:
+- **Attackers:** mock players with the boss's reference gear. They hit at their weapon's attack interval whenever the boss can be hurt, with ideal uptime. Their hits go through the real damage path.
+- **The victim:** a mock player that stands in every attack's area.
+- **Recorded:** the fight length, the damage each attack deals, and the damage over time per second (stacked hazards included).
+- **Settings:** each preset, 1 and 4 players.
+
+**Target for Standard:** each boss's fight length within ±20 % of 1.1.0 at the same gear.
+- 1.1.0 is measured with the same bench in a temporary worktree at the 1.1.0 release commit (`56f46e07`, develop). That bench code is never committed to develop.
+- The numbers go into a table in `docs/bosses2/BALANCE.md`. Each boss's target length in `BossReference` comes from there.
+
+### The open balance items (PHASE3.md "Balance"), each decided with bench numbers
+- **Poise vs the 8 % cap.** A single capped hit must no longer stagger on its own: `POISE_SHARE` goes from 0.06 to about 0.10, so it takes two capped hits within 3 s, or several normal ones. The shielded Seraph (×0.7) must still be staggerable by two capped hits.
+- **Magma:**
+  - the molten rain (49 to a player standing still);
+  - the lava pool (25);
+  - the stacking of damage over time (up to 11 a second): one cap for all its damage over time together, with the value taken from the bench.
+- **Tide:** the tsunami must be as escapable by jumping as by swimming up.
+- **Herald:** its single hits (7 to 38 with the halved burns) narrowed to a tighter range.
+- **Colossus:**
+  - the healing crystals: how much they heal, and a cooldown no shorter than their life;
+  - the levitation chain in rift_storm (overlapping bullets);
+  - the stage-3 crowd (five guards plus up to four Riftlings).
+- **Void Sovereign:**
+  - the throne band (8 every 20 ticks);
+  - the Unmaking (up to 88 to one player);
+  - the possible fifth Void Wraith after an unload.
+
+### Tests
+- **Unit tests (pure functions):**
+  - the gear score and the ratios;
+  - the multiplier formulas, the clamps and the ratchet;
+  - the safety-net window;
+  - `BossReference` matching the real items.
+- **GameTests:**
+  - each preset applied;
+  - per-boss overrides and the -1 fall-through;
+  - an old config without `preset` reads as Standard;
+  - the ratchet across a weapon swap;
+  - a player leaving;
+  - the safety net capping a turret-like source, but not a short burst;
+  - attack pace scaling gaps but not windups;
+  - every boss damage path going through `BossTuning`;
+  - the chat line's thresholds.
+- **The bench numbers,** checked against the ±20 % target as a test with a tolerance. It is slow, so it runs in its own batch.
+
+## Out of scope for B1
+- Ascension tiers and the boss rush (B2).
+- The final boss (B3).
+- A preset per world. The config is per installation. A world-level override can come with B2 if Ascension needs one.
+- Datapack overrides.
+- Scaling ranged and magic damage by score. The safety net covers them.
