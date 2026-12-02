@@ -1,17 +1,25 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.boss.difficulty.GearScaling;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.titans.FrostTitan;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
 
 /**
  * The safety net (B1 spec §2): a turret-like source is held to the window's share, a short burst gets through, damage
@@ -211,6 +219,59 @@ public final class SafetyNetTests {
             DifficultyWiringTests.near(h, 1.0, boss.ai().projectileShare(), 1e-6, "all it saw came from projectiles");
             arrow.discard();
             CoreTests.cleanUp(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /** Six hits in one tick: one of 20 % (the 8 % per-hit cap keeps 8 %) and five of 7.5 %, 45.5 % in all. */
+    private static void burst(CelestialBoss b) {
+        b.invulnerableTime = 0;
+        b.hurt(b.damageSources().magic(), (float) (0.2 * b.effectiveMaxHealth()));
+        for (int k = 0; k < 5; k++) {
+            b.invulnerableTime = 0;
+            b.hurt(b.damageSources().magic(), (float) (0.075 * b.effectiveMaxHealth()));
+        }
+    }
+
+    /**
+     * A minor boss (a guard of the Ender Colossus, marked as the Colossus marks them, before it joins the world) skips
+     * the safety net and the gear scaling: a burst that a normal Sentinel holds to its window passes whole (the 8 %
+     * per-hit cap still applies), nothing is recorded, and an over-geared player near observes nothing and leaves it at
+     * x1, while the same player raises the normal Sentinel next to it. Both on Standard (gear scaling 0.5, net 40 %).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_minor", timeoutTicks = 100)
+    public static void minorBossSkipsTheSafetyNetAndTheGearScaling(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        DifficultyWiringTests.ascendant(h, p, true);
+        SentinelConstruct guard = Empire.SENTINEL.get().create(h.getLevel());
+        Vec3 at = h.absoluteVec(new Vec3(4.5, 1, 11.5));
+        guard.moveTo(at.x, at.y, at.z, 0, 0);
+        guard.setMinorBoss(true);
+        guard.setNoAi(true);
+        h.getLevel().addFreshEntity(guard);
+        SentinelConstruct normal = h.spawn(Empire.SENTINEL.get(), new BlockPos(12, 1, 11));
+        normal.setNoAi(true);
+        normal.skipIntro();
+        h.runAfterDelay(2, () -> {
+            for (SentinelConstruct s : List.of(guard, normal)) s.retune(BossTuning.DEFAULT);
+            h.assertTrue(normal.gearMultipliers().health() > 1.01, "the gear raises a normal Sentinel: x" + normal.gearMultipliers().health());
+            CoreTests.eq(h, GearScaling.Multipliers.NONE, guard.gearMultipliers(), "but not a guard");
+            h.assertTrue(guard.gearBest(p.getUUID()) == null, "a guard observes no gear");
+            CoreTests.eq(h, 0, guard.minFightTicks(), "no minimum fight for a guard");
+            h.assertTrue(Double.isInfinite(guard.paceWindowShare()), "no window for a guard");
+            h.assertTrue(normal.paceWindowShare() < 0.45, "the burst is more than a normal Sentinel's window: " + normal.paceWindowShare());
+            float guardStart = guard.getHealth(), normalStart = normal.getHealth();
+            burst(guard);
+            burst(normal);
+            DifficultyWiringTests.near(h, 0.455, (guardStart - guard.getHealth()) / guard.getMaxHealth(), 0.002,
+                    "the guard took the whole burst, each hit under the 8 % cap");
+            CoreTests.eq(h, 0f, guard.paceLost(), "nothing recorded for a guard");
+            CoreTests.eq(h, 0, guard.absorbShimmers(), "nothing held back from a guard");
+            DifficultyWiringTests.near(h, normal.paceWindowShare(), (normalStart - normal.getHealth()) / normal.getMaxHealth(), 0.002,
+                    "a normal Sentinel holds the same burst to its window");
+            normal.discard();
+            CoreTests.cleanUp(h, guard, p);
             h.succeed();
         });
     }

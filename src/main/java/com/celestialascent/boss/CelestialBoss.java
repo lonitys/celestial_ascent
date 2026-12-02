@@ -225,7 +225,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private final List<UUID> firstKills = new ArrayList<>();
     /** Where the death drops that would come at the boss land, set during the drop itself ({@link #safeDropSpot}); else null. */
     private DropSpot dropSpot;
-    /** A minor boss (an add, like the Ender Colossus's guards) plays no scenes of its own. Saved. */
+    /**
+     * A minor boss (an add, like the Ender Colossus's guards) plays no scenes of its own; B1's safety net and gear scaling
+     * skip it ({@link #minorBoss()}). Saved.
+     */
     private boolean minorBoss;
     /** Set as it dies with its parent boss ({@link #dieWithParent}): no loot, no XP, no kill record. Saved. */
     private boolean diesWithParent;
@@ -935,13 +938,22 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * A minor boss (an add that joins another boss's fight, like the Ender Colossus's guards) plays no scenes: no
      * intro, the plain stage-change and death lengths ({@link #TRANSITION_TICKS_PLAIN}, {@link #DEATH_TICKS_PLAIN}),
-     * no letterbox, title card or stage banner, so it never covers the main boss's. Saved ("MinorBoss").
+     * no letterbox, title card or stage banner, so it never covers the main boss's. Saved ("MinorBoss"). B1's safety
+     * net and gear scaling skip it ({@link #minorBoss()}); a boss that has already scaled rescales at once.
      */
     public void setMinorBoss(boolean minor) {
         minorBoss = minor;
         if (minor) skipIntro();
+        if (scaledOnce) updateScaling();
     }
 
+    /**
+     * Whether this is a minor boss ({@link #setMinorBoss}). B1 (spec §2) skips it: the safety net meters the fight against
+     * the main boss, and the gear scaling raises the main boss, so a minor boss has no minimum fight length
+     * ({@link #minFightTicks} 0: its hits pass whole, nothing is recorded) and no gear multipliers (x1, nothing observed).
+     * It keeps the rest of its type's tuning (the preset's and global health and damage, the health per player), the 8 %
+     * per-hit cap and its poise.
+     */
     public boolean minorBoss() { return minorBoss; }
 
     /** Whether this boss plays cinematic scenes: they are on in the config and it is no minor boss. */
@@ -2461,11 +2473,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * <p>
      * Creative players are not scored (no ratchet entry, not in the mean), so a bystander's hotbar never raises the boss;
      * they still count for the health per player. A ratio that is not finite is never observed (GearScore.sane makes it
-     * unlikely). None for a boss without a reference row or with gear scaling off.
+     * unlikely). None, and nothing observed, for a minor boss ({@link #minorBoss()}: the gear scaling raises the main
+     * boss, not its adds), a boss without a reference row or with gear scaling off.
      */
     private GearScaling.Multipliers scaleToGear(List<Player> around, BossTuning t) {
         BossReference.Row row = BossReference.row(bossId().getPath());
-        if (row == null || t.gearScaling() <= 0) return GearScaling.Multipliers.NONE;
+        if (minorBoss || row == null || t.gearScaling() <= 0) return GearScaling.Multipliers.NONE;
         double hit = GearScore.difficultyHit(this, row.typicalHit() * t.damage());
         double defenseRef = GearScore.referenceDefense(row, hit);
         List<UUID> present = new ArrayList<>();
@@ -2656,17 +2669,20 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * Whether the safety net meters this damage: everything that goes through {@link #hurt} (players, their pets,
      * turrets, magic, damage over time, the environment), but never damage that bypasses invulnerability (/kill, the
-     * void), which is neither held back nor recorded, and nothing in a scene (it can't be hurt then anyway).
+     * void), which is neither held back nor recorded, nothing in a scene (it can't be hurt then anyway), and nothing on
+     * a minor boss ({@link #minorBoss()}).
      */
     private boolean paced(DamageSource src) {
-        return !src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !inScene();
+        return !minorBoss && !src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !inScene();
     }
 
     /**
      * The minimum fight length in ticks (B1 spec §2): its reference target length times its tuning's minFightShare; 0 (no
-     * safety net) without a reference row or a share.
+     * safety net) for a minor boss ({@link #minorBoss()}: the net meters the fight against the main boss), without a
+     * reference row or without a share.
      */
     public int minFightTicks() {
+        if (minorBoss) return 0;
         BossReference.Row row = BossReference.row(bossId().getPath());
         return row == null ? 0 : FightPace.minFightTicks(row.targetTicks(), tuning().minFightShare());
     }

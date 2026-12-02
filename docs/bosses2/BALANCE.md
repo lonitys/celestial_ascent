@@ -81,7 +81,8 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
 - **Task 12** (the safety net at Standard, 40 % of each boss's target length, a 100-tick window on the final damage):
   one, the only old test that failed in the full suite (run at Standard, every boss with its net). The other Magma
   shell tests pass unchanged: the net cuts after the shell, so the shell still takes every whole hit and breaks on
-  schedule (`MagmaTitanTests.safetyNetCutsAfterTheShell`). Suite after Task 12: 1303.
+  schedule (`MagmaTitanTests.safetyNetCutsAfterTheShell`). Minor bosses (the Colossus's guards) skip the net and
+  the gear scaling (`SafetyNetTests.minorBossSkipsTheSafetyNetAndTheGearScaling`). Suite after Task 12: 1304.
   - `MagmaTitanTests.shellBreakingHitPassesTheRestInFull`: what the shell-breaking hit costs the titan (2.5 + 43 of a
     48 hit); the hits that wear the shell down in one tick use up the Magma Titan's window (13.9 % per 100 ticks),
     so the net held the breaking hit back; safety net (Task 12).
