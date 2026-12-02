@@ -80,8 +80,9 @@ public final class GearScalingTests {
     @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
     public static void ratchetKeepsEachPlayersBest(GameTestHelper h) {
         GearScaling g = new GearScaling();
-        g.observe(A, new GearScaling.Ratios(1.0, 1.2));
-        g.observe(A, new GearScaling.Ratios(1.6, 0.9));
+        CoreTests.eq(h, new GearScaling.Ratios(1.0, 1.2), g.observe(A, new GearScaling.Ratios(1.0, 1.2)), "first observation");
+        CoreTests.eq(h, new GearScaling.Ratios(1.6, 1.2), g.observe(A, new GearScaling.Ratios(1.6, 0.9)), "stronger offense raises, weaker defense keeps");
+        CoreTests.eq(h, new GearScaling.Ratios(1.6, 1.2), g.observe(A, new GearScaling.Ratios(1.1, 1.0)), "weaker observation returns the kept max");
         CoreTests.eq(h, new GearScaling.Ratios(1.6, 1.2), g.best(A), "the best of each");
         g.observe(B, new GearScaling.Ratios(1.2, 1.0));
         GearScaling.Multipliers m = g.multipliers(List.of(A, B), 1.0);

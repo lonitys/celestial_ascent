@@ -6,7 +6,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.util.Mth;
 
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -46,7 +46,7 @@ public final class GearScaling {
         public static final Multipliers NONE = new Multipliers(1, 1);
     }
 
-    private final Map<UUID, Ratios> best = new HashMap<>();
+    private final Map<UUID, Ratios> best = new LinkedHashMap<>();
 
     public static double health(double meanOffense, double strength) {
         return Mth.clamp(1 + (ratio(meanOffense) - 1) * strength(strength), 1, MAX_HEALTH);
