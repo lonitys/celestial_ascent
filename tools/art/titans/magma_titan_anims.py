@@ -28,6 +28,7 @@ import titanlib as tl
 from titanlib import Clip, Track, env, shake
 from anim_helpers import TAU
 from animkit import attacks
+from animkit import euler
 from animkit import rig as rk
 from animkit import timings
 from animkit.family import Family
@@ -82,7 +83,7 @@ class _StageLegs:
     def apply(self, c, hip=None, body_rot=None, feet=None, knee_out=None, hinge_follow=0.5):
         p = getattr(c, "stage", 0)
         if not p:
-            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow)
+            return self.legs.apply(c, hip, body_rot, feet, knee_out, hinge_follow, continuous=True)
         b, w = POSE[p], c.stage_w
         zero = lambda t: (0.0, 0.0, 0.0)
         hip0, body0 = hip or zero, body_rot or zero
@@ -97,7 +98,7 @@ class _StageLegs:
             return f
         return self.legs.apply(c, lambda t: np.asarray(hip0(t), float) + np.asarray(b["hip"], float) * w(t),
                                lambda t: np.asarray(body0(t), float) + np.asarray(b["body"], float) * w(t),
-                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow)
+                               feet_s, lambda t: knee0(t) + b["knee"] * w(t), hinge_follow, continuous=True)
 
 
 def legs():
@@ -347,10 +348,18 @@ def shrug(c):
         c.f(f"{nm}_arm", "position", f)
 
 
-def finish(c, loop=False):
+def solved(c, ends="both"):
+    """The solved rotations (the legs' IK, keyed through animkit.euler.track) settled on the triples the clip's
+    neighbours start from (``ends``: "both", "end" for the intro, whose start is free, "start" for the held death;
+    animkit.euler.settle). The last step of every clip."""
+    euler.settle(c, ends)
+    return c
+
+
+def finish(c, loop=False, ends="both"):
     shrug(c)
     check_contacts(c)
-    return c
+    return solved(c, ends)
 
 
 # ------------------------------------------------------------------------------------------------ base poses
@@ -1025,7 +1034,7 @@ def anim_intro():
                                  (S, tuple(h.fore), "in3"), (100, tuple(h.fore)), (120, (0, 0, 0))))
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((tremor(t, 0, B - 2, B - 1, B + 1, 1.8, 23, s) + tremor(t, S, S + 0.5, S + 2, S + 8, 1.4, 26, s),
                                                        0, 4 * heave(t)), s))
-    return finish(c)
+    return finish(c, ends="end")
 
 
 def anim_death():
@@ -1089,7 +1098,7 @@ def anim_death():
     c.f("root", "scale", lambda t: ((1 + 0.3 * crumble(t)) * (1.0 if crumble(t) < 1 else 0.01),
                                     max(0.01, 1 - crumble(t)) if crumble(t) < 1 else 0.01,
                                     (1 + 0.3 * crumble(t)) * (1.0 if crumble(t) < 1 else 0.01)))
-    return finish(c)
+    return finish(c, ends="start")
 
 
 # ------------------------------------------------------------------------------------------------ the set
