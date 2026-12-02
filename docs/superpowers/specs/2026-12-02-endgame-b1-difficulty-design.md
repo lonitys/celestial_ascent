@@ -70,7 +70,7 @@ referenceGear = -1.0         # multiplies this boss's reference gear (2.0 = expe
 - **Existing installs** keep their values. A file without `preset` reads as `standard`, so nothing changes for them.
 - **Changes** to the file take effect at the boss's next scaling update (every 100 ticks).
 - **One resolver** (`BossTuning`) gives a boss type its effective values: the preset, then the global options, then the boss's section.
-  - All boss damage goes through it, including the places that read `ModConfig.BOSS_DAMAGE_MULT` directly today: minions, the Colossus's bullets, the Herald's sun fire, and the boss melee in `CelestialBoss`.
+  - All boss damage goes through it, including the places that read `ModConfig.BOSS_DAMAGE_MULT` directly today: minions, the Colossus's bullets, the Herald's sun fire, and the boss melee in `CelestialBoss`. The Tide Titan's thrown tridents carry a mark and go through it too (a player's trident a warded boss throws back stays unscaled). A minion or wraith whose boss is gone uses its boss type's tuning without gear scaling; wild and ruin guardian wraiths stay vanilla. Effects a hit leaves (Wither and the like) keep their vanilla level and length: the hit is scaled, never its effect.
 
 ## 2. Gear score and safety net
 
