@@ -1684,3 +1684,58 @@ an impact pose, a follow-through: the Colossus's void_slam, the Sentinel's stomp
   modest spread of the arms, no bigger than the Colossus's.
 - **Void Sovereign, `death`.** Its implosion (ticks 96-100) straightens it from its knees into an upright T pose, arms
   level, which reads as the model's rest pose, not as a sovereign torn apart by its own star.
+
+### The Void Sovereign's halo and star spin in the renderer, "main" blends 5, a posture per stage (round C, item 1)
+
+Supersedes "One base pose for every stage" and "The idles stay near that pose" (the Void's stage-b decisions above;
+`base_check` now measures each idle against its own first frame, its stage's pose).
+
+- `halo` (-0.75 deg a tick) and `chest_star` (-2.25) are `spinningBones` about their own z (the halo hangs from
+  `crown`, which takes its tilts); `spinSpeed` 1 + 0.6 a stage, x1.6 attacking, 3.5 through a stage change, 1.5 in the
+  intro, 0.35 staggered, 2.2 dying (the star races as it gutters). No clip keys them (`ambient`, the turns and the
+  legacy phase's tracks gone, the `SPIN_WRAP` entry gone).
+- Postures (`POSE`, `posed`): stage 2 sunk onto bent knees (1.6 px) in a wider stance (1.2 each side), leaning in, the
+  arms out; stage 3 lower (3.2) and wider (2.4), bowed forward, the arms spread. `_StageLegs` gives the legs their
+  share; the stage changes step each foot into the new stance (46-52, 50-56, lifted), so no planted foot slides
+  (check.py: lift 1.8-1.9).
+- **Scene leads:** `clipLag()` 1 -> 6. Through `sceneTickOf`: the kindling to intro tick 28 (23), the stand to 42 (37),
+  so the veterans' 40-tick intro now cuts the intro clip at 34, just before it stands ("main" blends 5 into the idle);
+  the intro's rift stays to the stand, capped at the cut (`Math.min(..., ticks)`); the roar to 76 (71), the surge to 22
+  (17; plain 12, was 9), the implosion to death tick 102 (97; plain 59, was 56). `VoidSovereignTests`' intro, surge
+  and death tests read `sceneTickOf` and pass.
+- Test: `EmpireAnimTests.sovereignHaloAndStarSpinOnTheirOwn`.
+- Shots: `boss2_void_sovereign_blend_stagger_attack_t*`, `_blend_scene_attack_t*` (new) and the existing cuts out of
+  idle_p3 mid-loop (`_blend_stagger`, `_blend_death`, `_blend_walk`).
+
+### Euler (round C, item 2)
+
+The legs' IK keys thighs, shins and feet through `euler_local.tracked_legs` (Sentinel, Colossus, Void), every finish
+settles, `euler_check` runs after `write()` and after each model build. `SPIN_BONES`: the Sentinel's two plates (spun
+once round in the intro, phase3, the legacy phase), the Colossus's crown (the legacy phase), none on the Void. The files
+moved by at most 0.24, 0.25 and 0.33 deg. No `euler.sample_finer` on the IK-solved fists and claws: they are solved
+only at their contact ticks and keyed between, and finer samples there brought back sub-tick ease spikes the tick
+grid had filtered (71 deg in a tick on the Colossus intro's forearm), so it is left out on purpose.
+
+### `boss2_anim_attack_long_*` retired (round C, item 3)
+
+The shared step used the Sentinel's overload as an attack longer than its clip; with every boss on the full set (each
+attack clip exactly as long as its attack, checked strictly by AnimationTests and validate.py, and over all ten timings
+files) no attack outlasts its clip, so the step is gone.
+
+### Quality pass: what changed, and a verdict (round C, item 5)
+
+Sheets before and after (round scratch `p3c/SE/before/`, `p3c/SE/after/`); in-game shots from the round's showcase runs.
+Timings, impacts, beats and Java's paths unchanged.
+
+- **Sentinel charge:** the dash runs (the torso counter-turning and bobbing with each 7-tick stride, the free arm
+  driving, the bashing arm pumping a little) and brakes (plants and skids, rocked back as the feet bite, pitched
+  forward by its own weight, then straightens). Verdict: better; the dash is short in game, so mostly the stop shows.
+- **Colossus ender_beam:** the hold strains against the beam's recoil (a shove back every 8 ticks that it heaves into
+  again, the arms bracing out, the claws working, sinking lower as the strain builds). Verdict: modest; the hold is
+  no longer a still frame, but the change is small next to the beam's own effect.
+- **Void stage changes (`_surge`):** a harder jolt (phase3 doubled over 42 deg with the pelvis dropping) and the surge as
+  its biggest pose: arched back, head thrown back, arms torn up into a V, the pauldrons flung out, crown and star at
+  their widest, held shaking harder. Verdict: clearly bigger and reads as the final boss's; the framework's stage-change
+  explosion still hides the first ticks (framework-owned, as before).
+- **Void death:** the implosion now wrenches it back on its knees, arched, head thrown back, the arms torn up into a V,
+  then it slumps forward as it fades (no more upright T pose). Verdict: clearly better.
