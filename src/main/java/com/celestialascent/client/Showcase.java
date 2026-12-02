@@ -6954,13 +6954,15 @@ public final class Showcase {
 
     /**
      * The death at clip ticks 56, 92 and 110 on the DEATH tick that shows each ({@code suffix} "_plain": scenes off), from
-     * the card camera, and two of its beats from in front of it ({@code _halo}: the halo shattering, {@code _collapse}: the
-     * star's implosion; {@link #sovereignDeathEye}, so the DEFEATED card lies under its feet), the cinematic ones only.
+     * the card camera, and two of its beats from in front of it ({@code _halo}: the halo shattering, the cinematic one only;
+     * {@code _collapse}: the star's implosion, in both modes, its flash on its chest; {@link #sovereignDeathEye}, so the
+     * DEFEATED card lies under its feet).
      */
     private static void sovereignDeathShots(String suffix) {
         String[] deaths = {"death_1", "death_2", "death_3", "death_halo", "death_collapse"};
         int[] at = {56, 92, 110, com.celestialascent.abyss.VoidSovereign.DEATH_HALO + 2, com.celestialascent.abyss.VoidSovereign.DEATH_COLLAPSE};
-        for (int k = 0; k < (suffix.isEmpty() ? 5 : 3); k++) {
+        for (int k = 0; k < 5; k++) {
+            if (!suffix.isEmpty() && k == 3) continue; // the halo: the cinematic one only
             int t = at[k];
             boolean close = k >= 3;
             String shot = "boss2_void_sovereign_" + deaths[k] + suffix;

@@ -1344,24 +1344,40 @@ def anim_intro():
     return c
 
 
-def star_point_check(c, tick, point):
-    """The chest star's centre on the exported point (VoidSovereign.INTRO_STAR / DEATH_STAR) at that tick of the clip."""
+def flash_ticks(scene, clip_ticks, beat, frames=2):
+    """The clip ticks an effect Java fires on a scene clip's beat (``sceneTickOf``) finds the body on: its first
+    ``frames`` scene ticks, in both modes of the scene (the death's and a stage change's plain mode plays the clip faster;
+    the veterans' intro at 1, as the cinematic one). Sorted, not rounded."""
+    modes = {"death": ("cinematic", "plain"), "transition": ("cinematic", "plain"), "intro": ("cinematic", "veteran")}[scene]
+    out = set()
+    for mode in modes:
+        fire = TIMINGS.scene_tick(scene, mode, beat, clip_ticks)
+        out |= {round(TIMINGS.clip_tick(scene, mode, fire + k, clip_ticks), 4) for k in range(frames)}
+    return sorted(out)
+
+
+def star_point_check(c, ticks, point):
+    """The chest star's centre on the exported point (VoidSovereign.INTRO_STAR / DEATH_STAR) at each of those ticks of the
+    clip (an effect fired on a beat sits there while its first ticks show: ``flash_ticks``)."""
     from void_sovereign import CAV
-    now = rk.world_point(rig(), c, tk(tick), "chest_star", CAV)
     want = np.array(TIMINGS.point(point))
-    d = float(np.linalg.norm(now - want))
-    print(f"  {c.name}: the star at tick {tick} is at {np.round(now, 1).tolist()} (exported {want.tolist()}, off by {d:.2f})")
-    assert d <= 1.0, f"{c.name}: the star is {d:.2f} off {point} at tick {tick}: measure it and update the Java constant"
+    for tick in ([ticks] if np.isscalar(ticks) else ticks):
+        now = rk.world_point(rig(), c, tk(tick), "chest_star", CAV)
+        d = float(np.linalg.norm(now - want))
+        print(f"  {c.name}: the star at tick {tick:g} is at {np.round(now, 1).tolist()} (exported {want.tolist()}, off by {d:.2f})")
+        assert d <= 1.0, f"{c.name}: the star is {d:.2f} off {point} at tick {tick:g}: measure it and update the Java constant"
 
 
 def anim_death():
     """death (140, held): rocked by the blow (0-5); clutches its guttering star with its right claw, reeling back a step
     (5-28); its halo breaks on "halo" (30) and the crown's shards fall to the floor round it (32-58); it sinks onto both
     knees (36-62, kneeling on "kneel"), its claws on the ground before it, head hanging, the star dimming; it shudders as
-    the star flares one last time (84-95) and implodes on "collapse" (96): the implosion wrenches it back on its knees,
-    arched hard, its head thrown back, its arms torn up and out into a V over it, claws splayed, the cloak flung up,
-    shuddering (96-104); then the void has it: it slumps forward over its knees, its claws falling to the ground, and
-    fades into the void from its claws and crown inward (104-128: "fade"). Removed at 140."""
+    the star flares one last time (84-95) and implodes on "collapse" (96), held still in the flare's pose under the flash
+    (VoidSovereign.deathFx's sphere of light, on DEATH_STAR) for as long as the flash's first two ticks show in either
+    mode (``ARCH``: to 99); then the implosion wrenches it back on its knees, arched hard, its head thrown back, its arms
+    torn up and out into a V over it, claws splayed, the cloak flung up, shuddering (99-107); then the void has it: it
+    slumps forward over its knees, its claws falling to the ground, and fades into the void from its claws and crown
+    inward (107-128: "fade"). Removed at 140."""
     assert TIMINGS.scene("death", "cinematic") == 140, "death: authored for 140 ticks"
     c = Clip("death", tk(140), loop="hold")
     H = TIMINGS.beat("death", "halo")[0]
@@ -1369,38 +1385,44 @@ def anim_death():
     C = TIMINGS.beat("death", "collapse")[0]
     F = TIMINGS.beat("death", "fade")[0]
     assert 5 < H < KN < C < F <= 132, "death: the beats must fit the clip"
+    # the flash fires on the scene tick the clip shows "collapse" (sceneTickOf), on DEATH_STAR: the star holds still
+    # under it on that tick and the next, in both modes (the plain death plays the clip 1.75 times faster), and the
+    # implosion wrenches the body back after that
+    flash = flash_ticks("death", 140, C)
+    A = math.ceil(max(flash) - 1e-9)
+    assert A + 8 < F - 16, "death: the arch must be over before it slumps"
     build = lambda t: env(t, tk(84), tk(92), tk(C - 1), tk(C))
     hipT = T((0, (0, 0, 0)), (5, (0, 0.6, 2.0), "out"), (20, (0, -1.5, 2.6)), (36, (0, -3.0, 1.6)), (KN, (0, KNEEL_HIP + 1.4, 0.8)),
-             (C, (0, KNEEL_HIP + 1.2, 0.8)), (C + 3, (0, KNEEL_HIP + 1.7, 1.4), "snap"), (C + 8, (0, KNEEL_HIP + 1.2, 1.0)),
+             (A, (0, KNEEL_HIP + 1.2, 0.8)), (A + 3, (0, KNEEL_HIP + 1.7, 1.4), "snap"), (A + 8, (0, KNEEL_HIP + 1.2, 1.0)),
              (F, (0, KNEEL_HIP + 0.6, 0.8)), (140, (0, KNEEL_HIP + 0.6, 0.8)))
-    bodyT = T((0, (0, 0, 0)), (5, (-7, 0, 0), "out"), (20, (-3, 6, 0)), (36, (2, 0, 2)), (KN, (12, 0, 2)), (C, (12, 0, 2)), (C + 3, (-10, 0, 0), "snap"),
-              (C + 8, (-8, 0, 0)), (F - 16, (12, 0, 2), "io"), (140, (12, 0, 2)))
+    bodyT = T((0, (0, 0, 0)), (5, (-7, 0, 0), "out"), (20, (-3, 6, 0)), (36, (2, 0, 2)), (KN, (12, 0, 2)), (A, (12, 0, 2)), (A + 3, (-10, 0, 0), "snap"),
+              (A + 8, (-8, 0, 0)), (F - 16, (12, 0, 2), "io"), (140, (12, 0, 2)))
     legs().apply(c, hip=v3(lambda t: hipT(t) + (0, tremor(t, 84, 90, 92, C, 0.6, 24), 0)), body_rot=v3(bodyT),
                  feet=lambda t: {**kneel_feet(t, right=(40, 52), left=(48, 60)),
                                  **({} if t / 0.05 >= 46 else {"left": (tuple(rk.step_arc(t / 0.05, 8, 14, (0, 0, 0), (0.5, 0, 4.0), 2.5)
                                                                               if t / 0.05 < 40 else rk.step_arc(t / 0.05, 40, 46, (0.5, 0, 4.0), (0, 0, 0), 2.0)), (0, 0, 0))})},
                  knee_out=lambda t: 6 * min(1.0, t / tk(50)))
     c.rot("torso", K((0, (0, 0, 0)), (5, (-18, 0, -4), "out"), (14, (-6, 10, 4)), (28, (8, -4, 6)), (KN, (38, 0, 2), "io"),
-                     (84, (40, 0, 2)), (C - 1, (24, 0, 0), "in"), (C + 3, (-30, 0, 0), "snap"), (C + 8, (-25, 0, 0)), (F - 16, (38, 0, 4), "io"),
+                     (84, (40, 0, 2)), (C - 1, (24, 0, 0), "in"), (A, (24, 0, 0)), (A + 3, (-30, 0, 0), "snap"), (A + 8, (-25, 0, 0)), (F - 16, (38, 0, 4), "io"),
                      (140, (38, 0, 4))))
-    c.f("torso", "rotation", lambda t: (tremor(t, 5, 8, 26, 32, 1.6, 21) + tremor(t, 84, 90, 92, C, 2.2, 26) + tremor(t, C + 2, C + 3, C + 7, C + 10, 2.6, 27),
-                                        tremor(t, 5, 8, 26, 32, 1.0, 17, 3) + tremor(t, 84, 90, 92, C, 1.2, 23, 2) + tremor(t, C + 2, C + 3, C + 7, C + 10, 1.6, 22, 5), 0))
-    c.rot("neck", K((0, (0, 0, 0)), (5, (-14, 0, 0), "out"), (28, (6, 0, 0)), (KN, (14, 0, 0)), (C - 1, (16, 0, 0)), (C + 2, (-24, 0, 0), "snap"),
-                    (C + 8, (-20, 0, 0)), (F - 16, (20, 0, 0), "io"), (140, (20, 0, 0))))
-    c.rot("head", K((0, (0, 0, 0)), (5, (-16, 0, 0), "out"), (28, (8, 0, 4)), (KN, (22, 0, 6)), (C - 1, (22, 0, 6)), (C + 2, (-36, 0, 0), "snap"),
-                    (C + 8, (-30, 0, 4)), (F - 16, (26, 0, -10), "io"), (140, (26, 0, -10))))
+    c.f("torso", "rotation", lambda t: (tremor(t, 5, 8, 26, 32, 1.6, 21) + tremor(t, 84, 90, 92, C, 2.2, 26) + tremor(t, A + 2, A + 3, A + 7, A + 10, 2.6, 27),
+                                        tremor(t, 5, 8, 26, 32, 1.0, 17, 3) + tremor(t, 84, 90, 92, C, 1.2, 23, 2) + tremor(t, A + 2, A + 3, A + 7, A + 10, 1.6, 22, 5), 0))
+    c.rot("neck", K((0, (0, 0, 0)), (5, (-14, 0, 0), "out"), (28, (6, 0, 0)), (KN, (14, 0, 0)), (C - 1, (16, 0, 0)), (A, (16, 0, 0)), (A + 2, (-24, 0, 0), "snap"),
+                    (A + 8, (-20, 0, 0)), (F - 16, (20, 0, 0), "io"), (140, (20, 0, 0))))
+    c.rot("head", K((0, (0, 0, 0)), (5, (-16, 0, 0), "out"), (28, (8, 0, 4)), (KN, (22, 0, 6)), (C - 1, (22, 0, 6)), (A, (22, 0, 6)), (A + 2, (-36, 0, 0), "snap"),
+                    (A + 8, (-30, 0, 4)), (F - 16, (26, 0, -10), "io"), (140, (26, 0, -10))))
     # the right claw clutches the star; both claws to the ground as it kneels; flung out as the star implodes
     kneel = {s: solve(c, KN, s, MP((-16.0, 0.4, -18.0), s), (-30, 0, 16, -20), strict=CONTACT_TOL) for s, _ in SIDES}
     for s, nm in SIDES:
         g = kneel[s]
         clutch = (M((-56, -26, 12), s), -72) if s < 0 else (M((-24, 0, 26), s), -30)
         solved_arm(c, nm, ((0, ((0, 0, 0), 0)), (5, (M((-30, 0, 36), s), -30), "out"), (14, clutch), (28, clutch), (KN, g, "io"), (84, g),
-                           (C - 1, g), (C + 3, (M((-20, 0, 135), s), -14), "snap"), (C + 8, (M((-16, 0, 126), s), -22)), (F - 16, g, "io"), (140, g)))
+                           (C - 1, g), (A, g), (A + 3, (M((-20, 0, 135), s), -14), "snap"), (A + 8, (M((-16, 0, 126), s), -22)), (F - 16, g, "io"), (140, g)))
     for s, nm in SIDES:
-        c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((tremor(t, 84, 90, 92, C, 2.0, 23, s) + tremor(t, C + 2, C + 3, C + 7, C + 10, 3.0, 25, s), 0, 0), s))
-    sym(c, "{}_hand", (0, (0, 0, 0)), (5, (-30, 0, 30), "out"), (14, (50, 0, 0)), (28, (46, 0, 0)), (KN, (20, 0, 0)), (C + 3, (-34, 0, 30), "snap"),
-        (C + 8, (-28, 0, 26)), (F - 16, (20, 0, 0), "io"), (140, (20, 0, 0)))
-    c.rot("spines", K((0, (0, 0, 0)), (5, (-8, 0, 0), "out"), (28, (2, 0, 0)), (KN, (10, 0, 0)), (C + 3, (-16, 0, 0), "snap"), (C + 8, (-12, 0, 0)),
+        c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((tremor(t, 84, 90, 92, C, 2.0, 23, s) + tremor(t, A + 2, A + 3, A + 7, A + 10, 3.0, 25, s), 0, 0), s))
+    sym(c, "{}_hand", (0, (0, 0, 0)), (5, (-30, 0, 30), "out"), (14, (50, 0, 0)), (28, (46, 0, 0)), (KN, (20, 0, 0)), (A, (20, 0, 0)), (A + 3, (-34, 0, 30), "snap"),
+        (A + 8, (-28, 0, 26)), (F - 16, (20, 0, 0), "io"), (140, (20, 0, 0)))
+    c.rot("spines", K((0, (0, 0, 0)), (5, (-8, 0, 0), "out"), (28, (2, 0, 0)), (KN, (10, 0, 0)), (A, (10, 0, 0)), (A + 3, (-16, 0, 0), "snap"), (A + 8, (-12, 0, 0)),
                       (F - 16, (10, 0, 0), "io"), (140, (10, 0, 0))))
     # the star gutters, flares one last time and implodes; the halo breaks; the shards fall
     c.f("chest_star", "scale", lambda t: (max(0.0, float(T((0, (1, 0, 0)), (5, (1.8, 0, 0), "out"), (28, (1.1, 0, 0)), (KN, (0.7, 0, 0)),
@@ -1408,24 +1430,24 @@ def anim_death():
                                               * (1 + 0.35 * math.sin(t * 61) * env(t, tk(6), tk(10), tk(KN), tk(80)))),) * 3)
     halo_scale(c, ((0, 1.0), (5, 1.3, "out"), (H - 2, 1.1), (H, 1.35, "snap"), (H + 5, 0.0, "in"), (140, 0.0)))
     for k, (up, low) in enumerate(CLOAK):
-        c.rot(up, K((0, (0, 0, 0)), (5, (-8, 0, 0), "out"), (28, (2, 0, 0)), (KN, (-10, 0, 0)), (C + 3, (18, 0, 0), "snap"), (C + 8, (14, 0, 0)),
+        c.rot(up, K((0, (0, 0, 0)), (5, (-8, 0, 0), "out"), (28, (2, 0, 0)), (KN, (-10, 0, 0)), (A, (-10, 0, 0)), (A + 3, (18, 0, 0), "snap"), (A + 8, (14, 0, 0)),
                     (F - 16, (-14, 0, 0), "io"), (140, (-14, 0, 0))))
-        c.rot(low, K((0, (0, 0, 0)), (6, (-10, 0, 0), "out"), (28, (4, 0, 0)), (KN, (20, 0, 0)), (C + 3, (8, 0, 0), "snap"), (F - 16, (30 + 4 * k, 0, 0)),
+        c.rot(low, K((0, (0, 0, 0)), (6, (-10, 0, 0), "out"), (28, (4, 0, 0)), (KN, (20, 0, 0)), (A, (20, 0, 0)), (A + 3, (8, 0, 0), "snap"), (F - 16, (30 + 4 * k, 0, 0)),
                      (140, (30 + 4 * k, 0, 0))))
     ambient(c, tk(140), amp=0.8, shards=0.0)
     shards_flight(c, c, down=True, t0=H + 2, t1=H + 18)
     finish(c, active=lambda t: t < tk(F - 20), ends="start")
     tabard_clear(c, active=lambda t: t < tk(F - 20))
-    star_point_check(c, C - 1, "death_star")
-    ground_check(c, 0, C + 4, skip=tuple(shard_name(i) for i in range(shard_count())))
+    star_point_check(c, flash, "death_star")
+    ground_check(c, 0, A + 4, skip=tuple(shard_name(i) for i in range(shard_count())))
     # it fades into the void, from its claws, crown and cloak inward; the shards on the floor last
     gone = lambda t, a, b: 1.0 if t < tk(a) else max(0.0, 1 - min(1.0, (t - tk(a)) / tk(b - a)) ** 1.5)
     for bn in ("right_hand", "left_hand", "crown", "right_pauldron", "left_pauldron", "cloak_right", "cloak_left", "cloak_mid", "spines"):
-        c.f(bn, "scale", lambda t: (gone(t, C + 6, F - 12),) * 3)
+        c.f(bn, "scale", lambda t: (gone(t, A + 3, F - 12),) * 3)
     for bn in ("right_forearm", "left_forearm", "head", "tabard"):
-        c.f(bn, "scale", lambda t: (gone(t, C + 12, F - 6),) * 3)
+        c.f(bn, "scale", lambda t: (gone(t, A + 9, F - 6),) * 3)
     for bn in ("torso", "right_leg", "left_leg"):
-        c.f(bn, "scale", lambda t: (gone(t, C + 18, F),) * 3)
+        c.f(bn, "scale", lambda t: (gone(t, A + 15, F),) * 3)
     c.f("body", "scale", lambda t: (gone(t, F - 4, F),) * 3)
     return c
 

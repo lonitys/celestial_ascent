@@ -238,10 +238,14 @@ public class VoidSovereign extends CelestialBoss {
     /**
      * "death" (clip ticks, 140, held): the blow rocks it; the halo breaks on {@code DEATH_HALO} and the crown's shards fall
      * round it; it is on its knees by {@code DEATH_KNEEL}; its star flares and implodes on {@code DEATH_COLLAPSE} (at
-     * {@link #DEATH_STAR}); it fades by {@code DEATH_FADE}.
+     * {@link #DEATH_STAR}), the body held still under the flash for its first two ticks in either mode (the plain death
+     * plays the clip 1.75 times faster) before the implosion wrenches it back; it fades by {@code DEATH_FADE}.
      */
     public static final int DEATH_HALO = 30, DEATH_KNEEL = 62, DEATH_COLLAPSE = 96, DEATH_FADE = 128;
-    /** Where its chest star is as it implodes in the death (model pixels, on the clip's {@link #DEATH_COLLAPSE}; measured). */
+    /**
+     * Where its chest star is as it implodes in the death (model pixels, on the clip's {@link #DEATH_COLLAPSE}; measured, and
+     * held there while the flash's first two ticks show, in both modes: void_sovereign_anims.py's star_point_check).
+     */
     public static final Vec3 DEATH_STAR = new Vec3(0.6, 43.7, -13.5);
 
     // ---- per-run state (fields set in onStart, rule 4.16) ----
