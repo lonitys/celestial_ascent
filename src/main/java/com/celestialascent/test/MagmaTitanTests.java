@@ -987,6 +987,37 @@ public final class MagmaTitanTests {
         });
     }
 
+    /**
+     * Under a full safety-net window the shell still breaks on schedule, and the break still staggers the titan on its
+     * next tick: the shell takes every whole hit (its cut runs before the window) while the titan loses no more than the
+     * window. A window of 2 % and hits of 6 %: the shell's 15 % breaks on the third.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "b1_net_shell")
+    public static void shellBreaksAndStaggersUnderAFullWindow(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        MagmaTitan boss = shelled(h, p, TITAN_AT, 1);
+        int target = com.celestialascent.boss.difficulty.BossReference.row("magma_titan").targetTicks();
+        boss.retune(com.celestialascent.boss.difficulty.BossTuning.DEFAULT.withGearScaling(0).withMinFightShare(5000.0 / target));
+        h.runAfterDelay(START + 20, () -> {
+            float max = boss.getMaxHealth(), start = boss.getHealth();
+            int hits = 0;
+            while (boss.shellHolds() && hits < 10) {
+                bareHit(boss, (float) (0.06 * boss.effectiveMaxHealth()));
+                hits++;
+            }
+            h.assertFalse(boss.shellHolds(), "the shell broke");
+            CoreTests.eq(h, 3, hits, "hits to break the shell");
+            h.assertTrue((start - boss.getHealth()) / max <= 0.0201f, "the titan lost its window at most: " + (start - boss.getHealth()) / max);
+            h.assertTrue(boss.absorbShimmers() >= 1, "the window held the rest back");
+            h.assertFalse(boss.isStaggered(), "not inside the hit");
+        });
+        h.runAfterDelay(START + 22, () -> {
+            h.assertTrue(boss.isStaggered(), "the break staggered the titan");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
     /** Raises the shell on {@code boss} at {@link #START} (its AI off once it stands). */
     private static MagmaTitan shelledLater(GameTestHelper h, MagmaTitan boss, ServerPlayer p) {
         target(h, boss, p);

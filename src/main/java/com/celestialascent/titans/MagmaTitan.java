@@ -50,10 +50,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -1202,10 +1198,10 @@ public class MagmaTitan extends TitanBoss {
     }
 
     /**
-     * A hit while the shell holds ({@link ShellGuard}, after armour and effects): the shell takes the hit up to the health
-     * it has left, and of that part the titan loses only {@code 1 - }{@link #SHELL_CUT}; the rest of a hit that breaks it
-     * goes through in full (5 shell left, a hit of 48: the titan loses 2.5 + 43). A plate falls off for each eighth of
-     * the shell lost; the hit that breaks it makes the titan stagger on its next tick.
+     * A hit while the shell holds ({@link #reduceFinalDamage}, after armour and effects): the shell takes the hit up to
+     * the health it has left, and of that part the titan loses only {@code 1 - }{@link #SHELL_CUT}; the rest of a hit
+     * that breaks it goes through in full (5 shell left, a hit of 48: the titan loses 2.5 + 43). A plate falls off for
+     * each eighth of the shell lost; the hit that breaks it makes the titan stagger on its next tick.
      *
      * @return the health the titan loses
      */
@@ -1272,20 +1268,15 @@ public class MagmaTitan extends TitanBoss {
     }
 
     /**
-     * The shell cuts what the titan loses (spec: "takes 50% less damage") where every reduction is done: in
-     * {@link LivingDamageEvent.Pre}, after armour, enchantments and effects (trap 4), so armour-piercing weapons pierce
-     * the armour but not the shell. At the lowest priority: the shell takes the final number, after other mods.
+     * The shell cuts what the titan loses (spec: "takes 50% less damage") where every reduction is done: at the final
+     * damage ({@link CelestialBoss#finalDamage}, in {@code LivingDamageEvent.Pre} at the lowest priority), after
+     * armour, enchantments and effects (trap 4), so armour-piercing weapons pierce the armour but not the shell. The
+     * shell takes the final number, after other mods, and before the safety net's window: it takes every whole hit and
+     * breaks on schedule, and the window meters the titan's share. {@link #shellTakes} checks that the shell holds.
      */
-    @EventBusSubscriber(modid = CelestialAscent.MODID)
-    public static final class ShellGuard {
-        private ShellGuard() {}
-
-        @SubscribeEvent(priority = EventPriority.LOWEST)
-        public static void onDamage(LivingDamageEvent.Pre e) {
-            if (e.getEntity() instanceof MagmaTitan m && !m.level().isClientSide && m.shellHolds()) {
-                e.setNewDamage(m.shellTakes(e.getNewDamage()));
-            }
-        }
+    @Override
+    protected float reduceFinalDamage(DamageSource src, float damage) {
+        return shellTakes(damage);
     }
 
     // ------------------------------------------------------------------ stage 3

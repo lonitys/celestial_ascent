@@ -987,6 +987,39 @@ public final class AstralSeraphTests {
         });
     }
 
+    /**
+     * The safety net (B1) cuts after the pillars' ward: the ward is the seraph's own cut, and the window meters what it
+     * leaves ({@link CelestialBoss#finalDamage}). A window of 4 % and a magic hit (past armour) of 5 %: the ward leaves
+     * 3.5 %, the window lets it through whole, nothing is held back. Were the net first, it would cut the hit to 4 % and
+     * shimmer, and the ward would leave 2.8 %. In a batch of its own: the pillars may stand past the floor.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "b1_net_ward")
+    public static void safetyNetCutsAfterTheWard(GameTestHelper h) {
+        AstralSeraph boss = seraph(h, new BlockPos(8, 2, 8), 0);
+        int target = com.celestialascent.boss.difficulty.BossReference.row("astral_seraph").targetTicks();
+        boss.retune(com.celestialascent.boss.difficulty.BossTuning.DEFAULT.withGearScaling(0).withMinFightShare(2500.0 / target));
+        BossClock clock = BossClock.of(h, boss);
+        ServerPlayer p = h.makeMockServerPlayerInLevel(); // creative: the seraph takes no target and stays put
+        clock.at(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        int after = 5 + CelestialBoss.TRANSITION_TICKS + 4;
+        clock.at(after, () -> {
+            CoreTests.eq(h, BossScene.NONE, boss.scene(), "the stage change is over");
+            h.assertTrue(boss.shielded(), "the pillars shield the seraph");
+            CoreTests.eq(h, 2500, boss.minFightTicks(), "the minimum fight");
+            CoreTests.eq(h, 0f, boss.paceLost(), "a fresh window");
+            float before = boss.getHealth();
+            boss.invulnerableTime = 0;
+            boss.hurt(boss.damageSources().magic(), (float) (0.05 * boss.effectiveMaxHealth()));
+            float lost = (before - boss.getHealth()) / boss.getMaxHealth();
+            h.assertTrue(Math.abs(lost - 0.05f * AstralSeraph.PILLAR_WARD) < 0.001f, "the ward's share of the hit: " + lost);
+            CoreTests.eq(h, 0, boss.absorbShimmers(), "nothing held back");
+            h.assertTrue(Math.abs(boss.paceLost() - 0.05f * AstralSeraph.PILLAR_WARD) < 0.001f, "the window counts it: " + boss.paceLost());
+            done(h, boss, p);
+            clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
+
     /** The config before arenaChangesOffFallsBack changed it, or null. */
     private static Boolean arenaBefore;
 

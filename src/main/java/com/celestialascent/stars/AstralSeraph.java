@@ -42,10 +42,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.bus.api.EventPriority;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -1111,20 +1107,17 @@ public class AstralSeraph extends FlyingBoss {
 
     /**
      * The pillars' ward: while one stands ({@link #shielded}) the seraph loses {@link #PILLAR_WARD} of the health a hit
-     * would take, 30 % less. It cuts in {@code LivingDamageEvent.Pre}, after armour, enchantments and effects, which no
-     * reduction modifier touches: a weapon that pierces armour (it scales NeoForge's ARMOR reduction, as the Void weapons
-     * do) pierces the armour, never the ward. After the 8 % cap, so a capped hit is less too; a magic hit (past armour) the
-     * same. Lowest priority: it cuts what other listeners leave. The poise and the loot share count the health lost
-     * ({@link CelestialBoss#hurt}), so the cut hit.
+     * would take, 30 % less. It cuts at the final damage ({@link CelestialBoss#finalDamage}, in
+     * {@code LivingDamageEvent.Pre} at the lowest priority), after armour, enchantments and effects, which no reduction
+     * modifier touches: a weapon that pierces armour (it scales NeoForge's ARMOR reduction, as the Void weapons do)
+     * pierces the armour, never the ward. After the 8 % cap, so a capped hit is less too; a magic hit (past armour) the
+     * same. It cuts what other listeners leave, and the safety net's window meters what it leaves in turn. The loot
+     * share is credited from the health lost ({@code CelestialBoss.actuallyHurt}), so from the cut hit; the poise
+     * counts the health lost plus what the net held back ({@link CelestialBoss#hurt}), both after the ward.
      */
-    @EventBusSubscriber(modid = CelestialAscent.MODID)
-    public static final class PillarWard {
-        private PillarWard() {}
-
-        @SubscribeEvent(priority = EventPriority.LOWEST)
-        public static void ward(LivingDamageEvent.Pre e) {
-            if (e.getEntity() instanceof AstralSeraph s && s.wards(e.getSource())) e.setNewDamage(e.getNewDamage() * PILLAR_WARD);
-        }
+    @Override
+    protected float reduceFinalDamage(DamageSource src, float damage) {
+        return wards(src) ? damage * PILLAR_WARD : damage;
     }
 
     /**

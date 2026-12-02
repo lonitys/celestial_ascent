@@ -2610,10 +2610,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * damage with an attacker entity (a player, a projectile's or a pet's owner, owned TNT) counts toward its poise: lava,
      * fire and unowned magic never stagger it, nor do its allies ({@link #isAlly}: its own reflected arrow).
      * <p>
-     * Two caps, in this order: the 8 % per-hit cap here, on the hit as dealt (before armor), then the safety net's window
-     * on the health the hit would take ({@link #paceDamage}, inside {@code super.hurt}, after armor and every other
-     * damage listener). The poise and the ranged rule count what the net held back too: a stagger stays possible under
-     * every preset, and the boss still answers an archer whose arrows the net holds back.
+     * In this order: the 8 % per-hit cap here, on the hit as dealt (before armor); armor, enchantments and effects; the
+     * boss's own cut ({@link #reduceFinalDamage}: the Astral Seraph's ward, the Magma Titan's shell); then the safety
+     * net's window on what is left ({@link #paceDamage}). The last two are one step ({@link #finalDamage}), inside
+     * {@code super.hurt}. The poise and the ranged rule count what the net held back too: a stagger stays possible
+     * under every preset, and the boss still answers an archer whose arrows the net holds back.
      */
     @Override
     public boolean hurt(DamageSource src, float amount) {
@@ -2698,8 +2699,30 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * The safety net (B1 spec §2), called by {@link com.celestialascent.boss.difficulty.SafetyNet} with a hit's final
-     * damage, after the 8 % per-hit cap ({@link #hurt}), armor, enchantments, effects and every other damage listener: cut
+     * A hit's final damage step (B1 spec §2), called by {@link com.celestialascent.boss.difficulty.SafetyNet} at the
+     * lowest priority of {@code LivingDamageEvent.Pre}, after the 8 % per-hit cap ({@link #hurt}), armor, enchantments,
+     * effects and the other listeners: first the boss's own cut ({@link #reduceFinalDamage}), then the safety net's
+     * window on what is left ({@link #paceDamage}). One method, so the order is structural, never a matter of how
+     * listeners were registered: a shell takes every whole hit, and the net meters what the boss would really lose.
+     * Server side; a client's damage passes unchanged.
+     *
+     * @return the health the boss loses (before absorption)
+     */
+    public float finalDamage(DamageSource src, float damage) {
+        return level().isClientSide ? damage : paceDamage(src, reduceFinalDamage(src, damage));
+    }
+
+    /**
+     * The boss's own cut of a hit's final damage (after armor, enchantments and effects, before the safety net): what a
+     * shield, ward or shell of this boss takes away. None by default. Runs once per hit, server side, from
+     * {@link #finalDamage}; a cut with side effects (a shell losing health) may rely on that.
+     */
+    protected float reduceFinalDamage(DamageSource src, float damage) {
+        return damage;
+    }
+
+    /**
+     * The safety net (B1 spec §2), from {@link #finalDamage} with a hit's final damage after the boss's own cut: cut
      * to what the window still allows. The part held back counts toward the poise ({@link #hurt}) and shows as a shimmer.
      * Never for damage the net doesn't meter ({@link #paced}), nor without a minimum fight length.
      */
