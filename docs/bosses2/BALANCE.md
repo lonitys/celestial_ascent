@@ -1500,7 +1500,7 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
 ### Ender Colossus: no levitation chain (Task 29)
 
 - **Rule.** A creature a Colossus bullet lifted is not lifted again until it has been down `LEVITATION_REST` = 24 ticks
-  (`2 × BULLET_GAP`) after the lift ends, that is until `BULLET_LEVITATION + LEVITATION_REST` = 54 ticks after the lift
+  (`2 Ã— BULLET_GAP`) after the lift ends, that is until `BULLET_LEVITATION + LEVITATION_REST` = 54 ticks after the lift
   (`EnderColossus.liftsAgain`). The bullet still hurts and still starts the 12-tick gap; only the levitation is held back.
 - **Which attacks.** Every bullet of the Colossus goes through `bulletHit`, and two attacks fire them: `rift_storm`
   (the chain this fixes) and `shulker_barrage`. The rest holds for both.
@@ -1512,3 +1512,10 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
 - **Pins.** `colossusLiftsAgainOnlyAfterARest` (the rule) and `colossusBulletsDoNotChainLevitation` (real bullets: the
   second, 12 ticks later, hurts but does not lift; one after the rest lifts again). The second bullet really hurts at
   `t0 + BULLET_GAP` (the test checks it). Without the `liftsAgain` guard the real-bullet test fails on "but lifts no more".
+- **No lock from other sources.** `inversion` (40 ticks, amplifier 1) and `gravity_well` (10 ticks) levitate too and can
+  run inside the 160-tick storm. A bullet never lifts a creature that is already levitating, from any source: such a hit
+  adds nothing (the other effect keeps its duration and amplifier), still hurts, and counts as a lift for the rest
+  (`liftedAt` is set to now). Otherwise a bullet could extend or replace their lift. Pin:
+  `colossusBulletsNeverExtendALevitation`.
+- **Bound, exactly.** "At most three lifts (at 0, 54, 108 ticks)" counts from the first lift of the storm. A bullet still
+  in flight when the storm ends can add one lift after it.

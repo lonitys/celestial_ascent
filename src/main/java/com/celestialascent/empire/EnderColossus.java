@@ -157,7 +157,8 @@ public class EnderColossus extends CelestialBoss {
     public static final int BULLET_LEVITATION = 30, BULLET_GAP = 12;
     /**
      * Ticks a creature a bullet lifted stays down after its lift before a bullet lifts it again (B1 balance: no
-     * levitation chains in rift_storm; the bullet still hurts). Two bullet gaps. It holds for every bullet of the
+     * levitation chains in rift_storm; the bullet still hurts). Two bullet gaps. A creature already levitating from
+     * any source is not lifted either (its hit starts the rest). It holds for every bullet of the
      * Colossus (rift_storm and shulker_barrage alike: both fire through {@link #bulletHit}).
      */
     public static final int LEVITATION_REST = 2 * BULLET_GAP;
@@ -354,10 +355,10 @@ public class EnderColossus extends CelestialBoss {
     /** Per creature: the game time a bullet of the Colossus last landed on it ({@link #BULLET_GAP}). */
     private final Map<UUID, Long> bulletLanded = new HashMap<>();
     /**
-     * Per creature: the game time a bullet of the Colossus last lifted it ({@link #liftsAgain}). Keyed by UUID, so a
+     * Per creature: the game time a bullet of the Colossus last lifted it, or found it lifted ({@link #liftsAgain}). Keyed by UUID, so a
      * respawned player keeps their rest, which can only spare them. Not saved (a restart forgets it).
      */
-    private final Map<UUID, Long> lifted = new HashMap<>();
+    private final Map<UUID, Long> liftedAt = new HashMap<>();
     private int swallowed;
 
     // ---- arena state (saved) ----
@@ -1208,7 +1209,8 @@ public class EnderColossus extends CelestialBoss {
      * creature in the last {@link #BULLET_GAP} ticks. Only a hit that landed lifts it ({@link #BULLET_LEVITATION}
      * ticks) and starts the gap: a blocked bullet or one swallowed by the creature's damage immunity does neither, so
      * the next one may land. A hit lifts it unless it was lifted within the last BULLET_LEVITATION + LEVITATION_REST
-     * ticks (the bullet still hurts): no levitation chain, for every bullet of the Colossus (rift_storm and
+     * ticks, or is levitating already from any source (inversion, gravity_well: such a hit adds nothing, never extends
+     * or replaces that effect, and counts as a lift for the rest; the bullet still hurts): no levitation chain, for every bullet of the Colossus (rift_storm and
      * shulker_barrage). Its allies, its guards and its crystals take nothing. Public: also a GameTest hook.
      */
     public void bulletHit(ShulkerBullet bullet, Entity hit) {
@@ -1219,15 +1221,17 @@ public class EnderColossus extends CelestialBoss {
         if (!(hit instanceof LivingEntity e) || !isEnemy(e)) return;
         long now = level().getGameTime();
         bulletLanded.values().removeIf(t -> now - t > 200);
-        lifted.values().removeIf(t -> now - t > 400);
+        liftedAt.values().removeIf(t -> now - t > 400);
         Long last = bulletLanded.get(e.getUUID());
         if (last != null && now - last < BULLET_GAP) return;
         float damage = (float) (BULLET_DAMAGE * damageFactor());
         if (!e.hurt(damageSources().mobProjectile(bullet, this), damage)) return; // blocked or swallowed: tried again
         bulletLanded.put(e.getUUID(), now);
-        if (liftsAgain(lifted.get(e.getUUID()), now)) {
-            lifted.put(e.getUUID(), now);
-            e.addEffect(new MobEffectInstance(MobEffects.LEVITATION, BULLET_LEVITATION, 0), this);
+        if (liftsAgain(liftedAt.get(e.getUUID()), now)) {
+            // already levitating (inversion, gravity_well, an earlier bullet): never extended or replaced, but it counts as a lift
+            boolean levitating = e.hasEffect(MobEffects.LEVITATION);
+            liftedAt.put(e.getUUID(), now);
+            if (!levitating) e.addEffect(new MobEffectInstance(MobEffects.LEVITATION, BULLET_LEVITATION, 0), this);
         }
     }
 

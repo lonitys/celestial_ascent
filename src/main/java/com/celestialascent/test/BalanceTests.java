@@ -21,6 +21,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
@@ -465,7 +466,7 @@ public final class BalanceTests {
         });
     }
 
-    /** Colossus (spec ง4): a lifted creature rests on the ground before a bullet lifts it again. */
+    /** Colossus (spec ยง4): a lifted creature rests on the ground before a bullet lifts it again. */
     @GameTest(template = CoreTests.FLOOR, batch = PURE)
     public static void colossusLiftsAgainOnlyAfterARest(GameTestHelper h) {
         int again = EnderColossus.BULLET_LEVITATION + EnderColossus.LEVITATION_REST;
@@ -503,6 +504,44 @@ public final class BalanceTests {
             shoot.run();
             h.assertTrue(victim.getHealth() < before, "the second bullet still hurts");
             h.assertFalse(victim.hasEffect(MobEffects.LEVITATION), "but lifts no more");
+        });
+        h.runAfterDelay(t0 + EnderColossus.BULLET_LEVITATION + EnderColossus.LEVITATION_REST, () -> {
+            victim.setHealth(victim.getMaxHealth());
+            shoot.run();
+            h.assertTrue(victim.hasEffect(MobEffects.LEVITATION), "after its rest a bullet lifts again");
+            CoreTests.cleanUp(h, c, victim);
+            h.succeed();
+        });
+    }
+
+    /** Colossus: a bullet never extends a levitation another source gave (inversion, gravity_well); it counts as the lift. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_levitation", timeoutTicks = 220)
+    public static void colossusBulletsNeverExtendALevitation(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        EnderColossus c = h.spawn(Empire.COLOSSUS.get(), DifficultyWiringTests.AT);
+        c.setNoAi(true);
+        c.skipIntro();
+        c.retune(BossTuning.legacy());
+        ServerPlayer victim = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        Runnable shoot = () -> {
+            ShulkerBullet bullet = EntityType.SHULKER_BULLET.create(h.getLevel());
+            bullet.moveTo(victim.getX(), victim.getY() + 1, victim.getZ());
+            h.getLevel().addFreshEntity(bullet);
+            c.bulletHit(bullet, victim);
+        };
+        int t0 = 80;
+        h.runAfterDelay(t0, () -> {
+            victim.addEffect(new MobEffectInstance(MobEffects.LEVITATION, 10, 0));
+            float before = victim.getHealth();
+            shoot.run();
+            h.assertTrue(victim.getHealth() < before, "the bullet still hurts");
+            MobEffectInstance fx = victim.getEffect(MobEffects.LEVITATION);
+            h.assertTrue(fx != null && fx.getDuration() == 10 && fx.getAmplifier() == 0, "the other levitation is kept as it was (a bullet's 30 ticks would extend 10)");
+            victim.removeEffect(MobEffects.LEVITATION);
+        });
+        h.runAfterDelay(t0 + EnderColossus.BULLET_GAP, () -> {
+            shoot.run();
+            h.assertFalse(victim.hasEffect(MobEffects.LEVITATION), "the levitation it found counted as a lift: no lift before the rest");
         });
         h.runAfterDelay(t0 + EnderColossus.BULLET_LEVITATION + EnderColossus.LEVITATION_REST, () -> {
             victim.setHealth(victim.getMaxHealth());
