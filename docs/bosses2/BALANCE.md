@@ -1545,6 +1545,8 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   `tickCount`): it is the one least invested in the fight (the older one has been fighting and targeting longer, and
   the Riftlings a player already damaged are usually the older ones). It leaves by `discard()` (no drops, no XP), with a
   small rift (`EmpireFx.riftSheet`) and the Colossus's rift sound where it stood. At no moment are more than 6 adds alive.
+- **After a reload** `tickCount` is not saved, so "youngest" falls back to the list order. Harmless: the cap still holds.
+  Guards count only within `GUARD_REACH` (64), a guard's own leash and death range, so a far guard holds no slot.
 - **Bench after the dismissal** (same 49 fights): most adds 6, median 8103, min-max 7963-8223.
 - **Pins.** `colossusCrowdStaysUnderItsCap` (direct `summonMinions` with four guards: at most two) and
   `colossusStageChangeCrowdStaysUnderItsCap` (the real stage change with two old guards: never more than 6 alive at any

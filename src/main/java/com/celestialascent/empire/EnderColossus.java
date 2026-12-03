@@ -1761,6 +1761,7 @@ public class EnderColossus extends CelestialBoss {
      */
     @Override
     public int summonMinions(int n) {
+        // guards() counts only guards within GUARD_REACH (64), a guard's own leash and death range: a far guard holds no slot.
         int guards = (int) guards().stream().filter(g -> g.isAlive()).count() + guardsPending;
         return super.summonMinions(Math.min(n, Math.max(0, ADD_CAP - guards - minionCount())));
     }
@@ -1768,10 +1769,12 @@ public class EnderColossus extends CelestialBoss {
     /**
      * A guard has joined: while its guards and Riftlings alive stand over {@link #ADD_CAP}, the youngest Riftling (the one
      * least invested in the fight) goes back into a rift: discarded (no drops, no XP), with a small rift and a sound where
-     * it stood. The guards are never cut (they are the 1.x stage change).
+     * it stood. The guards are never cut (they are the 1.x stage change). {@code tickCount} is not saved: after a reload
+     * "youngest" falls back to the list order, which is harmless (the cap holds all the same).
      */
     private void dismissSurplusRiftlings(ServerLevel s) {
         while (true) {
+            // guards() counts only guards within GUARD_REACH (64), a guard's own leash and death range: a far guard holds no slot.
             int guards = (int) guards().stream().filter(g -> g.isAlive()).count();
             List<BossMinion> rifts = minions();
             if (rifts.isEmpty() || guards + rifts.size() <= ADD_CAP) return;

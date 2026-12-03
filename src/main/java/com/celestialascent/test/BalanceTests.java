@@ -569,8 +569,9 @@ public final class BalanceTests {
             guards.add(g);
         }
         int made = c.summonMinions(4);
-        h.assertTrue(made <= EnderColossus.ADD_CAP - guards.size(), "with four guards at most " + (EnderColossus.ADD_CAP - guards.size())
+        h.assertTrue(made == EnderColossus.ADD_CAP - guards.size(), "with four guards exactly " + (EnderColossus.ADD_CAP - guards.size())
                 + " Riftlings, made " + made);
+        h.assertTrue(c.minionCount() == EnderColossus.ADD_CAP - guards.size(), "Riftlings alive: " + c.minionCount());
         h.assertTrue(c.minionCount() + guards.size() <= EnderColossus.ADD_CAP, "adds alive: " + (c.minionCount() + guards.size()));
         for (var m : c.minions()) m.discard();
         for (SentinelConstruct g : guards) g.discard();
