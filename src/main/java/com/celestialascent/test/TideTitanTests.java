@@ -944,6 +944,55 @@ public final class TideTitanTests {
     }
 
     /**
+     * The whirlpool persists (LANE-GUIDE rule 20): its target, a pig 5 blocks out, is killed 2 ticks after the impact;
+     * the attack runs on, and a player inside its reach (8 blocks out, outside the eye) is still drawn in on the ticks
+     * after that, up to the pull's end (a lost target ended the run before, and its pull with it). In a batch of its own
+     * (the pull reaches 14 blocks).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "tide_whirlpool_persists")
+    public static void whirlpoolOutlivesItsTarget(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, MID);
+        TideTitan boss = titan(h, TITAN_AT, 0);
+        AiRuleTests.idle(boss);
+        AiRuleTests.pin(boss, pig);
+        boss.setTarget(pig);
+        h.onEachTick(() -> {
+            if (boss.isAlive() && pig.isAlive()) boss.setTarget(pig);
+        });
+        BossAttack whirlpool = boss.attack("whirlpool");
+        int impact = START + 1 + whirlpool.impactTick(), kill = impact + 2;
+        Vec3 centre = h.absoluteVec(Vec3.atBottomCenterOf(TITAN_AT));
+        int[] drawn = {0};
+        // Test players never move: each tick reads the pull the whirlpool put into the player's velocity, then clears it.
+        h.onEachTick(() -> {
+            if (h.getTick() <= kill) return;
+            Vec3 v = p.getDeltaMovement(), in = new Vec3(centre.x - p.getX(), 0, centre.z - p.getZ()).normalize();
+            if (v.x * in.x + v.z * in.z > 0.01) drawn[0]++;
+            p.setDeltaMovement(Vec3.ZERO);
+        });
+        h.runAfterDelay(START, () -> {
+            p.setOnGround(true);
+            p.setDeltaMovement(Vec3.ZERO);
+            boss.forceAttack(whirlpool, pig);
+        });
+        h.runAfterDelay(kill, pig::kill);
+        h.runAfterDelay(kill + 4, () -> {
+            h.assertTrue(pig.isDeadOrDying(), "the target died");
+            h.assertTrue(boss.currentAttack() == whirlpool, "the whirlpool runs on without its target");
+        });
+        h.runAfterDelay(START + whirlpool.duration() + 2, () -> {
+            // the pull's ticks after the kill: 37 (activeTicks - 3); a run that ends with its target draws at most 1
+            int want = whirlpool.activeTicks() - 10;
+            h.assertTrue(drawn[0] >= want, "the player inside its reach was drawn in after the target died, on " + drawn[0]
+                    + " ticks (at least " + want + ")");
+            pig.discard();
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
      * A wave's hit that the victim's damage cooldown swallows is not lost: the player took a stronger hit from elsewhere
      * just before the wave reached it (it ignores weaker hits for the next 10 ticks), the front passes it meanwhile, and
      * the wave's hit lands once the cooldown is over, while the wave still rolls, and only once. {@code hitAt}: ticks

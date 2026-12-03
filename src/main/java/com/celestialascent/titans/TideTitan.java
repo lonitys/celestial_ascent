@@ -364,7 +364,9 @@ public class TideTitan extends TitanBoss {
 
         // A whirlpool around it: everything within its reach is drawn round and in, and its eye stings. Both are channels.
         // The whirlpool itself opens through the windup, its eye as wide as the eye that stings.
-        attacks.add(BossAttack.of("whirlpool").range(0, 16).cooldown(160).weight(9)
+        // It persists (LANE-GUIDE rule 20): centred in onStart, it pulls and stings through its zone, so a lost target
+        // stops nothing. In riptide_rush it is the last link, so no link waits on a target after it.
+        attacks.add(BossAttack.of("whirlpool").range(0, 16).cooldown(160).weight(9).persists()
                 .windup(10).active(40).recovery(14)
                 .onStart((b, t, i) -> {
                     aimFrom = position();

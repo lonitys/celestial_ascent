@@ -1285,7 +1285,7 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   hits through its zone, so neither needs the live target. `.persists()` changes nothing else: the attack's windows,
   its timings file and the AI's choice of attacks are the same; a lost target only no longer ends it (the boss then
   turns toward no one, as for the Storm Titan's tempest). The whirlpool, which rule 20 names too, is still not
-  `.persists()` (outside this task).
+  `.persists()` (outside this task; since Task 35's follow-up it is, `TideTitanTests.whirlpoolOutlivesItsTarget`).
 - **The survey** (`-Pbench -PtestOnly='^bench_survey_tide_titan:'`): the tsunami's row is unchanged (largest hit 12,
   total 12, worst run 12, most in 20 ticks 12, landed 5/5); its hit lands 5 ticks later (`last` 22 → 27 ticks after the
   start). The fight bench is not re-run: its victim stands still and takes the same single hit, later, and nothing of
