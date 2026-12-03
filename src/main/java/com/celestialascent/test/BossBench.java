@@ -161,10 +161,22 @@ public final class BossBench {
     static final int IMMUNE_ABOVE = 10;
 
     /**
-     * The 1.1.0 baseline (plan Task 22): median fight ticks at reference gear by "boss_players". A Standard median of the
-     * 2.0 bench with an entry must land within ±20 % of it (spec §4, BenchTests.check).
+     * The 1.1.0 baseline (plan Task 22): median fight ticks at reference gear by "boss_players", measured at 56f46e07
+     * (BALANCE.md, "1.1.0 baseline"). A Standard median of the 2.0 bench with an entry must land within ±20 % of it (spec
+     * §4, BenchTests.check). The Astral Seraph's solo entry is the mean of two runs (its medians differed by 5.6 %); its
+     * 4-player fight did not end in 1.1.0 either (its choir), so it has no entry.
      */
-    public static final Map<String, Integer> BASELINE_110 = Map.of();
+    public static final Map<String, Integer> BASELINE_110 = Map.ofEntries(
+            Map.entry("frost_titan_1", 861), Map.entry("frost_titan_4", 1683),
+            Map.entry("tide_titan_1", 965), Map.entry("tide_titan_4", 1933),
+            Map.entry("storm_titan_1", 835), Map.entry("storm_titan_4", 1713),
+            Map.entry("magma_titan_1", 1615), Map.entry("magma_titan_4", 3503),
+            Map.entry("sentinel_construct_1", 627), Map.entry("sentinel_construct_4", 1233),
+            Map.entry("ender_colossus_1", 3158), Map.entry("ender_colossus_4", 7543),
+            Map.entry("astral_seraph_1", 2610),
+            Map.entry("nebula_leviathan_1", 2824), Map.entry("nebula_leviathan_4", 7133),
+            Map.entry("sun_herald_1", 4826), Map.entry("sun_herald_4", 10233),
+            Map.entry("void_sovereign_1", 9259), Map.entry("void_sovereign_4", 17833));
 
     /**
      * One fight's numbers ({@link #line}). {@code netHeld}, {@code netHeldStaggered}, {@code hpLeft} and {@code healed} are

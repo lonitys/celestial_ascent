@@ -632,6 +632,129 @@ fight more or less in the high cluster moves the median 5 to 6 % (1810 to 1836 a
 
 ## 1.1.0 baseline
 
+Measured by Task 22 at `56f46e07` (the 1.1.0 release commit on develop), in a temporary worktree detached there
+(`C:\modwork\ca_feature\bench110`), removed afterwards; nothing of it was committed. `BossBench`, `BenchGear`,
+`BenchTests` and `BossReference` went in unchanged (as of `d69eb670`); 1.1.0 compiled them as they are (its `Element`,
+`Titans.ELEMENT`, `CoreTests.FLOOR`, `clearWeather` and `eq` are the same, and it finds GameTests and
+`@EventBusSubscriber` classes by their annotations, as 2.0 does). Only `BenchCompat` is 1.1.0's own. The command, in the
+worktree:
+
+```
+./gradlew runGameTestServer
+```
+
+1.1.0 has no `TestFilter`, so a run holds 1.1.0's own tests and the 20 Standard bench fights (10 bosses, 1 and 4
+players). All of 1.1.0's own tests passed; the run's one failure is the Astral Seraph at 4 players ("Did not end",
+below). A run takes about 3.5 minutes.
+
+**The 1.1.0 `BenchCompat`:**
+- no intro and no presets (Standard only); the boss can be hurt whenever it is not in a stage change
+  (`inTransition()`; 1.1.0's `hurt` refuses hits then);
+- its home is where it spawned (1.1.0 leashes a boss to its home only if it has one; 2.0 sets it on the first tick);
+- a full armor set's bonuses through 1.1.0's package-private `ArmorSets.syncBonuses(p, set)`, called by reflection;
+- the chores 2.0 does where 1.1.0 has the same thing, 100 ticks after it appears: the Seraph's choir crystals break,
+  the Void Sovereign's wraiths and the Tide Titan's Drowned die. The Colossus's guards (plain Sentinel Constructs in
+  1.1.0) are adds nobody kills, as in 2.0. 1.1.0 has no healing crystals, no shield drones and no Sentinel self-repair;
+- nothing of B1: no staggers, no safety net, no gear scaling (their columns read 0 and x1);
+- **leftover players removed.** 1.1.0's own tests leave their mock players on the server (its `CoreTests.cleanUp`
+  says so), and every player within 64 blocks counts for a 1.1.0 boss's health. So before a test's fights, its
+  `holdGround` removes every player still on the server (a bench batch holds one test, the attackers come after). A
+  first run without this was discarded: leftovers counted in several fights (solo medians: the Seraph's 13601, the
+  Leviathan's 7062, the Herald's 7972, the Sentinel's 952, the Magma Titan's 2447; without leftovers 2538 or 2681,
+  2824, 4826, 627 and 1615). With it, a temporary log line per fight showed every boss counting exactly its 1 or 4
+  attackers; leftovers stood on the server before two tests (1 before the Seraph's solo test, 20 before the Herald's
+  4-player test, 2 of them near its arena).
+
+**Columns.** *1.1.0 fight ticks*: the median fight length, in ticks the boss could be hurt (the stage changes left out),
+from run A below. *Total ticks*: the median fight's, stage changes included (78 ticks in every 1.1.0 fight: its two
+stage changes). *2.0 Standard (Task 21)*: the median of the seeded matrix above (`matrix6`). *Ratio*: 2.0 / 1.1.0.
+
+| Boss | Players | 1.1.0 fight ticks | Total ticks | 2.0 Standard (Task 21) | Ratio 2.0 / 1.1.0 |
+|---|---|---|---|---|---|
+| Frost Titan | 1 | 861 | 939 | 809 | 0.94 |
+| Frost Titan | 4 | 1683 | 1761 | 1663 | 0.99 |
+| Tide Titan | 1 | 965 | 1043 | 926 | 0.96 |
+| Tide Titan | 4 | 1933 | 2011 | 1913 | 0.99 |
+| Storm Titan | 1 | 835 | 913 | 796 | 0.95 |
+| Storm Titan | 4 | 1713 | 1791 | 1693 | 0.99 |
+| Magma Titan | 1 | 1615 | 1693 | 1732 | 1.07 |
+| Magma Titan | 4 | 3503 | 3581 | 4053 | 1.16 |
+| Sentinel Construct | 1 | 627 | 705 | 744 | 1.19 |
+| Sentinel Construct | 4 | 1233 | 1311 | 1541 | 1.25 |
+| Ender Colossus | 1 | 3158 | 3236 | 6888 | 2.18 |
+| Ender Colossus | 4 | 7543 | 7621 | did not finish | – |
+| Astral Seraph | 1 | 2610 (mean of 2538 and 2681) | 2688 | 2252 | 0.86 |
+| Astral Seraph | 4 | **did not end** | 36000 | did not finish | – |
+| Nebula Leviathan | 1 | 2824 | 2902 | 2811 | 1.00 |
+| Nebula Leviathan | 4 | 7133 | 7211 | 7103 | 1.00 |
+| Sun Herald | 1 | 4826 | 4904 | 4800 | 0.99 |
+| Sun Herald | 4 | 10233 | 10311 | 10193 | 1.00 |
+| Void Sovereign | 1 | 9259 | 9337 | 9207 | 0.99 |
+| Void Sovereign | 4 | 17833 | 17911 | 17713 | 0.99 |
+
+`BossBench.BASELINE_110` holds the 19 fight-tick values (the Seraph at 4 players is left out). Nine 2.0 fights lie
+within 1.2 % of 1.1.0's (the Frost, Tide and Storm Titans at 4 players, the Leviathan, the Herald and the Void
+Sovereign); the Frost, Tide and Storm Titans' solo fights are 4 to 6 % shorter in 2.0 (they stagger 3 times each). The
+heals 2.0 added lengthen its fights: the Ender Colossus's healing crystals, the Sentinel's self-repair. In 1.1.0
+nothing heals either (*healed* 0 in every fight; its 49 Sentinel fights are all 627 or all 1233 ticks long).
+
+### Repeatability
+
+Two runs of the whole 1.1.0 suite with the same code, one after the other (A and B, after the discarded first run).
+*Same fights*: how many fights of the test had the same length in both:
+
+| Boss | Players | Run A | Run B | Difference | Same fights |
+|---|---|---|---|---|---|
+| Frost, Tide, Storm and Magma Titans | 1, 4 | as the table | the same | 0 | 5 of 5 each |
+| Sentinel Construct | 1, 4 | 627, 1233 | the same | 0 | 49 of 49 each |
+| Ender Colossus | 1 | 3158 | 3157 | −1 (−0.03 %) | 34 of 49 |
+| Ender Colossus | 4 | 7543 | 7523 | −20 (−0.27 %) | 20 of 49 |
+| Astral Seraph | 1 | 2538 | 2681 | +143 (+5.63 %) | 34 of 49 |
+| Astral Seraph | 4 | did not end | did not end | – | the same fight |
+| Nebula Leviathan, Sun Herald | 1, 4 | as the table | the same | 0 | 5 of 5 each |
+| Void Sovereign | 1, 4 | 9259, 17833 | the same | 0 | 3 of 5 each |
+
+Every median but the Seraph's solo one moved by 0.27 % at most, so the table takes run A's. The **Astral Seraph's
+solo** fights fall into clusters by how many choir crystals healed it before they broke (each 7.5 % of its health and
+143 fight ticks): 2538 ticks for 5 crystals, 2681 for 6. Its median sits on the edge of the two (27 of the 49 fights
+took 2538 ticks or less in run A, 23 in run B), so it moved by 5.6 %, more than 1 %: the baseline takes the mean of
+the two, 2610.
+
+### Did not end in 1.1.0
+
+| Test | Fight ticks | Health left | Healed (shares of max health) |
+|---|---|---|---|
+| `bench_fight_astral_seraph_standard_4` | 35922 (fight 1 of 49; total 36000) | 0.9890 | 7.9123 |
+
+The same fight in runs A and B (the discarded first run: health left 0.8964, healed 7.8197). Its choir, as in 2.0 (see
+"Did not finish" above): 3 crystals heal 1.5 % of its max health a second each until broken, 22.5 % in the bench's 100
+ticks, and a new choir can come every 600 ticks. At 4 players its health is ×2.5 (3000), a group's damage ×1.2. It has
+no entry in `BASELINE_110`, so its 2.0 test fails on not finishing alone. 1.1.0's Ender Colossus has no healing
+crystals, and every one of its fights ended.
+
+### Outside ±20 % before the balance pass
+
+`./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_[a-z_]+_standard_[14]:'` with the baseline in place
+(Task 22, on `d69eb670`): 16 of the 20 Standard tests pass, 4 fail. The run's medians match the matrix above except
+the Ender Colossus solo (6900), the Magma Titan at 4 players (4003) and the Sun Herald solo (4787).
+
+Outside ±20 % of 1.1.0:
+
+| Test | 2.0 median | 1.1.0 | Ratio |
+|---|---|---|---|
+| `bench_fight_ender_colossus_standard_1` | 6900 | 3158 | ×2.18 |
+| `bench_fight_sentinel_construct_standard_4` | 1541 | 1233 | ×1.25 |
+
+Did not finish in 2.0 (they fail on that; the Colossus at 4 players has a baseline, 7543, the Seraph at 4 players none):
+
+| Test | Fight ticks | Health left | Healed |
+|---|---|---|---|
+| `bench_fight_ender_colossus_standard_4` | 35930 (fight 1 of 49) | 0.9788 | 4.7428 |
+| `bench_fight_astral_seraph_standard_4` | 35860 (fight 1 of 49) | 0.6288 | 7.6570 |
+
+Inside, but near the edge: the Sentinel Construct solo (×1.19, 744 against 627), the Magma Titan at 4 players (×1.14
+in this run, ×1.16 in the matrix), the Astral Seraph solo (×0.86). Tasks 23 to 33 fix what fails here.
+
 ## Balance decisions
 
 - **Attack pace under Relaxed lengthens the short gaps too** (Task 2, `BossTuning.pacedGap`). The spec only forbids a
