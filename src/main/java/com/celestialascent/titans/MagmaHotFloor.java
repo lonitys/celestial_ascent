@@ -2,6 +2,7 @@ package com.celestialascent.titans;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ArenaEditData;
+import com.google.common.collect.MapMaker;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.DamageTypeTags;
@@ -16,7 +17,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * A Magma Titan's own magma is no vanilla hot floor (B1 Task 24): {@code MagmaBlock.stepOn}'s damage (1 a hit, about 2
@@ -48,8 +48,13 @@ public final class MagmaHotFloor {
      */
     public record Step(BlockPos pos, long time) {}
 
-    /** Each creature's last refused step (server thread; weak keys: a creature gone takes its step with it). */
-    private static final Map<LivingEntity, Step> STEPS = new WeakHashMap<>();
+    /**
+     * Each creature's last refused step (server thread; weak keys: a creature gone takes its step with it). The keys
+     * compare by identity, not with {@code Entity.equals} (the entity id): a respawned player is a new
+     * {@code ServerPlayer} with the dead one's id, and must neither find the dead one's step nor have its own kept
+     * under the dead one.
+     */
+    private static final Map<LivingEntity, Step> STEPS = new MapMaker().weakKeys().makeMap();
 
     /** True while {@link #vanillaRefuses} asks (the server thread): this listener refuses nothing then. */
     private static boolean asking;
