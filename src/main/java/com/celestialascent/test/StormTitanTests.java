@@ -2613,6 +2613,7 @@ public final class StormTitanTests {
             h.assertTrue(boss.attackFx().stream().anyMatch(f -> f.spec().has(com.celestialascent.core.Fx2.CLOSING)), "the closing wall runs");
             boss.invulnerableTime = 0;
             boss.hurt(boss.damageSources().indirectMagic(p, p), (float) (0.07 * boss.effectiveMaxHealth()));
+            boss.addPoise(CelestialBoss.POISE_SHARE);
         });
         h.runAfterDelay(t0 + eye.impactTick() + 10, () -> {
             h.assertTrue(boss.isStaggered(), "staggered");

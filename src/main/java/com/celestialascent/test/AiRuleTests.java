@@ -557,6 +557,7 @@ public final class AiRuleTests {
             h.assertTrue(staggered.ai().raiseWard(), "the second boss raises its ward");
             staggered.invulnerableTime = 0;
             staggered.hurt(staggered.damageSources().playerAttack(pb), (float) (0.09 * staggered.effectiveMaxHealth()));
+            staggered.addPoise(CelestialBoss.POISE_SHARE);
         });
         clock.at(4, () -> {
             h.assertTrue(scene.inScene(), "the first boss is changing stage");

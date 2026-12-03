@@ -175,16 +175,17 @@ public final class Showcase {
         step(80, "hud_stage2", 0, 5, "tp @s 0 202 -3 0 5");
         step(30, "hud_banner3", 0, 5, "data merge entity @e[type=celestialascent:frost_titan,limit=1] {Health:110f}");
         step(80, "hud_stage3", 0, 5, "tp @s 0 202 -3 0 5");
-        // Exhaustion: a 7% hit staggers a fresh titan; its bar shows the "Exhausted" tag (and the titan the "phase" pose
-        // until it has its own "stagger" animation). The killed stage-3 titan's bar is gone after its death scene (140
-        // ticks). Only damage with an attacker counts toward poise, so the hit is the player's: magic, which its armor does
-        // not reduce below 6%.
+        // Exhaustion: a 7% hit with the poise topped up (one hit alone never breaks it) staggers a fresh titan; its bar
+        // shows the "Exhausted" tag (and the titan the "phase" pose until it has its own "stagger" animation). The killed
+        // stage-3 titan's bar is gone after its death scene (140 ticks). Only damage with an attacker counts toward poise,
+        // so the hit is the player's: magic, which its armor does not reduce.
         step(150, "hud_boss2_stagger_clear", 0, 0, "kill @e[type=!minecraft:player]");
         step(40, "hud_boss2_stagger_bar", 0, 5, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b}",
                 "tp @s 0 202 -3 0 5");
         step(12, "hud_boss2_stagger", 0, 5, CameraType.FIRST_PERSON, p -> {
             for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                 b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // magic: past its armor
+                b.addPoise(CelestialBoss.POISE_SHARE);
             }
         });
         // Boss scenes: the intro, a stage change and the death of a fresh titan, each with its letterbox and title card,
@@ -1335,6 +1336,7 @@ public final class Showcase {
                 int lag = 0;
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    b.addPoise(CelestialBoss.POISE_SHARE);
                     lag = b.clipLag();
                 }
                 cmd(p, "tick freeze");
@@ -1393,6 +1395,7 @@ public final class Showcase {
         frostSequence("boss2_frost_titan_blend_stagger", 0, false, p -> {
             for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                 b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                b.addPoise(CelestialBoss.POISE_SHARE);
             }
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
     }
@@ -2064,6 +2067,7 @@ public final class Showcase {
                 int lag = 0;
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    b.addPoise(CelestialBoss.POISE_SHARE);
                     lag = b.clipLag();
                 }
                 cmd(p, "tick freeze");
@@ -2118,6 +2122,7 @@ public final class Showcase {
         tideSequence("boss2_tide_titan_blend_stagger", 0, false, p -> {
             for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                 b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                b.addPoise(CelestialBoss.POISE_SHARE);
             }
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
     }
@@ -2652,6 +2657,7 @@ public final class Showcase {
                 int lag = 0;
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    b.addPoise(CelestialBoss.POISE_SHARE);
                     lag = b.clipLag();
                 }
                 cmd(p, "tick freeze");
@@ -2711,6 +2717,7 @@ public final class Showcase {
         seraphSequence("boss2_astral_seraph_blend_stagger", 0, false, p -> {
             for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                 b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                b.addPoise(CelestialBoss.POISE_SHARE);
             }
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
         // A stagger and its stage change cutting into light_lances 12 ticks in (its arms raised to the sky).
@@ -2785,6 +2792,7 @@ public final class Showcase {
         for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(48))) {
             b.setNoAi(false);
             b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth()));
+            b.addPoise(CelestialBoss.POISE_SHARE);
         }
     }
 
@@ -3459,6 +3467,7 @@ public final class Showcase {
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.setNoAi(false); // the stagger starts on its next AI tick
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    b.addPoise(CelestialBoss.POISE_SHARE);
                     lag = b.clipLag();
                 }
                 cmd(p, "tick freeze");
@@ -3514,6 +3523,7 @@ public final class Showcase {
         leviathanSequence("boss2_nebula_leviathan_blend_stagger", 0, false, p -> {
             for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                 b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                b.addPoise(CelestialBoss.POISE_SHARE);
             }
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
     }
@@ -3885,6 +3895,7 @@ public final class Showcase {
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.setNoAi(false); // the stagger starts on its next AI tick
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    b.addPoise(CelestialBoss.POISE_SHARE);
                     lag = b.clipLag();
                 }
                 cmd(p, "tick freeze");
@@ -3944,6 +3955,7 @@ public final class Showcase {
             for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                 b.setNoAi(false); // the stagger starts on its next AI tick
                 b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                b.addPoise(CelestialBoss.POISE_SHARE);
             }
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
         // A stagger and its stage change cutting into dawn_blade 12 ticks in (the staff swung up over its shoulder).
@@ -4697,6 +4709,7 @@ public final class Showcase {
                 int lag = 0;
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    b.addPoise(CelestialBoss.POISE_SHARE);
                     lag = b.clipLag();
                 }
                 cmd(p, "tick freeze");
@@ -4779,6 +4792,7 @@ public final class Showcase {
         sentinelSequence("boss2_sentinel_construct_blend_stagger", 0, false, p -> {
             for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                 b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                b.addPoise(CelestialBoss.POISE_SHARE);
             }
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
     }
@@ -5983,6 +5997,7 @@ public final class Showcase {
                 int lag = 0;
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    b.addPoise(CelestialBoss.POISE_SHARE);
                     lag = b.clipLag();
                 }
                 cmd(p, "tick freeze");
@@ -6108,6 +6123,7 @@ public final class Showcase {
             for (com.celestialascent.boss.BossAttack a : b.moveset()) b.setCooldown(a, 10_000);
             b.setNoAi(false); // the stagger comes on its next AI tick
             b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+            b.addPoise(CelestialBoss.POISE_SHARE);
         }, 0, new int[]{1, 4, 5, 6, 7, 8, 10}, true); // its clip shows clipLag (6) ticks after the stagger began
     }
 
@@ -6948,6 +6964,7 @@ public final class Showcase {
                 int lag = 0;
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    b.addPoise(CelestialBoss.POISE_SHARE);
                     lag = b.clipLag();
                 }
                 cmd(p, "tick freeze");
@@ -7046,6 +7063,7 @@ public final class Showcase {
             for (com.celestialascent.boss.BossAttack a : b.moveset()) b.setCooldown(a, 10_000);
             b.setNoAi(false); // the stagger comes on its next AI tick
             b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+            b.addPoise(CelestialBoss.POISE_SHARE);
         }, 0, new int[]{1, 2, 3, 4, 6}, true, SEEK_STAGGER, false, Showcase::sovereignFront);
         sovereignSequence("boss2_void_sovereign_blend_death", 2, p -> {
             CelestialBoss b = sovereign(p);
@@ -8077,6 +8095,7 @@ public final class Showcase {
                 int lag = 0;
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    b.addPoise(CelestialBoss.POISE_SHARE);
                     lag = b.clipLag();
                 }
                 cmd(p, "tick freeze");
@@ -8133,6 +8152,7 @@ public final class Showcase {
         stormSequence("boss2_storm_titan_blend_stagger", 0, false, p -> {
             for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                 b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                b.addPoise(CelestialBoss.POISE_SHARE);
             }
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
     }
@@ -8755,6 +8775,7 @@ public final class Showcase {
                 int lag = 0;
                 for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                     b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                    b.addPoise(CelestialBoss.POISE_SHARE);
                     lag = b.clipLag();
                 }
                 cmd(p, "tick freeze");
@@ -8812,6 +8833,7 @@ public final class Showcase {
         magmaSequence("boss2_magma_titan_blend_stagger", 0, false, p -> {
             for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
                 b.hurt(b.damageSources().indirectMagic(p, p), (float) (0.07 * b.effectiveMaxHealth())); // past its armor
+                b.addPoise(CelestialBoss.POISE_SHARE);
             }
         }, 0, new int[]{1, 2, 3, 4, 5, 7});
     }

@@ -283,9 +283,10 @@ public final class AnimationTests {
             CoreTests.eq(h, AnimState.IDLE, boss.animState(false), "after the attack");
             boss.invulnerableTime = 0;
             boss.hurt(boss.damageSources().indirectMagic(p[0], p[0]), (float) (0.07 * boss.effectiveMaxHealth()));
+            boss.addPoise(CelestialBoss.POISE_SHARE);
         });
         clock.at(slamEnd + 2, () -> {
-            h.assertTrue(boss.isStaggered(), "a 7% hit staggers");
+            h.assertTrue(boss.isStaggered(), "a 7% hit on a topped-up poise staggers");
             CoreTests.eq(h, AnimState.STAGGER, boss.animState(true), "staggered (walking does not matter)");
         });
         int staggerEnd = slamEnd + 2 + CelestialBoss.STAGGER_TICKS + 2;
@@ -334,7 +335,10 @@ public final class AnimationTests {
         ServerPlayer[] p = {null};
         CelestialBoss boss = quietBoss(h, p, true);
         BossClock clock = BossClock.of(h, boss);
-        clock.at(2, () -> boss.hurt(boss.damageSources().indirectMagic(p[0], p[0]), (float) (0.07 * boss.effectiveMaxHealth())));
+        clock.at(2, () -> {
+            boss.hurt(boss.damageSources().indirectMagic(p[0], p[0]), (float) (0.07 * boss.effectiveMaxHealth()));
+            boss.addPoise(CelestialBoss.POISE_SHARE);
+        });
         clock.at(4, () -> {
             CoreTests.eq(h, AnimState.STAGGER, boss.animState(false), "staggered");
             boss.hurt(boss.damageSources().genericKill(), Float.MAX_VALUE);

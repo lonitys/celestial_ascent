@@ -572,10 +572,10 @@ public final class Bosses2Tests {
     }
 
     /**
-     * Poise: 7% of max health lost within 3 s staggers the boss; 5%, or damage older than 3 s, does not. The stagger
-     * aborts the running attack (its zone and delayed hit go with it) and lasts 50 ticks, in which the boss starts
-     * nothing, stands still, does not walk or turn toward a player beside it and takes 25% more damage (compared by health
-     * lost). More damage neither extends it nor starts another; its bonus ends with it.
+     * Poise: just over the poise share of max health lost within 3 s staggers the boss; 5%, or damage older than 3 s, does
+     * not. The stagger aborts the running attack (its zone and delayed hit go with it) and lasts 50 ticks, in which the
+     * boss starts nothing, stands still, does not walk or turn toward a player beside it and takes 25% more damage
+     * (compared by health lost). More damage neither extends it nor starts another; its bonus ends with it.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "boss_stagger")
     public static void staggerOnPoise(GameTestHelper h) {
@@ -622,9 +622,9 @@ public final class Bosses2Tests {
             boss.setTarget(p[0]);
             boss.forceAttack(slow, p[0]);
         });
-        h.runAfterDelay(80, () -> hitShare(boss, p[0], 0.025f)); // 7% within 15 ticks
+        h.runAfterDelay(80, () -> hitShare(boss, p[0], CelestialBoss.POISE_SHARE - 0.04f)); // just over the poise share within 15 ticks
         h.runAfterDelay(81, () -> {
-            h.assertTrue(boss.isStaggered(), "7% within 3 s staggers");
+            h.assertTrue(boss.isStaggered(), "just over the poise share within 3 s staggers");
             h.assertTrue(boss.currentAttack() == null, "the stagger aborted the running attack");
             h.assertTrue(zone[0] != null && zone[0].isRemoved(), "the aborted attack's zone is gone");
             near(h, normal[0] * CelestialBoss.STAGGER_DAMAGE, hitShare(boss, p[0], 0.02f), "the same hit while staggered");
@@ -659,7 +659,10 @@ public final class Bosses2Tests {
         });
     }
 
-    /** No stun-lock: a second 7% burst within 20 s of a stagger does not stagger the boss again; one after 20 s does. */
+    /**
+     * No stun-lock: a second burst of just over the poise share within 20 s of a stagger does not stagger the boss again;
+     * one after 20 s does.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 560, batch = "boss_stagger")
     public static void staggerLockout(GameTestHelper h) {
         ServerPlayer[] p = new ServerPlayer[1];
@@ -667,9 +670,10 @@ public final class Bosses2Tests {
         BossClock clock = BossClock.of(h, boss);
         // GameTestInfo keys scheduled tasks by the Runnable: every call below needs its own lambda.
         Runnable burst = () -> {
+            boss.setHealth(boss.getMaxHealth()); // whole again: four bursts would cross its first stage threshold (66 %)
             hitShare(boss, p[0], 0.025f);
             hitShare(boss, p[0], 0.025f);
-            hitShare(boss, p[0], 0.02f);
+            hitShare(boss, p[0], CelestialBoss.POISE_SHARE - 0.045f);
         };
         clock.at(2, () -> burst.run());
         clock.at(3, () -> h.assertTrue(boss.isStaggered(), "the first burst staggers"));
@@ -743,10 +747,10 @@ public final class Bosses2Tests {
         clock.at(2, () -> {
             hitShare(boss, p[0], 0.025f);
             hitShare(boss, p[0], 0.025f);
-            hitShare(boss, p[0], 0.02f);
+            hitShare(boss, p[0], CelestialBoss.POISE_SHARE - 0.045f);
         });
         clock.at(3, () -> {
-            h.assertTrue(boss.isStaggered(), "7% within 3 s staggers");
+            h.assertTrue(boss.isStaggered(), "just over the poise share within 3 s staggers");
             h.assertTrue(boss.poise() > CelestialBoss.POISE_SHARE, "the poise is broken");
             boss.setHealth(boss.getMaxHealth() * 0.6f);
         });
@@ -781,10 +785,10 @@ public final class Bosses2Tests {
             // Any attacker counts, not only players (the codex says so): an iron golem's blow.
             net.minecraft.world.entity.animal.IronGolem golem = EntityType.IRON_GOLEM.create(h.getLevel());
             hitShare(boss, boss.damageSources().mobAttack(golem), 0.025f);
-            hitShare(boss, p[0], 0.02f);
+            hitShare(boss, p[0], CelestialBoss.POISE_SHARE - 0.05f);
         });
         h.runAfterDelay(6, () -> {
-            h.assertTrue(boss.isStaggered(), "7% with an attacker within 3 s staggers");
+            h.assertTrue(boss.isStaggered(), "just over the poise share with an attacker within 3 s staggers");
             CoreTests.cleanUp(h, boss, p[0]);
             h.succeed();
         });
@@ -935,8 +939,11 @@ public final class Bosses2Tests {
         h.runAfterDelay(39, () -> target[0].discard());
         h.runAfterDelay(42, () -> target[0] = endTarget(h, boss));
         h.runAfterDelay(46, () -> boss.forceAttack(probe.apply("stagger", 20), target[0]));
-        h.runAfterDelay(48, () -> hitShare(boss, boss.damageSources().mobAttack(target[0]), 0.08f));
-        h.runAfterDelay(50, () -> h.assertTrue(boss.isStaggered(), "8% within 3 s staggered it"));
+        h.runAfterDelay(48, () -> {
+            hitShare(boss, boss.damageSources().mobAttack(target[0]), 0.05f);
+            hitShare(boss, boss.damageSources().mobAttack(target[0]), CelestialBoss.POISE_SHARE - 0.045f);
+        });
+        h.runAfterDelay(50, () -> h.assertTrue(boss.isStaggered(), "just over the poise share within 3 s staggered it"));
         h.runAfterDelay(52, () -> boss.forceAttack(probe.apply("scene", 30), target[0]));
         h.runAfterDelay(54, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         h.runAfterDelay(60, () -> {

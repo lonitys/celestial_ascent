@@ -302,6 +302,7 @@ public final class SentinelFxTests {
             ServerPlayer hitter = h.makeMockServerPlayerInLevel(); // poise broken: it staggers on its next AI tick
             boss.invulnerableTime = 0;
             boss.hurt(boss.damageSources().indirectMagic(hitter, hitter), (float) (0.07 * boss.effectiveMaxHealth()));
+            boss.addPoise(CelestialBoss.POISE_SHARE);
             h.getLevel().getServer().getPlayerList().remove(hitter);
         });
         h.runAfterDelay(START + 1 + a.impactTick() + 9, () -> {

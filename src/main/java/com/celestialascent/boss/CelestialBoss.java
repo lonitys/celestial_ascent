@@ -151,8 +151,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public static final int STAGGER_TICKS = 50;
     /** Ticks of damage that count as poise: the last 3 s. */
     public static final int POISE_WINDOW = 60;
-    /** Share of max health that, lost within {@link #POISE_WINDOW}, staggers the boss (it must be exceeded). */
-    public static final float POISE_SHARE = 0.06f;
+    /**
+     * Share of max health that, lost within {@link #POISE_WINDOW}, staggers the boss (it must be exceeded). Decided in B1
+     * (docs/bosses2/BALANCE.md): above what one capped hit takes from any boss through its armor, below what two take,
+     * the shielded Astral Seraph's included. One hit alone never exhausts a boss.
+     */
+    public static final float POISE_SHARE = 0.09f;
     /** Ticks from one stagger until poise can stagger the boss again (20 s): no stun-lock. */
     public static final int STAGGER_LOCKOUT = 400;
     /** Damage multiplier while staggered, applied before the 8% per-hit cap like a weakness. */
@@ -1609,6 +1613,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (now - poiseTime[i] < POISE_WINDOW) sum += poiseLost[i];
         }
         return sum;
+    }
+
+    /**
+     * GameTest and showcase hook: adds {@code share} of its max health to the poise on this tick, as health lost to an
+     * attacker would; the boss staggers on its next AI tick if that breaks the poise (and the lockout allows).
+     */
+    public void addPoise(float share) {
+        recordPoise(share * getMaxHealth());
     }
 
     /** Forgets the poise (a new boss; a stage change starts it afresh). */

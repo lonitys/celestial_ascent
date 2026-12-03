@@ -1598,7 +1598,8 @@ public final class EnderColossusTests {
             if (cut[0] || boss.healingCrystals().isEmpty()) return;
             cut[0] = true;
             boss.invulnerableTime = 0;
-            boss.hurt(h.getLevel().damageSources().playerAttack(p), 1000f); // breaks its poise: a stagger on its next AI tick
+            boss.hurt(h.getLevel().damageSources().playerAttack(p), 1000f);
+            boss.addPoise(CelestialBoss.POISE_SHARE); // breaks its poise: a stagger on its next AI tick
         });
         h.runAfterDelay(START + boss.attack("healing_crystals").windupTicks() + 16, () -> {
             h.assertTrue(cut[0] && boss.isStaggered(), "staggered right after the impact");

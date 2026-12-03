@@ -128,7 +128,8 @@ public final class BossLifecycleTests {
             b.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
             ServerPlayer hitter = h.makeMockServerPlayerInLevel();
             b.invulnerableTime = 0;
-            b.hurt(b.damageSources().playerAttack(hitter), (float) (0.09 * b.effectiveMaxHealth())); // staggers on its next tick
+            b.hurt(b.damageSources().playerAttack(hitter), (float) (0.09 * b.effectiveMaxHealth()));
+            b.addPoise(CelestialBoss.POISE_SHARE); // staggers on its next tick
             h.getLevel().getServer().getPlayerList().remove(hitter);
         });
     }
@@ -315,7 +316,8 @@ public final class BossLifecycleTests {
             b.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
             ServerPlayer hitter = h.makeMockServerPlayerInLevel();
             b.invulnerableTime = 0;
-            b.hurt(b.damageSources().playerAttack(hitter), (float) (0.09 * b.effectiveMaxHealth())); // staggers on its next tick
+            b.hurt(b.damageSources().playerAttack(hitter), (float) (0.09 * b.effectiveMaxHealth()));
+            b.addPoise(CelestialBoss.POISE_SHARE); // staggers on its next tick
             h.getLevel().getServer().getPlayerList().remove(hitter);
         });
     }

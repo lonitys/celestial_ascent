@@ -1629,10 +1629,11 @@ public final class MagmaTitanTests {
                     else summedAfter[0]++;
                 }
             }
-            // Staggered once the heat burned with the stream twice: a capped hit (8 %) breaks the 6 % poise.
+            // Staggered once the heat burned with the stream twice: a capped hit (8 %) and a topped-up poise break it.
             if (state[0] == 0 && summedBefore[0] >= 2 && !boss.isStaggered()) {
                 boss.invulnerableTime = 0;
                 boss.hurt(boss.damageSources().playerAttack(p), boss.getMaxHealth());
+                boss.addPoise(CelestialBoss.POISE_SHARE);
             }
             p.setHealth(p.getMaxHealth());
             p.setDeltaMovement(Vec3.ZERO);
@@ -2233,6 +2234,7 @@ public final class MagmaTitanTests {
                     "a torrent of fire: two wide layers of the fire material, its head at the cone's end on the impact");
             boss.invulnerableTime = 0;
             boss.hurt(boss.damageSources().indirectMagic(p, p), (float) (0.07 * boss.effectiveMaxHealth()));
+            boss.addPoise(CelestialBoss.POISE_SHARE);
         });
         h.runAfterDelay(t0 + breath.impactTick() + 3, () -> {
             h.assertTrue(boss.isStaggered(), "staggered");

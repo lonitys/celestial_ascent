@@ -423,7 +423,7 @@ public class LangGen extends LanguageProvider {
         add("jei.celestialascent.drop_looting", "Looting: up to +1 per level");
         add("jei.celestialascent.drop_each", "Every player at the fight gets their own loot");
         add("jei.celestialascent.minions", "Minions: %s");
-        add("jei.celestialascent.exhaustion", "Exhaustion: 6%% of its health in 3 s or an ultimate → reels 2.5 s, +25%% damage");
+        add("jei.celestialascent.exhaustion", "Exhaustion: 9%% of its health in 3 s or an ultimate → reels 2.5 s, +25%% damage");
         add("jei.celestialascent.where.shrine", "Use its Elemental Sigil on the altar in the middle of its shrine. Frost, Tide and Storm shrines are in the Overworld, the Magma shrine is in the Nether.");
         add("jei.celestialascent.where.end", "Defeat it in the End: every player within 200 blocks receives a Dragon Heart. Four End Crystals on the exit portal call it again.");
         add("jei.celestialascent.where.capital", "Guards the pylons of the Ruined Capital on the outer End islands, near a pylon not yet restored. Master Titansmiths sell maps to it.");

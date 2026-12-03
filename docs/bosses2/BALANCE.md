@@ -761,3 +761,102 @@ in this run, ×1.16 in the matrix), the Astral Seraph solo (×0.86). Tasks 23 to
   faster pace from shortening a gap below 20 ticks or shortening the 12/6-tick gaps of stages 2 and 3. A slower pace
   scales every gap, so under Relaxed (×1.25) the 12- and 6-tick gaps become 15 and 8. This is deliberate: "gaps ×1.25"
   holds for every gap, and stage 3 stays a little calmer on Relaxed. `TuningTests.pacedGapScalesTheGaps` pins it.
+
+### Poise against the 8 % cap (Task 23)
+
+`CelestialBoss.POISE_SHARE`: 0.06 → **0.09**. The spec (§4): a single capped hit must no longer stagger a boss on its
+own; two capped hits within 3 s must, the shielded Astral Seraph's (×0.7) included.
+
+- **Numbers read:** each boss's capped-hit share `c_b`, from the survey's summary above (what one player hit far above
+  the 8 % cap takes from a fresh boss through its armor and its own cuts, as a share of its max health: Standard, one
+  player, no gear scaling, no safety net, no ward). The pillar ward `w = AstralSeraph.PILLAR_WARD` = 0.7.
+- **Rule** (plan Task 23):
+  - `low = max c_b`: one capped hit must not exceed the share (the poise has to exceed it to stagger);
+  - `high = min(min 2 c_b, 2 w c_seraph)`: two capped hits must exceed it, the shielded Seraph's too;
+  - `P` = the largest multiple of 0.01 with `low <= P < high` and `P <= 0.10` (whole percents: the Codex and JEI print
+    it).
+
+*Real path*: the poise (`CelestialBoss.poise()`) after one and after two capped hits in one tick, read by
+`BalanceTests.oneCappedHitNoLongerStaggers` (its `[Balance] poise` log lines).
+
+| Boss | `c_b` (survey) | `2 c_b` | Real path: one capped hit | Real path: two capped hits |
+|---|---|---|---|---|
+| Frost Titan | 0.0645 | 0.1290 | 0.0645 | 0.1289 |
+| Tide Titan | 0.0681 | 0.1362 | 0.0681 | 0.1362 |
+| Storm Titan | **0.0723** | 0.1446 | 0.0723 | 0.1446 |
+| Magma Titan | 0.0663 | 0.1326 | 0.0663 | 0.1326 |
+| Sentinel Construct | 0.0507 | 0.1014 | 0.0507 | 0.1015 |
+| Ender Colossus | 0.0672 | 0.1344 | 0.0672 | 0.1344 |
+| Astral Seraph | 0.0685 | 0.1370 | 0.0685 | 0.1370 |
+| Astral Seraph, shielded (× 0.7) | 0.0480 | 0.0959 | 0.0479 | 0.0959 (2 × 0.7 × one) |
+| Nebula Leviathan | 0.0672 | 0.1344 | 0.0672 | 0.1344 |
+| Sun Herald | 0.0620 | 0.1240 | 0.0620 | 0.1241 |
+| Void Sovereign | 0.0456 | **0.0912** | 0.0456 | 0.0912 |
+
+- **Computed:**
+  - `low` = 0.0723 (the Storm Titan);
+  - `min 2 c_b` = 2 × 0.0456 = 0.0912 (the Void Sovereign); `2 w c_seraph` = 2 × 0.7 × 0.0685 = 0.0959;
+    `high` = min(0.0912, 0.0959) = 0.0912 (the Void Sovereign);
+  - the multiples of 0.01 in [0.0723, 0.0912) are 0.08 and 0.09: **`P` = 0.09**. The rule did not fall back, so no
+    boss needs three capped hits and `BalanceTests.THREE_HITS` stays empty.
+- **The real damage path agrees** with the survey to four places for every boss: one capped hit stays at or under
+  0.09, two go over it. `BalanceTests.oneCappedHitNoLongerStaggers` (batch `b1_balance_poise`) pins it: each boss at
+  legacy tuning, two capped player hits (1e6) in one tick, `poise()` read after each, and the shielded Seraph as
+  `2 × one × PILLAR_WARD`.
+- **Margins:** one capped hit stays at least 0.0177 under the share (the Storm Titan). Two clear it by 0.0012 on the
+  Void Sovereign, 0.0059 on the shielded Seraph, at least 0.0115 elsewhere. Anything that lowers the Void Sovereign's
+  capped-hit share (more armor or toughness, or less max health: the armor formula takes a bigger share of a smaller
+  hit) can make it a three-hit boss; `BalanceTests` fails then, and the rule is applied again.
+- **Unchanged:** what the safety net holds back still counts toward the poise (`CelestialBoss.hurt`), so staggers stay
+  possible under Finale. The 3 s window, the 20 s lockout and the ultimate's stagger stay as they were.
+- **Texts:** the Codex's exhaustion paragraph and the JEI line say 9 % ("9 %" in German) and the Codex adds that one hit
+  alone is never enough (two hard hits in a row, or several quick ones). `GuideTests.bossFightsChapter` reads the share
+  from the code.
+- **Tests and shots:** every test and showcase step that staggered a boss with one hit of 7 to 9 % of its health (or
+  a capped one) now tops the poise up right after it with `addPoise(POISE_SHARE)`, a new test hook that adds a share
+  to the poise as health lost to an attacker would. The 22 stagger shots in `client/Showcase.java` do the same. The
+  poise tests in `Bosses2Tests` hit with just over the share instead (0.095 in all). `staggerLockout` makes its boss
+  whole before each of its four bursts: four bursts of 9.5 % would cross the Frost Titan's first stage threshold (66 %),
+  and the stage change would end the last stagger.
+
+**What it does to the Standard bench** (for information; Task 33 re-pins the targets). The same command as "Outside ±20
+% before the balance pass", `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_[a-z_]+_standard_[14]:'`,
+run after the change. *Before* is Task 22's run of it (on `d69eb670`, the same fight code with the share at 0.06; its
+medians are the matrix's but for the three that section names); *staggers* are the median fight's in both runs, read
+from their `[Bench]` lines (ultimates count). *Ratio* is after / 1.1.0.
+
+| Boss | Players | Before: fight ticks | Before: staggers | After: fight ticks | After: staggers | Ratio to 1.1.0 after |
+|---|---|---|---|---|---|---|
+| Frost Titan | 1 | 809 | 3 | 861 | 0 | 1.00 |
+| Frost Titan | 4 | 1663 | 1 | 1663 | 1 | 0.99 |
+| Tide Titan | 1 | 926 | 3 | 952 | 1 | 0.99 |
+| Tide Titan | 4 | 1913 | 1 | 1913 | 1 | 0.99 |
+| Storm Titan | 1 | 796 | 3 | 835 | 0 | 1.00 |
+| Storm Titan | 4 | 1693 | 1 | 1693 | 1 | 0.99 |
+| Magma Titan | 1 | 1732 | 1 | 1732 | 1 | 1.07 |
+| Magma Titan | 4 | 4003 | 1 | 4003 | 1 | 1.14 |
+| Sentinel Construct | 1 | 744 | 3 | 731 | 3 | 1.17 |
+| Sentinel Construct | 4 | 1541 | 2 | 1541 | 2 | 1.25 |
+| Ender Colossus | 1 | 6900 | 7 | 6903 | 6 | 2.19 |
+| Ender Colossus | 4 | did not finish (35930) | 0 | did not finish (35930) | 0 | – |
+| Astral Seraph | 1 | 2252 | 1 | 2252 | 1 | 0.86 |
+| Astral Seraph | 4 | did not finish (35860) | 36 | did not finish (35860) | 37 | – |
+| Nebula Leviathan | 1 | 2811 | 1 | 2811 | 1 | 1.00 |
+| Nebula Leviathan | 4 | 7103 | 2 | 7103 | 2 | 1.00 |
+| Sun Herald | 1 | 4787 | 2 | 4787 | 2 | 0.99 |
+| Sun Herald | 4 | 10193 | 3 | 10183 | 4 | 1.00 |
+| Void Sovereign | 1 | 9207 | 4 | 9207 | 4 | 0.99 |
+| Void Sovereign | 4 | 17713 | 10 | 17693 | 11 | 0.99 |
+
+- **The first three titans' solo fights lose their poise staggers** (Frost and Storm 3 → 0, Tide 3 → 1): a reference
+  player's sword (a full hit every 12 ticks) no longer takes 9 % of their health within 3 s. They run 3 to 6 % longer
+  and land on 1.1.0's length, which has no staggers (Frost 861 against 861, Storm 835 against 835, Tide 952 against
+  965). Their targets still hold within 10 % (Frost +7.6 % of 800, Storm +4.4 % of 800, Tide +3.5 % of 920).
+- **Everything else barely moves.** At 4 players a single hit was already too small a share to break the poise (the
+  staggers there are the ultimates'). The Sentinel's solo median moves inside its self-repair cluster (744 → 731), the
+  Colossus's by 3 ticks, the Herald's and the Void Sovereign's 4-player medians by 10 and 20 ticks.
+- **Failing, the same 4 tests as before the change, for the same reasons** (none new, no target pin newly missed):
+  - `bench_fight_sentinel_construct_standard_4`: ×1.25 (1541 against 1233), outside ±20 %: its self-repair;
+  - `bench_fight_ender_colossus_standard_1`: ×2.19 (6903 against 3158), outside ±20 %: its healing crystals;
+  - `bench_fight_ender_colossus_standard_4`: did not finish (its crystals);
+  - `bench_fight_astral_seraph_standard_4`: did not finish (its choir).

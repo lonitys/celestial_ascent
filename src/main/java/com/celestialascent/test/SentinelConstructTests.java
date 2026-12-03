@@ -684,7 +684,8 @@ public final class SentinelConstructTests {
         BossAttack repair = boss.attack("self_repair");
         h.runAfterDelay(START, () -> {
             boss.setHealth(boss.getMaxHealth() * 0.6f);
-            hit(h, boss, 0.07); // poise broken: it staggers on its next AI tick, and the lockout starts
+            hit(h, boss, 0.07);
+            boss.addPoise(CelestialBoss.POISE_SHARE); // poise broken: it staggers on its next AI tick, and the lockout starts
         });
         h.runAfterDelay(START + 3, () -> h.assertTrue(boss.isStaggered(), "staggered by its poise"));
         int at = START + 3 + CelestialBoss.STAGGER_TICKS + 2;
