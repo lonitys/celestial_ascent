@@ -184,8 +184,12 @@ public class AstralSeraph extends FlyingBoss {
     /** Crystals that rise, this far from the seraph's ground; how long they heal before the unbroken ones burst. */
     public static final int CHOIR_CRYSTALS = 3, CHOIR_TICKS = 300;
     public static final double CHOIR_RADIUS = 9;
-    /** Share of its max health each standing crystal heals per second. */
-    public static final float CHOIR_HEAL = 0.015f;
+    /**
+     * Share of its max health without the per-player bonus ({@link CelestialBoss#healBase()}) each standing crystal heals
+     * per second. B1 balance: the choir, never broken, mends at most a quarter of its health without the per-player bonus
+     * (BALANCE.md).
+     */
+    public static final float CHOIR_HEAL = 0.0055f;
     /** The burst's reach around a crystal, its damage (ultimate), and how long before it its zone shows. */
     public static final double CHOIR_BURST_REACH = 4;
     public static final float CHOIR_BURST_DAMAGE = 12;
@@ -1230,7 +1234,8 @@ public class AstralSeraph extends FlyingBoss {
 
     /**
      * The choir's warning and burst ({@link #tickChoir}). Every second each standing choir crystal heals the seraph
-     * ({@link #CHOIR_HEAL} of its max health), a thread of light from it to the seraph. Every half second a pillar that lost its crystal crumbles (the rest of its edits end), and
+     * ({@link #CHOIR_HEAL} of its max health without the per-player bonus, {@link #healBase()}), a thread of light from it
+     * to the seraph. Every half second a pillar that lost its crystal crumbles (the rest of its edits end), and
      * each standing pillar's crystal sends a thread of light to it.
      */
     @Override
@@ -1242,7 +1247,7 @@ public class AstralSeraph extends FlyingBoss {
         if (tickCount % 20 == 0) {
             List<BlockPos> choir = choirCrystals();
             for (BlockPos p : choir) {
-                heal(getMaxHealth() * CHOIR_HEAL);
+                heal(healBase() * CHOIR_HEAL);
                 // each heal a pulse of light from the crystal into it (short: it flies on)
                 fx(Fx2.beam(Vec3.atCenterOf(p), chest, 0.32, 8).inner(0.11).color(GOLD).with(Fx2.PULSE));
             }

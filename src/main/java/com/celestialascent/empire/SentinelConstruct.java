@@ -153,7 +153,11 @@ public class SentinelConstruct extends CelestialBoss {
     // ---- shield and repair ----
     /** Drones shield_drones calls, and the most ticks the shield lasts even if they live (a drone stuck out of reach). */
     public static final int SHIELD_DRONES = 2, SHIELD_MAX = 600;
-    /** self_repair heals this share of max health over its ACTIVE ticks; this share in damage meanwhile breaks it. */
+    /**
+     * self_repair heals this share of its max health without the per-player bonus ({@link CelestialBoss#healBase()}) over
+     * its ACTIVE ticks; this share of its max health in damage meanwhile breaks it (its threshold and its count of what it
+     * healed stay on max health).
+     */
     public static final float REPAIR_SHARE = 0.10f, REPAIR_BREAK = 0.15f;
     /**
      * self_repair's pose (model pixels, as {@link #modelPoint} takes them; sentinel_construct_anims.py holds the clip on
@@ -565,7 +569,7 @@ public class SentinelConstruct extends CelestialBoss {
                 .onTick((b, t, i) -> {
                     if (b.currentWindow() == BossAttack.Window.ACTIVE) {
                         float before = getHealth();
-                        heal(getMaxHealth() * REPAIR_SHARE / b.currentAttack().activeTicks());
+                        heal(healBase() * REPAIR_SHARE / b.currentAttack().activeTicks());
                         repairHealed += (getHealth() - before) / getMaxHealth();
                         mendingBeams(i);
                         if (i % 20 == 0) playSound(SoundEvents.BEACON_AMBIENT, 1.5f, 1.2f);

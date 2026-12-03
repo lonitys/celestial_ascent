@@ -267,6 +267,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** The home teleport waits at most this many ticks for a running attack to end. */
     public static final int HOME_WAIT_MAX = 60;
     private boolean scaledOnce;
+    /** The players the last scaling update counted (at least 1; {@link #healBase()}). Not saved: 1 until the first. */
+    private int scaledPlayers = 1;
     /** The resolved difficulty, read from the config again on every scaling update ({@link #tuning()}). */
     private BossTuning tuning;
     /** A GameTest's or the bench's tuning ({@link #retune}), used instead of the config; never saved. */
@@ -859,6 +861,33 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Max health for n players within range: base * (1 + perPlayer * (n - 1)). */
     public static double scaledHealth(double base, int players, double perPlayer) {
         return base * (1.0 + perPlayer * Math.max(0, players - 1));
+    }
+
+    /**
+     * What a heal given as a share of max health counts: the max health without the per-player bonus (spec §4,
+     * self-heals), {@code maxHealth / (1 + perPlayer x (players - 1))}; no player counts as one. A group's damage grows
+     * only about x1.2 (the boss's hurt immunity), its health x(1 + perPlayer x (n - 1)), so a share of the full health
+     * would cost a group about twice the fight time it costs one player. The gear multiplier and the preset's health stay
+     * in it.
+     */
+    public static double healBase(double maxHealth, int players, double perPlayer) {
+        return maxHealth / (1.0 + perPlayer * Math.max(0, players - 1));
+    }
+
+    /**
+     * {@link #healBase(double, int, double)} for this boss now: its max health and the players its last scaling update
+     * counted, at its tuning's health per player. The self-heals use it: the Astral Seraph's choir, the Ender Colossus's
+     * crystals, the Sentinel Construct's self-repair. Server side ({@link #tuning()}).
+     * <p>
+     * The count is not saved, so a new or reloaded boss has 1 until its first scaling update. That update runs at the
+     * start of its first AI step ({@code customServerAiStep}, while it has not scaled), before {@link #passiveTick} and its
+     * attacks in the same step; the Colossus's crystal upkeep runs in its {@code tick} after {@code super.tick()}, so after
+     * it too. No heal sees that 1 while the boss's AI runs. A boss with its AI off (NoAI) does not scale on its own (only
+     * through {@link #rescaleNow} or {@link #retune}), so its max health and this count stay those of its last update, or
+     * the saved health and 1 after a reload.
+     */
+    public float healBase() {
+        return (float) healBase(getMaxHealth(), scaledPlayers, tuning().perPlayer());
     }
 
     /**
@@ -2491,6 +2520,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         BossTuning t = tuning();
         List<Player> around = participants();
         int players = Math.max(1, around.size());
+        scaledPlayers = players;
         gearMult = scaleToGear(around, t);
         double effective = scaledHealth(baseMaxHealth() * t.health() * gearMult.health(), players, t.perPlayer());
         double attribute = Math.min(effective, ATTRIBUTE_CAP);

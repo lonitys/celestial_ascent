@@ -291,10 +291,11 @@ public final class SentinelConstructTests {
     }
 
     /**
-     * self_repair at half health, undisturbed: about a tenth of its health back; its mending beams shine through the
-     * channel and go as it ends (the plates go back then).
+     * self_repair at half health, undisturbed: about a tenth of its health without the per-player bonus back
+     * ({@link CelestialBoss#healBase()}); its mending beams shine through the channel and go as it ends (the plates go
+     * back then). In a batch of its own: the other tests' players would count for its health (B1 Task 28b).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = ATTACKS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "sentinel_repair")
     public static void selfRepairRuns(GameTestHelper h) {
         float[] before = {0};
         SentinelConstruct[] held = {null};
@@ -314,7 +315,8 @@ public final class SentinelConstructTests {
             before[0] = b.getHealth() / b.getMaxHealth(); // shares: max health follows the players around
         }, (b, p) -> {
             float healed = b.getHealth() / b.getMaxHealth() - before[0];
-            h.assertTrue(Math.abs(healed - SentinelConstruct.REPAIR_SHARE) < 0.01f, "it healed " + healed + " of its health");
+            float want = SentinelConstruct.REPAIR_SHARE * b.healBase() / b.getMaxHealth();
+            h.assertTrue(Math.abs(healed - want) < 0.01f, "it healed " + healed + " of its health, expected " + want);
             h.assertFalse(b.isStaggered(), "an undisturbed repair does not stagger it");
             CoreTests.eq(h, 2, lastActive[0], "its two mending beams on the channel's last tick");
             h.assertTrue(inRecovery[0] <= 1, "the beams go with the channel: seen on " + inRecovery[0] + " recovery looks");

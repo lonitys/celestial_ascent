@@ -1383,3 +1383,77 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   Standard, 1 player: 3485 before the rule (first commit), 3475 after; 6899 on `83c3d3c4`. Against 1.1.0: Standard
   1 player ×1.10 (3475 / 3158), Standard 4 players **×1.28** (9633 / 7543), outside ±20 %: at 4 players the heal is
   still a share of the ×2.5 max health until Task 28b's `healBase()`. Input for Tasks 28b and 33.
+
+### Self-heals without the per-player bonus; the Seraph's choir (Task 28b)
+
+- **The rule (spec §4, amendment `3f9ffcae`).** A heal given as a share of max health counts the boss's health without
+  the per-player bonus: `CelestialBoss.healBase()` = max health / `(1 + perPlayer × (players − 1))`, with the players
+  its last scaling update counted (`scaledPlayers`, set in `updateScaling`, at least 1). The gear multiplier and the
+  preset's health stay in it. The player factor at 4 players: 2.5 under Standard (perPlayer 0.5), 2.8 under Finale
+  (0.6), 2.05 under Relaxed (0.35); with one player `healBase()` is the max health. The pure
+  `CelestialBoss.healBase(max, players, perPlayer)` is pinned by `selfHealsCountHealthWithoutThePerPlayerBonus` (2500
+  at 4 players and +50 % heals as 1000; no player counts as one).
+- **The three heals** read `healBase()`:
+  - the Astral Seraph's choir (`passiveTick`): `healBase() × CHOIR_HEAL` per standing crystal a second;
+  - the Ender Colossus's crystals (`crystalTick`): `healBase() × CRYSTAL_HEAL × live` every 20 ticks (the rest of
+    Task 28 unchanged);
+  - the Sentinel Construct's self-repair: `healBase() × REPAIR_SHARE / activeTicks` a tick. Its `when` (below 90 % of
+    max health) and its count of what it healed (`repairHealed`, which the break compares with `REPAIR_BREAK`) stay on
+    max health.
+
+  `grep -rn "heal(getMaxHealth()\|heal(this.getMaxHealth()" src/main/java/com/celestialascent --include=*.java | grep -v /test/`
+  finds nothing. The only other `heal(` in the mod's code is the Void weapons' lifesteal (`WeaponAbilities`: a player
+  heals a share of the damage dealt), not a boss's self-heal, so out of scope. No boss heals through `setHealth`.
+- **When the count is set.** `scaledPlayers` is not saved: a new or reloaded boss has 1 until its first scaling update.
+  That update runs at the start of its first AI step (`customServerAiStep` while `!scaledOnce`), before `passiveTick`
+  and its attacks. The Colossus's crystal upkeep runs in its `tick` after `super.tick()`, so it comes after the update
+  too. No heal sees the 1 while the AI runs, so nothing had to move; the javadoc of `healBase()` says so. A boss with
+  NoAI does not scale on its own (only `rescaleNow`/`retune`); only the showcase sets NoAI.
+- **The Seraph's choir (the Colossus's crystal rule).** All its crystals, never broken, mend at most a quarter of its
+  health: `CHOIR_CRYSTALS × CHOIR_HEAL × (CHOIR_TICKS / 20) <= 0.25`. `CHOIR_HEAL` is the largest multiple of 0.0005
+  that holds: 3 × 0.0055 × 15 = 0.2475 (0.006 would give 0.27). 0.015 → **0.0055** (an unbroken choir mended 0.675).
+  Pinned by `seraphChoirHealsAtMostAQuarter`.
+- **The choir's cooldown stays paced** (no floor as in Task 28): its `when` already holds a new choir back while
+  crystals or wells stand, and its paced cooldown of 600 stays at least `CHOIR_TICKS` (300) down to pace 0.5
+  (`pacedGap(600, 0.5)` = 300; the presets' fastest pace is 0.8).
+- **Tests.**
+  - `BalanceTests.seraphChoirHealsWithoutThePerPlayerBonus` (batch `b1_balance_heal`, its own, because its players
+    count): a Seraph with 4 players round it, legacy tuning with perPlayer 0.5. The scaling counts 4 (effective health
+    3000 = 1200 × 2.5; the attribute sits at its 1024 cap) and `healBase()` is max health / 2.5. Then two seconds of
+    three choir crystals heal `2 × 3 × CHOIR_HEAL × healBase()` (13.52) within 1. Checked to fail: with the choir's heal
+    on `getMaxHealth()` it reports "33.79, expected 13.52"; with `CHOIR_HEAL` 0.015 the pure test reports "mends
+    0.675". The Colossus's and the Sentinel's sites are pinned by the grep above only: their own tests run with one
+    player, where `healBase()` is the max health.
+  - `AstralSeraphTests.choirHealsUntilBrokenThenBursts` reads `healBase()` for its expected heal (one player: the same
+    number).
+  - `SentinelConstructTests.selfRepairRuns` moved from `sentinel_attacks` to a batch of its own (`sentinel_repair`) and
+    expects `REPAIR_SHARE × healBase() / max health`. In the shared batch the other tests' players count for the
+    Construct's health and leave while it mends: the flat 0.1 failed there ("healed 0.0319"), and a scaling update
+    during the channel could change the count.
+- **Bench** (`-Pbench -PtestOnly='^bench_fight_astral_seraph_|^bench_fight_ender_colossus_standard_4:|^bench_fight_sentinel_construct_standard_[14]:'`,
+  49 fights each, 4 minutes). Before is a run on `5a39f949`. It matches the earlier runs: the Seraph's six as Task 21
+  measured them, the Sentinel's as Task 23 did (731, 1541), and the Colossus at 4 players 10 ticks off Task 28's 9633.
+  *Healed* is the median fight's, as a share of max health.
+
+  | Boss | Preset | Players | Before (min–max) | Healed | After (min–max) | Healed | 1.1.0 | After / 1.1.0 |
+  |---|---|---|---|---|---|---|---|---|
+  | Astral Seraph | relaxed | 1 | 1485 (1225–1485) | 0.2250 | 1303 (1225–1303) | 0.0825 | | |
+  | Astral Seraph | standard | 1 | 2252 (1862–2668) | 0.2250 | 1992 (1862–2135) | 0.0825 | 2610 | 0.76 |
+  | Astral Seraph | finale | 1 | 4137 (2499–7972) | 0.6750 | 2876 (2499–3071) | 0.1650 | | |
+  | Astral Seraph | relaxed | 4 | 3303 (2293–3303) | 0.4500 | 2373 (2293–2373) | 0.0402 | | |
+  | Astral Seraph | standard | 4 | **did not finish** (fight 1: 35860, hpLeft 0.6288, healed 7.6570) | | 4793 (4663–4933) | 0.0660 | did not end | – |
+  | Astral Seraph | finale | 4 | **did not finish** (fight 1: 35860, hpLeft 1.0000, healed 5.4449) | | 7403 (7043–7583) | 0.1179 | | |
+  | Sentinel Construct | standard | 1 | 731 (666–757) | 0.1000 | 731 (666–757) | 0.1000 | 627 | 1.17 |
+  | Sentinel Construct | standard | 4 | 1541 (1419–1593) | 0.1000 | 1471 (1354–1490) | 0.0400 | 1233 | 1.19 |
+  | Ender Colossus | standard | 4 | 9643 (9083–10193) | 0.3000 | 8093 (7963–8223) | 0.0900 | 7543 | 1.07 |
+
+  - **Every Seraph fight ends now**, the 4-player ones under Standard and Finale too. A choir the bench breaks after 100
+    ticks mends 0.0825 of its max health solo (3 × 0.0055 × 5 s), 0.033 at 4 players under Standard and 0.029 under
+    Finale. Its solo Finale / Standard ratio drops from 1.84 to 1.44 (2876 / 1992).
+  - **Fails:** `bench_fight_astral_seraph_standard_1`: 1992 against its target 2260 (−11.9 %, outside the ±10 % pin)
+    and ×0.76 against 1.1.0's 2610 (outside ±20 %; ×0.86 before). The plan foresaw that this pin may fail and leaves
+    the re-pin to Task 33. 1.1.0's choir still mends 1.5 % per crystal a second, which likely makes its solo fight
+    longer than 2.0's now (not measured here). Task 33 has to settle the ±20 % for the Seraph.
+  - **The Sentinel at 4 players** ×1.25 → **×1.19** against 1.1.0: inside ±20 %, near the edge. Solo it is unchanged
+    (one player: `healBase()` is the max health).
+  - **The Colossus at Standard, 4 players** ×1.28 → **×1.07** against 1.1.0.

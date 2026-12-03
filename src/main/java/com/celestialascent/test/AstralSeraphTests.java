@@ -677,7 +677,8 @@ public final class AstralSeraphTests {
     }
 
     /**
-     * The choir heals the seraph while its crystals stand ({@link AstralSeraph#CHOIR_HEAL} of its health a second each),
+     * The choir heals the seraph while its crystals stand ({@link AstralSeraph#CHOIR_HEAL} of its health without the
+     * per-player bonus a second each, {@link CelestialBoss#healBase()}),
      * and no more once they are broken but one; that last one bursts after {@link AstralSeraph#CHOIR_TICKS} and hurts the
      * player beside it, and is gone then. In a batch of its own (arena edits).
      */
@@ -705,7 +706,7 @@ public final class AstralSeraphTests {
         });
         h.runAfterDelay(risen + 40, () -> {
             float healed = boss.getHealth() - health[0];
-            float want = 2 * AstralSeraph.CHOIR_CRYSTALS * AstralSeraph.CHOIR_HEAL * boss.getMaxHealth();
+            float want = 2 * AstralSeraph.CHOIR_CRYSTALS * AstralSeraph.CHOIR_HEAL * boss.healBase();
             h.assertTrue(Math.abs(healed - want) < 1, "two seconds of three crystals' healing: " + healed + ", expected " + want);
             // Break all but one; the player stands beside the last one.
             List<BlockPos> crystals = boss.choirCrystals();
@@ -715,7 +716,7 @@ public final class AstralSeraphTests {
         h.runAfterDelay(risen + 42, () -> health[0] = boss.getHealth());
         h.runAfterDelay(risen + 82, () -> {
             float healed = boss.getHealth() - health[0];
-            float want = 2 * AstralSeraph.CHOIR_HEAL * boss.getMaxHealth();
+            float want = 2 * AstralSeraph.CHOIR_HEAL * boss.healBase();
             h.assertTrue(Math.abs(healed - want) < 1, "two seconds of one crystal's healing: " + healed + ", expected " + want);
             dealt[0] = 0;
         });

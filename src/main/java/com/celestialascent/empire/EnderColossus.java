@@ -170,8 +170,9 @@ public class EnderColossus extends CelestialBoss {
     public static final int PILLAR_COUNT = 3, PILLAR_HEIGHT = 3, PILLAR_ROW_DELAY = 3;
     public static final double PILLAR_RADIUS = 10;
     /**
-     * Each crystal mends this share of its max health every {@link #CRYSTAL_HEAL_EVERY} ticks. B1 balance: all crystals,
-     * never broken, mend at most a quarter of its health over their life (BALANCE.md).
+     * Each crystal mends this share of its max health without the per-player bonus ({@link CelestialBoss#healBase()})
+     * every {@link #CRYSTAL_HEAL_EVERY} ticks. B1 balance: all crystals, never broken, mend at most a quarter of its health
+     * over their life (BALANCE.md).
      */
     public static final float CRYSTAL_HEAL = 0.0025f;
     public static final int CRYSTAL_HEAL_EVERY = 20;
@@ -1627,7 +1628,8 @@ public class EnderColossus extends CelestialBoss {
     /**
      * The crystals' upkeep, every server tick: a broken one goes and its pillar sinks; one gone with its chunk comes back
      * when the chunk is there again; at their end of life the rest shatter. Outside scenes ({@code heal}) each one mends
-     * the Colossus {@link #CRYSTAL_HEAL} of its max health every {@link #CRYSTAL_HEAL_EVERY} ticks, its beam on its chest.
+     * the Colossus {@link #CRYSTAL_HEAL} of its max health without the per-player bonus ({@link #healBase()}) every
+     * {@link #CRYSTAL_HEAL_EVERY} ticks, its beam on its chest.
      */
     private void crystalTick(boolean heal) {
         if (crystals.isEmpty()) return;
@@ -1659,7 +1661,7 @@ public class EnderColossus extends CelestialBoss {
         }
         if (!heal || ++crystalClock % CRYSTAL_HEAL_EVERY != 0 || isDeadOrDying()) return;
         int live = (int) crystals.stream().filter(c -> c.entity != null && !c.entity.isRemoved()).count();
-        if (live > 0) heal(getMaxHealth() * CRYSTAL_HEAL * live);
+        if (live > 0) heal(healBase() * CRYSTAL_HEAL * live);
     }
 
     /** The healing crystals standing now (a GameTest hook; server). */

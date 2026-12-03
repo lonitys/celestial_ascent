@@ -392,4 +392,74 @@ public final class BalanceTests {
         CoreTests.eq(h, BossTuning.pacedGap(600, 1.25), c.attack("healing_crystals").cooldownAt(1.25), "Relaxed lengthens it (750)");
         h.succeed();
     }
+
+    /** Seraph (spec §4): its choir's crystals, never broken, mend at most a quarter of its health (the Colossus's rule). */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void seraphChoirHealsAtMostAQuarter(GameTestHelper h) {
+        double unbroken = AstralSeraph.CHOIR_CRYSTALS * AstralSeraph.CHOIR_HEAL * (AstralSeraph.CHOIR_TICKS / 20.0);
+        h.assertTrue(unbroken <= 0.25 + 1e-6, "its choir, never broken, mends " + unbroken + " of its health");
+        h.succeed();
+    }
+
+    /** Self-heals (spec §4): a share of max health counts the health without the per-player bonus. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void selfHealsCountHealthWithoutThePerPlayerBonus(GameTestHelper h) {
+        h.assertTrue(Math.abs(CelestialBoss.healBase(2500, 4, 0.5) - 1000) < 1e-6, "4 players at +50 %: 2500 heals as 1000");
+        h.assertTrue(Math.abs(CelestialBoss.healBase(1000, 1, 0.5) - 1000) < 1e-6, "1 player: max health");
+        h.assertTrue(Math.abs(CelestialBoss.healBase(1000, 0, 0.5) - 1000) < 1e-6, "no player counts as one");
+        h.succeed();
+    }
+
+    /** Ticks before {@link #seraphChoirHealsWithoutThePerPlayerBonus} forces the choir. */
+    private static final int HEAL_START = 20;
+
+    /**
+     * Self-heals (spec §4) on a real boss: an Astral Seraph with 4 players round it and a health per player of 0.5 (its max
+     * health x2.5) heals {@link CelestialBoss#healBase()}, a 2.5th of its max health, x {@link AstralSeraph#CHOIR_HEAL} a
+     * second for each standing choir crystal, not that share of its max health. In a batch of its own: its players count
+     * for its health (the plan header's gotcha), and the choir edits the arena.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "b1_balance_heal")
+    public static void seraphChoirHealsWithoutThePerPlayerBonus(GameTestHelper h) {
+        ServerPlayer[] players = {
+                Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5)), Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 14.5)),
+                Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 8.5)), Bosses2Tests.survivalPlayer(h, new Vec3(14.5, 2, 8.5))};
+        AstralSeraph boss = AstralSeraphTests.seraph(h, new BlockPos(8, 2, 8), 2);
+        boss.setNoAi(true);
+        AstralSeraphTests.target(h, boss, players[0]);
+        AiRuleTests.idle(boss);
+        AstralSeraphTests.holdInPlace(h, () -> boss);
+        // Standard without gear scaling and safety net, its health per player 0.5 (the default config's)
+        BossTuning legacy = BossTuning.legacy();
+        boss.retune(new BossTuning(legacy.preset(), legacy.health(), legacy.damage(), legacy.attackPace(), legacy.gearScaling(),
+                legacy.minFightShare(), 0.5, legacy.referenceGear(), legacy.showScaling()));
+        CoreTests.eq(h, 4, boss.participants().size(), "players round it");
+        double scaled = CelestialBoss.scaledHealth(boss.baseMaxHealth() * legacy.health(), 4, 0.5);
+        h.assertTrue(Math.abs(boss.effectiveMaxHealth() - scaled) < 1, "its health counts 4 players: " + boss.effectiveMaxHealth()
+                + ", expected " + scaled);
+        h.assertTrue(Math.abs(boss.healBase() - boss.getMaxHealth() / 2.5f) < 0.01f, "healBase " + boss.healBase()
+                + " is its max health / 2.5 (" + boss.getMaxHealth() / 2.5f + ")");
+        BossAttack choir = boss.attack("crystal_choir");
+        int risen = HEAL_START + 1 + choir.impactTick() + 2;
+        float[] health = {0};
+        h.runAfterDelay(HEAL_START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(choir, players[0]);
+        });
+        h.runAfterDelay(risen, () -> {
+            CoreTests.eq(h, AstralSeraph.CHOIR_CRYSTALS, boss.choirCrystals().size(), "crystals risen");
+            boss.setHealth(boss.getMaxHealth() * 0.5f);
+            health[0] = boss.getHealth();
+        });
+        h.runAfterDelay(risen + 40, () -> {
+            float healed = boss.getHealth() - health[0];
+            float want = 2 * AstralSeraph.CHOIR_CRYSTALS * AstralSeraph.CHOIR_HEAL * boss.healBase();
+            float ofMax = 2 * AstralSeraph.CHOIR_CRYSTALS * AstralSeraph.CHOIR_HEAL * boss.getMaxHealth();
+            h.assertTrue(Math.abs(healed - want) < 1, "two seconds of three crystals' healing: " + healed + ", expected " + want
+                    + " (a share of its max health: " + ofMax + ")");
+            AstralSeraphTests.done(h, boss, players);
+            AstralSeraphTests.clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
 }
