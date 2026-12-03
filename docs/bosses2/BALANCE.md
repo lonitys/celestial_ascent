@@ -2155,3 +2155,52 @@ balance pass; the numbers and tests of each are in its entry above.
 23. **Task 33, the fit:** the Astral Seraph's health by the plan's step for a boss still outside ±20 %
     (`baseMaxHealth()` × 1.1.0 fight ticks / 2.0 fight ticks, to the nearest 50: 1200 → 1550); seeding the entities'
     UUIDs was tried and reverted (the fights still did not repeat); one full bench run decides every target and pin.
+
+## Closing runs (Task 35)
+
+At `9481db28` with the showcase steps. Four follow-ups came first, each green on its own:
+
+- **The Tide Titan's whirlpool persists** (`000eb4dc`, LANE-GUIDE rule 20). Centred in `onStart`, it pulls and stings
+  through its zone, so nothing reads the live target; the timings export has no persists field. It is the last link of
+  `riptide_rush`, so no link waits on a target after it (the Sun Herald's `high_noon` already chains persisting links).
+  `TideTitanTests.whirlpoolOutlivesItsTarget` (`tide_whirlpool_persists`): its target, a pig, is killed 2 ticks after
+  the impact; the whirlpool runs on and draws in a player 8 blocks out on 37 ticks after that. Without `.persists()` it
+  fails on the run ending, and, that check left out, on the pull (1 tick, at least 30 wanted).
+- **Throne test fixtures** (`8b151afc`). The four tests that build a throne begun before the load
+  (`throneSurvivesAReload` 333 ticks, `throneWithoutArenaChanges` 325, `ringsDueAfterALoadComeOneAtATime` 189,
+  `throneLeavesAnOpenPitOneDeep` 350) failed when run alone: the first test of a narrow run begins at game time 59, so
+  the start was negative, which the Sovereign reads as no throne. Each now has `setupTicks` of its `ago`, and
+  `throneTag` refuses a start before game time 0 with a message naming `setupTicks`. Each passes alone; without its
+  `setupTicks` the reload test fails on that message. (A throne started on the load would have dropped what these tests
+  check: rings that came due while the Sovereign was away.)
+- **`AttackSurvey.TAIL`**: no match in `docs/bosses2/` or `src/`.
+- **The Unmaking's old total** (`9481db28`): the balance list in LANE-NOTES-empire.md points to the new 66.
+
+Then:
+
+- **`./gradlew build` and `./gradlew runData`**: both successful; `runData` changed nothing.
+- **Strict UTF-8**: the 80 text files (`.java`, `.md`, `.json`, `.toml`, `.py`, `.txt`, `.mcmeta`) changed since
+  `01c8745f` all decode; no byte order mark, no U+FFFD.
+- **The full suite three times in a row**: "All 1383 required tests passed" each time (1382 at Task 33, plus the
+  whirlpool test).
+- **The bench once** (`-Pbench -PtestOnly='^bench_'`): "All 70 required tests passed" (60 fights, 10 surveys). 52 of
+  the 60 medians equal run 3 of Task 33; eight differ by at most 1.2 %: Frost Finale solo 1082 → 1069, Storm Relaxed
+  4p 923 → 933, Colossus Standard 4p 8093 → 8103 and Finale 4p 12353 → 12363, Herald Finale solo 6607 → 6594,
+  Sovereign Standard solo 9207 → 9194, Standard 4p 17713 → 17723 and Finale 4p 24803 → 24813. Every Tide median is
+  unchanged (the bench never loses a target during a whirlpool). No pin moved.
+- **The showcase** (`-PshowcaseOnly='hud_b1_.*'`, `Showcase.b1Shots`), in `run/screenshots/`:
+  - `ca_hud_b1_finale_chat.png`: "The Frost Titan adapts to your gear: health ×2.7, damage ×2.5" in the titan's cyan,
+    the bar "Frost Titan ✦";
+  - `ca_hud_b1_finale_chat_de.png`: "Der Frosttitan passt sich eurer Ausrüstung an: Lebenspunkte ×2,7, Schaden ×2,5",
+    the bar "Frosttitan ✦";
+  - `ca_hud_b1_shimmer.png`: the faint light-blue shell round the titan (red with its hurt flash), the bar without the
+    star (Standard).
+
+  A creative player's gear is not scored (Task 11), so the chat shots play in survival (resistance, the Ascendant set,
+  the titan without AI) and the step after them gives creative mode back; they show the chat, which every other step
+  hides. The Ascendant set's extra row of hearts overlaps the middle of the line.
+- **Left for a real client**: PHASE3.md's two "Confirm in a real client" items (walking out of the black hole and the
+  gravity well; the solo Unmaking's empty fourth beat) and the Colossus's Riftling sent away over the cap (Task 30: a
+  small rift and the rift sound where it stood). The tour's Unmaking shots aim at an armor stand, which a mob's hit
+  never hurts, so its budget never fills and all four blinks come: a solo shot needs a target it can hurt that outlives
+  three blasts.

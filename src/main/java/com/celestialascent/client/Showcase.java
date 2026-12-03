@@ -211,6 +211,7 @@ public final class Showcase {
         colossusShots();
         sovereignShots();
         motionShots();
+        b1Shots();
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
@@ -7660,6 +7661,87 @@ public final class Showcase {
         step(com.celestialascent.abyss.VoidSovereign.STEP_AT + 8, "boss2_motion_shadow_step", 0, 0, CameraType.FIRST_PERSON,
                 p -> sovereignForce(p, "shadow_step"));
         step(20, "boss2_motion_shadow_step_end", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        STEPS.add(new Step(5, Showcase::discardBosses, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ B1: boss difficulty
+
+    /** Whether the B1 shots put the camera player in survival with gear (the step after them gives creative mode back). */
+    private static boolean b1Geared;
+
+    /**
+     * B1: a boss adapting to strong gear (the chat line) with the Modpack Finale star on its bar, in English and in German,
+     * and the safety net's shimmer. A creative player's gear is not scored ({@code CelestialBoss.scaleToGear}), so the
+     * chat shots play in survival (resistance on, the titan without AI) on a fresh stage, and the step after them gives
+     * creative mode back. Every step hides the chat: the chat shots show it again, cleared first, so each shows its own
+     * line. Bosses are discarded, not killed: a death scene would keep its bar up into the next shot.
+     */
+    private static void b1Shots() {
+        for (String suffix : new String[]{"", "_de"}) {
+            STEPS.add(new Step(40, p -> {
+                cmd(p, "tick unfreeze");
+                discardBosses(p);
+                cmd(p, "kill @e[type=!minecraft:player]");
+                cmd(p, "fill -24 200 -12 24 212 24 minecraft:air");
+                cmd(p, "fill -24 199 -12 24 199 24 minecraft:smooth_quartz");
+                cmd(p, "time set 6000");
+                cmd(p, "gamemode survival");
+                cmd(p, "effect give @s minecraft:resistance 60 255 true");
+                b1Geared = true;
+                p.getInventory().clearContent();
+                p.getInventory().setItem(0, com.celestialascent.test.BenchGear.enchanted(p.serverLevel(), "celestialascent:ascendant_sword",
+                        net.minecraft.world.item.enchantment.Enchantments.SHARPNESS, 5));
+                p.getInventory().selected = 0;
+                for (String piece : new String[]{"helmet", "chestplate", "leggings", "boots"}) {
+                    net.minecraft.world.item.ItemStack s = com.celestialascent.test.BenchGear.enchanted(p.serverLevel(),
+                            "celestialascent:ascendant_" + piece, net.minecraft.world.item.enchantment.Enchantments.PROTECTION, 4);
+                    p.setItemSlot(p.getEquipmentSlotForItem(s), s);
+                }
+                cmd(p, "tp @s 0 200 -3 0 5"); // on the stage: a survival player does not hover
+                client(() -> {
+                    Minecraft.getInstance().gui.getChat().clearMessages(false);
+                    if (suffix.equals("_de")) {
+                        if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                        language("de_de");
+                    }
+                });
+            }, "hud_b1_setup" + suffix, 0, 5, CameraType.FIRST_PERSON));
+            step(60, "hud_b1_finale_chat" + suffix, 0, 5, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,NoAI:1b}");
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                    b.retune(com.celestialascent.boss.difficulty.BossTuning.forPreset(com.celestialascent.boss.difficulty.Preset.FINALE));
+                }
+                client(() -> Minecraft.getInstance().options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.FULL));
+            });
+        }
+        STEPS.add(new Step(10, p -> {
+            if (b1Geared) {
+                b1Geared = false;
+                discardBosses(p);
+                p.getInventory().clearContent();
+                cmd(p, "effect clear @s");
+                cmd(p, "gamemode creative");
+                p.getAbilities().flying = true;
+                p.onUpdateAbilities();
+            }
+            client(() -> {
+                if (languageBefore != null) language(languageBefore);
+                languageBefore = null;
+            });
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        // The safety net's shimmer: a Frost Titan whose window a first hit filled takes a second one 3 ticks before the shot.
+        step(40, "hud_b1_shimmer_setup", 0, 5, "kill @e[type=!minecraft:player]",
+                "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,NoAI:1b}",
+                "tp @s 0 202 -3 0 5");
+        step(3, "hud_b1_shimmer", 0, 5, CameraType.FIRST_PERSON, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                int target = com.celestialascent.boss.difficulty.BossReference.row(b.bossId().getPath()).targetTicks();
+                b.retune(com.celestialascent.boss.difficulty.BossTuning.DEFAULT.withGearScaling(0).withMinFightShare(2000.0 / target));
+                b.hurt(b.damageSources().magic(), (float) (0.05 * b.effectiveMaxHealth()));
+                b.invulnerableTime = 0;
+                b.hurt(b.damageSources().magic(), (float) (0.03 * b.effectiveMaxHealth()));
+            }
+        });
         STEPS.add(new Step(5, Showcase::discardBosses, null, 0, 0, CameraType.FIRST_PERSON));
     }
 
