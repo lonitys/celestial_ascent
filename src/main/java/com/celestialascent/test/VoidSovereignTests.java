@@ -488,6 +488,251 @@ public final class VoidSovereignTests {
                 h.assertTrue(b.throneRunning(), "the throne began although its target died in the windup"));
     }
 
+    // ------------------------------------------------------------------ the Unmaking's budget (B1, rule R2)
+
+    /** Within this of a player's feet an Unmaking circle may be aimed at it: the farthest a blink's spot lies, and a margin. */
+    private static final double BLINK_REACH = 3.01;
+    /** A test player whose velocity is longer than this was thrown (a blast's push lifts 0.45; a body's nudge is far less). */
+    private static final double THROWN = 0.3;
+
+    /** A survival player with 1000 health: a blast (22) takes more than a test player's 20. */
+    private static ServerPlayer sturdyPlayer(GameTestHelper h, Vec3 relative) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, relative);
+        p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(1000);
+        p.setHealth(p.getMaxHealth());
+        return p;
+    }
+
+    /**
+     * A Sovereign in stage 3 standing on the floor, its target {@code p}, starting nothing on its own, at legacy tuning:
+     * no gear scaling, so a blast deals its base damage times the plain damage factor (a 1000-health player's defense
+     * would raise it through the gear scaling).
+     */
+    private static VoidSovereign unmaker(GameTestHelper h, ServerPlayer p) {
+        VoidSovereign boss = sovereign(h, ON, 2);
+        boss.setNoAi(true);
+        boss.retune(com.celestialascent.boss.difficulty.BossTuning.legacy());
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        return boss;
+    }
+
+    /** What one player went through: the boss's hits on it as {tick, damage}, and the ticks it was {@link #THROWN}. */
+    private record Blasted(List<float[]> hits, List<Long> thrown) {}
+
+    /**
+     * Each tick, for each player: the boss's hits on it and whether it was thrown, then healed back and still again (test
+     * players have no physics: a push or a knockback only sets a velocity, which nothing else changes).
+     */
+    private static Map<ServerPlayer, Blasted> blasted(GameTestHelper h, CelestialBoss boss, ServerPlayer... players) {
+        Map<ServerPlayer, Blasted> out = new HashMap<>();
+        for (ServerPlayer p : players) out.put(p, new Blasted(new ArrayList<>(), new ArrayList<>()));
+        h.onEachTick(() -> {
+            for (ServerPlayer p : players) {
+                Blasted b = out.get(p);
+                float lost = p.getMaxHealth() - p.getHealth();
+                DamageSource src = p.getLastDamageSource();
+                if (lost > 0 && src != null && src.getEntity() == boss) b.hits().add(new float[]{h.getTick(), lost});
+                if (p.getDeltaMovement().length() > THROWN) b.thrown().add(h.getTick());
+                p.setHealth(p.getMaxHealth());
+                p.setDeltaMovement(Vec3.ZERO);
+            }
+        });
+        return out;
+    }
+
+    /** The Unmaking's circles as they first show, in order: {tick, x, z} (absolute). */
+    private static List<double[]> unmakingCircles(GameTestHelper h) {
+        List<double[]> out = new ArrayList<>();
+        java.util.Set<java.util.UUID> seen = new java.util.HashSet<>();
+        AABB around = new AABB(h.absolutePos(new BlockPos(8, 2, 8))).inflate(40);
+        h.onEachTick(() -> {
+            for (WarningZone z : h.getLevel().getEntitiesOfClass(WarningZone.class, around,
+                    z -> z.shape() == com.celestialascent.boss.Telegraph.Shape.CIRCLE && Math.abs(z.size() - VoidSovereign.UNMAKING_RADIUS) < 0.01)) {
+                if (seen.add(z.getUUID())) out.add(new double[]{h.getTick(), z.getX(), z.getZ()});
+            }
+        });
+        return out;
+    }
+
+    /** The ticks of the circles that showed from {@code from} up to before {@code to} within {@link #BLINK_REACH} of {@code p}. */
+    private static List<Long> aimedAt(List<double[]> circles, ServerPlayer p, long from, long to) {
+        List<Long> out = new ArrayList<>();
+        for (double[] c : circles) {
+            if (c[0] >= from && c[0] < to && Math.hypot(c[1] - p.getX(), c[2] - p.getZ()) <= BLINK_REACH) out.add((long) c[0]);
+        }
+        return out;
+    }
+
+    private static List<Long> circleTicks(List<double[]> circles, long from, long to) {
+        List<Long> out = new ArrayList<>();
+        for (double[] c : circles) if (c[0] >= from && c[0] < to) out.add((long) c[0]);
+        return out;
+    }
+
+    private static List<float[]> hitsFrom(List<float[]> hits, long from) {
+        return hits.stream().filter(x -> x[0] >= from).toList();
+    }
+
+    private static String describe(List<float[]> hits) {
+        return hits.stream().map(a -> (int) a[0] + ":" + a[1]).toList().toString();
+    }
+
+    /**
+     * One cast on a player standing still: {@code count} whole blasts ({@code full}), {@code every} ticks apart, the first
+     * on its first circle's blast; as many circles aimed at it ({@code circles}: the ticks they showed), as far apart.
+     */
+    private static void blastsHeld(GameTestHelper h, String who, List<float[]> hits, List<Long> circles, int count, int every, float full) {
+        CoreTests.eq(h, count, hits.size(), "blasts that hit (" + who + "): " + describe(hits));
+        for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - full) < 0.01, "whole blasts of " + full + " (" + who + "): " + describe(hits));
+        for (int k = 1; k < hits.size(); k++) CoreTests.eq(h, (float) every, hits.get(k)[0] - hits.get(k - 1)[0], "blasts " + every + " ticks apart (" + who + "): " + describe(hits));
+        CoreTests.eq(h, count, circles.size(), "circles aimed at it (" + who + "): " + circles);
+        for (int k = 1; k < circles.size(); k++) CoreTests.eq(h, (long) every, circles.get(k) - circles.get(k - 1), "circles " + every + " ticks apart (" + who + "): " + circles);
+        if (!hits.isEmpty() && !circles.isEmpty()) {
+            float off = hits.get(0)[0] - circles.get(0) - VoidSovereign.UNMAKING_BLAST;
+            h.assertTrue(Math.abs(off) <= 1, "the first blast is its first circle's (" + who + "): " + describe(hits) + " " + circles);
+        }
+    }
+
+    /**
+     * B1, rule R2 for an ultimate: one Unmaking hurts a lone player who stands still exactly
+     * {@link VoidSovereign#UNMAKING_HITS} times, with whole blasts a blink apart, and shows only that many circles: no
+     * blink is aimed at a player it can no longer hurt, so the blinks after its budget do not come. Cast again right after,
+     * it counts afresh and does the same.
+     *
+     * <p>In that second cast a creature at its budget inside another's circle is passed over. A second player, half a block
+     * from the first and creative until then (no enemy), turns survival as soon as the first has taken its budget; the next
+     * blink then comes, aimed at the second, and its circle takes in the first. The first takes no hit and is not even
+     * asked to take one: {@code hurt} never runs on it (vanilla's {@code Player.hurt} zeroes {@code noActionTime}, and
+     * nothing counts it up for a test player, so a value set after its last hit survives). Its blast still throws the
+     * first out (a push's lift). The second takes whole blasts. In a batch of its own: the Unmaking aims at every player
+     * within 40 blocks.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 340, batch = "sovereign_unmaking_budget")
+    public static void unmakingHurtsALonePlayerAtMostItsBudget(GameTestHelper h) {
+        int blinks = VoidSovereign.UNMAKING_BLINKS, budget = VoidSovereign.UNMAKING_HITS;
+        h.assertTrue(budget >= 1 && budget < blinks, "the budget binds for a lone player: " + budget + " of " + blinks + " blinks");
+        ServerPlayer p = sturdyPlayer(h, MID);
+        ServerPlayer q = sturdyPlayer(h, MID.add(0.5, 0, 0));
+        q.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+        VoidSovereign boss = unmaker(h, p);
+        Map<ServerPlayer, Blasted> got = blasted(h, boss, p, q);
+        List<double[]> circles = unmakingCircles(h);
+        BossAttack a = boss.attack("unmaking");
+        int cast = a.duration() + 4, probe = 12_345;
+        long second = START + cast;
+        long[] joined = {-1};
+        h.onEachTick(() -> { // on the first player's last hit of the second cast or the tick after: before the next blink
+            if (h.getTick() < second || joined[0] >= 0 || hitsFrom(got.get(p).hits(), second).size() < budget) return;
+            joined[0] = h.getTick();
+            p.setNoActionTime(probe);
+            q.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.setTarget(p);
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(second, () -> {
+            float full = (float) (VoidSovereign.UNMAKING_DAMAGE * boss.damageFactor());
+            blastsHeld(h, "the first cast", got.get(p).hits(), aimedAt(circles, p, START, second), budget, VoidSovereign.UNMAKING_EVERY, full);
+            CoreTests.eq(h, budget, circleTicks(circles, START, second).size(), "circles in the first cast: none after its budget");
+            CoreTests.eq(h, List.of(), got.get(q).hits(), "the creative player, never hit");
+            boss.forceAttack(a, p); // a new cast, a new count
+        });
+        h.runAfterDelay(second + cast, () -> {
+            float full = (float) (VoidSovereign.UNMAKING_DAMAGE * boss.damageFactor());
+            h.assertTrue(joined[0] >= 0, "the first player took its budget in the second cast: " + describe(hitsFrom(got.get(p).hits(), second)));
+            long at = joined[0];
+            blastsHeld(h, "the second cast", hitsFrom(got.get(p).hits(), second), aimedAt(circles, p, second, at), budget, VoidSovereign.UNMAKING_EVERY, full);
+            // after that, the blinks left go to the second player, up to its own budget
+            int late = Math.min(blinks - budget, budget);
+            List<float[]> theirs = got.get(q).hits();
+            blastsHeld(h, "the second player", theirs, aimedAt(circles, q, at, Long.MAX_VALUE), late, VoidSovereign.UNMAKING_EVERY, full);
+            CoreTests.eq(h, budget + late, circleTicks(circles, second, Long.MAX_VALUE).size(), "circles in the second cast");
+            CoreTests.eq(h, List.of(), describeAfter(got.get(p).hits(), at), "the first player's hits after its budget");
+            CoreTests.eq(h, probe, p.getNoActionTime(), "the first player, passed over: hurt never ran on it");
+            for (float[] hit : theirs) {
+                long blast = (long) hit[0];
+                h.assertTrue(got.get(p).thrown().stream().anyMatch(t -> Math.abs(t - blast) <= 1),
+                        "the blast at " + blast + " still threw the first player out: thrown at " + got.get(p).thrown());
+            }
+            done(h, boss, p, q);
+            clearAround(h, 48);
+            h.succeed();
+        });
+    }
+
+    /** The hits after tick {@code after}, described. */
+    private static List<String> describeAfter(List<float[]> hits, long after) {
+        return hits.stream().filter(x -> x[0] > after).map(x -> (int) x[0] + ":" + x[1]).toList();
+    }
+
+    /**
+     * B1: the Unmaking's budget is each creature's own, and only blasts that landed count. Two players standing still 10
+     * blocks apart (no circle takes in both: a blink's spot lies at most 3 from its player and its circle reaches 5 round
+     * it) share its blinks in turn, its target first: each takes whole blasts two blinks apart, as many as it is aimed at,
+     * and all the blinks come. Cast again with the second player creative (no enemy) and the first refusing the first blast
+     * (invulnerable until it is past): that blast is no hit, so the first player is aimed at once more than it would be
+     * otherwise and takes its budget from the blinks after. In a batch of its own: the Unmaking aims at every player
+     * within 40 blocks.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 340, batch = "sovereign_unmaking_pair")
+    public static void unmakingCountsEachCreaturesLandedBlasts(GameTestHelper h) {
+        int blinks = VoidSovereign.UNMAKING_BLINKS, budget = VoidSovereign.UNMAKING_HITS, every = VoidSovereign.UNMAKING_EVERY;
+        h.assertTrue(blinks % 2 == 0 && blinks / 2 <= budget, "two players each take half the blinks within the budget: " + blinks + ", " + budget);
+        Vec3 west = new Vec3(3.5, 2, 6.5), east = new Vec3(13.5, 2, 6.5);
+        h.assertTrue(west.distanceTo(east) > BLINK_REACH + VoidSovereign.UNMAKING_RADIUS, "no circle takes in both players");
+        ServerPlayer p = sturdyPlayer(h, west);
+        ServerPlayer q = sturdyPlayer(h, east);
+        VoidSovereign boss = unmaker(h, p);
+        Map<ServerPlayer, Blasted> got = blasted(h, boss, p, q);
+        List<double[]> circles = unmakingCircles(h);
+        BossAttack a = boss.attack("unmaking");
+        int cast = a.duration() + 4;
+        long second = START + cast;
+        boolean[] refused = {false};
+        h.onEachTick(() -> { // the first player refuses the second cast's first blast, and only that one
+            if (refused[0] || h.getTick() < second) return;
+            List<Long> shown = circleTicks(circles, second, Long.MAX_VALUE);
+            if (shown.isEmpty() || h.getTick() < shown.get(0) + VoidSovereign.UNMAKING_BLAST + 2) return;
+            refused[0] = true;
+            p.setInvulnerable(false);
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.setTarget(p);
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(second, () -> {
+            float full = (float) (VoidSovereign.UNMAKING_DAMAGE * boss.damageFactor());
+            List<Long> mine = aimedAt(circles, p, START, second), theirs = aimedAt(circles, q, START, second);
+            blastsHeld(h, "the first player", got.get(p).hits(), mine, blinks / 2, 2 * every, full);
+            blastsHeld(h, "the second player", got.get(q).hits(), theirs, blinks / 2, 2 * every, full);
+            CoreTests.eq(h, blinks, circleTicks(circles, START, second).size(), "all the blinks came");
+            if (!mine.isEmpty() && !theirs.isEmpty()) CoreTests.eq(h, (long) every, theirs.get(0) - mine.get(0), "in turn, its target first: " + mine + " " + theirs);
+            q.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
+            p.setInvulnerable(true);
+            boss.forceAttack(a, p); // a new cast, a new count
+        });
+        h.runAfterDelay(second + cast, () -> {
+            float full = (float) (VoidSovereign.UNMAKING_DAMAGE * boss.damageFactor());
+            h.assertTrue(refused[0], "the first blast of the second cast was refused");
+            List<Long> mine = aimedAt(circles, p, second, Long.MAX_VALUE);
+            List<float[]> hits = hitsFrom(got.get(p).hits(), second);
+            int landed = Math.min(blinks - 1, budget);
+            CoreTests.eq(h, Math.min(blinks, budget + 1), mine.size(), "circles aimed at it: the refused blast is no hit: " + mine);
+            CoreTests.eq(h, landed, hits.size(), "blasts that hit after the refused one: " + describe(hits));
+            for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - full) < 0.01, "whole blasts: " + describe(hits));
+            if (mine.size() > 1 && !hits.isEmpty()) {
+                h.assertTrue(Math.abs(hits.get(0)[0] - mine.get(1) - VoidSovereign.UNMAKING_BLAST) <= 1, "the first hit is the second circle's: " + describe(hits) + " " + mine);
+            }
+            done(h, boss, p, q);
+            clearAround(h, 48);
+            h.succeed();
+        });
+    }
+
     // ------------------------------------------------------------------ meteors and the black hole
 
     /**

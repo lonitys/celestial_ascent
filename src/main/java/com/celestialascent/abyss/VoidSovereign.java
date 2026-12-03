@@ -68,9 +68,9 @@ import java.util.WeakHashMap;
  *   <li>stage 2 adds wraith_call (its Void Wraiths, at most {@link #WRAITH_CAP}), collapse (the ground caves in under
  *       everyone near) and void_chains (up to three chained to it for 4 s: farther than 8 blocks yanks them back and
  *       hurts); the combo shadow_rend chains shadow_step, void_cleave and abyssal_rend;</li>
- *   <li>stage 3 adds unmaking (the ultimate: it blinks onto four players in turn, a blast each) and abyssal_throne (the
- *       floor crumbles into the void in rings from the outside in for 20 s, then comes back ring by ring: stand near it
- *       on what remains).</li>
+ *   <li>stage 3 adds unmaking (the ultimate: it blinks onto four players in turn, a blast each, hurting one at most
+ *       {@link #UNMAKING_HITS} times) and abyssal_throne (the floor crumbles into the void in rings from the outside in
+ *       for 20 s, then comes back ring by ring: stand near it on what remains).</li>
  * </ul>
  * Its arena is a cave of the Abyss: every spot it steps to and every zone stands on real ground (no-ground fallback: the
  * spot or zone is left out, rule 4.8), and the floor crumbles only where the drop is one block (never into a cave under
@@ -198,9 +198,22 @@ public class VoidSovereign extends CelestialBoss {
     // ---- unmaking ----
     /** unmaking: its blast's circle and damage; how many blinks, how often, and when it appears and blasts in each. */
     public static final double UNMAKING_RADIUS = 5;
+    /** A blast, a single hit: within half and twice its typical hit (B1, rule R1; docs/bosses2/BALANCE.md, Task 31). */
     public static final float UNMAKING_DAMAGE = 22;
     public static final int UNMAKING_BLINKS = 4, UNMAKING_EVERY = 18, UNMAKING_APPEAR = 6, UNMAKING_BLAST = 14;
     private static final int UNMAKING_WINDUP = 20;
+    /**
+     * The most one Unmaking may deal one player, base damage (B1 balance, rule R2 for an ultimate: 3.5 typical hits,
+     * floorTo(3.5 x 19, 0.5)); it deals whole blasts only, so {@link #UNMAKING_HITS} of them.
+     */
+    public static final float UNMAKING_PLAYER_BUDGET = 66.5f;
+    /**
+     * B1 balance, rule R2 for an ultimate: one Unmaking deals each player at most 3.5 typical hits, in whole blasts (rule
+     * R1). It hurts a creature at most this often in one cast (floor(UNMAKING_PLAYER_BUDGET / UNMAKING_DAMAGE): 3), and
+     * aims no blink at one it has hurt that often ({@link #unmakingBlink}). At {@link #UNMAKING_BLINKS} or more it never
+     * binds.
+     */
+    public static final int UNMAKING_HITS = (int) Math.floor(UNMAKING_PLAYER_BUDGET / UNMAKING_DAMAGE + 1e-9);
 
     // ---- abyssal_throne ----
     /**
@@ -213,6 +226,10 @@ public class VoidSovereign extends CelestialBoss {
     public static final int THRONE_OUTER = 18, THRONE_INNER = 6, THRONE_RING = 2;
     public static final int THRONE_RINGS = (THRONE_OUTER - THRONE_INNER) / THRONE_RING;
     public static final int THRONE_WARN = 40, THRONE_STEP = 72, THRONE_HOLD = 40, THRONE_RESTORE_EVERY = 20, THRONE_PULSE = 20;
+    /**
+     * B1 balance, rule R3 (everything it deals one player over time, together at most half its typical hit a second):
+     * min(8, floorTo(0.5 x 19 x THRONE_PULSE / 20, 0.5)) = 8, a pulse a second (docs/bosses2/BALANCE.md, Task 31).
+     */
     public static final float THRONE_DAMAGE = 8;
     private static final int THRONE_WINDUP = 30;
     public static final String THRONE_TAG = "throne";
@@ -258,6 +275,11 @@ public class VoidSovereign extends CelestialBoss {
     private Telegraph holeCore;
     /** void_meteors: the creatures a meteor of this run landed on, and when (made in its onImpact, kept by its later()s). */
     private Map<LivingEntity, Long> meteorHits = new HashMap<>();
+    /**
+     * The running Unmaking's blasts that landed, per creature ({@link #UNMAKING_HITS}): made anew as each cast starts
+     * (its onStart) and kept by that cast's blinks and their later()s.
+     */
+    private Map<UUID, Integer> unmade = new HashMap<>();
     private final List<Telegraph> collapseZones = new ArrayList<>();
     private final List<Chain> chains = new ArrayList<>();
     /** void_snare's chain (its beam and its arc), its flare and its strike; black_hole's vortex (its drawn rim is the pull's reach). */
@@ -627,10 +649,12 @@ public class VoidSovereign extends CelestialBoss {
     }
 
     private void registerStageThree() {
-        // The Unmaking: it blinks onto one of them after another, a blast of void each time.
+        // The Unmaking: it blinks onto one of them after another, a blast of void each time; one cast hurts a creature at
+        // most UNMAKING_HITS times (B1).
         attacks.add(BossAttack.of("unmaking").ultimate().phase(2).range(0, 40).cooldown(200).weight(10).mobile()
                 .windup(UNMAKING_WINDUP).active(UNMAKING_EVERY * (UNMAKING_BLINKS - 1) + UNMAKING_BLAST + 2).recovery(20).persists()
                 .onStart((b, t, i) -> {
+                    unmade = new HashMap<>(); // the cast's budget: UNMAKING_HITS a creature
                     hint("unmaking");
                     playSound(SoundEvents.WITHER_SPAWN, 2f, 0.6f);
                 })
@@ -1192,9 +1216,18 @@ public class VoidSovereign extends CelestialBoss {
      * Blink {@code n} of the Unmaking: a circle on ground by one of them (in turn, its target first) shows at once; it
      * steps out there {@link #UNMAKING_APPEAR} ticks later and blasts it {@link #UNMAKING_BLAST} ticks after the circle
      * showed (ultimate damage). No spot with ground and room by that one: no blink this time.
+     *
+     * <p>B1, rule R2 for an ultimate: one cast hurts a creature at most {@link #UNMAKING_HITS} times, with whole blasts
+     * only (rule R1). Only those it has hurt fewer times are taken in turn (no circle that cannot hurt); with none left,
+     * no blink this time (alone, a player sees UNMAKING_HITS blinks, then none). A blast lands before the next blink
+     * ({@link #UNMAKING_BLAST} &lt; {@link #UNMAKING_EVERY}), so the hits that landed are all the aim has to count. A
+     * creature at the budget inside another's circle is passed over: no hit at all, but the blast still throws it out.
+     * Only landed hits count; a swallowed or refused one is no hit.
      */
     private void unmakingBlink(@Nullable LivingEntity target, int n) {
+        Map<UUID, Integer> count = unmade; // this cast's: a later cast starts its own
         List<LivingEntity> aims = meteorAims(target);
+        aims.removeIf(e -> count.getOrDefault(e.getUUID(), 0) >= UNMAKING_HITS); // hurt its budget: no circle for it
         if (aims.isEmpty()) return;
         LivingEntity v = aims.get(n % aims.size());
         Vec3 spot = spotNear(v);
@@ -1205,7 +1238,8 @@ public class VoidSovereign extends CelestialBoss {
         later(UNMAKING_APPEAR, () -> stepTo(spot, look));
         later(UNMAKING_BLAST, () -> asUltimate(() -> {
             for (LivingEntity e : enemiesIn(zone)) {
-                strike(e, UNMAKING_DAMAGE);
+                UUID id = e.getUUID();
+                if (count.getOrDefault(id, 0) < UNMAKING_HITS && strike(e, UNMAKING_DAMAGE)) count.merge(id, 1, Integer::sum);
                 Vec3 away = new Vec3(e.getX() - spot.x, 0, e.getZ() - spot.z);
                 away = away.lengthSqr() < 1e-6 ? Vec3.directionFromRotation(0, getYRot()) : away.normalize();
                 safePush(e, new Vec3(away.x * 1.6, 0.45, away.z * 1.6));

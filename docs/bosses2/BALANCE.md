@@ -1555,3 +1555,136 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   never over 6 at 48 checks, five guards, the older Riftling stays). Without the dismissal it fails on "5 guards + 2
   Riftlings".
   `stageChangesBringPillarsGuardsAndRiftlings` now expects one Riftling at stage 3 (no new one; one of stage 2's went).
+
+### Void Sovereign: the throne band and the Unmaking (Task 31)
+
+`VoidSovereign.THRONE_DAMAGE` stays **8**; `UNMAKING_DAMAGE` stays **22** and `UNMAKING_BLINKS` **4**; new
+`UNMAKING_PLAYER_BUDGET` = **66.5** and `UNMAKING_HITS` = **3** (one Unmaking hurts a creature at most that often, and
+aims no blink at one it has hurt that often). Spec §4: "the throne band (8 every 20 ticks); the Unmaking (up to 88 to
+one player)".
+
+- **Numbers read:**
+  - `m` = 19, the Void Sovereign's typical hit (`BossReference` since Task 21; the plan's estimate was 12);
+  - the band: `THRONE_DAMAGE` 8 every `THRONE_PULSE` (20) ticks to whoever stands where the floor is gone, from the
+    outermost ring's crumbling until the last ring is back (500 ticks: 40 to 540 after the throne's impact). The survey cannot see it (`far_band`), so
+    it is set from its constants;
+  - the Unmaking: four blinks 18 ticks apart (`UNMAKING_EVERY`), a blast of 22 each, every blink aimed at the next
+    creature in reach in turn, its target first. With one player all four circles come to them: 4 × 22 = 88. The
+    survey's row (Task 21) reads the same: largest hit 22, total 88, worst run 88.
+- **Rules:**
+  - R1, single hits: `[ceilTo(0.5 m, 0.5), floorTo(2 m, 0.5)]` = [9.5, 38];
+  - R2 for an ultimate, one attack's total to a player who stands still: at most `3.5 m` = 66.5;
+  - R3, damage over time: everything the boss deals over time to one player together, at most `0.5 m` = 9.5 a second.
+- **The throne band is unchanged:** `THRONE_DAMAGE` := `min(8, floorTo(0.5 m × THRONE_PULSE / 20, 0.5))` =
+  min(8, 9.5) = **8**. With the plan's estimate of 12 it would have been 6.
+- **The damage over time stacking check** (all at Standard before the damage factor; the band and the black hole are
+  the boss's hits and scale with it, Wither keeps vanilla's strength). Its sources that can reach one player together:
+
+  | Source | When | Damage |
+  |---|---|---|
+  | the throne band (`strikeHazard`) | stage 3, 500 ticks of each throne | 8 every 20 ticks |
+  | Wither II (void_meteors 80 ticks, void_cleave 100 ticks); Wither I (shadow_step, 60 ticks) | after those hits | 1 every 20 ticks (Wither I every 40; one effect at a time) |
+  | black_hole's core (`strikeHazard`; PHASE3's hazard table calls it damage over time) | its 60 active ticks | 8 every 12 ticks (`HOLE_EVERY`): 5 pulses, 40 |
+  | Darkness (abyssal_rend, the Void Wraiths, the stage-3 aura) | | none |
+
+  None of them bypasses vanilla's 10-tick hurt immunity (`boss_hazard` is tagged only `bypasses_shield` and
+  `no_knockback`): a hit within 10 ticks of the last full one lands only for what it has above that one. Worked through
+  with vanilla's rule for every phase of the three clocks against each other:
+
+  | A player stands in | Most in 20 ticks | Most in the black hole's 60 ticks |
+  |---|---|---|
+  | the band | 8 | 24 |
+  | the band, withered | 9 | 27 |
+  | the black hole's core | 16 | 40 |
+  | the band and the core | 16 | 40 |
+  | the band and the core, withered | 23 | 48 |
+
+  - **Without the black hole R3 holds:** the band and Wither together deal at most 9 a second, under 9.5.
+  - **The black hole's core alone is over 9.5 a second:** two of its pulses fall in one second (16, the survey's "most
+    in 20 ticks" for black_hole), 40 over its 48 ticks of pulses, about 13 a second. It can open in the band (it opens
+    on the ground under its target, a trench's floor too, and nothing holds it back while a throne runs). The band adds
+    nothing to its worst (vanilla's immunity swallows an 8 within 10 ticks of the last), but a Wither tick reopens the
+    immunity: then up to 23 in a second and 48 over the hole's 60 ticks. The survey counts the black hole as an attack
+    under R2 (40 ≤ `2.5 m` = 47.5). **Not changed here** (the amendment: report, invent no fix); whether
+    R3 covers an attack's own pulsing core is a decision for the coordinator.
+- **The Unmaking: the plan's partial hit broke R1.** The plan capped one cast at `floorTo(3.5 m, 0.5)` per player and
+  dealt each blast `min(UNMAKING_DAMAGE, cap − dealt)`. With 66.5 that gives a lone player 22 + 22 + 22 + **0.5**, and a
+  0.5 blast is far outside R1's [9.5, 38].
+- **Why not fewer blinks.** Three blinks would fit too, but `UNMAKING_BLINKS` sets the attack's length (its active
+  window is `UNMAKING_EVERY × (UNMAKING_BLINKS − 1) + UNMAKING_BLAST + 2` = 70 ticks) and the beats `exportTimings`
+  hands the animation (`attack.unmaking`: `appear`, `blast`, four each), which the P3-C round tuned to the clip; and a
+  group of four would lose its fourth circle.
+- **Decision (coordinator's amendment): whole blasts, a per-cast budget keeps R2.** As Task 25 did for the molten rain:
+  - `UNMAKING_PLAYER_BUDGET` := `floorTo(3.5 m, 0.5)` = **66.5**; `UNMAKING_HITS` := `floor(UNMAKING_PLAYER_BUDGET /
+    UNMAKING_DAMAGE)` = floor(66.5 / 22) = **3** (computed with an epsilon, derived from the budget in code);
+  - one Unmaking lands on each creature at most `UNMAKING_HITS` times: `unmakingBlink` counts the blasts that landed
+    (`strike` true) per creature (by UUID) in a count made new at the cast's start (the attack's `onStart`, the field
+    `unmade`), captured by each blink before its `later()`s (a cast cut short drops its blasts still to come with it, so
+    none lands in the next cast's count);
+  - **no circle at a creature it cannot hurt:** each blink takes `meteorAims(target)` (its target, other players by
+    distance, mobs after it, tamed animals), drops every creature whose count has reached `UNMAKING_HITS`, and picks
+    `n % size` of the rest, as before. With none left there is no blink this time, the existing precedent of its
+    javadoc ("no spot with ground and room by that one: no blink this time"): no circle, no step, no blast. A blast
+    lands 14 ticks after its circle (`UNMAKING_BLAST`) and the next blink comes 18 after (`UNMAKING_EVERY`), so the hits
+    that landed are all the aim needs to count (Task 25 had to count globs still falling; nothing is in flight here).
+    `BalanceTests` pins `UNMAKING_BLAST < UNMAKING_EVERY`;
+  - a creature at its budget inside another's circle is passed over: no `strike`, so nothing of `hurt` happens to it,
+    but the blast's push still throws it out of the circle;
+  - the attack's windows, its beats and the timings export are unchanged; only blinks that would aim at nobody it can
+    hurt are left out.
+  - R2 check: `min(UNMAKING_BLINKS, UNMAKING_HITS)` × `UNMAKING_DAMAGE` = 3 × 22 = 66 ≤ 66.5.
+- **What changes for a player:** standing still alone they lose 66 instead of 88 (at Standard; × 1.5 under Finale: 99;
+  × 0.7 under Relaxed: 46.2), from the first three blinks; the fourth does not come (no circle, no step). A player who leaves a circle in time is aimed at again: a dodged blast
+  is no hit. Two players share the four blinks, two each; three or four players get one or two each as before. A pet
+  or a mob in reach has its own count. The count goes by UUID, so a player who dies and respawns during the cast keeps
+  it, which can only spare them.
+- **Tests that pin it:**
+  - `BalanceTests.sovereignThroneAndUnmakingInBudget` (`b1_pure`), replacing the plan's test: `THRONE_DAMAGE` the rule's
+    value, `UNMAKING_DAMAGE` within R1, `UNMAKING_PLAYER_BUDGET` and `UNMAKING_HITS` the rule's values,
+    `min(UNMAKING_BLINKS, UNMAKING_HITS) × UNMAKING_DAMAGE` ≤ `3.5 m`, and a blast landing before the next blink;
+  - `VoidSovereignTests.unmakingHurtsALonePlayerAtMostItsBudget` (`sovereign_unmaking_budget`, a batch of its own): a
+    stage-3 Sovereign (legacy tuning, so 1000-health test players do not raise its damage through the gear scaling)
+    casts on a lone player who stands still: exactly `UNMAKING_HITS` whole blasts a blink apart, and exactly that many
+    circles, each within 3 of the player. Cast again right after, it does the same (a new count). In that second cast a
+    second player, half a block away and creative until then, turns survival once the first has taken its budget: the
+    fourth blink comes, aimed at the second, and its circle takes in the first, who takes no hit, on whom `hurt` never
+    runs (a `noActionTime` probe, as in Task 25) and who is still thrown (the push's lift on the blast's tick); the
+    second takes one whole blast;
+  - `VoidSovereignTests.unmakingCountsEachCreaturesLandedBlasts` (`sovereign_unmaking_pair`, a batch of its own): two
+    players 10 blocks apart (no circle takes in both: a spot lies at most 3 from its player, the circle reaches 5) each
+    take two whole blasts two blinks apart, its target first, and all four circles show. Cast again with the second
+    creative and the first invulnerable through the first blast: four circles at the first, three blasts from the last
+    three (a refused blast is no hit);
+  - the Sovereign's other Unmaking tests (`unmakingRuns`, `unmakingOutlivesItsTarget`, `sovereignUltimate`, the
+    four-player `sovereignStageThreeHolds`) asserted no blast count and pass unchanged.
+  - Checked to fail without its part:
+
+    | Taken out | Fails with |
+    |---|---|
+    | the budget (no aim filter, no check at the blast) | the lone player: 4 blasts in the first cast |
+    | the aim filter alone | the lone player: 4 circles in the first cast (3 blasts) |
+    | the pass-over (a creature at the budget struck anyway) | the lone player: 4 blasts in the second cast |
+    | the new count at the cast's start | the second cast hits nobody; the pair: 2 circles |
+    | the count per creature (one count shared by all) | the second player: 0 blasts; the pair: 1 for the second |
+    | the push for a creature passed over (`continue` before it) | "still threw the first player out" |
+    | landed hits only (a refused blast counted) | the pair's second cast: 3 circles, not 4 |
+- **Texts:** no Codex or lang text gives the Unmaking's numbers (only the hint "leave each circle before it strikes!"),
+  so nothing to regenerate. The showcase's Unmaking shots aim at an armor stand, which a boss's `mob_attack` never
+  hurts (so it never counts), and frame the first two blinks only.
+- **What it does to the survey and the bench** (for information; Task 33 re-pins the targets). Run before (on
+  `44db6e99`) and after the change:
+  `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_survey_void_sovereign:|^bench_fight_void_sovereign_standard_1:'`
+  (20 s each).
+
+  | Measured | Before | After |
+  |---|---|---|
+  | Survey, unmaking: largest hit, total standing, worst run | 22, 88, 88 | 22, 66, 66 |
+  | Survey, unmaking: most in 20 ticks, hits, last hit (ticks after the start) | 44, 4, 90 | 44, 3, 72 |
+  | Survey: typical hit, capped-hit share | 19, 0.0456 | 19, 0.0456 |
+  | Standard, 1 player: median fight ticks (min–max of 5) | 9220 (9207–9220) | 9207 (9194–9220) |
+
+  Every other `[Survey]` line is the same but wraith_call's `adds` (16, then 8: what its wraiths took from the victim
+  varies from run to run; the survey is not seeded). The bench fights are re-sampled, not changed by the Unmaking's
+  damage: its bench victim stands in every circle, so the fourth blink no longer comes, and it no longer draws its spot
+  (up to 8 random tries) or steps, which moves every later random choice of the Sovereign's, as notes since Task 21 warn.
+  Both medians lie within the full matrix's 9207 (9194–9233) above.

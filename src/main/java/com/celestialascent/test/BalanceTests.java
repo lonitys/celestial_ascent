@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.VoidSovereign;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossReference;
@@ -661,5 +662,29 @@ public final class BalanceTests {
             c.discard();
             h.succeed();
         });
+    }
+
+    // ------------------------------------------------------------------ Void Sovereign: the throne band and the Unmaking (Task 31)
+
+    /**
+     * Void Sovereign (spec §4): the throne band within R3 (half its typical hit a second); a blast of the Unmaking a single
+     * hit within R1, and one cast's blasts on a player who stands still within the ultimate's R2 (3.5 typical hits),
+     * whole blasts only: {@link VoidSovereign#UNMAKING_HITS} of them. BALANCE.md, Task 31.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void sovereignThroneAndUnmakingInBudget(GameTestHelper h) {
+        double m = typicalHit("void_sovereign"), budget = floorTo(3.5 * m, 0.5);
+        TuningTests.near(h, Math.min(8, floorTo(0.5 * m * VoidSovereign.THRONE_PULSE / 20.0, 0.5)), VoidSovereign.THRONE_DAMAGE, "the band is the rule's value");
+        double low = ceilTo(0.5 * m, 0.5), high = floorTo(2 * m, 0.5);
+        h.assertTrue(VoidSovereign.UNMAKING_DAMAGE >= low - 1e-6 && VoidSovereign.UNMAKING_DAMAGE <= high + 1e-6,
+                "a blast within R1 [" + low + ", " + high + "]: " + VoidSovereign.UNMAKING_DAMAGE);
+        TuningTests.near(h, budget, VoidSovereign.UNMAKING_PLAYER_BUDGET, "the Unmaking's limit per player is the rule's value");
+        CoreTests.eq(h, (int) Math.floor(budget / VoidSovereign.UNMAKING_DAMAGE + 1e-9), VoidSovereign.UNMAKING_HITS,
+                "the Unmaking's blasts on a player are the rule's value");
+        double cast = Math.min(VoidSovereign.UNMAKING_BLINKS, VoidSovereign.UNMAKING_HITS) * VoidSovereign.UNMAKING_DAMAGE;
+        h.assertTrue(cast <= 3.5 * m + 1e-6, "one Unmaking on a player standing still: " + cast + " of " + 3.5 * m);
+        // its aim counts the blasts that landed: each lands before the next blink is aimed
+        h.assertTrue(VoidSovereign.UNMAKING_BLAST < VoidSovereign.UNMAKING_EVERY, "a blast lands before the next blink");
+        h.succeed();
     }
 }
