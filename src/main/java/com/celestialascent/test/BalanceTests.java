@@ -21,6 +21,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.projectile.ShulkerBullet;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -458,6 +461,54 @@ public final class BalanceTests {
                     + " (a share of its max health: " + ofMax + ")");
             AstralSeraphTests.done(h, boss, players);
             AstralSeraphTests.clearDrops(h, new AABB(h.absolutePos(BlockPos.ZERO)).inflate(24));
+            h.succeed();
+        });
+    }
+
+    /** Colossus (spec §4): a lifted creature rests on the ground before a bullet lifts it again. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void colossusLiftsAgainOnlyAfterARest(GameTestHelper h) {
+        int again = EnderColossus.BULLET_LEVITATION + EnderColossus.LEVITATION_REST;
+        h.assertTrue(EnderColossus.liftsAgain(null, 100), "never lifted");
+        h.assertFalse(EnderColossus.liftsAgain(100L, 100 + EnderColossus.BULLET_GAP), "the next bullet does not lift");
+        h.assertFalse(EnderColossus.liftsAgain(100L, 100 + again - 1), "not before its rest");
+        h.assertTrue(EnderColossus.liftsAgain(100L, 100 + again), "after its rest");
+        h.succeed();
+    }
+
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_levitation", timeoutTicks = 220)
+    public static void colossusBulletsDoNotChainLevitation(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        EnderColossus c = h.spawn(Empire.COLOSSUS.get(), DifficultyWiringTests.AT);
+        c.setNoAi(true);
+        c.skipIntro();
+        c.retune(BossTuning.legacy());
+        ServerPlayer victim = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        Runnable shoot = () -> {
+            ShulkerBullet bullet = EntityType.SHULKER_BULLET.create(h.getLevel());
+            bullet.moveTo(victim.getX(), victim.getY() + 1, victim.getZ());
+            h.getLevel().addFreshEntity(bullet);
+            c.bulletHit(bullet, victim);
+        };
+        int t0 = 80;
+        h.runAfterDelay(t0, () -> {
+            float before = victim.getHealth();
+            shoot.run();
+            h.assertTrue(victim.getHealth() < before, "the first bullet hurts (the victim can be hurt by now)");
+            h.assertTrue(victim.hasEffect(MobEffects.LEVITATION), "and lifts");
+            victim.removeEffect(MobEffects.LEVITATION);
+        });
+        h.runAfterDelay(t0 + EnderColossus.BULLET_GAP, () -> {
+            float before = victim.getHealth();
+            shoot.run();
+            h.assertTrue(victim.getHealth() < before, "the second bullet still hurts");
+            h.assertFalse(victim.hasEffect(MobEffects.LEVITATION), "but lifts no more");
+        });
+        h.runAfterDelay(t0 + EnderColossus.BULLET_LEVITATION + EnderColossus.LEVITATION_REST, () -> {
+            victim.setHealth(victim.getMaxHealth());
+            shoot.run();
+            h.assertTrue(victim.hasEffect(MobEffects.LEVITATION), "after its rest a bullet lifts again");
+            CoreTests.cleanUp(h, c, victim);
             h.succeed();
         });
     }

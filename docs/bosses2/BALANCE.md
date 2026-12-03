@@ -1496,3 +1496,19 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   fights. Its first fights (1, 3 and 4) differ by whether a repair comes, and that depends on the test run before it in
   the same server (after `bb707ac3`'s 4-player test 731, after the new one or alone 744). Both medians lie in its
   repair cluster and within Â±10 % of its target 740. Task 33 re-pins.
+
+### Ender Colossus: no levitation chain (Task 29)
+
+- **Rule.** A creature a Colossus bullet lifted is not lifted again until it has been down `LEVITATION_REST` = 24 ticks
+  (`2 × BULLET_GAP`) after the lift ends, that is until `BULLET_LEVITATION + LEVITATION_REST` = 54 ticks after the lift
+  (`EnderColossus.liftsAgain`). The bullet still hurts and still starts the 12-tick gap; only the levitation is held back.
+- **Which attacks.** Every bullet of the Colossus goes through `bulletHit`, and two attacks fire them: `rift_storm`
+  (the chain this fixes) and `shulker_barrage`. The rest holds for both.
+- **State.** A `lifted` map keyed by UUID, not saved. A respawned player keeps their rest, which can only spare them;
+  a restart forgets it.
+- **No bench number.** Test players' effects do not tick, so the survey cannot time a levitation. The rule bounds the
+  chain by construction: the longest lift is 30 ticks, and a 160-tick storm lifts a player at most three times (at 0,
+  54 and 108 ticks).
+- **Pins.** `colossusLiftsAgainOnlyAfterARest` (the rule) and `colossusBulletsDoNotChainLevitation` (real bullets: the
+  second, 12 ticks later, hurts but does not lift; one after the rest lifts again). The second bullet really hurts at
+  `t0 + BULLET_GAP` (the test checks it). Without the `liftsAgain` guard the real-bullet test fails on "but lifts no more".
