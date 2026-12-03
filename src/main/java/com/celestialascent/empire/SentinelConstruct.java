@@ -154,9 +154,9 @@ public class SentinelConstruct extends CelestialBoss {
     /** Drones shield_drones calls, and the most ticks the shield lasts even if they live (a drone stuck out of reach). */
     public static final int SHIELD_DRONES = 2, SHIELD_MAX = 600;
     /**
-     * self_repair heals this share of its max health without the per-player bonus ({@link CelestialBoss#healBase()}) over
-     * its ACTIVE ticks; this share of its max health in damage meanwhile breaks it (its threshold and its count of what it
-     * healed stay on max health).
+     * self_repair heals {@code REPAIR_SHARE} of its max health without the per-player bonus ({@link CelestialBoss#healBase()})
+     * over its ACTIVE ticks; {@code REPAIR_BREAK} of that same health in damage meanwhile breaks it
+     * ({@link #repairBreakShare()}). Its threshold to start (below 90 % of max health) stays on max health.
      */
     public static final float REPAIR_SHARE = 0.10f, REPAIR_BREAK = 0.15f;
     /**
@@ -577,7 +577,7 @@ public class SentinelConstruct extends CelestialBoss {
                             playSound(SoundEvents.BEACON_ACTIVATE, 1.5f, 1.4f); // mended
                         }
                     }
-                    if (repairTaken() >= REPAIR_BREAK) breakRepair();
+                    if (repairTaken() >= repairBreakShare()) breakRepair();
                 })
                 .onEnd((b, t, i) -> dropBeams()));
     }
@@ -1063,6 +1063,17 @@ public class SentinelConstruct extends CelestialBoss {
     /** Share of its max health self_repair has lost to damage since it began (what it healed meanwhile counted back). */
     private float repairTaken() {
         return repairStart + repairHealed - getHealth() / getMaxHealth();
+    }
+
+    /**
+     * The damage that breaks self_repair off, as a share of its max health (the unit of {@link #repairTaken()}):
+     * {@link #REPAIR_BREAK} of its health without the per-player bonus ({@link CelestialBoss#healBase()}). B1 balance
+     * (Task 28b, BALANCE.md): the counterplay counts the same health as the repair. On max health a group would have to
+     * deal x(1 + perPlayer x (n - 1)) the solo damage within the channel, while its damage grows only about x1.2 (the
+     * boss's hurt immunity). With one player it is {@link #REPAIR_BREAK}. Server side.
+     */
+    public float repairBreakShare() {
+        return REPAIR_BREAK * healBase() / getMaxHealth();
     }
 
     /** Enough damage broke the repair off: it ends, and the Construct staggers (also within the poise lockout). */

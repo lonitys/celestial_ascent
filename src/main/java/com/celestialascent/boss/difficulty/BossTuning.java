@@ -111,6 +111,10 @@ public record BossTuning(Preset preset, double health, double damage, double att
         return new BossTuning(preset, hm, damage, attackPace, gearScaling, minFightShare, perPlayer, referenceGear, showScaling);
     }
 
+    public BossTuning withPerPlayer(double pp) {
+        return new BossTuning(preset, health, damage, attackPace, gearScaling, minFightShare, pp, referenceGear, showScaling);
+    }
+
     public BossTuning withReferenceGear(double r) {
         return new BossTuning(preset, health, damage, attackPace, gearScaling, minFightShare, perPlayer, r, showScaling);
     }

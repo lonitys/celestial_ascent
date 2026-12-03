@@ -323,6 +323,52 @@ public final class SentinelConstructTests {
         });
     }
 
+    /** Where the three extra players of the 4-player repair tests stand: on the floor, clear of the Construct. */
+    private static final Vec3[] THREE_MORE = {new Vec3(2.5, 2, 3.5), new Vec3(14.5, 2, 3.5), new Vec3(8.5, 2, 1.5)};
+
+    /** Three more survival players at {@link #THREE_MORE}: with the test's own, four round the Construct. */
+    private static ServerPlayer[] threeMore(GameTestHelper h) {
+        ServerPlayer[] more = new ServerPlayer[THREE_MORE.length];
+        for (int k = 0; k < more.length; k++) more[k] = Bosses2Tests.survivalPlayer(h, THREE_MORE[k]);
+        return more;
+    }
+
+    /**
+     * Its health without the per-player bonus, as a share of its max health, with 4 players: 1 / (1 + perPlayer x 3) at its
+     * tuning ({@link CelestialBoss#healBase()}). Checks that its scaling counted the 4 and returns the share.
+     */
+    private static float fourPlayerBase(GameTestHelper h, SentinelConstruct b) {
+        CoreTests.eq(h, 4, b.participants().size(), "players round it");
+        float base = b.healBase() / b.getMaxHealth();
+        double want = 1 / (1 + b.tuning().perPlayer() * 3);
+        h.assertTrue(Math.abs(base - want) < 1e-4, "healBase / max health with 4 players: " + base + ", expected " + want);
+        return base;
+    }
+
+    /**
+     * self_repair with 4 players round the Construct (B1 Task 28b): it heals {@link SentinelConstruct#REPAIR_SHARE} of its
+     * health without the per-player bonus ({@link CelestialBoss#healBase()}), not of its max health. In a batch of its own:
+     * its players count for its health.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "sentinel_repair_4p")
+    public static void selfRepairHealsWithoutThePerPlayerBonus(GameTestHelper h) {
+        ServerPlayer[] more = threeMore(h);
+        float[] before = {0};
+        attackRuns(h, "self_repair", 2, MID, false, false, b -> {
+            b.rescaleNow();
+            b.setHealth(b.getMaxHealth() * 0.5f);
+            before[0] = b.getHealth() / b.getMaxHealth();
+        }, (b, p) -> {
+            float base = fourPlayerBase(h, b);
+            float healed = b.getHealth() / b.getMaxHealth() - before[0];
+            float want = SentinelConstruct.REPAIR_SHARE * base;
+            h.assertTrue(Math.abs(healed - want) < 0.01f, "it healed " + healed + " of its max health, expected " + want
+                    + " (" + SentinelConstruct.REPAIR_SHARE + " would be a share of its max health)");
+            h.assertFalse(b.isStaggered(), "an undisturbed repair does not stagger it");
+            for (ServerPlayer x : more) h.getLevel().getServer().getPlayerList().remove(x);
+        });
+    }
+
     /** Every attack of the Construct has a test above, with its flags and stages. */
     @GameTest(template = CoreTests.FLOOR)
     public static void everyAttackIsTested(GameTestHelper h) {
@@ -674,9 +720,11 @@ public final class SentinelConstructTests {
 
     /**
      * self_repair broken: with the poise locked out (a stagger just before), 14 % of its health in damage leaves the repair
-     * going, two more points break it off (15 %), and it staggers within the lockout.
+     * going, two more points break it off (15 %), and it staggers within the lockout. In a batch of its own: with one
+     * player the break is {@link SentinelConstruct#REPAIR_BREAK} of its max health ({@link SentinelConstruct#repairBreakShare()};
+     * other tests' players would count for its health).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = MECHANICS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "sentinel_repair_break")
     public static void repairBreaksAndStaggers(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
         SentinelConstruct boss = construct(h, AT, 2);
@@ -685,6 +733,8 @@ public final class SentinelConstructTests {
         tracker(h, boss, p);
         BossAttack repair = boss.attack("self_repair");
         h.runAfterDelay(START, () -> {
+            h.assertTrue(Math.abs(boss.repairBreakShare() - SentinelConstruct.REPAIR_BREAK) < 1e-6,
+                    "one player: the break is REPAIR_BREAK of its max health, got " + boss.repairBreakShare());
             boss.setHealth(boss.getMaxHealth() * 0.6f);
             hit(h, boss, 0.07);
             boss.addPoise(CelestialBoss.POISE_SHARE); // poise broken: it staggers on its next AI tick, and the lockout starts
@@ -710,6 +760,54 @@ public final class SentinelConstructTests {
             h.assertTrue(boss.isStaggered(), "and the Construct staggers, within the poise lockout");
             CoreTests.eq(h, 0L, mendingBeams(boss), "mending beams left once it is broken off");
             done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * self_repair broken with 4 players round the Construct (B1 Task 28b): the counterplay counts the same health as the
+     * repair, {@link SentinelConstruct#REPAIR_BREAK} of its health without the per-player bonus
+     * ({@link SentinelConstruct#repairBreakShare()}), not of its max health. With the poise locked out as above, half a
+     * point under that share leaves the repair going and a point more breaks it off (far under REPAIR_BREAK of its max
+     * health), and it staggers. In a batch of its own: its players count for its health.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "sentinel_repair_break_4p")
+    public static void repairBreaksAtItsHealthWithoutThePerPlayerBonus(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        ServerPlayer[] more = threeMore(h);
+        SentinelConstruct boss = construct(h, AT, 2);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        tracker(h, boss, p);
+        BossAttack repair = boss.attack("self_repair");
+        float[] cut = {0};
+        h.runAfterDelay(START, () -> {
+            boss.rescaleNow();
+            float base = fourPlayerBase(h, boss);
+            cut[0] = boss.repairBreakShare();
+            h.assertTrue(Math.abs(cut[0] - SentinelConstruct.REPAIR_BREAK * base) < 1e-5, "the break with 4 players: " + cut[0]
+                    + " of its max health, expected REPAIR_BREAK x " + base);
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+            hit(h, boss, 0.07);
+            boss.addPoise(CelestialBoss.POISE_SHARE); // poise broken: it staggers on its next AI tick, and the lockout starts
+        });
+        h.runAfterDelay(START + 3, () -> h.assertTrue(boss.isStaggered(), "staggered by its poise"));
+        int at = START + 3 + CelestialBoss.STAGGER_TICKS + 2;
+        h.runAfterDelay(at, () -> {
+            h.assertFalse(boss.isStaggered(), "the stagger is over");
+            boss.forceAttack(repair, p);
+        });
+        int active = at + 1 + repair.impactTick() + 5;
+        h.runAfterDelay(active, () -> hit(h, boss, cut[0] - 0.005));
+        h.runAfterDelay(active + 2, () -> {
+            CoreTests.eq(h, repair, boss.currentAttack(), "half a point under its break (" + cut[0] + "): the repair goes on");
+            hit(h, boss, 0.01);
+        });
+        h.runAfterDelay(active + 4, () -> {
+            h.assertTrue(boss.currentAttack() != repair, "half a point over its break (" + cut[0] + " of its max health; REPAIR_BREAK "
+                    + SentinelConstruct.REPAIR_BREAK + " of its max health would not be reached): the repair is broken off");
+            h.assertTrue(boss.isStaggered(), "and the Construct staggers, within the poise lockout");
+            done(h, boss, p, more[0], more[1], more[2]);
             h.succeed();
         });
     }

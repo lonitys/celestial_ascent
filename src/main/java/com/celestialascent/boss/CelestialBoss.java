@@ -877,7 +877,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * {@link #healBase(double, int, double)} for this boss now: its max health and the players its last scaling update
      * counted, at its tuning's health per player. The self-heals use it: the Astral Seraph's choir, the Ender Colossus's
-     * crystals, the Sentinel Construct's self-repair. Server side ({@link #tuning()}).
+     * crystals, the Sentinel Construct's self-repair (and the damage that breaks it off). A new boss self-heal given as a
+     * share of max health uses it. Server side ({@link #tuning()}).
+     * <p>
+     * It is in attribute health points, as {@link #heal} and {@link #getMaxHealth()} are. Above the
+     * {@link #ATTRIBUTE_CAP} the hurt divisor ({@code damageScale}) shrinks every hit by the same factor, so a share of
+     * the attribute is the same share of the effective health: that is why it is not {@link #effectiveMaxHealth()}.
      * <p>
      * The count is not saved, so a new or reloaded boss has 1 until its first scaling update. That update runs at the
      * start of its first AI step ({@code customServerAiStep}, while it has not scaled), before {@link #passiveTick} and its

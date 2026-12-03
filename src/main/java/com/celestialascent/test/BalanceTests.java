@@ -431,8 +431,7 @@ public final class BalanceTests {
         AstralSeraphTests.holdInPlace(h, () -> boss);
         // Standard without gear scaling and safety net, its health per player 0.5 (the default config's)
         BossTuning legacy = BossTuning.legacy();
-        boss.retune(new BossTuning(legacy.preset(), legacy.health(), legacy.damage(), legacy.attackPace(), legacy.gearScaling(),
-                legacy.minFightShare(), 0.5, legacy.referenceGear(), legacy.showScaling()));
+        boss.retune(legacy.withPerPlayer(0.5));
         CoreTests.eq(h, 4, boss.participants().size(), "players round it");
         double scaled = CelestialBoss.scaledHealth(boss.baseMaxHealth() * legacy.health(), 4, 0.5);
         h.assertTrue(Math.abs(boss.effectiveMaxHealth() - scaled) < 1, "its health counts 4 players: " + boss.effectiveMaxHealth()

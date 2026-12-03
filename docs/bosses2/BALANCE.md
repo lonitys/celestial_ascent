@@ -1398,8 +1398,12 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   - the Ender Colossus's crystals (`crystalTick`): `healBase() × CRYSTAL_HEAL × live` every 20 ticks (the rest of
     Task 28 unchanged);
   - the Sentinel Construct's self-repair: `healBase() × REPAIR_SHARE / activeTicks` a tick. Its `when` (below 90 % of
-    max health) and its count of what it healed (`repairHealed`, which the break compares with `REPAIR_BREAK`) stay on
-    max health.
+    max health) stays on max health; the damage that breaks it counts the same health as the repair (the counterplay
+    rule below).
+
+  A new boss self-heal given as a share of max health uses `healBase()` too (its javadoc says so). It is in attribute
+  health points, as `heal` and `getMaxHealth()` are: above the 1024 cap the hurt divisor (`damageScale`) shrinks every
+  hit by the same factor, so a share of the attribute is the same share of the effective health.
 
   `grep -rn "heal(getMaxHealth()\|heal(this.getMaxHealth()" src/main/java/com/celestialascent --include=*.java | grep -v /test/`
   finds nothing. The only other `heal(` in the mod's code is the Void weapons' lifesteal (`WeaponAbilities`: a player
@@ -1408,7 +1412,8 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   That update runs at the start of its first AI step (`customServerAiStep` while `!scaledOnce`), before `passiveTick`
   and its attacks. The Colossus's crystal upkeep runs in its `tick` after `super.tick()`, so it comes after the update
   too. No heal sees the 1 while the AI runs, so nothing had to move; the javadoc of `healBase()` says so. A boss with
-  NoAI does not scale on its own (only `rescaleNow`/`retune`); only the showcase sets NoAI.
+  NoAI does not scale on its own (only `rescaleNow`/`retune`); in the mod's code only the showcase and tests set NoAI
+  (operators can too); a reloaded NoAI Colossus's crystals count 1 player until it is rescaled.
 - **The Seraph's choir (the Colossus's crystal rule).** All its crystals, never broken, mend at most a quarter of its
   health: `CHOIR_CRYSTALS × CHOIR_HEAL × (CHOIR_TICKS / 20) <= 0.25`. `CHOIR_HEAL` is the largest multiple of 0.0005
   that holds: 3 × 0.0055 × 15 = 0.2475 (0.006 would give 0.27). 0.015 → **0.0055** (an unbroken choir mended 0.675).
@@ -1416,20 +1421,41 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
 - **The choir's cooldown stays paced** (no floor as in Task 28): its `when` already holds a new choir back while
   crystals or wells stand, and its paced cooldown of 600 stays at least `CHOIR_TICKS` (300) down to pace 0.5
   (`pacedGap(600, 0.5)` = 300; the presets' fastest pace is 0.8).
+- **The repair's counterplay (coordinator's decision, Task 28b review).** The damage that breaks self_repair off counts
+  the same health as the repair: `SentinelConstruct.repairBreakShare()` = `REPAIR_BREAK × healBase() / max health`,
+  compared with `repairTaken()` (a share of max health lost since the repair began, what it healed meanwhile counted
+  back, so the heal itself never moves it). On max health the break had the asymmetry the spec fixes for heals: at 4
+  players a group had to deal 2.5 times the solo damage within the channel (2.8 times under Finale), while its damage
+  grows only about ×1.2. Now: solo 0.15 of max health as before; at 4 players 0.06 under Standard (0.15 / 2.5), 0.0536
+  under Finale (/ 2.8), 0.0732 under Relaxed (/ 2.05), each 15 % of its health without the per-player bonus.
 - **Tests.**
   - `BalanceTests.seraphChoirHealsWithoutThePerPlayerBonus` (batch `b1_balance_heal`, its own, because its players
     count): a Seraph with 4 players round it, legacy tuning with perPlayer 0.5. The scaling counts 4 (effective health
     3000 = 1200 × 2.5; the attribute sits at its 1024 cap) and `healBase()` is max health / 2.5. Then two seconds of
     three choir crystals heal `2 × 3 × CHOIR_HEAL × healBase()` (13.52) within 1. Checked to fail: with the choir's heal
     on `getMaxHealth()` it reports "33.79, expected 13.52"; with `CHOIR_HEAL` 0.015 the pure test reports "mends
-    0.675". The Colossus's and the Sentinel's sites are pinned by the grep above only: their own tests run with one
-    player, where `healBase()` is the max health.
-  - `AstralSeraphTests.choirHealsUntilBrokenThenBursts` reads `healBase()` for its expected heal (one player: the same
-    number).
+    0.675".
+  - 4-player pins for the other two sites and the break (review), each in a batch of its own with three extra survival
+    players, `rescaleNow()`, and `healBase() / max health` checked against `1 / (1 + perPlayer × 3)` at the tuning in use
+    (the default config: 0.4):
+    - `EnderColossusTests.crystalsMendWithoutThePerPlayerBonus` (`colossus_crystals_4p`): two seconds of three crystals
+      mend `2 × 3 × CRYSTAL_HEAL × healBase() / max` (0.006 of max health) within half a pulse. With the crystals' heal
+      on `getMaxHealth()` it reports "mended in 2 s: 0.014999986 of its max health (about 0.006 ...)";
+    - `SentinelConstructTests.selfRepairHealsWithoutThePerPlayerBonus` (`sentinel_repair_4p`): the undisturbed repair
+      heals `REPAIR_SHARE × healBase() / max` (0.04) within 0.01. With the repair's heal on `getMaxHealth()` it reports
+      "it healed 0.100000024 of its max health, expected 0.040000003";
+    - `SentinelConstructTests.repairBreaksAtItsHealthWithoutThePerPlayerBonus` (`sentinel_repair_break_4p`): with the
+      poise locked out, damage half a point under `repairBreakShare()` (0.06) leaves the repair going, a point more breaks
+      it off and it staggers. With the break compared with `REPAIR_BREAK` again it reports "half a point over its break
+      (0.06 of its max health; REPAIR_BREAK 0.15 of its max health would not be reached): the repair is broken off".
+  - `AstralSeraphTests.choirHealsUntilBrokenThenBursts` and `EnderColossusTests.crystalsMendUntilBroken` read
+    `healBase()` for their expected heal (one player: the same number).
   - `SentinelConstructTests.selfRepairRuns` moved from `sentinel_attacks` to a batch of its own (`sentinel_repair`) and
     expects `REPAIR_SHARE × healBase() / max health`. In the shared batch the other tests' players count for the
     Construct's health and leave while it mends: the flat 0.1 failed there ("healed 0.0319"), and a scaling update
-    during the channel could change the count.
+    during the channel could change the count. `repairBreaksAndStaggers` (14 % goes on, 15 % breaks) moved from
+    `sentinel_mechanics` to `sentinel_repair_break` for the same reason, and checks that one player's break is
+    `REPAIR_BREAK`.
 - **Bench** (`-Pbench -PtestOnly='^bench_fight_astral_seraph_|^bench_fight_ender_colossus_standard_4:|^bench_fight_sentinel_construct_standard_[14]:'`,
   49 fights each, 4 minutes). Before is a run on `5a39f949`. It matches the earlier runs: the Seraph's six as Task 21
   measured them, the Sentinel's as Task 23 did (731, 1541), and the Colossus at 4 players 10 ticks off Task 28's 9633.
@@ -1457,3 +1483,16 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   - **The Sentinel at 4 players** ×1.25 → **×1.19** against 1.1.0: inside ±20 %, near the edge. Solo it is unchanged
     (one player: `healBase()` is the max health).
   - **The Colossus at Standard, 4 players** ×1.28 → **×1.07** against 1.1.0.
+- **Bench after the counterplay rule** (`-Pbench -PtestOnly='^bench_fight_sentinel_construct_standard_[14]:'`, 49
+  fights each; the 4-player test runs first):
+
+  | Players | `bb707ac3` (heal only) | Healed | After the break rule | Healed | 1.1.0 | After / 1.1.0 |
+  |---|---|---|---|---|---|---|
+  | 1 | 731 (666–757) | 0.1000 | 744 (666–770) | 0.1000 | 627 | 1.19 |
+  | 4 | 1471 (1354–1490) | 0.0400 | **1439** (1334–1525) | 0.0320 | 1233 | **1.17** |
+
+  At 4 players the group now breaks some repairs off (the median fight mended 0.032 of its max health, the full
+  repair 0.04). The solo change is not the rule's: run alone, the solo test gives 744 on `bb707ac3` too, with the same
+  fights. Its first fights (1, 3 and 4) differ by whether a repair comes, and that depends on the test run before it in
+  the same server (after `bb707ac3`'s 4-player test 731, after the new one or alone 744). Both medians lie in its
+  repair cluster and within ±10 % of its target 740. Task 33 re-pins.

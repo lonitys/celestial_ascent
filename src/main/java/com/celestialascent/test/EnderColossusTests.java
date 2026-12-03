@@ -844,9 +844,10 @@ public final class EnderColossusTests {
     }
 
     /**
-     * Healing crystals: each standing crystal mends {@link EnderColossus#CRYSTAL_HEAL} a second; a player breaks one (no
-     * blast: the blocks round it stay), it is gone and its pillar sinks; the others go on mending. Discarded, the
-     * Colossus gives every block back. In a batch of its own.
+     * Healing crystals: each standing crystal mends {@link EnderColossus#CRYSTAL_HEAL} of its health without the
+     * per-player bonus a second, {@link CelestialBoss#healBase()}; a player breaks one (no blast: the blocks round it
+     * stay), it is gone and its pillar sinks; the others go on mending. Discarded, the Colossus gives every block back. In
+     * a batch of its own.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "colossus_crystals")
     public static void crystalsMendUntilBroken(GameTestHelper h) {
@@ -871,8 +872,10 @@ public final class EnderColossusTests {
         });
         h.runAfterDelay(up + 40, () -> {
             float mended = boss.getHealth() / boss.getMaxHealth() - share[0];
-            float want = 2 * EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL;
-            h.assertTrue(Math.abs(mended - want) < 0.5f * EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL, "mended in 2 s: " + mended + " (about " + want + ")");
+            float base = boss.healBase() / boss.getMaxHealth(); // shares: the heal counts its health without the per-player bonus
+            float want = 2 * EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL * base;
+            h.assertTrue(Math.abs(mended - want) < 0.5f * EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL * base,
+                    "mended in 2 s: " + mended + " (about " + want + ")");
             HealingCrystal c = boss.healingCrystals().get(0);
             sunk[0] = BlockPos.containing(c.position()).below();
             c.hurt(h.getLevel().damageSources().playerAttack(p), 1f);
@@ -886,6 +889,48 @@ public final class EnderColossusTests {
                     "pillar blocks left");
             done(h, boss, p);
             CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once it is gone");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Healing crystals with 4 players round the Colossus (B1 Task 28b): each standing crystal mends
+     * {@link EnderColossus#CRYSTAL_HEAL} of its health without the per-player bonus a second ({@link CelestialBoss#healBase()},
+     * its max health / (1 + perPlayer x 3)), not that share of its max health. In a batch of its own: its players count for
+     * its health.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "colossus_crystals_4p")
+    public static void crystalsMendWithoutThePerPlayerBonus(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        ServerPlayer[] more = {Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 13.5)),
+                Bosses2Tests.survivalPlayer(h, new Vec3(14.5, 2, 13.5)), Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 14.5))};
+        EnderColossus boss = colossus(h, new BlockPos(8, 1, 8), 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        noAdds(h, boss);
+        float[] share = {0}, base = {0};
+        h.runAfterDelay(START, () -> {
+            boss.rescaleNow();
+            CoreTests.eq(h, 4, boss.participants().size(), "players round it");
+            base[0] = boss.healBase() / boss.getMaxHealth();
+            double want = 1 / (1 + boss.tuning().perPlayer() * 3);
+            h.assertTrue(Math.abs(base[0] - want) < 1e-4, "healBase / max health with 4 players: " + base[0] + ", expected " + want);
+            boss.setHealth(boss.getMaxHealth() * 0.5f);
+            boss.forceAttack("healing_crystals", p);
+        });
+        int up = START + boss.attack("healing_crystals").windupTicks() + 12;
+        h.runAfterDelay(up, () -> {
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT, boss.healingCrystals().size(), "crystals standing");
+            share[0] = boss.getHealth() / boss.getMaxHealth();
+        });
+        h.runAfterDelay(up + 40, () -> {
+            CoreTests.eq(h, 4, boss.participants().size(), "players round it");
+            float mended = boss.getHealth() / boss.getMaxHealth() - share[0];
+            float want = 2 * EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL * base[0];
+            h.assertTrue(Math.abs(mended - want) < 0.5f * EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL * base[0],
+                    "mended in 2 s: " + mended + " of its max health (about " + want + "; a share of its max health would be "
+                            + 2 * EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL + ")");
+            done(h, boss, p, more[0], more[1], more[2]);
             h.succeed();
         });
     }
