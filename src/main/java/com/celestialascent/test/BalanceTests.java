@@ -7,6 +7,7 @@ import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.EnderColossus;
+import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.stars.AstralSeraph;
 import com.celestialascent.stars.SunHerald;
 import com.celestialascent.titans.MagmaTitan;
@@ -548,6 +549,67 @@ public final class BalanceTests {
             shoot.run();
             h.assertTrue(victim.hasEffect(MobEffects.LEVITATION), "after its rest a bullet lifts again");
             CoreTests.cleanUp(h, c, victim);
+            h.succeed();
+        });
+    }
+
+    /** Colossus (spec §4): with its guards, never more than ADD_CAP adds; Riftlings fill only what is left. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_crowd", timeoutTicks = 100)
+    public static void colossusCrowdStaysUnderItsCap(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        EnderColossus c = h.spawn(Empire.COLOSSUS.get(), DifficultyWiringTests.AT);
+        c.setNoAi(true);
+        c.skipIntro();
+        List<SentinelConstruct> guards = new ArrayList<>();
+        for (int k = 0; k < 4; k++) {
+            SentinelConstruct g = h.spawn(Empire.SENTINEL.get(), new BlockPos(2 + 4 * k, 2, 2));
+            g.setNoAi(true);
+            g.setMinorBoss(true);
+            g.setGuardOf(c);
+            guards.add(g);
+        }
+        int made = c.summonMinions(4);
+        h.assertTrue(made <= EnderColossus.ADD_CAP - guards.size(), "with four guards at most " + (EnderColossus.ADD_CAP - guards.size())
+                + " Riftlings, made " + made);
+        h.assertTrue(c.minionCount() + guards.size() <= EnderColossus.ADD_CAP, "adds alive: " + (c.minionCount() + guards.size()));
+        for (var m : c.minions()) m.discard();
+        for (SentinelConstruct g : guards) g.discard();
+        c.discard();
+        h.succeed();
+    }
+
+    /**
+     * Colossus, the real stage change (the framework summons its Riftlings before its guards step out): two guards from
+     * an earlier stage, three more arriving, so the five guards leave room for one Riftling at most.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_crowd_stage", timeoutTicks = 120)
+    public static void colossusStageChangeCrowdStaysUnderItsCap(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        EnderColossus c = h.spawn(Empire.COLOSSUS.get(), DifficultyWiringTests.AT);
+        c.skipIntro();
+        List<SentinelConstruct> old = new ArrayList<>();
+        for (int k = 0; k < 2; k++) {
+            SentinelConstruct g = h.spawn(Empire.SENTINEL.get(), new BlockPos(2 + 4 * k, 2, 2));
+            g.setNoAi(true);
+            g.setMinorBoss(true);
+            g.setGuardOf(c);
+            old.add(g);
+        }
+        c.setHealth(c.getMaxHealth() * 0.1f); // straight to stage 3: three Riftlings and three guards are called
+        int[] worst = {0};
+        for (int t = 5; t <= 90; t += 5) {
+            h.runAfterDelay(t, () -> {
+                int guards = (int) h.getLevel().getEntitiesOfClass(SentinelConstruct.class, c.getBoundingBox().inflate(64),
+                        g -> g.isAlive() && c.getUUID().equals(g.guardOf())).size();
+                worst[0] = Math.max(worst[0], guards + c.minionCount());
+                h.assertTrue(guards + c.minionCount() <= EnderColossus.ADD_CAP, "adds alive: " + guards + " guards + " + c.minionCount() + " Riftlings");
+            });
+        }
+        h.runAfterDelay(95, () -> {
+            h.assertTrue(worst[0] >= 5, "the guards did arrive (most adds " + worst[0] + ")");
+            for (var m : c.minions()) m.discard();
+            for (SentinelConstruct g : h.getLevel().getEntitiesOfClass(SentinelConstruct.class, c.getBoundingBox().inflate(64))) g.discard();
+            c.discard();
             h.succeed();
         });
     }

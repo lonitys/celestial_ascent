@@ -230,6 +230,10 @@ public class EnderColossus extends CelestialBoss {
     public static final double GUARD_MIN = 6, GUARD_MAX = 9;
     /** How far from it its death and removal reach its guards (blocks); one farther dies on its own check. */
     public static final double GUARD_REACH = 64;
+    /** The most adds (its guards and Riftlings) alive at once (B1 balance: the stage-3 crowd; BALANCE.md). */
+    public static final int ADD_CAP = 6;
+    /** Guards of the stage change in progress that are called but have not stepped out yet (they count against {@link #ADD_CAP}). */
+    private int guardsPending;
 
     // ---- scenes: the clip ticks the server times its effects to (ender_colossus_anims.py reads them) ----
     /**
@@ -1408,6 +1412,7 @@ public class EnderColossus extends CelestialBoss {
         }
         // Its guards from an earlier stage start no attack in this scene either (those it calls now hold on arrival).
         for (SentinelConstruct g : guards()) g.holdAttacks(sceneTicksLeft() + 1);
+        guardsPending += phase + 1;
         for (int k = 0; k < phase + 1; k++) laterUnlessDead(10 + k * 10, () -> callGuard(s));
         playSound(SoundEvents.ENDER_DRAGON_GROWL, 3f, 0.5f);
         // The void surges through it as the clip shows (its core flares, its arms fling wide): a ring of void round its
@@ -1453,6 +1458,7 @@ public class EnderColossus extends CelestialBoss {
      * scene it arrives in is over ({@link SentinelConstruct#holdAttacks}).
      */
     private void callGuard(ServerLevel s) {
+        guardsPending = Math.max(0, guardsPending - 1);
         SentinelConstruct guard = Empire.SENTINEL.get().create(s);
         if (guard == null) return;
         LivingEntity t = getTarget();
@@ -1745,6 +1751,17 @@ public class EnderColossus extends CelestialBoss {
         dropBullets();
         held = null;
         for (SentinelConstruct g : guards()) g.dieWithParent();
+    }
+
+    /**
+     * Its Riftlings fill only what its guards leave of {@link #ADD_CAP}: the guards alive and those the stage change has
+     * called but that are still stepping out (the framework calls its minions first). The framework's cap of
+     * four minions stays; {@code n} is how many more to add.
+     */
+    @Override
+    public int summonMinions(int n) {
+        int guards = (int) guards().stream().filter(g -> g.isAlive()).count() + guardsPending;
+        return super.summonMinions(Math.min(n, Math.max(0, ADD_CAP - guards - minionCount())));
     }
 
     /** Its guards within {@link #GUARD_REACH} (those its stage changes called); one farther finds it on its own check. */

@@ -1519,3 +1519,30 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   `colossusBulletsNeverExtendALevitation`.
 - **Bound, exactly.** "At most three lifts (at 0, 54, 108 ticks)" counts from the first lift of the storm. A bullet still
   in flight when the storm ends can add one lift after it.
+
+### Ender Colossus: the stage-3 crowd (Task 30)
+
+- **Rule.** Its guards and its Riftlings together stay at or under `EnderColossus.ADD_CAP` = 6 (the framework's 4 minions
+  plus 2). The guards keep coming (they are the 1.x stage change, never cut); the Riftlings fill only what is left.
+  With five guards at most one Riftling is called.
+- **How.** `EnderColossus.summonMinions(n)` (n = how many *more*; the framework adds up to `min(n, MAX_MINIONS - alive)`)
+  now passes `min(n, max(0, ADD_CAP - guards - alive Riftlings))`. Guards count alive ones plus `guardsPending`: the
+  stage change calls its Riftlings in `beginPhase` right after `onPhaseChange`, but its guards step out 10, 20, 30 ticks
+  later, so the guards still on their way count against the cap. The only path that calls Riftlings is the stage change
+  (`beginPhase` to `summonMinions`); nothing spawns them directly.
+- **Bench** (Standard, 4 players, 49 fights, `bench_fight_ender_colossus_standard_4`, all finished):
+
+  | | Most adds | Fight ticks (median) | Min-max |
+  |---|---|---|---|
+  | HEAD before (`04fe2ba1`) | 8 | 8173 | 7983-8333 |
+  | With the cap | 6 | 8103 | 7863-8323 |
+
+  The earlier matrix (Medians above) shows 4 for this row because those fights did not finish (they never reached
+  stage 3). Task 33 re-runs it.
+- **A known edge.** The two Riftlings of stage 2 are not removed when stage 3 brings its guards: two old Riftlings and
+  five guards stand at once (7) if the players leave the Riftlings alive. The cap never adds past 6; it does not cull.
+  In the bench the Riftlings die before that, hence 6.
+- **Pins.** `colossusCrowdStaysUnderItsCap` (direct `summonMinions` with four guards: at most two) and
+  `colossusStageChangeCrowdStaysUnderItsCap` (the real stage change with two old guards: never more than 6 alive at any
+  of 18 checks). Without the cap both fail (made 4; 4 guards + 3 Riftlings).
+  `stageChangesBringPillarsGuardsAndRiftlings` now expects no new Riftling at stage 3 (the two of stage 2 stay).
