@@ -169,8 +169,11 @@ public class EnderColossus extends CelestialBoss {
     /** Pillars (and crystals), how far out they stand, how many blocks each, ticks between its rows. */
     public static final int PILLAR_COUNT = 3, PILLAR_HEIGHT = 3, PILLAR_ROW_DELAY = 3;
     public static final double PILLAR_RADIUS = 10;
-    /** Each crystal mends this share of its max health every {@link #CRYSTAL_HEAL_EVERY} ticks. */
-    public static final float CRYSTAL_HEAL = 0.01f;
+    /**
+     * Each crystal mends this share of its max health every {@link #CRYSTAL_HEAL_EVERY} ticks. B1 balance: all crystals,
+     * never broken, mend at most a quarter of its health over their life (BALANCE.md).
+     */
+    public static final float CRYSTAL_HEAL = 0.0025f;
     public static final int CRYSTAL_HEAL_EVERY = 20;
     /** Ticks the crystals stand at most, even unbroken (one out of everyone's reach must not mend it for ever). */
     public static final int CRYSTAL_LIFE = 600;
@@ -571,7 +574,9 @@ public class EnderColossus extends CelestialBoss {
                 }));
 
         // An end crystal on each end stone pillar (raised where missing): while one stands it mends the Colossus.
-        attacks.add(BossAttack.of("healing_crystals").phase(1).range(0, 30).cooldown(500).weight(8)
+        // The cooldown counts from the attack's end, which is after the impact where the crystals rise and their life starts
+        // (active + recovery later), so at the Standard pace the next ones wait out their life; `when` keeps the rest apart.
+        attacks.add(BossAttack.of("healing_crystals").phase(1).range(0, 30).cooldown(CRYSTAL_LIFE).weight(8)
                 .windup(16).active(4).recovery(14)
                 .when((b, t) -> crystals.isEmpty() && !minorBoss())
                 .onStart((b, t, i) -> playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.6f))

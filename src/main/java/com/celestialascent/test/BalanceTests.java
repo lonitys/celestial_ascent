@@ -5,6 +5,8 @@ import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.stars.AstralSeraph;
 import com.celestialascent.stars.SunHerald;
 import com.celestialascent.titans.MagmaTitan;
@@ -369,6 +371,17 @@ public final class BalanceTests {
                 "ECLIPSE_DAMAGE", "SPEAR_DAMAGE", "NOVA_DAMAGE", "RAIN_DAMAGE", "LAND_DAMAGE");
         h.assertTrue(scanned.containsAll(known), "the scan found the ten known single-hit fields, found " + scanned);
         CoreTests.eq(h, List.of(), outside, "single hits outside [" + low + ", " + high + "]");
+        h.succeed();
+    }
+
+    /** Colossus (spec §4): unbroken crystals mend at most a quarter of its health, and never come back to back. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void colossusCrystalsHealAtMostAQuarter(GameTestHelper h) {
+        double unbroken = EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL * (EnderColossus.CRYSTAL_LIFE / (double) EnderColossus.CRYSTAL_HEAL_EVERY);
+        h.assertTrue(unbroken <= 0.25 + 1e-6, "all its crystals, never broken, mend " + unbroken + " of its health");
+        EnderColossus c = Empire.COLOSSUS.get().create(h.getLevel());
+        h.assertTrue(c.attack("healing_crystals").cooldownTicks() >= EnderColossus.CRYSTAL_LIFE,
+                "the crystals' cooldown " + c.attack("healing_crystals").cooldownTicks() + " is no shorter than their life");
         h.succeed();
     }
 }

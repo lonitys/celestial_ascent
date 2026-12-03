@@ -387,7 +387,7 @@ public final class EnderColossusTests {
             before[0] = b.getHealth() / b.getMaxHealth();
         }, (b, p) -> {
             CoreTests.eq(h, EnderColossus.PILLAR_COUNT, b.healingCrystals().size(), "crystals standing");
-            h.assertTrue(b.getHealth() / b.getMaxHealth() > before[0] + 0.02f, "the crystals mend it");
+            h.assertTrue(b.getHealth() / b.getMaxHealth() > before[0] + 0.5f * EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL, "the crystals mend it");
             h.assertTrue(b.arena().count() > 0, "its pillars stand");
         });
     }
@@ -927,7 +927,7 @@ public final class EnderColossusTests {
             share[0] = boss.getHealth() / boss.getMaxHealth();
         });
         h.runAfterDelay(up + 30, () -> {
-            h.assertTrue(boss.getHealth() / boss.getMaxHealth() > share[0] + 0.02f, "the floating crystals mend it");
+            h.assertTrue(boss.getHealth() / boss.getMaxHealth() > share[0] + 0.5f * EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL, "the floating crystals mend it");
             CoreTests.eq(h, List.of(), changes(h, before), "blocks changed with arena changes off");
             CoreTests.eq(h, 0, boss.arena().count(), "no edit");
             ModConfig.ARENA_CHANGES.set(arenaBefore);

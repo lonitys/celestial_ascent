@@ -1327,3 +1327,31 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   from the herald, never changes how fast it dies. Task 33 re-pins.
 - **Player-facing text.** The Codex and lang sources name neither value (a grep for the nova and flare in `guide/` and
   `datagen/` finds only attack names and hints), so no text changed and `runData` was not needed.
+
+### Ender Colossus: the healing crystals (Task 28)
+
+- **The rule.** All crystals, never broken, mend at most a quarter of the Colossus's health over their life:
+  `PILLAR_COUNT × CRYSTAL_HEAL × (CRYSTAL_LIFE / CRYSTAL_HEAL_EVERY) <= 0.25`. `CRYSTAL_HEAL` is the largest multiple of
+  0.0005 that holds: 3 × 0.0025 × 30 = 0.225 (0.003 would give 0.27). 0.01 → **0.0025** (was 0.9 of its health).
+  Pinned by `colossusCrystalsHealAtMostAQuarter`.
+- **The cooldown.** `healing_crystals` `.cooldown(500)` → **`.cooldown(CRYSTAL_LIFE)`** (600). In `CelestialBoss` a
+  cooldown starts in `finishAttack` (the attack's end, scaled by `BossTuning.pacedGap`), not at its start. The crystals
+  rise at the attack's impact (windup 16; pillars at once, `raiseCrystals`) and their life runs from there, so the
+  attack's end (active 4 + recovery 14 later) is already after the rise: at the Standard and Relaxed pace the next cast
+  starts no earlier than 618 ticks after the crystals rose, and they are gone at 600, so no offset is needed. At the
+  Finale pace (0.8) the gap is 480; the attack's own `when` (`crystals.isEmpty()`) keeps a cast from starting while
+  crystals stand, so new ones still never rise while old ones remain, they only follow sooner.
+- **Tests that read the old heal.** `healingCrystalsRuns` and `arenaChangesOffFallsBack` expected more than 2 % mended in
+  30 ticks; they now expect more than half a heal pulse (`0.5 × PILLAR_COUNT × CRYSTAL_HEAL`). `crystalsMendUntilBroken`
+  already read the constant. Showcase: no number.
+- **Bench** (`^bench_fight_ender_colossus_standard_1:`, Standard, 1 player, 49 fights, about 1 minute each run):
+
+  | | Median | Min | Max |
+  |---|---|---|---|
+  | Before (HEAD) | 6899 | 5009 | 9237 |
+  | After | 3485 | 3351 | 3621 |
+
+  1.1.0 had 3158 (after: +10 %). The spread shrinks because the crystals no longer decide the fight. Task 33 re-pins
+  (target length 6880 in `BossReference` is now 49 % off the measure).
+- **Player-facing text.** The Codex and lang sources name no crystal heal number (only the hints "Break the crystals
+  before they heal it!"), so no text changed and `runData` was not needed.
