@@ -180,6 +180,8 @@ public class VoidSovereign extends CelestialBoss {
     /** Most of its Void Wraiths alive at once (as the framework's cap of boss minions). */
     public static final int WRAITH_CAP = 4;
     private static final int WRAITH_WINDUP = 15;
+    /** Ticks a wraith of its own that is not loaded (an unload) still counts toward the cap (it reports back within CHECK_TICKS). */
+    public static final int WRAITH_GRACE = 2 * VoidWraith.CHECK_TICKS;
 
     // ---- collapse ----
     /** collapse: whom it reaches, the circle under each and its damage; the ground in it caves in for COLLAPSE_HOLD ticks. */
@@ -346,6 +348,8 @@ public class VoidSovereign extends CelestialBoss {
 
     // ---- its Void Wraiths (saved: the cap counts them wherever they roam) ----
     private final Set<UUID> wraithIds = new LinkedHashSet<>();
+    /** Its wraiths that are not loaded now, with the game time they were first missed ({@link #wraithCount}). Not saved. */
+    private final Map<UUID, Long> wraithsMissing = new HashMap<>();
 
     public VoidSovereign(EntityType<? extends Monster> type, Level level) {
         super(type, level);
@@ -586,9 +590,9 @@ public class VoidSovereign extends CelestialBoss {
         // Its Void Wraiths come out of the dark (at most WRAITH_CAP of them at once).
         attacks.add(BossAttack.of("wraith_call").phase(1).range(0, 40).cooldown(240).weight(8)
                 .windup(WRAITH_WINDUP).active(4).recovery(11)
-                .when((b, t) -> minionsEnabled() && wraiths().size() < WRAITH_CAP)
+                .when((b, t) -> minionsEnabled() && wraithCount() < WRAITH_CAP)
                 .onImpact((b, t, i) -> {
-                    callWraiths(Math.min(2 + phase(), WRAITH_CAP - wraiths().size()), t);
+                    callWraiths(Math.min(2 + phase(), WRAITH_CAP - wraithCount()), t);
                     playSound(SoundEvents.VEX_CHARGE, 3f, 0.5f);
                 }));
 
@@ -1535,23 +1539,65 @@ public class VoidSovereign extends CelestialBoss {
     // ------------------------------------------------------------------ its Void Wraiths
 
     /**
-     * Its own Void Wraiths alive now, wherever they roam (server): it keeps their UUIDs ({@link #trackWraith}, saved), so
-     * the cap counts one that flew off after a player too. A wraith in a chunk that is not loaded is out of the fight and
-     * not counted; it counts again within {@link VoidWraith#CHECK_TICKS} ticks of coming back (its own check reports it).
+     * Its own Void Wraiths alive and loaded now, wherever they roam (server): it keeps their UUIDs ({@link #trackWraith},
+     * saved), so the cap counts one that flew off after a player too. One whose chunk is not loaded (an unload) is kept
+     * for {@link #WRAITH_GRACE} ticks ({@link #wraithCount} counts it meanwhile), then forgotten; it is tracked again
+     * once its own check reports it ({@link #reportWraith}). One removed for good (killed, discarded) is untracked at
+     * once ({@link #untrackWraith}). The only state it changes is that bookkeeping, and the changes are idempotent
+     * (the first time a wraith was missed is kept), so calling it from a condition each tick is safe.
      */
     public List<VoidWraith> wraiths() {
         List<VoidWraith> out = new ArrayList<>();
         if (!(level() instanceof ServerLevel s)) return out;
+        long now = s.getGameTime();
         for (java.util.Iterator<UUID> it = wraithIds.iterator(); it.hasNext(); ) {
-            if (s.getEntity(it.next()) instanceof VoidWraith w && w.isAlive() && getUUID().equals(w.sovereignId())) out.add(w);
-            else it.remove();
+            UUID id = it.next();
+            Entity e = s.getEntity(id);
+            if (e instanceof VoidWraith w && w.isAlive() && getUUID().equals(w.sovereignId())) {
+                out.add(w);
+                wraithsMissing.remove(id);
+            } else if (e == null && now - wraithsMissing.computeIfAbsent(id, k -> now) < WRAITH_GRACE) {
+                continue; // not loaded (an unload): wraithCount still counts it for a while
+            } else {
+                it.remove();
+                wraithsMissing.remove(id);
+            }
         }
         return out;
     }
 
-    /** One of its Void Wraiths reports in (called, or found again by its own check): it counts toward the cap. */
+    /** Its wraiths toward the cap: those alive and loaded, plus those missing for less than {@link #WRAITH_GRACE} ticks. */
+    public int wraithCount() {
+        int loaded = wraiths().size();
+        int missing = 0;
+        for (UUID id : wraithsMissing.keySet()) if (wraithIds.contains(id)) missing++;
+        return loaded + missing;
+    }
+
+    /** One of its Void Wraiths it just called: it counts toward the cap (the call itself keeps within the cap). */
     void trackWraith(VoidWraith w) {
-        if (w.isAlive() && getUUID().equals(w.sovereignId())) wraithIds.add(w.getUUID());
+        if (w.isAlive() && getUUID().equals(w.sovereignId())) {
+            wraithIds.add(w.getUUID());
+            wraithsMissing.remove(w.getUUID());
+        }
+    }
+
+    /**
+     * One of its Void Wraiths reports in from its own check (it loaded again): a tracked one counts again; one it forgot
+     * (a long unload) is taken back only while that keeps within {@link #WRAITH_CAP}, else this returns false and the
+     * wraith leaves (a new one took its place meanwhile: never a fifth).
+     */
+    boolean reportWraith(VoidWraith w) {
+        if (!w.isAlive() || !getUUID().equals(w.sovereignId())) return false;
+        if (!wraithIds.contains(w.getUUID()) && wraithCount() >= WRAITH_CAP) return false;
+        trackWraith(w);
+        return true;
+    }
+
+    /** A wraith removed for good (killed, discarded) frees its slot at once; an unload does not call this. */
+    void untrackWraith(VoidWraith w) {
+        wraithIds.remove(w.getUUID());
+        wraithsMissing.remove(w.getUUID());
     }
 
     /** {@code n} Void Wraiths come out of the dark round it, at its target (or the nearest player). */

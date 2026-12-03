@@ -1,7 +1,9 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.Abyss;
 import com.celestialascent.abyss.VoidSovereign;
+import com.celestialascent.abyss.VoidWraith;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossReference;
@@ -14,6 +16,7 @@ import com.celestialascent.stars.SunHerald;
 import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.TideTitan;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -25,6 +28,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
 import net.minecraft.world.level.ChunkPos;
@@ -703,5 +707,97 @@ public final class BalanceTests {
         // its aim counts the blasts that landed: each lands before the next blink is aimed
         h.assertTrue(VoidSovereign.UNMAKING_BLAST < VoidSovereign.UNMAKING_EVERY, "a blast lands before the next blink");
         h.succeed();
+    }
+
+    /** A Sovereign without AI and {@code n} loaded, tracked wraiths of its own (no AI), spread along the floor. */
+    private static VoidSovereign sovereignWithWraiths(GameTestHelper h, int n, List<VoidWraith> into) {
+        // A wraith despawns at once when the nearest player is over 128 blocks off (the grid puts other tests' players
+        // there), so a player of this test stands by it (removed by wraithTestDone).
+        Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 6.5));
+        VoidSovereign boss = h.spawn(Abyss.VOID_SOVEREIGN.get(), DifficultyWiringTests.AT);
+        boss.setNoAi(true);
+        boss.skipIntro();
+        for (int k = 0; k < n; k++) {
+            VoidWraith w = Abyss.VOID_WRAITH.get().create(h.getLevel());
+            w.moveTo(h.absoluteVec(new Vec3(2.5 + 3 * k, 4, 3.5)));
+            w.setNoAi(true);
+            h.getLevel().addFreshEntity(w);
+            w.setSovereign(boss);
+            into.add(w);
+        }
+        return boss;
+    }
+
+    /** Ends a wraith test: its wraiths, its Sovereign and its player go. */
+    private static void wraithTestDone(GameTestHelper h, VoidSovereign boss, List<VoidWraith> ws) {
+        for (VoidWraith w : ws) if (!w.isRemoved()) w.discard();
+        for (net.minecraft.server.level.ServerPlayer p : h.getLevel().getEntitiesOfClass(net.minecraft.server.level.ServerPlayer.class,
+                boss.getBoundingBox().inflate(32))) h.getLevel().getServer().getPlayerList().remove(p);
+        boss.discard();
+        h.succeed();
+    }
+
+    /** Void Sovereign (spec 4): a wraith just unloaded still counts toward the cap for a while, so no fifth one comes. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_wraith", timeoutTicks = 100)
+    public static void sovereignCountsAnUnloadedWraith(GameTestHelper h) {
+        List<VoidWraith> ws = new ArrayList<>();
+        VoidSovereign boss = sovereignWithWraiths(h, VoidSovereign.WRAITH_CAP, ws);
+        h.runAfterDelay(2, () -> {
+            CoreTests.eq(h, VoidSovereign.WRAITH_CAP, boss.wraithCount(), "four wraiths");
+            ws.get(0).setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK); // its chunk unloaded: no longer in the level's lookup
+            CoreTests.eq(h, VoidSovereign.WRAITH_CAP - 1, boss.wraiths().size(), "three loaded");
+            CoreTests.eq(h, VoidSovereign.WRAITH_CAP, boss.wraithCount(), "but four toward the cap");
+        });
+        h.runAfterDelay(4 + VoidSovereign.WRAITH_GRACE, () -> {
+            CoreTests.eq(h, VoidSovereign.WRAITH_CAP - 1, boss.wraithCount(), "after the grace it is gone from the count");
+            wraithTestDone(h, boss, ws);
+        });
+    }
+
+    /**
+     * A wraith removed for good frees its slot at once, with no grace: one discarded (the removal that would otherwise be
+     * counted as missing) and one killed (it dies for 20 ticks, then is removed: its slot is free all that time).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_wraith_kill", timeoutTicks = 100)
+    public static void sovereignFreesTheSlotOfAKilledWraith(GameTestHelper h) {
+        List<VoidWraith> ws = new ArrayList<>();
+        VoidSovereign boss = sovereignWithWraiths(h, VoidSovereign.WRAITH_CAP, ws);
+        h.runAfterDelay(2, () -> {
+            CoreTests.eq(h, VoidSovereign.WRAITH_CAP, boss.wraithCount(), "four wraiths");
+            ws.get(0).discard();
+            ws.get(1).kill();
+        });
+        h.runAfterDelay(4, () -> CoreTests.eq(h, VoidSovereign.WRAITH_CAP - 2, boss.wraithCount(), "two slots free at once"));
+        h.runAfterDelay(40, () -> {
+            CoreTests.eq(h, VoidSovereign.WRAITH_CAP - 2, boss.wraithCount(), "and still after the grace and the death animation");
+            wraithTestDone(h, boss, ws);
+        });
+    }
+
+    /**
+     * A wraith the Sovereign forgot (a long unload) and replaced, back with the cap already loaded, leaves at its check:
+     * never a fifth. It is loaded from its saved data, as after an unload (it knows its Sovereign, which does not track it).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_wraith_return", timeoutTicks = 100)
+    public static void sovereignSendsAwayAReturningFifthWraith(GameTestHelper h) {
+        List<VoidWraith> ws = new ArrayList<>();
+        VoidSovereign boss = sovereignWithWraiths(h, VoidSovereign.WRAITH_CAP, ws);
+        VoidWraith fifth = Abyss.VOID_WRAITH.get().create(h.getLevel());
+        CompoundTag tag = new CompoundTag();
+        tag.putUUID("Sovereign", boss.getUUID());
+        fifth.readAdditionalSaveData(tag);
+        fifth.moveTo(h.absoluteVec(new Vec3(8.5, 4, 8.5)));
+        fifth.setNoAi(true);
+        h.getLevel().addFreshEntity(fifth);
+        h.runAfterDelay(2, () -> {
+            h.assertFalse(fifth.isRemoved(), "the fifth has not checked yet");
+            CoreTests.eq(h, VoidSovereign.WRAITH_CAP, boss.wraithCount(), "four tracked");
+        });
+        h.runAfterDelay(VoidWraith.CHECK_TICKS + 6, () -> {
+            h.assertTrue(fifth.isRemoved(), "the fifth left at its check");
+            CoreTests.eq(h, VoidSovereign.WRAITH_CAP, boss.wraithCount(), "four stay");
+            for (VoidWraith w : ws) h.assertFalse(w.isRemoved(), "a tracked wraith stays");
+            wraithTestDone(h, boss, ws);
+        });
     }
 }

@@ -1779,3 +1779,32 @@ one player)".
   Every other `[Survey]` line is the same. The gate draws nothing at random; the bench's medians move within the
   Sovereign's known spread between runs (up to 39 ticks, "Bench model" above), and a fight's length does not depend on
   what its victim takes.
+
+### Void Sovereign: never a fifth Void Wraith (Task 32)
+
+Spec section 4 names "the possible fifth Void Wraith after an unload". The cap (`WRAITH_CAP` = 4) counted only the
+wraiths loaded now, so for up to `VoidWraith.CHECK_TICKS` (20) ticks after an unload it counted one too few, and a
+wraith back from a long unload could stand beside its replacement. Three rules close that:
+
+1. **An unload gets a grace.** A tracked wraith whose chunk is not loaded (`e == null` in the level's lookup) still
+   counts toward the cap for `VoidSovereign.WRAITH_GRACE` = 2 x `CHECK_TICKS` = 40 ticks (`VoidSovereign.wraithCount`);
+   it reports back within 20 when it loads again. `wraiths()` still lists only the loaded ones. `wraith_call` uses
+   `wraithCount()` for both its condition and its number.
+2. **A wraith removed for good frees its slot at once.** `VoidWraith.remove(reason)` untracks it from its Sovereign when
+   `reason.shouldDestroy()` (KILLED, DISCARDED). `UNLOADED_TO_CHUNK`, `UNLOADED_WITH_PLAYER` and `CHANGED_DIMENSION` do
+   not destroy and keep the grace. A killed wraith is not alive for its 20 death ticks, so `wraiths()` already dropped
+   it then; the hook is what frees a discarded one (otherwise it would sit in the grace). Why: a player who kills a
+   wraith must not find `wraith_call` blocked for up to 2 s on a dead slot. If the Sovereign is not loaded at that
+   moment, `wraiths()` forgets the id later (past the grace).
+3. **A returning wraith over the cap leaves.** At its check a wraith calls `VoidSovereign.reportWraith`: one the
+   Sovereign tracks is counted again; one it forgot (a long unload, replaced by a new call) is taken back only while
+   `wraithCount() < WRAITH_CAP`, else it is discarded (no loot, no XP) with a puff of sculk souls. `trackWraith` stays
+   the unconditional entry of the call itself, whose number is already capped.
+
+Pinned by `sovereignCountsAnUnloadedWraith`, `sovereignFreesTheSlotOfAKilledWraith` and
+`sovereignSendsAwayAReturningFifthWraith` (each in its own batch `b1_balance_wraith*`); each fails when its rule is
+removed (the grace: 3 not 4 toward the cap; the untrack: 3 not 2; the cap on return: the fifth stays).
+
+Test note: a Void Wraith has `removeWhenFarAway` = true, so with the nearest player over 128 blocks off it despawns at once.
+In the full suite the grid puts other tests' players that far away; the three tests therefore stand a player of their own by the
+Sovereign (without one they passed alone and failed in the full run with "expected 4 but was 0"). Full suite: 1381 tests.

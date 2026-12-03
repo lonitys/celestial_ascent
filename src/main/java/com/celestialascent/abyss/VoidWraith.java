@@ -36,6 +36,11 @@ import java.util.UUID;
  * <p>A ruin vault's guardian ({@code "Guardian": 1b} in the Abyss citadel's structure NBT, Ruins 2.0) has no Sovereign
  * either: it keeps watch where it was placed (its post, saved), drifting at most {@link #GUARD_LEASH} blocks from it
  * before it turns back, until it has someone to fight.
+ *
+ * <p>Its Sovereign never has more than {@link VoidSovereign#WRAITH_CAP} (B1 spec §4): an unloaded wraith keeps its slot
+ * for {@link VoidSovereign#WRAITH_GRACE} ticks, one removed for good frees it at once ({@link #remove}), and one that
+ * comes back from a long unload while the Sovereign already has the cap loaded leaves (a discard, no loot, no XP) at its
+ * check.
  */
 public class VoidWraith extends Vex implements BossKnockback.Ally {
     /** How often a Sovereign's wraith looks for its Sovereign, and how many misses in a row it waits while the Sovereign's chunks load. */
@@ -178,10 +183,25 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
         if (s != null) {
             sovereignPos = s.blockPosition();
             missed = 0;
-            s.trackWraith(this); // counts toward its cap again after a time in an unloaded chunk
+            // Counts toward its cap again after a time in an unloaded chunk; a wraith the Sovereign had forgotten (a long
+            // unload) and replaced leaves instead of making a fifth (no loot, no XP: a discard).
+            if (!s.reportWraith(this)) {
+                sl.sendParticles(net.minecraft.core.particles.ParticleTypes.SCULK_SOUL, getX(), getY() + 0.5, getZ(), 8, 0.3, 0.3, 0.3, 0.05);
+                discard();
+            }
             return;
         }
         if (sovereignPos == null || entitiesLoadedAround(sl, sovereignPos) || ++missed >= MAX_MISSED) discard();
+    }
+
+    /** Removed for good (killed, discarded): its Sovereign frees its slot at once. An unload keeps it (a grace, {@link VoidSovereign#WRAITH_GRACE}). */
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide && sovereign != null && reason.shouldDestroy()) {
+            VoidSovereign s = sovereign();
+            if (s != null) s.untrackWraith(this);
+        }
+        super.remove(reason);
     }
 
     private static boolean entitiesLoadedAround(ServerLevel sl, BlockPos pos) {
