@@ -1222,7 +1222,8 @@ public class VoidSovereign extends CelestialBoss {
      * no blink this time (alone, a player sees UNMAKING_HITS blinks, then none). A blast lands before the next blink
      * ({@link #UNMAKING_BLAST} &lt; {@link #UNMAKING_EVERY}), so the hits that landed are all the aim has to count. A
      * creature at the budget inside another's circle is passed over: no hit at all, but the blast still throws it out.
-     * Only landed hits count; a swallowed or refused one is no hit.
+     * Only landed hits count; a swallowed or refused one is no hit (a shield-blocked blast counts, as {@link #strike}
+     * reports it).
      */
     private void unmakingBlink(@Nullable LivingEntity target, int n) {
         Map<UUID, Integer> count = unmade; // this cast's: a later cast starts its own

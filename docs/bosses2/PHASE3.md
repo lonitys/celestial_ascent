@@ -378,6 +378,9 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
   up to `ARENA_GRACE` (100) ticks since its last enemy player target.
 - [ ] **Confirm in a real client** (E; test players have no physics): the black hole and the gravity well can be walked
   out of on land, packed ice, water and in the air (a sprint-jump).
+- [ ] **Confirm in a real client** (E, B1 Task 31): the solo Unmaking's empty fourth beat reads acceptably. Alone (or
+  with every circle taking in the whole group) the fourth blink does not come (no circle, no step), but its clip still
+  warps out at about 79 to 80 and strikes the blast pose at 88 where the Sovereign stands.
 
 ### Animation
 

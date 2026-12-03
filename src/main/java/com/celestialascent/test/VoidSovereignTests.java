@@ -578,6 +578,11 @@ public final class VoidSovereignTests {
         return hits.stream().map(a -> (int) a[0] + ":" + a[1]).toList().toString();
     }
 
+    /** The hits after tick {@code after}, described. */
+    private static List<String> describeAfter(List<float[]> hits, long after) {
+        return hits.stream().filter(x -> x[0] > after).map(x -> (int) x[0] + ":" + x[1]).toList();
+    }
+
     /**
      * One cast on a player standing still: {@code count} whole blasts ({@code full}), {@code every} ticks apart, the first
      * on its first circle's blast; as many circles aimed at it ({@code circles}: the ticks they showed), as far apart.
@@ -661,11 +666,6 @@ public final class VoidSovereignTests {
             clearAround(h, 48);
             h.succeed();
         });
-    }
-
-    /** The hits after tick {@code after}, described. */
-    private static List<String> describeAfter(List<float[]> hits, long after) {
-        return hits.stream().filter(x -> x[0] > after).map(x -> (int) x[0] + ":" + x[1]).toList();
     }
 
     /**

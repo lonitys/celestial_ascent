@@ -1566,8 +1566,8 @@ one player)".
 - **Numbers read:**
   - `m` = 19, the Void Sovereign's typical hit (`BossReference` since Task 21; the plan's estimate was 12);
   - the band: `THRONE_DAMAGE` 8 every `THRONE_PULSE` (20) ticks to whoever stands where the floor is gone, from the
-    outermost ring's crumbling until the last ring is back (500 ticks: 40 to 540 after the throne's impact). The survey cannot see it (`far_band`), so
-    it is set from its constants;
+    outermost ring's crumbling until the last ring is back (500 ticks: 40 to 540 after the throne's impact). The survey
+    cannot see it (`far_band`), so it is set from its constants;
   - the Unmaking: four blinks 18 ticks apart (`UNMAKING_EVERY`), a blast of 22 each, every blink aimed at the next
     creature in reach in turn, its target first. With one player all four circles come to them: 4 × 22 = 88. The
     survey's row (Task 21) reads the same: largest hit 22, total 88, worst run 88.
@@ -1596,17 +1596,23 @@ one player)".
   | the band | 8 | 24 |
   | the band, withered | 9 | 27 |
   | the black hole's core | 16 | 40 |
-  | the band and the core | 16 | 40 |
+  | the band and the core | 16 | 40 (48)¹ |
   | the band and the core, withered | 23 | 48 |
+
+  ¹ The rows take the band as pulsing all along. Its first pulse comes 20 ticks after the outermost ring crumbles (at
+  I + 60, I the throne's impact), so a hole whose first pulse lands just after the crumbling (I + 41 or 42) has two of
+  its pulses in before the band's first, and the band's later pulses land between its own: then the band and the core
+  reach 48 over the hole's 60 ticks even without Wither.
 
   - **Without the black hole R3 holds:** the band and Wither together deal at most 9 a second, under 9.5.
   - **The black hole's core alone is over 9.5 a second:** two of its pulses fall in one second (16, the survey's "most
     in 20 ticks" for black_hole), 40 over its 48 ticks of pulses, about 13 a second. It can open in the band (it opens
     on the ground under its target, a trench's floor too, and nothing holds it back while a throne runs). The band adds
-    nothing to its worst (vanilla's immunity swallows an 8 within 10 ticks of the last), but a Wither tick reopens the
-    immunity: then up to 23 in a second and 48 over the hole's 60 ticks. The survey counts the black hole as an attack
-    under R2 (40 ≤ `2.5 m` = 47.5). **Not changed here** (the amendment: report, invent no fix); whether
-    R3 covers an attack's own pulsing core is a decision for the coordinator.
+    nothing to its worst second (vanilla's immunity swallows an 8 within 10 ticks of the last), and over the hole's 60
+    ticks only at the band's start (¹); a Wither tick reopens the immunity: then up to 23 in a second and 48 over the
+    hole's 60 ticks. The survey counts the black hole as an attack under R2 (40 ≤ `2.5 m` = 47.5). **Not changed here**
+    (the amendment: report, invent no fix); whether R3 covers an attack's own pulsing core is a decision for the
+    coordinator.
 - **The Unmaking: the plan's partial hit broke R1.** The plan capped one cast at `floorTo(3.5 m, 0.5)` per player and
   dealt each blast `min(UNMAKING_DAMAGE, cap − dealt)`. With 66.5 that gives a lone player 22 + 22 + 22 + **0.5**, and a
   0.5 blast is far outside R1's [9.5, 38].
@@ -1618,9 +1624,9 @@ one player)".
   - `UNMAKING_PLAYER_BUDGET` := `floorTo(3.5 m, 0.5)` = **66.5**; `UNMAKING_HITS` := `floor(UNMAKING_PLAYER_BUDGET /
     UNMAKING_DAMAGE)` = floor(66.5 / 22) = **3** (computed with an epsilon, derived from the budget in code);
   - one Unmaking lands on each creature at most `UNMAKING_HITS` times: `unmakingBlink` counts the blasts that landed
-    (`strike` true) per creature (by UUID) in a count made new at the cast's start (the attack's `onStart`, the field
-    `unmade`), captured by each blink before its `later()`s (a cast cut short drops its blasts still to come with it, so
-    none lands in the next cast's count);
+    (`strike` true; a shield-blocked blast counts, as `strike` reports it) per creature (by UUID) in a count made new at
+    the cast's start (the attack's `onStart`, the field `unmade`), captured by each blink before its `later()`s (a cast
+    cut short drops its blasts still to come with it, so none lands in the next cast's count);
   - **no circle at a creature it cannot hurt:** each blink takes `meteorAims(target)` (its target, other players by
     distance, mobs after it, tamed animals), drops every creature whose count has reached `UNMAKING_HITS`, and picks
     `n % size` of the rest, as before. With none left there is no blink this time, the existing precedent of its
@@ -1634,10 +1640,13 @@ one player)".
     hurt are left out.
   - R2 check: `min(UNMAKING_BLINKS, UNMAKING_HITS)` × `UNMAKING_DAMAGE` = 3 × 22 = 66 ≤ 66.5.
 - **What changes for a player:** standing still alone they lose 66 instead of 88 (at Standard; × 1.5 under Finale: 99;
-  × 0.7 under Relaxed: 46.2), from the first three blinks; the fourth does not come (no circle, no step). A player who leaves a circle in time is aimed at again: a dodged blast
-  is no hit. Two players share the four blinks, two each; three or four players get one or two each as before. A pet
-  or a mob in reach has its own count. The count goes by UUID, so a player who dies and respawns during the cast keeps
-  it, which can only spare them.
+  × 0.7 under Relaxed: 46.2), from the first three blinks. For a lone player, or a group standing so close that every
+  circle takes in all of them, the fourth blink does not come (no circle, no step), but the attack's clip still plays
+  its fourth beat in place: the warp out at about 79 to 80 and the blast pose at 88, where it stands after the third
+  blast (PHASE3.md "Confirm in a real client"). A player who leaves a circle in time is aimed at again: a dodged blast
+  is no hit. Two players share the four blinks, two each; three or four players get one or two each as before. A pet or
+  a mob in reach has its own count. The count goes by UUID, so a player who dies and respawns during the cast keeps it,
+  which can only spare them.
 - **Tests that pin it:**
   - `BalanceTests.sovereignThroneAndUnmakingInBudget` (`b1_pure`), replacing the plan's test: `THRONE_DAMAGE` the rule's
     value, `UNMAKING_DAMAGE` within R1, `UNMAKING_PLAYER_BUDGET` and `UNMAKING_HITS` the rule's values,
