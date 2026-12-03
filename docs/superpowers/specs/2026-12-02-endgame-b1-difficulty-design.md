@@ -149,7 +149,7 @@ A GameTest harness that measures a boss fight the same way every time:
 - **Tide:** the tsunami must be as escapable by jumping as by swimming up.
 - **Herald:** its single hits (7 to 38 with the halved burns) narrowed to a tighter range.
 - **Colossus:**
-  - the healing crystals: how much they heal, and a cooldown no shorter than their life;
+  - the healing crystals: how much they heal, and a cooldown no shorter than their life, counted from the moment the last crystal is gone (broken or expired), so a set is never followed straight away by the next;
   - the levitation chain in rift_storm (overlapping bullets);
   - the stage-3 crowd (five guards plus up to four Riftlings).
 - **Void Sovereign:**

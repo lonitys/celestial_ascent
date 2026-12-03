@@ -1342,15 +1342,20 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   - The gap counts from the moment the **last crystal is gone**, broken or expired (`EnderColossus.crystalsGone`, called
     from `crystalTick`): the attack's cooldown becomes at least `cooldownAt(pace)` from then. The attack's end is only
     18 ticks after the rise, so without this rule unbroken crystals (gone at rise + 600) were renewed 34 ticks after they
-    shattered (the `when(crystals.isEmpty())` gate alone only stops overlap). Now: broken at rise + 100 → the next rise
-    is at 700 or later; ignored → they mend their 0.225 once and the next set comes at rise + 1200 or later.
+    shattered (the `when(crystals.isEmpty())` gate alone only stops overlap). Now: broken at rise + 100 → the next cast
+    at rise + 700 or later (its crystals rise 16 ticks after, at 716 or later); ignored → they mend their 0.225 once
+    and the next cast comes at rise + 1200 or later.
+  - Not saved: attack cooldowns are not written to NBT (for every attack, as before this task), so a reload while no
+    crystal stands forgets the gap and the next set may come sooner. Crystals standing at the unload are restored and
+    still start the gap as they go. Only the boss gains (one earlier heal, after a reload); accepted.
   - Pins: `colossusCrystalsHealAtMostAQuarter` (the flag, `cooldownAt` of 0.5, 0.8, 1.0, 1.25, 2.0 and every preset at least
     `CRYSTAL_LIFE`, Relaxed exactly 750), `cooldownFloorHoldsAtAnyPace` (`finishAttack` at 0.5 keeps 600, a normal attack
     is paced, 1.25 gives 750), `brokenCrystalsStartTheGap` and `expiredCrystalsStartTheGap` (mutation-checked: without
     `crystalsGone` they see 496 and 1 ticks).
 - **Tests that read the old heal.** `healingCrystalsRuns` and `arenaChangesOffFallsBack` expected more than 2 % mended in
   30 ticks; they now expect more than half a heal pulse (`0.5 × PILLAR_COUNT × CRYSTAL_HEAL`). `crystalsMendUntilBroken`
-  already read the constant. Showcase: no number.
+  read the constant for its expected heal; its tolerance now reads it too (half a pulse, so it pins exactly two pulses).
+  Showcase: no number.
 - **Bench** (`^bench_fight_ender_colossus_standard_1:`, Standard, 1 player, 49 fights, about 1 minute each run):
 
   | | Median | Min | Max |
@@ -1375,4 +1380,6 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   | standard | 4 | 9633 | 9063 | 9943 |
   | finale | 4 | 16783 | 15573 | 18023 |
 
-  Standard, 1 player: 3485 before the rule (first commit), 3475 after; 6899 on `83c3d3c4`.
+  Standard, 1 player: 3485 before the rule (first commit), 3475 after; 6899 on `83c3d3c4`. Against 1.1.0: Standard
+  1 player ×1.10 (3475 / 3158), Standard 4 players **×1.28** (9633 / 7543), outside ±20 %: at 4 players the heal is
+  still a share of the ×2.5 max health until Task 28b's `healBase()`. Input for Tasks 28b and 33.

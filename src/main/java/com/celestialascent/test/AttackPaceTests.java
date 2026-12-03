@@ -92,7 +92,7 @@ public final class AttackPaceTests {
     }
 
     /** A cooldown with a floor (spec §4, the Colossus's crystals) is not shortened by a fast pace and still lengthened by a slow one; a normal one is scaled. */
-    @GameTest(template = CoreTests.FLOOR, batch = "b1_pace_unpaced", timeoutTicks = 100)
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_pace_floor", timeoutTicks = 100)
     public static void cooldownFloorHoldsAtAnyPace(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), DifficultyWiringTests.AT);
