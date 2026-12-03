@@ -101,15 +101,40 @@ public final class Fx2Hits {
      */
     public static boolean waveHits(Spec s, double t0, double t1, Vec3 pos) {
         if (s.kind() != Kind.WAVE) throw new IllegalArgumentException("Fx2Hits.waveHits: not a wave but " + s.kind());
+        if (!waveOver(s, t0, t1, pos)) return false;
         double a = Math.min(t0, t1), b = Math.max(t0, t1);
-        double along = along(s, pos);
-        if (along < waveFront(s, a) - WAVE_SWEEP_DEPTH || along > waveFront(s, b) + WAVE_SWEEP_DEPTH) return false;
-        if (!covers(s, pos)) return false;
         double dy = pos.y - waveFrontPoint(s, b).y;
         if (dy < -Telegraph.HEIGHT_RANGE) return false;
         double u = across(s, pos);
         double top = Math.max(Fx2Shapes.waveCrestTop(s, a, u), Fx2Shapes.waveCrestTop(s, b, u));
         return dy <= top + WAVE_HIT_MARGIN;
+    }
+
+    /**
+     * Whether the wave's sweep between {@code t0} and {@code t1} lies over a position, whatever its height: the
+     * horizontal part of {@link #waveHits} (its front swept past it, {@link #WAVE_SWEEP_DEPTH} behind the front at t0 to
+     * as far ahead of it at t1, and its lane has water). {@code waveHits} is this and the crest's height at the lane: a
+     * position the sweep lies over that the wave does not hit stands above the crest (or far below its ground).
+     *
+     * @throws IllegalArgumentException for a kind other than a wave
+     */
+    public static boolean waveOver(Spec s, double t0, double t1, Vec3 pos) {
+        if (s.kind() != Kind.WAVE) throw new IllegalArgumentException("Fx2Hits.waveOver: not a wave but " + s.kind());
+        double a = Math.min(t0, t1), b = Math.max(t0, t1);
+        double along = along(s, pos);
+        if (along < waveFront(s, a) - WAVE_SWEEP_DEPTH || along > waveFront(s, b) + WAVE_SWEEP_DEPTH) return false;
+        return covers(s, pos);
+    }
+
+    /**
+     * Whether the wave's front at {@code t} has gone more than {@link #WAVE_SWEEP_DEPTH} past a position: no sweep from
+     * {@code t} on ({@link #waveOver}) lies over it again, the front only moves on.
+     *
+     * @throws IllegalArgumentException for a kind other than a wave
+     */
+    public static boolean wavePassed(Spec s, double t, Vec3 pos) {
+        if (s.kind() != Kind.WAVE) throw new IllegalArgumentException("Fx2Hits.wavePassed: not a wave but " + s.kind());
+        return along(s, pos) < waveFront(s, t) - WAVE_SWEEP_DEPTH;
     }
 
     /**

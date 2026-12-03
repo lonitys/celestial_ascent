@@ -1140,3 +1140,113 @@ the lava pool (25)".
   that no longer aims at it. Two of the five solo fights now fall in the second cluster noted above (1823, inside
   1810 to 1849), and the medians move 13 and 130 ticks, both inside ±20 % of 1.1.0. Every other `[Survey]` line is
   the same in all three runs but cataclysm's, which varies from run to run (the survey is not seeded; see its row).
+
+### Tide Titan: the tsunami's jump (Task 26)
+
+`TideTitan.TSUNAMI_JUMP`: 0.8 → **0.4**. The crest's whole pass over a creature now decides, where before its first
+tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front has arrived); new `Fx2Hits.waveOver` and
+`Fx2Hits.wavePassed`. Spec §4: "the tsunami must be as escapable by jumping as by swimming up".
+
+- **Why jumping was harder.** Swimming up clears whenever the swimmer is off the floor and rising or surfaced, so holding
+  the swim key always works. A jump cleared only while the feet were `TSUNAMI_JUMP` (0.8) over the ground, 6 of the 12
+  ticks of a held jump, and a creature was struck on the first tick the crest was over it without clearing.
+- **Numbers read:**
+  - vanilla's held jump (up 0.42, gravity 0.08, drag 0.98, a new jump on landing), feet heights per tick: 0.420,
+    0.753, 1.001, 1.166, 1.249, 1.252, 1.177, 1.024, 0.797, 0.495, 0.121, landing (`BalanceTests.jumpArc`);
+  - **the crest's pass, measured** on the real tsunami (`pre` = `tsunamiFx.age()` = 36, wave length 46.2 in 84 ticks,
+    zone 26.4 long): the roll steps on which `waveHits` holds for a standing player, at 22,747 points of the zone
+    (0.05 along by 0.5 across), logged from inside `tsunami()` by a probe (not committed) in each tsunami of the tests
+    run (before: 2; after: 9, those of `-PtestOnly='^b1_balance_tide|tsunami|tideultimate'`), the same in every run aimed along
+    an axis. It is one unbroken run of steps everywhere.
+
+    | Pass (steps) | Before (no settle step) | After (`TSUNAMI_SETTLE` 1) |
+    |---|---|---|
+    | 2 | 172 points: ahead 26.25 to 26.40 (the zone's last 0.2 blocks), all across, steps 47–48 | none |
+    | 3 | 731: ahead 0 to 0.25 (steps 0–2) and 25.65 to 26.2 | 387: ahead 0 to 0.25 and 26.25 to 26.4 (steps 47–49) |
+    | 4 | 16,039 (typical) | 16,469 (typical) |
+    | 5 | 5,805 (max) | 5,891 (max) |
+
+    With an aim that is not along an axis, a point exactly on the zone's side edge (±10.5) can lie a rounding error
+    outside the wave's lanes, so the wave never sweeps it (a pass of 0, hit by neither the old code nor the new). Leaving
+    those out, the minimum is 3 in every run.
+- **Rule (plan):** `TSUNAMI_JUMP` := the largest value in steps of 0.1 from 0.8 down (not below 0.3) at which a held
+  jump clears in every window of `pass` consecutive ticks, `pass` = 3, the measured minimum. The arc's clearing ticks
+  and the phases (of 12) a held jump is caught at:
+
+  | `TSUNAMI_JUMP` | Clearing ticks | Caught, pass 2 | pass 3 | pass 4 | pass 5 |
+  |---|---|---|---|---|---|
+  | 0.8 | 6 (1.001 to 1.024) | 5 | 4 | 3 | 2 |
+  | 0.7, 0.6, 0.5 | 8 (from 0.753, down to 0.797) | 3 | 2 | 1 | 0 |
+  | **0.4** | 10 (all but 0.121 and the landing) | 1 | **0** | 0 | 0 |
+
+  So **0.4**. `BalanceTests.tsunamiCanBeJumpedAtAnyPhase` computes it from the real `clearsTheWave`; at 0.5 it reports
+  phases [9, 10]. Below 0.3 nothing changes before 0.121, so no threshold helps a pass of 2.
+- **Under water** the value is also how far over the floor a swimmer's feet clear (0.8 → 0.4). Off the floor and
+  surfaced or rising still clears as before; standing or wading on the floor never does.
+- **The deferral (coordinator's amendment).** The plan's code spared a creature only after a clearing tick: the first
+  tick the crest was over it low still struck it. At 0.4 that caught a held jump at 2 of 12 phases, the ones whose first
+  tick of the pass falls on the 0.121 tick or the landing, whatever the pass length, while the plan's test assumed any
+  clearing tick in the pass spares. Now the whole pass decides (`TideTitan.crestPass`):
+  - **the crest is over a creature** when the wave's sweep lies over it, whatever its height (`Fx2Hits.waveOver`: the
+    lane and the along window of `waveHits`; `waveHits` is that and the crest's height, so it is unchanged for every
+    caller: the tidal wave, the tsunami, the Magma Titan's crack surge, the Fx2 and Magma tests);
+  - **a tick in the sweep on which the wave does not reach it clears:** `clearsTheWave` (a jump, or swimming up), or
+    standing above the crest (or far below its ground). It is spared for the rest of that tsunami (a per-run set);
+  - **in the sweep and reached, it is under the crest.** The pass ends without a clearing tick once the front has gone
+    `WAVE_SWEEP_DEPTH` past it (`Fx2Hits.wavePassed`), or on the roll's last step: then it is struck, on that tick,
+    and from there the retries (`owed`, `RETRY_TICKS`) work as before;
+  - knocked ahead of the front, it is not struck then: when the sweep comes back its pass goes on. Out of the zone
+    sideways it is not struck either, and if it was away from the zone on the step before its pass ends, it got out
+    from under the crest and is not struck later;
+  - unchanged: each creature is hit at most once; a creature reached and owed a retry is not spared by a later jump.
+
+  The hit now lands when the front has rolled 0.9 to 1.45 past the creature (it landed up to 0.9 before it): as many
+  ticks later as the pass is long, 4 or 5 in most of the zone.
+- **The settle step (coordinator's decision).** The roll ended on the tick the front reached the zone's end, so the
+  zone's last 0.2 blocks had a pass of 2 steps: a held jump was caught there at 1 of 12 phases. `TSUNAMI_SETTLE` = 1
+  more roll step, the fewest that make every pass at least 3. The front stays at the zone's end (`waveFront` clamps), so
+  those points get steps 47 to 49. The step runs through `later()`, which runs a call past the attack's normal end:
+  the attack's windup, active and recovery (16, 49, 14), `tools/art/timings/tide_titan.json` and the zone's warning
+  (48 ticks, timed to the front) are unchanged. The step lands in the attack's RECOVERY (the roll's last ACTIVE step
+  already runs there, at the end of its tick), a tick after the zone's warning ends, while the wave is still drawn there
+  and breaking. Its break has only begun (1/20 of `WAVE_BREAK`), the reach takes the higher crest of the step's start
+  (unbroken) and end, and a player on the ground is within `WAVE_HIT_MARGIN` of any crest, so the break cannot spare
+  one: the far-end test strikes the player on the ground there exactly once.
+- **The sides (coordinator's decision).** The wave tapers in its outer blocks. Its crest's drawn top, per side offset
+  over every step of the pass: 6 to 7 near the path, 4.5 to 5.3 at ±7, 1.03 to 1.34 at ±8.5, 0.44 to 0.57 at ±9,
+  0.13 to 0.16 at ±9.5, 0 at ±10.5. There a held jump stands above the crest on most ticks and is under it only on its
+  low ones; counting only "over and clearing" ticks would strike it at the end of most passes. Above the crest counts
+  as clearing it.
+- **What changes for a player:** holding jump through the wave always clears it, as holding swim does; a single jump
+  clears if the feet are 0.4 up on any tick of the crest's pass (a jump is that high for 10 ticks); standing on the
+  ground, or wading, is hit once (12, ultimate) as before, 3 to 5 ticks later. At the wave's low sides a jumper is
+  spared.
+- **Tests that pin it:**
+  - `BalanceTests.tsunamiCanBeJumpedAtAnyPhase` (`b1_balance_tide`): the plan's pure test, `pass` = 3;
+  - `BalanceTests.tsunamiSparesAHeldJumpAtEveryPhase` (`b1_balance_tide_wave`, a batch of its own): one real tsunami
+    over 12 players 8.1 blocks ahead (a pass of 4), moved every tick through the held jump at phases 0 to 11, side by
+    side 1.2 apart either side of a player on the ground on the path (x 1.3 to 15.7; 1.2, not 1.25, so the player on the
+    ground stands on the path's line and the aim runs due north); and 12 more jumpers and one on the ground at one spot
+    9.5 to the side, where the crest is 0.15 high. Every jumper is spared; each player on the ground is hit exactly
+    once;
+  - `BalanceTests.tsunamiSettlesOverTheZonesEnd` (`b1_balance_tide_end`, a batch of its own): the same row 26.3 ahead,
+    in the zone's last 0.2 blocks, on stone put down past the floor (chunks forced, both undone after it and in
+    `@AfterBatch`). Every jumper is spared; the player on the ground is hit exactly once;
+  - `TideTitanTests.immuneVictimTakesTheTsunamiLater` (`tide_tsunami_immune`): the stronger hit moves from 11 to 16
+    ticks after the impact. The player 8 blocks ahead is under the crest from step 13 to 17 and now reached on step 18
+    (it was step 13), so the stronger hit still comes 2 ticks before the wave's and the retry ends 12 ticks after it, as
+    before. No other tsunami test needed a change: `tsunamiRuns`, `tsunamiOnlyAJumpClears`,
+    `surfacedSwimmerClearsTheTsunami` and `tsunamiHitsOnlyInsideItsZone` (its player 0.3 short of the end, now reached on
+    the settle step) pass as they were.
+  - Checked to fail without its part:
+
+    | Taken out | Fails with |
+    |---|---|
+    | the deferral (the plan's first-tick decision, settle step kept) | mid-zone: path phases 10 and 11 and five phases at the tapered side caught; far end: two phases caught |
+    | the settle step (`TSUNAMI_SETTLE` 0) | far end: one phase caught |
+    | above the crest as clearing (only `clearsTheWave` clears) | mid-zone: five phases at the tapered side caught |
+    | `TSUNAMI_JUMP` 0.5 | the pure test: phases [9, 10]; mid-zone: one phase; far end: two phases |
+- **The survey** (`-Pbench -PtestOnly='^bench_survey_tide_titan:'`): the tsunami's row is unchanged (largest hit 12,
+  total 12, worst run 12, most in 20 ticks 12, landed 5/5); its hit lands 5 ticks later (`last` 22 → 27 ticks after the
+  start). The fight bench is not re-run: its victim stands still and takes the same single hit, later, and nothing of
+  the tsunami draws a random number.

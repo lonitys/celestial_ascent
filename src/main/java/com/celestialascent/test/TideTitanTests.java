@@ -940,10 +940,13 @@ public final class TideTitanTests {
         immuneVictimIsHitLater(h, "tidal_wave", 0, NEAR, -1, 9);
     }
 
-    /** The tsunami on a player 8 blocks ahead: its wall reaches it on its 13th step, during the cooldown. */
+    /**
+     * The tsunami on a player 8 blocks ahead: the crest's pass over it (its 13th to 17th step) decides, so its wall
+     * reaches it on its 18th step, once the front has gone past (B1), during the cooldown.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "tide_tsunami_immune")
     public static void immuneVictimTakesTheTsunamiLater(GameTestHelper h) {
-        immuneVictimIsHitLater(h, "tsunami", 2, FAR, 11, 12);
+        immuneVictimIsHitLater(h, "tsunami", 2, FAR, 16, 12);
     }
 
     /**
