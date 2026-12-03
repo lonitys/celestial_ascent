@@ -95,6 +95,8 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
   and Seraph ward tests set their window through `withMinFightShare(... / target)`), the gear-scaling tests compute
   the defense from the row's typical hit (`DifficultyWiringTests`, `BossReferenceTests`), and the full suite
   (1339) passed unchanged.
+- **Task 33** (the targets re-measured, the Astral Seraph's health 1200 → 1550): none. The tests that read a target or
+  the Seraph's health read them from the row or from `baseMaxHealth()`, and the full suite (1382) passed unchanged.
 
 ## Attack survey (2.0)
 
@@ -550,7 +552,8 @@ what the boss may lose in any 100 ticks.
 | Sun Herald | 14.5 → 15 | 3740 → 4800 | 4800 | 240 s | 1920 (5.2 %) | 3360 (3.0 %) |
 | Void Sovereign | 12 → 19 | 8940 → 9200 | 9207 | 460 s | 3680 (2.7 %) | 6440 (1.6 %) |
 
-The **Ender Colossus**'s target is provisional: it counts what the healing crystals mend (about 1.2 times its health in
+Task 33 measured every row again after the balance pass ("After the balance pass"). The **Ender Colossus**'s target
+here is provisional: it counts what the healing crystals mend (about 1.2 times its health in
 a solo fight) and is more than twice the estimate, so its safety net is more than twice as tight (a minimum of 2752
 ticks under Standard, 3.6 % per window) and binds at reference gear. Under Standard solo it held damage back in 49 of 49
 fights (median 1.1 %, at most 2.2 % of its max health, 98 % of it in stagger windows, in the pinned run at this target:
@@ -619,6 +622,9 @@ fight more or less in the high cluster moves the median 5 to 6 % (1810 to 1836 a
     both courses of a Colossus fight). So a target's rounding to 20 ticks can land one step apart on a rerun, harmless
     against the ±10 % pin and the ±20 % comparison. Unseeded, the Seraph's Standard solo median left ±10 % of its target
     in about one run in eleven (whenever 25 of its 49 fights had two choirs or more).
+  - **Task 33** probed further: seeding the entities' UUIDs is not enough, and the order dependence is real ("After the
+    balance pass", *Repeatability*). The numbers that count therefore come from one full run
+    (`-PtestOnly='^bench_'`), whose test order is the same in every run.
 - **Bias:** the same in both versions (the same vanilla immunity and attack timing, the same harness), except for heals
   over time that only 2.0 has: the Colossus's healing crystals and the Sentinel's self-repair. How much of them lands
   depends on the chores' 100-tick reaction, so they lengthen 2.0's fights against 1.1.0's. (The Seraph's choir heals
@@ -754,7 +760,8 @@ Did not finish in 2.0 (they fail on that; the Colossus at 4 players has a baseli
 | `bench_fight_astral_seraph_standard_4` | 35860 (fight 1 of 49) | 0.6288 | 7.6570 |
 
 Inside, but near the edge: the Sentinel Construct solo (×1.19, 744 against 627), the Magma Titan at 4 players (×1.14
-in this run, ×1.16 in the matrix), the Astral Seraph solo (×0.86). Tasks 23 to 33 fix what fails here.
+in this run, ×1.16 in the matrix), the Astral Seraph solo (×0.86). Tasks 23 to 33 fix what fails here; after them
+every Standard fight with a baseline lies inside ("After the balance pass", Task 33).
 
 ## Balance decisions
 
@@ -1813,3 +1820,237 @@ the count only after the death ticks, because reading it earlier already drops a
 Test note: a Void Wraith has `removeWhenFarAway` = true, so with the nearest player over 128 blocks off it despawns at once.
 In the full suite the grid puts other tests' players that far away; the three tests therefore stand a player of their own by the
 Sovereign (without one they passed alone and failed in the full run with "expected 4 but was 0"). Full suite: 1381 tests.
+
+## After the balance pass (Task 33)
+
+Every boss benched again after Tasks 23 to 32, the one boss outside ±20 % of 1.1.0 fitted (the Astral Seraph, its
+health), the reference re-pinned. On `f07d3901` with this task's changes. Three full runs of every bench batch (the 60
+fights and the 10 surveys), one after another, each about 14 minutes:
+
+```
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_'
+```
+
+- **Run 1**, before any change: Task 21's targets, the Seraph at 1200. 68 of 70 passed: the Colossus missed its target
+  (3475 against 6880, provisional since Task 21) and the Seraph its target and the ±20 % (1992 against 2260 and against
+  1.1.0's 2610, ×0.76).
+- **Run 2**, after the fit (the Seraph at 1550) with every target set from run 1 (the Seraph's from its own Standard
+  tests): all 70 passed. Its Standard solo medians set the final targets.
+- **Run 3**, the final code (targets from run 2): all 70 passed. Every Standard solo median rounds to the target set
+  from run 2 but the Sun Herald's (4800, against 4787 in runs 1 and 2: its known spread), so its row keeps Task 21's
+  4800. The safety net held back nothing in any of run 3's 1092 fights, so no target changes a bench fight (the
+  Herald's row set after the run included), and run 3 decides: the tables below are run 3's.
+
+### Repeatability
+
+**Seeded UUIDs, tried and left out.** The coordinator's amendment asked to try full determinism before the first matrix:
+every entity a bench fight makes got a UUID from its seed in `BossBench.constructed` (Entity draws it in a field
+initializer, before `EntityConstructing`), and the attackers seed-derived profile UUIDs (the Colossus and the Herald
+keep UUID-keyed hash collections). Kept only if the Sun Herald, the Void Sovereign and the Ender Colossus then repeated
+to the tick. Two runs of their six Standard tests, the same tests in the same order at two random starts:
+
+| Test | Same fights in both runs |
+|---|---|
+| Sun Herald, 1 and 4 players | 5 of 5, 5 of 5 |
+| Ender Colossus, 1 player | 49 of 49 |
+| Void Sovereign, 1 and 4 players | 3 of 5, 3 of 5 |
+| Ender Colossus, 4 players | 3 of 49 |
+
+So it was reverted; nothing of it is committed. (Those UUID-keyed collections are only looked up, never iterated, so
+their order could not matter.) A seeded profile has a trap of its own: the test world keeps every player's saved data
+(`run/world/playerdata`), so a profile with the same UUID in every run comes back with the last run's position
+elsewhere in the world and its inventory; the second run crashed on it (a GeckoLib packet to a mock player) until the
+bench deleted the saved files before placing a player.
+
+**What still varies** (probes, not committed; the first and the third with the seeded UUIDs):
+- *Same seeds, same server.* Two copies of a test with the same seeds in one run differ too: the Void Sovereign solo 2
+  of 5 fights the same, at 4 players 1 of 5, the Colossus at 4 players 2 of 49; with the second copy fighting on the
+  first one's spot (the same absolute position), 0 of 5, 0 of 5 and 35 of 49.
+- *Same history, another start.* The Void Sovereign's Standard solo test alone, in two runs whose random starts lay far
+  apart ((979101, −49518) and (−11210967, −8275888)): all 5 fights the same.
+- *A trace.* Per tick, the boss's position (to 10⁻⁹), health, attack and its random's state, for two same-seed Void
+  Sovereign fights in one run: identical for 7893 ticks; then 7 draws from the boss's random land one tick later in the
+  second (the state is equal again a tick later); 200 ticks later the boss picks another attack (unmaking against
+  void_meteors) from the same random state, so the attacks it could start differed. In another pair the first attack
+  came a tick later (tick 42 against 43). The randoms are the same; the timing of some event differs.
+- *The level's random.* Seeded per fight as well (from the fight's seed, at its start): the two copies still differ (the
+  Void Sovereign solo 1 of 5 the same, the Colossus at 4 players 4 of 49). Left out too.
+
+**Order dependence: real.** A fight's numbers depend on what ran before it in the same server. The Sentinel Construct's
+solo median is 731 after the 4-player test of `bb707ac3` (three runs) and 744 alone or after the later 4-player test
+(four runs, Task 28b; 744 in this task's full runs, after its 4-player test): repeatable for one history, different
+between histories. What leaks was not found. Not the arena's entities (swept before and after each fight), not the
+attackers (made new for each fight, removed after it), not the randoms of the boss and of what it makes (seeded; equal
+in the trace up to the event), not the level's random (above). Left as candidates, none of which `holdGround` or the
+clean-up resets: the blocks and the block light round the arena (the grid puts each test about 21 blocks from the
+last, inside the last arena's 9 × 9 chunks), the entity id counter, the absolute game time (fights start on a multiple
+of 40 ticks, not of longer periods), and static state in the mod's classes. `holdGround` only keeps a failed
+neighbour's clean-up off the arena; the bench's sweep removes entities. Catching any of these would take a
+fight-local world (the arena's blocks and light put back, a fresh server per test, ...), not a small test-side fix, so
+it is not fixed. The rule instead: every target and every pin comes from one full run (`-PtestOnly='^bench_'`); the
+runner orders the bench's batches the same way in every run.
+
+### Attack survey
+
+The survey reads the same in all three runs and as Task 21 did: every typical hit and every capped-hit share is
+unchanged (the summary table under "Attack survey (2.0)" holds). The per-attack rows are Task 21's but for the balance
+tasks' changes, each in its entry below (molten_rain, Task 25; solar_flare and supernova, Task 27; black_hole and
+unmaking, Task 31), and for rows the survey's own randomness moves, all within the spread their notes give (blizzard,
+the Storm Titan's ambient rows and tempest, shulker_barrage, heliacal_rise, void_meteors, mortar_salvo's most in 20
+ticks, what the adds of crystal_wardens, starspawn and wraith_call took). So no typical hit moved.
+
+### The fit: the Astral Seraph's health
+
+Run 1 against `BossBench.BASELINE_110`: every Standard fight with a baseline inside ±20 % but the Seraph's solo one
+(1992 against 2610, ×0.76: Task 28b cut its choir). Nearest the edge: the Sentinel Construct solo (×1.19, 744 against
+627). The plan's order:
+1. *The Ender Colossus, if it is too long:* it is not (×1.10 solo, ×1.07 at 4 players), so `CRYSTAL_HEAL` stays 0.0025.
+2. *Any boss still outside:* `baseMaxHealth()` × 1.1.0 fight ticks / 2.0 fight ticks (1-player numbers), to the nearest
+   50: 1200 × 2610 / 1992 = 1572.3 → **1550**. Its `MAX_HEALTH` attribute default goes along (1200 → 1550), as the Sun
+   Herald and the Void Sovereign name theirs; the attribute is capped at 1024 either way, and the scaling sets it.
+
+Above the attribute cap the health is carried by the damage scale (`CelestialBoss.ATTRIBUTE_CAP`): 1550 is the
+attribute's 1024 × 1.51 (1200 was × 1.17), so the effective health really rises ×1.29. The fight rises more, ×1.40
+(1992 → 2798): the damage scale divides every hit before the armor, and vanilla's armor formula takes a bigger share of
+a smaller hit ("Finale against Standard" above). One step was enough:
+
+| Preset | Players | Before (run 1) | After (run 3) | 1.1.0 | After / 1.1.0 |
+|---|---|---|---|---|---|
+| relaxed | 1 | 1303 | 1732 | | |
+| standard | 1 | 1992 | 2798 | 2610 | 1.07 (was 0.76) |
+| finale | 1 | 2876 | 4007 | | |
+| relaxed | 4 | 2373 | 3383 | | |
+| standard | 4 | 4793 | 6653 | did not end | – |
+| finale | 4 | 7403 | 10123 | | |
+
+- **Its capped-hit share is unchanged** (0.0685 in the survey, `[Balance] poise` one 0.0685, two 0.1370): above 1024 a
+  capped hit is the same share of any health. The poise rule (Task 23) reads the same numbers.
+- **Its place on the ladder.** With 1550 the Seraph has more health than the Nebula Leviathan after it (1400). Its
+  fight stays the shorter of the two, barely (2798 against 2811 fight ticks; in 1.1.0 2610 against 2824): its armor
+  is lower (18 against 20, toughness 10 both), and its health above 1024 goes through the damage scale as well.
+- **Texts.** The Codex's Celestials page names its health: "1,200 health" → "1,550 health", German "1.200
+  Lebenspunkte" → "1.550 Lebenspunkte" (`guide/GuideChapters.java`; `runData` regenerated `en_us.json` and
+  `de_de.json`).
+  No test hard-codes it (`grep -rn "1200" src/main/java/com/celestialascent/test/` finds other numbers only; the choir's
+  4-player test reads `baseMaxHealth()`). `docs/bosses2/LANE-GUIDE.md`'s boss table still says 1,200 (Task 34).
+
+### The reference, re-pinned
+
+`BossReference.ROWS` by Task 21's rule, from run 3: each typical hit is the survey's, each target length the
+Standard solo median rounded to the nearest 20.
+
+| Boss | Typical hit | Target ticks (Task 21 → Task 33) | Standard solo median (run 3) | Standard minimum, per window | Finale minimum, per window |
+|---|---|---|---|---|---|
+| Frost Titan | 10 | 800 → 860 | 861 | 344 (29.1 %) | 602 (16.6 %) |
+| Tide Titan | 8 | 920 → 960 | 952 | 384 (26.0 %) | 672 (14.9 %) |
+| Storm Titan | 12 | 800 → 820 | 822 | 328 (30.5 %) | 574 (17.4 %) |
+| Magma Titan | 13 | 1740 → 1840 | 1836 | 736 (13.6 %) | 1288 (7.8 %) |
+| Sentinel Construct | 10 | 740 | 744 | 296 (33.8 %) | 518 (19.3 %) |
+| Ender Colossus | 10 | 6880 → 3460 | 3457 | 1384 (7.2 %) | 2422 (4.1 %) |
+| Astral Seraph | 12 | 2260 → 2800 | 2798 | 1120 (8.9 %) | 1960 (5.1 %) |
+| Nebula Leviathan | 14 | 2820 | 2811 | 1128 (8.9 %) | 1974 (5.1 %) |
+| Sun Herald | 15 | 4800 | 4800 | 1920 (5.2 %) | 3360 (3.0 %) |
+| Void Sovereign | 19 | 9200 | 9207 | 3680 (2.7 %) | 6440 (1.6 %) |
+
+- **The typical hits did not move**, so no rule that reads them moved. `-PtestOnly='^(b1_pure|b1_balance_poise):'`
+  after the re-pin: all 49 passed. The rules and their values with `m` unchanged:
+  - Task 23, `CelestialBoss.POISE_SHARE` **0.09**: low = max `c_b` 0.0723 (the Storm Titan), high = min(2 × 0.0456, 2 ×
+    0.7 × 0.0685) = 0.0912; one capped hit stays at or under 0.09 on every boss, two go over it, the shielded Seraph's
+    too (2 × 0.7 × 0.0685 = 0.0959);
+  - Task 24, `MagmaTitan.BURN_CAP` **6.5** (floorTo(0.5 × 13, 0.5));
+  - Task 25, `MagmaTitan.GLOB_DAMAGE` **6.5**, `RAIN_HITS` **5**;
+  - Task 27, the Herald's band **[7.5, 30]** (m 15), every single-hit constant inside;
+  - Task 31, `VoidSovereign.THRONE_DAMAGE` and `HOLE_DAMAGE` **8** (min(8, floorTo(0.5 × 19 − 1, 0.5))), `DOT_GATE`
+    **20**, `UNMAKING_PLAYER_BUDGET` **66.5**, `UNMAKING_HITS` **3**;
+  - Task 28b, `AstralSeraph.CHOIR_HEAL` **0.0055** (reads no `m`): its pin passes.
+- **The Ender Colossus's target loses the crystals' heals** (6880, provisional since Task 21, counted what the old
+  crystals mended): 3460. Its safety net no longer binds at reference gear: it held back 0.0090 of its max health in
+  the median Standard solo fight of run 1 and 0.2702 in the Finale one, none since. Its Finale solo median drops from
+  5885 to 4596 (Finale / Standard 1.69 → 1.33), the Standard solo one from 3475 to 3457.
+- **The Magma Titan's solo median changed cluster between the runs**, with no change to the Magma Titan: 1706 in run 1
+  (the low cluster), 1836 in run 2 (the 1810 to 1849 cluster of the watch item), 1836 again in run 3. Both clusters
+  lie within 10 % of either target (1700 or 1840) and within ±20 % of 1.1.0 (×1.06, ×1.14). The tests just before it
+  in the run order are the Void Sovereign's and the Seraph's Finale tests at 4 players, and the fit changed the
+  Seraph's: the order dependence above.
+- The Frost, Tide and Storm Titans' targets rise (800 → 860, 920 → 960, 800 → 820): since Task 23 their solo fights
+  no longer stagger (Task 21 measured them at the poise share 0.06). The Herald's stays 4800 (4787 in runs 1 and 2,
+  4800 in run 3: its known spread).
+
+### Fight bench after the balance pass
+
+Run 3, every bench line (medians of 5 fights, 49 for the Sentinel, the Colossus and the Seraph; the columns as
+under "Fight bench (2.0)", with the 1.1.0 baseline and the ratio for the Standard rows):
+
+| Boss | Preset | Players | Fight ticks (median) | Min–max | Total ticks | Most adds | netHeld | Staggers | Healed | maxDrift | Finale / Standard | 1.1.0 | Ratio to 1.1.0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Frost Titan | relaxed | 1 | 562 | 562–562 | 702 | 3 | 0.0000 | 2 | 0.0000 | 0.7 |  |  |  |
+| Frost Titan | standard | 1 | 861 | 835–861 | 1001 | 3 | 0.0000 | 0 | 0.0000 | 1.0 |  | 861 | 1.00 |
+| Frost Titan | finale | 1 | 1082 | 1056–1082 | 1222 | 3 | 0.0000 | 0 | 0.0000 | 1.0 | 1.26 |  |  |
+| Frost Titan | relaxed | 4 | 953 | 943–953 | 1093 | 3 | 0.0000 | 0 | 0.0000 | 1.0 |  |  |  |
+| Frost Titan | standard | 4 | 1663 | 1663–1663 | 1803 | 3 | 0.0000 | 1 | 0.0000 | 1.0 |  | 1683 | 0.99 |
+| Frost Titan | finale | 4 | 2493 | 2473–2493 | 2633 | 3 | 0.0000 | 1 | 0.0000 | 1.0 | 1.50 |  |  |
+| Tide Titan | relaxed | 1 | 627 | 627–640 | 767 | 3 | 0.0000 | 3 | 0.0000 | 0.0 |  |  |  |
+| Tide Titan | standard | 1 | 952 | 952–952 | 1092 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  | 965 | 0.99 |
+| Tide Titan | finale | 1 | 1199 | 1199–1199 | 1339 | 3 | 0.0000 | 1 | 0.0000 | 0.0 | 1.26 |  |  |
+| Tide Titan | relaxed | 4 | 1063 | 1063–1063 | 1203 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  |  |  |
+| Tide Titan | standard | 4 | 1913 | 1913–1913 | 2053 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  | 1933 | 0.99 |
+| Tide Titan | finale | 4 | 2843 | 2843–2843 | 2983 | 3 | 0.0000 | 2 | 0.0000 | 0.0 | 1.49 |  |  |
+| Storm Titan | relaxed | 1 | 549 | 549–549 | 689 | 3 | 0.0000 | 2 | 0.0000 | 0.0 |  |  |  |
+| Storm Titan | standard | 1 | 822 | 822–835 | 962 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  | 835 | 0.98 |
+| Storm Titan | finale | 1 | 1056 | 1043–1056 | 1196 | 3 | 0.0000 | 0 | 0.0000 | 0.0 | 1.28 |  |  |
+| Storm Titan | relaxed | 4 | 923 | 923–933 | 1063 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  |  |  |
+| Storm Titan | standard | 4 | 1693 | 1693–1703 | 1833 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  | 1713 | 0.99 |
+| Storm Titan | finale | 4 | 2513 | 2503–2523 | 2653 | 3 | 0.0000 | 1 | 0.0000 | 0.0 | 1.48 |  |  |
+| Magma Titan | relaxed | 1 | 1199 | 1121–1199 | 1339 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  |  |  |
+| Magma Titan | standard | 1 | 1836 | 1706–1849 | 1976 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  | 1615 | 1.14 |
+| Magma Titan | finale | 1 | 2265 | 2148–2317 | 2405 | 3 | 0.0000 | 2 | 0.0000 | 0.0 | 1.23 |  |  |
+| Magma Titan | relaxed | 4 | 2023 | 1913–2033 | 2163 | 3 | 0.0000 | 3 | 0.0000 | 0.0 |  |  |  |
+| Magma Titan | standard | 4 | 4073 | 3733–4303 | 4213 | 3 | 0.0000 | 2 | 0.0000 | 0.0 |  | 3503 | 1.16 |
+| Magma Titan | finale | 4 | 6243 | 5983–6383 | 6383 | 3 | 0.0000 | 4 | 0.0000 | 0.0 | 1.53 |  |  |
+| Sentinel Construct | relaxed | 1 | 510 | 406–536 | 650 | 3 | 0.0000 | 3 | 0.0000 | 0.0 |  |  |  |
+| Sentinel Construct | standard | 1 | 744 | 666–770 | 884 | 4 | 0.0000 | 3 | 0.1000 | 0.0 |  | 627 | 1.19 |
+| Sentinel Construct | finale | 1 | 946 | 868–1063 | 1086 | 4 | 0.0000 | 1 | 0.1000 | 0.0 | 1.27 |  |  |
+| Sentinel Construct | relaxed | 4 | 787 | 775–807 | 927 | 4 | 0.0000 | 1 | 0.0000 | 0.0 |  |  |  |
+| Sentinel Construct | standard | 4 | 1439 | 1334–1525 | 1579 | 4 | 0.0000 | 2 | 0.0320 | 0.0 |  | 1233 | 1.17 |
+| Sentinel Construct | finale | 4 | 2061 | 1875–2185 | 2201 | 3 | 0.0000 | 2 | 0.0357 | 0.0 | 1.43 |  |  |
+| Ender Colossus | relaxed | 1 | 2330 | 2239–2360 | 2470 | 6 | 0.0000 | 2 | 0.0750 | 4.3 |  |  |  |
+| Ender Colossus | standard | 1 | 3457 | 3248–3568 | 3597 | 6 | 0.0000 | 3 | 0.1125 | 4.9 |  | 3158 | 1.09 |
+| Ender Colossus | finale | 1 | 4596 | 4319–4801 | 4736 | 6 | 0.0000 | 6 | 0.1500 | 4.9 | 1.33 |  |  |
+| Ender Colossus | relaxed | 4 | 3913 | 3773–3933 | 4053 | 6 | 0.0000 | 3 | 0.0549 | 43.8 |  |  |  |
+| Ender Colossus | standard | 4 | 8093 | 7943–8303 | 8233 | 6 | 0.0000 | 7 | 0.0900 | 39.3 |  | 7543 | 1.07 |
+| Ender Colossus | finale | 4 | 12353 | 12003–12653 | 12493 | 6 | 0.0000 | 11 | 0.1205 | 13.6 | 1.53 |  |  |
+| Astral Seraph | relaxed | 1 | 1732 | 1615–1732 | 1872 | 3 | 0.0000 | 1 | 0.0825 | 7.6 |  |  |  |
+| Astral Seraph | standard | 1 | 2798 | 2603–3006 | 2938 | 4 | 0.0000 | 1 | 0.0825 | 7.6 |  | 2610 | 1.07 |
+| Astral Seraph | finale | 1 | 4007 | 3461–4280 | 4147 | 3 | 0.0000 | 2 | 0.1650 | 7.6 | 1.43 |  |  |
+| Astral Seraph | relaxed | 4 | 3383 | 3273–3383 | 3523 | 3 | 0.0000 | 2 | 0.0805 | 7.6 |  |  |  |
+| Astral Seraph | standard | 4 | 6653 | 6463–6833 | 6793 | 3 | 0.0000 | 3 | 0.0990 | 7.6 |  | did not end | – |
+| Astral Seraph | finale | 4 | 10123 | 9383–10873 | 10263 | 3 | 0.0000 | 5 | 0.1473 | 7.6 | 1.52 |  |  |
+| Nebula Leviathan | relaxed | 1 | 1719 | 1706–1719 | 1859 | 0 | 0.0000 | 0 | 0.0000 | 9.8 |  |  |  |
+| Nebula Leviathan | standard | 1 | 2811 | 2798–2811 | 2951 | 0 | 0.0000 | 1 | 0.0000 | 9.8 |  | 2824 | 1.00 |
+| Nebula Leviathan | finale | 1 | 3799 | 3786–3825 | 3939 | 0 | 0.0000 | 2 | 0.0000 | 9.5 | 1.35 |  |  |
+| Nebula Leviathan | relaxed | 4 | 3513 | 3513–3533 | 3653 | 0 | 0.0000 | 2 | 0.0000 | 10.2 |  |  |  |
+| Nebula Leviathan | standard | 4 | 7103 | 7073–7103 | 7243 | 0 | 0.0000 | 2 | 0.0000 | 9.7 |  | 7133 | 1.00 |
+| Nebula Leviathan | finale | 4 | 10553 | 10543–10573 | 10693 | 0 | 0.0000 | 4 | 0.0000 | 10.2 | 1.49 |  |  |
+| Sun Herald | relaxed | 1 | 2798 | 2798–2811 | 2938 | 3 | 0.0000 | 1 | 0.0000 | 1.8 |  |  |  |
+| Sun Herald | standard | 1 | 4800 | 4761–4826 | 4940 | 3 | 0.0000 | 1 | 0.0000 | 1.8 |  | 4826 | 0.99 |
+| Sun Herald | finale | 1 | 6607 | 6581–6620 | 6747 | 3 | 0.0000 | 2 | 0.0000 | 1.8 | 1.38 |  |  |
+| Sun Herald | relaxed | 4 | 5833 | 5833–5853 | 5973 | 3 | 0.0000 | 2 | 0.0000 | 1.8 |  |  |  |
+| Sun Herald | standard | 4 | 10193 | 10173–10213 | 10333 | 3 | 0.0000 | 3 | 0.0000 | 1.8 |  | 10233 | 1.00 |
+| Sun Herald | finale | 4 | 14263 | 14223–14303 | 14403 | 3 | 0.0000 | 6 | 0.0000 | 1.8 | 1.40 |  |  |
+| Void Sovereign | relaxed | 1 | 6438 | 6412–6438 | 6578 | 4 | 0.0000 | 3 | 0.0000 | 5.5 |  |  |  |
+| Void Sovereign | standard | 1 | 9207 | 9194–9220 | 9347 | 4 | 0.0000 | 5 | 0.0000 | 5.0 |  | 9259 | 0.99 |
+| Void Sovereign | finale | 1 | 11495 | 11482–11534 | 11635 | 4 | 0.0000 | 7 | 0.0000 | 6.9 | 1.25 |  |  |
+| Void Sovereign | relaxed | 4 | 10163 | 10143–10183 | 10303 | 4 | 0.0000 | 5 | 0.0000 | 13.6 |  |  |  |
+| Void Sovereign | standard | 4 | 17713 | 17693–17763 | 17853 | 4 | 0.0000 | 10 | 0.0000 | 15.6 |  | 17833 | 0.99 |
+| Void Sovereign | finale | 4 | 24803 | 24763–24843 | 24943 | 4 | 0.0000 | 14 | 0.0000 | 11.3 | 1.40 |  |  |
+
+- **Every Standard fight with a 1.1.0 baseline lies within ±20 %** (×0.98 to ×1.19); the Seraph at 4 players has none
+  (it did not end in 1.1.0). Nearest the edges: the Sentinel Construct solo, ×1.19 (744 against 627, 1.187), and at 4
+  players ×1.17 (1439 against 1233); the Magma Titan at 4 players, ×1.16 (4073 against 3503).
+- **Every fight ends**, the Seraph's and the Colossus's at 4 players under Finale too.
+- **Finale / Standard** solo outside the plan's band of 1.15 to 1.35: the Astral Seraph (1.43: its choir, which a
+  longer stage 3 meets more often), the Sun Herald (1.38) and the Nebula Leviathan (1.351), the armor effect of "Finale
+  against Standard" above. The Colossus's 1.69 of run 1 was its safety net (above); now 1.33.
+- **Pins:** `BenchTests.check` (the Standard solo median within 10 % of the target; every Standard median with a
+  baseline within ±20 %) and `AttackSurvey.finish` (the typical hit within 0.5 of the row's) all pass in run 3: "All 70
+  required tests passed" (60 fights, 10 surveys).

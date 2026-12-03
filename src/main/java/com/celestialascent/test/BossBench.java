@@ -85,8 +85,10 @@ import java.util.function.Consumer;
  * Sovereign's move by a few ticks). After other tests, the Standard solo fights of six bosses still repeat to the tick
  * and the Astral Seraph's all but one; the Sun Herald's, the Void Sovereign's and the Ender Colossus's vary by up to
  * 26, 39 and 2869 ticks a fight, their medians by 0.55 % at most; other presets vary too (the Colossus at 4 players
- * under Relaxed by up to 3390 ticks a fight). What still varies is not known; candidates: the GameTest grid's random
- * start (it orders hashed sets of block positions), identity-hash order, and what the test before left behind. So a
+ * under Relaxed by up to 3390 ticks a fight). What still varies is not known. Plan Task 33 found the entities' UUIDs
+ * are not it (seeded, the Void Sovereign's and the Colossus's 4-player fights still varied), nor the boss's own random
+ * (two same-seed fights draw the same until an event lands a tick later in one), and what ran before in the same
+ * server matters (BALANCE.md, "After the balance pass"). So the numbers that count come from one full bench run, and a
  * target's rounding to 20 ticks can land one step apart on a rerun, harmless against the ±10 % pin and the ±20 %
  * comparison.
  * <p>

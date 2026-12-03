@@ -469,8 +469,8 @@ public final class GuideChapters {
                     .items(st(Stars.STARDUST_ORE, 1), st(Stars.STARDUST, 16))
                     .h("celestials", "The Celestials", "Die Himmlischen")
                     .p("celestials.text",
-                            "Three sanctums float high over the plain, each with an altar; climb up their stairs of stepping stones. Use 16 Stardust on an altar to summon its Celestial:\n\n%s: 1,200 health\n%s: 1,400 health\n%s: 1,600 health, only after the other two.",
-                            "Hoch über der Ebene schweben drei Heiligtümer mit je einem Altar; ihre Treppen aus Trittsteinen führen hinauf. Benutze 16 Sternenstaub an einem Altar, um seinen Himmlischen zu beschwören:\n\n%s: 1.200 Lebenspunkte\n%s: 1.400 Lebenspunkte\n%s: 1.600 Lebenspunkte, erst nach den anderen beiden.",
+                            "Three sanctums float high over the plain, each with an altar; climb up their stairs of stepping stones. Use 16 Stardust on an altar to summon its Celestial:\n\n%s: 1,550 health\n%s: 1,400 health\n%s: 1,600 health, only after the other two.",
+                            "Hoch über der Ebene schweben drei Heiligtümer mit je einem Altar; ihre Treppen aus Trittsteinen führen hinauf. Benutze 16 Sternenstaub an einem Altar, um seinen Himmlischen zu beschwören:\n\n%s: 1.550 Lebenspunkte\n%s: 1.400 Lebenspunkte\n%s: 1.600 Lebenspunkte, erst nach den anderen beiden.",
                             e(Stars.SERAPH), e(Stars.LEVIATHAN), e(Stars.HERALD))
                     .anchor("herald")
                     .p("celestials.loot",

@@ -463,7 +463,7 @@
   "guide.celestialascent.stars.armor.upgrade": "Then upgrade each Imperial piece with a Star Core and 16 Stardust (the chestplate needs 24).",
   "guide.celestialascent.stars.celestials": "The Celestials",
   "guide.celestialascent.stars.celestials.loot": "Loot: a %s, 8 to 16 Stardust and coins. Each altar can be used again after 10 minutes.",
-  "guide.celestialascent.stars.celestials.text": "Three sanctums float high over the plain, each with an altar; climb up their stairs of stepping stones. Use 16 Stardust on an altar to summon its Celestial:\n\n%s: 1,200 health\n%s: 1,400 health\n%s: 1,600 health, only after the other two.",
+  "guide.celestialascent.stars.celestials.text": "Three sanctums float high over the plain, each with an altar; climb up their stairs of stepping stones. Use 16 Stardust on an altar to summon its Celestial:\n\n%s: 1,550 health\n%s: 1,400 health\n%s: 1,600 health, only after the other two.",
   "guide.celestialascent.stars.celestials.weak": "Weak to: Imperial weapons, all three of them (1.5x damage).",
   "guide.celestialascent.stars.danger": "Mind your step: the sanctums float high over the plain, and a fall from them is a long fall to the plain. Each has a stair of floating stepping stones down to it. The chasms in the plain open into the void: until you have defeated the %s, it kills you.",
   "guide.celestialascent.stars.intro": "A cratered plain of starstone over an endless void, pierced here and there by chasms that fall into it, under a sky full of nebulae.",

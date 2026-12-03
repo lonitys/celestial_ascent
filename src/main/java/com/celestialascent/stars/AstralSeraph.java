@@ -51,7 +51,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Astral Seraph (1,200 HP), a six-winged celestial that flies: it circles its target at a hover height and steers
+ * Astral Seraph (1,550 HP), a six-winged celestial that flies: it circles its target at a hover height and steers
  * directly ({@link FlyingBoss}). Converted to the 2.0 framework: mechanics, minion and texts, and the full 2.0
  * animation set ({@link #fullAnimationSet}): a hover and a glide loop per stage, the intro (it unfolds from a cocoon of
  * its own wings, {@link #onIntro}), both stage changes, the stagger, the death (it fails in the air, falls and dissolves
@@ -241,13 +241,14 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     public static AttributeSupplier.Builder attributes() {
-        return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH, 1200).add(Attributes.ATTACK_DAMAGE, 18)
+        return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH, 1550).add(Attributes.ATTACK_DAMAGE, 18)
                 .add(Attributes.MOVEMENT_SPEED, 0.3).add(Attributes.FLYING_SPEED, 0.6).add(Attributes.ARMOR, 18).add(Attributes.ARMOR_TOUGHNESS, 10)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 1.0).add(Attributes.FOLLOW_RANGE, 64);
     }
 
     @Override public ResourceLocation bossId() { return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "astral_seraph"); }
-    @Override public double baseMaxHealth() { return 1200; }
+    /** 1200 until the balance pass: its Standard fight within ±20 % of 1.1.0's (BALANCE.md, plan Task 33). */
+    @Override public double baseMaxHealth() { return 1550; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.WHITE; }
     @Override protected String moveAnimation() { return "fly"; }
     /**
