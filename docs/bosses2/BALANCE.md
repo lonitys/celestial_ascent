@@ -359,22 +359,25 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 
 ## Fight bench (2.0)
 
-Measured by Task 21 on `3f9ffcae` with the bench seeded ("Bench model" below), one run, the reference for the targets:
+Measured by Task 21, one run, the reference for the targets: with the seeded bench of `3ff583c7` (uncommitted then,
+on `3f9ffcae`) and the targets before it, Magma 1720, Colossus 6860, Herald 4780. Only the Colossus's net binds, so
+only its *netHeld* figures here depend on that target; the reference below gives its net at the new one.
 
 ```
 ./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_'
 ```
 
-A rerun gives the same numbers for six bosses, nearly the same for the Astral Seraph, the Sun Herald, the Void Sovereign
-and the Ender Colossus (medians within 0.5 %). The whole matrix and the ten surveys take about 10 minutes. Reference
-gear, world difficulty Normal. The safety net held damage back only in the Ender Colossus's fights (see "Did not finish"
-and the reference below).
+A rerun gives the same Standard solo numbers for six bosses, nearly the same for the Astral Seraph, the Sun Herald, the
+Void Sovereign and the Ender Colossus (medians within 0.55 %; other presets vary too, "Bench model"). The whole matrix
+and the ten surveys take about 10 minutes. Reference gear, world difficulty Normal. The safety net held damage back only
+in the Ender Colossus's fights (see "Did not finish" and the reference below).
 
 **Columns.** *Fight ticks*: the median of the fights' lengths, in ticks the boss could be hurt (scenes, the intro and
 stage changes left out: the safety net's target length is in these ticks). *Min–max*: the shortest and the longest
 fight. *Total ticks*, *most adds* (alive at once), *netHeld* (what the safety net held back, as a share of max health),
-*staggers* and *healed* (what the boss healed, as a share of max health) are the median fight's. *maxDrift*: the
-farthest the boss got from its spawn in any fight, in blocks. *Finale / Standard*: the ratio of the two medians.
+*staggers* and *healed* (what the boss healed, as a share of max health) are the median fight's (the first fight by run
+order whose length is the median, when several are). *maxDrift*: the farthest the boss got from its spawn in any fight,
+in blocks. *Finale / Standard*: the ratio of the two medians.
 
 ### Medians
 
@@ -559,7 +562,7 @@ one. Both lie within ±10 % of its target (740).
 **Watch item, the Magma Titan:** its solo fights (Standard) have a second cluster at 1810 to 1849 ticks, about 30 % of
 the 75 fights Task 21 measured unseeded (the rest 1602 to 1784). The seeded median (1732) lies in the low one (2 fights
 in the high one). A later task that changes the Magma Titan should look at which cluster its seeded median lands in: one
-fight more or less in the high cluster moves the median about 7 %.
+fight more or less in the high cluster moves the median 5 to 6 % (1810 to 1836 against 1732).
 
 ### Bench model
 
@@ -592,20 +595,29 @@ fight more or less in the high cluster moves the median about 7 %.
     game clock, the Herald's sun fire and the Magma Titan's cracks burn every 20;
   - the sun stands still at noon (`BossBench.DAY_TIME`, set every tick): mobs that stroll at random weigh where they go
     by the light (`Monster.getWalkTargetValue`);
-  - the seeding listener acts only while a bench fight runs (a fight is registered from its start to its clean-up,
-    also when its test fails or times out); a bench batch holds one test, so no other test makes entities meanwhile.
+  - the seeding listener acts only while a bench fight runs, on the server thread: a fight is registered from its start
+    to its clean-up (also when its test fails or times out), is skipped once it is over or its test is done, and is
+    dropped when it has not stepped for 400 ticks (a test dropped without its listener); a bench batch holds one test,
+    so no other test makes entities meanwhile.
 
   **How far it holds.** With the boss alone seeded, two runs of the ten Standard solo tests on the same server differed
-  in every one of the Colossus's 49 fights, every Magma Titan fight and one Void Sovereign fight. Fully seeded, six
-  bosses repeat their fights to the tick in every run (Frost, Tide, Storm and Magma Titans, Sentinel, Leviathan), and
-  the Seraph did in all but one fight of one run (one choir more: 2252 to 2668 ticks). The Sun Herald's, the Void
-  Sovereign's and the Ender Colossus's vary by up to 26, 39 and 2856 ticks a fight between runs, by what ran before them
-  (up to 28 of the Colossus's 49 fights took another course), and their medians by at most 0.5 %. What still varies was
-  not found; candidates: the GameTest grid's random start (it orders hashed sets of block positions), identity-hash
-  order, and what the test before left behind (the entities a fight makes were the same in both courses of a Colossus
-  fight). So a target's rounding to 20 ticks can land one step apart on a rerun, harmless against the ±10 % pin and the
-  ±20 % comparison. Unseeded, the Seraph's Standard solo median left ±10 % of its target in about one run in eleven
-  (whenever 25 of its 49 fights had two choirs or more).
+  in every one of the Colossus's 49 fights, every Magma Titan fight and one Void Sovereign fight. Fully seeded:
+  - **A rerun after the same tests** repeats nearly every fight to the tick: the Standard solo tests run again (Task
+    21's review, twice) gave the Colossus's and the Seraph's 49 fights each the same; only the Sun Herald's and the
+    Void Sovereign's moved, by up to 26 and 39 ticks.
+  - **After other tests** (the pinned run against the matrix), the Standard solo fights of six bosses repeat to the tick
+    (Frost, Tide, Storm and Magma Titans, Sentinel, Leviathan) and the Seraph's all but one (one choir more: 2252 to
+    2668 ticks). The Sun Herald's, the Void Sovereign's and the Ender Colossus's vary by up to 26, 39 and 2869 ticks a
+    fight (16 of the Colossus's 49 took another course in the pinned run), their medians by 0.55 % at most (the
+    Colossus's: 6888, 6903 and, in the run before the noon hold, 6926).
+  - **Other presets** vary too. Against the run before the noon hold: the Storm Titan at 4 players by up to 10 ticks (4
+    of 5 Finale fights), the Nebula Leviathan's Finale at 4 players by 30, the Void Sovereign's Finale at 4 players by
+    up to 60, and the Colossus's Relaxed at 4 players in 47 of 49 fights, by up to 3390 ticks.
+  - What still varies was not found; candidates: the GameTest grid's random start (it orders hashed sets of block
+    positions), identity-hash order, and what the test before left behind (the entities a fight makes were the same in
+    both courses of a Colossus fight). So a target's rounding to 20 ticks can land one step apart on a rerun, harmless
+    against the ±10 % pin and the ±20 % comparison. Unseeded, the Seraph's Standard solo median left ±10 % of its target
+    in about one run in eleven (whenever 25 of its 49 fights had two choirs or more).
 - **Bias:** the same in both versions (the same vanilla immunity and attack timing, the same harness), except for heals
   over time that only 2.0 has: the Colossus's healing crystals and the Sentinel's self-repair. How much of them lands
   depends on the chores' 100-tick reaction, so they lengthen 2.0's fights against 1.1.0's. (The Seraph's choir heals

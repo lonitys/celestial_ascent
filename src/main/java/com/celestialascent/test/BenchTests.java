@@ -12,6 +12,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * The fight bench's runs (B1 spec §4): every boss, every preset BenchCompat knows, 1 and 4 players, one test per batch
@@ -63,9 +64,8 @@ public final class BenchTests {
             if (base != null) {
                 double ratio = (double) r.fightTicks() / base;
                 if (ratio < 0.8 || ratio > 1.2) {
-                    String band = "outside ±20 %";
-                    problems.add(String.format(java.util.Locale.ROOT, "median %d fight ticks, 1.1.0 had %d (x%.2f, %s)",
-                            r.fightTicks(), base, ratio, band));
+                    String line = "median %d fight ticks, 1.1.0 had %d (x%.2f, outside ±20 %%)";
+                    problems.add(String.format(Locale.ROOT, line, r.fightTicks(), base, ratio));
                 }
             }
         }

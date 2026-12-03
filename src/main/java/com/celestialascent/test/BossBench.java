@@ -81,12 +81,14 @@ import java.util.function.Consumer;
  * <b>Seeded</b> (plan Task 21): each fight has a seed ({@link #seed}); the boss's own random gets it, every other
  * entity made in the level during the fight gets one derived from it in the order they are made ({@link #constructed}),
  * every fight starts on the same phase of the game clock ({@link #PHASE}) and the sun stands still at noon
- * ({@link #DAY_TIME}). Six bosses repeat their fights to the tick in every run, the Astral Seraph all but one fight of
- * one run. The Sun Herald's, the Void Sovereign's and the Ender Colossus's vary by up to 26, 39 and 2856 ticks a fight
- * between runs (by what ran before them), their medians by 0.5 % at most. What still varies is not known; candidates:
- * the GameTest grid's random start (it orders hashed sets of block positions), identity-hash order, and what the test
- * before left behind. So a target's rounding to 20 ticks can land one step apart on a rerun, harmless against the
- * ±10 % pin and the ±20 % comparison.
+ * ({@link #DAY_TIME}). A rerun after the same tests repeats nearly every fight to the tick (the Herald's and the Void
+ * Sovereign's move by a few ticks). After other tests, the Standard solo fights of six bosses still repeat to the tick
+ * and the Astral Seraph's all but one; the Sun Herald's, the Void Sovereign's and the Ender Colossus's vary by up to
+ * 26, 39 and 2869 ticks a fight, their medians by 0.55 % at most; other presets vary too (the Colossus at 4 players
+ * under Relaxed by up to 3390 ticks a fight). What still varies is not known; candidates: the GameTest grid's random
+ * start (it orders hashed sets of block positions), identity-hash order, and what the test before left behind. So a
+ * target's rounding to 20 ticks can land one step apart on a rerun, harmless against the ±10 % pin and the ±20 %
+ * comparison.
  * <p>
  * <b>Recorded</b> per fight ({@link Result}): the fight length in ticks the boss could be hurt (the safety net's target
  * length is in these ticks), the total ticks, the most adds alive at once, whether it ended, the boss's farthest
@@ -212,8 +214,8 @@ public final class BossBench {
 
     /**
      * The seed of one fight: its boss's own random gets it ({@code Entity.getRandom()}, which picks its attacks and
-     * places what they place), every entity made during the fight one derived from it ({@link #constructed}). The same
-     * fight is fought (nearly) the same way in every run, and in both versions (the class: Seeded).
+     * places what they place), every entity made during the fight one derived from it ({@link #constructed}). A fight's
+     * seeds are the same in every run and in both versions; how far the fight itself repeats, the class says (Seeded).
      */
     static long seed(String bossId, String preset, int players, int run) {
         return mix(Objects.hash(bossId, preset, players, run));
@@ -418,20 +420,29 @@ public final class BossBench {
      * Every entity made in a benched fight's level while the fight runs (its adds, its projectiles, the attackers, the
      * displays of its effects) gets a seed of its own, derived from the fight's in the order they are made, at once
      * (its constructor's end, before a projectile aims or an add rolls its spawn). Their own randoms decide fights too:
-     * a guard's mortar breaks a crystal or not. It acts only while a bench fight runs ({@link #SEEDING}); a bench batch
-     * holds one test, so no other test makes entities in the level meanwhile.
+     * a guard's mortar breaks a crystal or not. It acts only while a bench fight runs ({@link #SEEDING}), on the server
+     * thread, never for a fight that is over or whose test is done, and drops a fight not stepped for {@link #STALE}
+     * ticks; a bench batch holds one test, so no other test makes entities in the level meanwhile.
      */
     @SubscribeEvent
     public static void constructed(EntityEvent.EntityConstructing e) {
         if (SEEDING.isEmpty()) return; // no bench fight runs: the normal suite and other tests are never touched
-        Entity entity = e.getEntity();
-        if (entity.level() == null || entity.level().isClientSide) return; // a dev client's /test shares this list
+        // Only the server thread: a client's, worldgen's or a worker's entities never touch the list or the counts.
+        if (!(e.getEntity().level() instanceof ServerLevel level) || !level.getServer().isSameThread()) return;
+        long now = level.getGameTime();
+        // A fight not stepped for a while is gone (its test dropped without the arena's listener: /test clearall, a
+        // dev client stopped), and one of another server or world never comes back.
+        SEEDING.removeIf(f -> f.h.getLevel().getServer() != level.getServer() || Math.abs(now - f.steppedAt) > STALE);
         for (Fight f : SEEDING) {
-            if (f.h.getLevel() != entity.level()) continue;
-            entity.getRandom().setSeed(mix(f.seed + 0x9E3779B97F4A7C15L * ++f.made));
+            // Over or failed: the runner may start the next batch before the arena's listener cleans this fight up.
+            if (f.over || f.h.testInfo.isDone() || f.h.getLevel() != level) continue;
+            e.getEntity().getRandom().setSeed(mix(f.seed + 0x9E3779B97F4A7C15L * ++f.made));
             return;
         }
     }
+
+    /** Game ticks after its last step at which a fight in {@link #SEEDING} counts as gone ({@link #constructed}). */
+    static final int STALE = 400;
 
     /** One fight of a test: a fresh boss and fresh attackers, stepped every tick until the boss dies or MAX_TICKS pass. */
     private static final class Fight {
@@ -455,6 +466,8 @@ public final class BossBench {
         /** The net's total at the last look, and what it held back while the boss was staggered. */
         private double netSeen, netStaggered;
         private boolean wasStaggered, over, cleaned;
+        /** The game time of its start or last step ({@link #STALE}). */
+        private long steppedAt;
         /** The ring's turn: the angle from the boss toward its spawn (kept while the boss stands on it). */
         private double facing;
         private double maxDrift;
@@ -475,9 +488,11 @@ public final class BossBench {
             EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, bossId));
             h.getLevel().setDayTime(DAY_TIME); // noon, held every tick ({@link #step})
             arena.current = this; // a failure from here on cleans this fight up (the arena's listener), SEEDING too
+            steppedAt = h.getLevel().getGameTime();
             SEEDING.add(this); // from here on every new entity of the level is seeded, the boss first
             boss = (CelestialBoss) h.spawn(type, AT);
-            boss.getRandom().setSeed(seed); // also what its constructor and spawning drew
+            // Its stream from here on is the fight's seed; what its constructor drew came from the listener's seed.
+            boss.getRandom().setSeed(seed);
             spawn = boss.position();
             healed = new double[1];
             HEALED.put(boss.getUUID(), healed);
@@ -503,6 +518,7 @@ public final class BossBench {
                 return;
             }
             total++;
+            steppedAt = h.getLevel().getGameTime();
             h.getLevel().setDayTime(DAY_TIME); // the sun stands still ({@link #DAY_TIME})
             place();
             for (ServerPlayer p : attackers) restore(p);
