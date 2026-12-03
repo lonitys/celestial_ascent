@@ -3,9 +3,11 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.GearScaling;
+import com.celestialascent.stars.AstralSeraph;
 import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.StormTitan;
 import com.mojang.logging.LogUtils;
@@ -30,6 +32,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -70,12 +74,17 @@ import java.util.UUID;
  * so nothing an attack left behind reaches the next. Per stage, first its <b>ambient</b> hazards: the boss idle for
  * {@link #AMBIENT} ticks with the victim {@link #NEAR} it (auras, the sky's strikes; logged as {@code hazard=ambient}).
  * Then each attack whose lowest stage this is, forced with the victim in its range (flying for an anti-air attack, whose
- * area is the air), recorded over the attack and {@link #TAIL} ticks after it (what it leaves lingering: pools, rain
- * still falling); each attack {@link #RUNS} times, as shots aimed or placed at random land differently each time
- * ({@link #combine}: the largest hit of them all, the rest from the median run). During attacks the ambient hazards that
- * would reach the victim are calm ({@link #calmAmbient}: the Storm Titan's sky, the Magma Titan's heat): they belong to
- * the ambient row. What a stage change sets up (the Seraph's pillars, the Herald's patches of sun fire, the Leviathan's
- * rifts) is not there: no stage change runs.
+ * area is the air), {@link #RUNS} times, and again while none of its runs has landed, {@link #MAX_RUNS} runs at most:
+ * shots aimed or placed at random land differently each time ({@link #combine}: the largest hit of them all, the rest
+ * from the median run). During attacks the ambient hazards that would reach the victim are calm ({@link #calmAmbient}:
+ * the Storm Titan's sky, the Magma Titan's heat): they belong to the ambient row.
+ * <p>
+ * <b>The window</b> of a run: the attack, then until it has been <b>quiet</b> for {@link #QUIET} ticks, so whatever it
+ * leaves lingering (pools, fields, rain still falling, rifts still firing) is measured to the end. A tick is quiet when
+ * the boss's own damage took nothing, and none of its projectiles flies and no warning zone stands (a shot may land long
+ * after it was fired; a zone may still strike). At most {@link #MAX_TAIL} ticks after the attack, and never so long that
+ * the boss's own stuck rule could blink it to the victim ({@link #FAR_IDLE}): a window closed that way, or one whose last
+ * {@link #SECOND} ticks still saw damage, is {@code cut=true}.
  * <p>
  * <b>Attribution.</b> Everything the boss deals in an attack's window is that attack's: no other attack runs, and once it
  * ended it goes back on the long cooldown its end replaced (any attack that ran anyway is listed as {@code also=}, the
@@ -85,22 +94,40 @@ import java.util.UUID;
  * {@code addsHit}); the boss's projectiles and hazards are its own (their source's entity is the boss). The largest hit
  * is the hit as dealt (before the victim's immunity: {@code LivingIncomingDamageEvent}); totals are health lost.
  * <p>
+ * <b>Not measured</b> (a row reading 0 does not make an attack harmless; {@code note=} says why, {@link #NOTES}):
+ * <ul>
+ * <li>what moves the victim: pulls into a maw or a crash ({@code note=pull}), chains that hurt only who strays
+ *     ({@code chains}), throws ({@code throw}): the victim never moves;</li>
+ * <li>an area away from the boss's middle: the Void Sovereign's throne band, 6 to 18 blocks out ({@code far_band}); the
+ *     Storm Titan's eye is calm where the victim stands ({@code calm_eye});</li>
+ * <li>what needs the fight's leftovers: the Frost Titan's shatter bursts the frost it left ({@code needs_frost});</li>
+ * <li>summons (their damage is the adds': {@code summons}), heals, shells, shields, walls, water;</li>
+ * <li>what a stage change sets up (no stage change runs; the ambient rows of stages 2 and 3 name it,
+ *     {@link #STAGE_SETUP}): the Magma Titan's cracks and streams, the Sentinel's pylons, the Colossus's pillars and
+ *     guards, the Seraph's pillars, the Leviathan's broken rim and its rifts, the Herald's patches of sun fire, the Tide
+ *     Titan's risen tide;</li>
+ * <li>combos: only single attacks are forced (a combo's links are attacks of the moveset, each surveyed on its own).</li>
+ * </ul>
  * <b>The capped hit</b> ({@code cappedShare}): what one player hit far above the 8 % cap really takes from a fresh boss
  * through the real {@code hurt} path (its armor, its own cuts), as a share of its effective max health, at legacy tuning
- * with one participant (the gear multipliers x1, no safety net, checked). The armor formula weighs a hit by its size, so
- * the share depends on the boss's max health: this is Standard's, one player. Task 23 decides the poise share with it.
+ * with one participant (the gear multipliers x1, no safety net, no ward, checked). The armor formula weighs a hit by its
+ * size, so the share depends on the boss's max health: this is Standard's, one player. Task 23 decides the poise share
+ * with it.
  * <p>
  * <b>Log</b> (Task 21 reads it), one line per stage's ambient, one per attack and one per boss:
  * <pre>
- * [Survey] boss=&lt;id&gt; stage=&lt;0-2&gt; hazard=ambient maxHit= total= dps= hits= adds= addsHit= ticks=
- * [Survey] boss=&lt;id&gt; stage=&lt;0-2&gt; attack=&lt;id&gt; maxHit= total= worst= dps= after= dot= hits= adds= addsHit= length= last= runs= [also=]
+ * [Survey] boss=&lt;id&gt; stage=&lt;0-2&gt; hazard=ambient maxHit= total= avg= dps= hits= adds= addsHit= ticks= [also=] [note=]
+ * [Survey] boss=&lt;id&gt; stage=&lt;0-2&gt; attack=&lt;id&gt; maxHit= total= worst= dps= after= dot= hits= adds= addsHit= length= last= ticks=
+ *          runs= landed=&lt;k&gt;/&lt;n&gt; cut= [also=] [note=]
  * [Survey] boss=&lt;id&gt; typicalHit= cappedShare= armor= toughness= attacks= hitting= maxDps= maxDot= ambientDps=
  * </pre>
- * {@code maxHit} the largest single hit (of all runs); {@code total} the health lost by a player who stands still (the
- * median run: it and the columns after {@code worst} are that run's); {@code worst} the largest total of the runs;
- * {@code dps} the most of the total in any 20 ticks; {@code hits} the hits that took health; {@code length} the attack's
- * ticks and {@code last} the tick (from its start) of its last damage, -1 for none: {@code last} near
- * {@code length + TAIL} means a hazard still hurt as the window closed. Damage in health points, shares as fractions.
+ * (an attack's line is one line). {@code maxHit} the largest single hit (of all runs); {@code total} the health lost by a
+ * player who stands still (the median run: it and the columns after {@code worst} are that run's); {@code worst} the
+ * largest total of the runs; {@code avg} the ambient's mean per second; {@code dps} the most of the total in any 20
+ * ticks; {@code hits} the hits that took health; {@code length} the attack's ticks, {@code last} the tick (from its start)
+ * of its last damage, -1 for none, and {@code ticks} how long the window was; {@code landed} how many runs took health;
+ * {@code cut} whether any run's window closed before its hazards were done. Damage in health points, shares as
+ * fractions.
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -109,14 +136,25 @@ public final class AttackSurvey {
 
     private static final Logger LOGGER = LogUtils.getLogger();
     public static final String LOG = "[Survey]";
-    /** Ticks recorded after an attack ends (lingering hazards), and between two jobs (the next boss settles in them). */
-    static final int TAIL = 100, GAP = 20;
-    /** Ticks a stage's ambient hazards are recorded (its auras and clocks: the sky strikes every 50, burns every 20). */
-    static final int AMBIENT = 400;
+    /** Ticks between two jobs (the next boss settles in them). */
+    static final int GAP = 20;
+    /** Quiet ticks that end an attack's window once it is over; the most it records after the attack. */
+    static final int QUIET = 60, MAX_TAIL = 400;
+    /**
+     * Ticks outside an attack, more than {@link #STUCK_DISTANCE} blocks from the victim, at which a window closes (cut):
+     * the boss's own stuck rule blinks it to its target after 160 such ticks (CelestialBoss.antiCheese), counted only
+     * while its path is done, so never sooner than this count.
+     */
+    static final int FAR_IDLE = 150;
+    static final double STUCK_DISTANCE = 6;
+    /** Ticks a stage's ambient hazards are recorded: a minute (the sky strikes every 50 ticks at random, burns every 20). */
+    static final int AMBIENT = 1200;
     /** The window the damage per second is counted in. */
     static final int SECOND = 20;
     /** The victim's distance from the boss's middle: at least NEAR (the ambient spot), at most FAR (blocks). */
     static final double NEAR = 3, FAR = 10;
+    /** Blocks round the boss in which its projectiles and warning zones are looked for. */
+    static final double REACH = 64;
     /**
      * The boss stands on the floor here, facing the victim to its north; it cannot walk ({@link #holdStill}). Not sunk in
      * the floor as single-attack GameTests have it: a boss whose box is in a block cannot move at all (no dash, no
@@ -125,8 +163,46 @@ public final class AttackSurvey {
     static final BlockPos BOSS_AT = new BlockPos(8, 2, 13);
     /** The modifier that takes a surveyed boss's walking and flying speed to 0. */
     static final ResourceLocation STILL = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "survey_still");
-    /** The test's timeout: every job of the longest moveset (about 11 000 ticks, the Sun Herald's) with room to spare. */
-    static final int TIMEOUT = 30_000;
+    /** Runs of each attack, each on a fresh boss; more while none has landed, up to MAX_RUNS ({@link #combine}). */
+    static final int RUNS = 5, MAX_RUNS = 15;
+    /**
+     * The test's timeout: every job of the longest survey (the Void Sovereign's, about 30 000 ticks with its re-runs of the
+     * attacks that never reach a victim standing still) with room to spare.
+     */
+    static final int TIMEOUT = 80_000;
+
+    /**
+     * Why an attack reads 0 here though it hurts players ("boss/attack": the {@code note=} of its row): the survey's victim
+     * stands still where the boss's middle is near, alone, without what the fight left (see the class: Not measured).
+     */
+    static final Map<String, String> NOTES = Map.ofEntries(
+            Map.entry("frost_titan/glacier_wall", "wall"),
+            Map.entry("frost_titan/shatter", "needs_frost"),
+            Map.entry("tide_titan/rising_tide", "water"),
+            Map.entry("tide_titan/undertow", "pull"),
+            Map.entry("storm_titan/eye_of_storm", "calm_eye"),
+            Map.entry("magma_titan/obsidian_shell", "shell"),
+            Map.entry("sentinel_construct/shield_drones", "shield"),
+            Map.entry("sentinel_construct/self_repair", "heal"),
+            Map.entry("ender_colossus/healing_crystals", "heal"),
+            Map.entry("astral_seraph/crystal_wardens", "summons"),
+            Map.entry("astral_seraph/crystal_choir", "heal"),
+            Map.entry("nebula_leviathan/starspawn", "summons"),
+            Map.entry("nebula_leviathan/gravity_tide", "pull"),
+            Map.entry("sun_herald/solar_wind", "throw"),
+            Map.entry("void_sovereign/wraith_call", "summons"),
+            Map.entry("void_sovereign/void_chains", "chains"),
+            Map.entry("void_sovereign/abyssal_throne", "far_band"));
+
+    /** What a stage change sets up and the survey (no stage change) lacks, by boss: the ambient rows of stages 2 and 3 say it. */
+    static final Map<String, String> STAGE_SETUP = Map.of(
+            "tide_titan", "no_risen_tide",
+            "magma_titan", "no_cracks_streams",
+            "sentinel_construct", "no_pylons",
+            "ender_colossus", "no_pillars_guards",
+            "astral_seraph", "no_pillars",
+            "nebula_leviathan", "no_rim_rifts",
+            "sun_herald", "no_sun_fire_patches");
 
     @GameTestGenerator
     public static Collection<TestFunction> surveys() {
@@ -140,44 +216,132 @@ public final class AttackSurvey {
 
     /**
      * What one attack (or a stage's ambient hazards: {@link AttackSurvey#AMBIENT_ID}) dealt to a player standing in it
-     * ({@link AttackSurvey} has the columns). {@code after}, {@code dot}, {@code length} and {@code last} are 0, 0, 0 and
-     * -1 for the ambient; {@code also} lists attacks that ran in the window besides it (none expected); {@code worst} the
-     * largest total of its {@code runs} ({@link #combine}).
+     * ({@link AttackSurvey} has the columns; {@link Builder} makes one). {@code after}, {@code dot}, {@code length} and
+     * {@code last} are 0, 0, 0 and -1 for the ambient; {@code also} lists attacks that ran in the window besides it (none
+     * expected); {@code worst}, {@code runs}, {@code landed} and {@code cut} are over its runs ({@link #combine}).
      */
-    record Row(String attack, int stage, float maxHit, float total, float maxDps, float after, float dot, int hits, float adds,
-               float addsHit, int length, int last, String also, float worst, int runs) {
+    record Row(String attack, int stage, float maxHit, float total, float worst, float maxDps, float after, float dot, int hits,
+               float adds, float addsHit, int length, int last, int ticks, int runs, int landed, boolean cut, String also,
+               String note) {
         String line(String boss) {
             String head = LOG + " boss=" + boss + " stage=" + stage;
-            String tail = also.isEmpty() ? "" : " also=" + also;
+            String tail = (also.isEmpty() ? "" : " also=" + also) + (note.isEmpty() ? "" : " note=" + note);
             if (attack.equals(AMBIENT_ID)) {
                 return head + " hazard=" + AMBIENT_ID + String.format(Locale.ROOT,
-                        " maxHit=%.2f total=%.2f dps=%.2f hits=%d adds=%.2f addsHit=%.2f", maxHit, total, maxDps, hits, adds, addsHit)
-                        + " ticks=" + AMBIENT + tail;
+                        " maxHit=%.2f total=%.2f avg=%.2f dps=%.2f hits=%d adds=%.2f addsHit=%.2f", maxHit, total,
+                        total * SECOND / Math.max(1, ticks), maxDps, hits, adds, addsHit) + " ticks=" + ticks + tail;
             }
             return head + " attack=" + attack + String.format(Locale.ROOT,
                     " maxHit=%.2f total=%.2f worst=%.2f dps=%.2f after=%.2f dot=%.2f hits=%d adds=%.2f addsHit=%.2f",
                     maxHit, total, worst, maxDps, after, dot, hits, adds, addsHit) + " length=" + length + " last=" + last
-                    + " runs=" + runs + tail;
+                    + " ticks=" + ticks + " runs=" + runs + " landed=" + landed + "/" + runs + " cut=" + cut + tail;
+        }
+
+        /** Whether this run took health from the victim (by the boss's own damage). */
+        boolean took() {
+            return total > 0.01f;
+        }
+
+        /** A row by name: what it is, then what it measured (unset: none; one run, landed if it took health). */
+        static final class Builder {
+            private final String attack;
+            private final int stage;
+            private float maxHit, total, maxDps, after, dot, adds, addsHit;
+            private float worst = Float.NaN;
+            private int hits, length, last = -1, ticks, runs = 1, landed = -1;
+            private boolean cut;
+            private String also = "", note = "";
+
+            Builder(String attack, int stage) {
+                this.attack = attack;
+                this.stage = stage;
+            }
+
+            Builder hit(float maxHit, int hits) {
+                this.maxHit = maxHit;
+                this.hits = hits;
+                return this;
+            }
+
+            Builder loss(float total, float maxDps) {
+                this.total = total;
+                this.maxDps = maxDps;
+                return this;
+            }
+
+            Builder after(float after, float dot) {
+                this.after = after;
+                this.dot = dot;
+                return this;
+            }
+
+            Builder adds(float adds, float addsHit) {
+                this.adds = adds;
+                this.addsHit = addsHit;
+                return this;
+            }
+
+            Builder timing(int length, int last, int ticks) {
+                this.length = length;
+                this.last = last;
+                this.ticks = ticks;
+                return this;
+            }
+
+            Builder runs(int runs, int landed, float worst) {
+                this.runs = runs;
+                this.landed = landed;
+                this.worst = worst;
+                return this;
+            }
+
+            Builder cut(boolean cut) {
+                this.cut = cut;
+                return this;
+            }
+
+            Builder also(String also) {
+                this.also = also;
+                return this;
+            }
+
+            Builder note(String note) {
+                this.note = note == null ? "" : note;
+                return this;
+            }
+
+            Row build() {
+                float w = Float.isNaN(worst) ? total : worst;
+                int l = landed >= 0 ? landed : (total > 0.01f ? 1 : 0);
+                return new Row(attack, stage, maxHit, total, w, maxDps, after, dot, hits, adds, addsHit, length, last, ticks, runs,
+                        l, cut, also, note);
+            }
         }
     }
 
     /**
      * One row of an attack's runs: the largest hits of them all (an aimed-at-random shot that missed in one run hit in
      * another), the rest from the run with the median total (the upper middle one: a real run's numbers together), its
-     * worst total, and every attack noted besides it.
+     * worst total, how many runs took health, whether any was cut short, and every attack noted besides it.
      */
     static Row combine(List<Row> runs) {
         List<Row> byTotal = runs.stream().sorted(Comparator.comparingDouble(Row::total)).toList();
         Row mid = byTotal.get(byTotal.size() / 2);
         float maxHit = 0, addsHit = 0;
+        int landed = 0;
+        boolean cut = false;
         TreeSet<String> also = new TreeSet<>();
         for (Row r : runs) {
             maxHit = Math.max(maxHit, r.maxHit());
             addsHit = Math.max(addsHit, r.addsHit());
+            if (r.took()) landed++;
+            cut |= r.cut();
             if (!r.also().isEmpty()) also.addAll(List.of(r.also().split(",")));
         }
-        return new Row(mid.attack(), mid.stage(), maxHit, mid.total(), mid.maxDps(), mid.after(), mid.dot(), mid.hits(), mid.adds(),
-                addsHit, mid.length(), mid.last(), String.join(",", also), byTotal.get(byTotal.size() - 1).total(), runs.size());
+        return new Row.Builder(mid.attack(), mid.stage()).hit(maxHit, mid.hits()).loss(mid.total(), mid.maxDps())
+                .after(mid.after(), mid.dot()).adds(mid.adds(), addsHit).timing(mid.length(), mid.last(), mid.ticks())
+                .runs(runs.size(), landed, byTotal.get(byTotal.size() - 1).total()).cut(cut).also(String.join(",", also))
+                .note(mid.note()).build();
     }
 
     /** The {@link Row#attack} of a stage's ambient row. */
@@ -211,8 +375,17 @@ public final class AttackSurvey {
     }
 
     /**
-     * The survey's arithmetic: the typical hit (median of the hits, zeros left out, to 0.5), the most in a window, and the
-     * row an attack's runs make.
+     * Whether an attack needs another run: fewer than {@link #RUNS} so far, or none of them took health and fewer than
+     * {@link #MAX_RUNS} were run.
+     */
+    static boolean needsAnotherRun(List<Row> runs) {
+        if (runs.size() < RUNS) return true;
+        return runs.size() < MAX_RUNS && runs.stream().noneMatch(Row::took);
+    }
+
+    /**
+     * The survey's arithmetic: the typical hit (median of the hits, zeros left out, to 0.5), the most in a window, the
+     * row an attack's runs make, and when an attack runs again.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
     public static void surveyArithmetic(GameTestHelper h) {
@@ -224,26 +397,33 @@ public final class AttackSurvey {
         CoreTests.eq(h, 7f, mostIn(t, 3, t.length, 4), "from tick 3 on (3 + 4)");
         CoreTests.eq(h, 0f, mostIn(t, 4, 4, 4), "an empty range");
         CoreTests.eq(h, 12f, sum(t, 0, t.length), "the sum");
-        Row c = combine(List.of(run(0, 0, ""), run(6, 18, "x"), run(4, 12, ""), run(5, 9, "y,x")));
+        Row c = combine(List.of(run(0, 0, "", false), run(6, 18, "x", true), run(4, 12, "", false), run(5, 9, "y,x", false)));
         CoreTests.eq(h, 6f, c.maxHit(), "runs: the largest hit of them all");
         CoreTests.eq(h, 12f, c.total(), "runs: the total of the median run (upper middle of 0, 9, 12, 18)");
         CoreTests.eq(h, 12f, c.maxDps(), "runs: the rest from that run");
         CoreTests.eq(h, 18f, c.worst(), "runs: the worst total");
         CoreTests.eq(h, "x,y", c.also(), "runs: every attack noted besides it");
         CoreTests.eq(h, 4, c.runs(), "runs: how many");
+        CoreTests.eq(h, 3, c.landed(), "runs: how many took health");
+        CoreTests.eq(h, true, c.cut(), "runs: one was cut short");
+        List<Row> none = new ArrayList<>();
+        for (int k = 0; k < RUNS; k++) none.add(run(0, 0, "", false));
+        CoreTests.eq(h, true, needsAnotherRun(none), "five runs and none landed: once more");
+        none.set(2, run(4, 4, "", false));
+        CoreTests.eq(h, false, needsAnotherRun(none), "five runs, one landed: done");
+        while (none.size() < MAX_RUNS) none.add(run(0, 0, "", false));
+        none.set(2, run(0, 0, "", false));
+        CoreTests.eq(h, false, needsAnotherRun(none), "at most fifteen runs");
         h.succeed();
     }
 
     private static Row row(float maxHit) {
-        return new Row("a", 0, maxHit, maxHit, maxHit, 0, 0, 1, 0, 0, 10, 1, "", maxHit, 1);
+        return new Row.Builder("a", 0).hit(maxHit, 1).loss(maxHit, maxHit).timing(10, 1, 20).build();
     }
 
-    private static Row run(float maxHit, float total, String also) {
-        return new Row("a", 0, maxHit, total, total, 0, 0, 1, 0, 0, 10, 1, also, total, 1);
+    private static Row run(float maxHit, float total, String also, boolean cut) {
+        return new Row.Builder("a", 0).hit(maxHit, 1).loss(total, total).timing(10, 1, 20).cut(cut).also(also).build();
     }
-
-    /** Runs of each attack, each on a fresh boss: random aim and placement land differently each time ({@link #combine}). */
-    static final int RUNS = 5;
 
     /** One job: a stage's ambient hazards (attack null) or one run of an attack in its lowest stage, each on a fresh boss. */
     private record Job(int stage, String attack) {}
@@ -282,7 +462,7 @@ public final class AttackSurvey {
         final BossBench.Arena arena;
         final List<Job> jobs = new ArrayList<>();
         final List<Row> rows = new ArrayList<>(), ambient = new ArrayList<>();
-        /** The runs of the attack being surveyed so far ({@link #RUNS} make its row). */
+        /** The runs of the attack being surveyed so far ({@link #needsAnotherRun}). */
         final List<Row> runs = new ArrayList<>();
         double cappedShare, armor, toughness;
         boolean done;
@@ -298,6 +478,8 @@ public final class AttackSurvey {
         boolean running, ended;
         float[] own, adds;
         int at, endedAt;
+        /** Quiet ticks in a row since the attack ended; ticks outside an attack far from the victim (its stuck count). */
+        int quiet, farTicks;
         float maxHit, addsHit;
         int hits;
         final TreeSet<String> others = new TreeSet<>();
@@ -384,20 +566,31 @@ public final class AttackSurvey {
         });
         RUNNING.put(victim.getUUID(), s);
         cappedHit(h, s);
-        h.onEachTick(() -> step(h, s));
+        BossBench.later(h, 1, () -> tick(h, s));
+    }
+
+    /**
+     * One survey tick, then the next one scheduled: one entry at a time ({@link BossBench#later}), where
+     * {@code onEachTick} would put one per tick of the timeout in the test's schedule, which it walks whole every tick.
+     */
+    private static void tick(GameTestHelper h, Survey s) {
+        step(h, s);
+        if (!s.done) BossBench.later(h, 1, () -> tick(h, s));
     }
 
     /**
      * The capped hit on a fresh boss in its first stage (and its moveset, for the jobs): one player hit far above the 8 %
-     * cap through the real hurt path, with the gear multipliers at x1 and no safety net (legacy tuning), and no ward up.
+     * cap through the real hurt path, with the gear multipliers at x1 and no safety net (legacy tuning), and no ward up:
+     * neither the projectile ward nor the Astral Seraph's pillars (its 0.7 is Task 23's own factor).
      */
     private static void cappedHit(GameTestHelper h, Survey s) {
         CelestialBoss first = spawnInStage(h, s.type, 0);
         first.retune(BossTuning.legacy());
         GearScaling.Multipliers gear = first.gearMultipliers();
-        if (gear.health() != 1 || gear.damage() != 1 || first.minFightTicks() != 0 || first.isWarded()) {
-            h.fail(s.bossId + ": the capped hit needs gear x1, no safety net and no ward (gear " + gear
-                    + ", min fight " + first.minFightTicks() + " ticks, warded " + first.isWarded() + ")");
+        boolean pillars = first instanceof AstralSeraph seraph && seraph.shielded();
+        if (gear.health() != 1 || gear.damage() != 1 || first.minFightTicks() != 0 || first.isWarded() || pillars) {
+            h.fail(s.bossId + ": the capped hit needs gear x1, no safety net and no ward (gear " + gear + ", min fight "
+                    + first.minFightTicks() + " ticks, warded " + first.isWarded() + ", pillar ward " + pillars + ")");
         }
         first.invulnerableTime = 0;
         float before = first.getHealth();
@@ -462,6 +655,7 @@ public final class AttackSurvey {
         s.victim.teleportTo(s.spot.x, s.spot.y, s.spot.z);
         s.boss.setTarget(s.victim);
         s.settle = GAP;
+        s.farTicks = 0;
     }
 
     /** The victim flying (its abilities' flight: a flier to anti-air attacks) or not. */
@@ -474,7 +668,7 @@ public final class AttackSurvey {
     /**
      * The boss never walks (or flies) after the victim: its speed attributes x0 (transient). Its attacks' own movement
      * (dashes, charges, leaps, blinks) does not go through them and moves it as in a fight. Its stuck rule (160 ticks out
-     * of reach outside attacks) never comes: a job has at most GAP + TAIL ticks outside its attack.
+     * of reach outside attacks) never comes: a window closes before ({@link #FAR_IDLE}).
      */
     private static void holdStill(CelestialBoss boss) {
         for (var attribute : List.of(Attributes.MOVEMENT_SPEED, Attributes.FLYING_SPEED)) {
@@ -498,23 +692,24 @@ public final class AttackSurvey {
     private static void begin(Survey s) {
         heal(s.victim);
         s.victim.removeAllEffects();
-        int length = s.attack == null ? AMBIENT : s.attack.duration() + TAIL;
+        int length = s.attack == null ? AMBIENT : s.attack.duration() + MAX_TAIL + 1;
         s.own = new float[length];
         s.adds = new float[length];
         s.at = 0;
         s.endedAt = -1;
+        s.quiet = 0;
         s.maxHit = s.addsHit = 0;
         s.hits = 0;
         s.others.clear();
         s.tickHit = s.tickAdds = s.tickAddsHit = 0;
         s.tickHits = 0;
+        s.running = s.attack != null;
+        s.ended = false;
+        s.recording = true; // before the attack starts: a hit of its onStart counts
         // An anti-air attack's area is the air: its victim flies, as the player it is made for (it spares one on the ground).
         // Only now, as it is forced: the idle boss's anti-air attacks are free, and one fired in the settle would ground it.
         if (s.attack != null && s.attack.isAntiAir()) fly(s.victim, true);
         if (s.attack != null) s.boss.forceAttack(s.attack, s.victim);
-        s.running = s.attack != null;
-        s.ended = false;
-        s.recording = true;
     }
 
     private static void step(GameTestHelper h, Survey s) {
@@ -531,22 +726,38 @@ public final class AttackSurvey {
         s.victim.teleportTo(s.spot.x, s.spot.y, s.spot.z);
         s.victim.setDeltaMovement(Vec3.ZERO);
         if (s.boss.isAlive()) s.boss.setTarget(s.victim);
+        BossAttack now = s.boss.currentAttack();
+        // The boss's stuck count, at its fastest: outside attacks, far from the victim (an attack holds it, nearness ends it).
+        if (now == null) s.farTicks = s.boss.distanceTo(s.victim) > STUCK_DISTANCE ? s.farTicks + 1 : 0;
         if (!s.recording) {
             if (s.settle > 0) s.settle--;
             else if (s.victim.tickCount > 61) begin(s); // the victim's own spawn protection over
             return;
         }
+        if (s.attack == null) {
+            if (now != null) s.others.add(now.id);
+            if (s.at >= s.own.length) endJob(s, false);
+            return;
+        }
         // Whether the attack still runs, for the next tick's count. Its end gave it its own cooldown, after which the AI
-        // would pick it again within the tail: back on the long one. Any attack starting after it is noted.
-        BossAttack now = s.boss.currentAttack();
-        if (s.attack != null && !s.ended && now != s.attack) {
+        // would pick it again: back on the long one. Any attack starting after it is noted.
+        if (!s.ended && now != s.attack) {
             s.ended = true;
             AiRuleTests.idle(s.boss);
             s.boss.setCooldown(s.attack, 100_000); // an anti-air attack too
         }
-        s.running = s.attack != null && !s.ended;
+        s.running = !s.ended;
         if (now != null && (now != s.attack || s.ended)) s.others.add(now == s.attack ? now.id + "(again)" : now.id);
-        if (s.at >= s.own.length) endJob(s);
+        if (s.ended) s.quiet = s.own[s.at - 1] > 0 || lingering(s) ? 0 : s.quiet + 1;
+        if (s.ended && s.quiet >= QUIET) endJob(s, false);
+        else if (s.at >= s.own.length || (s.ended && s.at - s.endedAt >= MAX_TAIL) || s.farTicks >= FAR_IDLE) endJob(s, true);
+    }
+
+    /** Whether something of the boss's may still strike: a projectile of its in flight, or a warning zone (the job's only boss's). */
+    private static boolean lingering(Survey s) {
+        AABB box = s.boss.getBoundingBox().inflate(REACH);
+        if (!s.boss.level().getEntitiesOfClass(Projectile.class, box, p -> p.getOwner() == s.boss).isEmpty()) return true;
+        return !s.boss.level().getEntitiesOfClass(WarningZone.class, box, z -> !z.isRemoved()).isEmpty();
     }
 
     /** Counts the level's tick just run: the health the victim lost, its adds' part, and the hits as dealt. */
@@ -565,25 +776,34 @@ public final class AttackSurvey {
         s.at++;
     }
 
-    /** The job's row, logged; its boss gone and the arena swept. */
-    private static void endJob(Survey s) {
+    /**
+     * The job's run: logged as its row (the ambient), or kept with its attack's runs until they are enough
+     * ({@link #needsAnotherRun}), then their row logged. {@code limit}: the window closed at a limit, not quiet. Its boss
+     * goes and the arena is swept.
+     */
+    private static void endJob(Survey s, boolean limit) {
         s.recording = false;
-        int n = s.own.length;
+        int n = s.at;
         int last = -1;
         for (int i = n - 1; i >= 0 && last < 0; i--) if (s.own[i] > 0) last = i + 1;
+        boolean cut = limit || sum(s.own, Math.max(0, n - SECOND), n) > 0;
         float total = sum(s.own, 0, n);
         if (s.attack == null) {
-            Row r = new Row(AMBIENT_ID, s.job.stage(), s.maxHit, total, mostIn(s.own, 0, n, SECOND), 0, 0, s.hits,
-                    sum(s.adds, 0, n), s.addsHit, 0, -1, String.join(",", s.others), total, 1);
+            String setup = s.job.stage() > 0 ? STAGE_SETUP.get(s.bossId) : null;
+            Row r = new Row.Builder(AMBIENT_ID, s.job.stage()).hit(s.maxHit, s.hits).loss(total, mostIn(s.own, 0, n, SECOND))
+                    .adds(sum(s.adds, 0, n), s.addsHit).timing(0, last, n).also(String.join(",", s.others)).note(setup).build();
             s.ambient.add(r);
             LOGGER.info(r.line(s.bossId));
         } else {
             int end = s.endedAt < 0 ? n : s.endedAt;
-            s.runs.add(new Row(s.attack.id, s.job.stage(), s.maxHit, total, mostIn(s.own, 0, n, SECOND), sum(s.own, end, n),
-                    mostIn(s.own, end, n, SECOND), s.hits, sum(s.adds, 0, n), s.addsHit, s.attack.duration(), last,
-                    String.join(",", s.others), total, 1));
-            boolean more = !s.jobs.isEmpty() && s.attack.id.equals(s.jobs.get(0).attack());
-            if (!more) { // its last run: one row of them all
+            s.runs.add(new Row.Builder(s.attack.id, s.job.stage()).hit(s.maxHit, s.hits).loss(total, mostIn(s.own, 0, n, SECOND))
+                    .after(sum(s.own, end, n), mostIn(s.own, end, n, SECOND)).adds(sum(s.adds, 0, n), s.addsHit)
+                    .timing(s.attack.duration(), last, n).cut(cut).also(String.join(",", s.others))
+                    .note(NOTES.get(s.bossId + "/" + s.attack.id)).build());
+            boolean queued = !s.jobs.isEmpty() && s.attack.id.equals(s.jobs.get(0).attack());
+            if (!queued && needsAnotherRun(s.runs)) {
+                s.jobs.add(0, new Job(s.job.stage(), s.attack.id)); // none landed yet: once more
+            } else if (!queued) { // its last run: one row of them all
                 Row r = combine(s.runs);
                 s.runs.clear();
                 s.rows.add(r);
