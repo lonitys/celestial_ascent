@@ -175,8 +175,9 @@ public class MagmaTitan extends TitanBoss {
     // ---- molten_rain ----
     /**
      * Volleys of globs, ticks between them (each player's glob at most once in that time), ticks a glob falls. Every
-     * volley falls, whoever the rain has hit: a player it has hit {@link #RAIN_HITS} times is passed over by the later
-     * globs, not spared the warning circles (B1: the volleys set the attack's length and its animation beats).
+     * volley falls, whoever the rain has hit (B1: the volleys set the attack's length and its animation beats), but a
+     * player whose {@link #RAIN_HITS} hits have landed or are falling gets no more aimed globs, and the strays pass over
+     * one it has hit that often.
      */
     public static final int RAIN_VOLLEYS = 7, RAIN_EVERY = 14, RAIN_FALL = 16, RAIN_STRAYS = 3;
     public static final double RAIN_RADIUS = 12, GLOB_RADIUS = 1.5;
@@ -186,8 +187,10 @@ public class MagmaTitan extends TitanBoss {
     public static final float GLOB_DAMAGE = 6.5f;
     /**
      * B1 balance, rule R2: one rain deals at most 2.5 typical hits to a player who stands still; its later globs pass over
-     * a player it has hit RAIN_HITS times. Counts landed hits per creature over all the volleys of one cast; at
-     * {@link #RAIN_VOLLEYS} or more it never binds (a creature is hit at most once a volley).
+     * a player it has hit RAIN_HITS times. Counts landed hits per creature over all the volleys of one cast. No glob is
+     * aimed at a player whose hits landed and its own aimed globs still falling come to RAIN_HITS (no warning circle that
+     * cannot hurt it); a stray glob passes over a creature hit RAIN_HITS times. At {@link #RAIN_VOLLEYS} or more it never
+     * binds (a creature is hit at most once a volley).
      */
     public static final int RAIN_HITS = 5;
     // ---- the heat (stage 3 aura) ----
@@ -247,10 +250,25 @@ public class MagmaTitan extends TitanBoss {
     /** The cataclysm's first set of fissures' angle. */
     private double fissureAngle;
     /**
-     * The running molten rain's landed globs per creature ({@link #RAIN_HITS}): a new map at each cast's start, so the
-     * globs still falling from an earlier cast count against that one.
+     * The running molten rain's count ({@link #RAIN_HITS}): a new one at each cast's start, so the globs still falling
+     * from an earlier cast count against that one.
      */
-    private Map<UUID, Integer> rainHits = new HashMap<>();
+    private RainCount rainCount = new RainCount();
+
+    /** One molten rain's globs per creature: those that landed on it, and those aimed at it that are still falling. */
+    private static final class RainCount {
+        final Map<UUID, Integer> landed = new HashMap<>(), falling = new HashMap<>();
+
+        /** Hit {@link MagmaTitan#RAIN_HITS} times: every later glob of this rain passes over it. */
+        boolean spent(UUID id) {
+            return landed.getOrDefault(id, 0) >= RAIN_HITS;
+        }
+
+        /** Room for one more aimed glob: its hits landed and its aimed globs still falling come to less than the budget. */
+        boolean aimable(UUID id) {
+            return landed.getOrDefault(id, 0) + falling.getOrDefault(id, 0) < RAIN_HITS;
+        }
+    }
     /** Its lava pools standing (a stage change takes them), each with the burns it has left. */
     private final List<Pool> pools = new ArrayList<>();
 
@@ -491,7 +509,7 @@ public class MagmaTitan extends TitanBoss {
                 .onStart((b, t, i) -> {
                     hint("molten_rain");
                     aimFrom = position();
-                    rainHits = new HashMap<>(); // the cast's budget: RAIN_HITS a creature
+                    rainCount = new RainCount(); // the cast's budget: RAIN_HITS a creature
                     playSound(SoundEvents.BLAZE_SHOOT, 2.5f, 0.4f);
                 })
                 .onTick((b, t, i) -> {
@@ -1404,19 +1422,27 @@ public class MagmaTitan extends TitanBoss {
     /**
      * One volley of the molten rain: a glob at every enemy player within {@link #RAIN_RADIUS} + 2 of where the titan
      * stood (a little off where it stands), and {@link #RAIN_STRAYS} more at random within {@link #RAIN_RADIUS}; each
-     * falls {@link #RAIN_FALL} ticks onto its warning circle and hits everyone in it (once a volley), but for a creature
-     * this cast has hit {@link #RAIN_HITS} times (B1, rule R2): its glob still falls and splashes, and passes over it (no
-     * hit at all, so nothing of {@link #strikeHazard} happens to it). Only landed hits count; a swallowed one is no hit.
+     * falls {@link #RAIN_FALL} ticks onto its warning circle and hits everyone in it (once a volley). B1, rule R2: one
+     * cast hits a creature at most {@link #RAIN_HITS} times. A player gets no aimed glob once its hits landed and its own
+     * aimed globs still falling come to that (a glob falls longer than the gap between volleys, so the next volley is
+     * aimed before the last one lands): no warning circle that cannot hurt it. A glob that lands on a creature hit that
+     * often (a stray, another player's) passes over it: no hit at all, so nothing of {@link #strikeHazard} happens to
+     * it. Only landed hits count; a swallowed one is no hit.
      */
     private void rainVolley() {
         Vec3 c = aimFrom;
-        Map<UUID, Integer> landed = rainHits; // this cast's: a later cast starts its own
+        RainCount count = rainCount; // this cast's: a later cast starts its own
         List<Telegraph> zones = new ArrayList<>();
+        List<UUID> aimedAt = new ArrayList<>();
         for (Player p : playersNear(RAIN_RADIUS + 2 + horizontalDistanceTo(c))) {
             if (!isEnemy(p) || Math.hypot(p.getX() - c.x, p.getZ() - c.z) > RAIN_RADIUS + 2) continue;
+            if (!count.aimable(p.getUUID())) continue; // its budget landed or falling: no circle that cannot hurt it
             double a = random.nextDouble() * Math.PI * 2, d = random.nextDouble() * 0.8;
             Vec3 g = dryGroundAtFeet(p.getX() + Math.cos(a) * d, p.getZ() + Math.sin(a) * d, p.getY());
-            if (g != null) zones.add(Telegraph.circle(g, GLOB_RADIUS));
+            if (g == null) continue;
+            zones.add(Telegraph.circle(g, GLOB_RADIUS));
+            aimedAt.add(p.getUUID());
+            count.falling.merge(p.getUUID(), 1, Integer::sum);
         }
         for (int s = 0, tries = 0; s < RAIN_STRAYS && tries < RAIN_STRAYS * 4; tries++) {
             double a = random.nextDouble() * Math.PI * 2, d = 3 + random.nextDouble() * (RAIN_RADIUS - 3);
@@ -1430,16 +1456,17 @@ public class MagmaTitan extends TitanBoss {
             lavaBomb(z.origin(), GLOB_SIZE, RAIN_FALL, 3);
         }
         later(RAIN_FALL, () -> {
+            for (UUID id : aimedAt) count.falling.merge(id, -1, Integer::sum); // down now, whether they hit or not
             Set<UUID> hit = new HashSet<>();
             for (Telegraph z : zones) {
                 Vec3 o = z.origin();
                 lavaSplash(o, GLOB_RADIUS * 0.9, 14, 3, GLOB_GOB_TICKS); // gone before the next volley's: the budget with four players
                 for (LivingEntity e : enemiesIn(z)) {
                     UUID id = e.getUUID();
-                    if (hit.contains(id) || landed.getOrDefault(id, 0) >= RAIN_HITS) continue; // at the budget: passed over
+                    if (hit.contains(id) || count.spent(id)) continue; // at the budget: passed over
                     if (strikeHazard(e, GLOB_DAMAGE)) {
                         hit.add(id);
-                        landed.merge(id, 1, Integer::sum);
+                        count.landed.merge(id, 1, Integer::sum);
                     }
                 }
             }

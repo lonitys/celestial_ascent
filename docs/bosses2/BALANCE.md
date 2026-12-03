@@ -1041,13 +1041,22 @@ the lava pool (25)".
   - `RAIN_HITS` := `floor(2.5 m / GLOB_DAMAGE)` = floor(32.5 / 6.5) = **5** (computed with an epsilon, so 5.0 does not
     round down to 4);
   - one molten rain lands on each creature at most `RAIN_HITS` times: `MagmaTitan.rainVolley` counts the hits that
-    landed (`strikeHazard` true) per creature (by UUID) over all the volleys of one cast, in a map made new at the
-    cast's start (`onStart`); a glob still falling from an earlier cast counts against its own cast;
-  - a creature at the budget is passed over by that rain's later globs entirely: no damage and nothing else of
-    `strike` (the titan's `strike` clears one of its burns' damage cooldown for a designed hit and uses up the burn's
-    mark; a creature passed over keeps both, as if it stood outside the glob);
-  - every volley still falls, warns and splashes at every player (all 7), so the area denial, the attack's length and
-    its animation are unchanged;
+    landed (`strikeHazard` true) per creature (by UUID) over all the volleys of one cast, in a count made new at the
+    cast's start (`onStart`, `MagmaTitan.RainCount`); a glob still falling from an earlier cast counts against its own
+    cast;
+  - **no warning circle that cannot hurt** (review round): a player gets no more aimed globs once the hits that landed
+    on it and its own aimed globs still falling come to `RAIN_HITS`. The falling ones count because a glob falls 16 ticks
+    (`RAIN_FALL`) and the volleys come 14 apart (`RAIN_EVERY`): the sixth volley is aimed 2 ticks before the fifth
+    lands, so counting the landed hits alone would still drop a sixth circle at a standing player's feet that could not
+    hurt them (measured: 6 circles). A player who dodges one of their falling globs is aimed at again on the next
+    volley;
+  - a glob that lands on a creature at the budget anyway (a stray, or another player's glob it stands in) passes over
+    it entirely: no damage and nothing else of `strike`. `hurt` is never called (the titan's `strike` clears one of its
+    burns' damage cooldown for a designed hit and uses up the burn's mark; a creature passed over keeps both, as if it
+    stood outside the glob);
+  - **the area denial** is unchanged for anyone under their budget. A player at it gets no more aimed globs, and the
+    strays pass over them for the rest of the cast. Every volley still falls (its strays, and a glob at every player
+    under their budget), so the attack's length and its animation are unchanged;
   - with a larger `m` the R1 floor can reach `floorTo(2.5 m / RAIN_VOLLEYS, 0.5)`; then `RAIN_HITS` ≥ `RAIN_VOLLEYS`
     and the budget never binds (a creature is hit at most once a volley).
   - R2 check: `min(RAIN_VOLLEYS, RAIN_HITS)` × `GLOB_DAMAGE` = 5 × 6.5 = 32.5 ≤ 32.5.
@@ -1056,38 +1065,63 @@ the lava pool (25)".
 - **The typical hit stays 13:** the median of the attacks' largest hits (4, 5, 6.5, 13, 13, 14, 14, 15, 16) is still
   13; the glob was under the median before.
 - **What changes for a player:** standing still in one rain they lose 32.5 instead of 49 (at Standard; × 1.5 under
-  Finale: 48.75; × 0.7 under Relaxed: 22.75), from the first five volleys; the sixth and seventh globs still fall on
-  their warning circles and pass over them. A player who moves and is caught by fewer globs takes 6.5 a glob instead of
-  7. The count is per creature, so each player of a group (and a pet in a glob) has their own five. A player who dies
+  Finale: 48.75; × 0.7 under Relaxed: 22.75), from the first five volleys; the sixth and seventh volleys aim no glob
+  at them (their strays still fall round them, and pass over them). A player who moves and is caught by fewer globs
+  takes 6.5 a glob instead of 7, and is aimed at until five have landed. The count is per creature, so each player of a group (and a pet in a glob) has their own five. A player who dies
   and respawns during the same rain keeps their count (same UUID), which can only spare them.
 - **Tests that pin it:**
   - `BalanceTests.magmaRainAndPoolStayInTheirBudget` (`b1_pure`), replacing the plan's test: `GLOB_DAMAGE` within the
     R1 band and the rule's value, `RAIN_HITS` the rule's value, `min(RAIN_VOLLEYS, RAIN_HITS) × GLOB_DAMAGE` and
     `POOL_PULSES × POOL_DAMAGE` each within `2.5 m`;
   - `MagmaTitanTests.moltenRainHitsEachPlayerAtMostItsBudget` (`magma_rain_budget`, a batch of its own): a titan in
-    its third stage casts a full rain on two players who stand still 8.5 apart inside `RAIN_RADIUS`; each takes exactly
-    `RAIN_HITS` hits of `scaled(GLOB_DAMAGE)`, a volley apart from the first volley's landing, and none after; every one
-    of the 7 volleys shows a glob's warning circle at each one's feet; cast again right after, the rain hits each of
-    them 5 times again;
+    stage 2 (phase 1, the rain forced: no heat round it) casts a full rain on two players who stand still 2 blocks
+    either side of it. A stray lands 3 to 12 blocks from there, so every circle within 0.8 of their feet is their own
+    aimed glob. Each player:
+    - takes exactly `RAIN_HITS` hits of `scaled(GLOB_DAMAGE)`, a volley apart from the first volley's landing, and none
+      after;
+    - sees exactly `RAIN_HITS` aimed circles at their feet, a volley apart, then none.
+
+    Cast again right after, the rain does the same again (a new count). In that second rain a third player, half a
+    block from the second and creative until then, turns survival once the second has been hit five times; the third's
+    aimed glob lands over both, and the second takes no hit and `hurt` never runs on it. Vanilla's `Player.hurt` zeroes
+    `noActionTime` before any other check and nothing counts it up for a player, so a value set after the second's
+    last hit must survive. This pins "passed over means nothing happens" more widely than a burn mark or a damage
+    cooldown would: every effect of `strike` needs `hurt`;
   - `MagmaTitanTests.moltenRainEveryVolleyLands` (`magma_rain_volleys`) now expects `min(RAIN_VOLLEYS, RAIN_HITS)` = 5
     full hits, a volley apart (was 7).
-  - Checked to fail without its part: without the budget both rain tests fail (7 hits); with one count shared by all
-    creatures the two-player test fails (2 hits for one of them); without the new map at the cast's start the second
-    cast hits nobody.
+  - Checked to fail without its part:
+
+    | Taken out | Fails with |
+    |---|---|
+    | the budget (first round) | both rain tests: 7 hits |
+    | the count per creature (one count shared by all) | the two-player test: 2 hits for one of them |
+    | the new count at the cast's start | the second cast hits nobody |
+    | the aim check (review) | 7 aimed circles at a player's feet |
+    | the falling globs in the aim check (landed hits alone) | 6 aimed circles |
+    | the pass-over (a glob lands on a player at the budget) | the second player: 6 hits in the second rain |
+    | "nothing at all" (`strikeHazard(e, 0)` for a player at the budget instead of nothing) | `noActionTime` 0, not the probe |
 - **Texts:** no Codex or lang text gives the rain's numbers (only the hint "Molten rain! Keep moving."), so nothing to
-  regenerate. The showcase's rain shots are unchanged (every volley still falls).
+  regenerate. The showcase's rain shots aim at an armor stand; only a player hit five times in one cast sees a
+  difference.
 - **What it does to the survey and the bench** (for information; Task 33 re-pins the targets). Run before (on
   `df01a965`) and after the change:
   `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_survey_magma_titan:|^bench_fight_magma_titan_standard_[14]:'`.
 
-  | Measured | Before | After |
-  |---|---|---|
-  | Survey, molten_rain: largest hit, total standing, worst run | 7, 49, 49 | 6.5, 32.5, 32.5 |
-  | Survey, molten_rain: most in 20 ticks, hits, last hit (ticks after the start) | 14, 7, 117 | 13, 5, 89 |
-  | Survey, lava_pool: largest hit, total standing | 5, 25 | 5, 25 |
-  | Survey: typical hit, capped-hit share | 13, 0.0663 | 13, 0.0663 |
-  | Standard, 1 player: median fight ticks (min–max of 5) | 1719 (1641–1732) | 1719 (1641–1732) |
-  | Standard, 4 players: median fight ticks (min–max of 5) | 4053 (4003–4073) | 4053 (4003–4073) |
+  | Measured | Before | After (first round) | After (review round) |
+  |---|---|---|---|
+  | Survey, molten_rain: largest hit, total standing, worst run | 7, 49, 49 | 6.5, 32.5, 32.5 | 6.5, 32.5, 32.5 |
+  | Survey, molten_rain: most in 20 ticks, hits, last hit (ticks after the start) | 14, 7, 117 | 13, 5, 89 | 13, 5, 89 |
+  | Survey, lava_pool: largest hit, total standing | 5, 25 | 5, 25 | 5, 25 |
+  | Survey: typical hit, capped-hit share | 13, 0.0663 | 13, 0.0663 | 13, 0.0663 |
+  | Standard, 1 player: median fight ticks (min–max of 5) | 1719 (1641–1732) | 1719 (1641–1732) | 1706 (1628–1823) |
+  | Standard, 4 players: median fight ticks (min–max of 5) | 4053 (4003–4073) | 4053 (4003–4073) | 3923 (3733–4303) |
+  | Ratio to 1.1.0 (1615 solo, 3503 at 4 players) | 1.06, 1.16 | 1.06, 1.16 | 1.06, 1.12 |
 
-  Every `[Bench]` line is the same: a fight's length does not depend on what the victim takes. Every other `[Survey]`
-  line is the same but cataclysm's, which varies from run to run (the survey is not seeded; see its row).
+  After the first round every `[Bench]` line was the same: a fight's length does not depend on what the victim takes.
+  After the review round the bench fights are re-sampled, not changed by the rain's damage. A glob no longer aimed
+  leaves out its random draws (its spot, and its lava bomb's slant and seed), so every later random choice of the
+  titan's differs (its attacks, its aims), as notes since Task 21 warn for any change to the order of draws. The
+  bench's victim stands in the rain and reaches its budget, so the seeded fights draw differently from the first volley
+  that no longer aims at it. Two of the five solo fights now fall in the second cluster noted above (1823, inside
+  1810 to 1849), and the medians move 13 and 130 ticks, both inside ±20 % of 1.1.0. Every other `[Survey]` line is
+  the same in all three runs but cataclysm's, which varies from run to run (the survey is not seeded; see its row).
