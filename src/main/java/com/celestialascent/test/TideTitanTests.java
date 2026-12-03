@@ -74,7 +74,7 @@ public final class TideTitanTests {
 
     private static final String ATTACKS = "tide_attacks", MECHANICS = "tide_mechanics";
     /** First tick a survival test player can be hurt, with a margin. */
-    private static final int START = 65;
+    static final int START = 65;
     private static final BlockPos TITAN_AT = new BlockPos(8, 1, 11), TITAN_ON = new BlockPos(8, 2, 11);
     private static final Vec3 NEAR = new Vec3(8.5, 2, 8.5), MID = new Vec3(8.5, 2, 6.5), FAR = new Vec3(8.5, 2, 3.5);
 
@@ -94,7 +94,7 @@ public final class TideTitanTests {
         return boss;
     }
 
-    private static void target(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
+    static void target(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
         AiRuleTests.pin(boss, p);
         boss.setTarget(p);
         h.onEachTick(() -> {
@@ -129,7 +129,7 @@ public final class TideTitanTests {
         return p;
     }
 
-    private static void done(GameTestHelper h, CelestialBoss boss, ServerPlayer... players) {
+    static void done(GameTestHelper h, CelestialBoss boss, ServerPlayer... players) {
         AiRuleTests.unpin(boss);
         boss.discard();
         for (ServerPlayer p : players) h.getLevel().getServer().getPlayerList().remove(p);
@@ -902,6 +902,43 @@ public final class TideTitanTests {
             h.assertTrue(groundHurt[0] > 0, "the player on the ground was hit");
             CoreTests.eq(h, 0f, highHurt[0], "damage to the player above the wave");
             done(h, boss, ground, high);
+            h.succeed();
+        });
+    }
+
+    /**
+     * The tsunami persists (LANE-GUIDE rule 20): its target dies as the wave begins to roll, and a player on the ground
+     * further along its path is still hit, once (a lost target ended the run before, and its hits with it). In a batch
+     * of its own.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "tide_tsunami_persists")
+    public static void tsunamiOutlivesItsTarget(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, FAR);
+        Pig pig = h.spawnWithNoFreeWill(EntityType.PIG, NEAR);
+        TideTitan boss = titan(h, TITAN_AT, 2);
+        AiRuleTests.idle(boss);
+        AiRuleTests.pin(boss, pig);
+        boss.setTarget(pig);
+        h.onEachTick(() -> {
+            if (boss.isAlive() && pig.isAlive()) boss.setTarget(pig);
+        });
+        float[] dealt = tracker(h, boss, p);
+        BossAttack tsunami = boss.attack("tsunami");
+        int impact = START + 1 + tsunami.impactTick();
+        h.runAfterDelay(START, () -> {
+            dealt[0] = 0;
+            boss.forceAttack(tsunami, pig);
+        });
+        h.runAfterDelay(impact + 2, pig::kill);
+        h.runAfterDelay(impact + 6, () -> {
+            h.assertTrue(pig.isDeadOrDying(), "the target died");
+            h.assertTrue(boss.currentAttack() == tsunami, "the tsunami rolls on without its target");
+        });
+        h.runAfterDelay(START + tsunami.duration() + 2, () -> {
+            float want = (float) (12 * ModConfig.BOSS_DAMAGE_MULT.get());
+            h.assertTrue(Math.abs(dealt[0] - want) < 0.01f, "the player further along was hit once after the target died, " + dealt[0] + " of " + want);
+            pig.discard();
+            done(h, boss, p);
             h.succeed();
         });
     }

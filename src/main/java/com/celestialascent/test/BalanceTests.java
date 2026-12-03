@@ -21,12 +21,15 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
+import java.util.function.BiConsumer;
 
 /** Pins every balance decision of B1 (plan Phase 8, BALANCE.md "Balance decisions"). */
 @GameTestHolder(CelestialAscent.MODID)
@@ -167,8 +170,6 @@ public final class BalanceTests {
 
     /** Where the Tide Titan stands in the real tsunami tests (in the test floor, as in TideTitanTests). */
     private static final BlockPos TIDE_AT = new BlockPos(8, 1, 11);
-    /** First tick a survival test player can be hurt, with a margin (as TideTitanTests). */
-    private static final int TIDE_START = 65;
     /** Chunks the real tsunami tests forced, and the blocks they put down off the floor (absolute), to undo. */
     private static final List<ChunkPos> TIDE_FORCED = new ArrayList<>();
     private static final List<BlockPos> TIDE_GROUND = new ArrayList<>();
@@ -192,113 +193,149 @@ public final class BalanceTests {
     }
 
     /**
-     * One real tsunami (a Tide Titan in stage 3, aimed due north at a player on the ground {@code ahead} blocks in front
-     * of it) over players at that same distance, so they share the crest's pass:
-     * <ul>
-     * <li>12 moved every tick through vanilla's held jump ({@link #jumpArc}), player o at phase o, side by side 1.2 blocks
-     *     apart either side of the one on the ground (within 7.2 blocks of the path, where the crest stands over 4
-     *     high);</li>
-     * <li>with {@code taper}, 12 more jumpers (phases 0 to 11) and one on the ground all at one spot 9.5 blocks east of
-     *     the path, where the wave tapers to a crest of 0.15: a jumper is above it on most ticks.</li>
-     * </ul>
-     * Every jumper is spared, every player on the ground is hit exactly once. Players off the floor get stone under
-     * them (helper y 1, as the floor), their chunks forced.
+     * A player in a real tsunami test: where it starts (helper coordinates, its feet), the hits it must take from the
+     * titan, the roll step its hit must land after (or -1), and what it does each tick ({@code step}: test ticks since
+     * the impact, below 0 before it; the roll step at the end of that tick sees it).
      */
-    private static void tsunamiOverJumpers(GameTestHelper h, double ahead, boolean taper) {
-        double z = TIDE_AT.getZ() + 0.5 - ahead;
-        List<ServerPlayer> players = new ArrayList<>(); // the jumpers first, then the ones on the ground
-        List<String> names = new ArrayList<>();
-        for (int o = 0; o < 12; o++) {
-            players.add(Bosses2Tests.survivalPlayer(h, new Vec3(8.5 + 1.2 * (o < 6 ? o - 6 : o - 5), 2, z)));
-            names.add("path, phase " + o);
-        }
-        if (taper) {
-            for (int o = 0; o < 12; o++) {
-                players.add(Bosses2Tests.survivalPlayer(h, new Vec3(18.0, 2, z)));
-                names.add("tapered side, phase " + o);
-            }
-        }
-        int jumpers = players.size();
-        ServerPlayer control = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, z));
-        players.add(control);
-        names.add("on the ground, on the path");
-        if (taper) {
-            players.add(Bosses2Tests.survivalPlayer(h, new Vec3(18.0, 2, z)));
-            names.add("on the ground, tapered side");
-        }
-        for (ServerPlayer p : players) {
-            BlockPos under = BlockPos.containing(p.getX(), h.absoluteVec(new Vec3(0, 1.5, 0)).y, p.getZ());
+    private record Rider(String name, Vec3 at, int hits, int landsAfter, BiConsumer<ServerPlayer, Integer> move) {}
+
+    /** Vanilla's held jump at phase {@code phase}: the feet at the arc's height for this step, on the ground on landing. */
+    private static Rider jumper(GameTestHelper h, String name, Vec3 at, int phase) {
+        List<Double> arc = jumpArc();
+        double floor = h.absoluteVec(at).y;
+        return new Rider(name + ", phase " + phase, at, 0, -1, (p, step) -> {
+            double y = arc.get(Math.floorMod(step + phase, arc.size()));
+            p.setPos(p.getX(), floor + y, p.getZ());
+            p.setOnGround(y <= 0);
+            p.setDeltaMovement(Vec3.ZERO);
+        });
+    }
+
+    /** A player on the ground (it says so each tick: test players never work it out), hit {@code hits} times. */
+    private static Rider grounded(String name, Vec3 at, int hits) {
+        return new Rider(name, at, hits, -1, (p, step) -> p.setOnGround(true));
+    }
+
+    /** The 12 held jumps (phases 0 to 11) side by side, 1.2 apart either side of x 8.5, at helper z {@code z}. */
+    private static List<Rider> pathRow(GameTestHelper h, double z) {
+        List<Rider> out = new ArrayList<>();
+        for (int o = 0; o < 12; o++) out.add(jumper(h, "path", new Vec3(8.5 + 1.2 * (o < 6 ? o - 6 : o - 5), 2, z), o));
+        return out;
+    }
+
+    /**
+     * One real tsunami (a Tide Titan in stage 3, aimed due north at the first rider, which stands on the path) over
+     * riders: each takes exactly its hits, landing after its step if it names one. Riders off the floor get stone under
+     * their feet (chunks forced, the area held as the test's ground), taken away after it and in {@code @AfterBatch}.
+     */
+    private static void tsunamiOver(GameTestHelper h, double ahead, List<Rider> riders) {
+        List<ServerPlayer> players = new ArrayList<>();
+        AABB held = null;
+        for (Rider r : riders) {
+            ServerPlayer p = Bosses2Tests.survivalPlayer(h, r.at());
+            players.add(p);
+            BlockPos under = BlockPos.containing(p.getX(), p.getY() - 0.5, p.getZ());
             BlockPos rel = h.relativePos(under);
-            if (rel.getX() >= 0 && rel.getX() < 16 && rel.getZ() >= 0 && rel.getZ() < 16) continue; // the floor's stone
+            if (rel.getX() >= 0 && rel.getX() < 16 && rel.getZ() >= 0 && rel.getZ() < 16 && rel.getY() == 1) continue; // the floor's stone
             ChunkPos c = new ChunkPos(under);
             if (!TIDE_FORCED.contains(c) && h.getLevel().setChunkForced(c.x, c.z, true)) TIDE_FORCED.add(c);
             if (!TIDE_GROUND.contains(under)) {
                 h.getLevel().setBlockAndUpdate(under, Blocks.STONE.defaultBlockState());
                 TIDE_GROUND.add(under);
             }
+            held = held == null ? new AABB(under) : held.minmax(new AABB(under));
         }
+        if (held != null) FailedTestCleanup.holdGround(h, held.inflate(2));
+        ServerPlayer target = players.get(0);
         TideTitan boss = TideTitanTests.titan(h, TIDE_AT, 2);
-        AiRuleTests.pin(boss, control);
-        boss.setTarget(control);
+        TideTitanTests.target(h, boss, target);
         AiRuleTests.idle(boss);
-        List<Double> arc = jumpArc();
-        int period = arc.size();
-        double floor = control.getY();
-        int[] hits = new int[players.size()];
+        BossAttack tsunami = boss.attack("tsunami");
+        int impact = TideTitanTests.START + 1 + tsunami.impactTick();
+        int[] hits = new int[riders.size()], landed = new int[riders.size()];
+        Arrays.fill(landed, -1);
         h.onEachTick(() -> {
-            if (boss.isAlive()) boss.setTarget(control);
-            long t = h.getTick();
-            for (int i = 0; i < jumpers; i++) {
-                ServerPlayer p = players.get(i);
-                double y = arc.get((int) ((t + i % 12) % period));
-                p.setPos(p.getX(), floor + y, p.getZ());
-                p.setOnGround(y <= 0);
-                p.setDeltaMovement(Vec3.ZERO);
-            }
+            int step = (int) (h.getTick() - impact);
+            for (int i = 0; i < riders.size(); i++) riders.get(i).move().accept(players.get(i), step);
             for (int i = 0; i < players.size(); i++) { // hits from the titan, counted on the tick they land
                 ServerPlayer p = players.get(i);
                 DamageSource src = p.getLastDamageSource();
-                if (p.getHealth() < p.getMaxHealth() && src != null && src.getEntity() == boss) hits[i]++;
+                if (p.getHealth() < p.getMaxHealth() && src != null && src.getEntity() == boss) {
+                    hits[i]++;
+                    landed[i] = step - 1; // the roll runs at the end of its tick, after this tick's check
+                }
                 p.setHealth(p.getMaxHealth());
             }
         });
-        BossAttack tsunami = boss.attack("tsunami");
-        h.runAfterDelay(TIDE_START, () -> {
-            java.util.Arrays.fill(hits, 0);
-            boss.forceAttack(tsunami, control);
+        h.runAfterDelay(TideTitanTests.START, () -> {
+            Arrays.fill(hits, 0);
+            boss.forceAttack(tsunami, target);
         });
-        h.runAfterDelay(TIDE_START + tsunami.duration() + 2, () -> {
-            List<String> caught = new ArrayList<>();
-            for (int i = 0; i < jumpers; i++) if (hits[i] > 0) caught.add(names.get(i));
-            CoreTests.eq(h, List.of(), caught, "held jumps the crest caught " + ahead + " ahead (TSUNAMI_JUMP " + TideTitan.TSUNAMI_JUMP
+        h.runAfterDelay(TideTitanTests.START + tsunami.duration() + 2, () -> {
+            List<String> wrong = new ArrayList<>();
+            for (int i = 0; i < riders.size(); i++) {
+                Rider r = riders.get(i);
+                if (hits[i] > 0) com.mojang.logging.LogUtils.getLogger().info("[Balance] tsunami ahead={} rider='{}' hits={} the last on roll step {}", ahead, r.name(), hits[i], landed[i]);
+                if (hits[i] != r.hits()) wrong.add(r.name() + ": " + hits[i] + " hits, not " + r.hits());
+                else if (r.landsAfter() >= 0 && landed[i] <= r.landsAfter()) wrong.add(r.name() + ": hit on step " + landed[i] + ", not after " + r.landsAfter());
+            }
+            CoreTests.eq(h, List.of(), wrong, "players the tsunami hit wrongly " + ahead + " ahead (TSUNAMI_JUMP " + TideTitan.TSUNAMI_JUMP
                     + ", TSUNAMI_SETTLE " + TideTitan.TSUNAMI_SETTLE + ")");
-            for (int i = jumpers; i < players.size(); i++) CoreTests.eq(h, 1, hits[i], "hits on the player " + names.get(i) + ", " + ahead + " ahead");
-            AiRuleTests.unpin(boss);
-            boss.discard();
-            for (ServerPlayer p : players) h.getLevel().getServer().getPlayerList().remove(p);
-            CoreTests.clearWeather(h.getLevel());
+            TideTitanTests.done(h, boss, players.toArray(ServerPlayer[]::new));
             tideGroundBack(h.getLevel());
             h.succeed();
         });
     }
 
     /**
-     * Tide (spec §4), the real wave: a held jump is spared at all 12 phases mid-zone (8.1 blocks ahead: a crest pass of
-     * 4 steps), on the path and where the wave tapers at its side (above its crest counts as clearing it); a player on the
-     * ground beside them is hit once. In a batch of its own (its players would be other tests' targets).
+     * Tide (spec §4), the real wave mid-zone, 8.1 blocks ahead (a crest pass of 4 steps, steps 14 to 17):
+     * <ul>
+     * <li>a held jump is spared at all 12 phases, on the path and 9.5 blocks to the side, where the wave tapers to a crest
+     *     of 0.15 (the crest is over a player where its sweep is, whatever its reach: the jump's high ticks count there);
+     *     a player on the ground is hit once, on the path and there;</li>
+     * <li>a player on the ground on one block at the other tapered side (above the crest without clearing it) is
+     *     spared;</li>
+     * <li>a player on the ground 10 to the side who steps out of the zone sideways while the crest is over it (steps 16
+     *     to 20) and back once the front has passed is spared: it got out from under the crest.</li>
+     * </ul>
+     * In a batch of its own (its players would be other tests' targets).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "b1_balance_tide_wave")
     public static void tsunamiSparesAHeldJumpAtEveryPhase(GameTestHelper h) {
-        tsunamiOverJumpers(h, 8.1, true);
+        double z = TIDE_AT.getZ() + 0.5 - 8.1;
+        List<Rider> riders = new ArrayList<>();
+        riders.add(grounded("on the ground, on the path", new Vec3(8.5, 2, z), 1));
+        riders.addAll(pathRow(h, z));
+        for (int o = 0; o < 12; o++) riders.add(jumper(h, "tapered side", new Vec3(18.0, 2, z), o));
+        riders.add(grounded("on the ground, tapered side", new Vec3(18.0, 2, z), 1));
+        riders.add(grounded("on the ground on a block, tapered side", new Vec3(-1.0, 3, z), 0));
+        Vec3 in = new Vec3(8.5 - 10, 2, z);
+        riders.add(new Rider("on the ground, out of the zone sideways under the crest", in, 0, -1, (p, step) -> {
+            Vec3 at = h.absoluteVec(step >= 16 && step <= 20 ? in.add(-1, 0, 0) : in);
+            p.setPos(at.x, at.y, at.z);
+            p.setOnGround(true);
+        }));
+        tsunamiOver(h, 8.1, riders);
     }
 
     /**
      * Tide (spec §4), the zone's far end: in its last 0.2 blocks (26.3 of 26.4 ahead) the crest's pass is 3 steps only
-     * with {@link TideTitan#TSUNAMI_SETTLE} (the front arrives on the run's last ACTIVE step and stays); a held jump is
-     * spared at all 12 phases there, and the wave, breaking, still hits a player on the ground once.
+     * with {@link TideTitan#TSUNAMI_SETTLE} (the front arrives on the run's last ACTIVE step and stays): a held jump is
+     * spared at all 12 phases there, and the wave, breaking, still hits a player on the ground once. A second player on
+     * the ground there takes a stronger hit 2 steps before its pass ends (on the roll's last step), so the wave's is
+     * swallowed: it lands once the cooldown is over, on a retry after the roll's last step.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "b1_balance_tide_end")
     public static void tsunamiSettlesOverTheZonesEnd(GameTestHelper h) {
-        tsunamiOverJumpers(h, 26.3, false);
+        double z = TIDE_AT.getZ() + 0.5 - 26.3;
+        int last = TideTitan.TSUNAMI_STEPS + TideTitan.TSUNAMI_SETTLE;
+        List<Rider> riders = new ArrayList<>();
+        riders.add(grounded("on the ground, on the path", new Vec3(8.5, 2, z), 1));
+        riders.addAll(pathRow(h, z));
+        riders.add(new Rider("on the ground, the wave's hit swallowed", new Vec3(8.5, 2, z), 1, last, (p, step) -> {
+            p.setOnGround(true);
+            if (step == last - 2) h.assertTrue(p.hurt(h.getLevel().damageSources().generic(), 15), "the stronger hit landed");
+        }));
+        tsunamiOver(h, 26.3, riders);
     }
 }

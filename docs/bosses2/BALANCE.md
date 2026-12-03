@@ -1194,7 +1194,7 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
     standing above the crest (or far below its ground). It is spared for the rest of that tsunami (a per-run set);
   - **in the sweep and reached, it is under the crest.** The pass ends without a clearing tick once the front has gone
     `WAVE_SWEEP_DEPTH` past it (`Fx2Hits.wavePassed`), or on the roll's last step: then it is struck, on that tick,
-    and from there the retries (`owed`, `RETRY_TICKS`) work as before;
+    and from there the retries (`owed`, `RETRY_TICKS`) work as before, past the roll's last step too (review, below);
   - knocked ahead of the front, it is not struck then: when the sweep comes back its pass goes on. Out of the zone
     sideways it is not struck either, and if it was away from the zone on the step before its pass ends, it got out
     from under the crest and is not struck later;
@@ -1215,8 +1215,10 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
 - **The sides (coordinator's decision).** The wave tapers in its outer blocks. Its crest's drawn top, per side offset
   over every step of the pass: 6 to 7 near the path, 4.5 to 5.3 at ±7, 1.03 to 1.34 at ±8.5, 0.44 to 0.57 at ±9,
   0.13 to 0.16 at ±9.5, 0 at ±10.5. There a held jump stands above the crest on most ticks and is under it only on its
-  low ones; counting only "over and clearing" ticks would strike it at the end of most passes. Above the crest counts
-  as clearing it.
+  low ones. Were "over" the crest reaching it (`waveHits`) rather than the sweep (`waveOver`), its high ticks would
+  count for nothing and it would be struck at the end of most passes; over the sweep they clear (by `clearsTheWave` as
+  well). Above the crest also counts as clearing it for a creature that is not jumping: one standing on a block over
+  the low crest is not under it, and is spared.
 - **What changes for a player:** holding jump through the wave always clears it, as holding swim does; a single jump
   clears if the feet are 0.4 up on any tick of the crest's pass (a jump is that high for 10 ticks); standing on the
   ground, or wading, is hit once (12, ultimate) as before, 3 to 5 ticks later. At the wave's low sides a jumper is
@@ -1228,10 +1230,22 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
     side 1.2 apart either side of a player on the ground on the path (x 1.3 to 15.7; 1.2, not 1.25, so the player on the
     ground stands on the path's line and the aim runs due north); and 12 more jumpers and one on the ground at one spot
     9.5 to the side, where the crest is 0.15 high. Every jumper is spared; each player on the ground is hit exactly
-    once;
+    once (review:) and two more on the ground take no hit:
+    - one standing on a block 9.5 to the other side (feet 1 over the wave's ground, above the crest, not clearing it);
+    - one 10 to the side who steps out of the zone sideways (to 11) on roll steps 16 to 20, while the crest is over it
+      (it is under the crest from step 14), and back once the front has passed: it got out from under the crest;
   - `BalanceTests.tsunamiSettlesOverTheZonesEnd` (`b1_balance_tide_end`, a batch of its own): the same row 26.3 ahead,
     in the zone's last 0.2 blocks, on stone put down past the floor (chunks forced, both undone after it and in
-    `@AfterBatch`). Every jumper is spared; the player on the ground is hit exactly once;
+    `@AfterBatch`; review: the area held as the test's ground, `FailedTestCleanup.holdGround`). Every jumper is spared;
+    the player on the ground is hit exactly once (on the settle step). A second player on the ground there takes a
+    stronger hit 2 steps before its pass ends, so the wave's hit is swallowed: it lands once on a retry after the roll's
+    last step (roll step 57);
+  - `TideTitanTests.tsunamiOutlivesItsTarget` (`tide_tsunami_persists`, review): the tsunami's target, a pig 3 blocks
+    ahead, is killed 2 ticks after the impact; the attack runs on, and a player on the ground 8 blocks ahead is hit
+    once;
+  - `Fx2Tests.waveOverIsWaveHitsWithoutTheHeight` (`fx2`, review): on 12 random waves (some with gap lanes), every
+    `waveHits` lies under a `waveOver`, the two agree on the front's ground, and once `wavePassed` at t no sweep from
+    t on is over the position;
   - `TideTitanTests.immuneVictimTakesTheTsunamiLater` (`tide_tsunami_immune`): the stronger hit moves from 11 to 16
     ticks after the impact. The player 8 blocks ahead is under the crest from step 13 to 17 and now reached on step 18
     (it was step 13), so the stronger hit still comes 2 ticks before the wave's and the retry ends 12 ticks after it, as
@@ -1244,8 +1258,26 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
     |---|---|
     | the deferral (the plan's first-tick decision, settle step kept) | mid-zone: path phases 10 and 11 and five phases at the tapered side caught; far end: two phases caught |
     | the settle step (`TSUNAMI_SETTLE` 0) | far end: one phase caught |
-    | above the crest as clearing (only `clearsTheWave` clears) | mid-zone: five phases at the tapered side caught |
+    | "over" read as `waveHits`, not `waveOver` (above the crest neither clears nor ends the pass) | mid-zone: five phases at the tapered side caught |
+    | above the crest as clearing (the `!waveHits \|\|` clause dropped: only `clearsTheWave` clears; review) | mid-zone: the player on a block at the tapered side hit once |
+    | getting out from under the crest (the rule for a creature away from the zone on the step before; review) | mid-zone: the player who stepped out sideways hit once |
+    | the retries past the roll's end (the roll stops at its last step; review) | far end: the player whose hit was swallowed takes none |
+    | `.persists()` on the tsunami (review) | `tsunamiOutlivesItsTarget`: the tsunami ends with its target |
     | `TSUNAMI_JUMP` 0.5 | the pure test: phases [9, 10]; mid-zone: one phase; far end: two phases |
+- **Retries past the roll's end (review).** With the deferral a creature is struck later in the roll, so the zone's
+  last 2.5 blocks or so lost most of their `RETRY_TICKS` (at 26.3 ahead, struck on the roll's last step, all of them).
+  `RETRY_TICKS` retry steps now follow the roll's last step, for creatures owed a hit only (`crestPass` runs only up to
+  the last step); the steps end 59 ticks after the impact, inside the attack's recovery (63). The splash and its sound
+  stay on the roll's steps. Like any `later()`, the settle step and the retries are dropped once the attack ends early
+  (`endedEarly`), also by a stagger in its recovery, where they run.
+- **The tsunami persists (review).** It was not `.persists()`, so its target dying (in a group, the first death) ended
+  the run and dropped every hit still to come, and with the deferral also those of creatures partway through their
+  pass. LANE-GUIDE rule 20 names it among the channelled area moves that must persist ("a whirlpool or tsunami"): it is
+  aimed in `onStart` (`aimFrom`, `aimDir`, `aimZone`), its `onTick` only holds the facing it captured and `onImpact`
+  hits through its zone, so neither needs the live target. `.persists()` changes nothing else: the attack's windows,
+  its timings file and the AI's choice of attacks are the same; a lost target only no longer ends it (the boss then
+  turns toward no one, as for the Storm Titan's tempest). The whirlpool, which rule 20 names too, is still not
+  `.persists()` (outside this task).
 - **The survey** (`-Pbench -PtestOnly='^bench_survey_tide_titan:'`): the tsunami's row is unchanged (largest hit 12,
   total 12, worst run 12, most in 20 ticks 12, landed 5/5); its hit lands 5 ticks later (`last` 22 → 27 ticks after the
   start). The fight bench is not re-run: its victim stands still and takes the same single hit, later, and nothing of

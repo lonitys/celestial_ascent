@@ -822,6 +822,55 @@ public final class Fx2Tests {
         });
     }
 
+    /**
+     * {@link Fx2Hits#waveOver} and {@link Fx2Hits#wavePassed}: {@code waveHits} is {@code waveOver} plus the crest's
+     * height, so every hit lies under a sweep, and on the front's ground (where the height check always holds) the two
+     * agree; once the front has passed a position at t, no sweep from t on lies over it again. On waves in every
+     * direction, size, slope and speed, some with gap lanes, at every tick (and half tick) of their life.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 200)
+    public static void waveOverIsWaveHitsWithoutTheHeight(GameTestHelper h) {
+        java.util.Random r = new java.util.Random(11);
+        List<String> problems = new ArrayList<>();
+        int hits = 0, passes = 0;
+        for (int w = 0; w < 12 && problems.size() < 5; w++) {
+            Vec3 from = new Vec3(r.nextDouble() * 40 - 20, 64 + r.nextDouble() * 6, r.nextDouble() * 40 - 20);
+            double ang = r.nextDouble() * Math.PI * 2, len = 6 + r.nextDouble() * 30;
+            Vec3 to = from.add(Math.cos(ang) * len, r.nextDouble() * 8 - 4, Math.sin(ang) * len);
+            Spec s = Fx2.wave(from, to, 1 + r.nextDouble() * 10, 1 + r.nextDouble() * 7, 10 + r.nextInt(50)).seed(w + 1);
+            if (w % 3 == 0) s = s.gaps(0xFFFF00FF);
+            int life = Fx2Hits.life(s);
+            AABB around = Fx2Hits.waveSweepBox(s, 0, life).inflate(3);
+            for (int i = 0; i < 200 && problems.size() < 5; i++) {
+                Vec3 p = new Vec3(around.minX + r.nextDouble() * around.getXsize(), around.minY + r.nextDouble() * around.getYsize(),
+                        around.minZ + r.nextDouble() * around.getZsize());
+                for (int k = 1; k <= life; k++) {
+                    boolean over = Fx2Hits.waveOver(s, k - 1, k, p);
+                    if (Fx2Hits.waveHits(s, k - 1, k, p)) {
+                        hits++;
+                        if (!over) problems.add("wave " + w + " tick " + k + ": hit but not over at " + p);
+                    }
+                    Vec3 ground = new Vec3(p.x, Fx2Hits.waveFrontPoint(s, k).y, p.z);
+                    if (Fx2Hits.waveHits(s, k - 1, k, ground) != Fx2Hits.waveOver(s, k - 1, k, ground)) {
+                        problems.add("wave " + w + " tick " + k + ": on the ground hit and over disagree at " + ground);
+                    }
+                }
+                double t = 0;
+                while (t <= life && !Fx2Hits.wavePassed(s, t, p)) t += 0.5;
+                if (t > life) continue;
+                passes++;
+                for (double a = t; a <= life + 5; a += 0.5) {
+                    for (double b : new double[] {a, a + 0.5, a + 1, a + 7.5, life + 5}) {
+                        if (Fx2Hits.waveOver(s, a, b, p)) problems.add("wave " + w + ": passed at " + t + " but over from " + a + " to " + b + " at " + p);
+                    }
+                }
+            }
+        }
+        CoreTests.eq(h, List.of(), problems.subList(0, Math.min(5, problems.size())), "waveOver and wavePassed against waveHits");
+        check(h, hits > 1000 && passes > 500, "enough to judge: " + hits + " hits, " + passes + " passed positions");
+        h.succeed();
+    }
+
     /** The crest top bounds the drawn wave at its lane (body and face, all through its life, lava too): waveHits never misses what shows. */
     @GameTest(template = CoreTests.FLOOR, batch = BATCH, timeoutTicks = 200)
     public static void waveCrestTopBoundsTheDrawnColumn(GameTestHelper h) {

@@ -183,9 +183,11 @@ public class TideTitan extends TitanBoss {
      * pass of 3 steps like the rest of it (without it 2, the run ended on the tick the front arrived; a held jump was
      * caught there at 1 of its 12 phases). It runs through later() a tick after the roll's last step, past the attack's
      * ACTIVE (in its RECOVERY, where that step already runs), a tick after the zone's warning ends, while the wave is
-     * still drawn there, breaking. The attack's windows, the clip's timings and the zone's fill are unchanged. Its break
-     * has only begun (1/20 of {@code Fx2Hits.WAVE_BREAK}), the reach takes the higher crest of the step's start and end,
-     * and a player on the ground is within {@code Fx2Hits.WAVE_HIT_MARGIN} of any crest: it is still reached there.
+     * still drawn there, breaking; like any later(), it is dropped if the attack has ended early by then
+     * ({@code endedEarly}: a stagger on that very tick too). The attack's windows, the clip's timings and the zone's
+     * fill are unchanged. Its break has only begun (1/20 of {@code Fx2Hits.WAVE_BREAK}), the reach takes the higher
+     * crest of the step's start and end, and a player on the ground is within {@code Fx2Hits.WAVE_HIT_MARGIN} of any
+     * crest: it is still reached there.
      */
     public static final int TSUNAMI_SETTLE = 1;
 
@@ -212,7 +214,8 @@ public class TideTitan extends TitanBoss {
     public static final int JET_EVERY = 10, WHIRL_EVERY = 10;
     private static final int VOLLEY_FLIGHT = 5, VOLLEY_SPEARS = 3;
     private static final double VOLLEY_RANGE = 40;
-    private static final int TSUNAMI_STEPS = 48;
+    /** The tsunami's roll steps while its front crosses the zone (its ACTIVE is one longer). */
+    public static final int TSUNAMI_STEPS = 48;
     private static final double TSUNAMI_SPEED = 0.55, TSUNAMI_HALF_WIDTH = 10.5, TSUNAMI_BAND = 0.9;
     /** A water spout lifts a hidden target out of its cover: it needs this many free blocks above it. */
     private static final double SPOUT_ROOM = 5;
@@ -497,7 +500,8 @@ public class TideTitan extends TitanBoss {
 
     private void registerStageThree() {
         // Ultimate: a wall of water rolls across the arena. Only a jump clears it (in the tide: swimming up).
-        attacks.add(BossAttack.of("tsunami").ultimate().phase(2).range(0, 22).cooldown(360).weight(9)
+        // It persists (LANE-GUIDE rule 20): aimed in onStart, it hits through its zone, so a lost target stops nothing.
+        attacks.add(BossAttack.of("tsunami").ultimate().phase(2).range(0, 22).cooldown(360).weight(9).persists()
                 .windup(16).active(TSUNAMI_STEPS + 1).recovery(14)
                 .onEnd((b, t, i) -> forgetRunFx())
                 .onStart((b, t, i) -> {
@@ -981,8 +985,10 @@ public class TideTitan extends TitanBoss {
      * of the run; a pass that ends without a clearing tick (the front gone past, or the run's last step) reaches it. A
      * hit counts once it lands: an enemy reached whose damage cooldown swallowed the hit is tried again for
      * {@link #RETRY_TICKS} ticks while it stays in the zone, whatever it does then (a jump after it was reached clears
-     * nothing; one that cleared the crest is never tried behind it). Through later(), so a cut ultimate rolls no further;
-     * each hit lands as ultimate damage.
+     * nothing; one that cleared the crest is never tried behind it), also past the roll's last step: retry steps follow
+     * it, for those owed a hit only. Through later(), so a cut ultimate rolls no further: like any later(), a step is
+     * dropped once the attack ends early ({@code endedEarly}), also by a stagger in its RECOVERY, where the settle step
+     * and the retries run. Each hit lands as ultimate damage. The attack persists: a lost target does not stop the wave.
      */
     private void tsunami() {
         Set<UUID> hit = new HashSet<>();
@@ -1005,9 +1011,10 @@ public class TideTitan extends TitanBoss {
         }
         waveHitSpec = wave;
         int pre = k0, last = TSUNAMI_STEPS + TSUNAMI_SETTLE;
-        for (int k = 0; k <= last; k++) {
+        for (int k = 0; k <= last + RETRY_TICKS; k++) { // past the roll's last step: the retries of those reached only
             int step = k;
             Runnable roll = () -> {
+                if (step > last && owed.isEmpty()) return;
                 double t0 = pre + Math.max(0, step - 1), t1 = pre + step;
                 asUltimate(() -> {
                     for (LivingEntity e : enemiesIn(zoneBox(zone))) { // the wave's sweep lies in it, and those still owed a hit
@@ -1016,7 +1023,7 @@ public class TideTitan extends TitanBoss {
                         Integer until = owed.get(id);
                         if (until != null) {
                             if (step > until) continue; // once reached, owed: tried again whatever it does, until then
-                        } else if (cleared.contains(id) || !crestPass(wave, t0, t1, e, step, step == last, under, cleared)) {
+                        } else if (step > last || !crestPass(wave, t0, t1, e, step, step == last, under, cleared)) {
                             continue;
                         }
                         under.remove(id);
@@ -1030,6 +1037,7 @@ public class TideTitan extends TitanBoss {
                         e.setAirSupply(Math.max(0, e.getAirSupply() - 100));
                     }
                 });
+                if (step > last) return;
                 if (step % 4 == 0) { // droplets kicked up at its foot: the accent, the wall of water itself is drawn
                     Vec3 f = Fx2Hits.waveFrontPoint(wave, t1);
                     sl().sendParticles(ParticleTypes.SPLASH, f.x, f.y + 0.5, f.z, 10, TSUNAMI_HALF_WIDTH * 0.5, 0.3, TSUNAMI_HALF_WIDTH * 0.5, 0.2);
@@ -1042,10 +1050,11 @@ public class TideTitan extends TitanBoss {
     }
 
     /**
-     * One step of the crest's pass over an enemy inside the zone, neither reached nor cleared yet (B1, spec §4: the
-     * tsunami is as escapable by jumping as by swimming up, so the whole pass decides, not its first tick). Whether the
-     * pass reaches it now:
+     * One step of the crest's pass over an enemy inside the zone, not reached yet (B1, spec §4: the tsunami is as
+     * escapable by jumping as by swimming up, so the whole pass decides, not its first tick). Whether the pass reaches
+     * it now:
      * <ul>
+     * <li>it cleared the crest earlier in this run: never;</li>
      * <li>the sweep lies over it ({@code Fx2Hits.waveOver}) and the wave does not reach it ({@link #clearsTheWave}, or
      *     it stands above the crest, as at the wave's tapering sides, or far below its ground): it cleared the crest,
      *     spared for this run;</li>
@@ -1056,11 +1065,13 @@ public class TideTitan extends TitanBoss {
      *     (out sideways) on the step before, it got out from under, and is no longer under the crest.</li>
      * </ul>
      *
-     * @param under the enemies under the crest, each with the last step it was seen in the zone
+     * @param under   the enemies under the crest, each with the last step it was seen in the zone
+     * @param cleared the enemies that cleared the crest in this run
      */
     private static boolean crestPass(Fx2.Spec wave, double t0, double t1, LivingEntity e, int step, boolean lastStep,
                                      Map<UUID, Integer> under, Set<UUID> cleared) {
         UUID id = e.getUUID();
+        if (cleared.contains(id)) return false;
         Vec3 pos = e.position();
         if (Fx2Hits.waveOver(wave, t0, t1, pos)) {
             if (!Fx2Hits.waveHits(wave, t0, t1, pos) || clearsTheWave(e)) {
