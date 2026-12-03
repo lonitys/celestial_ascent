@@ -192,10 +192,16 @@ public final class VoidSovereignTests {
     /**
      * NBT for a Sovereign whose abyssal throne began {@code ago} ticks before now, round the ground at {@code centre}
      * (relative), with the rings in {@code crumbled} (bit k: ring k, 0 the outermost) crumbled before: as a reload finds it.
+     * It never builds a start before game time 0, which the Sovereign reads as no throne: a test with {@code ago > 0}
+     * has {@code setupTicks} of at least {@code ago}, so the game time has reached it when the test begins (the first
+     * test of a narrow {@code -PtestOnly} run begins near game time 0), and fails here if it has not.
      */
     private static CompoundTag throneTag(GameTestHelper h, BlockPos centre, long ago, int crumbled) {
+        long now = h.getLevel().getGameTime();
+        h.assertTrue(now >= ago, "a throne begun " + ago + " ticks before game time " + now
+                + " would count as none: give the test setupTicks of at least " + ago);
         CompoundTag tag = new CompoundTag();
-        tag.putLong("ThroneStart", h.getLevel().getGameTime() - ago);
+        tag.putLong("ThroneStart", now - ago);
         tag.put("ThroneCentre", NbtUtils.writeBlockPos(h.absolutePos(centre)));
         tag.putInt("ThroneRings", crumbled);
         return tag;
@@ -1418,17 +1424,23 @@ public final class VoidSovereignTests {
     }
 
     /**
+     * Ticks before the load the throne of {@link #throneSurvivesAReload} began (ring 4 due 5 ticks before the load); the
+     * test's setupTicks ({@link #throneTag}).
+     */
+    private static final long RELOAD_AGO = VoidSovereign.THRONE_WARN + 4L * VoidSovereign.THRONE_STEP + 5;
+
+    /**
      * The throne outlives a reload (trap 5), and no ring crumbles unwarned after one, nor out of turn, nor for a moment:
      * a Sovereign loaded with a throne begun 333 ticks before, rings 0 to 3 crumbled (as a restart finds it: ring 4 was
      * due 5 ticks ago, unwarned, ring 5 is due in 67) shows ring 4's warning at once and crumbles it a whole warning
      * ({@link VoidSovereign#THRONE_WARN}) later. Ring 5 would come {@link VoidSovereign#THRONE_STEP} after it, past its
      * own restore: it does not crumble at all (it used to crumble 27 ticks after ring 4, both inside one warning).
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_throne_reload")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_throne_reload", setupTicks = RELOAD_AGO)
     public static void throneSurvivesAReload(GameTestHelper h) {
         Runnable undo = thickFloor(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
-        long ago = VoidSovereign.THRONE_WARN + 4L * VoidSovereign.THRONE_STEP + 5;
+        long ago = RELOAD_AGO;
         VoidSovereign boss = sovereign(h, new BlockPos(8, 1, 8), 2, throneTag(h, new BlockPos(8, 1, 8), ago, 0b1111));
         BossClock clock = BossClock.of(h, boss);
         target(h, boss, p);
@@ -1462,6 +1474,12 @@ public final class VoidSovereignTests {
     }
 
     /**
+     * Ticks before the load the throne of {@link #ringsDueAfterALoadComeOneAtATime} began (rings 0 to 2 due while the
+     * Sovereign was away); the test's setupTicks ({@link #throneTag}).
+     */
+    private static final long RINGS_AGO = VoidSovereign.THRONE_WARN + 2L * VoidSovereign.THRONE_STEP + 5;
+
+    /**
      * Rings that came due while the Sovereign was away come one at a time after a load: in ring order,
      * {@link VoidSovereign#THRONE_STEP} apart, each after its own whole warning; a ring that would then be open for less
      * than {@link VoidSovereign#THRONE_MIN_OPEN} ticks before it comes back is skipped. A throne begun 189 ticks before,
@@ -1469,11 +1487,11 @@ public final class VoidSovereignTests {
      * 3 would come at 256 and be back at 291, so it, and the inner two after it, are skipped. Only ring 0's warning shows
      * at first (they all used to warn and crumble on one tick: a band 6 blocks wide). In a batch of its own.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 180, batch = "sovereign_throne_reload_rings")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 180, batch = "sovereign_throne_reload_rings", setupTicks = RINGS_AGO)
     public static void ringsDueAfterALoadComeOneAtATime(GameTestHelper h) {
         Runnable undo = thickFloor(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
-        long ago = VoidSovereign.THRONE_WARN + 2L * VoidSovereign.THRONE_STEP + 5;
+        long ago = RINGS_AGO;
         long loaded = h.getLevel().getGameTime();
         VoidSovereign boss = sovereign(h, new BlockPos(8, 1, 8), 2, throneTag(h, new BlockPos(8, 1, 8), ago, 0));
         BossClock clock = BossClock.of(h, boss);
@@ -1507,17 +1525,23 @@ public final class VoidSovereignTests {
     }
 
     /**
+     * Ticks before the load the throne of {@link #throneLeavesAnOpenPitOneDeep} began (ring 5 due 50 ticks after the
+     * load); the test's setupTicks ({@link #throneTag}).
+     */
+    private static final long PIT_AGO = VoidSovereign.THRONE_WARN + (long) (VoidSovereign.THRONE_RINGS - 1) * VoidSovereign.THRONE_STEP - 50;
+
+    /**
      * A throne ring over a pit that is open already (a collapse pit, a natural hole) never deepens it: the floor one
      * block down stays, though a whole block under it (the superflat ground) would have let it crumble. In a batch of
      * its own.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sovereign_throne_pit")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 140, batch = "sovereign_throne_pit", setupTicks = PIT_AGO)
     public static void throneLeavesAnOpenPitOneDeep(GameTestHelper h) {
         Runnable undo = thickFloor(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
         // Ring 5 (6 to 8 blocks off the middle) is due 50 ticks after the load, with its whole warning; the outer five
         // crumbled before.
-        long ago = VoidSovereign.THRONE_WARN + (long) (VoidSovereign.THRONE_RINGS - 1) * VoidSovereign.THRONE_STEP - 50;
+        long ago = PIT_AGO;
         VoidSovereign boss = sovereign(h, new BlockPos(8, 1, 8), 2, throneTag(h, new BlockPos(8, 1, 8), ago, OUTER_FIVE));
         target(h, boss, p);
         AiRuleTests.idle(boss);
@@ -1659,7 +1683,13 @@ public final class VoidSovereignTests {
      * With arena changes off the throne crumbles nothing, but its zone stands over the rings that would have gone and
      * hurts whoever stands there; the floor within its inner radius is safe as ever. In a batch of its own.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "sovereign_throne_off")
+    /**
+     * Ticks before the load the throne of {@link #throneWithoutArenaChanges} began (ring 5 due {@code START + 10} ticks
+     * after the load); the test's setupTicks ({@link #throneTag}).
+     */
+    private static final long OFF_AGO = VoidSovereign.THRONE_WARN + (long) (VoidSovereign.THRONE_RINGS - 1) * VoidSovereign.THRONE_STEP - (START + 10);
+
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "sovereign_throne_off", setupTicks = OFF_AGO)
     public static void throneWithoutArenaChanges(GameTestHelper h) {
         arenaBefore = ModConfig.ARENA_CHANGES.get();
         ModConfig.ARENA_CHANGES.set(false);
@@ -1668,7 +1698,7 @@ public final class VoidSovereignTests {
         ServerPlayer inner = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
         ServerPlayer ring = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 1.5));
         // Ring 5 (where the second player stands) goes on START + 10, once the test players can be hurt, back 40 later.
-        long ago = VoidSovereign.THRONE_WARN + (long) (VoidSovereign.THRONE_RINGS - 1) * VoidSovereign.THRONE_STEP - (START + 10);
+        long ago = OFF_AGO;
         VoidSovereign boss = sovereign(h, new BlockPos(8, 1, 8), 2, throneTag(h, new BlockPos(8, 1, 8), ago, OUTER_FIVE));
         target(h, boss, inner);
         AiRuleTests.idle(boss);
