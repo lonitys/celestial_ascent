@@ -78,6 +78,9 @@ of the damage. A pillar without its crystal crumbles (its edits end) within half
   The poise and the loot share count the health lost, so the cut hit. Damage that bypasses invulnerability (`/kill`) is
   not cut. **For phase 3:** while shielded, one capped hit no longer staggers it (8 % x 0.7 x armour stays under the 6 %
   poise).
+  Since B1 Task 12: no `PillarWard`; the ward's cut is `AstralSeraph.reduceFinalDamage`, the boss's own step inside the
+  safety net's (`CelestialBoss.finalDamage`), see LANE-GUIDE §3.11. Since Task 23 the poise share is 0.09: two capped
+  hits stagger it shielded too (BALANCE.md Task 23).
 - **Without arena edits** a refused pillar is a radiant well (a `Hazard`, radius 2.5, 400 ticks, strikes 9 every 40
   ticks), which never strikes during the stage change's scene (rule 4.6) and does not shield the seraph: there is
   nothing to break, so nothing can end a shield. A refused choir crystal is a well too (steady zone, Glowing for whoever
@@ -123,8 +126,8 @@ of the damage. A pillar without its crystal crumbles (its edits end) within half
 ### Framework additions and shared files touched
 
 No framework class changed (`boss/*`, `core/Fx`). The pillars' ward is a game-bus listener of the seraph's own, a
-nested `@EventBusSubscriber` (`AstralSeraph.PillarWard`, `LivingDamageEvent.Pre`), not a framework hook. Shared files,
-all additive:
+nested `@EventBusSubscriber` (`AstralSeraph.PillarWard`, `LivingDamageEvent.Pre`), not a framework hook. (Since B1 Task
+12 it is the framework hook `reduceFinalDamage`, see LANE-GUIDE §3.11.) Shared files, all additive:
 
 | File | Change | Why |
 |---|---|---|

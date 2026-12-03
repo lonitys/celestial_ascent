@@ -1440,9 +1440,9 @@ public final class MagmaTitanTests {
      * shell health left, a hit of 48 (the 8 % cap of 600) costs the titan 2.5 + 43 = 45.5 (here measured against the same
      * hit on the bare titan, in case the cap is scaled). Legacy tuning, without B1's safety net: within one window the
      * titan loses the bare 8 % hit 24 ticks earlier and about 7.1 % while the shell is worn down (half of the 85 the shell
-     * takes), already more than the Magma Titan's 14.4 % per 100 ticks (its target length 1740, plan Task 21), so the
-     * net would hold the breaking hit back; even without the bare hit, the wear and the breaking hit (7.6 %) would pass
-     * it.
+     * takes), 15.1 %, already more than the Magma Titan's 13.6 % per 100 ticks (100 / 736: 40 % of its target length 1840,
+     * plan Task 33), so the net would hold the breaking hit back; even without the bare hit, the wear and the breaking
+     * hit (7.6 %) would pass it (14.7 %).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_shell_break")
     public static void shellBreakingHitPassesTheRestInFull(GameTestHelper h) {

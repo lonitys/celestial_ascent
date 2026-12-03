@@ -177,6 +177,8 @@ reach wider): see gotchas.
   **Open for the balance pass (not changed):** in the stage-3 tide, two blocks deep, holding swim-up always clears the
   tsunami (a swimmer rises off the floor and soon surfaces), while on land it takes a jump timed to the wall. The
   ultimate is easier to dodge in its own tide than out of it.
+  Since B1: `TSUNAMI_JUMP` 0.4 (was 0.8) and the crest's whole pass decides, so a held jump clears at every phase, as
+  swimming up does; see BALANCE.md Task 26.
 - **A wave's hit counts once it lands** (trap 6; `strike` from the base): a hit the victim's damage cooldown swallows
   is tried again. The tidal wave tries every enemy in its zone on the stretch its crest rolled over in the last
   `RETRY_TICKS` (10) ticks (the crest passes a standing player in 1 to 3 ticks); the lunge, shorter than a cooldown,
@@ -1211,7 +1213,7 @@ row (the lane's end).
 | `obsidian_shell` | 2-3 | 15/3/12 | 0-24 | 600 | 8 | none | a shell with 15 % of its max health for 400 ticks at most; while it holds the titan loses half; broken, it staggers; `when(!shellHolds())` |
 | `lava_geysers` | 2-3 | 16/3/12 | 0-24 | 140 | 10 | 14 + thrown up | 5 circles 1.6: under every player within 24, the rest 2-8 blocks round the target, none overlapping; persists |
 | `cataclysm` (ult) | 3 | 20/32/14 | 0-18 | 380 | 9 | 14 a set (ultimate) | 6 fissures (2 to 16 blocks, half width 1) erupt on the impact; 6 more between them show at +12 and erupt at +30; persists |
-| `molten_rain` | 3 | 15/102/14 | 0-16 | 260 | 9 | 7 a glob | 7 volleys 14 ticks apart (5 s): a glob (circle 1.5) at every player within 14 of where it stood, 3 strays within 12; each falls 16 ticks; persists |
+| `molten_rain` | 3 | 15/102/14 | 0-16 | 260 | 9 | 7 a glob | 7 volleys 14 ticks apart (5 s): a glob (circle 1.5) at every player within 14 of where it stood, 3 strays within 12; each falls 16 ticks; persists (since B1: 6.5 a glob, at most `RAIN_HITS` 5 a creature a cast, see BALANCE.md Task 25) |
 
 Combo `magma_surge`: magma_fist → eruption → lava_geysers, phase 1 (stage 2), weight 10, cooldown 360, range 4-20 (the
 spec's combo). No link skips its windup, so no `_chain` clips.
@@ -1223,6 +1225,8 @@ Single hits stay in the 1.x range, 13 (meteor) to 16 (eruption): new ones are 13
 15 (punch). Damage over time stays near the 1.x per-tick values (lava pool 3 / 10 ticks, the breath 2.5 / 10 ticks in
 effect): pool 5 / 20, breath 4 / 12, streams 4 / 20, heat 1 / 20, crack hazards 1 / 20. The molten rain's globs (7)
 count as damage over time: each is dodged by moving, only a player standing still takes one a volley.
+Since B1: a glob counts as a single hit (R1), 6.5, and the burns on the clock share one cap (`BURN_CAP` 6.5 a pulse);
+see BALANCE.md Tasks 24 and 25.
 
 **The burn clock (fix round).** Every damage over time burns on ONE clock: game time `% BURN_EVERY` (20) `== 0`, from
 `passiveTick` (so never in a scene), as ONE hit per victim per pulse, the sum of what burns it: a stream 4, the heat 1,
@@ -1261,10 +1265,10 @@ lands, none repeats within 10 ticks):
 | `obsidian_shell` | none | 0 |
 | `lava_geysers` | once (circles never overlap) | 14, thrown up |
 | `cataclysm` | once a set, 2 sets 30 ticks apart | 28 (ultimate) |
-| `molten_rain` | the aimed glob, 7 volleys | 49 standing still; 0 moving |
+| `molten_rain` | the aimed glob, 7 volleys | 49 standing still; 0 moving (since B1: 32.5, BALANCE.md Task 25) |
 | the heat (stage 3) | every 20 ticks within 4.5 (the burn clock) | 1 a second |
 | a lava stream (stage 3) | every 20 ticks standing in one (the burn clock) | 4 each |
-| all of them at once | one summed hit a pulse (stream + heat + pool + crack hazard) | up to 11 a second |
+| all of them at once | one summed hit a pulse (stream + heat + pool + crack hazard) | up to 11 a second (since B1: at most `BURN_CAP` 6.5, its magma included, BALANCE.md Task 24) |
 | a crack (stage 2) | vanilla magma: 1 a hit while walking on it, not sneaking | (vanilla) |
 | Magma Brood | one bite per swing | 5, Weakness 3 s |
 
@@ -1327,6 +1331,8 @@ clips (`idle`, `walk`, `attack` with the hit on tick 9, `spawn`, `death`), sheet
   obsidian (Fx displays) standing round its legs and belly, leaning in, that follow the titan, moved each tick (shoulder
   plates were tried and dropped: displays fixed in the world do not turn with its body); their scoreboard tag lets a new set
   discard plates left from before a reload (trap 11).
+  Since B1 Task 12 the shell's cut is `MagmaTitan.reduceFinalDamage`, the boss's own step inside the safety net's
+  (`CelestialBoss.finalDamage`), no listener of its own; see LANE-GUIDE §3.11.
 - **fire_geyser** (anti-air) hits only its target, as the Storm's sky bolt: a ground player under the flier is not hit
   (no zone was shown there, trap 8); a flier that came down as warned is not hit but grounded all the same.
 - **Hiding: it melts through the cover** (`breakCover`: arena edits, teleport if refused), lava and smoke along the
@@ -1582,7 +1588,7 @@ One commit before stage b, at the coordinator's request:
 | Item | Change | Test |
 |---|---|---|
 | Four clocks of damage over time (streams game time % 20, heat `tickCount` % 20, pools every 12, crack hazards every 20 from their start) fell inside each other's damage cooldown | one burn clock (`BURN_EVERY` 20, game time) in `passiveTick`, one summed hit per victim per pulse (each kind once); pools 5 every 20 (were 3 every 12), counted to 5 burns, then gone; the hazards keep their zones with no pulses of their own (see "The burn clock" above) | `burnsShareOneClock` (new: stream + heat + pool = 10 a pulse, 20 apart, none lost); `lavaPoolEveryPulseLandsAndOutlivesItsAttack` (5 burns, 20 apart, gone after) |
-| `ShellGuard` ran at the default priority | `@SubscribeEvent(priority = EventPriority.LOWEST)`: the shell takes the final number after other mods | |
+| `ShellGuard` ran at the default priority | `@SubscribeEvent(priority = EventPriority.LOWEST)`: the shell takes the final number after other mods (since B1 Task 12: no `ShellGuard`; the shell's cut is `MagmaTitan.reduceFinalDamage`, inside the safety net's step `CelestialBoss.finalDamage`, see LANE-GUIDE §3.11) | |
 | The hit that breaks the shell had all of it halved | `shellTakes` halves only `min(damage, shellHp)` and passes the rest in full | `shellBreakingHitPassesTheRestInFull` (new: 5 left, a 48 hit costs the bare 48 hit's loss less 2.5) |
 | The charge checked only its middle and front edge | `fistSlide` checks both side columns (± half its width) every step: ground (no drop past 2), no lava or water (`sideHolds`) | `fistChargeStopsBeforeLava` extended: a lava shore under its right side alongside the way stops it at 2.5 (not 4), neither side ends over lava |
 | Magma could crack under an airborne player | `crack()`'s creature check reaches 3 blocks up (`new AABB(up).inflate(0.1, 0, 0.1).expandTowards(0, 3, 0)`) | `cracksOnlyIntoOpenGround` extended: a player 2 blocks above a column, no magma under it |
@@ -1870,6 +1876,8 @@ The reviewer's list at the lane's end (after the Magma Titan's stage-b review), 
      a second;
    - the Tide's tsunami is easier to clear by swimming up than by jumping;
    - fight lengths within ±20 % of 1.1.0.
+
+   Since B1 all four are decided: PHASE3.md "Balance", BALANCE.md Tasks 23 to 26 and 33.
 3. **Hazard damage is blocked by shields** (every hit is `mobAttack`): decide on a shield-ignoring hazard damage type,
    framework-wide (the burn clock, the streams, the pools, the Storm's strikes, the Tide's currents).
 4. **`passiveTick` keeps running during a stagger** (the Magma Titan's heat and burn clock, the Storm's strikes).

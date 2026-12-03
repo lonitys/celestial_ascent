@@ -383,7 +383,7 @@ boss damage multiplier and armour.
 | `portal_ambush` (new) | 1-3 | 24 / 22 / 16 | 0-30 | 220 | 8 | 12 | the circle (3.5) shows 2.5 blocks behind the farthest player in reach it can get behind; out of the rift there on tick 10 (the spot checked again first); grabs the nearest player in it, holds it 20 ticks before its chest (turning over the last 10 until its right side faces home), throws it toward its home to land on ground at most 6 blocks away |
 | `sky_inversion` (new, anti-air) | 1-3 | 12 / 6 / 12 | 0-40 | 120 | 10 | 9 + grounded | a tether from its core to the flier widens through the windup; it strikes on the first ACTIVE tick with sight and reach (the grounding holds even if the flier's immunity swallows the damage) |
 | `shulker_barrage` | 2-3 | 12 / 25 / 12 | 0-30 | 120 | 10 | 4 per bullet | a homing shulker bullet every 6 ticks (5 shots) from alternate shoulders, each at the creature in reach it aimed at longest ago, none aimed at in the last 12 ticks (a lone player gets every second shot) |
-| `healing_crystals` (new) | 2-3 | 16 / 4 / 14 | 0-30 | 500 | 8 | none | a crystal on each end stone pillar (raised where missing); each mends 1 % of its max health a second until broken; the rest shatter after 600 ticks; only while none stands |
+| `healing_crystals` (new) | 2-3 | 16 / 4 / 14 | 0-30 | 500 | 8 | none | a crystal on each end stone pillar (raised where missing); each mends 1 % of its max health a second until broken; the rest shatter after 600 ticks; only while none stands (since B1: 0.25 % each a second, counted without the per-player bonus, cooldown 600 from the last crystal gone; see BALANCE.md Tasks 28 and 28b) |
 | `inversion` (new) | 2-3 | 20 / 42 / 14 | 0-16 | 260 | 8 | 10 + grounded | circle 16: everyone in it floats (Levitation II) for 40 ticks, then is slammed down (`BossAi.groundTarget`) and takes the slam |
 | `gravity_well` (ult) | 3 | 46 / 4 / 10 | 0-18 | 160 | 10 | 20 | the 1.x sequence: drags everyone in its circle 16 toward it (0.03 a tick, so one can walk out: see "The pull" below; the circle a channel) until tick 34, lifts those in its circle 7, crushes them on the impact |
 | `rift_storm` (new) | 3 | 20 / 6 / 14 | 0-24 | 400 | 8 | 4 per bullet | four rifts open 7 blocks round it, 4 up, and fire for 160 ticks while it fights on: each a bullet every 64 ticks, 16 ticks after the one before (10 bullets), at the nearest enemy it sees |
@@ -632,6 +632,9 @@ Colossus that loads again clears its pillars' columns anyway (the GameTest found
 - **Overlapping bullets can float a player through a whole rift_storm:** each landed bullet gives 30 ticks of
   levitation and one may land every 12 ticks, so a player hit at that rate stays afloat for the storm's 160 ticks.
 - **Five guards and up to four Riftlings** at stage 3 (see the guards above).
+
+Since B1 all four are decided (`CRYSTAL_HEAL` 0.0025, the cooldown floor from the last crystal gone,
+`LEVITATION_REST` 24, `ADD_CAP` 6); see BALANCE.md Tasks 28, 29 and 30.
 
 ### Borrowed clips (stage a; every attack has its own clip since stage b)
 
@@ -1047,13 +1050,13 @@ before the boss damage multiplier and armour.
 |---|---|---|
 | `void_cleave` | 1 | 26 |
 | `void_meteors` | at most 4 (meteors 6 ticks apart: the salvo's own gap of 12 lets every second one land, as 1.x's immunity did) | up to 72 |
-| `black_hole` | one core hit every 12 ticks of its 60 ACTIVE ticks (1.x: 8 every 5 ticks, of which immunity let every second land) | up to 40 |
+| `black_hole` | one core hit every 12 ticks of its 60 ACTIVE ticks (1.x: 8 every 5 ticks, of which immunity let every second land) | up to 40 (since B1: 24, its damage over time at most once a second, BALANCE.md Task 31) |
 | `abyssal_rend` | 1 | 20 |
 | `shadow_step` | 1 | 20 |
 | `void_snare` | 1 | 12 |
 | `collapse` | 1 (one per creature, even where two circles overlap) | 12 |
 | `void_chains` | one yank every 20 ticks while more than 8 blocks off | up to 40 |
-| `unmaking` | 4 blasts 18 ticks apart, if it is in every circle (each blink goes to the next creature in turn) | up to 88 |
+| `unmaking` | 4 blasts 18 ticks apart, if it is in every circle (each blink goes to the next creature in turn) | up to 88 (since B1: 66, at most `UNMAKING_HITS` 3 blasts a creature a cast, BALANCE.md Task 31) |
 | `abyssal_throne` | one every 20 ticks while standing where the floor is gone | 8 a second |
 | `shadow_rend` | step, cleave, rend: each lands (their hits are 30 and 30 ticks apart) | 66 |
 | Void Wraith | vanilla vex | 8 per hit |
@@ -1654,6 +1657,7 @@ Everything the Empire and Abyss lane leaves for the integration pass, from its s
   - the throne's band damage (8 every 20 ticks where the floor is gone);
   - the Unmaking: up to 88 on one player in every circle;
   - a possible fifth Void Wraith for up to 20 ticks after an unload (one that comes back reports in on its own check).
+  - since B1 all six are decided: PHASE3.md "Balance", BALANCE.md Tasks 28 to 32.
 - **The Abyss's own cracking stone inside a live Sovereign arena**: a player standing still sinks a block, then
   another, outside any record, and the block comes back by its raw 1200-tick refill. The pits and the holes beside them
   are spared (`AbyssalStoneBlock.pitFloor`), the rest of the arena is not.
