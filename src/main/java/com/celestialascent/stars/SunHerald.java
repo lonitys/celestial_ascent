@@ -118,8 +118,11 @@ public class SunHerald extends CelestialBoss {
     /** The beam: its reach along the ground, half its width, how far it turns toward its target a tick (degrees). */
     public static final double FLARE_REACH = 24, FLARE_HALF = 0.9, FLARE_TURN = 1.5;
     public static final int FLARE_WINDUP = 14, FLARE_PULSES = 3;
-    /** 5 (its 1.x pulse) and half of a 4 s burn: 1.x's immunity frames let one 5 land every 12 ticks, as these do. */
-    public static final float FLARE_DAMAGE = 7;
+    /**
+     * 5 (its 1.x pulse) and half of a 4 s burn: 1.x's immunity frames let one 5 land every 12 ticks, as these do.
+     * B1 balance, rule R1: within half and twice the herald's typical hit (7 raised to the band's low end).
+     */
+    public static final float FLARE_DAMAGE = 7.5f;
 
     // ---- sunburst ----
     public static final double SUNBURST_RADIUS = 7, SUNBURST_PUSH = 0.9, SUNBURST_LIFT = 0.4;
@@ -174,8 +177,11 @@ public class SunHerald extends CelestialBoss {
     // ---- supernova ----
     public static final int NOVA_CHARGE = 60;
     public static final double NOVA_REACH = 40;
-    /** 34 (1.x) and half of its 8 s burn. */
-    public static final float NOVA_DAMAGE = 38;
+    /**
+     * 34 (1.x) and half of its 8 s burn. B1 balance, rule R1: within half and twice the herald's typical hit (38 lowered
+     * to the band's high end).
+     */
+    public static final float NOVA_DAMAGE = 30;
 
     // ---- heliacal_rise ----
     /** It rises this high, after crouching this many ticks of its windup. */

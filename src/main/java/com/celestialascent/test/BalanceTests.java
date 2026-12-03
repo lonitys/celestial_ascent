@@ -6,6 +6,7 @@ import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.stars.AstralSeraph;
+import com.celestialascent.stars.SunHerald;
 import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.TideTitan;
 import net.minecraft.core.BlockPos;
@@ -337,5 +338,21 @@ public final class BalanceTests {
             if (step == last - 2) h.assertTrue(p.hurt(h.getLevel().damageSources().generic(), 15), "the stronger hit landed");
         }));
         tsunamiOver(h, 26.3, riders);
+    }
+
+    // ------------------------------------------------------------------ Herald: single hits (Task 27)
+
+    /** Herald (spec §4): its single hits lie within half and twice its typical hit (R1). */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void heraldSingleHitsInTheirBand(GameTestHelper h) {
+        double m = typicalHit("sun_herald"), low = ceilTo(0.5 * m, 0.5), high = floorTo(2 * m, 0.5);
+        List<Float> hits = new ArrayList<>(List.of(SunHerald.FLARE_DAMAGE, SunHerald.SUNBURST_DAMAGE, SunHerald.CORONA_DAMAGE,
+                SunHerald.SKY_DAMAGE, SunHerald.ECLIPSE_DAMAGE, SunHerald.SPEAR_DAMAGE, SunHerald.NOVA_DAMAGE,
+                SunHerald.RAIN_DAMAGE, SunHerald.LAND_DAMAGE));
+        for (float v : SunHerald.DAWN_DAMAGE) hits.add(v);
+        List<Float> outside = new ArrayList<>();
+        for (float v : hits) if (v < low - 1e-6 || v > high + 1e-6) outside.add(v);
+        CoreTests.eq(h, List.of(), outside, "single hits outside [" + low + ", " + high + "]");
+        h.succeed();
     }
 }

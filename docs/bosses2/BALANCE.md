@@ -1282,3 +1282,48 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   total 12, worst run 12, most in 20 ticks 12, landed 5/5); its hit lands 5 ticks later (`last` 22 → 27 ticks after the
   start). The fight bench is not re-run: its victim stands still and takes the same single hit, later, and nothing of
   the tsunami draws a random number.
+
+### Sun Herald: single hits in a tighter range (Task 27)
+
+- **The band (R1).** The herald's typical hit `m` is 15 (`BossReference`, Task 21), so a single hit lies in
+  `[ceilTo(7.5, 0.5), floorTo(30, 0.5)]` = [7.5, 30]. (The plan's estimate 14.5 gave [7.5, 29]; the reference's 15
+  gives 30.) The pin `heraldSingleHitsInTheirBand` computes the band from `BossReference` and checks every single hit.
+- **Single hits checked** (every damage site of `SunHerald.java`: `strike`, `strikeHazard`, `strikeOnce`; no direct
+  `hurt` besides the sun fire's burn):
+
+  | Constant | Site | Value | In band |
+  |---|---|---|---|
+  | `FLARE_DAMAGE` | solar_flare pulses, `strike` | 7 → **7.5** | below: raised to the low end |
+  | `SUNBURST_DAMAGE` | sunburst, `strikeOnce` | 23 | yes |
+  | `CORONA_DAMAGE` | corona_ring, `strikeHazard` | 14.5 | yes |
+  | `DAWN_DAMAGE` | dawn_blade sweeps, `strikeOnce` (`damage` of line 796's `strike(e, damage, hazard)` comes from here, from the sunburst, the spear volley, the nova and the landing) | {11, 11, 15} | yes (all three; the plan's list missed it) |
+  | `SKY_DAMAGE` | skyward_spears, `strike` | 10 | yes |
+  | `ECLIPSE_DAMAGE` | eclipse strikes, `strikeHazard` | 15 | yes |
+  | `SPEAR_DAMAGE` | sunspear_volley, `strikeOnce` | 14 | yes |
+  | `NOVA_DAMAGE` | supernova, `strikeOnce(..., hazard)` | 38 → **30** | above: lowered to the high end |
+  | `RAIN_DAMAGE` | heliacal_rise's globs, `strikeHazard` | 9 | yes |
+  | `LAND_DAMAGE` | heliacal_rise's landing, `strikeOnce` | 16 | yes |
+
+  `SUN_FIRE_DAMAGE` (2 a pulse, `burn`) is damage over time (R3) and stays out.
+- **Survey** (`-Pbench -PtestOnly='^bench_survey_sun_herald:'`), before and after. "Largest hit" of every row was
+  inside [7.5, 30] after the change; no measured hit combines a constant with a burn (the heliacal_rise's 65 total is
+  the sum of its hits and its sun fire's 2 a second; its largest single hit is the landing's 16).
+
+  | Attack | Largest hit before | after | Total before | after | Most in 20 ticks before | after |
+  |---|---|---|---|---|---|---|
+  | solar_flare | 7 | 7.5 | 21 | 22.5 | 14 | 15 |
+  | supernova | 38 | 30 | 38 | 30 | 38 | 30 |
+
+  Every other row is unchanged. The summary's "most in 20 ticks" for the herald drops from 38 to 30 (the eclipse's 30
+  and the nova's 30).
+- **Bench** (`^bench_fight_sun_herald_standard_[14]:`, Standard, one fight median of five), before and after:
+
+  | Players | Before | After | Range before | Range after |
+  |---|---|---|---|---|
+  | 1 | 4787 | 4800 | 4761–4800 | 4761–4826 |
+  | 4 | 10193 | 10193 | 10173–10213 | 10173–10213 |
+
+  The 1-player difference is the herald's known run-to-run variance (a 26-tick spread); a victim takes more or less
+  from the herald, never changes how fast it dies. Task 33 re-pins.
+- **Player-facing text.** The Codex and lang sources name neither value (a grep for the nova and flare in `guide/` and
+  `datagen/` finds only attack names and hints), so no text changed and `runData` was not needed.
