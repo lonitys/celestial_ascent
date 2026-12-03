@@ -102,10 +102,16 @@ import java.util.UUID;
  *     Storm Titan's eye is calm where the victim stands ({@code calm_eye});</li>
  * <li>what needs the fight's leftovers: the Frost Titan's shatter bursts the frost it left ({@code needs_frost});</li>
  * <li>summons (their damage is the adds': {@code summons}), heals, shells, shields, walls, water;</li>
- * <li>what a stage change sets up (no stage change runs; the ambient rows of stages 2 and 3 name it,
- *     {@link #STAGE_SETUP}): the Magma Titan's cracks and streams, the Sentinel's pylons, the Colossus's pillars and
- *     guards, the Seraph's pillars, the Leviathan's broken rim and its rifts, the Herald's patches of sun fire, the Tide
- *     Titan's risen tide;</li>
+ * <li>a delayed part that shows nothing for {@link #QUIET} ticks (no warning zone, no projectile) comes after the window
+ *     closed: the Astral Seraph's choir crystals, left standing, burst for 12 within 4 blocks 300 ticks after the choir,
+ *     their warning only 40 ticks before ({@code heal,late_burst});</li>
+ * <li>what a stage change sets up (no stage change runs; the ambient row of each stage names what it lacks,
+ *     {@link #STAGE_SETUP}, by the log's stage 1 and 2, the boss's second and third): the Frost Titan's frost field
+ *     slows only (no note); the Tide Titan's risen tide (both); the Storm Titan's lightning rods (both: grown in its second
+ *     stage, standing in its third); the Magma Titan's cracks (both) and streams (third only); the Sentinel's pylons
+ *     (both); the Colossus's pillars and guards (both); the Seraph's pillars (both: raised in its second stage, standing
+ *     in its third); the Leviathan's broken rim and its rifts (third only); the Herald's patches of sun fire (both); the
+ *     Void Sovereign's stage changes set nothing up;</li>
  * <li>combos: only single attacks are forced (a combo's links are attacks of the moveset, each surveyed on its own).</li>
  * </ul>
  * <b>The capped hit</b> ({@code cappedShare}): what one player hit far above the 8 % cap really takes from a fresh boss
@@ -186,7 +192,7 @@ public final class AttackSurvey {
             Map.entry("sentinel_construct/self_repair", "heal"),
             Map.entry("ender_colossus/healing_crystals", "heal"),
             Map.entry("astral_seraph/crystal_wardens", "summons"),
-            Map.entry("astral_seraph/crystal_choir", "heal"),
+            Map.entry("astral_seraph/crystal_choir", "heal,late_burst"),
             Map.entry("nebula_leviathan/starspawn", "summons"),
             Map.entry("nebula_leviathan/gravity_tide", "pull"),
             Map.entry("sun_herald/solar_wind", "throw"),
@@ -194,15 +200,20 @@ public final class AttackSurvey {
             Map.entry("void_sovereign/void_chains", "chains"),
             Map.entry("void_sovereign/abyssal_throne", "far_band"));
 
-    /** What a stage change sets up and the survey (no stage change) lacks, by boss: the ambient rows of stages 2 and 3 say it. */
-    static final Map<String, String> STAGE_SETUP = Map.of(
-            "tide_titan", "no_risen_tide",
-            "magma_titan", "no_cracks_streams",
-            "sentinel_construct", "no_pylons",
-            "ender_colossus", "no_pillars_guards",
-            "astral_seraph", "no_pillars",
-            "nebula_leviathan", "no_rim_rifts",
-            "sun_herald", "no_sun_fire_patches");
+    /**
+     * What the stage changes up to a stage set up (still standing in a real fight) and the survey, loading the boss
+     * straight into it, lacks: by "boss/stage", the log's stage (1: the boss's second, 2: its third), the {@code note=} of
+     * that stage's ambient row. Read from each boss's onPhaseChange (the class: Not measured).
+     */
+    static final Map<String, String> STAGE_SETUP = Map.ofEntries(
+            Map.entry("tide_titan/1", "no_risen_tide"), Map.entry("tide_titan/2", "no_risen_tide"),
+            Map.entry("storm_titan/1", "no_rods"), Map.entry("storm_titan/2", "no_rods"),
+            Map.entry("magma_titan/1", "no_cracks"), Map.entry("magma_titan/2", "no_cracks_streams"),
+            Map.entry("sentinel_construct/1", "no_pylons"), Map.entry("sentinel_construct/2", "no_pylons"),
+            Map.entry("ender_colossus/1", "no_pillars_guards"), Map.entry("ender_colossus/2", "no_pillars_guards"),
+            Map.entry("astral_seraph/1", "no_pillars"), Map.entry("astral_seraph/2", "no_pillars"),
+            Map.entry("nebula_leviathan/2", "no_rim_rifts"),
+            Map.entry("sun_herald/1", "no_sun_fire_patches"), Map.entry("sun_herald/2", "no_sun_fire_patches"));
 
     @GameTestGenerator
     public static Collection<TestFunction> surveys() {
@@ -789,7 +800,7 @@ public final class AttackSurvey {
         boolean cut = limit || sum(s.own, Math.max(0, n - SECOND), n) > 0;
         float total = sum(s.own, 0, n);
         if (s.attack == null) {
-            String setup = s.job.stage() > 0 ? STAGE_SETUP.get(s.bossId) : null;
+            String setup = STAGE_SETUP.get(s.bossId + "/" + s.job.stage());
             Row r = new Row.Builder(AMBIENT_ID, s.job.stage()).hit(s.maxHit, s.hits).loss(total, mostIn(s.own, 0, n, SECOND))
                     .adds(sum(s.adds, 0, n), s.addsHit).timing(0, last, n).also(String.join(",", s.others)).note(setup).build();
             s.ambient.add(r);
