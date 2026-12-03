@@ -613,4 +613,52 @@ public final class BalanceTests {
             h.succeed();
         });
     }
+
+    /**
+     * Colossus, stage 2's leftovers: two guards and two Riftlings alive when stage 3 brings three more guards. Seven adds
+     * would stand, so the guard that makes it seven sends the youngest Riftling back into its rift: never more than
+     * ADD_CAP, all five guards arrive, the older Riftling stays.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_crowd_dismiss", timeoutTicks = 160)
+    public static void colossusDismissesTheYoungestRiftlingForAGuardOverTheCap(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        EnderColossus c = h.spawn(Empire.COLOSSUS.get(), DifficultyWiringTests.AT);
+        c.skipIntro();
+        for (int k = 0; k < 2; k++) {
+            SentinelConstruct g = h.spawn(Empire.SENTINEL.get(), new BlockPos(2 + 4 * k, 2, 2));
+            g.setNoAi(true);
+            g.setMinorBoss(true);
+            g.setGuardOf(c);
+        }
+        java.util.UUID[] ids = new java.util.UUID[2];
+        h.runAfterDelay(2, () -> {
+            h.assertTrue(c.summonMinions(1) == 1, "the first Riftling");
+            ids[0] = c.minions().get(0).getUUID();
+        });
+        h.runAfterDelay(12, () -> {
+            h.assertTrue(c.summonMinions(1) == 1, "the second Riftling");
+            for (var m : c.minions()) if (!m.getUUID().equals(ids[0])) ids[1] = m.getUUID();
+            h.assertTrue(ids[1] != null, "two different Riftlings");
+            c.setHealth(c.getMaxHealth() * 0.1f); // stage 3: three more guards, no new Riftling
+        });
+        for (int t = 14; t <= 110; t += 2) {
+            h.runAfterDelay(t, () -> {
+                int guards = (int) h.getLevel().getEntitiesOfClass(SentinelConstruct.class, c.getBoundingBox().inflate(64),
+                        g -> g.isAlive() && c.getUUID().equals(g.guardOf())).size();
+                h.assertTrue(guards + c.minionCount() <= EnderColossus.ADD_CAP, "adds alive: " + guards + " guards + " + c.minionCount() + " Riftlings");
+            });
+        }
+        h.runAfterDelay(120, () -> {
+            var left = c.minions();
+            int guards = (int) h.getLevel().getEntitiesOfClass(SentinelConstruct.class, c.getBoundingBox().inflate(64),
+                    g -> g.isAlive() && c.getUUID().equals(g.guardOf())).size();
+            h.assertTrue(guards == 5, "all five guards arrived: " + guards);
+            h.assertTrue(left.size() == 1 && left.get(0).getUUID().equals(ids[0]), "the younger Riftling went, the older stays: " + left.size());
+            h.assertTrue(h.getLevel().getEntity(ids[1]) == null || h.getLevel().getEntity(ids[1]).isRemoved(), "the younger Riftling is gone");
+            for (var m : left) m.discard();
+            for (SentinelConstruct g : h.getLevel().getEntitiesOfClass(SentinelConstruct.class, c.getBoundingBox().inflate(64))) g.discard();
+            c.discard();
+            h.succeed();
+        });
+    }
 }

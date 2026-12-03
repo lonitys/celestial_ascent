@@ -1481,6 +1481,7 @@ public class EnderColossus extends CelestialBoss {
             s.addFreshEntity(guard);
             fx(EmpireFx.riftSheet(at.add(0, GUARD_RIFT * 1.35, 0), flatDir(at, t != null ? t.position() : position()), GUARD_RIFT * 1.4, RIFT_SHEET_TICKS));
             s.playSound(null, at.x, at.y, at.z, SoundEvents.ENDERMAN_TELEPORT, getSoundSource(), 1.5f, 0.6f);
+            dismissSurplusRiftlings(s);
             return;
         }
         guard.discard();
@@ -1762,6 +1763,25 @@ public class EnderColossus extends CelestialBoss {
     public int summonMinions(int n) {
         int guards = (int) guards().stream().filter(g -> g.isAlive()).count() + guardsPending;
         return super.summonMinions(Math.min(n, Math.max(0, ADD_CAP - guards - minionCount())));
+    }
+
+    /**
+     * A guard has joined: while its guards and Riftlings alive stand over {@link #ADD_CAP}, the youngest Riftling (the one
+     * least invested in the fight) goes back into a rift: discarded (no drops, no XP), with a small rift and a sound where
+     * it stood. The guards are never cut (they are the 1.x stage change).
+     */
+    private void dismissSurplusRiftlings(ServerLevel s) {
+        while (true) {
+            int guards = (int) guards().stream().filter(g -> g.isAlive()).count();
+            List<BossMinion> rifts = minions();
+            if (rifts.isEmpty() || guards + rifts.size() <= ADD_CAP) return;
+            BossMinion youngest = rifts.get(0);
+            for (BossMinion m : rifts) if (m.tickCount < youngest.tickCount) youngest = m;
+            Vec3 at = youngest.position();
+            fx(EmpireFx.riftSheet(at.add(0, 0.5, 0), flatDir(at, position()), 0.8, RIFT_SHEET_TICKS));
+            s.playSound(null, at.x, at.y, at.z, SoundEvents.ENDERMAN_TELEPORT, getSoundSource(), 1.0f, 1.2f);
+            youngest.discard();
+        }
     }
 
     /** Its guards within {@link #GUARD_REACH} (those its stage changes called); one farther finds it on its own check. */

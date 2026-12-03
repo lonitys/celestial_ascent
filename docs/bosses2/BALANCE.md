@@ -1539,10 +1539,17 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
 
   The earlier matrix (Medians above) shows 4 for this row because those fights did not finish (they never reached
   stage 3). Task 33 re-runs it.
-- **A known edge.** The two Riftlings of stage 2 are not removed when stage 3 brings its guards: two old Riftlings and
-  five guards stand at once (7) if the players leave the Riftlings alive. The cap never adds past 6; it does not cull.
-  In the bench the Riftlings die before that, hence 6.
+- **Leftovers are dismissed (strict cap).** Stage 2 leaves up to two guards and two Riftlings alive, and stage 3 adds
+  three guards: seven. The guards are never cut, so when a guard steps out and guards plus Riftlings alive stand over
+  `ADD_CAP`, `dismissSurplusRiftlings` sends Riftlings back until it fits. **The youngest goes first** (lowest
+  `tickCount`): it is the one least invested in the fight (the older one has been fighting and targeting longer, and
+  the Riftlings a player already damaged are usually the older ones). It leaves by `discard()` (no drops, no XP), with a
+  small rift (`EmpireFx.riftSheet`) and the Colossus's rift sound where it stood. At no moment are more than 6 adds alive.
+- **Bench after the dismissal** (same 49 fights): most adds 6, median 8103, min-max 7963-8223.
 - **Pins.** `colossusCrowdStaysUnderItsCap` (direct `summonMinions` with four guards: at most two) and
   `colossusStageChangeCrowdStaysUnderItsCap` (the real stage change with two old guards: never more than 6 alive at any
   of 18 checks). Without the cap both fail (made 4; 4 guards + 3 Riftlings).
-  `stageChangesBringPillarsGuardsAndRiftlings` now expects no new Riftling at stage 3 (the two of stage 2 stay).
+  `colossusDismissesTheYoungestRiftlingForAGuardOverTheCap` (two old guards and two Riftlings of different age, then stage 3:
+  never over 6 at 48 checks, five guards, the older Riftling stays). Without the dismissal it fails on "5 guards + 2
+  Riftlings".
+  `stageChangesBringPillarsGuardsAndRiftlings` now expects one Riftling at stage 3 (no new one; one of stage 2's went).

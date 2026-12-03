@@ -1024,7 +1024,7 @@ public final class EnderColossusTests {
     /**
      * As stage 2 begins: three pillars rise (all standing by the end of the scene); two guards (minor Sentinel
      * Constructs, no scenes) step out on the ground; two Riftlings arrive. As stage 3 begins: three more guards, the
-     * Riftlings (none more once five guards fill EnderColossus.ADD_CAP). It dies: the Riftlings and the guards die with it. In a batch of its own.
+     * Riftlings (none new: five guards leave one place under EnderColossus.ADD_CAP, the youngest of stage 2's goes). It dies: the Riftlings and the guards die with it. In a batch of its own.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "colossus_stages")
     public static void stageChangesBringPillarsGuardsAndRiftlings(GameTestHelper h) {
@@ -1054,8 +1054,8 @@ public final class EnderColossusTests {
         int stage3 = 5 + CelestialBoss.TRANSITION_TICKS + 5;
         h.runAfterDelay(stage3, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
         h.runAfterDelay(stage3 + 45, () -> {
-            // B1 balance: five guards fill EnderColossus.ADD_CAP, so stage 3 adds no Riftling to the two of stage 2.
-            CoreTests.eq(h, 2, boss.minionCount(), "Riftlings at stage 3: the guards fill the add cap");
+            // B1 balance: stage 3 adds no Riftling, and its fifth guard sends the youngest of stage 2's two back into its rift.
+            CoreTests.eq(h, EnderColossus.ADD_CAP - 5, boss.minionCount(), "Riftlings at stage 3: five guards leave one place under the add cap");
             CoreTests.eq(h, 5, guards(h, boss).size(), "guards after stage 3 began");
             boss.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });
