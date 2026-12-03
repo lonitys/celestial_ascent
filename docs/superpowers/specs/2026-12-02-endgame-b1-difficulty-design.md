@@ -155,6 +155,11 @@ A GameTest harness that measures a boss fight the same way every time:
   - the throne band (8 every 20 ticks);
   - the Unmaking (up to 88 to one player);
   - the possible fifth Void Wraith after an unload.
+- **Seraph:** the choir's crystals follow the Colossus's crystal rule: all of them, never broken, mend at most a quarter of its health. (Found by the bench, Task 21: today a choir mends up to 67.5 %.)
+- **Self-heals and the player count.**
+  - **The problem:** a boss's heals that are a share of its max health also grow with the health per player. A group's damage only grows about ×1.2 (the boss's hurt immunity caps any group at about two full hits a second), but at 4 players its health is ×2.5 under Standard and ×3.5 under Finale. A heal therefore costs a group about twice the fight time it costs one player. The bench found this in Task 21: the Seraph at 4 players does not finish under Standard or Finale, because its choir outheals the group.
+  - **The rule:** such heals count the boss's health without the per-player bonus: its max health divided by `1 + perPlayer × (players − 1)`. That covers the Seraph's choir, the Colossus's crystals and the Sentinel's self-repair.
+  - **Unchanged:** the gear multiplier and the preset's health still count, because players' damage grows with them.
 
 ### Tests
 - **Unit tests (pure functions):**
