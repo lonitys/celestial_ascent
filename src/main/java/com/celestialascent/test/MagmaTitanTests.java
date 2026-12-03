@@ -1042,17 +1042,22 @@ public final class MagmaTitanTests {
      * player, half a block from the second and creative until then (no enemy of the titan's), turns survival as soon as
      * the second has been hit its budget; the third's aimed glob then lands over both. The second takes no hit and is not
      * even asked to take one: {@code hurt} never runs on it (vanilla's {@code Player.hurt} zeroes {@code noActionTime}
-     * before any other check, and nothing counts it up for a player, so a value set after its last hit survives).
+     * right after the invulnerability checks, and nothing counts it up for a player, so a value set after its last hit
+     * survives).
      *
-     * <p>The players stand 2 blocks either side of where the titan stood, out of its body; a stray glob lands 3 to 12
-     * blocks from there, so every circle within 0.8 of their feet is their own aimed glob. A titan in stage 2 (phase 1,
-     * the rain forced): no heat round it. In a batch of its own: the rain falls on every player within its reach.
+     * <p>The players stand {@code side} (2) blocks either side of where the titan stood, out of its body; a stray glob
+     * lands at least {@link MagmaTitan#RAIN_STRAY_MIN} from there, so every circle within {@link #AIMED} of their feet is
+     * their own aimed glob (the margin is asserted first). A titan in stage 2 (phase 1, the rain forced): no heat round
+     * it. In a batch of its own: the rain falls on every player within its reach.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "magma_rain_budget")
     public static void moltenRainHitsEachPlayerAtMostItsBudget(GameTestHelper h) {
-        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(6.5, 2, 8.5)); // 2 west of the titan
-        ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 8.5)); // 2 east, 4 from p
-        ServerPlayer r = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 9)); // half a block from q
+        double side = 2;
+        h.assertTrue(MagmaTitan.RAIN_STRAY_MIN - side > AIMED, "no stray's circle within " + AIMED + " of the players' feet: RAIN_STRAY_MIN "
+                + MagmaTitan.RAIN_STRAY_MIN + ", the players " + side + " from the titan");
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5 - side, 2, 8.5)); // west of the titan
+        ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(8.5 + side, 2, 8.5)); // east, 2 × side from p
+        ServerPlayer r = Bosses2Tests.survivalPlayer(h, new Vec3(8.5 + side, 2, 9)); // half a block from q
         r.setGameMode(net.minecraft.world.level.GameType.CREATIVE);
         MagmaTitan boss = titan(h, CENTRE_ON, 1);
         boss.setNoAi(true);
@@ -1062,25 +1067,12 @@ public final class MagmaTitanTests {
         holdInPlace(h, () -> boss);
         List<ServerPlayer> players = List.of(p, q, r);
         Map<ServerPlayer, List<float[]>> hits = new HashMap<>();
-        Map<ServerPlayer, java.util.TreeSet<Long>> aimed = new HashMap<>(); // ticks a new glob circle showed at the feet
-        java.util.Set<java.util.UUID> seen = new java.util.HashSet<>();
-        for (ServerPlayer e : players) {
-            hits.put(e, hitLog(h, boss, e, START));
-            aimed.put(e, new java.util.TreeSet<>());
-        }
-        h.onEachTick(() -> {
-            for (com.celestialascent.boss.WarningZone z : h.getLevel().getEntitiesOfClass(com.celestialascent.boss.WarningZone.class,
-                    boss.getBoundingBox().inflate(24), z -> z.shape() == Telegraph.Shape.CIRCLE && Math.abs(z.size() - MagmaTitan.GLOB_RADIUS) < 0.01)) {
-                if (!seen.add(z.getUUID())) continue;
-                for (ServerPlayer e : players) {
-                    if (Math.hypot(z.getX() - e.getX(), z.getZ() - e.getZ()) <= 0.81) aimed.get(e).add(h.getTick());
-                }
-            }
-        });
+        for (ServerPlayer e : players) hits.put(e, hitLog(h, boss, e, START));
+        Map<ServerPlayer, java.util.TreeSet<Long>> aimed = aimedCircles(h, boss, players);
         int budget = Math.min(MagmaTitan.RAIN_VOLLEYS, MagmaTitan.RAIN_HITS), probe = 12_345;
         boolean[] second = {false};
         long[] joined = {-1};
-        h.onEachTick(() -> { // after the hit logs: sees the second player's last hit on its tick
+        h.onEachTick(() -> { // sees the second player's last hit on that tick or the next
             if (!second[0] || joined[0] >= 0 || hits.get(q).size() < budget) return;
             joined[0] = h.getTick();
             q.setNoActionTime(probe);
@@ -1133,6 +1125,86 @@ public final class MagmaTitanTests {
             float first = got.get(0)[0] - c.get(0) - MagmaTitan.RAIN_FALL;
             h.assertTrue(Math.abs(first) <= 1, "the first hit is the first volley's glob landing (" + who + "): " + describe(got) + " " + circles);
         }
+    }
+
+    /** Within this of a player's feet a rain glob's circle may be its aimed glob: as far as the aim spreads, and a margin. */
+    private static final double AIMED = MagmaTitan.RAIN_AIM_SPREAD + 0.01;
+
+    /**
+     * The ticks a new glob circle of the rain first showed within {@link #AIMED} of each player's feet (where it stands
+     * then), by player. Only its own aimed glob shows there while it stands nearer than {@link MagmaTitan#RAIN_STRAY_MIN}
+     * minus {@link #AIMED} to where the titan stood.
+     */
+    private static Map<ServerPlayer, java.util.TreeSet<Long>> aimedCircles(GameTestHelper h, CelestialBoss boss, List<ServerPlayer> players) {
+        Map<ServerPlayer, java.util.TreeSet<Long>> aimed = new HashMap<>();
+        for (ServerPlayer e : players) aimed.put(e, new java.util.TreeSet<>());
+        java.util.Set<java.util.UUID> seen = new java.util.HashSet<>();
+        h.onEachTick(() -> {
+            for (com.celestialascent.boss.WarningZone z : h.getLevel().getEntitiesOfClass(com.celestialascent.boss.WarningZone.class,
+                    boss.getBoundingBox().inflate(24), z -> z.shape() == Telegraph.Shape.CIRCLE && Math.abs(z.size() - MagmaTitan.GLOB_RADIUS) < 0.01)) {
+                if (!seen.add(z.getUUID())) continue;
+                for (ServerPlayer e : players) {
+                    if (Math.hypot(z.getX() - e.getX(), z.getZ() - e.getZ()) <= AIMED) aimed.get(e).add(h.getTick());
+                }
+            }
+        });
+        return aimed;
+    }
+
+    /**
+     * A glob a player dodges counts as falling only until it lands, hit or miss (B1): a player standing still in the rain
+     * takes {@link MagmaTitan#RAIN_HITS} - 1 hits; the next volley has been aimed at it by then, and it steps out of that
+     * glob's circle before it lands. The volley after that aims no glob at it (its hits and that glob still falling come
+     * to the budget). The dodged glob lands (a miss), and from the volley after next it is aimed at again, and its last
+     * hit lands.
+     *
+     * <p>Both of its spots are {@code side} (1.4) blocks from where the titan stood: no stray reaches them (a stray
+     * lands at least {@link MagmaTitan#RAIN_STRAY_MIN} from there, its circle {@link MagmaTitan#GLOB_RADIUS} wide), so
+     * every circle at its feet is its own aimed glob and no stray can use up its budget; and they lie far enough apart
+     * that the dodged glob misses the second. The timing needs a glob to land between the next two volleys. These
+     * margins are asserted first.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "magma_rain_dodge")
+    public static void moltenRainAimsAgainOnceADodgedGlobLands(GameTestHelper h) {
+        double side = 1.4;
+        int every = MagmaTitan.RAIN_EVERY, budget = MagmaTitan.RAIN_HITS;
+        h.assertTrue(MagmaTitan.RAIN_STRAY_MIN - side > MagmaTitan.GLOB_RADIUS, "no stray reaches the player's spots");
+        h.assertTrue(2 * side > MagmaTitan.RAIN_AIM_SPREAD + MagmaTitan.GLOB_RADIUS, "the dodged glob misses the second spot");
+        h.assertTrue(every < MagmaTitan.RAIN_FALL && MagmaTitan.RAIN_FALL < 2 * every, "a glob lands between the next two volleys");
+        h.assertTrue(budget >= 2 && budget + 2 <= MagmaTitan.RAIN_VOLLEYS, "two volleys after the one dodged");
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5 - side, 2, 8.5));
+        MagmaTitan boss = titan(h, CENTRE_ON, 1);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        holdInPlace(h, () -> boss);
+        List<float[]> hits = hitLog(h, boss, p, START);
+        java.util.TreeSet<Long> aimed = aimedCircles(h, boss, List.of(p)).get(p);
+        boolean[] dodged = {false};
+        h.onEachTick(() -> { // on that hit's tick or the next: the next volley's glob is falling, two ticks from landing
+            if (dodged[0] || hits.size() < budget - 1) return;
+            dodged[0] = true;
+            Vec3 to = h.absoluteVec(new Vec3(8.5 + side, 2, 8.5));
+            p.teleportTo(to.x, to.y, to.z);
+        });
+        BossAttack a = boss.attack("molten_rain");
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.setTarget(p);
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(START + a.duration() + 4, () -> {
+            List<Long> c = new ArrayList<>(aimed);
+            CoreTests.eq(h, budget + 1, c.size(), "aimed circles: one a volley up to the dodged one, then one once it landed: " + c);
+            for (int k = 1; k < budget; k++) CoreTests.eq(h, (long) every, c.get(k) - c.get(k - 1), "a volley apart up to the dodged one: " + c);
+            CoreTests.eq(h, 2L * every, c.get(budget) - c.get(budget - 1), "none while the dodged glob fell, one from the volley after next: " + c);
+            CoreTests.eq(h, budget, hits.size(), "every aimed glob but the dodged one hit: " + describe(hits));
+            for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - scaled(MagmaTitan.GLOB_DAMAGE)) < 0.01, "a glob's full damage: " + describe(hits));
+            CoreTests.eq(h, 3f * every, hits.get(budget - 1)[0] - hits.get(budget - 2)[0], "the last hit three volleys after the one before: " + describe(hits));
+            done(h, boss, p);
+            h.succeed();
+        });
     }
 
     // ------------------------------------------------------------------ magma_fist

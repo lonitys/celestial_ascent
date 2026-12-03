@@ -181,6 +181,11 @@ public class MagmaTitan extends TitanBoss {
      */
     public static final int RAIN_VOLLEYS = 7, RAIN_EVERY = 14, RAIN_FALL = 16, RAIN_STRAYS = 3;
     public static final double RAIN_RADIUS = 12, GLOB_RADIUS = 1.5;
+    /**
+     * A player's aimed glob lands at most {@code RAIN_AIM_SPREAD} off its feet; a stray lands {@code RAIN_STRAY_MIN} to
+     * {@link #RAIN_RADIUS} from where the titan stood.
+     */
+    public static final double RAIN_AIM_SPREAD = 0.8, RAIN_STRAY_MIN = 3;
     /** A glob's size (a lava bomb's, blocks). */
     public static final double GLOB_SIZE = 0.6;
     /** B1 balance, rule R1: within half and twice the titan's typical hit (docs/bosses2/BALANCE.md). */
@@ -1421,7 +1426,8 @@ public class MagmaTitan extends TitanBoss {
 
     /**
      * One volley of the molten rain: a glob at every enemy player within {@link #RAIN_RADIUS} + 2 of where the titan
-     * stood (a little off where it stands), and {@link #RAIN_STRAYS} more at random within {@link #RAIN_RADIUS}; each
+     * stood (at most {@link #RAIN_AIM_SPREAD} off where it stands), and {@link #RAIN_STRAYS} more at random,
+     * {@link #RAIN_STRAY_MIN} to {@link #RAIN_RADIUS} from there; each
      * falls {@link #RAIN_FALL} ticks onto its warning circle and hits everyone in it (once a volley). B1, rule R2: one
      * cast hits a creature at most {@link #RAIN_HITS} times. A player gets no aimed glob once its hits landed and its own
      * aimed globs still falling come to that (a glob falls longer than the gap between volleys, so the next volley is
@@ -1437,7 +1443,7 @@ public class MagmaTitan extends TitanBoss {
         for (Player p : playersNear(RAIN_RADIUS + 2 + horizontalDistanceTo(c))) {
             if (!isEnemy(p) || Math.hypot(p.getX() - c.x, p.getZ() - c.z) > RAIN_RADIUS + 2) continue;
             if (!count.aimable(p.getUUID())) continue; // its budget landed or falling: no circle that cannot hurt it
-            double a = random.nextDouble() * Math.PI * 2, d = random.nextDouble() * 0.8;
+            double a = random.nextDouble() * Math.PI * 2, d = random.nextDouble() * RAIN_AIM_SPREAD;
             Vec3 g = dryGroundAtFeet(p.getX() + Math.cos(a) * d, p.getZ() + Math.sin(a) * d, p.getY());
             if (g == null) continue;
             zones.add(Telegraph.circle(g, GLOB_RADIUS));
@@ -1445,7 +1451,7 @@ public class MagmaTitan extends TitanBoss {
             count.falling.merge(p.getUUID(), 1, Integer::sum);
         }
         for (int s = 0, tries = 0; s < RAIN_STRAYS && tries < RAIN_STRAYS * 4; tries++) {
-            double a = random.nextDouble() * Math.PI * 2, d = 3 + random.nextDouble() * (RAIN_RADIUS - 3);
+            double a = random.nextDouble() * Math.PI * 2, d = RAIN_STRAY_MIN + random.nextDouble() * (RAIN_RADIUS - RAIN_STRAY_MIN);
             Vec3 g = dryGroundAt(c.x + Math.cos(a) * d, c.z + Math.sin(a) * d, c.y);
             if (g == null) continue;
             zones.add(Telegraph.circle(g, GLOB_RADIUS));

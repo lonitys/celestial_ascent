@@ -1048,8 +1048,9 @@ the lava pool (25)".
     on it and its own aimed globs still falling come to `RAIN_HITS`. The falling ones count because a glob falls 16 ticks
     (`RAIN_FALL`) and the volleys come 14 apart (`RAIN_EVERY`): the sixth volley is aimed 2 ticks before the fifth
     lands, so counting the landed hits alone would still drop a sixth circle at a standing player's feet that could not
-    hurt them (measured: 6 circles). A player who dodges one of their falling globs is aimed at again on the next
-    volley;
+    hurt them (measured: 6 circles). A player who dodges one of their falling globs is aimed at again once the dodged
+    glob has landed (with four hits in, from the volley after next): a glob counts as falling until it lands, hit or
+    miss;
   - a glob that lands on a creature at the budget anyway (a stray, or another player's glob it stands in) passes over
     it entirely: no damage and nothing else of `strike`. `hurt` is never called (the titan's `strike` clears one of its
     burns' damage cooldown for a designed hit and uses up the burn's mark; a creature passed over keeps both, as if it
@@ -1067,16 +1068,18 @@ the lava pool (25)".
 - **What changes for a player:** standing still in one rain they lose 32.5 instead of 49 (at Standard; × 1.5 under
   Finale: 48.75; × 0.7 under Relaxed: 22.75), from the first five volleys; the sixth and seventh volleys aim no glob
   at them (their strays still fall round them, and pass over them). A player who moves and is caught by fewer globs
-  takes 6.5 a glob instead of 7, and is aimed at until five have landed. The count is per creature, so each player of a group (and a pet in a glob) has their own five. A player who dies
-  and respawns during the same rain keeps their count (same UUID), which can only spare them.
+  takes 6.5 a glob instead of 7, and is aimed at until five have landed. The count is per creature, so each player of
+  a group (and a pet in a glob) has their own five. A player who dies and respawns during the same rain keeps their
+  count (same UUID), which can only spare them.
 - **Tests that pin it:**
   - `BalanceTests.magmaRainAndPoolStayInTheirBudget` (`b1_pure`), replacing the plan's test: `GLOB_DAMAGE` within the
     R1 band and the rule's value, `RAIN_HITS` the rule's value, `min(RAIN_VOLLEYS, RAIN_HITS) × GLOB_DAMAGE` and
     `POOL_PULSES × POOL_DAMAGE` each within `2.5 m`;
   - `MagmaTitanTests.moltenRainHitsEachPlayerAtMostItsBudget` (`magma_rain_budget`, a batch of its own): a titan in
     stage 2 (phase 1, the rain forced: no heat round it) casts a full rain on two players who stand still 2 blocks
-    either side of it. A stray lands 3 to 12 blocks from there, so every circle within 0.8 of their feet is their own
-    aimed glob. Each player:
+    either side of it. A stray lands at least `RAIN_STRAY_MIN` (3) from there, so every circle within 0.81 of their
+    feet (`RAIN_AIM_SPREAD`, 0.8, and a margin) is their own aimed glob. The test asserts that margin before anything
+    else, so lowering `RAIN_STRAY_MIN` fails it at once rather than now and then. Each player:
     - takes exactly `RAIN_HITS` hits of `scaled(GLOB_DAMAGE)`, a volley apart from the first volley's landing, and none
       after;
     - sees exactly `RAIN_HITS` aimed circles at their feet, a volley apart, then none.
@@ -1084,11 +1087,21 @@ the lava pool (25)".
     Cast again right after, the rain does the same again (a new count). In that second rain a third player, half a
     block from the second and creative until then, turns survival once the second has been hit five times; the third's
     aimed glob lands over both, and the second takes no hit and `hurt` never runs on it. Vanilla's `Player.hurt` zeroes
-    `noActionTime` before any other check and nothing counts it up for a player, so a value set after the second's
-    last hit must survive. This pins "passed over means nothing happens" more widely than a burn mark or a damage
+    `noActionTime` right after the invulnerability checks and nothing counts it up for a player, so a value set after
+    the second's last hit must survive. This pins "passed over means nothing happens" more widely than a burn mark or a damage
     cooldown would: every effect of `strike` needs `hurt`;
   - `MagmaTitanTests.moltenRainEveryVolleyLands` (`magma_rain_volleys`) now expects `min(RAIN_VOLLEYS, RAIN_HITS)` = 5
-    full hits, a volley apart (was 7).
+    full hits, a volley apart (was 7);
+  - `MagmaTitanTests.moltenRainAimsAgainOnceADodgedGlobLands` (`magma_rain_dodge`, a batch of its own): one player
+    stands still until four globs have hit. By then the fifth volley has been aimed at them, and they step out of its
+    circle before it lands. Then:
+    - the sixth volley aims no glob at them (four hits and that glob still falling);
+    - the dodged glob lands, a miss, and the seventh volley aims at them again;
+    - five aimed circles a volley apart, then one two volleys later; five hits, the last three volleys after the fourth.
+
+    Both spots lie 1.4 from where the titan stood, where no stray reaches (`RAIN_STRAY_MIN` − `GLOB_RADIUS` = 1.5), so
+    no stray can use up the budget or show a circle at their feet. The margins and the timing it needs (a glob lands
+    between the next two volleys) are asserted first.
   - Checked to fail without its part:
 
     | Taken out | Fails with |
@@ -1100,6 +1113,8 @@ the lava pool (25)".
     | the falling globs in the aim check (landed hits alone) | 6 aimed circles |
     | the pass-over (a glob lands on a player at the budget) | the second player: 6 hits in the second rain |
     | "nothing at all" (`strikeHazard(e, 0)` for a player at the budget instead of nothing) | `noActionTime` 0, not the probe |
+    | a landed glob no longer falling, hit or miss (`falling` lowered only for players it hit) | the dodge test: 5 aimed circles, not 6 |
+    | the margins (`RAIN_STRAY_MIN` lowered to 2) | both tests at their first assertion, naming the margin |
 - **Texts:** no Codex or lang text gives the rain's numbers (only the hint "Molten rain! Keep moving."), so nothing to
   regenerate. The showcase's rain shots aim at an armor stand; only a player hit five times in one cast sees a
   difference.
