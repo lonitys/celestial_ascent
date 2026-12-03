@@ -1603,7 +1603,7 @@ public final class MagmaTitanTests {
      * A staggered titan's heat pauses (its own aura: auraTick), while the lava stream it laid burns on (a hazard placed in
      * the arena: passiveTick): a player in both takes the stream's burn alone on every pulse of the stagger, the summed
      * burn before it, and the summed burn again once the heat has shown round it after the stagger (it burns from its
-     * second pulse). The stagger comes from a capped player hit past its poise.
+     * second pulse). The stagger comes from a capped player hit and a topped-up poise.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 360, batch = "magma_heat_stagger")
     public static void heatPausesWhileStaggeredTheStreamBurnsOn(GameTestHelper h) {

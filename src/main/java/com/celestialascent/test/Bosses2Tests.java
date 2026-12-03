@@ -775,8 +775,8 @@ public final class Bosses2Tests {
         CelestialBoss boss = staggerBoss(h, p);
         h.runAfterDelay(2, () -> {
             var ds = boss.damageSources();
-            float lost = hitShare(boss, ds.lava(), 0.03f) + hitShare(boss, ds.inFire(), 0.03f) + hitShare(boss, ds.magic(), 0.03f);
-            h.assertTrue(lost > 0.08f, "environmental damage hurts the boss, it lost " + lost);
+            float lost = hitShare(boss, ds.lava(), 0.035f) + hitShare(boss, ds.inFire(), 0.035f) + hitShare(boss, ds.magic(), 0.035f);
+            h.assertTrue(lost > CelestialBoss.POISE_SHARE, "environmental damage hurts the boss past its poise share, it lost " + lost);
             near(h, 0, boss.poise(), "poise from damage without an attacker");
         });
         h.runAfterDelay(4, () -> {

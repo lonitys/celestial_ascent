@@ -807,17 +807,48 @@ own; two capped hits within 3 s must, the shielded Astral Seraph's (×0.7) inclu
   Void Sovereign, 0.0059 on the shielded Seraph, at least 0.0115 elsewhere. Anything that lowers the Void Sovereign's
   capped-hit share (more armor or toughness, or less max health: the armor formula takes a bigger share of a smaller
   hit) can make it a three-hit boss; `BalanceTests` fails then, and the rule is applied again.
+- **Decided at Standard (health ×1), solo.** Less health lowers `c_b` wherever the boss's armor is not already at its
+  floor (the armor formula takes a bigger share of a smaller hit). Estimated with vanilla's armor formula on each boss's
+  base health, armor and toughness (at Standard it gives the survey's `c_b` for all ten):
+  - Under Relaxed (health ×0.7) the solo Sentinel's `c_b` is 0.0442, so two capped hits give 0.0883, not over 0.09.
+  - With the global `healthMultiplier` at 0.5 (Standard), two capped hits also fall short on the Magma Titan (0.0887),
+    the Sentinel (0.0795), the Ender Colossus (0.0832) and the shielded Seraph (2 × 0.7 × 0.0565 = 0.0791).
+  - Finale, more players and gear scaling only raise `c_b` (or keep it, where the armor is at its floor or the health
+    attribute at 1024).
+  - One capped hit never staggers at any health: the 8 % cap applies before the armor, so `c_b` ≤ 0.08.
+  - The real impact is small: where two capped hits fall short, normal hits still add up; five normal hits at reference
+    gear take 14 % from the Relaxed Sentinel.
+- **What a real solo player deals in one poise window** (60 ticks): five full hits at the sword's 12-tick cadence, at
+  reference gear, as shares of the boss's Standard solo health through its armor. A critical hit multiplies the
+  attribute damage by 1.5; Sharpness is added after it. Estimates with the same formula.
+
+  | Boss | Normal hit | Crit | 5 normal hits | Crits needed of 5 | Strength I, 5 hits |
+  |---|---|---|---|---|---|
+  | Frost Titan | 1.47 % | 2.20 % | 7.35 % | 3 | 10.0 % |
+  | Tide Titan | 1.31 % | 1.95 % | 6.53 % | 4 | 8.9 % (Strength II 11.5 %) |
+  | Storm Titan | 1.50 % | 2.25 % | 7.49 % | 3 | 9.9 % |
+  | Magma Titan | 0.79 % | 1.23 % | 3.9 % | never (all crits 6.2 %) | below 6 % already before |
+  | Sentinel Construct | 1.99 % | 3.02 % | 9.94 % | 0 | – |
+
+  The bench's attackers never crit, so its "3 → 0 staggers" for the Frost and Storm Titans (below) holds for a player
+  who never crits. More counts toward the poise in a real fight: a weapon of the boss's weak element, Celestial Oil, and
+  a pet or a bow alongside (any attacker counts).
+- **0.09, not 0.08.** 0.08 also fits the rule (0.0723 ≤ 0.08 < 0.0912), and with it one crit in five hits would
+  stagger the Frost and Storm Titans. But at 0.08 a capped hit that ignores armor takes exactly 0.08, right on the
+  threshold (the poise must exceed it). 0.09 keeps a margin, so the plan's "largest multiple" stands. Task 33 or the
+  user may revisit it.
 - **Unchanged:** what the safety net holds back still counts toward the poise (`CelestialBoss.hurt`), so staggers stay
   possible under Finale. The 3 s window, the 20 s lockout and the ultimate's stagger stay as they were.
 - **Texts:** the Codex's exhaustion paragraph and the JEI line say 9 % ("9 %" in German) and the Codex adds that one hit
-  alone is never enough (two hard hits in a row, or several quick ones). `GuideTests.bossFightsChapter` reads the share
-  from the code.
+  alone is never enough (two hard hits in quick succession, or several quick ones). `GuideTests.bossFightsChapter`
+  reads the share from the code.
 - **Tests and shots:** every test and showcase step that staggered a boss with one hit of 7 to 9 % of its health (or
   a capped one) now tops the poise up right after it with `addPoise(POISE_SHARE)`, a new test hook that adds a share
   to the poise as health lost to an attacker would. The 22 stagger shots in `client/Showcase.java` do the same. The
-  poise tests in `Bosses2Tests` hit with just over the share instead (0.095 in all). `staggerLockout` makes its boss
-  whole before each of its four bursts: four bursts of 9.5 % would cross the Frost Titan's first stage threshold (66 %),
-  and the stage change would end the last stagger.
+  poise tests in `Bosses2Tests` hit with just over the share instead (0.095 in all); in `poiseOnlyFromAttackers` the
+  damage without an attacker comes to 0.105, over the share, so it would stagger if it counted. `staggerLockout` makes
+  its boss whole before each of its four bursts: four bursts of 9.5 % would cross the Frost Titan's first stage
+  threshold (66 %), and the stage change would end the last stagger.
 
 **What it does to the Standard bench** (for information; Task 33 re-pins the targets). The same command as "Outside ±20
 % before the balance pass", `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_[a-z_]+_standard_[14]:'`,
