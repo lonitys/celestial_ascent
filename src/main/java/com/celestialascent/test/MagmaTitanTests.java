@@ -1017,14 +1017,91 @@ public final class MagmaTitanTests {
         });
     }
 
-    /** Every volley of the molten rain drops a glob on a player standing still: one full hit a volley, 14 ticks apart. */
+    /**
+     * Every volley of the molten rain drops a glob on a player standing still: one full hit a volley, 14 ticks apart,
+     * until the rain has hit it {@link MagmaTitan#RAIN_HITS} times (B1).
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "magma_rain_volleys")
     public static void moltenRainEveryVolleyLands(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
         hitsOf(h, "molten_rain", 2, CENTRE_ON, p, (b, hits) -> {
-            CoreTests.eq(h, MagmaTitan.RAIN_VOLLEYS, hits.size(), "globs that hit: " + describe(hits));
+            CoreTests.eq(h, Math.min(MagmaTitan.RAIN_VOLLEYS, MagmaTitan.RAIN_HITS), hits.size(), "globs that hit: " + describe(hits));
             for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - scaled(MagmaTitan.GLOB_DAMAGE)) < 0.01, "a glob's full damage");
+            for (int k = 1; k < hits.size(); k++) CoreTests.eq(h, (float) MagmaTitan.RAIN_EVERY, hits.get(k)[0] - hits.get(k - 1)[0], "a hit every volley: " + describe(hits));
         });
+    }
+
+    /**
+     * One molten rain hits each creature at most {@link MagmaTitan#RAIN_HITS} times (B1, rule R2), counted per creature:
+     * two players standing still in it each take exactly that many full hits, on its first volleys, and none after,
+     * while every one of its {@link MagmaTitan#RAIN_VOLLEYS} volleys still drops a glob on each of them (a new warning
+     * circle at their feet). The next rain counts afresh: cast again right after, it hits each of them that many times
+     * again. In a batch of its own: the rain falls on every player within its reach.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "magma_rain_budget")
+    public static void moltenRainHitsEachPlayerAtMostItsBudget(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 8.5)); // 6 west of the titan, 8.5 from p
+        MagmaTitan boss = titan(h, CENTRE_ON, 2);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        discardMinionsAsTheyCome(h, boss);
+        List<ServerPlayer> players = List.of(p, q);
+        Map<ServerPlayer, List<float[]>> hits = new HashMap<>();
+        Map<ServerPlayer, java.util.Set<Long>> globsAt = new HashMap<>(); // ticks a new glob circle showed at the feet
+        java.util.Set<java.util.UUID> seen = new java.util.HashSet<>();
+        for (ServerPlayer e : players) {
+            hits.put(e, hitLog(h, boss, e, START));
+            globsAt.put(e, new java.util.TreeSet<>());
+        }
+        h.onEachTick(() -> {
+            for (com.celestialascent.boss.WarningZone z : h.getLevel().getEntitiesOfClass(com.celestialascent.boss.WarningZone.class,
+                    boss.getBoundingBox().inflate(24), z -> z.shape() == Telegraph.Shape.CIRCLE && Math.abs(z.size() - MagmaTitan.GLOB_RADIUS) < 0.01)) {
+                if (!seen.add(z.getUUID())) continue;
+                for (ServerPlayer e : players) {
+                    if (Math.hypot(z.getX() - e.getX(), z.getZ() - e.getZ()) <= 1.0) globsAt.get(e).add(h.getTick());
+                }
+            }
+        });
+        BossAttack a = boss.attack("molten_rain");
+        int cast = a.duration() + 4; // its last globs land 2 ticks before its active window ends
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.setTarget(p);
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(START + cast, () -> {
+            rainBudgetHeld(h, "the first rain", players, hits, globsAt);
+            for (ServerPlayer e : players) {
+                hits.get(e).clear();
+                globsAt.get(e).clear();
+            }
+            boss.forceAttack(a, p); // a new cast, a new budget
+        });
+        h.runAfterDelay(START + 2 * cast, () -> {
+            rainBudgetHeld(h, "the second rain", players, hits, globsAt);
+            done(h, boss, p, q);
+            h.succeed();
+        });
+    }
+
+    /** One rain's hits on each player: its budget of full hits, a volley apart, none after; a glob on them every volley. */
+    private static void rainBudgetHeld(GameTestHelper h, String rain, List<ServerPlayer> players, Map<ServerPlayer, List<float[]>> hits,
+                                       Map<ServerPlayer, java.util.Set<Long>> globsAt) {
+        int budget = Math.min(MagmaTitan.RAIN_VOLLEYS, MagmaTitan.RAIN_HITS);
+        for (ServerPlayer e : players) {
+            String who = rain + ", player " + (players.indexOf(e) + 1);
+            List<float[]> got = hits.get(e);
+            CoreTests.eq(h, budget, got.size(), "globs that hit (" + who + "): " + describe(got));
+            for (float[] hit : got) h.assertTrue(Math.abs(hit[1] - scaled(MagmaTitan.GLOB_DAMAGE)) < 0.01, "a glob's full damage (" + who + "): " + describe(got));
+            for (int k = 1; k < got.size(); k++) CoreTests.eq(h, (float) MagmaTitan.RAIN_EVERY, got.get(k)[0] - got.get(k - 1)[0], "on its first volleys (" + who + "): " + describe(got));
+            CoreTests.eq(h, MagmaTitan.RAIN_VOLLEYS, globsAt.get(e).size(), "volleys that dropped a glob on it (" + who + "): " + globsAt.get(e));
+            if (!got.isEmpty() && !globsAt.get(e).isEmpty()) {
+                float first = got.get(0)[0] - java.util.Collections.min(globsAt.get(e)) - MagmaTitan.RAIN_FALL;
+                h.assertTrue(Math.abs(first) <= 1, "the first hit is the first volley's glob landing (" + who + "): " + describe(got) + " " + globsAt.get(e));
+            }
+        }
     }
 
     // ------------------------------------------------------------------ magma_fist

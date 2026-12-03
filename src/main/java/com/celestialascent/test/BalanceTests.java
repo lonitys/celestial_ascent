@@ -92,4 +92,25 @@ public final class BalanceTests {
         TuningTests.near(h, Math.min(MagmaTitan.POOL_DAMAGE, MagmaTitan.BURN_CAP), MagmaTitan.cappedBurn(MagmaTitan.POOL_DAMAGE), "a pool alone");
         h.succeed();
     }
+
+    /**
+     * Magma (spec §4): a glob is a single hit within R1 (half to twice the typical hit), so the molten rain keeps its
+     * volleys and lands on a player at most {@link MagmaTitan#RAIN_HITS} times instead; the rain and a lava pool each
+     * deal at most 2.5 typical hits to a player who stands still (R2). BALANCE.md, Task 25.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void magmaRainAndPoolStayInTheirBudget(GameTestHelper h) {
+        double m = typicalHit("magma_titan"), budget = 2.5 * m;
+        double low = ceilTo(0.5 * m, 0.5), high = floorTo(2 * m, 0.5);
+        h.assertTrue(MagmaTitan.GLOB_DAMAGE >= low - 1e-6 && MagmaTitan.GLOB_DAMAGE <= high + 1e-6,
+                "a glob within R1 [" + low + ", " + high + "]: " + MagmaTitan.GLOB_DAMAGE);
+        TuningTests.near(h, Math.max(low, Math.min(7, floorTo(budget / MagmaTitan.RAIN_VOLLEYS, 0.5))), MagmaTitan.GLOB_DAMAGE,
+                "the glob is the rule's value");
+        CoreTests.eq(h, (int) Math.floor(budget / MagmaTitan.GLOB_DAMAGE + 1e-9), MagmaTitan.RAIN_HITS, "the rain's hits on a player are the rule's value");
+        double rain = Math.min(MagmaTitan.RAIN_VOLLEYS, MagmaTitan.RAIN_HITS) * MagmaTitan.GLOB_DAMAGE;
+        h.assertTrue(rain <= budget + 1e-6, "the rain on a player standing still: " + rain + " of " + budget);
+        double pool = MagmaTitan.POOL_PULSES * MagmaTitan.POOL_DAMAGE;
+        h.assertTrue(pool <= budget + 1e-6, "a pool on a player standing still: " + pool + " of " + budget);
+        h.succeed();
+    }
 }

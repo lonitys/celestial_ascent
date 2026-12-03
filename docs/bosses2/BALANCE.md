@@ -250,7 +250,7 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 | 2 | lava_geysers | 14 | 14 | 14 | 14 | 0 | 0 | 5/5 |  |  |
 | 3 | *ambient (1200 ticks)* | 1 | 60 | | 1 | | 1 | | | no_cracks_streams |
 | 3 | cataclysm | 14 | 14 | 28 | 14 | 0 | 0 | 5/5 |  | varies: total 14 to 28, 14 in 11 of 12 runs; worst run 14 to 28, 28 in 11 of 12 runs |
-| 3 | molten_rain | 7 | 49 | 49 | 14 | 0 | 0 | 5/5 |  |  |
+| 3 | molten_rain | 7 | 49 | 49 | 14 | 0 | 0 | 5/5 |  | since Task 25 ("Balance decisions"): largest hit 6.5, total 32.5, worst 32.5, most in 20 ticks 13 |
 
 #### Sentinel Construct
 
@@ -1012,3 +1012,82 @@ time together, with the value taken from the bench."
   cap cuts only stacked burns, which neither the bench nor the survey stacks, and a fight's length does not depend on
   what the victim takes. The solo median sits in the low cluster of the watch item above (no fight at 1810 to 1849;
   this subset run's median is 1719, the full matrix's 1732).
+
+### Magma Titan: molten rain and lava pool (Task 25)
+
+`MagmaTitan.GLOB_DAMAGE`: 7 → **6.5**; new `MagmaTitan.RAIN_HITS` = **5** (one rain hits a creature at most that
+often); `RAIN_VOLLEYS` stays 7; `POOL_DAMAGE` stays **5**. Spec §4: "the molten rain (49 to a player standing still);
+the lava pool (25)".
+
+- **Numbers read:**
+  - `m` = 13, the Magma Titan's typical hit (`BossReference`);
+  - the rain: `RAIN_VOLLEYS` × `GLOB_DAMAGE` = 7 × 7 = 49 to a player who stands still; the survey's row (Task 21)
+    reads the same: largest hit 7, total 49, worst run 49 (a creature is hit once a volley, however many globs it
+    stands in, so overlapping globs never hit twice);
+  - a lava pool: `POOL_PULSES` × `POOL_DAMAGE` = 5 × 5 = 25; the survey: largest hit 5, total 25.
+- **Rules:**
+  - R1, single hits: every single hit in `[ceilTo(0.5 m, 0.5), floorTo(2 m, 0.5)]` = [6.5, 26];
+  - R2, one attack's total to a player who stands still (neither is an ultimate): at most `2.5 m` = 32.5.
+- **The plan's rule broke R1.** It set `GLOB_DAMAGE` := `min(7, floorTo(2.5 m / RAIN_VOLLEYS, 0.5))` =
+  floorTo(32.5 / 7, 0.5) = 4.5, under R1's floor of 6.5. A glob is a single hit: the survey's typical hit is the median
+  of the attacks' largest hits, the rain's glob among them, and Task 31 counts the Herald's `RAIN_DAMAGE` under R1 the
+  same way.
+- **Why not fewer volleys.** Five volleys of 6.5 would also fit both rules, but `RAIN_VOLLEYS` sets the attack's length
+  (its active window is `(RAIN_VOLLEYS − 1) × RAIN_EVERY + RAIN_FALL + 2` = 102 ticks; with 5 volleys 74) and the
+  beats `exportTimings` hands the animation (`attack.molten_rain`: `volleys`, `rain_end`), which the P3-C animation
+  round tuned to the clip.
+- **Decision (coordinator's amendment): R1 sets the glob, a per-cast budget keeps R2.**
+  - `GLOB_DAMAGE` := `max(ceilTo(0.5 m, 0.5), min(7, floorTo(2.5 m / RAIN_VOLLEYS, 0.5)))` = max(6.5, 4.5) = **6.5**;
+  - `RAIN_HITS` := `floor(2.5 m / GLOB_DAMAGE)` = floor(32.5 / 6.5) = **5** (computed with an epsilon, so 5.0 does not
+    round down to 4);
+  - one molten rain lands on each creature at most `RAIN_HITS` times: `MagmaTitan.rainVolley` counts the hits that
+    landed (`strikeHazard` true) per creature (by UUID) over all the volleys of one cast, in a map made new at the
+    cast's start (`onStart`); a glob still falling from an earlier cast counts against its own cast;
+  - a creature at the budget is passed over by that rain's later globs entirely: no damage and nothing else of
+    `strike` (the titan's `strike` clears one of its burns' damage cooldown for a designed hit and uses up the burn's
+    mark; a creature passed over keeps both, as if it stood outside the glob);
+  - every volley still falls, warns and splashes at every player (all 7), so the area denial, the attack's length and
+    its animation are unchanged;
+  - with a larger `m` the R1 floor can reach `floorTo(2.5 m / RAIN_VOLLEYS, 0.5)`; then `RAIN_HITS` ≥ `RAIN_VOLLEYS`
+    and the budget never binds (a creature is hit at most once a volley).
+  - R2 check: `min(RAIN_VOLLEYS, RAIN_HITS)` × `GLOB_DAMAGE` = 5 × 6.5 = 32.5 ≤ 32.5.
+- **The lava pool is unchanged:** 5 × 5 = 25 ≤ 32.5. Its pulses are damage over time (R3, under `BURN_CAP` since Task
+  24), not R1 single hits, so R1's floor does not apply to them.
+- **The typical hit stays 13:** the median of the attacks' largest hits (4, 5, 6.5, 13, 13, 14, 14, 15, 16) is still
+  13; the glob was under the median before.
+- **What changes for a player:** standing still in one rain they lose 32.5 instead of 49 (at Standard; × 1.5 under
+  Finale: 48.75; × 0.7 under Relaxed: 22.75), from the first five volleys; the sixth and seventh globs still fall on
+  their warning circles and pass over them. A player who moves and is caught by fewer globs takes 6.5 a glob instead of
+  7. The count is per creature, so each player of a group (and a pet in a glob) has their own five. A player who dies
+  and respawns during the same rain keeps their count (same UUID), which can only spare them.
+- **Tests that pin it:**
+  - `BalanceTests.magmaRainAndPoolStayInTheirBudget` (`b1_pure`), replacing the plan's test: `GLOB_DAMAGE` within the
+    R1 band and the rule's value, `RAIN_HITS` the rule's value, `min(RAIN_VOLLEYS, RAIN_HITS) × GLOB_DAMAGE` and
+    `POOL_PULSES × POOL_DAMAGE` each within `2.5 m`;
+  - `MagmaTitanTests.moltenRainHitsEachPlayerAtMostItsBudget` (`magma_rain_budget`, a batch of its own): a titan in
+    its third stage casts a full rain on two players who stand still 8.5 apart inside `RAIN_RADIUS`; each takes exactly
+    `RAIN_HITS` hits of `scaled(GLOB_DAMAGE)`, a volley apart from the first volley's landing, and none after; every one
+    of the 7 volleys shows a glob's warning circle at each one's feet; cast again right after, the rain hits each of
+    them 5 times again;
+  - `MagmaTitanTests.moltenRainEveryVolleyLands` (`magma_rain_volleys`) now expects `min(RAIN_VOLLEYS, RAIN_HITS)` = 5
+    full hits, a volley apart (was 7).
+  - Checked to fail without its part: without the budget both rain tests fail (7 hits); with one count shared by all
+    creatures the two-player test fails (2 hits for one of them); without the new map at the cast's start the second
+    cast hits nobody.
+- **Texts:** no Codex or lang text gives the rain's numbers (only the hint "Molten rain! Keep moving."), so nothing to
+  regenerate. The showcase's rain shots are unchanged (every volley still falls).
+- **What it does to the survey and the bench** (for information; Task 33 re-pins the targets). Run before (on
+  `df01a965`) and after the change:
+  `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_survey_magma_titan:|^bench_fight_magma_titan_standard_[14]:'`.
+
+  | Measured | Before | After |
+  |---|---|---|
+  | Survey, molten_rain: largest hit, total standing, worst run | 7, 49, 49 | 6.5, 32.5, 32.5 |
+  | Survey, molten_rain: most in 20 ticks, hits, last hit (ticks after the start) | 14, 7, 117 | 13, 5, 89 |
+  | Survey, lava_pool: largest hit, total standing | 5, 25 | 5, 25 |
+  | Survey: typical hit, capped-hit share | 13, 0.0663 | 13, 0.0663 |
+  | Standard, 1 player: median fight ticks (min–max of 5) | 1719 (1641–1732) | 1719 (1641–1732) |
+  | Standard, 4 players: median fight ticks (min–max of 5) | 4053 (4003–4073) | 4053 (4003–4073) |
+
+  Every `[Bench]` line is the same: a fight's length does not depend on what the victim takes. Every other `[Survey]`
+  line is the same but cataclysm's, which varies from run to run (the survey is not seeded; see its row).
