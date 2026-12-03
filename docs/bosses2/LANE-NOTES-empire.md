@@ -1655,7 +1655,7 @@ Everything the Empire and Abyss lane leaves for the integration pass, from its s
   - the Colossus's rift_storm: overlapping bullets can keep a player levitating through the whole storm;
   - five guards plus up to four Riftlings at the Colossus's stage 3;
   - the throne's band damage (8 every 20 ticks where the floor is gone);
-  - the Unmaking: up to 88 on one player in every circle;
+  - the Unmaking: up to 88 on one player in every circle (since B1: 66, BALANCE.md Task 31);
   - a possible fifth Void Wraith for up to 20 ticks after an unload (one that comes back reports in on its own check).
   - since B1 all six are decided: PHASE3.md "Balance", BALANCE.md Tasks 28 to 32.
 - **The Abyss's own cracking stone inside a live Sovereign arena**: a player standing still sinks a block, then
