@@ -34,6 +34,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.EntityType;
@@ -44,12 +45,17 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityInvulnerabilityCheckEvent;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Quaternionf;
 import org.joml.Vector3f;
 
@@ -86,7 +92,10 @@ import java.util.UUID;
  * begins, {@link #STREAM_COUNT} lava streams flow out from it: steady zones that burn whoever stands in them all fight
  * long ({@link #STREAM_DAMAGE} every {@link #STREAM_EVERY} ticks), the ground under them turned to magma (edits tagged
  * {@link #STREAMS}), never under a creature. Without arena edits the cracks are hazards for a while and the streams are
- * their zones alone. The shapes (pools, streams, fissures, geysers, falling globs) are where Fx 2.0 will draw real lava.
+ * their zones alone. Its magma (cracks, stream ground, magma_fist's line) burns on its burn clock, not as vanilla's hot
+ * floor ({@link HotFloor}), and every damage over time it deals one player in a second together (streams, the heat,
+ * pools, its magma or a crack hazard) stays under {@link #BURN_CAP} (B1). The shapes (pools, streams, fissures, geysers,
+ * falling globs) are where Fx 2.0 will draw real lava.
  * A hidden target: it melts through the cover ({@link #breakCover}).
  *
  * <p>Its scenes (tools/art/titans/magma_titan_anims.py, timed through {@link #exportTimings}): the intro bursts a crust of
@@ -128,10 +137,22 @@ public class MagmaTitan extends TitanBoss {
     public static final float FIRE_GEYSER_DAMAGE = 13;
     // ---- the burn clock (every damage over time) ----
     /**
-     * The one clock of its damage over time: streams, the heat, the pools and the crack hazards all burn on game time
-     * {@code % BURN_EVERY == 0}, one summed hit per victim per pulse, so none lands inside another's damage cooldown.
+     * The one clock of its damage over time: streams, the heat, the pools, its magma under a player's feet and the crack
+     * hazards all burn on game time {@code % BURN_EVERY == 0}, one summed hit per victim per pulse, cut to
+     * {@link #BURN_CAP}, so none lands inside another's damage cooldown.
      */
     public static final int BURN_EVERY = 20;
+    /**
+     * The most the burn clock deals one victim per pulse, every burn it stands in together (B1 balance, rule R3: half the
+     * titan's typical hit per second; docs/bosses2/BALANCE.md). Without it all of them came to 4 + 1 + 5 + 1 = 11 a
+     * second.
+     */
+    public static final float BURN_CAP = 6.5f;
+
+    /** A pulse's summed burns, cut to {@link #BURN_CAP}. */
+    public static float cappedBurn(float sum) {
+        return Math.min(sum, BURN_CAP);
+    }
     // ---- lava_pool ----
     public static final double POOL_RADIUS = 2.5;
     /** A pool burns {@link #POOL_PULSES} times on the burn clock (its zone stands at most {@link #POOL_TICKS} + 1 ticks), then goes. */
@@ -174,6 +195,10 @@ public class MagmaTitan extends TitanBoss {
     public static final double CRACK_FROM = 3, CRACK_TO = 14;
     /** Ticks the hazard of a crack line lasts whose magma could not be placed (no arena edits). */
     public static final int CRACK_FALLBACK_TICKS = 600;
+    /**
+     * A crack's burn on the burn clock: a crack hazard's (its magma refused), or its own magma under a player's feet
+     * ({@link #onItsMagma}; vanilla's hot floor, 1 a hit, is refused there: {@link HotFloor}). Once a pulse however many.
+     */
     public static final float CRACK_FALLBACK_DAMAGE = 1;
     public static final int STREAM_COUNT = 3, STREAM_SEGMENTS = 4;
     public static final double STREAM_FROM = 3, STREAM_TO = 14, STREAM_HALF_WIDTH = 1.0;
@@ -1828,9 +1853,11 @@ public class MagmaTitan extends TitanBoss {
      * takes ONE hit, the sum of what burns it: a stream ({@link #STREAM_DAMAGE}), the heat round the titan from stage 3
      * ({@link #AURA_DAMAGE}, shown as a ring that moves with it, burning from its second pulse: {@link #auraTick}, not
      * while staggered), a lava pool
-     * ({@link #POOL_DAMAGE}) and a crack hazard ({@link #CRACK_FALLBACK_DAMAGE}); each kind once however many of its
-     * zones the victim stands in. Hits of separate clocks fell inside each other's damage cooldown and were swallowed
-     * or cut short; one summed hit loses none of them.
+     * ({@link #POOL_DAMAGE}) and a crack ({@link #CRACK_FALLBACK_DAMAGE}: a crack hazard, or its own magma under the
+     * victim's feet, {@link #onItsMagma}); each kind once however many of its zones the victim stands in. The sum is cut
+     * to {@link #BURN_CAP} (B1: one cap for all its damage over time; all of them came to 11 a second, and its magma's
+     * vanilla hot floor about 2 more outside the clock). Hits of separate clocks fell inside each other's damage cooldown
+     * and were swallowed or cut short; one summed hit loses none of them.
      * <p>
      * Against a designed hit's damage cooldown (vanilla's 10 ticks): a burn it swallowed (a meteor a few ticks before the
      * pulse) is kept for that victim and tried once more as the cooldown ends, within {@link #COOLDOWN} ticks
@@ -1852,13 +1879,18 @@ public class MagmaTitan extends TitanBoss {
         }
         for (LivingEntity e : poolsOf.keySet()) burn.merge(e, POOL_DAMAGE, Float::sum); // once however many pools
         crackHazards.removeIf(Hazard::gone);
-        addBurn(burn, crackHazards.stream().map(Hazard::area).toList(), CRACK_FALLBACK_DAMAGE);
+        // a crack, once however many: a crack hazard (its magma refused) or its own magma under the feet
+        Set<LivingEntity> cracked = new LinkedHashSet<>();
+        for (Hazard hz : crackHazards) cracked.addAll(enemiesIn(hz.area()));
+        cracked.addAll(onItsMagma());
+        for (LivingEntity e : cracked) burn.merge(e, CRACK_FALLBACK_DAMAGE, Float::sum);
         Set<Pool> landed = new HashSet<>(), stoodIn = new HashSet<>();
         burn.forEach((e, damage) -> {
+            float dealt = cappedBurn(damage); // B1: every burn together stays under one cap
             List<Pool> in = poolsOf.getOrDefault(e, List.of());
             stoodIn.addAll(in);
-            if (burnOnce(e, damage)) landed.addAll(in);
-            else pendingBurns.put(e.getUUID(), new PendingBurn(e, damage, in, now));
+            if (burnOnce(e, dealt)) landed.addAll(in);
+            else pendingBurns.put(e.getUUID(), new PendingBurn(e, dealt, in, now));
         });
         for (Pool p : List.copyOf(pools)) {
             if (!stoodIn.contains(p) || landed.contains(p)) countDown(p, now);
@@ -1951,6 +1983,64 @@ public class MagmaTitan extends TitanBoss {
         Set<LivingEntity> in = new LinkedHashSet<>();
         for (Telegraph z : zones) in.addAll(enemiesIn(z));
         for (LivingEntity e : in) burn.merge(e, damage, Float::sum);
+    }
+
+    /** The enemies standing on its own magma now ({@link #onItsMagma(LivingEntity)}), where its arena edits can be. */
+    private List<LivingEntity> onItsMagma() {
+        if (arena().count() == 0) return List.of();
+        List<LivingEntity> out = enemiesIn(new AABB(home()).inflate(ArenaEdits.RADIUS + 1));
+        out.removeIf(e -> !onItsMagma(e));
+        return out;
+    }
+
+    /**
+     * Whether {@code e} stands on its own magma, which then burns it on the burn clock ({@link #CRACK_FALLBACK_DAMAGE})
+     * instead of as vanilla's hot floor ({@link HotFloor}): on the ground, the block it steps on (the one vanilla's
+     * {@code MagmaBlock.stepOn} is given, {@code getOnPosLegacy}) one of this titan's {@link #CRACKS}, {@link #STREAMS}
+     * or {@link #FIST_CRACKS} edits, and none of vanilla's ways across a hot floor taken: not sneaking
+     * ({@code isSteppingCarefully}) and no enchantment that makes it immune to one (Frost Walker). Fire Resistance does
+     * not help, as against its other burns (a boss hazard, no fire).
+     */
+    @SuppressWarnings("deprecation") // getOnPosLegacy: the position vanilla steps on
+    private boolean onItsMagma(LivingEntity e) {
+        if (!e.onGround() || e.isSteppingCarefully() || !(level() instanceof ServerLevel s)) return false;
+        if (!magmaTag(arena().standingTag(e.getOnPosLegacy()))) return false;
+        return !EnchantmentHelper.isImmuneToDamage(s, e, s.damageSources().hotFloor());
+    }
+
+    /** Whether an arena edit's tag is one of a Magma Titan's magma ({@link #CRACKS}, {@link #STREAMS}, {@link #FIST_CRACKS}). */
+    private static boolean magmaTag(@Nullable String tag) {
+        return CRACKS.equals(tag) || STREAMS.equals(tag) || FIST_CRACKS.equals(tag);
+    }
+
+    /**
+     * Whether the block is one of a Magma Titan's magma edits, as the arena record has it (a {@link #CRACKS},
+     * {@link #STREAMS} or {@link #FIST_CRACKS} edit standing there): also while the titan that laid it is unloaded.
+     */
+    static boolean isTitanMagma(ServerLevel level, BlockPos p) {
+        return magmaTag(ArenaEditData.get(level).standingTag(level, p));
+    }
+
+    /**
+     * A Magma Titan's own magma is no vanilla hot floor: {@code MagmaBlock.stepOn}'s damage (1 a hit, about 2 a second
+     * through the hurt immunity) to a creature on one of its magma edits ({@link #isTitanMagma}: the arena record
+     * decides, any Magma Titan's) is refused. Its titan's burn clock burns it there instead ({@link #onItsMagma}, inside
+     * {@link #BURN_CAP}); while that titan is in a scene or unloaded its magma does not burn. Natural magma, a player's,
+     * and magma that was already there when the titan cracked the ground (never recorded) keep vanilla's hot floor.
+     * Refused through the invulnerability check, as the armor sets' immunities are: a cancelled incoming-damage event
+     * leaves the damage on NeoForge 21.1's damage stack.
+     */
+    @EventBusSubscriber(modid = CelestialAscent.MODID)
+    public static final class HotFloor {
+        private HotFloor() {}
+
+        @SubscribeEvent
+        @SuppressWarnings("deprecation") // getOnPosLegacy: the position MagmaBlock.stepOn is given
+        public static void onInvulnerabilityCheck(EntityInvulnerabilityCheckEvent e) {
+            if (e.isInvulnerable() || !e.getSource().is(DamageTypes.HOT_FLOOR)) return;
+            if (!(e.getEntity() instanceof LivingEntity victim) || !(victim.level() instanceof ServerLevel s)) return;
+            if (isTitanMagma(s, victim.getOnPosLegacy())) e.setInvulnerable(true);
+        }
     }
 
     @Override

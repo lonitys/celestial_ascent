@@ -341,6 +341,18 @@ public final class ArenaEdits {
     }
 
     /**
+     * The tag of this boss's edit standing at {@code pos} ({@link ArenaEditData#standingTag}: its top layer's, the block
+     * still the one put there), or null: no edit of this boss there (none, or another boss's), an untagged one, broken or
+     * built over, or an unloaded chunk. Read from the saved record, so it answers after a reload too.
+     */
+    @org.jetbrains.annotations.Nullable
+    public String standingTag(BlockPos pos) {
+        if (!(boss.level() instanceof ServerLevel level)) return null;
+        ArenaEditData data = ArenaEditData.get(level);
+        return boss.getUUID().equals(data.owner(pos.asLong())) ? data.standingTag(level, pos) : null;
+    }
+
+    /**
      * Ends this boss's edits with that tag now, as their expiry would: each block becomes what was under that layer.
      * Shatter bursting the walls, a pillar sinking early. In unloaded chunks they end as their chunk loads
      * ({@link ArenaEditData#expire}).

@@ -14,6 +14,7 @@ import com.celestialascent.titans.MagmaBrood;
 import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -26,9 +27,13 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -49,7 +54,8 @@ import java.util.function.BiConsumer;
  * pools, the rain); the charge and its crack line (never onto lava); the fire geyser on fliers (nobody under them hurt);
  * the obsidian shell (half the health lost, broken it staggers, it crumbles with its time, it survives a reload); the
  * geysers; the cataclysm's two sets; the persisting moves outlive their target; the stage-2 cracks and the stage-3 lava
- * streams (no burn during the scene, saved over a reload); the fallback without arena edits; the heat; the hiding answer;
+ * streams (no burn during the scene, saved over a reload); the fallback without arena edits; its magma burning on the
+ * burn clock instead of as a hot floor, and every burn at once under the cap (B1); the heat; the hiding answer;
  * the Magma Brood; and a real fight whose arena is restored and in which nothing was set alight.
  *
  * <p>As in {@link StormTitanTests}: the titan stands in the test floor (stone at y 1) or on it (y 2, without AI until
@@ -481,7 +487,7 @@ public final class MagmaTitanTests {
         });
         h.runAfterDelay(START + a.impactTick() + 4 + MagmaTitan.POOL_TICKS, () -> {
             CoreTests.eq(h, MagmaTitan.POOL_PULSES, hits.size(), "pool pulses that hit: " + describe(hits));
-            for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - scaled(MagmaTitan.POOL_DAMAGE)) < 0.01, "a pulse's full damage");
+            for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - scaled(MagmaTitan.cappedBurn(MagmaTitan.POOL_DAMAGE))) < 0.01, "a pulse's full damage");
             for (int k = 1; k < hits.size(); k++) CoreTests.eq(h, (float) MagmaTitan.BURN_EVERY, hits.get(k)[0] - hits.get(k - 1)[0], "pulses on the burn clock: " + describe(hits));
             CoreTests.eq(h, List.of(), boss.pools(), "the pool is gone after its last burn");
             done(h, boss, p);
@@ -492,9 +498,10 @@ public final class MagmaTitanTests {
     /**
      * One clock for every burn: a player standing in a lava stream, in the heat round the titan and in a lava pool takes
      * ONE hit a pulse, the sum of the three ({@link MagmaTitan#STREAM_DAMAGE} + {@link MagmaTitan#AURA_DAMAGE} +
-     * {@link MagmaTitan#POOL_DAMAGE}), every {@link MagmaTitan#BURN_EVERY} ticks, and loses none of it (separate clocks
-     * fell inside each other's damage cooldown); before and after the pool, the stream and the heat alone. The stream is
-     * loaded with the titan (no stage change). In a batch of its own (the pool goes under every player within 20).
+     * {@link MagmaTitan#POOL_DAMAGE}), cut to {@link MagmaTitan#BURN_CAP}, every {@link MagmaTitan#BURN_EVERY} ticks, and
+     * loses none of it (separate clocks fell inside each other's damage cooldown); before and after the pool, the stream
+     * and the heat alone. The stream is loaded with the titan (no stage change). In a batch of its own (the pool goes
+     * under every player within 20).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 320, batch = "magma_burn_clock")
     public static void burnsShareOneClock(GameTestHelper h) {
@@ -522,8 +529,8 @@ public final class MagmaTitanTests {
         List<float[]> hits = hitLog(h, boss, p, START);
         BossAttack a = boss.attack("lava_pool");
         h.runAfterDelay(START, () -> boss.forceAttack(a, p));
-        float all = scaled(MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE + MagmaTitan.POOL_DAMAGE);
-        float bare = scaled(MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE);
+        float all = scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE + MagmaTitan.POOL_DAMAGE));
+        float bare = scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE));
         h.runAfterDelay(START + a.impactTick() + MagmaTitan.POOL_TICKS + 2 * MagmaTitan.BURN_EVERY + 4, () -> {
             int summed = 0;
             for (float[] hit : hits) {
@@ -536,6 +543,128 @@ public final class MagmaTitanTests {
                 CoreTests.eq(h, (float) MagmaTitan.BURN_EVERY, hits.get(k)[0] - hits.get(k - 1)[0], "one hit every pulse, none lost: " + describe(hits));
             }
             CoreTests.eq(h, List.of(), boss.pools(), "the pool is gone after its last burn");
+            done(h, boss, p);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Its own magma burns on the burn clock, not as vanilla's hot floor (B1 Task 24): on one of its crack edits a player
+     * is refused vanilla's {@code hot_floor} damage ({@code MagmaBlock.stepOn}, called as vanilla calls it) and takes
+     * {@link MagmaTitan#CRACK_FALLBACK_DAMAGE} on every pulse instead. Natural magma keeps vanilla's hot floor, and the
+     * clock does not burn there. Vanilla's ways across stay: a sneaking player, one with Frost Walker and one not on the
+     * ground over a crack take nothing. A stage-2 titan (no heat, no streams). In a batch of its own (five players, arena
+     * edits).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_hot_floor")
+    public static void itsMagmaBurnsOnTheClockNotAsAHotFloor(GameTestHelper h) {
+        BlockPos onCrack = new BlockPos(2, 1, 2), sneakCell = new BlockPos(2, 1, 14), frostCell = new BlockPos(14, 1, 2),
+                airCell = new BlockPos(14, 1, 14), naturalCell = new BlockPos(8, 1, 2);
+        // Off their cells while the cracks are laid: a crack is never placed under a creature.
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(5.5, 2, 4.5));
+        ServerPlayer sneaking = Bosses2Tests.survivalPlayer(h, new Vec3(5.5, 2, 12.5));
+        ServerPlayer frost = Bosses2Tests.survivalPlayer(h, new Vec3(11.5, 2, 4.5));
+        ServerPlayer air = Bosses2Tests.survivalPlayer(h, new Vec3(11.5, 2, 12.5));
+        ServerPlayer natural = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        ItemStack boots = new ItemStack(Items.LEATHER_BOOTS);
+        boots.enchant(h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FROST_WALKER), 2);
+        frost.setItemSlot(EquipmentSlot.FEET, boots);
+        sneaking.setShiftKeyDown(true);
+        MagmaTitan boss = titan(h, CENTRE_AT, 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        holdInPlace(h, () -> boss);
+        h.setBlock(naturalCell, Blocks.MAGMA_BLOCK);
+        List<float[]> hits = hitLog(h, boss, p, START), sneakHits = hitLog(h, boss, sneaking, START),
+                frostHits = hitLog(h, boss, frost, START), airHits = hitLog(h, boss, air, START),
+                naturalHits = hitLog(h, boss, natural, START);
+        h.runAfterDelay(3, () -> {
+            for (BlockPos c : List.of(onCrack, sneakCell, frostCell, airCell)) {
+                CoreTests.eq(h, MagmaTitan.Crack.CHANGED, boss.crack(h.absoluteVec(Vec3.atBottomCenterOf(c.above())), MagmaTitan.CRACKS,
+                        ArenaEditData.FOREVER), "a crack at " + c);
+            }
+            Map<ServerPlayer, BlockPos> cells = Map.of(p, onCrack, sneaking, sneakCell, frost, frostCell, air, airCell, natural, naturalCell);
+            cells.forEach((q, c) -> {
+                Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(c.above()));
+                q.teleportTo(at.x, at.y, at.z);
+            });
+        });
+        h.onEachTick(() -> {
+            for (ServerPlayer q : List.of(p, sneaking, frost, natural)) q.setOnGround(true);
+            air.setOnGround(false); // over its crack, not on the ground (a jump)
+        });
+        boolean[] floorChecked = {false};
+        h.onEachTick(() -> {
+            // Once p's damage cooldown would let a hot floor's 1 through (a pulse's burn may have just landed).
+            if (floorChecked[0] || h.getTick() < START || p.invulnerableTime > 10) return;
+            floorChecked[0] = true;
+            ServerLevel level = h.getLevel();
+            DamageSource hot = level.damageSources().hotFloor();
+            h.assertTrue(p.isInvulnerableTo(hot), "no hot floor on its crack");
+            h.assertFalse(natural.isInvulnerableTo(hot), "natural magma's hot floor");
+            float pBefore = p.getHealth(), naturalBefore = natural.getHealth();
+            BlockPos pAt = h.absolutePos(onCrack), naturalAt = h.absolutePos(naturalCell);
+            level.getBlockState(pAt).getBlock().stepOn(level, pAt, level.getBlockState(pAt), p);
+            level.getBlockState(naturalAt).getBlock().stepOn(level, naturalAt, level.getBlockState(naturalAt), natural);
+            CoreTests.eq(h, pBefore, p.getHealth(), "vanilla's stepOn on its crack hurts nothing");
+            CoreTests.eq(h, naturalBefore - 1, natural.getHealth(), "vanilla's stepOn on natural magma: 1");
+        });
+        h.runAfterDelay(START + 3 * MagmaTitan.BURN_EVERY + 5, () -> {
+            h.assertTrue(floorChecked[0], "the hot floor was checked");
+            float crack = scaled(MagmaTitan.cappedBurn(MagmaTitan.CRACK_FALLBACK_DAMAGE));
+            h.assertTrue(hits.size() >= 3, "its crack burned the player on the clock: " + describe(hits));
+            for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - crack) < 0.01, "every hit a crack's burn (" + crack + "): " + describe(hits));
+            for (int k = 1; k < hits.size(); k++) {
+                CoreTests.eq(h, (float) MagmaTitan.BURN_EVERY, hits.get(k)[0] - hits.get(k - 1)[0], "one burn a pulse: " + describe(hits));
+            }
+            CoreTests.eq(h, 0, sneakHits.size(), "a sneaking player crosses its magma: " + describe(sneakHits));
+            CoreTests.eq(h, 0, frostHits.size(), "Frost Walker crosses its magma: " + describe(frostHits));
+            CoreTests.eq(h, 0, airHits.size(), "a player not on the ground: " + describe(airHits));
+            CoreTests.eq(h, 0, naturalHits.size(), "the clock does not burn natural magma: " + describe(naturalHits));
+            done(h, boss, p, sneaking, frost, air, natural);
+            h.getLevel().setBlock(h.absolutePos(naturalCell), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            CoreTests.eq(h, 0, boss.arena().count(), "its cracks restored");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Every burn at once stays under {@link MagmaTitan#BURN_CAP} (B1 Task 24, rule R3): a player standing on its crack,
+     * in a lava stream, in its heat and in a lava pool takes ONE hit a pulse, the sum of the four
+     * ({@link MagmaTitan#STREAM_DAMAGE} + {@link MagmaTitan#AURA_DAMAGE} + {@link MagmaTitan#POOL_DAMAGE} +
+     * {@link MagmaTitan#CRACK_FALLBACK_DAMAGE}, 11) cut to the cap; before and after the pool the other three, cut alike.
+     * In a batch of its own (the pool goes under every player within 20; arena edits).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 320, batch = "magma_burn_cap")
+    public static void everyBurnAtOnceStaysUnderTheCap(GameTestHelper h) {
+        BlockPos cell = new BlockPos(8, 1, 5); // 3 from the titan: in its heat, in the stream
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(1.5, 2, 1.5)); // off the cell while it cracks
+        MagmaTitan boss = withStream(h, p, new Vec3(3.5, 2, 5.5), new Vec3(13.5, 2, 5.5));
+        h.runAfterDelay(3, () -> {
+            Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(cell.above()));
+            CoreTests.eq(h, MagmaTitan.Crack.CHANGED, boss.crack(at, MagmaTitan.CRACKS, ArenaEditData.FOREVER), "its crack under the spot");
+            p.teleportTo(at.x, at.y, at.z);
+        });
+        h.onEachTick(() -> p.setOnGround(true));
+        List<float[]> hits = hitLog(h, boss, p, START);
+        BossAttack a = boss.attack("lava_pool");
+        h.runAfterDelay(START, () -> boss.forceAttack(a, p));
+        float sum = MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE + MagmaTitan.POOL_DAMAGE + MagmaTitan.CRACK_FALLBACK_DAMAGE;
+        float all = scaled(MagmaTitan.cappedBurn(sum));
+        float bare = scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE + MagmaTitan.CRACK_FALLBACK_DAMAGE));
+        h.runAfterDelay(START + a.impactTick() + MagmaTitan.POOL_TICKS + 2 * MagmaTitan.BURN_EVERY + 4, () -> {
+            h.assertTrue(MagmaTitan.cappedBurn(sum) < sum, "the cap cuts every burn at once (" + sum + ")");
+            int capped = 0;
+            for (float[] hit : hits) {
+                h.assertTrue(hit[1] <= scaled(MagmaTitan.BURN_CAP) + 0.01, "no pulse over the cap: " + describe(hits));
+                if (Math.abs(hit[1] - all) < 0.01) capped++;
+                else h.assertTrue(Math.abs(hit[1] - bare) < 0.01, "every hit a whole pulse (" + all + " in the pool, " + bare + " out of it): " + describe(hits));
+            }
+            CoreTests.eq(h, MagmaTitan.POOL_PULSES, capped, "pulses at the cap, the pool's burn in: " + describe(hits));
+            h.assertTrue(hits.size() >= MagmaTitan.POOL_PULSES + 2, "the other burns before and after the pool: " + describe(hits));
+            for (int k = 1; k < hits.size(); k++) {
+                CoreTests.eq(h, (float) MagmaTitan.BURN_EVERY, hits.get(k)[0] - hits.get(k - 1)[0], "one hit every pulse, none lost: " + describe(hits));
+            }
             done(h, boss, p);
             h.succeed();
         });
@@ -595,7 +724,7 @@ public final class MagmaTitanTests {
         int end = START + MagmaTitan.BURN_EVERY + a.duration() + 2 * MagmaTitan.BURN_EVERY;
         h.runAfterDelay(end, () -> {
             int land = forcedAt[0] + lead;
-            float meteor = scaled(MagmaTitan.METEOR_DAMAGE), burn = scaled(MagmaTitan.STREAM_DAMAGE);
+            float meteor = scaled(MagmaTitan.METEOR_DAMAGE), burn = scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE));
             List<Integer> meteors = new ArrayList<>(), burns = new ArrayList<>(), pulses = new ArrayList<>();
             for (float[] hit : hits) {
                 if (Math.abs(hit[1] - meteor) < 0.01) meteors.add((int) hit[0]);
@@ -1327,7 +1456,7 @@ public final class MagmaTitanTests {
         });
         h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + MagmaTitan.STREAM_EVERY + 4, () -> {
             h.assertTrue(!hits.isEmpty(), "the stream burned the player once the scene was over");
-            for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - scaled(MagmaTitan.STREAM_DAMAGE)) < 0.01, "a stream's burn");
+            for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE))) < 0.01, "a stream's burn");
             List<BlockPos> ground = boss.arena().positions(MagmaTitan.STREAMS);
             h.assertTrue(ground.size() >= 10, "magma under the streams, " + ground.size());
             for (BlockPos q : ground) h.assertTrue(h.getLevel().getBlockState(q).is(Blocks.MAGMA_BLOCK), "magma at " + q);
@@ -1383,7 +1512,7 @@ public final class MagmaTitanTests {
             dealt[0] = 0;
         });
         h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 5 + MagmaTitan.STREAM_EVERY + 3, () -> {
-            h.assertTrue(dealt[0] >= scaled(MagmaTitan.STREAM_DAMAGE) - 0.01, "the reloaded titan's stream burned the player, " + dealt[0]);
+            h.assertTrue(dealt[0] >= scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE)) - 0.01, "the reloaded titan's stream burned the player, " + dealt[0]);
             List<com.celestialascent.boss.WarningZone> zones = h.getLevel().getEntitiesOfClass(com.celestialascent.boss.WarningZone.class,
                     boss[0].getBoundingBox().inflate(24), z -> !z.isRemoved() && z.shape() == Telegraph.Shape.LINE && !oldZones.contains(z.getUUID()));
             h.assertTrue(zones.size() >= MagmaTitan.STREAM_COUNT, "the reloaded titan shows the streams' zones again, " + zones.size());
@@ -1453,7 +1582,7 @@ public final class MagmaTitanTests {
         });
         h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + MagmaTitan.STREAM_EVERY + 4, () -> {
             CoreTests.eq(h, BossScene.NONE, boss[0].scene(), "the scene is over");
-            h.assertTrue(dealt[0] >= scaled(MagmaTitan.STREAM_DAMAGE) - 0.01, "the stream burned the player once the scene was over, " + dealt[0]);
+            h.assertTrue(dealt[0] >= scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE)) - 0.01, "the stream burned the player once the scene was over, " + dealt[0]);
             done(h, boss[0], p);
             h.succeed();
         });
@@ -1557,7 +1686,7 @@ public final class MagmaTitanTests {
             dealt[0] = 0;
         });
         h.runAfterDelay(START + CelestialBoss.TRANSITION_TICKS + 25, () ->
-                h.assertTrue(dealt[0] >= scaled(MagmaTitan.CRACK_FALLBACK_DAMAGE) - 0.01, "the crack line's hazard burned the player, " + dealt[0]));
+                h.assertTrue(dealt[0] >= scaled(MagmaTitan.cappedBurn(MagmaTitan.CRACK_FALLBACK_DAMAGE)) - 0.01, "the crack line's hazard burned the player, " + dealt[0]));
         h.runAfterDelay(stage3, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
         h.runAfterDelay(stage3 + CelestialBoss.TRANSITION_TICKS + 2, () -> {
             CoreTests.eq(h, List.of(), boss.crackHazards(), "the stage change took the crack hazards");
@@ -1567,7 +1696,7 @@ public final class MagmaTitanTests {
             dealt[0] = 0;
         });
         h.runAfterDelay(stage3 + CelestialBoss.TRANSITION_TICKS + MagmaTitan.STREAM_EVERY + 4, () -> {
-            h.assertTrue(dealt[0] >= scaled(MagmaTitan.STREAM_DAMAGE) - 0.01, "the stream burned the player, " + dealt[0]);
+            h.assertTrue(dealt[0] >= scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE)) - 0.01, "the stream burned the player, " + dealt[0]);
             CoreTests.eq(h, List.of(), changes(h, before), "blocks changed with arena changes off");
             CoreTests.eq(h, 0, boss.arena().count(), "no edit");
             ModConfig.ARENA_CHANGES.set(arenaBefore);
@@ -1591,7 +1720,7 @@ public final class MagmaTitanTests {
         List<float[]> closeHits = hitLog(h, boss, close, START), farHits = hitLog(h, boss, far, START);
         h.runAfterDelay(START + 3 * MagmaTitan.AURA_EVERY + 2, () -> {
             h.assertTrue(closeHits.size() >= 2, "the heat burned the close player: " + describe(closeHits));
-            for (float[] hit : closeHits) h.assertTrue(Math.abs(hit[1] - scaled(MagmaTitan.AURA_DAMAGE)) < 0.01, "the heat's burn");
+            for (float[] hit : closeHits) h.assertTrue(Math.abs(hit[1] - scaled(MagmaTitan.cappedBurn(MagmaTitan.AURA_DAMAGE))) < 0.01, "the heat's burn");
             CoreTests.eq(h, 0, farHits.size(), "the far player");
             h.assertTrue(close.getRemainingFireTicks() <= 0, "nobody set alight");
             done(h, boss, close, far);
@@ -1602,8 +1731,9 @@ public final class MagmaTitanTests {
     /**
      * A staggered titan's heat pauses (its own aura: auraTick), while the lava stream it laid burns on (a hazard placed in
      * the arena: passiveTick): a player in both takes the stream's burn alone on every pulse of the stagger, the summed
-     * burn before it, and the summed burn again once the heat has shown round it after the stagger (it burns from its
-     * second pulse). The stagger comes from a capped player hit and a topped-up poise.
+     * burn (cut to {@link MagmaTitan#BURN_CAP}) before it, and the summed burn again once the heat has shown round it
+     * after the stagger (it burns from its second pulse). The stagger comes from a capped player hit and a topped-up
+     * poise.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 360, batch = "magma_heat_stagger")
     public static void heatPausesWhileStaggeredTheStreamBurnsOn(GameTestHelper h) {
@@ -1612,7 +1742,7 @@ public final class MagmaTitanTests {
         List<float[]> hits = new ArrayList<>();
         int[] state = {0}; // 0 before the stagger, 1 in it, 2 after it
         List<String> during = new ArrayList<>();
-        float bare = scaled(MagmaTitan.STREAM_DAMAGE), all = scaled(MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE);
+        float bare = scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE)), all = scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE));
         int[] summedBefore = {0}, summedAfter = {0}, streamDuring = {0};
         h.onEachTick(() -> {
             float lost = p.getMaxHealth() - p.getHealth();

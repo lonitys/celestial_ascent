@@ -170,7 +170,8 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
   vanilla magma blocks: vanilla's `HOT_FLOOR` damage (1 a hit) to whoever stands on them, outside the titan's burn
   clock (`MagmaTitan.burnTick`), so also outside any cap on it. The survey has no cracks (no stage change) and its
   victim's spot is never cracked (a crack is never placed under a creature), so the Magma rows do not show the stacked
-  damage over time a real fight has. Task 24 decides the burn cap with this in mind.
+  damage over time a real fight has. Task 24 decides the burn cap with this in mind. *Since Task 24* the titan's own
+  magma burns on its clock instead, under the cap ("Balance decisions" below); the survey still does not see it.
 - **Effects' own damage** (Wither, poison): a test player never ticks an effect; the hit that applies one is measured.
 - **Cross-attack stacking:** one attack at a time; overlapping hazards of two attacks are not added up.
 - **Combos:** only single attacks are forced; a combo's links are attacks surveyed on their own.
@@ -891,3 +892,82 @@ from their `[Bench]` lines (ultimates count). *Ratio* is after / 1.1.0.
   - `bench_fight_ender_colossus_standard_1`: ×2.19 (6903 against 3158), outside ±20 %: its healing crystals;
   - `bench_fight_ender_colossus_standard_4`: did not finish (its crystals);
   - `bench_fight_astral_seraph_standard_4`: did not finish (its choir).
+
+### Magma Titan: one cap for all its damage over time (Task 24)
+
+`MagmaTitan.BURN_CAP` = **6.5** (new), applied by `MagmaTitan.cappedBurn` to the burn clock's one summed hit per victim
+per pulse (`burnTick`). Spec §4: "the stacking of damage over time (up to 11 a second): one cap for all its damage over
+time together, with the value taken from the bench."
+
+- **Numbers read:**
+  - `m` = 13, the Magma Titan's typical hit (`BossReference`, the survey's median single hit since Task 21);
+  - `BURN_EVERY` = 20: the clock pulses once a second;
+  - the four burns on the clock, each once a pulse: a stream 4 (`STREAM_DAMAGE`), the heat 1 (`AURA_DAMAGE`, stage 3),
+    a lava pool 5 (`POOL_DAMAGE`), a crack hazard 1 (`CRACK_FALLBACK_DAMAGE`, only where its magma was refused).
+    All at once: 4 + 5 + 1 + 1 = 11 a second;
+  - plus its magma's vanilla hot floor (`MagmaBlock.stepOn`: 1 a hit, about 2 a second through the hurt immunity) on
+    the cracks, the stream ground and magma_fist's line. That came outside the clock and outside any cap, so the worst
+    case was about 13 a second. The survey's own "Most DoT/s" for Magma is 5 (a pool alone) and its stage-3 ambient 1
+    (the heat): it never stacks burns.
+- **Rule R3:** everything a boss deals over time to one player together, at most `0.5 m` a second. Per pulse:
+  `BURN_CAP = floorTo(0.5 m × BURN_EVERY / 20, 0.5)` = floorTo(0.5 × 13 × 20 / 20, 0.5) = floorTo(6.5, 0.5) = **6.5**,
+  the plan's estimate.
+- **Its magma burns on the clock now (the hot floor).** A review of Task 20 found the hot floor; without this change
+  the cap would not hold for everything over time:
+  - `MagmaTitan.HotFloor` (an `EntityInvulnerabilityCheckEvent` listener, as the armor sets refuse damage: a cancelled
+    `LivingIncomingDamageEvent` leaves the damage on NeoForge 21.1's damage stack) refuses vanilla's `hot_floor` to any
+    living creature whose block underfoot (`getOnPosLegacy`, the one `stepOn` is given) is one of a Magma Titan's
+    magma edits. The arena record decides (`ArenaEditData.standingTag` is `magma_cracks`, `magma_streams` or
+    `magma_fist_cracks`), as the Storm Titan's `RodGuard` tells its rods. Natural magma, a player's, and magma that was
+    there before the titan cracked the ground (never recorded) keep vanilla's hot floor.
+  - `burnTick` adds `CRACK_FALLBACK_DAMAGE` (1, as a crack hazard) to the pulse of every enemy standing on *this*
+    titan's magma (`ArenaEdits.standingTag`, new: this boss's edit only), once a pulse with a crack hazard. Vanilla's
+    ways across stay: on the ground only, not while sneaking, not with Frost Walker (any enchantment that makes it
+    immune to `hot_floor`). Fire Resistance does not help, as against the clock's other burns (`boss_hazard` is no
+    fire damage, and 2.0 folded the old fire into hits so that Fire Resistance no longer erases them).
+- **Value: 6.5 a pulse, so 6.5 a second**, on the burn before the boss's damage factor (the preset's damage and gear
+  scaling multiply it, as every other hit of the boss): 4.55 under Relaxed (×0.7), 9.75 under Finale (×1.5).
+
+| A player stands in | Before (a second) | After (a second) |
+|---|---|---|
+| its magma alone | about 2 (vanilla hot floor) | 1 |
+| a pool alone | 5 | 5 |
+| a stream and the heat | 5 | 5 |
+| a stream, the heat and its magma (the stream ground) | 5 + about 2 | 6 |
+| a stream, the heat and a pool | 10 | 6.5 |
+| everything at once | 11 + about 2 | 6.5 |
+
+- **What changes for a player:** the worst case drops from about 13 a second to 6.5. Its magma alone burns 1 a second
+  instead of about 2, and the hint "sneak across it" still holds (Frost Walker too). Fire Resistance (a potion, the
+  Magma Titan armor's) no longer keeps its magma from burning, as it never kept its other burns. Its magma does not
+  burn during its scenes (a stage change, the death) or while the titan is unloaded: the clock runs outside scenes only.
+  Single burns and pairs below the cap are as before.
+- **Tests that pin it:**
+  - `BalanceTests.magmaBurnsStayUnderOneCap` (`b1_pure`): the cap is the rule's value, computed from the row, and
+    `cappedBurn` cuts all four burns at once to it and leaves a pool alone;
+  - `MagmaTitanTests.itsMagmaBurnsOnTheClockNotAsAHotFloor` (`magma_hot_floor`): on its crack edit, vanilla's
+    `stepOn` hurts nothing and `isInvulnerableTo(hot_floor)` is true; on natural magma `stepOn` takes 1 and the clock
+    burns nothing; on its crack the clock burns 1 every pulse; a sneaking player, one with Frost Walker and one not on
+    the ground take nothing;
+  - `MagmaTitanTests.everyBurnAtOnceStaysUnderTheCap` (`magma_burn_cap`): a player on its crack, in a stream, in the
+    heat and in a pool takes 6.5 a pulse in the pool (11 cut), 6 before and after it, none over the cap, one hit a pulse;
+  - every burn-clock expectation in `MagmaTitanTests` (12) is now `scaled(MagmaTitan.cappedBurn(...))`; only the
+    pool's pulses in `burnsShareOneClock` reach the cap (10 → 6.5).
+  - Each new test was checked to fail without its part: without the cap, without the refusal, without the clock's burn
+    on its magma, and without each of the three ways across.
+- **What it does to the bench** (for information; Task 33 re-pins the targets). Run before and after the change on
+  the same code base (`b8f9c14c` and this change):
+  `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_magma_titan_standard_[14]:|^bench_survey_magma_titan:'`.
+
+  | Measured | Before | After |
+  |---|---|---|
+  | Standard, 1 player: median fight ticks (min–max of 5) | 1719 (1641–1732) | 1719 (1641–1732) |
+  | Standard, 4 players: median fight ticks (min–max of 5) | 4053 (4003–4073) | 4053 (4003–4073) |
+  | Survey: Most DoT/s after an attack | 5 (lava_pool) | 5 (lava_pool) |
+  | Survey: stage-3 ambient DoT/s | 1 (the heat) | 1 |
+  | Survey: typical hit, capped-hit share | 13, 0.0663 | 13, 0.0663 |
+
+  Every `[Bench]` line is the same, and every `[Survey]` line but cataclysm's `last` (the survey is not seeded). The
+  cap cuts only stacked burns, which neither the bench nor the survey stacks, and a fight's length does not depend on
+  what the victim takes. The solo median sits in the low cluster of the watch item above (no fight at 1810 to 1849;
+  this subset run's median is 1719, the full matrix's 1732).

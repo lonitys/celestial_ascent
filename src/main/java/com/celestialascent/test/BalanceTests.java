@@ -5,6 +5,7 @@ import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.stars.AstralSeraph;
+import com.celestialascent.titans.MagmaTitan;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -78,6 +79,17 @@ public final class BalanceTests {
         }
         CoreTests.eq(h, List.of(), problems, "poise against the 8 % cap (POISE_SHARE " + CelestialBoss.POISE_SHARE + ")");
         h.getLevel().getServer().getPlayerList().remove(p);
+        h.succeed();
+    }
+
+    /** Magma (spec §4): all its damage over time together stays under one cap, R3: half its typical hit per second. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void magmaBurnsStayUnderOneCap(GameTestHelper h) {
+        double perPulse = 0.5 * typicalHit("magma_titan") * MagmaTitan.BURN_EVERY / 20.0;
+        TuningTests.near(h, floorTo(perPulse, 0.5), MagmaTitan.BURN_CAP, "the cap is the rule's value");
+        float all = MagmaTitan.STREAM_DAMAGE + MagmaTitan.AURA_DAMAGE + MagmaTitan.POOL_DAMAGE + MagmaTitan.CRACK_FALLBACK_DAMAGE;
+        TuningTests.near(h, Math.min(all, MagmaTitan.BURN_CAP), MagmaTitan.cappedBurn(all), "every burn at once is cut to the cap");
+        TuningTests.near(h, Math.min(MagmaTitan.POOL_DAMAGE, MagmaTitan.BURN_CAP), MagmaTitan.cappedBurn(MagmaTitan.POOL_DAMAGE), "a pool alone");
         h.succeed();
     }
 }
