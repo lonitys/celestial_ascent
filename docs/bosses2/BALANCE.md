@@ -1558,9 +1558,11 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
 
 ### Void Sovereign: the throne band and the Unmaking (Task 31)
 
-`VoidSovereign.THRONE_DAMAGE` stays **8**; `UNMAKING_DAMAGE` stays **22** and `UNMAKING_BLINKS` **4**; new
-`UNMAKING_PLAYER_BUDGET` = **66.5** and `UNMAKING_HITS` = **3** (one Unmaking hurts a creature at most that often, and
-aims no blink at one it has hurt that often). Spec §4: "the throne band (8 every 20 ticks); the Unmaking (up to 88 to
+`VoidSovereign.THRONE_DAMAGE` and `HOLE_DAMAGE` stay **8**, `HOLE_EVERY` **12**; new `DOT_GATE` = **20** (review round:
+its damage over time hurts a victim at most once a second, the throne band and the black hole's core together).
+`UNMAKING_DAMAGE` stays **22** and `UNMAKING_BLINKS` **4**; new `UNMAKING_PLAYER_BUDGET` = **66.5** and
+`UNMAKING_HITS` = **3** (one Unmaking hurts a creature at most that often, and aims no blink at one it has hurt that
+often). Spec §4: "the throne band (8 every 20 ticks); the Unmaking (up to 88 to
 one player)".
 
 - **Numbers read:**
@@ -1575,10 +1577,13 @@ one player)".
   - R1, single hits: `[ceilTo(0.5 m, 0.5), floorTo(2 m, 0.5)]` = [9.5, 38];
   - R2 for an ultimate, one attack's total to a player who stands still: at most `3.5 m` = 66.5;
   - R3, damage over time: everything the boss deals over time to one player together, at most `0.5 m` = 9.5 a second.
-- **The throne band is unchanged:** `THRONE_DAMAGE` := `min(8, floorTo(0.5 m × THRONE_PULSE / 20, 0.5))` =
-  min(8, 9.5) = **8**. With the plan's estimate of 12 it would have been 6.
-- **The damage over time stacking check** (all at Standard before the damage factor; the band and the black hole are
-  the boss's hits and scale with it, Wither keeps vanilla's strength). Its sources that can reach one player together:
+- **The throne band stays 8.** First round, the plan's rule: `THRONE_DAMAGE` := `min(8, floorTo(0.5 m × THRONE_PULSE /
+  20, 0.5))` = min(8, 9.5) = **8** (with the plan's estimate of 12 it would have been 6). Since the review round the
+  rule covers a pulse of any of its damage over time, with room left for Wither (below): `min(8, floorTo(0.5 m − 1,
+  0.5))` = min(8, 8.5) = **8**.
+- **The damage over time stacking check, first round (before the gate)** (all at Standard before the damage factor;
+  the band and the black hole are the boss's hits and scale with it, Wither keeps vanilla's strength). Its sources that
+  can reach one player together:
 
   | Source | When | Damage |
   |---|---|---|
@@ -1610,9 +1615,71 @@ one player)".
     on the ground under its target, a trench's floor too, and nothing holds it back while a throne runs). The band adds
     nothing to its worst second (vanilla's immunity swallows an 8 within 10 ticks of the last), and over the hole's 60
     ticks only at the band's start (¹); a Wither tick reopens the immunity: then up to 23 in a second and 48 over the
-    hole's 60 ticks. The survey counts the black hole as an attack under R2 (40 ≤ `2.5 m` = 47.5). **Not changed here**
-    (the amendment: report, invent no fix); whether R3 covers an attack's own pulsing core is a decision for the
-    coordinator.
+    hole's 60 ticks. The survey counts the black hole as an attack under R2 (40 ≤ `2.5 m` = 47.5). The first round
+    changed nothing here (the amendment: report, invent no fix) and left the question to the coordinator.
+- **Decision (coordinator, review round): the black hole's core is damage over time, and all of it together hurts a
+  victim at most once a second.**
+  - **Why the core counts.** It is the shape of the Magma Titan's lava pool (Task 25): a zone that pulses on whoever
+    stands in it, not an aimed single hit (R1 does not apply to the pool's pulses; they are R3, under `BURN_CAP` since
+    Task 24), and PHASE3.md's hazard table calls the core damage over time. So R3 caps the band, the core and Wither
+    together at `0.5 m` = 9.5 a second.
+  - **The rule: one pulse a victim a second.** A pulse of its damage over time (the band or the core) passes over
+    anyone its damage over time hurt in the last `DOT_GATE` = 20 ticks, whichever source (`VoidSovereign.dotStrike`,
+    which both call instead of `strikeHazard`). Passed over means nothing of `strike` at all. Only a pulse that landed
+    counts: one swallowed by the victim's damage immunity (say, within 10 ticks after an Unmaking blast) or refused
+    leaves the gate open for the next. The gate is a UUID → game time map on the Sovereign: server side, pruned at every
+    pulse (entries older than the gate go), not saved (after a reload one pulse may come a little early). It lives in
+    `VoidSovereign`; `strikeHazard` is the framework's and also carries the meteors, the collapse and every other
+    boss's hazards.
+  - **Why a gate and not slower sources.** Vanilla's immunity swallows only hits less than 10 ticks after the last full
+    one, so any two clocks of 8 land two pulses a second wherever their phases lie 10 or more apart, and the core's own
+    12-tick clock does it alone. Slowing every source to one pulse a second would still let the band and the core land
+    16 in a second at a 10-tick offset. One gate per victim across the sources bounds the sum whatever the clocks.
+  - **The values.** A pulse := `min(8, floorTo(0.5 m − w, 0.5))` with `w` = 1, Wither II's 1 a second (its meteors and
+    cleave; vanilla: 1 every `40 >> amplifier` = 20 ticks; Wither I is every 40): min(8, 8.5) = **8** for the band and
+    the core. Worst second: 8 + 1 = 9 ≤ 9.5. `DOT_GATE` is one second because the rule counts a second.
+  - **`HOLE_EVERY` stays 12.** It is free: no timings export, no clip beat (the black_hole clip holds the pull steady
+    from 14 to 72), no pulsing effect, no `TimingsTests` pin. Kept, because a player who steps into the core is hurt
+    within 12 ticks while the gate alone sets the rate; standing in it, the core's pulses 0, 24 and 48 land (24 a cast,
+    was 40). At 20 the gate would bind only where another source falls exactly 10 ticks off (vanilla's immunity
+    swallows the rest), and the core would answer a step into it up to 20 ticks late.
+  - **After the gate**, worked through the same way (every phase, a band pulsing all along or starting at any tick):
+
+    | A player stands in | Most in 20 ticks | Most in the black hole's 60 ticks |
+    |---|---|---|
+    | the band | 8 | 24 |
+    | the band, withered | 9 | 27 |
+    | the black hole's core | 8 | 24 |
+    | the band and the core | 8 | 24 |
+    | the band and the core, withered | 9 | 27 |
+
+  - **What changes for a player:** standing in the core they take 24 instead of 40 a black hole (a pulse at most once
+    a second); in the band and the core together one pulse a second instead of up to two (16 in a second, 48 over the
+    hole's 60 ticks before); the band alone is unchanged, 8 every 20 ticks. At Standard; the preset's damage and the
+    gear scaling multiply the pulses as before (Finale ×1.5: 12 a pulse; Wither keeps its 1).
+  - **Tests that pin it:**
+    - `BalanceTests.sovereignDamageOverTimeInBudget` (`b1_pure`): `DOT_GATE` 20, `THRONE_DAMAGE` and `HOLE_DAMAGE` the
+      rule's value, and a pulse a gate plus Wither's 1 a second within `0.5 m`;
+    - `VoidSovereignTests.blackHoleCoreHurtsOnceAGate` (`sovereign_dot_core`, a batch of its own): a player standing in
+      the core takes three whole pulses, 24 ticks apart (the gate lets in 0, 24, 48 of the core's 12-tick clock);
+    - `VoidSovereignTests.throneBandAndCoreHurtOnceAGate` (`sovereign_dot_both`): a player in the band (ring 3, the
+      floor's corner) and in the core at once takes whole pulses, each at least a gate after the last, and keeps
+      taking them; the test asks that the player stood in both (the band and the core are both 8);
+    - `VoidSovereignTests.throneBandAloneHurtsEveryPulse` (`sovereign_dot_band`): the band alone, five whole pulses in
+      100 ticks, `THRONE_PULSE` apart.
+    - The two band tests load a throne begun on the load with rings 0 to 3 marked crumbled (a throne begun before game
+      time 0, as an older start would be early in a test run, counts as none), so the band stands over the corner
+      from the Sovereign's first tick. The floor is one block thick over air: no ring crumbles a block.
+    - Checked to fail without its part:
+
+      | Taken out | Fails with |
+      |---|---|
+      | the gate (`dotStrike` = `strikeHazard`) | the core: 5 pulses, not 3; the band and the core: hits 12 apart |
+      | the gate on the core (the band's still gated) | the same two |
+      | the gate on the band (the core's still gated) | the band and the core: hits 12 and 24 apart |
+      | the gate one tick too long (a pulse at exactly 20 ticks held back) | the band alone: 2 pulses in 100 ticks, not 5 |
+
+      The band-alone test guards the band against the gate; no gate leaves it as it was, so it passes without one.
 - **The Unmaking: the plan's partial hit broke R1.** The plan capped one cast at `floorTo(3.5 m, 0.5)` per player and
   dealt each blast `min(UNMAKING_DAMAGE, cap − dealt)`. With 66.5 that gives a lone player 22 + 22 + 22 + **0.5**, and a
   0.5 blast is far outside R1's [9.5, 38].
@@ -1648,9 +1715,10 @@ one player)".
   a mob in reach has its own count. The count goes by UUID, so a player who dies and respawns during the cast keeps it,
   which can only spare them.
 - **Tests that pin it:**
-  - `BalanceTests.sovereignThroneAndUnmakingInBudget` (`b1_pure`), replacing the plan's test: `THRONE_DAMAGE` the rule's
-    value, `UNMAKING_DAMAGE` within R1, `UNMAKING_PLAYER_BUDGET` and `UNMAKING_HITS` the rule's values,
-    `min(UNMAKING_BLINKS, UNMAKING_HITS) × UNMAKING_DAMAGE` ≤ `3.5 m`, and a blast landing before the next blink;
+  - `BalanceTests.sovereignUnmakingInBudget` (`b1_pure`), replacing the plan's test (named
+    `sovereignThroneAndUnmakingInBudget` until the review round moved the band into `sovereignDamageOverTimeInBudget`):
+    `UNMAKING_DAMAGE` within R1, `UNMAKING_PLAYER_BUDGET` and `UNMAKING_HITS` the rule's values, `min(UNMAKING_BLINKS,
+    UNMAKING_HITS) × UNMAKING_DAMAGE` ≤ `3.5 m`, and a blast landing before the next blink;
   - `VoidSovereignTests.unmakingHurtsALonePlayerAtMostItsBudget` (`sovereign_unmaking_budget`, a batch of its own): a
     stage-3 Sovereign (legacy tuning, so 1000-health test players do not raise its damage through the gear scaling)
     casts on a lone player who stands still: exactly `UNMAKING_HITS` whole blasts a blink apart, and exactly that many
@@ -1695,5 +1763,19 @@ one player)".
   Every other `[Survey]` line is the same but wraith_call's `adds` (16, then 8: what its wraiths took from the victim
   varies from run to run; the survey is not seeded). The bench fights are re-sampled, not changed by the Unmaking's
   damage: its bench victim stands in every circle, so the fourth blink no longer comes, and it no longer draws its spot
-  (up to 8 random tries) or steps, which moves every later random choice of the Sovereign's, as notes since Task 21 warn.
-  Both medians lie within the full matrix's 9207 (9194–9233) above.
+  (up to 8 random tries) or steps, which moves every later random choice of the Sovereign's, as notes since Task 21
+  warn. Both medians lie within the full matrix's 9207 (9194–9233) above.
+
+  **The review round's gate**, run before (the run above, on `ab9d3f7d`'s code; `b073c0aa` changed no game code) and
+  after it, with the same command:
+
+  | Measured | Before | After |
+  |---|---|---|
+  | Survey, black_hole: largest hit, total standing, worst run | 8, 40, 40 | 8, 24, 24 |
+  | Survey, black_hole: most in 20 ticks, hits, last hit (ticks after the start) | 16, 5, 63 | 8, 3, 63 |
+  | Survey: typical hit, capped-hit share | 19, 0.0456 | 19, 0.0456 |
+  | Standard, 1 player: median fight ticks (min–max of 5) | 9207 (9194–9220) | 9194 (9181–9220) |
+
+  Every other `[Survey]` line is the same. The gate draws nothing at random; the bench's medians move within the
+  Sovereign's known spread between runs (up to 39 ticks, "Bench model" above), and a fight's length does not depend on
+  what its victim takes.

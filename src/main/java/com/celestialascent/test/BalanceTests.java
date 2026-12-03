@@ -667,14 +667,31 @@ public final class BalanceTests {
     // ------------------------------------------------------------------ Void Sovereign: the throne band and the Unmaking (Task 31)
 
     /**
-     * Void Sovereign (spec §4): the throne band within R3 (half its typical hit a second); a blast of the Unmaking a single
-     * hit within R1, and one cast's blasts on a player who stands still within the ultimate's R2 (3.5 typical hits),
-     * whole blasts only: {@link VoidSovereign#UNMAKING_HITS} of them. BALANCE.md, Task 31.
+     * Void Sovereign (spec §4): all its damage over time within R3 (half its typical hit a second): a pulse of the throne
+     * band or the black hole's core is the rule's value, and at most one of them hurts a victim a second
+     * ({@link VoidSovereign#DOT_GATE}), so with Wither II's 1 a second the sum stays within R3. BALANCE.md, Task 31.
      */
     @GameTest(template = CoreTests.FLOOR, batch = PURE)
-    public static void sovereignThroneAndUnmakingInBudget(GameTestHelper h) {
+    public static void sovereignDamageOverTimeInBudget(GameTestHelper h) {
+        double m = typicalHit("void_sovereign");
+        double wither = 20.0 / (40 >> 1); // Wither II (its meteors, its cleave): 1 every 40 >> amplifier = 20 ticks
+        double pulse = Math.min(8, floorTo(0.5 * m - wither, 0.5));
+        CoreTests.eq(h, 20, VoidSovereign.DOT_GATE, "one pulse of its damage over time a victim a second");
+        TuningTests.near(h, pulse, VoidSovereign.THRONE_DAMAGE, "the band's pulse is the rule's value");
+        TuningTests.near(h, pulse, VoidSovereign.HOLE_DAMAGE, "the core's pulse is the rule's value");
+        double most = Math.max(VoidSovereign.THRONE_DAMAGE, VoidSovereign.HOLE_DAMAGE) * 20.0 / VoidSovereign.DOT_GATE + wither;
+        h.assertTrue(most <= 0.5 * m + 1e-6, "its damage over time a second, Wither included: " + most + " of " + 0.5 * m);
+        h.succeed();
+    }
+
+    /**
+     * Void Sovereign (spec §4): a blast of the Unmaking a single hit within R1, and one cast's blasts on a player who
+     * stands still within the ultimate's R2 (3.5 typical hits), whole blasts only: {@link VoidSovereign#UNMAKING_HITS} of
+     * them. BALANCE.md, Task 31.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void sovereignUnmakingInBudget(GameTestHelper h) {
         double m = typicalHit("void_sovereign"), budget = floorTo(3.5 * m, 0.5);
-        TuningTests.near(h, Math.min(8, floorTo(0.5 * m * VoidSovereign.THRONE_PULSE / 20.0, 0.5)), VoidSovereign.THRONE_DAMAGE, "the band is the rule's value");
         double low = ceilTo(0.5 * m, 0.5), high = floorTo(2 * m, 0.5);
         h.assertTrue(VoidSovereign.UNMAKING_DAMAGE >= low - 1e-6 && VoidSovereign.UNMAKING_DAMAGE <= high + 1e-6,
                 "a blast within R1 [" + low + ", " + high + "]: " + VoidSovereign.UNMAKING_DAMAGE);

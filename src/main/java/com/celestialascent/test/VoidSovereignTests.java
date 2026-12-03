@@ -8,6 +8,7 @@ import com.celestialascent.abyss.VoidWraith;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.SpreadingRings;
+import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.effects.GroundedEffect;
@@ -729,6 +730,150 @@ public final class VoidSovereignTests {
             }
             done(h, boss, p, q);
             clearAround(h, 48);
+            h.succeed();
+        });
+    }
+
+    // ------------------------------------------------------------------ its damage over time (B1, rule R3)
+
+    /**
+     * The damage-over-time tests' throne begins on the load, rings 0 to 3 already marked crumbled (ring 3 lies 10 to 12
+     * blocks from its middle), so its band stands over ring 3 from the Sovereign's first tick on, however late that comes,
+     * and pulses from {@code THRONE_WARN + THRONE_PULSE} (60) ticks on. It begins on the load, not before: early in a test
+     * run the game time is small, and a throne begun before game time 0 counts as none. Ring 3 comes back
+     * {@link #RING3_OUT} ticks after the load.
+     */
+    private static final long RING3_OUT = VoidSovereign.THRONE_WARN + (VoidSovereign.THRONE_RINGS - 1L) * VoidSovereign.THRONE_STEP
+            + VoidSovereign.THRONE_HOLD + (VoidSovereign.THRONE_RINGS - 1L - 3) * VoidSovereign.THRONE_RESTORE_EVERY;
+    /** Where the band's player stands: the floor's corner, 11.3 blocks from the throne's middle (8.5, 8.5): ring 3. */
+    private static final Vec3 CORNER = new Vec3(0.5, 2, 0.5);
+
+    /**
+     * A Sovereign in stage 3 in the floor (it cannot walk), its target {@code p}, starting nothing on its own, with a
+     * throne round (8, 8) begun on the load, rings 0 to 3 crumbled ({@link #RING3_OUT}). The floor is one block
+     * thick over air, so no ring crumbles a block; the band's zone stands over them all the same.
+     */
+    private static VoidSovereign throned(GameTestHelper h, ServerPlayer p) {
+        VoidSovereign boss = sovereign(h, AT, 2, throneTag(h, new BlockPos(8, 1, 8), 0, 0b1111));
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        return boss;
+    }
+
+    private static List<float[]> hitsIn(List<float[]> hits, long from, long to) {
+        return hits.stream().filter(x -> x[0] >= from && x[0] < to).toList();
+    }
+
+    /** Whether {@code p} stands in the black hole's core (it opened on the ground under its target). */
+    private static boolean inCore(VoidSovereign boss, ServerPlayer p) {
+        Vec3 g = boss.holeGround();
+        return g != null && Math.hypot(g.x - p.getX(), g.z - p.getZ()) < VoidSovereign.HOLE_CORE;
+    }
+
+    /**
+     * B1, rule R3: a player standing in the black hole's core is hurt at most once every {@link VoidSovereign#DOT_GATE}
+     * ticks. The core pulses every {@link VoidSovereign#HOLE_EVERY} ticks (vanilla's damage immunity, 10 ticks, would let
+     * every one through); the gate lets in its pulses at least a gate after the last that hurt: three whole pulses over
+     * its 60 active ticks (0, 24 and 48). In a batch of its own: the core opens on the player.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 220, batch = "sovereign_dot_core")
+    public static void blackHoleCoreHurtsOnceAGate(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        VoidSovereign boss = sovereign(h, ON, 0);
+        boss.setNoAi(true);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        List<float[]> hits = blasted(h, boss, p).get(p).hits();
+        BossAttack a = boss.attack("black_hole");
+        List<Integer> expect = new ArrayList<>(); // its pulses that may hurt, from its impact
+        for (int k = 0; k < a.activeTicks(); k += VoidSovereign.HOLE_EVERY) {
+            if (expect.isEmpty() || k - expect.get(expect.size() - 1) >= VoidSovereign.DOT_GATE) expect.add(k);
+        }
+        h.runAfterDelay(START, () -> {
+            boss.setNoAi(false);
+            boss.setTarget(p);
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(START + a.duration() + 4, () -> {
+            float full = (float) (VoidSovereign.HOLE_DAMAGE * boss.damageFactor());
+            h.assertTrue(inCore(boss, p), "the player stood in the core: " + boss.holeGround());
+            CoreTests.eq(h, expect.size(), hits.size(), "pulses that hurt (the gate lets in " + expect + "): " + describe(hits));
+            for (float[] hit : hits) h.assertTrue(Math.abs(hit[1] - full) < 0.01, "whole pulses of " + full + ": " + describe(hits));
+            for (int k = 1; k < hits.size() && k < expect.size(); k++) {
+                CoreTests.eq(h, (float) (expect.get(k) - expect.get(k - 1)), hits.get(k)[0] - hits.get(k - 1)[0], "pulses " + expect + ": " + describe(hits));
+            }
+            done(h, boss, p);
+            clearAround(h, 48);
+            h.succeed();
+        });
+    }
+
+    /**
+     * B1, rule R3: a player standing in the throne's band and in the black hole's core at once is hurt by its damage over
+     * time once every {@link VoidSovereign#DOT_GATE} ticks, not twice: every hit a gate or more after the last, each a
+     * whole pulse. (Without the gate, the core's pulses would land between the band's: vanilla's damage immunity swallows
+     * only hits less than 10 ticks apart.) The band and the core are both 8, so the test asks that the player stood in
+     * both, and times the hits. In a batch of its own: the core opens on the player.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "sovereign_dot_both")
+    public static void throneBandAndCoreHurtOnceAGate(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, CORNER);
+        VoidSovereign boss = throned(h, p);
+        List<float[]> hits = blasted(h, boss, p).get(p).hits();
+        BossAttack a = boss.attack("black_hole");
+        int end = START + a.duration() + 30;
+        h.assertTrue(end < RING3_OUT, "the band takes in the corner until " + RING3_OUT + ", past " + end);
+        boolean[] both = {false};
+        h.onEachTick(() -> {
+            Telegraph band = boss.throneZone();
+            if (boss.currentAttack() == a && boss.currentWindow() == BossAttack.Window.ACTIVE && inCore(boss, p) && band != null && band.contains(p.position())) both[0] = true;
+        });
+        h.runAfterDelay(START, () -> {
+            boss.setTarget(p);
+            boss.forceAttack(a, p);
+        });
+        h.runAfterDelay(end, () -> {
+            float full = (float) (VoidSovereign.HOLE_DAMAGE * boss.damageFactor());
+            CoreTests.eq(h, VoidSovereign.HOLE_DAMAGE, VoidSovereign.THRONE_DAMAGE, "the band's pulse and the core's");
+            h.assertTrue(both[0], "the player stood in the band and the core together");
+            List<float[]> seen = hitsIn(hits, START, end);
+            h.assertTrue(seen.size() >= 3, "its damage over time kept hurting: " + describe(seen));
+            for (float[] hit : seen) h.assertTrue(Math.abs(hit[1] - full) < 0.01, "whole pulses of " + full + ": " + describe(seen));
+            for (int k = 1; k < seen.size(); k++) {
+                h.assertTrue(seen.get(k)[0] - seen.get(k - 1)[0] >= VoidSovereign.DOT_GATE, "one pulse a gate, not two: " + describe(seen));
+            }
+            done(h, boss, p);
+            clearAround(h, 48);
+            h.succeed();
+        });
+    }
+
+    /**
+     * B1, rule R3: the throne's band alone hurts as before, a whole pulse every {@link VoidSovereign#THRONE_PULSE} ticks
+     * (the gate lets each one in). In a batch of its own: the band takes in every player round the throne.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "sovereign_dot_band")
+    public static void throneBandAloneHurtsEveryPulse(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, CORNER);
+        VoidSovereign boss = throned(h, p);
+        List<float[]> hits = blasted(h, boss, p).get(p).hits();
+        int pulses = 5, end = START + pulses * VoidSovereign.THRONE_PULSE;
+        h.assertTrue(end < RING3_OUT, "the band takes in the corner until " + RING3_OUT + ", past " + end);
+        long[] out = {-1};
+        h.onEachTick(() -> {
+            Telegraph band = boss.throneZone();
+            if (out[0] < 0 && h.getTick() >= START && h.getTick() < end && (band == null || !band.contains(p.position()))) out[0] = h.getTick();
+        });
+        h.runAfterDelay(end + 1, () -> {
+            float full = (float) (VoidSovereign.THRONE_DAMAGE * boss.damageFactor());
+            h.assertTrue(out[0] < 0, "the player stood in the band throughout, not at " + out[0] + ": " + boss.throneZone());
+            List<float[]> seen = hitsIn(hits, START, end);
+            CoreTests.eq(h, pulses, seen.size(), "pulses that hurt in " + (end - START) + " ticks: " + describe(seen));
+            for (float[] hit : seen) h.assertTrue(Math.abs(hit[1] - full) < 0.01, "whole pulses of " + full + ": " + describe(seen));
+            for (int k = 1; k < seen.size(); k++) {
+                CoreTests.eq(h, (float) VoidSovereign.THRONE_PULSE, seen.get(k)[0] - seen.get(k - 1)[0], "a pulse every THRONE_PULSE ticks: " + describe(seen));
+            }
+            done(h, boss, p);
             h.succeed();
         });
     }

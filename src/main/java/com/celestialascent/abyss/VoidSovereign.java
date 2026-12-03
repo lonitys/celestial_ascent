@@ -145,8 +145,16 @@ public class VoidSovereign extends CelestialBoss {
      * 0.087, below a walker's own 0.098: everyone can walk out of it (slowly near the core), no one who stands still can.
      */
     public static final double HOLE_PULL_MIN = 0.03, HOLE_PULL_GAIN = 0.003;
+    /**
+     * A pulse of its core, damage over time (B1 balance, rule R3, as {@link #THRONE_DAMAGE}): min(8, floorTo(0.5 x 19 - 1,
+     * 0.5)) = 8, at most one pulse of its damage over time a victim every {@link #DOT_GATE} ticks.
+     */
     public static final float HOLE_DAMAGE = 8;
-    /** Ticks between the core's hits (1.x: every 5, so damage immunity ate every second one). */
+    /**
+     * Ticks between the core's pulses (1.x: every 5, so damage immunity ate every second one). Since B1 a victim takes at
+     * most one pulse of its damage over time every {@link #DOT_GATE} ticks ({@link #dotStrike}), so one standing in the
+     * core is hurt on its pulses 0, 24 and 48; one who steps in is hurt within 12 ticks.
+     */
     public static final int HOLE_EVERY = 12;
     private static final int HOLE_WINDUP = 14, HOLE_ACTIVE = 60;
 
@@ -227,12 +235,20 @@ public class VoidSovereign extends CelestialBoss {
     public static final int THRONE_RINGS = (THRONE_OUTER - THRONE_INNER) / THRONE_RING;
     public static final int THRONE_WARN = 40, THRONE_STEP = 72, THRONE_HOLD = 40, THRONE_RESTORE_EVERY = 20, THRONE_PULSE = 20;
     /**
-     * B1 balance, rule R3 (everything it deals one player over time, together at most half its typical hit a second):
-     * min(8, floorTo(0.5 x 19 x THRONE_PULSE / 20, 0.5)) = 8, a pulse a second (docs/bosses2/BALANCE.md, Task 31).
+     * B1 balance, rule R3: everything it deals one player over time (the throne band, the black hole's core, and Wither
+     * II's 1 a second from its meteors and cleave), together at most half its typical hit a second. A pulse is
+     * min(8, floorTo(0.5 x 19 - 1, 0.5)) = 8, and its damage over time hurts a victim at most once every
+     * {@link #DOT_GATE} ticks: 8 + 1 = 9 a second (docs/bosses2/BALANCE.md, Task 31).
      */
     public static final float THRONE_DAMAGE = 8;
     private static final int THRONE_WINDUP = 30;
     public static final String THRONE_TAG = "throne";
+    /**
+     * B1 balance, rule R3: its damage over time (the throne band, the black hole's core) hurts a victim at most once in
+     * this many ticks, whichever of them it stands in ({@link #dotStrike}). One second, so with Wither II's 1 a second a
+     * victim takes at most 8 + 1 = 9 a second of it, under half its typical hit (9.5).
+     */
+    public static final int DOT_GATE = 20;
     /** How often the crumbled floor's warning zone is shown again (ticks; each lives one tick longer: Telegraph.moving). */
     private static final int THRONE_ZONE_EVERY = 5;
     /**
@@ -280,6 +296,11 @@ public class VoidSovereign extends CelestialBoss {
      * (its onStart) and kept by that cast's blinks and their later()s.
      */
     private Map<UUID, Integer> unmade = new HashMap<>();
+    /**
+     * The game time its damage over time last hurt each victim, by UUID ({@link #DOT_GATE}, {@link #dotStrike}): server
+     * side, pruned as it goes, not saved (after a reload one pulse may come a little early).
+     */
+    private final Map<UUID, Long> dotHits = new HashMap<>();
     private final List<Telegraph> collapseZones = new ArrayList<>();
     private final List<Chain> chains = new ArrayList<>();
     /** void_snare's chain (its beam and its arc), its flare and its strike; black_hole's vortex (its drawn rim is the pull's reach). */
@@ -454,7 +475,7 @@ public class VoidSovereign extends CelestialBoss {
                     int k = i - b.currentAttack().impactTick();
                     pullTo(c);
                     if (k % HOLE_EVERY == 0) {
-                        for (LivingEntity e : enemiesIn(holeCore)) strikeHazard(e, HOLE_DAMAGE);
+                        for (LivingEntity e : enemiesIn(holeCore)) dotStrike(e, HOLE_DAMAGE); // damage over time (B1, R3)
                     }
                     if (k % 20 == 0) playSound(SoundEvents.PORTAL_AMBIENT, 3f, 0.5f);
                 })
@@ -1416,8 +1437,24 @@ public class VoidSovereign extends CelestialBoss {
         throneDeepest = deepest;
         long since = now - ringCrumbleAt(0);
         if (since > 0 && since % THRONE_PULSE == 0) {
-            for (LivingEntity e : enemiesIn(gone)) strikeHazard(e, THRONE_DAMAGE);
+            for (LivingEntity e : enemiesIn(gone)) dotStrike(e, THRONE_DAMAGE); // damage over time (B1, R3)
         }
+    }
+
+    /**
+     * One pulse of its damage over time (the throne band, the black hole's core) on {@code e}, a hazard
+     * ({@link #strikeHazard}). B1, rule R3: passed over, with nothing of strike, when its damage over time hurt {@code e}
+     * less than {@link #DOT_GATE} ticks ago, from either source. Only a pulse that landed counts; one swallowed by the
+     * victim's damage immunity or refused leaves the gate open. Vanilla's immunity alone would not do: it swallows only
+     * hits less than 10 ticks after the last, so two sources (or the core's own 12-tick pulses) would land two a second.
+     */
+    private boolean dotStrike(LivingEntity e, float damage) {
+        long now = level().getGameTime();
+        dotHits.values().removeIf(t -> now - t >= DOT_GATE);
+        if (dotHits.containsKey(e.getUUID())) return false;
+        if (!strikeHazard(e, damage)) return false;
+        dotHits.put(e.getUUID(), now);
+        return true;
     }
 
     /**
