@@ -12,6 +12,7 @@ import com.celestialascent.boss.Telegraph;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.titans.MagmaBrood;
+import com.celestialascent.titans.MagmaHotFloor;
 import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
@@ -640,6 +641,155 @@ public final class MagmaTitanTests {
             done(h, boss, p, sneaking, frost, air, natural, fireResistant, ascendant);
             h.getLevel().setBlock(h.absolutePos(naturalCell), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
             CoreTests.eq(h, 0, boss.arena().count(), "its cracks restored");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Its magma burns whoever stepped on it since the last pulse (B1 Task 24 review: a sprinter crossing a crack line, a
+     * jumper touching down between two pulses). Vanilla's {@code MagmaBlock.stepOn} is called on its crack for a player
+     * 5 ticks after a pulse, and for another on a pulse's own game time (after the level's tick, as a player's movement
+     * comes); both stand on the stone beside it at the next pulse. Each takes one crack burn on that next pulse and
+     * nothing on the one after (the step is used up). A sneaking player's {@code stepOn} keeps no step, and it is not
+     * burned. A stage-2 titan (no heat). In a batch of its own (arena edits).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_steps")
+    public static void aStepBetweenPulsesBurnsOnTheNextPulseOnly(GameTestHelper h) {
+        BlockPos[] cracks = {new BlockPos(2, 1, 2), new BlockPos(2, 1, 8)};
+        Vec3[] beside = {new Vec3(4.5, 2, 2.5), new Vec3(4.5, 2, 8.5)}; // the stone two blocks off each crack
+        int[] offset = {5, 0}; // game time after a pulse of each player's step
+        BlockPos sneakCell = new BlockPos(2, 1, 14);
+        ServerPlayer[] steppers = {Bosses2Tests.survivalPlayer(h, beside[0]), Bosses2Tests.survivalPlayer(h, beside[1])};
+        ServerPlayer sneaking = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 14.5));
+        sneaking.setShiftKeyDown(true);
+        MagmaTitan boss = titan(h, CENTRE_AT, 1);
+        target(h, boss, steppers[0]);
+        AiRuleTests.idle(boss);
+        holdInPlace(h, () -> boss);
+        List<List<float[]>> hits = List.of(hitLog(h, boss, steppers[0], START), hitLog(h, boss, steppers[1], START));
+        List<float[]> sneakHits = hitLog(h, boss, sneaking, START);
+        h.runAfterDelay(3, () -> {
+            for (BlockPos c : List.of(cracks[0], cracks[1], sneakCell)) {
+                CoreTests.eq(h, MagmaTitan.Crack.CHANGED, boss.crack(h.absoluteVec(Vec3.atBottomCenterOf(c.above())), MagmaTitan.CRACKS,
+                        ArenaEditData.FOREVER), "a crack at " + c);
+            }
+            Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(sneakCell.above()));
+            sneaking.teleportTo(at.x, at.y, at.z);
+        });
+        h.onEachTick(() -> {
+            for (ServerPlayer q : steppers) q.setOnGround(true);
+            sneaking.setOnGround(true);
+        });
+        int[] steppedAt = {-1, -1};
+        h.onEachTick(() -> {
+            if (h.getTick() < START) return;
+            ServerLevel level = h.getLevel();
+            for (int i = 0; i < 2; i++) {
+                if (steppedAt[i] >= 0 || Math.floorMod(level.getGameTime(), (long) MagmaTitan.BURN_EVERY) != offset[i]) continue;
+                steppedAt[i] = (int) h.getTick();
+                ServerPlayer q = steppers[i];
+                BlockPos crack = h.absolutePos(cracks[i]);
+                Vec3 on = h.absoluteVec(Vec3.atBottomCenterOf(cracks[i].above())), off = h.absoluteVec(beside[i]);
+                q.teleportTo(on.x, on.y, on.z);
+                q.setOnGround(true); // finds its supporting block (the crack), as a real move would
+                float before = q.getHealth();
+                level.getBlockState(crack).getBlock().stepOn(level, crack, level.getBlockState(crack), q);
+                CoreTests.eq(h, before, q.getHealth(), "vanilla's stepOn on its crack is refused");
+                h.assertTrue(MagmaHotFloor.lastStep(q) != null, "the step is kept");
+                q.teleportTo(off.x, off.y, off.z); // off its magma again before the next pulse
+                q.setOnGround(true);
+                if (i == 0) {
+                    BlockPos at = h.absolutePos(sneakCell);
+                    level.getBlockState(at).getBlock().stepOn(level, at, level.getBlockState(at), sneaking);
+                    CoreTests.eq(h, null, MagmaHotFloor.lastStep(sneaking), "a sneaking player's stepOn keeps no step");
+                }
+            }
+        });
+        h.runAfterDelay(START + 3 * MagmaTitan.BURN_EVERY + 5, () -> {
+            float crack = scaled(MagmaTitan.cappedBurn(MagmaTitan.CRACK_FALLBACK_DAMAGE));
+            for (int i = 0; i < 2; i++) {
+                h.assertTrue(steppedAt[i] >= 0, "player " + i + " stepped");
+                List<float[]> got = hits.get(i);
+                int pulse = steppedAt[i] + MagmaTitan.BURN_EVERY - offset[i];
+                CoreTests.eq(h, 1, got.size(), "player " + i + ": one crack burn for its step, none after: " + describe(got));
+                CoreTests.eq(h, (float) pulse, got.get(0)[0], "player " + i + ": on the next pulse: " + describe(got));
+                h.assertTrue(Math.abs(got.get(0)[1] - crack) < 0.01, "player " + i + ": a crack's burn (" + crack + "): " + describe(got));
+                CoreTests.eq(h, null, MagmaHotFloor.lastStep(steppers[i]), "player " + i + ": the step used up");
+            }
+            CoreTests.eq(h, 0, sneakHits.size(), "the sneaking player: " + describe(sneakHits));
+            done(h, boss, steppers[0], steppers[1], sneaking);
+            CoreTests.eq(h, 0, boss.arena().count(), "its cracks restored");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Each titan's magma burns on its own clock only, and mobs too: a pig (physics, no goals) on a stream-ground edit
+     * ({@link MagmaTitan#STREAMS}) of titan A is refused vanilla's hot floor (its own physics steps on the magma: steps
+     * are kept) and takes A's crack burn alone, nothing else; a player on titan B's crack is refused the hot floor too (any
+     * Magma Titan's magma) and is burned by B, never by A. Two stage-2 titans (no heat). In a batch of its own (two
+     * titans, arena edits).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_floor_owner")
+    public static void eachTitansMagmaBurnsOnItsOwnClockMobsToo(GameTestHelper h) {
+        BlockPos pigCell = new BlockPos(13, 1, 13), playerCell = new BlockPos(2, 1, 2);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(5.5, 2, 2.5)); // off its cell while it cracks
+        MagmaTitan a = titan(h, new BlockPos(11, 1, 5), 1), b = titan(h, new BlockPos(5, 1, 11), 1);
+        for (MagmaTitan t : List.of(a, b)) {
+            target(h, t, p);
+            AiRuleTests.idle(t);
+            holdInPlace(h, () -> t);
+        }
+        Pig[] pig = {null};
+        h.runAfterDelay(3, () -> {
+            Vec3 pigAt = h.absoluteVec(Vec3.atBottomCenterOf(pigCell.above())), pAt = h.absoluteVec(Vec3.atBottomCenterOf(playerCell.above()));
+            CoreTests.eq(h, MagmaTitan.Crack.CHANGED, a.crack(pigAt, MagmaTitan.STREAMS, ArenaEditData.FOREVER), "A's stream ground");
+            CoreTests.eq(h, MagmaTitan.Crack.CHANGED, b.crack(pAt, MagmaTitan.CRACKS, ArenaEditData.FOREVER), "B's crack");
+            pig[0] = h.spawnWithNoFreeWill(EntityType.PIG, pigCell.above());
+            p.teleportTo(pAt.x, pAt.y, pAt.z);
+        });
+        List<float[]> pigHits = new ArrayList<>(), byA = new ArrayList<>(), byB = new ArrayList<>();
+        List<String> pigOther = new ArrayList<>();
+        boolean[] pigStepped = {false};
+        h.onEachTick(() -> {
+            p.setOnGround(true);
+            float lost = p.getMaxHealth() - p.getHealth();
+            DamageSource src = p.getLastDamageSource();
+            if (h.getTick() >= START && lost > 0 && src != null) {
+                if (src.getEntity() == a) byA.add(new float[]{h.getTick(), lost});
+                else if (src.getEntity() == b) byB.add(new float[]{h.getTick(), lost});
+            }
+            p.setHealth(p.getMaxHealth());
+            p.setDeltaMovement(Vec3.ZERO);
+            Pig q = pig[0];
+            if (q == null) return;
+            if (MagmaHotFloor.lastStep(q) != null) pigStepped[0] = true;
+            float pigLost = q.getMaxHealth() - q.getHealth();
+            DamageSource pigSrc = q.getLastDamageSource();
+            if (pigLost > 0) {
+                if (pigSrc != null && pigSrc.getEntity() == a) pigHits.add(new float[]{h.getTick(), pigLost});
+                else pigOther.add(h.getTick() + ":" + pigLost + ":" + pigSrc);
+                q.setHealth(q.getMaxHealth());
+            }
+        });
+        h.runAfterDelay(START + 3 * MagmaTitan.BURN_EVERY + 5, () -> {
+            float crack = scaled(MagmaTitan.cappedBurn(MagmaTitan.CRACK_FALLBACK_DAMAGE));
+            h.assertTrue(pigStepped[0], "the pig's own steps on A's magma were refused the hot floor and kept");
+            h.assertTrue(pig[0].onGround(), "the pig stands (physics)");
+            CoreTests.eq(h, List.of(), pigOther, "the pig took nothing but A's clock (no hot floor)");
+            h.assertTrue(pigHits.size() >= 3, "A's stream ground burned the pig on the clock: " + describe(pigHits));
+            for (float[] hit : pigHits) h.assertTrue(Math.abs(hit[1] - crack) < 0.01, "a crack's burn (" + crack + "): " + describe(pigHits));
+            for (int k = 1; k < pigHits.size(); k++) {
+                CoreTests.eq(h, (float) MagmaTitan.BURN_EVERY, pigHits.get(k)[0] - pigHits.get(k - 1)[0], "one burn a pulse: " + describe(pigHits));
+            }
+            h.assertTrue(p.isInvulnerableTo(h.getLevel().damageSources().hotFloor()), "no hot floor on B's crack");
+            CoreTests.eq(h, 0, byA.size(), "A never burns the player on B's magma: " + describe(byA));
+            h.assertTrue(byB.size() >= 3, "B burns it: " + describe(byB));
+            for (float[] hit : byB) h.assertTrue(Math.abs(hit[1] - crack) < 0.01, "B's crack burn (" + crack + "): " + describe(byB));
+            done(h, a, p);
+            done(h, b);
+            pig[0].discard();
+            CoreTests.eq(h, 0, a.arena().count() + b.arena().count(), "their magma restored");
             h.succeed();
         });
     }
