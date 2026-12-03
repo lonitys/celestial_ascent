@@ -574,9 +574,9 @@ public class EnderColossus extends CelestialBoss {
                 }));
 
         // An end crystal on each end stone pillar (raised where missing): while one stands it mends the Colossus.
-        // The cooldown counts from the attack's end, which is after the impact where the crystals rise and their life starts
-        // (active + recovery later), so at the Standard pace the next ones wait out their life; `when` keeps the rest apart.
-        attacks.add(BossAttack.of("healing_crystals").phase(1).range(0, 30).cooldown(CRYSTAL_LIFE).weight(8)
+        // The cooldown is a heal limit, not tempo: unpaced, so at any attack pace (Finale, a boss section's) unbroken crystals
+        // are never followed straight away by the next set. It counts from the attack's end, after the rise (impact + 18).
+        attacks.add(BossAttack.of("healing_crystals").phase(1).range(0, 30).cooldown(CRYSTAL_LIFE).unpacedCooldown().weight(8)
                 .windup(16).active(4).recovery(14)
                 .when((b, t) -> crystals.isEmpty() && !minorBoss())
                 .onStart((b, t, i) -> playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.6f))

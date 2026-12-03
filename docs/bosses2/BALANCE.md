@@ -1335,12 +1335,14 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   0.0005 that holds: 3 × 0.0025 × 30 = 0.225 (0.003 would give 0.27). 0.01 → **0.0025** (was 0.9 of its health).
   Pinned by `colossusCrystalsHealAtMostAQuarter`.
 - **The cooldown.** `healing_crystals` `.cooldown(500)` → **`.cooldown(CRYSTAL_LIFE)`** (600). In `CelestialBoss` a
-  cooldown starts in `finishAttack` (the attack's end, scaled by `BossTuning.pacedGap`), not at its start. The crystals
+  cooldown starts in `finishAttack` (the attack's end), not at its start. The crystals
   rise at the attack's impact (windup 16; pillars at once, `raiseCrystals`) and their life runs from there, so the
   attack's end (active 4 + recovery 14 later) is already after the rise: at the Standard and Relaxed pace the next cast
-  starts no earlier than 618 ticks after the crystals rose, and they are gone at 600, so no offset is needed. At the
-  Finale pace (0.8) the gap is 480; the attack's own `when` (`crystals.isEmpty()`) keeps a cast from starting while
-  crystals stand, so new ones still never rise while old ones remain, they only follow sooner.
+  starts no earlier than 618 ticks after the crystals rose, and they are gone at 600.
+  The cooldown is a heal limit, not the boss's tempo, so it is **unpaced** (`BossAttack.unpacedCooldown()`, read in
+  `finishAttack`): `BossTuning.pacedGap` would give 480 at the Finale pace (0.8) and less under a boss section's own
+  `attackPace`, and unbroken crystals would be followed straight away by the next set. Pinned by
+  `unpacedCooldownIgnoresTheAttackPace` (a paced and an unpaced attack at pace 0.5, and the flag on `healing_crystals`).
 - **Tests that read the old heal.** `healingCrystalsRuns` and `arenaChangesOffFallsBack` expected more than 2 % mended in
   30 ticks; they now expect more than half a heal pulse (`0.5 × PILLAR_COUNT × CRYSTAL_HEAL`). `crystalsMendUntilBroken`
   already read the constant. Showcase: no number.

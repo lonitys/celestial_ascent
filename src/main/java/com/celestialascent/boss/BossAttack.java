@@ -36,6 +36,7 @@ public final class BossAttack {
     int minPhase = 0;
     int maxPhase = Integer.MAX_VALUE;
     int cooldown = 60;
+    boolean unpacedCooldown = false;
     int windup = 0;
     int active = 20;
     int recovery = 0;
@@ -78,6 +79,11 @@ public final class BossAttack {
     /** Whether the attack is used in that phase ({@link #phase}, {@link #phases}). */
     public boolean allowedIn(int phase) { return phase >= minPhase && phase <= maxPhase; }
     public BossAttack cooldown(int ticks) { this.cooldown = ticks; return this; }
+    /**
+     * Its cooldown is a limit on what the attack does (how often it may heal, say), not the boss's tempo: the preset's
+     * attack pace does not scale it, {@link #cooldownTicks()} is what the boss waits after it ends.
+     */
+    public BossAttack unpacedCooldown() { this.unpacedCooldown = true; return this; }
     /**
      * Telegraph time before the hit (0 or more ticks): onTick runs, so telegraph logic lives here. An attack with
      * windows must also call {@link #active(int)} ({@link #validate()}).
@@ -237,6 +243,8 @@ public final class BossAttack {
     public int impactTick() { return windup; }
     /** Its cooldown in ticks at the Standard pace (the boss scales it: BossTuning.pacedGap). */
     public int cooldownTicks() { return cooldown; }
+    /** Whether the attack pace leaves its cooldown alone ({@link #unpacedCooldown()}). */
+    public boolean hasUnpacedCooldown() { return unpacedCooldown; }
     /** The lowest stage (0 to 2) it runs in. */
     public int minPhase() { return minPhase; }
     public double minRange() { return minRange; }
