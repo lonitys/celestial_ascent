@@ -695,8 +695,8 @@ stage changes). *2.0 Standard (Task 21)*: the median of the seeded matrix above 
 `BossBench.BASELINE_110` holds the 19 fight-tick values (the Seraph at 4 players is left out). Nine 2.0 fights lie
 within 1.2 % of 1.1.0's (the Frost, Tide and Storm Titans at 4 players, the Leviathan, the Herald and the Void
 Sovereign); the Frost, Tide and Storm Titans' solo fights are 4 to 6 % shorter in 2.0 (they stagger 3 times each). The
-heals 2.0 added lengthen its fights: the Ender Colossus's healing crystals, the Sentinel's self-repair. In 1.1.0
-nothing heals either (*healed* 0 in every fight; its 49 Sentinel fights are all 627 or all 1233 ticks long).
+heals 2.0 added lengthen its fights: the Ender Colossus's healing crystals, the Sentinel's self-repair. In 1.1.0 neither
+of them heals (*healed* 0 in every Colossus and Sentinel fight; its 49 Sentinel fights are all 627 or all 1233 ticks long).
 
 ### Repeatability
 
