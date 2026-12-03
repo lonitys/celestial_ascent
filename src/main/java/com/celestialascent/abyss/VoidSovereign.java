@@ -180,7 +180,11 @@ public class VoidSovereign extends CelestialBoss {
     /** Most of its Void Wraiths alive at once (as the framework's cap of boss minions). */
     public static final int WRAITH_CAP = 4;
     private static final int WRAITH_WINDUP = 15;
-    /** Ticks a wraith of its own that is not loaded (an unload) still counts toward the cap (it reports back within CHECK_TICKS). */
+    /**
+     * Ticks a wraith of its own that is not loaded (an unload) still counts toward the cap (it reports back within
+     * CHECK_TICKS). The clock starts at the first {@code wraiths()} call that misses it, not at the unload, so the grace
+     * can run longer than this; that errs toward the cap (never a fifth).
+     */
     public static final int WRAITH_GRACE = 2 * VoidWraith.CHECK_TICKS;
 
     // ---- collapse ----
@@ -1569,9 +1573,8 @@ public class VoidSovereign extends CelestialBoss {
     /** Its wraiths toward the cap: those alive and loaded, plus those missing for less than {@link #WRAITH_GRACE} ticks. */
     public int wraithCount() {
         int loaded = wraiths().size();
-        int missing = 0;
-        for (UUID id : wraithsMissing.keySet()) if (wraithIds.contains(id)) missing++;
-        return loaded + missing;
+        // wraithsMissing is always a subset of wraithIds: every change to one is made to the other (wraiths, track, untrack)
+        return loaded + wraithsMissing.size();
     }
 
     /** One of its Void Wraiths it just called: it counts toward the cap (the call itself keeps within the cap). */

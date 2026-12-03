@@ -1805,6 +1805,11 @@ Pinned by `sovereignCountsAnUnloadedWraith`, `sovereignFreesTheSlotOfAKilledWrai
 `sovereignSendsAwayAReturningFifthWraith` (each in its own batch `b1_balance_wraith*`); each fails when its rule is
 removed (the grace: 3 not 4 toward the cap; the untrack: 3 not 2; the cap on return: the fifth stays).
 
+Grace caveat: the grace clock starts at the first `wraiths()` call that misses the wraith, not at the unload, so a missing
+wraith can count longer than 40 ticks; that errs toward the cap. A wraith sent away on its return also makes a quiet
+`VEX_DEATH` sound with its particles. The kill-then-removal check (`sovereignFreesTheSlotOfAWraithAfterItsDeath`) reads
+the count only after the death ticks, because reading it earlier already drops a dying wraith.
+
 Test note: a Void Wraith has `removeWhenFarAway` = true, so with the nearest player over 128 blocks off it despawns at once.
 In the full suite the grid puts other tests' players that far away; the three tests therefore stand a player of their own by the
 Sovereign (without one they passed alone and failed in the full run with "expected 4 but was 0"). Full suite: 1381 tests.

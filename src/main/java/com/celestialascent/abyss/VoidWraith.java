@@ -187,6 +187,7 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
             // unload) and replaced leaves instead of making a fifth (no loot, no XP: a discard).
             if (!s.reportWraith(this)) {
                 sl.sendParticles(net.minecraft.core.particles.ParticleTypes.SCULK_SOUL, getX(), getY() + 0.5, getZ(), 8, 0.3, 0.3, 0.3, 0.05);
+                playSound(net.minecraft.sounds.SoundEvents.VEX_DEATH, 0.3f, 0.6f);
                 discard();
             }
             return;

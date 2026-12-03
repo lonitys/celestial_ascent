@@ -710,10 +710,10 @@ public final class BalanceTests {
     }
 
     /** A Sovereign without AI and {@code n} loaded, tracked wraiths of its own (no AI), spread along the floor. */
-    private static VoidSovereign sovereignWithWraiths(GameTestHelper h, int n, List<VoidWraith> into) {
+    private static VoidSovereign sovereignWithWraiths(GameTestHelper h, int n, List<VoidWraith> into, ServerPlayer[] bystander) {
         // A wraith despawns at once when the nearest player is over 128 blocks off (the grid puts other tests' players
         // there), so a player of this test stands by it (removed by wraithTestDone).
-        Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 6.5));
+        bystander[0] = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 6.5));
         VoidSovereign boss = h.spawn(Abyss.VOID_SOVEREIGN.get(), DifficultyWiringTests.AT);
         boss.setNoAi(true);
         boss.skipIntro();
@@ -729,10 +729,9 @@ public final class BalanceTests {
     }
 
     /** Ends a wraith test: its wraiths, its Sovereign and its player go. */
-    private static void wraithTestDone(GameTestHelper h, VoidSovereign boss, List<VoidWraith> ws) {
+    private static void wraithTestDone(GameTestHelper h, VoidSovereign boss, List<VoidWraith> ws, ServerPlayer bystander) {
         for (VoidWraith w : ws) if (!w.isRemoved()) w.discard();
-        for (net.minecraft.server.level.ServerPlayer p : h.getLevel().getEntitiesOfClass(net.minecraft.server.level.ServerPlayer.class,
-                boss.getBoundingBox().inflate(32))) h.getLevel().getServer().getPlayerList().remove(p);
+        h.getLevel().getServer().getPlayerList().remove(bystander); // only the one this test made
         boss.discard();
         h.succeed();
     }
@@ -741,7 +740,8 @@ public final class BalanceTests {
     @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_wraith", timeoutTicks = 100)
     public static void sovereignCountsAnUnloadedWraith(GameTestHelper h) {
         List<VoidWraith> ws = new ArrayList<>();
-        VoidSovereign boss = sovereignWithWraiths(h, VoidSovereign.WRAITH_CAP, ws);
+        ServerPlayer[] who = new ServerPlayer[1];
+        VoidSovereign boss = sovereignWithWraiths(h, VoidSovereign.WRAITH_CAP, ws, who);
         h.runAfterDelay(2, () -> {
             CoreTests.eq(h, VoidSovereign.WRAITH_CAP, boss.wraithCount(), "four wraiths");
             ws.get(0).setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK); // its chunk unloaded: no longer in the level's lookup
@@ -750,18 +750,20 @@ public final class BalanceTests {
         });
         h.runAfterDelay(4 + VoidSovereign.WRAITH_GRACE, () -> {
             CoreTests.eq(h, VoidSovereign.WRAITH_CAP - 1, boss.wraithCount(), "after the grace it is gone from the count");
-            wraithTestDone(h, boss, ws);
+            wraithTestDone(h, boss, ws, who[0]);
         });
     }
 
     /**
-     * A wraith removed for good frees its slot at once, with no grace: one discarded (the removal that would otherwise be
-     * counted as missing) and one killed (it dies for 20 ticks, then is removed: its slot is free all that time).
+     * A wraith removed for good frees its slot at once, with no grace. The discard half pins the untrack hook in
+     * {@code VoidWraith.remove} (a discarded wraith is gone from the lookup and would sit in the grace); the kill half pins
+     * "no grace for a dying wraith" (it is not alive while it dies). The removal after the death is pinned by the next test.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_wraith_kill", timeoutTicks = 100)
     public static void sovereignFreesTheSlotOfAKilledWraith(GameTestHelper h) {
         List<VoidWraith> ws = new ArrayList<>();
-        VoidSovereign boss = sovereignWithWraiths(h, VoidSovereign.WRAITH_CAP, ws);
+        ServerPlayer[] who = new ServerPlayer[1];
+        VoidSovereign boss = sovereignWithWraiths(h, VoidSovereign.WRAITH_CAP, ws, who);
         h.runAfterDelay(2, () -> {
             CoreTests.eq(h, VoidSovereign.WRAITH_CAP, boss.wraithCount(), "four wraiths");
             ws.get(0).discard();
@@ -770,7 +772,25 @@ public final class BalanceTests {
         h.runAfterDelay(4, () -> CoreTests.eq(h, VoidSovereign.WRAITH_CAP - 2, boss.wraithCount(), "two slots free at once"));
         h.runAfterDelay(40, () -> {
             CoreTests.eq(h, VoidSovereign.WRAITH_CAP - 2, boss.wraithCount(), "and still after the grace and the death animation");
-            wraithTestDone(h, boss, ws);
+            wraithTestDone(h, boss, ws, who[0]);
+        });
+    }
+
+    /**
+     * A killed wraith's slot stays free once its death is over and it has left the lookup: the count is not read while it
+     * dies (reading it would drop the dying wraith as not alive), so only the untrack in {@code VoidWraith.remove(KILLED)}
+     * keeps it from counting as a missing wraith in the grace.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_wraith_death", timeoutTicks = 100)
+    public static void sovereignFreesTheSlotOfAWraithAfterItsDeath(GameTestHelper h) {
+        List<VoidWraith> ws = new ArrayList<>();
+        ServerPlayer[] who = new ServerPlayer[1];
+        VoidSovereign boss = sovereignWithWraiths(h, VoidSovereign.WRAITH_CAP, ws, who);
+        h.runAfterDelay(2, () -> ws.get(1).kill());
+        h.runAfterDelay(2 + 30, () -> {
+            h.assertTrue(ws.get(1).isRemoved(), "the dead wraith has left the level");
+            CoreTests.eq(h, VoidSovereign.WRAITH_CAP - 1, boss.wraithCount(), "its slot is free, not held by the grace");
+            wraithTestDone(h, boss, ws, who[0]);
         });
     }
 
@@ -781,7 +801,8 @@ public final class BalanceTests {
     @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_wraith_return", timeoutTicks = 100)
     public static void sovereignSendsAwayAReturningFifthWraith(GameTestHelper h) {
         List<VoidWraith> ws = new ArrayList<>();
-        VoidSovereign boss = sovereignWithWraiths(h, VoidSovereign.WRAITH_CAP, ws);
+        ServerPlayer[] who = new ServerPlayer[1];
+        VoidSovereign boss = sovereignWithWraiths(h, VoidSovereign.WRAITH_CAP, ws, who);
         VoidWraith fifth = Abyss.VOID_WRAITH.get().create(h.getLevel());
         CompoundTag tag = new CompoundTag();
         tag.putUUID("Sovereign", boss.getUUID());
@@ -797,7 +818,7 @@ public final class BalanceTests {
             h.assertTrue(fifth.isRemoved(), "the fifth left at its check");
             CoreTests.eq(h, VoidSovereign.WRAITH_CAP, boss.wraithCount(), "four stay");
             for (VoidWraith w : ws) h.assertFalse(w.isRemoved(), "a tracked wraith stays");
-            wraithTestDone(h, boss, ws);
+            wraithTestDone(h, boss, ws, who[0]);
         });
     }
 }
