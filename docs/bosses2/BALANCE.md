@@ -1296,7 +1296,7 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   | `FLARE_DAMAGE` | solar_flare pulses, `strike` | 7 → **7.5** | below: raised to the low end |
   | `SUNBURST_DAMAGE` | sunburst, `strikeOnce` | 23 | yes |
   | `CORONA_DAMAGE` | corona_ring, `strikeHazard` | 14.5 | yes |
-  | `DAWN_DAMAGE` | dawn_blade sweeps, `strikeOnce` (`damage` of line 796's `strike(e, damage, hazard)` comes from here, from the sunburst, the spear volley, the nova and the landing) | {11, 11, 15} | yes (all three; the plan's list missed it) |
+  | `DAWN_DAMAGE` | dawn_blade sweeps, `strikeOnce` (`damage` of `strikeOnce`'s `strike(e, damage, hazard)` comes from here, from the sunburst, the spear volley, the nova and the landing) | {11, 11, 15} | yes (all three; the plan's list missed it) |
   | `SKY_DAMAGE` | skyward_spears, `strike` | 10 | yes |
   | `ECLIPSE_DAMAGE` | eclipse strikes, `strikeHazard` | 15 | yes |
   | `SPEAR_DAMAGE` | sunspear_volley, `strikeOnce` | 14 | yes |

@@ -346,12 +346,28 @@ public final class BalanceTests {
     @GameTest(template = CoreTests.FLOOR, batch = PURE)
     public static void heraldSingleHitsInTheirBand(GameTestHelper h) {
         double m = typicalHit("sun_herald"), low = ceilTo(0.5 * m, 0.5), high = floorTo(2 * m, 0.5);
-        List<Float> hits = new ArrayList<>(List.of(SunHerald.FLARE_DAMAGE, SunHerald.SUNBURST_DAMAGE, SunHerald.CORONA_DAMAGE,
-                SunHerald.SKY_DAMAGE, SunHerald.ECLIPSE_DAMAGE, SunHerald.SPEAR_DAMAGE, SunHerald.NOVA_DAMAGE,
-                SunHerald.RAIN_DAMAGE, SunHerald.LAND_DAMAGE));
-        for (float v : SunHerald.DAWN_DAMAGE) hits.add(v);
-        List<Float> outside = new ArrayList<>();
-        for (float v : hits) if (v < low - 1e-6 || v > high + 1e-6) outside.add(v);
+        // every public static final *_DAMAGE field of SunHerald is a single hit, except damage over time (R3)
+        java.util.Set<String> notSingleHits = java.util.Set.of("SUN_FIRE_DAMAGE"); // damage over time, not a single hit
+        java.util.Set<String> scanned = new java.util.TreeSet<>();
+        List<String> outside = new ArrayList<>();
+        try {
+            for (java.lang.reflect.Field f : SunHerald.class.getDeclaredFields()) {
+                int mod = f.getModifiers();
+                if (!java.lang.reflect.Modifier.isPublic(mod) ||!java.lang.reflect.Modifier.isStatic(mod) || !java.lang.reflect.Modifier.isFinal(mod)
+                        || !f.getName().endsWith("_DAMAGE") || notSingleHits.contains(f.getName())) continue;
+                List<Float> values = new ArrayList<>();
+                if (f.getType() == float.class) values.add(f.getFloat(null));
+                else if (f.getType() == float[].class) for (float v : (float[]) f.get(null)) values.add(v);
+                else continue;
+                scanned.add(f.getName());
+                for (float v : values) if (v < low - 1e-6 || v > high + 1e-6) outside.add(f.getName() + "=" + v);
+            }
+        } catch (IllegalAccessException e) {
+            throw new AssertionError(e);
+        }
+        List<String> known = List.of("FLARE_DAMAGE", "SUNBURST_DAMAGE", "CORONA_DAMAGE", "DAWN_DAMAGE", "SKY_DAMAGE",
+                "ECLIPSE_DAMAGE", "SPEAR_DAMAGE", "NOVA_DAMAGE", "RAIN_DAMAGE", "LAND_DAMAGE");
+        h.assertTrue(scanned.containsAll(known), "the scan found the ten known single-hit fields, found " + scanned);
         CoreTests.eq(h, List.of(), outside, "single hits outside [" + low + ", " + high + "]");
         h.succeed();
     }
