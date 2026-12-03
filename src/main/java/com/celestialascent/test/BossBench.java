@@ -72,7 +72,7 @@ import java.util.function.Consumer;
  * <b>Chores</b> ({@link BenchCompat#chores}): what a group breaks or kills in a real fight, done by a helper
  * {@link #REACTION} ticks after it appears, without costing the attackers time.
  * <p>
- * <b>Runs.</b> A test fights {@link #runs} times in a row (5, 9 for bosses with random heals), each with a fresh boss
+ * <b>Runs.</b> A test fights {@link #runs} times in a row (5, 49 for bosses with random heals), each with a fresh boss
  * and fresh attackers on swept ground ({@link Arena}), and the median fight length counts ({@link Median}): random
  * repairs, drones and crystals make single fights vary by up to a third.
  * <p>
@@ -100,10 +100,15 @@ public final class BossBench {
     /** Fights per test; the median counts ({@link #runs}). */
     public static final int RUNS = 5;
     /**
-     * Bosses that need more fights for a steady median: their heals come at random (the Astral Seraph's choir, the Ender
-     * Colossus's crystals), so their fights fall into clusters by how many heals came.
+     * Bosses that need more fights for a steady median: their heals come at random (the Sentinel Construct's
+     * self-repair, the Astral Seraph's choir, the Ender Colossus's crystals), so their fights fall into clusters by how
+     * many heals came. 49, so that the Standard solo median stays within 10 % of the target length it was measured as
+     * (BenchTests.check, plan Task 21): resampled from the fights Task 21 measured, the three tests miss it together in
+     * about three runs of ten with 9 fights (5 for the Sentinel), one in eight with 25, one in seventeen with 49 (the
+     * Seraph: its fights cluster by choirs, 17 % apart).
      */
-    public static final Map<String, Integer> RUNS_BY_BOSS = Map.of("astral_seraph", 9, "ender_colossus", 9);
+    public static final Map<String, Integer> RUNS_BY_BOSS = Map.of("sentinel_construct", 49, "astral_seraph", 49,
+            "ender_colossus", 49);
     /** Ticks between two fights of a test. */
     static final int GAP = 20;
     /** How many fights a test of this boss runs: {@link #RUNS_BY_BOSS}, else {@link #RUNS}. */

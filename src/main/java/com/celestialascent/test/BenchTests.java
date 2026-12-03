@@ -39,14 +39,22 @@ public final class BenchTests {
     }
 
     /**
-     * Logs the median; every fight must have ended, and a Standard median with a 1.1.0 baseline must land within ±20 % of
-     * it (spec §4). Each fight's own line is logged as it ends (BossBench).
+     * Logs the median; every fight must have ended, the Standard solo median must stay within 10 % of the boss's target
+     * length in {@link BossReference} (measured there by plan Task 21), and a Standard median with a 1.1.0 baseline
+     * must land within ±20 % of it (spec §4). Each fight's own line is logged as it ends (BossBench).
      */
     static void check(GameTestHelper h, BossBench.Median r) {
         com.mojang.logging.LogUtils.getLogger().info(r.line());
         if (!r.finished()) {
             BossBench.Result last = r.runs().get(r.runs().size() - 1);
             h.fail("a fight did not end within " + BossBench.MAX_TICKS + " ticks: " + last.line());
+            return;
+        }
+        BossReference.Row row = BossReference.row(r.boss());
+        if (BenchCompat.VERSION.equals("2.0") && r.preset().equals("standard") && r.players() == 1
+                && Math.abs(r.fightTicks() - row.targetTicks()) > 0.1 * row.targetTicks()) {
+            h.fail(r.boss() + ": " + r.fightTicks() + " fight ticks, its target length is " + row.targetTicks()
+                    + " (more than 10 % off: measure again and update BossReference, plan Task 21)");
             return;
         }
         Integer base = BossBench.BASELINE_110.get(r.boss() + "_" + r.players());

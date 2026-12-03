@@ -121,31 +121,34 @@ public final class BossReference {
     private static final List<Gear> EMPIRE_ARMOR = armor(TITAN, Element.MAGMA, Element.FROST, Element.TIDE, Element.FROST);
 
     /**
+     * Typical hits from the attack survey, target lengths from the fight bench (Standard, 1 player): BALANCE.md.
+     * <p>
      * Offense is the sword's: netherite (8 + 2.5) x 1.6, Titan with Sharpness IV (9 + 2.5) x 1.6, with Sharpness V Titan
      * (9 + 3) x 1.6, Imperial (10 + 3) x 1.6, Stellar (11 + 3) x 1.6. Armor and toughness: netherite 3 + 8 + 6 + 3 and
      * 4 x 3 (a Titan chestplate: 9 and 4 in place of 8 and 3), Titan 4 + 9 + 7 + 4 and 4 x 4, Imperial 4 + 10 + 8 + 4
      * and 4 x 5 (Stellar leggings: 8 and 6 in place of 8 and 5, toughness still capped at 20), Stellar 5 + 10 + 8 + 5
-     * and 4 x 6 capped at 20. Typical hits and target lengths: estimates until plan
-     * Task 21 measures them (BALANCE.md has the numbers).
+     * and 4 x 6 capped at 20. The Ender Colossus's target length includes what its healing crystals mend (about its
+     * whole health again in a solo fight): provisional until plan Task 28 changes the crystals and Task 33 measures
+     * again.
      */
     public static final List<Row> ROWS = List.of(
-            ref("frost_titan", weapons(NETHERITE, null), 4, armor(NETHERITE), 16.8, 20, 12, BASE_HEALTH, 9.0, 860),
-            ref("tide_titan", weapons(NETHERITE, null), 4, armor(NETHERITE), 16.8, 20, 12, BASE_HEALTH, 9.0, 980),
+            ref("frost_titan", weapons(NETHERITE, null), 4, armor(NETHERITE), 16.8, 20, 12, BASE_HEALTH, 10.0, 800),
+            ref("tide_titan", weapons(NETHERITE, null), 4, armor(NETHERITE), 16.8, 20, 12, BASE_HEALTH, 8.0, 920),
             ref("storm_titan", List.of(sword(TITAN, Element.FROST), battleaxe(NETHERITE, null)), 4, armor(NETHERITE),
-                    18.4, 20, 12, BASE_HEALTH, 12.0, 940),
+                    18.4, 20, 12, BASE_HEALTH, 12.0, 800),
             ref("magma_titan", List.of(sword(TITAN, Element.TIDE), battleaxe(NETHERITE, null)), 4,
                     List.of(piece(NETHERITE, "helmet", null), piece(TITAN, "chestplate", Element.STORM), piece(NETHERITE, "leggings", null),
                             piece(NETHERITE, "boots", null)),
-                    18.4, 21, 13, BASE_HEALTH, 13.0, 1800),
-            ref("sentinel_construct", EMPIRE_WEAPONS, 5, EMPIRE_ARMOR, 19.2, 24, 16, BASE_HEALTH, 10.0, 640),
-            ref("ender_colossus", EMPIRE_WEAPONS, 5, EMPIRE_ARMOR, 19.2, 24, 16, BASE_HEALTH, 12.0, 3080),
-            ref("astral_seraph", weapons(IMPERIAL, null), 5, armor(IMPERIAL), 20.8, 26, 20, BASE_HEALTH, 12.0, 1700),
-            ref("nebula_leviathan", weapons(IMPERIAL, null), 5, armor(IMPERIAL), 20.8, 26, 20, BASE_HEALTH, 14.0, 2420),
+                    18.4, 21, 13, BASE_HEALTH, 13.0, 1720),
+            ref("sentinel_construct", EMPIRE_WEAPONS, 5, EMPIRE_ARMOR, 19.2, 24, 16, BASE_HEALTH, 10.0, 740),
+            ref("ender_colossus", EMPIRE_WEAPONS, 5, EMPIRE_ARMOR, 19.2, 24, 16, BASE_HEALTH, 10.0, 6860),
+            ref("astral_seraph", weapons(IMPERIAL, null), 5, armor(IMPERIAL), 20.8, 26, 20, BASE_HEALTH, 12.0, 2260),
+            ref("nebula_leviathan", weapons(IMPERIAL, null), 5, armor(IMPERIAL), 20.8, 26, 20, BASE_HEALTH, 14.0, 2820),
             ref("sun_herald", weapons(IMPERIAL, null), 5,
                     List.of(piece(IMPERIAL, "helmet", null), piece(IMPERIAL, "chestplate", null), piece(STELLAR, "leggings", null),
                             piece(IMPERIAL, "boots", null)),
-                    20.8, 26, 20, BASE_HEALTH, 14.5, 3740),
-            ref("void_sovereign", weapons(STELLAR, null), 5, armor(STELLAR), 22.4, 28, 20, BASE_HEALTH, 12.0, 8940));
+                    20.8, 26, 20, BASE_HEALTH, 15.0, 4780),
+            ref("void_sovereign", weapons(STELLAR, null), 5, armor(STELLAR), 22.4, 28, 20, BASE_HEALTH, 19.0, 9200));
 
     /** The row of a boss by its id path, or null: a boss without a row gets no gear scaling and no safety net. */
     public static Row row(String boss) {

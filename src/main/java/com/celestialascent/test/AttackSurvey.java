@@ -825,6 +825,10 @@ public final class AttackSurvey {
         s.arena.sweep();
     }
 
+    /**
+     * The boss's summary line, then the pin: the survey fails when its typical hit is more than 0.5 off the one in
+     * {@link BossReference} (set from this survey by plan Task 21; the gear score's defense reads it).
+     */
     private static void finish(GameTestHelper h, Survey s) {
         double typical = typicalHit(s.rows);
         long hitting = s.rows.stream().filter(r -> r.maxHit() > 0.01f).count();
@@ -838,6 +842,11 @@ public final class AttackSurvey {
         s.close();
         s.arena.sweep();
         s.arena.release(); // before the test passes: see BossBench.Arena
+        double pinned = BossReference.row(s.bossId).typicalHit();
+        if (Math.abs(typical - pinned) > 0.5) {
+            h.fail(s.bossId + ": typical hit " + typical + ", BossReference says " + pinned + " (plan Task 21)");
+            return;
+        }
         h.succeed();
     }
 }
