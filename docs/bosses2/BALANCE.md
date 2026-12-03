@@ -1334,15 +1334,20 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   `PILLAR_COUNT × CRYSTAL_HEAL × (CRYSTAL_LIFE / CRYSTAL_HEAL_EVERY) <= 0.25`. `CRYSTAL_HEAL` is the largest multiple of
   0.0005 that holds: 3 × 0.0025 × 30 = 0.225 (0.003 would give 0.27). 0.01 → **0.0025** (was 0.9 of its health).
   Pinned by `colossusCrystalsHealAtMostAQuarter`.
-- **The cooldown.** `healing_crystals` `.cooldown(500)` → **`.cooldown(CRYSTAL_LIFE)`** (600). In `CelestialBoss` a
-  cooldown starts in `finishAttack` (the attack's end), not at its start. The crystals
-  rise at the attack's impact (windup 16; pillars at once, `raiseCrystals`) and their life runs from there, so the
-  attack's end (active 4 + recovery 14 later) is already after the rise: at the Standard and Relaxed pace the next cast
-  starts no earlier than 618 ticks after the crystals rose, and they are gone at 600.
-  The cooldown is a heal limit, not the boss's tempo, so it is **unpaced** (`BossAttack.unpacedCooldown()`, read in
-  `finishAttack`): `BossTuning.pacedGap` would give 480 at the Finale pace (0.8) and less under a boss section's own
-  `attackPace`, and unbroken crystals would be followed straight away by the next set. Pinned by
-  `unpacedCooldownIgnoresTheAttackPace` (a paced and an unpaced attack at pace 0.5, and the flag on `healing_crystals`).
+- **The cooldown.** `healing_crystals` `.cooldown(500)` → **`.cooldown(CRYSTAL_LIFE)`** (600), with
+  `BossAttack.cooldownNeverShortened()`. What it changes now:
+  - `CelestialBoss.finishAttack` stores `BossAttack.cooldownAt(attackPace)`: `pacedGap`, but never below the attack's own
+    cooldown. A faster pace (Finale 0.8 would give 480, a boss section's lower pace less) does not shorten it; a slower
+    pace still lengthens it (Relaxed 1.25 → 750), as spec §1 promises.
+  - The gap counts from the moment the **last crystal is gone**, broken or expired (`EnderColossus.crystalsGone`, called
+    from `crystalTick`): the attack's cooldown becomes at least `cooldownAt(pace)` from then. The attack's end is only
+    18 ticks after the rise, so without this rule unbroken crystals (gone at rise + 600) were renewed 34 ticks after they
+    shattered (the `when(crystals.isEmpty())` gate alone only stops overlap). Now: broken at rise + 100 → the next rise
+    is at 700 or later; ignored → they mend their 0.225 once and the next set comes at rise + 1200 or later.
+  - Pins: `colossusCrystalsHealAtMostAQuarter` (the flag, `cooldownAt` of 0.5, 0.8, 1.0, 1.25, 2.0 and every preset at least
+    `CRYSTAL_LIFE`, Relaxed exactly 750), `cooldownFloorHoldsAtAnyPace` (`finishAttack` at 0.5 keeps 600, a normal attack
+    is paced, 1.25 gives 750), `brokenCrystalsStartTheGap` and `expiredCrystalsStartTheGap` (mutation-checked: without
+    `crystalsGone` they see 496 and 1 ticks).
 - **Tests that read the old heal.** `healingCrystalsRuns` and `arenaChangesOffFallsBack` expected more than 2 % mended in
   30 ticks; they now expect more than half a heal pulse (`0.5 × PILLAR_COUNT × CRYSTAL_HEAL`). `crystalsMendUntilBroken`
   already read the constant. Showcase: no number.
@@ -1350,10 +1355,24 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
 
   | | Median | Min | Max |
   |---|---|---|---|
-  | Before (HEAD) | 6899 | 5009 | 9237 |
+  | Before (`83c3d3c4`) | 6899 | 5009 | 9237 |
   | After | 3485 | 3351 | 3621 |
 
   1.1.0 had 3158 (after: +10 %). The spread shrinks because the crystals no longer decide the fight. Task 33 re-pins
   (target length 6880 in `BossReference` is now 49 % off the measure).
 - **Player-facing text.** The Codex and lang sources name no crystal heal number (only the hints "Break the crystals
   before they heal it!"), so no text changed and `runData` was not needed.
+- **Bench after the "from gone" rule** (`^bench_fight_ender_colossus_`, 49 fights each, 6 minutes for all six; every
+  fight finished, also the 4-player ones that did not finish before: with the crystals at a quarter the Colossus can be
+  killed. Task 28b still changes its heal base, Task 33 re-pins):
+
+  | Preset | Players | Median | Min | Max |
+  |---|---|---|---|---|
+  | relaxed | 1 | 2330 | 2239 | 2352 |
+  | standard | 1 | 3475 | 3351 | 3601 |
+  | finale | 1 | 5740 | 5552 | 6083 |
+  | relaxed | 4 | 4123 | 3973 | 4133 |
+  | standard | 4 | 9633 | 9063 | 9943 |
+  | finale | 4 | 16783 | 15573 | 18023 |
+
+  Standard, 1 player: 3485 before the rule (first commit), 3475 after; 6899 on `83c3d3c4`.

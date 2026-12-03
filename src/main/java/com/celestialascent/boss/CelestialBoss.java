@@ -1554,7 +1554,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (early) for (com.celestialascent.core.Fx2.Handle h : run.effects) h.stop();
             run.effects.clear();
         }
-        cooldowns.put(ended.baseId(), ended.unpacedCooldown ? ended.cooldown : BossTuning.pacedGap(ended.cooldown, tuning().attackPace()));
+        cooldowns.put(ended.baseId(), ended.cooldownAt(tuning().attackPace()));
         current = null;
         run = null;
         if (ended.ultimate && !early) {

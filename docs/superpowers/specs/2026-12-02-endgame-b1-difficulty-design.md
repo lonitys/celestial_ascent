@@ -36,6 +36,7 @@ One value sets a server's whole boss difficulty: `bosses.preset = relaxed | stan
 | Extra health per added player (× the global `scalePerPlayer`) | ×0.7 (+35 %) | ×1.0 (+50 %) | ×1.2 (+60 %) |
 
 - **Attack pace** scales only the gaps between attacks: each attack's own cooldown and the global gap after it.
+  - Except where a cooldown is a limit on what the attack does (the Colossus's crystals): a faster pace never shortens it below its own value.
   - It never scales windups, telegraphs, active windows, recoveries or scenes. The telegraphs stay as readable as they are, and every animation keeps its timing.
   - Hazards on their own clocks (the Storm Titan's sky strikes, the Sentinel's pylon zaps, the Sun Herald's sun fire, burn ticks) keep their rhythm on every preset; under Finale they hit harder through the damage multiplier. A boss's first attack after it appears and its immediate answers to a hiding or out-of-reach target are not gaps and stay unpaced.
   - A faster pace never takes a gap below 20 ticks, and never shortens a gap that is already shorter (the 12- and 6-tick gaps of stages 2 and 3). Combo cooldowns are paced too.

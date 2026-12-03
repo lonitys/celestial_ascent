@@ -872,7 +872,7 @@ public final class EnderColossusTests {
         h.runAfterDelay(up + 40, () -> {
             float mended = boss.getHealth() / boss.getMaxHealth() - share[0];
             float want = 2 * EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL;
-            h.assertTrue(Math.abs(mended - want) < 0.011f, "mended in 2 s: " + mended + " (about " + want + ")");
+            h.assertTrue(Math.abs(mended - want) < 0.5f * EnderColossus.PILLAR_COUNT * EnderColossus.CRYSTAL_HEAL, "mended in 2 s: " + mended + " (about " + want + ")");
             HealingCrystal c = boss.healingCrystals().get(0);
             sunk[0] = BlockPos.containing(c.position()).below();
             c.hurt(h.getLevel().damageSources().playerAttack(p), 1f);
@@ -886,6 +886,43 @@ public final class EnderColossusTests {
                     "pillar blocks left");
             done(h, boss, p);
             CoreTests.eq(h, List.of(), changes(h, before), "blocks that differ once it is gone");
+            h.succeed();
+        });
+    }
+
+    /** The gap before the next crystals counts from the moment the last one is broken: the cooldown is a full life again. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = "colossus_crystals_gap_a")
+    public static void brokenCrystalsStartTheGap(GameTestHelper h) {
+        crystalsGap(h, false);
+    }
+
+    /** ... and from the moment unbroken ones expire (not from the end of the attack that raised them). */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = EnderColossus.CRYSTAL_LIFE + 200, batch = "colossus_crystals_gap_b")
+    public static void expiredCrystalsStartTheGap(GameTestHelper h) {
+        crystalsGap(h, true);
+    }
+
+    private static void crystalsGap(GameTestHelper h, boolean expire) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        EnderColossus boss = colossus(h, new BlockPos(8, 1, 8), 1);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        noAdds(h, boss);
+        var attack = boss.attack("healing_crystals");
+        h.runAfterDelay(START, () -> boss.forceAttack("healing_crystals", p));
+        int up = START + attack.windupTicks() + 12;
+        h.runAfterDelay(up, () -> {
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT, boss.healingCrystals().size(), "crystals standing");
+        });
+        if (!expire) h.runAfterDelay(up + 100, () -> {
+            for (HealingCrystal c : List.copyOf(boss.healingCrystals())) c.hurt(h.getLevel().damageSources().playerAttack(p), 1f);
+        });
+        int gone = expire ? up + EnderColossus.CRYSTAL_LIFE + 5 : up + 110;
+        h.runAfterDelay(gone, () -> {
+            CoreTests.eq(h, 0, boss.healingCrystals().size(), "crystals left");
+            int left = boss.cooldownLeft(attack);
+            h.assertTrue(left >= EnderColossus.CRYSTAL_LIFE - 30 && left <= EnderColossus.CRYSTAL_LIFE, "no new crystals for a full life from the moment they were gone: " + left);
+            done(h, boss, p);
             h.succeed();
         });
     }

@@ -36,7 +36,7 @@ public final class BossAttack {
     int minPhase = 0;
     int maxPhase = Integer.MAX_VALUE;
     int cooldown = 60;
-    boolean unpacedCooldown = false;
+    boolean cooldownFloor = false;
     int windup = 0;
     int active = 20;
     int recovery = 0;
@@ -80,10 +80,10 @@ public final class BossAttack {
     public boolean allowedIn(int phase) { return phase >= minPhase && phase <= maxPhase; }
     public BossAttack cooldown(int ticks) { this.cooldown = ticks; return this; }
     /**
-     * Its cooldown is a limit on what the attack does (how often it may heal, say), not the boss's tempo: the preset's
-     * attack pace does not scale it, {@link #cooldownTicks()} is what the boss waits after it ends.
+     * Its cooldown is a limit on what the attack does (how often it may heal, say), not only the boss's tempo: a faster
+     * attack pace never shortens it below its own value, while a slower pace still lengthens it ({@link #cooldownAt}).
      */
-    public BossAttack unpacedCooldown() { this.unpacedCooldown = true; return this; }
+    public BossAttack cooldownNeverShortened() { this.cooldownFloor = true; return this; }
     /**
      * Telegraph time before the hit (0 or more ticks): onTick runs, so telegraph logic lives here. An attack with
      * windows must also call {@link #active(int)} ({@link #validate()}).
@@ -241,10 +241,18 @@ public final class BossAttack {
     public int duration() { return windup + active + recovery; }
     /** Attack tick on which the hit lands: the first ACTIVE tick. */
     public int impactTick() { return windup; }
-    /** Its cooldown in ticks at the Standard pace (the boss scales it: BossTuning.pacedGap). */
+    /**
+     * Its cooldown in ticks at the Standard pace (the boss scales it by its attack pace, {@link #cooldownAt}, except where
+     * {@link #cooldownNeverShortened()} keeps a faster pace from shortening it).
+     */
     public int cooldownTicks() { return cooldown; }
-    /** Whether the attack pace leaves its cooldown alone ({@link #unpacedCooldown()}). */
-    public boolean hasUnpacedCooldown() { return unpacedCooldown; }
+    /** Whether a faster attack pace leaves its cooldown at its own value ({@link #cooldownNeverShortened()}). */
+    public boolean hasCooldownFloor() { return cooldownFloor; }
+    /** The cooldown the boss waits after it at an attack pace: {@link com.celestialascent.boss.difficulty.BossTuning#pacedGap}, never below its own value with a floor. */
+    public int cooldownAt(double pace) {
+        int paced = com.celestialascent.boss.difficulty.BossTuning.pacedGap(cooldown, pace);
+        return cooldownFloor ? Math.max(cooldown, paced) : paced;
+    }
     /** The lowest stage (0 to 2) it runs in. */
     public int minPhase() { return minPhase; }
     public double minRange() { return minRange; }

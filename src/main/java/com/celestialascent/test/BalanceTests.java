@@ -382,6 +382,14 @@ public final class BalanceTests {
         EnderColossus c = Empire.COLOSSUS.get().create(h.getLevel());
         h.assertTrue(c.attack("healing_crystals").cooldownTicks() >= EnderColossus.CRYSTAL_LIFE,
                 "the crystals' cooldown " + c.attack("healing_crystals").cooldownTicks() + " is no shorter than their life");
+        h.assertTrue(c.attack("healing_crystals").hasCooldownFloor(), "a fast attack pace never shortens it");
+        for (double pace : new double[]{0.5, 0.8, 1.0, 1.25, 2.0}) {
+            h.assertTrue(c.attack("healing_crystals").cooldownAt(pace) >= EnderColossus.CRYSTAL_LIFE, "its cooldown at pace " + pace);
+        }
+        for (com.celestialascent.boss.difficulty.Preset pr : com.celestialascent.boss.difficulty.Preset.values()) {
+            h.assertTrue(c.attack("healing_crystals").cooldownAt(pr.attackPace) >= EnderColossus.CRYSTAL_LIFE, "its cooldown at " + pr.id);
+        }
+        CoreTests.eq(h, BossTuning.pacedGap(600, 1.25), c.attack("healing_crystals").cooldownAt(1.25), "Relaxed lengthens it (750)");
         h.succeed();
     }
 }

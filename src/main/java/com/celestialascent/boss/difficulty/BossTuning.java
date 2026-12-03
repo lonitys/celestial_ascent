@@ -9,7 +9,8 @@ import com.celestialascent.core.ModConfig;
  *
  * @param health        multiplies the base health: the section's value or the preset's, times the global healthMultiplier
  * @param damage        multiplies every hit of the boss and its helpers: section or preset, times the global damageMultiplier
- * @param attackPace    multiplies the gaps between attacks ({@link #pacedGap}), never windups, active windows or scenes
+ * @param attackPace    multiplies the gaps between attacks ({@link #pacedGap}), never windups, active windows or scenes; an attack with
+ *                      {@code cooldownNeverShortened} keeps its own cooldown as a floor (the Colossus's crystals)
  * @param gearScaling   strength of the gear scaling, 0 (off) to 1
  * @param minFightShare share of the boss's target length it lasts at least (0: no safety net)
  * @param perPlayer     extra health per added player: the global scalePerPlayer times the preset's factor
@@ -92,6 +93,10 @@ public record BossTuning(Preset preset, double health, double damage, double att
 
     public BossTuning withGearScaling(double s) {
         return new BossTuning(preset, health, damage, attackPace, s, minFightShare, perPlayer, referenceGear, showScaling);
+    }
+
+    public BossTuning withAttackPace(double p) {
+        return new BossTuning(preset, health, damage, p, gearScaling, minFightShare, perPlayer, referenceGear, showScaling);
     }
 
     public BossTuning withMinFightShare(double s) {

@@ -574,9 +574,9 @@ public class EnderColossus extends CelestialBoss {
                 }));
 
         // An end crystal on each end stone pillar (raised where missing): while one stands it mends the Colossus.
-        // The cooldown is a heal limit, not tempo: unpaced, so at any attack pace (Finale, a boss section's) unbroken crystals
-        // are never followed straight away by the next set. It counts from the attack's end, after the rise (impact + 18).
-        attacks.add(BossAttack.of("healing_crystals").phase(1).range(0, 30).cooldown(CRYSTAL_LIFE).unpacedCooldown().weight(8)
+        // The cooldown is a heal limit: a faster attack pace never shortens it (cooldownNeverShortened), and it counts again from
+        // the moment the last crystal is gone (crystalsGone), so a set is never followed by the next within CRYSTAL_LIFE.
+        attacks.add(BossAttack.of("healing_crystals").phase(1).range(0, 30).cooldown(CRYSTAL_LIFE).cooldownNeverShortened().weight(8)
                 .windup(16).active(4).recovery(14)
                 .when((b, t) -> crystals.isEmpty() && !minorBoss())
                 .onStart((b, t, i) -> playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.6f))
@@ -1605,6 +1605,15 @@ public class EnderColossus extends CelestialBoss {
         sl().sendParticles(ParticleTypes.END_ROD, at.x, at.y + 1, at.z, 10, 0.3, 0.4, 0.3, 0.05);
     }
 
+    /**
+     * The last crystal is gone, broken or expired: the next set may rise no sooner than the attack's cooldown (at least
+     * {@link #CRYSTAL_LIFE}, whatever the attack pace) from now, so unbroken crystals are never renewed back to back.
+     */
+    private void crystalsGone() {
+        BossAttack a = attack("healing_crystals");
+        setCooldown(a, Math.max(cooldownLeft(a), a.cooldownAt(tuning().attackPace())));
+    }
+
     /** Takes the crystals away without breaking them (the Colossus is gone or they are replaced). */
     private void dropCrystals() {
         for (Crystal c : crystals) {
@@ -1629,6 +1638,7 @@ public class EnderColossus extends CelestialBoss {
                 if (!c.marked) sinkPillar(c.base);
             }
             dropCrystals();
+            crystalsGone();
             return;
         }
         crystals.removeIf(c -> {
@@ -1644,6 +1654,7 @@ public class EnderColossus extends CelestialBoss {
         }
         if (crystals.isEmpty()) {
             crystalsUntil = 0;
+            crystalsGone();
             return;
         }
         if (!heal || ++crystalClock % CRYSTAL_HEAL_EVERY != 0 || isDeadOrDying()) return;

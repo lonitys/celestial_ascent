@@ -91,9 +91,9 @@ public final class AttackPaceTests {
         });
     }
 
-    /** An unpaced cooldown (spec §4, the Colossus's crystals) is kept at any pace; a normal one is scaled. */
+    /** A cooldown with a floor (spec §4, the Colossus's crystals) is not shortened by a fast pace and still lengthened by a slow one; a normal one is scaled. */
     @GameTest(template = CoreTests.FLOOR, batch = "b1_pace_unpaced", timeoutTicks = 100)
-    public static void unpacedCooldownIgnoresTheAttackPace(GameTestHelper h) {
+    public static void cooldownFloorHoldsAtAnyPace(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), DifficultyWiringTests.AT);
         boss.skipIntro();
@@ -101,14 +101,11 @@ public final class AttackPaceTests {
         AiRuleTests.pin(boss, p);
         AiRuleTests.idle(boss);
         BossTuning t = BossTuning.forPreset(Preset.STANDARD).withGearScaling(0).withMinFightShare(0);
-        boss.retune(new BossTuning(t.preset(), t.health(), t.damage(), 0.5, t.gearScaling(), t.minFightShare(), t.perPlayer(),
-                t.referenceGear(), t.showScaling()));
+        boss.retune(t.withAttackPace(0.5));
         BossAttack paced = BossAttack.of("test_pace_normal").windup(1).active(2).cooldown(600).noAnimation();
-        BossAttack unpaced = BossAttack.of("test_pace_unpaced").windup(1).active(2).cooldown(600).unpacedCooldown().noAnimation();
+        BossAttack floored = BossAttack.of("test_pace_floor").windup(1).active(2).cooldown(600).cooldownNeverShortened().noAnimation();
         boss.addAttack(paced);
-        boss.addAttack(unpaced);
-        h.assertTrue(com.celestialascent.empire.Empire.COLOSSUS.get().create(h.getLevel()).attack("healing_crystals").hasUnpacedCooldown(),
-                "healing_crystals keeps its cooldown at any pace");
+        boss.addAttack(floored);
         int[] left = {-1, -1};
         BossClock clock = BossClock.of(h, boss);
         clock.at(5, () -> {
@@ -117,13 +114,19 @@ public final class AttackPaceTests {
         });
         clock.at(25, () -> {
             left[0] = boss.cooldownLeft(paced);
-            boss.forceAttack(unpaced, p);
+            boss.forceAttack(floored, p);
         });
         clock.at(45, () -> {
-            left[1] = boss.cooldownLeft(unpaced);
+            left[1] = boss.cooldownLeft(floored);
             h.assertTrue(boss.currentAttack() == null, "both attacks are over");
             h.assertTrue(left[0] <= 300 && left[0] > 250, "a normal attack's cooldown is paced: " + left[0]);
-            h.assertTrue(left[1] > 560, "an unpaced attack keeps its cooldown: " + left[1]);
+            h.assertTrue(left[1] > 560, "a floored attack keeps its cooldown at a fast pace: " + left[1]);
+            boss.retune(t.withAttackPace(1.25));
+            boss.forceAttack(floored, p);
+        });
+        clock.at(65, () -> {
+            int slow = boss.cooldownLeft(floored);
+            h.assertTrue(slow > 700 && slow <= BossTuning.pacedGap(600, 1.25), "at Relaxed's pace the floored cooldown is lengthened (750): " + slow);
             AiRuleTests.unpin(boss);
             CoreTests.cleanUp(h, boss, p);
             h.succeed();
