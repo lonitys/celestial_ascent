@@ -89,7 +89,7 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
     48 hit). Within one window the titan loses the bare 8 % hit 24 ticks earlier and about 7.1 % while the shell is
     worn down (half of the 85 the shell takes), 15.1 % against the Magma Titan's 13.9 % per 100 ticks, so the net held
     the breaking hit back whole; even without the bare hit, the wear and the breaking hit (7.6 %) would pass the
-    window; safety net (Task 12). (At Task 21's measured target, 1720 ticks, the window is 14.5 %: still exceeded.)
+    window; safety net (Task 12). (At Task 21's measured target, 1740 ticks, the window is 14.4 %: still exceeded.)
 - **Task 21** (measured typical hits and target lengths: every boss's Standard safety net and reference defense
   moved): none. The tests that depend on a target length compute it from the row (`SafetyNetTests`, the Magma shell
   and Seraph ward tests set their window through `withMinFightShare(... / target)`), the gear-scaling tests compute
@@ -98,11 +98,12 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
 
 ## Attack survey (2.0)
 
-`test/AttackSurvey.java` (Task 20), measured by Task 21 on `43ea1f6d`:
-`./gradlew runGameTestServer -Pbench -PtestOnly='^bench_survey_'`. Every run so far (two in Task 20, three in Task 21)
-gave the same typical hits and capped-hit shares; the per-attack numbers below are the last run's (a few rows of
-randomly aimed attacks move by a hit between runs). Since Task 21 a survey fails when its typical hit is more than 0.5
-off `BossReference`'s.
+`test/AttackSurvey.java` (Task 20), measured by Task 21:
+`./gradlew runGameTestServer -Pbench -PtestOnly='^bench_survey_'`. The survey is not seeded (the fight bench is). All
+14 runs (two in Task 20, 12 in Task 21) gave the same typical hits and capped-hit shares. Each cell
+below is the most common value of Task 21's 12 runs; a row whose runs differed (an attack aimed or placed at
+random) says how in its note. Since Task 21 a survey fails when its typical hit is more than 0.5 off
+`BossReference`'s.
 
 **How it measures.** The victim is a survival test player in no armor (a row reads an attack's raw damage, as the
 typical hit is meant), with 1024 max health, healed every tick and kept on its spot 3 to 10 blocks north of the boss
@@ -129,7 +130,7 @@ gear scaling, no safety net, no ward). Task 23 sets the poise share from it.
 
 | Boss | Typical hit | Capped-hit share | Attacks (hitting) | Most in 20 ticks | Most DoT/s after an attack | Ambient most in 20 ticks |
 |---|---|---|---|---|---|---|
-| Frost Titan | 10 | 0.0645 | 11 (9) | 14 | 0 | 0 |
+| Frost Titan | 10 | 0.0645 | 11 (9) | 20 | 0 | 0 |
 | Tide Titan | 8 | 0.0681 | 10 (8) | 12 | 2 | 0 |
 | Storm Titan | 12 | 0.0723 | 10 (9) | 15 | 3 | 9 |
 | Magma Titan | 13 | 0.0663 | 10 (9) | 26 | 5 | 1 |
@@ -188,7 +189,7 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 | 1 | frozen_grasp | 8 | 8 | 8 | 8 | 0 | 0 | 5/5 |  |  |
 | 1 | icicle_volley | 8 | 8 | 8 | 8 | 0 | 0 | 5/5 |  |  |
 | 2 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | |  |
-| 2 | blizzard | 10 | 20 | 28 | 12 | 0 | 0 | 5/5 |  |  |
+| 2 | blizzard | 10 | 36 | 36 | 20 | 0 | 0 | 5/5 |  | varies: total 20 to 36, 36 in 6 of 12 runs; worst run 28 to 44, 36 in 7 of 12 runs; most in 20 ticks 12 to 20, 20 in 8 of 12 runs |
 | 2 | glacier_wall | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | wall |
 | 2 | avalanche | 10 | 10 | 10 | 10 | 0 | 0 | 5/5 |  |  |
 | 3 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | |  |
@@ -224,12 +225,12 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 | 1 | thunder_clap | 14 | 14 | 14 | 14 | 0 | 0 | 5/5 |  |  |
 | 1 | thunder_spear | 12 | 12 | 12 | 12 | 0 | 0 | 5/5 |  |  |
 | 1 | sky_bolt | 12 | 12 | 12 | 12 | 0 | 0 | 5/5 |  |  |
-| 2 | *ambient (1200 ticks)* | 9 | 27 | | 9 | | 0.45 | | | no_rods |
+| 2 | *ambient (1200 ticks)* | 9 | 9 | | 9 | | 0.15 | | | no_rods; varies: largest hit 0 to 9, 9 in 9 of 12 runs; total 0 to 27, 9 in 5 of 12 runs; most in 20 ticks 0 to 9, 9 in 9 of 12 runs; mean per second 0 to 0.45, 0.15 in 5 of 12 runs |
 | 2 | storm_dash | 13 | 13 | 13 | 13 | 0 | 0 | 5/5 |  |  |
 | 2 | chain_lightning | 10 | 10 | 10 | 10 | 0 | 0 | 5/5 |  |  |
 | 2 | static_field | 3 | 27 | 27 | 3 | 27 | 3 | 5/5 |  |  |
-| 3 | *ambient (1200 ticks)* | 9 | 18 | | 9 | | 0.3 | | | no_rods |
-| 3 | tempest | 11 | 11 | 11 | 11 | 0 | 0 | 5/5 |  |  |
+| 3 | *ambient (1200 ticks)* | 9 | 18 | | 9 | | 0.3 | | | no_rods; varies: total 9 to 36, 18 in 6 of 12 runs; mean per second 0.15 to 0.6, 0.3 in 6 of 12 runs |
+| 3 | tempest | 11 | 11 | 11 | 11 | 0 | 0 | 4/5 |  | varies: landed 3/5 to 5/5, 4/5 in 7 of 12 runs |
 | 3 | eye_of_storm | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | calm_eye |
 
 #### Magma Titan
@@ -247,7 +248,7 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 | 2 | obsidian_shell | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | shell |
 | 2 | lava_geysers | 14 | 14 | 14 | 14 | 0 | 0 | 5/5 |  |  |
 | 3 | *ambient (1200 ticks)* | 1 | 60 | | 1 | | 1 | | | no_cracks_streams |
-| 3 | cataclysm | 14 | 14 | 28 | 14 | 0 | 0 | 5/5 |  |  |
+| 3 | cataclysm | 14 | 14 | 28 | 14 | 0 | 0 | 5/5 |  | varies: total 14 to 28, 14 in 11 of 12 runs; worst run 14 to 28, 28 in 11 of 12 runs |
 | 3 | molten_rain | 7 | 49 | 49 | 14 | 0 | 0 | 5/5 |  |  |
 
 #### Sentinel Construct
@@ -258,7 +259,7 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 | 1 | laser | 5 | 15 | 15 | 10 | 0 | 0 | 5/5 |  |  |
 | 1 | stomp | 12 | 12 | 12 | 12 | 0 | 0 | 5/5 |  |  |
 | 1 | sweep_laser | 10 | 10 | 10 | 10 | 0 | 0 | 5/5 |  |  |
-| 1 | mortar_salvo | 10 | 20 | 20 | 20 | 0 | 0 | 5/5 |  |  |
+| 1 | mortar_salvo | 10 | 20 | 20 | 20 | 0 | 0 | 5/5 |  | varies: most in 20 ticks 10 to 20, 20 in 11 of 12 runs |
 | 1 | tracking_laser | 9 | 9 | 9 | 9 | 0 | 0 | 5/5 |  |  |
 | 2 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | | no_pylons |
 | 2 | charge | 12 | 12 | 12 | 12 | 0 | 0 | 5/5 |  |  |
@@ -278,12 +279,12 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 | 1 | portal_ambush | 12 | 12 | 12 | 12 | 0 | 0 | 5/5 |  |  |
 | 1 | sky_inversion | 9 | 9 | 9 | 9 | 0 | 0 | 5/5 |  |  |
 | 2 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | | no_pillars_guards |
-| 2 | shulker_barrage | 4 | 8 | 8 | 4 | 8 | 4 | 5/5 |  |  |
+| 2 | shulker_barrage | 4 | 8 | 8 | 4 | 8 | 4 | 5/5 |  | varies: total 4 to 8, 8 in 8 of 12 runs; worst run 8 to 12, 8 in 8 of 12 runs; most in 20 ticks 4 to 8, 4 in 10 of 12 runs; after it 4 to 8, 8 in 8 of 12 runs; DoT/s 4 to 8, 4 in 10 of 12 runs; landed 4/5 to 5/5, 5/5 in 11 of 12 runs |
 | 2 | healing_crystals | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | heal |
 | 2 | inversion | 10 | 10 | 10 | 10 | 0 | 0 | 5/5 |  |  |
 | 3 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | | no_pillars_guards |
 | 3 | gravity_well | 20 | 20 | 20 | 20 | 0 | 0 | 5/5 |  |  |
-| 3 | rift_storm | 4 | 12 | 16 | 4 | 12 | 4 | 5/5 |  |  |
+| 3 | rift_storm | 4 | 12 | 16 | 4 | 12 | 4 | 5/5 |  | varies: total 8 to 16, 12 in 6 of 12 runs; worst run 12 to 20, 16 in 7 of 12 runs; most in 20 ticks 4 to 8, 4 in 10 of 12 runs; after it 8 to 16, 12 in 6 of 12 runs; DoT/s 4 to 8, 4 in 10 of 12 runs; landed 4/5 to 5/5, 5/5 in 11 of 12 runs |
 
 #### Astral Seraph
 
@@ -297,7 +298,7 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 | 2 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | | no_pillars |
 | 2 | radiant_nova | 14 | 14 | 14 | 14 | 0 | 0 | 5/5 |  |  |
 | 2 | feather_storm | 9 | 27 | 27 | 18 | 0 | 0 | 5/5 |  |  |
-| 2 | crystal_wardens | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | summons (its adds took 12, largest hit 6) |
+| 2 | crystal_wardens | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | summons; its adds took 12, largest hit 6 |
 | 3 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | | no_pillars |
 | 3 | crystal_choir | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | heal,late_burst |
 | 3 | judgement_beam | 12 | 48 | 48 | 24 | 0 | 0 | 5/5 |  |  |
@@ -314,7 +315,7 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 | 2 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | |  |
 | 2 | star_rain | 14 | 42 | 42 | 28 | 0 | 0 | 5/5 |  |  |
 | 2 | burrow_dive | 18 | 18 | 18 | 18 | 0 | 0 | 5/5 |  |  |
-| 2 | starspawn | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | summons (its adds took 15, largest hit 5) |
+| 2 | starspawn | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | summons; its adds took 10, largest hit 5 |
 | 3 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | | no_rim_rifts |
 | 3 | devour | 24 | 24 | 24 | 24 | 0 | 0 | 5/5 |  |  |
 | 3 | gravity_tide | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | pull |
@@ -335,7 +336,7 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 | 2 | solar_wind | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | throw |
 | 3 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | | no_sun_fire_patches |
 | 3 | supernova | 38 | 38 | 38 | 38 | 0 | 0 | 5/5 |  |  |
-| 3 | heliacal_rise | 16 | 65 | 67 | 25 | 2 | 2 | 5/5 |  |  |
+| 3 | heliacal_rise | 16 | 65 | 65 | 25 | 2 | 2 | 5/5 |  | varies: worst run 65 to 69, 65 in 7 of 12 runs |
 
 #### Void Sovereign
 
@@ -343,13 +344,13 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 |---|---|---|---|---|---|---|---|---|---|---|
 | 1 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | |  |
 | 1 | void_cleave | 26 | 26 | 26 | 26 | 0 | 0 | 5/5 |  |  |
-| 1 | void_meteors | 18 | 72 | 72 | 36 | 0 | 0 | 5/5 |  |  |
+| 1 | void_meteors | 18 | 72 | 72 | 36 | 0 | 0 | 5/5 |  | varies: total 54 to 72, 72 in 11 of 12 runs |
 | 1 | black_hole | 8 | 40 | 40 | 16 | 0 | 0 | 5/5 |  |  |
 | 1 | abyssal_rend | 20 | 20 | 20 | 20 | 0 | 0 | 5/5 |  |  |
 | 1 | shadow_step | 20 | 20 | 20 | 20 | 0 | 0 | 5/5 |  |  |
 | 1 | void_snare | 12 | 12 | 12 | 12 | 0 | 0 | 5/5 |  |  |
 | 2 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | |  |
-| 2 | wraith_call | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | summons |
+| 2 | wraith_call | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | summons; its adds took 8, largest hit 8 |
 | 2 | collapse | 12 | 12 | 12 | 12 | 0 | 0 | 5/5 |  |  |
 | 2 | void_chains | 0 | 0 | 0 | 0 | 0 | 0 | 0/15 |  | chains |
 | 3 | *ambient (1200 ticks)* | 0 | 0 | | 0 | | 0 | | |  |
@@ -358,13 +359,16 @@ rods (`no_rods`, 2 and 3), the Magma Titan's cracks (`no_cracks`, 2) and cracks 
 
 ## Fight bench (2.0)
 
-Measured by Task 21 on `43ea1f6d` with Task 21's changes (49 fights for the bosses with random heals; the reference's
-measured typical hits and target lengths, which move the safety nets; this run had the Sentinel's and the Colossus's
-targets at 680 and 6460, before the last measurements made them 740 and 6860):
-`./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_'`. The whole matrix and the ten surveys take about 10
-minutes. Reference gear, world difficulty Normal; the model is below ("Bench model"). The safety net held nothing
-back in any fight but the Ender Colossus's: at most 0.13 % of its health in a few Standard solo fights (in stagger
-windows), and 1.12 times its max health in the Finale solo fight that did not end (see "Did not finish").
+Measured by Task 21 on `3f9ffcae` with the bench seeded ("Bench model" below), one run, the reference for the targets:
+
+```
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_'
+```
+
+A rerun gives the same numbers for six bosses, nearly the same for the Astral Seraph, the Sun Herald, the Void Sovereign
+and the Ender Colossus (medians within 0.5 %). The whole matrix and the ten surveys take about 10 minutes. Reference
+gear, world difficulty Normal. The safety net held damage back only in the Ender Colossus's fights (see "Did not finish"
+and the reference below).
 
 **Columns.** *Fight ticks*: the median of the fights' lengths, in ticks the boss could be hurt (scenes, the intro and
 stage changes left out: the safety net's target length is in these ticks). *Min–max*: the shortest and the longest
@@ -376,106 +380,106 @@ farthest the boss got from its spawn in any fight, in blocks. *Finale / Standard
 
 | Boss | Preset | Players | Fight ticks (median) | Min–max | Total ticks | Most adds | netHeld | Staggers | Healed | maxDrift | Finale / Standard |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| Frost Titan | relaxed | 1 | 575 | 549–575 | 715 | 3 | 0.0000 | 2 | 0.0000 | 0.5 |  |
-| Frost Titan | standard | 1 | 809 | 809–809 | 949 | 3 | 0.0000 | 3 | 0.0000 | 1.2 |  |
-| Frost Titan | finale | 1 | 1082 | 1069–1082 | 1222 | 3 | 0.0000 | 0 | 0.0000 | 1.0 | 1.34 |
-| Frost Titan | relaxed | 4 | 903 | 893–903 | 1043 | 3 | 0.0000 | 3 | 0.0000 | 1.0 |  |
-| Frost Titan | standard | 4 | 1663 | 1663–1683 | 1803 | 3 | 0.0000 | 1 | 0.0000 | 1.0 |  |
-| Frost Titan | finale | 4 | 2493 | 2493–2503 | 2633 | 3 | 0.0000 | 1 | 0.0000 | 1.0 | 1.50 |
+| Frost Titan | relaxed | 1 | 575 | 549–575 | 715 | 3 | 0.0000 | 2 | 0.0000 | 1.0 |  |
+| Frost Titan | standard | 1 | 809 | 809–809 | 949 | 3 | 0.0000 | 3 | 0.0000 | 1.0 |  |
+| Frost Titan | finale | 1 | 1082 | 1056–1082 | 1222 | 3 | 0.0000 | 0 | 0.0000 | 1.0 | 1.34 |
+| Frost Titan | relaxed | 4 | 903 | 903–903 | 1043 | 3 | 0.0000 | 3 | 0.0000 | 1.0 |  |
+| Frost Titan | standard | 4 | 1663 | 1663–1663 | 1803 | 3 | 0.0000 | 1 | 0.0000 | 1.0 |  |
+| Frost Titan | finale | 4 | 2493 | 2473–2493 | 2633 | 3 | 0.0000 | 1 | 0.0000 | 1.0 | 1.50 |
 | Tide Titan | relaxed | 1 | 627 | 627–627 | 767 | 3 | 0.0000 | 3 | 0.0000 | 0.0 |  |
 | Tide Titan | standard | 1 | 926 | 926–926 | 1066 | 3 | 0.0000 | 3 | 0.0000 | 0.0 |  |
 | Tide Titan | finale | 1 | 1199 | 1199–1199 | 1339 | 3 | 0.0000 | 1 | 0.0000 | 0.0 | 1.29 |
 | Tide Titan | relaxed | 4 | 1063 | 1063–1063 | 1203 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  |
 | Tide Titan | standard | 4 | 1913 | 1893–1913 | 2053 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  |
-| Tide Titan | finale | 4 | 2843 | 2843–2853 | 2983 | 3 | 0.0000 | 2 | 0.0000 | 0.0 | 1.49 |
-| Storm Titan | relaxed | 1 | 562 | 562–562 | 702 | 3 | 0.0000 | 2 | 0.0000 | 0.0 |  |
+| Tide Titan | finale | 4 | 2843 | 2843–2843 | 2983 | 3 | 0.0000 | 2 | 0.0000 | 0.0 | 1.49 |
+| Storm Titan | relaxed | 1 | 562 | 549–562 | 702 | 3 | 0.0000 | 2 | 0.0000 | 0.0 |  |
 | Storm Titan | standard | 1 | 796 | 796–796 | 936 | 3 | 0.0000 | 3 | 0.0000 | 0.0 |  |
-| Storm Titan | finale | 1 | 1043 | 1043–1056 | 1183 | 3 | 0.0000 | 1 | 0.0000 | 0.0 | 1.31 |
-| Storm Titan | relaxed | 4 | 893 | 883–893 | 1033 | 3 | 0.0000 | 3 | 0.0000 | 0.0 |  |
-| Storm Titan | standard | 4 | 1693 | 1693–1713 | 1833 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  |
-| Storm Titan | finale | 4 | 2513 | 2503–2513 | 2653 | 3 | 0.0000 | 1 | 0.0000 | 0.0 | 1.48 |
-| Magma Titan | relaxed | 1 | 1121 | 1121–1173 | 1261 | 3 | 0.0000 | 0 | 0.0000 | 0.0 |  |
-| Magma Titan | standard | 1 | 1706 | 1602–1719 | 1846 | 3 | 0.0000 | 2 | 0.0000 | 0.0 |  |
-| Magma Titan | finale | 1 | 2304 | 2174–2330 | 2444 | 3 | 0.0000 | 2 | 0.0000 | 0.0 | 1.35 |
-| Magma Titan | relaxed | 4 | 1953 | 1843–2033 | 2093 | 3 | 0.0000 | 2 | 0.0000 | 0.0 |  |
-| Magma Titan | standard | 4 | 4093 | 3643–4293 | 4233 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  |
-| Magma Titan | finale | 4 | 6223 | 6033–6653 | 6363 | 3 | 0.0000 | 5 | 0.0000 | 0.0 | 1.52 |
+| Storm Titan | finale | 1 | 1056 | 1043–1056 | 1196 | 3 | 0.0000 | 0 | 0.0000 | 0.0 | 1.33 |
+| Storm Titan | relaxed | 4 | 893 | 893–893 | 1033 | 3 | 0.0000 | 3 | 0.0000 | 0.0 |  |
+| Storm Titan | standard | 4 | 1693 | 1693–1693 | 1833 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  |
+| Storm Titan | finale | 4 | 2513 | 2503–2523 | 2653 | 3 | 0.0000 | 1 | 0.0000 | 0.0 | 1.48 |
+| Magma Titan | relaxed | 1 | 1199 | 1121–1199 | 1339 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  |
+| Magma Titan | standard | 1 | 1732 | 1706–1836 | 1872 | 3 | 0.0000 | 1 | 0.0000 | 0.0 |  |
+| Magma Titan | finale | 1 | 2265 | 2031–2317 | 2405 | 3 | 0.0000 | 2 | 0.0000 | 0.0 | 1.31 |
+| Magma Titan | relaxed | 4 | 2013 | 1903–2033 | 2153 | 3 | 0.0000 | 4 | 0.0000 | 0.0 |  |
+| Magma Titan | standard | 4 | 4053 | 4003–4073 | 4193 | 3 | 0.0000 | 3 | 0.0000 | 0.0 |  |
+| Magma Titan | finale | 4 | 6333 | 6043–6583 | 6473 | 3 | 0.0000 | 1 | 0.0000 | 0.0 | 1.56 |
 | Sentinel Construct | relaxed | 1 | 510 | 497–536 | 650 | 3 | 0.0000 | 2 | 0.0100 | 0.0 |  |
 | Sentinel Construct | standard | 1 | 744 | 666–757 | 884 | 4 | 0.0000 | 3 | 0.1000 | 0.0 |  |
-| Sentinel Construct | finale | 1 | 913 | 835–1040 | 1053 | 4 | 0.0000 | 3 | 0.1000 | 0.0 | 1.23 |
+| Sentinel Construct | finale | 1 | 926 | 830–1040 | 1066 | 4 | 0.0000 | 3 | 0.1000 | 0.0 | 1.24 |
 | Sentinel Construct | relaxed | 4 | 815 | 745–847 | 955 | 4 | 0.0000 | 3 | 0.1000 | 0.0 |  |
-| Sentinel Construct | standard | 4 | 1550 | 1431–1600 | 1690 | 4 | 0.0000 | 2 | 0.1000 | 0.0 |  |
-| Sentinel Construct | finale | 4 | 2225 | 2120–2534 | 2365 | 4 | 0.0000 | 2 | 0.1000 | 0.0 | 1.44 |
-| Ender Colossus | relaxed | 1 | 3150 | 2495–3504 | 3290 | 8 | 0.0000 | 3 | 0.4500 | 4.9 |  |
-| Ender Colossus | standard | 1 | 6457 | 4970–8779 | 6597 | 8 | 0.0000 | 4 | 1.0500 | 4.9 |  |
-| Ender Colossus | finale | 1 | **did not finish** (run 1 of 49: 35930 ticks) | | 36000 | 4 | 1.1173 | 0 | hpLeft 0.9393, healed 7.5813 | 4.9 | |
-| Ender Colossus | relaxed | 4 | 8743 | 5393–10933 | 8883 | 8 | 0.0000 | 8 | 1.3500 | 44.0 |  |
-| Ender Colossus | standard | 4 | **did not finish** (run 1 of 49: 35930 ticks) | | 36000 | 4 | 0.0000 | 0 | hpLeft 0.9178, healed 4.6818 | 15.1 | |
-| Ender Colossus | finale | 4 | **did not finish** (run 1 of 49: 35930 ticks) | | 36000 | 4 | 0.0000 | 0 | hpLeft 0.9678, healed 3.1809 | 14.9 | |
-| Astral Seraph | relaxed | 1 | 1485 | 1225–1485 | 1625 | 3 | 0.0000 | 1 | 0.2250 | 7.6 |  |
-| Astral Seraph | standard | 1 | 2252 | 1862–3071 | 2392 | 4 | 0.0000 | 1 | 0.2250 | 7.6 |  |
-| Astral Seraph | finale | 1 | 3591 | 2499–6880 | 3731 | 4 | 0.0000 | 2 | 0.4500 | 7.6 | 1.59 |
-| Astral Seraph | relaxed | 4 | 3303 | 2293–3803 | 3443 | 3 | 0.0000 | 2 | 0.4500 | 7.6 |  |
-| Astral Seraph | standard | 4 | **did not finish** (run 2 of 49: 35860 ticks) | | 36000 | 3 | 0.0000 | 36 | hpLeft 0.6934, healed 7.7217 | 7.6 | |
-| Astral Seraph | finale | 4 | **did not finish** (run 1 of 49: 35860 ticks) | | 36000 | 3 | 0.0000 | 39 | hpLeft 0.8474, healed 5.2988 | 7.6 | |
-| Nebula Leviathan | relaxed | 1 | 1706 | 1706–1719 | 1846 | 0 | 0.0000 | 1 | 0.0000 | 10.2 |  |
-| Nebula Leviathan | standard | 1 | 2798 | 2785–2811 | 2938 | 0 | 0.0000 | 2 | 0.0000 | 9.9 |  |
-| Nebula Leviathan | finale | 1 | 3812 | 3799–3825 | 3952 | 0 | 0.0000 | 2 | 0.0000 | 10.2 | 1.36 |
-| Nebula Leviathan | relaxed | 4 | 3513 | 3513–3533 | 3653 | 0 | 0.0000 | 2 | 0.0000 | 10.1 |  |
-| Nebula Leviathan | standard | 4 | 7093 | 7073–7123 | 7233 | 0 | 0.0000 | 3 | 0.0000 | 10.2 |  |
-| Nebula Leviathan | finale | 4 | 10553 | 10513–10583 | 10693 | 0 | 0.0000 | 4 | 0.0000 | 9.8 | 1.49 |
-| Sun Herald | relaxed | 1 | 2798 | 2798–2798 | 2938 | 3 | 0.0000 | 1 | 0.0000 | 0.9 |  |
-| Sun Herald | standard | 1 | 4787 | 4787–4787 | 4927 | 3 | 0.0000 | 2 | 0.0000 | 1.8 |  |
+| Sentinel Construct | standard | 4 | 1541 | 1419–1593 | 1681 | 4 | 0.0000 | 2 | 0.1000 | 0.0 |  |
+| Sentinel Construct | finale | 4 | 2225 | 1985–2470 | 2365 | 4 | 0.0000 | 2 | 0.1000 | 0.0 | 1.44 |
+| Ender Colossus | relaxed | 1 | 3149 | 2811–3500 | 3289 | 8 | 0.0000 | 3 | 0.4500 | 4.9 |  |
+| Ender Colossus | standard | 1 | 6888 | 5032–9224 | 7028 | 8 | 0.0149 | 7 | 1.2000 | 4.9 |  |
+| Ender Colossus | finale | 1 | **did not finish** (run 1 of 49: 35930 ticks) | | 36000 | 4 | 1.5600 | 0 | hpLeft 0.9855, healed 7.1827 | 4.9 | |
+| Ender Colossus | relaxed | 4 | 8743 | 7043–10963 | 8883 | 8 | 0.0000 | 7 | 1.3500 | 29.3 |  |
+| Ender Colossus | standard | 4 | **did not finish** (run 1 of 49: 35930 ticks) | | 36000 | 4 | 0.0000 | 0 | hpLeft 0.9881, healed 4.7521 | 14.9 | |
+| Ender Colossus | finale | 4 | **did not finish** (run 1 of 49: 35930 ticks) | | 36000 | 4 | 0.0000 | 0 | hpLeft 0.9848, healed 3.1979 | 13.6 | |
+| Astral Seraph | relaxed | 1 | 1485 | 1225–1485 | 1625 | 4 | 0.0000 | 1 | 0.2250 | 7.6 |  |
+| Astral Seraph | standard | 1 | 2252 | 1862–2668 | 2392 | 3 | 0.0000 | 1 | 0.2250 | 7.6 |  |
+| Astral Seraph | finale | 1 | 4137 | 2499–7972 | 4277 | 3 | 0.0000 | 3 | 0.6750 | 7.6 | 1.84 |
+| Astral Seraph | relaxed | 4 | 3303 | 2293–3303 | 3443 | 3 | 0.0000 | 2 | 0.4500 | 7.6 |  |
+| Astral Seraph | standard | 4 | **did not finish** (run 1 of 49: 35860 ticks) | | 36000 | 3 | 0.0000 | 36 | hpLeft 0.6288, healed 7.6570 | 7.5 | |
+| Astral Seraph | finale | 4 | **did not finish** (run 1 of 49: 35860 ticks) | | 36000 | 3 | 0.0000 | 36 | hpLeft 1.0000, healed 5.4449 | 7.6 | |
+| Nebula Leviathan | relaxed | 1 | 1719 | 1706–1719 | 1859 | 0 | 0.0000 | 0 | 0.0000 | 9.8 |  |
+| Nebula Leviathan | standard | 1 | 2811 | 2798–2811 | 2951 | 0 | 0.0000 | 1 | 0.0000 | 9.8 |  |
+| Nebula Leviathan | finale | 1 | 3799 | 3786–3825 | 3939 | 0 | 0.0000 | 2 | 0.0000 | 9.5 | 1.35 |
+| Nebula Leviathan | relaxed | 4 | 3513 | 3513–3533 | 3653 | 0 | 0.0000 | 2 | 0.0000 | 9.7 |  |
+| Nebula Leviathan | standard | 4 | 7103 | 7073–7103 | 7243 | 0 | 0.0000 | 2 | 0.0000 | 9.7 |  |
+| Nebula Leviathan | finale | 4 | 10553 | 10543–10573 | 10693 | 0 | 0.0000 | 4 | 0.0000 | 10.2 | 1.49 |
+| Sun Herald | relaxed | 1 | 2798 | 2798–2811 | 2938 | 3 | 0.0000 | 1 | 0.0000 | 1.8 |  |
+| Sun Herald | standard | 1 | 4800 | 4761–4826 | 4940 | 3 | 0.0000 | 1 | 0.0000 | 1.8 |  |
 | Sun Herald | finale | 1 | 6607 | 6581–6620 | 6747 | 3 | 0.0000 | 2 | 0.0000 | 1.8 | 1.38 |
 | Sun Herald | relaxed | 4 | 5833 | 5833–5853 | 5973 | 3 | 0.0000 | 2 | 0.0000 | 1.8 |  |
-| Sun Herald | standard | 4 | 10183 | 10173–10193 | 10323 | 3 | 0.0000 | 4 | 0.0000 | 1.8 |  |
-| Sun Herald | finale | 4 | 14263 | 14233–14303 | 14403 | 3 | 0.0000 | 6 | 0.0000 | 1.8 | 1.40 |
-| Void Sovereign | relaxed | 1 | 6425 | 6425–6451 | 6565 | 4 | 0.0000 | 4 | 0.0000 | 5.7 |  |
-| Void Sovereign | standard | 1 | 9194 | 9168–9220 | 9334 | 4 | 0.0000 | 5 | 0.0000 | 6.0 |  |
-| Void Sovereign | finale | 1 | 11508 | 11495–11508 | 11648 | 4 | 0.0000 | 6 | 0.0000 | 6.5 | 1.25 |
-| Void Sovereign | relaxed | 4 | 10163 | 10143–10193 | 10303 | 4 | 0.0000 | 5 | 0.0000 | 19.5 |  |
-| Void Sovereign | standard | 4 | 17733 | 17713–17743 | 17873 | 4 | 0.0000 | 8 | 0.0000 | 13.2 |  |
-| Void Sovereign | finale | 4 | 24823 | 24803–24853 | 24963 | 4 | 0.0000 | 12 | 0.0000 | 23.4 | 1.40 |
+| Sun Herald | standard | 4 | 10193 | 10173–10213 | 10333 | 3 | 0.0000 | 3 | 0.0000 | 1.8 |  |
+| Sun Herald | finale | 4 | 14263 | 14223–14303 | 14403 | 3 | 0.0000 | 6 | 0.0000 | 1.8 | 1.40 |
+| Void Sovereign | relaxed | 1 | 6438 | 6425–6438 | 6578 | 4 | 0.0000 | 3 | 0.0000 | 5.5 |  |
+| Void Sovereign | standard | 1 | 9207 | 9194–9233 | 9347 | 4 | 0.0000 | 4 | 0.0000 | 5.0 |  |
+| Void Sovereign | finale | 1 | 11495 | 11469–11521 | 11635 | 4 | 0.0000 | 7 | 0.0000 | 6.0 | 1.25 |
+| Void Sovereign | relaxed | 4 | 10163 | 10163–10193 | 10303 | 4 | 0.0000 | 5 | 0.0000 | 23.9 |  |
+| Void Sovereign | standard | 4 | 17713 | 17713–17723 | 17853 | 4 | 0.0000 | 10 | 0.0000 | 36.4 |  |
+| Void Sovereign | finale | 4 | 24813 | 24803–24843 | 24953 | 4 | 0.0000 | 13 | 0.0000 | 32.0 | 1.40 |
 
 ### Did not finish
 
-Five tests fail, the same five in each of Task 21's three full runs, because a fight did not end within 36000 ticks (a
-test stops at its first such fight; the table shows that fight). None is a harness failure: in each the boss heals
-about as fast as the attackers wear it down, or faster.
+Five tests fail because a fight did not end within 36000 ticks (a test stops at its first such fight; the table shows
+that fight). None is a harness failure: in each the boss heals about as fast as the attackers wear it down, or faster.
 
 | Test | Fight ticks | Health left | Healed (shares of max health) | Staggers | Why |
 |---|---|---|---|---|---|
-| `bench_fight_ender_colossus_finale_1` | 35930 | 0.9393 | 7.5813 | 0 | crystals (Task 28) |
-| `bench_fight_ender_colossus_standard_4` | 35930 | 0.9178 | 4.6818 | 0 | crystals (Task 28) |
-| `bench_fight_ender_colossus_finale_4` | 35930 | 0.9678 | 3.1809 | 0 | crystals (Task 28) |
-| `bench_fight_astral_seraph_standard_4` | 35860 | 0.6934 | 7.7217 | 36 | choir (new) |
-| `bench_fight_astral_seraph_finale_4` | 35860 | 0.8474 | 5.2988 | 39 | choir (new) |
+| `bench_fight_ender_colossus_finale_1` | 35930 | 0.9855 | 7.1827 | 0 | crystals (Task 28) |
+| `bench_fight_ender_colossus_standard_4` | 35930 | 0.9881 | 4.7521 | 0 | crystals (Task 28) |
+| `bench_fight_ender_colossus_finale_4` | 35930 | 0.9848 | 3.1979 | 0 | crystals (Task 28) |
+| `bench_fight_astral_seraph_standard_4` | 35860 | 0.6288 | 7.6570 | 36 | choir (spec 3f9ffcae, Task 28) |
+| `bench_fight_astral_seraph_finale_4` | 35860 | 1.0000 | 5.4449 | 36 | choir (spec 3f9ffcae, Task 28) |
 
 - **Ender Colossus** (Standard and Finale at 4 players, Finale solo): its healing crystals. Each set heals about 15 % of
   its health in the 100 ticks before the bench breaks it (3 crystals, 1 % each every 20 ticks), and a new set can come
-  every 500 ticks (the attack's cooldown, shorter than the crystals' 600-tick life). Solo under Standard they mend
-  about its whole health again over a fight. This is the crystal balance item of Task 28. Its provisional target
-  length adds to it under Finale: the target counts the heals, so the safety net lets through less of its health per
-  100 ticks than a reference player deals (2.2 % against about 2.5 % with the 6460 of this run, 2.1 % with the final
-  6860), and the net held back 1.12 times its max health in the Finale solo fight. With the estimated target (3080)
-  the net held nothing and that fight did not end either.
-- **Astral Seraph** (Standard and Finale at 4 players): its crystal choir, which is **not** on the spec's list of
-  balance items. The choir is a stage-3 ultimate (cooldown 600 ticks, 480 under Finale's pace): 3 crystals each heal
-  1.5 % of its max health a second until broken, 22.5 % in the bench's 100 ticks. Every completed ultimate staggers the
-  boss, so *staggers* counts the choirs. In the first full run the Standard test's first fight stalled: 37 choirs
-  healed 7.98 times its max health while the attackers dealt 8.03 (a choir about every 970 fight ticks, the group's
-  22.4 % per 1000). In the last run its first fight ended after one choir (5533 ticks) and the second stalled. Once
-  stage 3 comes, a 4-player group only just outdamages the choir, so a fight either ends before many choirs or stalls.
-  Under Finale (health ×3.5, a choir every 480 ticks) the choir outheals the group, and the Seraph climbs back towards
-  full health. Solo, each choir costs about 550 fight ticks and the fight ends.
+  every 500 ticks (the attack's cooldown, shorter than the crystals' 600-tick life). Solo under Standard they mend about
+  1.2 times its health over a fight. This is the crystal balance item of Task 28. Its provisional target length counts
+  the heals, so its safety net binds at reference gear: under Finale (70 % of the target) it lets through 2.1 % per 100
+  ticks, less than a reference player deals, and it held back 1.56 times its max health in the Finale solo fight; under
+  Standard see the reference below.
+- **Astral Seraph** (Standard and Finale at 4 players): its crystal choir. The choir is a stage-3 ultimate (cooldown 600
+  ticks, 480 under Finale's pace): 3 crystals each heal 1.5 % of its max health a second until broken, 22.5 % in the
+  bench's 100 ticks. Every completed ultimate staggers the boss, so *staggers* counts the choirs (at 4 players no hit
+  staggers it on its own). In this run's Standard test fight 1 stalled: 36 choirs healed 7.7 times its max health while
+  the attackers dealt 8.0, and 63 % of its health was left after 35860 fight ticks. Once stage 3 comes, a 4-player group
+  only just outdamages the choir, so a fight either ends before many choirs or stalls. The Finale test's first fight
+  stalled with 36 choirs (100 % of its health left). Under Finale (health ×3.5, a choir every 480 ticks) the choir
+  outheals the group. Solo each choir costs a fight about 400 fight ticks under Standard (1862, 2252, 2655 for 0, 1, 2
+  choirs) and about 550 under Finale, and the fight ends.
 
 Both are one cause: a heal that is a share of max health grows with the player count (health ×2.5 at 4 players under
 Standard, ×3.5 under Finale), while a group's damage grows ×1.2 at most (the boss's 10-tick hurt immunity takes at most
-2 full hits a second from any group, against a solo sword's 1 every 12 ticks). 1.1.0 has the same choir (1.5 % per
-crystal a second, cooldown 600) and its bench breaks the choir's crystals the same way, so the 1.1.0 baseline (Task
-22) is likely to stall there too. Nothing in the plan changes the choir, and Task 33 expects every fight to end: the
-choir needs a balance decision (for example the rule Task 28 gives the Colossus's crystals: all of them, never broken,
-mend at most a quarter of its health; unbroken, the choir mends 67.5 % today).
+2 full hits a second from any group, against a solo sword's 1 every 12 ticks). The spec now has a balance item for it
+(amended after Task 21, `3f9ffcae`): the Seraph's choir follows the Colossus's crystal rule (all of them, never broken,
+mend at most a quarter of its health; unbroken, a choir mends 67.5 % today), and self-heals given as a share of max
+health (the choir, the Colossus's crystals, the Sentinel's self-repair) count the boss's health without the per-player
+bonus. Plan Task 28 implements both, with the Colossus's crystals. 1.1.0 has the same choir (1.5 % per crystal a second,
+cooldown 600) and its bench breaks the choir's crystals the same way, so the 1.1.0 baseline (Task 22) is likely to stall
+there too.
 
 ### Finale against Standard
 
@@ -488,12 +492,12 @@ the survey, its tier weakness; no staggers, no heals).
 |---|---|---|---|---|
 | Frost Titan | 1.34 | 1.25 | 1.50 | 1.49 |
 | Tide Titan | 1.29 | 1.25 | 1.49 | 1.48 |
-| Storm Titan | 1.31 | 1.25 | 1.48 | 1.47 |
-| Magma Titan | 1.35 | 1.25 | 1.52 | 1.50 |
-| Sentinel Construct | 1.23 | 1.25 | 1.44 | 1.41 |
+| Storm Titan | 1.33 | 1.25 | 1.48 | 1.47 |
+| Magma Titan | 1.31 | 1.25 | 1.56 | 1.50 |
+| Sentinel Construct | 1.24 | 1.25 | 1.44 | 1.41 |
 | Ender Colossus | – | 1.29 | – | 1.48 |
-| Astral Seraph | 1.59 | 1.34 | – | 1.47 |
-| Nebula Leviathan | 1.36 | 1.36 | 1.49 | 1.49 |
+| Astral Seraph | 1.84 | 1.34 | – | 1.47 |
+| Nebula Leviathan | 1.35 | 1.36 | 1.49 | 1.49 |
 | Sun Herald | 1.38 | 1.37 | 1.40 | 1.40 |
 | Void Sovereign | 1.25 | 1.25 | 1.40 | 1.40 |
 
@@ -501,59 +505,61 @@ Two effects make Finale longer than its health alone, both in the boss code as i
 - **The boss's armor takes more of a smaller hit.** Above the 1024 attribute cap the damage scale divides every hit
   before the armor (`CelestialBoss.hurt`), and vanilla's armor formula takes a bigger share of a smaller hit, up to its
   80 % top. Finale's larger scale therefore costs a few per cent more of each hit: the Sun Herald and the Nebula
-  Leviathan solo (over 1024 already), and at 4 players every boss whose Finale health is over 1024 with its armor
-  below the top. Where the armor sits at the top under both presets (the Void Sovereign; the Herald at 4 players) the
-  ratio is the health's, 1.25 or 1.40. The bench matches the model within 0.03 wherever nothing else is at work.
+  Leviathan solo (over 1024 already), and at 4 players every boss whose Finale health is over 1024 with its armor below
+  the top. Where the armor sits at the top under both presets (the Void Sovereign; the Herald at 4 players) the ratio is
+  the health's, 1.25 or 1.40. The bench matches the model within 0.03 where nothing else is at work (the Magma Titan's
+  1.56 at 4 players has its shell and cracks in it).
 - **Fewer staggers.** A hit is a smaller share of a Finale boss's health, so poise breaks less often and fewer stagger
-  windows (×1.25 damage) come: the Frost, Tide and Storm Titans stagger 3 times solo under Standard, at most once under
+  windows (×1.25 damage) come: the Frost, Tide and Storm Titans stagger 3/3/3 times solo under Standard, 0/1/0 under
   Finale, and run ×1.29 to ×1.34 where the model says 1.25.
 
-Some ratios move from run to run (Task 21's three full runs): the bosses with random heals, the Sentinel Construct
-1.23 to 1.35 solo and 1.44 to 1.54 at 4 players (its self-repair) and the Astral Seraph 1.59 to 2.08 solo (its choir:
-a longer stage 3 gets more of them, under Finale every 480 ticks of cooldown instead of 600, and each costs a solo
-fight about 550 fight ticks); and the Magma Titan, 1.26 to 1.35 solo (its solo fights vary by up to 15 %).
+The bosses with random heals move with how many heals their fights met: the Sentinel Construct ×1.24 solo and ×1.44 at 4
+players (its self-repair), the Astral Seraph ×1.84 solo (its choir: a longer stage 3 gets more of them, under Finale
+every 480 ticks of cooldown instead of 600, and each costs a solo fight about 550 fight ticks there, 400 under
+Standard).
 
-**Solo ratios outside 1.15 to 1.35** (the plan's band; this run): the Magma Titan (1.351), the Astral Seraph (1.595),
-the Nebula Leviathan (1.362) and the Sun Herald (1.380); the Ender Colossus has no Finale solo median (did not finish).
-The Leviathan and the Herald are the armor effect above, the Seraph its choir, and the Magma Titan's 1.351 one of its
-random runs (1.26 and 1.32 in the other two).
+**Solo ratios outside 1.15 to 1.35** (the plan's band): Ender Colossus (no Finale solo median: did not finish), Astral
+Seraph (1.837), Nebula Leviathan (1.351), Sun Herald (1.376). The Leviathan and the Herald are the armor effect above,
+the Seraph its choir.
 
 ### The reference, set from these numbers (Task 21)
 
-`BossReference.ROWS`: each typical hit is the survey's; each target length is the median of every Standard solo
-fight Task 21 measured of the boss (three full matrices, three extra Standard solo runs and three runs of the pinned
-tests: 45 to 257 fights), rounded to the nearest 20 ticks. The bench and the survey pin them (`BenchTests.check`: the
-Standard solo median within 10 % of the target; `AttackSurvey.finish`: the typical hit within 0.5). A new typical
-hit moves the row's reference defense, so the defense ratio of a player in other gear moves with it (the Void
-Sovereign's most: 12 to 19); a reference-geared player still rates 1
-(`BossReferenceTests.referenceRowsMatchTheRealItems`). A new target length moves the boss's safety net: the
-minimum fight is 40 % of the target under Standard and 70 % under Finale, and *per window* is what the boss may
-lose in any 100 ticks.
+`BossReference.ROWS`: each typical hit is the survey's; each target length is the bench's own Standard solo median of
+the seeded run above, rounded to the nearest 20 ticks, the plan's rule (a rerun may round the Herald's, the Void
+Sovereign's or the Colossus's one step apart). The bench and the survey pin them (`BenchTests.check`: the Standard solo
+median within 10 % of the target; `AttackSurvey.finish`: the typical hit within 0.5). A new typical hit moves the row's
+reference defense, so the defense ratio of a player in other gear moves with it (the Void Sovereign's most: 12 to 19); a
+reference-geared player still rates 1 (`BossReferenceTests.referenceRowsMatchTheRealItems`). A new target length moves
+the boss's safety net: the minimum fight is 40 % of the target under Standard and 70 % under Finale, and *per window* is
+what the boss may lose in any 100 ticks.
 
-| Boss | Typical hit (estimate → survey) | Target ticks (estimate → bench) | Fights, their median | Target | Standard minimum, per window | Finale minimum, per window |
+| Boss | Typical hit (estimate → survey) | Target ticks (estimate → bench) | Seeded median | Target | Standard minimum, per window | Finale minimum, per window |
 |---|---|---|---|---|---|---|
-| Frost Titan | 9 → 10 | 860 → 800 | 45, 809 | 40 s | 320 (31.2 %) | 560 (17.9 %) |
-| Tide Titan | 9 → 8 | 980 → 920 | 45, 926 | 46 s | 368 (27.2 %) | 644 (15.5 %) |
-| Storm Titan | 12 → 12 | 940 → 800 | 45, 796 | 40 s | 320 (31.2 %) | 560 (17.9 %) |
-| Magma Titan | 13 → 13 | 1800 → 1720 | 45, 1719 | 86 s | 688 (14.5 %) | 1204 (8.3 %) |
-| Sentinel Construct | 10 → 10 | 640 → 740 | 241, 744 | 37 s | 296 (33.8 %) | 518 (19.3 %) |
-| Ender Colossus | 12 → 10 | 3080 → 6860 | 257, 6859 | 343 s | 2744 (3.6 %) | 4802 (2.1 %) |
-| Astral Seraph | 12 → 12 | 1700 → 2260 | 257, 2252 | 113 s | 904 (11.1 %) | 1582 (6.3 %) |
-| Nebula Leviathan | 14 → 14 | 2420 → 2820 | 45, 2811 | 141 s | 1128 (8.9 %) | 1974 (5.1 %) |
-| Sun Herald | 14.5 → 15 | 3740 → 4780 | 45, 4787 | 239 s | 1912 (5.2 %) | 3346 (3.0 %) |
-| Void Sovereign | 12 → 19 | 8940 → 9200 | 45, 9194 | 460 s | 3680 (2.7 %) | 6440 (1.6 %) |
+| Frost Titan | 9 → 10 | 860 → 800 | 809 | 40 s | 320 (31.2 %) | 560 (17.9 %) |
+| Tide Titan | 9 → 8 | 980 → 920 | 926 | 46 s | 368 (27.2 %) | 644 (15.5 %) |
+| Storm Titan | 12 → 12 | 940 → 800 | 796 | 40 s | 320 (31.2 %) | 560 (17.9 %) |
+| Magma Titan | 13 → 13 | 1800 → 1740 | 1732 | 87 s | 696 (14.4 %) | 1218 (8.2 %) |
+| Sentinel Construct | 10 → 10 | 640 → 740 | 744 | 37 s | 296 (33.8 %) | 518 (19.3 %) |
+| Ender Colossus | 12 → 10 | 3080 → 6880 | 6888 | 344 s | 2752 (3.6 %) | 4816 (2.1 %) |
+| Astral Seraph | 12 → 12 | 1700 → 2260 | 2252 | 113 s | 904 (11.1 %) | 1582 (6.3 %) |
+| Nebula Leviathan | 14 → 14 | 2420 → 2820 | 2811 | 141 s | 1128 (8.9 %) | 1974 (5.1 %) |
+| Sun Herald | 14.5 → 15 | 3740 → 4800 | 4800 | 240 s | 1920 (5.2 %) | 3360 (3.0 %) |
+| Void Sovereign | 12 → 19 | 8940 → 9200 | 9207 | 460 s | 3680 (2.7 %) | 6440 (1.6 %) |
 
-The **Ender Colossus**'s target is provisional: it counts what the healing crystals mend (about its whole health
-again in a solo fight) and is more than twice the estimate, so its safety net is more than twice as tight (a minimum
-of 2744 ticks under Standard, 3.6 % per window), and under Finale it binds at reference gear (see "Did not finish").
-Task 28 changes the crystals; Task 33 measures every boss again and re-pins by the same rule.
+The **Ender Colossus**'s target is provisional: it counts what the healing crystals mend (about 1.2 times its health in
+a solo fight) and is more than twice the estimate, so its safety net is more than twice as tight (a minimum of 2752
+ticks under Standard, 3.6 % per window) and binds at reference gear. Under Standard solo it held damage back in 49 of 49
+fights (median 1.1 %, at most 2.2 % of its max health, 98 % of it in stagger windows, in the pinned run at this target:
+the window lets 3.6 % through, and a reference player deals about 3.2 % in 100 ticks, 4 % while it is staggered); under
+Finale see "Did not finish". Tasks 28 and 33 re-pin it.
 
-The **Sentinel Construct**'s solo fights fall into two clusters, about half each: 666 to 679 ticks without a
-self-repair, 731 to 757 with one. Its median lands on 679 or on 744 from run to run; its target, 740, keeps every
-fight measured within 10 %. The Magma Titan's and the Sun Herald's fights step by 13 ticks, and their pooled medians
-sit on a step (1706 or 1719, 4787 or 4800): adding runs moved the Magma Titan's between 1700 and 1720, so a new
-measurement may round them 20 ticks the other way. The bench's ±20 % check against 1.1.0 waits for Task 22's
-baseline (`BossBench.BASELINE_110` is still empty).
+The **Sentinel Construct**'s solo fights fall into two clusters: 666 to 679 ticks without a self-repair, 731 to 757 with
+one. Both lie within ±10 % of its target (740).
+
+**Watch item, the Magma Titan:** its solo fights (Standard) have a second cluster at 1810 to 1849 ticks, about 30 % of
+the 75 fights Task 21 measured unseeded (the rest 1602 to 1784). The seeded median (1732) lies in the low one (2 fights
+in the high one). A later task that changes the Magma Titan should look at which cluster its seeded median lands in: one
+fight more or less in the high cluster moves the median about 7 %.
 
 ### Bench model
 
@@ -571,15 +577,35 @@ baseline (`BossBench.BASELINE_110` is still empty).
 - **Chores** a helper does 100 ticks after the thing appears: minions and the Void Sovereign's wraiths die, the Ender
   Colossus's healing crystals and the Astral Seraph's pillar and choir crystals break. The Colossus's guards are left
   alone.
-- **Runs:** 5 fights per test, 49 for the Sentinel Construct, the Astral Seraph and the Ender Colossus (their heals come
-  at random, so their fights cluster by how many came); the median fight length counts (min and max are logged). Task
-  21 raised the 9 (5 for the Sentinel) of Task 19 to 49: the Standard solo median must stay within 10 % of the target
-  length it was measured as. Resampled from the 241 to 257 solo fights Task 21 measured of each, the three tests miss
-  it together in about three runs of ten with 9 fights, one in eight with 25 and one in seventeen with 49, nearly all
-  of it the Seraph's (the Sentinel's and the Colossus's targets keep their medians in). The Seraph's fights cluster by
-  how many choirs came (1862, 2252, 2655 ticks: 0, 1, 2 choirs), 17 % apart, and its median sits in the one-choir
-  cluster only while fewer than half its fights have two or more: in one of Task 21's ten measured runs 25 of 49 had,
-  and the median was 2655. 99 fights would make that about one in ninety. A 49-fight test takes one or two minutes.
+- **Runs:** 5 fights per test, 49 for the Sentinel Construct, the Astral Seraph and the Ender Colossus. Their heals
+  come at random, so their fights fall into clusters by how many came, and 49 fights make a sample representative
+  enough that the median is the game's and steady for the ±20 % comparison with 1.1.0. The median fight length counts
+  (min and max are logged). A 49-fight test takes one or two minutes.
+- **Seeded** (Task 21), so a run fights (nearly) the same fights as the last:
+  - each fight's seed is `Objects.hash(boss, preset, players, fight)` mixed by SplitMix64 (`BossBench.seed`; for
+    neighbouring seeds vanilla's legacy random gives nearly the same first draws);
+  - the boss's own random gets it (`Entity.getRandom()`: it picks the attacks and places what they place), and every
+    other entity made in the level during the fight (adds, guards, wraiths, projectiles, the attackers, the effects'
+    displays) gets one derived from it in the order they are made, at the end of its constructor
+    (`EntityEvent.EntityConstructing`): guards, adds and projectiles draw on their own randoms;
+  - every fight starts when the game time is a multiple of 40 (`BossBench.PHASE`): a pylon zaps every 40 ticks of the
+    game clock, the Herald's sun fire and the Magma Titan's cracks burn every 20;
+  - the sun stands still at noon (`BossBench.DAY_TIME`, set every tick): mobs that stroll at random weigh where they go
+    by the light (`Monster.getWalkTargetValue`);
+  - the seeding listener acts only while a bench fight runs (a fight is registered from its start to its clean-up,
+    also when its test fails or times out); a bench batch holds one test, so no other test makes entities meanwhile.
+
+  **How far it holds.** With the boss alone seeded, two runs of the ten Standard solo tests on the same server differed
+  in every one of the Colossus's 49 fights, every Magma Titan fight and one Void Sovereign fight. Fully seeded, six
+  bosses repeat their fights to the tick in every run (Frost, Tide, Storm and Magma Titans, Sentinel, Leviathan), and
+  the Seraph did in all but one fight of one run (one choir more: 2252 to 2668 ticks). The Sun Herald's, the Void
+  Sovereign's and the Ender Colossus's vary by up to 26, 39 and 2856 ticks a fight between runs, by what ran before them
+  (up to 28 of the Colossus's 49 fights took another course), and their medians by at most 0.5 %. What still varies was
+  not found; candidates: the GameTest grid's random start (it orders hashed sets of block positions), identity-hash
+  order, and what the test before left behind (the entities a fight makes were the same in both courses of a Colossus
+  fight). So a target's rounding to 20 ticks can land one step apart on a rerun, harmless against the ±10 % pin and the
+  ±20 % comparison. Unseeded, the Seraph's Standard solo median left ±10 % of its target in about one run in eleven
+  (whenever 25 of its 49 fights had two choirs or more).
 - **Bias:** the same in both versions (the same vanilla immunity and attack timing, the same harness), except for heals
   over time that only 2.0 has: the Colossus's healing crystals and the Sentinel's self-repair. How much of them lands
   depends on the chores' 100-tick reaction, so they lengthen 2.0's fights against 1.1.0's. (The Seraph's choir heals

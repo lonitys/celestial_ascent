@@ -41,7 +41,9 @@ public final class BenchTests {
     /**
      * Logs the median; every fight must have ended, the Standard solo median must stay within 10 % of the boss's target
      * length in {@link BossReference} (measured there by plan Task 21), and a Standard median with a 1.1.0 baseline
-     * must land within ±20 % of it (spec §4). Each fight's own line is logged as it ends (BossBench).
+     * must land within ±20 % of it (spec §4). Both checks run and a failure names every one that missed: the ratio to
+     * 1.1.0 is what the balance tasks read, so a missed target must not hide it. Each fight's own line is logged as it
+     * ends (BossBench).
      */
     static void check(GameTestHelper h, BossBench.Median r) {
         com.mojang.logging.LogUtils.getLogger().info(r.line());
@@ -50,21 +52,26 @@ public final class BenchTests {
             h.fail("a fight did not end within " + BossBench.MAX_TICKS + " ticks: " + last.line());
             return;
         }
-        BossReference.Row row = BossReference.row(r.boss());
-        if (BenchCompat.VERSION.equals("2.0") && r.preset().equals("standard") && r.players() == 1
-                && Math.abs(r.fightTicks() - row.targetTicks()) > 0.1 * row.targetTicks()) {
-            h.fail(r.boss() + ": " + r.fightTicks() + " fight ticks, its target length is " + row.targetTicks()
-                    + " (more than 10 % off: measure again and update BossReference, plan Task 21)");
-            return;
-        }
-        Integer base = BossBench.BASELINE_110.get(r.boss() + "_" + r.players());
-        if (BenchCompat.VERSION.equals("2.0") && r.preset().equals("standard") && base != null) {
-            double ratio = (double) r.fightTicks() / base;
-            if (ratio < 0.8 || ratio > 1.2) {
-                h.fail(String.format(java.util.Locale.ROOT, "%s: median %d fight ticks, 1.1.0 had %d (x%.2f, outside ±20 %%)", r.boss(),
-                        r.fightTicks(), base, ratio));
-                return;
+        List<String> problems = new ArrayList<>();
+        if (BenchCompat.VERSION.equals("2.0") && r.preset().equals("standard")) {
+            BossReference.Row row = BossReference.row(r.boss());
+            if (r.players() == 1 && Math.abs(r.fightTicks() - row.targetTicks()) > 0.1 * row.targetTicks()) {
+                problems.add(r.fightTicks() + " fight ticks, its target length is " + row.targetTicks()
+                        + " (more than 10 % off: measure again and update BossReference, plan Task 21)");
             }
+            Integer base = BossBench.BASELINE_110.get(r.boss() + "_" + r.players());
+            if (base != null) {
+                double ratio = (double) r.fightTicks() / base;
+                if (ratio < 0.8 || ratio > 1.2) {
+                    String band = "outside ±20 %";
+                    problems.add(String.format(java.util.Locale.ROOT, "median %d fight ticks, 1.1.0 had %d (x%.2f, %s)",
+                            r.fightTicks(), base, ratio, band));
+                }
+            }
+        }
+        if (!problems.isEmpty()) {
+            h.fail(r.boss() + " " + r.preset() + " " + r.players() + "p: " + String.join("; ", problems));
+            return;
         }
         h.succeed();
     }
