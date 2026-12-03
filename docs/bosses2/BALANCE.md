@@ -921,16 +921,22 @@ time together, with the value taken from the bench."
     `magma_fist_cracks`), as the Storm Titan's `RodGuard` tells its rods. Natural magma, a player's, and magma that was
     there before the titan cracked the ground (never recorded) keep vanilla's hot floor.
   - `burnTick` adds `CRACK_FALLBACK_DAMAGE` (1, as a crack hazard) to the pulse of every enemy standing on *this*
-    titan's magma (`ArenaEdits.standingTag`, new: this boss's edit only), once a pulse with a crack hazard. Vanilla's
-    ways across stay: on the ground only, not while sneaking, not with Frost Walker (any enchantment that makes it
-    immune to `hot_floor`). Fire Resistance does not help, as against the clock's other burns (`boss_hazard` is no
-    fire damage, and 2.0 folded the old fire into hits so that Fire Resistance no longer erases them).
+    titan's magma (`ArenaEdits.standingTag`, new: this boss's edit only), once a pulse with a crack hazard. The floor is
+    vanilla's hazard moved onto the clock, so vanilla's ways across stay (fixed after `b4b1d336`, which kept only the
+    first three and let Fire Resistance through): on the ground only, not while sneaking (as `stepOn` asks), and not
+    when vanilla would refuse the creature a hot floor's hit (`MagmaTitan.HotFloor.vanillaRefuses`: its
+    `isInvulnerableTo(hot_floor)`, asked with the titan's own refusal switched off, covers a fire-immune type, Frost
+    Walker or any enchantment immune to `hot_floor`, a player's `doFireDamage` game rule and the Ascendant set's
+    refusal of fire; Fire Resistance, which vanilla's `hurt` checks apart, is asked explicitly). The clock's other burns
+    ignore all of these as before (`boss_hazard` is no fire damage: 2.0 folded the old fire into hits so that Fire
+    Resistance no longer erases them), and so does a crack hazard (the titan's own hazard, not the floor): a player
+    with Fire Resistance in a crack hazard still takes its 1.
 - **Value: 6.5 a pulse, so 6.5 a second**, on the burn before the boss's damage factor (the preset's damage and gear
   scaling multiply it, as every other hit of the boss): 4.55 under Relaxed (×0.7), 9.75 under Finale (×1.5).
 
 | A player stands in | Before (a second) | After (a second) |
 |---|---|---|
-| its magma alone | about 2 (vanilla hot floor) | 1 |
+| its magma alone | about 2 (vanilla hot floor) | 1 (0 with Fire Resistance, fire immunity, Frost Walker or sneaking, as before) |
 | a pool alone | 5 | 5 |
 | a stream and the heat | 5 | 5 |
 | a stream, the heat and its magma (the stream ground) | 5 + about 2 | 6 |
@@ -939,7 +945,8 @@ time together, with the value taken from the bench."
 
 - **What changes for a player:** the worst case drops from about 13 a second to 6.5. Its magma alone burns 1 a second
   instead of about 2, and the hint "sneak across it" still holds (Frost Walker too). Fire Resistance (a potion, the
-  Magma Titan armor's) no longer keeps its magma from burning, as it never kept its other burns. Its magma does not
+  Magma Titan armor's) and the Ascendant set still keep its magma from burning, as they kept vanilla's hot floor off;
+  its other burns ignore them as before. Its magma does not
   burn during its scenes (a stage change, the death) or while the titan is unloaded: the clock runs outside scenes only.
   Single burns and pairs below the cap are as before.
 - **Tests that pin it:**
@@ -947,14 +954,20 @@ time together, with the value taken from the bench."
     `cappedBurn` cuts all four burns at once to it and leaves a pool alone;
   - `MagmaTitanTests.itsMagmaBurnsOnTheClockNotAsAHotFloor` (`magma_hot_floor`): on its crack edit, vanilla's
     `stepOn` hurts nothing and `isInvulnerableTo(hot_floor)` is true; on natural magma `stepOn` takes 1 and the clock
-    burns nothing; on its crack the clock burns 1 every pulse; a sneaking player, one with Frost Walker and one not on
-    the ground take nothing;
+    burns nothing; on its crack the clock burns 1 every pulse; a sneaking player, one with Frost Walker, one with Fire
+    Resistance, one in the Ascendant set and one not on the ground take nothing (gear scaling off: the Ascendant set
+    would raise the titan's damage);
+  - `MagmaTitanTests.fireResistanceEscapesItsMagmaNotItsStream` (`magma_fire_escape`): on its crack in a stream, out of
+    the heat, a player with Fire Resistance takes the stream's 4 alone on every pulse, a player without it 4 + 1;
   - `MagmaTitanTests.everyBurnAtOnceStaysUnderTheCap` (`magma_burn_cap`): a player on its crack, in a stream, in the
     heat and in a pool takes 6.5 a pulse in the pool (11 cut), 6 before and after it, none over the cap, one hit a pulse;
   - every burn-clock expectation in `MagmaTitanTests` (12) is now `scaled(MagmaTitan.cappedBurn(...))`; only the
     pool's pulses in `burnsShareOneClock` reach the cap (10 → 6.5).
   - Each new test was checked to fail without its part: without the cap, without the refusal, without the clock's burn
-    on its magma, and without each of the three ways across.
+    on its magma, and without each way across (sneaking, Frost Walker, on the ground; Fire Resistance; the Ascendant
+    set, with only the enchantment check of `b4b1d336`; the titan's refusal left on while asking). The fire-immune type
+    and the game rule are read from the 21.1.219 sources (`Entity.isInvulnerableTo`, `Player.isInvulnerableTo`), not
+    tested: a game rule is global to the test server.
 - **What it does to the bench** (for information; Task 33 re-pins the targets). Run before and after the change on
   the same code base (`b8f9c14c` and this change):
   `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_magma_titan_standard_[14]:|^bench_survey_magma_titan:'`.

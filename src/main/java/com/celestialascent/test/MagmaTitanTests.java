@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.Abyss;
 import com.celestialascent.boss.ArenaEditData;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossMinion;
@@ -24,6 +25,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -552,45 +554,57 @@ public final class MagmaTitanTests {
      * Its own magma burns on the burn clock, not as vanilla's hot floor (B1 Task 24): on one of its crack edits a player
      * is refused vanilla's {@code hot_floor} damage ({@code MagmaBlock.stepOn}, called as vanilla calls it) and takes
      * {@link MagmaTitan#CRACK_FALLBACK_DAMAGE} on every pulse instead. Natural magma keeps vanilla's hot floor, and the
-     * clock does not burn there. Vanilla's ways across stay: a sneaking player, one with Frost Walker and one not on the
-     * ground over a crack take nothing. A stage-2 titan (no heat, no streams). In a batch of its own (five players, arena
-     * edits).
+     * clock does not burn there. Vanilla's ways across stay: a sneaking player, one with Frost Walker, one with Fire
+     * Resistance, one in the Ascendant set (it refuses fire) and one not on the ground over a crack take nothing. A
+     * stage-2 titan (no heat, no streams), no gear scaling (the Ascendant set would raise its damage). In a batch of its
+     * own (seven players, arena edits).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_hot_floor")
     public static void itsMagmaBurnsOnTheClockNotAsAHotFloor(GameTestHelper h) {
         BlockPos onCrack = new BlockPos(2, 1, 2), sneakCell = new BlockPos(2, 1, 14), frostCell = new BlockPos(14, 1, 2),
-                airCell = new BlockPos(14, 1, 14), naturalCell = new BlockPos(8, 1, 2);
+                airCell = new BlockPos(14, 1, 14), naturalCell = new BlockPos(8, 1, 2), fireCell = new BlockPos(2, 1, 8),
+                ascendantCell = new BlockPos(14, 1, 8);
         // Off their cells while the cracks are laid: a crack is never placed under a creature.
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(5.5, 2, 4.5));
         ServerPlayer sneaking = Bosses2Tests.survivalPlayer(h, new Vec3(5.5, 2, 12.5));
         ServerPlayer frost = Bosses2Tests.survivalPlayer(h, new Vec3(11.5, 2, 4.5));
         ServerPlayer air = Bosses2Tests.survivalPlayer(h, new Vec3(11.5, 2, 12.5));
         ServerPlayer natural = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        ServerPlayer fireResistant = Bosses2Tests.survivalPlayer(h, new Vec3(5.5, 2, 8.5));
+        ServerPlayer ascendant = Bosses2Tests.survivalPlayer(h, new Vec3(11.5, 2, 8.5));
+        fireResistant.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 20 * 60));
+        ascendant.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Abyss.ASC_HELMET.get()));
+        ascendant.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Abyss.ASC_CHESTPLATE.get()));
+        ascendant.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Abyss.ASC_LEGGINGS.get()));
+        ascendant.setItemSlot(EquipmentSlot.FEET, new ItemStack(Abyss.ASC_BOOTS.get()));
         ItemStack boots = new ItemStack(Items.LEATHER_BOOTS);
         boots.enchant(h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.FROST_WALKER), 2);
         frost.setItemSlot(EquipmentSlot.FEET, boots);
         sneaking.setShiftKeyDown(true);
         MagmaTitan boss = titan(h, CENTRE_AT, 1);
+        boss.retune(boss.tuning().withGearScaling(0));
         target(h, boss, p);
         AiRuleTests.idle(boss);
         holdInPlace(h, () -> boss);
         h.setBlock(naturalCell, Blocks.MAGMA_BLOCK);
         List<float[]> hits = hitLog(h, boss, p, START), sneakHits = hitLog(h, boss, sneaking, START),
                 frostHits = hitLog(h, boss, frost, START), airHits = hitLog(h, boss, air, START),
-                naturalHits = hitLog(h, boss, natural, START);
+                naturalHits = hitLog(h, boss, natural, START), fireHits = hitLog(h, boss, fireResistant, START),
+                ascendantHits = hitLog(h, boss, ascendant, START);
         h.runAfterDelay(3, () -> {
-            for (BlockPos c : List.of(onCrack, sneakCell, frostCell, airCell)) {
+            for (BlockPos c : List.of(onCrack, sneakCell, frostCell, airCell, fireCell, ascendantCell)) {
                 CoreTests.eq(h, MagmaTitan.Crack.CHANGED, boss.crack(h.absoluteVec(Vec3.atBottomCenterOf(c.above())), MagmaTitan.CRACKS,
                         ArenaEditData.FOREVER), "a crack at " + c);
             }
-            Map<ServerPlayer, BlockPos> cells = Map.of(p, onCrack, sneaking, sneakCell, frost, frostCell, air, airCell, natural, naturalCell);
+            Map<ServerPlayer, BlockPos> cells = Map.of(p, onCrack, sneaking, sneakCell, frost, frostCell, air, airCell, natural, naturalCell,
+                    fireResistant, fireCell, ascendant, ascendantCell);
             cells.forEach((q, c) -> {
                 Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(c.above()));
                 q.teleportTo(at.x, at.y, at.z);
             });
         });
         h.onEachTick(() -> {
-            for (ServerPlayer q : List.of(p, sneaking, frost, natural)) q.setOnGround(true);
+            for (ServerPlayer q : List.of(p, sneaking, frost, natural, fireResistant, ascendant)) q.setOnGround(true);
             air.setOnGround(false); // over its crack, not on the ground (a jump)
         });
         boolean[] floorChecked = {false};
@@ -621,8 +635,49 @@ public final class MagmaTitanTests {
             CoreTests.eq(h, 0, frostHits.size(), "Frost Walker crosses its magma: " + describe(frostHits));
             CoreTests.eq(h, 0, airHits.size(), "a player not on the ground: " + describe(airHits));
             CoreTests.eq(h, 0, naturalHits.size(), "the clock does not burn natural magma: " + describe(naturalHits));
-            done(h, boss, p, sneaking, frost, air, natural);
+            CoreTests.eq(h, 0, fireHits.size(), "Fire Resistance crosses its magma: " + describe(fireHits));
+            CoreTests.eq(h, 0, ascendantHits.size(), "the Ascendant set crosses its magma: " + describe(ascendantHits));
+            done(h, boss, p, sneaking, frost, air, natural, fireResistant, ascendant);
             h.getLevel().setBlock(h.absolutePos(naturalCell), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+            CoreTests.eq(h, 0, boss.arena().count(), "its cracks restored");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Fire Resistance escapes only its magma's burn (vanilla's hot floor moved onto the clock), not its other burns (a
+     * boss hazard, no fire): on its crack in a lava stream, out of its heat, a player with Fire Resistance takes the
+     * stream's {@link MagmaTitan#STREAM_DAMAGE} alone on every pulse, a player without it the stream and the crack's
+     * {@link MagmaTitan#CRACK_FALLBACK_DAMAGE}. In a batch of its own (arena edits).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_fire_escape")
+    public static void fireResistanceEscapesItsMagmaNotItsStream(GameTestHelper h) {
+        BlockPos fireCell = new BlockPos(5, 1, 2), plainCell = new BlockPos(11, 1, 2); // 6 from the titan: out of its heat
+        // Off their cells while the cracks are laid: a crack is never placed under a creature.
+        ServerPlayer fireResistant = Bosses2Tests.survivalPlayer(h, new Vec3(1.5, 2, 6.5));
+        ServerPlayer plain = Bosses2Tests.survivalPlayer(h, new Vec3(14.5, 2, 6.5));
+        fireResistant.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, 20 * 60));
+        MagmaTitan boss = withStream(h, fireResistant, new Vec3(3.5, 2, 2.5), new Vec3(13.5, 2, 2.5));
+        List<float[]> fireHits = hitLog(h, boss, fireResistant, START), plainHits = hitLog(h, boss, plain, START);
+        h.runAfterDelay(3, () -> {
+            for (var e : Map.of(fireResistant, fireCell, plain, plainCell).entrySet()) {
+                Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(e.getValue().above()));
+                CoreTests.eq(h, MagmaTitan.Crack.CHANGED, boss.crack(at, MagmaTitan.CRACKS, ArenaEditData.FOREVER), "a crack at " + e.getValue());
+                e.getKey().teleportTo(at.x, at.y, at.z);
+            }
+        });
+        h.onEachTick(() -> {
+            fireResistant.setOnGround(true);
+            plain.setOnGround(true);
+        });
+        h.runAfterDelay(START + 3 * MagmaTitan.BURN_EVERY + 5, () -> {
+            float stream = scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE));
+            float both = scaled(MagmaTitan.cappedBurn(MagmaTitan.STREAM_DAMAGE + MagmaTitan.CRACK_FALLBACK_DAMAGE));
+            h.assertTrue(fireHits.size() >= 3, "the stream burned the Fire Resistance player: " + describe(fireHits));
+            for (float[] hit : fireHits) h.assertTrue(Math.abs(hit[1] - stream) < 0.01, "the stream alone (" + stream + "): " + describe(fireHits));
+            h.assertTrue(plainHits.size() >= 3, "the stream and the crack burned the other player: " + describe(plainHits));
+            for (float[] hit : plainHits) h.assertTrue(Math.abs(hit[1] - both) < 0.01, "the stream and the crack (" + both + "): " + describe(plainHits));
+            done(h, boss, fireResistant, plain);
             CoreTests.eq(h, 0, boss.arena().count(), "its cracks restored");
             h.succeed();
         });

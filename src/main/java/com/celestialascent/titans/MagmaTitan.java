@@ -32,6 +32,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
@@ -45,7 +46,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -93,9 +93,10 @@ import java.util.UUID;
  * long ({@link #STREAM_DAMAGE} every {@link #STREAM_EVERY} ticks), the ground under them turned to magma (edits tagged
  * {@link #STREAMS}), never under a creature. Without arena edits the cracks are hazards for a while and the streams are
  * their zones alone. Its magma (cracks, stream ground, magma_fist's line) burns on its burn clock, not as vanilla's hot
- * floor ({@link HotFloor}), and every damage over time it deals one player in a second together (streams, the heat,
- * pools, its magma or a crack hazard) stays under {@link #BURN_CAP} (B1). The shapes (pools, streams, fissures, geysers,
- * falling globs) are where Fx 2.0 will draw real lava.
+ * floor, with the hot floor's escapes (sneaking, Frost Walker, Fire Resistance, fire immunity: {@link HotFloor}), and
+ * every damage over time it deals one player in a second together (streams, the heat, pools, its magma or a crack
+ * hazard) stays under {@link #BURN_CAP} (B1). The shapes (pools, streams, fissures, geysers, falling globs) are where
+ * Fx 2.0 will draw real lava.
  * A hidden target: it melts through the cover ({@link #breakCover}).
  *
  * <p>Its scenes (tools/art/titans/magma_titan_anims.py, timed through {@link #exportTimings}): the intro bursts a crust of
@@ -197,7 +198,8 @@ public class MagmaTitan extends TitanBoss {
     public static final int CRACK_FALLBACK_TICKS = 600;
     /**
      * A crack's burn on the burn clock: a crack hazard's (its magma refused), or its own magma under a player's feet
-     * ({@link #onItsMagma}; vanilla's hot floor, 1 a hit, is refused there: {@link HotFloor}). Once a pulse however many.
+     * ({@link #onItsMagma}, with the hot floor's escapes; vanilla's hot floor, 1 a hit, is refused there: {@link HotFloor}).
+     * Once a pulse however many. A crack hazard is the titan's own and burns whatever escapes the floor's burn.
      */
     public static final float CRACK_FALLBACK_DAMAGE = 1;
     public static final int STREAM_COUNT = 3, STREAM_SEGMENTS = 4;
@@ -1998,14 +2000,15 @@ public class MagmaTitan extends TitanBoss {
      * instead of as vanilla's hot floor ({@link HotFloor}): on the ground, the block it steps on (the one vanilla's
      * {@code MagmaBlock.stepOn} is given, {@code getOnPosLegacy}) one of this titan's {@link #CRACKS}, {@link #STREAMS}
      * or {@link #FIST_CRACKS} edits, and none of vanilla's ways across a hot floor taken: not sneaking
-     * ({@code isSteppingCarefully}) and no enchantment that makes it immune to one (Frost Walker). Fire Resistance does
-     * not help, as against its other burns (a boss hazard, no fire).
+     * ({@code isSteppingCarefully}, as {@code stepOn} asks), and nothing that would make vanilla refuse it a hot floor's
+     * hit ({@link HotFloor#vanillaRefuses}: Fire Resistance, fire immunity, Frost Walker, the fire damage game rule, the
+     * Ascendant set). The floor is vanilla's hazard moved onto the clock, so it keeps vanilla's escapes; its other burns
+     * (a boss hazard, no fire) ignore them as before.
      */
     @SuppressWarnings("deprecation") // getOnPosLegacy: the position vanilla steps on
     private boolean onItsMagma(LivingEntity e) {
         if (!e.onGround() || e.isSteppingCarefully() || !(level() instanceof ServerLevel s)) return false;
-        if (!magmaTag(arena().standingTag(e.getOnPosLegacy()))) return false;
-        return !EnchantmentHelper.isImmuneToDamage(s, e, s.damageSources().hotFloor());
+        return magmaTag(arena().standingTag(e.getOnPosLegacy())) && !HotFloor.vanillaRefuses(s, e);
     }
 
     /** Whether an arena edit's tag is one of a Magma Titan's magma ({@link #CRACKS}, {@link #STREAMS}, {@link #FIST_CRACKS}). */
@@ -2025,19 +2028,40 @@ public class MagmaTitan extends TitanBoss {
      * A Magma Titan's own magma is no vanilla hot floor: {@code MagmaBlock.stepOn}'s damage (1 a hit, about 2 a second
      * through the hurt immunity) to a creature on one of its magma edits ({@link #isTitanMagma}: the arena record
      * decides, any Magma Titan's) is refused. Its titan's burn clock burns it there instead ({@link #onItsMagma}, inside
-     * {@link #BURN_CAP}); while that titan is in a scene or unloaded its magma does not burn. Natural magma, a player's,
-     * and magma that was already there when the titan cracked the ground (never recorded) keep vanilla's hot floor.
-     * Refused through the invulnerability check, as the armor sets' immunities are: a cancelled incoming-damage event
-     * leaves the damage on NeoForge 21.1's damage stack.
+     * {@link #BURN_CAP}), with vanilla's escapes ({@link #vanillaRefuses}); while that titan is in a scene or unloaded
+     * its magma does not burn. Natural magma, a player's, and magma that was already there when the titan cracked the
+     * ground (never recorded) keep vanilla's hot floor. Refused through the invulnerability check, as the armor sets'
+     * immunities are: a cancelled incoming-damage event leaves the damage on NeoForge 21.1's damage stack.
      */
     @EventBusSubscriber(modid = CelestialAscent.MODID)
     public static final class HotFloor {
         private HotFloor() {}
 
+        /** True while {@link #vanillaRefuses} asks (the server thread): this listener refuses nothing then. */
+        private static boolean asking;
+
+        /**
+         * Whether vanilla would refuse {@code e} a hot floor's hit, this listener's own refusal aside: the invulnerability
+         * check ({@code isInvulnerableTo}, with every other listener of it: a fire-immune type, Frost Walker or any
+         * enchantment immune to it, a player's {@code doFireDamage} game rule, the Ascendant set's refusal of fire), or
+         * Fire Resistance against fire damage, which vanilla's {@code hurt} checks apart. Asked with {@link #asking} set,
+         * so this listener does not answer for its own magma.
+         */
+        static boolean vanillaRefuses(ServerLevel s, LivingEntity e) {
+            DamageSource hot = s.damageSources().hotFloor();
+            boolean outer = asking;
+            asking = true;
+            try {
+                return e.isInvulnerableTo(hot) || (hot.is(DamageTypeTags.IS_FIRE) && e.hasEffect(MobEffects.FIRE_RESISTANCE));
+            } finally {
+                asking = outer;
+            }
+        }
+
         @SubscribeEvent
         @SuppressWarnings("deprecation") // getOnPosLegacy: the position MagmaBlock.stepOn is given
         public static void onInvulnerabilityCheck(EntityInvulnerabilityCheckEvent e) {
-            if (e.isInvulnerable() || !e.getSource().is(DamageTypes.HOT_FLOOR)) return;
+            if (asking || e.isInvulnerable() || !e.getSource().is(DamageTypes.HOT_FLOOR)) return;
             if (!(e.getEntity() instanceof LivingEntity victim) || !(victim.level() instanceof ServerLevel s)) return;
             if (isTitanMagma(s, victim.getOnPosLegacy())) e.setInvulnerable(true);
         }
