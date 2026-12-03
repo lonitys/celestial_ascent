@@ -417,23 +417,82 @@ on a shielded flier, `stormSkyBoltPassesAShield`; the Tide's undertow crash bloc
 
 ### Balance (with sub-project B's presets)
 
-- [ ] **Poise vs the 8 % cap** (G, T, S): one capped hit exceeds the 6 % poise, so a single strong hit staggers every
+All decided in B1 (plan `docs/superpowers/plans/2026-12-02-endgame-b1-difficulty.md`, Tasks 23 to 33); every number,
+rule and test is in `docs/bosses2/BALANCE.md` under the task named. The values below are at Standard (the preset's
+damage and the gear scaling multiply every hit).
+
+- [x] **Poise vs the 8 % cap** (G, T, S): one capped hit exceeds the 6 % poise, so a single strong hit staggers every
   20 s; while the Seraph is shielded one capped hit (8 % x 0.7) no longer staggers it. Consider 2 hits or a higher share.
-- [ ] **Fight lengths** within ±20 % of 1.1.0 at the same gear (G, T).
-- [ ] **Magma** (T): the molten rain deals 49 to a player standing still, a lava pool 25, all damage over time at once up
+  Done in B1 (Task 23, `b3d5da51`, review `b8f9c14c`): `POISE_SHARE` 0.09, between one capped hit (at most 0.0723, the
+  Storm Titan's) and two (at least 0.0912, the Void Sovereign's; the shielded Seraph's 0.0959); tests and showcase shots
+  top the poise up (`addPoise`).
+- [x] **Fight lengths** within ±20 % of 1.1.0 at the same gear (G, T).
+  Done in B1 (Tasks 23 to 33, the deciding run in Task 33, `c036f2af`): every Standard fight with a 1.1.0 baseline within
+  ±20 % (×0.98 to ×1.19) and every fight ends; changes: the poise share (Task 23) leaves the first three titans' solo
+  fights at most one stagger (they land on 1.1.0's length), the Colossus's crystals (Task 28) and every self-heal counted
+  without the per-player bonus (Task 28b) brought the Colossus and the 4-player Sentinel within ±20 % and made the
+  Colossus's and the Seraph's 4-player fights end, the Seraph's health 1200 → 1550 (Task 33) brought its solo fight in
+  (×0.76 → ×1.07), and Task 33 re-pinned the targets (Frost 860, Tide 960, Storm 820, Magma 1840, Colossus 3460, Seraph
+  2800; Sentinel 740, Leviathan 2820, Herald 4800, Void 9200 unchanged).
+  Task 33's run 3, Standard, fight ticks (2.0 / 1.1.0):
+
+  | Boss | 1 player | Ratio | 4 players | Ratio |
+  |---|---|---|---|---|
+  | Frost Titan | 861 / 861 | 1.00 | 1663 / 1683 | 0.99 |
+  | Tide Titan | 952 / 965 | 0.99 | 1913 / 1933 | 0.99 |
+  | Storm Titan | 822 / 835 | 0.98 | 1693 / 1713 | 0.99 |
+  | Magma Titan | 1836 / 1615 | 1.14 | 4073 / 3503 | 1.16 |
+  | Sentinel Construct | 744 / 627 | 1.19 | 1439 / 1233 | 1.17 |
+  | Ender Colossus | 3457 / 3158 | 1.09 | 8093 / 7543 | 1.07 |
+  | Astral Seraph | 2798 / 2610 | 1.07 | 6653 / did not end in 1.1.0 | – |
+  | Nebula Leviathan | 2811 / 2824 | 1.00 | 7103 / 7133 | 1.00 |
+  | Sun Herald | 4800 / 4826 | 0.99 | 10193 / 10233 | 1.00 |
+  | Void Sovereign | 9207 / 9259 | 0.99 | 17713 / 17833 | 0.99 |
+
+- [x] **Magma** (T): the molten rain deals 49 to a player standing still, a lava pool 25, all damage over time at once up
   to 11 a second.
-- [ ] **Tide** (T): the tsunami is easier to clear by swimming up than by jumping.
-- [ ] **Herald** (S): single hits 7 to 38 with the halved burns (the coordinator's fix round); tune them.
-- [ ] **Colossus** (E):
+  Done in B1 (Task 24, `b4b1d336`, `413d4507`, review `8940d5bd`, `df01a965`; Task 25, `03084719`, review `0708ba02`,
+  `74b035e3`): `BURN_CAP` 6.5, one summed and capped hit a pulse, with the titan's own magma on its clock too (vanilla's
+  fire escapes kept, the step record; the shrine's magma rings stay vanilla), so everything at once burns 6.5 a second
+  instead of about 13; `GLOB_DAMAGE` 6.5 and `RAIN_HITS` 5 (32.5 to a player standing still), no aimed glob at a player at
+  the budget; `POOL_DAMAGE` unchanged (5, 25 a pool).
+- [x] **Tide** (T): the tsunami is easier to clear by swimming up than by jumping.
+  Done in B1 (Task 26, `a92915af`, review `655be483`): the crest's whole pass decides (`TideTitan.crestPass`: any
+  clearing tick of it spares); `TSUNAMI_JUMP` 0.8 → 0.4, so a held jump clears at every phase; `TSUNAMI_SETTLE` 1 (every
+  pass at least 3 steps); the retries run past the roll's last step; the tsunami persists.
+- [x] **Herald** (S): single hits 7 to 38 with the halved burns (the coordinator's fix round); tune them.
+  Done in B1 (Task 27, `be4737bb`, review `83c3d3c4`): every single hit within [7.5, 30] (R1, typical hit 15):
+  `FLARE_DAMAGE` 7 → 7.5, `NOVA_DAMAGE` 38 → 30, the others already inside.
+- [x] **Colossus** (E):
   - the healing crystals mend 3 % a second, up to 90 % of its health over their 600-tick life;
+    Done in B1 (Task 28, `05e111a4`, `a6eee324`, review `b6698eef`, `5a39f949`): `CRYSTAL_HEAL` 0.01 → 0.0025, so all
+    three, never broken, mend at most 0.225 of its health, counted without the per-player bonus since Task 28b;
   - the crystals can come back to back (cooldown 500, shorter than their life);
+    Done in B1 (Task 28): the cooldown is `CRYSTAL_LIFE` (600), a floor no faster pace shortens
+    (`cooldownNeverShortened`), counted from the last crystal gone (`crystalsGone`);
   - overlapping rift_storm bullets can keep a player levitating through the whole 160-tick storm (30 ticks per bullet,
     one every 12 ticks);
+    Done in B1 (Task 29, `c6781002`, review `04fe2ba1`): `LEVITATION_REST` 24, so a bullet lifts a creature again only
+    54 ticks after its last lift (at most three lifts in a storm), and never one already levitating from any source;
   - five guards plus up to four Riftlings at stage 3.
-- [ ] **Void Sovereign** (E):
+    Done in B1 (Task 30, `e6890598`, `5990fc8b`, review `44db6e99`): `ADD_CAP` 6 for guards and Riftlings together
+    (pending guards counted), the youngest Riftling dismissed when a guard steps out over the cap.
+- [x] **Void Sovereign** (E):
   - the throne's band damage, 8 every 20 ticks where the floor is gone;
+    Done in B1 (Task 31, `ab9d3f7d`, review `b073c0aa`, `d54f7429`): `THRONE_DAMAGE` stays 8, and one gate for its damage
+    over time (`DOT_GATE` 20, `dotStrike`): the band and the black hole's core together hurt a victim at most once a
+    second (the black hole 24 a cast, was 40);
   - the Unmaking deals up to 88 to one player in every circle;
+    Done in B1 (Task 31): `UNMAKING_HITS` 3 (`UNMAKING_PLAYER_BUDGET` 66.5): whole blasts, at most three a creature a
+    cast, no circle at a creature it cannot hurt (66 to a lone player);
   - a possible fifth Void Wraith for up to 20 ticks after an unload.
+    Done in B1 (Task 32, `8fc2d894`, review `f07d3901`): an unloaded wraith keeps its slot for `WRAITH_GRACE` (40 ticks),
+    a killed or discarded one frees it at once, a returning one over the cap leaves.
+- [x] **Self-heals** (G; spec amendment `3f9ffcae` after Task 21: the Seraph's choir stalled 4-player fights).
+  Done in B1 (Task 28b, `bb707ac3`, review `279acc28`): the Seraph's choir mends at most a quarter (`CHOIR_HEAL` 0.015 →
+  0.0055); every self-heal given as a share of max health counts health without the per-player bonus (`healBase()`: the
+  choir, the Colossus's crystals, the Sentinel's self-repair), and so does the damage that breaks the repair off
+  (`SentinelConstruct.repairBreakShare()`).
 
 ### Effects (Fx 2.0, `feature/bosses-2-fx`)
 

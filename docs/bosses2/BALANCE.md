@@ -90,6 +90,7 @@ measure, with the reason. (Filled by Tasks 11 and 12.)
     worn down (half of the 85 the shell takes), 15.1 % against the Magma Titan's 13.9 % per 100 ticks, so the net held
     the breaking hit back whole; even without the bare hit, the wear and the breaking hit (7.6 %) would pass the
     window; safety net (Task 12). (At Task 21's measured target, 1740 ticks, the window is 14.4 %: still exceeded.)
+    Since Task 33 the target is 1840 ticks: the window is 13.6 % (100 / 736), still exceeded by 15.1 % and 14.7 %.
 - **Task 21** (measured typical hits and target lengths: every boss's Standard safety net and reference defense
   moved): none. The tests that depend on a target length compute it from the row (`SafetyNetTests`, the Magma shell
   and Seraph ward tests set their window through `withMinFightShare(... / target)`), the gear-scaling tests compute
@@ -1441,7 +1442,8 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
     3000 = 1200 × 2.5; the attribute sits at its 1024 cap) and `healBase()` is max health / 2.5. Then two seconds of
     three choir crystals heal `2 × 3 × CHOIR_HEAL × healBase()` (13.52) within 1. Checked to fail: with the choir's heal
     on `getMaxHealth()` it reports "33.79, expected 13.52"; with `CHOIR_HEAL` 0.015 the pure test reports "mends
-    0.675".
+    0.675". Since Task 33 the Seraph's base is 1550 and the test reads `baseMaxHealth()`, so it follows: effective
+    health 3875 = 1550 × 2.5, the attribute still at its 1024 cap, so `healBase()` (409.6) and both numbers stay.
   - 4-player pins for the other two sites and the break (review), each in a batch of its own with three extra survival
     players, `rescaleNow()`, and `healBase() / max health` checked against `1 / (1 + perPlayer × 3)` at the tuning in use
     (the default config: 0.4):
@@ -1835,7 +1837,8 @@ fights and the 10 surveys), one after another, each about 14 minutes:
   (3475 against 6880, provisional since Task 21) and the Seraph its target and the ±20 % (1992 against 2260 and against
   1.1.0's 2610, ×0.76).
 - **Run 2**, after the fit (the Seraph at 1550) with every target set from run 1 (the Seraph's from its own Standard
-  tests): all 70 passed. Its Standard solo medians set the final targets.
+  tests): all 70 passed. Its Standard solo medians set the final targets (run 3 repeats them but the Herald's, "The
+  reference, re-pinned").
 - **Run 3**, the final code (targets from run 2): all 70 passed. Every Standard solo median rounds to the target set
   from run 2 but the Sun Herald's (4800, against 4787 in runs 1 and 2: its known spread), so its row keeps Task 21's
   4800. The safety net held back nothing in any of run 3's 1092 fights, so no target changes a bench fight (the
@@ -1847,14 +1850,19 @@ fights and the 10 surveys), one after another, each about 14 minutes:
 every entity a bench fight makes got a UUID from its seed in `BossBench.constructed` (Entity draws it in a field
 initializer, before `EntityConstructing`), and the attackers seed-derived profile UUIDs (the Colossus and the Herald
 keep UUID-keyed hash collections). Kept only if the Sun Herald, the Void Sovereign and the Ender Colossus then repeated
-to the tick. Two runs of their six Standard tests, the same tests in the same order at two random starts:
+to the tick. Two runs of their six Standard tests, the same tests in the same order at two random starts. A fight is
+*the same* when its `[Bench]` line's fight ticks, total ticks, staggers, healed and netHeld are all equal in both runs
+(the key of Task 33's comparison script, not committed):
 
 | Test | Same fights in both runs |
 |---|---|
 | Sun Herald, 1 and 4 players | 5 of 5, 5 of 5 |
 | Ender Colossus, 1 player | 49 of 49 |
 | Void Sovereign, 1 and 4 players | 3 of 5, 3 of 5 |
-| Ender Colossus, 4 players | 3 of 49 |
+| Ender Colossus, 4 players | 4 of 49 |
+
+Outside that key the solo Colossus differs too: its `shimmers` (how often the safety net's shimmer showed) differ in
+31 of its 49 fights.
 
 So it was reverted; nothing of it is committed. (Those UUID-keyed collections are only looked up, never iterated, so
 their order could not matter.) A seeded profile has a trap of its own: the test world keeps every player's saved data
@@ -1872,7 +1880,9 @@ bench deleted the saved files before placing a player.
   Sovereign fights in one run: identical for 7893 ticks; then 7 draws from the boss's random land one tick later in the
   second (the state is equal again a tick later); 200 ticks later the boss picks another attack (unmaking against
   void_meteors) from the same random state, so the attacks it could start differed. In another pair the first attack
-  came a tick later (tick 42 against 43). The randoms are the same; the timing of some event differs.
+  came a tick later (tick 42 against 43). The randoms are the same; the timing of some event differs. "Identical for
+  7893 ticks" holds for the traced boss fields only: the trace's entity count (`ents`) diverges much earlier, at tick
+  3347, as the adds die (6 entities against 5; unverified what the extra one is).
 - *The level's random.* Seeded per fight as well (from the fight's seed, at its start): the two copies still differ (the
   Void Sovereign solo 1 of 5 the same, the Colossus at 4 players 4 of 49). Left out too.
 
@@ -1884,11 +1894,23 @@ attackers (made new for each fight, removed after it), not the randoms of the bo
 in the trace up to the event), not the level's random (above). Left as candidates, none of which `holdGround` or the
 clean-up resets: the blocks and the block light round the arena (the grid puts each test about 21 blocks from the
 last, inside the last arena's 9 × 9 chunks), the entity id counter, the absolute game time (fights start on a multiple
-of 40 ticks, not of longer periods), and static state in the mod's classes. `holdGround` only keeps a failed
-neighbour's clean-up off the arena; the bench's sweep removes entities. Catching any of these would take a
-fight-local world (the arena's blocks and light put back, a fresh server per test, ...), not a small test-side fix, so
-it is not fixed. The rule instead: every target and every pin comes from one full run (`-PtestOnly='^bench_'`); the
-runner orders the bench's batches the same way in every run.
+of 40 ticks, not of longer periods), and static state in the mod's classes. Three leads from Task 33's review of its
+logs, none verified:
+- *The entity count, above:* the two copies already hold different entities 3347 ticks into the trace, when the adds
+  die, long before the boss's own fields part.
+- *XP orbs (a hypothesis for the entity id counter):* vanilla merges XP orbs by their entity ids modulo 40
+  (`ExperienceOrb.canMerge`), and the two copies' entity ids differ (the boss's: 24 against 2862), so the adds' orbs
+  can merge differently in the two copies.
+- *The batch order:* the runner orders batches by the `HashMap` of `Collectors.groupingBy(TestFunction::batchName)` in
+  `GameTestBatchFactory.fromTestFunction`. It is stable only while the set of batch names stays the same: a new or
+  renamed batch can change a fight's predecessor. In run 3 the Magma Titan's solo test runs right after the Seraph's
+  Finale 4-player test.
+
+`holdGround` only keeps a failed neighbour's clean-up off the arena; the bench's sweep removes entities. Catching any of
+these would take a fight-local world (the arena's blocks and light put back, a fresh server per test, ...), not a small
+test-side fix, so it is not fixed. The rule instead: every target and every pin comes from one full run
+(`-PtestOnly='^bench_'`); the runner orders the bench's batches the same way in every run, as long as the set of batch
+names stays the same (the third lead).
 
 ### Attack survey
 
@@ -1907,7 +1929,9 @@ Run 1 against `BossBench.BASELINE_110`: every Standard fight with a baseline ins
 1. *The Ender Colossus, if it is too long:* it is not (×1.10 solo, ×1.07 at 4 players), so `CRYSTAL_HEAL` stays 0.0025.
 2. *Any boss still outside:* `baseMaxHealth()` × 1.1.0 fight ticks / 2.0 fight ticks (1-player numbers), to the nearest
    50: 1200 × 2610 / 1992 = 1572.3 → **1550**. Its `MAX_HEALTH` attribute default goes along (1200 → 1550), as the Sun
-   Herald and the Void Sovereign name theirs; the attribute is capped at 1024 either way, and the scaling sets it.
+   Herald and the Void Sovereign name theirs; the scaling sets the attribute, capped at 1024. Under Standard and Finale
+   both values lie above the cap; under Relaxed (health ×0.7) the solo Seraph was under it (840) and is now over it
+   (1085 effective: the attribute 1024, damage scale 1.06).
 
 Above the attribute cap the health is carried by the damage scale (`CelestialBoss.ATTRIBUTE_CAP`): 1550 is the
 attribute's 1024 × 1.51 (1200 was × 1.17), so the effective health really rises ×1.29. The fight rises more, ×1.40
@@ -1928,16 +1952,22 @@ a smaller hit ("Finale against Standard" above). One step was enough:
 - **Its place on the ladder.** With 1550 the Seraph has more health than the Nebula Leviathan after it (1400). Its
   fight stays the shorter of the two, barely (2798 against 2811 fight ticks; in 1.1.0 2610 against 2824): its armor
   is lower (18 against 20, toughness 10 both), and its health above 1024 goes through the damage scale as well.
+- **Resonance.** `ArmorStages.worth` pays a boss kill half its effective health, so a Standard solo Seraph kill pays
+  775 instead of 600; the kills a piece needs for stage II (600) and then stage III (1800) stay 1 and 3
+  (`ArmorStages.REQUIRED`, without the Resonance enchantment).
 - **Texts.** The Codex's Celestials page names its health: "1,200 health" → "1,550 health", German "1.200
   Lebenspunkte" → "1.550 Lebenspunkte" (`guide/GuideChapters.java`; `runData` regenerated `en_us.json` and
   `de_de.json`).
   No test hard-codes it (`grep -rn "1200" src/main/java/com/celestialascent/test/` finds other numbers only; the choir's
-  4-player test reads `baseMaxHealth()`). `docs/bosses2/LANE-GUIDE.md`'s boss table still says 1,200 (Task 34).
+  4-player test reads `baseMaxHealth()`). `docs/bosses2/LANE-GUIDE.md`'s boss table said 1,200 until Task 34.
 
 ### The reference, re-pinned
 
-`BossReference.ROWS` by Task 21's rule, from run 3: each typical hit is the survey's, each target length the
-Standard solo median rounded to the nearest 20.
+`BossReference.ROWS` by Task 21's rule: each typical hit is the survey's, each target length a Standard solo median
+rounded to the nearest 20. Which run: the targets were set from run 2's medians, and run 3's give the same rows, its
+Standard solo medians coinciding with run 2's except the Herald's (4800 against 4787), which keeps 4800 (Task 21's
+target, and what run 3's median rounds to); the safety net held nothing back in all 1092 fights of run 3, so a target
+cannot change a bench fight.
 
 | Boss | Typical hit | Target ticks (Task 21 → Task 33) | Standard solo median (run 3) | Standard minimum, per window | Finale minimum, per window |
 |---|---|---|---|---|---|
@@ -1973,8 +2003,9 @@ Standard solo median rounded to the nearest 20.
   in the run order are the Void Sovereign's and the Seraph's Finale tests at 4 players, and the fit changed the
   Seraph's: the order dependence above.
 - The Frost, Tide and Storm Titans' targets rise (800 → 860, 920 → 960, 800 → 820): since Task 23 their solo fights
-  no longer stagger (Task 21 measured them at the poise share 0.06). The Herald's stays 4800 (4787 in runs 1 and 2,
-  4800 in run 3: its known spread).
+  stagger at most once (run 3, Standard: the Tide Titan once in 5 of 5 fights, the Storm Titan in 4 of 5, the Frost
+  Titan in 2 of 5), where Task 21 measured them at the poise share 0.06 with 3 staggers each in the median fight. The
+  Herald's stays 4800 (4787 in runs 1 and 2, 4800 in run 3: its known spread).
 
 ### Fight bench after the balance pass
 
@@ -2048,9 +2079,79 @@ under "Fight bench (2.0)", with the 1.1.0 baseline and the ratio for the Standar
   (it did not end in 1.1.0). Nearest the edges: the Sentinel Construct solo, ×1.19 (744 against 627, 1.187), and at 4
   players ×1.17 (1439 against 1233); the Magma Titan at 4 players, ×1.16 (4073 against 3503).
 - **Every fight ends**, the Seraph's and the Colossus's at 4 players under Finale too.
-- **Finale / Standard** solo outside the plan's band of 1.15 to 1.35: the Astral Seraph (1.43: its choir, which a
-  longer stage 3 meets more often), the Sun Herald (1.38) and the Nebula Leviathan (1.351), the armor effect of "Finale
-  against Standard" above. The Colossus's 1.69 of run 1 was its safety net (above); now 1.33.
+- **Finale / Standard** solo outside the plan's band of 1.15 to 1.35: the Astral Seraph (1.43), the Sun Herald (1.38)
+  and the Nebula Leviathan (1.351). All three have the armor effect of "Finale against Standard" above; the Seraph's
+  1.43 is not its choir alone: Task 21's model (health and the armor formula alone) gives it about 1.33 at 1550 (1.34
+  at 1200, the table there), and its choir, which a longer stage 3 meets more often, adds the rest. The Colossus's 1.69
+  of run 1 was its safety net (above); now 1.33.
 - **Pins:** `BenchTests.check` (the Standard solo median within 10 % of the target; every Standard median with a
   baseline within ±20 %) and `AttackSurvey.finish` (the typical hit within 0.5 of the row's) all pass in run 3: "All 70
   required tests passed" (60 fights, 10 surveys).
+
+## Decisions taken where the spec was silent or the code differed
+
+The plan's thirteen (Task 34), corrected where later tasks changed the code, then the decisions taken during the
+balance pass; the numbers and tests of each are in its entry above.
+
+1. **Protection V** does not exist for a survival player (Protection's maximum is IV): the reference uses Protection IV
+   everywhere, Sharpness IV for the Titans and V from the Empire on.
+2. **Config comments** were English only: the new and changed `bosses` options carry an English and a German block (`DE:`
+   lines); the other sections keep theirs.
+3. **The operator command** registers in production (`boss/difficulty/BossCommands`); `core/DebugCommands` is
+   development-only.
+4. **"The gap after an attack never drops below 20 ticks"**: a faster pace never takes a gap below 20 ticks and never
+   shortens one that is already shorter (the stage-2 and stage-3 global gaps of 12 and 6 ticks stay). Combo cooldowns
+   are paced too. A slower pace lengthens every gap, the short ones too (Relaxed: 15 and 8, "Balance decisions"). Since
+   Task 28 a cooldown that limits what its attack does keeps its own value as a floor
+   (`BossAttack.cooldownNeverShortened`, the Colossus's crystals); hazards on their own clocks and a boss's immediate
+   answers stay unpaced (spec §1, `ba47331b`).
+5. **Poise counts what the safety net holds back**, so a stagger stays possible under Finale's tight window.
+6. **The safety net never holds back damage that bypasses invulnerability** (/kill, the void). A minor boss (the
+   Colossus's guards) has no safety net and no gear scaling (Task 12, spec `1185dd67`).
+7. **Target lengths count the ticks a boss can be hurt** (scenes and transitions left out), so scenes don't count against
+   the minimum fight length.
+8. **The ratchet keeps ratios** (not raw scores), saved with the boss. It holds them before the boss's reference gear,
+   which divides them when the mean is taken (`GearScaling.multipliers`), so a config change mid-fight (the gear
+   scaling's strength, the reference gear) applies at the next scaling update to every player already seen.
+9. **A Sovereign's Void Wraiths** hit through its damage factor (the spec lists minions, bullets, sun fire and the melee;
+   the wraiths fight for it too), and so do the Tide Titan's thrown tridents (Task 14, spec `a8ab8ec5`). A minion or
+   wraith whose boss is not loaded uses its boss type's tuning without gear scaling (the preset, the global options and
+   that boss's section: `BossMinion.damageFactor`); a ruin-guardian minion, which has no boss, the preset and the global
+   options (spec `d9e40ab4`); a wild wraith hits as vanilla. The effects a hit leaves keep their vanilla level and length.
+10. **The bench and the survey run only with `-Pbench`** (a normal suite run stays short: 1382 tests in about 6 minutes
+    at Task 33), one bench test per batch (5 fights, 49 for the Sentinel, the Colossus and the Seraph). Per-attack
+    damage comes from the survey's standing victim; the fight bench's attackers take the boss's attacks.
+11. **The chat line** names the boss with its article from a per-boss key (German articles differ); decimals are
+    translatable ("1.6", "1,6").
+12. **The star** is also put into the vanilla boss bar's name.
+13. **Balance rules R1 to R3** (single hits, totals to a standing player, damage over time) turn the survey's numbers into
+    values; the levitation chain is bounded by construction (test players never tick their effects). Where a rule and
+    the code clashed the coordinator decided, each in its entry: R1 over the plan's partial hits with per-cast budgets
+    keeping R2 (Tasks 25 and 31), the shrine's rings left vanilla (Task 24), the deferral and the settle step (Task 26),
+    the cooldown floor (Task 28), the repair's break on `healBase()` (Task 28b), the strict cap (Task 30), the black
+    hole's core as damage over time under one gate (Task 31). Items 14 to 23 list them.
+14. **Task 24, the Magma Titan's hot floor:** its own magma burns on its burn clock (under `BURN_CAP`) instead of as
+    vanilla's hot floor. Vanilla's escapes stay (sneaking, off the ground, and whatever vanilla refuses a hot floor:
+    fire immunity, Frost Walker, the fire damage game rule, the Ascendant set, Fire Resistance;
+    `MagmaHotFloor.vanillaRefuses`), and a step between two pulses burns on the next (the step record). The magma
+    shrine's rings stay natural magma: vanilla's hot floor, outside the cap.
+15. **Task 25, the molten rain:** R1 wins over R2 for a glob (6.5, not the plan's 4.5), and a per-cast budget
+    (`RAIN_HITS` 5) keeps R2. No lying telegraphs: no aimed glob at a player at the budget, and a glob landing on one
+    passes over it.
+16. **Task 26, the tsunami:** the crest's whole pass decides, not its first tick (`TideTitan.crestPass`); one settle step
+    (`TSUNAMI_SETTLE` 1) gives every pass at least 3 steps; standing above the crest counts as clearing it.
+17. **Task 28, the crystals' cooldown:** a floor (`cooldownNeverShortened`) instead of an unpaced cooldown, so a slower
+    pace still lengthens it; the gap counts from the last crystal gone, broken or expired (`EnderColossus.crystalsGone`).
+18. **Task 28b, the repair's counterplay:** the damage that breaks the Sentinel's self-repair off counts the same health
+    as the repair, `healBase()` (`SentinelConstruct.repairBreakShare()`).
+19. **Task 29, levitation:** a bullet never lifts a creature that is already levitating, from any source; the hit still
+    hurts and counts as a lift for the rest.
+20. **Task 30, the stage-3 crowd:** a strict cap (`ADD_CAP` 6, the guards still on their way counted); a guard stepping
+    out over it sends the youngest Riftling away.
+21. **Task 31, the Sovereign:** a whole-blast budget for the Unmaking (`UNMAKING_HITS` 3, no circle at a creature at its
+    budget); the black hole's core counts as damage over time, under one gate with the throne band (`DOT_GATE` 20).
+22. **Task 32, the wraiths:** a wraith removed for good (killed, discarded) is untracked at once; an unloaded one keeps
+    its slot for a grace; a returning one over the cap leaves.
+23. **Task 33, the fit:** the Astral Seraph's health by the plan's step for a boss still outside ±20 %
+    (`baseMaxHealth()` × 1.1.0 fight ticks / 2.0 fight ticks, to the nearest 50: 1200 → 1550); seeding the entities'
+    UUIDs was tried and reverted (the fights still did not repeat); one full bench run decides every target and pin.

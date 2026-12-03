@@ -820,6 +820,65 @@ pinned by `FxPolishTests`, the gallery's `fx_gallery_polish_*`.
   `SPHERE` or `SPREAD`) lays a band of its colour under its glow by day, as a light tube does: the Sentinel's blasts read
   violet, not as pale glass. The Herald's spreading sunburst and wind fronts keep their own look.
 
+### 3.11 Difficulty (B1: `boss/difficulty/`)
+
+Spec: `docs/superpowers/specs/2026-12-02-endgame-b1-difficulty-design.md`; numbers and every balance decision:
+`docs/bosses2/BALANCE.md`. All of it is server side: the config (COMMON) is not synced, so on a client `tuning()` is
+`BossTuning.DEFAULT`, and nothing a player sees may depend on it.
+
+| Call | Meaning |
+|---|---|
+| `tuning()` | the boss's `BossTuning`: a `retune` if one is set, else the preset, then `[bosses]`, then its own `[bosses.<id>]` (`BossTuning.forBoss`); read again on every scaling update, every `SCALING_EVERY` (100) ticks |
+| `damageFactor()` | the multiplier on every hit of the boss and its helpers: tuning damage x gear damage. `strike`, `strikeHazard`, `hitTarget` and `hitArea` apply it (all go through `strike(e, dmg, hazard)`); **a new damage path that does not go through them (a projectile's own hit, a helper that is no `BossMinion`) multiplies by it**, as the Colossus's bullets, the Herald's sun fire, the Tide Titan's thrown tridents and the Sovereign's wraiths do. The effects a hit leaves (Wither and the like) keep their vanilla level and length |
+| `BossMinion.damageFactor()` | its boss's; while its boss is not loaded, its boss type's tuning without gear scaling (`BossTuning.forBoss(bossType)`: the preset, the global options and that boss's section); a minion of no boss (a ruin's guardian) the preset and the global options |
+| `participants()` | players within `PARTICIPANT_RADIUS` (64) blocks (a box: the boss's bounding box grown by 64), alive, no spectators: they scale the health per player, and their gear counts (a creative player's does not) |
+| `gearMultipliers()`, `gearBest(uuid)` | the gear scaling now (x1 without it); a player's best ratios this fight (the ratchet, before the reference gear, saved as `GearBest`) |
+| `minorBoss()` | a minor boss (the Colossus's guards) has no safety net and no gear scaling; it keeps the rest of its type's tuning |
+| `minFightTicks()`, `paceWindowShare()`, `paceLost()` | the safety net: the reference target x `minFightShare` (0: no net, also for a minor boss or a boss without a reference row); the share of max health it may lose per `FightPace.WINDOW` (100) ticks; what it lost in the current window |
+| `netHeld()` | tests and the bench: everything the safety net has held back so far, as shares of max health (not saved) |
+| `finalDamage(src, dmg)` | a hit's final damage step, called by `SafetyNet` at the lowest priority of `LivingDamageEvent.Pre`, after the 8 % per-hit cap, armor, enchantments, effects and the other listeners: first the boss's own cut (`reduceFinalDamage`), then the safety net's window on what is left (`paceDamage`). One method, so the order is structural, never a matter of how listeners were registered. Server side (a client's damage passes unchanged); returns the health the boss loses, before absorption |
+| `reduceFinalDamage(src, dmg)` | the boss's own cut of a hit's final damage (after armor, enchantments and effects, before the safety net): what a shield, ward or shell of this boss takes away; none by default. Runs once per hit, server side, from `finalDamage`, so a cut with side effects (a shell losing health) may rely on that. The Astral Seraph's ward and the Magma Titan's shell override it (B1 Task 12 replaced their own `LivingDamageEvent.Pre` listeners): a boss's own cut goes here, never into a listener of its own |
+| `healBase()` | **a boss self-heal given as a share of max health uses it**: max health / (1 + perPlayer x (players - 1)), with the players its last scaling update counted (the gear and the preset's health stay in it). In attribute health points, as `heal` and `getMaxHealth()` are: above the 1024 cap the damage scale shrinks every hit by the same factor, so a share of the attribute is the same share of the effective health |
+| `BossAttack.cooldownNeverShortened()`, `hasCooldownFloor()`, `cooldownAt(pace)` | a cooldown that limits what the attack does (how often it may heal), not only the boss's tempo: a faster pace never shortens it below its own value, a slower one still lengthens it (the Colossus's healing_crystals). `finishAttack` stores `cooldownAt(attackPace)` |
+| `retune(t)`, `rescaleNow()` | tests and the bench: a tuning instead of the config (null: the config again); the scaling update now (players, gear, config) |
+| `BossTuning.legacy()` | Standard without gear scaling and safety net: for a test that measures raw damage or health shares |
+| `BossTuning.forPreset(p)`; `withGearScaling`, `withAttackPace`, `withMinFightShare`, `withDamage`, `withHealth`, `withPerPlayer`, `withReferenceGear`, `withShowScaling` | tests: a preset with the default global options; a copy with one value changed |
+| `addPoise(share)` | tests and showcase: top the poise up (one capped hit no longer staggers, BALANCE.md Task 23) |
+| `arena().standingTag(pos)` | the tag of this boss's edit standing at a position (`ArenaEdits.standingTag`, checked against the owner: its top layer's tag, the block still the one put there), or null: none, another boss's, untagged, broken or built over, an unloaded chunk. Read from the saved record (the Magma Titan's hot floor tells its own magma by it, Task 24) |
+| `BossReference.row(id)` | the reference gear, typical hit and target length. A new boss (B3) adds a row (its id in `BOSSES` also gives it a config section) and is measured with the bench; a boss without a row gets no gear scaling and no safety net |
+
+The attack pace (`BossTuning.pacedGap`) scales cooldowns, combo cooldowns and the global gap, never windows or scenes; a
+faster pace never takes a gap below 20 ticks or shortens one already shorter, nor a floored cooldown below its own.
+Hazards on their own clocks and a boss's immediate answers (its first attack, the hiding and out-of-reach rules) stay
+unpaced. The safety net (`SafetyNet`) cuts a hit's final damage on `LivingDamageEvent.Pre` at the lowest priority;
+what it holds back still counts toward the poise; damage that bypasses invulnerability is never held back.
+The bench: `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_'` (70 required tests: 60 fight tests and 10
+surveys, about 14 minutes; BALANCE.md says how to read them). Every target and pin comes from one such full run (§8).
+
+### 3.12 B1 balance patterns
+
+Rules (BALANCE.md), with `m` the boss's typical hit (`BossReference`): **R1** every single hit in `[ceilTo(0.5 m, 0.5),
+floorTo(2 m, 0.5)]`; **R2** one attack's total to a player who stands still at most `2.5 m` (`3.5 m` for an
+ultimate); **R3** everything a boss deals over time to one player together at most `0.5 m` a second. Patterns B2, B3 and
+C should reuse:
+
+- **One clock for damage over time.** One summed and capped hit per pulse (`MagmaTitan.burnTick`, `cappedBurn`,
+  `BURN_CAP`), or a per-victim gate: at most one hit a second from any of its sources (`VoidSovereign.dotStrike`,
+  `DOT_GATE`). Rule R3.
+- **A per-cast hit budget instead of a partial hit.** Whole hits only, at most so many a creature a cast, counted per
+  UUID in a count made new at the cast's start (`MagmaTitan.RAIN_HITS` and `RainCount`; `VoidSovereign.UNMAKING_HITS`
+  from `UNMAKING_PLAYER_BUDGET`), and no telegraph aimed at a creature the attack can no longer hurt. Rules R1 and R2.
+- **A vanilla hazard placed by a boss goes on the boss's clock and keeps vanilla's escapes** (`MagmaHotFloor`:
+  `vanillaRefuses`, the step record), told by the boss's own arena record (`arena().standingTag`).
+- **The whole pass of a moving hazard decides, not its first tick** (`TideTitan.crestPass`, `Fx2Hits.waveOver` and
+  `wavePassed`).
+- **Strict add caps.** Count pending summons too; a newcomer over the cap sends the youngest add away
+  (`EnderColossus.ADD_CAP`, `guardsPending`, `dismissSurplusRiftlings`). A tracked add removed for good frees its slot at
+  once, an unload keeps it for a grace, and a returning one over the cap leaves (`VoidSovereign.WRAITH_GRACE`,
+  `wraithCount`, `reportWraith`, `VoidWraith.remove`).
+- **Self-heals and their counterplay count health without the per-player bonus** (`healBase()`,
+  `SentinelConstruct.repairBreakShare()`).
+
 ---
 
 ## 4. Hard rules
@@ -1093,6 +1152,17 @@ Rules for writing them:
   every run (`colossus_ambush`, then `colossus_ambush_throw`, `colossus_guards`, `sovereign_unmaking_persist`). The
   cleanup should stop that cascade, but if failures still come in a run, fix the first one and rerun before you read
   the others as flakes.
+- **B1:** a test that depends on who stands near a boss (the health per player, the gear scaling, the chat line) gets a
+  batch of its own: test players of the same batch count as participants of every boss within 64 blocks. A test that
+  measures raw damage or health shares pins `boss.retune(BossTuning.legacy())`. Run a subset with
+  `./gradlew runGameTestServer -PtestOnly='<regex on batch:name>'`.
+- **Loose Void Wraiths need a player nearby** (B1 Task 32): `VoidWraith.removeWhenFarAway` is true, so a wraith with no
+  player within 128 blocks despawns at once, and in the full suite the grid can put every other test's player that far
+  off. A test with wraiths stands a player of its own by them (`BalanceTests.sovereignWithWraiths`: a survival player).
+- **A test that removes players removes only those it created** (B1 Task 32 review), never every player near its boss:
+  a neighbouring test's player can stand within reach, and that test still uses it.
+- **Mock players get a fresh random UUID** (`Bosses2Tests.survivalPlayer`, `BossBench`: `UUID.randomUUID()`): the test
+  world keeps every saved player (§8, Tests).
 
 ---
 
@@ -1234,6 +1304,21 @@ before you judge a shot. Back up the shots you report.
   of the pulse is tested again.
 - The Storm Titan's stage change starts a thunderstorm that never ends in the GameTest world: `CoreTests.cleanUp`
   clears it.
+- Test players count as participants of every boss within 64 blocks, other tests' bosses too (B1): its health per player,
+  its gear scaling and its chat line see them.
+- **The fight bench is not deterministic across contexts** (B1 Task 33): a fight varies slightly with what ran before it
+  in the same server. Entity UUIDs are not the cause (seeding them was tried and reverted). So every target and every
+  pin comes from one full `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_'` run, never from a subset (BALANCE.md,
+  "After the balance pass", *Repeatability*).
+- **`run/world/playerdata` keeps every saved mock player.** A fixed or repeated profile UUID reloads an earlier run's
+  player with its position and inventory (Task 33's seeded profiles crashed the second run on a GeckoLib packet to such
+  a player). Give mock players fresh random UUIDs, or delete the saved file first.
+
+**Editing files (B1)**
+- Edit with the Edit tool or byte-safe UTF-8 tools (Python reading and writing bytes, inserted text encoded as UTF-8):
+  most files in a checkout here are CRLF (`core.autocrlf`: the docs, most Java sources), Git Bash's `sed -i` strips the
+  CR, and a Latin-1 write once corrupted two files (Task 29). Keep a file's line endings and strict-decode it as UTF-8
+  before committing.
 
 **Art and GeckoLib**
 - Overhead arms flip `rz`; a biceps flex needs the upper arm's twist; raised arms need the shrug (`shrug(c)`).
@@ -1267,6 +1352,8 @@ before you judge a shot. Back up the shots you report.
 
 **Phase 3 has started: the consolidated TODO list, merged from this section and the three lanes' lists, is in
 `docs/bosses2/PHASE3.md`; track open work there.** This section is kept as it stood at the end of phase 1.
+Since B1: the poise against the cap and the fight lengths are decided (`POISE_SHARE` 0.09; every Standard fight with a
+1.1.0 baseline within ±20 % of it), see PHASE3.md "Balance" and BALANCE.md Tasks 23 and 33.
 
 - **Poise against the cap:** one capped hit (8 %) exceeds the 6 % poise, so a single strong hit staggers every 20 s.
   With strong modded weapons that may make bosses too easy. Consider requiring 2 hits or a higher share; decide in the
@@ -1294,7 +1381,7 @@ before you judge a shot. Back up the shots you report.
 | Magma Titan (600) | spec `:191` | `titans/MagmaTitan.java` | `titans/magma_titan.py` | no | 5 | `:42` (meteorAt, meteor), `:105` (eruption), `:145` (lava_pool) |
 | Sentinel Construct (300) | spec `:204` | `empire/SentinelConstruct.java` | `bosses/sentinel_construct.py` | **yes** (`torso`) | 5 | none |
 | Ender Colossus (900) | spec `:214` | `empire/EnderColossus.java` | `bosses/ender_colossus.py` | **yes** (`torso`) | 5 | `:149` (onPhaseChange) |
-| Astral Seraph (1,200, flies) | spec `:224` | `stars/AstralSeraph.java` | `bosses/astral_seraph.py` | no | 5 (halo, inner ring in the renderer) | `:65` (lance: light_lances, onPhaseChange's harmless lances) |
+| Astral Seraph (1,550, flies; 1,200 until B1 Task 33) | spec `:224` | `stars/AstralSeraph.java` | `bosses/astral_seraph.py` | no | 5 (halo, inner ring in the renderer) | `:65` (lance: light_lances, onPhaseChange's harmless lances) |
 | Nebula Leviathan (1,400, flies) | spec `:234` | `stars/NebulaLeviathan.java` | `bosses/nebula_leviathan.py` (+ `_mats`, `_view`) | no | 5 | `:121` (star_rain) |
 | Sun Herald (1,600) | spec `:244` | `stars/SunHerald.java` | `bosses/sun_herald.py` (+ `_mats`) | **yes** (`torso`) | 5 (flame disc, rays in the renderer; the walk starts sunk under the idle, the accepted exception to §5: below) | `:109` (eclipse) |
 | Void Sovereign (3,000) | spec `:254` | `abyss/VoidSovereign.java` | `bosses/void_sovereign.py` (+ `_mats`) | **yes** (`torso`) | 5 (halo, chest star in the renderer) | `:61` (meteor: void_meteors), `:152` (collapse), `:167` (unmaking: also `asUltimate`) |
