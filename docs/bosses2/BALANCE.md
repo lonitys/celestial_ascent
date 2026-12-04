@@ -479,7 +479,8 @@ that fight). None is a harness failure: in each the boss heals about as fast as 
   choirs) and about 550 under Finale, and the fight ends.
 
 Both are one cause: a heal that is a share of max health grows with the player count (health ×2.5 at 4 players under
-Standard, ×3.5 under Finale), while a group's damage grows ×1.2 at most (the boss's 10-tick hurt immunity takes at most
+Standard, ×3.5 under Finale, at the health per player of the time; ×1.6 and ×1.75 since 2026-12-04, "Group health"),
+while a group's damage grows ×1.2 at most (the boss's 10-tick hurt immunity takes at most
 2 full hits a second from any group, against a solo sword's 1 every 12 ticks). The spec now has a balance item for it
 (amended after Task 21, `3f9ffcae`): the Seraph's choir follows the Colossus's crystal rule (all of them, never broken,
 mend at most a quarter of its health; unbroken, a choir mends 67.5 % today), and self-heals given as a share of max
@@ -492,6 +493,7 @@ there too.
 
 The spec says a Finale fight runs "about 25 % longer" (health ×1.25 at reference gear). That holds solo. At 4 players
 the expected ratio is 1.40, because Finale also adds 60 % health per extra player instead of 50 %: 1.25 × 2.8 / 2.5.
+(Since the user's decision of 2026-12-04 it is 25 % instead of 20 %: 1.25 × 1.75 / 1.6 = 1.37, "Group health".)
 *Model* is what health and vanilla's armor formula alone give (the reference sword, the boss's armor and toughness from
 the survey, its tier weakness; no staggers, no heals).
 
@@ -637,8 +639,13 @@ fight more or less in the high cluster moves the median 5 to 6 % (1810 to 1836 a
 - **Chores take 100 ticks whatever the group:** four players break the Seraph's choir crystals or the Colossus's
   healing crystals no sooner than one. A heal that is a share of max health therefore grows with the player count
   (health ×2.5 at 4 players), while the group's damage does not (×1.2, the boss's hurt immunity): see "Did not finish".
+  (×2.5 was the +50 % per extra player of the time; since the user's decision of 2026-12-04 it is ×1.6 under Standard,
+  "Group health" below, and the self-heals count health without the bonus since Task 28b.)
 
 ## 1.1.0 baseline
+
+(Since the user's decision of 2026-12-04 the bench checks only the solo entries against 2.0's Standard fights; the
+4-player entries stay for information, since 2.0's group health changed on purpose: "Group health" at the end.)
 
 Measured by Task 22 at `56f46e07` (the 1.1.0 release commit on develop), in a temporary worktree detached there
 (`C:\modwork\ca_feature\bench110`), removed afterwards; nothing of it was committed. `BossBench`, `BenchGear`,
@@ -845,7 +852,8 @@ own; two capped hits within 3 s must, the shielded Astral Seraph's (×0.7) inclu
 - **0.09, not 0.08.** 0.08 also fits the rule (0.0723 ≤ 0.08 < 0.0912), and with it one crit in five hits would
   stagger the Frost and Storm Titans. But at 0.08 a capped hit that ignores armor takes exactly 0.08, right on the
   threshold (the poise must exceed it). 0.09 keeps a margin, so the plan's "largest multiple" stands. Task 33 or the
-  user may revisit it.
+  user may revisit it. **Confirmed by the user on 2026-12-04:** 0.09 stays, not 0.08, after being shown the trade-off
+  (decision 27).
 - **Unchanged:** what the safety net holds back still counts toward the poise (`CelestialBoss.hurt`), so staggers stay
   possible under Finale. The 3 s window, the 20 s lockout and the ultimate's stagger stay as they were.
 - **Texts:** the Codex's exhaustion paragraph and the JEI line say 9 % ("9 %" in German) and the Codex adds that one hit
@@ -1953,6 +1961,8 @@ a smaller hit ("Finale against Standard" above). One step was enough:
 - **Its place on the ladder.** With 1550 the Seraph has more health than the Nebula Leviathan after it (1400). Its
   fight stays the shorter of the two, barely (2798 against 2811 fight ticks; in 1.1.0 2610 against 2824): its armor
   is lower (18 against 20, toughness 10 both), and its health above 1024 goes through the damage scale as well.
+  **Confirmed by the user on 2026-12-04:** the Seraph keeps 1550, not 1400 to sit below the Leviathan, after being
+  shown the trade-off (decision 27).
 - **Resonance.** `ArmorStages.worth` pays a boss kill half its effective health, so a Standard solo Seraph kill pays
   775 instead of 600; the kills a piece needs for stage II (600) and then stage III (1800) stay 1 and 3
   (`ArmorStages.REQUIRED`, without the Resonance enchantment).
@@ -2092,7 +2102,8 @@ under "Fight bench (2.0)", with the 1.1.0 baseline and the ratio for the Standar
 ## Decisions taken where the spec was silent or the code differed
 
 The plan's thirteen (Task 34), corrected where later tasks changed the code, then the decisions taken during the
-balance pass and after the final review; the numbers and tests of each are in its entry above or in the item itself.
+balance pass and after the final review, and the user's decision of 2026-12-04 (item 27); the numbers and tests of each
+are in its entry above or in the item itself.
 
 1. **Protection V** does not exist for a survival player (Protection's maximum is IV): the reference uses Protection IV
    everywhere, Sharpness IV for the Titans and V from the Empire on.
@@ -2158,8 +2169,9 @@ balance pass and after the final review; the numbers and tests of each are in it
 22. **Task 32, the wraiths:** a wraith removed for good (killed, discarded) is untracked at once; an unloaded one keeps
     its slot for a grace; a returning one over the cap leaves.
 23. **Task 33, the fit:** the Astral Seraph's health by the plan's step for a boss still outside ±20 %
-    (`baseMaxHealth()` × 1.1.0 fight ticks / 2.0 fight ticks, to the nearest 50: 1200 → 1550); seeding the entities'
-    UUIDs was tried and reverted (the fights still did not repeat); one full bench run decides every target and pin.
+    (`baseMaxHealth()` × 1.1.0 fight ticks / 2.0 fight ticks, to the nearest 50: 1200 → 1550; confirmed by the user on
+    2026-12-04, decision 27); seeding the entities' UUIDs was tried and reverted (the fights still did not repeat); one
+    full bench run decides every target and pin.
 24. **The final review, evolution stages:** the gear score counts every item at stage I (`ArmorStages.asFirstStage`, a
     copy without the stage), so a stage's damage, armor and toughness never raise it. A stage is earned by kills
     (resonance, bosses above all), like the constellations, and spec §2 (line 86) leaves out what climbing the ladder
@@ -2184,6 +2196,24 @@ balance pass and after the final review; the numbers and tests of each are in it
 26. **Accepted after the final review, saves from before B1** (both transient, not changed):
     - a minion saved without a `BossType` uses the preset and the global options until it next sees its boss;
     - a Tide Titan trident still in flight in such a save hits as vanilla (it carries no mark).
+27. **The user's decision of 2026-12-04, group health:** +20 % health per extra player under Standard, +15 % under
+    Relaxed, +25 % under Finale (`scalePerPlayer` 0.5 → 0.2; `Preset.perPlayerFactor` Relaxed 0.7 → 0.75, Finale 1.2 →
+    1.25, Standard 1.0), so 4 players give health ×1.45, ×1.6 and ×1.75 instead of ×2.05, ×2.5 and ×2.8. Asked with the
+    bench's finding (a group's damage grows only about ×1.2, so 4-player fights lasted 1.9 to 2.5 times solo, 1.1.0
+    alike); the user chose the recommended option, the coordinator set the Relaxed and Finale rows.
+    - **Migration** (`ModConfig.migratePerPlayer`, a `ModConfigEvent.Loading`/`Reloading` handler registered in the
+      mod's constructor): a stored `scalePerPlayer` equal to the old default 0.5 exactly moves to 0.2, once, and logs
+      one INFO line; the marker `bosses.perPlayerMigrated` (set by the mod, false in every older file through FML's
+      correction) records the check, so 0.5 set again later stays; any other value stays. The handler runs under FML's
+      config lock and saves through the loaded config (`ILoadedConfig.save`). Renaming the key was rejected (it would
+      drop deliberate values). `PerPlayerMigrationTests`: the rule, a 1.1.0 file, a preview file, other values, a new
+      file, 0.5 set again, and the wiring on the live config.
+    - **The bench rule:** a Standard 4-player median must lie within ×1.10 to ×1.50 of the Standard solo median of the
+      same run (`BenchTests.check`, `GROUP_LOW`/`GROUP_HIGH`), instead of ±20 % of 1.1.0's 4-player length; the solo
+      ±10 % target and ±20 % to 1.1.0 stay; `BASELINE_110`'s 4-player entries stay for information.
+    - **Confirmed unchanged** at the same time, after the user saw the trade-offs: `POISE_SHARE` 0.09, not 0.08 (Task
+      23), and the Astral Seraph's 1550 health, not 1400 to sit below the Nebula Leviathan (Task 33, item 23).
+    - Numbers: "Group health (user decision, 2026-12-04)" at the end.
 
 ## Closing runs (Task 35)
 
@@ -2290,3 +2320,103 @@ stages (`40b39e05`):
   3): run order, it has no shield. Eight more moved by at most 1.1 %; the Standard ones are the Colossus at 4 players,
   8103 → 8143 (+0.5 %; its ratio to 1.1.0 1.07 → 1.08), and the Sovereign solo, 9207 → 9194. Every Standard ratio to
   1.1.0 stays within ±20 %; the Sentinel's solo 744 is unchanged.
+
+## Group health (user decision, 2026-12-04)
+
+Decision 27: +15 %, +20 % and +25 % health per extra player (Relaxed, Standard, Finale) instead of +35 %, +50 % and
++60 %, so 4 players give health ×1.45, ×1.6 and ×1.75 instead of ×2.05, ×2.5 and ×2.8. The bench once, at `8c6eb4d3`
+(the code, the texts and the new 4-player rule):
+
+```
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_'
+```
+
+"All 70 required tests passed" (60 fights, 10 surveys): every fight ends, and the safety net held back nothing in any
+of the 1092 fights. The full suite twice at `8c6eb4d3`: "All 1393 required tests passed" both times (1386 plus
+`PerPlayerMigrationTests`' six and `TuningTests.perPlayerHealthByPreset`); `runData` afterwards changed nothing. The
+migration itself ran on the test server's own `run/config/celestialascent-common.toml` (a file from before 2.0's
+marker, holding 0.5): one INFO line, 0.5 → 0.2, the marker set.
+
+*Before* is the second round's run above (`40b39e05`), the same bench with the old health per player. *Model* is the
+health at 4 players over a group's damage, ×1.2 (the boss's hurt immunity: a hit every 10 ticks against a solo
+sword's every 12).
+
+### The 4-player fights
+
+| Boss | Preset | 4 players before | After | Change | Min–max after | 4p / solo before | 4p / solo after | Model |
+|---|---|---|---|---|---|---|---|---|
+| Frost Titan | relaxed | 953 | 673 | −29.4 % | 663–673 | 1.70 | 1.20 | 1.21 |
+| Frost Titan | standard | 1663 | 1063 | −36.1 % | 1053–1063 | 1.93 | 1.23 | 1.33 |
+| Frost Titan | finale | 2493 | 1453 | −41.7 % | 1453–1463 | 2.36 | 1.34 | 1.46 |
+| Tide Titan | relaxed | 1063 | 743 | −30.1 % | 743–743 | 1.70 | 1.19 | 1.21 |
+| Tide Titan | standard | 1913 | 1183 | −38.2 % | 1183–1183 | 2.01 | 1.24 | 1.33 |
+| Tide Titan | finale | 2843 | 1633 | −42.6 % | 1633–1643 | 2.37 | 1.36 | 1.46 |
+| Storm Titan | relaxed | 933 | 643 | −31.1 % | 643–653 | 1.70 | 1.17 | 1.21 |
+| Storm Titan | standard | 1693 | 1043 | −38.4 % | 1033–1043 | 2.06 | 1.27 | 1.33 |
+| Storm Titan | finale | 2513 | 1453 | −42.2 % | 1443–1453 | 2.38 | 1.38 | 1.46 |
+| Magma Titan | relaxed | 2023 | 1323 | −34.6 % | 1243–1393 | 1.69 | 1.10 | 1.21 |
+| Magma Titan | standard | 4073 | 2203 | −45.9 % | 2103–2273 | 2.22 | 1.20 | 1.33 |
+| Magma Titan | finale | 6023 | 3333 | −44.7 % | 3133–3533 | 2.75 | 1.52 | 1.46 |
+| Sentinel Construct | relaxed | 787 | 555 | −29.5 % | 535–567 | 1.54 | 1.09 | 1.21 |
+| Sentinel Construct | standard | 1439 | 897 | −37.7 % | 867–917 | 1.93 | 1.21 | 1.33 |
+| Sentinel Construct | finale | 1991 | 1331 | −33.1 % | 1227–1415 | 2.10 | 1.41 | 1.46 |
+| Ender Colossus | relaxed | 3913 | 2553 | −34.8 % | 2493–2573 | 1.68 | 1.10 | 1.21 |
+| Ender Colossus | standard | 8143 | 4653 | −42.9 % | 4463–4783 | 2.36 | 1.35 | 1.33 |
+| Ender Colossus | finale | 12363 | 7013 | −43.3 % | 6733–7283 | 2.69 | 1.53 | 1.46 |
+| Astral Seraph | relaxed | 3383 | 2143 | −36.7 % | 2043–2143 | 1.95 | 1.24 | 1.21 |
+| Astral Seraph | standard | 6653 | 3953 | −40.6 % | 3783–4123 | 2.38 | 1.41 | 1.33 |
+| Astral Seraph | finale | 9883 | 5913 | −40.2 % | 5453–6153 | 2.47 | 1.48 | 1.46 |
+| Nebula Leviathan | relaxed | 3513 | 2203 | −37.3 % | 2203–2203 | 2.04 | 1.28 | 1.21 |
+| Nebula Leviathan | standard | 7103 | 4053 | −42.9 % | 4053–4073 | 2.53 | 1.44 | 1.33 |
+| Nebula Leviathan | finale | 10553 | 6033 | −42.8 % | 6023–6053 | 2.78 | 1.59 | 1.46 |
+| Sun Herald | relaxed | 5833 | 3753 | −35.7 % | 3753–3773 | 2.08 | 1.34 | 1.21 |
+| Sun Herald | standard | 10193 | 6503 | −36.2 % | 6493–6533 | 2.13 | 1.36 | 1.33 |
+| Sun Herald | finale | 14263 | 8913 | −37.5 % | 8903–8953 | 2.16 | 1.35 | 1.46 |
+| Void Sovereign | relaxed | 10183 | 7173 | −29.6 % | 7163–7203 | 1.58 | 1.12 | 1.21 |
+| Void Sovereign | standard | 17723 | 11333 | −36.1 % | 11323–11333 | 1.93 | 1.23 | 1.33 |
+| Void Sovereign | finale | 24813 | 15493 | −37.6 % | 15483–15523 | 2.16 | 1.35 | 1.46 |
+
+- **The check: every Standard 4p / solo lies in ×1.10 to ×1.50**, from 1.200 to 1.442: the Magma Titan 1.200, the
+  Sentinel Construct 1.206, the Void Sovereign 1.231, the Frost Titan 1.235, the Tide Titan 1.243, the Storm Titan
+  1.269, the Ender Colossus 1.346, the Sun Herald 1.358, the Astral Seraph 1.413, the Nebula Leviathan 1.442 (the
+  `[BenchGroup]` lines). Nearest the edge: the Leviathan, 0.058 under ×1.50.
+- **Under the model** (×1.33): the titans, the Sentinel and the Sovereign, by about the same factor as at +50 % (the
+  Frost Titan 1.93 against the model's 2.08 then, 1.23 against 1.33 now: ×0.93), so part of a fight's length does not
+  grow with the health. More staggers at 4 players help too (the Magma Titan 2 against 1, the Sovereign 6 against 4 in
+  the median fights), and the Sentinel's repair heals a share of its health without the bonus (`healBase()`: 0.054 of
+  its max health at 4 players against 0.100 solo).
+- **Over it:** the bosses above the attribute cap with heavy armor, the Nebula Leviathan (1400), the Astral Seraph
+  (1550, its choir too) and the Sun Herald (1600): more health is a bigger damage scale, which divides each hit before
+  the armor, and vanilla's armor formula takes a larger share of a smaller hit ("Finale against Standard"). The Ender
+  Colossus (1.35) adds its crystals and its adds, whose chores take 100 ticks for any group.
+- **Relaxed and Finale are reported, not pinned** (they had no pin, so none was adapted). Relaxed 1.09 to 1.34 (the
+  Sentinel 1.088 and the Colossus 1.096 under 1.10), Finale 1.34 to 1.59 (the Leviathan 1.59, the Colossus 1.53, the
+  Magma Titan 1.52 over 1.50). **Finale / Standard at 4 players** against the model 1.37 (1.25 × 1.75 / 1.6): the
+  Frost, Tide, Storm Titans, the Herald and the Sovereign 1.37 to 1.39; the Sentinel 1.48, the Leviathan 1.49, the
+  Seraph 1.50, the Magma Titan and the Colossus 1.51 (the armor effect, the Magma Titan's shell and the heals, as solo).
+
+### Standard at 4 players against 1.1.0 (information only now)
+
+| Boss | 4 players after | 1.1.0 | Ratio after | Ratio before |
+|---|---|---|---|---|
+| Frost Titan | 1063 | 1683 | 0.63 | 0.99 |
+| Tide Titan | 1183 | 1933 | 0.61 | 0.99 |
+| Storm Titan | 1043 | 1713 | 0.61 | 0.99 |
+| Magma Titan | 2203 | 3503 | 0.63 | 1.16 |
+| Sentinel Construct | 897 | 1233 | 0.73 | 1.17 |
+| Ender Colossus | 4653 | 7543 | 0.62 | 1.08 |
+| Astral Seraph | 3953 | did not end | – | – |
+| Nebula Leviathan | 4053 | 7133 | 0.57 | 1.00 |
+| Sun Herald | 6503 | 10233 | 0.64 | 1.00 |
+| Void Sovereign | 11333 | 17833 | 0.64 | 0.99 |
+
+### The solo fights
+
+25 of the 30 solo medians are unchanged; the solo fights have one player, so the health per player never applies.
+Four moved by at most 0.2 % (the Sun Herald's Finale 6607 → 6594, the Void Sovereign's Relaxed 6438 → 6425, Standard
+9194 → 9207 and Finale 11495 → 11508: their known spread). The Frost Titan's Finale moved 1056 → 1082 (+2.5 %): its
+five fights fall into two clusters, 1056 with one stagger and 1082 with none, and the median has taken both before
+(1082 in Task 33's run 3, 1069 in Task 35 and the first round, 1056 in the second round) with no change to the Frost
+Titan: run order, the 4-player fights before it now being shorter ("After the balance pass", *Order dependence*). Every
+Standard solo pin passes as before: the ten targets within 10 %, and every ratio to 1.1.0 unchanged at two decimals
+(the Sentinel's 744 against its limit of 752.4).

@@ -33,7 +33,9 @@ One value sets a server's whole boss difficulty: `bosses.preset = relaxed | stan
 | Attack pace (the gaps between attacks) | ×1.25 | ×1.0 | ×0.8 |
 | Gear scaling strength | 0 (off) | 0.5 | 1.0 |
 | Minimum fight length (share of the boss's target length) | off | 40 % | 70 % |
-| Extra health per added player (× the global `scalePerPlayer`) | ×0.7 (+35 %) | ×1.0 (+50 %) | ×1.2 (+60 %) |
+| Extra health per added player (× the global `scalePerPlayer`, default 0.2) | ×0.75 (+15 %) | ×1.0 (+20 %) | ×1.25 (+25 %) |
+
+- **Health per added player:** corrected by the user's decision of 2026-12-04 (see "User decision 2026-12-04: group health" at the end). Until then the row read ×0.7 (+35 %), ×1.0 (+50 %) and ×1.2 (+60 %) of a `scalePerPlayer` of 0.5.
 
 - **Attack pace** scales only the gaps between attacks: each attack's own cooldown and the global gap after it.
   - Except where a cooldown is a limit on what the attack does (the Colossus's crystals): a faster pace never shortens it below its own value.
@@ -48,7 +50,8 @@ One value sets a server's whole boss difficulty: `bosses.preset = relaxed | stan
 preset = "standard"          # relaxed | standard | finale
 healthMultiplier = 1.0       # stays, multiplies the preset
 damageMultiplier = 1.0       # stays, multiplies the preset
-scalePerPlayer = 0.5         # stays, the preset multiplies it
+scalePerPlayer = 0.2         # stays, the preset multiplies it (0.5 until 2026-12-04, see the end)
+perPlayerMigrated = true     # set by the mod: scalePerPlayer was checked for the old default
 lootShare = 0.05             # stays
 showScaling = true           # the chat line at the start of a fight (see section 3)
 
@@ -68,7 +71,7 @@ referenceGear = -1.0         # multiplies this boss's reference gear (2.0 = expe
   
   B3's final boss adds its own section.
 - **Comments:** today every option is commented in English only. The new and changed `bosses` options get English plus a `DE:` line.
-- **Existing installs** keep their values. A file without `preset` reads as `standard`, so nothing changes for them.
+- **Existing installs** keep their values. A file without `preset` reads as `standard`, so nothing changes for them. The one exception: a `scalePerPlayer` still at the old default 0.5 moves to 0.2 once (the amendment of 2026-12-04 at the end).
 - **Changes** to the file take effect at the boss's next scaling update (every 100 ticks).
 - **One resolver** (`BossTuning`) gives a boss type its effective values: the preset, then the global options, then the boss's section.
   - All boss damage goes through it, including the places that read `ModConfig.BOSS_DAMAGE_MULT` directly today: minions, the Colossus's bullets, the Herald's sun fire, and the boss melee in `CelestialBoss`. The Tide Titan's thrown tridents carry a mark and go through it too (a player's trident a warded boss throws back stays unscaled). A minion or wraith whose boss is gone (unloaded) uses its boss type's tuning without gear scaling; a ruin-guardian minion, which has no boss, uses the preset and global options; wild and ruin-guardian wraiths stay vanilla. Effects a hit leaves (Wither and the like) keep their vanilla level and length: the hit is scaled, never its effect.
@@ -136,7 +139,7 @@ A GameTest harness that measures a boss fight the same way every time:
 - **Recorded:** the fight length, the damage each attack deals, and the damage over time per second (stacked hazards included).
 - **Settings:** each preset, 1 and 4 players.
 
-**Target for Standard:** each boss's fight length within ±20 % of 1.1.0 at the same gear.
+**Target for Standard:** each boss's fight length within ±20 % of 1.1.0 at the same gear. Since the amendment of 2026-12-04 (at the end) this holds for the solo fights; a Standard fight at 4 players must last ×1.10 to ×1.50 of the same boss's solo fight in the same run.
 - 1.1.0 is measured with the same bench in a temporary worktree at the 1.1.0 release commit (`56f46e07`, develop). That bench code is never committed to develop.
 - The numbers go into a table in `docs/bosses2/BALANCE.md`. Each boss's target length in `BossReference` comes from there.
 
@@ -158,7 +161,7 @@ A GameTest harness that measures a boss fight the same way every time:
   - the possible fifth Void Wraith after an unload.
 - **Seraph:** the choir's crystals follow the Colossus's crystal rule: all of them, never broken, mend at most a quarter of its health. (Found by the bench, Task 21: today a choir mends up to 67.5 %.)
 - **Self-heals and the player count.**
-  - **The problem:** a boss's heals that are a share of its max health also grow with the health per player. A group's damage only grows about ×1.2 (the boss's hurt immunity caps any group at about two full hits a second), but at 4 players its health is ×2.5 under Standard and ×3.5 under Finale. A heal therefore costs a group about twice the fight time it costs one player. The bench found this in Task 21: the Seraph at 4 players does not finish under Standard or Finale, because its choir outheals the group.
+  - **The problem:** a boss's heals that are a share of its max health also grow with the health per player. A group's damage only grows about ×1.2 (the boss's hurt immunity caps any group at about two full hits a second), but at 4 players its health is ×2.5 under Standard and ×3.5 under Finale (at the health per player of the time; since the amendment of 2026-12-04 ×1.6 and ×1.75). A heal therefore costs a group about twice the fight time it costs one player. The bench found this in Task 21: the Seraph at 4 players does not finish under Standard or Finale, because its choir outheals the group.
   - **The rule:** such heals count the boss's health without the per-player bonus: its max health divided by `1 + perPlayer × (players − 1)`. That covers the Seraph's choir, the Colossus's crystals and the Sentinel's self-repair.
   - **Unchanged:** the gear multiplier and the preset's health still count, because players' damage grows with them.
 
@@ -178,7 +181,21 @@ A GameTest harness that measures a boss fight the same way every time:
   - attack pace scaling gaps but not windups;
   - every boss damage path going through `BossTuning`;
   - the chat line's thresholds.
-- **The bench numbers,** checked against the ±20 % target as a test with a tolerance. It is slow, so it runs in its own batch.
+- **The bench numbers,** checked against the ±20 % target as a test with a tolerance (since 2026-12-04 the solo fights; the 4-player fights against their solo fights). It is slow, so it runs in its own batch.
+
+## User decision 2026-12-04: group health
+
+**Why.** Each extra player within 64 blocks added `scalePerPlayer` (0.5) × the preset's factor: +35 %, +50 % or +60 % health. A group's damage grows only about ×1.2, because a boss takes a full hit at most twice a second (its hurt immunity), so 4-player fights lasted 1.9 to 2.5 times as long as solo (1.1.0 alike). Asked on 2026-12-04, the user chose the recommended option, +20 % per extra player under Standard, with Relaxed and Finale adjusted to match:
+
+| Preset | Factor × `scalePerPlayer` 0.2 | Per extra player | 4 players, health × | Expected 4 players / solo (group damage ×1.2) |
+|---|---|---|---|---|
+| Relaxed | ×0.75 | +15 % | 1.45 | about 1.2 |
+| Standard | ×1.0 | +20 % | 1.60 | about 1.33 |
+| Finale | ×1.25 | +25 % | 1.75 | about 1.46 |
+
+- **Migration.** NeoForge keeps a value already written in `celestialascent-common.toml`, so every server that ran 1.1.0 or a 2.0 preview holds `scalePerPlayer = 0.5`. A stored value that still equals the old default 0.5 exactly counts as untouched and moves to 0.2, once: the marker `perPlayerMigrated` (set by the mod) records that the check ran, so an admin who sets 0.5 again afterwards keeps it. Any other value is the admin's choice and stays. Renaming the key was rejected: it would silently drop deliberate values.
+- **The bench rule.** Standard solo stays within ±20 % of 1.1.0 (§4). A Standard fight at 4 players is no longer compared with 1.1.0's 4-player length, since its health changed on purpose: its median must lie within ×1.10 to ×1.50 of the same boss's Standard solo median, both from the same run. Relaxed and Finale stay reported, not pinned.
+- **Confirmed unchanged** at the same time, after the user saw the trade-offs: the poise share stays 0.09 (not 0.08), and the Astral Seraph keeps 1,550 health (not 1,400 to sit below the Nebula Leviathan). Both are recorded in `docs/bosses2/BALANCE.md`.
 
 ## Out of scope for B1
 - Ascension tiers and the boss rush (B2).

@@ -449,6 +449,11 @@ damage and the gear scaling multiply every hit).
   | Sun Herald | 4800 / 4826 | 0.99 | 10193 / 10233 | 1.00 |
   | Void Sovereign | 9207 / 9259 | 0.99 | 17713 / 17833 | 0.99 |
 
+  The 4-player columns are Task 33's, at +50 % health per extra player. Since the user's decision of 2026-12-04 (+20 %
+  under Standard, +15 % Relaxed, +25 % Finale) the 4-player fights are much shorter and no longer compared with 1.1.0:
+  a Standard 4-player fight must last ×1.10 to ×1.50 of its solo fight (BALANCE.md, "Group health"; the solo ±20 %
+  stays).
+
 - [x] **Magma** (T): the molten rain deals 49 to a player standing still, a lava pool 25, all damage over time at once up
   to 11 a second.
   Done in B1 (Task 24, `b4b1d336`, `413d4507`, review `8940d5bd`, `df01a965`; Task 25, `03084719`, review `0708ba02`,

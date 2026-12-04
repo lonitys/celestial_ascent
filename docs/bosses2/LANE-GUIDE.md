@@ -1318,6 +1318,11 @@ before you judge a shot. Back up the shots you report.
   752.4 (1.1.0's 627 × 1.2); its fights with a repair reach 757, and run order alone has moved the median between 731 and
   744. A reordered bench (a new or renamed batch in B2, say) can flip its check without any Sentinel change: if
   `BenchTests.check` fails on the Sentinel, look at its median against that edge first.
+- **Standard at 4 players is held to its own solo fight** (the user's decision of 2026-12-04: +20 % health per extra
+  player under Standard, +15 % Relaxed, +25 % Finale): `BenchTests.check` wants the 4-player median within ×1.10 to
+  ×1.50 of the solo median of the same run (the pair's second test to finish checks it; `[BenchGroup]` log lines give
+  every preset's ratio). 1.1.0's 4-player lengths are logged for information only. A server file that still holds the
+  old `scalePerPlayer` 0.5 moves to 0.2 once (`ModConfig.migratePerPlayer`, marker `bosses.perPlayerMigrated`).
 - **`run/world/playerdata` keeps every saved mock player.** A fixed or repeated profile UUID reloads an earlier run's
   player with its position and inventory (Task 33's seeded profiles crashed the second run on a GeckoLib packet to such
   a player). Give mock players fresh random UUIDs, or delete the saved file first.
@@ -1368,7 +1373,9 @@ Since B1: the poise against the cap and the fight lengths are decided (`POISE_SH
   balance pass with sub-project B's presets.
 - **`passiveTick` during a stagger:** auras and ambient hazards (Storm strikes, Magma aura) keep running while the boss
   is staggered. Revisit if it plays badly.
-- **Fight lengths** within ±20 % of 1.1.0 at the same gear (plan, Phase 3).
+- **Fight lengths** within ±20 % of 1.1.0 at the same gear (plan, Phase 3). Since the user's decision of 2026-12-04
+  this holds for the solo fights; a Standard 4-player fight lasts ×1.10 to ×1.50 of its solo fight (BALANCE.md, "Group
+  health").
 - **A `findReady(predicate, target)` helper** (Task 7 idea) does not exist; `canStart(a, target)` over `moveset()` does
   the same. Add one if two lanes write the same loop.
 - **`groundingPulseWithoutOwnAntiAir`** needs a test boss once no unconverted ground boss is left (section 8).
