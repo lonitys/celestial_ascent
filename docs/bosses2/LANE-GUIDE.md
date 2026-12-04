@@ -878,6 +878,10 @@ C should reuse:
   `wraithCount`, `reportWraith`, `VoidWraith.remove`).
 - **Self-heals and their counterplay count health without the per-player bonus** (`healBase()`,
   `SentinelConstruct.repairBreakShare()`).
+- **Gear stages stay out of the gear score** (sub-project C's stages IV and V too): stage bonuses come from the STAGE
+  component in an ItemAttributeModifierEvent handler, with modifier ids `celestialascent:stage_*`
+  (`ArmorStages.isStageModifier`), never baked into the stack's ATTRIBUTE_MODIFIERS; otherwise the gear score would
+  count them (`ArmorStages.asFirstStage`).
 
 ---
 

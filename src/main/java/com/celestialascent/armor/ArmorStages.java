@@ -131,6 +131,10 @@ public final class ArmorStages {
      * above all), like the constellations, and climbing the ladder must never make a boss tougher, so nothing a stage
      * adds counts (the weapons' damage, the armor's armor and toughness, whatever a later stage or another mod's handler
      * reads from it). The stack itself when it carries no stage, else a copy without it: that covers every stage above I.
+     * <p>
+     * The contract for later stages: stage bonuses come from the STAGE component in an ItemAttributeModifierEvent handler
+     * (with ids {@link #isStageModifier} knows), never baked into the stack's ATTRIBUTE_MODIFIERS; otherwise the gear
+     * score would count them.
      */
     public static ItemStack asFirstStage(ItemStack s) {
         if (!s.has(STAGE.get())) return s;
