@@ -1,5 +1,6 @@
 package com.celestialascent.core;
 
+import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.Preset;
 import com.electronwill.nightconfig.core.CommentedConfig;
@@ -11,6 +12,7 @@ import org.slf4j.Logger;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -35,6 +37,10 @@ public final class ModConfig {
 
     /** The per-boss sections by boss id path, in ladder order (BossReference.BOSSES). */
     public static final Map<String, BossSection> BOSS_SECTIONS;
+    /** Ascension tiers (B2a): on or off, and the health and damage of tiers II to V (AscensionTier reads and validates the lists). */
+    public static final ModConfigSpec.BooleanValue ASCENSION_ENABLED;
+    public static final ModConfigSpec.ConfigValue<List<? extends Number>> ASCENSION_HEALTH;
+    public static final ModConfigSpec.ConfigValue<List<? extends Number>> ASCENSION_DAMAGE;
     public static final ModConfigSpec.BooleanValue CINEMATIC_SCENES;
     /** Read by the arena edits ({@link com.celestialascent.boss.ArenaEdits#enabled()}). */
     public static final ModConfigSpec.BooleanValue ARENA_CHANGES;
@@ -116,6 +122,26 @@ public final class ModConfig {
             b.pop();
         }
         BOSS_SECTIONS = Collections.unmodifiableMap(sections);
+        b.pop();
+        b.push("ascension");
+        ASCENSION_ENABLED = b.comment(
+                        "Ascension tiers: a boss you have defeated can be fought again at tier II to V (sneak + right-click its summoning block to choose).",
+                        "false turns them off: every boss fights at tier I and the summoning blocks offer only tier I; what players have won stays recorded.",
+                        "DE: Aufstiegsstufen: Ein besiegter Boss kann erneut auf Stufe II bis V bekämpft werden (Schleichen + Rechtsklick auf seinen Beschwörungsblock wählt sie).",
+                        "DE: false schaltet sie ab: Jeder Boss kämpft auf Stufe I, und die Beschwörungsblöcke bieten nur Stufe I an; was Spieler gewonnen haben, bleibt gespeichert.")
+                .define("enabled", true);
+        ASCENSION_HEALTH = b.comment(
+                        "Health multiplier of tiers II, III, IV and V, on top of the difficulty preset and the boss's own section: four values, each 1.0 or more.",
+                        "A list that breaks this falls back to [1.2, 1.4, 1.6, 1.8].",
+                        "DE: Lebenspunkte-Multiplikator der Stufen II, III, IV und V, zusätzlich zur Schwierigkeitsstufe und zum Abschnitt des Bosses: vier Werte, jeder 1.0 oder mehr.",
+                        "DE: Eine Liste, die das nicht erfüllt, fällt auf [1.2, 1.4, 1.6, 1.8] zurück.")
+                .<Number>defineList("healthPerTier", AscensionTier.DEFAULT_HEALTH, () -> 1.0, o -> o instanceof Number);
+        ASCENSION_DAMAGE = b.comment(
+                        "Damage multiplier of tiers II, III, IV and V (every hit of the boss and its helpers), on top of the preset and the section: four values, each 1.0 or more.",
+                        "A list that breaks this falls back to [1.25, 1.5, 1.75, 2.0].",
+                        "DE: Schadensmultiplikator der Stufen II, III, IV und V (jeder Treffer des Bosses und seiner Helfer), zusätzlich zur Schwierigkeitsstufe und zum Abschnitt: vier Werte, jeder 1.0 oder mehr.",
+                        "DE: Eine Liste, die das nicht erfüllt, fällt auf [1.25, 1.5, 1.75, 2.0] zurück.")
+                .<Number>defineList("damagePerTier", AscensionTier.DEFAULT_DAMAGE, () -> 1.0, o -> o instanceof Number);
         b.pop();
         b.push("fights");
         CINEMATIC_SCENES = b.comment("Boss scenes: letterbox bars and a title card when a boss appears, changes stage and dies; the boss cannot be hurt",
