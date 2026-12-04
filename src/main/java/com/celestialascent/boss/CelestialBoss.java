@@ -427,7 +427,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     // ---- minions (boss overhaul) ----
 
-    /** Most minions of one boss alive at a time. */
+    /** Most minions of one boss alive at a time, at tiers I to III ({@link #maxMinions()}: x1.5 from tier IV on). */
     public static final int MAX_MINIONS = 4;
     /** Minions appear this far from the boss's centre (blocks, horizontally), plus the part of its half width past a block. */
     public static final double MINION_MIN_DIST = 3, MINION_MAX_DIST = 6;
@@ -457,7 +457,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * Whether the boss calls minions as a stage change begins (default true): two at the start of the TRANSITION to
-     * stage 2, three to stage 3, still at most {@link #MAX_MINIONS} alive. A boss with adds of its own opts out.
+     * stage 2, three to stage 3, still at most {@link #maxMinions()} alive. A boss with adds of its own opts out.
      */
     protected boolean minionsOnStageChange() {
         return true;
@@ -472,8 +472,21 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }
     }
 
+    /** Most of its minions alive at a time: {@link #MAX_MINIONS}, from tier IV on x1.5 (B2a spec §1, more adds). */
+    public int maxMinions() {
+        return scaledCap(MAX_MINIONS);
+    }
+
     /**
-     * Calls up to {@code n} of its minions ({@link #minionType()}), at most {@link #MAX_MINIONS} alive at a time: each on
+     * An add cap of this boss at its tier ({@link AscensionTier#cap}): x1.5 from tier IV on, rounded down. Every strict cap
+     * on adds takes its number from here (and every gate derived from one), the counting stays the boss's own.
+     */
+    public int scaledCap(int base) {
+        return activeTier().cap(base);
+    }
+
+    /**
+     * Calls up to {@code n} of its minions ({@link #minionType()}), at most {@link #maxMinions()} alive at a time: each on
      * safe ground {@link #MINION_MIN_DIST} to {@link #MINION_MAX_DIST} blocks from the boss that the boss can see (never
      * behind a wall or on another floor, never inside blocks, in liquid, fire or other creatures, never over the void or
      * a deep drop: a minion without such a spot is left out),
@@ -486,7 +499,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (n <= 0 || !(level() instanceof ServerLevel sl) || minorBoss || isRemoved() || isDeadOrDying() || !minionsEnabled()) return 0;
         EntityType<? extends BossMinion> type = minionType();
         if (type == null) return 0;
-        int room = Math.min(n, MAX_MINIONS - minionCount());
+        int room = Math.min(n, maxMinions() - minionCount());
         int made = 0;
         LivingEntity target = getTarget();
         for (int i = 0; i < room; i++) {
@@ -1991,7 +2004,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * A stage change: the TRANSITION scene (it ends the running attack and a stagger), poise afresh (the stagger
      * lockout stays), "phase2" / "phase3", a shockwave that pushes everyone back without damage, then the boss's own
      * {@link #onPhaseChange} (visuals, arena; no damage, spec 1.6), its minions ({@link #minionsOnStageChange}: two for
-     * stage 2, three for stage 3, at most {@link #MAX_MINIONS} alive) and the new stage's name. The Stage Breaker window
+     * stage 2, three for stage 3, at most {@link #maxMinions()} alive) and the new stage's name. The Stage Breaker window
      * opens when the scene ends.
      */
     private void beginPhase(int newPhase) {

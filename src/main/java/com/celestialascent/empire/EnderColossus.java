@@ -230,10 +230,15 @@ public class EnderColossus extends CelestialBoss {
     public static final double GUARD_MIN = 6, GUARD_MAX = 9;
     /** How far from it its death and removal reach its guards (blocks); one farther dies on its own check. */
     public static final double GUARD_REACH = 64;
-    /** The most adds (its guards and Riftlings) alive at once (B1 balance: the stage-3 crowd; BALANCE.md). */
+    /** The most adds (its guards and Riftlings) alive at once (B1 balance: the stage-3 crowd; BALANCE.md), at tiers I to III. */
     public static final int ADD_CAP = 6;
-    /** Guards of the stage change in progress that are called but have not stepped out yet (they count against {@link #ADD_CAP}). */
+    /** Guards of the stage change in progress that are called but have not stepped out yet (they count against {@link #addCap()}). */
     private int guardsPending;
+
+    /** {@link #ADD_CAP} at its tier (x1.5 from tier IV on, B2a): the most guards and Riftlings alive at once. */
+    public int addCap() {
+        return scaledCap(ADD_CAP);
+    }
 
     // ---- scenes: the clip ticks the server times its effects to (ender_colossus_anims.py reads them) ----
     /**
@@ -1755,19 +1760,19 @@ public class EnderColossus extends CelestialBoss {
     }
 
     /**
-     * Its Riftlings fill only what its guards leave of {@link #ADD_CAP}: the guards alive and those the stage change has
-     * called but that are still stepping out (the framework calls its minions first). The framework's cap of
-     * four minions stays; {@code n} is how many more to add.
+     * Its Riftlings fill only what its guards leave of {@link #addCap()}: the guards alive and those the stage change has
+     * called but that are still stepping out (the framework calls its minions first). The framework's cap of minions
+     * ({@link #maxMinions()}) stays; {@code n} is how many more to add.
      */
     @Override
     public int summonMinions(int n) {
         // guards() counts only guards within GUARD_REACH (64), a guard's own leash and death range: a far guard holds no slot.
         int guards = (int) guards().stream().filter(g -> g.isAlive()).count() + guardsPending;
-        return super.summonMinions(Math.min(n, Math.max(0, ADD_CAP - guards - minionCount())));
+        return super.summonMinions(Math.min(n, Math.max(0, addCap() - guards - minionCount())));
     }
 
     /**
-     * A guard has joined: while its guards and Riftlings alive stand over {@link #ADD_CAP}, the youngest Riftling (the one
+     * A guard has joined: while its guards and Riftlings alive stand over {@link #addCap()}, the youngest Riftling (the one
      * least invested in the fight) goes back into a rift: discarded (no drops, no XP), with a small rift and a sound where
      * it stood. The guards are never cut (they are the 1.x stage change). {@code tickCount} is not saved: after a reload
      * "youngest" falls back to the list order, which is harmless (the cap holds all the same).
@@ -1777,7 +1782,7 @@ public class EnderColossus extends CelestialBoss {
             // guards() counts only guards within GUARD_REACH (64), a guard's own leash and death range: a far guard holds no slot.
             int guards = (int) guards().stream().filter(g -> g.isAlive()).count();
             List<BossMinion> rifts = minions();
-            if (rifts.isEmpty() || guards + rifts.size() <= ADD_CAP) return;
+            if (rifts.isEmpty() || guards + rifts.size() <= addCap()) return;
             BossMinion youngest = rifts.get(0);
             for (BossMinion m : rifts) if (m.tickCount < youngest.tickCount) youngest = m;
             Vec3 at = youngest.position();

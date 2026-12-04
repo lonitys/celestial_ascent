@@ -480,10 +480,10 @@ public class NebulaLeviathan extends FlyingBoss {
                     endBurrow();
                 }));
 
-        // Two Starlings appear round it (at most four of its minions alive).
+        // Two Starlings appear round it (at most its cap of minions alive: 4, at tier IV 6).
         attacks.add(BossAttack.of("starspawn").phase(1).range(0, 40).cooldown(600).weight(6)
                 .windup(16).active(4).recovery(14)
-                .when((b, t) -> minionsEnabled() && minionCount() < MAX_MINIONS - 1)
+                .when((b, t) -> minionsEnabled() && minionCount() < maxMinions() - 1)
                 .onStart((b, t, i) -> playSound(SoundEvents.WARDEN_SONIC_CHARGE, 2f, 1.6f))
                 .onImpact((b, t, i) -> {
                     summonMinions(STARLINGS_SUMMONED);

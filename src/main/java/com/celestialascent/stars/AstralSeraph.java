@@ -440,10 +440,10 @@ public class AstralSeraph extends FlyingBoss {
                     featherVolleys(aimZone, aimDir);
                 }));
 
-        // Two Crystal Wardens appear around it (at most four of its minions alive).
+        // Two Crystal Wardens appear around it (at most its cap of minions alive: 4, at tier IV 6).
         attacks.add(BossAttack.of("crystal_wardens").phase(1).range(0, 40).cooldown(600).weight(6)
                 .windup(16).active(4).recovery(14)
-                .when((b, t) -> minionsEnabled() && minionCount() < MAX_MINIONS - 1)
+                .when((b, t) -> minionsEnabled() && minionCount() < maxMinions() - 1)
                 .onStart((b, t, i) -> playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 2.5f, 0.6f))
                 .onImpact((b, t, i) -> {
                     summonMinions(WARDENS_SUMMONED);

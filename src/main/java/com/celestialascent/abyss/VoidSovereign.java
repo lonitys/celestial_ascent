@@ -65,7 +65,7 @@ import java.util.WeakHashMap;
  *       black_hole (a vortex that pulls everyone round it in: walk out of it), abyssal_rend (a long wedge of void before
  *       it), shadow_step (the gap closer: it steps out of the shadows behind its target and cleaves), void_snare
  *       (anti-air: a chain of void drags a flier down, grounded);</li>
- *   <li>stage 2 adds wraith_call (its Void Wraiths, at most {@link #WRAITH_CAP}), collapse (the ground caves in under
+ *   <li>stage 2 adds wraith_call (its Void Wraiths, at most {@link #wraithCap()}), collapse (the ground caves in under
  *       everyone near) and void_chains (up to three chained to it for 4 s: farther than 8 blocks yanks them back and
  *       hurts); the combo shadow_rend chains shadow_step, void_cleave and abyssal_rend;</li>
  *   <li>stage 3 adds unmaking (the ultimate: it blinks onto four players in turn, a blast each, hurting one at most
@@ -177,15 +177,20 @@ public class VoidSovereign extends CelestialBoss {
     private static final int SNARE_WINDUP = 12, SNARE_ACTIVE = 6;
 
     // ---- wraith_call ----
-    /** Most of its Void Wraiths alive at once (as the framework's cap of boss minions). */
+    /** Most of its Void Wraiths alive at once (as the framework's cap of boss minions), at tiers I to III. */
     public static final int WRAITH_CAP = 4;
     private static final int WRAITH_WINDUP = 15;
     /**
      * Ticks a wraith of its own that is not loaded (an unload) still counts toward the cap (it reports back within
      * CHECK_TICKS). The clock starts at the first {@code wraiths()} call that misses it, not at the unload, so the grace
-     * can run longer than this; that errs toward the cap (never a fifth).
+     * can run longer than this; that errs toward the cap (never one over it).
      */
     public static final int WRAITH_GRACE = 2 * VoidWraith.CHECK_TICKS;
+
+    /** {@link #WRAITH_CAP} at its tier (x1.5 from tier IV on, B2a): the most of its wraiths at once. */
+    public int wraithCap() {
+        return scaledCap(WRAITH_CAP);
+    }
 
     // ---- collapse ----
     /** collapse: whom it reaches, the circle under each and its damage; the ground in it caves in for COLLAPSE_HOLD ticks. */
@@ -591,12 +596,12 @@ public class VoidSovereign extends CelestialBoss {
     }
 
     private void registerStageTwo() {
-        // Its Void Wraiths come out of the dark (at most WRAITH_CAP of them at once).
+        // Its Void Wraiths come out of the dark (at most wraithCap() of them at once: 4, at tier IV 6).
         attacks.add(BossAttack.of("wraith_call").phase(1).range(0, 40).cooldown(240).weight(8)
                 .windup(WRAITH_WINDUP).active(4).recovery(11)
-                .when((b, t) -> minionsEnabled() && wraithCount() < WRAITH_CAP)
+                .when((b, t) -> minionsEnabled() && wraithCount() < wraithCap())
                 .onImpact((b, t, i) -> {
-                    callWraiths(Math.min(2 + phase(), WRAITH_CAP - wraithCount()), t);
+                    callWraiths(Math.min(2 + phase(), wraithCap() - wraithCount()), t);
                     playSound(SoundEvents.VEX_CHARGE, 3f, 0.5f);
                 }));
 
@@ -1587,12 +1592,12 @@ public class VoidSovereign extends CelestialBoss {
 
     /**
      * One of its Void Wraiths reports in from its own check (it loaded again): a tracked one counts again; one it forgot
-     * (a long unload) is taken back only while that keeps within {@link #WRAITH_CAP}, else this returns false and the
-     * wraith leaves (a new one took its place meanwhile: never a fifth).
+     * (a long unload) is taken back only while that keeps within {@link #wraithCap()}, else this returns false and the
+     * wraith leaves (a new one took its place meanwhile: never one over the cap).
      */
     boolean reportWraith(VoidWraith w) {
         if (!w.isAlive() || !getUUID().equals(w.sovereignId())) return false;
-        if (!wraithIds.contains(w.getUUID()) && wraithCount() >= WRAITH_CAP) return false;
+        if (!wraithIds.contains(w.getUUID()) && wraithCount() >= wraithCap()) return false;
         trackWraith(w);
         return true;
     }

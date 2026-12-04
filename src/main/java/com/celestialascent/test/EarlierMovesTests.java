@@ -96,6 +96,39 @@ public final class EarlierMovesTests {
         h.succeed();
     }
 
+    /**
+     * Task 7's rule on a real boss's lists, the Frost Titan's slam ({@code phases(0, 1)}) and its stage-3 form slam_triple
+     * ({@code phase(2)}): in its stage 2 (index 1) at tier III the slam drops and slam_triple comes; at tier I the other way
+     * round; in its stage 1 (index 0) at tier III it still slams (one stage early, not two).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = MOVES, timeoutTicks = 100)
+    public static void frostSlamGivesWayToItsTripleAtTierThree(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.5)); // 4 blocks before it: both slams reach (5.5, 6)
+        try {
+            for (int stage = 0; stage <= 1; stage++) {
+                CelestialBoss b = AttackSurvey.spawnInStage(h, type("frost_titan"), stage);
+                try {
+                    b.setNoAi(true);
+                    BossAttack slam = b.attack("slam"), triple = b.attack("slam_triple");
+                    h.assertTrue(slam != null && triple != null, "the Frost Titan has slam and slam_triple");
+                    String at = "stage index " + stage + " (distance " + b.distanceTo(p) + ")";
+                    b.setAscensionTier(AscensionTier.I);
+                    h.assertTrue(b.canStart(slam, p), at + ", tier I: slam");
+                    h.assertFalse(b.canStart(triple, p), at + ", tier I: no slam_triple");
+                    b.setAscensionTier(AscensionTier.III);
+                    CoreTests.eq(h, stage == 0, b.canStart(slam, p), at + ", tier III: slam only in stage 1");
+                    CoreTests.eq(h, stage == 1, b.canStart(triple, p), at + ", tier III: slam_triple in stage 2");
+                } finally {
+                    b.discard();
+                }
+            }
+        } finally {
+            CoreTests.removePlayers(h, p);
+        }
+        h.succeed();
+    }
+
     /** A test boss whose phase is loaded, at a spot on the floor, with a player 2 blocks off (its swipe reaches 3). */
     private static TestBoss testBoss(GameTestHelper h, int stage) {
         TestBoss boss = new TestBoss(h.getLevel());

@@ -2483,6 +2483,8 @@ Not in the plan's grep, but found for later tasks: `BossTuning`, `BossReference`
 
 **Each boss's case** (verified against each `registerAttacks` at `82d19ad0`; no boss overrides `phaseThresholds()`, all ten have three stages; every boss is gated by stage, so the spec's fallback, a combo cooldown x0.8 for a boss without stage gating (`comboPace`, `stageGated`), applies to none of the ten: it is implemented for future bosses and tested on the test boss):
 
+Real stage N (index) gets, at tier III, the attacks and combos whose `minPhase` is N + 1.
+
 | Boss | Gained in stage 1 (index 0) at tier III | Gained in stage 2 (index 1) at tier III | Notes |
 |---|---|---|---|
 | Frost Titan | blizzard, glacier_wall, avalanche | slam_triple (replaces slam: `slam` is `phases(0,1)`), absolute_zero (ultimate), shatter, combo glacial_shatter | `tripleSlam`'s last wave and ice_spikes leave frost spikes only in its real stage 3 (`phase() >= 2`); shatter on its own still needs frost (`hasFrost`); as glacial_shatter's last link in the real stage 2 it bursts only the frost of glacier walls (or their frost lines) standing then, else it hits nothing |
@@ -2497,6 +2499,23 @@ Not in the plan's grep, but found for later tasks: `BossTuning`, `BossReference`
 | Void Sovereign | wraith_call, collapse, void_chains, combo shadow_rend | unmaking (ultimate), abyssal_throne | wraith_call's count `2 + phase()` and the darkness aura follow the real stage |
 
 No attack gained early needs state that only a stage change sets up: the Sentinel's pylons only zap, the Seraph's pillars only shield it, the Leviathan's rim and rifts and the Storm Titan's rods belong to no attack. One brings stage setup forward: the Colossus's healing_crystals plans and raises its pillars itself when no stage change has (as for a Colossus loaded straight into stage 2), so at tier III its pillars can stand in stage 1; the stage change then rebuilds only missing ones. Tests: `EarlierMovesTests` (`b2a_moves`, `b2a_moves_ai`).
+
+#### Tier IV: more adds
+
+**The mechanism.** Every strict add cap takes its number from `CelestialBoss.scaledCap(base)` = `activeTier().cap(base)`: x1.5 from tier IV on, rounded down (`AscensionTier.cap`; with `ascension.enabled = false` the active tier is I). Every gate derived from a cap scales with it. The strict-cap logic of B1 Tasks 30 and 32 stays exactly as it is, on the larger number: the pending guards count against the Colossus's cap, a guard arriving over it sends the youngest Riftling away, an unloaded wraith keeps its slot for its grace, and a returning wraith over the cap leaves. The spec's "pending-summon counts" are read as the counts the caps count (`guardsPending`, the wraiths missing within `WRAITH_GRACE`): they keep counting against the larger cap. The per-call wave sizes stay (coordinator decision 4).
+
+| Cap | Where | Tiers I to III | Tiers IV and V | Used by |
+|---|---|---|---|---|
+| `CelestialBoss.MAX_MINIONS` | `summonMinions`'s room, through `maxMinions()` | 4 | 6 | every boss with a minion type: the four titans' minions, the Sentinel's drones, the Colossus's Riftlings (also under `ADD_CAP`), the Seraph's wardens, the Leviathan's starlings, the Herald's acolytes |
+| `crystal_wardens` gate | `AstralSeraph`: `minionCount() < maxMinions() - 1` | 3 | 5 | at IV it calls with up to 4 alive (two more make 6) |
+| `starspawn` gate | `NebulaLeviathan`: the same | 3 | 5 | as the wardens |
+| `shield_drones` gate | `SentinelConstruct`: `minionCount() < maxMinions()` | 4 | 6 | a minor-boss guard still raises none |
+| `EnderColossus.ADD_CAP` | its `summonMinions` override and `dismissSurplusRiftlings`, through `addCap()` | 6 | 9 | guards and Riftlings, `guardsPending` counted; the Riftlings alone still stop at `maxMinions()` |
+| `VoidSovereign.WRAITH_CAP` | `wraith_call`'s check and count, `reportWraith`, through `wraithCap()` | 4 | 6 | wraiths, the missing ones within `WRAITH_GRACE` counted |
+
+Unchanged on purpose: the per-call counts (`STAGE_MINIONS` {0, 2, 3}, `SHIELD_DRONES` 2, `WARDENS_SUMMONED` 2, `STARLINGS_SUMMONED` 2, the guards' `phase + 1`, the wraiths' `2 + phase()`), and what is no add: the Storm's static fields and chain links, the Leviathan's rift spots, the Colossus's rifts (a hazard, Task 10), its healing crystals and the Seraph's choir crystals (heals: defensive, B1 decision 25), the Tide's bubbles and tridents.
+
+Tests: `MoreAddsTests` (`b2a_adds`: the minion cap on every boss, the three summon gates, the Colossus's crowd, the Sovereign's wraith call and a returning wraith; `b2a_adds_dismiss`: the youngest Riftlings sent away over nine). B1's strict-cap tests (`BalanceTests.colossus*`, `sovereign*`, `MinionTests.minionCapHolds`, the Sentinel's, Seraph's and Leviathan's cap tests) run at tier I and pass unchanged.
 
 ### The one-shot cap
 

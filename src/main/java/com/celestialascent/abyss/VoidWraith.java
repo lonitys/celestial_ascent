@@ -37,7 +37,7 @@ import java.util.UUID;
  * either: it keeps watch where it was placed (its post, saved), drifting at most {@link #GUARD_LEASH} blocks from it
  * before it turns back, until it has someone to fight.
  *
- * <p>Its Sovereign never has more than {@link VoidSovereign#WRAITH_CAP} (B1 spec §4): an unloaded wraith keeps its slot
+ * <p>Its Sovereign never has more than {@link VoidSovereign#wraithCap()} (B1 spec §4): an unloaded wraith keeps its slot
  * for {@link VoidSovereign#WRAITH_GRACE} ticks, one removed for good frees it at once ({@link #remove}), and one that
  * comes back from a long unload while the Sovereign already has the cap loaded leaves (a discard, no loot, no XP) at its
  * check.
@@ -184,7 +184,7 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
             sovereignPos = s.blockPosition();
             missed = 0;
             // Counts toward its cap again after a time in an unloaded chunk; a wraith the Sovereign had forgotten (a long
-            // unload) and replaced leaves instead of making a fifth (no loot, no XP: a discard).
+            // unload) and replaced leaves instead of going over the cap (no loot, no XP: a discard).
             if (!s.reportWraith(this)) {
                 sl.sendParticles(net.minecraft.core.particles.ParticleTypes.SCULK_SOUL, getX(), getY() + 0.5, getZ(), 8, 0.3, 0.3, 0.3, 0.05);
                 playSound(net.minecraft.sounds.SoundEvents.VEX_DEATH, 0.3f, 0.6f);

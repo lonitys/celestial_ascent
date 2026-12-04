@@ -505,7 +505,7 @@ public class SentinelConstruct extends CelestialBoss {
         // effect: a faster attack pace never shortens it (cooldownNeverShortened, spec §1).
         attacks.add(BossAttack.of("shield_drones").phase(1).range(0, 24).cooldown(700).cooldownNeverShortened().weight(8)
                 .windup(16).active(6).recovery(12)
-                .when((b, t) -> minionsEnabled() && !minorBoss() && minionCount() < MAX_MINIONS && !shielded())
+                .when((b, t) -> minionsEnabled() && !minorBoss() && minionCount() < maxMinions() && !shielded())
                 .onStart((b, t, i) -> playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.8f))
                 .onImpact((b, t, i) -> raiseShield()));
     }
