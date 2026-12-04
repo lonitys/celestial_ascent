@@ -1367,9 +1367,21 @@ public class TideTitan extends TitanBoss {
         return Set.copyOf(tideWater);
     }
 
+    // ---- its lingering durations at its tier (B2a: CelestialBoss.hazardTicks) ----
+
+    /** Ticks the tide stands ({@link #TIDE_TICKS}; x1.5 from tier IV on). */
+    public int tideTicks() {
+        return hazardTicks(TIDE_TICKS);
+    }
+
+    /** Ticks a refused tide's field lasts ({@link #TIDE_FALLBACK_TICKS}; x1.5 from tier IV on). */
+    public int tideFallbackTicks() {
+        return hazardTicks(TIDE_FALLBACK_TICKS);
+    }
+
     /**
      * Raises the tide around where the titan stands: the first layer now, the second ({@code height} 2) a few ticks
-     * later, each with its reef wall, all draining {@link #TIDE_TICKS} ticks from now. A tide still standing drains first
+     * later, each with its reef wall, all draining {@link #tideTicks()} ticks from now. A tide still standing drains first
      * (in the same tick, so its water flows nowhere). If the first layer is refused (arena changes off, mob griefing,
      * a claim, another boss's edit, lava near, a biome cold enough to freeze it), a tide field stands in for it instead:
      * it slows, and for the attack's tide ({@code stageChange} false) it stings too. A refused second layer leaves the
@@ -1383,7 +1395,7 @@ public class TideTitan extends TitanBoss {
         Vec3 ground = floor(position());
         int gy = Mth.ceil(ground.y - 0.01);
         BlockPos centre = BlockPos.containing(getX(), gy, getZ());
-        long until = level().getGameTime() + TIDE_TICKS;
+        long until = level().getGameTime() + tideTicks();
         if (!arena().allowed() || !fillLayer(centre, gy, TIDE, until, p -> false)) {
             tideField(ground, stageChange);
             return false;
@@ -1734,9 +1746,9 @@ public class TideTitan extends TitanBoss {
     private void tideField(Vec3 centre, boolean stageChange) {
         Telegraph area = Telegraph.circle(centre, TIDE_RADIUS);
         if (stageChange) {
-            Hazard.start(this, area, TIDE_FALLBACK_TICKS, 20, this::wade); // no damage at a stage change
+            Hazard.start(this, area, tideFallbackTicks(), 20, this::wade); // no damage at a stage change
         } else {
-            Hazard.start(this, area, TIDE_FALLBACK_TICKS, 20, e -> {
+            Hazard.start(this, area, tideFallbackTicks(), 20, e -> {
                 strikeHazard(e, 2);
                 wade(e);
             });

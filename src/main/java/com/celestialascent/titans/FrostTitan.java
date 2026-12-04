@@ -472,11 +472,11 @@ public class FrostTitan extends TitanBoss {
     /**
      * A ring of ice spikes around a point: clusters of ice crystals bursting up round it at {@code radius} (half as many
      * clusters as {@code count} spikes, at least 5, each a short crystal wall across the ring), standing {@code life}
-     * ticks. As {@code frost} they stay {@link #SPIKE_LINGER} ticks instead, as frost that shatter can burst (everything
+     * ticks. As {@code frost} they stay {@link #spikeLinger()} ticks instead, as frost that shatter can burst (everything
      * within its reach of them).
      */
     private void spikeRing(Vec3 c, double radius, int count, int life, boolean frost) {
-        int ticks = frost ? SPIKE_LINGER : life;
+        int ticks = frost ? spikeLinger() : life;
         int n = Math.max(5, (count + 1) / 2);
         double turn = random.nextDouble() * Math.PI * 2, chord = 2 * Math.PI * radius / n * 0.62;
         for (int k = 0; k < n; k++) {
@@ -487,7 +487,7 @@ public class FrostTitan extends TitanBoss {
             if (frost) addFrost(new FrostFx(fx(crystals), at.subtract(along), at.add(along), false));
             else attackFx(crystals);
         }
-        if (frost) artifacts().spikes(FROST, new ArrayList<>(), Telegraph.circle(c, radius).grown(SHATTER_REACH), level().getGameTime() + SPIKE_LINGER);
+        if (frost) artifacts().spikes(FROST, new ArrayList<>(), Telegraph.circle(c, radius).grown(SHATTER_REACH), level().getGameTime() + ticks);
     }
 
     /** The spike line from segment {@code first} to segment {@code last} (exclusive) of the running ice_spikes. */
@@ -508,10 +508,11 @@ public class FrostTitan extends TitanBoss {
         Vec3 dir = aimDir;
         Vec3 origin = aimFrom;
         boolean frost = phase() >= 2;
+        int linger = spikeLinger();
         if (frost) {
             Telegraph row = Telegraph.line(spikeLine(0, SPIKE_SEGMENTS).origin(), spikeLine(0, SPIKE_SEGMENTS).origin()
                     .add(dir.scale(SPIKE_SPACING * SPIKE_SEGMENTS)), 0.45);
-            artifacts().spikes(FROST, new ArrayList<>(), row.grown(SHATTER_REACH), level().getGameTime() + SPIKE_LINGER);
+            artifacts().spikes(FROST, new ArrayList<>(), row.grown(SHATTER_REACH), level().getGameTime() + linger);
         }
         telegraph(spikeLine(1, SPIKE_SEGMENTS), stageColor(), SPIKE_STEP * (SPIKE_SEGMENTS - 1));
         playSound(SoundEvents.GLASS_BREAK, 2f, 0.7f);
@@ -521,7 +522,7 @@ public class FrostTitan extends TitanBoss {
                 Vec3 a = ground(origin.x + dir.x * (SPIKE_SPACING * seg + 0.7), origin.z + dir.z * (SPIKE_SPACING * seg + 0.7), origin.y);
                 if (seg % 2 == 0) {
                     double len = SPIKE_SPACING * Math.min(2, SPIKE_SEGMENTS - seg);
-                    Fx2.Spec wall = Fx2.wall(a, a.add(dir.scale(len)), 2.2 + random.nextDouble() * 1.0, frost ? SPIKE_LINGER : 34)
+                    Fx2.Spec wall = Fx2.wall(a, a.add(dir.scale(len)), 2.2 + random.nextDouble() * 1.0, frost ? linger : 34)
                             .material(Fx2.Material.ICE).width(0.9);
                     if (frost) addFrost(new FrostFx(fx(wall), a, a.add(dir.scale(len)), false));
                     else attackFx(wall);
@@ -934,14 +935,37 @@ public class FrostTitan extends TitanBoss {
         }
     }
 
+    // ---- its lingering durations at its tier (B2a: CelestialBoss.hazardTicks) ----
+
+    /** Ticks a glacier wall and its crystals stand ({@link #WALL_TICKS}; x1.5 from tier IV on). */
+    public int wallTicks() {
+        return hazardTicks(WALL_TICKS);
+    }
+
+    /** Ticks a refused wall's frost line lasts ({@link #WALL_FALLBACK_TICKS}; x1.5 from tier IV on). */
+    public int wallFallbackTicks() {
+        return hazardTicks(WALL_FALLBACK_TICKS);
+    }
+
+    /** Ticks its stage-3 frost spikes stand ({@link #SPIKE_LINGER}; x1.5 from tier IV on). */
+    public int spikeLinger() {
+        return hazardTicks(SPIKE_LINGER);
+    }
+
+    /** Ticks a refused freeze's frost field lasts ({@link #FREEZE_FALLBACK_TICKS}; x1.5 from tier IV on). */
+    public int freezeFallbackTicks() {
+        return hazardTicks(FREEZE_FALLBACK_TICKS);
+    }
+
     /**
      * The walls rise, a row every 2 ticks from the impact: timed arena edits tagged {@link #FROST}, saved, which end by
-     * themselves after {@link #WALL_TICKS} (also with the titan unloaded or after a restart) and give back what was
+     * themselves after {@link #wallTicks()} (also with the titan unloaded or after a restart) and give back what was
      * under them, frozen ground too. A wall the arena refuses outright becomes a frost line instead: a hazard that hurts
      * and slows, frost too.
      */
     private void raiseWalls() {
-        ArenaEdits.Group frost = arena().group(FROST, level().getGameTime() + WALL_TICKS);
+        int life = wallTicks();
+        ArenaEdits.Group frost = arena().group(FROST, level().getGameTime() + life);
         for (WallPlan w : wallPlans) {
             LineWall wall = LineWall.raise(this, w.columns(), WALL_HEIGHT, r -> r == WALL_HEIGHT - 1 ? BLUE_ICE : PACKED_ICE, WALL_ROW_DELAY, frost);
             if (wall.refused()) {
@@ -952,7 +976,7 @@ public class FrostTitan extends TitanBoss {
             // sinking as it melts (its blocks are the wall; the crystals are looks only, standing on its top in the open air,
             // where they are lit: drawn from inside the blocks they took the blocks' darkness)
             Vec3 up = new Vec3(0, WALL_HEIGHT + 0.05, 0);
-            Fx2.Handle crystals = fx(Fx2.wall(w.from().add(up), w.to().add(up), WALL_CRYSTAL_HEIGHT, WALL_TICKS)
+            Fx2.Handle crystals = fx(Fx2.wall(w.from().add(up), w.to().add(up), WALL_CRYSTAL_HEIGHT, life)
                     .material(Fx2.Material.ICE).width(1.4));
             addFrost(new FrostFx(crystals, w.from(), w.to(), true));
         }
@@ -960,15 +984,16 @@ public class FrostTitan extends TitanBoss {
         playSound(SoundEvents.GENERIC_EXPLODE.value(), 1f, 0.6f);
     }
 
-    /** The stand-in for a refused glacier wall: a frost line for {@link #WALL_FALLBACK_TICKS} that hurts (2) and slows. */
+    /** The stand-in for a refused glacier wall: a frost line for {@link #wallFallbackTicks()} that hurts (2) and slows. */
     private void frostLine(WallPlan w) {
-        Hazard line = Hazard.start(this, Telegraph.line(w.from(), w.to(), 0.75), WALL_FALLBACK_TICKS, 20, e -> {
+        int life = wallFallbackTicks();
+        Hazard line = Hazard.start(this, Telegraph.line(w.from(), w.to(), 0.75), life, 20, e -> {
             strikeHazard(e, 2);
             chill(e, 30, 1);
         });
         artifacts().hazard(FROST, line, SHATTER_REACH);
         // a low ridge of ice crystals along its line (looks only)
-        addFrost(new FrostFx(fx(Fx2.wall(w.from(), w.to(), 0.9, WALL_FALLBACK_TICKS).material(Fx2.Material.ICE).width(1.2)), w.from(), w.to(), false));
+        addFrost(new FrostFx(fx(Fx2.wall(w.from(), w.to(), 0.9, life).material(Fx2.Material.ICE).width(1.2)), w.from(), w.to(), false));
     }
 
     // ------------------------------------------------------------------ the frozen ground (stage changes)
@@ -989,7 +1014,7 @@ public class FrostTitan extends TitanBoss {
             int step = SpreadingRings.step(radius, sceneTicksLeft(), FREEZE_STEP);
             SpreadingRings.spread(this, BlockPos.containing(getX(), getY(), getZ()), radius, step, FREEZE_MIN_SHARE, this::freezeColumn,
                     // No arena edits: a frost field that slows (no damage: the frozen ground it stands for does not hurt).
-                    () -> Hazard.start(this, Telegraph.circle(centre, radius), FREEZE_FALLBACK_TICKS, 20, e -> chill(e, 30, 0)),
+                    () -> Hazard.start(this, Telegraph.circle(centre, radius), freezeFallbackTicks(), 20, e -> chill(e, 30, 0)),
                     () -> spikeRing(centre, radius + 1.5, 12 + radius, Math.max(50, sceneTicksLeft() + 40), false));
         }
     }

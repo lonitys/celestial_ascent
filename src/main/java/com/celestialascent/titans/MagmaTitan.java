@@ -285,12 +285,13 @@ public class MagmaTitan extends TitanBoss {
         final Hazard hazard;
         /** Its lava, drawn: it goes with the pool. */
         final Fx2.Handle drawn;
-        int left = POOL_PULSES;
+        int left;
         long counted = -1;
 
-        Pool(Hazard hazard, Fx2.Handle drawn) {
+        Pool(Hazard hazard, Fx2.Handle drawn, int pulses) {
             this.hazard = hazard;
             this.drawn = drawn;
+            this.left = pulses;
         }
 
         void discard() {
@@ -945,7 +946,7 @@ public class MagmaTitan extends TitanBoss {
      * way), then punches: everyone in the punch circle is hit and thrown back. A line of cracks then runs on from the
      * circle's rim, a block a tick: everyone on the stretch it has run so far, inside the line it showed, is hit once
      * (a hit swallowed by the damage cooldown is tried again on the next steps; one the punch hit is spared), and the
-     * ground there turns to magma for {@link #FIST_CRACK_TICKS} ticks (timed edits; refused, a hazard on the line).
+     * ground there turns to magma for {@link #fistCrackTicks()} ticks (timed edits; refused, a hazard on the line).
      * Every step after the first comes through later(): a cut charge stops where it is and punches nothing.
      */
     private void magmaFist() {
@@ -989,7 +990,8 @@ public class MagmaTitan extends TitanBoss {
             telegraph(line.steady(), stageColor(), CRACK_LENGTH + 1);
         });
         int[] refused = {0};
-        long until = level().getGameTime() + FIST_SLIDE_TICKS + 1 + CRACK_LENGTH + FIST_CRACK_TICKS;
+        int crackTicks = fistCrackTicks();
+        long until = level().getGameTime() + FIST_SLIDE_TICKS + 1 + CRACK_LENGTH + crackTicks;
         for (int s = 0; s < CRACK_LENGTH; s++) {
             int seg = s;
             later(FIST_SLIDE_TICKS + 1 + s, () -> {
@@ -1007,12 +1009,12 @@ public class MagmaTitan extends TitanBoss {
                 if (seg == CRACK_LENGTH - 1) {
                     // Heat and embers rise off the hot line for as long as its magma lasts.
                     for (double f : new double[]{0.28, 0.75}) {
-                        fx(Fx2.embers(from.add(dir.scale(CRACK_LENGTH * f)), 2.4, 2.5, FIST_CRACK_TICKS).density(1.2));
+                        fx(Fx2.embers(from.add(dir.scale(CRACK_LENGTH * f)), 2.4, 2.5, crackTicks).density(1.2));
                     }
                     if (refused[0] > 0) {
                         // Magma could not be placed (no arena edits, a claim): the hot line stands as a hazard instead
                         // (the burn clock burns it; no pulses of its own).
-                        crackHazards.add(Hazard.start(this, line, FIST_CRACK_TICKS, FIST_CRACK_TICKS, e -> {}));
+                        crackHazards.add(Hazard.start(this, line, crackTicks, crackTicks, e -> {}));
                     }
                 }
             });
@@ -1092,19 +1094,21 @@ public class MagmaTitan extends TitanBoss {
     // ------------------------------------------------------------------ stage 2
 
     /**
-     * One lava pool: a steady circle that burns everyone in it on the burn clock ({@link #burnTick}), {@link #POOL_PULSES}
-     * times, then goes (it outlives its attack). Its zone stands until that last burn: {@link #POOL_TICKS} + 1 ticks at
-     * most as a rule, as the clock's fifth pulse after it comes by then; one pulse more where every burn of a pulse was
-     * swallowed and its retry too (a burn counts only where it landed, or where no one stood in the pool).
+     * One lava pool: a steady circle that burns everyone in it on the burn clock ({@link #burnTick}), {@link #poolPulses()}
+     * times, then goes (it outlives its attack). Its zone stands until that last burn: that many pulses x
+     * {@link #POOL_EVERY} + 1 ticks at most as a rule ({@link #POOL_TICKS} + 1 at tier I), as the clock's last pulse after
+     * it comes by then; one pulse more where every burn of a pulse was swallowed and its retry too (a burn counts only
+     * where it landed, or where no one stood in the pool).
      */
     private void lavaPool(Telegraph zone) {
-        int life = POOL_TICKS + BURN_EVERY + 1;
+        int pulses = poolPulses();
+        int life = pulses * POOL_EVERY + BURN_EVERY + 1; // POOL_TICKS + BURN_EVERY + 1 at tier I (100 = 5 x 20)
         Hazard h = Hazard.start(this, zone, life, life, e -> {}); // no pulses of its own
         pools.removeIf(p -> p.hazard.gone());
         // Its lava: a pool welling up over the circle, molten in the middle under a drifting crust, shedding embers. Drawn
         // longer than the zone can stand (it never shrinks while it still burns) and stopped with it (it fades).
         Fx2.Handle drawn = fx(Fx2.pool(zone.origin(), POOL_RADIUS, life + 30).material(LAVA));
-        Pool pool = new Pool(h, drawn);
+        Pool pool = new Pool(h, drawn, pulses);
         pools.add(pool);
         Vec3 c = zone.origin();
         for (int k = 10; k < life; k += 10) {
@@ -1143,6 +1147,29 @@ public class MagmaTitan extends TitanBoss {
     public List<Hazard> pools() {
         pools.removeIf(p -> p.hazard.gone());
         return pools.stream().map(p -> p.hazard).toList();
+    }
+
+    /** The burns its standing lava pools have left, oldest first (a GameTest hook). */
+    public List<Integer> poolBurnsLeft() {
+        pools.removeIf(p -> p.hazard.gone());
+        return pools.stream().map(p -> p.left).toList();
+    }
+
+    // ---- its lingering durations at its tier (B2a: CelestialBoss.hazardTicks) ----
+
+    /** Burns a lava pool has on the burn clock ({@link #POOL_PULSES}; x1.5 from tier IV on, so it stands that much longer). */
+    public int poolPulses() {
+        return hazardTicks(POOL_PULSES);
+    }
+
+    /** Ticks magma_fist's crack line stays magma ({@link #FIST_CRACK_TICKS}; x1.5 from tier IV on). */
+    public int fistCrackTicks() {
+        return hazardTicks(FIST_CRACK_TICKS);
+    }
+
+    /** Ticks a refused stage-2 crack line stands as a hazard ({@link #CRACK_FALLBACK_TICKS}; x1.5 from tier IV on). */
+    public int crackFallbackTicks() {
+        return hazardTicks(CRACK_FALLBACK_TICKS);
     }
 
     /** Its lava pools' drawn lava still running (a GameTest hook). */
@@ -1592,7 +1619,7 @@ public class MagmaTitan extends TitanBoss {
     /**
      * The planned cracks run from {@link #cracksAt}: two cells of each line turn to magma every tick (fight-long edits
      * tagged {@link #CRACKS}), so they run out during the scene. A line with a cell refused (no arena edits, a claim) is
-     * a hazard on its straight line instead for {@link #CRACK_FALLBACK_TICKS} ticks (it burns only once the scene is
+     * a hazard on its straight line instead for {@link #crackFallbackTicks()} ticks (it burns only once the scene is
      * over). Resumed after a reload: the cells already due crack again at once (magma already there changes nothing, and
      * counts its refusals again), the rest on their ticks.
      */
@@ -1620,7 +1647,8 @@ public class MagmaTitan extends TitanBoss {
                 if (!editsOff && refused[0] == 0) return;
                 Telegraph line = Telegraph.line(floor(l.from()), floor(l.to()), 1.0);
                 // The burn clock burns it (never in a scene: passiveTick); no pulses of its own.
-                crackHazards.add(Hazard.start(this, line, CRACK_FALLBACK_TICKS, CRACK_FALLBACK_TICKS, e -> {}));
+                int fallback = crackFallbackTicks();
+                crackHazards.add(Hazard.start(this, line, fallback, fallback, e -> {}));
             });
         }
         atTime(at + span + 1, plannedCracks::clear);

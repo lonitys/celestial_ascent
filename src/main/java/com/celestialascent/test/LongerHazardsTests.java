@@ -1,0 +1,136 @@
+package com.celestialascent.test;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.Hazard;
+import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.titans.FrostTitan;
+import com.celestialascent.titans.MagmaTitan;
+import com.celestialascent.titans.StormTitan;
+import com.celestialascent.titans.TideTitan;
+import com.celestialascent.titans.Titans;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.function.IntSupplier;
+
+/** Tier IV's longer hazards (B2a spec §1): every arena hazard and lingering zone x1.5, the damage per pulse kept. */
+@GameTestHolder(CelestialAscent.MODID)
+@PrefixGameTestTemplate(false)
+public final class LongerHazardsTests {
+    private LongerHazardsTests() {}
+
+    static final String HAZARDS = "b2a_hazards";
+
+    /** A duration at tier III (its constant) and at tier IV (x1.5, rounded down), read through its accessor. */
+    static void longer(GameTestHelper h, CelestialBoss boss, IntSupplier ticks, int base, String what) {
+        boss.setAscensionTier(AscensionTier.III);
+        CoreTests.eq(h, base, ticks.getAsInt(), what + " at III");
+        boss.setAscensionTier(AscensionTier.IV);
+        CoreTests.eq(h, (int) Math.floor(base * 1.5), ticks.getAsInt(), what + " at IV");
+    }
+
+    @GameTest(template = CoreTests.FLOOR, batch = HAZARDS)
+    public static void titanDurationsAtTierFour(GameTestHelper h) {
+        FrostTitan frost = Titans.FROST_TITAN.get().create(h.getLevel());
+        longer(h, frost, frost::wallTicks, FrostTitan.WALL_TICKS, "glacier walls");
+        longer(h, frost, frost::wallFallbackTicks, FrostTitan.WALL_FALLBACK_TICKS, "frost line");
+        longer(h, frost, frost::spikeLinger, FrostTitan.SPIKE_LINGER, "frost spikes");
+        longer(h, frost, frost::freezeFallbackTicks, FrostTitan.FREEZE_FALLBACK_TICKS, "frost field");
+        TideTitan tide = Titans.TIDE_TITAN.get().create(h.getLevel());
+        longer(h, tide, tide::tideTicks, TideTitan.TIDE_TICKS, "the tide");
+        longer(h, tide, tide::tideFallbackTicks, TideTitan.TIDE_FALLBACK_TICKS, "tide field");
+        StormTitan storm = Titans.STORM_TITAN.get().create(h.getLevel());
+        longer(h, storm, storm::staticTicks, StormTitan.STATIC_TICKS, "static fields");
+        MagmaTitan magma = Titans.MAGMA_TITAN.get().create(h.getLevel());
+        longer(h, magma, magma::poolPulses, MagmaTitan.POOL_PULSES, "lava pool burns");
+        longer(h, magma, magma::fistCrackTicks, MagmaTitan.FIST_CRACK_TICKS, "magma_fist's crack");
+        longer(h, magma, magma::crackFallbackTicks, MagmaTitan.CRACK_FALLBACK_TICKS, "a refused crack line");
+        h.succeed();
+    }
+
+    /**
+     * The Storm Titan's static field, as it plays at tier IV: its hazard stands 300 ticks, not 200, still stands (drawn
+     * too) where it would have gone at tier I, and goes with its drawn effects once its own time runs out (it outlives
+     * its attack, which persists).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = HAZARDS, timeoutTicks = 500)
+    public static void staticFieldLastsLongerAtTierFour(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
+        StormTitan boss = MoreAddsTests.inStage(h, Titans.STORM_TITAN.get(), 1, new BlockPos(8, 2, 11));
+        boss.setNoAi(false);
+        boss.setSkyCalm(true);
+        boss.retune(BossTuning.legacy());
+        boss.setAscensionTier(AscensionTier.IV);
+        AiRuleTests.idle(boss);
+        AiRuleTests.pin(boss, p);
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth())); // the field under it stings it all its life
+        BossClock clock = BossClock.of(h, boss);
+        long[] life = {-1}, from = {-1};
+        clock.at(5, () -> boss.forceAttack("static_field", p));
+        h.onEachTick(() -> {
+            if (life[0] >= 0 || boss.staticFields().isEmpty()) return;
+            Hazard field = boss.staticFields().get(0);
+            from[0] = h.getLevel().getGameTime();
+            life[0] = field.until() - from[0];
+        });
+        clock.at(80, () -> {
+            h.assertTrue(life[0] >= 0, "a static field stood");
+            CoreTests.eq(h, (long) Math.floor(StormTitan.STATIC_TICKS * 1.5), life[0], "its ticks at tier IV");
+            AiRuleTests.idle(boss); // its attack is over (its cooldown set): no second field
+        });
+        h.onEachTick(() -> {
+            if (from[0] < 0) return;
+            long age = h.getLevel().getGameTime() - from[0];
+            if (age == StormTitan.STATIC_TICKS + 5) {
+                h.assertTrue(boss.staticFieldStands(), "the fields still stand past tier I's time");
+                h.assertFalse(boss.staticFieldFx().isEmpty(), "and are still drawn");
+            } else if (age == life[0] + 5) {
+                h.assertFalse(boss.staticFieldStands(), "the fields went once their time ran out");
+                CoreTests.eq(h, java.util.List.of(), boss.staticFieldFx(), "their drawn effects stopped with them");
+                AiRuleTests.unpin(boss);
+                CoreTests.cleanUp(h, boss, p);
+                h.succeed();
+            }
+        });
+    }
+
+    /** The Magma Titan's lava pool at tier IV: seven burns on the burn clock, its backstop 7 x 20 + 21 ticks. */
+    @GameTest(template = CoreTests.FLOOR, batch = HAZARDS, timeoutTicks = 200)
+    public static void lavaPoolBurnsLongerAtTierFour(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
+        MagmaTitan boss = MoreAddsTests.inStage(h, Titans.MAGMA_TITAN.get(), 1, new BlockPos(8, 2, 11));
+        boss.setNoAi(false);
+        boss.setHeatCalm(true);
+        boss.retune(BossTuning.legacy());
+        boss.setAscensionTier(AscensionTier.IV);
+        AiRuleTests.idle(boss);
+        AiRuleTests.pin(boss, p);
+        BossClock clock = BossClock.of(h, boss);
+        long[] life = {-1};
+        int[] burns = {-1};
+        clock.at(5, () -> boss.forceAttack("lava_pool", p));
+        h.onEachTick(() -> {
+            if (life[0] >= 0 || boss.pools().isEmpty()) return;
+            life[0] = boss.pools().get(0).until() - h.getLevel().getGameTime();
+            burns[0] = boss.poolBurnsLeft().get(0);
+        });
+        clock.at(60, () -> {
+            AiRuleTests.unpin(boss);
+            CoreTests.cleanUp(h, boss, p);
+            h.assertTrue(life[0] >= 0, "a pool stood");
+            CoreTests.eq(h, 7, burns[0], "burns left as it wells up");
+            CoreTests.eq(h, (long) (7 * MagmaTitan.POOL_EVERY + MagmaTitan.BURN_EVERY + 1), life[0], "its backstop");
+            h.succeed();
+        });
+    }
+}

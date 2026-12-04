@@ -884,17 +884,18 @@ public class StormTitan extends TitanBoss {
 
     /** One static field: a steady circle that stings everyone in it every {@link #STATIC_EVERY} ticks (it outlives its attack). */
     private void staticField(Telegraph zone) {
-        Hazard h = Hazard.start(this, zone, STATIC_TICKS, STATIC_EVERY, e -> strikeHazard(e, STATIC_DAMAGE));
+        int life = staticTicks();
+        Hazard h = Hazard.start(this, zone, life, STATIC_EVERY, e -> strikeHazard(e, STATIC_DAMAGE));
         staticFields.removeIf(Hazard::gone);
         staticFields.add(h);
         Vec3 c = zone.origin();
         // The charged ground, drawn for the field's life: a disc of its light, arcs crackling across it all the time.
         List<Fx2.Handle> drawn = new ArrayList<>();
-        drawn.add(fx(Fx2.pool(c, STATIC_RADIUS, STATIC_TICKS).height(0.04).material(Fx2.Material.LIGHT).color(BOLT_COLOR)));
-        for (int k = 0; k < STATIC_ARCS; k++) drawn.add(groundCrackle(zone, STATIC_RADIUS, STATIC_TICKS));
+        drawn.add(fx(Fx2.pool(c, STATIC_RADIUS, life).height(0.04).material(Fx2.Material.LIGHT).color(BOLT_COLOR)));
+        for (int k = 0; k < STATIC_ARCS; k++) drawn.add(groundCrackle(zone, STATIC_RADIUS, life));
         staticFx.keySet().removeIf(Hazard::gone);
         staticFx.put(h, drawn);
-        for (int k = STATIC_EVERY; k < STATIC_TICKS; k += STATIC_EVERY) {
+        for (int k = STATIC_EVERY; k < life; k += STATIC_EVERY) {
             laterUnlessDead(k, () -> {
                 if (h.gone()) {
                     for (Fx2.Handle d : drawn) d.stop();
@@ -903,6 +904,11 @@ public class StormTitan extends TitanBoss {
                 staticPulse(c);
             });
         }
+    }
+
+    /** Ticks a static field stands ({@link #STATIC_TICKS}; x1.5 from tier IV on, B2a: CelestialBoss.hazardTicks). */
+    public int staticTicks() {
+        return hazardTicks(STATIC_TICKS);
     }
 
     /** Arcs that crackle across a static field for its whole life. */

@@ -486,6 +486,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
+     * A lingering hazard's duration, or its count of pulses, at its tier ({@link AscensionTier#longer}): from tier IV on
+     * x1.5, rounded down (B2a spec §1, longer hazards). Every arena hazard and lingering zone a boss leaves (a Hazard, a
+     * timed arena edit, a field, a pool, a set of rifts) takes its time from here, its drawn effect too; an attack's own
+     * windows and channels, the effects a hit leaves on a player and a defensive state (a shell, a shield, a heal) do
+     * not. The damage per pulse stays (rule R3).
+     */
+    public int hazardTicks(int ticks) {
+        return activeTier().longer(ticks);
+    }
+
+    /**
      * Calls up to {@code n} of its minions ({@link #minionType()}), at most {@link #maxMinions()} alive at a time: each on
      * safe ground {@link #MINION_MIN_DIST} to {@link #MINION_MAX_DIST} blocks from the boss that the boss can see (never
      * behind a wall or on another floor, never inside blocks, in liquid, fire or other creatures, never over the void or
