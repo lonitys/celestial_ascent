@@ -1,5 +1,6 @@
 package com.celestialascent.boss.difficulty;
 
+import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.progress.Constellations;
 import net.minecraft.core.Holder;
@@ -31,10 +32,12 @@ import java.util.Map;
  * The gear score (B1 spec §2), taken per participant: offense, the best melee damage per second on the hotbar against
  * this boss, and defense, the effective health against the boss's typical hit as the world's difficulty scales it
  * ({@link #difficultyHit}). The mod's own bonuses are left out, so a player who brings the right element or tier, or
- * has earned constellations, never makes a boss tougher: the weakness and resistance multipliers, Celestial Oil and
- * Starward (they act in damage events, not in attributes or enchantment effects) and the constellations (their
- * attribute modifiers are skipped by id). A full armor set's bonuses (ArmorSets) come from the gear itself and count,
- * as the reference counts them. Ranged and magic damage are not in attributes (the safety net covers them).
+ * has climbed the ladder, never makes a boss tougher: the weakness and resistance multipliers, Celestial Oil and
+ * Starward (they act in damage events, not in attributes or enchantment effects), the constellations (their
+ * attribute modifiers are skipped by id) and the evolution stages, earned by killing bosses like the constellations
+ * (each item counts at stage I: {@link ArmorStages#asFirstStage}). What is intrinsic to the gear counts: its base
+ * stats, its enchantments and a full armor set's bonuses (ArmorSets, fixed per set), as the reference counts them.
+ * Ranged and magic damage are not in attributes (the safety net covers them).
  * <p>
  * Equipment is read from the items ({@link #withEquipment}), not from the attribute alone: a mock player never ticks, so
  * its items' modifiers are never applied, and the offense needs each hotbar item as if it were in the main hand.
@@ -114,10 +117,10 @@ public final class GearScore {
 
     /**
      * One attribute of an entity, prepared once: its base and its own modifiers (effects, other mods) minus those its
-     * equipped items provide (by id) and minus the constellations, and each worn item's modifiers for its slot
-     * (ItemStack.forEachModifier: the item's attribute modifiers component or defaults for the slot group, NeoForge's
-     * ItemAttributeModifierEvent, enchantment attributes). Empty stacks are skipped, as LivingEntity.collectEquipmentChanges
-     * skips them.
+     * equipped items provide (by id, as the items are, their stages included) and minus the constellations, and each worn
+     * item's modifiers for its slot at stage I (ItemStack.forEachModifier on {@link ArmorStages#asFirstStage}: the item's
+     * attribute modifiers component or defaults for the slot group, NeoForge's ItemAttributeModifierEvent, enchantment
+     * attributes). Empty stacks are skipped, as LivingEntity.collectEquipmentChanges skips them.
      * <p>
      * A real player applies equipment changes in its own tick, so for one tick after a hotbar switch the old item's
      * modifiers are still applied; they are removed here only if the new item uses the same ids (every vanilla weapon does).
@@ -137,19 +140,28 @@ public final class GearScore {
             if (missing) return;
             for (AttributeModifier m : inst.getModifiers()) if (!Constellations.isModifier(m.id())) kept.put(m.id(), m);
             for (EquipmentSlot slot : EquipmentSlot.values()) {
-                List<AttributeModifier> mods = modifiers(e.getItemBySlot(slot), slot);
+                ItemStack s = e.getItemBySlot(slot);
+                // What the item applies as it is, its stage's modifiers too, comes off the entity's own; it counts at stage I.
+                for (AttributeModifier m : applied(s, slot)) kept.remove(m.id());
+                List<AttributeModifier> mods = modifiers(s, slot);
                 worn.put(slot, mods);
                 for (AttributeModifier m : mods) kept.remove(m.id());
             }
         }
 
-        private List<AttributeModifier> modifiers(ItemStack s, EquipmentSlot slot) {
+        /** The modifiers the item applies for this attribute in {@code slot}, as it is. */
+        private List<AttributeModifier> applied(ItemStack s, EquipmentSlot slot) {
             if (s.isEmpty()) return List.of();
             List<AttributeModifier> out = new ArrayList<>();
             s.forEachModifier(slot, (a, m) -> {
                 if (a.value() == attr.value()) out.add(m);
             });
             return out;
+        }
+
+        /** The modifiers the score counts: the item's at stage I ({@link ArmorStages#asFirstStage}). */
+        private List<AttributeModifier> modifiers(ItemStack s, EquipmentSlot slot) {
+            return applied(ArmorStages.asFirstStage(s), slot);
         }
 
         /** The value with the worn items, one slot ({@code replaced}, may be null) holding {@code with} instead. */
@@ -166,7 +178,7 @@ public final class GearScore {
     /**
      * An attribute of {@code e} with its current equipment, one slot ({@code replaced}, may be null) holding {@code with}
      * instead (see {@link Equipped}). Equal to the attribute's value for a player whose equipment is applied, as
-     * LivingEntity.collectEquipmentChanges applies it, less its constellations.
+     * LivingEntity.collectEquipmentChanges applies it, less its constellations and its items' stages.
      */
     public static double withEquipment(LivingEntity e, Holder<Attribute> attr, @Nullable EquipmentSlot replaced, ItemStack with) {
         return new Equipped(e, attr).value(replaced, with);

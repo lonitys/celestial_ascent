@@ -2091,7 +2091,7 @@ under "Fight bench (2.0)", with the 1.1.0 baseline and the ratio for the Standar
 ## Decisions taken where the spec was silent or the code differed
 
 The plan's thirteen (Task 34), corrected where later tasks changed the code, then the decisions taken during the
-balance pass; the numbers and tests of each are in its entry above.
+balance pass and after the final review; the numbers and tests of each are in its entry above or in the item itself.
 
 1. **Protection V** does not exist for a survival player (Protection's maximum is IV): the reference uses Protection IV
    everywhere, Sharpness IV for the Titans and V from the Empire on.
@@ -2155,6 +2155,12 @@ balance pass; the numbers and tests of each are in its entry above.
 23. **Task 33, the fit:** the Astral Seraph's health by the plan's step for a boss still outside ±20 %
     (`baseMaxHealth()` × 1.1.0 fight ticks / 2.0 fight ticks, to the nearest 50: 1200 → 1550); seeding the entities'
     UUIDs was tried and reverted (the fights still did not repeat); one full bench run decides every target and pin.
+24. **The final review, evolution stages:** the gear score counts every item at stage I (`ArmorStages.asFirstStage`, a
+    copy without the stage), so a stage's damage, armor and toughness never raise it. A stage is earned by kills
+    (resonance, bosses above all), like the constellations, and spec §2 (line 86) leaves out what climbing the ladder
+    earns; the Codex says so too. What is intrinsic to the gear still counts: its base stats, its enchantments and a full
+    set's bonuses (fixed per set). The reference rows and the bench gear are at stage I, so no bench number moves
+    (`GearScoreTests.scoreLeavesTheStagesOut`).
 
 ## Closing runs (Task 35)
 

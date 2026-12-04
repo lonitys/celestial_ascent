@@ -186,7 +186,7 @@ public final class GearScoreTests {
         done(h, p);
     }
 
-    /** Effects count (Strength); the mod's weakness and resistance multipliers do not (a titan weapon of either element). */
+    /** Effects count (Strength); the mod's weakness and resistance multipliers (a titan weapon of either element) and its stages do not. */
     @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
     public static void offenseCountsEffectsNotTheModsCounters(GameTestHelper h) {
         ServerPlayer p = bare(h);
@@ -202,7 +202,7 @@ public final class GearScoreTests {
         near(h, 14.4, GearScore.offense(p, magma), 1e-3, "a frost titan sword against the Magma Titan (weak to it): 9 x 1.6");
         near(h, GearScore.offense(p, magma), GearScore.offense(p, frost), 1e-9, "the same against the Frost Titan (resists it)");
         frostSword.set(ArmorStages.STAGE.get(), 2);
-        near(h, 16.0, GearScore.offense(p, magma), 1e-3, "stage II (+1 damage through ItemAttributeModifierEvent): 10 x 1.6");
+        near(h, 14.4, GearScore.offense(p, magma), 1e-3, "stage II is earned by kills and left out (its +1 damage too): still 9 x 1.6");
         p.getInventory().clearContent();
         p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 600, 0));
         near(h, 8.0, GearScore.offense(p, frost), 1e-3, "the fist with Strength I: 2 x its 4 damage");
@@ -296,6 +296,70 @@ public final class GearScoreTests {
         near(h, health, GearScore.maxHealth(p), 0, "max health unchanged");
         near(h, armor, GearScore.armor(p), 0, "armor unchanged");
         near(h, toughness, GearScore.toughness(p), 0, "toughness unchanged");
+        done(h, p);
+    }
+
+    private static void wearSet(GameTestHelper h, ServerPlayer p, String set) {
+        for (String piece : List.of("helmet", "chestplate", "leggings", "boots")) {
+            ItemStack s = BenchGear.enchanted(h.getLevel(), "celestialascent:" + set + "_" + piece, Enchantments.PROTECTION, 0);
+            p.setItemSlot(p.getEquipmentSlotForItem(s), s);
+        }
+    }
+
+    private static void stageAll(ServerPlayer p, int stage) {
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            if (ArmorStages.evolves(p.getItemBySlot(slot))) p.getItemBySlot(slot).set(ArmorStages.STAGE.get(), stage);
+        }
+        for (int i = 0; i < 9; i++) {
+            if (ArmorStages.evolves(p.getInventory().getItem(i))) p.getInventory().getItem(i).set(ArmorStages.STAGE.get(), stage);
+        }
+    }
+
+    /**
+     * The evolution stages never raise the score (B1 spec §2): they are earned by killing bosses, like the constellations.
+     * A stage III titan sword and a stage III titan armor set score exactly as at stage I, read from the items, with their
+     * modifiers applied as a real player's are, and with the sword on the hotbar but not held. A full set's bonuses still
+     * count, at any stage (the Void set's +4 max health).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void scoreLeavesTheStagesOut(GameTestHelper h) {
+        ServerPlayer p = bare(h);
+        FrostTitan frost = Titans.FROST_TITAN.get().create(h.getLevel());
+        MagmaTitan magma = Titans.MAGMA_TITAN.get().create(h.getLevel());
+        wearSet(h, p, "titan");
+        ItemStack sword = BenchGear.enchanted(h.getLevel(), "celestialascent:titan_sword", Enchantments.SHARPNESS, 0);
+        sword.set(Titans.ELEMENT.get(), Element.FROST);
+        p.getInventory().setItem(0, sword);
+        p.getInventory().selected = 0;
+        BenchGear.applyEquipment(p);
+        double offense = GearScore.offense(p, magma), defense = GearScore.defense(p, frost, 9);
+        double armor = GearScore.armor(p), toughness = GearScore.toughness(p);
+        near(h, 14.4, offense, 1e-3, "stage I: 9 x 1.6");
+        near(h, 24, armor, 1e-6, "stage I titan armor: 4 + 7 + 9 + 4");
+        near(h, 16, toughness, 1e-6, "stage I titan toughness: 4 x 4");
+        stageAll(p, 3);
+        near(h, offense, GearScore.offense(p, magma), 0, "stage III, read from the items: offense as at stage I");
+        near(h, armor, GearScore.armor(p), 0, "stage III, read from the items: armor as at stage I");
+        near(h, toughness, GearScore.toughness(p), 0, "stage III, read from the items: toughness as at stage I");
+        near(h, defense, GearScore.defense(p, frost, 9), 0, "stage III, read from the items: defense as at stage I");
+        BenchGear.applyEquipment(p);
+        near(h, 11, p.getAttributeValue(Attributes.ATTACK_DAMAGE), 1e-6, "applied: the stage's +2 damage is on the player");
+        near(h, 30, p.getAttributeValue(Attributes.ARMOR), 1e-6, "applied: +2 armor a piece (24 + 8, capped at 30)");
+        near(h, 20, p.getAttributeValue(Attributes.ARMOR_TOUGHNESS), 1e-6, "applied: +1 toughness a piece (16 + 4)");
+        near(h, offense, GearScore.offense(p, magma), 0, "stage III, applied: offense as at stage I");
+        near(h, armor, GearScore.armor(p), 0, "stage III, applied: armor as at stage I");
+        near(h, toughness, GearScore.toughness(p), 0, "stage III, applied: toughness as at stage I");
+        near(h, defense, GearScore.defense(p, frost, 9), 0, "stage III, applied: defense as at stage I");
+        p.getInventory().selected = 4; // an empty slot: the sword is on the hotbar, not held
+        BenchGear.applyEquipment(p);
+        near(h, offense, GearScore.offense(p, magma), 0, "stage III on the hotbar, not held: offense as at stage I");
+        // A full set's bonuses come from the gear itself: they count at every stage.
+        wearSet(h, p, "void");
+        BenchGear.applyEquipment(p);
+        near(h, 24, GearScore.maxHealth(p), 1e-6, "the Void set's +4 max health counts at stage I");
+        stageAll(p, 3);
+        BenchGear.applyEquipment(p);
+        near(h, 24, GearScore.maxHealth(p), 1e-6, "the Void set's +4 max health counts at stage III");
         done(h, p);
     }
 
