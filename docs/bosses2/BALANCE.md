@@ -2173,6 +2173,9 @@ balance pass and after the final review; the numbers and tests of each are in it
     `shield_drones`, the Magma Titan's `obsidian_shell`) keep paced cooldowns, since players end them by damage, and the
     summons (`crystal_wardens`, `starspawn`, `wraith_call`) are held by their caps (`MAX_MINIONS`, `WRAITH_CAP`).
     `AttackPaceTests.cooldownFloorHoldsAtAnyPace` (`b1_pace_floor`) checks all three heals at every preset.
+26. **Accepted after the final review, saves from before B1** (both transient, not changed):
+    - a minion saved without a `BossType` uses the preset and the global options until it next sees its boss;
+    - a Tide Titan trident still in flight in such a save hits as vanilla (it carries no mark).
 
 ## Closing runs (Task 35)
 
