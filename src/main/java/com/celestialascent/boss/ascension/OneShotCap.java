@@ -27,7 +27,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * boss, its adds, its projectiles, its hazards) is capped before armor so that, after that armor, it takes at most
  * {@link #SHARE} of the row's full health: 16 of 20. The cap is the same at every tier; R1 to R3 hold at tier I, and the
  * tiers scale every hit evenly up to it. The listener ({@link #cap}) applies it on the victim's side, so every path is
- * covered by the one place.
+ * covered by the one place. It comes first among the hit's changes (priority HIGH; only the Tide Titan's trident factor,
+ * at HIGHEST, scales the hit before it, so that factor is capped too): the player's defences (Steadfast, Starward, the
+ * armor abilities) then cut the capped hit, so they still count at tier V. A backstop at LOWEST ({@link #capBackstop})
+ * caps the hit again in case another mod raised it after the cap.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class OneShotCap {
@@ -74,20 +77,45 @@ public final class OneShotCap {
     }
 
     /**
-     * Caps a boss's hit on its victim (any living victim, a player's pet too: the cap is the boss's row's, not the victim's)
-     * before armor, after the world's difficulty ({@code Player.hurt} scaled it already): at priority LOW, after the
-     * listeners that cut a hit or scale it (Steadfast, Starward, armor abilities; the Tide Titan's trident factor at
-     * HIGHEST), before the attack survey's recorder (LOWEST). Damage that bypasses invulnerability (the void, /kill, also
-     * with a boss named as its cause) is never capped. Server side.
+     * Caps a boss's hit on its victim (any living victim but a boss, a player's pet too: the cap is the boss's row's, not
+     * the victim's) before armor, after the world's difficulty ({@code Player.hurt} scaled it already). At priority HIGH
+     * it is the first of the hit's changes, after only the Tide Titan's trident factor (HIGHEST), which it thus caps:
+     * the player's defences at NORMAL (Steadfast's cut of an ultimate, Starward, the armor abilities) then cut the capped
+     * hit, so a defence still counts where the cap bites (tier V under Finale) instead of being wiped out by it. The
+     * attack survey's recorder (LOWEST) records the capped, cut hit. See {@link #rowToCap} for the hits it leaves alone.
      */
-    @SubscribeEvent(priority = EventPriority.LOW)
+    @SubscribeEvent(priority = EventPriority.HIGH)
     public static void cap(LivingIncomingDamageEvent e) {
-        if (e.getEntity().level().isClientSide()) return;
-        if (e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
-        BossReference.Row row = rowOf(e.getSource());
+        BossReference.Row row = rowToCap(e);
         if (row == null) return;
         float cap = (float) capOf(row);
         if (e.getAmount() > cap) e.setAmount(cap);
+    }
+
+    /**
+     * The backstop: caps the hit again, to the same {@link #capOf}, at priority LOWEST. With this mod alone it never
+     * changes anything, since after {@link #cap} every listener of this mod only cuts a boss's hit on its victim. It bites
+     * only when another mod raised the hit after the cap. Same hits as {@link #cap} ({@link #rowToCap}). Its order against
+     * the attack survey's recorder, also at LOWEST, does not matter: nothing raises the hit in the survey.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void capBackstop(LivingIncomingDamageEvent e) {
+        BossReference.Row row = rowToCap(e);
+        if (row == null) return;
+        float cap = (float) capOf(row);
+        if (e.getAmount() > cap) e.setAmount(cap);
+    }
+
+    /**
+     * The row whose cap the hit gets, or null for a hit left alone: on the client; on a boss as the victim (the cap keeps
+     * a player from a one-shot, it never touches a boss's health; allies refuse each other's hits anyway); damage that
+     * bypasses invulnerability (the void, /kill, also with a boss named as its cause); a hit of no boss ({@link #rowOf}).
+     */
+    private static @Nullable BossReference.Row rowToCap(LivingIncomingDamageEvent e) {
+        if (e.getEntity().level().isClientSide()) return null;
+        if (e.getEntity() instanceof CelestialBoss) return null;
+        if (e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return null;
+        return rowOf(e.getSource());
     }
 
     /**

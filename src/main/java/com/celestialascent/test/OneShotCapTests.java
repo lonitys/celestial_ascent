@@ -23,6 +23,7 @@ import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.StormTitan;
 import com.celestialascent.titans.TideTitan;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.weapons.Consumables;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -35,17 +36,25 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
 import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /** The one-shot cap (B2a spec §1): the math here; every boss's hits in the boss part below (Task 6). */
 @GameTestHolder(CelestialAscent.MODID)
@@ -345,6 +354,114 @@ public final class OneShotCapTests {
             }
             h.succeed();
         });
+    }
+
+    // ---- the cap's place among the hit's changes ---------------------------------------------------------
+
+    /** The hit that reached each watched victim's armor: its amount at the last listener (LOWEST), by UUID (NaN: none yet). */
+    private static final Map<UUID, Float> REACHED = new ConcurrentHashMap<>();
+    private static boolean watching;
+
+    /** From now on, records the hit that reaches {@code p}'s armor in {@link #REACHED} (until removed from it). */
+    private static void watchArmor(ServerPlayer p) {
+        if (!watching) {
+            watching = true;
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingIncomingDamageEvent.class, e -> {
+                if (REACHED.containsKey(e.getEntity().getUUID())) REACHED.put(e.getEntity().getUUID(), e.getAmount());
+            });
+        }
+        REACHED.put(p.getUUID(), Float.NaN);
+    }
+
+    /**
+     * The cap comes first (priority HIGH), so the player's defences cut the capped hit: a Void Sovereign's cleave during
+     * its ultimate (the Unmaking), tier V worst case (26 x 7.5 = 195), on a victim in its reference gear under Steadfast
+     * (-40 % on an ultimate, {@link Consumables#steadfast}) reaches the armor at 0.6 x the cap (59.6). Were the cap after
+     * Steadfast, it would wipe the potion out: 195 x 0.6 = 117, capped to 99.3.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = CAP, timeoutTicks = 200)
+    public static void steadfastCutsTheCappedHit(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        CelestialBoss boss = tierFive(h, Abyss.VOID_SOVEREIGN.get(), worst());
+        ServerPlayer victim = Bosses2Tests.survivalPlayer(h, VICTIM);
+        BossReference.Row row = BossReference.row(boss.bossId().getPath());
+        BenchGear.equip(victim, row);
+        double cap = OneShotCap.capOf(row), cut = (1 - Consumables.STEADFAST_REDUCTION) * cap;
+        DifficultyWiringTests.whenHurtable(h, victim, () -> {
+            float before = victim.getHealth(), taken, reached;
+            double dealt;
+            boolean ultimate;
+            try {
+                victim.addEffect(new MobEffectInstance(Consumables.STEADFAST, 600));
+                boss.forceAttack("unmaking", victim);
+                ultimate = boss.dealingUltimate();
+                dealt = VoidSovereign.CLEAVE_DAMAGE * boss.damageFactor();
+                watchArmor(victim);
+                boss.strike(victim, VoidSovereign.CLEAVE_DAMAGE, false);
+                taken = before - victim.getHealth();
+                reached = REACHED.get(victim.getUUID());
+            } finally {
+                REACHED.remove(victim.getUUID());
+                CoreTests.cleanUp(h, boss, victim); // the forced ultimate would keep running
+            }
+            h.assertTrue(ultimate, "the Unmaking runs: the hit counts as its ultimate's");
+            h.assertTrue(dealt * (1 - Consumables.STEADFAST_REDUCTION) > cap,
+                    "the hit " + dealt + " stays above the cap " + cap + " even after Steadfast");
+            DifficultyWiringTests.near(h, 20, before, 1e-3, "the victim was whole");
+            DifficultyWiringTests.near(h, cut, reached, 0.05, "the hit reaching the armor (0.6 x the cap " + cap + ")");
+            DifficultyWiringTests.near(h, OneShotCap.afterReferenceArmor(row, cut), taken, 0.05, "the health it took");
+            h.succeed();
+        });
+    }
+
+    /** A boss's hit on {@code victim} as the listeners get it: {@code amount} before any of them. */
+    private static LivingIncomingDamageEvent hitEvent(LivingEntity victim, CelestialBoss by, float amount) {
+        return new LivingIncomingDamageEvent(victim, new DamageContainer(by.damageSources().mobAttack(by), amount));
+    }
+
+    /**
+     * The backstop (priority LOWEST) caps again a hit another mod raised after the cap: above the cap it is clamped to
+     * it, below the cap it is left alone.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = CAP)
+    public static void backstopCapsARaisedHit(GameTestHelper h) {
+        CelestialBoss boss = tierFive(h, Abyss.VOID_SOVEREIGN.get(), worst());
+        ServerPlayer victim = Bosses2Tests.survivalPlayer(h, VICTIM);
+        float cap = (float) OneShotCap.capOf(BossReference.row(boss.bossId().getPath()));
+        LivingIncomingDamageEvent above = hitEvent(victim, boss, 2 * cap), below = hitEvent(victim, boss, cap / 2);
+        try {
+            OneShotCap.capBackstop(above);
+            OneShotCap.capBackstop(below);
+        } finally {
+            CoreTests.cleanUp(h, boss, victim);
+        }
+        DifficultyWiringTests.near(h, cap, above.getAmount(), 1e-4, "a hit raised above the cap");
+        DifficultyWiringTests.near(h, cap / 2, below.getAmount(), 1e-4, "a hit under the cap");
+        h.succeed();
+    }
+
+    /**
+     * A boss as the victim is never capped: a Frost Titan hit by a Void Sovereign three times the Sovereign's cap keeps the
+     * whole hit, through the cap and the backstop.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = CAP)
+    public static void bossVictimIsNotCapped(GameTestHelper h) {
+        CelestialBoss by = tierFive(h, Abyss.VOID_SOVEREIGN.get(), worst());
+        CelestialBoss victim = h.spawn(Titans.FROST_TITAN.get(), VICTIM);
+        victim.setNoAi(true);
+        victim.skipIntro();
+        float hit = 3 * (float) OneShotCap.capOf(BossReference.row(by.bossId().getPath()));
+        LivingIncomingDamageEvent e = hitEvent(victim, by, hit);
+        try {
+            h.assertTrue(OneShotCap.rowOf(e.getSource()) != null, "the hit is a boss's");
+            OneShotCap.cap(e);
+            OneShotCap.capBackstop(e);
+        } finally {
+            by.discard();
+            victim.discard();
+        }
+        DifficultyWiringTests.near(h, hit, e.getAmount(), 1e-4, "a boss's hit on a boss");
+        h.succeed();
     }
 
     /** On Hard the hit grows x1.5 before the cap, which still holds it to 16 after the armor (its own batch: the difficulty). */
