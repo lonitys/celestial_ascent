@@ -1,5 +1,6 @@
 package com.celestialascent.boss;
 
+import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.FightPace;
@@ -269,10 +270,18 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private boolean scaledOnce;
     /** The players the last scaling update counted (at least 1; {@link #healBase()}). Not saved: 1 until the first. */
     private int scaledPlayers = 1;
-    /** The resolved difficulty, read from the config again on every scaling update ({@link #tuning()}). */
+    /**
+     * The resolved difficulty at its Ascension tier ({@link #configTuning}), made again on every scaling update and after a
+     * change of its tier, its retune or a load ({@link #tuning()}).
+     */
     private BossTuning tuning;
-    /** A GameTest's or the bench's tuning ({@link #retune}), used instead of the config; never saved. */
+    /** A GameTest's or the bench's tuning ({@link #retune}), used instead of the config (its tier still on top); never saved. */
     private BossTuning tuningOverride;
+    /**
+     * Its Ascension tier (B2a spec §1), set by its summoning block before it joins the level ({@link #setAscensionTier});
+     * I for one that came any other way. Saved ("AscensionTier").
+     */
+    private AscensionTier ascensionTier = AscensionTier.I;
     /**
      * The gear scaling's ratchet: each player's best ratios in this fight (B1 spec §2), before the boss's referenceGear.
      * Saved ("GearBest"). It lives as long as the boss entity, deliberately also across a party wipe: a party that comes
@@ -869,7 +878,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * only about x1.2 (the boss's hurt immunity), its health x(1 + perPlayer x (n - 1)), so a share of the full health
      * would cost a group more of its fight time than it costs one player: at 4 players under Standard about 1.33 times
      * (health x1.6 against damage x1.2, at +20 % per extra player since 2026-12-04; about twice at the old +50 %). The
-     * gear multiplier and the preset's health stay in it.
+     * gear multiplier, the preset's health and the Ascension tier's (B2a) stay in it: they are in the max health, and a
+     * tier changes no health per player.
      */
     public static double healBase(double maxHealth, int players, double perPlayer) {
         return maxHealth / (1.0 + perPlayer * Math.max(0, players - 1));
@@ -2454,28 +2464,40 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public static final double PARTICIPANT_RADIUS = 64;
 
     /**
-     * The boss's difficulty values (B1 spec §1): a {@link #retune} if one is set, else the config's for this boss type, read
-     * again on every scaling update, so a changed config takes effect within {@link #SCALING_EVERY} ticks.
+     * The boss's difficulty values (B1 spec §1) at its Ascension tier (B2a spec §1): a {@link #retune} if one is set, else
+     * the config's for this boss type, read again on every scaling update, so a changed config takes effect within
+     * {@link #SCALING_EVERY} ticks; then its active tier multiplies their health and damage ({@link #configTuning}), so the
+     * health scaling, {@link #damageFactor()} and every damage path see it. Cached: a hit only reads it.
      * <p>
      * Server side only. The config (COMMON) is not synced: a client would read its own file, so on a client this is
      * {@link BossTuning#DEFAULT}, never the client's config, and nothing a player sees may depend on it (what players see
      * of the scaling comes from the server: the health attribute, the boss bar).
      */
     public BossTuning tuning() {
-        if (tuningOverride != null) return tuningOverride;
-        if (level().isClientSide) return BossTuning.DEFAULT;
+        if (tuningOverride == null && level().isClientSide) return BossTuning.DEFAULT;
         if (tuning == null) tuning = configTuning();
         return tuning;
     }
 
-    /** This boss type's values from the config: its own section is {@code bosses.<path of bossId()>}. Server side. */
+    /**
+     * What {@link #tuning()} holds until it is made again: the retune's values if one is set, else this boss type's from the
+     * config (its own section is {@code bosses.<path of bossId()>}), then its {@link #activeTier()} on top
+     * ({@link AscensionTier#apply}). The one place the tier is applied: on a scaling update, and on the first read after
+     * its tier, its retune or a load changed (the field is cleared then), never per hit, since the tier's config lists are
+     * validated on every read. Server side.
+     */
     private BossTuning configTuning() {
-        return BossTuning.forBoss(bossId().getPath());
+        return activeTier().apply(tuningOverride != null ? tuningOverride : BossTuning.forBoss(bossId().getPath()));
     }
 
-    /** GameTest and bench hook: uses {@code t} instead of the config (null: the config again) and rescales at once. */
+    /**
+     * GameTest and bench hook: uses {@code t} instead of the config (null: the config again) and rescales at once. {@code t}
+     * is B1's tuning: its Ascension tier still applies on top, so pass one without it (not {@code tuning().with...} of a boss
+     * above tier I, which would count the tier twice).
+     */
     public void retune(@org.jetbrains.annotations.Nullable BossTuning t) {
         tuningOverride = t;
+        tuning = null; // made again with it at the next read (a client does not rescale)
         rescaleNow();
     }
 
@@ -2522,7 +2544,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private void updateScaling() {
         if (level().isClientSide) return; // the config and the health attribute are the server's (tuning())
         scaledOnce = true;
-        if (tuningOverride == null) tuning = configTuning();
+        tuning = configTuning(); // the config (or the retune) and the tier's values (the config's lists, its switch) read again
         BossTuning t = tuning();
         List<Player> around = participants();
         int players = Math.max(1, around.size());
@@ -2607,6 +2629,32 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** The vanilla boss bar's name (GameTest hook). */
     public Component barName() {
         return bossEvent.getName();
+    }
+
+    // ---- Ascension tiers (B2a: boss/ascension) ----
+
+    /** Its Ascension tier as set ({@link #setAscensionTier}): I unless a summoning block chose another. */
+    public AscensionTier ascensionTier() {
+        return ascensionTier;
+    }
+
+    /** The tier that acts: its own while tiers are on ({@code ascension.enabled}), else I. Read where a tier acts. */
+    public AscensionTier activeTier() {
+        return AscensionTier.enabled() ? ascensionTier : AscensionTier.I;
+    }
+
+    /**
+     * Sets its tier: a summoning block, before the boss joins the level; GameTests; the bench. Its damage follows at once
+     * (the next {@link #tuning()} read carries the tier), its health too if it has scaled (it rescales, keeping its health
+     * fraction; else its first AI step scales it), its bar's name and state too.
+     */
+    public void setAscensionTier(@org.jetbrains.annotations.Nullable AscensionTier t) {
+        ascensionTier = t == null ? AscensionTier.I : t;
+        tuning = null;
+        if (level().isClientSide) return;
+        if (scaledOnce) updateScaling();
+        refreshBarName();
+        syncBar();
     }
 
     /**
@@ -3502,6 +3550,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         tag.putBoolean("IntroDone", introDone);
         if (minorBoss) tag.putBoolean("MinorBoss", true);
         if (diesWithParent) tag.putBoolean("DiesWithParent", true);
+        if (ascensionTier != AscensionTier.I) tag.putInt("AscensionTier", ascensionTier.number);
         tag.putByte("Scene", (byte) scene().ordinal());
         tag.putInt("SceneTicks", sceneTicks);
         tag.putInt("SceneLength", entityData.get(SCENE_LENGTH));
@@ -3564,6 +3613,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         damageScale = tag.contains("DamageScale") ? Math.max(1f, tag.getFloat("DamageScale")) : 1f;
         if (tag.contains("GearBest")) gear.load(tag.getCompound("GearBest"));
         NbtUtils.readBlockPos(tag, "Home").ifPresent(p -> home = p);
+        ascensionTier = AscensionTier.of(tag.getInt("AscensionTier")); // none (1.1.0, B1, a plain /summon): tier I
+        tuning = null; // the next read carries the loaded tier
         refreshBarName();
     }
 
