@@ -68,6 +68,7 @@ public final class TitanTests {
         CoreTests.eq(h, 2, lv.get(Element.FROST), "frost II");
         CoreTests.eq(h, 1, lv.get(Element.STORM), "storm I");
         h.assertTrue(!lv.containsKey(Element.MAGMA), "no magma");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 
@@ -94,6 +95,9 @@ public final class TitanTests {
             h.assertTrue(Progress.has(p, titan.bossId()), "kill recorded");
             List<ItemEntity> drops = h.getLevel().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(3));
             h.assertTrue(drops.stream().anyMatch(d -> d.getItem().is(Titans.CORES.get(Element.FROST).get())), "frost core dropped at player");
+            // Its player stood on the test's ground: left there it counted as a participant of the next batches' bosses
+            // (b1_gear_refgear and b1_gear_leave saw one player too many). succeedWhen runs this once the asserts pass.
+            CoreTests.cleanUp(h, titan, p);
         });
     }
 }

@@ -62,8 +62,11 @@ public final class LadderTests {
         h.assertTrue(h.getLevel().getBlockState(abs).getValue(PylonBlock.RESTORED), "restored");
         CoreTests.eq(h, 0, p.getInventory().countItem(Empire.IMPERIAL_PLATING.get()), "plating consumed");
         CoreTests.eq(h, 0L, Coins.countInventory(p), "coins consumed");
-        h.succeedWhen(() -> h.assertTrue(!h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
-                new net.minecraft.world.phys.AABB(abs).inflate(3), e -> e.getItem().is(Empire.IMPERIAL_FORGE.get().asItem())).isEmpty(), "forge dropped"));
+        h.succeedWhen(() -> {
+            h.assertTrue(!h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    new net.minecraft.world.phys.AABB(abs).inflate(3), e -> e.getItem().is(Empire.IMPERIAL_FORGE.get().asItem())).isEmpty(), "forge dropped");
+            CoreTests.removePlayers(h, p);
+        });
     }
 
     @GameTest(template = CoreTests.FLOOR)
@@ -104,6 +107,7 @@ public final class LadderTests {
         h.assertTrue(h.getLevel().getBlockState(center).is(Stars.STAR_PORTAL.get()), "portal centre");
         h.assertTrue(h.getLevel().getBlockState(center.offset(1, 0, 1)).is(Stars.STAR_PORTAL.get()), "portal corner");
         CoreTests.eq(h, 1, p.getMainHandItem().getCount(), "seal kept");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 
@@ -185,6 +189,7 @@ public final class LadderTests {
         p.setShiftKeyDown(true);
         h.getLevel().getBlockState(abs).useWithoutItem(h.getLevel(), p, hit(abs));
         h.assertTrue(be.isOwner(p), "rented with bank balance");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 

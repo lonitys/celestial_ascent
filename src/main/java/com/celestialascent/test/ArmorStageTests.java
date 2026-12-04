@@ -49,6 +49,7 @@ public final class ArmorStageTests {
         CoreTests.eq(h, 600, ArmorStages.resonance(p.getItemBySlot(EquipmentSlot.HEAD)), "resonance stops at what stage II needs");
         h.assertTrue(ArmorStages.ready(p.getItemBySlot(EquipmentSlot.HEAD)), "ready to evolve");
         CoreTests.eq(h, 1, ArmorStages.setStage(p), "a fresh set is set stage I");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 

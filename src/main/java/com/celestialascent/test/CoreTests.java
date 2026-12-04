@@ -41,6 +41,16 @@ public final class CoreTests {
     }
 
     /**
+     * Takes a passing test's players out of the player list, which the framework never does: a player left behind stays
+     * in the world for the rest of the run, and one moved onto the test's ground counts as a participant of every later
+     * boss within 64 blocks (B1: its health per player, its gear scaling). Players already gone are skipped.
+     */
+    static void removePlayers(GameTestHelper h, ServerPlayer... players) {
+        var list = h.getLevel().getServer().getPlayerList();
+        for (ServerPlayer p : players) if (list.getPlayer(p.getUUID()) == p) list.remove(p);
+    }
+
+    /**
      * Clear sky right now. The Storm Titan starts a thunderstorm when it changes stage, and with the weather cycle off
      * (GameTest worlds) it never ends: on Forge 1.20.x, whose test world is saved, not even between runs. Rain makes
      * targets "wet" (Tide's +2 damage). Setting the levels too ends the rain this tick instead of fading it out.
@@ -94,6 +104,7 @@ public final class CoreTests {
         eq(h, 165L, Coins.countInventory(p), "change returned");
         h.assertTrue(!Coins.removeFromInventory(p, 1000), "cannot overpay");
         eq(h, 165L, Coins.countInventory(p), "failed payment takes nothing");
+        removePlayers(h, p);
         h.succeed();
     }
 
@@ -107,6 +118,7 @@ public final class CoreTests {
         h.assertTrue(!bank.withdraw(p.getUUID(), start + 501), "overdraw refused");
         h.assertTrue(bank.withdraw(p.getUUID(), 200), "withdraw 200");
         eq(h, start + 300, bank.balance(p.getUUID()), "after withdraw");
+        removePlayers(h, p);
         h.succeed();
     }
 
@@ -136,6 +148,7 @@ public final class CoreTests {
         eq(h, ShopStallBlockEntity.Purchase.OUT_OF_STOCK, be.buy(buyer), "only 2 left of a 4-bundle");
         be.stock.setItem(1, new ItemStack(Items.DIAMOND, 10));
         eq(h, ShopStallBlockEntity.Purchase.CANNOT_AFFORD, be.buy(buyer), "buyer has 10 left");
+        removePlayers(h, seller, buyer);
         h.succeed();
     }
 
@@ -176,6 +189,7 @@ public final class CoreTests {
         h.assertTrue(Progress.has(p, id), "kill remembered");
         h.assertTrue(p.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR)
                 .getModifier(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "constellation_frost")) != null, "constellation bonus applied");
+        removePlayers(h, p);
         h.succeed();
     }
 

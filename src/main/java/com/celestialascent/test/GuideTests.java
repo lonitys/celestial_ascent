@@ -57,6 +57,7 @@ public final class GuideTests {
         p.getInventory().clearContent();
         h.assertTrue(Guide.giveOnce(p), "a player who never had it gets one");
         CoreTests.eq(h, 1, p.getInventory().countItem(Guide.CODEX.get()), "exactly one codex");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 
