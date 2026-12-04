@@ -287,13 +287,15 @@ public final class GuideTests {
         }
         String p = GuideBook.PREFIX + "difficulty.";
         double perPlayer = BossTuning.Globals.DEFAULT.scalePerPlayer();
-        // "instead of 50 %" is the config's default scalePerPlayer: the text can't drift from it.
+        // "instead of 20 %" and Standard's 20 % are the config's default scalePerPlayer: the text can't drift from it.
         CoreTests.eq(h, perPlayer, com.celestialascent.core.ModConfig.BOSS_SCALE_PER_PLAYER.getDefault(), "the default scalePerPlayer the text names");
         String relaxedPlayer = pct(perPlayer * Preset.RELAXED.perPlayerFactor), finalePlayer = pct(perPlayer * Preset.FINALE.perPlayerFactor);
+        String standardPlayer = pct(perPlayer * Preset.STANDARD.perPlayerFactor);
         String presets = en.get(p + "presets.list");
         for (String part : List.of(pct(Preset.RELAXED.health) + "%% health", pct(Preset.RELAXED.damage) + "%% damage",
                 pct(Preset.RELAXED.attackPace - 1) + "%% more time between attacks",
                 relaxedPlayer + "%% more health for each extra player instead of " + pct(perPlayer) + "%%",
+                "Standard: the bosses as this book describes them, with " + standardPlayer + "%% more health for each extra player",
                 pct(Preset.FINALE.health) + "%% health", pct(Preset.FINALE.damage) + "%% damage",
                 pct(1 - Preset.FINALE.attackPace) + "%% less time between attacks",
                 finalePlayer + "%% more health for each extra player instead of " + pct(perPlayer) + "%%", "\u2726")) {
@@ -325,6 +327,7 @@ public final class GuideTests {
         for (String part : List.of(pct(Preset.RELAXED.health) + " %% Lebenspunkte", pct(Preset.RELAXED.damage) + " %% Schaden",
                 pct(Preset.RELAXED.attackPace - 1) + " %% mehr Zeit",
                 relaxedPlayer + " %% mehr Lebenspunkte statt " + pct(perPlayer) + " %%",
+                "mit " + standardPlayer + " %% mehr Lebenspunkten für jeden weiteren Spieler",
                 pct(Preset.FINALE.health) + " %% Lebenspunkte", pct(Preset.FINALE.damage) + " %% Schaden",
                 pct(1 - Preset.FINALE.attackPace) + " %% weniger Zeit",
                 finalePlayer + " %% mehr Lebenspunkte statt " + pct(perPlayer) + " %%", "\u2726",
@@ -333,6 +336,11 @@ public final class GuideTests {
             h.assertTrue(dePresets.contains(part), "German presets text says \"" + part + "\": " + dePresets);
         }
         h.assertTrue(de.get(p + "intro").contains("Schwierigkeitsstufe"), "German intro names the Schwierigkeitsstufe: " + de.get(p + "intro"));
+        // Getting Started's group paragraph names Standard's health per extra player too.
+        String team = en.get(GuideBook.PREFIX + "intro.bosses.team"), deTeam = de.get(GuideBook.PREFIX + "intro.bosses.team");
+        h.assertTrue(team.contains(standardPlayer + "%% more health for each extra player"), "the group paragraph's health per player: " + team);
+        h.assertTrue(deTeam.contains("für jeden weiteren Spieler in der Nähe " + standardPlayer + " %% mehr Lebenspunkte"),
+                "the German group paragraph's health per player: " + deTeam);
         for (String part : List.of("alle " + secondsDe(CelestialBoss.SCALING_EVERY) + " Sekunden",
                 "im Umkreis von " + (int) CelestialBoss.PARTICIPANT_RADIUS + " Blöcken",
                 "das " + numDe(GearScaling.MAX_HEALTH) + "-Fache seiner Lebenspunkte", "das " + numDe(GearScaling.MAX_DAMAGE) + "-Fache seines Schadens")) {
