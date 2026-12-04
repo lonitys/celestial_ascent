@@ -523,7 +523,7 @@ Two effects make Finale longer than its health alone, both in the boss code as i
 The bosses with random heals move with how many heals their fights met: the Sentinel Construct ×1.24 solo and ×1.44 at 4
 players (its self-repair), the Astral Seraph ×1.84 solo (its choir: a longer stage 3 gets more of them, under Finale
 every 480 ticks of cooldown instead of 600, and each costs a solo fight about 550 fight ticks there, 400 under
-Standard).
+Standard; since the final review the choir keeps 600 under Finale, decision 25).
 
 **Solo ratios outside 1.15 to 1.35** (the plan's band): Ender Colossus (no Finale solo median: did not finish), Astral
 Seraph (1.837), Nebula Leviathan (1.351), Sun Herald (1.376). The Leviathan and the Herald are the armor effect above,
@@ -2262,3 +2262,31 @@ break) and the review's minors:
 - **The stages and the repair's break move nothing on the bench**, as expected: the bench gear is at stage I
   (decision 24), and the Sentinel's safety net holds nothing back at reference gear (netHeld 0.0000 in every row), so
   its repair's break counts the same as before (decision 18).
+
+### Second round: the shields
+
+At `40b39e05`, with the shields' floors (`6804c604`, decision 25), a swap not yet applied (`ffa5e6e0`, decision 24),
+the stage contract for sub-project C (`1a4e5b4e`, LANE-GUIDE §3.12) and the Codex tip naming the gear's evolution
+stages (`40b39e05`):
+
+- **The full suite twice**: "All 1386 required tests passed" both times (1385 plus
+  `GearScoreTests.aSwapNotYetAppliedNeverLeaksTheOldItem`); `runData` afterwards changed nothing.
+- **The bench once**: "All 70 required tests passed", every fight ends, no pin moved and no target was re-pinned. The
+  shields' floors move the Finale rows of the two bosses with a shield; their Standard rows are unchanged. Before is
+  the first round's run above; the model is "Finale against Standard" (health and the armor formula alone):
+
+  | Boss | Players | Standard | Finale before → after | Finale / Standard before → after | Model |
+  |---|---|---|---|---|---|
+  | Magma Titan | 1 | 1836, unchanged | 2265 → 2187 (−3.4 %) | 1.23 → 1.19 | 1.25 |
+  | Magma Titan | 4 | 4073, unchanged | 6243 → 6023 (−3.5 %) | 1.53 → 1.48 | 1.50 |
+  | Sentinel Construct | 1 | 744, unchanged | 946 → 946 (max 1063 → 975) | 1.27 → 1.27 | 1.25 |
+  | Sentinel Construct | 4 | 1439, unchanged | 2001 → 1991 (−0.5 %) | 1.39 → 1.38 | 1.41 |
+
+  The plan's band of 1.15 to 1.35 is for solo ratios: both solo ratios lie in it. At 4 players the health alone gives
+  about 1.40 (1.25 × 2.8 / 2.5, Finale's 60 % per extra player against Standard's 50 %), and both 4-player ratios now
+  sit at their models. The floor acts in the Magma Titan's solo Finale fights too, which run long enough for a shell to
+  come back; the Sentinel's solo median did not move, only its longest fights.
+- **Other rows.** The Frost Titan's Finale solo moved 1069 → 1056 (−1.2 %), a value it has had before (Task 33's run
+  3): run order, it has no shield. Eight more moved by at most 1.1 %; the Standard ones are the Colossus at 4 players,
+  8103 → 8143 (+0.5 %; its ratio to 1.1.0 1.07 → 1.08), and the Sovereign solo, 9207 → 9194. Every Standard ratio to
+  1.1.0 stays within ±20 %; the Sentinel's solo 744 is unchanged.
