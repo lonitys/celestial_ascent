@@ -34,9 +34,9 @@ public enum AscensionTier {
     public static final int MAX = 5;
     /** Health and damage of tiers II to V when the config holds no valid list: the spec's table (§1). */
     public static final List<Double> DEFAULT_HEALTH = List.of(1.2, 1.4, 1.6, 1.8), DEFAULT_DAMAGE = List.of(1.25, 1.5, 1.75, 2.0);
-    /** Tier IV's factor on every add cap and on every lingering hazard's duration (both rounded down). */
     /** The highest health or damage multiplier of a tier in the config (B1's per-boss multipliers stop at 20 too). */
     public static final double MAX_VALUE = 20;
+    /** Tier IV's factor on every add cap and on every lingering hazard's duration (both rounded down). */
     public static final double REINFORCED = 1.5;
     /** Tier V: the rage starts the first time its health drops below this share of its max health. */
     public static final float RAGE_SHARE = 0.25f;

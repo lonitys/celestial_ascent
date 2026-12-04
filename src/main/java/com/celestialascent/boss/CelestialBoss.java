@@ -1116,18 +1116,32 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         combos.add(c);
     }
 
-    /** Whether the attack could be picked against this target now: off cooldown, in its phases, range and check. */
+    /**
+     * Whether the attack could be picked against this target now: off cooldown, in its phases (as {@link #attackPhase()}
+     * lists them), range and check.
+     */
     public boolean canStart(BossAttack a, LivingEntity target) {
-        return cooldownLeft(a) == 0 && a.usable(this, target, phase());
+        return cooldownLeft(a) == 0 && a.usable(this, target, attackPhase());
     }
 
     /**
      * Whether the combo could be picked against this target now: off cooldown, in its phase and range, every link
-     * allowed in this phase, and its first link could start on its own ({@link #canStart(BossAttack, LivingEntity)}).
-     * The later links' range and cooldown don't matter: once started, the chain is committed.
+     * allowed in this phase ({@link #attackPhase()}), and its first link could start on its own
+     * ({@link #canStart(BossAttack, LivingEntity)}). The later links' range and cooldown don't matter: once started, the
+     * chain is committed.
      */
     public boolean canStart(BossCombo c, LivingEntity target) {
-        return cooldownLeft(c) == 0 && c.usable(this, target, phase()) && canStart(c.link(0, this), target);
+        return cooldownLeft(c) == 0 && c.usable(this, target, attackPhase()) && canStart(c.link(0, this), target);
+    }
+
+    /**
+     * The stage whose attack and combo lists the boss draws from (B2a spec §1, tier III's earlier moves): its own; from
+     * tier III on the next one, never past its last ({@link AscensionTier#attackPhase}). Only the lists: an attack's own
+     * behaviour, the stage's auras, ambient hazards, minions, arena changes and the gap after an attack follow its real
+     * stage ({@link #phase()}).
+     */
+    public int attackPhase() {
+        return AscensionTier.attackPhase(phase(), phaseThresholds().length, activeTier());
     }
 
     public void setHome(BlockPos pos) { this.home = pos; }
@@ -1628,8 +1642,25 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Ends the running combo, if any: its cooldown starts now, when it ends, whether it completed or was cut short. */
     private void finishCombo() {
         if (combo == null) return;
-        comboCooldowns.put(combo.id, BossTuning.pacedGap(combo.cooldown, tuning().attackPace()));
+        comboCooldowns.put(combo.id, BossTuning.pacedGap(combo.cooldown, comboPace()));
         combo = null;
+    }
+
+    /**
+     * The pace of its combo cooldowns: its tuning's attack pace; from tier III on, for a boss whose attacks no stage gates
+     * (it has no earlier moves to gain), x{@link AscensionTier#FALLBACK_COMBO_PACE} instead (B2a spec §1).
+     */
+    private double comboPace() {
+        double pace = tuning().attackPace();
+        return activeTier().earlierMoves() && !stageGated() ? pace * AscensionTier.FALLBACK_COMBO_PACE : pace;
+    }
+
+    /** Whether any of its attacks or combos is gated by stage: a first stage above 0, or a last below its last stage. */
+    private boolean stageGated() {
+        int last = phaseThresholds().length;
+        for (BossAttack a : attacks) if (a.minPhase > 0 || a.maxPhase < last) return true;
+        for (BossCombo c : combos) if (c.minPhase > 0) return true;
+        return false;
     }
 
     // ---- exhaustion (stagger) ------------------------------------------------------------------
@@ -2602,6 +2633,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public @org.jetbrains.annotations.Nullable GearScaling.Ratios gearRatios(Player p) {
         BossReference.Row row = BossReference.row(bossId().getPath());
         if (row == null) return null;
+        // the typical hit carries the preset's and the tier's damage: player and reference gear face the same hit, so the ratio stays meaningful
         double hit = GearScore.difficultyHit(this, row.typicalHit() * tuning().damage());
         double offense = GearScore.offense(p, this) / row.offense();
         double defense = GearScore.defense(p, this, hit) / GearScore.referenceDefense(row, hit);

@@ -2477,7 +2477,26 @@ Not in the plan's grep, but found for later tasks: `BossTuning`, `BossReference`
 
 ### Per-boss reinforcements
 
-(Filled by Tasks 7 to 11.)
+#### Tier III: earlier moves
+
+**The mechanism.** Attacks are gated by stage through `BossAttack.phase(min)` / `phases(min, max)` (`allowedIn`, `usable`: `boss/BossAttack.java:80`, `:305`) and combos through `BossCombo.phase(min)` plus each link's window (`BossCombo.usable`, `:129`). The boss picks from what `canStart(a, target)` and `canStart(c, target)` allow (`CelestialBoss.java:1123`, `:1133`), and so do the AI's rules (`BossAi.checkRanged` and `antiAirAttack` through `canStart`; `antiAirAttack` also checks `a.allowedIn(...)` itself, `BossAi.java:306`). So one method, `attackPhase()` (the stage the lists come from: from tier III on the next one, never past the last), passed instead of `phase()` in those three places gives the spec's rule exactly: in stage n the boss draws from the lists it would have in stage n + 1, an attack that ends with stage n (`phases(0, 1)`, a base its stage-3 variant replaces) is dropped with them, and the last stage is unchanged. Only the lists change: an attack's own behaviour, the stage's auras and ambient hazards, the stage-change minions and arena changes, and the global gap after an attack (12 or 6 ticks by stage) all follow the real stage. The bosses' own `canStart` paths (the Sovereign's shadow step, the Colossus's rift blink, the Seraph's gust, the Leviathan's burrow, the Herald's dawn blade) go through `canStart` too.
+
+**Each boss's case** (verified against each `registerAttacks` at `82d19ad0`; no boss overrides `phaseThresholds()`, all ten have three stages; every boss is gated by stage, so the spec's fallback, a combo cooldown x0.8 for a boss without stage gating (`comboPace`, `stageGated`), applies to none of the ten: it is implemented for future bosses and tested on the test boss):
+
+| Boss | Gained in stage 1 (index 0) at tier III | Gained in stage 2 (index 1) at tier III | Notes |
+|---|---|---|---|
+| Frost Titan | blizzard, glacier_wall, avalanche | slam_triple (replaces slam: `slam` is `phases(0,1)`), absolute_zero (ultimate), shatter, combo glacial_shatter | `tripleSlam`'s last wave and ice_spikes leave frost spikes only in its real stage 3 (`phase() >= 2`); shatter on its own still needs frost (`hasFrost`); as glacial_shatter's last link in the real stage 2 it bursts only the frost of glacier walls (or their frost lines) standing then, else it hits nothing |
+| Tide Titan | water_jet, bubble_prison, rising_tide, combo riptide_rush | tsunami (ultimate), undertow | rising_tide's height and trident_throw's count follow the real stage; `rising_tide` waits while a tide stands |
+| Storm Titan | storm_dash (gap closer: the ranged rule then dashes instead of raising the ward in stage 1), chain_lightning, static_field, combo storm_surge | tempest (ultimate), eye_of_storm | sky strikes, rods and rain stay from the real stage 2 (`auraTick`, `onPhaseChange`) |
+| Magma Titan | lava_pool, obsidian_shell (floored), lava_geysers, combo magma_surge | cataclysm (ultimate), molten_rain | the heat aura, cracks, streams and enrage follow the real stage |
+| Sentinel Construct | charge (gap closer), shield_drones (floored), combo siege_protocol | overload (ultimate), self_repair (floored) | pylons from the real stage 2; a minor-boss guard still raises no drones (`!minorBoss()`) |
+| Ender Colossus | shulker_barrage, healing_crystals (floored), inversion, combo rift_ambush | gravity_well (ultimate), rift_storm | pillars and guards from the real stage changes |
+| Astral Seraph | radiant_nova, feather_storm, crystal_wardens, combo falling_light | crystal_choir (ultimate, floored), judgement_beam | its pillars rise at the real stage 2 |
+| Nebula Leviathan | star_rain, burrow_dive (gap closer; its hiding answer burrows in stage 1 too, `onTargetHidden` through `canStart`), starspawn, combo constrict | devour (ultimate), gravity_tide | the rim and rifts at the real stage 3 |
+| Sun Herald | eclipse, sunspear_volley, solar_wind, combo high_noon | supernova (ultimate), heliacal_rise (gap closer: the ranged rule has it in stage 2) | the kindling (`auraTick`) by the real stage |
+| Void Sovereign | wraith_call, collapse, void_chains, combo shadow_rend | unmaking (ultimate), abyssal_throne | wraith_call's count `2 + phase()` and the darkness aura follow the real stage |
+
+No attack gained early needs state that only a stage change sets up: the Sentinel's pylons only zap, the Seraph's pillars only shield it, the Leviathan's rim and rifts and the Storm Titan's rods belong to no attack. One brings stage setup forward: the Colossus's healing_crystals plans and raises its pillars itself when no stage change has (as for a Colossus loaded straight into stage 2), so at tier III its pillars can stand in stage 1; the stage change then rebuilds only missing ones. Tests: `EarlierMovesTests` (`b2a_moves`, `b2a_moves_ai`).
 
 ### The one-shot cap
 

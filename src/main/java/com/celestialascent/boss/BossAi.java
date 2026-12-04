@@ -58,9 +58,9 @@ import java.util.UUID;
  * <li><b>Flying target:</b> the target glides with an elytra or flies ({@code abilities.flying}), or has been more than
  *     {@link #FLY_HEIGHT} blocks above the ground for {@link #HIGH_TICKS} ticks (not while it levitates: a boss's own
  *     attacks, like the Ender Colossus's shulker barrage, lift players). A ground boss answers with its anti-air
- *     move ({@link BossAttack#antiAir()}), whose hit calls {@link #groundTarget}; a boss without one in its current
- *     phase uses the framework's {@link #GROUNDING_PULSE}. Flying bosses ({@code canFlyToTarget}) skip this rule: they
- *     chase.</li>
+ *     move ({@link BossAttack#antiAir()}), whose hit calls {@link #groundTarget}; a boss without one in the stage its
+ *     lists come from ({@link CelestialBoss#attackPhase()}) uses the framework's {@link #GROUNDING_PULSE}. Flying
+ *     bosses ({@code canFlyToTarget}) skip this rule: they chase.</li>
  * <li><b>Hiding:</b> no line of sight to a target within {@link #HIDDEN_RANGE} blocks for {@link #HIDDEN_TICKS} ticks
  *     calls the boss's {@link CelestialBoss#onTargetHidden} (by default it teleports next to the target; bosses may
  *     {@link #breakCover} instead) once the boss is free, if the target is still hidden then.</li>
@@ -297,13 +297,13 @@ public final class BossAi {
 
     /**
      * The boss's anti-air answer now: one of its own {@link BossAttack#antiAir()} attacks that could start; if it has
-     * some for this phase but none can start, none (it waits for one); without any for this phase, the
-     * {@link #GROUNDING_PULSE} when off cooldown.
+     * some for the stage its lists come from but none can start, none (it waits for one); without any for the stage its
+     * lists come from, the {@link #GROUNDING_PULSE} when off cooldown.
      */
     @Nullable
     private BossAttack antiAirAttack(LivingEntity t) {
         boolean own = false;
-        int phase = boss.phase();
+        int phase = boss.attackPhase(); // the stage its lists come from (tier III draws the next one's, B2a)
         for (BossAttack a : boss.moveset()) {
             if (!a.isAntiAir() || !a.allowedIn(phase)) continue;
             own = true;

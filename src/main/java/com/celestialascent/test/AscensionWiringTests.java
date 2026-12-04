@@ -140,17 +140,20 @@ public final class AscensionWiringTests {
         ServerPlayer a = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 3.5));
         ServerPlayer b = Bosses2Tests.survivalPlayer(h, new Vec3(14.5, 2, 3.5));
         FrostTitan boss = DifficultyWiringTests.frost(h);
-        BossTuning b1 = BossTuning.DEFAULT.withGearScaling(0);
-        boss.retune(b1);
-        boss.setAscensionTier(AscensionTier.V);
-        CoreTests.eq(h, 2, boss.participants().size(), "players round it");
-        h.assertTrue(b1.perPlayer() > 0, "Standard has a health per player");
-        DifficultyWiringTests.near(h, b1.perPlayer(), boss.tuning().perPlayer(), 1e-12, "the tier keeps the health per player");
-        double tiered = boss.baseMaxHealth() * b1.health() * AscensionTier.V.health();
-        DifficultyWiringTests.near(h, tiered * (1 + b1.perPlayer()), boss.getMaxHealth(), 0.05, "max health: tier and second player");
-        DifficultyWiringTests.near(h, tiered, boss.healBase(), 0.05, "heal base: the tier in, the per-player bonus out");
-        boss.discard();
-        CoreTests.removePlayers(h, a, b);
+        try {
+            BossTuning b1 = BossTuning.DEFAULT.withGearScaling(0);
+            boss.retune(b1);
+            boss.setAscensionTier(AscensionTier.V);
+            CoreTests.eq(h, 2, boss.participants().size(), "players round it");
+            h.assertTrue(b1.perPlayer() > 0, "Standard has a health per player");
+            DifficultyWiringTests.near(h, b1.perPlayer(), boss.tuning().perPlayer(), 1e-12, "the tier keeps the health per player");
+            double tiered = boss.baseMaxHealth() * b1.health() * AscensionTier.V.health();
+            DifficultyWiringTests.near(h, tiered * (1 + b1.perPlayer()), boss.getMaxHealth(), 0.05, "max health: tier and second player");
+            DifficultyWiringTests.near(h, tiered, boss.healBase(), 0.05, "heal base: the tier in, the per-player bonus out");
+        } finally {
+            boss.discard();
+            CoreTests.removePlayers(h, a, b); // also after a failed check: no player left in the list for a later batch
+        }
         h.succeed();
     }
 
