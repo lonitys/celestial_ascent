@@ -15,6 +15,7 @@ public final class ProgressEvents {
         if (e.getEntity() instanceof ServerPlayer sp) {
             Constellations.apply(sp);
             Progress.sync(sp);
+            com.celestialascent.boss.ascension.AscensionProgress.sync(sp);
         }
     }
 
@@ -23,11 +24,15 @@ public final class ProgressEvents {
         if (e.getEntity() instanceof ServerPlayer sp) {
             Constellations.apply(sp);
             Progress.sync(sp);
+            com.celestialascent.boss.ascension.AscensionProgress.sync(sp);
         }
     }
 
     @SubscribeEvent
     public static void onDimension(PlayerEvent.PlayerChangedDimensionEvent e) {
-        if (e.getEntity() instanceof ServerPlayer sp) Progress.sync(sp);
+        if (e.getEntity() instanceof ServerPlayer sp) {
+            Progress.sync(sp);
+            com.celestialascent.boss.ascension.AscensionProgress.sync(sp);
+        }
     }
 }
