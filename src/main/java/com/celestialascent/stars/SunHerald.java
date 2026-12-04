@@ -1299,7 +1299,7 @@ public class SunHerald extends CelestialBoss {
             fx(Fx2.debris(at.add(0, 0.3, 0), at, RAIN_RADIUS + 0.4, Fx2.Piece.LAVA_BOMB, 26).count(6).height(1.2).inner(0.18));
             sl().sendParticles(ParticleTypes.FLAME, at.x, at.y + 0.3, at.z, 6, 0.7, 0.3, 0.7, 0.08);
             for (LivingEntity e : enemiesIn(zone)) strikeHazard(e, RAIN_DAMAGE);
-            ignitePatch(at, RAIN_FIRE_RADIUS, RAIN_FIRE_TICKS, false, false);
+            ignitePatch(at, RAIN_FIRE_RADIUS, rainFireTicks(), false, false);
             playSound(SoundEvents.GENERIC_EXPLODE.value(), 0.6f, 1.5f);
         });
     }
@@ -1479,15 +1479,25 @@ public class SunHerald extends CelestialBoss {
             hint("sun_fire"); // once a stage: the patches are no news after that
         }
         if (warn <= 0) {
-            for (Vec3 s : spots) ignitePatch(s, PATCH_RADIUS, PATCH_TICKS, true, true);
+            for (Vec3 s : spots) ignitePatch(s, PATCH_RADIUS, patchTicks(), true, true);
             return;
         }
         for (Vec3 s : spots) telegraph(Telegraph.circle(s, PATCH_RADIUS).steady(), stageColor(), warn + 2);
         playSound(SoundEvents.BLAZE_SHOOT, 2f, 0.5f);
         laterUnlessDead(warn, () -> {
-            for (Vec3 s : spots) ignitePatch(s, PATCH_RADIUS, PATCH_TICKS, false, true);
+            for (Vec3 s : spots) ignitePatch(s, PATCH_RADIUS, patchTicks(), false, true);
             playSound(SoundEvents.FIRECHARGE_USE, 2f, 0.6f);
         });
+    }
+
+    /** Ticks a stage sun-fire patch burns ({@link #PATCH_TICKS}; x1.5 from tier IV on, B2a: CelestialBoss.hazardTicks). */
+    public int patchTicks() {
+        return hazardTicks(PATCH_TICKS);
+    }
+
+    /** Ticks heliacal_rise's rain leaves its sun fire burning ({@link #RAIN_FIRE_TICKS}; x1.5 from tier IV on). */
+    public int rainFireTicks() {
+        return hazardTicks(RAIN_FIRE_TICKS);
     }
 
     /** The heat over its arena: a volume of embers over home's ground, out past its patches, until the next kindling. */

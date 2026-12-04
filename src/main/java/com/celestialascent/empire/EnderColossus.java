@@ -690,7 +690,7 @@ public class EnderColossus extends CelestialBoss {
                 })
                 .onEnd((b, t, i) -> dropBeams()));
 
-        // Four rifts tear open round it and fire shulker bullets for 8 s, while it fights on.
+        // Four rifts tear open round it and fire shulker bullets for 8 s (12 s from tier IV on: riftTicks), while it fights on.
         attacks.add(BossAttack.of("rift_storm").phase(2).range(0, RIFT_REACH).cooldown(400).weight(8).persists()
                 .windup(RIFT_WINDUP).active(6).recovery(14)
                 .when((b, t) -> rifts.isEmpty())
@@ -1307,18 +1307,23 @@ public class EnderColossus extends CelestialBoss {
         }
     }
 
-    /** rift_storm's impact: {@link #RIFTS} rifts open round it, {@link #RIFT_HEIGHT} up, and fire for {@link #RIFT_TICKS}. */
+    /** rift_storm's impact: {@link #RIFTS} rifts open round it, {@link #RIFT_HEIGHT} up, and fire for {@link #riftTicks()}. */
     private void openRifts() {
         closeRifts();
         long now = level().getGameTime();
         riftsFrom = now;
-        riftsUntil = now + RIFT_TICKS;
+        riftsUntil = now + riftTicks();
         for (int k = 0; k < RIFTS; k++) {
             double a = Math.toRadians(45 + 360.0 * k / RIFTS + getYRot());
             rifts.add(new Rift(position().add(Math.cos(a) * RIFT_RADIUS, RIFT_HEIGHT, Math.sin(a) * RIFT_RADIUS)));
         }
         showRifts();
         playSound(SoundEvents.END_PORTAL_FRAME_FILL, 2f, 0.6f);
+    }
+
+    /** Ticks rift_storm's rifts stay open and fire ({@link #RIFT_TICKS}; x1.5 from tier IV on, B2a: CelestialBoss.hazardTicks). */
+    public int riftTicks() {
+        return hazardTicks(RIFT_TICKS);
     }
 
     /**

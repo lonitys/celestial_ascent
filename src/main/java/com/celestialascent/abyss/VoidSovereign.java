@@ -238,13 +238,17 @@ public class VoidSovereign extends CelestialBoss {
     /**
      * abyssal_throne: the floor from {@code THRONE_INNER} to {@code THRONE_OUTER} blocks round where it stood crumbles in
      * rings of {@code THRONE_RING}, the outermost first, one every {@code THRONE_STEP} ticks after a warning of
-     * {@code THRONE_WARN} (the last 400 ticks in: 20 s); {@code THRONE_HOLD} ticks after the last, the rings come back
+     * {@code THRONE_WARN} (the last 400 ticks in: 20 s); {@code THRONE_HOLD} ticks after the last (from tier IV on
+     * longer: {@link #throneHold()}), the rings come back
      * one every {@code THRONE_RESTORE_EVERY} ticks, the innermost first. Standing where it crumbled hurts every
      * {@code THRONE_PULSE} ticks.
      */
     public static final int THRONE_OUTER = 18, THRONE_INNER = 6, THRONE_RING = 2;
     public static final int THRONE_RINGS = (THRONE_OUTER - THRONE_INNER) / THRONE_RING;
     public static final int THRONE_WARN = 40, THRONE_STEP = 72, THRONE_HOLD = 40, THRONE_RESTORE_EVERY = 20, THRONE_PULSE = 20;
+    /** The throne's whole span at tier I: from its impact to the tick after its outermost ring is back (541). */
+    public static final int THRONE_SPAN = THRONE_WARN + (THRONE_RINGS - 1) * THRONE_STEP + THRONE_HOLD
+            + (THRONE_RINGS - 1) * THRONE_RESTORE_EVERY + 1;
     /**
      * B1 balance, rule R3: everything it deals one player over time (the throne band, the black hole's core, and Wither
      * II's 1 a second from its meteors and cleave), together at most half its typical hit a second. A pulse is
@@ -1127,15 +1131,20 @@ public class VoidSovereign extends CelestialBoss {
      * the ground instead.
      */
     private void collapseFx(Vec3 c, boolean caved) {
-        if (caved) fx(Fx2.pool(c.subtract(0, 0.97, 0), COLLAPSE_RADIUS - 0.3, COLLAPSE_HOLD).height(0.06).material(Fx2.Material.VOID));
+        if (caved) fx(Fx2.pool(c.subtract(0, 0.97, 0), COLLAPSE_RADIUS - 0.3, collapseHold()).height(0.06).material(Fx2.Material.VOID));
         else fx(Fx2.pool(c, COLLAPSE_RADIUS, 14).material(Fx2.Material.VOID));
         fx(Fx2.debris(c.add(0, 0.2, 0), c, COLLAPSE_RADIUS + 0.4, Fx2.Piece.ROCK, 26).count(10).height(1.2).inner(0.26));
     }
 
-    /** The ground in a collapse circle caves in, a block deep, for {@link #COLLAPSE_HOLD} ticks (timed, tagged edits). */
+    /** The ground in a collapse circle caves in, a block deep, for {@link #collapseHold()} ticks (timed, tagged edits). */
     private void caveIn(Vec3 c) {
-        long until = level().getGameTime() + COLLAPSE_HOLD;
+        long until = level().getGameTime() + collapseHold();
         for (int[] col : collapseColumns(c.x, c.z)) crumble(col[0], col[1], c.y, COLLAPSE_TAG, until);
+    }
+
+    /** Ticks a collapse pit stays open ({@link #COLLAPSE_HOLD}; x1.5 from tier IV on, B2a: CelestialBoss.hazardTicks). */
+    public int collapseHold() {
+        return hazardTicks(COLLAPSE_HOLD);
     }
 
     /**
@@ -1301,9 +1310,18 @@ public class VoidSovereign extends CelestialBoss {
         return throneStart + THRONE_WARN + (long) k * THRONE_STEP;
     }
 
-    /** Game time ring {@code k} comes back (the innermost first, after the hold). */
+    /** Game time ring {@code k} comes back (the innermost first, after the hold, {@link #throneHold()}). */
     public long ringRestoreAt(int k) {
-        return ringCrumbleAt(THRONE_RINGS - 1) + THRONE_HOLD + (long) (THRONE_RINGS - 1 - k) * THRONE_RESTORE_EVERY;
+        return ringCrumbleAt(THRONE_RINGS - 1) + throneHold() + (long) (THRONE_RINGS - 1 - k) * THRONE_RESTORE_EVERY;
+    }
+
+    /**
+     * Ticks every ring stays down at its tier: {@link #THRONE_HOLD}, and from tier IV on what makes the whole throne last
+     * x1.5 ({@link #hazardTicks} of {@link #THRONE_SPAN}, B2a). The rings crumble and come back on their own beats; only
+     * the hold with all of them down grows.
+     */
+    public int throneHold() {
+        return THRONE_HOLD + hazardTicks(THRONE_SPAN) - THRONE_SPAN;
     }
 
     /** Ring {@code k}'s radii: {inner, outer}. */

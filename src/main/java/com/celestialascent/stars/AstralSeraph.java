@@ -1182,22 +1182,33 @@ public class AstralSeraph extends FlyingBoss {
 
     /**
      * A refused pillar's stand-in: a radiant well over its spot, a steady zone that strikes ({@link #WELL_DAMAGE}) whoever
-     * stands in it every {@link #WELL_EVERY} ticks for {@link #WELL_TICKS}, never during the stage change's scene (it
+     * stands in it every {@link #WELL_EVERY} ticks for {@link #wellTicks()}, never during the stage change's scene (it
      * deals no damage, spec 1.6). It does not shield the seraph: there is nothing to break.
      */
     private void radiantWell(BlockPos bottom) {
         Vec3 at = Vec3.atBottomCenterOf(bottom);
-        fx(wellSpec(at)); // a pool of light over the well's circle for its whole time (a late joiner gets it too)
-        Hazard.start(this, Telegraph.circle(at, WELL_RADIUS), WELL_TICKS, WELL_EVERY, e -> {
+        int ticks = wellTicks();
+        fx(wellSpec(at, ticks)); // a pool of light over the well's circle for its whole time (a late joiner gets it too)
+        Hazard.start(this, Telegraph.circle(at, WELL_RADIUS), ticks, WELL_EVERY, e -> {
             if (inScene()) return;
             strikeHazard(e, WELL_DAMAGE);
             fx(Fx2.beam(e.position().add(0, 6, 0), e.position(), 0.5, 8).inner(0.16).color(GOLD)); // a shaft of its light comes down on whom it burns
         });
     }
 
-    /** A radiant well's pool of light: over its circle, for its whole time. */
+    /** Ticks a radiant well lasts ({@link #WELL_TICKS}; x1.5 from tier IV on, B2a: CelestialBoss.hazardTicks). */
+    public int wellTicks() {
+        return hazardTicks(WELL_TICKS);
+    }
+
+    /** A radiant well's pool of light: over its circle, for its whole time at tier I. */
     public static Fx2.Spec wellSpec(Vec3 at) {
-        return Fx2.pool(at, WELL_RADIUS, WELL_TICKS).material(Fx2.Material.LIGHT).color(GOLD);
+        return wellSpec(at, WELL_TICKS);
+    }
+
+    /** A radiant well's pool of light over its circle for {@code ticks}. */
+    public static Fx2.Spec wellSpec(Vec3 at, int ticks) {
+        return Fx2.pool(at, WELL_RADIUS, ticks).material(Fx2.Material.LIGHT).color(GOLD);
     }
 
     /**

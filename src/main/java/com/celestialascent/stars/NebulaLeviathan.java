@@ -1452,7 +1452,7 @@ public class NebulaLeviathan extends FlyingBoss {
     /**
      * The rifts: a steady zone on each spot that strikes ({@link #RIFT_DAMAGE}) whoever stands in it every
      * {@link #RIFT_EVERY} ticks, never during a scene (the stage change deals no damage); each lasts
-     * {@link #RIFT_TICKS} and is started again from {@link #passiveTick} while stage 3 lasts (also after a reload).
+     * {@link #riftTicks()} and is started again from {@link #passiveTick} while stage 3 lasts (also after a reload).
      * A rift's zone already on its spot goes first (trap 11): after a chunk unload that kept the zones' chunks loaded,
      * the old leviathan's zones stay on (an unload calls no remove()), and the reloaded one would show each rift twice.
      */
@@ -1461,24 +1461,35 @@ public class NebulaLeviathan extends FlyingBoss {
         rifts.clear();
         riftFx.forEach(Fx2.Handle::stop);
         riftFx.clear();
+        int ticks = riftTicks();
         for (BlockPos p : riftSpots) {
             Vec3 at = Vec3.atBottomCenterOf(p.above());
-            riftFx.add(fx(riftSpec(at))); // a swirl of nebula sinking into the rift for its whole time (late joiners get it)
+            riftFx.add(fx(riftSpec(at, ticks))); // a swirl of nebula sinking into the rift for its whole time (late joiners get it)
             for (WarningZone old : level().getEntitiesOfClass(WarningZone.class, new AABB(at, at).inflate(0.5),
                     z -> z.isSteady() && z.shape() == Telegraph.Shape.CIRCLE && Math.abs(z.size() - RIFT_RADIUS) < 1e-3
                             && z.position().distanceToSqr(at) < 1e-4)) {
                 old.discard();
             }
-            rifts.add(Hazard.start(this, Telegraph.circle(at, RIFT_RADIUS), RIFT_TICKS, RIFT_EVERY, e -> {
+            rifts.add(Hazard.start(this, Telegraph.circle(at, RIFT_RADIUS), ticks, RIFT_EVERY, e -> {
                 if (inScene()) return;
                 strikeHazard(e, RIFT_DAMAGE);
             }));
         }
     }
 
-    /** A rift's swirl: a small whirlpool of nebula on its circle for its whole time. */
+    /** A rift's swirl: a small whirlpool of nebula on its circle for its whole time at tier I. */
     public static Fx2.Spec riftSpec(Vec3 at) {
-        return Fx2.whirlpool(at, RIFT_RADIUS, RIFT_TICKS).material(Fx2.Material.NEBULA);
+        return riftSpec(at, RIFT_TICKS);
+    }
+
+    /** A rift's swirl on its circle for {@code ticks}. */
+    public static Fx2.Spec riftSpec(Vec3 at, int ticks) {
+        return Fx2.whirlpool(at, RIFT_RADIUS, ticks).material(Fx2.Material.NEBULA);
+    }
+
+    /** Ticks a nebula rift lasts before it is renewed ({@link #RIFT_TICKS}; x1.5 from tier IV on, B2a: CelestialBoss.hazardTicks). */
+    public int riftTicks() {
+        return hazardTicks(RIFT_TICKS);
     }
 
     /** The rifts of a refused rim now (their spots): a GameTest hook. */

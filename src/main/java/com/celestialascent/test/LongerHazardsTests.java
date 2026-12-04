@@ -1,10 +1,18 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.Abyss;
+import com.celestialascent.abyss.VoidSovereign;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.empire.EnderColossus;
+import com.celestialascent.stars.AstralSeraph;
+import com.celestialascent.stars.NebulaLeviathan;
+import com.celestialascent.stars.Stars;
+import com.celestialascent.stars.SunHerald;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.StormTitan;
@@ -130,6 +138,56 @@ public final class LongerHazardsTests {
             h.assertTrue(life[0] >= 0, "a pool stood");
             CoreTests.eq(h, 7, burns[0], "burns left as it wells up");
             CoreTests.eq(h, (long) (7 * MagmaTitan.POOL_EVERY + MagmaTitan.BURN_EVERY + 1), life[0], "its backstop");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = CoreTests.FLOOR, batch = HAZARDS)
+    public static void empireStarsAndVoidDurationsAtTierFour(GameTestHelper h) {
+        EnderColossus colossus = Empire.COLOSSUS.get().create(h.getLevel());
+        longer(h, colossus, colossus::riftTicks, EnderColossus.RIFT_TICKS, "rift_storm's rifts");
+        AstralSeraph seraph = Stars.SERAPH.get().create(h.getLevel());
+        longer(h, seraph, seraph::wellTicks, AstralSeraph.WELL_TICKS, "radiant well");
+        NebulaLeviathan leviathan = Stars.LEVIATHAN.get().create(h.getLevel());
+        longer(h, leviathan, leviathan::riftTicks, NebulaLeviathan.RIFT_TICKS, "nebula rifts");
+        SunHerald herald = Stars.HERALD.get().create(h.getLevel());
+        longer(h, herald, herald::patchTicks, SunHerald.PATCH_TICKS, "stage sun fire");
+        longer(h, herald, herald::rainFireTicks, SunHerald.RAIN_FIRE_TICKS, "rain sun fire");
+        VoidSovereign sovereign = Abyss.VOID_SOVEREIGN.get().create(h.getLevel());
+        longer(h, sovereign, sovereign::collapseHold, VoidSovereign.COLLAPSE_HOLD, "collapse pits");
+        CoreTests.eq(h, 541, VoidSovereign.THRONE_SPAN, "the throne's span at tier I");
+        IntSupplier span = () -> (int) (sovereign.ringRestoreAt(0) + 1 - (sovereign.ringCrumbleAt(0) - VoidSovereign.THRONE_WARN));
+        longer(h, sovereign, span, VoidSovereign.THRONE_SPAN, "the throne");
+        sovereign.setAscensionTier(AscensionTier.III);
+        CoreTests.eq(h, VoidSovereign.THRONE_HOLD, sovereign.throneHold(), "the hold at III");
+        sovereign.setAscensionTier(AscensionTier.IV);
+        CoreTests.eq(h, 310, sovereign.throneHold(), "the hold at IV: 40 + 811 - 541");
+        CoreTests.eq(h, (long) VoidSovereign.THRONE_STEP, sovereign.ringCrumbleAt(1) - sovereign.ringCrumbleAt(0), "the rings' beat stays");
+        h.succeed();
+    }
+
+    /** The Colossus's rifts at tier IV: still open 200 ticks after they opened (they close at 160 at tier I), gone at 250. */
+    @GameTest(template = CoreTests.FLOOR, batch = HAZARDS, timeoutTicks = 360)
+    public static void colossusRiftsLastLongerAtTierFour(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        EnderColossus boss = MoreAddsTests.inStage(h, Empire.COLOSSUS.get(), 2, new BlockPos(8, 2, 11));
+        boss.setNoAi(false);
+        boss.retune(BossTuning.legacy());
+        boss.setAscensionTier(AscensionTier.IV);
+        AiRuleTests.idle(boss);
+        AiRuleTests.pin(boss, p);
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth())); // fifteen bullets come for it, not one may end the test early
+        BossClock clock = BossClock.of(h, boss);
+        int impact = 5 + boss.attack("rift_storm").impactTick() + 1;
+        clock.at(5, () -> boss.forceAttack("rift_storm", p));
+        clock.at(impact + 2, () -> h.assertFalse(boss.riftSpots().isEmpty(), "the rifts opened"));
+        clock.at(impact + 200, () -> h.assertFalse(boss.riftSpots().isEmpty(), "open 200 ticks on at tier IV"));
+        clock.at(impact + 250, () -> {
+            boolean gone = boss.riftSpots().isEmpty();
+            AiRuleTests.unpin(boss);
+            CoreTests.cleanUp(h, boss, p);
+            h.assertTrue(gone, "closed after 240 ticks");
             h.succeed();
         });
     }
