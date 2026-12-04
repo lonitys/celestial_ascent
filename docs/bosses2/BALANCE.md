@@ -2104,8 +2104,9 @@ balance pass and after the final review; the numbers and tests of each are in it
    shortens one that is already shorter (the stage-2 and stage-3 global gaps of 12 and 6 ticks stay). Combo cooldowns
    are paced too. A slower pace lengthens every gap, the short ones too (Relaxed: 15 and 8, "Balance decisions"). Since
    Task 28 a cooldown that limits what its attack does keeps its own value as a floor
-   (`BossAttack.cooldownNeverShortened`: the Colossus's crystals, and since the final review the Seraph's choir and the
-   Sentinel's self-repair, item 25); hazards on their own clocks and a boss's immediate
+   (`BossAttack.cooldownNeverShortened`: the Colossus's crystals, and since the final review every cooldown that caps a
+   defensive effect, the Seraph's choir, the Sentinel's self-repair and shield drones and the Magma Titan's obsidian
+   shell, item 25); hazards on their own clocks and a boss's immediate
    answers stay unpaced (spec §1, `ba47331b`).
 5. **Poise counts what the safety net holds back**, so a stagger stays possible under Finale's tight window.
 6. **The safety net never holds back damage that bypasses invulnerability** (/kill, the void). A minor boss (the
@@ -2165,14 +2166,19 @@ balance pass and after the final review; the numbers and tests of each are in it
     earns; the Codex says so too. What is intrinsic to the gear still counts: its base stats, its enchantments and a full
     set's bonuses (fixed per set). The reference rows and the bench gear are at stage I, so no bench number moves
     (`GearScoreTests.scoreLeavesTheStagesOut`).
-25. **The final review, the heal limits:** the floor of item 17 covers all three self-heals: the Colossus's
-    `healing_crystals`, the Astral Seraph's `crystal_choir` and the Sentinel's `self_repair` (`cooldownNeverShortened`,
-    cooldown 600 each). Spec §1 (line 39) keeps a cooldown that limits what its attack does at its own value at a faster
-    pace; Finale's 0.8 had let the choir and the repair come every 480 ticks, up to 25 % more heals. Relaxed still
-    lengthens them (750); Standard is unchanged. No other attack heals the boss: the shields (the Sentinel's
-    `shield_drones`, the Magma Titan's `obsidian_shell`) keep paced cooldowns, since players end them by damage, and the
-    summons (`crystal_wardens`, `starspawn`, `wraith_call`) are held by their caps (`MAX_MINIONS`, `WRAITH_CAP`).
-    `AttackPaceTests.cooldownFloorHoldsAtAnyPace` (`b1_pace_floor`) checks all three heals at every preset.
+25. **The final review, the defensive limits:** a cooldown that caps a defensive effect (a heal, a shield, an immunity)
+    keeps its value under a faster pace; threats get faster. Spec §1 (line 39) keeps a cooldown that limits what its
+    attack does at its own value, and these cooldowns cap the attack's uptime. The floor of item 17
+    (`cooldownNeverShortened`) covers the three heals, the Colossus's `healing_crystals`, the Astral Seraph's
+    `crystal_choir` and the Sentinel's `self_repair` (600 each), and the two shields, the Sentinel's `shield_drones`
+    (700; immune while a drone lives, at most `SHIELD_MAX` 600 ticks) and the Magma Titan's `obsidian_shell` (600).
+    Finale's 0.8 had let the choir, the repair and the shell come every 480 ticks and the drones every 560, sooner than
+    a full-length shield of 600 ticks ends, so a shield could follow a shield with no opening. Relaxed still lengthens
+    them (750, the drones 875); Standard is unchanged. No other attack gives a boss defensive uptime: the Seraph's
+    pillar ward rises in its stage change (a scene, no cooldown); the Nebula Leviathan can be hurt while it burrows; a
+    boss is untouchable only in a scene or while dying; the summons (`crystal_wardens`, `starspawn`, `wraith_call`) are
+    held by their caps (`MAX_MINIONS`, `WRAITH_CAP`). `AttackPaceTests.cooldownFloorHoldsAtAnyPace` (`b1_pace_floor`)
+    checks all five at every preset.
 26. **Accepted after the final review, saves from before B1** (both transient, not changed):
     - a minion saved without a `BossType` uses the preset and the global options until it next sees its boss;
     - a Tide Titan trident still in flight in such a save hits as vanilla (it carries no mark).

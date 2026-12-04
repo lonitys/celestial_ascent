@@ -430,8 +430,9 @@ public class MagmaTitan extends TitanBoss {
                     playSound(SoundEvents.LAVA_POP, 2f, 0.5f);
                 }));
 
-        // A shell of obsidian: while it holds, the titan loses half the health a hit takes; broken, it staggers.
-        attacks.add(BossAttack.of("obsidian_shell").phase(1).range(0, 24).cooldown(600).weight(8)
+        // A shell of obsidian: while it holds, the titan loses half the health a hit takes; broken, it staggers. The
+        // cooldown caps a defensive effect: a faster attack pace never shortens it (cooldownNeverShortened, spec §1).
+        attacks.add(BossAttack.of("obsidian_shell").phase(1).range(0, 24).cooldown(600).cooldownNeverShortened().weight(8)
                 .windup(15).active(3).recovery(12)
                 .when((b, t) -> !shellHolds())
                 .onStart((b, t, i) -> playSound(SoundEvents.RESPAWN_ANCHOR_CHARGE, 2f, 0.5f))

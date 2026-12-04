@@ -97,11 +97,11 @@ public final class AttackPaceTests {
 
     /**
      * A cooldown with a floor (spec §4, the Colossus's crystals) is not shortened by a fast pace and still lengthened by a
-     * slow one; a normal one is scaled. The bosses' three heal limits have the floor ({@link #healLimitsKeepTheirCooldown}).
+     * slow one; a normal one is scaled. The bosses' defensive limits have the floor ({@link #defensiveLimitsKeepTheirCooldown}).
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b1_pace_floor", timeoutTicks = 100)
     public static void cooldownFloorHoldsAtAnyPace(GameTestHelper h) {
-        healLimitsKeepTheirCooldown(h);
+        defensiveLimitsKeepTheirCooldown(h);
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), DifficultyWiringTests.AT);
         boss.skipIntro();
@@ -142,17 +142,21 @@ public final class AttackPaceTests {
     }
 
     /**
-     * The bosses' heal limits (spec §1): the Astral Seraph's crystal choir, the Sentinel's self-repair and the Colossus's
-     * healing crystals keep their own cooldown under Standard's and Finale's pace, and Relaxed's slower pace still
-     * lengthens it ({@code cooldownAt}, which {@code finishAttack} stores). Read from the bosses' own movesets.
+     * The bosses' defensive limits (spec §1: a cooldown that caps a defensive effect, a heal, a shield or an immunity,
+     * keeps its value under a faster pace; threats get faster): the Astral Seraph's crystal choir, the Sentinel's
+     * self-repair and shield drones, the Colossus's healing crystals and the Magma Titan's obsidian shell keep their own
+     * cooldown under Standard's and Finale's pace, and Relaxed's slower pace still lengthens it ({@code cooldownAt}, which
+     * {@code finishAttack} stores). Read from the bosses' own movesets.
      */
-    private static void healLimitsKeepTheirCooldown(GameTestHelper h) {
-        List<BossAttack> heals = List.of(
+    private static void defensiveLimitsKeepTheirCooldown(GameTestHelper h) {
+        List<BossAttack> limits = List.of(
                 Stars.SERAPH.get().create(h.getLevel()).attack("crystal_choir"),
                 Empire.SENTINEL.get().create(h.getLevel()).attack("self_repair"),
-                Empire.COLOSSUS.get().create(h.getLevel()).attack("healing_crystals"));
-        for (BossAttack a : heals) {
-            h.assertTrue(a != null, "every heal is in its boss's moveset");
+                Empire.COLOSSUS.get().create(h.getLevel()).attack("healing_crystals"),
+                Empire.SENTINEL.get().create(h.getLevel()).attack("shield_drones"),
+                Titans.MAGMA_TITAN.get().create(h.getLevel()).attack("obsidian_shell"));
+        for (BossAttack a : limits) {
+            h.assertTrue(a != null, "every defensive limit is in its boss's moveset");
             h.assertTrue(a.hasCooldownFloor(), a.id + " has a cooldown floor");
             int own = a.cooldownTicks();
             CoreTests.eq(h, BossTuning.pacedGap(own, Preset.RELAXED.attackPace), a.cooldownAt(Preset.RELAXED.attackPace), a.id + " under Relaxed");
@@ -160,9 +164,13 @@ public final class AttackPaceTests {
             CoreTests.eq(h, own, a.cooldownAt(Preset.STANDARD.attackPace), a.id + " under Standard");
             CoreTests.eq(h, own, a.cooldownAt(Preset.FINALE.attackPace), a.id + " under Finale keeps its own");
         }
-        CoreTests.eq(h, 750, heals.get(0).cooldownAt(Preset.RELAXED.attackPace), "the choir under Relaxed");
-        CoreTests.eq(h, 600, heals.get(0).cooldownAt(Preset.FINALE.attackPace), "the choir under Finale (paced: 480)");
-        CoreTests.eq(h, 750, heals.get(1).cooldownAt(Preset.RELAXED.attackPace), "the repair under Relaxed");
-        CoreTests.eq(h, 600, heals.get(1).cooldownAt(Preset.FINALE.attackPace), "the repair under Finale (paced: 480)");
+        CoreTests.eq(h, 750, limits.get(0).cooldownAt(Preset.RELAXED.attackPace), "the choir under Relaxed");
+        CoreTests.eq(h, 600, limits.get(0).cooldownAt(Preset.FINALE.attackPace), "the choir under Finale (paced: 480)");
+        CoreTests.eq(h, 750, limits.get(1).cooldownAt(Preset.RELAXED.attackPace), "the repair under Relaxed");
+        CoreTests.eq(h, 600, limits.get(1).cooldownAt(Preset.FINALE.attackPace), "the repair under Finale (paced: 480)");
+        CoreTests.eq(h, 875, limits.get(3).cooldownAt(Preset.RELAXED.attackPace), "the shield drones under Relaxed");
+        CoreTests.eq(h, 700, limits.get(3).cooldownAt(Preset.FINALE.attackPace), "the shield drones under Finale (paced: 560)");
+        CoreTests.eq(h, 750, limits.get(4).cooldownAt(Preset.RELAXED.attackPace), "the obsidian shell under Relaxed");
+        CoreTests.eq(h, 600, limits.get(4).cooldownAt(Preset.FINALE.attackPace), "the obsidian shell under Finale (paced: 480)");
     }
 }

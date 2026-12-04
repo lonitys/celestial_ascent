@@ -80,8 +80,9 @@ public final class BossAttack {
     public boolean allowedIn(int phase) { return phase >= minPhase && phase <= maxPhase; }
     public BossAttack cooldown(int ticks) { this.cooldown = ticks; return this; }
     /**
-     * Its cooldown is a limit on what the attack does (how often it may heal, say), not only the boss's tempo: a faster
-     * attack pace never shortens it below its own value, while a slower pace still lengthens it ({@link #cooldownAt}).
+     * Its cooldown is a limit on what the attack does, not only the boss's tempo: it caps a defensive effect's uptime (a
+     * heal, a shield, an immunity). A faster attack pace never shortens it below its own value, while a slower pace still
+     * lengthens it ({@link #cooldownAt}); threats get faster.
      */
     public BossAttack cooldownNeverShortened() { this.cooldownFloor = true; return this; }
     /**

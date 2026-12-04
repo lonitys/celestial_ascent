@@ -501,8 +501,9 @@ public class SentinelConstruct extends CelestialBoss {
                     dropBeams();
                 }));
 
-        // Two drones rise from its back and tether to it: while one lives it is immune.
-        attacks.add(BossAttack.of("shield_drones").phase(1).range(0, 24).cooldown(700).weight(8)
+        // Two drones rise from its back and tether to it: while one lives it is immune. The cooldown caps a defensive
+        // effect: a faster attack pace never shortens it (cooldownNeverShortened, spec §1).
+        attacks.add(BossAttack.of("shield_drones").phase(1).range(0, 24).cooldown(700).cooldownNeverShortened().weight(8)
                 .windup(16).active(6).recovery(12)
                 .when((b, t) -> minionsEnabled() && !minorBoss() && minionCount() < MAX_MINIONS && !shielded())
                 .onStart((b, t, i) -> playSound(SoundEvents.BEACON_POWER_SELECT, 2f, 0.8f))

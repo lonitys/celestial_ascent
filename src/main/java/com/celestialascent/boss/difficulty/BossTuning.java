@@ -10,8 +10,9 @@ import com.celestialascent.core.ModConfig;
  * @param health        multiplies the base health: the section's value or the preset's, times the global healthMultiplier
  * @param damage        multiplies every hit of the boss and its helpers: section or preset, times the global damageMultiplier
  * @param attackPace    multiplies the gaps between attacks ({@link #pacedGap}), never windups, active windows or scenes; an attack with
- *                      {@code cooldownNeverShortened} keeps its own cooldown as a floor (the self-heals: the Colossus's
- *                      crystals, the Seraph's choir, the Sentinel's repair)
+ *                      {@code cooldownNeverShortened} keeps its own cooldown as a floor (a defensive effect's cap: the
+ *                      heals and shields, the Colossus's crystals, the Seraph's choir, the Sentinel's repair and drones,
+ *                      the Magma Titan's shell)
  * @param gearScaling   strength of the gear scaling, 0 (off) to 1
  * @param minFightShare share of the boss's target length it lasts at least (0: no safety net)
  * @param perPlayer     extra health per added player: the global scalePerPlayer times the preset's factor

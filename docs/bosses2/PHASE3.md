@@ -493,7 +493,8 @@ damage and the gear scaling multiply every hit).
   0.0055); every self-heal given as a share of max health counts health without the per-player bonus (`healBase()`: the
   choir, the Colossus's crystals, the Sentinel's self-repair), and so does the damage that breaks the repair off
   (`SentinelConstruct.repairBreakShare()`). Since the final review all three keep their cooldown as a floor at a faster
-  pace (`cooldownNeverShortened`; the crystals since Task 28).
+  pace (`cooldownNeverShortened`; the crystals since Task 28), and so do the shields, the Sentinel's shield_drones and
+  the Magma Titan's obsidian_shell: a cooldown that caps a defensive effect keeps its value; threats get faster.
 
 ### Effects (Fx 2.0, `feature/bosses-2-fx`)
 
