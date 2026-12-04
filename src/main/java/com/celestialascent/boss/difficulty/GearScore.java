@@ -34,7 +34,7 @@ import java.util.Map;
  * ({@link #difficultyHit}). The mod's own bonuses are left out, so a player who brings the right element or tier, or
  * has climbed the ladder, never makes a boss tougher: the weakness and resistance multipliers, Celestial Oil and
  * Starward (they act in damage events, not in attributes or enchantment effects), the constellations (their
- * attribute modifiers are skipped by id) and the evolution stages, earned by killing bosses like the constellations
+ * attribute modifiers are skipped by id) and the evolution stages, earned by kills (resonance) like the constellations
  * (each item counts at stage I: {@link ArmorStages#asFirstStage}). What is intrinsic to the gear counts: its base
  * stats, its enchantments and a full armor set's bonuses (ArmorSets, fixed per set), as the reference counts them.
  * Ranged and magic damage are not in attributes (the safety net covers them).

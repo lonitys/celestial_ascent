@@ -127,10 +127,10 @@ public final class ArmorStages {
     }
 
     /**
-     * The stack as the boss gear score sees it (B1 spec §2): at stage I. A stage is earned by killing bosses (resonance),
-     * like the constellations, and climbing the ladder must never make a boss tougher, so nothing a stage adds counts (the
-     * weapons' damage, the armor's armor and toughness, whatever a later stage or another mod's handler reads from it).
-     * The stack itself when it carries no stage, else a copy without it: that covers every stage above I.
+     * The stack as the boss gear score sees it (B1 spec §2): at stage I. A stage is earned by kills (resonance, bosses
+     * above all), like the constellations, and climbing the ladder must never make a boss tougher, so nothing a stage
+     * adds counts (the weapons' damage, the armor's armor and toughness, whatever a later stage or another mod's handler
+     * reads from it). The stack itself when it carries no stage, else a copy without it: that covers every stage above I.
      */
     public static ItemStack asFirstStage(ItemStack s) {
         if (!s.has(STAGE.get())) return s;
