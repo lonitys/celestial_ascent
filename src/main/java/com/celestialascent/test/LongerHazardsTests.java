@@ -9,6 +9,7 @@ import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.stars.AstralSeraph;
@@ -264,6 +265,126 @@ public final class LongerHazardsTests {
             CoreTests.cleanUp(h, boss, p);
             h.assertTrue(gone, "closed after 240 ticks");
             h.succeed();
+        });
+    }
+
+    /** The throne's respite at tier I: its cooldown's rest as it ends, 900 - (541 - 20) under Standard, 720 - 521 under Finale. */
+    private static final int RESPITE_STANDARD = 379, RESPITE_FINALE = 199;
+    /** Ticks a respite test's loaded throne has left when it is loaded. */
+    private static final int RESPITE_LEAD = 10;
+    /** setupTicks for a throne loaded {@link #RESPITE_LEAD} ticks before its end at tier IV (811 ticks after its start). */
+    private static final int RESPITE_SETUP = VoidSovereign.THRONE_SPAN * 3 / 2;
+
+    /** What a respite test checks on the tick a loaded throne ended: the throne's cooldown then, before the end, and the ticks the end came late. */
+    private interface EndCheck {
+        void at(int read, int before, long late);
+    }
+
+    /**
+     * A loaded throne, watched to its end. {@link #load} puts in a Void Sovereign (in stage 2: no darkness over the batch's
+     * other tests; the throne's clock does not depend on the stage) whose throne ends {@link #RESPITE_LEAD} ticks after the
+     * load, no ring crumbled: each would come too late after the load and is skipped, so nothing breaks, warns or hurts.
+     * Its attacks idle, pinned on the test's player. Made when the test sets up (callbacks never register callbacks); the
+     * check runs once, on the first tick the Sovereign has ticked on or past the throne's end (it may start ticking late:
+     * {@link BossClock}), after the end, and cleans up whatever it finds.
+     */
+    private static final class LoadedThrone {
+        private VoidSovereign boss;
+        private int set;
+        private long end;
+
+        LoadedThrone(GameTestHelper h, ServerPlayer p, EndCheck check) {
+            boolean[] ran = {false};
+            h.onEachTick(() -> {
+                if (ran[0] || boss == null || boss.tickCount == 0 || h.getLevel().getGameTime() < end) return;
+                ran[0] = true;
+                try {
+                    // a cooldown loses one on each of the Sovereign's ticks, the end's too (before its throne's tick)
+                    int before = Math.max(0, set - boss.tickCount);
+                    check.at(boss.cooldownLeft(boss.attack("abyssal_throne")), before, h.getLevel().getGameTime() - end);
+                } finally {
+                    AiRuleTests.unpin(boss);
+                    CoreTests.cleanUp(h, boss, p);
+                }
+                h.succeed();
+            });
+        }
+
+        /**
+         * Loads the Sovereign now, at {@code tier} under {@code preset}'s pace, its throne's cooldown set to read
+         * {@code before} on the tick the throne ends (0: none, as after a reload: the cooldowns are not saved).
+         */
+        void load(GameTestHelper h, ServerPlayer p, AscensionTier tier, Preset preset, int before) {
+            BlockPos at = new BlockPos(8, 1, 8);
+            long ago = tier.longer(VoidSovereign.THRONE_SPAN) - RESPITE_LEAD;
+            boss = VoidSovereignTests.sovereign(h, at, 1, VoidSovereignTests.throneTag(h, at, ago, 0));
+            boss.setAscensionTier(tier);
+            boss.retune(BossTuning.forPreset(preset));
+            AiRuleTests.pin(boss, p);
+            boss.setTarget(p);
+            AiRuleTests.idle(boss);
+            end = boss.ringRestoreAt(0) + 1;
+            CoreTests.eq(h, h.getLevel().getGameTime() + RESPITE_LEAD, end, "the loaded throne's end");
+            set = before > 0 ? before + RESPITE_LEAD : 0;
+            boss.setCooldown(boss.attack("abyssal_throne"), set);
+        }
+    }
+
+    /**
+     * From tier IV the throne's respite is tier I's at the same pace (Task 10 fix): under Standard the cooldown left as a
+     * throne of 811 ticks ends (the 109 its own cooldown leaves) is raised to 379 on that tick.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = HAZARDS, setupTicks = RESPITE_SETUP, timeoutTicks = 200)
+    public static void throneRespiteAtTierFourIsTierOnes(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        LoadedThrone throne = new LoadedThrone(h, p, (read, before, late) -> // late: 0 unless the Sovereign ticked first past the end
+                CoreTests.eq(h, (int) Math.max(before, RESPITE_STANDARD - late), read, "tier IV, Standard: the throne's cooldown as it ends (" + before + " before)"));
+        throne.load(h, p, AscensionTier.IV, Preset.STANDARD, 109);
+    }
+
+    /**
+     * The same under Finale (pace 0.8): the throne's cooldown (720) is gone before a throne of 811 ticks ends, or 0 after a
+     * reload; it is 199 on the tick the throne ends.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = HAZARDS, setupTicks = RESPITE_SETUP, timeoutTicks = 200)
+    public static void throneRespiteAtTierFourUnderFinale(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        LoadedThrone throne = new LoadedThrone(h, p, (read, before, late) ->
+                CoreTests.eq(h, (int) Math.max(before, RESPITE_FINALE - late), read, "tier IV, Finale: the throne's cooldown as it ends (" + before + " before)"));
+        throne.load(h, p, AscensionTier.IV, Preset.FINALE, 0);
+    }
+
+    /**
+     * Tier I keeps its respite as it was. A real abyssal_throne under Standard: as its attack ends its cooldown is 900, and
+     * what that has left when the throne ends is within a tick of 379 (378: the formula's 20 counts the impact's own tick,
+     * the attack ends on its last, 19 after the impact). Then a throne loaded at tier I with that rest left as it ends: the
+     * end leaves it unchanged.
+     * The real throne goes before its first ring crumbles (its rings reach out to 18 blocks, over the batch's other tests).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = HAZARDS, setupTicks = VoidSovereign.THRONE_SPAN, timeoutTicks = 200)
+    public static void throneRespiteAtTierOneIsWhatItsCooldownLeaves(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 3.5));
+        VoidSovereign fighting = VoidSovereignTests.sovereign(h, new BlockPos(8, 1, 8), 1);
+        fighting.retune(BossTuning.forPreset(Preset.STANDARD));
+        AiRuleTests.pin(fighting, p);
+        fighting.setTarget(p);
+        AiRuleTests.idle(fighting);
+        BossAttack a = fighting.attack("abyssal_throne");
+        LoadedThrone throne = new LoadedThrone(h, p, (read, before, late) ->
+                CoreTests.eq(h, before, read, "tier I: the throne's cooldown as it ends, unchanged"));
+        BossClock.of(h, fighting).at(5, () -> fighting.forceAttack(a, p));
+        boolean[] measured = {false};
+        h.onEachTick(() -> {
+            if (measured[0] || !fighting.throneRunning() || fighting.currentAttack() != null) return;
+            measured[0] = true; // its attack ended on this tick, its cooldown written; its throne runs on
+            int left = fighting.cooldownLeft(a);
+            long throneLeft = fighting.ringRestoreAt(0) + 1 - h.getLevel().getGameTime();
+            AiRuleTests.unpin(fighting);
+            fighting.discard();
+            CoreTests.eq(h, 900, left, "its cooldown as its attack ends");
+            int respite = (int) (left - throneLeft);
+            h.assertTrue(Math.abs(respite - RESPITE_STANDARD) <= 1, "tier I's respite, " + respite + ", within a tick of " + RESPITE_STANDARD);
+            throne.load(h, p, AscensionTier.I, Preset.STANDARD, respite);
         });
     }
 }

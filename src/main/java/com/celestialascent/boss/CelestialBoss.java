@@ -1122,7 +1122,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return globalCooldown;
     }
 
-    /** GameTest hook: puts an attack's cooldown lane (its {@link BossAttack#baseId()}) on cooldown for that many ticks. */
+    /**
+     * Puts an attack's cooldown lane (its {@link BossAttack#baseId()}) on cooldown for that many ticks: a GameTest hook, and
+     * the Void Sovereign's throne respite from tier IV (B2a).
+     */
     public void setCooldown(BossAttack a, int ticks) { cooldowns.put(a.baseId(), ticks); }
 
     /**

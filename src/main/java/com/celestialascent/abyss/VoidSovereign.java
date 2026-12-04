@@ -1324,6 +1324,44 @@ public class VoidSovereign extends CelestialBoss {
         return THRONE_HOLD + hazardTicks(THRONE_SPAN) - THRONE_SPAN;
     }
 
+    /**
+     * From tier IV on, a throne's respite (from its end to the earliest start of the next) is tier I's at the same pace
+     * (B2a, Task 10 fix). Its cooldown is written as its attack ends and runs down while the throne runs: at tier I a
+     * throne's end leaves about 379 of it under Standard (199 under Finale), the 811 ticks of tier IV's throne 109 (under
+     * Finale none, and only {@code .when(!throneRunning())} would hold the next). So on the tick the throne ends
+     * ({@link #throneTick}: from {@link #passiveTick}, before the AI picks an attack on the same tick; not the attack's
+     * onEnd, whose cooldown {@code finishAttack} writes right after it) the cooldown is raised to
+     * {@link #throneRespite()}, less the ticks that tick came late ({@code late}: a scene or a reload held the throne's
+     * tick past its end); never lowered. At tier I the respite is, within a tick, what the cooldown has left anyway (378
+     * as it plays: the attack ends on its last tick, 19 after its impact), so the tiers below IV are left alone. The
+     * cooldowns are not saved: after a reload the throne's is 0 until here, so a throne that ends after a reload still
+     * gets its respite.
+     */
+    private void keepThroneRespite(long late) {
+        BossAttack a = attack("abyssal_throne");
+        long respite = throneRespite() - late;
+        if (respite > cooldownLeft(a)) setCooldown(a, (int) respite);
+    }
+
+    /**
+     * The throne's respite at tier I: what is left of its cooldown ({@link #throneCooldownAt()}) when a throne of
+     * {@link #THRONE_SPAN} ends, the cooldown having started as the attack ended, {@code duration - impactTick} (20)
+     * ticks after its impact: 900 - (541 - 20) = 379 under Standard, 720 - 521 = 199 under Finale.
+     */
+    private int throneRespite() {
+        BossAttack a = attack("abyssal_throne");
+        return throneCooldownAt() - (THRONE_SPAN - (a.duration() - a.impactTick()));
+    }
+
+    /**
+     * abyssal_throne's cooldown as its attack ends: the very expression {@code CelestialBoss.finishAttack} stores for it,
+     * {@code cooldownAt(tuning().attackPace())}. The two must stay the same: a pace that changes one (tier V's rage, Task
+     * 11) changes this too.
+     */
+    private int throneCooldownAt() {
+        return attack("abyssal_throne").cooldownAt(tuning().attackPace());
+    }
+
     /** Ring {@code k}'s radii: {inner, outer}. */
     public static double[] ringRadii(int k) {
         return new double[]{THRONE_OUTER - THRONE_RING * (k + 1), THRONE_OUTER - THRONE_RING * k};
@@ -1426,6 +1464,7 @@ public class VoidSovereign extends CelestialBoss {
         if (throneStart < 0) return;
         long now = level().getGameTime();
         if (now >= throneEnd()) {
+            if (activeTier().longerHazards()) keepThroneRespite(now - throneEnd()); // before the start goes: it needs the end
             throneStart = -1;
             throneZone = null;
             dropTrenches();

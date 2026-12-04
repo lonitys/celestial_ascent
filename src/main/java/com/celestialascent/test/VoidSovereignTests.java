@@ -76,7 +76,7 @@ public final class VoidSovereignTests {
         return sovereign(h, at, phase, new CompoundTag());
     }
 
-    private static VoidSovereign sovereign(GameTestHelper h, BlockPos at, int phase, CompoundTag tag) {
+    static VoidSovereign sovereign(GameTestHelper h, BlockPos at, int phase, CompoundTag tag) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true); // peaceful would cancel the damage to players
         VoidSovereign boss = Abyss.VOID_SOVEREIGN.get().create(h.getLevel());
         tag.putInt("Phase", phase);
@@ -196,7 +196,7 @@ public final class VoidSovereignTests {
      * has {@code setupTicks} of at least {@code ago}, so the game time has reached it when the test begins (the first
      * test of a narrow {@code -PtestOnly} run begins near game time 0), and fails here if it has not.
      */
-    private static CompoundTag throneTag(GameTestHelper h, BlockPos centre, long ago, int crumbled) {
+    static CompoundTag throneTag(GameTestHelper h, BlockPos centre, long ago, int crumbled) {
         long now = h.getLevel().getGameTime();
         h.assertTrue(now >= ago, "a throne begun " + ago + " ticks before game time " + now
                 + " would count as none: give the test setupTicks of at least " + ago);
