@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.core.ModConfig;
 import com.electronwill.nightconfig.core.CommentedConfig;
+import com.electronwill.nightconfig.core.io.WritingException;
 import com.electronwill.nightconfig.toml.TomlParser;
 import com.electronwill.nightconfig.toml.TomlWriter;
 import net.minecraft.gametest.framework.GameTest;
@@ -22,6 +23,17 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
  * A GameTest can't make FML load a file into the live config without swapping every test's config under it, so the
  * file tests replay what FML does with a file ({@link File}) and run the handler's own method on it, and
  * {@link #theLoadEventsReachTheMigration} checks the wiring on the live config this server loaded.
+ * <p>
+ * Two changes no test here catches, covered by reasoning and by the real run (the first test server start after the
+ * change migrated {@code run/config/celestialascent-common.toml}: the INFO line, 0.2 and the marker on disk afterwards):
+ * <ul>
+ * <li>dropping {@code SPEC.afterReload()} from the migration: FML clears the values' caches in {@code acceptConfig}
+ * right before it fires the Loading event on the same thread, so nothing can have cached 0.5 in between; the call
+ * guards a Reloading from FML's watcher racing a read on the server thread, which no GameTest can time;</li>
+ * <li>handing the migration a save that does nothing instead of {@code loaded::save}: the run would keep 0.2 in memory
+ * (every test passes) and only the file would stay at 0.5 without the marker, to be migrated again on the next start.
+ * The real run's file shows the save happened.</li>
+ * </ul>
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -148,6 +160,55 @@ public final class PerPlayerMigrationTests {
         File f = File.start("");
         state(h, f, 0.2, true, 1, "a new file");
         state(h, File.start(f.text), 0.2, true, 0, "its next start");
+        h.succeed();
+    }
+
+    /**
+     * A save that fails (a read-only file or mount: NightConfig's WritingException) never escapes, so the server still
+     * starts: the migrated pair stays in memory for the run, and the next start, reading the unchanged file, migrates again.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = TuningTests.PURE)
+    public static void aFailedSaveKeepsTheMigrationInMemory(GameTestHelper h) {
+        CommentedConfig c = new TomlParser().parse(OLD_110);
+        ModConfig.SPEC.correct(c);
+        int[] tries = {0};
+        boolean changed;
+        try {
+            changed = ModConfig.migratePerPlayer(c, () -> {
+                tries[0]++;
+                throw new WritingException("read-only file (PerPlayerMigrationTests)");
+            }, "PerPlayerMigrationTests (a read-only test file, the warning is expected)");
+        } catch (RuntimeException e) {
+            h.fail("a failed save escaped the migration: " + e);
+            return;
+        }
+        h.assertTrue(changed, "the migration changed the config");
+        CoreTests.eq(h, 1, tries[0], "it tried to save once");
+        CoreTests.eq(h, 0.2, c.get("bosses.scalePerPlayer"), "0.2 in memory");
+        CoreTests.eq(h, true, c.get("bosses.perPlayerMigrated"), "the marker set in memory");
+        h.succeed();
+    }
+
+    /**
+     * The handler takes only this mod's common config: a load event for any other config is left alone, so the keys are
+     * never written into a foreign file (without the filter every client start would write them into
+     * celestialascent-client.toml, and this test into NeoForge's neoforge-common.toml). The dedicated test server has no
+     * client config, so the foreign config is another mod's loaded common config, posted on this mod's bus. Its own
+     * batch: it posts on the mod's event bus.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b1_config_foreign")
+    public static void otherConfigsAreLeftAlone(GameTestHelper h) {
+        net.neoforged.fml.config.ModConfig foreign = ModConfigs.getConfigSet(net.neoforged.fml.config.ModConfig.Type.COMMON)
+                .stream().filter(c -> c.getSpec() != ModConfig.SPEC && c.getLoadedConfig() != null).findFirst().orElse(null);
+        h.assertTrue(foreign != null, "another mod's loaded common config");
+        CommentedConfig content = foreign.getLoadedConfig().config();
+        h.assertFalse(content.contains("bosses"), foreign.getFileName() + " has no bosses section before");
+        IEventBus bus = ModList.get().getModContainerById(CelestialAscent.MODID).orElseThrow().getEventBus();
+        int before = ModConfig.perPlayerChecks();
+        bus.post(new ModConfigEvent.Reloading(foreign));
+        bus.post(new ModConfigEvent.Loading(foreign));
+        CoreTests.eq(h, before, ModConfig.perPlayerChecks(), "the handler skips " + foreign.getFileName());
+        h.assertFalse(foreign.getLoadedConfig().config().contains("bosses"), foreign.getFileName() + " has no bosses section after");
         h.succeed();
     }
 

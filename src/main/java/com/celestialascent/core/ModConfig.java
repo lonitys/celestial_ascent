@@ -193,6 +193,10 @@ public final class ModConfig {
      * runs {@code save}; true if it changed anything. The load events pass FML's save of the loaded config
      * ({@code ILoadedConfig.save}), which writes the file and fires {@code ModConfigEvent.Reloading}: that comes back here
      * and finds the marker set. (FML's ILoadedConfig is sealed, so the tests pass a config and a save of their own.)
+     * <p>
+     * A save that fails (a read-only file or mount: NightConfig's {@code WritingException}) must not stop the server: it
+     * is logged as a warning, the migrated pair stays in memory for this run, and the next start, which reads the file
+     * still holding 0.5 and no marker, migrates again.
      */
     public static boolean migratePerPlayer(CommentedConfig c, Runnable save, String file) {
         Object raw = c.get(BOSS_SCALE_PER_PLAYER.getPath());
@@ -208,7 +212,12 @@ public final class ModConfig {
                     next.scalePerPlayer(), stored.scalePerPlayer());
         }
         SPEC.afterReload(); // a value read since FML loaded the file was cached
-        save.run();
+        try {
+            save.run();
+        } catch (RuntimeException e) {
+            LOGGER.warn("{}: could not save the migrated bosses.scalePerPlayer and perPlayerMigrated; {} applies in memory for this"
+                    + " run, and the next start migrates the file again", file, next.scalePerPlayer(), e);
+        }
         return true;
     }
 
