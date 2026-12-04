@@ -1445,6 +1445,10 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   players a group had to deal 2.5 times the solo damage within the channel (2.8 times under Finale), while its damage
   grows only about ×1.2. Now: solo 0.15 of max health as before; at 4 players 0.06 under Standard (0.15 / 2.5), 0.0536
   under Finale (/ 2.8), 0.0732 under Relaxed (/ 2.05), each 15 % of its health without the per-player bonus.
+  (Since decision 27 the health per extra player is +20 %, +25 % and +15 %, so at 4 players the break is 0.15 / 1.6 =
+  0.094 under Standard, 0.15 / 1.75 = 0.086 under Finale and 0.15 / 1.45 = 0.103 under Relaxed: all above the 8 %
+  per-hit cap, as solo's 0.15 already was, so it always takes more than one hit; the 4-player break test
+  `repairBreaksAtItsHealthWithoutThePerPlayerBonus` deals it in hits under the cap.)
 - **Tests.**
   - `BalanceTests.seraphChoirHealsWithoutThePerPlayerBonus` (batch `b1_balance_heal`, its own, because its players
     count): a Seraph with 4 players round it, legacy tuning with perPlayer 0.5. The scaling counts 4 (effective health

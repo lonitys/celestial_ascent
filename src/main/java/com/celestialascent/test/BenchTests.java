@@ -50,7 +50,11 @@ public final class BenchTests {
     static final double GROUP_LOW = 1.10, GROUP_HIGH = 1.50;
     public static final String LOG_GROUP = "[BenchGroup]";
 
-    /** This run's medians by "boss_preset_players" (server thread): a 4-player ratio needs both fights of its pair. */
+    /**
+     * This run's medians by "boss_preset_players" (server thread): a 4-player ratio needs both fights of its pair. The map
+     * lives as long as the JVM, so a second {@code /test runall} in a dev client pairs a fight with the previous run's other
+     * half: harmless unless the config or the code changed between the runs.
+     */
     private static final Map<String, Integer> MEDIANS = new HashMap<>();
 
     private static String key(String boss, String preset, int players) {

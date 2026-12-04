@@ -74,9 +74,11 @@ public final class ModConfig {
                 .defineInRange("damageMultiplier", 1.0, 0.1, 20.0);
         BOSS_SCALE_PER_PLAYER = b.comment(
                         "Extra max health per additional player within 64 blocks (0.2 = +20% each); the difficulty preset multiplies it (at 0.2: Relaxed +15%, Standard +20%, Finale +25%).",
-                        "Up to 2.0 the default was 0.5: a file that still holds exactly 0.5 is moved to 0.2 once (perPlayerMigrated); any other value stays, and so does 0.5 set again later.",
+                        "Before 2.0 (1.1.0 and the 2.0 previews) the default was 0.5: a file that still holds exactly 0.5 is moved to 0.2 once (perPlayerMigrated); any other value stays, and so does 0.5 set again later.",
+                        "A modpack that ships 0.5 on purpose sets perPlayerMigrated = true.",
                         "DE: Zusätzliche Lebenspunkte je weiterem Spieler im Umkreis von 64 Blöcken (0.2 = je +20 %); die Schwierigkeitsstufe multipliziert das (bei 0.2: Entspannt +15 %, Standard +20 %, Modpack-Finale +25 %).",
-                        "DE: Bis 2.0 war 0.5 voreingestellt: Eine Datei, die noch genau 0.5 enthält, wird einmal auf 0.2 gesetzt (perPlayerMigrated); jeder andere Wert bleibt, ebenso ein später wieder gesetztes 0.5.")
+                        "DE: Vor 2.0 (1.1.0 und die Vorabversionen von 2.0) war 0.5 voreingestellt: Eine Datei, die noch genau 0.5 enthält, wird einmal auf 0.2 gesetzt (perPlayerMigrated); jeder andere Wert bleibt, ebenso ein später wieder gesetztes 0.5.",
+                        "DE: Ein Modpack, das 0.5 bewusst ausliefert, setzt perPlayerMigrated = true.")
                 .defineInRange("scalePerPlayer", 0.2, 0.0, 5.0);
         BOSS_PER_PLAYER_MIGRATED = b.comment(
                         "Set by the mod; leave as is: true once the mod has checked scalePerPlayer for the old default 0.5 (lowered to 0.2 in 2.0).",
@@ -243,6 +245,9 @@ public final class ModConfig {
      * (a ReentrantLock per mod), and its save fires Reloading under the same lock on the same thread. So the migration's
      * read, write and save happen while no other load, reload or save of this file can run, and the Reloading of its own
      * save re-enters on this thread and finds the marker set.
+     * <p>
+     * That reasoning holds for FML 4.x (NeoForge 21.1, read from its bytecode). Forge 1.20.x and older NeoForge save
+     * without firing Reloading, so the port pass must check the thread safety and the re-entry again on each target.
      */
     private static void migrateOnLoad(ModConfigEvent event) {
         if (event.getConfig().getSpec() != SPEC) return;
