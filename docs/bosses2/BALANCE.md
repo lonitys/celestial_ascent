@@ -2216,7 +2216,8 @@ Then:
 
   A creative player's gear is not scored (Task 11), so the chat shots play in survival (resistance, the Ascendant set,
   the titan without AI) and the step after them gives creative mode back; they show the chat, which every other step
-  hides. The Ascendant set's extra row of hearts overlaps the middle of the line.
+  hides. The Ascendant set's extra row of hearts overlaps the chat: the middle of the line in the English shot; in the
+  German shot, where the line wraps, the second line, with the armor row over the first.
 - **Left for a real client**: PHASE3.md's two "Confirm in a real client" items (walking out of the black hole and the
   gravity well; the solo Unmaking's empty fourth beat) and the Colossus's Riftling sent away over the cap (Task 30: a
   small rift and the rift sound where it stood). The tour's Unmaking shots aim at an armor stand, which a mob's hit

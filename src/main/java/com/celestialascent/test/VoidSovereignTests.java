@@ -1680,15 +1680,15 @@ public final class VoidSovereignTests {
     }
 
     /**
-     * With arena changes off the throne crumbles nothing, but its zone stands over the rings that would have gone and
-     * hurts whoever stands there; the floor within its inner radius is safe as ever. In a batch of its own.
-     */
-    /**
      * Ticks before the load the throne of {@link #throneWithoutArenaChanges} began (ring 5 due {@code START + 10} ticks
      * after the load); the test's setupTicks ({@link #throneTag}).
      */
     private static final long OFF_AGO = VoidSovereign.THRONE_WARN + (long) (VoidSovereign.THRONE_RINGS - 1) * VoidSovereign.THRONE_STEP - (START + 10);
 
+    /**
+     * With arena changes off the throne crumbles nothing, but its zone stands over the rings that would have gone and
+     * hurts whoever stands there; the floor within its inner radius is safe as ever. In a batch of its own.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "sovereign_throne_off", setupTicks = OFF_AGO)
     public static void throneWithoutArenaChanges(GameTestHelper h) {
         arenaBefore = ModConfig.ARENA_CHANGES.get();
