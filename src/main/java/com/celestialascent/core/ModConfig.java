@@ -131,15 +131,15 @@ public final class ModConfig {
                         "DE: false schaltet sie ab: Jeder Boss kämpft auf Stufe I, und die Beschwörungsblöcke bieten nur Stufe I an; was Spieler gewonnen haben, bleibt gespeichert.")
                 .define("enabled", true);
         ASCENSION_HEALTH = b.comment(
-                        "Health multiplier of tiers II, III, IV and V, on top of the difficulty preset and the boss's own section: four values, each 1.0 or more.",
+                        "Health multiplier of tiers II, III, IV and V, on top of the difficulty preset and the boss's own section: four values, each from 1.0 to 20.0.",
                         "A list that breaks this falls back to [1.2, 1.4, 1.6, 1.8].",
-                        "DE: Lebenspunkte-Multiplikator der Stufen II, III, IV und V, zusätzlich zur Schwierigkeitsstufe und zum Abschnitt des Bosses: vier Werte, jeder 1.0 oder mehr.",
+                        "DE: Lebenspunkte-Multiplikator der Stufen II, III, IV und V, zusätzlich zur Schwierigkeitsstufe und zum Abschnitt des Bosses: vier Werte, jeder von 1.0 bis 20.0.",
                         "DE: Eine Liste, die das nicht erfüllt, fällt auf [1.2, 1.4, 1.6, 1.8] zurück.")
                 .<Number>defineList("healthPerTier", AscensionTier.DEFAULT_HEALTH, () -> 1.0, o -> o instanceof Number);
         ASCENSION_DAMAGE = b.comment(
-                        "Damage multiplier of tiers II, III, IV and V (every hit of the boss and its helpers), on top of the preset and the section: four values, each 1.0 or more.",
+                        "Damage multiplier of tiers II, III, IV and V (every hit of the boss and its helpers), on top of the preset and the section: four values, each from 1.0 to 20.0.",
                         "A list that breaks this falls back to [1.25, 1.5, 1.75, 2.0].",
-                        "DE: Schadensmultiplikator der Stufen II, III, IV und V (jeder Treffer des Bosses und seiner Helfer), zusätzlich zur Schwierigkeitsstufe und zum Abschnitt: vier Werte, jeder 1.0 oder mehr.",
+                        "DE: Schadensmultiplikator der Stufen II, III, IV und V (jeder Treffer des Bosses und seiner Helfer), zusätzlich zur Schwierigkeitsstufe und zum Abschnitt: vier Werte, jeder von 1.0 bis 20.0.",
                         "DE: Eine Liste, die das nicht erfüllt, fällt auf [1.25, 1.5, 1.75, 2.0] zurück.")
                 .<Number>defineList("damagePerTier", AscensionTier.DEFAULT_DAMAGE, () -> 1.0, o -> o instanceof Number);
         b.pop();

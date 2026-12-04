@@ -3,10 +3,14 @@ package com.celestialascent.boss.ascension;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.core.ModConfig;
+import com.mojang.logging.LogUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import org.slf4j.Logger;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * The Ascension tiers (B2a spec §1, §2): a boss fought again at tier II to V. Each tier multiplies its health and damage on
@@ -31,6 +35,8 @@ public enum AscensionTier {
     /** Health and damage of tiers II to V when the config holds no valid list: the spec's table (§1). */
     public static final List<Double> DEFAULT_HEALTH = List.of(1.2, 1.4, 1.6, 1.8), DEFAULT_DAMAGE = List.of(1.25, 1.5, 1.75, 2.0);
     /** Tier IV's factor on every add cap and on every lingering hazard's duration (both rounded down). */
+    /** The highest health or damage multiplier of a tier in the config (B1's per-boss multipliers stop at 20 too). */
+    public static final double MAX_VALUE = 20;
     public static final double REINFORCED = 1.5;
     /** Tier V: the rage starts the first time its health drops below this share of its max health. */
     public static final float RAGE_SHARE = 0.25f;
@@ -38,6 +44,9 @@ public enum AscensionTier {
     public static final double RAGE_PACE = 0.8;
     /** Tier III for a boss whose attacks no stage gates: its combo cooldowns at this pace instead of earlier moves. */
     public static final double FALLBACK_COMBO_PACE = 0.8;
+    private static final Logger LOGGER = LogUtils.getLogger();
+    /** The last bad list warned about, per key: a list that stays bad is logged once, not on every call. */
+    private static final AtomicReference<List<?>> WARNED_HEALTH = new AtomicReference<>(), WARNED_DAMAGE = new AtomicReference<>();
     private static final String[] ROMAN = {"I", "II", "III", "IV", "V"};
 
     /** 1 to 5. */
@@ -123,7 +132,7 @@ public enum AscensionTier {
      * its last ({@code lastPhase}, the number of its stage thresholds).
      */
     public static int attackPhase(int phase, int lastPhase, AscensionTier t) {
-        return t.earlierMoves() ? Math.min(phase + 1, lastPhase) : phase;
+        return t.earlierMoves() ? Math.max(phase, Math.min(phase + 1, lastPhase)) : phase;
     }
 
     /** The pace of a boss's threats: its tuning's, x{@link #RAGE_PACE} in rage. */
@@ -141,12 +150,12 @@ public enum AscensionTier {
 
     /** Its health multiplier (I: 1): the config's {@code healthPerTier}, validated ({@link #table}). */
     public double health() {
-        return this == I ? 1 : table(config(true), DEFAULT_HEALTH)[number - 2];
+        return this == I ? 1 : configured(true)[number - 2];
     }
 
     /** Its damage multiplier (I: 1): the config's {@code damagePerTier}, validated ({@link #table}). */
     public double damage() {
-        return this == I ? 1 : table(config(false), DEFAULT_DAMAGE)[number - 2];
+        return this == I ? 1 : configured(false)[number - 2];
     }
 
     /** B1's tuning at this tier: its health and damage multiplied, everything else (pace, gear scaling, net) as it is. */
@@ -161,21 +170,43 @@ public enum AscensionTier {
     }
 
     /**
-     * Tiers II to V from a config list: exactly four numbers, each finite and at least 1; any other list (missing, too
-     * short or long, a value below 1, NaN, not a number) gives {@code fallback} whole.
+     * Tiers II to V from a config list: exactly four numbers, each finite, from 1 to {@link #MAX_VALUE}; any other list (missing,
+     * too short or long, a value below 1 or above {@link #MAX_VALUE}, NaN, infinite, not a number) gives {@code fallback} whole.
      */
     public static double[] table(List<?> raw, List<Double> fallback) {
+        double[] own = parse(raw);
+        if (own != null) return own;
         double[] out = new double[MAX - 1];
-        if (raw != null && raw.size() == MAX - 1) {
-            boolean ok = true;
-            for (int i = 0; i < out.length && ok; i++) {
-                ok = raw.get(i) instanceof Number n && Double.isFinite(n.doubleValue()) && n.doubleValue() >= 1;
-                if (ok) out[i] = ((Number) raw.get(i)).doubleValue();
-            }
-            if (ok) return out;
-        }
         for (int i = 0; i < out.length; i++) out[i] = fallback.get(i);
         return out;
+    }
+
+    /** The four numbers of a valid list, or null for a missing or rejected one. */
+    private static double[] parse(List<?> raw) {
+        if (raw == null || raw.size() != MAX - 1) return null;
+        double[] out = new double[MAX - 1];
+        for (int i = 0; i < out.length; i++) {
+            if (!(raw.get(i) instanceof Number n) || !Double.isFinite(n.doubleValue()) || n.doubleValue() < 1 || n.doubleValue() > MAX_VALUE) return null;
+            out[i] = n.doubleValue();
+        }
+        return out;
+    }
+
+    /** The multipliers of tiers II to V from the config; a configured list that {@link #table} rejects is warned about once. */
+    private static double[] configured(boolean health) {
+        List<?> raw = config(health);
+        List<Double> fallback = health ? DEFAULT_HEALTH : DEFAULT_DAMAGE;
+        AtomicReference<List<?>> warned = health ? WARNED_HEALTH : WARNED_DAMAGE;
+        if (raw == null || parse(raw) != null) {
+            if (raw != null) warned.set(null);
+            return table(raw, fallback);
+        }
+        List<?> copy = new ArrayList<>(raw);
+        if (!copy.equals(warned.getAndSet(copy))) {
+            LOGGER.warn("ascension.{}: {} is not four numbers from 1 to {}; the defaults {} apply", health ? "healthPerTier" : "damagePerTier",
+                    copy, MAX_VALUE, fallback);
+        }
+        return table(raw, fallback);
     }
 
     private static List<?> config(boolean health) {

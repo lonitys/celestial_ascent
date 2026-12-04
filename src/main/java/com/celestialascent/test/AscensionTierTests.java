@@ -88,6 +88,7 @@ public final class AscensionTierTests {
             CoreTests.eq(h, c[2], AscensionTier.attackPhase(c[0], 2, AscensionTier.of(c[1])), "stage " + c[0] + " at tier " + c[1]);
         }
         CoreTests.eq(h, 1, AscensionTier.attackPhase(1, 1, AscensionTier.V), "a boss with two stages: its last stays");
+        CoreTests.eq(h, 2, AscensionTier.attackPhase(2, 1, AscensionTier.III), "a stage past the last never goes back");
         TuningTests.near(h, 0.8, AscensionTier.threatPace(1.0, true), "rage at Standard");
         TuningTests.near(h, 0.64, AscensionTier.threatPace(0.8, true), "rage under Finale");
         TuningTests.near(h, 1.25, AscensionTier.threatPace(1.25, false), "no rage keeps the pace");
@@ -102,7 +103,7 @@ public final class AscensionTierTests {
         h.succeed();
     }
 
-    /** §2 config: four values, each at least 1; anything else falls back to the defaults. */
+    /** §2 config: four values, each from 1 to 20; anything else falls back to the defaults. */
     @GameTest(template = CoreTests.FLOOR, batch = PURE)
     public static void tableFallsBackToTheDefaults(GameTestHelper h) {
         double[] own = AscensionTier.table(List.of(1.5, 2.0, 2.5, 3.0), AscensionTier.DEFAULT_HEALTH);
@@ -116,6 +117,10 @@ public final class AscensionTierTests {
         CoreTests.eq(h, defaults, Arrays.toString(AscensionTier.table(List.of(1.5, 0.9, 2.5, 3.0), AscensionTier.DEFAULT_HEALTH)), "a value below 1");
         CoreTests.eq(h, defaults, Arrays.toString(AscensionTier.table(List.of(1.5, Double.NaN, 2.5, 3.0), AscensionTier.DEFAULT_HEALTH)), "NaN");
         CoreTests.eq(h, defaults, Arrays.toString(AscensionTier.table(List.of(1.5, "2", 2.5, 3.0), AscensionTier.DEFAULT_HEALTH)), "a string");
+        CoreTests.eq(h, defaults, Arrays.toString(AscensionTier.table(List.of(1.5, Double.POSITIVE_INFINITY, 2.5, 3.0), AscensionTier.DEFAULT_HEALTH)), "infinity");
+        CoreTests.eq(h, defaults, Arrays.toString(AscensionTier.table(List.of(1.5, -2.0, 2.5, 3.0), AscensionTier.DEFAULT_HEALTH)), "a negative value");
+        CoreTests.eq(h, defaults, Arrays.toString(AscensionTier.table(List.of(1.5, 21.0, 2.5, 3.0), AscensionTier.DEFAULT_HEALTH)), "a value above 20");
+        CoreTests.eq(h, "[1.5, 20.0, 2.5, 3.0]", Arrays.toString(AscensionTier.table(List.of(1.5, 20.0, 2.5, 3.0), AscensionTier.DEFAULT_HEALTH)), "20 is allowed");
         CoreTests.eq(h, "[1.25, 1.5, 1.75, 2.0]", Arrays.toString(AscensionTier.table(List.of(), AscensionTier.DEFAULT_DAMAGE)), "damage's defaults");
         h.succeed();
     }
