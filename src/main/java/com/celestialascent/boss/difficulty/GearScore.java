@@ -71,14 +71,26 @@ public final class GearScore {
     }
 
     /**
-     * Effective health against one hit: {@code maxHealth * hit / taken}, where {@code taken} is the hit after armor and
-     * toughness, then after enchantment protection (vanilla's: capped at 20 points, 4 % each).
+     * A hit after armor and toughness ({@link #afterArmor}), then after enchantment protection (vanilla's
+     * CombatRules.getDamageAfterMagicAbsorb: capped at 20 points, 4 % each), in LivingEntity.actuallyHurt's order: the
+     * damage left.
+     */
+    public static double afterArmorAndProtection(double damage, double armor, double toughness, double protection) {
+        return afterArmor(damage, armor, toughness) * protectionFactor(protection);
+    }
+
+    /** The share of a hit that enchantment protection leaves: 4 % less per point, at most 20 points. */
+    private static double protectionFactor(double protection) {
+        return 1 - Mth.clamp(protection, 0, 20) / 25;
+    }
+
+    /**
+     * Effective health against one hit: {@code maxHealth * hit / taken}, where {@code taken} is the hit after armor,
+     * toughness and enchantment protection ({@link #afterArmorAndProtection}).
      */
     public static double effectiveHealth(double maxHealth, double armor, double toughness, double protection, double hit) {
-        double magic = 1 - Mth.clamp(protection, 0, 20) / 25;
-        if (hit <= 0) return maxHealth / ((1 - Math.min(armor, 20) / 25) * magic); // the zero-hit limit of the formula below
-        double taken = afterArmor(hit, armor, toughness) * magic;
-        return maxHealth * hit / taken;
+        if (hit <= 0) return maxHealth / ((1 - Math.min(armor, 20) / 25) * protectionFactor(protection)); // the zero-hit limit of the formula below
+        return maxHealth * hit / afterArmorAndProtection(hit, armor, toughness, protection);
     }
 
     /**

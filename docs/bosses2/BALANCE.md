@@ -2481,7 +2481,21 @@ Not in the plan's grep, but found for later tasks: `BossTuning`, `BossReference`
 
 ### The one-shot cap
 
-(Filled by Tasks 3 and 6.)
+The cap is the largest hit before armor (after the world's difficulty) that a player in the boss's reference gear takes
+down to 16 (80 % of 20): `OneShotCap.preArmorCap`, through `GearScore.afterArmorAndProtection` (vanilla's armor
+formula `afterArmor`, then Protection IV x4: 16 points).
+
+| Boss | Armor / toughness | Cap | R1's largest hit on Hard (tier I) |
+|---|---|---|---|
+| Frost, Tide, Storm Titan | 20 / 12 | 63.08 | 30, 24, 36 |
+| Magma Titan | 21 / 13 | 66.59 | 39 |
+| Sentinel Construct, Ender Colossus | 24 / 16 | 78.70 | 30 |
+| Astral Seraph, Nebula Leviathan, Sun Herald | 26 / 20 | 91.76 | 36, 42, 45 |
+| Void Sovereign | 28 / 20 | 99.31 | 57 |
+
+It bites at tier V under Finale (damage x3) on Normal for the bosses whose largest R1 hit then passes it (2 x the
+typical hit x 3: the Storm Titan 72, the Magma Titan 78, the Void Sovereign 114), and whenever the gear scaling raises
+the damage further. R1 to R3 hold at tier I (`OneShotCapTests.tierOneHitsStayUnderTheCap`).
 
 ### Tier bench
 
