@@ -2861,8 +2861,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * GameTest and fight bench hook: everything the safety net has held back from this boss so far, as shares of its
-     * max health, each hit's part counted against the max health it had then (as the window counts). Not saved.
+     * Everything the safety net has held back from this boss so far, as shares of its max health, each hit's part counted
+     * against the max health it had then (as the window counts). Not saved. For GameTests and the fight bench, and for a
+     * counterplay that counts damage as the poise does: the Sentinel's repair break adds what was held back since the
+     * repair began (SentinelConstruct.repairTaken).
      */
     public double netHeld() {
         return netHeld;

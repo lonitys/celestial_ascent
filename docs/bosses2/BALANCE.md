@@ -2145,7 +2145,9 @@ balance pass and after the final review; the numbers and tests of each are in it
 17. **Task 28, the crystals' cooldown:** a floor (`cooldownNeverShortened`) instead of an unpaced cooldown, so a slower
     pace still lengthens it; the gap counts from the last crystal gone, broken or expired (`EnderColossus.crystalsGone`).
 18. **Task 28b, the repair's counterplay:** the damage that breaks the Sentinel's self-repair off counts the same health
-    as the repair, `healBase()` (`SentinelConstruct.repairBreakShare()`).
+    as the repair, `healBase()` (`SentinelConstruct.repairBreakShare()`). Since the final review it also counts what the
+    safety net held back during the repair, as the poise does (item 5), so a tight net never makes the repair
+    unbreakable (`SentinelConstructTests.repairBreaksOnWhatTheNetHoldsBack`).
 19. **Task 29, levitation:** a bullet never lifts a creature that is already levitating, from any source; the hit still
     hurts and counts as a lift for the rest.
 20. **Task 30, the stage-3 crowd:** a strict cap (`ADD_CAP` 6, the guards still on their way counted); a guard stepping

@@ -7,6 +7,8 @@ import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
+import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.empire.Empire;
@@ -808,6 +810,60 @@ public final class SentinelConstructTests {
                     + SentinelConstruct.REPAIR_BREAK + " of its max health would not be reached): the repair is broken off");
             h.assertTrue(boss.isStaggered(), "and the Construct staggers, within the poise lockout");
             done(h, boss, p, more[0], more[1], more[2]);
+            h.succeed();
+        });
+    }
+
+    /** The minimum fight share that forces the safety net tight: about 0.7 % of its max health a window (740 x 20 ticks). */
+    private static final double TIGHT_NET = 20;
+
+    /**
+     * self_repair broken by damage the safety net holds back (B1 final review): the break counts it as the poise does
+     * (BALANCE.md decisions 5 and 18). With the net forced tight ({@link #TIGHT_NET}) and its window spent by the hit that
+     * breaks the poise, the repair's hits are held back almost whole, yet 14 % leaves the repair going and two more points
+     * break it off, as in {@link #repairBreaksAndStaggers}. In a batch of its own: with one player the break is
+     * {@link SentinelConstruct#REPAIR_BREAK} of its max health (other tests' players would count for its health).
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "sentinel_repair_net")
+    public static void repairBreaksOnWhatTheNetHoldsBack(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, MID);
+        SentinelConstruct boss = construct(h, AT, 2);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        tracker(h, boss, p);
+        BossAttack repair = boss.attack("self_repair");
+        double[] heldBefore = {0};
+        h.runAfterDelay(START, () -> {
+            boss.retune(BossTuning.forPreset(Preset.STANDARD).withGearScaling(0).withMinFightShare(TIGHT_NET));
+            h.assertTrue(boss.paceWindowShare() < 0.01, "the net is tight: " + boss.paceWindowShare() + " of its max health a window");
+            h.assertTrue(Math.abs(boss.repairBreakShare() - SentinelConstruct.REPAIR_BREAK) < 1e-6,
+                    "one player: the break is REPAIR_BREAK of its max health, got " + boss.repairBreakShare());
+            boss.setHealth(boss.getMaxHealth() * 0.6f);
+            hit(h, boss, 0.07); // spends the net's window
+            boss.addPoise(CelestialBoss.POISE_SHARE); // poise broken: it staggers on its next AI tick, and the lockout starts
+        });
+        h.runAfterDelay(START + 3, () -> h.assertTrue(boss.isStaggered(), "staggered by its poise"));
+        int at = START + 3 + CelestialBoss.STAGGER_TICKS + 2;
+        h.runAfterDelay(at, () -> {
+            h.assertFalse(boss.isStaggered(), "the stagger is over");
+            boss.forceAttack(repair, p);
+        });
+        int active = at + 1 + repair.impactTick() + 5;
+        h.runAfterDelay(active, () -> {
+            heldBefore[0] = boss.netHeld();
+            hit(h, boss, 0.07);
+            hit(h, boss, 0.07);
+        });
+        h.runAfterDelay(active + 2, () -> {
+            CoreTests.eq(h, repair, boss.currentAttack(), "14 % of damage, held back by the net: the repair goes on");
+            hit(h, boss, 0.02);
+        });
+        h.runAfterDelay(active + 4, () -> {
+            double held = boss.netHeld() - heldBefore[0];
+            h.assertTrue(held > 0.15, "the net held back nearly all of the 16 % of damage: " + held);
+            h.assertTrue(boss.currentAttack() != repair, "16 %, held back by the net: the repair is broken off");
+            h.assertTrue(boss.isStaggered(), "and the Construct staggers, within the poise lockout");
+            done(h, boss, p);
             h.succeed();
         });
     }

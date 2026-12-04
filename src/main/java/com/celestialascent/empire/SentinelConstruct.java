@@ -282,6 +282,8 @@ public class SentinelConstruct extends CelestialBoss {
      * players come or go: the shares do not).
      */
     private float repairStart, repairHealed;
+    /** self_repair: what the safety net had held back as it began ({@link CelestialBoss#netHeld()}, shares of max health). */
+    private double repairNetHeld;
 
     // ---- arena and shield state (saved) ----
     /** The pylons' feet, planned as stage 2 began; and of those, the ones the arena refused (marked spots instead). */
@@ -552,6 +554,7 @@ public class SentinelConstruct extends CelestialBoss {
                     hint("self_repair");
                     repairStart = getHealth() / getMaxHealth();
                     repairHealed = 0;
+                    repairNetHeld = netHeld();
                     playSound(SoundEvents.BEACON_ACTIVATE, 2f, 0.7f);
                 })
                 .onImpact((b, t, i) -> {
@@ -1061,9 +1064,14 @@ public class SentinelConstruct extends CelestialBoss {
 
     // ------------------------------------------------------------------ self repair
 
-    /** Share of its max health self_repair has lost to damage since it began (what it healed meanwhile counted back). */
+    /**
+     * Share of its max health self_repair has taken in damage since it began: the health lost (what it healed meanwhile
+     * counted back) plus what the safety net held back meanwhile ({@link CelestialBoss#netHeld()}), as the poise counts
+     * it (B1 final review, BALANCE.md decisions 5 and 18). Without that, a burst just before the repair could spend the
+     * net's window and leave the repair unbreakable under a tight net.
+     */
     private float repairTaken() {
-        return repairStart + repairHealed - getHealth() / getMaxHealth();
+        return (float) (repairStart + repairHealed - getHealth() / getMaxHealth() + (netHeld() - repairNetHeld));
     }
 
     /**
