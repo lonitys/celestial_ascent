@@ -364,6 +364,48 @@ public final class GearScoreTests {
     }
 
     /**
+     * A swap the player's own tick has not applied yet (equipment applies in ServerPlayer.doTick, after the level tick in
+     * which a boss scores) never leaks the old item: its base attack damage and speed and its stage's modifiers are
+     * dropped whatever the slot holds now. With a stage III sword's modifiers still on the player, a bow or nothing in the
+     * slot scores as if the sword was never there; with a stage III chestplate's still on it, a stage I chestplate scores
+     * as on a player who only ever wore that one.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void aSwapNotYetAppliedNeverLeaksTheOldItem(GameTestHelper h) {
+        ServerPlayer p = bare(h), fresh = bare(h);
+        FrostTitan frost = Titans.FROST_TITAN.get().create(h.getLevel());
+        MagmaTitan magma = Titans.MAGMA_TITAN.get().create(h.getLevel());
+        ItemStack sword = BenchGear.enchanted(h.getLevel(), "celestialascent:titan_sword", Enchantments.SHARPNESS, 0);
+        sword.set(Titans.ELEMENT.get(), Element.FROST);
+        sword.set(ArmorStages.STAGE.get(), 3);
+        p.getInventory().setItem(0, sword);
+        p.getInventory().selected = 0;
+        BenchGear.applyEquipment(p);
+        near(h, 11, p.getAttributeValue(Attributes.ATTACK_DAMAGE), 1e-6, "the stage III sword's modifiers are on the player");
+        p.getInventory().setItem(0, new ItemStack(Items.BOW)); // swapped; the player's tick has not applied it
+        near(h, 11, p.getAttributeValue(Attributes.ATTACK_DAMAGE), 1e-6, "not applied yet: the sword's damage is still on the player");
+        fresh.getInventory().setItem(0, new ItemStack(Items.BOW));
+        near(h, 2.0, GearScore.offense(fresh, magma), 1e-3, "a player who never held the sword, a bow in hand: the fist, 1 x 2");
+        near(h, GearScore.offense(fresh, magma), GearScore.offense(p, magma), 0, "a bow in the slot: as if the sword was never there");
+        p.getInventory().setItem(0, ItemStack.EMPTY);
+        near(h, 2.0, GearScore.offense(p, magma), 1e-3, "nothing in the slot: the fist, as if the sword was never there");
+        ItemStack staged = BenchGear.enchanted(h.getLevel(), "celestialascent:titan_chestplate", Enchantments.PROTECTION, 0);
+        staged.set(ArmorStages.STAGE.get(), 3);
+        p.setItemSlot(EquipmentSlot.CHEST, staged);
+        BenchGear.applyEquipment(p);
+        near(h, 11, p.getAttributeValue(Attributes.ARMOR), 1e-6, "the stage III chestplate's modifiers are on the player: 9 + 2");
+        ItemStack plain = BenchGear.enchanted(h.getLevel(), "celestialascent:titan_chestplate", Enchantments.PROTECTION, 0);
+        p.setItemSlot(EquipmentSlot.CHEST, plain); // swapped; not applied yet
+        fresh.setItemSlot(EquipmentSlot.CHEST, plain.copy());
+        near(h, 9, GearScore.armor(fresh), 1e-6, "a player who only ever wore the stage I chestplate: 9 armor");
+        near(h, GearScore.armor(fresh), GearScore.armor(p), 0, "the stage I chestplate in the slot: its armor alone");
+        near(h, GearScore.toughness(fresh), GearScore.toughness(p), 0, "the stage I chestplate in the slot: its toughness alone");
+        near(h, GearScore.defense(fresh, frost, 9), GearScore.defense(p, frost, 9), 0, "the stage I chestplate in the slot: its defense alone");
+        h.getLevel().getServer().getPlayerList().remove(fresh);
+        done(h, p);
+    }
+
+    /**
      * The hit as the world's difficulty scales it, against vanilla's own path: the damage type's scaling function that
      * Player.hurt applies, on a mock player, for every difficulty and hits around Easy's turn (min(hit / 2 + 1, hit) turns
      * at 2). The Frost Titan's melee source scales (mob_attack: "when caused by a living non-player"); a player's attack

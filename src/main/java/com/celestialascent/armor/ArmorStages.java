@@ -316,9 +316,22 @@ public final class ArmorStages {
         EquipmentSlot slot = a.getEquipmentSlot();
         EquipmentSlotGroup group = EquipmentSlotGroup.bySlot(slot);
         String n = slot.getName();
-        e.addModifier(Attributes.ARMOR, new AttributeModifier(id("stage_armor_" + n), st == 2 ? 1 : 2, AttributeModifier.Operation.ADD_VALUE), group);
-        e.addModifier(Attributes.ARMOR_TOUGHNESS, new AttributeModifier(id("stage_toughness_" + n), st == 2 ? 0.5 : 1, AttributeModifier.Operation.ADD_VALUE), group);
-        if (st == 3) e.addModifier(Attributes.KNOCKBACK_RESISTANCE, new AttributeModifier(id("stage_knockback_" + n), 0.05, AttributeModifier.Operation.ADD_VALUE), group);
+        e.addModifier(Attributes.ARMOR, new AttributeModifier(id(STAGE_MODIFIER + "armor_" + n), st == 2 ? 1 : 2, AttributeModifier.Operation.ADD_VALUE), group);
+        e.addModifier(Attributes.ARMOR_TOUGHNESS, new AttributeModifier(id(STAGE_MODIFIER + "toughness_" + n), st == 2 ? 0.5 : 1, AttributeModifier.Operation.ADD_VALUE), group);
+        if (st == 3) e.addModifier(Attributes.KNOCKBACK_RESISTANCE, new AttributeModifier(id(STAGE_MODIFIER + "knockback_" + n), 0.05, AttributeModifier.Operation.ADD_VALUE), group);
+    }
+
+    /** The path prefix of every attribute modifier a stage adds ({@link #attributes}; {@link #isStageModifier}). */
+    private static final String STAGE_MODIFIER = "stage_";
+
+    /**
+     * Whether an attribute modifier id is one a stage adds ({@code celestialascent:stage_...}, {@link #attributes}), as
+     * {@code Constellations.isModifier} tells the constellations' ids. The boss gear score drops these from a player's
+     * own modifiers even when the item now in the slot no longer provides them (an equipment change applies a tick
+     * late). Only an item's stage gives such an id: a later stage's modifiers keep the prefix.
+     */
+    public static boolean isStageModifier(ResourceLocation id) {
+        return id.getNamespace().equals(CelestialAscent.MODID) && id.getPath().startsWith(STAGE_MODIFIER);
     }
 
     private static ResourceLocation id(String path) {

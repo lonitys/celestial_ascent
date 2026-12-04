@@ -17,6 +17,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import org.jetbrains.annotations.Nullable;
@@ -122,8 +123,12 @@ public final class GearScore {
      * attribute modifiers component or defaults for the slot group, NeoForge's ItemAttributeModifierEvent, enchantment
      * attributes). Empty stacks are skipped, as LivingEntity.collectEquipmentChanges skips them.
      * <p>
-     * A real player applies equipment changes in its own tick, so for one tick after a hotbar switch the old item's
-     * modifiers are still applied; they are removed here only if the new item uses the same ids (every vanilla weapon does).
+     * A real player applies equipment changes in its own tick (ServerPlayer.doTick, from the connection tick, which runs
+     * after the level tick where a boss scores), so for one tick after a swap of the hotbar, the off hand or the armor the
+     * old item's modifiers are still applied. Those only an item provides ({@link #itemOnly}: the base attack damage and
+     * speed, a stage's modifiers) are dropped from the entity's own whatever the slot holds now; any other id of the old
+     * item is removed here only if the new item uses it too (the vanilla armor ids: a piece taken off counts for that
+     * tick, its stage never).
      */
     private static final class Equipped {
         private final Holder<Attribute> attr;
@@ -138,7 +143,9 @@ public final class GearScore {
             missing = inst == null;
             base = missing ? attr.value().getDefaultValue() : inst.getBaseValue();
             if (missing) return;
-            for (AttributeModifier m : inst.getModifiers()) if (!Constellations.isModifier(m.id())) kept.put(m.id(), m);
+            for (AttributeModifier m : inst.getModifiers()) {
+                if (!Constellations.isModifier(m.id()) && !itemOnly(m.id())) kept.put(m.id(), m);
+            }
             for (EquipmentSlot slot : EquipmentSlot.values()) {
                 ItemStack s = e.getItemBySlot(slot);
                 // What the item applies as it is, its stage's modifiers too, comes off the entity's own; it counts at stage I.
@@ -147,6 +154,15 @@ public final class GearScore {
                 worn.put(slot, mods);
                 for (AttributeModifier m : mods) kept.remove(m.id());
             }
+        }
+
+        /**
+         * Whether only an item provides a modifier with this id: vanilla's base attack damage and speed (weapons and
+         * tools, in vanilla, NeoForge and this mod; no effect or other system uses them) and a stage's modifiers
+         * ({@link ArmorStages#isStageModifier}). The current items' come back through {@link #worn}.
+         */
+        private static boolean itemOnly(ResourceLocation id) {
+            return id.equals(Item.BASE_ATTACK_DAMAGE_ID) || id.equals(Item.BASE_ATTACK_SPEED_ID) || ArmorStages.isStageModifier(id);
         }
 
         /** The modifiers the item applies for this attribute in {@code slot}, as it is. */

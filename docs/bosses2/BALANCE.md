@@ -2165,7 +2165,9 @@ balance pass and after the final review; the numbers and tests of each are in it
     (resonance, bosses above all), like the constellations, and spec §2 (line 86) leaves out what climbing the ladder
     earns; the Codex says so too. What is intrinsic to the gear still counts: its base stats, its enchantments and a full
     set's bonuses (fixed per set). The reference rows and the bench gear are at stage I, so no bench number moves
-    (`GearScoreTests.scoreLeavesTheStagesOut`).
+    (`GearScoreTests.scoreLeavesTheStagesOut`). A swap the player's own tick has not applied yet leaks nothing of the old
+    item: the ids only items give (the base attack damage and speed, `ArmorStages.isStageModifier`) are dropped from the
+    player's own modifiers (`aSwapNotYetAppliedNeverLeaksTheOldItem`).
 25. **The final review, the defensive limits:** a cooldown that caps a defensive effect (a heal, a shield, an immunity)
     keeps its value under a faster pace; threats get faster. Spec §1 (line 39) keeps a cooldown that limits what its
     attack does at its own value, and these cooldowns cap the attack's uptime. The floor of item 17
