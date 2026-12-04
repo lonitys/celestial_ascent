@@ -1310,6 +1310,10 @@ before you judge a shot. Back up the shots you report.
   in the same server. Entity UUIDs are not the cause (seeding them was tried and reverted). So every target and every
   pin comes from one full `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_'` run, never from a subset (BALANCE.md,
   "After the balance pass", *Repeatability*).
+- **The Sentinel Construct sits at the ±20 % edge** (B1 final review): its Standard solo median is 744 against a limit of
+  752.4 (1.1.0's 627 × 1.2); its fights with a repair reach 757, and run order alone has moved the median between 731 and
+  744. A reordered bench (a new or renamed batch in B2, say) can flip its check without any Sentinel change: if
+  `BenchTests.check` fails on the Sentinel, look at its median against that edge first.
 - **`run/world/playerdata` keeps every saved mock player.** A fixed or repeated profile UUID reloads an earlier run's
   player with its position and inventory (Task 33's seeded profiles crashed the second run on a GeckoLib packet to such
   a player). Give mock players fresh random UUIDs, or delete the saved file first.
