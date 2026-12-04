@@ -89,8 +89,9 @@ import java.util.function.Consumer;
  * are not it (seeded, the Void Sovereign's and the Colossus's 4-player fights still varied), nor the boss's own random
  * (two same-seed fights draw the same until an event lands a tick later in one), and what ran before in the same
  * server matters (BALANCE.md, "After the balance pass"). So the numbers that count come from one full bench run, and a
- * target's rounding to 20 ticks can land one step apart on a rerun, harmless against the ±10 % pin and the ±20 %
- * comparison.
+ * target's rounding to 20 ticks can land one step apart on a rerun, harmless against the ±10 % pin, the ±20 %
+ * comparison of the solo fights and the 4-player band (BenchTests.check: Standard at 4 players within x1.10 to x1.50 of
+ * the solo fight of the same run, since the user's decision of 2026-12-04).
  * <p>
  * <b>Recorded</b> per fight ({@link Result}): the fight length in ticks the boss could be hurt (the safety net's target
  * length is in these ticks), the total ticks, the most adds alive at once, whether it ended, the boss's farthest
@@ -164,9 +165,11 @@ public final class BossBench {
 
     /**
      * The 1.1.0 baseline (plan Task 22): median fight ticks at reference gear by "boss_players", measured at 56f46e07
-     * (BALANCE.md, "1.1.0 baseline"). A Standard median of the 2.0 bench with an entry must land within ±20 % of it (spec
-     * §4, BenchTests.check). The Astral Seraph's solo entry is the mean of two runs (its medians differed by 5.6 %); its
-     * 4-player fight did not end in 1.1.0 either (its choir), so it has no entry.
+     * (BALANCE.md, "1.1.0 baseline"). A Standard solo median of the 2.0 bench must land within ±20 % of its entry (spec
+     * §4, BenchTests.check). The 4-player entries are kept for information only: since the user's decision of 2026-12-04
+     * a boss gets +20 % health per extra player under Standard, not 1.1.0's +50 %, so a 4-player fight is held to its own
+     * solo fight instead (BenchTests.GROUP_LOW to GROUP_HIGH). The Astral Seraph's solo entry is the mean of two runs (its
+     * medians differed by 5.6 %); its 4-player fight did not end in 1.1.0 either (its choir), so it has no entry.
      */
     public static final Map<String, Integer> BASELINE_110 = Map.ofEntries(
             Map.entry("frost_titan_1", 861), Map.entry("frost_titan_4", 1683),
