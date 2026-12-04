@@ -5,6 +5,8 @@ import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.Preset;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.Titans;
 import net.minecraft.gametest.framework.GameTest;
@@ -14,6 +16,8 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
 
 /**
  * Attack pace (B1 spec §1): it scales an attack's cooldown, a combo's and the global gap after an attack, never below 20
@@ -91,9 +95,13 @@ public final class AttackPaceTests {
         });
     }
 
-    /** A cooldown with a floor (spec §4, the Colossus's crystals) is not shortened by a fast pace and still lengthened by a slow one; a normal one is scaled. */
+    /**
+     * A cooldown with a floor (spec §4, the Colossus's crystals) is not shortened by a fast pace and still lengthened by a
+     * slow one; a normal one is scaled. The bosses' three heal limits have the floor ({@link #healLimitsKeepTheirCooldown}).
+     */
     @GameTest(template = CoreTests.FLOOR, batch = "b1_pace_floor", timeoutTicks = 100)
     public static void cooldownFloorHoldsAtAnyPace(GameTestHelper h) {
+        healLimitsKeepTheirCooldown(h);
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), DifficultyWiringTests.AT);
         boss.skipIntro();
@@ -131,5 +139,30 @@ public final class AttackPaceTests {
             CoreTests.cleanUp(h, boss, p);
             h.succeed();
         });
+    }
+
+    /**
+     * The bosses' heal limits (spec §1): the Astral Seraph's crystal choir, the Sentinel's self-repair and the Colossus's
+     * healing crystals keep their own cooldown under Standard's and Finale's pace, and Relaxed's slower pace still
+     * lengthens it ({@code cooldownAt}, which {@code finishAttack} stores). Read from the bosses' own movesets.
+     */
+    private static void healLimitsKeepTheirCooldown(GameTestHelper h) {
+        List<BossAttack> heals = List.of(
+                Stars.SERAPH.get().create(h.getLevel()).attack("crystal_choir"),
+                Empire.SENTINEL.get().create(h.getLevel()).attack("self_repair"),
+                Empire.COLOSSUS.get().create(h.getLevel()).attack("healing_crystals"));
+        for (BossAttack a : heals) {
+            h.assertTrue(a != null, "every heal is in its boss's moveset");
+            h.assertTrue(a.hasCooldownFloor(), a.id + " has a cooldown floor");
+            int own = a.cooldownTicks();
+            CoreTests.eq(h, BossTuning.pacedGap(own, Preset.RELAXED.attackPace), a.cooldownAt(Preset.RELAXED.attackPace), a.id + " under Relaxed");
+            h.assertTrue(a.cooldownAt(Preset.RELAXED.attackPace) > own, a.id + " under Relaxed is lengthened");
+            CoreTests.eq(h, own, a.cooldownAt(Preset.STANDARD.attackPace), a.id + " under Standard");
+            CoreTests.eq(h, own, a.cooldownAt(Preset.FINALE.attackPace), a.id + " under Finale keeps its own");
+        }
+        CoreTests.eq(h, 750, heals.get(0).cooldownAt(Preset.RELAXED.attackPace), "the choir under Relaxed");
+        CoreTests.eq(h, 600, heals.get(0).cooldownAt(Preset.FINALE.attackPace), "the choir under Finale (paced: 480)");
+        CoreTests.eq(h, 750, heals.get(1).cooldownAt(Preset.RELAXED.attackPace), "the repair under Relaxed");
+        CoreTests.eq(h, 600, heals.get(1).cooldownAt(Preset.FINALE.attackPace), "the repair under Finale (paced: 480)");
     }
 }

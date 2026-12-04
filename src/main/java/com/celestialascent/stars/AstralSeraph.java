@@ -461,7 +461,8 @@ public class AstralSeraph extends FlyingBoss {
 
     private void registerStageThree() {
         // Ultimate: three star crystals rise round it and heal it while they stand; the unbroken ones burst.
-        attacks.add(BossAttack.of("crystal_choir").ultimate().phase(2).range(0, 30).cooldown(600).weight(9)
+        // The cooldown is a heal limit: a faster attack pace never shortens it (cooldownNeverShortened, spec §1).
+        attacks.add(BossAttack.of("crystal_choir").ultimate().phase(2).range(0, 30).cooldown(600).cooldownNeverShortened().weight(9)
                 .windup(18).active(6).recovery(14)
                 .when((b, t) -> level().getGameTime() >= choirUntil && choirCrystals().isEmpty())
                 .onStart((b, t, i) -> {

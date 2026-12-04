@@ -1428,7 +1428,8 @@ tick did. New `TideTitan.TSUNAMI_SETTLE` = **1** (a roll step after the front ha
   Pinned by `seraphChoirHealsAtMostAQuarter`.
 - **The choir's cooldown stays paced** (no floor as in Task 28): its `when` already holds a new choir back while
   crystals or wells stand, and its paced cooldown of 600 stays at least `CHOIR_TICKS` (300) down to pace 0.5
-  (`pacedGap(600, 0.5)` = 300; the presets' fastest pace is 0.8).
+  (`pacedGap(600, 0.5)` = 300; the presets' fastest pace is 0.8). Changed after the final review (decision 25): the
+  choir and the self-repair have the floor too, since their cooldowns limit how often they heal.
 - **The repair's counterplay (coordinator's decision, Task 28b review).** The damage that breaks self_repair off counts
   the same health as the repair: `SentinelConstruct.repairBreakShare()` = `REPAIR_BREAK × healBase() / max health`,
   compared with `repairTaken()` (a share of max health lost since the repair began, what it healed meanwhile counted
@@ -2103,7 +2104,8 @@ balance pass and after the final review; the numbers and tests of each are in it
    shortens one that is already shorter (the stage-2 and stage-3 global gaps of 12 and 6 ticks stay). Combo cooldowns
    are paced too. A slower pace lengthens every gap, the short ones too (Relaxed: 15 and 8, "Balance decisions"). Since
    Task 28 a cooldown that limits what its attack does keeps its own value as a floor
-   (`BossAttack.cooldownNeverShortened`, the Colossus's crystals); hazards on their own clocks and a boss's immediate
+   (`BossAttack.cooldownNeverShortened`: the Colossus's crystals, and since the final review the Seraph's choir and the
+   Sentinel's self-repair, item 25); hazards on their own clocks and a boss's immediate
    answers stay unpaced (spec §1, `ba47331b`).
 5. **Poise counts what the safety net holds back**, so a stagger stays possible under Finale's tight window.
 6. **The safety net never holds back damage that bypasses invulnerability** (/kill, the void). A minor boss (the
@@ -2161,6 +2163,14 @@ balance pass and after the final review; the numbers and tests of each are in it
     earns; the Codex says so too. What is intrinsic to the gear still counts: its base stats, its enchantments and a full
     set's bonuses (fixed per set). The reference rows and the bench gear are at stage I, so no bench number moves
     (`GearScoreTests.scoreLeavesTheStagesOut`).
+25. **The final review, the heal limits:** the floor of item 17 covers all three self-heals: the Colossus's
+    `healing_crystals`, the Astral Seraph's `crystal_choir` and the Sentinel's `self_repair` (`cooldownNeverShortened`,
+    cooldown 600 each). Spec §1 (line 39) keeps a cooldown that limits what its attack does at its own value at a faster
+    pace; Finale's 0.8 had let the choir and the repair come every 480 ticks, up to 25 % more heals. Relaxed still
+    lengthens them (750); Standard is unchanged. No other attack heals the boss: the shields (the Sentinel's
+    `shield_drones`, the Magma Titan's `obsidian_shell`) keep paced cooldowns, since players end them by damage, and the
+    summons (`crystal_wardens`, `starspawn`, `wraith_call`) are held by their caps (`MAX_MINIONS`, `WRAITH_CAP`).
+    `AttackPaceTests.cooldownFloorHoldsAtAnyPace` (`b1_pace_floor`) checks all three heals at every preset.
 
 ## Closing runs (Task 35)
 

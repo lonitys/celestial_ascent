@@ -492,7 +492,8 @@ damage and the gear scaling multiply every hit).
   Done in B1 (Task 28b, `bb707ac3`, review `279acc28`): the Seraph's choir mends at most a quarter (`CHOIR_HEAL` 0.015 →
   0.0055); every self-heal given as a share of max health counts health without the per-player bonus (`healBase()`: the
   choir, the Colossus's crystals, the Sentinel's self-repair), and so does the damage that breaks the repair off
-  (`SentinelConstruct.repairBreakShare()`).
+  (`SentinelConstruct.repairBreakShare()`). Since the final review all three keep their cooldown as a floor at a faster
+  pace (`cooldownNeverShortened`; the crystals since Task 28).
 
 ### Effects (Fx 2.0, `feature/bosses-2-fx`)
 

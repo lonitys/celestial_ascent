@@ -542,8 +542,9 @@ public class SentinelConstruct extends CelestialBoss {
                 .onEnd((b, t, i) -> dropBeams()));
 
         // It kneels and mends itself: its shoulder plates float in front of it and beam into its core. Enough damage
-        // meanwhile breaks the repair off and staggers it.
-        attacks.add(BossAttack.of("self_repair").phase(2).range(0, 24).cooldown(600).weight(7)
+        // meanwhile breaks the repair off and staggers it. The cooldown is a heal limit: a faster attack pace never
+        // shortens it (cooldownNeverShortened, spec §1).
+        attacks.add(BossAttack.of("self_repair").phase(2).range(0, 24).cooldown(600).cooldownNeverShortened().weight(7)
                 .windup(REPAIR_WINDUP).active(REPAIR_ACTIVE).recovery(14)
                 // Never behind its shield: the repair must stay breakable (its counterplay).
                 .when((b, t) -> getHealth() < getMaxHealth() * (1 - REPAIR_SHARE) && !shielded())
