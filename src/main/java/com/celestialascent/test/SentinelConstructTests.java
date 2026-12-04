@@ -800,7 +800,13 @@ public final class SentinelConstructTests {
             boss.forceAttack(repair, p);
         });
         int active = at + 1 + repair.impactTick() + 5;
-        h.runAfterDelay(active, () -> hit(h, boss, cut[0] - 0.005));
+        h.runAfterDelay(active, () -> {
+            // In hits under the 8 % per-hit cap: at +20 % per extra player the break is 0.094 of its max health
+            // (0.06 at the old +50 %), more than one hit may take.
+            double under = cut[0] - 0.005;
+            int hits = (int) Math.ceil(under / 0.075);
+            for (int i = 0; i < hits; i++) hit(h, boss, under / hits);
+        });
         h.runAfterDelay(active + 2, () -> {
             CoreTests.eq(h, repair, boss.currentAttack(), "half a point under its break (" + cut[0] + "): the repair goes on");
             hit(h, boss, 0.01);
