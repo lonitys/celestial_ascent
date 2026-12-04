@@ -204,8 +204,8 @@ public final class ModConfig {
         c.set(BOSS_PER_PLAYER_MIGRATED.getPath(), next.migrated());
         if (next.scalePerPlayer() != stored.scalePerPlayer()) {
             LOGGER.info("{}: bosses.scalePerPlayer was the old default {}, set to the new default {} (2.0: +20% boss health per extra"
-                    + " player under Standard). This happens once: set it again to keep another value.", file, stored.scalePerPlayer(),
-                    next.scalePerPlayer());
+                    + " player under Standard). This happens only once: set {} again to keep the old value.", file, stored.scalePerPlayer(),
+                    next.scalePerPlayer(), stored.scalePerPlayer());
         }
         SPEC.afterReload(); // a value read since FML loaded the file was cached
         save.run();
