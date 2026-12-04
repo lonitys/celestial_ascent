@@ -867,8 +867,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * What a heal given as a share of max health counts: the max health without the per-player bonus (spec §4,
      * self-heals), {@code maxHealth / (1 + perPlayer x (players - 1))}; no player counts as one. A group's damage grows
      * only about x1.2 (the boss's hurt immunity), its health x(1 + perPlayer x (n - 1)), so a share of the full health
-     * would cost a group about twice the fight time it costs one player. The gear multiplier and the preset's health stay
-     * in it.
+     * would cost a group more of its fight time than it costs one player: at 4 players under Standard about 1.33 times
+     * (health x1.6 against damage x1.2, at +20 % per extra player since 2026-12-04; about twice at the old +50 %). The
+     * gear multiplier and the preset's health stay in it.
      */
     public static double healBase(double maxHealth, int players, double perPlayer) {
         return maxHealth / (1.0 + perPlayer * Math.max(0, players - 1));

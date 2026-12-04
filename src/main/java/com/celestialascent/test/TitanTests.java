@@ -84,7 +84,9 @@ public final class TitanTests {
         h.runAfterDelay(5, () -> {
             int near = Math.max(1, h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.player.Player.class,
                     titan.getBoundingBox().inflate(64), pl -> !pl.isSpectator() && pl.isAlive()).size());
-            CoreTests.eq(h, (float) CelestialBoss.scaledHealth(400, near, 0.5), (float) titan.effectiveMaxHealth(), "scaled max health");
+            // The health per player as the config gives it (run/config is shared with the dev client: never assume it).
+            CoreTests.eq(h, (float) CelestialBoss.scaledHealth(400 * titan.tuning().health(), near, titan.tuning().perPlayer()),
+                    (float) titan.effectiveMaxHealth(), "scaled max health");
             titan.creditDamage(p, 100);
             titan.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
         });

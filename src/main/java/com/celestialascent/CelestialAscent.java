@@ -14,6 +14,9 @@ public final class CelestialAscent {
 
     public CelestialAscent(IEventBus modBus, ModContainer container) {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.COMMON, ModConfig.SPEC);
+        // scalePerPlayer's old default 0.5 moves to 0.2 once (ModConfig.migratePerPlayer); the file loads after this constructor.
+        modBus.addListener(ModConfig::onLoading);
+        modBus.addListener(ModConfig::onReloading);
         if (net.neoforged.fml.loading.FMLEnvironment.dist.isClient()) {
             container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, com.celestialascent.client.fx.FxClientConfig.SPEC);
         }

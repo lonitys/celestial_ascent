@@ -95,16 +95,21 @@ public final class DifficultyWiringTests {
         FrostTitan boss = frost(h);
         List<ServerPlayer> players = List.of(Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5)),
                 Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5)), Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 4.5)));
+        double perPlayer = BossTuning.Globals.DEFAULT.scalePerPlayer();
         for (Preset p : Preset.values()) {
             boss.retune(BossTuning.forPreset(p).withGearScaling(0));
-            near(h, CelestialBoss.scaledHealth(boss.baseMaxHealth() * p.health, 3, 0.5 * p.perPlayerFactor), boss.effectiveMaxHealth(), 0.05,
+            near(h, CelestialBoss.scaledHealth(boss.baseMaxHealth() * p.health, 3, perPlayer * p.perPlayerFactor), boss.effectiveMaxHealth(), 0.05,
                     p.id + " with three players");
         }
-        // The loop ends on Finale: 400 x 1.25 x (1 + 2 x 0.6) = 1100, above the cap. The attribute stops at the cap and the
-        // rest goes through the damage scale (effectiveMaxHealth above checked the full 1100).
-        h.assertTrue(CelestialBoss.scaledHealth(boss.baseMaxHealth() * Preset.FINALE.health, 3, 0.5 * Preset.FINALE.perPlayerFactor)
-                > CelestialBoss.ATTRIBUTE_CAP, "finale with three players is above the cap");
-        near(h, CelestialBoss.ATTRIBUTE_CAP, boss.getMaxHealth(), 0.5, "finale with three players: the attribute is at the cap");
+        // Finale with a global health multiplier of 2: 400 x 2.5 x (1 + 2 x 0.25) = 1500, above the cap. The attribute stops
+        // at the cap and the rest goes through the damage scale (effectiveMaxHealth checks the full 1500). Since the health
+        // per player became +25 % under Finale, Finale alone with three players (750) stays under the cap.
+        BossTuning.Globals twice = new BossTuning.Globals(2.0, 1.0, perPlayer, true);
+        boss.retune(BossTuning.resolve(Preset.FINALE, twice, BossTuning.Overrides.NONE).withGearScaling(0));
+        double above = CelestialBoss.scaledHealth(boss.baseMaxHealth() * 2 * Preset.FINALE.health, 3, perPlayer * Preset.FINALE.perPlayerFactor);
+        h.assertTrue(above > CelestialBoss.ATTRIBUTE_CAP, "finale x2 with three players is above the cap: " + above);
+        near(h, above, boss.effectiveMaxHealth(), 0.05, "finale x2 with three players");
+        near(h, CelestialBoss.ATTRIBUTE_CAP, boss.getMaxHealth(), 0.5, "finale x2 with three players: the attribute is at the cap");
         boss.discard();
         for (ServerPlayer pl : players) h.getLevel().getServer().getPlayerList().remove(pl);
         h.succeed();
@@ -224,7 +229,7 @@ public final class DifficultyWiringTests {
         double strongRatio = GearScore.offense(strong, boss) / row.offense(), mediumRatio = GearScore.offense(medium, boss) / row.offense();
         double both = GearScaling.health((Math.max(strongRatio, 1) + Math.max(mediumRatio, 1)) / 2, 0.5);
         near(h, both, boss.gearMultipliers().health(), 1e-6, "the mean of both");
-        near(h, CelestialBoss.scaledHealth(boss.baseMaxHealth() * both, 2, 0.5), boss.effectiveMaxHealth(), 0.05, "two players");
+        near(h, CelestialBoss.scaledHealth(boss.baseMaxHealth() * both, 2, BossTuning.DEFAULT.perPlayer()), boss.effectiveMaxHealth(), 0.05, "two players");
         boss.setHealth(boss.getMaxHealth() * 0.5f);
         h.getLevel().getServer().getPlayerList().remove(strong);
         boss.rescaleNow();
@@ -269,7 +274,7 @@ public final class DifficultyWiringTests {
         h.assertTrue(boss.gearBest(creative.getUUID()) == null, "the creative player is not in the ratchet");
         near(h, 1, boss.gearMultipliers().health(), 1e-9, "health multiplier: only the reference-strong player's gear counts");
         near(h, 1, boss.gearMultipliers().damage(), 1e-9, "damage multiplier");
-        near(h, CelestialBoss.scaledHealth(boss.baseMaxHealth(), 2, 0.5), boss.effectiveMaxHealth(), 0.05,
+        near(h, CelestialBoss.scaledHealth(boss.baseMaxHealth(), 2, BossTuning.DEFAULT.perPlayer()), boss.effectiveMaxHealth(), 0.05,
                 "both count for the health per player");
         creative.setGameMode(GameType.SURVIVAL);
         boss.rescaleNow();

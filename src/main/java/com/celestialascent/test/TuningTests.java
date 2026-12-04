@@ -37,9 +37,9 @@ public final class TuningTests {
     public static void presetsMatchTheSpecTable(GameTestHelper h) {
         double[][] want = {
                 // health, damage, attack pace, gear scaling, min fight share, per-player factor
-                {0.7, 0.7, 1.25, 0.0, 0.0, 0.7},
+                {0.7, 0.7, 1.25, 0.0, 0.0, 0.75},
                 {1.0, 1.0, 1.0, 0.5, 0.4, 1.0},
-                {1.25, 1.5, 0.8, 1.0, 0.7, 1.2}};
+                {1.25, 1.5, 0.8, 1.0, 0.7, 1.25}};
         Preset[] presets = {Preset.RELAXED, Preset.STANDARD, Preset.FINALE};
         for (int i = 0; i < 3; i++) {
             Preset p = presets[i];
@@ -64,15 +64,16 @@ public final class TuningTests {
     /** The preset, then the global options, then the boss's section; -1 falls through to the preset. */
     @GameTest(template = CoreTests.FLOOR, batch = PURE)
     public static void resolveTakesPresetThenGlobalsThenSection(GameTestHelper h) {
-        BossTuning.Globals g = new BossTuning.Globals(2.0, 3.0, 0.5, true);
+        BossTuning.Globals g = new BossTuning.Globals(2.0, 3.0, 0.4, true);
         BossTuning std = BossTuning.resolve(Preset.STANDARD, g, BossTuning.Overrides.NONE);
         near(h, 2.0, std.health(), "standard health x global");
         near(h, 3.0, std.damage(), "standard damage x global");
-        near(h, 0.5, std.perPlayer(), "standard per player");
+        near(h, 0.4, std.perPlayer(), "standard per player");
+        near(h, 0.3, BossTuning.resolve(Preset.RELAXED, g, BossTuning.Overrides.NONE).perPlayer(), "relaxed per player: 0.4 x 0.75");
         BossTuning fin = BossTuning.resolve(Preset.FINALE, g, BossTuning.Overrides.NONE);
         near(h, 2.5, fin.health(), "finale health x global");
         near(h, 4.5, fin.damage(), "finale damage x global");
-        near(h, 0.6, fin.perPlayer(), "finale per player: 0.5 x 1.2");
+        near(h, 0.5, fin.perPlayer(), "finale per player: 0.4 x 1.25");
         near(h, 0.8, fin.attackPace(), "finale pace");
         near(h, 1.0, fin.gearScaling(), "finale gear scaling");
         near(h, 0.7, fin.minFightShare(), "finale min fight share");
@@ -92,6 +93,30 @@ public final class TuningTests {
         BossTuning fallThrough = BossTuning.resolve(Preset.FINALE, BossTuning.Globals.DEFAULT, BossTuning.Overrides.NONE);
         CoreTests.eq(h, BossTuning.forPreset(Preset.FINALE), fallThrough, "every -1 falls through to the preset");
         CoreTests.eq(h, Preset.STANDARD, BossTuning.DEFAULT.preset(), "the default is Standard");
+        h.succeed();
+    }
+
+    /**
+     * The health per extra player at the default global options (the user's decision of 2026-12-04): +15 %, +20 % and
+     * +25 %, as the boss info command prints them, and the resolver's default globals are the config's defaults.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void perPlayerHealthByPreset(GameTestHelper h) {
+        double[] want = {0.15, 0.2, 0.25};
+        String[] printed = {"15", "20", "25"};
+        Preset[] presets = {Preset.RELAXED, Preset.STANDARD, Preset.FINALE};
+        for (int i = 0; i < 3; i++) {
+            double pp = BossTuning.forPreset(presets[i]).perPlayer();
+            near(h, want[i], pp, presets[i].id + " per player");
+            // BossInfo's "+%.0f%% health per added player"
+            CoreTests.eq(h, printed[i], String.format(java.util.Locale.ROOT, "%.0f", pp * 100), presets[i].id + " as boss info prints it");
+            near(h, 1 + 3 * want[i], CelestialBoss.scaledHealth(1, 4, pp), presets[i].id + " health at 4 players");
+        }
+        near(h, 1.6, BossTuning.DEFAULT.perPlayer() * 3 + 1, "Standard at 4 players: health x1.6");
+        CoreTests.eq(h, ModConfig.BOSS_HEALTH_MULT.getDefault(), BossTuning.Globals.DEFAULT.healthMultiplier(), "default health multiplier");
+        CoreTests.eq(h, ModConfig.BOSS_DAMAGE_MULT.getDefault(), BossTuning.Globals.DEFAULT.damageMultiplier(), "default damage multiplier");
+        CoreTests.eq(h, ModConfig.BOSS_SCALE_PER_PLAYER.getDefault(), BossTuning.Globals.DEFAULT.scalePerPlayer(), "default scalePerPlayer");
+        CoreTests.eq(h, ModConfig.BOSS_SHOW_SCALING.getDefault(), BossTuning.Globals.DEFAULT.showScaling(), "default showScaling");
         h.succeed();
     }
 
@@ -137,6 +162,9 @@ public final class TuningTests {
         CoreTests.eq(h, "standard", cfg.get("bosses.preset"), "no preset reads as standard");
         CoreTests.eq(h, 2.0, cfg.get("bosses.healthMultiplier"), "its own health multiplier stays");
         CoreTests.eq(h, 1.5, cfg.get("bosses.damageMultiplier"), "its own damage multiplier stays");
+        // FML's correction keeps the old default; the load event's migration moves it (PerPlayerMigrationTests).
+        CoreTests.eq(h, 0.5, cfg.get("bosses.scalePerPlayer"), "its scalePerPlayer stays through the correction");
+        CoreTests.eq(h, false, cfg.get("bosses.perPlayerMigrated"), "the correction adds the marker unset");
         CoreTests.eq(h, -1.0, cfg.get("bosses.frost_titan.damageMultiplier"), "a new boss section takes the preset's value");
         CoreTests.eq(h, true, cfg.get("bosses.showScaling"), "the chat line is on");
         h.succeed();

@@ -9,12 +9,13 @@ import java.util.Locale;
  * ({@code bosses.preset}). Health and damage multiply the global multipliers; the attack pace scales only the gaps
  * between attacks ({@link BossTuning#pacedGap}); gear scaling is the strength of {@link GearScaling}; the minimum fight
  * length is a share of the boss's target length ({@link FightPace}); the per-player factor multiplies the global
- * {@code scalePerPlayer}.
+ * {@code scalePerPlayer}: with its default 0.2, +15 %, +20 % and +25 % health per extra player (the user's decision of
+ * 2026-12-04, spec amendment).
  */
 public enum Preset {
-    RELAXED("relaxed", 0.7, 0.7, 1.25, 0.0, 0.0, 0.7),
+    RELAXED("relaxed", 0.7, 0.7, 1.25, 0.0, 0.0, 0.75),
     STANDARD("standard", 1.0, 1.0, 1.0, 0.5, 0.4, 1.0),
-    FINALE("finale", 1.25, 1.5, 0.8, 1.0, 0.7, 1.2);
+    FINALE("finale", 1.25, 1.5, 0.8, 1.0, 0.7, 1.25);
 
     /** The config value. */
     public final String id;

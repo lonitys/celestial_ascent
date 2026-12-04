@@ -2,11 +2,17 @@ package com.celestialascent.core;
 
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.Preset;
+import com.electronwill.nightconfig.core.CommentedConfig;
+import com.mojang.logging.LogUtils;
+import net.neoforged.fml.config.IConfigSpec;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.ModConfigSpec;
+import org.slf4j.Logger;
 
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Server-side tunables (config/celestialascent-common.toml). */
 public final class ModConfig {
@@ -15,6 +21,8 @@ public final class ModConfig {
     public static final ModConfigSpec.DoubleValue BOSS_HEALTH_MULT;
     public static final ModConfigSpec.DoubleValue BOSS_DAMAGE_MULT;
     public static final ModConfigSpec.DoubleValue BOSS_SCALE_PER_PLAYER;
+    /** Whether {@link #migratePerPlayer} has checked this file's scalePerPlayer (set by the mod, {@code bosses.perPlayerMigrated}). */
+    public static final ModConfigSpec.BooleanValue BOSS_PER_PLAYER_MIGRATED;
     public static final ModConfigSpec.DoubleValue BOSS_LOOT_SHARE;
     /** relaxed, standard or finale (Preset); read through BossTuning.forBoss. */
     public static final ModConfigSpec.ConfigValue<String> BOSS_PRESET;
@@ -48,13 +56,15 @@ public final class ModConfig {
         b.push("bosses");
         BOSS_PRESET = b.comment(
                         "Boss difficulty for the whole server: relaxed, standard or finale (Modpack Finale). Standard is the default.",
-                        "Relaxed: 70% health and damage, 25% more time between attacks; bosses ignore the players' gear, no minimum fight length.",
-                        "Standard: 100% health and damage; bosses adapt to the players' gear at half strength (gearScaling 0.5), minimum fight length 40%.",
-                        "Finale: 125% health, 150% damage, 20% less time between attacks; bosses fully adapt to the players' gear, minimum fight length 70%.",
+                        "Relaxed: 70% health and damage, 25% more time between attacks, 15% more health for each extra player; bosses ignore the players' gear, no minimum fight length.",
+                        "Standard: 100% health and damage, 20% more health for each extra player; bosses adapt to the players' gear at half strength (gearScaling 0.5), minimum fight length 40%.",
+                        "Finale: 125% health, 150% damage, 20% less time between attacks, 25% more health for each extra player; bosses fully adapt to the players' gear, minimum fight length 70%.",
+                        "The health per extra player is at the default scalePerPlayer 0.2, which the preset multiplies (Relaxed x0.75, Standard x1, Finale x1.25).",
                         "DE: Schwierigkeitsstufe der Bosse für den ganzen Server: relaxed (Entspannt), standard oder finale (Modpack-Finale). Standard ist voreingestellt.",
-                        "DE: Entspannt: 70 % Lebenspunkte und Schaden, 25 % mehr Zeit zwischen den Angriffen; Bosse achten nicht auf die Ausrüstung, keine Mindestkampfdauer.",
-                        "DE: Standard: 100 % Lebenspunkte und Schaden; Bosse passen sich mit halber Stärke an die Ausrüstung an (gearScaling 0.5), Mindestkampfdauer 40 %.",
-                        "DE: Modpack-Finale: 125 % Lebenspunkte, 150 % Schaden, 20 % weniger Zeit zwischen den Angriffen; Bosse schätzen die Ausrüstung voll ein, Mindestkampfdauer 70 %.")
+                        "DE: Entspannt: 70 % Lebenspunkte und Schaden, 25 % mehr Zeit zwischen den Angriffen, für jeden weiteren Spieler 15 % mehr Lebenspunkte; Bosse achten nicht auf die Ausrüstung, keine Mindestkampfdauer.",
+                        "DE: Standard: 100 % Lebenspunkte und Schaden, für jeden weiteren Spieler 20 % mehr Lebenspunkte; Bosse passen sich mit halber Stärke an die Ausrüstung an (gearScaling 0.5), Mindestkampfdauer 40 %.",
+                        "DE: Modpack-Finale: 125 % Lebenspunkte, 150 % Schaden, 20 % weniger Zeit zwischen den Angriffen, für jeden weiteren Spieler 25 % mehr Lebenspunkte; Bosse schätzen die Ausrüstung voll ein, Mindestkampfdauer 70 %.",
+                        "DE: Die Lebenspunkte je weiterem Spieler gelten beim voreingestellten scalePerPlayer 0.2, den die Schwierigkeitsstufe multipliziert (Entspannt x0.75, Standard x1, Modpack-Finale x1.25).")
                 .define("preset", Preset.STANDARD.id, Preset::isId);
         BOSS_HEALTH_MULT = b.comment("Multiplier for every boss's base health, on top of the difficulty preset",
                         "DE: Multiplikator für die Grundlebenspunkte aller Bosse, zusätzlich zur Schwierigkeitsstufe")
@@ -62,9 +72,16 @@ public final class ModConfig {
         BOSS_DAMAGE_MULT = b.comment("Multiplier for every boss's damage (its minions and projectiles too), on top of the difficulty preset",
                         "DE: Multiplikator für den Schaden aller Bosse (auch ihrer Schergen und Geschosse), zusätzlich zur Schwierigkeitsstufe")
                 .defineInRange("damageMultiplier", 1.0, 0.1, 20.0);
-        BOSS_SCALE_PER_PLAYER = b.comment("Extra max health per additional player within 64 blocks (0.5 = +50% each); the difficulty preset multiplies it",
-                        "DE: Zusätzliche Lebenspunkte je weiterem Spieler im Umkreis von 64 Blöcken (0.5 = je +50 %); die Schwierigkeitsstufe multipliziert das")
-                .defineInRange("scalePerPlayer", 0.5, 0.0, 5.0);
+        BOSS_SCALE_PER_PLAYER = b.comment(
+                        "Extra max health per additional player within 64 blocks (0.2 = +20% each); the difficulty preset multiplies it (at 0.2: Relaxed +15%, Standard +20%, Finale +25%).",
+                        "Up to 2.0 the default was 0.5: a file that still holds exactly 0.5 is moved to 0.2 once (perPlayerMigrated); any other value stays, and so does 0.5 set again later.",
+                        "DE: Zusätzliche Lebenspunkte je weiterem Spieler im Umkreis von 64 Blöcken (0.2 = je +20 %); die Schwierigkeitsstufe multipliziert das (bei 0.2: Entspannt +15 %, Standard +20 %, Modpack-Finale +25 %).",
+                        "DE: Bis 2.0 war 0.5 voreingestellt: Eine Datei, die noch genau 0.5 enthält, wird einmal auf 0.2 gesetzt (perPlayerMigrated); jeder andere Wert bleibt, ebenso ein später wieder gesetztes 0.5.")
+                .defineInRange("scalePerPlayer", 0.2, 0.0, 5.0);
+        BOSS_PER_PLAYER_MIGRATED = b.comment(
+                        "Set by the mod; leave as is: true once the mod has checked scalePerPlayer for the old default 0.5 (lowered to 0.2 in 2.0).",
+                        "DE: Von der Mod gesetzt; so lassen: true, sobald die Mod scalePerPlayer auf den alten Standardwert 0.5 geprüft hat (in 2.0 auf 0.2 gesenkt).")
+                .define("perPlayerMigrated", false);
         BOSS_LOOT_SHARE = b.comment("Fraction of a boss's max health a player must deal to receive loot",
                         "DE: Anteil der maximalen Lebenspunkte eines Bosses, den ein Spieler als Schaden verursachen muss, um Beute zu erhalten")
                 .defineInRange("lootShare", 0.05, 0.0, 1.0);
@@ -141,5 +158,87 @@ public final class ModConfig {
                 .defineInRange("avoidChunksVisitedMinutes", 30, 0, 100000);
         b.pop();
         SPEC = b.build();
+    }
+
+    // ---- the health per player's migration (user decision of 2026-12-04, B1 spec amendment) ----------------------
+
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    /**
+     * scalePerPlayer's default up to 2.0: 1.1.0 and every 2.0 preview wrote it into the file. A file that still holds
+     * exactly this value counts as untouched by its admin ({@link #migratePerPlayer(PerPlayer)}).
+     */
+    public static final double OLD_SCALE_PER_PLAYER = 0.5;
+
+    /** The stored pair the migration reads and writes: {@code bosses.scalePerPlayer} and {@code bosses.perPlayerMigrated}. */
+    public record PerPlayer(double scalePerPlayer, boolean migrated) {}
+
+    /**
+     * The migration's rule. NeoForge keeps a value already written in the file, so a server that ran 1.1.0 or a 2.0
+     * preview would never get the new default. Once (while the marker is unset), a stored value equal to the old default
+     * 0.5 exactly moves to the new default 0.2; any other value is the admin's choice and stays. Either way the marker is
+     * set, so an admin who sets 0.5 again afterwards keeps it. (Renaming the key was rejected: it would silently drop
+     * deliberate values.)
+     */
+    public static PerPlayer migratePerPlayer(PerPlayer stored) {
+        if (stored.migrated()) return stored;
+        return new PerPlayer(stored.scalePerPlayer() == OLD_SCALE_PER_PLAYER ? BOSS_SCALE_PER_PLAYER.getDefault()
+                : stored.scalePerPlayer(), true);
+    }
+
+    /**
+     * {@link #migratePerPlayer(PerPlayer)} on a loaded config, as FML hands it to the load events: FML has corrected it
+     * already ({@code ConfigTracker.loadConfig}), so a file from before the marker has it as false, and a file without
+     * scalePerPlayer has its default. Writes the new pair into the config, logs a moved value (naming {@code file}) and
+     * runs {@code save}; true if it changed anything. The load events pass FML's save of the loaded config
+     * ({@code ILoadedConfig.save}), which writes the file and fires {@code ModConfigEvent.Reloading}: that comes back here
+     * and finds the marker set. (FML's ILoadedConfig is sealed, so the tests pass a config and a save of their own.)
+     */
+    public static boolean migratePerPlayer(CommentedConfig c, Runnable save, String file) {
+        Object raw = c.get(BOSS_SCALE_PER_PLAYER.getPath());
+        PerPlayer stored = new PerPlayer(raw instanceof Number n ? n.doubleValue() : BOSS_SCALE_PER_PLAYER.getDefault(),
+                Boolean.TRUE.equals(c.get(BOSS_PER_PLAYER_MIGRATED.getPath())));
+        PerPlayer next = migratePerPlayer(stored);
+        if (next.equals(stored)) return false;
+        c.set(BOSS_SCALE_PER_PLAYER.getPath(), next.scalePerPlayer());
+        c.set(BOSS_PER_PLAYER_MIGRATED.getPath(), next.migrated());
+        if (next.scalePerPlayer() != stored.scalePerPlayer()) {
+            LOGGER.info("{}: bosses.scalePerPlayer was the old default {}, set to the new default {} (2.0: +20% boss health per extra"
+                    + " player under Standard). This happens once: set it again to keep another value.", file, stored.scalePerPlayer(),
+                    next.scalePerPlayer());
+        }
+        SPEC.afterReload(); // a value read since FML loaded the file was cached
+        save.run();
+        return true;
+    }
+
+    /** How often the load events reached {@link #migrateOnLoad} for this config (the wiring's GameTest reads it). */
+    private static final AtomicInteger PER_PLAYER_CHECKS = new AtomicInteger();
+
+    public static int perPlayerChecks() {
+        return PER_PLAYER_CHECKS.get();
+    }
+
+    /** Mod bus, registered in the mod's constructor: the file loads after it. */
+    public static void onLoading(ModConfigEvent.Loading event) {
+        migrateOnLoad(event);
+    }
+
+    /** Mod bus: an edited file (FML's watcher), and FML's own save after {@link #migratePerPlayer(CommentedConfig, Runnable, String)}. */
+    public static void onReloading(ModConfigEvent.Reloading event) {
+        migrateOnLoad(event);
+    }
+
+    /**
+     * Thread safety: FML fires Loading and Reloading inside {@code ModConfig.setConfig} while it holds the config's lock
+     * (a ReentrantLock per mod), and its save fires Reloading under the same lock on the same thread. So the migration's
+     * read, write and save happen while no other load, reload or save of this file can run, and the Reloading of its own
+     * save re-enters on this thread and finds the marker set.
+     */
+    private static void migrateOnLoad(ModConfigEvent event) {
+        if (event.getConfig().getSpec() != SPEC) return;
+        PER_PLAYER_CHECKS.incrementAndGet();
+        IConfigSpec.ILoadedConfig loaded = event.getConfig().getLoadedConfig();
+        if (loaded != null) migratePerPlayer(loaded.config(), loaded::save, event.getConfig().getFileName());
     }
 }

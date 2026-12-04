@@ -24,7 +24,8 @@ public record BossTuning(Preset preset, double health, double damage, double att
 
     /** The server-wide options of the {@code [bosses]} section. */
     public record Globals(double healthMultiplier, double damageMultiplier, double scalePerPlayer, boolean showScaling) {
-        public static final Globals DEFAULT = new Globals(1.0, 1.0, 0.5, true);
+        /** The config's defaults ({@code ModConfig}; {@code TuningTests} checks they agree). */
+        public static final Globals DEFAULT = new Globals(1.0, 1.0, 0.2, true);
     }
 
     /**

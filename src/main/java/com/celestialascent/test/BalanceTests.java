@@ -415,6 +415,7 @@ public final class BalanceTests {
     @GameTest(template = CoreTests.FLOOR, batch = PURE)
     public static void selfHealsCountHealthWithoutThePerPlayerBonus(GameTestHelper h) {
         h.assertTrue(Math.abs(CelestialBoss.healBase(2500, 4, 0.5) - 1000) < 1e-6, "4 players at +50 %: 2500 heals as 1000");
+        h.assertTrue(Math.abs(CelestialBoss.healBase(1600, 4, 0.2) - 1000) < 1e-6, "4 players at +20 % (Standard since 2026-12-04): 1600 heals as 1000");
         h.assertTrue(Math.abs(CelestialBoss.healBase(1000, 1, 0.5) - 1000) < 1e-6, "1 player: max health");
         h.assertTrue(Math.abs(CelestialBoss.healBase(1000, 0, 0.5) - 1000) < 1e-6, "no player counts as one");
         h.succeed();
@@ -428,6 +429,10 @@ public final class BalanceTests {
      * health x2.5) heals {@link CelestialBoss#healBase()}, a 2.5th of its max health, x {@link AstralSeraph#CHOIR_HEAL} a
      * second for each standing choir crystal, not that share of its max health. In a batch of its own: its players count
      * for its health (the plan header's gotcha), and the choir edits the arena.
+     * <p>
+     * The health per player is set to 0.5 on purpose, the default before 2026-12-04 (now 0.2): the rule doesn't depend on
+     * the value, and the larger bonus keeps the two answers far apart (a 2.5th of its max health against all of it, where
+     * 0.2 gives a 1.6th).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "b1_balance_heal")
     public static void seraphChoirHealsWithoutThePerPlayerBonus(GameTestHelper h) {
@@ -439,7 +444,7 @@ public final class BalanceTests {
         AstralSeraphTests.target(h, boss, players[0]);
         AiRuleTests.idle(boss);
         AstralSeraphTests.holdInPlace(h, () -> boss);
-        // Standard without gear scaling and safety net, its health per player 0.5 (the default config's)
+        // Standard without gear scaling and safety net, its health per player 0.5 (the old default, on purpose: above)
         BossTuning legacy = BossTuning.legacy();
         boss.retune(legacy.withPerPlayer(0.5));
         CoreTests.eq(h, 4, boss.participants().size(), "players round it");
