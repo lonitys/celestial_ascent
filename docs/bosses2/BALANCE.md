@@ -2424,3 +2424,69 @@ five fights fall into two clusters, 1056 with one stagger and 1082 with none, an
 Titan: run order, the 4-player fights before it now being shorter ("After the balance pass", *Order dependence*). Every
 Standard solo pin passes as before: the ten targets within 10 %, and every ratio to 1.1.0 unchanged at two decimals
 (the Sentinel's 744 against its limit of 752.4).
+
+## B2a: Ascension tiers
+
+Plan: `docs/superpowers/plans/2026-12-04-endgame-b2a-ascension.md`. Spec: `docs/superpowers/specs/2026-12-04-endgame-b2-ascension-design.md`, Part B2a.
+
+### Anchors at the start of B2a
+
+Base commit: `dd729e52` (the plan, on top of the spec `72a74324`; no code commit after `cd969a5c`). Full suite: `1395` tests.
+
+All anchors match the plan's hints exactly (paths under `src/main/java/com/celestialascent/`).
+
+| Symbol | File:line |
+|---|---|
+| `CelestialBoss.tuning()` | boss/CelestialBoss.java:2464 |
+| `CelestialBoss.retune(` | boss/CelestialBoss.java:2477 |
+| `CelestialBoss.updateScaling()` | boss/CelestialBoss.java:2522 |
+| `CelestialBoss.damageFactor()` | boss/CelestialBoss.java:2508 |
+| `canStart(BossAttack a, ...)` | boss/CelestialBoss.java:1110 |
+| `canStart(BossCombo c, ...)` | boss/CelestialBoss.java:1119 |
+| `cooldowns.put(ended.baseId()` | boss/CelestialBoss.java:1592 |
+| `globalCooldown = BossTuning.pacedGap` | boss/CelestialBoss.java:1615 |
+| `comboCooldowns.put(combo.id` | boss/CelestialBoss.java:1621 |
+| `summonMinions`, `int room = Math.min(n, MAX_MINIONS ...` | boss/CelestialBoss.java:476, 480 |
+| `MAX_MINIONS = 4`, `minionsEnabled()`, `minionCount()` | boss/CelestialBoss.java:422, 458, 541 |
+| `refreshBarName()` | boss/CelestialBoss.java:2108 |
+| `sendStage(ServerPlayer p, ...)`, `new BossStagePayload(` | boss/CelestialBoss.java:2130, 2133 |
+| `new BossScenePayload(getId()` | boss/CelestialBoss.java:2079 |
+| `die(DamageSource)` | boss/CelestialBoss.java:3116 |
+| `dropFromLootTable` | boss/CelestialBoss.java:3200 |
+| `addAdditionalSaveData` / `readAdditionalSaveData` | boss/CelestialBoss.java:3496 / 3526 |
+| `customServerAiStep` | boss/CelestialBoss.java:1309 |
+| `actuallyHurt` | boss/CelestialBoss.java:2779 |
+| `int phase = boss.phase();` | boss/BossAi.java:306 |
+| `registrar("7")` | core/Net.java:24 |
+| `WALL_TICKS`, `WALL_FALLBACK_TICKS`, `SPIKE_LINGER`, `FREEZE_FALLBACK_TICKS` | titans/FrostTitan.java:89, 91, 98, 87 |
+| `TIDE_TICKS`, `TIDE_FALLBACK_TICKS` | titans/TideTitan.java:120, 122 |
+| `STATIC_TICKS` | titans/StormTitan.java:139 |
+| `FIST_CRACK_TICKS`, `POOL_TICKS`/`POOL_PULSES`, `CRACK_FALLBACK_TICKS`, `int left = POOL_PULSES` | titans/MagmaTitan.java:123, 156, 213, 288 |
+| `ADD_CAP`, `RIFT_TICKS` | empire/EnderColossus.java:234, 174 |
+| `minionCount() < MAX_MINIONS` (gate) | empire/SentinelConstruct.java:508 |
+| `minionCount() < MAX_MINIONS - 1` (gate) | stars/AstralSeraph.java:446, stars/NebulaLeviathan.java:486 |
+| `WELL_TICKS` | stars/AstralSeraph.java:114 |
+| `RIFT_TICKS` | stars/NebulaLeviathan.java:252 |
+| `PATCH_TICKS`, `RAIN_FIRE_TICKS` | stars/SunHerald.java:110, 191 |
+| `WRAITH_CAP`, `COLLAPSE_HOLD`, `THRONE_HOLD` | abyss/VoidSovereign.java:181, 194, 242 |
+| `useItemOn` | titans/AltarBlock.java:62, boss/SummonAltarBlock.java:85, empire/ThroneBlock.java:37 |
+| `useWithoutItem` (Pylon has no `useItemOn`); `serverTick` | empire/PylonBlock.java:131; 206 |
+| `use(Level, Player, InteractionHand)` (two items) | abyss/AbyssItems.java:33, 76 |
+
+Not in the plan's grep, but found for later tasks: `BossTuning`, `BossReference`, `GearScore` (with `afterArmor`, line 67) live in `boss/difficulty/`, not `boss/`; `Progress` is in `progress/Progress.java` (attachment `TYPE`, line 23). `AscendantAbilities` already uses `LivingIncomingDamageEvent`.
+
+### Per-boss reinforcements
+
+(Filled by Tasks 7 to 11.)
+
+### The one-shot cap
+
+(Filled by Tasks 3 and 6.)
+
+### Tier bench
+
+(Filled by Task 21.)
+
+### Decisions taken where the spec was silent
+
+(Filled by Task 23.)
