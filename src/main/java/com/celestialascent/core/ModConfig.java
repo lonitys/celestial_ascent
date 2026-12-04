@@ -76,14 +76,14 @@ public final class ModConfig {
             b.comment("Values for this boss only; -1 takes the difficulty preset's value (see each key)",
                     "DE: Werte nur für diesen Boss; -1 übernimmt den Wert der Schwierigkeitsstufe (siehe die einzelnen Werte)").push(id);
             sections.put(id, new BossSection(
-                    b.comment("Health multiplier instead of the difficulty preset's (the global healthMultiplier still applies); -1 takes the preset's",
-                                    "DE: Lebenspunkte-Multiplikator anstelle des Werts der Schwierigkeitsstufe (der globale healthMultiplier gilt weiter); -1 übernimmt deren Wert")
+                    b.comment("Health multiplier instead of the difficulty preset's (the global healthMultiplier still applies); -1 (or 0) takes the preset's",
+                                    "DE: Lebenspunkte-Multiplikator anstelle des Werts der Schwierigkeitsstufe (der globale healthMultiplier gilt weiter); -1 (oder 0) übernimmt deren Wert")
                             .defineInRange("healthMultiplier", -1.0, -1.0, 20.0),
-                    b.comment("Damage multiplier instead of the difficulty preset's (the global damageMultiplier still applies); -1 takes the preset's",
-                                    "DE: Schadensmultiplikator anstelle des Werts der Schwierigkeitsstufe (der globale damageMultiplier gilt weiter); -1 übernimmt deren Wert")
+                    b.comment("Damage multiplier instead of the difficulty preset's (the global damageMultiplier still applies); -1 (or 0) takes the preset's",
+                                    "DE: Schadensmultiplikator anstelle des Werts der Schwierigkeitsstufe (der globale damageMultiplier gilt weiter); -1 (oder 0) übernimmt deren Wert")
                             .defineInRange("damageMultiplier", -1.0, -1.0, 20.0),
-                    b.comment("Multiplies the time between its attacks (0.8 = 20% less); windups and warnings never change; -1 takes the preset's",
-                                    "DE: Multipliziert die Zeit zwischen seinen Angriffen (0.8 = 20 % weniger); Ausholen und Warnungen bleiben gleich; -1 übernimmt den Wert der Schwierigkeitsstufe")
+                    b.comment("Multiplies the time between its attacks (0.8 = 20% less); windups and warnings never change; -1 (or 0) takes the preset's",
+                                    "DE: Multipliziert die Zeit zwischen seinen Angriffen (0.8 = 20 % weniger); Ausholen und Warnungen bleiben gleich; -1 (oder 0) übernimmt den Wert der Schwierigkeitsstufe")
                             .defineInRange("attackPace", -1.0, -1.0, 4.0),
                     b.comment("How strongly it adapts to the players' gear, 0 to 1; 0 is a real value (off), -1 takes the preset's",
                                     "DE: Wie stark er sich an die Ausrüstung der Spieler anpasst, 0 bis 1; 0 ist ein echter Wert (aus), -1 übernimmt den Wert der Schwierigkeitsstufe")
@@ -91,8 +91,8 @@ public final class ModConfig {
                     b.comment("Share of its target fight length it lasts at least, 0 to 1; 0 is a real value (off), -1 takes the preset's",
                                     "DE: Anteil seiner Ziel-Kampfdauer, den er mindestens hält, 0 bis 1; 0 ist ein echter Wert (aus), -1 übernimmt den Wert der Schwierigkeitsstufe")
                             .defineInRange("minFightShare", -1.0, -1.0, 1.0),
-                    b.comment("Multiplies the gear it expects (2.0 = expect gear twice as strong); -1 means the reference as is (1.0), presets have no value for this",
-                                    "DE: Multipliziert die Ausrüstung, die er erwartet (2.0 = doppelt so starke Ausrüstung); -1 bedeutet die Referenz unverändert (1.0), die Schwierigkeitsstufen haben hier keinen Wert")
+                    b.comment("Multiplies the gear it expects (2.0 = expect gear twice as strong); -1 (or 0) means the reference as is (1.0), presets have no value for this",
+                                    "DE: Multipliziert die Ausrüstung, die er erwartet (2.0 = doppelt so starke Ausrüstung); -1 (oder 0) bedeutet die Referenz unverändert (1.0), die Schwierigkeitsstufen haben hier keinen Wert")
                             .defineInRange("referenceGear", -1.0, -1.0, 10.0)));
             b.pop();
         }
