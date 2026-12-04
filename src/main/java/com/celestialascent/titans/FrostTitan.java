@@ -59,7 +59,7 @@ import java.util.UUID;
  * </ul>
  * Every attack runs WINDUP (its warning zone fills), ACTIVE (the hit lands on the first tick, {@code onImpact}) and
  * RECOVERY (the player's opening). Its arena: the ground freezes as each stage begins (radius {@link #FREEZE_RADIUS}),
- * and glacier walls stand for {@link #WALL_TICKS} ticks, as saved, timed arena edits. Without arena edits (config, mob
+ * and glacier walls stand for {@link #wallTicks()} ticks, as saved, timed arena edits. Without arena edits (config, mob
  * griefing, claims) the same moments become steady hazards that slow (and on a wall's line hurt). Its frost (walls,
  * stage-3 spikes, frost lines) is kept under the artifact tag {@link #FROST}, which shatter bursts. A hidden target's
  * cover is broken.
@@ -354,9 +354,12 @@ public class FrostTitan extends TitanBoss {
                     if (k % 20 == 0) playSound(SoundEvents.ELYTRA_FLYING, 1.5f, 0.6f);
                 }));
 
-        // Three walls of ice rise from it through the arena and split it; they melt after WALL_TICKS.
+        // Three walls of ice rise from it through the arena and split it; they melt after wallTicks(). From tier IV they
+        // stand 900 ticks against its 500 cooldown, and a new wall crossing a standing one would rise on its top (6 high,
+        // impassable): from tier IV it waits until none of its walls stand (wallsStand). Tiers I to III are unchanged.
         attacks.add(BossAttack.of("glacier_wall").phase(1).range(0, 24).cooldown(500).weight(7)
                 .windup(20).active(6).recovery(18)
+                .when((b, t) -> !activeTier().longerHazards() || !wallsStand())
                 .onStart((b, t, i) -> {
                     hint("glacier_wall");
                     planWalls(t);
@@ -940,6 +943,14 @@ public class FrostTitan extends TitanBoss {
     /** Ticks a glacier wall and its crystals stand ({@link #WALL_TICKS}; x1.5 from tier IV on). */
     public int wallTicks() {
         return hazardTicks(WALL_TICKS);
+    }
+
+    /**
+     * Whether some of its glacier walls stand: its arena edits tagged {@link #FROST} ({@link #raiseWalls}; read from the
+     * saved arena record, so after a reload too). From tier IV glacier_wall waits until none do.
+     */
+    public boolean wallsStand() {
+        return !arena().positions(FROST).isEmpty();
     }
 
     /** Ticks a refused wall's frost line lasts ({@link #WALL_FALLBACK_TICKS}; x1.5 from tier IV on). */

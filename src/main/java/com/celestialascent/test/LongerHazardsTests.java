@@ -3,6 +3,8 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
 import com.celestialascent.abyss.VoidSovereign;
+import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.ascension.AscensionTier;
@@ -21,12 +23,17 @@ import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.IntSupplier;
 
 /** Tier IV's longer hazards (B2a spec §1): every arena hazard and lingering zone x1.5, the damage per pulse kept. */
@@ -36,6 +43,11 @@ public final class LongerHazardsTests {
     private LongerHazardsTests() {}
 
     static final String HAZARDS = "b2a_hazards";
+    /**
+     * The Storm Titan's static field test, apart from the other hazard tests: it runs longest (its field stands 300
+     * ticks), and a failure among them cannot take its field or drawn effects with it.
+     */
+    static final String HAZARDS_STORM = "b2a_hazards_storm";
 
     /** A duration at tier III (its constant) and at tier IV (x1.5, rounded down), read through its accessor. */
     static void longer(GameTestHelper h, CelestialBoss boss, IntSupplier ticks, int base, String what) {
@@ -69,7 +81,7 @@ public final class LongerHazardsTests {
      * too) where it would have gone at tier I, and goes with its drawn effects once its own time runs out (it outlives
      * its attack, which persists).
      */
-    @GameTest(template = CoreTests.FLOOR, batch = HAZARDS, timeoutTicks = 500)
+    @GameTest(template = CoreTests.FLOOR, batch = HAZARDS_STORM, timeoutTicks = 500)
     public static void staticFieldLastsLongerAtTierFour(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
@@ -140,6 +152,69 @@ public final class LongerHazardsTests {
             CoreTests.eq(h, (long) (7 * MagmaTitan.POOL_EVERY + MagmaTitan.BURN_EVERY + 1), life[0], "its backstop");
             h.succeed();
         });
+    }
+
+    /**
+     * The Frost Titan's glacier walls at tier IV. Their arena group, read from the saved arena record (the site, not
+     * {@code wallTicks()}), ends 900 ticks after they rise. They stand longer than glacier_wall's 500 cooldown, and a new
+     * wall crossing a standing one would rise on its top, so from tier IV glacier_wall waits while any of them stand, and
+     * may start once they are gone; at tier I it may start with them standing, as before. The target stands due south of
+     * the titan: then its walls run north, south-east and south-west, and end in the gaps round the floor, clear of the
+     * batch's other tests (the reason every other wall test has a batch of its own). They stand one tick.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = HAZARDS, timeoutTicks = 200)
+    public static void frostWallsWaitForTheirWallsFromTierFour(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 14.5));
+        FrostTitan boss = FrostTitanTests.titan(h, new BlockPos(8, 1, 8), 1); // in the floor: it cannot walk off its spot
+        AiRuleTests.pin(boss, p);
+        boss.setTarget(p);
+        AiRuleTests.idle(boss);
+        boss.setAscensionTier(AscensionTier.IV);
+        BossAttack wall = boss.attack("glacier_wall");
+        BossClock clock = BossClock.of(h, boss);
+        clock.at(5, () -> boss.forceAttack(wall, p));
+        boolean[] checked = {false};
+        h.onEachTick(() -> {
+            if (checked[0] || !boss.wallsStand()) return;
+            checked[0] = true;
+            try {
+                long now = h.getLevel().getGameTime();
+                List<Long> ends = frostLayerEnds(h, boss);
+                h.assertFalse(ends.isEmpty(), "the walls are arena edits tagged frost");
+                long expected = (long) Math.floor(FrostTitan.WALL_TICKS * 1.5);
+                for (long end : ends) h.assertTrue(Math.abs(end - now - expected) <= 1, "the walls' group ends " + expected + " ticks on, not " + (end - now));
+                boss.setCooldown(wall, 0);
+                h.assertFalse(boss.canStart(wall, p), "tier IV: no new walls while its walls stand");
+                boss.setAscensionTier(AscensionTier.I);
+                h.assertTrue(boss.canStart(wall, p), "tier I: new walls while its walls stand, as before");
+                boss.setAscensionTier(AscensionTier.IV);
+                boss.arena().expire(FrostTitan.FROST);
+                h.assertFalse(boss.wallsStand(), "the walls are gone");
+                h.assertTrue(boss.canStart(wall, p), "tier IV: new walls once they are gone");
+            } finally {
+                AiRuleTests.unpin(boss);
+                CoreTests.cleanUp(h, boss, p);
+            }
+            h.succeed();
+        });
+    }
+
+    /** When the boss's arena edits tagged {@link FrostTitan#FROST} end, one entry per layer, read from the saved record. */
+    static List<Long> frostLayerEnds(GameTestHelper h, CelestialBoss boss) {
+        CompoundTag saved = ArenaEditData.get(h.getLevel()).save(new CompoundTag(), h.getLevel().registryAccess());
+        ListTag bosses = saved.getList("Bosses", Tag.TAG_COMPOUND);
+        List<Long> out = new ArrayList<>();
+        for (int b = 0; b < bosses.size(); b++) {
+            CompoundTag t = bosses.getCompound(b);
+            if (!boss.getUUID().equals(t.getUUID("Boss"))) continue;
+            ListTag tags = t.getList("Tags", Tag.TAG_STRING);
+            int[] layerTag = t.getIntArray("LayerTag");
+            long[] expires = t.getLongArray("LayerExpires");
+            for (int i = 0; i < layerTag.length; i++) {
+                if (layerTag[i] >= 0 && FrostTitan.FROST.equals(tags.getString(layerTag[i]))) out.add(expires[i]);
+            }
+        }
+        return out;
     }
 
     @GameTest(template = CoreTests.FLOOR, batch = HAZARDS)
