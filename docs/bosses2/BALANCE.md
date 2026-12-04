@@ -2226,3 +2226,31 @@ Then:
   small rift and the rift sound where it stood). The tour's Unmaking shots aim at an armor stand, which a mob's hit
   never hurts, so its budget never fills and all four blinks come: a solo shot needs a target it can hurt that outlives
   three blasts.
+
+## After the final review
+
+At `208af43e`, with decisions 24 to 26 (`f396a436` the stages, `a40df5fd` the heal floors, `b84666f7` the repair's
+break) and the review's minors:
+
+- **The full suite twice**: "All 1385 required tests passed" both times (1383 plus
+  `GearScoreTests.scoreLeavesTheStagesOut` and `SentinelConstructTests.repairBreaksOnWhatTheNetHoldsBack`); `runData`
+  changed nothing.
+- **The bench once** (`-Pbench -PtestOnly='^bench_'`): "All 70 required tests passed", every fight ends, no pin moved
+  and no target was re-pinned. The heal floors (decision 25) act only where a choir or a repair would have come back
+  sooner than 600 ticks: they move two medians, both under Finale at 4 players (fewer heals, shorter fights); the solo
+  fights' medians, minima and maxima are unchanged:
+
+  | Boss | Players | Standard | Finale before → after | Finale / Standard before → after |
+  |---|---|---|---|---|
+  | Astral Seraph | 1 | 2798, unchanged | 4007 → 4007 | 1.43 → 1.43 |
+  | Astral Seraph | 4 | 6653, unchanged | 10123 → 9883 (−2.4 %; max 10873 → 10373) | 1.52 → 1.49 |
+  | Sentinel Construct | 1 | 744, unchanged | 946 → 946 | 1.27 → 1.27 |
+  | Sentinel Construct | 4 | 1439, unchanged | 2061 → 2001 (−2.9 %; max 2185 → 2150) | 1.43 → 1.39 |
+
+- **No other row moved by more than 1.2 %.** Six moved by at most 1.1 %, within Task 35's noise: Storm Relaxed 4p
+  933 → 923, Herald Standard solo 4800 → 4787, Sovereign Standard solo 9194 → 9207, Colossus Finale 4p 12363 → 12353,
+  Leviathan Finale 4p 10553 → 10543, Sovereign Finale 4p 24813 → 24853. Every Standard ratio to 1.1.0 is unchanged at
+  two decimals; the Sentinel's solo 744 (×1.19) stays under its limit of 752.4 (LANE-GUIDE §8).
+- **The stages and the repair's break move nothing on the bench**, as expected: the bench gear is at stage I
+  (decision 24), and the Sentinel's safety net holds nothing back at reference gear (netHeld 0.0000 in every row), so
+  its repair's break counts the same as before (decision 18).
