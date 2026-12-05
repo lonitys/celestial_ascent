@@ -1326,16 +1326,15 @@ public class VoidSovereign extends CelestialBoss {
 
     /**
      * From tier IV on, a throne's respite (from its end to the earliest start of the next) is tier I's at the same pace
-     * (B2a, Task 10 fix). Its cooldown is written as its attack ends and runs down while the throne runs: at tier I a
-     * throne's end leaves about 379 of it under Standard (199 under Finale), the 811 ticks of tier IV's throne 109 (under
-     * Finale none, and only {@code .when(!throneRunning())} would hold the next). So on the tick the throne ends
-     * ({@link #throneTick}: from {@link #passiveTick}, before the AI picks an attack on the same tick; not the attack's
-     * onEnd, whose cooldown {@code finishAttack} writes right after it) the cooldown is raised to
+     * (B2a, Task 10 fix), in tier V's rage at the rage's pace. Its cooldown is written as its attack ends and runs down
+     * while the throne runs: at tier I a throne's end leaves 378 of it under Standard (198 under Finale), the 811 ticks of
+     * tier IV's throne 108 (under Finale none, and only {@code .when(!throneRunning())} would hold the next). So on the
+     * tick the throne ends ({@link #throneTick}: from {@link #passiveTick}, before the AI picks an attack on the same
+     * tick; not the attack's onEnd, whose cooldown {@code finishAttack} writes right after it) the cooldown is raised to
      * {@link #throneRespite()}, less the ticks that tick came late ({@code late}: a scene or a reload held the throne's
-     * tick past its end); never lowered. At tier I the respite is, within a tick, what the cooldown has left anyway (378
-     * as it plays: the attack ends on its last tick, 19 after its impact), so the tiers below IV are left alone. The
-     * cooldowns are not saved: after a reload the throne's is 0 until here, so a throne that ends after a reload still
-     * gets its respite.
+     * tick past its end); never lowered. At tier I the respite is exactly what the cooldown has left anyway, so the tiers
+     * below IV are left alone. The cooldowns are not saved: after a reload the throne's is 0 until here, so a throne that
+     * ends after a reload still gets its respite.
      */
     private void keepThroneRespite(long late) {
         BossAttack a = attack("abyssal_throne");
@@ -1345,21 +1344,24 @@ public class VoidSovereign extends CelestialBoss {
 
     /**
      * The throne's respite at tier I: what is left of its cooldown ({@link #throneCooldownAt()}) when a throne of
-     * {@link #THRONE_SPAN} ends, the cooldown having started as the attack ended, {@code duration - impactTick} (20)
-     * ticks after its impact: 900 - (541 - 20) = 379 under Standard, 720 - 521 = 199 under Finale.
+     * {@link #THRONE_SPAN} ends. The throne starts on the attack's impact tick (attack tick {@code impactTick}); the attack
+     * ends after its last tick ({@code duration - 1}), {@code duration - impactTick - 1} (19) game ticks later, where its
+     * cooldown is written; from the next tick on it loses one a tick, the end's tick too (before the throne's tick reads
+     * it). So the throne's end comes {@code THRONE_SPAN - 19} = 522 cooldown ticks later: 900 - 522 = 378 under Standard,
+     * 720 - 522 = 198 under Finale, 576 - 522 = 54 in rage under Finale (pace 0.8 x 0.8).
      */
     private int throneRespite() {
         BossAttack a = attack("abyssal_throne");
-        return throneCooldownAt() - (THRONE_SPAN - (a.duration() - a.impactTick()));
+        return throneCooldownAt() - (THRONE_SPAN - (a.duration() - a.impactTick() - 1));
     }
 
     /**
-     * abyssal_throne's cooldown as its attack ends: the very expression {@code CelestialBoss.finishAttack} stores for it,
-     * {@code cooldownAt(tuning().attackPace())}. The two must stay the same: a pace that changes one (tier V's rage, Task
-     * 11) changes this too.
+     * abyssal_throne's cooldown as its attack ends: what {@code CelestialBoss.finishAttack} stores for it, through the same
+     * {@link #cooldownAfter} (the tuning's pace; in tier V's rage x0.8, the throne being a threat), so the respite follows
+     * the rage's pace.
      */
     private int throneCooldownAt() {
-        return attack("abyssal_throne").cooldownAt(tuning().attackPace());
+        return cooldownAfter(attack("abyssal_throne"));
     }
 
     /** Ring {@code k}'s radii: {inner, outer}. */

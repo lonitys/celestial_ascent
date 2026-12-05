@@ -283,6 +283,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      */
     private AscensionTier ascensionTier = AscensionTier.I;
     /**
+     * Whether it is in its rage (B2a spec §1, tier V): from the first time its health dropped below a quarter, for good.
+     * Saved ("Rage").
+     */
+    private boolean rage;
+    /**
      * The gear scaling's ratchet: each player's best ratios in this fight (B1 spec §2), before the boss's referenceGear.
      * Saved ("GearBest"). It lives as long as the boss entity, deliberately also across a party wipe: a party that comes
      * back to the same boss in weaker gear keeps counting with the best it showed. A new boss starts empty.
@@ -1365,6 +1370,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
         int newPhase = phaseFor(getHealth() / getMaxHealth(), phaseThresholds());
         if (newPhase > phase()) beginPhase(newPhase);
+        updateRage(); // health set some other way than a hit (a command) still starts it
 
         // Scenes: the one guard, before everything the boss does, so a scene pauses it all: its cooldowns (the global
         // one too), auras and ambient hazards, the stagger and poise, attacks and the anti-cheese rules. The goals
@@ -1640,7 +1646,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (early) for (com.celestialascent.core.Fx2.Handle h : run.effects) h.stop();
             run.effects.clear();
         }
-        cooldowns.put(ended.baseId(), ended.cooldownAt(tuning().attackPace()));
+        // Its cooldown at the tuning's pace; in rage a threat's x0.8, a defence's (a floored cooldown) its own (B2a).
+        cooldowns.put(ended.baseId(), cooldownAfter(ended));
         current = null;
         run = null;
         if (ended.ultimate && !early) {
@@ -1662,8 +1669,20 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         // with the attack, so "main" blends from that pose into the boss's walk or idle at once (no feet sliding under a
         // held pose when it walks off). A 1.x set's clips are not baked early and keep playing as they always did.
         if (ended.animated && !early && fullAnimationSet()) stopTriggeredAnim("attack", null);
-        // The gap after an attack, at the tuning's attack pace (B1): windups, active windows and scenes never change.
-        globalCooldown = BossTuning.pacedGap(phase() >= 2 ? 6 : phase() == 1 ? 12 : 20, tuning().attackPace());
+        // The gap after an attack, at the tuning's attack pace (B1), x0.8 in rage (B2a; pacedGap's floor of 20 and its
+        // shorter gaps stay): windups, active windows and scenes never change.
+        globalCooldown = BossTuning.pacedGap(phase() >= 2 ? 6 : phase() == 1 ? 12 : 20, threatPace());
+    }
+
+    /**
+     * The cooldown an attack starts as it ends ({@link #finishAttack}): at its tuning's attack pace; in rage a threat's at
+     * {@link #threatPace()}, while a defence's (a floored cooldown, {@link BossAttack#hasCooldownFloor}: B1 decision 25)
+     * keeps the tuning's pace ({@link AscensionTier#cooldownAfter}). Read from the cached {@link #tuning()}. The one
+     * expression for it: a boss that sets an attack's cooldown from what its end would store (the Void Sovereign's throne
+     * respite) reads it here, so the rage changes both.
+     */
+    protected int cooldownAfter(BossAttack a) {
+        return AscensionTier.cooldownAfter(a, tuning().attackPace(), rage());
     }
 
     /** Ends the running combo, if any: its cooldown starts now, when it ends, whether it completed or was cut short. */
@@ -1674,11 +1693,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * The pace of its combo cooldowns: its tuning's attack pace; from tier III on, for a boss whose attacks no stage gates
-     * (it has no earlier moves to gain), x{@link AscensionTier#FALLBACK_COMBO_PACE} instead (B2a spec §1).
+     * The pace of its combo cooldowns: its threats' pace ({@link #threatPace()}: in rage x0.8); from tier III on, for a
+     * boss whose attacks no stage gates (it has no earlier moves to gain), that pace x{@link AscensionTier#FALLBACK_COMBO_PACE}
+     * instead (B2a spec §1).
      */
     private double comboPace() {
-        double pace = tuning().attackPace();
+        double pace = threatPace();
         return activeTier().earlierMoves() && !stageGated() ? pace * AscensionTier.FALLBACK_COMBO_PACE : pace;
     }
 
@@ -2713,7 +2733,42 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (level().isClientSide) return;
         if (scaledOnce) updateScaling();
         refreshBarName();
+        refreshBarColor(); // a begun rage acts (and shows) only at tier V
         syncBar();
+    }
+
+    /** Whether its rage is on: begun, and its tier still V (tiers on). */
+    public boolean rage() {
+        return rage && activeTier().rage();
+    }
+
+    /** The pace of its threats now: its tuning's attack pace, x0.8 in rage ({@link AscensionTier#threatPace}). */
+    private double threatPace() {
+        return AscensionTier.threatPace(tuning().attackPace(), rage());
+    }
+
+    /**
+     * Its rage begins the first time its health is below {@link AscensionTier#RAGE_SHARE} at tier V: roar, red burst, red
+     * bar. From a hit ({@link #actuallyHurt}) and every AI step; once begun, the first check ends it. The config's switch
+     * ({@link #activeTier()}) is read last, so a boss below tier V never reads it here.
+     */
+    private void updateRage() {
+        if (rage || !ascensionTier.rage() || level().isClientSide || isDeadOrDying()
+                || getHealth() >= getMaxHealth() * AscensionTier.RAGE_SHARE || !activeTier().rage()) return;
+        rage = true;
+        refreshBarColor();
+        if (level() instanceof ServerLevel sl) com.celestialascent.boss.ascension.Rage.start(this, sl);
+        syncBar();
+    }
+
+    /** The vanilla boss bar's colour: its own ({@link #barColor()}), red in rage. */
+    private void refreshBarColor() {
+        bossEvent.setColor(rage() ? BossEvent.BossBarColor.RED : barColor());
+    }
+
+    /** The vanilla boss bar's colour now: its own, red in rage (a GameTest hook). */
+    public BossEvent.BossBarColor barColorNow() {
+        return bossEvent.getColor();
     }
 
     /**
@@ -2887,6 +2942,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         float before = getHealth();
         super.actuallyHurt(src, amount);
         if (level().isClientSide) return;
+        updateRage();
         float lost = Math.max(0, before - getHealth());
         if (paced(src)) pace.record(level().getGameTime(), lost / getMaxHealth());
         if (src.getEntity() instanceof Player p) creditShare(p.getUUID(), lost);
@@ -3610,6 +3666,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         if (minorBoss) tag.putBoolean("MinorBoss", true);
         if (diesWithParent) tag.putBoolean("DiesWithParent", true);
         if (ascensionTier != AscensionTier.I) tag.putInt("AscensionTier", ascensionTier.number);
+        if (rage) tag.putBoolean("Rage", true);
         tag.putByte("Scene", (byte) scene().ordinal());
         tag.putInt("SceneTicks", sceneTicks);
         tag.putInt("SceneLength", entityData.get(SCENE_LENGTH));
@@ -3674,6 +3731,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         NbtUtils.readBlockPos(tag, "Home").ifPresent(p -> home = p);
         ascensionTier = AscensionTier.of(tag.getInt("AscensionTier")); // none (1.1.0, B1, a plain /summon): tier I
         tuning = null; // the next read carries the loaded tier
+        rage = tag.getBoolean("Rage"); // a begun rage goes on after a reload
+        refreshBarColor();
         refreshBarName();
     }
 
