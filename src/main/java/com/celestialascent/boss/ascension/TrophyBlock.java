@@ -19,16 +19,20 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * An Ascension trophy (B2a spec §2): a plinth with the boss in miniature on it (client.TrophyRenderer), its frame in the
- * tier's colour ({@link #TIER}, {@link #frameColor}: a block colour, client.AscensionClient). Its boss is in its block
- * entity; both travel with the item.
+ * An Ascension trophy (B2a spec §2): a stepped starstone pedestal with the boss in miniature on its cap
+ * (client.TrophyRenderer), its rim and the band under its cap in the tier's colour ({@link #TIER}, {@link #frameColor}:
+ * a block colour, client.AscensionClient). Its boss is in its block entity; both travel with the item.
  */
 public class TrophyBlock extends FacingBlock implements EntityBlock {
     /** The tier the trophy was won at: 2 to 5. */
     public static final IntegerProperty TIER = IntegerProperty.create("tier", 2, AscensionTier.MAX);
-    /** The plinth (with its frame band) and the top it stands on, 5 pixels high. */
-    static final VoxelShape SHAPE = Shapes.or(Shapes.box(1 / 16.0, 0, 1 / 16.0, 15 / 16.0, 4 / 16.0, 15 / 16.0),
-            Shapes.box(2 / 16.0, 4 / 16.0, 2 / 16.0, 14 / 16.0, 5 / 16.0, 14 / 16.0));
+    /**
+     * The pedestal, roughly (the block model, models/block/ascension_trophy.json): the base with its rim, 2 pixels; the
+     * column on its foot; the cap with its band, its top 10 pixels up (client.TrophyRenderer#CAP_TOP).
+     */
+    static final VoxelShape SHAPE = Shapes.or(Shapes.box(0, 0, 0, 1, 2 / 16.0, 1),
+            Shapes.box(3 / 16.0, 2 / 16.0, 3 / 16.0, 13 / 16.0, 8 / 16.0, 13 / 16.0),
+            Shapes.box(2 / 16.0, 8 / 16.0, 2 / 16.0, 14 / 16.0, 10 / 16.0, 14 / 16.0));
 
     public TrophyBlock(Properties props) {
         super(props, SHAPE);

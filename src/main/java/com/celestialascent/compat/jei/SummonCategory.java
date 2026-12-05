@@ -195,6 +195,11 @@ final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
         Matrix4f m = g.pose().last().pose();
         Vector4f lo = m.transform(new Vector4f(BOX_X0, BOX_Y0, 0, 1)), hi = m.transform(new Vector4f(BOX_X1, BOX_Y1, 0, 1));
         g.enableScissor(Mth.floor(lo.x), Mth.floor(lo.y), Mth.ceil(hi.x), Mth.ceil(hi.y));
+        // The level's time as the copy's clock (GeckoLib's idle loop runs on its tick count), as the Ascension trophy
+        // draws the same copy (TrophyRenderer): one clock, never running backwards between the two, so a trophy on screen
+        // does not hold this page's idle loop on its first frame. Given back afterwards.
+        int age = e.tickCount;
+        if (Minecraft.getInstance().level != null) e.tickCount = (int) Minecraft.getInstance().level.getGameTime();
         try {
             InventoryScreen.renderEntityInInventory(g, (BOX_X0 + BOX_X1) / 2f, feet, scale, new Vector3f(), pose, tilt, e);
         } catch (RuntimeException ex) {
@@ -202,6 +207,7 @@ final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
             com.celestialascent.client.BossPreview.broken(e.getType());
         } finally {
             g.disableScissor();
+            e.tickCount = age;
         }
     }
 }

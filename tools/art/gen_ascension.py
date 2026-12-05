@@ -4,8 +4,9 @@ Writes (under the mod's assets):
   textures/item/ascension_seal.png             a gold seal: embossed rim, a pale eight-point star
   textures/item/ascension_splitter.png         the splitter's white glints (layer0, untinted)
   textures/item/ascension_splitter_crystal.png its faceted crystal shard in greys (layer1, tinted with the boss's colour)
-  textures/block/ascension_trophy_plinth.png   the trophy's dark starstone plinth
-  textures/block/ascension_trophy_frame.png    its frame band in greys (tinted bronze, silver, gold or starlight)
+  textures/block/ascension_trophy_plinth.png   the trophy pedestal's starstone: base, foot and cap
+  textures/block/ascension_trophy_column.png   its fluted starstone column
+  textures/block/ascension_trophy_frame.png    its rim and band in greys (tinted bronze, silver, gold or starlight)
 Run from tools/art: python gen_ascension.py
 """
 import math
@@ -114,23 +115,66 @@ def splitter():
         crystal.put(sx + dx, sy + dy, grey(230))
     return base, crystal
 
+# The trophy's pedestal (models/block/ascension_trophy.json): a starstone base with the tier's metal rim on it, a foot, a
+# fluted column, the tier's band and the cap the boss stands on. The Fallen Stars' starstone ramp (textures/block/
+# starstone.png), dark .. light, and its stars.
+STARSTONE = ['#070a1a', '#121a38', '#19234a', '#212e5c', '#2b3a70', '#384a86', '#4a5e9e']
+CAP_STARS = {(4, 4): '#d8e6ff', (11, 5): '#a8c4f4', (5, 11): '#a8c4f4', (10, 10): '#e8cc7a', (7, 3): '#a8c4f4'}
+
 def plinth():
+    """Polished starstone for the base, the foot and the cap. Row 0: the lit edge that is the foot's and the cap's 1-pixel
+    sides. Rows 2..13 (uv 2..14): the foot's and the cap's tops, bevelled (lit north and west), with a few stars round
+    the boss's feet. Row 15: the base's 1-pixel sides, in shade under the rim."""
     cv = Canvas()
     rnd = random.Random(7)
     for y in range(16):
         for x in range(16):
-            v = 44 + rnd.randint(-7, 7) + (6 if y == 0 else -6 if y == 15 else 0)
-            cv.put(x, y, (v, v + 3, v + 16, 255))
+            cv.put(x, y, STARSTONE[2 + (rnd.random() < 0.45) - (rnd.random() < 0.12)])
+    for x in range(16):
+        cv.put(x, 0, STARSTONE[5] if x % 5 else STARSTONE[6])
+        cv.put(x, 15, STARSTONE[2] if (x * 7) % 5 else STARSTONE[1])
+    for i in range(2, 14):
+        cv.put(i, 2, STARSTONE[4])
+        cv.put(2, i, STARSTONE[4])
+        cv.put(i, 13, STARSTONE[1])
+        cv.put(13, i, STARSTONE[1])
+    for (x, y), col in CAP_STARS.items():
+        cv.put(x, y, col)
+    return cv
+
+# Across a column face (uv 3..13): a shaded corner, three flutes (lit ridge, face) between two grooves, a shaded corner.
+COLUMN_FLUTES = '...cRFgRFgRFc...'
+
+def column():
+    """The fluted starstone column's sides (uv 3..13 x 0..5): three flutes a face, the band's shadow along the top."""
+    cv = Canvas()
+    tone = {'c': STARSTONE[2], 'R': STARSTONE[5], 'F': STARSTONE[3], 'g': STARSTONE[1], '.': STARSTONE[2]}
+    for y in range(16):
+        for x, ch in enumerate(COLUMN_FLUTES):
+            cv.put(x, y, tone[ch])
+    for x in range(16):
+        cv.put(x, 0, STARSTONE[1])
     return cv
 
 def frame():
+    """The tier's metal in greys (tinted bronze, silver, gold or starlight). Row 0: the polished strip, with seams, that is
+    the rim's and the band's 1-pixel sides. The rest: the rim's top (its outer two pixels show round the foot) and the
+    band's underside, a bevelled plate lit north and west, with a stud at each corner."""
     cv = Canvas()
     for y in range(16):
         for x in range(16):
-            v = 236 if y % 4 == 0 else 150 if y % 4 == 3 else 205
-            if x % 4 == 0:
-                v -= 14
-            cv.put(x, y, (v, v, v, 255))
+            d = min(x, y, 15 - x, 15 - y)
+            if d == 0:
+                v = 250 if x == 0 or y == 0 else 190
+            elif d == 1:
+                v = 222
+            else:
+                v = 178
+            cv.put(x, y, grey(v))
+    for x, y in ((1, 1), (14, 1), (1, 14), (14, 14)):
+        cv.put(x, y, grey(255))
+    for x in range(16):
+        cv.put(x, 0, grey(214 if x % 4 == 0 else 240))
     return cv
 
 if __name__ == '__main__':
@@ -139,5 +183,6 @@ if __name__ == '__main__':
     b.save('textures/item/ascension_splitter.png')
     c.save('textures/item/ascension_splitter_crystal.png')
     plinth().save('textures/block/ascension_trophy_plinth.png')
+    column().save('textures/block/ascension_trophy_column.png')
     frame().save('textures/block/ascension_trophy_frame.png')
-    print('wrote the five Ascension textures')
+    print('wrote the six Ascension textures')
