@@ -644,5 +644,9 @@ public class LangGenDe extends LanguageProvider {
         de("block.celestialascent.ascension_trophy", "Aufstiegstrophäe");
         de("block.celestialascent.ascension_trophy.named", "Trophäe: %s (%s)");
         de("ascension.celestialascent.unlocked", "%s: %s freigeschaltet");
+        de("ascension.celestialascent.selected", "%s: %s");
+        de("ascension.celestialascent.first_kill", "Stufe II öffnet sich mit dem ersten Sieg");
+        de("ascension.celestialascent.off", "Aufstiegsstufen sind auf diesem Server abgeschaltet");
+        de("ascension.celestialascent.missing", "%s braucht %s");
     }
 }

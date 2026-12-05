@@ -11,7 +11,8 @@ import java.util.UUID;
 /**
  * The tier each player has selected at one summoning block (B2a spec §2), saved with the block ({@link #KEY}). The
  * default is tier I, which is not stored. What a player may summon is clamped to what they have unlocked when they
- * summon ({@code AscensionAltar.selected}), so a selection never outlives a lost tier.
+ * summon ({@link AscensionAltar#selected(TierSelections, net.minecraft.world.entity.player.Player,
+ * net.minecraft.resources.ResourceLocation)}), so a selection never outlives a lost tier.
  */
 public final class TierSelections {
     /** The block entity's NBT key. */

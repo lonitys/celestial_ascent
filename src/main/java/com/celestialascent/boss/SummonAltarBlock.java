@@ -1,5 +1,8 @@
 package com.celestialascent.boss;
 
+import com.celestialascent.boss.ascension.AscensionAltar;
+import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.ascension.TierSelections;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.FacingBlock;
 import com.celestialascent.core.Scheduler;
@@ -44,7 +47,7 @@ import java.util.function.Supplier;
  * Generic boss altar: offer {@code count} of an item to summon a boss after a short ritual.
  * Optionally requires prior boss kills (progression order) and has a cooldown.
  */
-public class SummonAltarBlock extends FacingBlock implements EntityBlock {
+public class SummonAltarBlock extends FacingBlock implements EntityBlock, AscensionAltar.SummoningBlock {
     /** Every summon altar, so the shared block entity type can list them. */
     public static final List<Supplier<? extends Block>> ALL = new ArrayList<>();
 
@@ -81,6 +84,12 @@ public class SummonAltarBlock extends FacingBlock implements EntityBlock {
         return new AltarEntity(pos, state);
     }
 
+    /** The boss it summons (B2a: the tier its players select here is for it). */
+    @Override
+    public ResourceLocation ascensionBoss(BlockState state) {
+        return EntityType.getKey(boss.get());
+    }
+
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
                                               InteractionHand hand, BlockHitResult hit) {
@@ -107,6 +116,9 @@ public class SummonAltarBlock extends FacingBlock implements EntityBlock {
             player.displayClientMessage(Component.translatable("message.celestialascent.altar_cooldown", wait / 1200 + 1).withStyle(ChatFormatting.GOLD), true);
             return ItemInteractionResult.CONSUME;
         }
+        // The selected tier's cost (B2a), after the altar's own refusals: a refusal takes nothing, not the offering either.
+        AscensionTier tier = AscensionAltar.payFor(player, be.tierSelections(), ascensionBoss(state));
+        if (tier == null) return ItemInteractionResult.CONSUME;
         if (!player.getAbilities().instabuild) stack.shrink(count);
         be.last = level.getGameTime();
         be.ritual = true;
@@ -132,6 +144,7 @@ public class SummonAltarBlock extends FacingBlock implements EntityBlock {
             if (b == null) return;
             Vec3 at = c.add(dir.scale(8)).add(0, 1, 0);
             b.moveTo(at.x, at.y, at.z, (float) Math.toDegrees(Math.atan2(-dir.z, -dir.x)) - 90, 0);
+            b.setAscensionTier(tier); // before it joins the level: its intro, bar and health know it
             b.setHome(pos);
             sl.addFreshEntity(b);
             sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y + 1, at.z, 1, 0, 0, 0, 0);
@@ -142,24 +155,32 @@ public class SummonAltarBlock extends FacingBlock implements EntityBlock {
         return ItemInteractionResult.CONSUME;
     }
 
-    public static class AltarEntity extends BlockEntity {
+    public static class AltarEntity extends BlockEntity implements AscensionAltar.Holder {
         long last;
         boolean ritual;
+        private final TierSelections tiers = new TierSelections();
 
         public AltarEntity(BlockPos pos, BlockState state) {
             super(BE.get(), pos, state);
         }
 
         @Override
+        public TierSelections tierSelections() {
+            return tiers;
+        }
+
+        @Override
         protected void saveAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
             super.saveAdditional(tag, lookup);
             tag.putLong("Last", last);
+            tiers.save(tag);
         }
 
         @Override
         protected void loadAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
             super.loadAdditional(tag, lookup);
             last = tag.getLong("Last");
+            tiers.load(tag);
         }
     }
 }

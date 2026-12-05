@@ -612,5 +612,11 @@ public class LangGen extends LanguageProvider {
         add("block.celestialascent.ascension_trophy.named", "%s Trophy (%s)");
         // a win raised the tier a player may select: "Frost Titan: Tier II · Empowered unlocked"
         add("ascension.celestialascent.unlocked", "%s: %s unlocked");
+        // the action bar at a summoning block: sneak + right-click shows "Tier III · Unbound: 1 seal, 1 splitter"; a refusal
+        // "Tier III · Unbound needs 1 seal, 1 splitter"
+        add("ascension.celestialascent.selected", "%s: %s");
+        add("ascension.celestialascent.first_kill", "Tier II opens with the first kill");
+        add("ascension.celestialascent.off", "Ascension tiers are off on this server");
+        add("ascension.celestialascent.missing", "%s needs %s");
     }
 }
