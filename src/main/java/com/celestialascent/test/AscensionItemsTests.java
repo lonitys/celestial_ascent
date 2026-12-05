@@ -155,6 +155,46 @@ public final class AscensionItemsTests {
         h.succeed();
     }
 
+    /** Pick-block (creative, without Ctrl) gives the trophy as it stands; one without a boss gives the plain trophy. */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    @SuppressWarnings("deprecation") // the three-argument getCloneItemStack is what NeoForge's pick-block hook calls
+    public static void trophyPickBlockKeepsBossAndTier(GameTestHelper h) {
+        ResourceLocation frost = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan");
+        BlockPos rel = new BlockPos(4, 2, 4), abs = h.absolutePos(rel);
+        h.setBlock(rel, AscensionItems.TROPHY.get().defaultBlockState().setValue(TrophyBlock.TIER, 4));
+        BlockState state = h.getLevel().getBlockState(abs);
+        ItemStack empty = state.getBlock().getCloneItemStack(h.getLevel(), abs, state);
+        h.assertTrue(empty.is(AscensionItems.TROPHY_ITEM.get()), "a trophy without a boss picks the trophy");
+        h.assertTrue(AscensionItems.bossOf(empty) == null, "the plain trophy");
+        ((TrophyBlockEntity) h.getLevel().getBlockEntity(abs)).setBoss(frost);
+        ItemStack picked = state.getBlock().getCloneItemStack(h.getLevel(), abs, state);
+        h.assertTrue(picked.is(AscensionItems.TROPHY_ITEM.get()), "the trophy itself");
+        CoreTests.eq(h, frost, AscensionItems.bossOf(picked), "its boss");
+        CoreTests.eq(h, 4, picked.get(AscensionItems.TIER.get()), "its tier");
+        h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
+        h.succeed();
+    }
+
+    /** A trophy's boss survives a save and a load (the chunk on disk), and the client's update tag carries it. */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void trophyBossSurvivesSaveAndSync(GameTestHelper h) {
+        ResourceLocation seraph = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "astral_seraph");
+        var registries = h.getLevel().registryAccess();
+        BlockPos at = h.absolutePos(new BlockPos(4, 2, 4));
+        BlockState state = AscensionItems.TROPHY.get().defaultBlockState().setValue(TrophyBlock.TIER, 3);
+        TrophyBlockEntity saved = new TrophyBlockEntity(at, state);
+        saved.setBoss(seraph);
+        TrophyBlockEntity loaded = new TrophyBlockEntity(at, state);
+        loaded.loadWithComponents(saved.saveWithFullMetadata(registries), registries);
+        CoreTests.eq(h, seraph, loaded.boss(), "the boss after a save and a load");
+        CoreTests.eq(h, seraph.toString(), saved.getUpdateTag(registries).getString("Boss"), "the update tag's boss");
+        TrophyBlockEntity none = new TrophyBlockEntity(at, state);
+        none.loadWithComponents(new TrophyBlockEntity(at, state).saveWithFullMetadata(registries), registries);
+        h.assertTrue(none.boss() == null, "no boss saved, none loaded");
+        h.assertFalse(new TrophyBlockEntity(at, state).getUpdateTag(registries).contains("Boss"), "no boss, none in the update tag");
+        h.succeed();
+    }
+
     /** A trophy placed from its item takes its tier into the block state and its boss into the block entity. */
     @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
     public static void trophyPlacedFromItsItem(GameTestHelper h) {
@@ -170,6 +210,17 @@ public final class AscensionItemsTests {
         h.assertTrue(state.is(AscensionItems.TROPHY.get()), "placed");
         CoreTests.eq(h, 5, state.getValue(TrophyBlock.TIER), "its tier in the block state");
         h.assertTrue(h.getLevel().getBlockEntity(at) instanceof TrophyBlockEntity be && voidId.equals(be.boss()), "its boss in the block entity");
+        CoreTests.eq(h, Direction.NORTH, state.getValue(TrophyBlock.FACING), "facing the player, who looks south");
+        // North is also the default facing, so a second trophy is placed with the player looking west: it faces east.
+        p.setYRot(90);
+        ItemStack second = AscensionItems.trophy(voidId, AscensionTier.II);
+        BlockPos floor2 = h.absolutePos(new BlockPos(10, 1, 6));
+        ((BlockItem) second.getItem()).place(new BlockPlaceContext(h.getLevel(), p, InteractionHand.MAIN_HAND, second,
+                new BlockHitResult(Vec3.atCenterOf(floor2).add(0, 0.5, 0), Direction.UP, floor2, false)));
+        BlockState state2 = h.getLevel().getBlockState(floor2.above());
+        h.assertTrue(state2.is(AscensionItems.TROPHY.get()), "the second one placed");
+        CoreTests.eq(h, Direction.EAST, state2.getValue(TrophyBlock.FACING), "facing the player, who looks west");
+        h.getLevel().setBlockAndUpdate(floor2.above(), net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
         h.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
         CoreTests.removePlayers(h, p);
         h.succeed();

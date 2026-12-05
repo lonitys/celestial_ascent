@@ -4,7 +4,9 @@ import com.celestialascent.core.FacingBlock;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.EntityBlock;
 import net.minecraft.world.level.block.HorizontalDirectionalBlock;
@@ -49,6 +51,17 @@ public class TrophyBlock extends FacingBlock implements EntityBlock {
     public BlockState getStateForPlacement(BlockPlaceContext ctx) {
         int tier = ctx.getItemInHand().getOrDefault(AscensionItems.TIER.get(), 2);
         return super.getStateForPlacement(ctx).setValue(TIER, Mth.clamp(tier, 2, AscensionTier.MAX));
+    }
+
+    /**
+     * Pick-block gives the trophy as it stands, its boss and its tier (the client's copy has the boss: the update tag);
+     * a trophy without a boss, or without its block entity, gives the plain trophy.
+     */
+    @Override
+    public ItemStack getCloneItemStack(LevelReader level, BlockPos pos, BlockState state) {
+        if (level.getBlockEntity(pos) instanceof TrophyBlockEntity be && be.boss() != null)
+            return AscensionItems.trophy(be.boss(), AscensionTier.of(state.getValue(TIER)));
+        return super.getCloneItemStack(level, pos, state);
     }
 
     @Nullable
