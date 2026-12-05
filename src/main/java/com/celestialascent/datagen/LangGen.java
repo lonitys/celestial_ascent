@@ -605,5 +605,8 @@ public class LangGen extends LanguageProvider {
         // /celestialascent boss info: the tier that acts ("Tier IV · Besieging"), and the boss's own while tiers are off
         add("message.celestialascent.boss_info_tier", "ascension: %s");
         add("message.celestialascent.boss_info_tier_off", "ascension: %s (set: %s, but ascension.enabled is off)");
+        add("item.celestialascent.ascension_seal", "Ascension Seal");
+        add("item.celestialascent.ascension_splitter", "Ascension Splitter");
+        add("item.celestialascent.ascension_splitter.boss", "Ascension Splitter (%s)");
     }
 }

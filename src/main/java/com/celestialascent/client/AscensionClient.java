@@ -1,0 +1,28 @@
+package com.celestialascent.client;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.ascension.AscensionItems;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+
+/** The Ascension items' colours (B2a): each splitter's crystal in its boss's colour. */
+@EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
+public final class AscensionClient {
+    private AscensionClient() {}
+
+    @SubscribeEvent
+    public static void itemColors(RegisterColorHandlersEvent.Item e) {
+        e.register((stack, tint) -> tint == 1 ? 0xFF000000 | splitterColor(stack) : 0xFFFFFFFF, AscensionItems.SPLITTER.get());
+    }
+
+    /** A splitter's crystal: its boss's accent colour (CelestialBoss.accentColor), white for one of no boss. */
+    static int splitterColor(ItemStack stack) {
+        ResourceLocation boss = AscensionItems.bossOf(stack);
+        return boss == null ? 0xFFFFFF : CelestialBoss.accentColor(boss.getPath());
+    }
+}

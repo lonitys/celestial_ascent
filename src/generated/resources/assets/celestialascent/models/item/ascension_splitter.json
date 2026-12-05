@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "celestialascent:item/ascension_splitter",
+    "layer1": "celestialascent:item/ascension_splitter_crystal"
+  }
+}

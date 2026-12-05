@@ -638,5 +638,8 @@ public class LangGenDe extends LanguageProvider {
         // the config option's name stays as the TOML file writes it
         de("message.celestialascent.boss_info_tier", "Aufstieg: %s");
         de("message.celestialascent.boss_info_tier_off", "Aufstieg: %s (eingestellt: %s, aber ascension.enabled ist aus)");
+        de("item.celestialascent.ascension_seal", "Aufstiegssiegel");
+        de("item.celestialascent.ascension_splitter", "Aufstiegssplitter");
+        de("item.celestialascent.ascension_splitter.boss", "Aufstiegssplitter (%s)");
     }
 }

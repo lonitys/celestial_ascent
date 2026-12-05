@@ -114,6 +114,11 @@ public class RecipeGen extends RecipeProvider {
                 .requires(Items.BOOK).requires(Items.AMETHYST_SHARD)
                 .unlockedBy("has_book", has(Items.BOOK)).save(out);
 
+        // B2a: the Ascension Seal, from any boss core (the tag) and four gold ingots.
+        ShapelessRecipeBuilder.shapeless(RecipeCategory.MISC, com.celestialascent.boss.ascension.AscensionItems.SEAL.get())
+                .requires(com.celestialascent.boss.ascension.AscensionItems.ASCENSION_CORES).requires(Items.GOLD_INGOT, 4)
+                .unlockedBy("has_core", has(com.celestialascent.boss.ascension.AscensionItems.ASCENSION_CORES)).save(out);
+
         sigil(out, Element.FROST, Items.BLUE_ICE, Items.DIAMOND);
         sigil(out, Element.TIDE, Items.PRISMARINE_SHARD, Items.NAUTILUS_SHELL);
         sigil(out, Element.STORM, Items.LIGHTNING_ROD, Items.AMETHYST_SHARD);

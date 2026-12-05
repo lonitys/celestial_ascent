@@ -1366,6 +1366,11 @@
         "type": "projecte:item",
         "emc_value": 64,
         "id": "celestialascent:abyssal_stone"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 10000000,
+        "id": "celestialascent:ascension_splitter"
       }
     ]
   }
