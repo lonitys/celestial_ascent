@@ -145,7 +145,8 @@ public final class DifficultyVisibilityTests {
     public static void stagePayloadCarriesTheFinaleFlag(GameTestHelper h) {
         ResourceLocation frost = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan");
         for (int flags = 0; flags < 8; flags++) {
-            BossStagePayload m = new BossStagePayload(UUID.randomUUID(), frost, 2, 0x7FE6F5, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0);
+            BossStagePayload m = new BossStagePayload(UUID.randomUUID(), frost, 2, 0x7FE6F5, (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0,
+                    1, false);
             ByteBuf buf = Unpooled.buffer();
             BossStagePayload.STREAM_CODEC.encode(buf, m);
             CoreTests.eq(h, m, BossStagePayload.STREAM_CODEC.decode(buf), "round trip, flags " + flags);
@@ -186,7 +187,7 @@ public final class DifficultyVisibilityTests {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
         DifficultyWiringTests.ascendant(h, p, false);
         boss.retune(BossTuning.DEFAULT.withReferenceGear(2.0));
-        List<String> lines = BossInfo.lines(boss);
+        List<String> lines = BossInfo.lines(boss).stream().map(Component::getString).toList();
         String all = String.join("\n", lines);
         for (String part : List.of("celestialascent:frost_titan", "preset: standard", "gear scaling 0.50", "min fight 40%",
                 "reference gear x2.00", "player " + p.getScoreboardName() + ": offense", "against its reference gear x2.00",

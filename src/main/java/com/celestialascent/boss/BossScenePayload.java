@@ -20,8 +20,9 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
  * @param scene  {@link BossScene} ordinal
  * @param stage  the boss's stage index (0 to 2) when the scene starts: a TRANSITION's new stage
  * @param length ticks the scene still lasts
+ * @param tier   the boss's Ascension tier (1 to 5): the intro card's tier line from II on (B2a)
  */
-public record BossScenePayload(int entity, ResourceLocation boss, int scene, int stage, int length) implements CustomPacketPayload {
+public record BossScenePayload(int entity, ResourceLocation boss, int scene, int stage, int length, int tier) implements CustomPacketPayload {
     public static final Type<BossScenePayload> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "boss_scene"));
     public static final StreamCodec<ByteBuf, BossScenePayload> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, BossScenePayload::entity,
@@ -29,6 +30,7 @@ public record BossScenePayload(int entity, ResourceLocation boss, int scene, int
             ByteBufCodecs.VAR_INT, BossScenePayload::scene,
             ByteBufCodecs.VAR_INT, BossScenePayload::stage,
             ByteBufCodecs.VAR_INT, BossScenePayload::length,
+            ByteBufCodecs.VAR_INT, BossScenePayload::tier,
             BossScenePayload::new);
 
     public BossScene sceneType() {

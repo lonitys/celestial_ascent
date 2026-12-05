@@ -310,6 +310,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * preset change and resends the flag.
      */
     private boolean finaleShown;
+    /** The tier its bar's name shows now ({@link #refreshBarName} records it), so a scaling update notices the switch. */
+    private AscensionTier barTier = AscensionTier.I;
     private float damageScale = 1f;
     /**
      * The safety net's window (B1 spec §2): the shares of max health lost over the last {@link FightPace#WINDOW} ticks of
@@ -2164,7 +2166,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         int left = sceneTicksLeft();
         if (left <= 0 || !seesScene(p)) return;
         net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p,
-                new BossScenePayload(getId(), bossId(), scene().ordinal(), phase(), left));
+                new BossScenePayload(getId(), bossId(), scene().ordinal(), phase(), left, activeTier().number));
         sceneViewers.add(p.getUUID());
     }
 
@@ -2197,7 +2199,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         Component stage = stageName();
         MutableComponent name = Component.empty().append(getDisplayName());
         finaleShown = finaleMarked();
+        AscensionTier tier = activeTier();
+        barTier = tier;
         if (finaleShown) name.append(Component.literal(" \u2726").withColor(stageColor())); // Modpack Finale (B1)
+        if (tier != AscensionTier.I) name.append(Component.literal(" " + tier.roman()).withColor(stageColor())); // its tier (B2a)
         if (stage != null) name.append(Component.literal(" \u00B7 ").withColor(0xAAAAAA)).append(stage.copy().withColor(stageColor()));
         bossEvent.setName(name);
     }
@@ -2212,16 +2217,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * Tells a client which boss its bar belongs to, the current stage, the exhaustion and the Finale star
-     * ({@link #finaleMarked}), for the custom boss bar.
+     * Tells a client which boss its bar belongs to, the current stage, the exhaustion, the Finale star
+     * ({@link #finaleMarked}), its tier and its rage, for the custom boss bar.
      */
     private void sendStage(ServerPlayer p, boolean announce) {
         if (p.connection == null || !p.connection.hasChannel(BossStagePayload.TYPE)) return; // mock players, vanilla clients
         net.neoforged.neoforge.network.PacketDistributor.sendToPlayer(p,
-                new BossStagePayload(bossEvent.getId(), bossId(), phase(), stageColor(), announce, isStaggered(), finaleMarked()));
+                new BossStagePayload(bossEvent.getId(), bossId(), phase(), stageColor(), announce, isStaggered(), finaleMarked(),
+                        activeTier().number, rage()));
     }
 
-    /** Sends the boss bar's state (stage, exhaustion, Finale star) again to everyone watching it, without the banner. */
+    /** Sends the boss bar's state (stage, exhaustion, Finale star, tier, rage) again to everyone watching it, without the banner. */
     private void syncBar() {
         for (ServerPlayer p : bossEvent.getPlayers()) sendStage(p, false);
     }
@@ -2637,8 +2643,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             inst.setBaseValue(attribute);
             setHealth((float) (fraction * attribute));
         }
-        if (finaleMarked() != finaleShown) { // the preset changed: rename the bar (which records it) and resend the flag
+        if (finaleMarked() != finaleShown || activeTier() != barTier) { // the preset or the tier (its switch) changed: rename, resend
             refreshBarName();
+            refreshBarColor(); // the switch also turns a begun rage's red off (or back on)
             syncBar();
         }
         // showScaling first: with the switch off the notice must not mark the line as said

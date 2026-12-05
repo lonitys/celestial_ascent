@@ -52,6 +52,8 @@ public final class SceneOverlay {
     private static BossScene scene = BossScene.NONE;
     private static ResourceLocation boss;
     private static int entity = -1, stage, length;
+    /** The boss's Ascension tier (1 to 5): the intro card names it from II on (B2a). */
+    private static int tier = 1;
     /** Client ticks the scene has been on screen, counted here (paused with the game), so server time jumps do not matter. */
     private static int ticks;
     /** How far the bars were in (0 to 1 of their slide) when this scene arrived: a scene right after another keeps them. */
@@ -74,6 +76,7 @@ public final class SceneOverlay {
         entity = m.entity();
         stage = m.stage();
         length = m.length();
+        tier = m.tier();
         ticks = 0;
         bossShowedScene = false;
         if (scene == BossScene.DEATH) {
@@ -177,6 +180,8 @@ public final class SceneOverlay {
         Component above = null, main, below = null;
         switch (scene) {
             case INTRO -> {
+                // Its Ascension tier above its name from II on, in the full intro and the veterans' short one (B2a).
+                if (tier >= 2) above = com.celestialascent.boss.ascension.AscensionTier.of(tier).title();
                 main = upper(name);
                 below = Component.translatable("boss." + ns + "." + path + ".epithet");
             }

@@ -342,6 +342,7 @@ public class LangGenDe extends LanguageProvider {
         sunHerald();
         voidSovereign();
         difficulty();
+        ascension();
 
         // ---- attack hints ----
         de("message.celestialascent.hint.absolute_zero", "Bleib in Bewegung oder erfriere!");
@@ -619,5 +620,23 @@ public class LangGenDe extends LanguageProvider {
         de("boss.celestialascent.nebula_leviathan.the", "Der Nebelleviathan");
         de("boss.celestialascent.sun_herald.the", "Der Sonnenherold");
         de("boss.celestialascent.void_sovereign.the", "Der Leerenherrscher");
+    }
+
+    // ---- B2a: Ascension tiers ----
+
+    private static void ascension() {
+        de("ascension.celestialascent.tier.2", "Erstarkt");
+        de("ascension.celestialascent.tier.3", "Entfesselt");
+        de("ascension.celestialascent.tier.4", "Bedrängend");
+        de("ascension.celestialascent.tier.5", "Unerbittlich");
+        de("ascension.celestialascent.tier_line", "Stufe %s · %s");
+        de("ascension.celestialascent.tier_plain", "Stufe %s");
+        de("ascension.celestialascent.cost.none", "keine Zusatzkosten");
+        de("ascension.celestialascent.cost.seal", "1 Aufstiegssiegel"); // "Siegel" alone would read as a sigil (Frostsiegel)
+        de("ascension.celestialascent.cost.splitter", "1 Aufstiegssplitter"); // "Splitter" alone: the Titanensplitter
+        de("ascension.celestialascent.cost.splitters", "%s Aufstiegssplitter");
+        // the config option's name stays as the TOML file writes it
+        de("message.celestialascent.boss_info_tier", "Aufstieg: %s");
+        de("message.celestialascent.boss_info_tier_off", "Aufstieg: %s (eingestellt: %s, aber ascension.enabled ist aus)");
     }
 }

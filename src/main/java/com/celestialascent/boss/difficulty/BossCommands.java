@@ -14,8 +14,8 @@ import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
 /**
  * {@code /celestialascent boss info} (operators, also in production): for the nearest boss within {@link #RANGE} blocks
- * (a main boss before a minor one), the preset and values, each participant's scores and ratios, the multipliers and the
- * safety net's window. Server side.
+ * (a main boss before a minor one), the preset and values, its Ascension tier (B2a), each participant's scores and ratios,
+ * the multipliers and the safety net's window. Server side.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class BossCommands {
@@ -38,7 +38,7 @@ public final class BossCommands {
                     (int) RANGE, (int) Math.floor(at.x), (int) Math.floor(at.y), (int) Math.floor(at.z), src.getLevel().dimension().location())));
             return 0;
         }
-        for (String line : BossInfo.lines(boss)) src.sendSuccess(() -> Component.literal(line), false);
+        for (Component line : BossInfo.lines(boss)) src.sendSuccess(() -> line, false);
         return 1;
     }
 

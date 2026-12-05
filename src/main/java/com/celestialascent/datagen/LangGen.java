@@ -298,6 +298,7 @@ public class LangGen extends LanguageProvider {
         sunHerald();
         voidSovereign();
         difficulty();
+        ascension();
 
         // ---- attack hints ----
         add("message.celestialascent.hint.absolute_zero", "Keep moving or freeze!");
@@ -586,5 +587,23 @@ public class LangGen extends LanguageProvider {
         add("boss.celestialascent.nebula_leviathan.the", "The Nebula Leviathan");
         add("boss.celestialascent.sun_herald.the", "The Sun Herald");
         add("boss.celestialascent.void_sovereign.the", "The Void Sovereign");
+    }
+
+    // ---- B2a: Ascension tiers ----
+
+    private void ascension() {
+        add("ascension.celestialascent.tier.2", "Empowered");
+        add("ascension.celestialascent.tier.3", "Unbound");
+        add("ascension.celestialascent.tier.4", "Besieging");
+        add("ascension.celestialascent.tier.5", "Relentless");
+        add("ascension.celestialascent.tier_line", "Tier %s · %s");
+        add("ascension.celestialascent.tier_plain", "Tier %s");
+        add("ascension.celestialascent.cost.none", "no extra cost");
+        add("ascension.celestialascent.cost.seal", "1 seal");
+        add("ascension.celestialascent.cost.splitter", "1 splitter");
+        add("ascension.celestialascent.cost.splitters", "%s splitters");
+        // /celestialascent boss info: the tier that acts ("Tier IV · Besieging"), and the boss's own while tiers are off
+        add("message.celestialascent.boss_info_tier", "ascension: %s");
+        add("message.celestialascent.boss_info_tier_off", "ascension: %s (set: %s, but ascension.enabled is off)");
     }
 }
