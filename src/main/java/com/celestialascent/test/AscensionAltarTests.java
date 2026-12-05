@@ -8,6 +8,8 @@ import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.ascension.TierSelections;
 import com.celestialascent.core.FacingBlock;
+import com.celestialascent.core.ModConfig;
+import com.celestialascent.progress.Progress;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.empire.PylonBlock;
@@ -21,10 +23,15 @@ import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
@@ -39,6 +46,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /** Choosing a tier at the summoning blocks (B2a spec §2): cycling, the sneak listener, costs, refusal, the hand-off. */
@@ -186,6 +194,7 @@ public final class AscensionAltarTests {
         CoreTests.eq(h, 0, AscensionAltar.seals(p), "the seal taken");
         CoreTests.eq(h, 0, AscensionAltar.splitters(p, FROST), "the splitter taken");
         CoreTests.eq(h, 0, p.getMainHandItem().getCount(), "the sigil offered");
+        h.assertTrue(Bosses2Tests.received(p, "ascension.celestialascent.paid"), "the paid tier is confirmed on the action bar");
         h.succeedWhen(() -> {
             List<FrostTitan> titans = h.getLevel().getEntitiesOfClass(FrostTitan.class, new AABB(abs).inflate(32));
             h.assertTrue(titans.size() == 1, "the titan came");
@@ -356,5 +365,107 @@ public final class AscensionAltarTests {
         CoreTests.eq(h, 1, beacon.getCount(), "nor is the beacon used up outside the Abyss");
         CoreTests.removePlayers(h, p);
         h.succeed();
+    }
+
+    /** The cost split over two slots (1 + 2 splitters) pays tier IV exactly, and nothing else is taken. */
+    @GameTest(template = CoreTests.FLOOR, batch = ALTAR)
+    public static void costsAcrossSlots(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5));
+        p.getInventory().add(new ItemStack(AscensionItems.SEAL.get(), 2));
+        p.getInventory().add(AscensionItems.splitter(FROST, 1));
+        p.getInventory().setItem(20, AscensionItems.splitter(FROST, 2));
+        CoreTests.eq(h, 3, AscensionAltar.splitters(p, FROST), "1 + 2 over two slots");
+        h.assertTrue(AscensionAltar.canPay(p, FROST, AscensionTier.IV), "two of three suffice for IV");
+        AscensionAltar.pay(p, FROST, AscensionTier.IV);
+        CoreTests.eq(h, 1, AscensionAltar.splitters(p, FROST), "exactly two taken");
+        CoreTests.eq(h, 1, AscensionAltar.seals(p), "exactly one seal taken");
+        CoreTests.removePlayers(h, p);
+        h.succeed();
+    }
+
+    /** A boss killed before the tiers (in Progress, no ascension entry) has tier II available. */
+    @GameTest(template = CoreTests.FLOOR, batch = ALTAR)
+    public static void aKillWithoutAnEntryUnlocksTierII(GameTestHelper h) {
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        Progress.recordKill(p, FROST);
+        CoreTests.eq(h, 0, AscensionProgress.get(p).entry(FROST).highest(), "no ascension entry");
+        CoreTests.eq(h, AscensionTier.II, AscensionAltar.selected(2, p, FROST), "tier II is available");
+        CoreTests.eq(h, AscensionTier.II, AscensionAltar.selected(5, p, FROST), "and the top");
+        CoreTests.removePlayers(h, p);
+        h.succeed();
+    }
+
+    /** With the main hand empty, a block in the off-hand is sneak-placed as in vanilla; a non-block there still cycles. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2a_altar_offhand")
+    public static void offHandBlockStillSneakPlaces(GameTestHelper h) {
+        BlockPos rel = new BlockPos(8, 2, 8), abs = h.absolutePos(rel);
+        h.setBlock(rel, Titans.ALTARS.get(Element.FROST).get());
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
+        AscensionProgress.set(p, FROST, 1);
+        AltarBlock.AltarBlockEntity be = (AltarBlock.AltarBlockEntity) h.getLevel().getBlockEntity(abs);
+        p.setShiftKeyDown(true);
+        p.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY); // a new player holds the Codex
+        p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(net.minecraft.world.level.block.Blocks.STONE));
+        PlayerInteractEvent.RightClickBlock e = NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, abs, hit(abs)));
+        h.assertFalse(e.isCanceled(), "a block in the off-hand is sneak-placed ");
+        CoreTests.eq(h, 1, be.tierSelections().get(p.getUUID()), "the selection is untouched");
+        p.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Titans.SIGILS.get(Element.FROST).get()));
+        PlayerInteractEvent.RightClickBlock cyc = NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, abs, hit(abs)));
+        h.assertTrue(cyc.isCanceled(), "a non-block in the off-hand still cycles");
+        CoreTests.eq(h, 2, be.tierSelections().get(p.getUUID()), "tier II");
+        p.setShiftKeyDown(false);
+        h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
+        CoreTests.removePlayers(h, p);
+        h.succeed();
+    }
+
+    /** Cycling with tiers off shows the message and leaves the stored choice (on a block and on the beacon) alone. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2a_altar_off")
+    public static void cyclingWithTiersOffKeepsTheChoice(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
+        ResourceLocation sovereign = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "void_sovereign");
+        AscensionProgress.set(p, FROST, 2);
+        AscensionProgress.set(p, sovereign, 2);
+        TierSelections sel = new TierSelections();
+        sel.set(p.getUUID(), 3);
+        ItemStack beacon = new ItemStack(Abyss.ABYSSAL_BEACON.get());
+        beacon.set(AscensionItems.TIER.get(), 3);
+        try {
+            ModConfig.ASCENSION_ENABLED.set(false);
+            AscensionAltar.cycle(sel, p, FROST);
+            AscensionAltar.cycleStack(beacon, p, sovereign);
+            CoreTests.eq(h, 3, sel.get(p.getUUID()), "the block's stored choice stays III");
+            CoreTests.eq(h, 3, beacon.get(AscensionItems.TIER.get()), "the beacon keeps III");
+            h.assertTrue(Bosses2Tests.received(p, "ascension.celestialascent.off"), "the tiers-off message shown");
+            ModConfig.ASCENSION_ENABLED.set(true);
+            CoreTests.eq(h, AscensionTier.III, AscensionAltar.selected(sel, p, FROST), "back on: the choice is there again");
+        } finally {
+            AscensionWiringTests.restoreConfig(h.getLevel());
+        }
+        CoreTests.removePlayers(h, p);
+        h.succeed();
+    }
+
+    @AfterBatch(batch = "b2a_altar_off")
+    public static void restoreConfigAfterOff(net.minecraft.server.level.ServerLevel level) {
+        AscensionWiringTests.restoreConfig(level);
+    }
+
+    /** The beacon's tooltip names the stored tier from II on, and nothing for tier I. */
+    @GameTest(template = CoreTests.FLOOR, batch = ALTAR)
+    public static void beaconTooltipShowsItsTier(GameTestHelper h) {
+        ItemStack beacon = new ItemStack(Abyss.ABYSSAL_BEACON.get());
+        List<Component> lines = new ArrayList<>();
+        beacon.getItem().appendHoverText(beacon, Item.TooltipContext.EMPTY, lines, TooltipFlag.NORMAL);
+        h.assertFalse(lines.stream().anyMatch(AscensionAltarTests::isTierLine), "no tier line for tier I: " + lines);
+        beacon.set(AscensionItems.TIER.get(), 3);
+        lines.clear();
+        beacon.getItem().appendHoverText(beacon, Item.TooltipContext.EMPTY, lines, TooltipFlag.NORMAL);
+        h.assertTrue(lines.stream().anyMatch(AscensionAltarTests::isTierLine), "the tier line for III: " + lines);
+        h.succeed();
+    }
+
+    private static boolean isTierLine(Component c) {
+        return c.getContents() instanceof TranslatableContents tc && tc.getKey().equals("item.celestialascent.abyssal_beacon.tier");
     }
 }

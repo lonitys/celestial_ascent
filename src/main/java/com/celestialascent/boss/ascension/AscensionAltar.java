@@ -59,7 +59,7 @@ public final class AscensionAltar {
     /** Sneak + right-click: the next unlocked tier, stored for the player, shown on the action bar. */
     public static AscensionTier cycle(TierSelections sel, ServerPlayer p, ResourceLocation boss) {
         AscensionTier t = cycled(sel.get(p.getUUID()), p, boss);
-        sel.set(p.getUUID(), t.number);
+        if (AscensionTier.enabled()) sel.set(p.getUUID(), t.number); // tiers off: the stored choice stays for when they are back
         return t;
     }
 
@@ -112,6 +112,10 @@ public final class AscensionAltar {
             return null;
         }
         pay(p, boss, t);
+        if (t != AscensionTier.I && !p.getAbilities().instabuild) {
+            p.displayClientMessage(Component.translatable("ascension.celestialascent.paid", t.title(), t.costText())
+                    .withColor(CelestialBoss.accentColor(boss.getPath())), true);
+        }
         return t;
     }
 
@@ -128,6 +132,7 @@ public final class AscensionAltar {
     /** Sneak + use of the Abyssal Beacon: the next unlocked tier, kept on the stack (none for tier I). */
     public static AscensionTier cycleStack(ItemStack stack, ServerPlayer p, ResourceLocation boss) {
         AscensionTier t = cycled(stack.getOrDefault(AscensionItems.TIER.get(), 1), p, boss);
+        if (!AscensionTier.enabled()) return t; // tiers off: the beacon keeps its choice
         if (t == AscensionTier.I) stack.remove(AscensionItems.TIER.get());
         else stack.set(AscensionItems.TIER.get(), t.number);
         return t;
@@ -156,7 +161,7 @@ public final class AscensionAltar {
     }
 
     /**
-     * Sneak + right-click on a summoning block, with anything but a block in the main hand (a block is sneak-placed as in
+     * Sneak + right-click on a summoning block, with anything but a block in the main hand, or in the off-hand with the main hand empty (a block is sneak-placed as in
      * vanilla, so players can still build against it): the next tier there, instead of the block's own use or the item's
      * (both sides cancel, the client swings). Vanilla skips a block's own use while its player sneaks with an item in hand,
      * so the blocks could not see it themselves. Spectators only look.
@@ -166,6 +171,7 @@ public final class AscensionAltar {
         Player p = e.getEntity();
         if (e.getHand() != InteractionHand.MAIN_HAND || !p.isSecondaryUseActive() || p.isSpectator()) return;
         if (p.getMainHandItem().getItem() instanceof BlockItem) return; // sneak-place stays vanilla's
+        if (p.getMainHandItem().isEmpty() && p.getOffhandItem().getItem() instanceof BlockItem) return; // from the off-hand too
         BlockState state = e.getLevel().getBlockState(e.getPos());
         if (!(state.getBlock() instanceof SummoningBlock block)) return;
         ResourceLocation boss = block.ascensionBoss(state);

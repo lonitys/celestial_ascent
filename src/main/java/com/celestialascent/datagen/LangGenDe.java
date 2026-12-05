@@ -648,5 +648,7 @@ public class LangGenDe extends LanguageProvider {
         de("ascension.celestialascent.first_kill", "Stufe II öffnet sich mit dem ersten Sieg");
         de("ascension.celestialascent.off", "Aufstiegsstufen sind auf diesem Server abgeschaltet");
         de("ascension.celestialascent.missing", "%s braucht %s");
+        de("ascension.celestialascent.paid", "%s bezahlt: %s");
+        de("item.celestialascent.abyssal_beacon.tier", "Beschwört auf %s");
     }
 }

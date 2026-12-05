@@ -618,5 +618,8 @@ public class LangGen extends LanguageProvider {
         add("ascension.celestialascent.first_kill", "Tier II opens with the first kill");
         add("ascension.celestialascent.off", "Ascension tiers are off on this server");
         add("ascension.celestialascent.missing", "%s needs %s");
+        // the action bar when a paid summon starts: "Tier III · Unbound paid: 1 seal, 1 splitter"
+        add("ascension.celestialascent.paid", "%s paid: %s");
+        add("item.celestialascent.abyssal_beacon.tier", "Summons at %s");
     }
 }

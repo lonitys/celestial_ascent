@@ -19,6 +19,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
+import com.celestialascent.boss.ascension.AscensionItems;
+import java.util.List;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -34,6 +37,13 @@ public final class AbyssItems {
     public static class AbyssalBeacon extends Item {
         public AbyssalBeacon(Properties p) {
             super(p);
+        }
+
+        @Override
+        public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lines, TooltipFlag flag) {
+            super.appendHoverText(stack, ctx, lines, flag);
+            int tier = stack.getOrDefault(AscensionItems.TIER.get(), 1);
+            if (tier >= 2) lines.add(Component.translatable("item.celestialascent.abyssal_beacon.tier", AscensionTier.of(tier).title()).withStyle(ChatFormatting.GRAY));
         }
 
         @Override
