@@ -1,9 +1,9 @@
 """B2a: the Ascension items and the trophy's block textures (deterministic).
 
 Writes (under the mod's assets):
-  textures/item/ascension_seal.png             a gold seal with a pale star
-  textures/item/ascension_splitter.png         the splitter's gold setting (layer0, untinted)
-  textures/item/ascension_splitter_crystal.png its crystal in greys (layer1, tinted with the boss's colour)
+  textures/item/ascension_seal.png             a gold seal: embossed rim, a pale eight-point star
+  textures/item/ascension_splitter.png         the splitter's white glints (layer0, untinted)
+  textures/item/ascension_splitter_crystal.png its faceted crystal shard in greys (layer1, tinted with the boss's colour)
   textures/block/ascension_trophy_plinth.png   the trophy's dark starstone plinth
   textures/block/ascension_trophy_frame.png    its frame band in greys (tinted bronze, silver, gold or starlight)
 Run from tools/art: python gen_ascension.py
@@ -11,65 +11,107 @@ Run from tools/art: python gen_ascension.py
 import math
 import random
 
-from common import Canvas, ramp
+from common import N4, Canvas, light_dot, outline
 
-GOLD = ramp(['#6b430e', '#b97f22', '#e9c257', '#fff0b3'], 4)
-OUTLINE = '#2e1d07'
+GOLD = ['#4a2e06', '#7a520e', '#a8761a', '#d29e2a', '#efc140', '#ffe07a', '#fff4c4']   # dark .. light
+COIN_EDGE = ('#3a2008', '#241204')   # upper left, lower right
+STAR_INK = '#5a3808'                 # the star's engraved outline
+STAR_TONES = {'A': '#ffffff', 'B': '#e2eeff', 'C': '#b0c8ec', 'D': '#7f96c8'}
+# Eight points: four long ones reaching into the rim, four short diagonal ones. Lit from the upper left:
+# A the ridges and the centre, B the lit faces, C the half-lit ones, D the shaded ones.
+STAR = [
+    ".....A.....",
+    ".....A.....",
+    "..B.BAD.C..",
+    "...BBADC...",
+    "..BBAACBB..",
+    "BAAAAACCCCC",
+    "..DDCCDDD..",
+    "...CBCDD...",
+    "..C.BCD.D..",
+    ".....C.....",
+    ".....C.....",
+]
 
 def seal():
+    """A gold coin with a dark edge, a raised rim (lit upper left), an inner groove (shadowed upper left, lit lower
+    right) round a recessed field, and the star with its engraved outline on top. Centred on pixel (7, 7), so every
+    point ends in a single pixel."""
     cv = Canvas()
+    c = 7
     for y in range(16):
         for x in range(16):
-            dx, dy = x + 0.5 - 8, y + 0.5 - 8
+            dx, dy = x - c, y - c
             r = math.hypot(dx, dy)
-            if r > 7.0:
+            if r > 7.3:
                 continue
-            if r > 6.2:
-                cv.put(x, y, OUTLINE)
-            elif r > 5.2:
-                cv.put(x, y, GOLD[2] if dx + dy < 0 else GOLD[1])
-            elif abs(dx) + abs(dy) <= 3.2 or (abs(dx) < 0.9 and abs(dy) < 4.6) or (abs(dy) < 0.9 and abs(dx) < 4.6):
-                cv.put(x, y, '#eef7ff' if dx + dy < 0 else '#b8d4f0')
+            lit = light_dot(dx, dy)
+            if r > 6.4:
+                col = COIN_EDGE[0] if lit > -0.2 else COIN_EDGE[1]
+            elif r > 5.4:
+                col = GOLD[6] if lit > 0.8 else GOLD[5] if lit > 0.1 else GOLD[4] if lit > -0.6 else GOLD[3]
+            elif r > 4.6:
+                col = GOLD[1] if lit > -0.2 else GOLD[3]
             else:
-                cv.put(x, y, GOLD[2] if dx + dy < -2 else GOLD[1] if dx + dy < 3 else GOLD[0])
+                col = GOLD[2]
+            cv.put(x, y, col)
+    h = len(STAR) // 2
+    star = {(c + i - h, c + j - h): STAR_TONES[ch]
+            for j, row in enumerate(STAR) for i, ch in enumerate(row) if ch != '.'}
+    for (x, y) in star:
+        for dx, dy in N4:
+            p = (x + dx, y + dy)
+            if p not in star and math.hypot(p[0] - c, p[1] - c) <= 6.4:
+                cv.put(p[0], p[1], STAR_INK)
+    for (x, y), col in star.items():
+        cv.put(x, y, col)
     return cv
 
-SPLITTER = [
+# The splitter: a broken crystal shard, its tip to the upper right, its base snapped off in three teeth.
+# H the lit ridge, L the lit left face, U the tip's right face, M the front face, D the shaded right face,
+# K cracks at the break, W the tip's white glint (untinted, layer0). Greys only, so the boss's colour tints it.
+SHARD = [
     "................",
-    "............cc..",
-    "...........cccc.",
-    "..........ccccc.",
-    ".........ccccc..",
-    "........ccccc...",
-    ".......ccccc....",
-    "......ccccc.....",
-    ".....ccccc......",
-    "....ccccc.......",
-    "...gcccc........",
-    "..gggcc.........",
-    ".ggggg..........",
-    ".gggg...........",
-    "..gg............",
+    "................",
+    "................",
+    "................",
+    "..........W.....",
+    ".........HU.....",
+    "........LHUD....",
+    ".......LLHMD....",
+    ".......LHMMD....",
+    "......LLHMDD....",
+    "......LLHMDD....",
+    "......LKHMKD....",
+    "......L.HM.D....",
+    "................",
+    "................",
     "................",
 ]
+SHARD_GREYS = {'H': 255, 'L': 208, 'U': 186, 'M': 152, 'D': 104, 'K': 78, 'W': 255}
+SHARD_OUTLINE = (62, 40)   # upper left, lower right: dark shades of the boss's colour once tinted
+SPARKLE = (3, 4)           # a glint beside the shard: white core (layer0), arms in the boss's colour
+
+def grey(v):
+    return (v, v, v, 255)
 
 def splitter():
     base, crystal = Canvas(), Canvas()
-
-    def at(x, y):
-        return SPLITTER[y][x] if 0 <= x < 16 and 0 <= y < 16 else '.'
-
-    for y in range(16):
-        assert len(SPLITTER[y]) == 16, y
-        for x in range(16):
-            ch = at(x, y)
-            edge = any(at(x + dx, y + dy) == '.' for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-            if ch == 'g':
-                base.put(x, y, OUTLINE if edge else GOLD[2] if x + y < 14 else GOLD[1])
-            elif ch == 'c':
-                ridge = abs((x + y) - 14) <= 0
-                v = 108 if edge else 238 if ridge else 196 if x + y < 14 else 156
-                crystal.put(x, y, (v, v, v, 255))
+    for y, row in enumerate(SHARD):
+        assert len(row) == 16, y
+        for x, ch in enumerate(row):
+            if ch != '.':
+                crystal.put(x, y, grey(SHARD_GREYS[ch]))
+    outline(crystal, grey(SHARD_OUTLINE[0]), grey(SHARD_OUTLINE[1]))
+    for y, row in enumerate(SHARD):
+        for x, ch in enumerate(row):
+            if ch == 'W':   # stays white whatever the boss's colour
+                crystal.put(x, y, (0, 0, 0, 0))
+                base.put(x, y, '#ffffff')
+    sx, sy = SPARKLE
+    base.put(sx, sy, '#ffffff')
+    for dx, dy in N4:
+        crystal.put(sx + dx, sy + dy, grey(230))
     return base, crystal
 
 def plinth():

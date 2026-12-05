@@ -22,7 +22,7 @@ public class ItemModelGen extends ItemModelProvider {
             basicItem(item.get());
         }
         weapons();
-        // B2a: the splitter's gold setting, and its crystal tinted with its boss's colour (client.AscensionClient).
+        // B2a: the splitter's white glints (untinted), and its crystal shard tinted with its boss's colour (client.AscensionClient).
         withExistingParent("ascension_splitter", mcLoc("item/generated"))
                 .texture("layer0", modLoc("item/ascension_splitter")).texture("layer1", modLoc("item/ascension_splitter_crystal"));
         for (var block : Content.BLOCKS) {
