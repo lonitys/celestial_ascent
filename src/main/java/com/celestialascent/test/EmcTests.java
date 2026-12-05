@@ -114,10 +114,13 @@ public final class EmcTests {
             Map.entry("minecraft:warped_planks", 8L),
             Map.entry("potion:minecraft:awkward", 9L));
 
-    /** Our items without EMC: blocks that only exist in structures, and ores (ProjectE gives vanilla ores none either). */
+    /**
+     * Our items without EMC: blocks that only exist in structures, ores (ProjectE gives vanilla ores none either), and the
+     * Ascension trophy (a unique reward).
+     */
     static final Set<String> NO_EMC = Set.of("frost_altar", "tide_altar", "storm_altar", "magma_altar", "seraph_altar", "leviathan_altar",
             "herald_altar", "imperial_pylon", "imperial_barrier", "empty_throne", "relic_pedestal", "star_gate_frame", "star_gate_pedestal",
-            "stardust_ore", "void_essence_ore", "lore_tablet");
+            "stardust_ore", "void_essence_ore", "lore_tablet", "ascension_trophy");
 
     /** One ingredient slot: any one of {@code options}, {@code amount} times. */
     record Input(List<String> options, int amount) {}

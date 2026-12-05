@@ -11,6 +11,8 @@
   "ascension.celestialascent.tier_plain": "Tier %s",
   "block.celestialascent.abyssal_stone": "Abyssal Stone",
   "block.celestialascent.ascension_altar": "Ascension Altar",
+  "block.celestialascent.ascension_trophy": "Ascension Trophy",
+  "block.celestialascent.ascension_trophy.named": "%s Trophy (%s)",
   "block.celestialascent.bank_counter": "Bank Counter",
   "block.celestialascent.celestial_crystal": "Celestial Crystal",
   "block.celestialascent.cooled_magma": "Cooled Magma",

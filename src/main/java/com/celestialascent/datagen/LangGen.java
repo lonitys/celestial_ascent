@@ -608,5 +608,7 @@ public class LangGen extends LanguageProvider {
         add("item.celestialascent.ascension_seal", "Ascension Seal");
         add("item.celestialascent.ascension_splitter", "Ascension Splitter");
         add("item.celestialascent.ascension_splitter.boss", "Ascension Splitter (%s)");
+        add("block.celestialascent.ascension_trophy", "Ascension Trophy");
+        add("block.celestialascent.ascension_trophy.named", "%s Trophy (%s)");
     }
 }

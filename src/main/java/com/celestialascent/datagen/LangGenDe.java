@@ -641,5 +641,7 @@ public class LangGenDe extends LanguageProvider {
         de("item.celestialascent.ascension_seal", "Aufstiegssiegel");
         de("item.celestialascent.ascension_splitter", "Aufstiegssplitter");
         de("item.celestialascent.ascension_splitter.boss", "Aufstiegssplitter (%s)");
+        de("block.celestialascent.ascension_trophy", "Aufstiegstrophäe");
+        de("block.celestialascent.ascension_trophy.named", "Trophäe: %s (%s)");
     }
 }

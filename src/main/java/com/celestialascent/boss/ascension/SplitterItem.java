@@ -15,11 +15,12 @@ public class SplitterItem extends Item {
         super(props);
     }
 
+    /** Named after its boss; one of no boss, or of a boss no language knows (removed, another mod's), keeps the plain name. */
     @Override
     public Component getName(ItemStack stack) {
         ResourceLocation boss = AscensionItems.bossOf(stack);
-        if (boss == null) return super.getName(stack);
-        return Component.translatable("item.celestialascent.ascension_splitter.boss",
-                Component.translatable("entity." + boss.getNamespace() + "." + boss.getPath()));
+        Component bossName = boss == null ? null : AscensionItems.bossName(boss);
+        if (bossName == null) return super.getName(stack);
+        return Component.translatable("item.celestialascent.ascension_splitter.boss", bossName);
     }
 }

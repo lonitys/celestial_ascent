@@ -11,6 +11,8 @@
   "ascension.celestialascent.tier_plain": "Stufe %s",
   "block.celestialascent.abyssal_stone": "Abgrundstein",
   "block.celestialascent.ascension_altar": "Aufstiegsaltar",
+  "block.celestialascent.ascension_trophy": "Aufstiegstrophäe",
+  "block.celestialascent.ascension_trophy.named": "Trophäe: %s (%s)",
   "block.celestialascent.bank_counter": "Bankschalter",
   "block.celestialascent.celestial_crystal": "Himmelskristall",
   "block.celestialascent.cooled_magma": "Abgekühltes Magma",

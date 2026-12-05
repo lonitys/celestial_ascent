@@ -34,6 +34,8 @@ public class BlockTagGen extends BlockTagsProvider {
         // Ruins 2.0: the lore tablet, and what the ruins' decay (block_rot) may take away: trims, never walls or floors.
         tag(BlockTags.MINEABLE_WITH_PICKAXE).add(com.celestialascent.ruins.Ruins.LORE_TABLET.get());
         tag(BlockTags.NEEDS_IRON_TOOL).add(com.celestialascent.ruins.Ruins.LORE_TABLET.get());
+        // B2a: the Ascension trophy breaks fastest with a pickaxe, and with any tool or none it drops itself.
+        tag(BlockTags.MINEABLE_WITH_PICKAXE).add(com.celestialascent.boss.ascension.AscensionItems.TROPHY.get());
         // What block_rot may take from a ruin: rails and bars, never stairs or slabs (roofs, arches and landings are built of
         // them, and one rotted stair would leave the rest of its row hanging). tools/ruins/checks.py reads this tag.
         tag(com.celestialascent.ruins.Ruins.FRAGILE).addTags(BlockTags.WALLS)

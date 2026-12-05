@@ -8,12 +8,20 @@ import com.celestialascent.core.Content;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
+import net.minecraft.locale.Language;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.level.block.SoundType;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
+import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 import org.jetbrains.annotations.Nullable;
@@ -42,8 +50,18 @@ public final class AscensionItems {
     /** Each boss's splitter (its boss in {@link #BOSS}): won from tier II on, spent from tier III on. */
     public static final DeferredItem<SplitterItem> SPLITTER = Content.customItem("ascension_splitter",
             () -> new SplitterItem(new Item.Properties().rarity(Rarity.RARE)));
+    /** The trophy (spec §2): the boss in miniature on a plinth, its frame in the tier's colour. */
+    public static final DeferredBlock<TrophyBlock> TROPHY = CAReg.BLOCKS.register("ascension_trophy", () -> new TrophyBlock(
+            BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(1.5f, 6f).sound(SoundType.STONE).noOcclusion()
+                    .pushReaction(PushReaction.BLOCK)));
+    public static final DeferredItem<TrophyItem> TROPHY_ITEM = CAReg.ITEMS.register("ascension_trophy",
+            () -> new TrophyItem(TROPHY.get(), new Item.Properties().stacksTo(1).rarity(Rarity.EPIC)));
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TrophyBlockEntity>> TROPHY_BE =
+            CAReg.BLOCK_ENTITIES.register("ascension_trophy", () -> BlockEntityType.Builder.of(TrophyBlockEntity::new, TROPHY.get()).build(null));
 
     static {
+        Content.BLOCKS.add(TROPHY); // its blockstate, item model and loot table come from datagen like every block's
+        CAReg.TAB_ORDER.add(TROPHY_ITEM);
         // The creative tab, and JEI with it, show the ten bosses' splitters after the plain one.
         List<Supplier<ItemStack>> variants = new ArrayList<>();
         for (String boss : BossReference.BOSSES) {
@@ -66,8 +84,25 @@ public final class AscensionItems {
         return s;
     }
 
+    /** The trophy of a boss and tier (at least II). */
+    public static ItemStack trophy(ResourceLocation boss, AscensionTier tier) {
+        ItemStack s = new ItemStack(TROPHY_ITEM.get());
+        s.set(BOSS.get(), boss);
+        s.set(TIER.get(), Math.max(2, tier.number));
+        return s;
+    }
+
     /** Whose a splitter or a trophy is, or null. */
     public static @Nullable ResourceLocation bossOf(ItemStack s) {
         return s.get(BOSS.get());
+    }
+
+    /**
+     * A boss's name for a splitter's or a trophy's name, or null when no language knows its entity key (a removed boss,
+     * another mod's id): the item then keeps its plain name instead of showing the raw key.
+     */
+    static @Nullable Component bossName(ResourceLocation boss) {
+        String key = "entity." + boss.getNamespace() + "." + boss.getPath();
+        return Language.getInstance().has(key) ? Component.translatable(key) : null;
     }
 }

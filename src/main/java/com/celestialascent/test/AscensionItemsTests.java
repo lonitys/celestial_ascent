@@ -3,23 +3,37 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
 import com.celestialascent.boss.ascension.AscensionItems;
+import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.ascension.TrophyBlock;
+import com.celestialascent.boss.ascension.TrophyBlockEntity;
 import com.celestialascent.boss.difficulty.BossReference;
+import com.celestialascent.compat.Emc;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.CraftingRecipe;
 import net.minecraft.world.item.crafting.RecipeHolder;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -27,7 +41,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 
-/** The Ascension items (B2a spec §2, Items): the seal and its recipe, the cores' tag, the splitter of each boss. */
+/** The Ascension items (B2a spec §2, Items): the seal and its recipe, the cores' tag, the splitter of each boss, the trophy. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class AscensionItemsTests {
@@ -94,6 +108,17 @@ public final class AscensionItemsTests {
         TranslatableContents plain = (TranslatableContents) new ItemStack(AscensionItems.SPLITTER.get()).getHoverName().getContents();
         CoreTests.eq(h, "item.celestialascent.ascension_splitter", plain.getKey(), "a splitter of no boss");
         h.assertTrue(AscensionItems.bossOf(new ItemStack(AscensionItems.SPLITTER.get())) == null, "no boss");
+        // A boss no language knows (removed, or another mod's id): the plain name, not the raw entity key.
+        TranslatableContents gone = (TranslatableContents) AscensionItems.splitter(
+                ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "gone"), 1).getHoverName().getContents();
+        CoreTests.eq(h, "item.celestialascent.ascension_splitter", gone.getKey(), "a splitter of an unknown boss");
+        // Splitters of one boss stack; a frost and a void splitter do not.
+        ResourceLocation voidId = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "void_sovereign");
+        h.assertTrue(ItemStack.isSameItemSameComponents(AscensionItems.splitter(frost, 1), AscensionItems.splitter(frost, 2)),
+                "two frost splitters stack");
+        h.assertFalse(ItemStack.isSameItemSameComponents(AscensionItems.splitter(frost, 1), AscensionItems.splitter(voidId, 1)),
+                "a frost and a void splitter do not");
+        CoreTests.eq(h, 10_000_000L, Emc.VALUES.get(AscensionItems.SPLITTER), "a splitter's EMC");
         h.succeed();
     }
 
@@ -107,6 +132,64 @@ public final class AscensionItemsTests {
             CoreTests.eq(h, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, BossReference.BOSSES.get(i)),
                     AscensionItems.bossOf(extras.get(i).get()), "variant " + i);
         }
+        h.succeed();
+    }
+
+    /** A trophy broken drops itself with its boss and tier. */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void trophyKeepsItsBossAndTierWhenBroken(GameTestHelper h) {
+        ResourceLocation frost = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan");
+        BlockPos rel = new BlockPos(4, 2, 4), abs = h.absolutePos(rel);
+        BlockState state = AscensionItems.TROPHY.get().defaultBlockState().setValue(TrophyBlock.TIER, 4);
+        h.setBlock(rel, state);
+        h.assertTrue(h.getLevel().getBlockEntity(abs) instanceof TrophyBlockEntity, "a trophy has its block entity");
+        TrophyBlockEntity be = (TrophyBlockEntity) h.getLevel().getBlockEntity(abs);
+        be.setBoss(frost);
+        List<ItemStack> drops = Block.getDrops(h.getLevel().getBlockState(abs), h.getLevel(), abs, be);
+        CoreTests.eq(h, 1, drops.size(), "one drop");
+        ItemStack drop = drops.get(0);
+        h.assertTrue(drop.is(AscensionItems.TROPHY_ITEM.get()), "the trophy itself");
+        CoreTests.eq(h, frost, AscensionItems.bossOf(drop), "its boss");
+        CoreTests.eq(h, 4, drop.get(AscensionItems.TIER.get()), "its tier");
+        h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
+        h.succeed();
+    }
+
+    /** A trophy placed from its item takes its tier into the block state and its boss into the block entity. */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void trophyPlacedFromItsItem(GameTestHelper h) {
+        ResourceLocation voidId = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "void_sovereign");
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 1.5));
+        ItemStack stack = AscensionItems.trophy(voidId, AscensionTier.V);
+        BlockPos floor = h.absolutePos(new BlockPos(8, 1, 6));
+        BlockPlaceContext ctx = new BlockPlaceContext(h.getLevel(), p, InteractionHand.MAIN_HAND, stack,
+                new BlockHitResult(Vec3.atCenterOf(floor).add(0, 0.5, 0), Direction.UP, floor, false));
+        ((BlockItem) stack.getItem()).place(ctx);
+        BlockPos at = floor.above();
+        BlockState state = h.getLevel().getBlockState(at);
+        h.assertTrue(state.is(AscensionItems.TROPHY.get()), "placed");
+        CoreTests.eq(h, 5, state.getValue(TrophyBlock.TIER), "its tier in the block state");
+        h.assertTrue(h.getLevel().getBlockEntity(at) instanceof TrophyBlockEntity be && voidId.equals(be.boss()), "its boss in the block entity");
+        h.getLevel().setBlockAndUpdate(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+        CoreTests.removePlayers(h, p);
+        h.succeed();
+    }
+
+    /** The trophy item: named after its boss and tier, its frame's colour per tier. */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void trophyNameAndFrames(GameTestHelper h) {
+        ItemStack s = AscensionItems.trophy(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "sun_herald"), AscensionTier.III);
+        TranslatableContents name = (TranslatableContents) s.getHoverName().getContents();
+        CoreTests.eq(h, "block.celestialascent.ascension_trophy.named", name.getKey(), "named after boss and tier");
+        CoreTests.eq(h, 3, s.get(AscensionItems.TIER.get()), "tier III");
+        int[] want = {0xCD7F32, 0xC9D1D9, 0xF2C53D, 0xBDE6FF};
+        for (int t = 2; t <= 5; t++) CoreTests.eq(h, want[t - 2], TrophyBlock.frameColor(t), "frame of tier " + t);
+        CoreTests.eq(h, 2, AscensionItems.trophy(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "sun_herald"), AscensionTier.I)
+                .get(AscensionItems.TIER.get()), "a trophy is at least tier II");
+        // As the splitter: a boss no language knows keeps the plain name.
+        TranslatableContents gone = (TranslatableContents) AscensionItems.trophy(
+                ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "gone"), AscensionTier.IV).getHoverName().getContents();
+        CoreTests.eq(h, "block.celestialascent.ascension_trophy", gone.getKey(), "a trophy of an unknown boss");
         h.succeed();
     }
 }
