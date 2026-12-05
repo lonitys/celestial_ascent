@@ -1,17 +1,21 @@
 package com.celestialascent.abyss;
 
+import com.celestialascent.boss.ascension.AscensionAltar;
+import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.Travel;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -23,7 +27,10 @@ import net.minecraft.world.phys.Vec3;
 public final class AbyssItems {
     private AbyssItems() {}
 
-    /** Used deep in the Abyss (below y=40) to call the Void Sovereign. */
+    /**
+     * Used deep in the Abyss (below y=40) to call the Void Sovereign. Sneak + use (anywhere) selects its Ascension tier,
+     * kept on the stack (B2a); the beacon goes with the summon, its selection with it.
+     */
     public static class AbyssalBeacon extends Item {
         public AbyssalBeacon(Properties p) {
             super(p);
@@ -32,6 +39,12 @@ public final class AbyssItems {
         @Override
         public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
             ItemStack stack = player.getItemInHand(hand);
+            ResourceLocation sovereign = EntityType.getKey(Abyss.VOID_SOVEREIGN.get());
+            if (player.isSecondaryUseActive()) {
+                // Sneak + use: the next tier unlocked at the Void Sovereign, kept on the beacon (B2a); choosing summons nothing.
+                if (player instanceof ServerPlayer sp) AscensionAltar.cycleStack(stack, sp, sovereign);
+                return InteractionResultHolder.sidedSuccess(stack, level.isClientSide());
+            }
             if (!(level instanceof ServerLevel sl)) return InteractionResultHolder.success(stack);
             if (level.dimension() != Travel.ABYSS || player.getY() > 40) {
                 player.displayClientMessage(Component.translatable("message.celestialascent.beacon_deeper").withStyle(ChatFormatting.LIGHT_PURPLE), true);
@@ -41,6 +54,9 @@ public final class AbyssItems {
                 player.displayClientMessage(Component.translatable("message.celestialascent.titan_present").withStyle(ChatFormatting.RED), true);
                 return InteractionResultHolder.fail(stack);
             }
+            // The tier kept on the beacon, clamped to what this player has unlocked, and its cost (B2a): a refusal takes nothing.
+            AscensionTier tier = AscensionAltar.payFor(player, AscensionAltar.selectedOnStack(stack, player, sovereign), sovereign);
+            if (tier == null) return InteractionResultHolder.fail(stack);
             if (!player.getAbilities().instabuild) stack.shrink(1);
             Vec3 look = player.getLookAngle().multiply(1, 0, 1).normalize();
             Vec3 at = player.position().add(look.scale(9));
@@ -55,6 +71,7 @@ public final class AbyssItems {
                 BlockPos g = BlockPos.containing(at);
                 while (g.getY() > sl.getMinBuildHeight() + 6 && !sl.getBlockState(g.below()).isSolid()) g = g.below();
                 boss.moveTo(at.x, g.getY(), at.z, player.getYRot() + 180, 0);
+                boss.setAscensionTier(tier); // before it joins the level: its intro, bar and health know it
                 boss.setHome(g);
                 sl.addFreshEntity(boss);
                 sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, g.getY() + 2, at.z, 2, 1, 1, 1, 0);

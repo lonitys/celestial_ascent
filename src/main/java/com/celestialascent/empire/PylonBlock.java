@@ -1,5 +1,8 @@
 package com.celestialascent.empire;
 
+import com.celestialascent.boss.ascension.AscensionAltar;
+import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.ascension.TierSelections;
 import com.celestialascent.economy.CoinTier;
 import com.celestialascent.economy.Coins;
 import com.celestialascent.economy.Professions;
@@ -10,6 +13,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -39,17 +43,20 @@ import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * Imperial Pylon of the Ruined Capital. While broken it calls Sentinel Constructs to defend it.
  * Restoring it (Imperial Plating, purpur and coins) unlocks its reward: the Imperial Forge,
  * an Ender merchant, or the opening of the Throne Hall.
  */
-public class PylonBlock extends Block implements EntityBlock {
+public class PylonBlock extends Block implements EntityBlock, AscensionAltar.SummoningBlock {
     public enum Kind implements StringRepresentable {
         CRAFT, TRADE, THRONE;
 
@@ -97,6 +104,16 @@ public class PylonBlock extends Block implements EntityBlock {
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         if (level.isClientSide || state.getValue(RESTORED) || type != Empire.PYLON_BE.get()) return null;
         return (l, p, s, be) -> ((PylonBlockEntity) be).serverTick((ServerLevel) l, p);
+    }
+
+    /**
+     * The Sentinel Construct, while it is unrestored (B2a: a restored pylon calls no one, so there is no tier to choose
+     * and a sneak + right-click there stays the block's own).
+     */
+    @Nullable
+    @Override
+    public ResourceLocation ascensionBoss(BlockState state) {
+        return state.getValue(RESTORED) ? null : EntityType.getKey(Empire.SENTINEL.get());
     }
 
     @Override
@@ -195,21 +212,33 @@ public class PylonBlock extends Block implements EntityBlock {
         for (Player p : level.getEntitiesOfClass(Player.class, new AABB(pos).inflate(64))) p.sendSystemMessage(msg);
     }
 
-    /** Spawns a Sentinel Construct when players approach an unrestored pylon (3 min cooldown). */
-    public static class PylonBlockEntity extends BlockEntity {
+    /**
+     * Spawns a Sentinel Construct when players approach an unrestored pylon (3 min cooldown), at the tier of the nearest
+     * of them who selected one here (B2a), paid from their inventory; one who cannot pay sees the refusal and calls it at
+     * tier I (the pylon calls whatever happens, as before).
+     */
+    public static class PylonBlockEntity extends BlockEntity implements AscensionAltar.Holder {
         private long lastSpawn = -100000;
+        private final TierSelections tiers = new TierSelections();
 
         public PylonBlockEntity(BlockPos pos, BlockState state) {
             super(Empire.PYLON_BE.get(), pos, state);
         }
 
+        @Override
+        public TierSelections tierSelections() {
+            return tiers;
+        }
+
         void serverTick(ServerLevel level, BlockPos pos) {
             if (level.getGameTime() % 40 != 0 || level.getGameTime() - lastSpawn < 3600) return;
             AABB near = new AABB(pos).inflate(14);
-            if (level.getEntitiesOfClass(Player.class, near, p -> !p.isSpectator() && !p.isCreative()).isEmpty()) return;
+            List<Player> close = level.getEntitiesOfClass(Player.class, near, p -> !p.isSpectator() && !p.isCreative());
+            if (close.isEmpty()) return;
             if (!level.getEntitiesOfClass(SentinelConstruct.class, new AABB(pos).inflate(32)).isEmpty()) return;
             SentinelConstruct s = Empire.SENTINEL.get().create(level);
             if (s == null) return;
+            s.setAscensionTier(callTier(close, Vec3.atCenterOf(pos))); // before it joins the level: its intro, bar and health know it
             s.moveTo(pos.getX() + 0.5, pos.getY() + 1, pos.getZ() + 3.5, 180, 0);
             s.setHome(pos);
             level.addFreshEntity(s);
@@ -219,16 +248,38 @@ public class PylonBlock extends Block implements EntityBlock {
             setChanged();
         }
 
+        /**
+         * The tier a call comes at (B2a): that of the nearest of these players whose selection here is above I, paid from
+         * their inventory; I after their refusal (nothing taken, no one else asked), or when none of them chose one.
+         */
+        private AscensionTier callTier(List<Player> close, Vec3 at) {
+            ResourceLocation id = EntityType.getKey(Empire.SENTINEL.get());
+            Player caller = null;
+            AscensionTier tier = AscensionTier.I;
+            for (Player p : close) {
+                AscensionTier t = AscensionAltar.selected(tiers, p, id);
+                if (t != AscensionTier.I && (caller == null || p.distanceToSqr(at) < caller.distanceToSqr(at))) {
+                    caller = p;
+                    tier = t;
+                }
+            }
+            if (caller == null) return AscensionTier.I;
+            AscensionTier paid = AscensionAltar.payFor(caller, tier, id);
+            return paid == null ? AscensionTier.I : paid;
+        }
+
         @Override
         protected void saveAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
             super.saveAdditional(tag, lookup);
             tag.putLong("LastSpawn", lastSpawn);
+            tiers.save(tag);
         }
 
         @Override
         protected void loadAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
             super.loadAdditional(tag, lookup);
             lastSpawn = tag.getLong("LastSpawn");
+            tiers.load(tag);
         }
     }
 }

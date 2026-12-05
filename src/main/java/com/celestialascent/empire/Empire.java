@@ -87,6 +87,9 @@ public final class Empire {
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PylonBlock.PylonBlockEntity>> PYLON_BE =
             CAReg.BLOCK_ENTITIES.register("imperial_pylon", () -> BlockEntityType.Builder.of(PylonBlock.PylonBlockEntity::new, PYLON.get()).build(null));
+    /** The Empty Throne's entity: the tier each player selected there (B2a). */
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ThroneBlockEntity>> THRONE_BE =
+            CAReg.BLOCK_ENTITIES.register("empty_throne", () -> BlockEntityType.Builder.of(ThroneBlockEntity::new, THRONE.get()).build(null));
 
     public static final StationType FORGE = new StationType("imperial_forge", 140,
             new int[]{30, 35}, new int[][]{{66, 17}, {66, 35}, {66, 53}}, new int[]{124, 35}, new int[]{90, 35});

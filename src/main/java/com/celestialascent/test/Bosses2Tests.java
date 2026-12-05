@@ -2214,7 +2214,7 @@ public final class Bosses2Tests {
     }
 
     /** Whether a test player was sent a system message with that translation key (its connection keeps every packet). */
-    private static boolean received(ServerPlayer p, String key) {
+    static boolean received(ServerPlayer p, String key) {
         if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return false;
         for (Object o : channel.outboundMessages()) {
             if (o instanceof ClientboundSystemChatPacket chat && chat.content().getContents() instanceof TranslatableContents t

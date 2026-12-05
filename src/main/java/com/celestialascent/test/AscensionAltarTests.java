@@ -1,11 +1,18 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.Abyss;
 import com.celestialascent.boss.ascension.AscensionAltar;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.ascension.TierSelections;
+import com.celestialascent.core.FacingBlock;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.empire.EnderColossus;
+import com.celestialascent.empire.PylonBlock;
+import com.celestialascent.empire.SentinelConstruct;
+import com.celestialascent.empire.ThroneBlockEntity;
 import com.celestialascent.stars.AstralSeraph;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.AltarBlock;
@@ -23,6 +30,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.ItemInteractionResult;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -214,5 +222,139 @@ public final class AscensionAltarTests {
             h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
             CoreTests.removePlayers(h, p);
         });
+    }
+
+    /**
+     * The throne gets its block entity (one placed before B2a, with none saved, on first use), cycles, refuses tier II
+     * without a seal (the heart kept), and wakes the Colossus at the selected tier for a seal and its heart.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2a_altar_throne", timeoutTicks = 160)
+    public static void throneSummonsAtTheSelectedTier(GameTestHelper h) {
+        BlockPos rel = new BlockPos(8, 2, 3), abs = h.absolutePos(rel);
+        h.setBlock(rel, Empire.THRONE.get().defaultBlockState().setValue(FacingBlock.FACING, Direction.SOUTH));
+        h.assertTrue(h.getLevel().getBlockEntity(abs) instanceof ThroneBlockEntity, "the throne has its block entity");
+        h.getLevel().removeBlockEntity(abs); // as a throne placed before B2a: none saved
+        h.assertTrue(h.getLevel().getChunkAt(abs).getBlockEntity(abs, LevelChunk.EntityCreationType.CHECK) == null, "an old throne has none");
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 1.5));
+        ResourceLocation colossus = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "ender_colossus");
+        AscensionProgress.set(p, colossus, 1);
+        ItemStack heart = new ItemStack(Empire.DRAGON_HEART.get());
+        p.setItemInHand(InteractionHand.MAIN_HAND, heart);
+        p.setShiftKeyDown(true);
+        NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, abs, hit(abs)));
+        p.setShiftKeyDown(false);
+        CoreTests.eq(h, 2, ((ThroneBlockEntity) h.getLevel().getBlockEntity(abs)).tierSelections().get(p.getUUID()),
+                "tier II selected (the old throne's entity made on first use)");
+        CoreTests.eq(h, ItemInteractionResult.CONSUME, h.getLevel().getBlockState(abs).useItemOn(heart, h.getLevel(), p, InteractionHand.MAIN_HAND, hit(abs)),
+                "answered without a seal");
+        CoreTests.eq(h, 1, p.getMainHandItem().getCount(), "a refusal keeps the heart");
+        p.getInventory().add(new ItemStack(AscensionItems.SEAL.get()));
+        h.getLevel().getBlockState(abs).useItemOn(heart, h.getLevel(), p, InteractionHand.MAIN_HAND, hit(abs));
+        CoreTests.eq(h, 0, AscensionAltar.seals(p), "the seal taken");
+        CoreTests.eq(h, 0, p.getMainHandItem().getCount(), "the heart offered");
+        h.succeedWhen(() -> {
+            List<EnderColossus> found = h.getLevel().getEntitiesOfClass(EnderColossus.class, new AABB(abs).inflate(32));
+            h.assertTrue(found.size() == 1, "the Colossus woke");
+            CoreTests.eq(h, AscensionTier.II, found.get(0).ascensionTier(), "at tier II");
+            found.get(0).discard();
+            h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
+            CoreTests.removePlayers(h, p);
+        });
+    }
+
+    /**
+     * The pylon calls its Sentinel at the tier of the nearest player near it who chose one there, paid from that player's
+     * seal; a nearer player who chose nothing neither sets the tier nor pays.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2a_altar_pylon", timeoutTicks = 160)
+    public static void pylonCallsAtTheNearestPlayersTier(GameTestHelper h) {
+        BlockPos rel = new BlockPos(8, 2, 3), abs = h.absolutePos(rel);
+        h.setBlock(rel, Empire.PYLON.get());
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.5));
+        ServerPlayer near = Bosses2Tests.survivalPlayer(h, new Vec3(5.5, 2, 3.5));
+        ResourceLocation sentinel = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "sentinel_construct");
+        AscensionProgress.set(p, sentinel, 1);
+        AscensionProgress.set(near, sentinel, 1);
+        p.getInventory().add(new ItemStack(AscensionItems.SEAL.get()));
+        near.getInventory().add(new ItemStack(AscensionItems.SEAL.get()));
+        PylonBlock.PylonBlockEntity be = (PylonBlock.PylonBlockEntity) h.getLevel().getBlockEntity(abs);
+        be.tierSelections().set(p.getUUID(), 2);
+        h.succeedWhen(() -> {
+            List<SentinelConstruct> found = h.getLevel().getEntitiesOfClass(SentinelConstruct.class, new AABB(abs).inflate(32));
+            h.assertTrue(found.size() == 1, "the pylon called its Sentinel");
+            CoreTests.eq(h, AscensionTier.II, found.get(0).ascensionTier(), "at the tier of the nearest player who chose one");
+            CoreTests.eq(h, 0, AscensionAltar.seals(p), "paid with that player's seal");
+            CoreTests.eq(h, 1, AscensionAltar.seals(near), "the nearer player who chose nothing pays nothing");
+            found.get(0).discard();
+            h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
+            CoreTests.removePlayers(h, p, near);
+        });
+    }
+
+    /**
+     * Sneak + right-click on an unrestored pylon cycles there (a plain click stays its restoration; a restored pylon offers
+     * nothing); one who chose a tier they cannot pay sees the refusal, keeps everything, and the Sentinel still comes, at I.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2a_altar_pylon_refuse", timeoutTicks = 160)
+    public static void pylonCallsAtTierOneAfterARefusal(GameTestHelper h) {
+        BlockPos rel = new BlockPos(8, 2, 3), abs = h.absolutePos(rel);
+        BlockPos doneRel = new BlockPos(2, 2, 12), done = h.absolutePos(doneRel);
+        h.setBlock(rel, Empire.PYLON.get());
+        h.setBlock(doneRel, Empire.PYLON.get().defaultBlockState().setValue(PylonBlock.RESTORED, true));
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 9.5));
+        ResourceLocation sentinel = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "sentinel_construct");
+        AscensionProgress.set(p, sentinel, 2); // tier III unlocked
+        p.getInventory().add(new ItemStack(AscensionItems.SEAL.get())); // a seal, but none of its splitters
+        p.setShiftKeyDown(true);
+        for (int i = 0; i < 2; i++) {
+            PlayerInteractEvent.RightClickBlock e = NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, abs, hit(abs)));
+            h.assertTrue(e.isCanceled(), "a sneak click on an unrestored pylon is the tier's");
+        }
+        PylonBlock.PylonBlockEntity be = (PylonBlock.PylonBlockEntity) h.getLevel().getBlockEntity(abs);
+        CoreTests.eq(h, 3, be.tierSelections().get(p.getUUID()), "tier III selected");
+        PlayerInteractEvent.RightClickBlock idle = NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, done, hit(done)));
+        h.assertFalse(idle.isCanceled(), "a restored pylon calls no one: nothing to choose there");
+        CoreTests.eq(h, 1, ((PylonBlock.PylonBlockEntity) h.getLevel().getBlockEntity(done)).tierSelections().get(p.getUUID()), "nothing stored there");
+        p.setShiftKeyDown(false);
+        PlayerInteractEvent.RightClickBlock plain = NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, abs, hit(abs)));
+        h.assertFalse(plain.isCanceled(), "a plain click stays the pylon's restoration");
+        h.succeedWhen(() -> {
+            List<SentinelConstruct> found = h.getLevel().getEntitiesOfClass(SentinelConstruct.class, new AABB(abs).inflate(32));
+            h.assertTrue(found.size() == 1, "the pylon called its Sentinel all the same");
+            CoreTests.eq(h, AscensionTier.I, found.get(0).ascensionTier(), "at tier I after the refusal");
+            CoreTests.eq(h, 1, AscensionAltar.seals(p), "nothing taken");
+            h.assertTrue(Bosses2Tests.received(p, "ascension.celestialascent.missing"), "the refusal shown");
+            CoreTests.eq(h, 3, be.tierSelections().get(p.getUUID()), "the choice kept");
+            found.get(0).discard();
+            h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
+            h.setBlock(doneRel, net.minecraft.world.level.block.Blocks.AIR);
+            CoreTests.removePlayers(h, p);
+        });
+    }
+
+    /** Sneak + use of the Abyssal Beacon cycles the tier kept on it (anywhere); the summon clamps it to what is unlocked. */
+    @GameTest(template = CoreTests.FLOOR, batch = ALTAR)
+    public static void beaconKeepsItsTierOnTheStack(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
+        ResourceLocation sovereign = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "void_sovereign");
+        AscensionProgress.set(p, sovereign, 2);
+        ItemStack beacon = new ItemStack(Abyss.ABYSSAL_BEACON.get());
+        p.setItemInHand(InteractionHand.MAIN_HAND, beacon);
+        p.setShiftKeyDown(true);
+        beacon.use(h.getLevel(), p, InteractionHand.MAIN_HAND);
+        CoreTests.eq(h, 2, beacon.get(AscensionItems.TIER.get()), "II on the beacon");
+        beacon.use(h.getLevel(), p, InteractionHand.MAIN_HAND);
+        CoreTests.eq(h, 3, beacon.get(AscensionItems.TIER.get()), "III");
+        beacon.use(h.getLevel(), p, InteractionHand.MAIN_HAND);
+        h.assertFalse(beacon.has(AscensionItems.TIER.get()), "round to I: no tier kept");
+        CoreTests.eq(h, 1, beacon.getCount(), "choosing never uses it up");
+        beacon.set(AscensionItems.TIER.get(), 5);
+        CoreTests.eq(h, AscensionTier.III, AscensionAltar.selectedOnStack(beacon, p, sovereign), "clamped to what is unlocked");
+        p.setShiftKeyDown(false);
+        beacon.use(h.getLevel(), p, InteractionHand.MAIN_HAND); // a plain use, here outside the Abyss: refused
+        CoreTests.eq(h, 5, beacon.get(AscensionItems.TIER.get()), "a plain use doesn't cycle");
+        CoreTests.eq(h, 1, beacon.getCount(), "nor is the beacon used up outside the Abyss");
+        CoreTests.removePlayers(h, p);
+        h.succeed();
     }
 }
