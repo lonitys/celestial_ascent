@@ -81,6 +81,18 @@ public final class AscensionProgressTests {
         h.succeed();
     }
 
+    /** An entry written before trophies existed ({highest: 2}) reads with none given. */
+    @GameTest(template = CoreTests.FLOOR, batch = AscensionTierTests.PURE)
+    public static void entryWithoutTrophiesDecodes(GameTestHelper h) {
+        CompoundTag frost = new CompoundTag();
+        frost.putInt("highest", 2);
+        CompoundTag tag = new CompoundTag();
+        tag.put(FROST.toString(), frost);
+        AscensionProgress back = AscensionProgress.CODEC.parse(NbtOps.INSTANCE, tag).getOrThrow();
+        CoreTests.eq(h, new AscensionProgress.Entry(2, 0), back.entry(FROST), "tier II won, no trophies");
+        h.succeed();
+    }
+
     @GameTest(template = CoreTests.FLOOR, batch = AscensionTierTests.PURE)
     public static void syncPayloadRoundTrip(GameTestHelper h) {
         AscensionSync m = new AscensionSync(Map.of(FROST, 3, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "tide_titan"), 0));
@@ -126,6 +138,20 @@ public final class AscensionProgressTests {
         AscensionProgress.set(p, FROST, 9);
         CoreTests.eq(h, 5, AscensionProgress.highest(p, FROST), "set clamps to V");
         CoreTests.eq(h, AscensionTier.V, AscensionProgress.unlocked(p, FROST), "nothing above V");
+        CoreTests.removePlayers(h, p);
+        h.succeed();
+    }
+
+    /** A stored tier out of range (a crafted or corrupt save) reads clamped: 99 as V won, -2 as none (no kill either). */
+    @GameTest(template = CoreTests.FLOOR, batch = PROGRESS)
+    public static void corruptTierReadsClamped(GameTestHelper h) {
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        p.setData(AscensionProgress.TYPE, new AscensionProgress(Map.of(FROST, new AscensionProgress.Entry(99, 0))));
+        CoreTests.eq(h, 5, AscensionProgress.highest(p, FROST), "99 reads as tier V won");
+        CoreTests.eq(h, AscensionTier.V, AscensionProgress.unlocked(p, FROST), "nothing above V");
+        p.setData(AscensionProgress.TYPE, new AscensionProgress(Map.of(FROST, new AscensionProgress.Entry(-2, 0))));
+        CoreTests.eq(h, 0, AscensionProgress.highest(p, FROST), "-2 reads as nothing won");
+        CoreTests.eq(h, AscensionTier.I, AscensionProgress.unlocked(p, FROST), "only tier I");
         CoreTests.removePlayers(h, p);
         h.succeed();
     }

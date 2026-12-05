@@ -1,5 +1,7 @@
 package com.celestialascent.boss;
 
+import com.celestialascent.boss.ascension.AscensionProgress;
+import com.celestialascent.boss.ascension.AscensionRewards;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
@@ -231,6 +233,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private UUID lootPlayerId;
     private int lootPlayerTime;
     private final List<UUID> firstKills = new ArrayList<>();
+    /**
+     * The loot recipients whose trophy comes with their loot (B2a: their first win at its tier), fixed as it dies and saved
+     * with its death, as {@link #firstKills}.
+     */
+    private final List<UUID> ascensionTrophies = new ArrayList<>();
     /** Where the death drops that would come at the boss land, set during the drop itself ({@link #safeDropSpot}); else null. */
     private DropSpot dropSpot;
     /**
@@ -3280,7 +3287,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * {@link #safeDropSpot}), but no kill record and so no constellation message. The running attack and a stagger
      * end, every warning zone of the boss goes, and its minions die with it ({@link BossMinion#dieWithBoss}: their death
      * plays, they drop nothing). A boss dying with its parent ({@link #dieWithParent}) has no loot recipients and records
-     * no kill.
+     * no kill. Its Ascension win ({@link #recordAscension}) is recorded first, before the kills.
      */
     @Override
     public void die(DamageSource src) {
@@ -3292,14 +3299,49 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         fx.clear(); // the fight's effects end; the DEATH scene may start its own (deathFx)
         for (BossMinion m : minions()) m.dieWithBoss();
         lootRecipients = diesWithParent ? new ArrayList<>() : eligibleIds(); // dying with its parent: nobody's kill
+        recordAscension(); // before the kills: a first kill counts from what the player had won before it
         firstKills.clear();
         for (UUID id : lootRecipients) {
             ServerPlayer sp = getServer().getPlayerList().getPlayer(id);
-            if (sp != null && Progress.recordKill(sp, bossId())) firstKills.add(id);
+            if (sp != null && Progress.recordKill(sp, bossId())) {
+                firstKills.add(id);
+                AscensionProgress.sync(sp); // a kill is tier I won: the Codex's front page, also where no win was stored
+            }
         }
         defeatPending = true;
         deathTicks = scenesOn() ? DEATH_TICKS : DEATH_TICKS_PLAIN;
         startScene(BossScene.DEATH, deathTicks);
+    }
+
+    /**
+     * Its win for the Ascension tiers (B2a spec §2), as it dies: every participant (the players round it, as for its health
+     * per player, and every loot recipient online: one who fought it and died or stepped away still fought it) goes up
+     * under the group rule ({@link AscensionRewards#recordWin}), and each loot recipient online whose first win at its tier
+     * this is gets the trophy with the loot ({@link #ascensionTrophies}). Before the kill records, so a first kill counts
+     * from what the player had won before it (tier I, not II) and its rising tier is announced. Nothing for a minor boss
+     * (an add's death is no win) or one dying with its parent.
+     */
+    private void recordAscension() {
+        ascensionTrophies.clear();
+        if (minorBoss || diesWithParent) return;
+        AscensionTier tier = activeTier();
+        java.util.LinkedHashMap<UUID, ServerPlayer> fought = new java.util.LinkedHashMap<>();
+        for (Player p : participants()) if (p instanceof ServerPlayer sp) fought.put(sp.getUUID(), sp);
+        for (UUID id : lootRecipients) {
+            ServerPlayer sp = getServer().getPlayerList().getPlayer(id);
+            if (sp != null) fought.putIfAbsent(id, sp);
+        }
+        for (ServerPlayer sp : fought.values()) AscensionRewards.recordWin(sp, bossId(), getDisplayName(), tier);
+        if (!tier.hasTrophy()) return;
+        for (UUID id : lootRecipients) {
+            ServerPlayer sp = getServer().getPlayerList().getPlayer(id);
+            if (sp != null && AscensionProgress.claimTrophy(sp, bossId(), tier)) ascensionTrophies.add(id);
+        }
+    }
+
+    /** The loot recipients whose trophy comes with their loot (a GameTest hook). */
+    public List<UUID> ascensionTrophies() {
+        return List.copyOf(ascensionTrophies);
     }
 
     /**
@@ -3400,6 +3442,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                         .withLuck(sp.getLuck());
             }
             for (ItemStack stack : table.getRandomItems(params.create(LootContextParamSets.ENTITY))) {
+                if (here) giveOwned(sl, sp, stack);
+                else hold(dropOwned(sl, id, dropSpot.pos(), stack), dropSpot).lifespan = OWNED_AT_BOSS_LIFESPAN;
+            }
+            // Its Ascension rewards (B2a): splitters from tier II on, the trophy of a first win at its tier; none from an
+            // add, nor without a death that fixed its recipients (no win was recorded).
+            if (minorBoss || lootRecipients == null) continue;
+            for (ItemStack stack : AscensionRewards.forWin(bossId(), activeTier(), ascensionTrophies.contains(id))) {
                 if (here) giveOwned(sl, sp, stack);
                 else hold(dropOwned(sl, id, dropSpot.pos(), stack), dropSpot).lifespan = OWNED_AT_BOSS_LIFESPAN;
             }
@@ -3683,6 +3732,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             tag.putInt("DeathTicks", deathTicks);
             tag.put("LootRecipients", writeUuids(lootRecipients == null ? List.of() : lootRecipients));
             tag.put("FirstKills", writeUuids(firstKills));
+            tag.put("AscensionTrophies", writeUuids(ascensionTrophies));
             if (lootPlayerId != null) tag.putUUID("LootPlayer", lootPlayerId);
             tag.putInt("LootPlayerTime", lootPlayerTime);
         }
@@ -3709,6 +3759,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             lootRecipients = readUuids(tag, "LootRecipients");
             firstKills.clear();
             firstKills.addAll(readUuids(tag, "FirstKills"));
+            ascensionTrophies.clear();
+            ascensionTrophies.addAll(readUuids(tag, "AscensionTrophies"));
             lootPlayerId = tag.hasUUID("LootPlayer") ? tag.getUUID("LootPlayer") : null;
             lootPlayerTime = tag.getInt("LootPlayerTime");
             deathTicks = Mth.clamp(deathTicks, 2, DEATH_TICKS); // a crafted tag cannot keep it dying, untouchable, forever

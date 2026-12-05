@@ -610,5 +610,7 @@ public class LangGen extends LanguageProvider {
         add("item.celestialascent.ascension_splitter.boss", "Ascension Splitter (%s)");
         add("block.celestialascent.ascension_trophy", "Ascension Trophy");
         add("block.celestialascent.ascension_trophy.named", "%s Trophy (%s)");
+        // a win raised the tier a player may select: "Frost Titan: Tier II · Empowered unlocked"
+        add("ascension.celestialascent.unlocked", "%s: %s unlocked");
     }
 }

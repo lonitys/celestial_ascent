@@ -643,5 +643,6 @@ public class LangGenDe extends LanguageProvider {
         de("item.celestialascent.ascension_splitter.boss", "Aufstiegssplitter (%s)");
         de("block.celestialascent.ascension_trophy", "Aufstiegstrophäe");
         de("block.celestialascent.ascension_trophy.named", "Trophäe: %s (%s)");
+        de("ascension.celestialascent.unlocked", "%s: %s freigeschaltet");
     }
 }
