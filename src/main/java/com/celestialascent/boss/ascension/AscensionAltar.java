@@ -164,7 +164,8 @@ public final class AscensionAltar {
      * Sneak + right-click on a summoning block, with anything but a block in the main hand, or in the off-hand with the main hand empty (a block is sneak-placed as in
      * vanilla, so players can still build against it): the next tier there, instead of the block's own use or the item's
      * (both sides cancel, the client swings). Vanilla skips a block's own use while its player sneaks with an item in hand,
-     * so the blocks could not see it themselves. Spectators only look.
+     * so the blocks could not see it themselves. Spectators only look. A beacon (or any other non-block item) in hand cycles
+     * the block's tier when its player sneak-clicks a summoning block; that is intended.
      */
     @SubscribeEvent
     public static void sneakCycle(PlayerInteractEvent.RightClickBlock e) {

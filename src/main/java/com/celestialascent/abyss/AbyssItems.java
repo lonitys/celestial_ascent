@@ -60,7 +60,13 @@ public final class AbyssItems {
                 player.displayClientMessage(Component.translatable("message.celestialascent.beacon_deeper").withStyle(ChatFormatting.LIGHT_PURPLE), true);
                 return InteractionResultHolder.fail(stack);
             }
-            if (!level.getEntitiesOfClass(VoidSovereign.class, new AABB(player.blockPosition()).inflate(96)).isEmpty()) {
+            return summon(sl, player, hand, stack);
+        }
+
+        /** The summon, after the dimension and depth check: the Sovereign-present check, the tier kept on the beacon and its cost, the beacon used up, the Sovereign called. */
+        public static InteractionResultHolder<ItemStack> summon(ServerLevel sl, Player player, InteractionHand hand, ItemStack stack) {
+            ResourceLocation sovereign = EntityType.getKey(Abyss.VOID_SOVEREIGN.get());
+            if (!sl.getEntitiesOfClass(VoidSovereign.class, new AABB(player.blockPosition()).inflate(96)).isEmpty()) {
                 player.displayClientMessage(Component.translatable("message.celestialascent.titan_present").withStyle(ChatFormatting.RED), true);
                 return InteractionResultHolder.fail(stack);
             }

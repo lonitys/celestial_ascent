@@ -367,6 +367,37 @@ public final class AscensionAltarTests {
         h.succeed();
     }
 
+    /** The beacon's summon path (after the Abyss check): an unpaid tier III is refused and takes nothing; a paid tier II uses it up and calls a tier II Sovereign. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2a_altar_beacon", timeoutTicks = 200)
+    public static void beaconSummonIsPaidAndTiered(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
+        ResourceLocation sovereign = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "void_sovereign");
+        AscensionProgress.set(p, sovereign, 2);
+        ItemStack beacon = new ItemStack(Abyss.ABYSSAL_BEACON.get());
+        p.setItemInHand(InteractionHand.MAIN_HAND, beacon);
+        beacon.set(AscensionItems.TIER.get(), 3);
+        net.minecraft.world.InteractionResultHolder<ItemStack> refused =
+                com.celestialascent.abyss.AbyssItems.AbyssalBeacon.summon(h.getLevel(), p, InteractionHand.MAIN_HAND, beacon);
+        h.assertTrue(refused.getResult() == net.minecraft.world.InteractionResult.FAIL, "tier III without a seal is refused");
+        CoreTests.eq(h, 1, beacon.getCount(), "the beacon kept");
+        h.assertTrue(h.getLevel().getEntitiesOfClass(com.celestialascent.abyss.VoidSovereign.class, new AABB(p.blockPosition()).inflate(128)).isEmpty(), "nothing called");
+        beacon.set(AscensionItems.TIER.get(), 2);
+        p.getInventory().add(new ItemStack(AscensionItems.SEAL.get()));
+        net.minecraft.world.InteractionResultHolder<ItemStack> called =
+                com.celestialascent.abyss.AbyssItems.AbyssalBeacon.summon(h.getLevel(), p, InteractionHand.MAIN_HAND, beacon);
+        h.assertTrue(called.getResult() != net.minecraft.world.InteractionResult.FAIL, "tier II with a seal is accepted");
+        CoreTests.eq(h, 0, AscensionAltar.seals(p), "the seal taken");
+        CoreTests.eq(h, 0, beacon.getCount(), "the beacon used up");
+        h.succeedWhen(() -> {
+            List<com.celestialascent.abyss.VoidSovereign> found = h.getLevel().getEntitiesOfClass(
+                    com.celestialascent.abyss.VoidSovereign.class, new AABB(p.blockPosition()).inflate(128));
+            h.assertTrue(found.size() == 1, "the Sovereign woke");
+            CoreTests.eq(h, AscensionTier.II, found.get(0).ascensionTier(), "at tier II");
+            found.get(0).discard();
+            CoreTests.removePlayers(h, p);
+        });
+    }
+
     /** The cost split over two slots (1 + 2 splitters) pays tier IV exactly, and nothing else is taken. */
     @GameTest(template = CoreTests.FLOOR, batch = ALTAR)
     public static void costsAcrossSlots(GameTestHelper h) {

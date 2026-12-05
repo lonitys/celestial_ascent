@@ -67,8 +67,10 @@ public class ThroneBlock extends FacingBlock implements EntityBlock, AscensionAl
             return ItemInteractionResult.CONSUME;
         }
         // The selected tier's cost (B2a), after the throne's own refusal: a refusal takes nothing, not the heart either.
-        if (!(level.getBlockEntity(pos) instanceof ThroneBlockEntity be)) return ItemInteractionResult.FAIL;
-        AscensionTier tier = AscensionAltar.payFor(player, be.tierSelections(), ascensionBoss(state));
+        // Practically unreachable (the level makes the entity on demand), but a throne must never go dead: no entity means tier I.
+        AscensionTier tier = level.getBlockEntity(pos) instanceof ThroneBlockEntity be
+                ? AscensionAltar.payFor(player, be.tierSelections(), ascensionBoss(state))
+                : AscensionAltar.payFor(player, AscensionTier.I, ascensionBoss(state));
         if (tier == null) return ItemInteractionResult.CONSUME;
         if (!player.getAbilities().instabuild) stack.shrink(1);
         Vec3 c = Vec3.atCenterOf(pos);
