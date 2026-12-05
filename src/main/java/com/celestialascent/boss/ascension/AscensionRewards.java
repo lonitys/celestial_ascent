@@ -30,6 +30,14 @@ public final class AscensionRewards {
     }
 
     /**
+     * Claims the trophy of a first win at {@code tier} for {@code p}; true if one was claimed now (tiers with a trophy
+     * only, once per player, boss and tier). The boss's death and the boss rush (B2b) both call it.
+     */
+    public static boolean claimTrophy(ServerPlayer p, ResourceLocation boss, AscensionTier tier) {
+        return tier.hasTrophy() && AscensionProgress.claimTrophy(p, boss, tier);
+    }
+
+    /**
      * One participant's win at {@code tier}: their progress under the group rule ({@link AscensionProgress#recordWin}), and
      * when their unlocked tier rises a line saying so ("Frost Titan: Tier II · Empowered unlocked"), while tiers are on.
      * Call it before the win's kill record ({@code Progress.recordKill}): a kill alone counts as tier I won, so after it a

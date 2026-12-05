@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.core.ModConfig;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionSync;
@@ -11,6 +12,7 @@ import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.Titans;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -19,6 +21,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -267,10 +270,40 @@ public final class AscensionWinTests {
         kill(boss);
         CompoundTag tag = boss.saveWithoutId(new CompoundTag());
         CoreTests.eq(h, 1, tag.getList("AscensionTrophies", Tag.TAG_INT_ARRAY).size(), "saved");
+        CoreTests.eq(h, 3, tag.getInt("DeathTier"), "the tier it died at is saved");
         FrostTitan back = Titans.FROST_TITAN.get().create(h.getLevel());
         back.load(tag);
         h.assertTrue(back.ascensionTrophies().contains(a.getUUID()), "loaded");
         CoreTests.cleanUp(h, boss, a);
         h.succeed();
+    }
+
+    static final String SWITCH = "b2a_win_switch";
+
+    /**
+     * The tier paid is the tier it died at: tiers switched off during the death scene change neither the splitters nor the
+     * trophy that the win already recorded. (Drop time reading activeTier() would pay nothing and lose the trophy for good.)
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = SWITCH, timeoutTicks = 260)
+    public static void tierSwitchedOffDuringTheDeathSceneStillPays(GameTestHelper h) {
+        ServerPlayer a = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5));
+        AscensionProgress.set(a, FROST, 2);
+        FrostTitan boss = frostAt(h, AscensionTier.III);
+        boss.creditDamage(a, boss.getMaxHealth() * 0.5f);
+        kill(boss);
+        h.assertTrue(boss.ascensionTrophies().contains(a.getUUID()), "its trophy decided as it dies");
+        ModConfig.ASCENSION_ENABLED.set(false);
+        h.assertTrue(boss.activeTier() == AscensionTier.I, "tiers are off now");
+        h.succeedWhen(() -> {
+            h.assertTrue(boss.isRemoved(), "the death scene is over");
+            CoreTests.eq(h, 2, count(h, a, splitters()), "the tier III splitters");
+            CoreTests.eq(h, 1, count(h, a, trophy(AscensionTier.III)), "the tier III trophy");
+            CoreTests.cleanUp(h, boss, a);
+        });
+    }
+
+    @AfterBatch(batch = SWITCH)
+    public static void restoreSwitch(ServerLevel level) {
+        ModConfig.ASCENSION_ENABLED.set(true);
     }
 }
