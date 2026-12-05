@@ -20,11 +20,9 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
-import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -35,9 +33,7 @@ import org.joml.Vector3f;
 import org.joml.Vector4f;
 import org.slf4j.Logger;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -57,21 +53,11 @@ final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
     private static final float SMALL = SummonLayout.SMALL;
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    /**
-     * Bosses whose model reaches well past their hitbox: {width while turning, height, lift} in blocks,
-     * where lift raises the feet for models that hang below their origin.
-     */
-    private static final Map<EntityType<?>, float[]> VISUAL_SIZE = new HashMap<>();
-
     private final IDrawable icon;
     private final Component title = Component.translatable("jei.celestialascent.summon");
-    private final Map<EntityType<?>, Optional<LivingEntity>> entities = new HashMap<>();
-    private ClientLevel entityLevel;
 
     SummonCategory(IGuiHelper gui) {
         this.icon = gui.createDrawableItemLike(Stars.SERAPH_ALTAR.get());
-        VISUAL_SIZE.put(Stars.SERAPH.get(), new float[]{4.6f, 3.6f, 0f});
-        VISUAL_SIZE.put(Stars.LEVIATHAN.get(), new float[]{6.5f, 3.0f, 0.5f});
     }
 
     @Override
@@ -182,28 +168,14 @@ final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
 
     /** One display copy per boss type, made in the current client level (empty if it cannot be made). */
     private Optional<LivingEntity> entity(EntityType<?> type) {
-        ClientLevel level = Minecraft.getInstance().level;
-        if (level == null) return Optional.empty();
-        if (level != entityLevel) {
-            entities.clear();
-            entityLevel = level;
-        }
-        return entities.computeIfAbsent(type, t -> {
-            try {
-                Entity e = t.create(level);
-                return e instanceof LivingEntity living ? Optional.of(living) : Optional.empty();
-            } catch (RuntimeException ex) {
-                LOGGER.warn("JEI: cannot create a display copy of {}", t, ex);
-                return Optional.empty();
-            }
-        });
+        return com.celestialascent.client.BossPreview.entity(type);
     }
 
     /** Draws the boss standing in its box, scaled to fit and turning slowly. */
     private void renderBoss(GuiGraphics g, LivingEntity e) {
         float boxW = BOX_X1 - BOX_X0, boxH = BOX_Y1 - BOX_Y0;
         boolean dragon = e instanceof EnderDragon;
-        float[] size = VISUAL_SIZE.get(e.getType());
+        float[] size = com.celestialascent.client.BossPreview.visualSize(e.getType());
         float scale;
         if (dragon) scale = boxW / 15f; // seen from above, its wings span about 13 blocks
         else if (size != null) scale = Math.min(boxH * 0.95f / size[1], boxW * 0.95f / size[0]);
@@ -227,7 +199,7 @@ final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
             InventoryScreen.renderEntityInInventory(g, (BOX_X0 + BOX_X1) / 2f, feet, scale, new Vector3f(), pose, tilt, e);
         } catch (RuntimeException ex) {
             LOGGER.warn("JEI: cannot render {}", e.getType(), ex);
-            entities.put(e.getType(), Optional.empty());
+            com.celestialascent.client.BossPreview.broken(e.getType());
         } finally {
             g.disableScissor();
         }
