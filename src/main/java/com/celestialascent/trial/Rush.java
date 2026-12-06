@@ -2,17 +2,23 @@ package com.celestialascent.trial;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossDrops;
+import com.celestialascent.boss.ascension.AscensionAltar;
+import com.celestialascent.boss.ascension.AscensionItems;
+import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.economy.Coins;
+import com.celestialascent.progress.Progress;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.StringRepresentable;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -105,5 +111,64 @@ public enum Rush implements StringRepresentable {
         long sum = 0;
         for (BossDrops.Drop d : entry.get().drops()) sum += (long) (d.min() + d.max()) * Coins.unitValue(new ItemStack(d.item().get()));
         return sum;
+    }
+
+    /** Whether {@code p} may start this rush (decision D2): every one of its bosses killed once; the Great Rush: the other three won, any tier. */
+    public boolean unlocked(Player p) {
+        if (this == GREAT) return TrialProgress.won(p, TITANS) && TrialProgress.won(p, EMPIRE_ABYSS) && TrialProgress.won(p, STARS);
+        for (ResourceLocation boss : bosses) if (!Progress.has(p, boss)) return false;
+        return true;
+    }
+
+    /** The highest tier {@code p} may start it at (decision D3): the lowest tier unlocked among its bosses; I with tiers off. */
+    public AscensionTier cap(Player p) {
+        if (!AscensionTier.enabled()) return AscensionTier.I;
+        int cap = AscensionTier.MAX;
+        for (ResourceLocation boss : bosses) cap = Math.min(cap, AscensionProgress.unlocked(p, boss).number);
+        return AscensionTier.of(cap);
+    }
+
+    /** Whether {@code p} can pay a run at {@code tier} (in creative always). */
+    public boolean canPay(Player p, AscensionTier tier) {
+        if (p.getAbilities().instabuild) return true;
+        if (AscensionAltar.seals(p) < seals()) return false;
+        int need = splittersPerBoss(tier);
+        for (ResourceLocation boss : bosses) if (AscensionAltar.splitters(p, boss) < need) return false;
+        return true;
+    }
+
+    /** Takes a run's cost (check {@link #canPay} first) and returns what it took, for a refund (decision D15); nothing in creative. */
+    public List<ItemStack> pay(Player p, AscensionTier tier) {
+        if (p.getAbilities().instabuild) return List.of();
+        List<ItemStack> taken = new ArrayList<>(AscensionAltar.take(p, s -> s.is(AscensionItems.SEAL.get()), seals()));
+        int need = splittersPerBoss(tier);
+        if (need > 0) {
+            for (ResourceLocation boss : bosses) {
+                taken.addAll(AscensionAltar.take(p, s -> s.is(AscensionItems.SPLITTER.get()) && boss.equals(AscensionItems.bossOf(s)), need));
+            }
+        }
+        return List.copyOf(taken);
+    }
+
+    /** What {@code p} lacks for a run at {@code tier}: "1 Ascension Seal, 2 Sun Herald splitters" (its parts are siblings). */
+    public MutableComponent missing(Player p, AscensionTier tier) {
+        MutableComponent out = Component.empty();
+        boolean first = true;
+        int seals = Math.max(0, seals() - AscensionAltar.seals(p));
+        if (seals > 0) {
+            out.append(seals == 1 ? Component.translatable("trial.celestialascent.cost.seal") : Component.translatable("trial.celestialascent.cost.seals", seals));
+            first = false;
+        }
+        int need = splittersPerBoss(tier);
+        for (ResourceLocation boss : bosses) {
+            int miss = Math.max(0, need - AscensionAltar.splitters(p, boss));
+            if (miss == 0) continue;
+            if (!first) out.append(", ");
+            Component name = Component.translatable("entity." + boss.getNamespace() + "." + boss.getPath());
+            out.append(miss == 1 ? Component.translatable("trial.celestialascent.cost.boss_splitter", name)
+                    : Component.translatable("trial.celestialascent.cost.boss_splitters", miss, name));
+            first = false;
+        }
+        return out;
     }
 }

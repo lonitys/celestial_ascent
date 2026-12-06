@@ -677,5 +677,9 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.rush.empire_abyss.condition", "Besiege das Wächterkonstrukt, den Ender-Koloss und den Leerenherrscher einmal.");
         de("trial.celestialascent.rush.stars.condition", "Besiege den Astralseraph, den Nebelleviathan und den Sonnenherold einmal.");
         de("trial.celestialascent.rush.great.condition", "Gewinne die anderen drei Anstürme, auf beliebiger Stufe.");
+        de("trial.celestialascent.cost.seal", "1 Aufstiegssiegel");
+        de("trial.celestialascent.cost.seals", "%s Aufstiegssiegel");
+        de("trial.celestialascent.cost.boss_splitter", "1 Aufstiegssplitter (%s)");
+        de("trial.celestialascent.cost.boss_splitters", "%s Aufstiegssplitter (%s)");
     }
 }

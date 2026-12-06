@@ -23,6 +23,8 @@ public final class CelestialAscent {
         // Load content classes so their static registrations are queued before the registers fire.
         Progress.TYPE.getClass();
         com.celestialascent.boss.ascension.AscensionProgress.TYPE.getClass();
+        com.celestialascent.trial.TrialProgress.TYPE.getClass();
+        com.celestialascent.trial.TrialStash.TYPE.getClass();
         ArmorTiers.init();
         com.celestialascent.economy.Economy.init();
         com.celestialascent.titans.Titans.init();

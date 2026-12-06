@@ -19,6 +19,8 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Predicate;
 
 /**
@@ -143,7 +145,8 @@ public final class AscensionAltar {
         return t;
     }
 
-    private static int count(Player p, Predicate<ItemStack> what) {
+    /** Items that match in the player's whole inventory (main, hotbar, armor, off-hand). Public for B2b's rush. */
+    public static int count(Player p, Predicate<ItemStack> what) {
         Inventory inv = p.getInventory();
         int n = 0;
         for (int i = 0; i < inv.getContainerSize(); i++) {
@@ -153,16 +156,23 @@ public final class AscensionAltar {
         return n;
     }
 
-    private static void take(Player p, Predicate<ItemStack> what, int n) {
+    /**
+     * Takes {@code n} matching items from the inventory in slot order and returns what it took (a copy per stack it took
+     * from); it takes what there is, so check the count first. Public for B2b's rush, which keeps what it took for a refund.
+     */
+    public static List<ItemStack> take(Player p, Predicate<ItemStack> what, int n) {
         Inventory inv = p.getInventory();
+        List<ItemStack> taken = new ArrayList<>();
         for (int i = 0; i < inv.getContainerSize() && n > 0; i++) {
             ItemStack s = inv.getItem(i);
             if (what.test(s)) {
                 int t = Math.min(n, s.getCount());
+                taken.add(s.copyWithCount(t));
                 s.shrink(t);
                 n -= t;
             }
         }
+        return taken;
     }
 
     /**
