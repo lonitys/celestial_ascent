@@ -12,10 +12,13 @@ import com.celestialascent.trial.TrialProgress;
 import com.celestialascent.trial.TrialStash;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
@@ -23,9 +26,11 @@ import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -42,7 +47,7 @@ import java.util.function.Predicate;
 public final class TrialPlayerTests {
     private TrialPlayerTests() {}
 
-    static final String UNLOCK = "b2b_unlock", UNLOCK_OFF = "b2b_unlock_off", COST = "b2b_cost", SAVES = "b2b_saves";
+    static final String UNLOCK = "b2b_unlock", UNLOCK_OFF = "b2b_unlock_off", COST = "b2b_cost", SAVES = "b2b_saves", STASH = "b2b_stash";
 
     private static ResourceLocation id(String path) {
         return TrialTestKit.id(path);
@@ -222,6 +227,132 @@ public final class TrialPlayerTests {
         h.assertTrue(Math.abs(p.experienceProgress - 0.25f) < 1e-6, "the XP bar back");
         h.assertTrue(TrialStash.get(p).isEmpty(), "the stash is empty");
         h.assertFalse(TrialStash.restore(p), "nothing to give back twice");
+        h.succeed();
+    }
+
+    /** A sword with an enchantment, a custom name and damage: components a stash must keep. */
+    private static ItemStack namedSword(GameTestHelper h) {
+        ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+        sword.enchant(h.getLevel().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.SHARPNESS), 4);
+        sword.set(DataComponents.CUSTOM_NAME, Component.literal("Edge of Dusk"));
+        sword.setDamageValue(17);
+        return sword;
+    }
+
+    private static GlobalPos altarOf(GameTestHelper h) {
+        return GlobalPos.of(h.getLevel().dimension(), h.absolutePos(new BlockPos(8, 2, 8)));
+    }
+
+    /** A stack's components survive stash, the codec and restore; a stack that no longer parses costs only its own slot. */
+    @GameTest(template = CoreTests.FLOOR, batch = STASH)
+    public static void trialStashKeepsComponentsAndSkipsAnUnreadableStack(GameTestHelper h) {
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
+        ItemStack sword = namedSword(h);
+        p.getInventory().setItem(3, sword.copy());
+        p.getInventory().setItem(7, new ItemStack(Items.BREAD, 9));
+        TrialStash.stash(p, altarOf(h));
+        var ops = h.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE);
+        Tag saved = TrialStash.CODEC.encodeStart(ops, TrialStash.get(p)).getOrThrow();
+        TrialStash back = TrialStash.CODEC.parse(ops, saved).getOrThrow();
+        p.setData(TrialStash.TYPE, back);
+        h.assertTrue(TrialStash.restore(p), "given back");
+        h.assertTrue(ItemStack.matches(sword, p.getInventory().getItem(3)), "the enchantment, the name and the damage kept, in its own slot");
+        CompoundTag broken = (CompoundTag) saved.copy();
+        ListTag items = broken.getList("items", Tag.TAG_COMPOUND);
+        items.getCompound(3).putString("id", "gone_mod:lost_blade"); // an item of a removed mod
+        TrialStash lenient = TrialStash.CODEC.parse(ops, broken).getOrThrow();
+        CoreTests.eq(h, back.items().size(), lenient.items().size(), "every slot keeps its index");
+        h.assertTrue(lenient.items().get(3).isEmpty(), "the unreadable stack is skipped");
+        h.assertTrue(ItemStack.matches(new ItemStack(Items.BREAD, 9), lenient.items().get(7)), "the rest of the stash loads");
+        h.succeed();
+    }
+
+    /** A restore puts a stack whose slot is taken elsewhere, and drops what has no room at the player's feet. */
+    @GameTest(template = CoreTests.FLOOR, batch = STASH)
+    public static void trialStashRestoreFindsRoomOrDrops(GameTestHelper h) {
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
+        Inventory inv = p.getInventory();
+        inv.setItem(2, new ItemStack(Items.GOLDEN_APPLE, 3));
+        inv.setItem(4, new ItemStack(Items.ENDER_PEARL, 8));
+        TrialStash.stash(p, altarOf(h));
+        inv.setItem(2, new ItemStack(Items.COBBLESTONE, 20)); // picked up after the respawn, before the restore
+        h.assertTrue(TrialStash.restore(p), "given back");
+        h.assertTrue(inv.getItem(2).is(Items.COBBLESTONE) && inv.getItem(2).getCount() == 20, "the stack in the slot stays");
+        CoreTests.eq(h, 3, inv.countItem(Items.GOLDEN_APPLE), "the displaced stack elsewhere in the inventory");
+        h.assertTrue(inv.getItem(4).is(Items.ENDER_PEARL) && inv.getItem(4).getCount() == 8, "a free slot gets its own stack");
+        ItemStack apples = new ItemStack(Items.GOLDEN_APPLE, 3);
+        inv.clearContent();
+        inv.setItem(2, apples.copy());
+        TrialStash.stash(p, altarOf(h));
+        for (int i = 0; i < 36; i++) inv.setItem(i, new ItemStack(Items.DIRT, 64)); // a full inventory
+        h.assertTrue(TrialStash.restore(p), "given back again");
+        List<ItemEntity> dropped = h.getLevel().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(3),
+                e -> ItemStack.matches(apples, e.getItem()));
+        CoreTests.eq(h, 1, dropped.size(), "no room: dropped at the feet");
+        dropped.forEach(ItemEntity::discard);
+        h.succeed();
+    }
+
+    /**
+     * A second stash while one is held (a death handler firing twice, a second death before the restore) never loses
+     * anything: the held slots and altar stay, what the second finds is added, the XP summed in points; one restore gives
+     * back both.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = STASH)
+    public static void trialStashTwiceMerges(GameTestHelper h) {
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
+        Inventory inv = p.getInventory();
+        inv.setItem(0, new ItemStack(Items.DIAMOND_SWORD));
+        inv.setItem(9, new ItemStack(Items.GOLD_INGOT, 30));
+        p.experienceLevel = 7;
+        p.totalExperience = 160;
+        p.experienceProgress = 0.5f;
+        GlobalPos altar = altarOf(h);
+        TrialStash.stash(p, altar);
+        inv.setItem(0, new ItemStack(Items.IRON_PICKAXE)); // picked up before the second call, one in the first's slot
+        inv.setItem(20, new ItemStack(Items.EMERALD, 4));
+        p.containerMenu.setCarried(new ItemStack(Items.ARROW, 6));
+        p.experienceLevel = 2;
+        p.totalExperience = 30;
+        p.experienceProgress = 0.25f;
+        TrialStash.stash(p, GlobalPos.of(h.getLevel().dimension(), h.absolutePos(new BlockPos(1, 2, 1))));
+        h.assertTrue(inv.isEmpty() && p.containerMenu.getCarried().isEmpty(), "cleared again");
+        CoreTests.eq(h, List.of(0, 0), List.of(p.experienceLevel, p.totalExperience), "no XP left");
+        CoreTests.eq(h, Optional.of(altar), TrialStash.get(p).altar(), "the held stash's altar stays");
+        TrialStash.stash(p, altar); // a third call on nothing adds nothing
+        h.assertTrue(TrialStash.restore(p), "given back once");
+        h.assertTrue(inv.getItem(0).is(Items.DIAMOND_SWORD), "the held stash's slot wins");
+        CoreTests.eq(h, List.of(1, 30, 1, 4, 6), List.of(inv.countItem(Items.DIAMOND_SWORD), inv.countItem(Items.GOLD_INGOT),
+                inv.countItem(Items.IRON_PICKAXE), inv.countItem(Items.EMERALD), inv.countItem(Items.ARROW)), "everything from both calls");
+        // 7 levels and a half: 101.5 points; 2 levels and a quarter: 18.75; together 120.25 = level 8 (112) and 8.25 of its 23.
+        CoreTests.eq(h, List.of(8, 190), List.of(p.experienceLevel, p.totalExperience), "the summed XP");
+        h.assertTrue(Math.abs(p.experienceProgress - 8.25f / 23f) < 1e-4, "the summed XP's bar: " + p.experienceProgress);
+        h.assertFalse(TrialStash.restore(p), "nothing to give back twice");
+        h.succeed();
+    }
+
+    /** The stash goes with the death to the respawned player (the attachment's copy on death) and is given back there. */
+    @GameTest(template = CoreTests.FLOOR, batch = STASH)
+    public static void trialStashCopiedOnDeath(GameTestHelper h) {
+        ServerPlayer dead = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
+        ItemStack sword = namedSword(h);
+        dead.getInventory().setItem(0, sword.copy());
+        dead.getInventory().setItem(38, new ItemStack(Items.ELYTRA)); // the chest slot
+        dead.containerMenu.setCarried(new ItemStack(Items.ARROW, 5));
+        dead.experienceLevel = 12;
+        dead.totalExperience = 300;
+        dead.experienceProgress = 0.5f;
+        GlobalPos altar = altarOf(h);
+        TrialStash.stash(dead, altar);
+        ServerPlayer respawned = TrialTestKit.playerOnFloor(h, new Vec3(6.5, 2, 6.5));
+        respawned.getInventory().clearContent(); // a respawned player starts empty (a test player gets the Codex at its login)
+        respawned.restoreFrom(dead, false); // what PlayerList.respawn does after a death
+        CoreTests.eq(h, Optional.of(altar), TrialStash.get(respawned).altar(), "the stash went with the death");
+        h.assertTrue(TrialStash.restore(respawned), "given back to the new player");
+        Inventory inv = respawned.getInventory();
+        h.assertTrue(ItemStack.matches(sword, inv.getItem(0)) && inv.getItem(38).is(Items.ELYTRA), "every stack in its own slot, components and all");
+        CoreTests.eq(h, 5, inv.countItem(Items.ARROW), "the cursor's stack back");
+        CoreTests.eq(h, List.of(12, 300), List.of(respawned.experienceLevel, respawned.totalExperience), "the XP back");
         h.succeed();
     }
 }

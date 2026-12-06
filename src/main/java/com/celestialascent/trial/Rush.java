@@ -163,7 +163,11 @@ public enum Rush implements StringRepresentable {
         return List.copyOf(taken);
     }
 
-    /** What {@code p} lacks for a run at {@code tier}: "1 Ascension Seal, 2 Sun Herald splitters" (its parts are siblings). */
+    /**
+     * What {@code p} lacks for a run at {@code tier}: "1 Ascension Seal, 2 Sun Herald splitters" (its parts are siblings).
+     * For the refusal after {@link #canPay} said no. It ignores creative: it counts the inventory even for a creative player,
+     * who pays nothing.
+     */
     public MutableComponent missing(Player p, AscensionTier tier) {
         MutableComponent out = Component.empty();
         boolean first = true;
