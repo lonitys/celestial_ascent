@@ -75,9 +75,10 @@ import java.util.UUID;
  * A hidden target's cover is burnt open by the laser (an arena edit), or the Construct teleports.
  *
  * <p>As the Ender Colossus's guard (a minor boss it calls in its stage changes, {@link #setGuardOf}) it raises no pylons
- * and calls no drones, starts no attack before its Colossus's stage-change scene is over ({@link #holdAttacks}), and
- * dies with its Colossus ({@link #dieWithParent}: no loot, no XP, nobody's kill); every {@link BossMinion#BOSS_CHECK_TICKS}
- * ticks it looks for its Colossus as a minion looks for its boss ({@link #checkParent}).
+ * and calls no drones, starts no attack before its Colossus's stage-change scene is over ({@link #holdAttacks}), hits at
+ * its Colossus's Ascension tier with its own tier I health ({@link #damageFactor}), and dies with its Colossus
+ * ({@link #dieWithParent}: no loot, no XP, nobody's kill); every {@link BossMinion#BOSS_CHECK_TICKS} ticks it looks for
+ * its Colossus as a minion looks for its boss ({@link #checkParent}).
  *
  * <p>Its legs hang from "body": the flinch tilts the torso. Every effect spares its own drones (the framework's
  * {@code enemiesIn}). It has the full 2.0 animation set (tools/art/bosses/sentinel_construct_anims.py, made to the
@@ -1359,6 +1360,33 @@ public class SentinelConstruct extends CelestialBoss {
     @Nullable
     public UUID guardOf() {
         return guardOf;
+    }
+
+    /**
+     * The boss it guards if that is alive and loaded in this level, else null (always null on a client): a minion's rule
+     * for its boss ({@link BossMinion#boss}). Its hits read it ({@link #damageFactor}).
+     */
+    @Nullable
+    public CelestialBoss parent() {
+        if (guardOf == null || !(level() instanceof ServerLevel s)) return null;
+        return s.getEntity(guardOf) instanceof CelestialBoss p && p.isAlive() && !p.isRemoved() ? p : null;
+    }
+
+    /**
+     * Its hits' multiplier: its own ({@link CelestialBoss#damageFactor}: the sentinel_construct section's tuning at its own
+     * tier, I for a guard, and as a minor boss no gear scaling), times, as a guard, its Colossus's tier's damage
+     * ({@link com.celestialascent.boss.ascension.AscensionTier#damage}; B2a, the coordinator's decision on Task 23). A guard
+     * is an add: like a minion ({@link BossMinion#damageFactor}) it hits at its boss's tier, and like every add it takes
+     * neither the tier's health nor its reinforcements. The tier is read from the Colossus at each hit and never kept on the
+     * guard: its own tier stays I, so it records no win, pays nothing and shows no numeral on its bar. Its Colossus not
+     * loaded (unloaded, or gone before its next check, {@link #checkParent}): tier I, as a minion falls back to its boss's
+     * type. Every hit of its own goes through here ({@link #strike}); the one-shot cap takes it by the Sentinel's row.
+     * Server side, as damage is.
+     */
+    @Override
+    public double damageFactor() {
+        CelestialBoss p = parent();
+        return p == null ? super.damageFactor() : super.damageFactor() * p.activeTier().damage();
     }
 
     /**

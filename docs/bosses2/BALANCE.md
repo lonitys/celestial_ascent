@@ -2523,6 +2523,8 @@ Unchanged on purpose: the per-call counts (`STAGE_MINIONS` {0, 2, 3}, `SHIELD_DR
 
 If a boss's tier drops mid-fight, which only the `ascension.enabled` toggle or a test can cause, new adds are refused (every cap reads `activeTier()` when it counts) and the extras stay until they die. Nothing culls them for the drop: B1's strict-cap rules go on as at any tier, on the smaller number (a guard that steps out over the Colossus's cap still sends the youngest Riftling away, and a forgotten wraith that comes back over the Sovereign's cap leaves).
 
+**The Colossus's guards hit at its tier** (Task 23 fix, decision 5 below). A guard is a Sentinel Construct, a boss of its own type that keeps tier I as its own tier, and takes the Colossus's tier's damage only (`SentinelConstruct.damageFactor`, read at each hit), never its health or a reinforcement. At a tier IV Colossus under Standard a guard's charge of 12 hits for 21 (x1.75), and the guard keeps tier I's 300 health. A guard whose Colossus is not loaded hits at tier I. Pinned by `AscensionWiringTests` (`b2a_tier_guards`: the guards a tier IV and a tier I Colossus call in a real stage change, and a guard whose Colossus is not loaded).
+
 Tests: `MoreAddsTests` (`b2a_adds`: the minion cap on every boss, the three summon gates, the Colossus's crowd, the Sovereign's wraith call and a returning wraith; `b2a_adds_dismiss`: the youngest Riftlings sent away over nine). B1's strict-cap tests (`BalanceTests.colossus*`, `sovereign*`, `MinionTests.minionCapHolds`, the Sentinel's, Seraph's and Leviathan's cap tests) run at tier I and pass unchanged.
 
 #### Tier IV: longer hazards
@@ -2627,7 +2629,8 @@ the damage further. R1 to R3 hold at tier I (`OneShotCapTests.tierOneHitsStayUnd
 ### Tier bench
 
 The tables and notes up to "After the Task 21 fix" are Task 21's run, before the fix that keeps floored defences in
-their real stage ("Tier III: earlier moves"). "After the Task 21 fix" re-measures with it.
+their real stage ("Tier III: earlier moves"). "After the Task 21 fix" re-measures with it. "After the Task 23 fix"
+re-measures the Ender Colossus with its guards hitting at its tier (decision 5).
 
 Run on `84e3c4ad` with this task's changes (the commit that adds this section). Following the coordinator's amendment,
 the 40 tier tests and B1's ten Standard solo tests share one Gradle run, so tier I is also measured in the same run.
@@ -2816,6 +2819,34 @@ The other four bosses (Tide, Storm, Nebula Leviathan, Sun Herald) came out tick 
   x1.43, met (recorded). Against this run's tier I (1706, see above) that is x1.54. The Seraph is the farthest at
   x2.01.
 
+**After the Task 23 fix (the guards hit at the tier).** The Colossus's guards now take its tier's damage (decision 5).
+The Colossus's four tier tests and its Standard solo test ran again on `fefb4561` with the fix, then once more with
+the fix's hook taken out (the control):
+
+```
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_ender_colossus_[2-5]|fight_ender_colossus_standard_1):'
+```
+
+- **All 5 passed** (the Gradle run took 2 minutes 53 seconds). The Ender Colossus stays inside `STRETCH` at every
+  tier: 0.917, 0.860, 0.926 and 0.966. Its tier V fight is x1.74 of tier I, down from x1.78. The tier V goal stays
+  missed (recorded).
+- **The control** matches the run "After the Task 21 fix" tick for tick at tiers II to V (3800, 4163, 5142, 6174).
+  So every change at those tiers comes from the guards' larger hits, not from the five tests running on their own.
+- **Tier I** is the same fight with or without the fix (its guards take x1): 3453 with the fix, 3455 in the control,
+  3457 before. That is run noise of at most 4 ticks.
+
+| Ender Colossus | I (run) | II (x1.2) | III (x1.4) | IV (x1.6) | V (x1.8) | V/I |
+|---|---|---|---|---|---|---|
+| Median, before / after | 3457 / 3453 | 3800 / 3807 | 4163 / 4165 | 5142 / 5125 | 6174 / 6016 | 1.78 / 1.74 |
+| Stretch, before / after | | 0.915 / 0.917 | 0.859 / 0.860 | 0.929 / 0.926 | 0.991 / 0.966 | |
+| Healed (mean share), before / after | 0.105 / 0.103 | 0.113 / 0.113 | 0.107 / 0.109 | 0.141 / 0.133 | 0.174 / 0.158 | |
+
+- **Why a fight can get shorter.** The bench's attackers leave the guards alone and never die (their absorption comes
+  back every tick), so a guard's larger hit changes no attacker's swing. It changes how the seeded fights play out.
+  The mechanism is not isolated. What the logs show is that the Colossus healed less from its crystals at tiers IV
+  and V (0.133 and 0.158 of its max health, against 0.141 and 0.174), and its tier V median dropped by 158 ticks
+  (2.6 %). Tiers II and III moved by 7 and 2 ticks.
+
 **Tier V survey.** Finale x1.5 x gear x2.5 x tier V x2 = x7.5 on every hit before the cap. The numbers come from the
 `[SurveyCap]` lines.
 
@@ -2853,14 +2884,19 @@ The other four bosses (Tide, Storm, Nebula Leviathan, Sun Herald) came out tick 
   all (`minionHitIsCapped`, `minionSwingIsCapped`, and `minionOfAGoneBossIsCapped` with its boss unloaded); the
   Colossus's guards are Sentinel Constructs, capped by the Sentinel's row (`sentinelChargeIsCapped`). The Colossus's
   bullets and the Herald's sun fire have their own tests (`colossusBulletIsCapped`, `heraldSunFireIsCapped`).
+- The survey never meets the Colossus's guards: it runs no stage change (`no_pillars_guards`). Since the Task 23 fix
+  they hit at the Colossus's tier (decision 5), still without gear scaling, so their largest hit (12) at tier V under
+  Finale is 12 x 1.5 x 2 = 36 before armor, 54 on Hard: under the Sentinel row's cap of 78.70, which takes a guard's
+  hit (`AscensionWiringTests.guardsHitAtTheirColossusTier` pins the row).
 
 ### Decisions taken where the spec was silent
 
 The plan's thirteen, corrected where the execution changed them, with the decisions taken during it in their items,
 each with its task and its reason: the tier paid at a death (2), the one-shot cap at HIGH with a LOWEST backstop (3),
-earlier moves for threats only (4), the Frost walls and the throne's respite (6), the rage's floored defences (7), the
-pylon's chooser (9), the hands, the paid summon's confirmation and the switch keeping a choice (10), the trophy's look
-(11) and the tier bench's result (13). The numbers and tests are in the sections above.
+earlier moves for threats only (4), the Colossus's guards at its tier (5), the Frost walls and the throne's respite
+(6), the rage's floored defences (7), the pylon's chooser (9), the hands, the paid summon's confirmation and the switch
+keeping a choice (10), the trophy's look (11) and the tier bench's result (13). The numbers and tests are in the
+sections above.
 
 1. **The group rule in tiers won.** The spec's `min(own + 1, N + 1)` counts unlocked tiers; the attachment stores the
    highest tier won, so a win at tier N gives each participant `max(won, min(won + 1, N))` (`AscensionProgress.afterWin`)
@@ -2904,9 +2940,17 @@ pylon's chooser (9), the hands, the paid summon's confirmation and the switch ke
    `2 + phase()`) stay. The pending-summon counts the spec names are those the caps count (`guardsPending`, the missing
    wraiths within their grace): they count against the larger cap. Heals, shields and hazards are no adds. The caps
    read the active tier as they count: a tier dropped mid-fight (only the switch or a test can) refuses new adds and
-   leaves the extras until they die. The Colossus's guards are bosses of their own type (minor bosses): they come at
-   tier I with the sentinel_construct section's tuning, as in B1, and the tier reaches them only through the Colossus's
-   larger cap.
+   leaves the extras until they die. **The Colossus's guards hit at its tier** (Task 23 fix, coordinator decision of
+   2026-12-06). They are bosses of their own type (minor bosses) with the sentinel_construct section's tuning, as in
+   B1, and like every add they take the tier's damage only: `SentinelConstruct.damageFactor` multiplies their own by the
+   Colossus's `activeTier().damage()`, read at each hit, as a minion hits through its boss's `damageFactor`. They take
+   neither the tier's health nor a reinforcement, and their own tier stays I: a guard saves no tier, shows no numeral
+   on its bar and records no win or reward (minor bosses pay nothing, item 2). A guard whose Colossus is not loaded
+   hits at tier I (B1 decision 9's rule for an orphaned minion), and the Sentinel's row caps a guard's hit (item 3).
+   The tier also reaches them through the Colossus's larger cap. The reason: the plan's file table had the guards
+   inherit the tier, but no task built it, so they hit at tier I at every tier. Full tier health would lengthen a fight
+   the tier bench shows inside `STRETCH`, so they take the damage alone, as the minions do. Re-measured with it, the
+   Colossus stays inside `STRETCH` at every tier (0.966 at tier V; "Tier bench", "After the Task 23 fix").
 6. **Longer hazards: an explicit list.** Arena hazards and lingering zones only (Tasks 9 and 10 list each with its
    constant); not windows, warnings, the effects a hit leaves, defensive states (B1 decision 25: the Magma shell, the
    Sentinel's shield, the Colossus's crystals, the Seraph's choir), hazards on their own clocks or what stands all fight.
@@ -2970,7 +3014,8 @@ pylon's chooser (9), the hands, the paid summon's confirmation and the switch ke
     looks less stretched (the Magma Titan, 1706 against 1840). The spec's goal (tier V at most x1.5 of tier I) is
     recorded until a stage V exists, then checked (`goalChecked`). The tier V survey's victim wears no armor: the cap is
     a pre-armor number. **The result** (Task 21 and its fix):
-    - every tier of every boss is within `STRETCH` after the fix (the Seraph's tiers IV and V failed before it: item 4);
+    - every tier of every boss is within `STRETCH` after the fix (the Seraph's tiers IV and V failed before it: item 4),
+      and the Colossus stays within it with its guards at its tier (Task 23 fix, item 5: 0.966 at tier V, x1.74);
     - the tier V goal is missed, recorded and not checked: by all ten in Task 21's run (x1.51 to x2.27), by nine of ten
       after the fix. The Magma Titan then meets it against its target (x1.43), not against that run's tier I (x1.54);
       the Seraph is the farthest (x2.01). Nothing is tuned for it (coordinator decision 13) until Evolution 2.0 adds

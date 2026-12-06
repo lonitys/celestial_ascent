@@ -507,9 +507,13 @@ damage and the gear scaling multiply every hit).
   every boss, the one-shot cap, the tier bench. Numbers and decisions in `docs/bosses2/BALANCE.md`, "B2a: Ascension
   tiers". Open:
   - sub-project C re-measures the tier bench with stage IV and V gear (`AscensionBenchTests.goalChecked` turns the
-    goal's check on by itself); with stage III gear nine of ten bosses miss the tier V goal (recorded, not tuned);
-  - the Ender Colossus's guards come at tier I whatever the Colossus's tier (the plan's file table had them inherit it;
-    no task built it): to be decided.
+    goal's check on by itself); with stage III gear nine of ten bosses miss the tier V goal (recorded, not tuned).
+
+  Closed: the Ender Colossus's guards came at tier I whatever the Colossus's tier (the plan's file table had them
+  inherit it; no task built it). Done in the Task 23 fix (coordinator decision): they hit at the Colossus's tier,
+  damage only, like every add (`SentinelConstruct.damageFactor`); their own tier stays I (tier I's health, no
+  reinforcement, no win or reward, no numeral), and a guard whose Colossus is not loaded hits at tier I. The Colossus's
+  tier bench rows: BALANCE.md, "Tier bench".
 
 ### Effects (Fx 2.0, `feature/bosses-2-fx`)
 

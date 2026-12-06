@@ -1,10 +1,15 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.ascension.OneShotCap;
+import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.core.ModConfig;
+import com.celestialascent.empire.EnderColossus;
+import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.Titans;
 import net.minecraft.core.BlockPos;
@@ -21,7 +26,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.List;
 import java.util.UUID;
 
-/** The tier on the boss (B2a spec §1, "Layering"; §4 "Saves"): health, damage, the save, what stays B1's. */
+/**
+ * The tier on the boss (B2a spec §1, "Layering"; §4 "Saves"): health, damage, the save, what stays B1's; the Ender
+ * Colossus's guards hit at its tier.
+ */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class AscensionWiringTests {
@@ -177,6 +185,115 @@ public final class AscensionWiringTests {
             boss.discard();
         }
         h.succeed();
+    }
+
+    // ------------------------------------------------------------------ the Ender Colossus's guards (Task 23 fix)
+
+    /** The guards' tests: the Colossus's AI runs its real stage change, so a batch of their own. */
+    static final String GUARDS = "b2a_tier_guards";
+    /** A guard's blow in the guards' tests: far below the one-shot cap at any tier and preset. */
+    private static final float GUARD_BLOW = 4;
+
+    /**
+     * A tier IV Colossus's guards hit at its tier (the coordinator's decision on Task 23): each guard its real stage change
+     * calls hits tier I's blow x1.75 (tier IV's damage), keeps tier I's health and its own tier I (not saved, no numeral
+     * on its bar), and is capped by the Sentinel's row. A guard whose Colossus is not loaded (its record read back with a
+     * Colossus that resolves to nothing) hits at tier I.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = GUARDS)
+    public static void guardsHitAtTheirColossusTier(GameTestHelper h) {
+        calledGuards(h, AscensionTier.IV, (boss, guards, victim) -> {
+            BossTuning own = BossTuning.forBoss(guards.get(0).bossId().getPath()); // a guard's tier I: its section's tuning
+            DifficultyWiringTests.near(h, 1.75, AscensionTier.IV.damage(), 1e-12, "tier IV's damage (the default)");
+            h.assertTrue(boss.barName().getString().contains(" " + AscensionTier.IV.roman()), "the Colossus's bar shows IV");
+            for (SentinelConstruct g : guards) {
+                CoreTests.eq(h, boss, g.parent(), "a guard knows its Colossus");
+                DifficultyWiringTests.near(h, GUARD_BLOW * own.damage() * AscensionTier.IV.damage(), blow(h, g, victim), 0.01,
+                        "a guard's blow at a tier IV Colossus: tier I's x1.75");
+                DifficultyWiringTests.near(h, own.health(), g.tuning().health(), 1e-9, "a guard's health factor: tier I's");
+                DifficultyWiringTests.near(h, g.baseMaxHealth() * own.health(), g.healBase(), 0.05, "a guard's health: tier I's");
+                CoreTests.eq(h, AscensionTier.I, g.ascensionTier(), "a guard's own tier");
+                CoreTests.eq(h, AscensionTier.I, g.activeTier(), "the tier a guard fights at as a boss");
+                h.assertFalse(g.saveWithoutId(new CompoundTag()).contains("AscensionTier"), "a guard saves no tier");
+                h.assertFalse(g.barName().getString().contains(" " + AscensionTier.IV.roman()), "a guard's bar shows no tier");
+                CoreTests.eq(h, BossReference.row("sentinel_construct"), OneShotCap.rowOf(g.damageSources().mobAttack(g)),
+                        "a guard's hit is capped by the Sentinel's row");
+            }
+            SentinelConstruct orphan = guards.get(0);
+            CompoundTag tag = orphan.saveWithoutId(new CompoundTag());
+            tag.putUUID("GuardOf", UUID.randomUUID());
+            orphan.load(tag);
+            h.assertTrue(orphan.guardOf() != null && orphan.parent() == null, "its Colossus is not loaded");
+            DifficultyWiringTests.near(h, GUARD_BLOW * own.damage(), blow(h, orphan, victim), 0.01,
+                    "a guard whose Colossus is not loaded: tier I's blow");
+        });
+    }
+
+    /** A tier I Colossus's guards hit as in B1: their section's tuning alone, B1's health. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = GUARDS)
+    public static void guardsOfATierOneColossusHitAsBefore(GameTestHelper h) {
+        calledGuards(h, AscensionTier.I, (boss, guards, victim) -> {
+            BossTuning own = BossTuning.forBoss(guards.get(0).bossId().getPath());
+            for (SentinelConstruct g : guards) {
+                CoreTests.eq(h, boss, g.parent(), "a guard knows its Colossus");
+                DifficultyWiringTests.near(h, GUARD_BLOW * own.damage(), blow(h, g, victim), 0.01, "a guard's blow at a tier I Colossus");
+                DifficultyWiringTests.near(h, g.baseMaxHealth() * own.health(), g.healBase(), 0.05, "a guard's health");
+            }
+        });
+    }
+
+    /** What the guards' tests check: the Colossus, its two guards of stage 2 and the victim. */
+    private interface GuardCheck {
+        void check(EnderColossus boss, List<SentinelConstruct> guards, ServerPlayer victim);
+    }
+
+    /**
+     * The two guards an Ender Colossus at {@code tier} calls in its real stage change into stage 2 (its AI runs, its own
+     * attacks idle, its Riftlings taken away each tick), checked once both have stepped out and had an AI step of their
+     * own (their first scaling) and the victim can be hurt: still inside the stage-change scene, so they hold their
+     * attacks. Everything is removed afterwards, also after a failed check.
+     */
+    private static void calledGuards(GameTestHelper h, AscensionTier tier, GuardCheck check) {
+        ServerPlayer victim = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 2.5));
+        EnderColossus boss = EnderColossusTests.colossus(h, new BlockPos(8, 1, 8), 0);
+        boss.setAscensionTier(tier);
+        AiRuleTests.pin(boss, victim);
+        boss.setTarget(victim);
+        AiRuleTests.idle(boss);
+        h.runAfterDelay(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f)); // stage 2: two guards
+        boolean[] done = {false};
+        h.onEachTick(() -> {
+            if (done[0]) return;
+            victim.setHealth(victim.getMaxHealth());
+            for (BossMinion m : boss.minions()) m.discard();
+            List<SentinelConstruct> guards = guardsOf(h, boss);
+            if (guards.size() < 2 || victim.tickCount <= 61 || guards.stream().anyMatch(g -> g.tickCount < 2)) return;
+            done[0] = true;
+            try {
+                check.check(boss, guards, victim);
+            } finally {
+                for (SentinelConstruct g : guards) g.discard();
+                AiRuleTests.unpin(boss);
+                boss.discard();
+                CoreTests.removePlayers(h, victim);
+            }
+            h.succeed();
+        });
+    }
+
+    /** The Colossus's living guards within its guard reach. */
+    private static List<SentinelConstruct> guardsOf(GameTestHelper h, EnderColossus c) {
+        return h.getLevel().getEntitiesOfClass(SentinelConstruct.class, c.getBoundingBox().inflate(EnderColossus.GUARD_REACH),
+                g -> g.isAlive() && c.getUUID().equals(g.guardOf()));
+    }
+
+    /** What a guard's blow of {@link #GUARD_BLOW} takes from the victim (no armor; whole, its hurt immunity reset first). */
+    private static float blow(GameTestHelper h, SentinelConstruct g, ServerPlayer victim) {
+        victim.setHealth(victim.getMaxHealth());
+        victim.invulnerableTime = 0;
+        float before = victim.getHealth();
+        h.assertTrue(g.strike(victim, GUARD_BLOW), "the blow lands");
+        return before - victim.getHealth();
     }
 
     @AfterBatch(batch = CONFIG)

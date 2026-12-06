@@ -1465,7 +1465,8 @@ public class EnderColossus extends CelestialBoss {
      * {@link #GUARD_MIN} to {@link #GUARD_MAX} blocks away on the side away from its target (it must not stand between
      * the camera and the Colossus under the title card), on ground with room for it; none without such a spot. It knows
      * this Colossus and dies with it ({@link SentinelConstruct#setGuardOf}), and starts no attack before the stage-change
-     * scene it arrives in is over ({@link SentinelConstruct#holdAttacks}).
+     * scene it arrives in is over ({@link SentinelConstruct#holdAttacks}). It gets no tier of its own: it hits at this
+     * Colossus's tier and keeps tier I's health ({@link SentinelConstruct#damageFactor}).
      */
     private void callGuard(ServerLevel s) {
         guardsPending = Math.max(0, guardsPending - 1);
