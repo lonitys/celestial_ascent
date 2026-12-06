@@ -180,9 +180,10 @@ public final class MoreAddsTests {
      * Wraiths the Sovereign forgot (a long unload), back at tier IV while it has five of its six: the first to check is
      * taken back (at tier I it would leave), the other leaves at its check. B1's rule ({@code reportWraith}) on the larger
      * number: never one over the cap. They are loaded from saved data, as after an unload (they know their Sovereign,
-     * which does not track them).
+     * which does not track them). The checks wait until every wraith has made its check, on its own ticks (entities can
+     * start ticking late).
      */
-    @GameTest(template = CoreTests.FLOOR, batch = ADDS, timeoutTicks = 100)
+    @GameTest(template = CoreTests.FLOOR, batch = ADDS, timeoutTicks = 160)
     public static void sovereignTakesBackOneReturningWraithAtTierFour(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 6.5)); // wraiths need a player of the test nearby
@@ -212,14 +213,15 @@ public final class MoreAddsTests {
             CoreTests.eq(h, 5, boss.wraithCount(), "five tracked");
             for (VoidWraith w : back) h.assertFalse(w.isRemoved(), "a returning wraith has not checked yet");
         });
-        h.runAfterDelay(VoidWraith.CHECK_TICKS + 6, () -> {
+        h.succeedWhen(() -> {
+            for (VoidWraith w : tracked) h.assertTrue(w.isRemoved() || w.tickCount > VoidWraith.CHECK_TICKS, "a tracked wraith has checked");
+            for (VoidWraith w : back) h.assertTrue(w.isRemoved() || w.tickCount > VoidWraith.CHECK_TICKS, "a returning wraith has checked");
             CoreTests.eq(h, 1, (int) back.stream().filter(w -> !w.isRemoved()).count(), "one returning wraith taken back, one sent away");
             CoreTests.eq(h, 6, boss.wraithCount(), "six: the cap at IV");
             for (VoidWraith w : tracked) h.assertFalse(w.isRemoved(), "a tracked wraith stays");
             for (VoidWraith w : tracked) w.discard();
             for (VoidWraith w : back) if (!w.isRemoved()) w.discard();
             CoreTests.cleanUp(h, boss, p);
-            h.succeed();
         });
     }
 
@@ -227,12 +229,14 @@ public final class MoreAddsTests {
      * The Colossus at tier IV, stage 2's leftovers: four guards and five Riftlings (nine, its cap at IV) when stage 3 brings
      * three more guards and no Riftling (the pending guards hold their slots). Each guard over nine sends the youngest
      * Riftling back into its rift: never more than nine adds, all seven guards arrive, the two older Riftlings stay (at
-     * tier I none would). B1's rule ({@code dismissSurplusRiftlings}) on the larger number.
+     * tier I none would). B1's rule ({@code dismissSurplusRiftlings}) on the larger number. Timed by the Colossus's clock:
+     * its stage change and its guards' arrival run on its own ticks.
      */
-    @GameTest(template = CoreTests.FLOOR, batch = ADDS_DISMISS, timeoutTicks = 160)
+    @GameTest(template = CoreTests.FLOOR, batch = ADDS_DISMISS, timeoutTicks = 220)
     public static void colossusDismissesTheYoungestRiftlingsOverItsCapAtTierFour(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         EnderColossus c = h.spawn(Empire.COLOSSUS.get(), DifficultyWiringTests.AT);
+        BossClock clock = BossClock.of(h, c);
         c.skipIntro();
         c.setAscensionTier(AscensionTier.IV);
         for (int k = 0; k < 4; k++) {
@@ -242,19 +246,19 @@ public final class MoreAddsTests {
             g.setGuardOf(c);
         }
         Set<UUID> older = new HashSet<>();
-        h.runAfterDelay(2, () -> {
+        clock.at(2, () -> {
             CoreTests.eq(h, 2, c.summonMinions(2), "the two older Riftlings");
             for (var m : c.minions()) older.add(m.getUUID());
         });
-        h.runAfterDelay(12, () -> {
+        clock.at(12, () -> {
             CoreTests.eq(h, 3, c.summonMinions(3), "three younger Riftlings: nine adds");
             c.setHealth(c.getMaxHealth() * 0.1f); // stage 3: three more guards, no new Riftling
         });
         for (int t = 14; t <= 110; t += 2) {
-            h.runAfterDelay(t, () -> h.assertTrue(guardsOf(h, c) + c.minionCount() <= c.addCap(),
+            clock.at(t, () -> h.assertTrue(guardsOf(h, c) + c.minionCount() <= c.addCap(),
                     "adds alive: " + guardsOf(h, c) + " guards + " + c.minionCount() + " Riftlings"));
         }
-        h.runAfterDelay(120, () -> {
+        clock.at(120, () -> {
             var left = c.minions();
             CoreTests.eq(h, 7, guardsOf(h, c), "all seven guards arrived");
             CoreTests.eq(h, 2, left.size(), "two Riftlings stay");

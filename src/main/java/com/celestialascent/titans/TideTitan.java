@@ -216,6 +216,8 @@ public class TideTitan extends TitanBoss {
     private static final double VOLLEY_RANGE = 40;
     /** The tsunami's roll steps while its front crosses the zone (its ACTIVE is one longer). */
     public static final int TSUNAMI_STEPS = 48;
+    /** The tsunami's hit, the titan's hardest; the one-shot cap's test strikes with it. */
+    public static final float TSUNAMI_DAMAGE = 12;
     private static final double TSUNAMI_SPEED = 0.55, TSUNAMI_HALF_WIDTH = 10.5, TSUNAMI_BAND = 0.9;
     /** A water spout lifts a hidden target out of its cover: it needs this many free blocks above it. */
     private static final double SPOUT_ROOM = 5;
@@ -1029,7 +1031,7 @@ public class TideTitan extends TitanBoss {
                             continue;
                         }
                         under.remove(id);
-                        if (!strike(e, 12)) {
+                        if (!strike(e, TSUNAMI_DAMAGE)) {
                             if (until == null) owed.put(id, step + RETRY_TICKS);
                             continue;
                         }

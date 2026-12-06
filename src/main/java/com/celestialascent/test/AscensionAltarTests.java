@@ -2,6 +2,7 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionAltar;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
@@ -48,6 +49,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** Choosing a tier at the summoning blocks (B2a spec §2): cycling, the sneak listener, costs, refusal, the hand-off. */
 @GameTestHolder(CelestialAscent.MODID)
@@ -60,6 +62,38 @@ public final class AscensionAltarTests {
 
     static BlockHitResult hit(BlockPos abs) {
         return new BlockHitResult(Vec3.atCenterOf(abs).add(0, 0.5, 0), Direction.UP, abs, false);
+    }
+
+    /**
+     * Waits for the one boss a summon brings (its summon comes 60 to 80 ticks after the click), discards it, then runs
+     * {@code checks} on it a tick later and succeeds. Every check of a summon test runs here, after the boss exists and is
+     * gone: a check failing earlier would leave the scheduled boss to arrive after the failed test's cleanup swept its
+     * ground. The tick between: what the summon's tick sent a player (the pylon's refusal) is flushed to their connection
+     * only at the end of that tick, after the tests ran (the server suspends flushing while it ticks).
+     */
+    static <T extends CelestialBoss> void afterTheBoss(GameTestHelper h, Class<T> type, AABB where, String came, Consumer<T> checks) {
+        List<T> found = new ArrayList<>(1);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(h.getLevel().getEntitiesOfClass(type, where).size() == 1, came))
+                .thenExecute(() -> {
+                    T boss = h.getLevel().getEntitiesOfClass(type, where).get(0);
+                    boss.discard();
+                    found.add(boss);
+                })
+                .thenIdle(1)
+                .thenExecute(() -> checks.accept(found.get(0)))
+                .thenSucceed();
+    }
+
+    /** The translation keys in a component: its own, its arguments' and its siblings', depth first. */
+    static List<String> keys(Component c) {
+        List<String> out = new ArrayList<>();
+        if (c.getContents() instanceof TranslatableContents t) {
+            out.add(t.getKey());
+            for (Object a : t.getArgs()) if (a instanceof Component arg) out.addAll(keys(arg));
+        }
+        for (Component s : c.getSiblings()) out.addAll(keys(s));
+        return out;
     }
 
     /** I to the highest unlocked and round again; per player; a stored tier above what is unlocked counts as that. */
@@ -165,13 +199,16 @@ public final class AscensionAltarTests {
         p.setItemInHand(InteractionHand.MAIN_HAND, sigil);
         p.getInventory().add(new ItemStack(AscensionItems.SEAL.get()));
         BlockState state = h.getLevel().getBlockState(abs);
-        CoreTests.eq(h, ItemInteractionResult.CONSUME, state.useItemOn(sigil, h.getLevel(), p, InteractionHand.MAIN_HAND, hit(abs)), "answered");
-        CoreTests.eq(h, 1, p.getMainHandItem().getCount(), "the sigil kept");
-        CoreTests.eq(h, 1, AscensionAltar.seals(p), "the seal kept");
-        h.runAfterDelay(80, () -> {
+        ItemInteractionResult answer = state.useItemOn(sigil, h.getLevel(), p, InteractionHand.MAIN_HAND, hit(abs));
+        int sigils = p.getMainHandItem().getCount(), seals = AscensionAltar.seals(p);
+        h.runAfterDelay(80, () -> { // past the ritual's 60 ticks: a titan summoned in spite of the refusal is here now
             List<FrostTitan> titans = h.getLevel().getEntitiesOfClass(FrostTitan.class, new AABB(abs).inflate(32));
-            h.assertTrue(titans.isEmpty(), "no titan came");
+            for (FrostTitan t : titans) t.discard(); // before any check: a failed check leaves no titan behind
             h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
+            CoreTests.eq(h, ItemInteractionResult.CONSUME, answer, "answered");
+            CoreTests.eq(h, 1, sigils, "the sigil kept");
+            CoreTests.eq(h, 1, seals, "the seal kept");
+            h.assertTrue(titans.isEmpty(), "no titan came");
             CoreTests.removePlayers(h, p);
             h.succeed();
         });
@@ -191,19 +228,60 @@ public final class AscensionAltarTests {
         p.getInventory().add(new ItemStack(AscensionItems.SEAL.get()));
         p.getInventory().add(AscensionItems.splitter(FROST, 1));
         h.getLevel().getBlockState(abs).useItemOn(sigil, h.getLevel(), p, InteractionHand.MAIN_HAND, hit(abs));
-        CoreTests.eq(h, 0, AscensionAltar.seals(p), "the seal taken");
-        CoreTests.eq(h, 0, AscensionAltar.splitters(p, FROST), "the splitter taken");
-        CoreTests.eq(h, 0, p.getMainHandItem().getCount(), "the sigil offered");
-        h.assertTrue(Bosses2Tests.received(p, "ascension.celestialascent.paid"), "the paid tier is confirmed on the action bar");
-        h.succeedWhen(() -> {
-            List<FrostTitan> titans = h.getLevel().getEntitiesOfClass(FrostTitan.class, new AABB(abs).inflate(32));
-            h.assertTrue(titans.size() == 1, "the titan came");
-            FrostTitan titan = titans.get(0);
-            CoreTests.eq(h, AscensionTier.III, titan.ascensionTier(), "at tier III");
-            titan.discard();
+        int seals = AscensionAltar.seals(p), splitters = AscensionAltar.splitters(p, FROST), sigils = p.getMainHandItem().getCount();
+        boolean confirmed = Bosses2Tests.received(p, "ascension.celestialascent.paid");
+        afterTheBoss(h, FrostTitan.class, new AABB(abs).inflate(32), "the titan came", titan -> {
             h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
+            CoreTests.eq(h, 0, seals, "the seal taken");
+            CoreTests.eq(h, 0, splitters, "the splitter taken");
+            CoreTests.eq(h, 0, sigils, "the sigil offered");
+            h.assertTrue(confirmed, "the paid tier is confirmed on the action bar");
+            CoreTests.eq(h, AscensionTier.III, titan.ascensionTier(), "at tier III");
             CoreTests.removePlayers(h, p);
         });
+    }
+
+    static final String SUMMON_OFF = "b2a_altar_summon_off";
+
+    /**
+     * With tiers off ({@code ascension.enabled = false}) a summon is the normal fight: a player who selected tier III at a
+     * shrine altar, with a seal and a splitter to pay it, gets a tier I titan for the sigil alone, and the choice stays.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = SUMMON_OFF, timeoutTicks = 160)
+    public static void summonWithTiersOffIsTierOne(GameTestHelper h) {
+        BlockPos rel = new BlockPos(8, 2, 4), abs = h.absolutePos(rel);
+        h.setBlock(rel, Titans.ALTARS.get(Element.FROST).get());
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 1.5));
+        AscensionProgress.set(p, FROST, 2); // tier III unlocked
+        AltarBlock.AltarBlockEntity be = (AltarBlock.AltarBlockEntity) h.getLevel().getBlockEntity(abs);
+        be.tierSelections().set(p.getUUID(), 3);
+        ItemStack sigil = new ItemStack(Titans.SIGILS.get(Element.FROST).get());
+        p.setItemInHand(InteractionHand.MAIN_HAND, sigil);
+        p.getInventory().add(new ItemStack(AscensionItems.SEAL.get()));
+        p.getInventory().add(AscensionItems.splitter(FROST, 1));
+        try {
+            ModConfig.ASCENSION_ENABLED.set(false);
+            h.getLevel().getBlockState(abs).useItemOn(sigil, h.getLevel(), p, InteractionHand.MAIN_HAND, hit(abs));
+        } finally {
+            AscensionWiringTests.restoreConfig(h.getLevel()); // the tier is fixed at the click: the titan brings it
+        }
+        int seals = AscensionAltar.seals(p), splitters = AscensionAltar.splitters(p, FROST), sigils = p.getMainHandItem().getCount();
+        boolean confirmed = Bosses2Tests.received(p, "ascension.celestialascent.paid");
+        afterTheBoss(h, FrostTitan.class, new AABB(abs).inflate(32), "the titan came", titan -> {
+            h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
+            CoreTests.eq(h, AscensionTier.I, titan.ascensionTier(), "tiers off: the titan comes at tier I");
+            CoreTests.eq(h, 1, seals, "no seal taken");
+            CoreTests.eq(h, 1, splitters, "no splitter taken");
+            CoreTests.eq(h, 0, sigils, "the sigil offered, as for any summon");
+            h.assertFalse(confirmed, "no paid tier confirmed");
+            CoreTests.eq(h, 3, be.tierSelections().get(p.getUUID()), "the choice kept for when tiers are back");
+            CoreTests.removePlayers(h, p);
+        });
+    }
+
+    @AfterBatch(batch = SUMMON_OFF)
+    public static void restoreConfigAfterSummonOff(net.minecraft.server.level.ServerLevel level) {
+        AscensionWiringTests.restoreConfig(level);
     }
 
     /** A celestial altar (a SummonAltarBlock) hands its tier over too: the Seraph at tier II for a seal and its Stardust. */
@@ -221,14 +299,12 @@ public final class AscensionAltarTests {
         NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, abs, hit(abs)));
         p.setShiftKeyDown(false);
         h.getLevel().getBlockState(abs).useItemOn(dust, h.getLevel(), p, InteractionHand.MAIN_HAND, hit(abs));
-        CoreTests.eq(h, 0, AscensionAltar.seals(p), "the seal taken");
-        CoreTests.eq(h, 0, p.getMainHandItem().getCount(), "the Stardust offered");
-        h.succeedWhen(() -> {
-            List<AstralSeraph> found = h.getLevel().getEntitiesOfClass(AstralSeraph.class, new AABB(abs).inflate(32));
-            h.assertTrue(found.size() == 1, "the Seraph came");
-            CoreTests.eq(h, AscensionTier.II, found.get(0).ascensionTier(), "at tier II");
-            found.get(0).discard();
+        int seals = AscensionAltar.seals(p), dustLeft = p.getMainHandItem().getCount();
+        afterTheBoss(h, AstralSeraph.class, new AABB(abs).inflate(32), "the Seraph came", boss -> {
             h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
+            CoreTests.eq(h, 0, seals, "the seal taken");
+            CoreTests.eq(h, 0, dustLeft, "the Stardust offered");
+            CoreTests.eq(h, AscensionTier.II, boss.ascensionTier(), "at tier II");
             CoreTests.removePlayers(h, p);
         });
     }
@@ -252,21 +328,20 @@ public final class AscensionAltarTests {
         p.setShiftKeyDown(true);
         NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, abs, hit(abs)));
         p.setShiftKeyDown(false);
-        CoreTests.eq(h, 2, ((ThroneBlockEntity) h.getLevel().getBlockEntity(abs)).tierSelections().get(p.getUUID()),
-                "tier II selected (the old throne's entity made on first use)");
-        CoreTests.eq(h, ItemInteractionResult.CONSUME, h.getLevel().getBlockState(abs).useItemOn(heart, h.getLevel(), p, InteractionHand.MAIN_HAND, hit(abs)),
-                "answered without a seal");
-        CoreTests.eq(h, 1, p.getMainHandItem().getCount(), "a refusal keeps the heart");
+        int selected = ((ThroneBlockEntity) h.getLevel().getBlockEntity(abs)).tierSelections().get(p.getUUID());
+        ItemInteractionResult refusal = h.getLevel().getBlockState(abs).useItemOn(heart, h.getLevel(), p, InteractionHand.MAIN_HAND, hit(abs));
+        int keptHearts = p.getMainHandItem().getCount();
         p.getInventory().add(new ItemStack(AscensionItems.SEAL.get()));
         h.getLevel().getBlockState(abs).useItemOn(heart, h.getLevel(), p, InteractionHand.MAIN_HAND, hit(abs));
-        CoreTests.eq(h, 0, AscensionAltar.seals(p), "the seal taken");
-        CoreTests.eq(h, 0, p.getMainHandItem().getCount(), "the heart offered");
-        h.succeedWhen(() -> {
-            List<EnderColossus> found = h.getLevel().getEntitiesOfClass(EnderColossus.class, new AABB(abs).inflate(32));
-            h.assertTrue(found.size() == 1, "the Colossus woke");
-            CoreTests.eq(h, AscensionTier.II, found.get(0).ascensionTier(), "at tier II");
-            found.get(0).discard();
+        int seals = AscensionAltar.seals(p), hearts = p.getMainHandItem().getCount();
+        afterTheBoss(h, EnderColossus.class, new AABB(abs).inflate(32), "the Colossus woke", boss -> {
             h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
+            CoreTests.eq(h, 2, selected, "tier II selected (the old throne's entity made on first use)");
+            CoreTests.eq(h, ItemInteractionResult.CONSUME, refusal, "answered without a seal");
+            CoreTests.eq(h, 1, keptHearts, "a refusal keeps the heart");
+            CoreTests.eq(h, 0, seals, "the seal taken");
+            CoreTests.eq(h, 0, hearts, "the heart offered");
+            CoreTests.eq(h, AscensionTier.II, boss.ascensionTier(), "at tier II");
             CoreTests.removePlayers(h, p);
         });
     }
@@ -288,14 +363,11 @@ public final class AscensionAltarTests {
         near.getInventory().add(new ItemStack(AscensionItems.SEAL.get()));
         PylonBlock.PylonBlockEntity be = (PylonBlock.PylonBlockEntity) h.getLevel().getBlockEntity(abs);
         be.tierSelections().set(p.getUUID(), 2);
-        h.succeedWhen(() -> {
-            List<SentinelConstruct> found = h.getLevel().getEntitiesOfClass(SentinelConstruct.class, new AABB(abs).inflate(32));
-            h.assertTrue(found.size() == 1, "the pylon called its Sentinel");
-            CoreTests.eq(h, AscensionTier.II, found.get(0).ascensionTier(), "at the tier of the nearest player who chose one");
+        afterTheBoss(h, SentinelConstruct.class, new AABB(abs).inflate(32), "the pylon called its Sentinel", boss -> {
+            h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR); // first: no second call from it after a failed check
+            CoreTests.eq(h, AscensionTier.II, boss.ascensionTier(), "at the tier of the nearest player who chose one");
             CoreTests.eq(h, 0, AscensionAltar.seals(p), "paid with that player's seal");
             CoreTests.eq(h, 1, AscensionAltar.seals(near), "the nearer player who chose nothing pays nothing");
-            found.get(0).discard();
-            h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
             CoreTests.removePlayers(h, p, near);
         });
     }
@@ -315,28 +387,28 @@ public final class AscensionAltarTests {
         AscensionProgress.set(p, sentinel, 2); // tier III unlocked
         p.getInventory().add(new ItemStack(AscensionItems.SEAL.get())); // a seal, but none of its splitters
         p.setShiftKeyDown(true);
+        boolean[] cycled = new boolean[2];
         for (int i = 0; i < 2; i++) {
-            PlayerInteractEvent.RightClickBlock e = NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, abs, hit(abs)));
-            h.assertTrue(e.isCanceled(), "a sneak click on an unrestored pylon is the tier's");
+            cycled[i] = NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, abs, hit(abs))).isCanceled();
         }
         PylonBlock.PylonBlockEntity be = (PylonBlock.PylonBlockEntity) h.getLevel().getBlockEntity(abs);
-        CoreTests.eq(h, 3, be.tierSelections().get(p.getUUID()), "tier III selected");
-        PlayerInteractEvent.RightClickBlock idle = NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, done, hit(done)));
-        h.assertFalse(idle.isCanceled(), "a restored pylon calls no one: nothing to choose there");
-        CoreTests.eq(h, 1, ((PylonBlock.PylonBlockEntity) h.getLevel().getBlockEntity(done)).tierSelections().get(p.getUUID()), "nothing stored there");
+        int selected = be.tierSelections().get(p.getUUID());
+        boolean idle = NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, done, hit(done))).isCanceled();
+        int storedThere = ((PylonBlock.PylonBlockEntity) h.getLevel().getBlockEntity(done)).tierSelections().get(p.getUUID());
         p.setShiftKeyDown(false);
-        PlayerInteractEvent.RightClickBlock plain = NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, abs, hit(abs)));
-        h.assertFalse(plain.isCanceled(), "a plain click stays the pylon's restoration");
-        h.succeedWhen(() -> {
-            List<SentinelConstruct> found = h.getLevel().getEntitiesOfClass(SentinelConstruct.class, new AABB(abs).inflate(32));
-            h.assertTrue(found.size() == 1, "the pylon called its Sentinel all the same");
-            CoreTests.eq(h, AscensionTier.I, found.get(0).ascensionTier(), "at tier I after the refusal");
+        boolean plain = NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickBlock(p, InteractionHand.MAIN_HAND, abs, hit(abs))).isCanceled();
+        afterTheBoss(h, SentinelConstruct.class, new AABB(abs).inflate(32), "the pylon called its Sentinel all the same", boss -> {
+            h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR); // first: no second call from it after a failed check
+            h.setBlock(doneRel, net.minecraft.world.level.block.Blocks.AIR);
+            h.assertTrue(cycled[0] && cycled[1], "a sneak click on an unrestored pylon is the tier's");
+            CoreTests.eq(h, 3, selected, "tier III selected");
+            h.assertFalse(idle, "a restored pylon calls no one: nothing to choose there");
+            CoreTests.eq(h, 1, storedThere, "nothing stored there");
+            h.assertFalse(plain, "a plain click stays the pylon's restoration");
+            CoreTests.eq(h, AscensionTier.I, boss.ascensionTier(), "at tier I after the refusal");
             CoreTests.eq(h, 1, AscensionAltar.seals(p), "nothing taken");
             h.assertTrue(Bosses2Tests.received(p, "ascension.celestialascent.missing"), "the refusal shown");
             CoreTests.eq(h, 3, be.tierSelections().get(p.getUUID()), "the choice kept");
-            found.get(0).discard();
-            h.setBlock(rel, net.minecraft.world.level.block.Blocks.AIR);
-            h.setBlock(doneRel, net.minecraft.world.level.block.Blocks.AIR);
             CoreTests.removePlayers(h, p);
         });
     }
@@ -376,26 +448,51 @@ public final class AscensionAltarTests {
         ItemStack beacon = new ItemStack(Abyss.ABYSSAL_BEACON.get());
         p.setItemInHand(InteractionHand.MAIN_HAND, beacon);
         beacon.set(AscensionItems.TIER.get(), 3);
+        AABB around = new AABB(p.blockPosition()).inflate(128);
         net.minecraft.world.InteractionResultHolder<ItemStack> refused =
                 com.celestialascent.abyss.AbyssItems.AbyssalBeacon.summon(h.getLevel(), p, InteractionHand.MAIN_HAND, beacon);
-        h.assertTrue(refused.getResult() == net.minecraft.world.InteractionResult.FAIL, "tier III without a seal is refused");
-        CoreTests.eq(h, 1, beacon.getCount(), "the beacon kept");
-        h.assertTrue(h.getLevel().getEntitiesOfClass(com.celestialascent.abyss.VoidSovereign.class, new AABB(p.blockPosition()).inflate(128)).isEmpty(), "nothing called");
+        int keptBeacons = beacon.getCount();
+        boolean noneYet = h.getLevel().getEntitiesOfClass(com.celestialascent.abyss.VoidSovereign.class, around).isEmpty();
         beacon.set(AscensionItems.TIER.get(), 2);
         p.getInventory().add(new ItemStack(AscensionItems.SEAL.get()));
         net.minecraft.world.InteractionResultHolder<ItemStack> called =
                 com.celestialascent.abyss.AbyssItems.AbyssalBeacon.summon(h.getLevel(), p, InteractionHand.MAIN_HAND, beacon);
-        h.assertTrue(called.getResult() != net.minecraft.world.InteractionResult.FAIL, "tier II with a seal is accepted");
-        CoreTests.eq(h, 0, AscensionAltar.seals(p), "the seal taken");
-        CoreTests.eq(h, 0, beacon.getCount(), "the beacon used up");
-        h.succeedWhen(() -> {
-            List<com.celestialascent.abyss.VoidSovereign> found = h.getLevel().getEntitiesOfClass(
-                    com.celestialascent.abyss.VoidSovereign.class, new AABB(p.blockPosition()).inflate(128));
-            h.assertTrue(found.size() == 1, "the Sovereign woke");
-            CoreTests.eq(h, AscensionTier.II, found.get(0).ascensionTier(), "at tier II");
-            found.get(0).discard();
+        int seals = AscensionAltar.seals(p), beacons = beacon.getCount();
+        afterTheBoss(h, com.celestialascent.abyss.VoidSovereign.class, around, "the Sovereign woke", boss -> {
+            h.assertTrue(refused.getResult() == net.minecraft.world.InteractionResult.FAIL, "tier III without a seal is refused");
+            CoreTests.eq(h, 1, keptBeacons, "the beacon kept");
+            h.assertTrue(noneYet, "nothing called");
+            h.assertTrue(called.getResult() != net.minecraft.world.InteractionResult.FAIL, "tier II with a seal is accepted");
+            CoreTests.eq(h, 0, seals, "the seal taken");
+            CoreTests.eq(h, 0, beacons, "the beacon used up");
+            CoreTests.eq(h, AscensionTier.II, boss.ascensionTier(), "at tier II");
             CoreTests.removePlayers(h, p);
         });
+    }
+
+    /**
+     * A refusal names only what is missing (the Codex: "your action bar says what is missing"): one seal and no splitter
+     * held at tier IV shows 2 splitters and no seal; nothing is taken.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ALTAR)
+    public static void refusalNamesWhatIsMissing(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5));
+        try {
+            p.getInventory().add(new ItemStack(AscensionItems.SEAL.get()));
+            h.assertTrue(AscensionAltar.payFor(p, AscensionTier.IV, FROST) == null, "tier IV refused without its splitters");
+            CoreTests.eq(h, 1, AscensionAltar.seals(p), "nothing taken");
+            Component line = DifficultyVisibilityTests.sent(p, "ascension.celestialascent.missing");
+            h.assertTrue(line != null, "the refusal shown");
+            Object[] args = ((TranslatableContents) line.getContents()).getArgs();
+            h.assertTrue(args.length == 2 && args[1] instanceof Component, "the tier and what is missing: " + List.of(args));
+            Component missing = (Component) args[1];
+            CoreTests.eq(h, List.of("ascension.celestialascent.cost.splitters"), keys(missing), "only the splitters are missing");
+            CoreTests.eq(h, List.of(2), List.of(((TranslatableContents) missing.getContents()).getArgs()), "two of them");
+            h.assertFalse(keys(line).stream().anyMatch(k -> k.startsWith("ascension.celestialascent.cost.seal")), "no seal named");
+        } finally {
+            CoreTests.removePlayers(h, p);
+        }
+        h.succeed();
     }
 
     /** The cost split over two slots (1 + 2 splitters) pays tier IV exactly, and nothing else is taken. */

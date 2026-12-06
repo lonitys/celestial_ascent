@@ -23,6 +23,7 @@ import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.StormTitan;
 import com.celestialascent.titans.TideTitan;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.weapons.Consumables;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -55,6 +56,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /** The one-shot cap (B2a spec §1): the math here; every boss's hits in the boss part below (Task 6). */
 @GameTestHolder(CelestialAscent.MODID)
@@ -161,12 +163,12 @@ public final class OneShotCapTests {
 
     @GameTest(template = CoreTests.FLOOR, batch = CAP, timeoutTicks = 200)
     public static void frostSlamIsCapped(GameTestHelper h) {
-        hardest(h, Titans.FROST_TITAN.get(), 14, false);
+        hardest(h, Titans.FROST_TITAN.get(), FrostTitan.SLAM_DAMAGE, false);
     }
 
     @GameTest(template = CoreTests.FLOOR, batch = CAP, timeoutTicks = 200)
     public static void tideTsunamiIsCapped(GameTestHelper h) {
-        hardest(h, Titans.TIDE_TITAN.get(), 12, false);
+        hardest(h, Titans.TIDE_TITAN.get(), TideTitan.TSUNAMI_DAMAGE, false);
     }
 
     @GameTest(template = CoreTests.FLOOR, batch = CAP, timeoutTicks = 200)
@@ -360,17 +362,28 @@ public final class OneShotCapTests {
 
     /** The hit that reached each watched victim's armor: its amount at the last listener (LOWEST), by UUID (NaN: none yet). */
     private static final Map<UUID, Float> REACHED = new ConcurrentHashMap<>();
+    /** The listener that fills {@link #REACHED}: one instance, so the bus can unregister it ({@link #unwatchArmor}). */
+    private static final Consumer<LivingIncomingDamageEvent> ARMOR_WATCH = e -> {
+        if (REACHED.containsKey(e.getEntity().getUUID())) REACHED.put(e.getEntity().getUUID(), e.getAmount());
+    };
     private static boolean watching;
 
-    /** From now on, records the hit that reaches {@code p}'s armor in {@link #REACHED} (until removed from it). */
+    /** From now on, records the hit that reaches {@code p}'s armor in {@link #REACHED} (until {@link #unwatchArmor}). */
     private static void watchArmor(ServerPlayer p) {
         if (!watching) {
             watching = true;
-            NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingIncomingDamageEvent.class, e -> {
-                if (REACHED.containsKey(e.getEntity().getUUID())) REACHED.put(e.getEntity().getUUID(), e.getAmount());
-            });
+            NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingIncomingDamageEvent.class, ARMOR_WATCH);
         }
         REACHED.put(p.getUUID(), Float.NaN);
+    }
+
+    /** Stops watching {@code p}; the listener leaves the bus once no one is watched. */
+    private static void unwatchArmor(ServerPlayer p) {
+        REACHED.remove(p.getUUID());
+        if (watching && REACHED.isEmpty()) {
+            NeoForge.EVENT_BUS.unregister(ARMOR_WATCH);
+            watching = false;
+        }
     }
 
     /**
@@ -401,7 +414,7 @@ public final class OneShotCapTests {
                 taken = before - victim.getHealth();
                 reached = REACHED.get(victim.getUUID());
             } finally {
-                REACHED.remove(victim.getUUID());
+                unwatchArmor(victim);
                 CoreTests.cleanUp(h, boss, victim); // the forced ultimate would keep running
             }
             h.assertTrue(ultimate, "the Unmaking runs: the hit counts as its ultimate's");

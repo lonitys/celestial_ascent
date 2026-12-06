@@ -135,6 +135,12 @@ public final class AscensionProgressTests {
         h.assertFalse(AscensionProgress.claimTrophy(p, FROST, AscensionTier.I), "tier I has none");
         h.assertTrue(AscensionProgress.hasTrophy(p, FROST, AscensionTier.III), "recorded");
         CoreTests.eq(h, 3, AscensionProgress.highest(p, FROST), "trophies leave the tier alone");
+        h.assertTrue(AscensionProgress.releaseTrophy(p, FROST, AscensionTier.III), "a claim released (its boss gone before the payout)");
+        h.assertFalse(AscensionProgress.hasTrophy(p, FROST, AscensionTier.III), "released");
+        h.assertTrue(AscensionProgress.hasTrophy(p, FROST, AscensionTier.V), "the other tier's claim kept");
+        h.assertFalse(AscensionProgress.releaseTrophy(p, FROST, AscensionTier.II), "nothing to release where nothing was claimed");
+        h.assertTrue(AscensionProgress.claimTrophy(p, FROST, AscensionTier.III), "the next first win claims it again");
+        CoreTests.eq(h, 3, AscensionProgress.highest(p, FROST), "a release leaves the tier alone");
         AscensionProgress.set(p, FROST, 9);
         CoreTests.eq(h, 5, AscensionProgress.highest(p, FROST), "set clamps to V");
         CoreTests.eq(h, AscensionTier.V, AscensionProgress.unlocked(p, FROST), "nothing above V");

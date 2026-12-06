@@ -96,6 +96,8 @@ public class FrostTitan extends TitanBoss {
     public static final double SHATTER_REACH = 3;
     /** Ticks the titan's ice spikes stand in stage 3, where shatter can burst them. */
     public static final int SPIKE_LINGER = 120;
+    /** The slam's hit (stages 1 and 2), the titan's hardest; the one-shot cap's test strikes with it. */
+    public static final float SLAM_DAMAGE = 14;
 
     // ---- frozen grasp ----
     /** Farthest the titan slides toward its target for the grasp (blocks), and how far short of it it stops. */
@@ -202,7 +204,7 @@ public class FrostTitan extends TitanBoss {
                     telegraph(aimZone);
                 })
                 .onImpact((b, t, i) -> {
-                    slamHit(aimZone, 14, 1.2);
+                    slamHit(aimZone, SLAM_DAMAGE, 1.2);
                     spikeRing(floor(position()), 3.5, 10, 26, false);
                 }));
 

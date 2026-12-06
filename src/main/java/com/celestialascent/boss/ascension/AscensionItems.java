@@ -52,7 +52,7 @@ public final class AscensionItems {
             () -> new SplitterItem(new Item.Properties().rarity(Rarity.RARE)));
     /** The trophy (spec §2): the boss in miniature on a plinth, its frame in the tier's colour. */
     public static final DeferredBlock<TrophyBlock> TROPHY = CAReg.BLOCKS.register("ascension_trophy", () -> new TrophyBlock(
-            BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(1.5f, 6f).sound(SoundType.STONE).noOcclusion()
+            BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(1.5f, 1200f).sound(SoundType.STONE).noOcclusion()
                     .pushReaction(PushReaction.BLOCK)));
     public static final DeferredItem<TrophyItem> TROPHY_ITEM = CAReg.ITEMS.register("ascension_trophy",
             () -> new TrophyItem(TROPHY.get(), new Item.Properties().stacksTo(1).rarity(Rarity.EPIC)));

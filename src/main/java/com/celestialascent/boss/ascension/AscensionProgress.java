@@ -102,6 +102,21 @@ public final class AscensionProgress {
         return true;
     }
 
+    /**
+     * Unmarks the trophy of that boss and tier, so the next first win there pays it again: for a claim whose trophy never
+     * came (the boss's death claimed it, then the boss was removed before the payout). True if it was marked. Public for
+     * B2b's rush.
+     */
+    public static boolean releaseTrophy(ServerPlayer p, ResourceLocation boss, AscensionTier tier) {
+        AscensionProgress progress = get(p);
+        Entry e = progress.entry(boss);
+        int bit = 1 << tier.number;
+        if ((e.trophies() & bit) == 0) return false;
+        progress.entries.put(boss, new Entry(e.highest(), e.trophies() & ~bit));
+        p.setData(TYPE, progress);
+        return true;
+    }
+
     /** Whether that boss's trophy of that tier was given to this player. */
     public static boolean hasTrophy(Player p, ResourceLocation boss, AscensionTier tier) {
         return (get(p).entry(boss).trophies() & (1 << tier.number)) != 0;

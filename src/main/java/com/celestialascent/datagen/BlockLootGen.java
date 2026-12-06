@@ -38,14 +38,15 @@ public class BlockLootGen extends BlockLootSubProvider {
                                     .apply(net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction
                                             .copyComponents(net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction.Source.BLOCK_ENTITY)
                                             .include(com.celestialascent.ruins.Ruins.LORE.get()))))));
+            // The trophy drops whatever breaks it, an explosion too (a unique reward; its blast resistance is 1200 as well).
             else if (b == com.celestialascent.boss.ascension.AscensionItems.TROPHY.get()) add(b, net.minecraft.world.level.storage.loot.LootTable.lootTable()
-                    .withPool(applyExplosionCondition(b, net.minecraft.world.level.storage.loot.LootPool.lootPool()
+                    .withPool(net.minecraft.world.level.storage.loot.LootPool.lootPool()
                             .setRolls(net.minecraft.world.level.storage.loot.providers.number.ConstantValue.exactly(1))
                             .add(net.minecraft.world.level.storage.loot.entries.LootItem.lootTableItem(b)
                                     .apply(net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction
                                             .copyComponents(net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction.Source.BLOCK_ENTITY)
                                             .include(com.celestialascent.boss.ascension.AscensionItems.BOSS.get())
-                                            .include(com.celestialascent.boss.ascension.AscensionItems.TIER.get()))))));
+                                            .include(com.celestialascent.boss.ascension.AscensionItems.TIER.get())))));
             else dropSelf(b);
         }
     }

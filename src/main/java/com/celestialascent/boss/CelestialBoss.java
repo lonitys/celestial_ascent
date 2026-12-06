@@ -1,5 +1,6 @@
 package com.celestialascent.boss;
 
+import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionRewards;
 import com.celestialascent.boss.ascension.AscensionTier;
@@ -3221,7 +3222,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * is discarded; its minions are discarded with it. A chunk unload never comes here (it goes through
      * setRemoved(UNLOADED_TO_CHUNK)); the reasons are checked anyway, so an unloaded boss keeps its edits for when it
      * comes back (its minions leave on their own if they stay loaded without it, within
-     * {@link BossMinion#MAX_MISSED_CHECKS} checks of {@link BossMinion#BOSS_CHECK_TICKS} ticks).
+     * {@link BossMinion#MAX_MISSED_CHECKS} checks of {@link BossMinion#BOSS_CHECK_TICKS} ticks). One destroyed
+     * (killed or discarded) during its DEATH scene before the loot gives back the trophies it claimed
+     * ({@link #releaseUnpaidTrophies}).
      */
     @Override
     public void remove(RemovalReason reason) {
@@ -3232,8 +3235,27 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 arena().restoreForGood();
                 for (BossMinion m : minions(true)) m.discard();
             }
+            if (reason.shouldDestroy()) releaseUnpaidTrophies();
         }
         super.remove(reason);
+    }
+
+    /**
+     * A boss destroyed (discarded, killed by a command, an entity clearer) after its death claimed trophies
+     * ({@link #recordAscension}) but before the end of its DEATH scene paid them with the loot ({@link #finishDeath}) gives
+     * them back: each claimed recipient online has that tier's trophy unclaimed again
+     * ({@link AscensionProgress#releaseTrophy}), so their next win at that tier pays it. A recipient offline now keeps the
+     * claim (a known limit, BALANCE.md). Not on a chunk unload or a change of dimension (no {@code shouldDestroy}): such a
+     * boss resumes its scene where it is loaded again and pays them then.
+     */
+    private void releaseUnpaidTrophies() {
+        if (!lootPending || ascensionTrophies.isEmpty() || getServer() == null) return;
+        AscensionTier tier = deathTier != null ? deathTier : activeTier(); // the tier they were claimed at
+        for (UUID id : ascensionTrophies) {
+            ServerPlayer sp = getServer().getPlayerList().getPlayer(id);
+            if (sp != null) AscensionProgress.releaseTrophy(sp, bossId(), tier);
+        }
+        ascensionTrophies.clear();
     }
 
     /**
@@ -3371,7 +3393,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (sp != null) fought.putIfAbsent(id, sp);
         }
         for (ServerPlayer sp : fought.values()) AscensionRewards.recordWin(sp, bossId(), getDisplayName(), tier);
-        // The trophy is claimed here on purpose, with the tier: a boss discarded mid-scene loses it like its loot.
+        // The trophy is claimed here on purpose, with the tier: two kills of this boss at this tier at once pay one trophy.
+        // A boss destroyed mid-scene, before the payout, gives the claims back (releaseUnpaidTrophies); the trophy itself
+        // never expires on the ground (dropOwned).
         if (!tier.hasTrophy()) return;
         for (UUID id : lootRecipients) {
             ServerPlayer sp = fought.get(id); // every online recipient is in it
@@ -3595,12 +3619,18 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         dropOwned(sl, sp.getUUID(), sp.position(), stack);
     }
 
-    /** Drops a stack at a position that only that player can pick up; it glows, so it is found. */
+    /**
+     * Drops a stack at a position that only that player can pick up; it glows, so it is found. An Ascension trophy never
+     * expires there ({@link ItemEntity#setUnlimitedLifetime}: its age stays put, so no lifespan set afterwards, such as
+     * {@link #OWNED_AT_BOSS_LIFESPAN}, ever ends it): a first win's trophy comes once and must not be lost to a full
+     * inventory or a late return.
+     */
     public static ItemEntity dropOwned(ServerLevel sl, UUID owner, Vec3 at, ItemStack stack) {
         ItemEntity item = new ItemEntity(sl, at.x, at.y + 0.5, at.z, stack);
         item.setTarget(owner);
         item.setPickUpDelay(10);
         item.setGlowingTag(true);
+        if (stack.is(AscensionItems.TROPHY_ITEM.get())) item.setUnlimitedLifetime();
         sl.addFreshEntity(item);
         return item;
     }

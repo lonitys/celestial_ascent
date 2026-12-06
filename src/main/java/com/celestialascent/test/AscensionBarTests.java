@@ -100,7 +100,7 @@ public final class AscensionBarTests {
                 de.get(AscensionTier.IV.nameKey())), "the German intro line");
         CoreTests.eq(h, "Tier I", String.format(en.getOrDefault("ascension.celestialascent.tier_plain", ""), "I"), "English tier I");
         CoreTests.eq(h, "Stufe I", String.format(de.getOrDefault("ascension.celestialascent.tier_plain", ""), "I"), "German tier I");
-        for (String key : List.of("cost.none", "cost.seal", "cost.splitter", "cost.splitters")) {
+        for (String key : List.of("cost.none", "cost.seal", "cost.seals", "cost.splitter", "cost.splitters")) {
             h.assertTrue(en.containsKey("ascension.celestialascent." + key) && de.containsKey("ascension.celestialascent." + key),
                     "both languages have " + key);
         }

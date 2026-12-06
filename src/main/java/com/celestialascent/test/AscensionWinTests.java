@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
@@ -23,9 +24,11 @@ import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -33,6 +36,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
 
@@ -141,16 +145,21 @@ public final class AscensionWinTests {
         });
     }
 
-    /** Two tier V wins: four splitters each time, the tier V trophy only the first time. */
-    @GameTest(template = CoreTests.FLOOR, batch = "b2a_win_repeat", timeoutTicks = 420)
+    /**
+     * Two tier V wins: four splitters each time, the tier V trophy only the first time. Timed by the first boss's clock
+     * (its 140-tick death scene runs on its own ticks), the second win waited for (its death scene over).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2a_win_repeat", timeoutTicks = 480)
     public static void trophyOncePerTier(GameTestHelper h) {
         ServerPlayer a = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5));
         AscensionProgress.set(a, FROST, 4);
         FrostTitan first = frostAt(h, AscensionTier.V);
+        BossClock clock = BossClock.of(h, first);
         first.creditDamage(a, first.getMaxHealth() * 0.5f);
         kill(first);
         FrostTitan[] second = new FrostTitan[1];
-        h.runAfterDelay(160, () -> {
+        clock.at(160, () -> {
+            h.assertTrue(first.isRemoved(), "the first death scene is over");
             CoreTests.eq(h, 4, count(h, a, splitters()), "four splitters from the first win");
             CoreTests.eq(h, 1, count(h, a, trophy(AscensionTier.V)), "the tier V trophy");
             second[0] = frostAt(h, AscensionTier.V);
@@ -158,14 +167,14 @@ public final class AscensionWinTests {
             kill(second[0]);
             h.assertTrue(second[0].ascensionTrophies().isEmpty(), "no second trophy");
         });
-        h.runAfterDelay(320, () -> {
+        h.succeedWhen(() -> {
+            h.assertTrue(second[0] != null && second[0].isRemoved(), "the second death scene is over");
             CoreTests.eq(h, 8, count(h, a, splitters()), "four more splitters");
             CoreTests.eq(h, 1, count(h, a, trophy(AscensionTier.V)), "still one trophy");
             CoreTests.eq(h, 5, AscensionProgress.highest(a, FROST), "tier V won");
             clearDrops(h);
             CoreTests.cleanUp(h, second[0], a);
             first.discard();
-            h.succeed();
         });
     }
 
@@ -258,6 +267,77 @@ public final class AscensionWinTests {
             clearDrops(h);
             CoreTests.removePlayers(h, a);
         });
+    }
+
+    /** The age {@link ItemEntity#setUnlimitedLifetime} gives: such an item never ages, so it never expires. */
+    static int unlimitedAge(ServerLevel level) {
+        ItemEntity probe = new ItemEntity(EntityType.ITEM, level);
+        probe.setUnlimitedLifetime();
+        return probe.getAge();
+    }
+
+    /** The drops owned by {@code owner} on the test's ground that match. */
+    static List<ItemEntity> ownedDrops(GameTestHelper h, UUID owner, Predicate<ItemStack> what) {
+        return h.getLevel().getEntitiesOfClass(ItemEntity.class, area(h), e -> owner.equals(e.getTarget()) && what.test(e.getItem()));
+    }
+
+    /**
+     * A trophy is never lost to timing: a tier II win whose recipient's inventory is full leaves the trophy on the ground
+     * at their feet for good (an unlimited lifetime), and a recipient dead at the payout gets theirs at the boss for good
+     * too, though owned loot there lasts {@link CelestialBoss#OWNED_AT_BOSS_LIFESPAN}; the splitters keep their lifespans.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2a_win_full", timeoutTicks = 260)
+    public static void trophyOnTheGroundNeverExpires(GameTestHelper h) {
+        ServerPlayer a = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5));
+        ServerPlayer dead = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 3.5));
+        for (int i = 0; i < a.getInventory().items.size(); i++) a.getInventory().items.set(i, new ItemStack(Items.COBBLESTONE, 64));
+        h.assertTrue(a.getInventory().getFreeSlot() < 0, "a full inventory");
+        FrostTitan boss = frostAt(h, AscensionTier.II);
+        boss.creditDamage(a, boss.getMaxHealth() * 0.5f);
+        boss.creditDamage(dead, boss.getMaxHealth() * 0.3f);
+        kill(boss);
+        dead.setHealth(0); // dead when the loot comes: theirs drops at the boss
+        int unlimited = unlimitedAge(h.getLevel());
+        h.succeedWhen(() -> {
+            h.assertTrue(boss.isRemoved(), "the death scene is over");
+            List<ItemEntity> trophies = ownedDrops(h, a.getUUID(), trophy(AscensionTier.II)), splitters = ownedDrops(h, a.getUUID(), splitters());
+            List<ItemEntity> deadTrophies = ownedDrops(h, dead.getUUID(), trophy(AscensionTier.II)), deadSplitters = ownedDrops(h, dead.getUUID(), splitters());
+            CoreTests.eq(h, List.of(1, 1, 1, 1), List.of(trophies.size(), splitters.size(), deadTrophies.size(), deadSplitters.size()),
+                    "a trophy and a splitter each, at the feet and at the boss");
+            CoreTests.eq(h, unlimited, trophies.get(0).getAge(), "the trophy at a full inventory's feet never expires");
+            h.assertTrue(splitters.get(0).getAge() != unlimited, "a splitter there keeps its lifespan");
+            CoreTests.eq(h, unlimited, deadTrophies.get(0).getAge(), "the trophy at the boss never expires (its lifespan set after it)");
+            h.assertTrue(deadSplitters.get(0).getAge() != unlimited, "a splitter at the boss keeps its lifespan");
+            CoreTests.eq(h, CelestialBoss.OWNED_AT_BOSS_LIFESPAN, deadSplitters.get(0).lifespan, "the owned lifespan at the boss");
+            clearDrops(h);
+            CoreTests.removePlayers(h, a, dead);
+        });
+    }
+
+    /**
+     * A boss removed before its payout gives the trophy back: discarded after its death claimed the trophy and before the
+     * end of its death scene paid it, it clears the claim for its recipient online, so the next win at that tier pays it.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2a_win_removed", timeoutTicks = 100)
+    public static void bossRemovedBeforeItsPayoutGivesTheTrophyBack(GameTestHelper h) {
+        ServerPlayer a = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5));
+        FrostTitan boss = frostAt(h, AscensionTier.II), next = null;
+        try {
+            boss.creditDamage(a, boss.getMaxHealth() * 0.5f);
+            kill(boss);
+            h.assertTrue(boss.ascensionTrophies().contains(a.getUUID()), "its trophy claimed as it dies");
+            h.assertTrue(AscensionProgress.hasTrophy(a, FROST, AscensionTier.II), "the claim is stored");
+            boss.discard(); // in its death scene: the payout never comes
+            h.assertFalse(AscensionProgress.hasTrophy(a, FROST, AscensionTier.II), "the claim is cleared again");
+            next = frostAt(h, AscensionTier.II);
+            next.creditDamage(a, next.getMaxHealth() * 0.5f);
+            kill(next);
+            h.assertTrue(next.ascensionTrophies().contains(a.getUUID()), "the next win at tier II claims it");
+        } finally {
+            if (next != null) next.discard();
+            CoreTests.cleanUp(h, boss, a);
+        }
+        h.succeed();
     }
 
     /** A boss saved while dying keeps whose trophy comes with its loot. */

@@ -2479,7 +2479,7 @@ Not in the plan's grep, but found for later tasks: `BossTuning`, `BossReference`
 
 #### Tier III: earlier moves
 
-**The mechanism.** Attacks are gated by stage through `BossAttack.phase(min)` / `phases(min, max)` (`allowedIn`, `usable`: `boss/BossAttack.java:80`, `:305`) and combos through `BossCombo.phase(min)` plus each link's window (`BossCombo.usable`, `:129`). The boss picks from what `canStart(a, target)` and `canStart(c, target)` allow (`CelestialBoss.java:1123`, `:1133`), and so do the AI's rules (`BossAi.checkRanged` and `antiAirAttack` through `canStart`; `antiAirAttack` also checks `a.allowedIn(...)` itself, `BossAi.java:306`). So one method, `attackPhase()` (the stage the lists come from: from tier III on the next one, never past the last), passed instead of `phase()` in those three places gives the spec's rule exactly: in stage n the boss draws from the lists it would have in stage n + 1, an attack that ends with stage n (`phases(0, 1)`, a base its stage-3 variant replaces) is dropped with them, and the last stage is unchanged. Only the lists change: an attack's own behaviour, the stage's auras and ambient hazards, the stage-change minions and arena changes, and the global gap after an attack (12 or 6 ticks by stage) all follow the real stage. The bosses' own `canStart` paths (the Sovereign's shadow step, the Colossus's rift blink, the Seraph's gust, the Leviathan's burrow, the Herald's dawn blade) go through `canStart` too.
+**The mechanism.** Attacks are gated by stage through `BossAttack.phase(min)` / `phases(min, max)` (`allowedIn`, `usable`: `boss/BossAttack.java:80`, `:305`) and combos through `BossCombo.phase(min)` plus each link's window (`BossCombo.usable`, `boss/BossCombo.java:142`). The boss picks from what `canStart(a, target)` and `canStart(c, target)` allow (`CelestialBoss.java:1173`, `:1183`), and so do the AI's rules (`BossAi.checkRanged` and `antiAirAttack` through `canStart`; `antiAirAttack` also checks `a.allowedIn(...)` itself, `BossAi.java:309`). (Lines as of the B2a final fix.) So one method, `attackPhase()` (the stage the lists come from: from tier III on the next one, never past the last), passed instead of `phase()` in those three places gives the spec's rule exactly: in stage n the boss draws from the lists it would have in stage n + 1, an attack that ends with stage n (`phases(0, 1)`, a base its stage-3 variant replaces) is dropped with them, and the last stage is unchanged. Only the lists change: an attack's own behaviour, the stage's auras and ambient hazards, the stage-change minions and arena changes, and the global gap after an attack (12 or 6 ticks by stage) all follow the real stage. The bosses' own `canStart` paths (the Sovereign's shadow step, the Colossus's rift blink, the Seraph's gust, the Leviathan's burrow, the Herald's dawn blade) go through `canStart` too.
 
 **Threats only: defences keep their real stage** (coordinator decision after the tier bench, 2026-12-06, the Task 21 fix).
 - The rule: from tier III, earlier moves bring forward only attacks without a cooldown floor. A defence with a floor (`BossAttack.hasCooldownFloor`, `cooldownNeverShortened`: a heal, a shield, an immunity) keeps its real stage at every tier. This is the rage's rule ("threats get faster, defences don't", B1 decision 25) applied to stages.
@@ -3044,7 +3044,7 @@ note: one per task, plus the review fixes, the art and trophy polish and Task 24
   `build/libs/celestialascent-2.0.0-preview8.jar` (its `neoforge.mods.toml` says version 2.0.0-preview8), copied next
   to the earlier previews. The coordinator makes the preview's gallery from it (spec §4, build order).
 
-**The storm arena flake.** `storm_compact_arena_restores_on_the_ruin` failed once in the Task 2 fix suite and once in
+**The storm arena flake.** `stormCompactArenaRestoresOnTheRuin` failed once in the Task 2 fix suite and once in
 the Task 21 fix suite, each time with "the boss changed its arena on the ruin: 8 edits", and passed on rerun
 (amendment item 4).
 - **The cause: the test's two thresholds disagreed.**
@@ -3065,7 +3065,8 @@ the Task 21 fix suite, each time with "the boss changed its arena on the ruin: 8
   - A mutation that refuses the first two rods reproduced the suites' line exactly on both storm arena tests: 8 edits,
     stage 2, the titan at 44000, −59, 12604.
 - **The fix is test-side** (`3c6cfc1b`): both checks read `StormRuinTests.MIN_RODS` = 4, the round trip's minimum
-  2 × `MIN_RODS`. With the mutation both tests pass; without it all 16 `ruins_storm` tests pass. The refusal itself is
+  2 × `MIN_RODS`. With the mutation both tests pass; without it all 14 `ruins_storm` tests pass too
+  (16 with these two of `ruins_storm_arena`: `StormRuinTests`' total). The refusal itself is
   designed (never a rod into a creature) and stays.
 
 **The bench once: B2a's closing bench.**
@@ -3136,3 +3137,48 @@ the Task 21 fix suite, each time with "the boss changed its arena on the ruin: 8
 - Every boss's largest hit is exactly its cap (63.08 to 99.31), and none passes it.
 - The adds that hit are as before: the Seraph's wardens 45.00, the Leviathan's starlings 37.50 and the Sovereign's
   wraiths 60.00.
+
+### Final fix
+
+On `af29cb30`, after the final integration review (nothing Critical or Important; these are its minor findings, with
+the coordinator's decisions):
+
+- **A trophy is never lost to timing.** The claim stays at the death (`recordAscension`): two kills of one boss at one
+  tier at once still pay one trophy.
+  - A trophy item never expires on the ground: `CelestialBoss.dropOwned` gives it `ItemEntity.setUnlimitedLifetime()`,
+    at a recipient's feet (a full inventory leaves it there) and at the boss alike. That keeps its age at -32768, so the
+    owned lifespan at the boss (`OWNED_AT_BOSS_LIFESPAN`, set after it) never ends it. NeoForge's `lifespan` at
+    `Integer.MAX_VALUE` was not used: the age keeps counting and is saved as a short. Splitters keep their lifespans.
+  - A boss destroyed during its death scene before the payout (discarded, killed by a command, an entity clearer:
+    `remove` with a reason that `shouldDestroy`) gives the claims back: each claimed recipient online has that tier's
+    trophy unclaimed again (`releaseUnpaidTrophies`, `AscensionProgress.releaseTrophy`), so their next win at that tier
+    pays it. A chunk unload or a change of dimension does not: the boss resumes its scene and pays then (rule 17).
+  - Tests: `AscensionWinTests.trophyOnTheGroundNeverExpires` (`b2a_win_full`),
+    `bossRemovedBeforeItsPayoutGivesTheTrophyBack` (`b2a_win_removed`); each fails with its half of the fix taken out.
+- **The refusal names what is missing**, as the Codex says: `AscensionAltar.refuse(player, tier, boss)` shows the
+  missing seals and that boss's missing splitters only ("Tier IV · Besieging – missing: 2 splitters", "%s – fehlt: %s"),
+  through `AscensionTier.costText(seals, splitters)`, which `costText()` now uses too (a new key `cost.seals` for more
+  than one seal, which no tier costs yet). Test: `AscensionAltarTests.refusalNamesWhatIsMissing`.
+- **The trophy survives explosions**: its loot table drops it unconditionally and its blast resistance is 1200 (its
+  strength stays 1.5).
+- **Summon tests can't leak a live boss.** The summon tests of `AscensionAltarTests` check everything after the boss came
+  and was discarded (`afterTheBoss`: the click's results are kept and checked then, a tick after the discard, when what
+  the summon's tick sent is flushed); the refused summon checks after its 80 ticks, any titan discarded first.
+- **No fixed ticks against a boss's own clock**: `AscensionWinTests.trophyOncePerTier` runs on the first boss's
+  `BossClock` and waits for the second death scene to end; `MoreAddsTests` waits until every wraith has made its check
+  (`sovereignTakesBackOneReturningWraithAtTierFour`) and times the Colossus's dismissal test by its `BossClock`. They pass
+  with every boss starting 20 ticks late (`-Dcelestialascent.test.lateBoss=20`).
+- **Test gaps**: a summon with tiers off is tier I and takes nothing (`summonWithTiersOffIsTierOne`, its own batch
+  `b2a_altar_summon_off`, the config restored right after the click and in `@AfterBatch`); `OneShotCapTests` reads
+  `FrostTitan.SLAM_DAMAGE` and `TideTitan.TSUNAMI_DAMAGE`, the constants the bosses hit with; its LOWEST listener leaves
+  the bus after use.
+- **Texts**: a Codex tip says the Ascension Altar is the Ascendant armor's station, not a summoning block
+  (`ascension_tiers.choose.altar`); the German seal info says "ein Aufstiegssiegel" (decision 12).
+- **Runs**: the full suite three times in a row, "All 1526 required tests passed" each time (1522 and the four new
+  tests), in 3.1, 3.0 and 3.4 minutes; `runData` changed only the trophy's loot table and the two lang files.
+
+**Known limits.**
+- A recipient offline when a boss is destroyed before its payout keeps that trophy claimed, though it never came.
+- The ritual payment: a summon takes its seal and splitters (and its offering, as before B2a) at the click, and the boss
+  comes from an in-memory `Scheduler` task 60 to 80 ticks later, so a server stop or crash in between loses them. B2b's
+  refund store will cover it.

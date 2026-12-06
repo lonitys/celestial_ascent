@@ -600,6 +600,7 @@ public class LangGen extends LanguageProvider {
         add("ascension.celestialascent.tier_plain", "Tier %s");
         add("ascension.celestialascent.cost.none", "no extra cost");
         add("ascension.celestialascent.cost.seal", "1 seal");
+        add("ascension.celestialascent.cost.seals", "%s seals");
         add("ascension.celestialascent.cost.splitter", "1 splitter");
         add("ascension.celestialascent.cost.splitters", "%s splitters");
         // /celestialascent boss info: the tier that acts ("Tier IV · Besieging"), and the boss's own while tiers are off
@@ -613,11 +614,11 @@ public class LangGen extends LanguageProvider {
         // a win raised the tier a player may select: "Frost Titan: Tier II · Empowered unlocked"
         add("ascension.celestialascent.unlocked", "%s: %s unlocked");
         // the action bar at a summoning block: sneak + right-click shows "Tier III · Unbound: 1 seal, 1 splitter"; a refusal
-        // "Tier III · Unbound needs 1 seal, 1 splitter"
+        // names only what is missing: "Tier IV · Besieging – missing: 2 splitters"
         add("ascension.celestialascent.selected", "%s: %s");
         add("ascension.celestialascent.first_kill", "Tier II opens with the first kill");
         add("ascension.celestialascent.off", "Ascension tiers are off on this server");
-        add("ascension.celestialascent.missing", "%s needs %s");
+        add("ascension.celestialascent.missing", "%s – missing: %s");
         // the action bar when a paid summon starts: "Tier III · Unbound paid: 1 seal, 1 splitter"
         add("ascension.celestialascent.paid", "%s paid: %s");
         add("item.celestialascent.abyssal_beacon.tier", "Summons at %s");

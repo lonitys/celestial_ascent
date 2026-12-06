@@ -294,6 +294,9 @@ public final class GuideChapters {
                     .tip("choose.pylon",
                             "The Imperial Pylon calls its guardian by itself when you come near: it comes at the tier of the nearest player who chose tier II or higher there, paid from that player's inventory. If that player can't pay, it comes at tier I.",
                             "Der Imperiale Pylon ruft seinen Wächter von selbst, wenn du näher kommst: Er erscheint auf der Stufe des nächsten Spielers, der dort Stufe II oder höher gewählt hat, bezahlt aus dessen Inventar. Kann dieser Spieler nicht bezahlen, erscheint er auf Stufe I.")
+                    .tip("choose.altar",
+                            "The Ascension Altar is the Ascendant armor's station, not a summoning block: it summons no boss, and sneaking and right-clicking it chooses no tier.",
+                            "Der Aufstiegsaltar ist die Station der Aufgestiegenen Rüstung, kein Beschwörungsblock: Er beschwört keinen Boss, und Schleichen und Rechtsklick wählen dort keine Stufe.")
                     .h("costs", "Costs", "Kosten")
                     .p("costs.text",
                             "On top of the usual offering, tier II costs 1 Ascension Seal, tier III 1 seal and 1 Ascension Splitter of that boss, tier IV 1 seal and 2 splitters, tier V 1 seal and 3 splitters. If you can't pay, your action bar says what is missing, and nothing is taken. A lost fight costs only what you paid.",

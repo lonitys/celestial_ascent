@@ -99,16 +99,20 @@ public final class AscensionAltar {
         take(p, s -> s.is(AscensionItems.SPLITTER.get()) && boss.equals(AscensionItems.bossOf(s)), t.splitters());
     }
 
-    /** The refusal on the action bar: "Tier III · Unbound needs 1 seal, 1 splitter". */
-    public static void refuse(Player p, AscensionTier t) {
-        p.displayClientMessage(Component.translatable("ascension.celestialascent.missing", t.title(), t.costText())
+    /**
+     * The refusal on the action bar, naming only what is missing of that boss's tier cost: one seal and no splitter held
+     * at tier IV reads "Tier IV · Besieging – missing: 2 splitters".
+     */
+    public static void refuse(Player p, AscensionTier t, ResourceLocation boss) {
+        int seals = Math.max(0, t.seals() - seals(p)), splitters = Math.max(0, t.splitters() - splitters(p, boss));
+        p.displayClientMessage(Component.translatable("ascension.celestialascent.missing", t.title(), AscensionTier.costText(seals, splitters))
                 .withStyle(ChatFormatting.RED), true);
     }
 
     /** A summon at this tier, paid: the tier, its cost taken; or null after the refusal was shown, nothing taken. */
     public static @Nullable AscensionTier payFor(Player p, AscensionTier t, ResourceLocation boss) {
         if (!canPay(p, boss, t)) {
-            refuse(p, t);
+            refuse(p, t, boss);
             return null;
         }
         pay(p, boss, t);

@@ -217,11 +217,20 @@ public enum AscensionTier {
 
     /** What a summon at this tier costs on top of the summoning item: "1 seal, 2 splitters"; tier I "no extra cost". */
     public MutableComponent costText() {
-        if (this == I) return Component.translatable("ascension.celestialascent.cost.none");
-        MutableComponent out = Component.translatable("ascension.celestialascent.cost.seal");
-        int k = splitters();
-        if (k == 1) out.append(", ").append(Component.translatable("ascension.celestialascent.cost.splitter"));
-        else if (k > 1) out.append(", ").append(Component.translatable("ascension.celestialascent.cost.splitters", k));
+        return costText(seals(), splitters());
+    }
+
+    /**
+     * Seals and splitters in the format of {@link #costText()}: "1 seal, 2 splitters", "2 splitters"; none of either "no
+     * extra cost". A refusal names what is missing with it ({@code AscensionAltar.refuse}).
+     */
+    public static MutableComponent costText(int seals, int splitters) {
+        MutableComponent out = seals == 1 ? Component.translatable("ascension.celestialascent.cost.seal")
+                : seals > 1 ? Component.translatable("ascension.celestialascent.cost.seals", seals) : null;
+        MutableComponent split = splitters == 1 ? Component.translatable("ascension.celestialascent.cost.splitter")
+                : splitters > 1 ? Component.translatable("ascension.celestialascent.cost.splitters", splitters) : null;
+        if (out == null) return split != null ? split : Component.translatable("ascension.celestialascent.cost.none");
+        if (split != null) out.append(", ").append(split);
         return out;
     }
 }
