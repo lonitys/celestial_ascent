@@ -681,5 +681,6 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.cost.seals", "%s Aufstiegssiegel");
         de("trial.celestialascent.cost.boss_splitter", "1 Aufstiegssplitter (%s)");
         de("trial.celestialascent.cost.boss_splitters", "%s Aufstiegssplitter (%s)");
+        de("trial.celestialascent.delivered", "Was dir die Prüfung oder eine Beschwörung schuldete, ist bei dir: eine Rückerstattung nach einem Serverstopp oder Belohnungen, die nicht ins Inventar passten.");
     }
 }

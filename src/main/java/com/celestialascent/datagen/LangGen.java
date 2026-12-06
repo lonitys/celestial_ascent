@@ -653,5 +653,6 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.cost.seals", "%s Ascension Seals");
         add("trial.celestialascent.cost.boss_splitter", "1 %s splitter");
         add("trial.celestialascent.cost.boss_splitters", "%s %s splitters");
+        add("trial.celestialascent.delivered", "What the Trial or a summoning owed you is back with you: a refund after a server stop, or rewards that did not fit.");
     }
 }

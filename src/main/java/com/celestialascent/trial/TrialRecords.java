@@ -1,0 +1,109 @@
+package com.celestialascent.trial;
+
+import com.celestialascent.boss.ascension.AscensionTier;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.saveddata.SavedData;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The server's best Trial times (B2b spec §3, decision D16): per rush and tier the fastest {@link #KEEP}, each with the
+ * names of the players who won it, saved with the world (overworld data {@value #NAME}). The altar's menu shows them.
+ */
+public final class TrialRecords extends SavedData {
+    public static final String NAME = "celestialascent_trial_records";
+    /** Times kept per rush and tier. */
+    public static final int KEEP = 5;
+    private static final Factory<TrialRecords> FACTORY = new Factory<>(TrialRecords::new, TrialRecords::load, null);
+
+    /** One time: ticks from the first boss's spawn to the last boss's death, and the winners' names. */
+    public record Entry(long ticks, List<String> names) {
+        public Entry {
+            names = List.copyOf(names);
+        }
+    }
+
+    private final Map<String, List<Entry>> best = new LinkedHashMap<>();
+
+    public static TrialRecords get(MinecraftServer server) {
+        return server.overworld().getDataStorage().computeIfAbsent(FACTORY, NAME);
+    }
+
+    private static String key(Rush rush, AscensionTier tier) {
+        return rush.key() + "/" + tier.number;
+    }
+
+    /** The best times of a rush and tier, fastest first. */
+    public List<Entry> best(Rush rush, AscensionTier tier) {
+        return List.copyOf(best.getOrDefault(key(rush, tier), List.of()));
+    }
+
+    /** Enters a win's time: its place (1 to {@link #KEEP}; a tie comes after the earlier time), or 0 when it is not among them. */
+    public int add(Rush rush, AscensionTier tier, long ticks, List<String> names) {
+        List<Entry> list = new ArrayList<>(best.getOrDefault(key(rush, tier), List.of()));
+        int at = 0;
+        while (at < list.size() && list.get(at).ticks() <= ticks) at++;
+        if (at >= KEEP) return 0;
+        list.add(at, new Entry(ticks, names));
+        while (list.size() > KEEP) list.remove(list.size() - 1);
+        best.put(key(rush, tier), list);
+        setDirty();
+        return at + 1;
+    }
+
+    /** A time as the menu and the chat show it: minutes, seconds, tenths ("12:34.5"). */
+    public static String format(long ticks) {
+        long tenths = Math.max(0, ticks) / 2;
+        return String.format(Locale.ROOT, "%d:%02d.%d", tenths / 600, (tenths / 10) % 60, tenths % 10);
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        ListTag lists = new ListTag();
+        best.forEach((k, list) -> {
+            CompoundTag t = new CompoundTag();
+            t.putString("Key", k);
+            ListTag entries = new ListTag();
+            for (Entry e : list) {
+                CompoundTag et = new CompoundTag();
+                et.putLong("Ticks", e.ticks());
+                ListTag names = new ListTag();
+                for (String n : e.names()) names.add(StringTag.valueOf(n));
+                et.put("Names", names);
+                entries.add(et);
+            }
+            t.put("Entries", entries);
+            lists.add(t);
+        });
+        tag.put("Best", lists);
+        return tag;
+    }
+
+    /** Public for the reload tests (ArenaEditData's pattern). */
+    public static TrialRecords load(CompoundTag tag, HolderLookup.Provider registries) {
+        TrialRecords r = new TrialRecords();
+        for (Tag t : tag.getList("Best", Tag.TAG_COMPOUND)) {
+            CompoundTag c = (CompoundTag) t;
+            List<Entry> list = new ArrayList<>();
+            for (Tag e : c.getList("Entries", Tag.TAG_COMPOUND)) {
+                CompoundTag et = (CompoundTag) e;
+                List<String> names = new ArrayList<>();
+                for (Tag n : et.getList("Names", Tag.TAG_STRING)) names.add(n.getAsString());
+                list.add(new Entry(et.getLong("Ticks"), names));
+            }
+            list.sort(Comparator.comparingLong(Entry::ticks));
+            r.best.put(c.getString("Key"), list.size() > KEEP ? new ArrayList<>(list.subList(0, KEEP)) : list);
+        }
+        return r;
+    }
+}
