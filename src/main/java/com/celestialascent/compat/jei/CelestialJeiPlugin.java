@@ -150,18 +150,18 @@ public final class CelestialJeiPlugin implements IModPlugin {
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
         stationBlocks().forEach((type, block) -> registration.addRecipeCatalyst(block, StationCategory.type(type)));
-        for (var altar : Titans.ALTARS.values()) registration.addRecipeCatalyst(altar.get(), SummonCategory.TYPE);
-        registration.addRecipeCatalyst(Empire.PYLON.get(), SummonCategory.TYPE);
-        registration.addRecipeCatalyst(Empire.THRONE.get(), SummonCategory.TYPE);
-        for (Supplier<? extends Block> altar : SummonAltarBlock.ALL) registration.addRecipeCatalyst(altar.get(), SummonCategory.TYPE);
-        registration.addRecipeCatalyst(com.celestialascent.abyss.Abyss.ABYSSAL_BEACON.get(), SummonCategory.TYPE);
-        // B2a: the seal and every summoning block (a tier is chosen there; the beacon is the Void Sovereign's).
+        // The ten summoning blocks (the beacon is the Void Sovereign's) serve the summon page and, as a tier is chosen there, the ascension page.
+        List<net.minecraft.world.level.ItemLike> summoning = new ArrayList<>();
+        for (var altar : Titans.ALTARS.values()) summoning.add(altar.get());
+        summoning.add(Empire.PYLON.get());
+        summoning.add(Empire.THRONE.get());
+        for (Supplier<? extends Block> altar : SummonAltarBlock.ALL) summoning.add(altar.get());
+        summoning.add(com.celestialascent.abyss.Abyss.ABYSSAL_BEACON.get());
+        for (var block : summoning) {
+            registration.addRecipeCatalyst(block, SummonCategory.TYPE);
+            registration.addRecipeCatalyst(block, AscensionCategory.TYPE);
+        }
         registration.addRecipeCatalyst(AscensionItems.SEAL.get(), AscensionCategory.TYPE);
-        for (var altar : Titans.ALTARS.values()) registration.addRecipeCatalyst(altar.get(), AscensionCategory.TYPE);
-        registration.addRecipeCatalyst(Empire.PYLON.get(), AscensionCategory.TYPE);
-        registration.addRecipeCatalyst(Empire.THRONE.get(), AscensionCategory.TYPE);
-        for (Supplier<? extends Block> altar : SummonAltarBlock.ALL) registration.addRecipeCatalyst(altar.get(), AscensionCategory.TYPE);
-        registration.addRecipeCatalyst(com.celestialascent.abyss.Abyss.ABYSSAL_BEACON.get(), AscensionCategory.TYPE);
         for (Profession p : professions()) registration.addRecipeCatalyst(p.workstation().get(), TradeCategory.type(p.name()));
     }
 

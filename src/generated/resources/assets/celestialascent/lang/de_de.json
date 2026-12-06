@@ -645,6 +645,7 @@
   "jei.celestialascent.ascension": "Aufstiegsstufen",
   "jei.celestialascent.ascension.adds": "Bis zu 50 %% mehr Schergen und Helfer gleichzeitig; seine Gefahren und Zonen am Boden bleiben 50 %% länger",
   "jei.celestialascent.ascension.cost": "Bezahlt zusätzlich zum üblichen Opfer",
+  "jei.celestialascent.ascension.defaults": "Standardwerte; die Konfiguration eines Servers kann sie ändern",
   "jei.celestialascent.ascension.each_win": "Jeder Sieg, für jeden, der eigene Beute bekommt",
   "jei.celestialascent.ascension.first_win": "Dein erster Sieg auf dieser Stufe mit eigener Beute",
   "jei.celestialascent.ascension.moves": "Die Angriffe und Kombos seiner nächsten Kampfphase, eine Kampfphase früher",

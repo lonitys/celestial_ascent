@@ -5,6 +5,7 @@ import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.difficulty.BossReference;
 import mezz.jei.api.gui.builder.IRecipeLayoutBuilder;
+import mezz.jei.api.gui.builder.ITooltipBuilder;
 import mezz.jei.api.gui.builder.IRecipeSlotBuilder;
 import mezz.jei.api.gui.drawable.IDrawable;
 import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
@@ -117,6 +118,20 @@ final class AscensionCategory implements IRecipeCategory<AscensionTier> {
         builder.createFocusLink(bosses.toArray(IRecipeSlotBuilder[]::new));
     }
 
+    /** Hovering the stats line says they are the shipped defaults (a server's config may change them). */
+    @Override
+    public void getTooltip(ITooltipBuilder tooltip, AscensionTier t, IRecipeSlotsView slots, double mouseX, double mouseY) {
+        Font font = Minecraft.getInstance().font;
+        int lines = font.split(stats(t), AscensionLayout.textWrap()).size();
+        if (AscensionLayout.overStats(mouseX, mouseY, lines)) tooltip.add(Component.translatable("jei.celestialascent.ascension.defaults"));
+    }
+
+    private static Component stats(AscensionTier t) {
+        int i = t.number - 2;
+        return Component.translatable("jei.celestialascent.ascension.stats",
+                Math.round(AscensionTier.DEFAULT_HEALTH.get(i) * 100), Math.round(AscensionTier.DEFAULT_DAMAGE.get(i) * 100));
+    }
+
     @Override
     public void draw(AscensionTier t, IRecipeSlotsView slots, GuiGraphics g, double mouseX, double mouseY) {
         Font font = Minecraft.getInstance().font;
@@ -125,10 +140,7 @@ final class AscensionCategory implements IRecipeCategory<AscensionTier> {
         g.drawString(font, name, AscensionLayout.MIDDLE_X0 + (middle - font.width(name)) / 2, AscensionLayout.TITLE_Y, TEXT, false);
         arrow.draw(g, AscensionLayout.ARROW_X, AscensionLayout.ARROW_Y);
         // Below the slots: its health and damage, then what it adds, each reinforcement a little apart (AscensionLayout.textBottom).
-        int i = t.number - 2;
-        Component stats = Component.translatable("jei.celestialascent.ascension.stats",
-                Math.round(AscensionTier.DEFAULT_HEALTH.get(i) * 100), Math.round(AscensionTier.DEFAULT_DAMAGE.get(i) * 100));
-        List<FormattedCharSequence> lines = font.split(stats, wrap);
+        List<FormattedCharSequence> lines = font.split(stats(t), wrap);
         small(g, font, lines, AscensionLayout.TEXT_X, AscensionLayout.TEXT_TOP, wrap, TEXT);
         float y = AscensionLayout.TEXT_TOP + lines.size() * font.lineHeight * SMALL;
         for (String key : AscensionLayout.addsKeys(t)) {

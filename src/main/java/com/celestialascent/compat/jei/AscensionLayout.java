@@ -9,6 +9,7 @@ import java.util.List;
  * The JEI Ascension page's layout, without the client or JEI (GuideTests checks every page fits in both languages): the
  * costs on the left and the rewards on the right in two rows of slots, between them the tier's name over JEI's recipe arrow;
  * below the slots, in small text over the full width, its health and damage on one line, then what the tier adds.
+ * The page fit is measured for the default font; a resource pack's font or Force Unicode may differ.
  */
 public final class AscensionLayout {
     private AscensionLayout() {}
@@ -50,6 +51,11 @@ public final class AscensionLayout {
         int sum = statsLines;
         for (int n : addsLines) sum += n;
         return TEXT_TOP + (sum * LINE + addsLines.size() * GAP) * SMALL;
+    }
+
+    /** Whether (x, y), in page pixels, is over the health and damage line(s): the hover area of its "default values" tooltip. */
+    public static boolean overStats(double x, double y, int statsLines) {
+        return x >= TEXT_X && x < WIDTH - TEXT_X && y >= TEXT_TOP && y < TEXT_TOP + statsLines * LINE * SMALL;
     }
 
     /** What a tier adds, as lang keys: its own reinforcement and every one the tiers below it add (they are kept). */

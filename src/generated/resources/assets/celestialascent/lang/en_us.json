@@ -645,6 +645,7 @@
   "jei.celestialascent.ascension": "Ascension Tiers",
   "jei.celestialascent.ascension.adds": "Up to 50%% more minions and adds at once; its hazards and lingering zones last 50%% longer",
   "jei.celestialascent.ascension.cost": "Paid on top of the usual offering",
+  "jei.celestialascent.ascension.defaults": "Default values; a server's config may change them",
   "jei.celestialascent.ascension.each_win": "Each win, for everyone who gets their own loot",
   "jei.celestialascent.ascension.first_win": "Your first win at this tier with your own loot",
   "jei.celestialascent.ascension.moves": "The attacks and combos of its next stage, one stage early",

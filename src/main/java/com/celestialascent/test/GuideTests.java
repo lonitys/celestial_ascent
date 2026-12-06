@@ -717,7 +717,7 @@ public final class GuideTests {
     @GameTest(template = CoreTests.FLOOR)
     public static void ascensionJeiTexts(GameTestHelper h) {
         Map<String, String> en = langFile("en_us"), de = langFile("de_de");
-        for (String key : List.of("jei.celestialascent.ascension", "jei.celestialascent.ascension.stats", "jei.celestialascent.ascension.moves",
+        for (String key : List.of("jei.celestialascent.ascension", "jei.celestialascent.ascension.stats", "jei.celestialascent.ascension.defaults", "jei.celestialascent.ascension.moves",
                 "jei.celestialascent.ascension.adds", "jei.celestialascent.ascension.rage", "jei.celestialascent.ascension.cost",
                 "jei.celestialascent.ascension.each_win", "jei.celestialascent.ascension.first_win", "jei.celestialascent.info.ascension_seal",
                 "jei.celestialascent.info.ascension_splitter", "jei.celestialascent.info.ascension_trophy")) {

@@ -625,6 +625,7 @@ public class LangGen extends LanguageProvider {
         // Codex chapter ascension_tiers where both say the same (GuideTests.ascensionJeiTexts)
         add("jei.celestialascent.ascension", "Ascension Tiers");
         add("jei.celestialascent.ascension.stats", "%s%% health, %s%% damage");
+        add("jei.celestialascent.ascension.defaults", "Default values; a server's config may change them");
         add("jei.celestialascent.ascension.moves", "The attacks and combos of its next stage, one stage early");
         add("jei.celestialascent.ascension.adds", "Up to 50%% more minions and adds at once; its hazards and lingering zones last 50%% longer");
         add("jei.celestialascent.ascension.rage", "Below 25%% health, a rage for the rest of the fight: 20%% less time between its attacks");
