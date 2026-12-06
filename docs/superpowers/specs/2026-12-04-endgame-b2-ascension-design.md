@@ -43,6 +43,7 @@ B2 is one spec built in two parts on `feature/bosses-2`: B2a first, with its own
 - **Earlier moves (III):**
   - In stage *n* the boss draws from the attack and combo lists it would have in stage *n + 1*.
   - Its last stage is unchanged.
+  - Defensive attacks with a cooldown floor (heals, shields) keep their real stage (coordinator decision after the tier bench, 2026-12-06).
   - A boss whose attacks are not gated by stage gets a combo cooldown ×0.8 instead. The plan lists each boss's case.
 - **More adds (IV):** every strict add cap scales: `ADD_CAP`, `WRAITH_CAP`, every `MAX_MINIONS` and the pending-summon counts. The strict-cap logic of B1 Tasks 30 and 32 stays exactly as it is, on the larger number.
 - **Longer hazards (IV):** durations ×1.5. R3 (damage over time per second) is unchanged, because the rate does not change, only the time.

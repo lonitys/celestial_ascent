@@ -2481,24 +2481,30 @@ Not in the plan's grep, but found for later tasks: `BossTuning`, `BossReference`
 
 **The mechanism.** Attacks are gated by stage through `BossAttack.phase(min)` / `phases(min, max)` (`allowedIn`, `usable`: `boss/BossAttack.java:80`, `:305`) and combos through `BossCombo.phase(min)` plus each link's window (`BossCombo.usable`, `:129`). The boss picks from what `canStart(a, target)` and `canStart(c, target)` allow (`CelestialBoss.java:1123`, `:1133`), and so do the AI's rules (`BossAi.checkRanged` and `antiAirAttack` through `canStart`; `antiAirAttack` also checks `a.allowedIn(...)` itself, `BossAi.java:306`). So one method, `attackPhase()` (the stage the lists come from: from tier III on the next one, never past the last), passed instead of `phase()` in those three places gives the spec's rule exactly: in stage n the boss draws from the lists it would have in stage n + 1, an attack that ends with stage n (`phases(0, 1)`, a base its stage-3 variant replaces) is dropped with them, and the last stage is unchanged. Only the lists change: an attack's own behaviour, the stage's auras and ambient hazards, the stage-change minions and arena changes, and the global gap after an attack (12 or 6 ticks by stage) all follow the real stage. The bosses' own `canStart` paths (the Sovereign's shadow step, the Colossus's rift blink, the Seraph's gust, the Leviathan's burrow, the Herald's dawn blade) go through `canStart` too.
 
+**Threats only: defences keep their real stage** (coordinator decision after the tier bench, 2026-12-06, the Task 21 fix).
+- The rule: from tier III, earlier moves bring forward only attacks without a cooldown floor. A defence with a floor (`BossAttack.hasCooldownFloor`, `cooldownNeverShortened`: a heal, a shield, an immunity) keeps its real stage at every tier. This is the rage's rule ("threats get faster, defences don't", B1 decision 25) applied to stages.
+- The five floored defences: the Magma Titan's obsidian_shell, the Sentinel Construct's shield_drones and self_repair, the Ender Colossus's healing_crystals, the Astral Seraph's crystal_choir.
+- The code: `CelestialBoss.phaseFor(BossAttack)` is `phase()` for a floored attack and `attackPhase()` for any other. Both `canStart` methods go through it. A combo is gated as one unit (`phaseFor(BossCombo)`): by the real stage if any link is floored (`BossCombo.hasFlooredLink`), else by `attackPhase()`, and its first link is checked in the combo's stage. No combo of the ten has a floored link, so this is for future bosses and is tested on the test boss. The flying rule (`BossAi.antiAirAttack`) uses `phaseFor` too. No anti-air move is floored, so every anti-air move keeps `attackPhase()`. The fallback (`stageGated`) counts only threats: a boss gated only by a floored defence has no earlier moves to gain, so it gets the combo cooldown x0.8.
+- The reason: Task 21's tier bench (below, "Tier bench"). The Seraph's crystal_choir, a floored self-heal, came into its stage 2 at tier III. The longer fights then met its 600-tick cooldown more often: a median of 1, 2, 4, 5 and 5 choirs a fight at tiers I to V, and a healed share of 0.120, 0.143, 0.304, 0.372 and 0.419 of its max health. Its tier IV fight stretched 1.225 and its tier V fight 1.259, over `STRETCH`'s 1.15. The Colossus's healing_crystals, gained in stage 1, showed the same pattern within the limit (1.057 at tier V).
+
 **Each boss's case** (verified against each `registerAttacks` at `82d19ad0`; no boss overrides `phaseThresholds()`, all ten have three stages; every boss is gated by stage, so the spec's fallback, a combo cooldown x0.8 for a boss without stage gating (`comboPace`, `stageGated`), applies to none of the ten: it is implemented for future bosses and tested on the test boss):
 
-Real stage N (index) gets, at tier III, the attacks and combos whose `minPhase` is N + 1.
+Real stage N (index) gets, at tier III, the attacks and combos whose `minPhase` is N + 1, except the floored defences: those are marked "not gained early" below and keep their own stage.
 
 | Boss | Gained in stage 1 (index 0) at tier III | Gained in stage 2 (index 1) at tier III | Notes |
 |---|---|---|---|
 | Frost Titan | blizzard, glacier_wall, avalanche | slam_triple (replaces slam: `slam` is `phases(0,1)`), absolute_zero (ultimate), shatter, combo glacial_shatter | `tripleSlam`'s last wave and ice_spikes leave frost spikes only in its real stage 3 (`phase() >= 2`); shatter on its own still needs frost (`hasFrost`); as glacial_shatter's last link in the real stage 2 it bursts only the frost of glacier walls (or their frost lines) standing then, else it hits nothing |
 | Tide Titan | water_jet, bubble_prison, rising_tide, combo riptide_rush | tsunami (ultimate), undertow | rising_tide's height and trident_throw's count follow the real stage; `rising_tide` waits while a tide stands |
 | Storm Titan | storm_dash (gap closer: the ranged rule then dashes instead of raising the ward in stage 1), chain_lightning, static_field, combo storm_surge | tempest (ultimate), eye_of_storm | sky strikes, rods and rain stay from the real stage 2 (`auraTick`, `onPhaseChange`) |
-| Magma Titan | lava_pool, obsidian_shell (floored), lava_geysers, combo magma_surge | cataclysm (ultimate), molten_rain | the heat aura, cracks, streams and enrage follow the real stage |
-| Sentinel Construct | charge (gap closer), shield_drones (floored), combo siege_protocol | overload (ultimate), self_repair (floored) | pylons from the real stage 2; a minor-boss guard still raises no drones (`!minorBoss()`) |
-| Ender Colossus | shulker_barrage, healing_crystals (floored), inversion, combo rift_ambush | gravity_well (ultimate), rift_storm | pillars and guards from the real stage changes |
-| Astral Seraph | radiant_nova, feather_storm, crystal_wardens, combo falling_light | crystal_choir (ultimate, floored), judgement_beam | its pillars rise at the real stage 2 |
+| Magma Titan | lava_pool, lava_geysers, combo magma_surge; not gained early: obsidian_shell (floored, keeps stage 2) | cataclysm (ultimate), molten_rain | the heat aura, cracks, streams and enrage follow the real stage |
+| Sentinel Construct | charge (gap closer), combo siege_protocol; not gained early: shield_drones (floored, keeps stage 2) | overload (ultimate); not gained early: self_repair (floored, keeps stage 3) | pylons from the real stage 2; a minor-boss guard still raises no drones (`!minorBoss()`) |
+| Ender Colossus | shulker_barrage, inversion, combo rift_ambush; not gained early: healing_crystals (floored, keeps stage 2) | gravity_well (ultimate), rift_storm | pillars and guards from the real stage changes |
+| Astral Seraph | radiant_nova, feather_storm, crystal_wardens, combo falling_light | judgement_beam; not gained early: crystal_choir (ultimate, floored, keeps stage 3) | its pillars rise at the real stage 2 |
 | Nebula Leviathan | star_rain, burrow_dive (gap closer; its hiding answer burrows in stage 1 too, `onTargetHidden` through `canStart`), starspawn, combo constrict | devour (ultimate), gravity_tide | the rim and rifts at the real stage 3 |
 | Sun Herald | eclipse, sunspear_volley, solar_wind, combo high_noon | supernova (ultimate), heliacal_rise (gap closer: the ranged rule has it in stage 2) | the kindling (`auraTick`) by the real stage |
 | Void Sovereign | wraith_call, collapse, void_chains, combo shadow_rend | unmaking (ultimate), abyssal_throne | wraith_call's count `2 + phase()` and the darkness aura follow the real stage |
 
-No attack gained early needs state that only a stage change sets up: the Sentinel's pylons only zap, the Seraph's pillars only shield it, the Leviathan's rim and rifts and the Storm Titan's rods belong to no attack. One brings stage setup forward: the Colossus's healing_crystals plans and raises its pillars itself when no stage change has (as for a Colossus loaded straight into stage 2), so at tier III its pillars can stand in stage 1; the stage change then rebuilds only missing ones. Tests: `EarlierMovesTests` (`b2a_moves`, `b2a_moves_ai`).
+No attack gained early needs state that only a stage change sets up: the Sentinel's pylons only zap, the Seraph's pillars only shield it, the Leviathan's rim and rifts and the Storm Titan's rods belong to no attack. None brings stage setup forward. Before the Task 21 fix one did: the Colossus's healing_crystals plans and raises its pillars itself when no stage change has (as for a Colossus loaded straight into stage 2), so at tier III its pillars could stand in stage 1. As a floored heal it now keeps its stage 2, where the stage change has raised them. Tests: `EarlierMovesTests` (`b2a_moves`, `b2a_moves_ai`); the defences' rule in `defencesKeepTheirStageWhileThreatsComeEarly` (per boss), `everyFlooredAttackKeepsItsRealStage` (all ten), `comboWithADefenceKeepsItsRealStage` and `bossGatedOnlyByADefenceGetsTheComboFallback` (the test boss).
 
 #### Tier IV: more adds
 
@@ -2617,6 +2623,9 @@ the damage further. R1 to R3 hold at tier I (`OneShotCapTests.tierOneHitsStayUnd
 
 ### Tier bench
 
+The tables and notes up to "After the Task 21 fix" are Task 21's run, before the fix that keeps floored defences in
+their real stage ("Tier III: earlier moves"). "After the Task 21 fix" re-measures with it.
+
 Run on `84e3c4ad` with this task's changes (the commit that adds this section). Following the coordinator's amendment,
 the 40 tier tests and B1's ten Standard solo tests share one Gradle run, so tier I is also measured in the same run.
 The tier V survey ran after it:
@@ -2730,6 +2739,79 @@ factor (the `stretch=` of the `[BenchTier]` lines). Bold: over the limit.
 - **Order.** The 50 new bench batch names (`bench_tier_*`, `bench_survey_tier5_*`) change the runner's order of a full
   `-PtestOnly='^bench_'` run ("Order dependence", the third lead). A later full run may therefore move B1's medians
   within their known spread.
+
+**After the Task 21 fix (defences keep their stage).** The coordinator decided that from tier III, earlier moves bring
+forward only threats: floored defences keep their real stage ("Tier III: earlier moves"). The first run above again
+(the 40 tier tests and B1's ten Standard solo tests), on `5d2e6bcd` with the fix:
+
+```
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)'
+```
+
+- **All 50 passed** in 7 minutes 4 seconds. The tier V survey was not run again: nothing about the cap changed.
+- **The Astral Seraph is inside `STRETCH` at every tier**: 1.030, 0.982, 1.086 and 1.117. Its tier V fight is x2.01 of
+  tier I, down from x2.27.
+- **The Ender Colossus** is lower from tier III: 0.991 at tier V, down from 1.057.
+- **The Sentinel Construct and the Magma Titan** also lost defences that came a stage early (shield_drones and
+  self_repair, obsidian_shell). The Sentinel is lower at tiers III to V, the Magma Titan at III and V (IV the same).
+- **The check on every fight** held, as before: in all 910 fights the gear scaling ended at x1.00 for health and
+  damage, the safety net held back nothing, and every fight ended. B1's tier I pins passed.
+
+The stretch (a tier's median over the target, divided by its health factor; at most 1.15), as before / after, for
+every boss with a changed row. Bold: over the limit.
+
+| Boss | II (x1.2) | III (x1.4) | IV (x1.6) | V (x1.8) | V/I |
+|---|---|---|---|---|---|
+| Astral Seraph | 1.030 / 1.030 | 1.115 / 0.982 | **1.225** / 1.086 | **1.259** / 1.117 | 2.27 / 2.01 |
+| Ender Colossus | 0.915 / 0.915 | 0.917 / 0.859 | 0.992 / 0.929 | 1.057 / 0.991 | 1.90 / 1.78 |
+| Sentinel Construct | 0.935 / 0.935 | 0.933 / 0.920 | 0.987 / 0.904 | 0.993 / 0.926 | 1.79 / 1.67 |
+| Magma Titan | 0.843 / 0.849 | 0.768 / 0.753 | 0.800 / 0.800 | 0.861 / 0.794 | 1.55 / 1.43 |
+| Frost Titan | 0.998 / 0.985 | 0.985 / 0.996 | 0.994 / 0.994 | 1.001 / 1.001 | 1.80 / 1.80 |
+| Void Sovereign | 0.933 / 0.933 | 0.869 / 0.870 | 0.871 / 0.873 | 0.873 / 0.871 | 1.57 / 1.57 |
+
+The medians in ticks, before / after:
+
+| Boss | I (run) | II | III | IV | V |
+|---|---|---|---|---|---|
+| Astral Seraph | 2798 / 2798 | 3461 / 3461 | 4371 / 3851 | 5489 / 4865 | 6347 / 5632 |
+| Ender Colossus | 3457 / 3457 | 3800 / 3800 | 4443 / 4163 | 5489 / 5142 | 6585 / 6174 |
+| Sentinel Construct | 744 / 731 | 830 / 830 | 967 / 953 | 1169 / 1070 | 1323 / 1234 |
+| Magma Titan | 1706 / 1706 | 1862 / 1875 | 1979 / 1940 | 2356 / 2356 | 2850 / 2629 |
+| Frost Titan | 861 / 861 | 1030 / 1017 | 1186 / 1199 | 1368 / 1368 | 1550 / 1550 |
+| Void Sovereign | 9207 / 9194 | 10299 / 10299 | 11196 / 11209 | 12821 / 12847 | 14459 / 14420 |
+
+The other four bosses (Tide, Storm, Nebula Leviathan, Sun Herald) came out tick for tick the same.
+
+- **What the fix moved.** Only tiers III to V of the four bosses with floored defences, the Seraph, the Colossus, the
+  Sentinel and the Magma Titan, can change through it.
+- **Run noise.** The other changes are run noise, of the size B1 knows ("Order dependence"):
+  - tier I and tier II have no earlier moves;
+  - the Frost Titan and the Void Sovereign have no floored attack.
+
+  They move by 13 to 39 ticks, under 2 %. So does the Seraph's tier II healed share (0.143 / 0.138, one fight's choir).
+- **The Seraph's choirs.** Its crystal_choir now comes only in its real stage 3. The median count a fight drops from
+  4 / 5 / 5 to 2 / 3 / 3 at tiers III to V:
+
+  | Seraph | Median | Choirs (median, range) | Healed (mean share) |
+  |---|---|---|---|
+  | I | 2798 / 2798 | 1 (0–2) / 1 (0–2) | 0.120 / 0.120 |
+  | II | 3461 / 3461 | 2 (0–3) / 2 (0–3) | 0.143 / 0.138 |
+  | III | 4371 / 3851 | 4 (1–5) / 2 (0–3) | 0.304 / 0.163 |
+  | IV | 5489 / 4865 | 5 (2–6) / 3 (1–4) | 0.372 / 0.202 |
+  | V | 6347 / 5632 | 5 (2–8) / 3 (2–4) | 0.419 / 0.231 |
+
+  - Choirs are counted from the healed share, at 0.0825 a choir.
+  - What stretch is left at tiers IV and V (1.086, 1.117) is the choir in its own stage, met more often by the longer
+    fight: 3 choirs against tier I's 1.
+  - The model of Task 21 still fits. At tier V: x1.8 x (1 + 0.231) / (1 + 0.120) = 1.98, measured 2.01.
+- **The Colossus's healing crystals** now come only from its real stage 2. They heal a mean of 0.107, 0.141 and 0.174 of
+  its max health at tiers III to V, down from 0.176, 0.219 and 0.251. Its 8 adds at once from tier IV stay.
+- **The Sentinel** raises no shield drones in its stage 1 and makes no self_repair in its stage 2 any more. Its healed
+  share stays at about 0.1 (0.100, 0.100, 0.098).
+- **The Magma Titan** raises no obsidian shell in its stage 1 any more.
+- **The tier V goal** is still missed (recorded) by nine of ten. The Magma Titan now meets it against its target:
+  x1.43, met (recorded). Against this run's tier I (1706, see above) that is x1.54. The Seraph is the farthest at
+  x2.01.
 
 **Tier V survey.** Finale, gear damage x2.5, tier V: every hit x7.5 before the cap. The numbers come from the
 `[SurveyCap]` lines.
