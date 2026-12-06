@@ -3,8 +3,10 @@ package com.celestialascent.test;
 import com.celestialascent.abyss.VoidSovereign;
 import com.celestialascent.abyss.VoidWraith;
 import com.celestialascent.armor.ArmorSets;
+import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.empire.EnderColossus;
@@ -15,6 +17,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
@@ -39,14 +44,47 @@ final class BenchCompat {
         return List.of("relaxed", "standard", "finale");
     }
 
+    /** The tier bench's presets (B2a): {@code "standard_t2"} to {@code "standard_t5"}, Standard at that tier ({@link #prepare}). */
+    static final String TIER_MARK = "_t";
+
+    static String tierPreset(AscensionTier t) {
+        return "standard" + TIER_MARK + t.number;
+    }
+
     /**
      * After the attackers stand: no intro, and the preset, which rescales at once (players and their gear). Only this boss
      * gets the bench's preset: the Ender Colossus's guards are bosses of their own type and take their tuning from the
-     * config (preset and the sentinel_construct section), as in a real fight.
+     * config (preset and the sentinel_construct section), as in a real fight. A tier preset ({@link #tierPreset}, B2a)
+     * also puts the boss at its tier and every attacker's evolving gear at the stage a player realistically has there
+     * ({@link AscensionBenchTests#gearStage}); the stages stay out of the gear score, so the boss's gear scaling stays x1.
      */
     static void prepare(CelestialBoss boss, String preset) {
         boss.skipIntro();
+        int mark = preset.indexOf(TIER_MARK);
+        if (mark >= 0) {
+            AscensionTier tier = AscensionTier.of(Integer.parseInt(preset.substring(mark + TIER_MARK.length())));
+            int stage = AscensionBenchTests.gearStage(tier);
+            for (Player p : boss.participants()) if (p instanceof ServerPlayer sp) stageGear(sp, stage);
+            boss.setAscensionTier(tier);
+            preset = preset.substring(0, mark);
+        }
         boss.retune(BossTuning.forPreset(Preset.byName(preset)));
+    }
+
+    /**
+     * A bench attacker's worn and hotbar items that evolve, at an evolution stage through the real STAGE component (whose
+     * bonuses ArmorStages and Weapons add as the item's modifiers), and its equipment applied again.
+     */
+    static void stageGear(ServerPlayer p, int stage) {
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            ItemStack s = p.getItemBySlot(slot);
+            if (ArmorStages.evolves(s)) s.set(ArmorStages.STAGE.get(), stage);
+        }
+        for (int i = 0; i < 9; i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            if (ArmorStages.evolves(s)) s.set(ArmorStages.STAGE.get(), stage);
+        }
+        BenchGear.applyEquipment(p);
     }
 
     static boolean canBeHurt(CelestialBoss boss) {

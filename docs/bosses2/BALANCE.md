@@ -2617,7 +2617,153 @@ the damage further. R1 to R3 hold at tier I (`OneShotCapTests.tierOneHitsStayUnd
 
 ### Tier bench
 
-(Filled by Task 21.)
+Run on `84e3c4ad` with this task's changes (the commit that adds this section). Following the coordinator's amendment,
+the 40 tier tests and B1's ten Standard solo tests share one Gradle run, so tier I is also measured in the same run.
+The tier V survey ran after it:
+
+```
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)'
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_survey_tier5_'
+```
+
+The first run took 7 minutes 24 seconds for its 50 tests, and the survey 30 seconds for 10 tests. Both are far under
+the plan's guess (15 to 30 and 15 minutes): the test server sprints.
+
+**Setup.**
+- Standard, solo.
+- The boss's reference gear at the stage a player realistically has (`AscensionBenchTests.gearStage`): stage II at
+  tier II, stage III at tiers III to V until sub-project C adds stages IV and V.
+- The stage is set through each evolving item's real `STAGE` component (`BenchCompat.stageGear`). Weapons and
+  ArmorStages add its bonuses as item modifiers: +1 / +2 weapon damage, and per armor piece +1 / +2 armor and
+  +0.5 / +1 toughness. `AscensionBenchTests.tierPresetStagesTheGear` pins this.
+
+**Reading the tables.**
+- Medians are in ticks the boss can be hurt: 5 fights per test, 49 for the Sentinel, the Colossus and the Seraph.
+- *I (target)* is each boss's target length (`BossReference`), the tier I the check compares against.
+- *I (run)* is the Standard solo median of this same run. B1's pins on it all passed: within 10 % of the target and
+  within ±20 % of 1.1.0.
+- *V/I* is the spec's goal, at most x1.5 with realistic gear. It is recorded, not checked, until a stage V exists
+  (`AscensionBenchTests.goalChecked`); C re-measures.
+- Every tier must stay within x1.15 of its health factor (`STRETCH`).
+
+| Boss | I (target) | I (run) | II | III | IV | V | V/I | V/I (run) | Goal |
+|---|---|---|---|---|---|---|---|---|---|
+| Frost Titan | 860 | 861 | 1030 | 1186 | 1368 | 1550 | 1.80 | 1.80 | missed (recorded) |
+| Tide Titan | 960 | 952 | 1147 | 1329 | 1524 | 1732 | 1.80 | 1.82 | missed (recorded) |
+| Storm Titan | 820 | 835 | 913 | 965 | 1095 | 1238 | 1.51 | 1.48 | missed (recorded) |
+| Magma Titan | 1840 | 1706 | 1862 | 1979 | 2356 | 2850 | 1.55 | 1.67 | missed (recorded) |
+| Sentinel Construct | 740 | 744 | 830 | 967 | 1169 | 1323 | 1.79 | 1.78 | missed (recorded) |
+| Ender Colossus | 3460 | 3457 | 3800 | 4443 | 5489 | 6585 | 1.90 | 1.90 | missed (recorded) |
+| Astral Seraph | 2800 | 2798 | 3461 | 4371 | 5489 | 6347 | 2.27 | 2.27 | missed (recorded) |
+| Nebula Leviathan | 2820 | 2811 | 3266 | 3643 | 4358 | 5099 | 1.81 | 1.81 | missed (recorded) |
+| Sun Herald | 4800 | 4787 | 5606 | 6295 | 7309 | 8219 | 1.71 | 1.72 | missed (recorded) |
+| Void Sovereign | 9200 | 9207 | 10299 | 11196 | 12821 | 14459 | 1.57 | 1.57 | missed (recorded) |
+
+The stretch, the number `STRETCH` checks, at most 1.15: each tier's median over the target, divided by its health
+factor (the `stretch=` of the `[BenchTier]` lines). Bold: over the limit.
+
+| Boss | II (x1.2) | III (x1.4) | IV (x1.6) | V (x1.8) |
+|---|---|---|---|---|
+| Frost Titan | 0.998 | 0.985 | 0.994 | 1.001 |
+| Tide Titan | 0.996 | 0.989 | 0.992 | 1.002 |
+| Storm Titan | 0.928 | 0.841 | 0.835 | 0.839 |
+| Magma Titan | 0.843 | 0.768 | 0.800 | 0.861 |
+| Sentinel Construct | 0.935 | 0.933 | 0.987 | 0.993 |
+| Ender Colossus | 0.915 | 0.917 | 0.992 | 1.057 |
+| Astral Seraph | 1.030 | 1.115 | **1.225** | **1.259** |
+| Nebula Leviathan | 0.965 | 0.923 | 0.966 | 1.005 |
+| Sun Herald | 0.973 | 0.937 | 0.952 | 0.951 |
+| Void Sovereign | 0.933 | 0.869 | 0.871 | 0.873 |
+
+- **48 of 50 passed.**
+  - `STRETCH` fails for the Astral Seraph at tier IV: x1.96 of tier I, against the x1.84 its x1.6 health allows.
+  - It fails at tier V too: x2.27 against x2.07.
+  - Its tier III passes narrowly (1.115).
+  - Nothing was tuned (coordinator decision 13 and the amendment): the coordinator and the user decide.
+- **The Seraph's cause is its choir, a heal.**
+  - Each choir crystal heals `CHOIR_HEAL` (0.0055 of the tiered max health, `healBase()`) a second, until the
+    bench's chore breaks it 100 ticks after it rose: 3 x 0.0055 x 5 = 0.0825 a choir.
+  - That heal is a share of max health, so it grows with the tier's health and costs no stretch by itself. What adds
+    stretch is the number of choirs:
+    - from tier III the choir comes a stage early (earlier moves: stage 2 gains crystal_choir);
+    - a longer fight meets its 600-tick floored cooldown (B1 decision 25) more often.
+  - Its adds stay flat. The wardens' cap of 6 from tier IV is hardly reached, since the chores kill them after 100 ticks.
+  - The heals alone account for the stretch: its health factor x (1 + healed), over tier I's 1 + 0.120, gives the
+    model column below.
+  - The stage III gear's extra damage (+2 on the Imperial sword, about x1.15) is taken back by the armor effect of a
+    larger damage scale ("Finale against Standard"). The Nebula Leviathan shows this: the same reference armor, no
+    heals, and 1.005 of its health at tier V.
+
+  | Seraph | Median | Choirs (median, range) | Healed (mean share) | Most adds at once (mean) | (1 + healed) over tier I | Model | Measured |
+  |---|---|---|---|---|---|---|---|
+  | I | 2798 | 1 (0–2) | 0.120 | 3.37 | 1 | 1 | 1 |
+  | II | 3461 | 2 (0–3) | 0.143 | 3.45 | 1.021 | 1.225 | 1.236 |
+  | III | 4371 | 4 (1–5) | 0.304 | 3.24 | 1.165 | 1.630 | 1.561 |
+  | IV | 5489 | 5 (2–6) | 0.372 | 3.41 | 1.226 | 1.961 | 1.960 |
+  | V | 6347 | 5 (2–8) | 0.419 | 3.43 | 1.267 | 2.281 | 2.267 |
+
+- **The Ender Colossus at tier V** stretches 1.057, next after the Seraph and inside the limit. The same mechanisms
+  act, more weakly:
+  - its healing crystals (a floored heal, gained in stage 1 from tier III) heal a mean of 0.105, 0.113, 0.176, 0.219
+    and 0.251 of its max health at tiers I to V;
+  - from tier IV it has 8 adds at once instead of 6.
+- **The gear check.** In each of the run's 910 fights the gear scaling ended at x1.00 for health and damage, the
+  safety net held back nothing, and the fight ended. The stages raise the players' damage and armor, never the gear
+  score.
+- **The Frost and Tide Titans** have netherite reference gear: no item evolves, so their tiers are fought with stage I
+  gear and their fights grow exactly with their health (x1.20 to x1.80). For the Storm Titan only its Titan sword
+  evolves.
+- **The tier V goal is missed (recorded) by all ten**: from x1.51 (the Storm Titan) to x2.27 (the Seraph); x1.48 to
+  x2.27 against this run's tier I. With stage III gear no boss meets it. Nearest come the Storm Titan (1.51), the
+  Magma Titan (1.55) and the Void Sovereign (1.57).
+- **The Magma Titan's tier I** came out at 1706 in this run, against its target of 1840: −7.3 %, inside B1's 10 % pin.
+  Its five fights spread from 1628 to 1823, and its target came from a run whose median was 1836: order dependence
+  ("After the balance pass"). So its ratios to the target are lower than its ratios to this run's tier I: at tier V,
+  1.55 against 1.67.
+- **Changes since the plan, in these numbers** (amendment 2):
+  - from tier IV the Frost Titan raises no new glacier wall while its walls stand;
+  - the Void Sovereign's throne respite equals tier I's at the same pace;
+  - shields and heals keep their floored cooldowns (B1 decision 25);
+  - the one-shot cap.
+
+  None reads as a regression: at tier V the Frost Titan's stretch is 1.001 and the Void Sovereign's 0.873.
+- **Order.** The 50 new bench batch names (`bench_tier_*`, `bench_survey_tier5_*`) change the runner's order of a full
+  `-PtestOnly='^bench_'` run ("Order dependence", the third lead). A later full run may therefore move B1's medians
+  within their known spread.
+
+**Tier V survey.** Finale, gear damage x2.5, tier V: every hit x7.5 before the cap. The numbers come from the
+`[SurveyCap]` lines.
+
+**What the check compares.** It compares the quantity the code caps:
+- `OneShotCap.cap` (priority HIGH) and its backstop (LOWEST) set the incoming amount of `LivingIncomingDamageEvent`,
+  the hit before armor, to at most `OneShotCap.capOf(row)`.
+- The survey's recorder reads that same incoming amount at LOWEST. Its order against the backstop does not matter,
+  since nothing raises a hit after HIGH.
+- So each row's largest hit and largest add hit, before armor, are held to `capOf(row)`, plus 0.001 for the float the
+  cap is set as.
+- They are not held to `limit(row)` = 16. That is what such a hit takes after the reference armor, and
+  `OneShotCapTests` checks it.
+- The victim wears no armor and has no defence, so nothing cuts the capped hit before the recorder.
+
+| Boss | Cap | Largest hit | Largest add hit |
+|---|---|---|---|
+| Frost Titan | 63.08 | 63.08 | none landed |
+| Tide Titan | 63.08 | 63.08 | none landed |
+| Storm Titan | 63.08 | 63.08 | none landed |
+| Magma Titan | 66.59 | 66.59 | none landed |
+| Sentinel Construct | 78.70 | 78.70 | none landed |
+| Ender Colossus | 78.70 | 78.70 | none landed |
+| Astral Seraph | 91.76 | 91.76 | 45.00 |
+| Nebula Leviathan | 91.76 | 91.76 | 37.50 |
+| Sun Herald | 91.76 | 91.76 | none landed |
+| Void Sovereign | 99.31 | 99.31 | 60.00 |
+
+**All 10 passed.**
+- Every boss's largest hit is exactly its cap: at x7.5 the cap bites on every boss.
+- No hit passes it, neither the boss's own nor an add's.
+- The adds that hit stay well under it: the Seraph's wardens (45.00), the Leviathan's starlings (37.50) and the
+  Sovereign's wraiths (60.00).
+- No add of the other seven bosses hit the survey's victim (B1's survey: Not measured).
 
 ### Decisions taken where the spec was silent
 
