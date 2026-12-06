@@ -7445,6 +7445,33 @@ public final class Showcase {
                 com.celestialascent.economy.Economy.coin(com.celestialascent.economy.CoinTier.GOLD)))), "jei_info_coin", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showRecipes(new net.minecraft.world.item.ItemStack(
                 com.celestialascent.economy.Economy.CELESTIAL_CRYSTAL.get()))), "jei_crystal", 0, 30, CameraType.FIRST_PERSON));
+        // B2a: the Ascension Tiers tab for the Frost Titan's splitter (tier II first, its boss on every boss slot) and for its
+        // tier V trophy (that page alone), the seal's, the splitter's and a trophy's info pages, and tiers IV and V (the
+        // longest) in German. Info pages are not shot in German: JEI words them once, at its start, before a language switch.
+        net.minecraft.resources.ResourceLocation frost = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan");
+        STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showAscensionOf(
+                com.celestialascent.boss.ascension.AscensionItems.splitter(frost, 1))), "jei_b2a_splitter", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showAscensionOf(com.celestialascent.boss.ascension.AscensionItems.trophy(
+                frost, com.celestialascent.boss.ascension.AscensionTier.V))), "jei_b2a_trophy", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showInfo(new net.minecraft.world.item.ItemStack(
+                com.celestialascent.boss.ascension.AscensionItems.SEAL.get()))), "jei_b2a_info_seal", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showInfo(
+                com.celestialascent.boss.ascension.AscensionItems.splitter(frost, 1))), "jei_b2a_info_splitter", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showInfo(com.celestialascent.boss.ascension.AscensionItems.trophy(
+                frost, com.celestialascent.boss.ascension.AscensionTier.IV))), "jei_b2a_info_trophy", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(20, p -> client(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.setScreen(null);
+            if (!"de_de".equals(mc.options.languageCode)) {
+                if (languageBefore == null) languageBefore = mc.options.languageCode;
+                language("de_de");
+            }
+        }), "jei_b2a_de_setup", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showAscension(4, 5)), "jei_b2a_tiers_de", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
         STEPS.add(new Step(10, p -> client(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
         // The + button: open a Titan Forge with the materials in the inventory, then let JEI move them in.
         STEPS.add(new Step(30, p -> {

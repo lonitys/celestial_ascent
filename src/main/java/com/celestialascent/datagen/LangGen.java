@@ -621,5 +621,18 @@ public class LangGen extends LanguageProvider {
         // the action bar when a paid summon starts: "Tier III · Unbound paid: 1 seal, 1 splitter"
         add("ascension.celestialascent.paid", "%s paid: %s");
         add("item.celestialascent.abyssal_beacon.tier", "Summons at %s");
+        // JEI (spec §4, Texts): the "Ascension Tiers" category (a page per tier II to V) and the info pages, worded as the
+        // Codex chapter ascension_tiers where both say the same (GuideTests.ascensionJeiTexts)
+        add("jei.celestialascent.ascension", "Ascension Tiers");
+        add("jei.celestialascent.ascension.stats", "%s%% health, %s%% damage");
+        add("jei.celestialascent.ascension.moves", "The attacks and combos of its next stage, one stage early");
+        add("jei.celestialascent.ascension.adds", "Up to 50%% more minions and adds at once; its hazards and lingering zones last 50%% longer");
+        add("jei.celestialascent.ascension.rage", "Below 25%% health, a rage for the rest of the fight: 20%% less time between its attacks");
+        add("jei.celestialascent.ascension.cost", "Paid on top of the usual offering");
+        add("jei.celestialascent.ascension.each_win", "Each win, for everyone who gets their own loot");
+        add("jei.celestialascent.ascension.first_win", "Your first win at this tier with your own loot");
+        add("jei.celestialascent.info.ascension_seal", "Pays for boss summons at Ascension tier II or higher: one seal per summon, on top of the usual offering. A seal is made from any boss core (the four titan cores, the Colossus Core, a Dormant Star Core or the Void Heart) and 4 gold ingots.\n\nSneak and right-click a boss's summoning block, with anything but a block in your hand, to cycle through the tiers you have unlocked there; your action bar shows each tier and its cost. Then summon as usual, and your action bar confirms the tier and what it cost. The Void Sovereign has no summoning block: sneak and use the Abyssal Beacon to cycle its tier. The beacon keeps the tier and shows it in its tooltip.\n\nA boss's tiers open with its first kill: then tier II is yours, and each win at the highest tier open to you opens the next.");
+        add("jei.celestialascent.info.ascension_splitter", "Won at Ascension tier II or higher by everyone who gets their own loot: one fewer than the tier each win (1 to 4). Tier III costs 1 splitter of that boss, IV 2, V 3, on top of a seal.\n\nEach boss has its own splitter, in its colour.");
+        add("jei.celestialascent.info.ascension_trophy", "Your first win at each Ascension tier from II on with your own loot brings a trophy: the boss in miniature on a plinth, framed in bronze for tier II, silver for III, gold for IV and starlight for V. It keeps its boss and tier when you break it.");
     }
 }

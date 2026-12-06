@@ -701,6 +701,115 @@ public final class GuideTests {
     }
 
     /**
+     * The JEI texts of the Ascension tiers (B2a): both languages with German numbers, their numbers from the code, and the
+     * Codex chapter's wording where both say the same (each tier's health and damage, what it adds, the sneak-click's hand,
+     * the beacon, the seal's gold, the trophies' frames).
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void ascensionJeiTexts(GameTestHelper h) {
+        Map<String, String> en = langFile("en_us"), de = langFile("de_de");
+        for (String key : List.of("jei.celestialascent.ascension", "jei.celestialascent.ascension.stats", "jei.celestialascent.ascension.moves",
+                "jei.celestialascent.ascension.adds", "jei.celestialascent.ascension.rage", "jei.celestialascent.ascension.cost",
+                "jei.celestialascent.ascension.each_win", "jei.celestialascent.ascension.first_win", "jei.celestialascent.info.ascension_seal",
+                "jei.celestialascent.info.ascension_splitter", "jei.celestialascent.info.ascension_trophy")) {
+            h.assertTrue(en.get(key) != null && !en.get(key).isBlank(), "English " + key + " (run runData?)");
+            h.assertTrue(de.get(key) != null && !de.get(key).isBlank() && !de.get(key).equals(en.get(key)), "German " + key);
+            h.assertFalse(de.get(key).matches("(?s).*\\d\\.\\d.*"), "no decimal point in German: " + de.get(key));
+            h.assertFalse(de.get(key).matches("(?s).*\\d%.*"), "a space before the percent sign in German: " + de.get(key));
+        }
+        String p = GuideBook.PREFIX + "ascension_tiers.";
+        // Each page's health and damage (the defaults) read as in the Codex's table, in both languages.
+        String stats = en.get("jei.celestialascent.ascension.stats"), statsDe = de.get("jei.celestialascent.ascension.stats");
+        for (AscensionTier t : List.of(AscensionTier.II, AscensionTier.III, AscensionTier.IV, AscensionTier.V)) {
+            int i = t.number - 2;
+            String health = pct(AscensionTier.DEFAULT_HEALTH.get(i)), damage = pct(AscensionTier.DEFAULT_DAMAGE.get(i));
+            String line = stats.replaceFirst("%s", health).replaceFirst("%s", damage), lineDe = statsDe.replaceFirst("%s", health).replaceFirst("%s", damage);
+            h.assertTrue(en.get(p + "tiers.list").split("\n\n")[i].contains(": " + line), "tier " + t.roman() + " as in the Codex: " + line);
+            h.assertTrue(de.get(p + "tiers.list").split("\n\n")[i].contains(": " + lineDe), "German tier " + t.roman() + " as in the Codex: " + lineDe);
+        }
+        // What a tier adds: the Codex's phrases and the code's numbers.
+        String moves = en.get("jei.celestialascent.ascension.moves"), movesDe = de.get("jei.celestialascent.ascension.moves");
+        h.assertTrue(moves.contains("one stage early") && movesDe.contains("eine Kampfphase früher"), "earlier moves: " + moves + " / " + movesDe);
+        String more = pct(AscensionTier.REINFORCED - 1);
+        String adds = en.get("jei.celestialascent.ascension.adds"), addsDe = de.get("jei.celestialascent.ascension.adds");
+        h.assertTrue(adds.contains(more + "%% more minions and adds at once") && adds.contains("last " + more + "%% longer"), "the adds' 50 %: " + adds);
+        h.assertTrue(addsDe.contains(more + " %% mehr Schergen und Helfer gleichzeitig") && addsDe.contains(more + " %% länger"), "the German adds: " + addsDe);
+        String rage = en.get("jei.celestialascent.ascension.rage"), rageDe = de.get("jei.celestialascent.ascension.rage");
+        String share = pct(AscensionTier.RAGE_SHARE), faster = pct(1 - AscensionTier.RAGE_PACE);
+        h.assertTrue(rage.contains(share + "%%") && rage.contains(faster + "%% less time between its attacks"), "the rage: " + rage);
+        h.assertTrue(rageDe.contains(share + " %%") && rageDe.contains(faster + " %% weniger Zeit zwischen seinen Angriffen"), "the German rage: " + rageDe);
+        // The splitter: what a win pays and what a summon costs.
+        String splitter = en.get("jei.celestialascent.info.ascension_splitter"), splitterDe = de.get("jei.celestialascent.info.ascension_splitter");
+        h.assertTrue(splitter.contains("(" + AscensionTier.II.splitterReward() + " to " + AscensionTier.V.splitterReward() + ")"), "the rewards: " + splitter);
+        h.assertTrue(splitterDe.contains("(" + AscensionTier.II.splitterReward() + " bis " + AscensionTier.V.splitterReward() + ")"), "the German rewards: " + splitterDe);
+        h.assertTrue(splitter.contains("Tier III costs " + AscensionTier.III.splitters() + " splitter of that boss, IV "
+                + AscensionTier.IV.splitters() + ", V " + AscensionTier.V.splitters()), "the costs: " + splitter);
+        h.assertTrue(splitterDe.contains("Stufe III kostet " + AscensionTier.III.splitters() + " Aufstiegssplitter dieses Bosses, IV "
+                + AscensionTier.IV.splitters() + ", V " + AscensionTier.V.splitters()), "the German costs: " + splitterDe);
+        // The seal: the recipe's gold, then how a tier is chosen, as the Codex says it (decision 15, the beacon's tooltip).
+        var recipe = h.getLevel().getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "ascension_seal"));
+        h.assertTrue(recipe.isPresent(), "the seal's recipe");
+        long gold = recipe.get().value().getIngredients().stream().filter(i -> i.test(new ItemStack(Items.GOLD_INGOT))).count();
+        String seal = en.get("jei.celestialascent.info.ascension_seal"), sealDe = de.get("jei.celestialascent.info.ascension_seal");
+        h.assertTrue(seal.contains("and " + gold + " gold ingots") && sealDe.contains("und " + gold + " Goldbarren"), "the seal's gold: " + seal + " / " + sealDe);
+        h.assertTrue(seal.contains("with anything but a block in your hand") && sealDe.contains("ohne einen Block in der Hand"), "the sneak-click's hand: " + seal);
+        h.assertTrue(seal.contains("Abyssal Beacon") && seal.contains("tooltip") && sealDe.contains("Abgrundleuchtfeuer") && sealDe.contains("Tooltip"),
+                "the beacon's tier: " + seal + " / " + sealDe);
+        // The trophy: its frames as the Codex names them.
+        String trophy = en.get("jei.celestialascent.info.ascension_trophy"), trophyDe = de.get("jei.celestialascent.info.ascension_trophy");
+        for (String part : List.of("bronze for tier II", "silver for III", "gold for IV", "starlight for V")) {
+            h.assertTrue(trophy.contains(part) && en.get(p + "rewards.text").contains(part), "the trophy's frames: \"" + part + "\": " + trophy);
+        }
+        for (String part : List.of("Bronze für Stufe II", "Silber für III", "Gold für IV", "Sternenlicht für V")) {
+            h.assertTrue(trophyDe.contains(part) && de.get(p + "rewards.text").contains(part), "the German trophy's frames: \"" + part + "\": " + trophyDe);
+        }
+        h.succeed();
+    }
+
+    /**
+     * Each JEI Ascension page fits, in English and German, wrapped as the client's font wraps ({@link FontWidths}): the tier's
+     * name between the slots, its health and damage on one line, what it adds within the page.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void jeiAscensionPagesFit(GameTestHelper h) {
+        int middle = com.celestialascent.compat.jei.AscensionLayout.middleWidth(), textWrap = com.celestialascent.compat.jei.AscensionLayout.textWrap();
+        // The pages are tiers II to V; each lists what it adds and what the tiers below it add (spec §1: kept on higher tiers).
+        CoreTests.eq(h, List.of(AscensionTier.II, AscensionTier.III, AscensionTier.IV, AscensionTier.V), com.celestialascent.compat.jei.AscensionLayout.TIERS, "the pages");
+        String moves = "jei.celestialascent.ascension.moves", adds = "jei.celestialascent.ascension.adds", rage = "jei.celestialascent.ascension.rage";
+        CoreTests.eq(h, List.of(List.of(), List.of(moves), List.of(moves, adds), List.of(moves, adds, rage)),
+                com.celestialascent.compat.jei.AscensionLayout.TIERS.stream().map(com.celestialascent.compat.jei.AscensionLayout::addsKeys).toList(),
+                "what each page adds");
+        Map<String, Float> bottoms = new java.util.LinkedHashMap<>();
+        for (String lang : List.of("en_us", "de_de")) {
+            Map<String, String> text = langFile(lang);
+            h.assertTrue(!text.isEmpty(), "the generated " + lang + " language file");
+            h.assertTrue(text.containsKey("jei.celestialascent.ascension.stats"), lang + " has jei.celestialascent.ascension.stats (run runData?)");
+            float worst = 0;
+            for (AscensionTier t : com.celestialascent.compat.jei.AscensionLayout.TIERS) {
+                int i = t.number - 2;
+                String title = String.format(java.util.Locale.ROOT, text.get("ascension.celestialascent.tier_line"), t.roman(), text.get(t.nameKey()));
+                h.assertTrue(FontWidths.width(title) <= middle, lang + " \"" + title + "\" (" + FontWidths.width(title) + " px) fits between the slots (" + middle + ")");
+                String stats = String.format(java.util.Locale.ROOT, text.get("jei.celestialascent.ascension.stats"),
+                        pct(AscensionTier.DEFAULT_HEALTH.get(i)), pct(AscensionTier.DEFAULT_DAMAGE.get(i)));
+                h.assertTrue(FontWidths.lines(stats, textWrap) == 1, lang + " tier " + t.roman() + ": \"" + stats + "\" (" + FontWidths.width(stats)
+                        + " px) on one line (" + textWrap + ")");
+                List<Integer> lines = new ArrayList<>();
+                for (String key : com.celestialascent.compat.jei.AscensionLayout.addsKeys(t)) {
+                    h.assertTrue(text.containsKey(key), lang + " has " + key);
+                    lines.add(FontWidths.lines(String.format(java.util.Locale.ROOT, text.get(key)), textWrap));
+                }
+                worst = Math.max(worst, com.celestialascent.compat.jei.AscensionLayout.textBottom(1, lines));
+            }
+            bottoms.put(lang, worst);
+        }
+        for (float bottom : bottoms.values()) {
+            h.assertTrue(bottom <= com.celestialascent.compat.jei.AscensionLayout.HEIGHT,
+                    "the longest JEI Ascension page ends at " + bottoms + " of " + com.celestialascent.compat.jei.AscensionLayout.HEIGHT + " pixels");
+        }
+        h.succeed();
+    }
+
+    /**
      * The codex's page rules ({@link com.celestialascent.guide.GuidePageFlow}), with made-up text sizes: a heading never
      * ends a page, also when a tip card taller than a page comes right under it, when a tip fits on a page alone but not
      * with its heading, and when a heading follows a heading; and across every real chapter at several text sizes.

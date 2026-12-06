@@ -78,6 +78,19 @@ public final class JeiShowcase {
         runtime.getRecipesGui().showRecipes(runtime.getRecipeManager().getRecipeCategory(SummonCategory.TYPE), picked, List.of());
     }
 
+    /** Like pressing R on a splitter or a trophy, opened on the Ascension Tiers tab (B2a; R alone opens its info page first). */
+    public static void showAscensionOf(ItemStack reward) {
+        showIn(runtime == null ? null : runtime.getRecipeManager().getRecipeCategory(AscensionCategory.TYPE), reward);
+    }
+
+    /** Just these Ascension pages (tier numbers 2 to 5), so the longest ones can be checked on screen (B2a). */
+    public static void showAscension(int... tiers) {
+        if (runtime == null) return;
+        List<com.celestialascent.boss.ascension.AscensionTier> picked = java.util.Arrays.stream(tiers)
+                .mapToObj(com.celestialascent.boss.ascension.AscensionTier::of).filter(AscensionCategory.recipes()::contains).toList();
+        runtime.getRecipesGui().showRecipes(runtime.getRecipeManager().getRecipeCategory(AscensionCategory.TYPE), picked, List.of());
+    }
+
     public static void showTrades(String profession) {
         if (runtime != null) runtime.getRecipesGui().showTypes(List.of(TradeCategory.type(profession)));
     }
