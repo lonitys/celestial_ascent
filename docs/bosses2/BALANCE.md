@@ -3021,3 +3021,118 @@ sections above.
       the Seraph is the farthest (x2.01). Nothing is tuned for it (coordinator decision 13) until Evolution 2.0 adds
       stages IV and V;
     - the tier V survey found every boss's largest hit exactly at its cap and none over it.
+
+### Closing runs
+
+On `3c6cfc1b`: Tasks 1 to 23 with their fixes, then Task 24's two commits, the last stale comments and bench notes
+(`d43a0ed5`) and the storm arena tests' fix (`3c6cfc1b`, below). 40 commits since the plan (`dd729e52`) before this
+note: one per task, plus the review fixes, the art and trophy polish and Task 24's two.
+
+- **The full suite three times in a row** (`./gradlew runGameTestServer`): "All 1522 required tests passed" each time,
+  in 3.1, 3.1 and 3.0 minutes.
+- **`./gradlew build` and `./gradlew runData`**: both successful; `runData` left the tree clean.
+- **Encodings.** Every file B2a added or changed since `72a74324` (110: 85 `.java`, 13 `.json`, 5 `.md`, 1 `.py`, 6
+  `.png`) decodes as strict UTF-8, with no byte order mark and no U+FFFD. No working copy mixes line endings (49 CRLF,
+  55 LF), and no committed text file has a CR (`core.autocrlf` stores every blob with LF).
+- **The gallery**: Task 22's 21 shots, `run/screenshots/ca_hud_b2a_*.png` (the coordinator's amendment: no new client
+  run), in English and German: the intro card and the bar with the tier, the rage's red bar, the altar's action bar
+  (chosen, paid, refused), the beacon's tooltip and the trophies. The two trophy shots were taken after the trophy
+  polish (`14a6b30f`) and show its stepped pedestal. The plan's tier I comparison shots were not taken again:
+  `ca_hud_b1_finale_chat` is B1's (2026-12-03), and `ca_hud_boss2_scene_intro` and `_transition` are not in this
+  worktree's `run/screenshots`. That tier I shows no numeral is pinned by `AscensionBarTests.barNameCarriesTheTier`.
+- **The preview jar**: `./gradlew jar -Pmod_version=2.0.0-preview8` built
+  `build/libs/celestialascent-2.0.0-preview8.jar` (its `neoforge.mods.toml` says version 2.0.0-preview8), copied next
+  to the earlier previews. The coordinator makes the preview's gallery from it (spec §4, build order).
+
+**The storm arena flake.** `storm_compact_arena_restores_on_the_ruin` failed once in the Task 2 fix suite and once in
+the Task 21 fix suite, each time with "the boss changed its arena on the ruin: 8 edits", and passed on rerun
+(amendment item 4).
+- **The cause: the test's two thresholds disagreed.**
+  - Its rod check accepted 4 of the 6 rods (`6c18d3d5`, before B2a).
+  - The round trip still wanted 10 arena edits, that is 5 rods: a rod is two edits, and they are the titan's only
+    ones (`raiseRod`). 4 rods are exactly the 8 edits of both failures.
+- **Why a rod goes missing.** It is not the ruin, as the old comment said (the dais and an old pillar taking an angle
+  of the ring).
+  - A probe of `growRods`' planning (its private `rodSpot`, by reflection; not committed) found a spot for all 6 rods
+    at each of 720 start angles. That holds on both cores, with the titan where it spawns and up to 4 blocks toward
+    its target.
+  - The stage change calls its two Storm Wisps right after the ring is planned, 3 to 6 blocks round the titan.
+  - `raiseRod` never grows a rod into a creature: a storm point strikes there instead.
+  - So a wisp in a rod's place as that rod rises takes it.
+- **The runs.** 60 runs of the batch alone (120 rings) did not reproduce it: six rings grew 5 rods, none grew 4.
+  - Each refused rod had a wisp in its box, both its blocks air and the titan clear.
+  - Both wisps in the way is rare, as the two failures among B2a's many suites show.
+  - A mutation that refuses the first two rods reproduced the suites' line exactly on both storm arena tests: 8 edits,
+    stage 2, the titan at 44000, −59, 12604.
+- **The fix is test-side** (`3c6cfc1b`): both checks read `StormRuinTests.MIN_RODS` = 4, the round trip's minimum
+  2 × `MIN_RODS`. With the mutation both tests pass; without it all 16 `ruins_storm` tests pass. The refusal itself is
+  designed (never a rod into a creature) and stays.
+
+**The bench once: B2a's closing bench.**
+
+```
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_'
+```
+
+- "All 120 required tests passed" in 15.9 minutes: 9.9 for B1's 70 batches, 6.0 for B2a's 50.
+- Every one of the 1820 fights ended. The gear scaling ended at x1.00 for health and damage, and the safety net held
+  nothing back.
+- It is the first full run with B2a's 50 new batch names, which reorder B1's fights (amendment item 1, "Order
+  dependence").
+
+*B1's pins* (`BenchTests.check`, the Standard rows): all passed.
+
+| Boss | Solo | Target | Off target | Solo / 1.1.0 (limit) | 4 players | 4p / solo |
+|---|---|---|---|---|---|---|
+| Frost Titan | 861 | 860 | +0.1 % | 1.000 (1033.2) | 1063 | 1.235 |
+| Tide Titan | 952 | 960 | −0.8 % | 0.987 (1158.0) | 1183 | 1.243 |
+| Storm Titan | 822 | 820 | +0.2 % | 0.984 (1002.0) | 1043 | 1.269 |
+| Magma Titan | 1706 | 1840 | −7.3 % | 1.056 (1938.0) | 2203 | 1.291 |
+| Sentinel Construct | 744 | 740 | +0.5 % | 1.187 (752.4) | 897 | 1.206 |
+| Ender Colossus | 3457 | 3460 | −0.1 % | 1.095 (3789.6) | 4653 | 1.346 |
+| Astral Seraph | 2798 | 2800 | −0.1 % | 1.072 (3132.0) | 3953 | 1.413 |
+| Nebula Leviathan | 2811 | 2820 | −0.3 % | 0.995 (3388.8) | 4053 | 1.442 |
+| Sun Herald | 4787 | 4800 | −0.3 % | 0.992 (5791.2) | 6503 | 1.358 |
+| Void Sovereign | 9207 | 9200 | +0.1 % | 0.994 (11110.8) | 11333 | 1.231 |
+
+- **Nearest an edge.**
+  - The Sentinel Construct's solo: 744 against its limit of 752.4 (x1.187), unchanged.
+  - The Magma Titan's solo: 1706, −7.3 % off its target of 1840; the pin allows down to 1656.
+  - The Nebula Leviathan's 4p / solo: 1.442 against x1.50.
+- **No pin flipped**, so nothing is re-pinned. A flip from the order alone would have gone to the coordinator first.
+- **What the order moved.** 54 of the 60 medians equal the group-health run (`8c6eb4d3`). Six moved:
+  - **The Magma Titan's Standard solo**, 1836 → 1706 (−7.1 %). That is its low cluster ("After the balance pass":
+    1706 in run 1, 1836 in runs 2 and 3; Task 21's tier bench met 1706 as well).
+    - It now runs 46th, after the Tide Titan's survey and the Frost Titan's Relaxed solo. Before, it ran 55th, after
+      the Void Sovereign's and the Astral Seraph's Finale 4-player fights.
+    - Its 4p / solo rises with it, from 1.200 to 1.291.
+  - **Five more**, by at most 2.4 %:
+    - the Frost Titan's Finale solo, 1082 → 1056 (its other cluster, "The solo fights");
+    - the Storm Titan's Relaxed 4p, 643 → 653;
+    - the Ender Colossus's Finale 4p, 7013 → 7003;
+    - the Void Sovereign's Relaxed solo, 6425 → 6438, and its Finale 4p, 15493 → 15513.
+- **The attack survey** reads as before: every typical hit equals its row's (`AttackSurvey.finish`).
+
+*The tier fights*: all 40 passed `STRETCH`. 35 medians equal the latest runs ("After the Task 21 fix", the Colossus
+"After the Task 23 fix"); five moved within their fights' spread:
+
+| Boss | Tier | Median before → now | Stretch before → now |
+|---|---|---|---|
+| Ender Colossus | IV | 5125 → 5138 | 0.926 → 0.928 |
+| Sentinel Construct | III | 953 → 946 | 0.920 → 0.913 |
+| Sentinel Construct | V | 1234 → 1240 | 0.926 → 0.931 |
+| Magma Titan | V | 2629 → 2733 | 0.794 → 0.825 |
+| Void Sovereign | IV | 12847 → 12808 | 0.873 → 0.870 |
+
+- **The largest stretch** is still the Astral Seraph's at tier V, 1.117 (the limit is 1.15).
+- **The Colossus with its guards at its tier** (Task 23 fix) stays inside: 0.917, 0.860, 0.928 and 0.966.
+- **The Magma Titan's tier V** moved most, +4.0 %, within its five fights' spread (2538 to 2902; the minimum as
+  before). Its tier V goal stays met (recorded) against its target, x1.485; against this run's tier I (1706) it is
+  x1.60.
+- **The tier V goal** is met (recorded) by the Magma Titan alone and missed (recorded) by nine, from x1.51 (the Storm
+  Titan) to x2.01 (the Seraph), as before.
+
+*The tier V survey*: all 10 passed.
+- Every boss's largest hit is exactly its cap (63.08 to 99.31), and none passes it.
+- The adds that hit are as before: the Seraph's wardens 45.00, the Leviathan's starlings 37.50 and the Sovereign's
+  wraiths 60.00.

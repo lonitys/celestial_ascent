@@ -852,8 +852,8 @@ faster pace never takes a gap below 20 ticks or shortens one already shorter, no
 Hazards on their own clocks and a boss's immediate answers (its first attack, the hiding and out-of-reach rules) stay
 unpaced. The safety net (`SafetyNet`) cuts a hit's final damage on `LivingDamageEvent.Pre` at the lowest priority;
 what it holds back still counts toward the poise; damage that bypasses invulnerability is never held back.
-The bench: `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_'` (120 required tests, about 14 minutes for B1's 70
-(60 fight tests and 10 surveys) and about 7 more for B2a's 50 (40 tier fights and 10 tier V surveys, §3.13); BALANCE.md
+The bench: `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_'` (120 required tests, about 10 minutes for B1's 70
+(60 fight tests and 10 surveys) and about 6 more for B2a's 50 (40 tier fights and 10 tier V surveys, §3.13); BALANCE.md
 says how to read them).
 Every target and pin comes from one such full run (§8).
 
