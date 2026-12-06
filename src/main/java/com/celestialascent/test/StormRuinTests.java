@@ -343,6 +343,15 @@ public final class StormRuinTests {
         h.succeed();
     }
 
+    /**
+     * The fewest of the Storm Titan's {@link StormTitan#ROD_COUNT} rods an arena test on a ruin accepts. The ring finds a
+     * spot for every rod on both cores, from any start angle, as stage 2 begins; but the stage change calls its two Storm
+     * Wisps right after, 3 to 6 blocks round the titan, and a rod never grows into a creature (a storm point strikes there
+     * instead): a wisp in a rod's place as that rod rises takes it. With both wisps in the way 4 rods grow. Each rod is
+     * two arena edits, the titan's only ones, so the round trip's minimum follows from this.
+     */
+    static final int MIN_RODS = 4;
+
     /** The Storm Titan's rods on the compact core, and its arena restored losslessly. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 400, batch = ARENA_BATCH)
     public static void stormCompactArenaRestoresOnTheRuin(GameTestHelper h) {
@@ -380,11 +389,9 @@ public final class StormRuinTests {
             helper.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.6f)); // stage 2: the rods rise
             helper.runAfterDelay(settle - 4, () -> {
                 int rods = boss.arena().positions(StormTitan.RODS).size();
-                // At least 4 of 6: the ring starts at a random angle round the titan, 7.5 in front of the altar, and the
-                // dais and an old pillar can each take an angle (a storm point strikes there instead; one run in about
-                // fifteen grew 4, R-2a second fix round).
-                helper.assertTrue(rods >= 2 * 4, "the rods grew on the ruin's floor: " + rods / 2 + " of " + StormTitan.ROD_COUNT);
+                // At least MIN_RODS of 6: a stage-change wisp in a rod's place as it rises takes that rod.
+                helper.assertTrue(rods >= 2 * MIN_RODS, "the rods grew on the ruin's floor: " + rods / 2 + " of " + StormTitan.ROD_COUNT);
             });
-        }, settle, 10);
+        }, settle, 2 * MIN_RODS); // the same rods as edits, two a rod
     }
 }
