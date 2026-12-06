@@ -3177,6 +3177,20 @@ the coordinator's decisions):
 - **Runs**: the full suite three times in a row, "All 1526 required tests passed" each time (1522 and the four new
   tests), in 3.1, 3.0 and 3.4 minutes; `runData` changed only the trophy's loot table and the two lang files.
 
+**Final fix 2** (the quality review of `b0c25c42`):
+- **A payout that drops no trophy gives the claim back.** With `doMobLoot` off vanilla skips the loot table, and the
+  trophy with it, while the claim stayed set for good. The payout now records which claims it dropped a trophy for
+  (`trophiesPaid`) and gives back every other one at the end of `finishDeath` (`releaseUnpaidTrophies`, which now runs
+  only while the claims are open: in the death scene, or at its payout). Test:
+  `AscensionWinTests.noMobLootGivesTheClaimBack` (`b2a_win_noloot`, the gamerule restored after it and in
+  `@AfterBatch`); without the release it fails, and without the record `trophyOncePerTier` pays a second trophy.
+- **The trophy item is fire resistant**: lava and fire spare it on the ground, the void does not
+  (`AscensionItemsTests.trophyItemIsFireResistant`).
+- `afterTheBoss` discards every boss it finds, then checks there was exactly one; `refuse` notes that it runs only after
+  `canPay` refused.
+- **Runs**: the full suite three times in a row, "All 1528 required tests passed" each time (the two new tests), in
+  3.0, 3.1 and 3.1 minutes; `runData` left the tree clean.
+
 **Known limits.**
 - A recipient offline when a boss is destroyed before its payout keeps that trophy claimed, though it never came.
 - The ritual payment: a summon takes its seal and splitters (and its offering, as before B2a) at the click, and the boss

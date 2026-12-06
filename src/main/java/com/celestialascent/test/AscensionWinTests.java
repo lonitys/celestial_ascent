@@ -29,6 +29,7 @@ import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -338,6 +339,40 @@ public final class AscensionWinTests {
             CoreTests.cleanUp(h, boss, a);
         }
         h.succeed();
+    }
+
+    static final String NO_LOOT = "b2a_win_noloot";
+
+    /**
+     * With {@code doMobLoot} off the death drops nothing, the trophy included: the claim its death made is given back at the
+     * end of the death scene, so a later win at that tier with loot pays it. Its own batch: the gamerule.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = NO_LOOT, timeoutTicks = 260)
+    public static void noMobLootGivesTheClaimBack(GameTestHelper h) {
+        ServerPlayer a = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 3.5));
+        h.getLevel().getGameRules().getRule(GameRules.RULE_DOMOBLOOT).set(false, h.getLevel().getServer());
+        FrostTitan boss = frostAt(h, AscensionTier.II);
+        boss.creditDamage(a, boss.getMaxHealth() * 0.5f);
+        kill(boss);
+        h.assertTrue(AscensionProgress.hasTrophy(a, FROST, AscensionTier.II), "claimed as it dies");
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(boss.isRemoved(), "the death scene is over"))
+                .thenExecute(() -> {
+                    try {
+                        CoreTests.eq(h, 0, owned(h, a.getUUID(), anyTrophy()), "no loot, no trophy");
+                        h.assertFalse(AscensionProgress.hasTrophy(a, FROST, AscensionTier.II), "the claim is given back");
+                    } finally {
+                        restoreMobLoot(h.getLevel());
+                        clearDrops(h);
+                        CoreTests.removePlayers(h, a);
+                    }
+                })
+                .thenSucceed();
+    }
+
+    @AfterBatch(batch = NO_LOOT)
+    public static void restoreMobLoot(ServerLevel level) {
+        level.getGameRules().getRule(GameRules.RULE_DOMOBLOOT).set(true, level.getServer());
     }
 
     /** A boss saved while dying keeps whose trophy comes with its loot. */

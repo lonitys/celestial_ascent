@@ -155,6 +155,18 @@ public final class AscensionItemsTests {
         h.succeed();
     }
 
+    /** A trophy comes once: lava and fire can't destroy it as an item (the void still does), as a netherite item. */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void trophyItemIsFireResistant(GameTestHelper h) {
+        ItemStack trophy = AscensionItems.trophy(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan"),
+                com.celestialascent.boss.ascension.AscensionTier.II);
+        var sources = h.getLevel().damageSources();
+        h.assertFalse(trophy.canBeHurtBy(sources.lava()), "lava spares a trophy");
+        h.assertFalse(trophy.canBeHurtBy(sources.inFire()), "fire spares a trophy");
+        h.assertTrue(trophy.canBeHurtBy(sources.fellOutOfWorld()), "the void does not");
+        h.succeed();
+    }
+
     /** Pick-block (creative, without Ctrl) gives the trophy as it stands; one without a boss gives the plain trophy. */
     @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
     @SuppressWarnings("deprecation") // the three-argument getCloneItemStack is what NeoForge's pick-block hook calls

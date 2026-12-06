@@ -65,23 +65,26 @@ public final class AscensionAltarTests {
     }
 
     /**
-     * Waits for the one boss a summon brings (its summon comes 60 to 80 ticks after the click), discards it, then runs
-     * {@code checks} on it a tick later and succeeds. Every check of a summon test runs here, after the boss exists and is
-     * gone: a check failing earlier would leave the scheduled boss to arrive after the failed test's cleanup swept its
-     * ground. The tick between: what the summon's tick sent a player (the pylon's refusal) is flushed to their connection
-     * only at the end of that tick, after the tests ran (the server suspends flushing while it ticks).
+     * Waits for the boss a summon brings (its summon comes 60 to 80 ticks after the click), discards every one found, then
+     * a tick later checks that it was exactly one, runs {@code checks} on it and succeeds. Every check of a summon test runs
+     * here, after the boss exists and is gone: a check failing earlier would leave the scheduled boss to arrive after the
+     * failed test's cleanup swept its ground, and a second boss (a bug) is discarded before its count fails. The tick
+     * between: what the summon's tick sent a player (the pylon's refusal) is flushed to their connection only at the end of
+     * that tick, after the tests ran (the server suspends flushing while it ticks).
      */
     static <T extends CelestialBoss> void afterTheBoss(GameTestHelper h, Class<T> type, AABB where, String came, Consumer<T> checks) {
-        List<T> found = new ArrayList<>(1);
+        List<T> found = new ArrayList<>();
         h.startSequence()
-                .thenWaitUntil(() -> h.assertTrue(h.getLevel().getEntitiesOfClass(type, where).size() == 1, came))
+                .thenWaitUntil(() -> h.assertFalse(h.getLevel().getEntitiesOfClass(type, where).isEmpty(), came))
                 .thenExecute(() -> {
-                    T boss = h.getLevel().getEntitiesOfClass(type, where).get(0);
-                    boss.discard();
-                    found.add(boss);
+                    found.addAll(h.getLevel().getEntitiesOfClass(type, where));
+                    for (T boss : found) boss.discard();
                 })
                 .thenIdle(1)
-                .thenExecute(() -> checks.accept(found.get(0)))
+                .thenExecute(() -> {
+                    CoreTests.eq(h, 1, found.size(), came + ": exactly one");
+                    checks.accept(found.get(0));
+                })
                 .thenSucceed();
     }
 

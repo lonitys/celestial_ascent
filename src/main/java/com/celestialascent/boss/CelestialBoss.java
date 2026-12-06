@@ -70,6 +70,7 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -240,6 +241,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * with its death, as {@link #firstKills}.
      */
     private final List<UUID> ascensionTrophies = new ArrayList<>();
+    /**
+     * Of {@link #ascensionTrophies}, those whose trophy the payout at the end of the DEATH scene dropped
+     * ({@link #dropFromLootTable}); filled during that payout only, not saved. {@link #releaseUnpaidTrophies} spares them.
+     */
+    private final java.util.Set<UUID> trophiesPaid = new HashSet<>();
     /**
      * The tier it died at (B2a), fixed as it dies with the win it recorded and saved with its death: the splitters and the
      * trophy are paid at this tier even if {@code ascension.enabled} flips during the death scene. Null before a death
@@ -3235,27 +3241,34 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 arena().restoreForGood();
                 for (BossMinion m : minions(true)) m.discard();
             }
-            if (reason.shouldDestroy()) releaseUnpaidTrophies();
+            if (reason.shouldDestroy() && lootPending) releaseUnpaidTrophies(); // destroyed in its DEATH scene, before the payout
         }
         super.remove(reason);
     }
 
     /**
-     * A boss destroyed (discarded, killed by a command, an entity clearer) after its death claimed trophies
-     * ({@link #recordAscension}) but before the end of its DEATH scene paid them with the loot ({@link #finishDeath}) gives
-     * them back: each claimed recipient online has that tier's trophy unclaimed again
-     * ({@link AscensionProgress#releaseTrophy}), so their next win at that tier pays it. A recipient offline now keeps the
-     * claim (a known limit, BALANCE.md). Not on a chunk unload or a change of dimension (no {@code shouldDestroy}): such a
-     * boss resumes its scene where it is loaded again and pays them then.
+     * Gives back the trophy claims its death made ({@link #recordAscension}) whose trophy never dropped: each such recipient
+     * online has that tier's trophy unclaimed again ({@link AscensionProgress#releaseTrophy}), so their next win at that
+     * tier pays it, and leaves {@link #ascensionTrophies}. It runs only while the claims are still open, at two points of
+     * the DEATH scene:
+     * <ul>
+     *   <li>the boss destroyed during the scene, before the payout ({@link #remove} while {@link #lootPending} is set:
+     *       discarded, killed by a command, an entity clearer); not on a chunk unload or a change of dimension (no
+     *       {@code shouldDestroy}), as such a boss resumes its scene where it is loaded again and pays then;</li>
+     *   <li>the payout itself ({@link #finishDeath}), for every claim it dropped no trophy for ({@link #trophiesPaid}): with
+     *       {@code doMobLoot} off vanilla skips the loot table, and the trophy with it.</li>
+     * </ul>
+     * A recipient offline then keeps the claim (a known limit, BALANCE.md).
      */
     private void releaseUnpaidTrophies() {
-        if (!lootPending || ascensionTrophies.isEmpty() || getServer() == null) return;
+        if (ascensionTrophies.isEmpty() || getServer() == null) return;
         AscensionTier tier = deathTier != null ? deathTier : activeTier(); // the tier they were claimed at
-        for (UUID id : ascensionTrophies) {
+        ascensionTrophies.removeIf(id -> {
+            if (trophiesPaid.contains(id)) return false;
             ServerPlayer sp = getServer().getPlayerList().getPlayer(id);
             if (sp != null) AscensionProgress.releaseTrophy(sp, bossId(), tier);
-        }
-        ascensionTrophies.clear();
+            return true;
+        });
     }
 
     /**
@@ -3394,8 +3407,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         }
         for (ServerPlayer sp : fought.values()) AscensionRewards.recordWin(sp, bossId(), getDisplayName(), tier);
         // The trophy is claimed here on purpose, with the tier: two kills of this boss at this tier at once pay one trophy.
-        // A boss destroyed mid-scene, before the payout, gives the claims back (releaseUnpaidTrophies); the trophy itself
-        // never expires on the ground (dropOwned).
+        // A boss destroyed mid-scene, before the payout, gives the claims back, as does a payout that drops no trophy
+        // (releaseUnpaidTrophies); the trophy itself never expires on the ground (dropOwned).
         if (!tier.hasTrophy()) return;
         for (UUID id : lootRecipients) {
             ServerPlayer sp = fought.get(id); // every online recipient is in it
@@ -3438,11 +3451,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             lastHurtByPlayerTime = lootPlayerTime; // the XP drops if a player hurt it shortly before it died
             lootSource = null;
             dropSpot = safeDropSpot(sl);
+            trophiesPaid.clear();
             try {
                 super.dropAllDeathLoot(sl, src);
             } finally {
                 dropSpot = null;
             }
+            releaseUnpaidTrophies(); // a claim whose trophy did not drop (doMobLoot off) is given back
         }
         if (!defeatPending) return;
         defeatPending = false;
@@ -3514,6 +3529,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (minorBoss || lootRecipients == null) continue;
             AscensionTier paid = deathTier != null ? deathTier : activeTier(); // the tier it died at; the fallback is an old save
             for (ItemStack stack : AscensionRewards.forWin(bossId(), paid, ascensionTrophies.contains(id))) {
+                if (stack.is(AscensionItems.TROPHY_ITEM.get())) trophiesPaid.add(id); // its claim is kept (releaseUnpaidTrophies)
                 if (here) giveOwned(sl, sp, stack);
                 else hold(dropOwned(sl, id, dropSpot.pos(), stack), dropSpot).lifespan = OWNED_AT_BOSS_LIFESPAN;
             }

@@ -55,7 +55,7 @@ public final class AscensionItems {
             BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(1.5f, 1200f).sound(SoundType.STONE).noOcclusion()
                     .pushReaction(PushReaction.BLOCK)));
     public static final DeferredItem<TrophyItem> TROPHY_ITEM = CAReg.ITEMS.register("ascension_trophy",
-            () -> new TrophyItem(TROPHY.get(), new Item.Properties().stacksTo(1).rarity(Rarity.EPIC)));
+            () -> new TrophyItem(TROPHY.get(), new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant())); // once only: lava spares it
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<TrophyBlockEntity>> TROPHY_BE =
             CAReg.BLOCK_ENTITIES.register("ascension_trophy", () -> BlockEntityType.Builder.of(TrophyBlockEntity::new, TROPHY.get()).build(null));
 

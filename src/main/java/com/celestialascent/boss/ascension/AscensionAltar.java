@@ -104,6 +104,7 @@ public final class AscensionAltar {
      * at tier IV reads "Tier IV · Besieging – missing: 2 splitters".
      */
     public static void refuse(Player p, AscensionTier t, ResourceLocation boss) {
+        // Only after canPay refused (payFor): with nothing missing it would read "missing: no extra cost".
         int seals = Math.max(0, t.seals() - seals(p)), splitters = Math.max(0, t.splitters() - splitters(p, boss));
         p.displayClientMessage(Component.translatable("ascension.celestialascent.missing", t.title(), AscensionTier.costText(seals, splitters))
                 .withStyle(ChatFormatting.RED), true);
