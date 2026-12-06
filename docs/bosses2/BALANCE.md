@@ -3196,3 +3196,91 @@ the coordinator's decisions):
 - The ritual payment: a summon takes its seal and splitters (and its offering, as before B2a) at the click, and the boss
   comes from an in-memory `Scheduler` task 60 to 80 ticks later, so a server stop or crash in between loses them. B2b's
   refund store will cover it.
+
+## B2b: the boss rush (the Trial)
+
+Plan: `docs/superpowers/plans/2026-12-06-endgame-b2b-trial.md`. Spec: `docs/superpowers/specs/2026-12-04-endgame-b2-ascension-design.md`, Part B2b.
+
+### Anchors at the start of B2b
+
+Base commit: `1244edfc` (the plan commit on top of `957ea80c`; it adds only the plan and decisions files). Full suite: 1528 tests.
+
+| Symbol | File:line |
+|---|---|
+| CelestialBoss.diesWithParent (field) | `src/main/java/com/celestialascent/boss/CelestialBoss.java:264` |
+| CelestialBoss.sceneLength() | `src/main/java/com/celestialascent/boss/CelestialBoss.java:1018` |
+| CelestialBoss.setHome(BlockPos) | `src/main/java/com/celestialascent/boss/CelestialBoss.java:1229` |
+| CelestialBoss.beginIntro() | `src/main/java/com/celestialascent/boss/CelestialBoss.java:2165` |
+| CelestialBoss.beginIntro: introTicks(scenesOn(), Progress.allDefeated...) | `src/main/java/com/celestialascent/boss/CelestialBoss.java:2169` |
+| CelestialBoss.diesWithParent() | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3288` |
+| CelestialBoss: lootRecipients = diesWithParent ... | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3374` |
+| CelestialBoss.recordAscension() | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3397` |
+| CelestialBoss.recordAscension: if (minorBoss \ | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3401` |
+| CelestialBoss.dropAllDeathLoot | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3430` |
+| CelestialBoss.dropAllDeathLoot: if (diesWithParent) return; | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3431` |
+| CelestialBoss.finishDeath: if (minorBoss \ | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3474` |
+| CelestialBoss.giveOwned | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3634` |
+| CelestialBoss NBT write: DiesWithParent | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3810` |
+| CelestialBoss NBT read: DiesWithParent | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3840` |
+| NebulaLeviathan.RIFT_RADIUS | `src/main/java/com/celestialascent/stars/NebulaLeviathan.java:251` |
+| NebulaLeviathan.RIFT_TICKS, RIFT_EVERY, RIFTS_MAX | `src/main/java/com/celestialascent/stars/NebulaLeviathan.java:252` |
+| NebulaLeviathan.breakRim() | `src/main/java/com/celestialascent/stars/NebulaLeviathan.java:1207` |
+| NebulaLeviathan.breakRim: cols = rimColumns() | `src/main/java/com/celestialascent/stars/NebulaLeviathan.java:1208` |
+| NebulaLeviathan.solid(BlockPos) | `src/main/java/com/celestialascent/stars/NebulaLeviathan.java:1362` |
+| NebulaLeviathan.topAt(int, int, int) | `src/main/java/com/celestialascent/stars/NebulaLeviathan.java:1368` |
+| NebulaLeviathan.rimColumns() | `src/main/java/com/celestialascent/stars/NebulaLeviathan.java:1387` |
+| NebulaLeviathan.setRifts(List) | `src/main/java/com/celestialascent/stars/NebulaLeviathan.java:1430` |
+| AscensionAltar.seals(Player) | `src/main/java/com/celestialascent/boss/ascension/AscensionAltar.java:81` |
+| AscensionAltar.splitters(Player, ResourceLocation) | `src/main/java/com/celestialascent/boss/ascension/AscensionAltar.java:86` |
+| AscensionAltar.refuse(Player, AscensionTier, ResourceLocation) | `src/main/java/com/celestialascent/boss/ascension/AscensionAltar.java:106` |
+| AscensionAltar.count (private) | `src/main/java/com/celestialascent/boss/ascension/AscensionAltar.java:146` |
+| AscensionAltar.take (private, void) | `src/main/java/com/celestialascent/boss/ascension/AscensionAltar.java:156` |
+| AscensionTier.costText() | `src/main/java/com/celestialascent/boss/ascension/AscensionTier.java:219` |
+| AscensionTier.costText(int, int) | `src/main/java/com/celestialascent/boss/ascension/AscensionTier.java:227` |
+| AscensionProgress.unlocked(Player, ResourceLocation) | `src/main/java/com/celestialascent/boss/ascension/AscensionProgress.java:65` |
+| AscensionProgress.recordWin | `src/main/java/com/celestialascent/boss/ascension/AscensionProgress.java:81` |
+| AscensionProgress.releaseTrophy | `src/main/java/com/celestialascent/boss/ascension/AscensionProgress.java:110` |
+| AscensionProgress.set(ServerPlayer, ResourceLocation, int) | `src/main/java/com/celestialascent/boss/ascension/AscensionProgress.java:126` |
+| AscensionRewards.forWin | `src/main/java/com/celestialascent/boss/ascension/AscensionRewards.java:25` |
+| AscensionRewards.recordWin | `src/main/java/com/celestialascent/boss/ascension/AscensionRewards.java:46` |
+| ModConfig.ASCENSION_DAMAGE | `src/main/java/com/celestialascent/core/ModConfig.java:43` |
+| ModConfig damagePerTier | `src/main/java/com/celestialascent/core/ModConfig.java:144` |
+| ModConfig b.push("fights") | `src/main/java/com/celestialascent/core/ModConfig.java:146` |
+| Travel.ABYSS | `src/main/java/com/celestialascent/core/Travel.java:25` |
+| StellarAbilities (dimension == Travel.FALLEN_STARS) | `src/main/java/com/celestialascent/stars/StellarAbilities.java:19` |
+| WeaponAbilities.nightSky line (FALLEN_STARS \ | `src/main/java/com/celestialascent/weapons/WeaponAbilities.java:217` |
+| CelestialAscent: AscensionItems.init() | `src/main/java/com/celestialascent/CelestialAscent.java:32` |
+| BlockTagGen: AscensionItems.TROPHY.get() (pickaxe tag) | `src/main/java/com/celestialascent/datagen/BlockTagGen.java:38` |
+| BlockTagGen: SummonAltarBlock.ALL.forEach(arena) | `src/main/java/com/celestialascent/datagen/BlockTagGen.java:72` |
+| BlockTagGen: ArenaEdits.NATURAL_GROUND | `src/main/java/com/celestialascent/datagen/BlockTagGen.java:92` |
+| RecipeGen: "B2a: the Ascension Seal" | `src/main/java/com/celestialascent/datagen/RecipeGen.java:117` |
+| BlockLootGen: else dropSelf(b); | `src/main/java/com/celestialascent/datagen/BlockLootGen.java:50` |
+| BlockStateGen: block instanceof FacingBlock | `src/main/java/com/celestialascent/datagen/BlockStateGen.java:106` |
+| ItemModelGen: for (var block : Content.BLOCKS) | `src/main/java/com/celestialascent/datagen/ItemModelGen.java:28` |
+| LangGen: ascension(); call | `src/main/java/com/celestialascent/datagen/LangGen.java:301` |
+| LangGen: private void ascension() | `src/main/java/com/celestialascent/datagen/LangGen.java:594` |
+| LangGenDe: ascension(); call | `src/main/java/com/celestialascent/datagen/LangGenDe.java:345` |
+| LangGenDe: private static void ascension() | `src/main/java/com/celestialascent/datagen/LangGenDe.java:627` |
+| GuideChapters: chapter("titans", ...) | `src/main/java/com/celestialascent/guide/GuideChapters.java:334` |
+| CelestialJeiPlugin: info(..., "ascension_trophy") | `src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java:140` |
+| CelestialJeiPlugin: registerSubtypeInterpreter(TROPHY_ITEM, byBoss) | `src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java:190` |
+| ClientSetup: QUEST_MENU screen | `src/main/java/com/celestialascent/client/ClientSetup.java:48` |
+| EmcTests: "lore_tablet", "ascension_trophy" | `src/main/java/com/celestialascent/test/EmcTests.java:123` |
+| titans/AltarBlock: payFor(...) | `src/main/java/com/celestialascent/titans/AltarBlock.java:94` |
+| titans/AltarBlock.startRitual( | `src/main/java/com/celestialascent/titans/AltarBlock.java:106` |
+| titans/AltarBlock: be.ritualActive = false; | `src/main/java/com/celestialascent/titans/AltarBlock.java:123` |
+| SummonAltarBlock: payFor(...) | `src/main/java/com/celestialascent/boss/SummonAltarBlock.java:120` |
+| SummonAltarBlock: be.ritual = false; | `src/main/java/com/celestialascent/boss/SummonAltarBlock.java:142` |
+| ThroneBlock: stack.shrink(1) | `src/main/java/com/celestialascent/empire/ThroneBlock.java:75` |
+| ThroneBlock: Empire.COLOSSUS.get().create(sl) | `src/main/java/com/celestialascent/empire/ThroneBlock.java:83` |
+| AbyssItems: stack.shrink(1) | `src/main/java/com/celestialascent/abyss/AbyssItems.java:76` |
+| AbyssItems: Abyss.VOID_SOVEREIGN.get().create(sl) | `src/main/java/com/celestialascent/abyss/AbyssItems.java:85` |
+| Showcase: b2aShots(); | `src/main/java/com/celestialascent/client/Showcase.java:215` |
+
+### The arena and the bosses
+
+(Filled by Tasks 7, 10 to 13.)
+
+### Decisions taken where the spec was silent
+
+(Filled by Task 25.)
