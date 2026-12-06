@@ -1,0 +1,123 @@
+package com.celestialascent.trial;
+
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.saveddata.SavedData;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Every running Trial (B2b decisions D6, D12, J), overworld data {@value #NAME}: the runs by their altar (one run per
+ * altar; many altars run at once, one arena slot each), the slots (the lowest free one; {@link #SLOTS} on the grid), and
+ * the pending returns (a player who logged out of a run, or was in an arena a server stop ended: their run's altar, for
+ * their next login). The start is TrialStart's, the per-tick step TrialFlow's. A save from before B2b has no runs.
+ */
+public final class TrialRuns extends SavedData {
+    public static final String NAME = "celestialascent_trial_runs";
+    /** Arena slots: the grid's 32 x 32 (TrialArena.Grid). */
+    public static final int SLOTS = 1024;
+    private static final Factory<TrialRuns> FACTORY = new Factory<>(TrialRuns::new, TrialRuns::load, null);
+
+    private final Map<GlobalPos, TrialRun> runs = new LinkedHashMap<>();
+    private final Map<UUID, GlobalPos> pendingReturns = new LinkedHashMap<>();
+
+    public static TrialRuns get(MinecraftServer server) {
+        return server.overworld().getDataStorage().computeIfAbsent(FACTORY, NAME);
+    }
+
+    /** Every run (a copy: the flow may remove runs while it steps them). */
+    public List<TrialRun> runs() {
+        return List.copyOf(runs.values());
+    }
+
+    public @Nullable TrialRun at(GlobalPos altar) {
+        return runs.get(altar);
+    }
+
+    public @Nullable TrialRun byId(@Nullable UUID id) {
+        if (id == null) return null;
+        for (TrialRun r : runs.values()) if (r.id().equals(id)) return r;
+        return null;
+    }
+
+    /** The run this player is active in, or null. */
+    public @Nullable TrialRun runOf(UUID player) {
+        for (TrialRun r : runs.values()) if (r.isActive(player)) return r;
+        return null;
+    }
+
+    public void add(TrialRun run) {
+        runs.put(run.altar(), run);
+        setDirty();
+    }
+
+    public void remove(TrialRun run) {
+        if (runs.remove(run.altar(), run)) setDirty();
+    }
+
+    /** The lowest slot no run holds, or -1 when all {@link #SLOTS} are taken. */
+    public int freeSlot() {
+        Set<Integer> used = new HashSet<>();
+        for (TrialRun r : runs.values()) used.add(r.slot());
+        for (int i = 0; i < SLOTS; i++) if (!used.contains(i)) return i;
+        return -1;
+    }
+
+    public Map<UUID, GlobalPos> pendingReturns() {
+        return Collections.unmodifiableMap(pendingReturns);
+    }
+
+    public void setPendingReturn(UUID player, GlobalPos altar) {
+        pendingReturns.put(player, altar);
+        setDirty();
+    }
+
+    /** The player's pending return, taken out of the store, or null. */
+    public @Nullable GlobalPos takePendingReturn(UUID player) {
+        GlobalPos p = pendingReturns.remove(player);
+        if (p != null) setDirty();
+        return p;
+    }
+
+    @Override
+    public CompoundTag save(CompoundTag tag, HolderLookup.Provider registries) {
+        ListTag list = new ListTag();
+        for (TrialRun r : runs.values()) list.add(r.save(registries));
+        tag.put("Runs", list);
+        ListTag returns = new ListTag();
+        pendingReturns.forEach((player, altar) -> {
+            CompoundTag t = new CompoundTag();
+            t.putUUID("Player", player);
+            t.put("Altar", TrialRun.writePos(altar));
+            returns.add(t);
+        });
+        tag.put("PendingReturns", returns);
+        return tag;
+    }
+
+    /** Public for the reload tests. */
+    public static TrialRuns load(CompoundTag tag, HolderLookup.Provider registries) {
+        TrialRuns out = new TrialRuns();
+        for (Tag t : tag.getList("Runs", Tag.TAG_COMPOUND)) {
+            TrialRun r = TrialRun.load((CompoundTag) t, registries);
+            if (r != null) out.runs.put(r.altar(), r);
+        }
+        for (Tag t : tag.getList("PendingReturns", Tag.TAG_COMPOUND)) {
+            CompoundTag c = (CompoundTag) t;
+            GlobalPos altar = TrialRun.readPos(c.getCompound("Altar"));
+            if (c.hasUUID("Player") && altar != null) out.pendingReturns.put(c.getUUID("Player"), altar);
+        }
+        return out;
+    }
+}

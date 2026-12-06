@@ -8,6 +8,11 @@ import com.celestialascent.titans.Titans;
 import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
 import com.celestialascent.trial.TrialRecords;
+import com.celestialascent.trial.TrialRun;
+import com.celestialascent.trial.TrialRuns;
+import com.celestialascent.trial.TrialTimings;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -17,11 +22,13 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** The Trial's saves (B2b decisions D15, D16, H): best times, owed items, the rituals' stakes, their NBT. */
@@ -117,6 +124,78 @@ public final class TrialSaveTests {
         CoreTests.eq(h, 0, back.refundRituals(), "nothing refunded twice");
         p.setGameMode(GameType.CREATIVE);
         h.assertTrue(back.ritualPaid(p, PendingItems.ritualCost(AscensionTier.II, frost, sigil)) == null, "a creative payer paid nothing");
+        h.succeed();
+    }
+
+    private static TrialRun run(GameTestHelper h, BlockPos altar, int slot, List<UUID> roster) {
+        return new TrialRun(UUID.randomUUID(), GlobalPos.of(Level.OVERWORLD, altar), Level.OVERWORLD, slot, new BlockPos(slot * 2048, 101, 0),
+                Rush.STARS, AscensionTier.III, TrialTimings.FAST, roster.get(0),
+                List.of(new ItemStack(AscensionItems.SEAL.get(), 3), AscensionItems.splitter(TrialTestKit.id("sun_herald"), 1)), roster, 1005);
+    }
+
+    /** A run's every field survives its NBT (decision J); a run whose rush or ids cannot be read is dropped. */
+    @GameTest(template = CoreTests.FLOOR, batch = SAVES)
+    public static void trialRunRoundTrip(GameTestHelper h) {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID(), boss = UUID.randomUUID();
+        TrialRun run = run(h, new BlockPos(10, 64, -3), 2, List.of(a, b));
+        CoreTests.eq(h, TrialRun.Phase.ARRIVING, run.phase(), "a new run arrives");
+        CoreTests.eq(h, Set.of(a, b), run.active(), "every rostered player starts active");
+        run.fighting(boss, 1005);
+        run.died(1300);
+        run.pausing(1610);
+        run.nextBoss();
+        run.leave(b);
+        CompoundTag saved = run.save(h.getLevel().registryAccess());
+        TrialRun back = TrialRun.load(saved, h.getLevel().registryAccess());
+        h.assertTrue(back != null, "it loads");
+        CoreTests.eq(h, run.id(), back.id(), "id");
+        CoreTests.eq(h, run.altar(), back.altar(), "altar");
+        CoreTests.eq(h, run.level(), back.level(), "level");
+        CoreTests.eq(h, List.of(2, run.centre()), List.of(back.slot(), back.centre()), "slot and centre");
+        CoreTests.eq(h, List.of(Rush.STARS, AscensionTier.III, TrialTimings.FAST), List.of(back.rush(), back.tier(), back.timings()), "rush, tier, timings");
+        CoreTests.eq(h, a, back.starter(), "starter");
+        h.assertTrue(same(run.paid(), back.paid()), "the stacks paid, components and all");
+        CoreTests.eq(h, List.of(a, b), List.copyOf(back.roster()), "roster, in order");
+        CoreTests.eq(h, Set.of(a), back.active(), "the active set");
+        CoreTests.eq(h, List.of(1, TrialRun.Phase.PAUSE, 1610L), List.of(back.bossIndex(), back.phase(), back.deadline()), "boss index, phase, deadline");
+        CoreTests.eq(h, List.of(1005L, 1300L, -1L), List.of(back.startTick(), back.deathTick(), back.timeTicks()), "start, death and time ticks");
+        CoreTests.eq(h, null, back.bossId(), "no boss in a pause");
+        CoreTests.eq(h, TrialTestKit.id("nebula_leviathan"), back.bossType(), "the second boss is next");
+        run.fighting(boss, 1610);
+        CoreTests.eq(h, boss, TrialRun.load(run.save(h.getLevel().registryAccess()), h.getLevel().registryAccess()).bossId(), "the boss fought");
+        CompoundTag broken = run.save(h.getLevel().registryAccess());
+        broken.putString("Rush", "nope");
+        h.assertTrue(TrialRun.load(broken, h.getLevel().registryAccess()) == null, "an unknown rush: dropped");
+        h.assertTrue(TrialRun.load(new CompoundTag(), h.getLevel().registryAccess()) == null, "no ids: dropped");
+        h.succeed();
+    }
+
+    /** TrialRuns: runs by altar, slots (the lowest free), pending returns, NBT; a save from before B2b has no runs (spec §4). */
+    @GameTest(template = CoreTests.FLOOR, batch = SAVES)
+    public static void trialRunsRoundTripAndAnOldSave(GameTestHelper h) {
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID(), c = UUID.randomUUID();
+        TrialRuns runs = new TrialRuns();
+        CoreTests.eq(h, 0, runs.freeSlot(), "the first slot");
+        TrialRun first = run(h, new BlockPos(0, 64, 0), runs.freeSlot(), List.of(a));
+        runs.add(first);
+        TrialRun second = run(h, new BlockPos(40, 64, 0), runs.freeSlot(), List.of(b));
+        runs.add(second);
+        CoreTests.eq(h, List.of(0, 1), List.of(first.slot(), second.slot()), "slots in order");
+        CoreTests.eq(h, 2, runs.freeSlot(), "the next free slot");
+        runs.setPendingReturn(c, first.altar());
+        TrialRuns back = TrialRuns.load(runs.save(new CompoundTag(), h.getLevel().registryAccess()), h.getLevel().registryAccess());
+        CoreTests.eq(h, 2, back.runs().size(), "both runs");
+        h.assertTrue(back.at(first.altar()) != null && back.at(first.altar()).id().equals(first.id()), "a run by its altar");
+        h.assertTrue(back.byId(second.id()) != null && back.byId(second.id()).altar().equals(second.altar()), "a run by its id");
+        CoreTests.eq(h, second.id(), back.runOf(b).id(), "an active player's run");
+        CoreTests.eq(h, null, back.runOf(c), "no run for a player in none");
+        CoreTests.eq(h, first.altar(), back.pendingReturns().get(c), "the pending return");
+        CoreTests.eq(h, first.altar(), back.takePendingReturn(c), "taken once");
+        CoreTests.eq(h, null, back.takePendingReturn(c), "and gone");
+        back.remove(back.at(first.altar()));
+        CoreTests.eq(h, 0, back.freeSlot(), "a freed slot is reused");
+        TrialRuns old = TrialRuns.load(new CompoundTag(), h.getLevel().registryAccess());
+        h.assertTrue(old.runs().isEmpty() && old.pendingReturns().isEmpty(), "a save from before B2b: no runs, no returns");
         h.succeed();
     }
 }

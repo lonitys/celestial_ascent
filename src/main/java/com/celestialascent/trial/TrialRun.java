@@ -1,0 +1,288 @@
+package com.celestialascent.trial;
+
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.ascension.AscensionTier;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.BossEvent;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * One run of the Trial (B2b spec §3, decisions D5 to D8, J): who went (the roster) and who is still in (the active set),
+ * the rush, tier and timings, where its arena is (level, slot, centre) and which altar it came from (its key and where
+ * its players go back), what the starter paid (refunded if a stop aborts it), and where the flow is: the boss index, the
+ * phase and its deadline, the first boss's spawn tick, the current boss and its death tick, a win's time. Saved in
+ * {@link TrialRuns}; the boss bar and the beacon's first uses are not saved.
+ */
+public final class TrialRun {
+    /** Decision D7: arriving, a boss fought (its death scene included), the pause before the next, returning after a win. */
+    public enum Phase { ARRIVING, FIGHT, PAUSE, RETURNING }
+
+    private final UUID id;
+    private final GlobalPos altar;
+    private final ResourceKey<Level> level;
+    private final int slot;
+    private final BlockPos centre;
+    private final Rush rush;
+    private final AscensionTier tier;
+    private final TrialTimings timings;
+    private final UUID starter;
+    private final List<ItemStack> paid;
+    private final LinkedHashSet<UUID> roster;
+    private final LinkedHashSet<UUID> active;
+    private int bossIndex;
+    private Phase phase = Phase.ARRIVING;
+    private long deadline;
+    private long startTick = -1;
+    private long deathTick = -1;
+    private long lastSeen;
+    private long timeTicks = -1;
+    @Nullable
+    private UUID bossId;
+    @Nullable
+    private ServerBossEvent bar;
+    private final Map<UUID, Long> giveUp = new HashMap<>();
+    /** The players active as the last boss died (decision F: the winners), held for the payout at its removal; not saved. */
+    @Nullable
+    private Set<UUID> winners;
+
+    public TrialRun(UUID id, GlobalPos altar, ResourceKey<Level> level, int slot, BlockPos centre, Rush rush, AscensionTier tier,
+                    TrialTimings timings, UUID starter, List<ItemStack> paid, Collection<UUID> roster, long arrivalEnds) {
+        this.id = id;
+        this.altar = altar;
+        this.level = level;
+        this.slot = slot;
+        this.centre = centre.immutable();
+        this.rush = rush;
+        this.tier = tier;
+        this.timings = timings;
+        this.starter = starter;
+        this.paid = paid.stream().map(ItemStack::copy).toList();
+        this.roster = new LinkedHashSet<>(roster);
+        this.active = new LinkedHashSet<>(roster);
+        this.deadline = arrivalEnds;
+    }
+
+    public UUID id() { return id; }
+    public GlobalPos altar() { return altar; }
+    public ResourceKey<Level> level() { return level; }
+    public int slot() { return slot; }
+    public BlockPos centre() { return centre; }
+    public Rush rush() { return rush; }
+    public AscensionTier tier() { return tier; }
+    public TrialTimings timings() { return timings; }
+    public UUID starter() { return starter; }
+    /** What the starter paid (copies). */
+    public List<ItemStack> paid() { return paid.stream().map(ItemStack::copy).toList(); }
+    public Set<UUID> roster() { return Collections.unmodifiableSet(roster); }
+    public Set<UUID> active() { return Collections.unmodifiableSet(active); }
+    public boolean isActive(UUID player) { return active.contains(player); }
+    public int bossIndex() { return bossIndex; }
+    public Phase phase() { return phase; }
+    /** Game time the running phase ends (ARRIVING, PAUSE, RETURNING). */
+    public long deadline() { return deadline; }
+    /** Game time the first boss spawned (the clock's start, decision D8), or -1. */
+    public long startTick() { return startTick; }
+    /** Game time the current boss died, or -1. */
+    public long deathTick() { return deathTick; }
+    /** Game time the current boss was last found. */
+    public long lastSeen() { return lastSeen; }
+    /** A win's time in ticks (the last boss's death minus the first boss's spawn), or -1. */
+    public long timeTicks() { return timeTicks; }
+    public @Nullable UUID bossId() { return bossId; }
+
+    /** Whether the boss now (or last) fought is the rush's last. */
+    public boolean lastBoss() {
+        return bossIndex >= rush.bosses().size() - 1;
+    }
+
+    /** The boss (its id) of the boss index: fought now, or next after a pause. */
+    public ResourceLocation bossType() {
+        return rush.bosses().get(Math.min(bossIndex, rush.bosses().size() - 1));
+    }
+
+    /** The boss after the current one, or null after the last. */
+    public @Nullable ResourceLocation nextBossType() {
+        int n = bossIndex + 1;
+        return n < rush.bosses().size() ? rush.bosses().get(n) : null;
+    }
+
+    /** The boss fought now, if it is loaded in {@code level}. */
+    public @Nullable CelestialBoss currentBoss(ServerLevel level) {
+        return bossId != null && level.getEntity(bossId) instanceof CelestialBoss b ? b : null;
+    }
+
+    // ---- the flow's transitions (TrialFlow)
+
+    /** A boss of the run joined: FIGHT; the clock starts with the first. */
+    public void fighting(UUID boss, long now) {
+        phase = Phase.FIGHT;
+        bossId = boss;
+        deathTick = -1;
+        lastSeen = now;
+        if (startTick < 0) startTick = now;
+    }
+
+    public void seen(long now) {
+        lastSeen = now;
+    }
+
+    public void died(long now) {
+        deathTick = now;
+    }
+
+    /** At the last boss's death: who is active now wins (decision F), whatever happens during its death scene. */
+    public void holdWinners() {
+        winners = Set.copyOf(active);
+    }
+
+    /** The winners held at the last boss's death; the active players if none were held (a run loaded after a restart). */
+    public Set<UUID> winners() {
+        return winners != null ? winners : active();
+    }
+
+    /** The pause before the next boss, until {@code until}. */
+    public void pausing(long until) {
+        phase = Phase.PAUSE;
+        bossId = null;
+        deadline = until;
+    }
+
+    public void nextBoss() {
+        bossIndex = Math.min(bossIndex + 1, rush.bosses().size() - 1);
+    }
+
+    /** The last boss died: the time, and RETURNING until {@code until}. */
+    public void won(long ticks, long until) {
+        phase = Phase.RETURNING;
+        bossId = null;
+        timeTicks = ticks;
+        deadline = until;
+    }
+
+    /** The player is out of the run (died, left, gave up, logged out). */
+    public void leave(UUID player) {
+        active.remove(player);
+        giveUp.remove(player);
+    }
+
+    /** The beacon (decision D14): true on a second use within the window, else this use starts the window. */
+    public boolean confirmGiveUp(UUID player, long now) {
+        Long first = giveUp.remove(player);
+        if (first != null && now - first <= timings.giveUpWindow()) return true;
+        giveUp.put(player, now);
+        return false;
+    }
+
+    /** The run's own vanilla boss bar (decision D7: arrival, pause, return; no custom payload). */
+    public ServerBossEvent bar() {
+        if (bar == null) bar = new ServerBossEvent(Component.empty(), BossEvent.BossBarColor.PURPLE, BossEvent.BossBarOverlay.PROGRESS);
+        return bar;
+    }
+
+    // ---- NBT
+
+    public CompoundTag save(HolderLookup.Provider registries) {
+        CompoundTag t = new CompoundTag();
+        t.putUUID("Id", id);
+        t.put("Altar", writePos(altar));
+        t.putString("Level", level.location().toString());
+        t.putInt("Slot", slot);
+        t.put("Centre", NbtUtils.writeBlockPos(centre));
+        t.putString("Rush", rush.key());
+        t.putInt("Tier", tier.number);
+        t.putIntArray("Timings", timings.toArray());
+        t.putUUID("Starter", starter);
+        t.put("Paid", PendingItems.writeStacks(paid, registries));
+        t.put("Roster", writeUuids(roster));
+        t.put("Active", writeUuids(active));
+        t.putInt("BossIndex", bossIndex);
+        t.putString("Phase", phase.name());
+        t.putLong("Deadline", deadline);
+        t.putLong("StartTick", startTick);
+        t.putLong("DeathTick", deathTick);
+        t.putLong("LastSeen", lastSeen);
+        t.putLong("TimeTicks", timeTicks);
+        if (bossId != null) t.putUUID("Boss", bossId);
+        return t;
+    }
+
+    /** A saved run, or null when its ids, altar, level, centre or rush cannot be read. */
+    public static @Nullable TrialRun load(CompoundTag t, HolderLookup.Provider registries) {
+        if (!t.hasUUID("Id") || !t.hasUUID("Starter")) return null;
+        GlobalPos altar = readPos(t.getCompound("Altar"));
+        Rush rush = Rush.byKey(t.getString("Rush"));
+        ResourceLocation level = ResourceLocation.tryParse(t.getString("Level"));
+        BlockPos centre = NbtUtils.readBlockPos(t, "Centre").orElse(null);
+        if (altar == null || rush == null || level == null || centre == null) return null;
+        TrialRun run = new TrialRun(t.getUUID("Id"), altar, ResourceKey.create(Registries.DIMENSION, level), t.getInt("Slot"), centre, rush,
+                AscensionTier.of(t.getInt("Tier")), TrialTimings.of(t.getIntArray("Timings")), t.getUUID("Starter"),
+                PendingItems.readStacks(t.getList("Paid", Tag.TAG_COMPOUND), registries), readUuids(t.getList("Roster", Tag.TAG_INT_ARRAY)),
+                t.getLong("Deadline"));
+        run.active.clear();
+        run.active.addAll(readUuids(t.getList("Active", Tag.TAG_INT_ARRAY)));
+        run.bossIndex = Mth.clamp(t.getInt("BossIndex"), 0, rush.bosses().size() - 1);
+        try {
+            run.phase = Phase.valueOf(t.getString("Phase"));
+        } catch (IllegalArgumentException e) {
+            run.phase = Phase.ARRIVING;
+        }
+        run.startTick = t.contains("StartTick") ? t.getLong("StartTick") : -1;
+        run.deathTick = t.contains("DeathTick") ? t.getLong("DeathTick") : -1;
+        run.lastSeen = t.getLong("LastSeen");
+        run.timeTicks = t.contains("TimeTicks") ? t.getLong("TimeTicks") : -1;
+        run.bossId = t.hasUUID("Boss") ? t.getUUID("Boss") : null;
+        return run;
+    }
+
+    static CompoundTag writePos(GlobalPos p) {
+        CompoundTag t = new CompoundTag();
+        t.putString("Dim", p.dimension().location().toString());
+        t.put("Pos", NbtUtils.writeBlockPos(p.pos()));
+        return t;
+    }
+
+    static @Nullable GlobalPos readPos(CompoundTag t) {
+        ResourceLocation dim = ResourceLocation.tryParse(t.getString("Dim"));
+        BlockPos pos = NbtUtils.readBlockPos(t, "Pos").orElse(null);
+        return dim == null || pos == null ? null : GlobalPos.of(ResourceKey.create(Registries.DIMENSION, dim), pos);
+    }
+
+    private static ListTag writeUuids(Collection<UUID> ids) {
+        ListTag list = new ListTag();
+        for (UUID u : ids) list.add(NbtUtils.createUUID(u));
+        return list;
+    }
+
+    /** The UUIDs of a list; an entry that is not a UUID's four ints is skipped (NbtUtils.loadUUID would throw on it). */
+    private static List<UUID> readUuids(ListTag list) {
+        List<UUID> out = new ArrayList<>();
+        for (Tag t : list) if (t instanceof IntArrayTag a && a.size() == 4) out.add(NbtUtils.loadUUID(t));
+        return out;
+    }
+}
