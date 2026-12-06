@@ -426,8 +426,10 @@ public final class GuideTests {
 
         // Choosing: sneak + right-click with anything but a block in hand; a block in hand is placed (decision 15).
         String choose = en.get(p + "choose.text"), chooseDe = de.get(p + "choose.text");
-        h.assertTrue(choose.contains("with anything but a block in your hand"), "the sneak-click's hand: " + choose);
-        h.assertTrue(chooseDe.contains("ohne einen Block in der Hand"), "the German sneak-click's hand: " + chooseDe);
+        h.assertTrue(choose.contains("with an empty hand or anything that isn't a block"), "the sneak-click's hand: " + choose);
+        h.assertTrue(choose.contains("A block in your main hand, or in your off hand while your main hand is empty, is placed as always."), "the placed block: " + choose);
+        h.assertTrue(chooseDe.contains("mit leerer Hand oder einem Gegenstand, der kein Block ist"), "the German sneak-click's hand: " + chooseDe);
+        h.assertTrue(chooseDe.contains("Ein Block in der Haupthand, oder in der Nebenhand bei leerer Haupthand, wird wie immer gesetzt."), "the German placed block: " + chooseDe);
 
         // The table: a paragraph per tier II to V, its name as the lang names it, its health and damage the defaults.
         String tiers = en.get(p + "tiers.list"), tiersDe = de.get(p + "tiers.list");
@@ -452,6 +454,11 @@ public final class GuideTests {
             boolean hazards = t.longerHazards() && !below.longerHazards(), rage = t.rage() && !below.rage();
             CoreTests.eq(h, List.of(moves, moves), List.of(para[i].contains("one stage early"), paraDe[i].contains("eine Kampfphase früher")),
                     "earlier moves named at tier " + t.roman() + " (EN, DE)");
+            if (t == AscensionTier.III) {
+                String pace = pct(1 - AscensionTier.FALLBACK_COMBO_PACE);
+                h.assertTrue(para[i].contains("combos " + pace + "%% faster instead"), "the fallback pace: " + para[i]);
+                h.assertTrue(paraDe[i].contains(pace + " %% schnellere Kombos"), "the German fallback pace: " + paraDe[i]);
+            }
             CoreTests.eq(h, List.of(adds, adds), List.of(para[i].contains("more minions"), paraDe[i].contains("mehr Schergen")),
                     "more adds named at tier " + t.roman() + " (EN, DE)");
             CoreTests.eq(h, List.of(hazards, hazards), List.of(para[i].contains("longer"), paraDe[i].contains("länger")),
@@ -615,7 +622,9 @@ public final class GuideTests {
     /** The priority of a {@code LivingIncomingDamageEvent} listener ({@code owner.method}, its {@link SubscribeEvent}). */
     private static EventPriority priority(Class<?> owner, String method) {
         try {
-            return owner.getMethod(method, LivingIncomingDamageEvent.class).getAnnotation(SubscribeEvent.class).priority();
+            SubscribeEvent sub = owner.getMethod(method, LivingIncomingDamageEvent.class).getAnnotation(SubscribeEvent.class);
+            if (sub == null) throw new IllegalStateException(owner.getSimpleName() + "." + method + " has no @SubscribeEvent");
+            return sub.priority();
         } catch (NoSuchMethodException e) {
             throw new IllegalStateException(owner.getSimpleName() + "." + method + " is no damage listener", e);
         }
@@ -752,7 +761,7 @@ public final class GuideTests {
         long gold = recipe.get().value().getIngredients().stream().filter(i -> i.test(new ItemStack(Items.GOLD_INGOT))).count();
         String seal = en.get("jei.celestialascent.info.ascension_seal"), sealDe = de.get("jei.celestialascent.info.ascension_seal");
         h.assertTrue(seal.contains("and " + gold + " gold ingots") && sealDe.contains("und " + gold + " Goldbarren"), "the seal's gold: " + seal + " / " + sealDe);
-        h.assertTrue(seal.contains("with anything but a block in your hand") && sealDe.contains("ohne einen Block in der Hand"), "the sneak-click's hand: " + seal);
+        h.assertTrue(seal.contains("with an empty hand or anything that isn't a block") && sealDe.contains("mit leerer Hand oder einem Gegenstand, der kein Block ist"), "the sneak-click's hand: " + seal);
         h.assertTrue(seal.contains("Abyssal Beacon") && seal.contains("tooltip") && sealDe.contains("Abgrundleuchtfeuer") && sealDe.contains("Tooltip"),
                 "the beacon's tier: " + seal + " / " + sealDe);
         // The trophy: its frames as the Codex names them.
