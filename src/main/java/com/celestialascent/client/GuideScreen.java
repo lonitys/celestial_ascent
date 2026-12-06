@@ -401,6 +401,8 @@ public class GuideScreen extends Screen {
         y += 21;
         Component total = Component.translatable(GuideUi.DEFEATED, done, GuideUi.bossCount());
         g.drawString(font, total, x + (PAGE_W - font.width(total)) / 2, y, INK_SOFT, false);
+        // Each boss's highest Ascension tier won (B2a), over the bosses defeated.
+        if (over(mx, my, x, y, PAGE_W, 9)) hoverLines = GuideUi.tierLines(com.celestialascent.boss.ascension.AscensionSync.clientWon);
 
         // Right page: the contents (continued on its own spreads when the chapters do not fit on one page).
         renderContents(g, mx, my, 1, 0);

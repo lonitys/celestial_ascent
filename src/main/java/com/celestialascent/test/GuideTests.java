@@ -6,6 +6,9 @@ import com.celestialascent.abyss.VoidSovereign;
 import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossSummons;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.ascension.OneShotCap;
+import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.FightPace;
 import com.celestialascent.boss.difficulty.GearScaling;
@@ -13,9 +16,12 @@ import com.celestialascent.boss.difficulty.GearScore;
 import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.datagen.LangGenDe;
 import com.celestialascent.effects.GroundedEffect;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.guide.Guide;
 import com.celestialascent.guide.GuideBook;
 import com.celestialascent.guide.GuideChapters;
+import com.celestialascent.guide.GuideUi;
 import com.celestialascent.guide.NextStep;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.Titans;
@@ -23,10 +29,16 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -366,6 +378,215 @@ public final class GuideTests {
         h.succeed();
     }
 
+    /**
+     * The chapter "Ascension Tiers" (B2a spec §4; coordinator decision 1: "Ascension" is the Ascendant armor's chapter, and
+     * it stays): right after Difficulty, every string in both generated language files, and every number the code's: each
+     * tier's name, health and damage (AscensionTier's defaults: the texts never quote a server's config), which tier adds
+     * what, tier IV's add caps (CelestialBoss.MAX_MINIONS, EnderColossus.ADD_CAP, VoidSovereign.WRAITH_CAP through
+     * AscensionTier.cap, and on the bosses themselves), the hazards' and the rage's numbers, the costs, the seal's recipe,
+     * the rewards and trophies, the one-shot cap and that the player's defences come after it; in German with German
+     * numbers and the B2a terms. The sneak + right-click works with anything but a block in hand (decision 15).
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void ascensionChapter(GameTestHelper h) {
+        GuideBook.Chapter c = GuideChapters.byId("ascension_tiers");
+        h.assertTrue(c != null, "the codex has an Ascension Tiers chapter");
+        List<String> order = GuideChapters.ALL.stream().map(GuideBook.Chapter::id).toList();
+        h.assertTrue(order.indexOf("ascension_tiers") == order.indexOf("difficulty") + 1, "right after Difficulty: " + order);
+        h.assertTrue(order.contains("ascendant"), "the Ascendant armor's chapter stays: " + order);
+        Map<String, String> en = langFile("en_us"), de = langFile("de_de");
+        CoreTests.eq(h, "Ascension Tiers", en.get(c.titleKey()), "the English title");
+        CoreTests.eq(h, "Aufstiegsstufen", de.get(c.titleKey()), "the German title");
+        CoreTests.eq(h, "Ascension", en.get(GuideBook.PREFIX + "ascendant"), "the Ascendant armor's chapter keeps its title");
+        List<String> keys = new ArrayList<>();
+        keys.add(c.titleKey());
+        for (GuideBook.Element e : c.elements()) {
+            if (e instanceof GuideBook.Heading hd) keys.add(hd.key());
+            else if (e instanceof GuideBook.Text t) keys.add(t.key());
+        }
+        var strings = GuideBook.strings();
+        StringBuilder allDe = new StringBuilder();
+        for (String key : keys) {
+            String e = en.get(key), d = de.get(key);
+            h.assertTrue(e != null && !e.isBlank() && !e.equals(key), "English text for " + key + " (run runData?)");
+            h.assertTrue(d != null && !d.isBlank() && !d.equals(key), "German text for " + key + " (run runData?)");
+            h.assertTrue(!e.equals(d), "German differs from English: " + key);
+            CoreTests.eq(h, strings.get(key)[0], e, "en_us is up to date for " + key);
+            CoreTests.eq(h, strings.get(key)[1], d, "de_de is up to date for " + key);
+            // German numbers: a decimal comma and a space before the percent sign ("2,5", "40 %").
+            h.assertFalse(d.matches("(?s).*\\d\\.\\d.*"), "no decimal point in German: " + d);
+            h.assertFalse(d.matches("(?s).*\\d%.*"), "a space before the percent sign in German: " + d);
+            allDe.append(d).append('\n');
+        }
+        // The B2a terms in German (decision 14: a boss's stages are "Kampfphasen" here, as "Stufe" is the tier).
+        for (String term : List.of("Aufstiegssiegel", "Aufstiegssplitter", "Kampfphase", "Erstarkt", "Entfesselt", "Bedrängend", "Unerbittlich")) {
+            h.assertTrue(allDe.indexOf(term) >= 0, "the German chapter uses \"" + term + "\"");
+        }
+        String p = GuideBook.PREFIX + "ascension_tiers.";
+
+        // Choosing: sneak + right-click with anything but a block in hand; a block in hand is placed (decision 15).
+        String choose = en.get(p + "choose.text"), chooseDe = de.get(p + "choose.text");
+        h.assertTrue(choose.contains("with anything but a block in your hand"), "the sneak-click's hand: " + choose);
+        h.assertTrue(chooseDe.contains("ohne einen Block in der Hand"), "the German sneak-click's hand: " + chooseDe);
+
+        // The table: a paragraph per tier II to V, its name as the lang names it, its health and damage the defaults.
+        String tiers = en.get(p + "tiers.list"), tiersDe = de.get(p + "tiers.list");
+        String[] para = tiers.split("\n\n"), paraDe = tiersDe.split("\n\n");
+        CoreTests.eq(h, AscensionTier.MAX - 1, para.length, "a paragraph per tier II to V: " + tiers);
+        CoreTests.eq(h, AscensionTier.MAX - 1, paraDe.length, "a German paragraph per tier II to V: " + tiersDe);
+        CoreTests.eq(h, AscensionTier.DEFAULT_HEALTH, com.celestialascent.core.ModConfig.ASCENSION_HEALTH.getDefault(), "the health the text quotes is the config's default");
+        CoreTests.eq(h, AscensionTier.DEFAULT_DAMAGE, com.celestialascent.core.ModConfig.ASCENSION_DAMAGE.getDefault(), "the damage the text quotes is the config's default");
+        List<String> names = new ArrayList<>(), namesDe = new ArrayList<>();
+        for (AscensionTier t : List.of(AscensionTier.II, AscensionTier.III, AscensionTier.IV, AscensionTier.V)) {
+            int i = t.number - 2;
+            names.add(en.get(t.nameKey()));
+            namesDe.add(de.get(t.nameKey()));
+            String health = pct(AscensionTier.DEFAULT_HEALTH.get(i)), damage = pct(AscensionTier.DEFAULT_DAMAGE.get(i));
+            String head = "Tier " + t.roman() + ", " + en.get(t.nameKey()) + ": " + health + "%% health, " + damage + "%% damage";
+            String headDe = "Stufe " + t.roman() + ", " + de.get(t.nameKey()) + ": " + health + " %% Lebenspunkte, " + damage + " %% Schaden";
+            h.assertTrue(para[i].startsWith(head), "tier " + t.roman() + " starts \"" + head + "\": " + para[i]);
+            h.assertTrue(paraDe[i].startsWith(headDe), "German tier " + t.roman() + " starts \"" + headDe + "\": " + paraDe[i]);
+            // Each reinforcement is named in the paragraph of the first tier that has it (the tiers above keep it).
+            AscensionTier below = AscensionTier.of(t.number - 1);
+            boolean moves = t.earlierMoves() && !below.earlierMoves(), adds = t.moreAdds() && !below.moreAdds();
+            boolean hazards = t.longerHazards() && !below.longerHazards(), rage = t.rage() && !below.rage();
+            CoreTests.eq(h, List.of(moves, moves), List.of(para[i].contains("one stage early"), paraDe[i].contains("eine Kampfphase früher")),
+                    "earlier moves named at tier " + t.roman() + " (EN, DE)");
+            CoreTests.eq(h, List.of(adds, adds), List.of(para[i].contains("more minions"), paraDe[i].contains("mehr Schergen")),
+                    "more adds named at tier " + t.roman() + " (EN, DE)");
+            CoreTests.eq(h, List.of(hazards, hazards), List.of(para[i].contains("longer"), paraDe[i].contains("länger")),
+                    "longer hazards named at tier " + t.roman() + " (EN, DE)");
+            CoreTests.eq(h, List.of(rage, rage), List.of(para[i].contains("rage"), paraDe[i].contains("Raserei")),
+                    "the rage named at tier " + t.roman() + " (EN, DE)");
+        }
+        CoreTests.eq(h, List.of("Empowered", "Unbound", "Besieging", "Relentless"), names, "the spec's English names");
+        CoreTests.eq(h, List.of("Erstarkt", "Entfesselt", "Bedrängend", "Unerbittlich"), namesDe, "the spec's German names");
+
+        // Tier IV's add caps (coordinator amendment): x1.5 on each boss's own cap; the Boss Fights chapter's "never more
+        // than 4" stays true below tier IV. Then the hazards' 50 % and the rage's 25 % and 20 %.
+        int minions = CelestialBoss.MAX_MINIONS, crowd = EnderColossus.ADD_CAP, wraiths = VoidSovereign.WRAITH_CAP;
+        AscensionTier iv = AscensionTier.IV;
+        String more = pct(AscensionTier.REINFORCED - 1);
+        for (String part : List.of(more + "%% more minions and adds at once", "(" + iv.cap(minions) + " instead of " + minions + ";",
+                "Sentinel Constructs and Riftlings together " + iv.cap(crowd) + " instead of " + crowd,
+                "Void Wraiths " + iv.cap(wraiths) + " instead of " + wraiths, "last " + more + "%% longer",
+                "below " + pct(AscensionTier.RAGE_SHARE) + "%%", pct(1 - AscensionTier.RAGE_PACE) + "%% less time between its attacks")) {
+            h.assertTrue(tiers.contains(part), "the tiers say \"" + part + "\": " + tiers);
+        }
+        for (String part : List.of(more + " %% mehr Schergen und Helfer gleichzeitig", "(" + iv.cap(minions) + " statt " + minions + ";",
+                "Wächterkonstrukte und Risswichte zusammen " + iv.cap(crowd) + " statt " + crowd, iv.cap(wraiths) + " Leerengeister statt " + wraiths,
+                more + " %% länger", "unter " + pct(AscensionTier.RAGE_SHARE) + " %%",
+                pct(1 - AscensionTier.RAGE_PACE) + " %% weniger Zeit zwischen seinen Angriffen")) {
+            h.assertTrue(tiersDe.contains(part), "the German tiers say \"" + part + "\": " + tiersDe);
+        }
+        FrostTitan frost = Titans.FROST_TITAN.get().create(h.getLevel());
+        EnderColossus colossus = Empire.COLOSSUS.get().create(h.getLevel());
+        VoidSovereign sovereign = Abyss.VOID_SOVEREIGN.get().create(h.getLevel());
+        h.assertTrue(frost != null && colossus != null && sovereign != null, "the three bosses (made, never added to the level)");
+        for (AscensionTier t : List.of(AscensionTier.III, iv)) {
+            frost.setAscensionTier(t);
+            colossus.setAscensionTier(t);
+            sovereign.setAscensionTier(t);
+            CoreTests.eq(h, t == iv ? iv.cap(minions) : minions, frost.maxMinions(), "a boss's minion cap at tier " + t.roman());
+            CoreTests.eq(h, t == iv ? iv.cap(crowd) : crowd, colossus.addCap(), "the Colossus's guards and Riftlings at tier " + t.roman());
+            CoreTests.eq(h, t == iv ? iv.cap(wraiths) : wraiths, sovereign.wraithCap(), "the Sovereign's wraiths at tier " + t.roman());
+        }
+        frost.discard();
+        colossus.discard();
+        sovereign.discard();
+
+        // The costs: a seal from tier II on, tier - 2 splitters.
+        String costs = en.get(p + "costs.text"), costsDe = de.get(p + "costs.text");
+        CoreTests.eq(h, 0, AscensionTier.I.seals() + AscensionTier.I.splitters() + AscensionTier.II.splitters(), "tier I costs nothing extra, tier II no splitter");
+        AscensionTier ii = AscensionTier.II, iii = AscensionTier.III, v = AscensionTier.V;
+        for (String part : List.of("tier II costs " + ii.seals() + " Ascension Seal,",
+                "tier III " + iii.seals() + " seal and " + iii.splitters() + " Ascension Splitter of that boss",
+                "tier IV " + iv.seals() + " seal and " + iv.splitters() + " splitters", "tier V " + v.seals() + " seal and " + v.splitters() + " splitters")) {
+            h.assertTrue(costs.contains(part), "the costs say \"" + part + "\": " + costs);
+        }
+        for (String part : List.of("kostet Stufe II " + ii.seals() + " Aufstiegssiegel,",
+                "Stufe III " + iii.seals() + " Aufstiegssiegel und " + iii.splitters() + " Aufstiegssplitter dieses Bosses",
+                "Stufe IV " + iv.seals() + " Aufstiegssiegel und " + iv.splitters() + " Aufstiegssplitter",
+                "Stufe V " + v.seals() + " Aufstiegssiegel und " + v.splitters() + " Aufstiegssplitter")) {
+            h.assertTrue(costsDe.contains(part), "the German costs say \"" + part + "\": " + costsDe);
+        }
+        // The seal: one core of the tag (seven cores, the tip names them) and the gold ingots the recipe takes.
+        var seal = h.getLevel().getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "ascension_seal"));
+        h.assertTrue(seal.isPresent(), "the seal's recipe");
+        var ingredients = seal.get().value().getIngredients();
+        long gold = ingredients.stream().filter(i -> i.test(new ItemStack(Items.GOLD_INGOT))).count();
+        long cores = ingredients.stream().filter(i -> i.test(new ItemStack(Abyss.VOID_HEART.get()))).count();
+        CoreTests.eq(h, gold + 1, (long) ingredients.size(), "the seal takes gold ingots and one core");
+        CoreTests.eq(h, 1L, cores, "one core");
+        CoreTests.eq(h, 7, net.minecraft.core.registries.BuiltInRegistries.ITEM.getTag(com.celestialascent.boss.ascension.AscensionItems.ASCENSION_CORES)
+                .map(t -> t.size()).orElse(0), "the seven cores the tip names");
+        h.assertTrue(en.get(p + "costs.seal").contains("and " + gold + " gold ingots"), "the seal's gold: " + en.get(p + "costs.seal"));
+        h.assertTrue(de.get(p + "costs.seal").contains("und " + gold + " Goldbarren"), "the German seal's gold: " + de.get(p + "costs.seal"));
+
+        // The rewards: tier - 1 splitters from tier II on, a trophy for each of tiers II to V.
+        String rewards = en.get(p + "rewards.text"), rewardsDe = de.get(p + "rewards.text");
+        CoreTests.eq(h, 0, AscensionTier.I.splitterReward(), "tier I pays no splitters");
+        String counts = ii.splitterReward() + " at tier II, " + iii.splitterReward() + " at III, " + iv.splitterReward() + " at IV, " + v.splitterReward() + " at V";
+        String countsDe = ii.splitterReward() + " auf Stufe II, " + iii.splitterReward() + " auf III, " + iv.splitterReward() + " auf IV, " + v.splitterReward() + " auf V";
+        h.assertTrue(rewards.contains(counts), "the rewards say \"" + counts + "\": " + rewards);
+        h.assertTrue(rewardsDe.contains(countsDe), "the German rewards say \"" + countsDe + "\": " + rewardsDe);
+        h.assertTrue(!AscensionTier.I.hasTrophy() && ii.hasTrophy() && iii.hasTrophy() && iv.hasTrophy() && v.hasTrophy(), "a trophy for tiers II to V");
+        for (String part : List.of("bronze for tier II", "silver for III", "gold for IV", "starlight for V")) {
+            h.assertTrue(rewards.contains(part), "the trophies' frames: \"" + part + "\": " + rewards);
+        }
+
+        // The one-shot cap: 16 health (8 hearts) after each boss's reference armor, Protection IV on every piece; it comes
+        // before the player's defences (Starward, Steadfastness, the armor sets' abilities), so they cut the capped hit.
+        long limit = Math.round(OneShotCap.SHARE * BossReference.BASE_HEALTH);
+        for (BossReference.Row row : BossReference.ROWS) {
+            CoreTests.eq(h, 4, row.protection(), row.boss() + "'s reference armor has Protection IV on every piece");
+            CoreTests.eq(h, limit, Math.round(OneShotCap.limit(row)), row.boss() + "'s cap after its reference armor");
+        }
+        String cap = en.get(p + "tiers.cap"), capDe = de.get(p + "tiers.cap");
+        h.assertTrue(cap.contains("more than " + limit + " health (" + limit / 2 + " hearts)"), "the cap: " + cap);
+        h.assertTrue(capDe.contains("mehr als " + limit + " Lebenspunkte (" + limit / 2 + " Herzen)"), "the German cap: " + capDe);
+        EventPriority first = priority(OneShotCap.class, "cap");
+        for (EventPriority defence : List.of(priority(com.celestialascent.weapons.Enchants.class, "starward"),
+                priority(com.celestialascent.weapons.Consumables.class, "steadfast"), priority(com.celestialascent.armor.ArmorSets.class, "onHurt"))) {
+            h.assertTrue(first.ordinal() < defence.ordinal(), "the cap (" + first + ") comes before the player's defences (" + defence + ")");
+        }
+
+        // The config tip names the section and its three keys.
+        String config = en.get(p + "tiers.config");
+        for (var value : List.<net.neoforged.neoforge.common.ModConfigSpec.ConfigValue<?>>of(com.celestialascent.core.ModConfig.ASCENSION_ENABLED,
+                com.celestialascent.core.ModConfig.ASCENSION_HEALTH, com.celestialascent.core.ModConfig.ASCENSION_DAMAGE)) {
+            List<String> path = value.getPath();
+            h.assertTrue(config.contains("section " + path.get(0)) && config.contains(path.get(path.size() - 1)), "the config tip names " + path + ": " + config);
+        }
+        h.succeed();
+    }
+
+    /** The front page's tooltip over the bosses defeated (B2a): a heading, then each boss's highest tier won, in ladder order. */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void frontPageTierLines(GameTestHelper h) {
+        ResourceLocation frost = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan");
+        ResourceLocation sovereign = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "void_sovereign");
+        List<Component> lines = GuideUi.tierLines(Map.of(frost, 3, sovereign, 5));
+        CoreTests.eq(h, 1 + BossReference.BOSSES.size(), lines.size(), "a heading and the ten bosses");
+        CoreTests.eq(h, GuideUi.TIERS, ((TranslatableContents) lines.get(0).getContents()).getKey(), "the heading");
+        Map<String, String> en = langFile("en_us"), de = langFile("de_de");
+        for (int i = 0; i < BossReference.BOSSES.size(); i++) {
+            String id = BossReference.BOSSES.get(i);
+            TranslatableContents line = (TranslatableContents) lines.get(i + 1).getContents();
+            boolean won = id.equals("frost_titan") || id.equals("void_sovereign");
+            CoreTests.eq(h, won ? GuideUi.TIER_WON : GuideUi.TIER_NONE, line.getKey(), id + ": a tier won, or none yet");
+            String name = ((TranslatableContents) ((Component) line.getArgs()[0]).getContents()).getKey();
+            CoreTests.eq(h, "entity." + CelestialAscent.MODID + "." + id, name, "line " + (i + 1) + " names " + id);
+            h.assertTrue(en.containsKey(name) && de.containsKey(name), "the boss's name in both languages: " + name);
+        }
+        CoreTests.eq(h, "III", ((TranslatableContents) lines.get(1).getContents()).getArgs()[1], "the Frost Titan's tier III");
+        CoreTests.eq(h, "V", ((TranslatableContents) lines.get(BossReference.BOSSES.size()).getContents()).getArgs()[1], "the Void Sovereign's tier V");
+        for (String key : List.of(GuideUi.TIERS, GuideUi.TIER_WON, GuideUi.TIER_NONE)) {
+            h.assertTrue(en.containsKey(key) && de.containsKey(key) && !en.get(key).equals(de.get(key)), "both languages have " + key + " (run runData?)");
+        }
+        h.succeed();
+    }
+
     /** A share as a whole percent ("70"). */
     private static String pct(double share) {
         return String.valueOf(Math.round(share * 100));
@@ -389,6 +610,15 @@ public final class GuideTests {
     /** Ticks as seconds the way the German texts write them: "3", "2,5". */
     private static String secondsDe(int ticks) {
         return seconds(ticks).replace('.', ',');
+    }
+
+    /** The priority of a {@code LivingIncomingDamageEvent} listener ({@code owner.method}, its {@link SubscribeEvent}). */
+    private static EventPriority priority(Class<?> owner, String method) {
+        try {
+            return owner.getMethod(method, LivingIncomingDamageEvent.class).getAnnotation(SubscribeEvent.class).priority();
+        } catch (NoSuchMethodException e) {
+            throw new IllegalStateException(owner.getSimpleName() + "." + method + " is no damage listener", e);
+        }
     }
 
     /**
