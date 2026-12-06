@@ -458,6 +458,9 @@ public final class GuideTests {
                 String pace = pct(1 - AscensionTier.FALLBACK_COMBO_PACE);
                 h.assertTrue(para[i].contains("combos " + pace + "%% faster instead"), "the fallback pace: " + para[i]);
                 h.assertTrue(paraDe[i].contains(pace + " %% schnellere Kombos"), "the German fallback pace: " + paraDe[i]);
+                // Only threats come early: floored defences keep their real stage (CelestialBoss.phaseFor, EarlierMovesTests).
+                h.assertTrue(para[i].contains("Its heals and shields keep their usual stage."), "the defences' stage: " + para[i]);
+                h.assertTrue(paraDe[i].contains("Heilung und Schilde bleiben in ihrer gewohnten Kampfphase."), "the German defences' stage: " + paraDe[i]);
             }
             CoreTests.eq(h, List.of(adds, adds), List.of(para[i].contains("more minions"), paraDe[i].contains("mehr Schergen")),
                     "more adds named at tier " + t.roman() + " (EN, DE)");
@@ -739,6 +742,8 @@ public final class GuideTests {
         // What a tier adds: the Codex's phrases and the code's numbers.
         String moves = en.get("jei.celestialascent.ascension.moves"), movesDe = de.get("jei.celestialascent.ascension.moves");
         h.assertTrue(moves.contains("one stage early") && movesDe.contains("eine Kampfphase früher"), "earlier moves: " + moves + " / " + movesDe);
+        h.assertTrue(moves.contains(", except heals and shields") && movesDe.contains(", außer Heilung und Schilden"),
+                "earlier moves leave the defences in their stage: " + moves + " / " + movesDe);
         String more = pct(AscensionTier.REINFORCED - 1);
         String adds = en.get("jei.celestialascent.ascension.adds"), addsDe = de.get("jei.celestialascent.ascension.adds");
         h.assertTrue(adds.contains(more + "%% more minions and adds at once") && adds.contains("last " + more + "%% longer"), "the adds' 50 %: " + adds);

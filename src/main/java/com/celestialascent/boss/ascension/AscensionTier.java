@@ -18,7 +18,8 @@ import java.util.concurrent.atomic.AtomicReference;
  * adds its reinforcement through the boss's existing systems:
  * <ul>
  *   <li>III: the attacks and combos of the boss's next stage one stage early ({@link #earlierMoves}, {@link #attackPhase});
- *       a boss whose attacks no stage gates gets its combo cooldowns at {@link #FALLBACK_COMBO_PACE} instead;</li>
+ *       only threats: a defence with a cooldown floor keeps its real stage ({@code CelestialBoss.phaseFor}); a boss whose
+ *       attacks no stage gates gets its combo cooldowns at {@link #FALLBACK_COMBO_PACE} instead;</li>
  *   <li>IV: every add cap ({@link #cap}) and every lingering hazard's duration ({@link #longer}) x{@link #REINFORCED},
  *       rounded down;</li>
  *   <li>V: a rage the first time its health drops below {@link #RAGE_SHARE}: threats at {@link #RAGE_PACE}

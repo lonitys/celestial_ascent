@@ -1166,31 +1166,57 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * Whether the attack could be picked against this target now: off cooldown, in its phases (as {@link #attackPhase()}
-     * lists them), range and check.
+     * Whether the attack could be picked against this target now: off cooldown, in its phases (as {@link #phaseFor}
+     * lists them: a threat from {@link #attackPhase()}, a defence from its real stage), range and check.
      */
     public boolean canStart(BossAttack a, LivingEntity target) {
-        return cooldownLeft(a) == 0 && a.usable(this, target, attackPhase());
+        return startable(a, target, phaseFor(a));
     }
 
     /**
      * Whether the combo could be picked against this target now: off cooldown, in its phase and range, every link
-     * allowed in this phase ({@link #attackPhase()}), and its first link could start on its own
-     * ({@link #canStart(BossAttack, LivingEntity)}). The later links' range and cooldown don't matter: once started, the
+     * allowed in the stage {@link #phaseFor(BossCombo)} gives the whole combo, and its first link could start on its own
+     * in that stage (off cooldown, range and check). The later links' range and cooldown don't matter: once started, the
      * chain is committed.
      */
     public boolean canStart(BossCombo c, LivingEntity target) {
-        return cooldownLeft(c) == 0 && c.usable(this, target, attackPhase()) && canStart(c.link(0, this), target);
+        int stage = phaseFor(c);
+        return cooldownLeft(c) == 0 && c.usable(this, target, stage) && startable(c.link(0, this), target, stage);
+    }
+
+    /** Off cooldown and usable in that stage (its phases, range and check). */
+    private boolean startable(BossAttack a, LivingEntity target, int stage) {
+        return cooldownLeft(a) == 0 && a.usable(this, target, stage);
     }
 
     /**
      * The stage whose attack and combo lists the boss draws from (B2a spec §1, tier III's earlier moves): its own; from
-     * tier III on the next one, never past its last ({@link AscensionTier#attackPhase}). Only the lists: an attack's own
-     * behaviour, the stage's auras, ambient hazards, minions, arena changes and the gap after an attack follow its real
-     * stage ({@link #phase()}).
+     * tier III on the next one, never past its last ({@link AscensionTier#attackPhase}). Only the lists, and only for
+     * threats ({@link #phaseFor}): an attack's own behaviour, the stage's auras, ambient hazards, minions, arena changes
+     * and the gap after an attack follow its real stage ({@link #phase()}).
      */
     public int attackPhase() {
         return AscensionTier.attackPhase(phase(), phaseThresholds().length, activeTier());
+    }
+
+    /**
+     * The stage an attack is gated by: a threat's is {@link #attackPhase()}, so tier III brings it one stage early; a
+     * defence with a cooldown floor ({@link BossAttack#hasCooldownFloor}: a heal, a shield, an immunity) keeps its real
+     * stage ({@link #phase()}) at every tier. Earlier moves bring threats forward, never defences, as the rage speeds
+     * threats and leaves defences at their pace (coordinator decision after the tier bench, 2026-12-06: the Seraph's
+     * crystal_choir, gained a stage early, stretched its tier V fight to 1.26 x its health factor, over the bench's 1.15).
+     */
+    public int phaseFor(BossAttack a) {
+        return a.hasCooldownFloor() ? phase() : attackPhase();
+    }
+
+    /**
+     * The stage a combo is gated by, as one unit: its real stage ({@link #phase()}) if any link is a defence with a
+     * cooldown floor ({@link BossCombo#hasFlooredLink}), so a combo never brings a defence forward; else
+     * {@link #attackPhase()}.
+     */
+    public int phaseFor(BossCombo c) {
+        return c.hasFlooredLink(this) ? phase() : attackPhase();
     }
 
     public void setHome(BlockPos pos) { this.home = pos; }
@@ -1719,11 +1745,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return activeTier().earlierMoves() && !stageGated() ? pace * AscensionTier.FALLBACK_COMBO_PACE : pace;
     }
 
-    /** Whether any of its attacks or combos is gated by stage: a first stage above 0, or a last below its last stage. */
+    /**
+     * Whether any of its threats (attacks and combos {@link #phaseFor} gates by {@link #attackPhase()}) is gated by stage:
+     * a first stage above 0, or a last below its last stage. Its floored defences don't count: earlier moves never bring
+     * them forward, so a boss gated only by them has no earlier moves to gain.
+     */
     private boolean stageGated() {
         int last = phaseThresholds().length;
-        for (BossAttack a : attacks) if (a.minPhase > 0 || a.maxPhase < last) return true;
-        for (BossCombo c : combos) if (c.minPhase > 0) return true;
+        for (BossAttack a : attacks) if (!a.hasCooldownFloor() && (a.minPhase > 0 || a.maxPhase < last)) return true;
+        for (BossCombo c : combos) if (!c.hasFlooredLink(this) && c.minPhase > 0) return true;
         return false;
     }
 

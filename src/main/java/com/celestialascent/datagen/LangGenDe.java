@@ -654,7 +654,7 @@ public class LangGenDe extends LanguageProvider {
         de("jei.celestialascent.ascension", "Aufstiegsstufen");
         de("jei.celestialascent.ascension.stats", "%s %% Lebenspunkte, %s %% Schaden");
         de("jei.celestialascent.ascension.defaults", "Standardwerte; die Konfiguration eines Servers kann sie ändern");
-        de("jei.celestialascent.ascension.moves", "Die Angriffe und Kombos seiner nächsten Kampfphase, eine Kampfphase früher");
+        de("jei.celestialascent.ascension.moves", "Angriffe und Kombos eine Kampfphase früher, außer Heilung und Schilden");
         de("jei.celestialascent.ascension.adds", "Bis zu 50 %% mehr Schergen und Helfer gleichzeitig; seine Gefahren und Zonen am Boden bleiben 50 %% länger");
         de("jei.celestialascent.ascension.rage", "Unter 25 %% Lebenspunkten Raserei bis zum Ende des Kampfes: 20 %% weniger Zeit zwischen seinen Angriffen");
         de("jei.celestialascent.ascension.cost", "Bezahlt zusätzlich zum üblichen Opfer");

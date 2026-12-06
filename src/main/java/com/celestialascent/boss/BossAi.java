@@ -303,9 +303,10 @@ public final class BossAi {
     @Nullable
     private BossAttack antiAirAttack(LivingEntity t) {
         boolean own = false;
-        int phase = boss.attackPhase(); // the stage its lists come from (tier III draws the next one's, B2a)
         for (BossAttack a : boss.moveset()) {
-            if (!a.isAntiAir() || !a.allowedIn(phase)) continue;
+            // the stage its lists come from: an anti-air move is a threat, so tier III draws the next stage's (B2a); the
+            // same rule as canStart's (phaseFor), so a move counted here is one canStart may allow
+            if (!a.isAntiAir() || !a.allowedIn(boss.phaseFor(a))) continue;
             own = true;
             if (boss.canStart(a, t)) return a;
         }

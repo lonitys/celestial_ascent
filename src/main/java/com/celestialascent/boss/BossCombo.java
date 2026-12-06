@@ -78,6 +78,19 @@ public final class BossCombo {
     }
 
     /**
+     * Whether any link, as run on {@code boss}, is a defence with a cooldown floor ({@link BossAttack#hasCooldownFloor}):
+     * then the whole combo is gated by the boss's real stage, never brought forward by tier III's earlier moves
+     * ({@link CelestialBoss#phaseFor(BossCombo)}).
+     */
+    public boolean hasFlooredLink(CelestialBoss boss) {
+        for (int i = 0; i < size(); i++) {
+            BossAttack a = link(i, boss);
+            if (a != null && a.hasCooldownFloor()) return true;
+        }
+        return false;
+    }
+
+    /**
      * Checks the combo against its boss; the boss calls it for each of its combos once they are registered (its
      * constructor), so a mistake fails at once instead of in a fight:
      * <ul>
