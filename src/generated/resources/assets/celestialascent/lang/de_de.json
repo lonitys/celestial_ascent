@@ -890,5 +890,13 @@
   "tooltip.celestialascent.sigil": "Am %s benutzen, um seinen Titanen zu beschwören",
   "tooltip.celestialascent.stage": "Stufe %s",
   "tooltip.celestialascent.strong_against": "Stark gegen: %s",
-  "tooltip.celestialascent.strong_all": "Stark gegen: jeden Boss (+%s %%)"
+  "tooltip.celestialascent.strong_all": "Stark gegen: jeden Boss (+%s %%)",
+  "trial.celestialascent.rush.empire_abyss": "Imperium & Abgrund",
+  "trial.celestialascent.rush.empire_abyss.condition": "Besiege das Wächterkonstrukt, den Ender-Koloss und den Leerenherrscher einmal.",
+  "trial.celestialascent.rush.great": "Großer Ansturm",
+  "trial.celestialascent.rush.great.condition": "Gewinne die anderen drei Anstürme, auf beliebiger Stufe.",
+  "trial.celestialascent.rush.stars": "Sterne",
+  "trial.celestialascent.rush.stars.condition": "Besiege den Astralseraph, den Nebelleviathan und den Sonnenherold einmal.",
+  "trial.celestialascent.rush.titans": "Titanen",
+  "trial.celestialascent.rush.titans.condition": "Besiege alle vier Elementar-Titanen einmal."
 }

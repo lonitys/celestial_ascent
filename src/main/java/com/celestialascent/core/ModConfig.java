@@ -41,6 +41,8 @@ public final class ModConfig {
     public static final ModConfigSpec.BooleanValue ASCENSION_ENABLED;
     public static final ModConfigSpec.ConfigValue<List<? extends Number>> ASCENSION_HEALTH;
     public static final ModConfigSpec.ConfigValue<List<? extends Number>> ASCENSION_DAMAGE;
+    /** The Trial (B2b): on or off (trial.TrialConfig reads it). */
+    public static final ModConfigSpec.BooleanValue ASCENSION_TRIAL_ENABLED;
     public static final ModConfigSpec.BooleanValue CINEMATIC_SCENES;
     /** Read by the arena edits ({@link com.celestialascent.boss.ArenaEdits#enabled()}). */
     public static final ModConfigSpec.BooleanValue ARENA_CHANGES;
@@ -142,6 +144,12 @@ public final class ModConfig {
                         "DE: Schadensmultiplikator der Stufen II, III, IV und V (jeder Treffer des Bosses und seiner Helfer), zusätzlich zur Schwierigkeitsstufe und zum Abschnitt: vier Werte, jeder von 1.0 bis 20.0.",
                         "DE: Eine Liste, die das nicht erfüllt, fällt auf [1.25, 1.5, 1.75, 2.0] zurück.")
                 .<Number>defineList("damagePerTier", AscensionTier.DEFAULT_DAMAGE, () -> 1.0, o -> o instanceof Number);
+        ASCENSION_TRIAL_ENABLED = b.comment(
+                        "The Trial (boss rush): a Trial Altar sends a group through a rush of bosses in a dimension of its own.",
+                        "false turns it off: the altar starts no new runs; runs already going finish.",
+                        "DE: Die Prüfung (Boss-Ansturm): Ein Prüfungsaltar schickt eine Gruppe durch einen Ansturm von Bossen in einer eigenen Dimension.",
+                        "DE: false schaltet sie ab: Der Altar startet keine neuen Durchgänge; laufende Durchgänge werden zu Ende gespielt.")
+                .define("trialEnabled", true);
         b.pop();
         b.push("fights");
         CINEMATIC_SCENES = b.comment("Boss scenes: letterbox bars and a title card when a boss appears, changes stage and dies; the boss cannot be hurt",

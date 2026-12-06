@@ -299,6 +299,7 @@ public class LangGen extends LanguageProvider {
         voidSovereign();
         difficulty();
         ascension();
+        trial();
 
         // ---- attack hints ----
         add("message.celestialascent.hint.absolute_zero", "Keep moving or freeze!");
@@ -636,5 +637,17 @@ public class LangGen extends LanguageProvider {
         add("jei.celestialascent.info.ascension_seal", "Pays for boss summons at Ascension tier II or higher: one seal per summon, on top of the usual offering. A seal is made from any boss core (the four titan cores, the Colossus Core, a Dormant Star Core or the Void Heart) and 4 gold ingots.\n\nSneak and right-click a boss's summoning block, with an empty hand or anything that isn't a block, to cycle through the tiers you have unlocked there; your action bar shows each tier and its cost. Then summon as usual, and your action bar confirms the tier and what it cost. The Void Sovereign has no summoning block: sneak and use the Abyssal Beacon to cycle its tier. The beacon keeps the tier and shows it in its tooltip.\n\nA boss's tiers open with its first kill: then tier II is yours, and each win at the highest tier open to you opens the next.");
         add("jei.celestialascent.info.ascension_splitter", "Won at Ascension tier II or higher by everyone who gets their own loot: one fewer than the tier each win (1 to 4). Tier III costs 1 splitter of that boss, IV 2, V 3, on top of a seal.\n\nEach boss has its own splitter, in its colour.");
         add("jei.celestialascent.info.ascension_trophy", "Your first win at each Ascension tier from II on with your own loot brings a trophy: the boss in miniature on a plinth, framed in bronze for tier II, silver for III, gold for IV and starlight for V. It keeps its boss and tier when you break it.");
+    }
+
+    /** B2b: the Trial (boss rush). */
+    private void trial() {
+        add("trial.celestialascent.rush.titans", "Titans");
+        add("trial.celestialascent.rush.empire_abyss", "Empire & Abyss");
+        add("trial.celestialascent.rush.stars", "Stars");
+        add("trial.celestialascent.rush.great", "Great Rush");
+        add("trial.celestialascent.rush.titans.condition", "Defeat all four Elemental Titans once.");
+        add("trial.celestialascent.rush.empire_abyss.condition", "Defeat the Sentinel Construct, the Ender Colossus and the Void Sovereign once.");
+        add("trial.celestialascent.rush.stars.condition", "Defeat the Astral Seraph, the Nebula Leviathan and the Sun Herald once.");
+        add("trial.celestialascent.rush.great.condition", "Win the other three rushes, at any tier.");
     }
 }

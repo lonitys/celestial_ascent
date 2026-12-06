@@ -343,6 +343,7 @@ public class LangGenDe extends LanguageProvider {
         voidSovereign();
         difficulty();
         ascension();
+        trial();
 
         // ---- attack hints ----
         de("message.celestialascent.hint.absolute_zero", "Bleib in Bewegung oder erfriere!");
@@ -664,5 +665,17 @@ public class LangGenDe extends LanguageProvider {
         de("jei.celestialascent.info.ascension_seal", "Bezahlt Bossbeschwörungen ab Aufstiegsstufe II: ein Aufstiegssiegel je Beschwörung, zusätzlich zum üblichen Opfer. Ein Aufstiegssiegel entsteht aus einem beliebigen Bosskern (den vier Titanenkernen, dem Kolosskern, einem Ruhenden Sternkern oder dem Leerenherz) und 4 Goldbarren.\n\nSchleiche und klicke mit Rechts auf den Beschwörungsblock eines Bosses, mit leerer Hand oder einem Gegenstand, der kein Block ist, um die Stufen durchzugehen, die du dort freigeschaltet hast; deine Aktionsleiste zeigt jede Stufe und ihre Kosten. Dann beschwörst du wie gewohnt, und die Aktionsleiste bestätigt Stufe und Kosten. Der Leerenherrscher hat keinen Beschwörungsblock: Schleiche und benutze das Abgrundleuchtfeuer, um seine Stufe durchzugehen. Das Leuchtfeuer behält die Stufe und zeigt sie in seinem Tooltip.\n\nDie Stufen eines Bosses öffnen sich mit dem ersten Sieg über ihn: Dann gehört dir Stufe II, und jeder Sieg auf der höchsten Stufe, die dir offensteht, öffnet die nächste.");
         de("jei.celestialascent.info.ascension_splitter", "Gewonnen ab Aufstiegsstufe II von jedem, der eigene Beute bekommt: je Sieg einer weniger als die Stufe (1 bis 4). Stufe III kostet 1 Aufstiegssplitter dieses Bosses, IV 2, V 3, zusätzlich zu einem Aufstiegssiegel.\n\nJeder Boss hat seinen eigenen Aufstiegssplitter, in seiner Farbe.");
         de("jei.celestialascent.info.ascension_trophy", "Dein erster Sieg auf jeder Aufstiegsstufe ab II, bei dem du eigene Beute bekommst, bringt eine Trophäe: den Boss in Miniatur auf einem Sockel, gerahmt in Bronze für Stufe II, Silber für III, Gold für IV und Sternenlicht für V. Sie behält ihren Boss und ihre Stufe, wenn du sie abbaust.");
+    }
+
+    /** B2b: die Prüfung (Boss-Ansturm). */
+    private static void trial() {
+        de("trial.celestialascent.rush.titans", "Titanen");
+        de("trial.celestialascent.rush.empire_abyss", "Imperium & Abgrund");
+        de("trial.celestialascent.rush.stars", "Sterne");
+        de("trial.celestialascent.rush.great", "Großer Ansturm");
+        de("trial.celestialascent.rush.titans.condition", "Besiege alle vier Elementar-Titanen einmal.");
+        de("trial.celestialascent.rush.empire_abyss.condition", "Besiege das Wächterkonstrukt, den Ender-Koloss und den Leerenherrscher einmal.");
+        de("trial.celestialascent.rush.stars.condition", "Besiege den Astralseraph, den Nebelleviathan und den Sonnenherold einmal.");
+        de("trial.celestialascent.rush.great.condition", "Gewinne die anderen drei Anstürme, auf beliebiger Stufe.");
     }
 }

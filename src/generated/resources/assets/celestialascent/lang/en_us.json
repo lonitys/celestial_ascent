@@ -890,5 +890,13 @@
   "tooltip.celestialascent.sigil": "Use on a %s to summon its titan",
   "tooltip.celestialascent.stage": "Stage %s",
   "tooltip.celestialascent.strong_against": "Strong against: %s",
-  "tooltip.celestialascent.strong_all": "Strong against: every boss (+%s%%)"
+  "tooltip.celestialascent.strong_all": "Strong against: every boss (+%s%%)",
+  "trial.celestialascent.rush.empire_abyss": "Empire & Abyss",
+  "trial.celestialascent.rush.empire_abyss.condition": "Defeat the Sentinel Construct, the Ender Colossus and the Void Sovereign once.",
+  "trial.celestialascent.rush.great": "Great Rush",
+  "trial.celestialascent.rush.great.condition": "Win the other three rushes, at any tier.",
+  "trial.celestialascent.rush.stars": "Stars",
+  "trial.celestialascent.rush.stars.condition": "Defeat the Astral Seraph, the Nebula Leviathan and the Sun Herald once.",
+  "trial.celestialascent.rush.titans": "Titans",
+  "trial.celestialascent.rush.titans.condition": "Defeat all four Elemental Titans once."
 }
