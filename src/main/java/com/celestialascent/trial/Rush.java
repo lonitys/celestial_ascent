@@ -9,6 +9,7 @@ import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.economy.Coins;
 import com.celestialascent.progress.Progress;
+import com.google.common.base.Suppliers;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -21,6 +22,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The Trial's rushes (B2b spec §3, decision D1): three by region and the Great Rush of every boss. A rush's bosses are
@@ -39,11 +41,14 @@ public enum Rush implements StringRepresentable {
 
     private final String key;
     private final List<ResourceLocation> bosses;
+    /** {@link #coins()}, computed on first use (it needs the registries) and kept: the altar's screen asks every frame. */
+    private final Supplier<Long> coins;
 
     Rush(String key, @Nullable Set<String> members) {
         this.key = key;
         this.bosses = BossReference.BOSSES.stream().filter(id -> members == null || members.contains(id))
                 .map(id -> ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, id)).toList();
+        this.coins = Suppliers.memoize(this::computeCoins);
     }
 
     /** Its key: lang keys, saves, the rush trophy's block state. */
@@ -95,15 +100,23 @@ public enum Rush implements StringRepresentable {
         return (int) Math.floor(REWARD * tier.splitterReward());
     }
 
-    /** Coins a win pays (fixed, not rolled): x{@link #REWARD} the sum of the bosses' mean coin loot, rounded down. */
+    /**
+     * Coins a win pays (fixed, not rolled): x{@link #REWARD} the sum of the bosses' mean coin loot, rounded down. Computed
+     * once per rush on the first call and kept. It reads {@link BossDrops}, which needs the registered entity types and
+     * items: never call it during mod construction or static init.
+     */
     public long coins() {
+        return coins.get();
+    }
+
+    private long computeCoins() {
         long twice = 0;
         for (ResourceLocation boss : bosses) twice += coinsTwice(boss);
         return (long) Math.floor(twice * REWARD / 2);
     }
 
     /** Twice the mean coin loot of one boss: per coin pool of its BossDrops entry (min + max) x the coin's value; 0 without an entry. */
-    public static long coinsTwice(ResourceLocation boss) {
+    private static long coinsTwice(ResourceLocation boss) {
         var type = BuiltInRegistries.ENTITY_TYPE.getOptional(boss);
         if (type.isEmpty()) return 0;
         var entry = BossDrops.of(type.get());

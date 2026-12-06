@@ -101,6 +101,20 @@ public final class TrialPureTests {
             }
             h.assertTrue(mean > 0, r + "'s bosses drop coins");
             CoreTests.eq(h, (long) Math.floor(Rush.REWARD * mean), r.coins(), r + ": 1.5 x the mean coin loot of its bosses");
+            CoreTests.eq(h, r.coins(), r.coins(), r + ": the same amount on every call");
+        }
+        h.succeed();
+    }
+
+    /** Every boss of the ladder has coin loot, so one added without a coin row (B3) fails here instead of paying less in the Great Rush. */
+    @GameTest(template = CoreTests.FLOOR, batch = PURE)
+    public static void everyLadderBossHasCoinLoot(GameTestHelper h) {
+        for (String path : BossReference.BOSSES) {
+            var type = BuiltInRegistries.ENTITY_TYPE.getOptional(id(path));
+            h.assertTrue(type.isPresent(), path + " is a registered entity type");
+            var entry = BossDrops.of(type.get());
+            h.assertTrue(entry.isPresent(), path + " has a BossDrops entry");
+            h.assertTrue(entry.get().drops().stream().anyMatch(d -> Coins.unitValue(new ItemStack(d.item().get())) > 0), path + " drops coins");
         }
         h.succeed();
     }
@@ -114,6 +128,9 @@ public final class TrialPureTests {
         CoreTests.eq(h, TrialTimings.FAST, TrialTimings.of(TrialTimings.FAST.toArray()), "a round trip");
         CoreTests.eq(h, TrialTimings.DEFAULT, TrialTimings.of(new int[]{1, 2}), "a malformed save reads as the default");
         CoreTests.eq(h, TrialTimings.DEFAULT, TrialTimings.of(new int[]{0, 300, 600, 100}), "a timing below 1 reads as the default");
+        CoreTests.eq(h, TrialTimings.DEFAULT, TrialTimings.of(null), "no save reads as the default");
+        CoreTests.eq(h, TrialTimings.DEFAULT, TrialTimings.of(new int[]{1, 1, 1, 1, 1}), "five values read as the default");
+        CoreTests.eq(h, TrialTimings.DEFAULT, TrialTimings.of(new int[]{1, 1, 1, -1}), "a negative last value reads as the default");
         h.succeed();
     }
 
