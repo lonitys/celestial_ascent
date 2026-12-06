@@ -28,6 +28,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The 2.0 side of the fight bench: the intro skipped, a preset through {@code retune}, scenes as the time the boss can't be
@@ -46,9 +48,20 @@ final class BenchCompat {
 
     /** The tier bench's presets (B2a): {@code "standard_t2"} to {@code "standard_t5"}, Standard at that tier ({@link #prepare}). */
     static final String TIER_MARK = "_t";
+    /** A tier preset's whole name: a preset, then {@link #TIER_MARK} and the tier's digit (2 to 5) at its end. */
+    private static final Pattern TIER_PRESET = Pattern.compile("(.+)" + Pattern.quote(TIER_MARK) + "([2-5])");
 
     static String tierPreset(AscensionTier t) {
         return "standard" + TIER_MARK + t.number;
+    }
+
+    /**
+     * The tier of a tier preset ({@link #tierPreset}), or null for any other name. The whole name must match, so a preset
+     * whose name only contains {@link #TIER_MARK} ("hard_tough", say) stays a plain preset: nothing is parsed mid-fight.
+     */
+    static AscensionTier tierOf(String preset) {
+        Matcher m = TIER_PRESET.matcher(preset);
+        return m.matches() ? AscensionTier.of(Integer.parseInt(m.group(2))) : null;
     }
 
     /**
@@ -60,20 +73,21 @@ final class BenchCompat {
      */
     static void prepare(CelestialBoss boss, String preset) {
         boss.skipIntro();
-        int mark = preset.indexOf(TIER_MARK);
-        if (mark >= 0) {
-            AscensionTier tier = AscensionTier.of(Integer.parseInt(preset.substring(mark + TIER_MARK.length())));
+        AscensionTier tier = tierOf(preset);
+        if (tier != null) {
             int stage = AscensionBenchTests.gearStage(tier);
             for (Player p : boss.participants()) if (p instanceof ServerPlayer sp) stageGear(sp, stage);
             boss.setAscensionTier(tier);
-            preset = preset.substring(0, mark);
+            preset = preset.substring(0, preset.lastIndexOf(TIER_MARK)); // the name ends in the mark and one digit
         }
         boss.retune(BossTuning.forPreset(Preset.byName(preset)));
     }
 
     /**
      * A bench attacker's worn and hotbar items that evolve, at an evolution stage through the real STAGE component (whose
-     * bonuses ArmorStages and Weapons add as the item's modifiers), and its equipment applied again.
+     * bonuses ArmorStages and Weapons add as the item's modifiers), and its equipment applied again. The hotbar is staged
+     * too, but only what is worn or held (the selected slot and the off-hand) carries its modifiers: a weapon's stage
+     * damage counts in the main hand, an armor piece's bonuses where it is worn.
      */
     static void stageGear(ServerPlayer p, int stage) {
         for (EquipmentSlot slot : EquipmentSlot.values()) {

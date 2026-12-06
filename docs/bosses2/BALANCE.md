@@ -2489,7 +2489,7 @@ Not in the plan's grep, but found for later tasks: `BossTuning`, `BossReference`
 
 **Each boss's case** (verified against each `registerAttacks` at `82d19ad0`; no boss overrides `phaseThresholds()`, all ten have three stages; every boss is gated by stage, so the spec's fallback, a combo cooldown x0.8 for a boss without stage gating (`comboPace`, `stageGated`), applies to none of the ten: it is implemented for future bosses and tested on the test boss):
 
-Real stage N (index) gets, at tier III, the attacks and combos whose `minPhase` is N + 1, except the floored defences: those are marked "not gained early" below and keep their own stage.
+Real stage index i gets, at tier III, the attacks and combos whose `minPhase` is i + 1, except the floored defences: those are marked "not gained early" below and keep their own stage.
 
 | Boss | Gained in stage 1 (index 0) at tier III | Gained in stage 2 (index 1) at tier III | Notes |
 |---|---|---|---|
@@ -2520,6 +2520,8 @@ No attack gained early needs state that only a stage change sets up: the Sentine
 | `VoidSovereign.WRAITH_CAP` | `wraith_call`'s check and count, `reportWraith`, through `wraithCap()` | 4 | 6 | wraiths, the missing ones within `WRAITH_GRACE` counted |
 
 Unchanged on purpose: the per-call counts (`STAGE_MINIONS` {0, 2, 3}, `SHIELD_DRONES` 2, `WARDENS_SUMMONED` 2, `STARLINGS_SUMMONED` 2, the guards' `phase + 1`, the wraiths' `2 + phase()`), and what is no add: the Storm's static fields and chain links, the Leviathan's rift spots, the Colossus's rifts (a hazard, Task 10), its healing crystals and the Seraph's choir crystals (heals: defensive, B1 decision 25), the Tide's bubbles and tridents.
+
+If a boss's tier drops mid-fight, which only the `ascension.enabled` toggle or a test can cause, new adds are refused (every cap reads `activeTier()` when it counts) and the extras stay until they die. Nothing culls them for the drop: B1's strict-cap rules go on as at any tier, on the smaller number (a guard that steps out over the Colossus's cap still sends the youngest Riftling away, and a forgotten wraith that comes back over the Sovereign's cap leaves).
 
 Tests: `MoreAddsTests` (`b2a_adds`: the minion cap on every boss, the three summon gates, the Colossus's crowd, the Sovereign's wraith call and a returning wraith; `b2a_adds_dismiss`: the youngest Riftlings sent away over nine). B1's strict-cap tests (`BalanceTests.colossus*`, `sovereign*`, `MinionTests.minionCapHolds`, the Sentinel's, Seraph's and Leviathan's cap tests) run at tier I and pass unchanged.
 
@@ -2593,7 +2595,8 @@ How (`CelestialBoss`):
 - `rage` (saved as "Rage") is set once by `updateRage()`, from `actuallyHurt` after the health is taken and from every AI step after the stage check: at tier V (`ascensionTier`, then the config's switch through `activeTier()`, read last, so a boss below tier V never reads it there), alive, health below `AscensionTier.RAGE_SHARE` of its max. It plays `Rage.start` (a ravager's roar, a ring of red dust at its feet, angry sparks above it), turns the vanilla bar red and resends the bar's state (`syncBar`; the payload's rage flag comes in Task 12). Once begun the first check returns: a heal above a quarter, a retune and a reload all keep it.
 - `rage()` = begun and the active tier still V: with `ascension.enabled = false`, or a tier set below V afterwards (tests, the bench), a begun rage does nothing, and `refreshBarColor()` (on `setAscensionTier` and on a load) gives the bar its own colour back.
 - `cooldownAfter(attack)` = `AscensionTier.cooldownAfter(a, tuning().attackPace(), rage())`: the one expression `finishAttack` stores every attack's cooldown with, and the Void Sovereign's throne respite reads (`throneCooldownAt()`, so the respite follows the rage: 54 under Finale in rage, see the throne's respite above). `threatPace()` = `AscensionTier.threatPace(tuning().attackPace(), rage())` paces the gap after an attack and `comboPace()` (which multiplies the tier III fallback, `FALLBACK_COMBO_PACE`, on top for a boss no stage gates: none of the ten).
-- No health or damage list is read per hit or tick: the paces come from the cached `tuning()` (Task 5) and the flag; `updateRage` reaches the config's switch (`ascension.enabled`, a boolean) only at tier V below a quarter, so once with tiers on.
+- If the rage begins while a throne runs, the Void Sovereign's respite at the throne's end is worked out at the rage's pace (`throneCooldownAt()` reads `cooldownAfter` as the throne ends), and as the respite never lowers a cooldown, a longer one carried over from the throne's attack (stored at the pace before the rage as the attack ended) is kept.
+- No health or damage list is read per hit or tick: the paces come from the cached `tuning()` (Task 5) and the flag; `updateRage` reaches the config's switch (`ascension.enabled`, a boolean) only at tier V below a quarter of its health. With `ascension.enabled = false` a tier V boss below 25 % reads that switch on each AI step and each hit; that is cheap.
 
 | Preset (pace) | A threat (meteor, 110) | A defence (obsidian_shell, 600, floored) | Gap after an attack, stage 1 (20) | Stages 2 and 3 (12, 6) | A combo (200) |
 |---|---|---|---|---|---|
@@ -2813,7 +2816,7 @@ The other four bosses (Tide, Storm, Nebula Leviathan, Sun Herald) came out tick 
   x1.43, met (recorded). Against this run's tier I (1706, see above) that is x1.54. The Seraph is the farthest at
   x2.01.
 
-**Tier V survey.** Finale, gear damage x2.5, tier V: every hit x7.5 before the cap. The numbers come from the
+**Tier V survey.** Finale x1.5 x gear x2.5 x tier V x2 = x7.5 on every hit before the cap. The numbers come from the
 `[SurveyCap]` lines.
 
 **What the check compares.** It compares the quantity the code caps:
@@ -2845,8 +2848,131 @@ The other four bosses (Tide, Storm, Nebula Leviathan, Sun Herald) came out tick 
 - No hit passes it, neither the boss's own nor an add's.
 - The adds that hit stay well under it: the Seraph's wardens (45.00), the Leviathan's starlings (37.50) and the
   Sovereign's wraiths (60.00).
-- No add of the other seven bosses hit the survey's victim (B1's survey: Not measured).
+- No add of the other seven bosses hit the survey's victim (B1's survey: Not measured). Their add paths are covered by
+  `OneShotCapTests` (`b2a_cap`) instead: every boss's minion is a `BossMinion`, whose hit and swing take one path for
+  all (`minionHitIsCapped`, `minionSwingIsCapped`, and `minionOfAGoneBossIsCapped` with its boss unloaded); the
+  Colossus's guards are Sentinel Constructs, capped by the Sentinel's row (`sentinelChargeIsCapped`). The Colossus's
+  bullets and the Herald's sun fire have their own tests (`colossusBulletIsCapped`, `heraldSunFireIsCapped`).
 
 ### Decisions taken where the spec was silent
 
-(Filled by Task 23.)
+The plan's thirteen, corrected where the execution changed them, with the decisions taken during it in their items,
+each with its task and its reason: the tier paid at a death (2), the one-shot cap at HIGH with a LOWEST backstop (3),
+earlier moves for threats only (4), the Frost walls and the throne's respite (6), the rage's floored defences (7), the
+pylon's chooser (9), the hands, the paid summon's confirmation and the switch keeping a choice (10), the trophy's look
+(11) and the tier bench's result (13). The numbers and tests are in the sections above.
+
+1. **The group rule in tiers won.** The spec's `min(own + 1, N + 1)` counts unlocked tiers; the attachment stores the
+   highest tier won, so a win at tier N gives each participant `max(won, min(won + 1, N))` (`AscensionProgress.afterWin`)
+   and the unlocked tier is `won + 1`, at most V. It never lowers a tier: a player repeating a lower tier keeps theirs.
+2. **Who goes up, who is paid.** Progress: every participant (B1's `participants()`) and every loot recipient online
+   (one who fought and died or stepped away still fought). Splitters and trophies: the loot recipients (the owned-loot
+   path and its share), as the spec's rewards line says; a recipient offline at the death gets the splitters at the drop
+   spot and no trophy, as no kill record. A minor boss (the Colossus's guards) and a boss dying with its parent give
+   nothing. The trophies are decided as the boss dies and saved with its death, as the first kills are. **The tier paid
+   is the tier the boss died at** (Task 16 fix): `recordAscension` fixes it as `deathTier` with the win, saved with the
+   death, and the drop at the end of the death scene pays it. The reason: the drop read the tier again, so tiers turned
+   off during the scene lost the claimed trophy for good (and the splitters), and tiers turned on paid splitters for a
+   win the progress counted as tier I. A death saved before the field reads the tier the boss has then.
+3. **The cap's mechanics.** Victim side, on `LivingIncomingDamageEvent` (after the world's difficulty, before armor), for
+   any living victim but a boss (a pet is spared a one-shot too; the cap never touches a boss's health); damage that
+   bypasses invulnerability (the void, /kill) is never capped. **Priority HIGH, with a LOWEST backstop** (Task 6 fix,
+   coordinator decision; the plan had LOW). The order: the Tide Titan's trident factor (HIGHEST) scales the hit first, so
+   it is capped too; then the cap (`OneShotCap.cap`, HIGH); then the player's defences (NORMAL: Steadfast's cut of an
+   ultimate, Starward, the armor abilities) cut the capped hit; last the backstop (`capBackstop`, LOWEST) caps it again,
+   which with this mod alone changes nothing and bites only when another mod raised the hit after the cap. The reason:
+   at LOW the cap came after the defences and wiped them out wherever it bites. A Void Sovereign's cleave in its
+   Unmaking at tier V under Finale (26 x 7.5 = 195) on a victim in its reference gear under Steadfast reaches the armor
+   at 0.6 x the cap, 59.6; with the cap after Steadfast it would be 195 x 0.6 = 117, capped to 99.3
+   (`OneShotCapTests.steadfastCutsTheCappedHit`). The row is the boss the source belongs to; the Colossus's guards use
+   the Sentinel's, which caps the same. The cap is `0.8 x row.maxHealth()` after the row's armor, toughness and
+   Protection IV (16 for every row: each has 20 health).
+4. **Earlier moves change only the lists, and only for threats.** `attackPhase()` feeds `canStart` and the anti-air
+   check (both through `phaseFor`); an attack's own behaviour, the stage's auras and ambient hazards, the stage-change
+   minions and arena edits and the gap after an attack follow the real stage (an attack whose effect needs its stage's
+   setup, such as the Frost Titan's shatter without frost, is weaker a stage early). **A floored defence keeps its real
+   stage** (Task 21 fix, coordinator decision of 2026-12-06): a heal, shield or immunity (`hasCooldownFloor`: the Magma
+   Titan's obsidian_shell, the Sentinel's shield_drones and self_repair, the Colossus's healing_crystals, the Seraph's
+   crystal_choir) is gated by `phase()` at every tier, and a combo with a floored link by its real stage as a whole.
+   Earlier moves bring threats forward, never heals or shields, as the rage quickens threats and not defences. The
+   reason: in the tier bench the Seraph's choir, a stage early, met its 600-tick cooldown more often in the longer fights
+   and stretched its tier IV and V fights to 1.225 and 1.259 of their health factor, over `STRETCH`'s 1.15; with the fix
+   1.086 and 1.117. All ten bosses gate their threats by stage; the fallback (combo cooldowns x0.8 for a boss whose
+   threats no stage gates) is built for future bosses and tested on the test boss.
+5. **More adds: caps, not waves.** Every add cap and every gate derived from one scales; the per-call summon counts
+   (`STAGE_MINIONS`, `SHIELD_DRONES`, `WARDENS_SUMMONED`, `STARLINGS_SUMMONED`, the guards' `phase + 1`, the wraiths'
+   `2 + phase()`) stay. The pending-summon counts the spec names are those the caps count (`guardsPending`, the missing
+   wraiths within their grace): they count against the larger cap. Heals, shields and hazards are no adds. The caps
+   read the active tier as they count: a tier dropped mid-fight (only the switch or a test can) refuses new adds and
+   leaves the extras until they die. The Colossus's guards are bosses of their own type (minor bosses): they come at
+   tier I with the sentinel_construct section's tuning, as in B1, and the tier reaches them only through the Colossus's
+   larger cap.
+6. **Longer hazards: an explicit list.** Arena hazards and lingering zones only (Tasks 9 and 10 list each with its
+   constant); not windows, warnings, the effects a hit leaves, defensive states (B1 decision 25: the Magma shell, the
+   Sentinel's shield, the Colossus's crystals, the Seraph's choir), hazards on their own clocks or what stands all fight.
+   The Abyssal Throne keeps every beat a player reads: only its hold with every ring down grows (40 to 310 ticks), so
+   the whole throne lasts x1.5 (541 to 811). Two gates keep a longer hazard from piling up, both from tier IV only
+   (tiers I to III are unchanged):
+   - **The Frost Titan's walls don't stack** (Task 9 fix, coordinator decision): glacier_wall waits while its walls
+     stand (`wallsStand()`, read from the arena's saved record). The reason: walls standing 900 ticks against its
+     500-tick cooldown raised a new wall on an old one's top, a stack 6 high that no one could cross.
+   - **The throne's respite equals tier I's at the same pace, exact to the tick** (Task 10 fix, made exact and
+     rage-aware in Task 11): 378 ticks under Standard, 198 under Finale, 54 in rage under Finale. The reason: the
+     longer throne ate the respite (108 under Standard at tier IV; under Finale none, only `.when(!throneRunning())`
+     held the next throne back).
+7. **The rage.** Never ends once begun (healed above a quarter too), saved; at tier V only, so turning tiers off ends
+   its effect and its red bar while it stays begun. It quickens attack cooldowns without a floor, combo cooldowns and
+   the gap after an attack (never below 20 ticks, a shorter gap never shortened), never windups, scenes or hazards on
+   their own clocks. **Floored defences keep their pace** (coordinator decision 7, after B1 decision 25): a heal's or a
+   shield's cooldown is stored at the tuning's pace in rage too (`AscensionTier.cooldownAfter`), so the Magma Titan's
+   obsidian_shell stays 600 under Standard and 750 under Relaxed. The reason is B1's: threats get faster, defences don't.
+   The throne's respite follows the rage's pace (item 6).
+8. **What players see.** The numeral follows the name and the Finale star; tier I shows none; the vanilla bar gets the
+   same name (vanilla clients). The client knows a tier only from the payloads; the intro card's tier line shows in the
+   full and the veterans' intro alike. In rage the vanilla bar and the custom bar's fill are red (the stage payload's
+   flag).
+9. **Choosing at the blocks that are no altar.** The Imperial Pylon calls its Sentinel by itself: it comes at the tier
+   of **the nearest chooser**, the nearest player within 14 blocks who selected a tier above I there, not the nearest
+   player (Task 18, coordinator decision 9), so a bystander who chose nothing takes no one's choice away. The tier is
+   paid from that player's inventory and confirmed on their action bar; one who cannot pay sees the refusal and the
+   Sentinel comes at tier I (the pylon calls whatever happens, as before). Creative players and spectators near it are
+   left out, as its call always left them out: they neither call it nor choose its tier. The Empty Throne gets a block
+   entity for its selections; a throne placed before B2a gets one on first use (one that somehow has none summons at
+   tier I). The Abyssal Beacon is an item: its selection lives on the stack (its tooltip names the tier from II),
+   sneak + use cycles it anywhere, and it goes with the beacon.
+10. **Selections, the hands and the switch.** **Sneak + right-click cycles unless a block is in the main hand, or the
+    main hand is empty and the off-hand holds a block** (coordinator decision 15; the off-hand case is the Task 17 fix):
+    then vanilla's sneak-place runs, so players can still build against a summoning block (with an empty main hand
+    vanilla places from the off-hand). Spectators only look. A selection is clamped to what the player has unlocked when
+    they summon; creative players pay nothing (as for the summoning item). **A paid summon is confirmed** (Task 17 fix):
+    from tier II, at every summon path (`payFor`), the action bar says what was taken ("Tier III · Unbound paid: 1 seal,
+    1 splitter", in the boss's accent colour), so no charge is silent, the pylon's included; not in creative. With
+    `ascension.enabled = false` every block offers tier I (sneak + right-click says the tiers are off) and **keeps each
+    stored choice** (Task 17 fix: on the blocks and on the beacon, for when the tiers come back); a boss keeps its saved
+    tier but fights at I, and wins still count as tier I won, without the unlock line.
+11. **Items.** The splitter has a fixed EMC (`Emc.set`, 10,000,000: a dropped item gets a fixed value, as the cores do,
+    the Colossus Core 15,000,000); the seal takes its EMC from its recipe; the trophy has none (`NO_EMC`, a unique
+    reward). The trophy faces the player who placed it; its tier is its block state (the frame's tint), its boss its
+    block entity; pick-block keeps both (Task 14 fix). **Its look** (the trophy polish, after the coordinator viewed the
+    first shots): a stepped starstone pedestal (a base with its rim, a fluted column, a cap with its band; rim and band
+    in the tier's colour, bronze, silver, gold or starlight) with the boss's real model in miniature on the cap, 0.85
+    blocks tall (0.7 before); a long model (at least 1.5 times as long as it is wide: the Nebula Leviathan) is set
+    diagonally, where the cap has more room. A miniature is drawn within 32 blocks.
+12. **Texts.** The Codex chapter is "Ascension Tiers" / "Aufstiegsstufen" (`ascension_tiers`), as "Ascension" / "Der
+    Aufstieg" is the Ascendant armor's chapter. The texts quote the shipped table, never the server's config. German:
+    a boss's stages are "Kampfphasen" in the tier texts ("Stufe" is the tier); the items are always "Aufstiegssiegel" and
+    "Aufstiegssplitter" ("Siegel" is a titan's sigil, "Splitter" the Titan Shard). A rising tier is announced
+    ("Frost Titan: Tier II · Empowered unlocked"), also after the first kill: that is how players learn tiers exist.
+13. **The tier bench.** Tier n is fought with gear at stage min(n, III) (`AscensionBenchTests.gearStage`: the highest
+    stage there is, III until sub-project C), against each boss's tier I target (`BossReference`). Every tier is held to
+    x1.15 of its health factor (`STRETCH`: the plan's reading of "more dangerous, not much longer"). It compares with the
+    target, which B1's bench holds within 10 % of the tier I median, so a boss whose tier I runs short of its target
+    looks less stretched (the Magma Titan, 1706 against 1840). The spec's goal (tier V at most x1.5 of tier I) is
+    recorded until a stage V exists, then checked (`goalChecked`). The tier V survey's victim wears no armor: the cap is
+    a pre-armor number. **The result** (Task 21 and its fix):
+    - every tier of every boss is within `STRETCH` after the fix (the Seraph's tiers IV and V failed before it: item 4);
+    - the tier V goal is missed, recorded and not checked: by all ten in Task 21's run (x1.51 to x2.27), by nine of ten
+      after the fix. The Magma Titan then meets it against its target (x1.43), not against that run's tier I (x1.54);
+      the Seraph is the farthest (x2.01). Nothing is tuned for it (coordinator decision 13) until Evolution 2.0 adds
+      stages IV and V;
+    - the tier V survey found every boss's largest hit exactly at its cap and none over it.

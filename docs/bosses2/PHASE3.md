@@ -262,6 +262,9 @@ T Titans, S Stars, E Empire, G the lane guide.
   test's ground; homeTeleportWaitsForTheAttack holds its home chunk loaded.
 - [x] **Frozen showcase frames show one tick on** (coordinator): documented in LANE-GUIDE §7 (b780508), not changed (the
   `/tick step` counts are spread over every tour).
+- [ ] **B3's final boss joins the tiers** (LANE-GUIDE §3.13, rule 21): stage-gated attacks and its heals and shields
+  `cooldownNeverShortened()`, `scaledCap`, `hazardTicks`, its helpers in `OneShotCap.bossPath`, its summoning block a
+  `SummoningBlock` with a `Holder`, its `BossReference` row and its id in `BOSSES` (the tier bench then covers it).
 - Dropped: `findReady(predicate, target)` (G). No lane wrote that loop.
 
 **Step B: the review fixes of step A** (all done):
@@ -500,6 +503,13 @@ damage and the gear scaling multiply every hit).
   (`SentinelConstruct.repairBreakShare()`). Since the final review all three keep their cooldown as a floor at a faster
   pace (`cooldownNeverShortened`; the crystals since Task 28), and so do the shields, the Sentinel's shield_drones and
   the Magma Titan's obsidian_shell: a cooldown that caps a defensive effect keeps its value; threats get faster.
+- [x] **Ascension tiers** (B2a, plan `docs/superpowers/plans/2026-12-04-endgame-b2a-ascension.md`): tiers II to V on
+  every boss, the one-shot cap, the tier bench. Numbers and decisions in `docs/bosses2/BALANCE.md`, "B2a: Ascension
+  tiers". Open:
+  - sub-project C re-measures the tier bench with stage IV and V gear (`AscensionBenchTests.goalChecked` turns the
+    goal's check on by itself); with stage III gear nine of ten bosses miss the tier V goal (recorded, not tuned);
+  - the Ender Colossus's guards come at tier I whatever the Colossus's tier (the plan's file table had them inherit it;
+    no task built it): to be decided.
 
 ### Effects (Fx 2.0, `feature/bosses-2-fx`)
 
@@ -533,3 +543,9 @@ The renderer is in the base since the Fx 2.0 merge (91071ca, "The Fx 2.0 merge" 
 - [ ] The sun fire's data-driven damage type needs its JSON in each port's data pack (`SunFireDamage.of` looks it up), and
   so does the boss hazard's (`BossHazardDamage.of`, `celestialascent:boss_hazard`, with its two damage type tags), and the
   block tag `celestialascent:unsafe_landing`.
+- [ ] **B2a per version:** the attachment `ascension` and the components `ascension_boss` / `ascension_tier` (1.20.1
+  has neither data components nor NeoForge attachments), the trophy's renderer (`TrophyRenderer`, `BossPreview`: the
+  entity render dispatcher's signature), JEI's `AscensionCategory` and subtype interpreters (JEI's API per version), the
+  sneak listener (`PlayerInteractEvent.RightClickBlock`'s cancellation on Forge), the one-shot cap's two listeners
+  (`LivingIncomingDamageEvent` at HIGH and LOWEST: each port's pre-armor damage event, keeping the order trident factor,
+  cap, the player's defences, backstop).

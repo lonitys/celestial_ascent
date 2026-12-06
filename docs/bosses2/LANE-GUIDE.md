@@ -19,7 +19,7 @@ moved in your worktree, search for the method or field name.
 1. [Lane coordination](#1-lane-coordination)
 2. [Order of work for one boss](#2-order-of-work-for-one-boss)
 3. [Framework API cheat sheet](#3-framework-api-cheat-sheet)
-4. [Hard rules](#4-hard-rules) (20)
+4. [Hard rules](#4-hard-rules) (21)
 5. [Animation checklist](#5-animation-checklist)
 6. [Test checklist](#6-test-checklist)
 7. [Showcase checklist](#7-showcase-checklist)
@@ -852,8 +852,9 @@ faster pace never takes a gap below 20 ticks or shortens one already shorter, no
 Hazards on their own clocks and a boss's immediate answers (its first attack, the hiding and out-of-reach rules) stay
 unpaced. The safety net (`SafetyNet`) cuts a hit's final damage on `LivingDamageEvent.Pre` at the lowest priority;
 what it holds back still counts toward the poise; damage that bypasses invulnerability is never held back.
-The bench: `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_'` (70 required tests: 60 fight tests and 10
-surveys, about 14 minutes; BALANCE.md says how to read them). Every target and pin comes from one such full run (§8).
+The bench: `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_'` (120 required tests: B1's 60 fight tests and 10
+surveys, about 14 minutes, and B2a's 40 tier fights and 10 tier V surveys, §3.13; BALANCE.md says how to read them).
+Every target and pin comes from one such full run (§8).
 
 ### 3.12 B1 balance patterns
 
@@ -875,13 +876,44 @@ C should reuse:
 - **Strict add caps.** Count pending summons too; a newcomer over the cap sends the youngest add away
   (`EnderColossus.ADD_CAP`, `guardsPending`, `dismissSurplusRiftlings`). A tracked add removed for good frees its slot at
   once, an unload keeps it for a grace, and a returning one over the cap leaves (`VoidSovereign.WRAITH_GRACE`,
-  `wraithCount`, `reportWraith`, `VoidWraith.remove`).
+  `wraithCount`, `reportWraith`, `VoidWraith.remove`). Since B2a a cap is no fixed number: the constants (`MAX_MINIONS`
+  4, `ADD_CAP` 6, `WRAITH_CAP` 4) hold at tiers I to III, and every cap and every gate derived from one reads them
+  through `CelestialBoss.scaledCap` (`maxMinions()`, `EnderColossus.addCap()`, `VoidSovereign.wraithCap()`): x1.5 from
+  tier IV, rounded down (6, 9, 6). A new cap does the same (§3.13).
 - **Self-heals and their counterplay count health without the per-player bonus** (`healBase()`,
   `SentinelConstruct.repairBreakShare()`).
 - **Gear stages stay out of the gear score** (sub-project C's stages IV and V too): stage bonuses come from the STAGE
   component in an ItemAttributeModifierEvent handler, with modifier ids `celestialascent:stage_*`
   (`ArmorStages.isStageModifier`), never baked into the stack's ATTRIBUTE_MODIFIERS; otherwise the gear score would
   count them (`ArmorStages.asFirstStage`).
+
+### 3.13 Ascension tiers (B2a: `boss/ascension/`)
+
+Spec: `docs/superpowers/specs/2026-12-04-endgame-b2-ascension-design.md`, Part B2a; numbers and decisions:
+`docs/bosses2/BALANCE.md`, "B2a: Ascension tiers". Each player climbs each boss's tiers I to V on their own; a tier
+multiplies health and damage on top of B1's tuning and adds one reinforcement: III earlier moves, IV more adds and longer
+hazards, V the rage. Everything below is server side except the payloads' fields.
+
+| Call | Meaning |
+|---|---|
+| `ascensionTier()`, `activeTier()`, `setAscensionTier(t)` | the boss's tier (saved as `AscensionTier`; a save without one is tier I); the tier it fights at (I while `ascension.enabled` is false: read it wherever a tier acts); set it before the boss joins the level (every summon path does), or any time in tests (it rescales, keeping the health fraction). The Ender Colossus's guards are bosses of their own and stay at tier I |
+| `tuning()` | now B1's tuning with `activeTier().apply(...)` on top: health and damage multiplied, nothing else, so `updateScaling`, `damageFactor()`, `healBase()` and the gear score see the tier. The tier is applied in one place (`configTuning()`) and the result cached: made again on every scaling update and after a change of tier, retune or load, never per hit. `retune(t)` takes B1's tuning without the tier (the tier still goes on top) |
+| `attackPhase()`, `phaseFor(attack)`, `phaseFor(combo)` | the stage whose attack and combo lists the boss draws from: from tier III the next one, never past its last; only for threats: `phaseFor` gives a floored defence (`hasCooldownFloor`: a heal, a shield, an immunity) its real `phase()` at every tier, and a combo with a floored link (`BossCombo.hasFlooredLink`) its real stage as a whole. `canStart` (both) and `BossAi.antiAirAttack` go through `phaseFor`; an attack's behaviour, auras, stage minions and the gap after an attack keep the real `phase()`. **A new boss gates its attacks by stage** (`BossAttack.phase` / `phases`, `BossCombo.phase`) and gets earlier moves for free, **and marks its heals and shields `cooldownNeverShortened()`** (§3.11), so they keep their stage; one that gates no threat by stage gets its combo cooldowns at `AscensionTier.FALLBACK_COMBO_PACE` (x0.8) instead (`stageGated()`) |
+| `maxMinions()`, `scaledCap(base)` | an add cap at the boss's tier: x1.5 from IV, rounded down (`AscensionTier.cap`). **Every add cap and every gate derived from one goes through `scaledCap`** (`EnderColossus.addCap()`, `VoidSovereign.wraithCap()`); per-call summon counts stay; strict caps keep counting pending summons (§3.12). Read live: a tier dropped mid-fight refuses new adds, and the extras stay until they die |
+| `hazardTicks(ticks)` | a lingering hazard's duration (or pulse count) at the boss's tier: x1.5 from IV. **Every arena hazard and lingering zone's duration goes through it**, behind an accessor the site and its test both read (`FrostTitan.wallTicks()`, `StormTitan.staticTicks()`, `VoidSovereign.throneHold()`); not an attack's windows or channels, warnings, the effects a hit leaves, defensive states (B1 decision 25) or what stands all fight. Damage per pulse stays (R3). **A hazard that now outlasts its attack's cooldown gets a gate**, so it never piles up: from tier IV the Frost Titan's glacier_wall waits while its walls stand (`wallsStand()`), and the Sovereign's throne respite stays tier I's (`keepThroneRespite`) |
+| `rage()`, `barColorNow()` | tier V: on from the first time health is below `AscensionTier.RAGE_SHARE` (checked in `actuallyHurt` and the AI step), never off, saved as `Rage`; the bar red. In rage threats take `tuning().attackPace() x RAGE_PACE`: attack cooldowns without a floor, combo cooldowns, the gap after an attack (`BossTuning.pacedGap`: never below 20, a shorter gap never shortened); a floored cooldown keeps its value (`AscensionTier.cooldownAfter`). **A new pace site inside `CelestialBoss` uses `threatPace()`** for a threat and `tuning().attackPace()` for a defence; **a boss that sets an attack's cooldown itself reads `cooldownAfter(attack)`** (the Sovereign's throne respite does), so the rage changes both |
+| `OneShotCap` | caps every hit of a boss before armor so that a player in the boss's `BossReference` gear takes at most 16 (`capOf(row)` before armor, `limit(row)` after it). On `LivingIncomingDamageEvent`, in this order: the Tide Titan's trident factor (HIGHEST), the cap (`cap`, HIGH), the player's defences (Steadfast, Starward, the armor abilities: NORMAL, so they still cut a capped hit), the backstop (`capBackstop`, LOWEST: the same cap again, for a hit another mod raised). Any living victim but a boss; damage that bypasses invulnerability is never capped. It finds the boss from the source's entity: the boss, a `BossMinion` (its boss, or its boss type while the boss is unloaded), a projectile owned by either, a hazard source with the boss (`BossHazardDamage.of`), a `VoidWraith` that fights for the Sovereign, a Tide Titan's trident whose titan is gone. **A new helper that is no `BossMinion` is added to `OneShotCap.bossPath`**, a new damage source carries the boss as its entity, and a listener that raises a boss's hit runs before HIGH (as the trident factor does); the tier V survey (`bench_survey_tier5_*`) finds any hit that escapes |
+| `AscensionProgress.highest`, `unlocked`, `afterWin`, `recordWin`, `claimTrophy`, `hasTrophy`, `set`, `sync` | the player attachment `ascension` (boss to highest tier won and trophies given; a `Progress` kill reads as tier I won; copied on death). `recordWin` applies the group rule (`afterWin`: `won' = max(won, min(won + 1, N))`) |
+| `AscensionRewards.forWin(boss, tier, trophy)`, `claimTrophy(player, boss, tier)`, `recordWin(player, boss, name, tier)` | what a win pays (tier - 1 splitters from II, the trophy), the first win's trophy claimed once per player, boss and tier, and one participant's progress with its unlock message (call it before `Progress.recordKill`). Public for B2b's rush, which calls them per rush and tier. A boss's death fixes the tier it pays at as it dies (`deathTier`, saved) |
+| `AscensionAltar.SummoningBlock`, `Holder`, `payFor`, `selected`, `cycle`, `selectedOnStack`, `cycleStack` | the summoning side. **A new summoning block implements `SummoningBlock` (which boss) and its block entity `Holder` (a `TierSelections`, saved with it)**; its summon calls `payFor(player, selections, boss)` after its own refusals (null: refused, the refusal shown, nothing taken; a paid tier is confirmed on the action bar) and gives the boss the tier before `addFreshEntity`. A summon that picks its player itself (the pylon) or keeps the choice on an item (the beacon: `selectedOnStack`, `cycleStack`) calls `payFor(player, tier, boss)`. The sneak + right-click listener (`sneakCycle`) needs nothing more: it cycles unless the main hand holds a block, or the main hand is empty and the off-hand holds one (then vanilla's sneak-place runs) |
+| `BossStagePayload` tier and rage flag, `BossScenePayload` tier | what the client knows of a boss's tier (bar numeral, red fill, intro card line); protocol `"8"` |
+| `AscensionItems.splitter(boss, n)`, `trophy(boss, tier)`, `bossOf(stack)`, `BOSS`, `TIER` | the items' stacks and components (`ascension_boss`, `ascension_tier`; `TIER` is also the beacon's selection); the trophy's tier is its block state, its boss its block entity |
+
+The tier bench (`AscensionBenchTests`, only with `-Pbench`): `bench_tier_<boss>_<n>` fights each boss at Standard,
+solo, tiers II to V, with the attackers' gear at the stage a player realistically has (`gearStage`), against its tier I
+target (`STRETCH`: at most x1.15 of the tier's health factor); `bench_survey_tier5_<boss>` surveys every attack at tier
+V under Finale with the gear scaling's top damage and fails on any hit above `capOf(row)`, the hit before armor. A new
+boss (B3) needs nothing more than its `BossReference` row and its id in `BOSSES` to join both.
 
 ---
 
@@ -970,6 +1002,13 @@ Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in 
     burst). A targeted move (a beam that follows its target, a grab, a lunge) must end with its target, so it keeps the
     default. A persisting attack's `onTick` and `onImpact` must handle `t == null`: hit through its zones, and read the
     target only from what `onStart` captured (section 3.1, "A lost target").
+21. **A boss works with the Ascension tiers (§3.13).** Its attacks are gated by stage (earlier moves) and its heals and
+    shields are `cooldownNeverShortened()` (they keep their stage, and their pace in rage), its add caps go through
+    `scaledCap`, its lingering durations through `hazardTicks`, a cooldown it sets itself comes from `cooldownAfter` (a
+    pace site in `CelestialBoss` uses `threatPace()`), a helper that is no `BossMinion` is known to `OneShotCap`, and its
+    summoning block implements `AscensionAltar.SummoningBlock` with a `Holder` and pays through `payFor`. Otherwise a
+    tier silently skips the boss: its fight at tier IV has no more adds, its hazard no longer lasts, one of its hits
+    escapes the one-shot cap, or tier III brings a heal forward.
 
 ---
 

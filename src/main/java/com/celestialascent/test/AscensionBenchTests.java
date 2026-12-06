@@ -55,7 +55,11 @@ public final class AscensionBenchTests {
     public static final String LOG_TIER = "[BenchTier]";
     /** The spec's bench goal: a tier V fight at most this many times its tier I fight, with realistic gear. */
     static final double GOAL = 1.5;
-    /** The most a tier's fight may grow beyond what its health grows: x1.15 of its health factor. */
+    /**
+     * The most a tier's fight may grow beyond what its health grows: x1.15 of its health factor. Measured against the
+     * boss's tier I target, it inherits B1's ±10 % on that target (BenchTests): a boss whose tier I runs short of its
+     * target looks less stretched.
+     */
     static final double STRETCH = 1.15;
     static final List<AscensionTier> TIERS = List.of(AscensionTier.II, AscensionTier.III, AscensionTier.IV, AscensionTier.V);
     /** The batch of {@link #tierPresetStagesTheGear}: a boss and a player of its own, so nobody else's gear or count. */
@@ -137,6 +141,10 @@ public final class AscensionBenchTests {
         CoreTests.eq(h, Math.min(5, ArmorStages.MAX_STAGE), gearStage(AscensionTier.V), "tier V: the highest stage there is");
         CoreTests.eq(h, ArmorStages.MAX_STAGE >= 5, goalChecked(AscensionTier.V), "the goal is checked once a stage V exists");
         h.assertFalse(goalChecked(AscensionTier.IV), "the goal is tier V's");
+        CoreTests.eq(h, AscensionTier.III, BenchCompat.tierOf(BenchCompat.tierPreset(AscensionTier.III)), "a tier preset names its tier");
+        for (String plain : List.of("standard", "finale", "hard_tough", "standard_t", "standard_t9", "standard_t3x")) {
+            CoreTests.eq(h, null, BenchCompat.tierOf(plain), plain + " is no tier preset");
+        }
         h.assertTrue(tierProblem(1150, 1000, AscensionTier.II, 1.0) == null, "x1.15 of x1 health: on the edge, inside");
         h.assertTrue(tierProblem(1151, 1000, AscensionTier.II, 1.0) != null, "past the edge");
         h.assertTrue(goalChecked(AscensionTier.V) || tierProblem(2000, 1000, AscensionTier.V, 1.8) == null,
