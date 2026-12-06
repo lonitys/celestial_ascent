@@ -2632,9 +2632,9 @@ The tables and notes up to "After the Task 21 fix" are Task 21's run, before the
 their real stage ("Tier III: earlier moves"). "After the Task 21 fix" re-measures with it. "After the Task 23 fix"
 re-measures the Ender Colossus with its guards hitting at its tier (decision 5).
 
-Run on `84e3c4ad` with this task's changes (the commit that adds this section). Following the coordinator's amendment,
-the 40 tier tests and B1's ten Standard solo tests share one Gradle run, so tier I is also measured in the same run.
-The tier V survey ran after it:
+Run on `84e3c4ad` with Task 21's changes (committed with this section in `5d2e6bcd`). Following the coordinator's
+amendment, the 40 tier tests and B1's ten Standard solo tests share one Gradle run, so tier I is also measured in
+the same run. The tier V survey ran after it:
 
 ```
 ./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)'
@@ -2748,7 +2748,7 @@ factor (the `stretch=` of the `[BenchTier]` lines). Bold: over the limit.
 
 **After the Task 21 fix (defences keep their stage).** The coordinator decided that from tier III, earlier moves bring
 forward only threats: floored defences keep their real stage ("Tier III: earlier moves"). The first run above again
-(the 40 tier tests and B1's ten Standard solo tests), on `5d2e6bcd` with the fix:
+(the 40 tier tests and B1's ten Standard solo tests), on `5d2e6bcd` plus the fix (committed as `20c3a068`):
 
 ```
 ./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)'

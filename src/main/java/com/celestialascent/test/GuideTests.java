@@ -385,7 +385,8 @@ public final class GuideTests {
      * what, tier IV's add caps (CelestialBoss.MAX_MINIONS, EnderColossus.ADD_CAP, VoidSovereign.WRAITH_CAP through
      * AscensionTier.cap, and on the bosses themselves), the hazards' and the rage's numbers, the costs, the seal's recipe,
      * the rewards and trophies, the one-shot cap and that the player's defences come after it; in German with German
-     * numbers and the B2a terms. The sneak + right-click works with anything but a block in hand (decision 15).
+     * numbers and the B2a terms. The sneak + right-click works unless a block is in the main hand, or the main hand is
+     * empty and the off-hand holds one (decision 15).
      */
     @GameTest(template = CoreTests.FLOOR)
     public static void ascensionChapter(GameTestHelper h) {
@@ -424,7 +425,8 @@ public final class GuideTests {
         }
         String p = GuideBook.PREFIX + "ascension_tiers.";
 
-        // Choosing: sneak + right-click with anything but a block in hand; a block in hand is placed (decision 15).
+        // Choosing: sneak + right-click, unless a block is in the main hand, or the main hand is empty and the off-hand
+        // holds one: that block is placed (decision 15).
         String choose = en.get(p + "choose.text"), chooseDe = de.get(p + "choose.text");
         h.assertTrue(choose.contains("with an empty hand or anything that isn't a block"), "the sneak-click's hand: " + choose);
         h.assertTrue(choose.contains("A block in your main hand, or in your off hand while your main hand is empty, is placed as always."), "the placed block: " + choose);
