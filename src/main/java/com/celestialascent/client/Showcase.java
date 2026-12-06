@@ -212,6 +212,7 @@ public final class Showcase {
         sovereignShots();
         motionShots();
         b1Shots();
+        b2aShots();
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
@@ -7770,6 +7771,224 @@ public final class Showcase {
             }
         });
         STEPS.add(new Step(5, Showcase::discardBosses, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ B2a: Ascension tiers
+
+    /** Where the B2a altar shots put a Frost Titan's shrine altar, in front of the camera. */
+    private static final BlockPos B2A_ALTAR = new BlockPos(0, 200, 2);
+    /** The camera player's stored highest Frost Titan tier before the altar shots, given back after them; -1: not taken. */
+    private static int b2aFrostBefore = -1;
+    /**
+     * The camera player's inventory, game mode and flying before the B2a shots ({@link #b2aTake}), given back after them
+     * ({@link #b2aGiveBack}); null: not taken.
+     */
+    private static List<net.minecraft.world.item.ItemStack> b2aInventoryBefore;
+    private static net.minecraft.world.level.GameType b2aModeBefore;
+    private static boolean b2aFlyingBefore;
+
+    /**
+     * B2a, in English and German: the boss bar with the tier after the Finale star ("Frost Titan ✦ IV"), the intro card's
+     * tier line ("Tier IV · Besieging"), the altar's action bar after a sneak click (tier IV selected, its cost), its
+     * refusal without the cost and its confirmation of a paid summon, and the Abyssal Beacon's tier in its tooltip. Then
+     * the rage (the red burst, the red bar) and four trophies, one per frame (bronze, silver, gold, starlight, left to
+     * right), the Leviathan's set diagonally, and one up close. The camera player's hands are empty throughout, everything
+     * it had given back at the end. Bosses are discarded, not killed: a death scene would keep its bar up into the next
+     * shot.
+     */
+    private static void b2aShots() {
+        net.minecraft.resources.ResourceLocation frost = net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan");
+        for (String suffix : new String[]{"", "_de"}) {
+            STEPS.add(new Step(40, p -> {
+                cmd(p, "tick unfreeze");
+                b2aTake(p);
+                discardBosses(p);
+                cmd(p, "kill @e[type=!minecraft:player]");
+                cmd(p, "fill -24 200 -12 24 212 24 minecraft:air");
+                cmd(p, "fill -24 199 -12 24 199 24 minecraft:smooth_quartz");
+                cmd(p, "time set 6000");
+                cmd(p, "tp @s 0 202 -3 0 5");
+                if (suffix.equals("_de")) client(() -> {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                });
+            }, "hud_b2a_setup" + suffix, 0, 5, CameraType.FIRST_PERSON));
+            // The bar: tier IV under Finale.
+            step(40, "hud_b2a_bar" + suffix, 0, 5, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,NoAI:1b,AscensionTier:4}");
+                for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                    b.retune(com.celestialascent.boss.difficulty.BossTuning.forPreset(com.celestialascent.boss.difficulty.Preset.FINALE));
+                }
+            });
+            // The intro card (120 ticks; the card holds from tick 22 to 94). The kill is forgotten first, or (having
+            // defeated every boss) the player would get the veterans' 40-tick intro; it comes back after. The camera
+            // stands on the stage: from there the titan rises above the card, not behind its tier line.
+            step(45, "hud_b2a_intro" + suffix, 0, 5, CameraType.FIRST_PERSON, p -> {
+                discardBosses(p);
+                forgetKill(p, "frost_titan");
+                cmd(p, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b,AscensionTier:4}");
+                cmd(p, "tp @s 0 200 -3 0 5");
+            });
+            step(85, "hud_b2a_intro_end" + suffix, 0, 5, "tp @s 0 200 -3 0 5");
+            STEPS.add(new Step(1, Showcase::restoreKills, null, 0, 0, CameraType.FIRST_PERSON)); // the kill back
+            // The altar's action bar: a frost altar, tier IV unlocked, the selection cycled from III to IV (as a sneak
+            // click does: AscensionAltar.sneakCycle calls cycle). A dark floor, so the light line reads on it, and no hand
+            // for the long German lines to cross (given back after the altar's shots).
+            step(30, "hud_b2a_altar" + suffix, 0, 20, CameraType.FIRST_PERSON, p -> {
+                client(() -> Minecraft.getInstance().gameRenderer.setRenderHand(false));
+                discardBosses(p);
+                cmd(p, "fill -24 199 -12 24 199 24 minecraft:polished_deepslate");
+                p.serverLevel().setBlock(B2A_ALTAR, com.celestialascent.titans.Titans.ALTARS.get(com.celestialascent.titans.Element.FROST).get()
+                        .defaultBlockState(), 3);
+                if (b2aFrostBefore < 0) b2aFrostBefore = com.celestialascent.boss.ascension.AscensionProgress.get(p).entry(frost).highest();
+                com.celestialascent.boss.ascension.AscensionProgress.set(p, frost, 3);
+                if (p.serverLevel().getBlockEntity(B2A_ALTAR) instanceof com.celestialascent.boss.ascension.AscensionAltar.Holder holder) {
+                    holder.tierSelections().set(p.getUUID(), 3);
+                    com.celestialascent.boss.ascension.AscensionAltar.cycle(holder.tierSelections(), p, frost);
+                }
+                cmd(p, "tp @s 0 200 -0.5 0 20");
+            });
+            // The altar's answers at a summon (its own call, AscensionAltar.payFor on its selections), in survival (a
+            // creative player pays nothing): with empty hands the refusal in red, nothing taken; with a seal and two
+            // splitters the paid tier confirmed, the cost taken. The step after gives the game mode back.
+            step(30, "hud_b2a_altar_refused" + suffix, 0, 20, CameraType.FIRST_PERSON, p -> {
+                client(() -> Minecraft.getInstance().gameRenderer.setRenderHand(false));
+                b2aTake(p);
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                b2aSummonAnswer(p, frost);
+            });
+            step(30, "hud_b2a_altar_paid" + suffix, 0, 20, CameraType.FIRST_PERSON, p -> {
+                client(() -> Minecraft.getInstance().gameRenderer.setRenderHand(false));
+                b2aTake(p);
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.getInventory().add(new net.minecraft.world.item.ItemStack(com.celestialascent.boss.ascension.AscensionItems.SEAL.get()));
+                p.getInventory().add(com.celestialascent.boss.ascension.AscensionItems.splitter(frost, 2));
+                b2aSummonAnswer(p, frost);
+            });
+            STEPS.add(new Step(5, p -> {
+                b2aMode(p);
+                client(() -> Minecraft.getInstance().gameRenderer.setRenderHand(true));
+            }, null, 0, 0, CameraType.FIRST_PERSON));
+            // The Abyssal Beacon keeps its tier and names it in its tooltip (no line at tier I).
+            STEPS.add(new Step(15, p -> client(() -> Minecraft.getInstance().setScreen(new WeaponShowcase.TooltipBoard(List.of(
+                    b2aBeacon(1), b2aBeacon(3), b2aBeacon(5))))), "hud_b2a_beacon" + suffix, 0, 0, CameraType.FIRST_PERSON));
+            STEPS.add(new Step(5, p -> client(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
+        }
+        STEPS.add(new Step(10, p -> {
+            discardBosses(p);
+            cmd(p, "fill -24 200 -12 24 212 24 minecraft:air");
+            cmd(p, "fill -24 199 -12 24 199 24 minecraft:smooth_quartz");
+            b2aMode(p);
+            if (b2aFrostBefore >= 0) {
+                com.celestialascent.boss.ascension.AscensionProgress.set(p, frost, b2aFrostBefore);
+                b2aFrostBefore = -1;
+            }
+            client(() -> {
+                Minecraft.getInstance().setScreen(null);
+                Minecraft.getInstance().gameRenderer.setRenderHand(true);
+                if (languageBefore != null) language(languageBefore);
+                languageBefore = null;
+            });
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        // The rage: a tier V Frost Titan in its last stage (no stage-change card covers the shot), nicked below a quarter
+        // as RageTests.nick does, without the safety net to hold the nick back; 8 ticks later the burst, 40 ticks later
+        // the red bar on its own. Only its AI step moves the bar's fill, so its AI runs from the nick to the burst's shot,
+        // then it is held again, facing the camera.
+        step(40, "hud_b2a_rage_setup", 0, 5, CameraType.FIRST_PERSON, p -> {
+            b2aTake(p);
+            discardBosses(p);
+            cmd(p, "summon celestialascent:frost_titan 0 200 10 {Rotation:[180f,0f],PersistenceRequired:1b,IntroDone:1b,NoAI:1b,Phase:2,AscensionTier:5}");
+            cmd(p, "tp @s 0 202 -3 0 5");
+        });
+        step(8, "hud_b2a_rage", 0, 5, CameraType.FIRST_PERSON, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.retune(com.celestialascent.boss.difficulty.BossTuning.legacy().withPerPlayer(0));
+                b.setHealth(b.getMaxHealth() * 0.26f);
+                b.invulnerableTime = 0;
+                b.hurt(b.damageSources().generic(), (float) (b.effectiveMaxHealth() * 0.02));
+                b.setNoAi(false);
+            }
+        });
+        step(40, "hud_b2a_rage_after", 0, 5, CameraType.FIRST_PERSON, p -> {
+            for (CelestialBoss b : p.serverLevel().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(32))) {
+                b.setNoAi(true);
+                b.setYRot(180f);
+                b.setYBodyRot(180f);
+                b.setYHeadRot(180f);
+            }
+            cmd(p, "tp @s 0 202 -3 0 5");
+        });
+        // The trophies: one per frame, bronze to starlight from left to right (facing south, +x is on the left), facing
+        // the camera (north), the Leviathan's set diagonally (a long model); then the Void Sovereign's up close. Without
+        // the HUD: no hotbar or crosshair over the plinths.
+        step(40, "hud_b2a_trophies", 0, 14, CameraType.FIRST_PERSON, p -> {
+            b2aTake(p);
+            discardBosses(p);
+            String[][] row = {{"3", "2", "frost_titan"}, {"1", "3", "nebula_leviathan"}, {"-1", "4", "astral_seraph"}, {"-3", "5", "void_sovereign"}};
+            for (String[] t : row) {
+                cmd(p, "setblock " + t[0] + " 200 3 celestialascent:ascension_trophy[facing=north,tier=" + t[1]
+                        + "]{Boss:\"celestialascent:" + t[2] + "\"}");
+            }
+            cmd(p, "tp @s 0.5 200.5 -0.5 0 14");
+            client(() -> Minecraft.getInstance().options.hideGui = true);
+        });
+        step(30, "hud_b2a_trophy_close", 0, 40, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tp @s -2.5 200.2 2 0 40");
+            client(() -> Minecraft.getInstance().options.hideGui = true);
+        });
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "fill -4 200 3 4 200 3 minecraft:air");
+            b2aGiveBack(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * The first call keeps the camera player's inventory, game mode and flying, then empties its inventory: no item in
+     * its hand over the HUD, no seal it happened to carry to pay with. Every call puts it back in that mode, flying if it
+     * may (the camera hovers where a shot puts it).
+     */
+    private static void b2aTake(ServerPlayer p) {
+        if (b2aInventoryBefore == null) {
+            b2aInventoryBefore = new ArrayList<>();
+            for (int i = 0; i < p.getInventory().getContainerSize(); i++) b2aInventoryBefore.add(p.getInventory().getItem(i).copy());
+            b2aModeBefore = p.gameMode.getGameModeForPlayer();
+            b2aFlyingBefore = p.getAbilities().flying;
+            p.getInventory().clearContent();
+        }
+        b2aMode(p);
+    }
+
+    /** Back in the game mode {@link #b2aTake} kept, flying if it may (after the survival shots, or a shot on the stage). */
+    private static void b2aMode(ServerPlayer p) {
+        if (b2aModeBefore == null) return;
+        p.setGameMode(b2aModeBefore);
+        p.getAbilities().flying = p.getAbilities().mayfly;
+        p.onUpdateAbilities();
+    }
+
+    /** Gives back the inventory, game mode and flying {@link #b2aTake} kept (nothing if it kept none). */
+    private static void b2aGiveBack(ServerPlayer p) {
+        if (b2aInventoryBefore == null) return;
+        for (int i = 0; i < b2aInventoryBefore.size(); i++) p.getInventory().setItem(i, b2aInventoryBefore.get(i));
+        p.setGameMode(b2aModeBefore);
+        p.getAbilities().flying = b2aFlyingBefore && p.getAbilities().mayfly;
+        p.onUpdateAbilities();
+        b2aInventoryBefore = null;
+        b2aModeBefore = null;
+    }
+
+    /** The shrine altar's own call at a summon ({@code AltarBlock.useItemOn}): the player's selection there, paid or refused. */
+    private static void b2aSummonAnswer(ServerPlayer p, net.minecraft.resources.ResourceLocation boss) {
+        if (p.serverLevel().getBlockEntity(B2A_ALTAR) instanceof com.celestialascent.boss.ascension.AscensionAltar.Holder holder) {
+            com.celestialascent.boss.ascension.AscensionAltar.payFor(p, holder.tierSelections(), boss);
+        }
+    }
+
+    /** An Abyssal Beacon with a tier selected on it, as sneak + use leaves it (none for tier I). */
+    private static net.minecraft.world.item.ItemStack b2aBeacon(int tier) {
+        net.minecraft.world.item.ItemStack s = new net.minecraft.world.item.ItemStack(com.celestialascent.abyss.Abyss.ABYSSAL_BEACON.get());
+        if (tier > 1) s.set(com.celestialascent.boss.ascension.AscensionItems.TIER.get(), tier);
+        return s;
     }
 
     // ------------------------------------------------------------------ the Storm Titan (Titans lane)
