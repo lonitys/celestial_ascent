@@ -180,6 +180,8 @@ final class TrialTestKit {
     static final int K_WIN_FIRST = 29, K_WIN_REPEAT = 30, K_WIN_FULL = 32;
     /** Task 19's guards (its amendment): players gone in the tick the last boss dies, a win with no winner, a winner dead at the payout. */
     static final int K_WIN_SAME_TICK = 65, K_WIN_NOBODY = 66, K_WIN_DEAD = 67, K_WIN_LOGGED_OUT = 68;
+    /** The Task 18 fix's guard: a logout with another menu open (a crafting table's grid). */
+    static final int K_LOGOUT_MENU = 70;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

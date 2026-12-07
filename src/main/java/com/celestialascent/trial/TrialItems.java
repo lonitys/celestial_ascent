@@ -17,6 +17,10 @@ import net.minecraft.world.level.material.PushReaction;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredItem;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Supplier;
+
 /** The Trial's blocks and items (B2b decisions C, F, G). */
 public final class TrialItems {
     private TrialItems() {}
@@ -54,6 +58,13 @@ public final class TrialItems {
         Emc.set(TRIAL_STAR, 500_000_000L); // a reward's fixed value, above the Void Heart's (250,000,000)
         Content.BLOCKS.add(RUSH_TROPHY); // its blockstate, item model and loot table come from datagen like every block's
         CAReg.TAB_ORDER.add(RUSH_TROPHY_ITEM);
+        // The creative tab, and JEI with it, show all 20 rush trophies after the plain one (as the splitters): Titans to
+        // Great, tiers I to V each.
+        List<Supplier<ItemStack>> trophies = new ArrayList<>();
+        for (Rush rush : Rush.values()) {
+            for (AscensionTier tier : AscensionTier.values()) trophies.add(() -> rushTrophy(rush, tier));
+        }
+        CAReg.TAB_EXTRAS.put(RUSH_TROPHY_ITEM, List.copyOf(trophies));
     }
 
     /** The trophy of a rush and tier. */

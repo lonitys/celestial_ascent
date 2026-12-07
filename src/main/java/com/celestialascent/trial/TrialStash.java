@@ -216,18 +216,20 @@ public record TrialStash(Optional<GlobalPos> altar, List<ItemStack> items, int l
     }
 
     /**
-     * At a logout in a run, before the player is saved (TrialEvents.onLogout): the stack on the cursor and the 2 x 2
-     * crafting grid go into the inventory, and what finds no room there into the stash's extra stacks ({@link #keep}:
-     * saved with the player, given back at the first tick after the login, TrialEvents.rescueUndoneDeaths). Else the menu,
-     * closed as the player is removed after the save, would drop them where the player stood: in the arena, which the
-     * login leaves for the altar.
+     * At a logout in a run, before the player is saved (TrialEvents.onLogout): the stack on the cursor, the 2 x 2
+     * crafting grid and {@code fromMenu} (what closing another open menu gave back, TrialEvents.closeMenuKeepingItsDrops)
+     * go into the inventory, and what finds no room there into the stash's extra stacks ({@link #keep}: saved with the
+     * player, given back at the first tick after the login, TrialEvents.rescueUndoneDeaths). Else the menus, closed as the
+     * player is removed after the save, would drop them where the player stood: in the arena, which the login leaves for
+     * the altar.
      */
-    public static void keepOpenInventory(ServerPlayer p) {
+    public static void keepOpenInventory(ServerPlayer p, List<ItemStack> fromMenu) {
         List<ItemStack> loose = new ArrayList<>();
         loose.add(p.containerMenu.getCarried());
         p.containerMenu.setCarried(ItemStack.EMPTY);
         CraftingContainer grid = p.inventoryMenu.getCraftSlots();
         for (int i = 0; i < grid.getContainerSize(); i++) loose.add(grid.removeItemNoUpdate(i));
+        loose.addAll(fromMenu);
         List<ItemStack> noRoom = new ArrayList<>();
         for (ItemStack stack : loose) {
             if (stack.isEmpty()) continue;

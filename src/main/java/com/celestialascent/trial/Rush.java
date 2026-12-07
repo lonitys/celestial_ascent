@@ -29,6 +29,11 @@ import java.util.function.Supplier;
  * the ladder ({@link BossReference#BOSSES}) filtered by membership, so they come in ladder order and the Great Rush takes
  * B3's boss as soon as B3 adds its row. The cost and reward math here is pure (decisions D4 and F): what a run costs
  * and pays, the same on the server and in the altar's screen.
+ * <p>
+ * The order matters: the rush trophy's item model picks its emblem by {@link #ordinal()} (the item property
+ * celestialascent:rush, client.TrialClient, and the overrides ItemModelGen writes from it). Reordering or inserting a
+ * rush needs {@code ./gradlew runData} (or an explicit id in its place); saves and the trophy's block state use
+ * {@link #key()}, which never changes.
  */
 public enum Rush implements StringRepresentable {
     TITANS("titans", Set.of("frost_titan", "tide_titan", "storm_titan", "magma_titan")),

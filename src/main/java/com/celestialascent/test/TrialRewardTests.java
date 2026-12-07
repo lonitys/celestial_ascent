@@ -7,6 +7,7 @@ import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.ascension.TrophyBlock;
+import com.celestialascent.core.CAReg;
 import com.celestialascent.economy.Coins;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.PendingItems;
@@ -19,6 +20,9 @@ import com.celestialascent.trial.TrialProgress;
 import com.celestialascent.trial.TrialRecords;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -36,6 +40,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.BlockItemStateProperties;
@@ -49,8 +54,13 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /** The Trial's rewards (B2b decision F): the rush trophy; what a win pays, once and every time; the best times. */
@@ -108,6 +118,91 @@ public final class TrialRewardTests {
         CoreTests.eq(h, RushTrophyBlock.STARSTONE, RushTrophyBlock.frameColor(1), "tier I: a plain starstone frame");
         for (int t = 2; t <= AscensionTier.MAX; t++) CoreTests.eq(h, TrophyBlock.frameColor(t), RushTrophyBlock.frameColor(t), "tier " + t + " as B2a's trophy");
         h.succeed();
+    }
+
+    /**
+     * Task 18 fix: the creative tab (and JEI with it) shows all 20 rush trophies, Titans to Great, tiers I to V each, right
+     * after the plain one (the splitters' way: CAReg.TAB_EXTRAS); built as a client builds the tab, so no stack comes twice.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = TROPHY)
+    public static void creativeTabShowsAllRushTrophies(GameTestHelper h) {
+        h.assertTrue(CAReg.TAB_ORDER.contains(TrialItems.RUSH_TROPHY_ITEM), "the rush trophy in the tab's order");
+        List<Supplier<ItemStack>> extras = CAReg.TAB_EXTRAS.get(TrialItems.RUSH_TROPHY_ITEM);
+        h.assertTrue(extras != null, "its variants after it");
+        CoreTests.eq(h, Rush.values().length * AscensionTier.MAX, extras.size(), "one per rush and tier");
+        int i = 0;
+        for (Rush r : Rush.values()) {
+            for (AscensionTier t : AscensionTier.values()) {
+                ItemStack s = extras.get(i++).get();
+                h.assertTrue(s.is(TrialItems.RUSH_TROPHY_ITEM.get()) && props(s).get(RushTrophyBlock.RUSH) == r
+                        && Integer.valueOf(t.number).equals(props(s).get(RushTrophyBlock.TIER)), "variant " + i + ": " + r + " " + t);
+            }
+        }
+        ServerLevel level = h.getLevel();
+        CreativeModeTab tab = CAReg.TAB.get();
+        tab.buildContents(new CreativeModeTab.ItemDisplayParameters(level.enabledFeatures(), false, level.registryAccess()));
+        Set<String> shown = tab.getDisplayItems().stream().filter(s -> s.is(TrialItems.RUSH_TROPHY_ITEM.get()) && props(s).get(RushTrophyBlock.RUSH) != null)
+                .map(s -> props(s).get(RushTrophyBlock.RUSH) + "/" + props(s).get(RushTrophyBlock.TIER)).collect(Collectors.toSet());
+        CoreTests.eq(h, Rush.values().length * AscensionTier.MAX, shown.size(), "the built tab shows the 20: " + shown);
+        h.succeed();
+    }
+
+    /**
+     * Task 18 fix: the rush trophy's resources are all there. Its generated blockstate has a variant for every facing, rush
+     * and tier (4 x 4 x 5 = 80), each naming its rush's model; that model, the item model's parent and overrides, and every
+     * model of the mod they name as a parent exist, and so does every texture of the mod those models name. Read from the
+     * classpath (the server's resource manager holds data, not assets), as the Trial Stone's blockstate test does.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = TROPHY)
+    public static void rushTrophyResourcesAllThere(GameTestHelper h) {
+        String mod = CelestialAscent.MODID + ":";
+        JsonObject variants = asset(h, "blockstates/rush_trophy.json").getAsJsonObject("variants");
+        CoreTests.eq(h, 4 * Rush.values().length * AscensionTier.MAX, variants.size(), "a variant per facing, rush and tier");
+        Deque<String> models = new ArrayDeque<>();
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            for (Rush r : Rush.values()) {
+                for (int t = 1; t <= AscensionTier.MAX; t++) {
+                    String key = "facing=" + d.getSerializedName() + ",rush=" + r.getSerializedName() + ",tier=" + t;
+                    h.assertTrue(variants.has(key), "the variant " + key);
+                    String model = variants.getAsJsonObject(key).get("model").getAsString();
+                    CoreTests.eq(h, mod + "block/rush_trophy_" + r.key(), model, key + ": its rush's model");
+                    models.add(model);
+                }
+            }
+        }
+        JsonObject item = asset(h, "models/item/rush_trophy.json");
+        models.add(item.get("parent").getAsString());
+        for (JsonElement o : item.getAsJsonArray("overrides")) models.add(o.getAsJsonObject().get("model").getAsString());
+        Set<String> seen = new HashSet<>();
+        int textures = 0;
+        while (!models.isEmpty()) {
+            String m = models.pop();
+            if (!m.startsWith(mod) || !seen.add(m)) continue; // vanilla's parents (block/block) are the game's
+            JsonObject json = asset(h, "models/" + m.substring(mod.length()) + ".json");
+            if (json.has("parent")) models.add(json.get("parent").getAsString());
+            if (!json.has("textures")) continue;
+            for (Map.Entry<String, JsonElement> tex : json.getAsJsonObject("textures").entrySet()) {
+                String ref = tex.getValue().getAsString();
+                if (!ref.startsWith(mod)) continue; // a #reference or the game's own
+                String path = "/assets/" + CelestialAscent.MODID + "/textures/" + ref.substring(mod.length()) + ".png";
+                h.assertTrue(TrialRewardTests.class.getResource(path) != null, m + "'s texture " + path + " exists");
+                textures++;
+            }
+        }
+        h.assertTrue(seen.containsAll(Set.of(mod + "block/rush_trophy_base", mod + "item/rush_trophy_great")), "the base and the item models read: " + seen);
+        h.assertTrue(textures >= 4 + 5, "the emblems and the base's textures checked: " + textures);
+        h.succeed();
+    }
+
+    /** An asset of the mod (its path under assets/celestialascent), read from the classpath. */
+    private static JsonObject asset(GameTestHelper h, String path) {
+        String at = "/assets/" + CelestialAscent.MODID + "/" + path;
+        try (var in = TrialRewardTests.class.getResourceAsStream(at)) {
+            h.assertTrue(in != null, at + " exists");
+            return JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     /** Rush trophies of this rush and tier in the player's inventory. */

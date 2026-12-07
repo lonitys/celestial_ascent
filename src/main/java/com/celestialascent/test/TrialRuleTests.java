@@ -27,12 +27,14 @@ import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -40,6 +42,9 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerLevelAccess;
+import net.minecraft.world.inventory.CraftingMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameRules;
@@ -233,6 +238,49 @@ public final class TrialRuleTests {
         h.assertTrue(kept.extra().stream().anyMatch(st -> ItemStack.matches(st, new ItemStack(Items.GOLDEN_APPLE, 2)))
                 && kept.extra().stream().anyMatch(st -> ItemStack.matches(st, new ItemStack(Items.ARROW, 5))), "the grid's stacks saved in the stash");
         CoreTests.eq(h, Optional.empty(), kept.altar(), "a stash of a living player: no altar to respawn at");
+        for (int i = 0; i < 35; i++) again.getInventory().setItem(i, ItemStack.EMPTY); // room for them
+        h.succeedWhen(() -> {
+            CoreTests.eq(h, List.of(3, 2, 5), List.of(again.getInventory().countItem(Items.DIAMOND), again.getInventory().countItem(Items.GOLDEN_APPLE),
+                    again.getInventory().countItem(Items.ARROW)), "everything back in the inventory, once");
+            h.assertTrue(TrialStash.get(again).isEmpty(), "the stash given back");
+            CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(run.centre())).size(), "still nothing in the arena");
+        });
+    }
+
+    /**
+     * Task 18 fix: a run's player who logs out with another menu open (here a crafting table's: a stack on its cursor, more
+     * in its grid) loses nothing. Vanilla's close drops a disconnecting player's cursor and grid where they stand (it puts
+     * them back only for a connected player): the Trial closes the menu before the save and keeps those stacks (into the
+     * inventory, what finds no room into the stash), so nothing lands in the arena; after the login it is all back.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_leave_open_menu", timeoutTicks = 100)
+    public static void logoutWithAMenuOpenDropsNothingInTheArena(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        TrialRun run = runWithFriend(h, altar, p, friend, TrialTestKit.K_LOGOUT_MENU);
+        Inventory inv = friend.getInventory();
+        inv.clearContent();
+        for (int i = 0; i < 35; i++) inv.setItem(i, new ItemStack(Items.DIRT, 64)); // one free slot left
+        BlockPos at = friend.blockPosition();
+        friend.openMenu(new SimpleMenuProvider((id, playerInv, who) -> new CraftingMenu(id, playerInv, ContainerLevelAccess.create(level, at)),
+                Component.literal("crafting")));
+        AbstractContainerMenu menu = friend.containerMenu;
+        h.assertTrue(menu instanceof CraftingMenu, "the crafting menu is open: " + menu);
+        menu.setCarried(new ItemStack(Items.DIAMOND, 3));               // into the free slot
+        menu.getSlot(1).set(new ItemStack(Items.GOLDEN_APPLE, 2));      // no room: into the stash
+        menu.getSlot(5).set(new ItemStack(Items.ARROW, 5));
+        GameProfile profile = friend.getGameProfile();
+        friend.disconnect(); // as the connection's end does before the removal: a menu closed now drops what it holds
+        level.getServer().getPlayerList().remove(friend);
+        CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(run.centre())).size(), "nothing dropped in the arena");
+        ServerPlayer again = TrialTestKit.login(h, profile);
+        h.assertTrue(again.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "back at the altar: " + again.position());
+        CoreTests.eq(h, 3, again.getInventory().countItem(Items.DIAMOND), "the cursor's stack saved in the inventory");
+        TrialStash kept = TrialStash.get(again);
+        h.assertTrue(kept.extra().stream().anyMatch(st -> ItemStack.matches(st, new ItemStack(Items.GOLDEN_APPLE, 2)))
+                && kept.extra().stream().anyMatch(st -> ItemStack.matches(st, new ItemStack(Items.ARROW, 5))), "the grid's stacks saved in the stash");
         for (int i = 0; i < 35; i++) again.getInventory().setItem(i, ItemStack.EMPTY); // room for them
         h.succeedWhen(() -> {
             CoreTests.eq(h, List.of(3, 2, 5), List.of(again.getInventory().countItem(Items.DIAMOND), again.getInventory().countItem(Items.GOLDEN_APPLE),
@@ -588,6 +636,72 @@ public final class TrialRuleTests {
         h.assertTrue(TrialStash.get(p).isEmpty(), "the stash given back");
         CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(3)).size(), "nothing dropped");
         h.succeed();
+    }
+
+    /**
+     * Gives the player a sword in slot 0, stashes everything (as a death in a run does) and fills the inventory, so the
+     * rescue's restore drops the sword, and the toss listener makes that throw once: the restore's retry waits.
+     */
+    private static void stashWithAThrowingRestore(ServerPlayer p, GlobalPos altar) {
+        Inventory inv = p.getInventory();
+        inv.clearContent();
+        inv.setItem(0, new ItemStack(Items.DIAMOND_SWORD));
+        TrialStash.stash(p, altar);
+        for (int i = 0; i < 36; i++) inv.setItem(i, new ItemStack(Items.DIRT, 64)); // no room
+        TOSSES.put(p.getUUID(), 0);
+    }
+
+    /**
+     * Task 18 fix: a restore that threw waits {@code RESTORE_RETRY_TICKS} before the rescue tries again, a countdown of
+     * ticks rather than a deadline on the server's tick count (which starts near 0 again when a world is loaded anew); the
+     * server's stop and start forget every wait (the next world starts clean) and a logout forgets the player's: so after a
+     * restart or a re-login the rest comes back at once, not a whole previous session later.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_death_retry", timeoutTicks = 80)
+    public static void restoreRetryIsForgottenAtARestartAndALogout(GameTestHelper h) {
+        TrialTestKit.afterTest(h, () -> {
+            NeoForge.EVENT_BUS.unregister(FIRST_TOSS_THROWS);
+            TOSSES.clear();
+        });
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
+        UUID id = p.getUUID();
+        GlobalPos altar = GlobalPos.of(level.dimension(), h.absolutePos(new BlockPos(8, 2, 8)));
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ItemTossEvent.class, FIRST_TOSS_THROWS);
+        stashWithAThrowingRestore(p, altar);
+        ServerPlayer[] again = {null};
+        h.startSequence()
+                .thenWaitUntil(() -> CoreTests.eq(h, 1, TOSSES.get(id), "the rescue's restore threw"))
+                .thenExecute(() -> {
+                    h.assertFalse(TrialStash.get(p).isEmpty() || p.getInventory().countItem(Items.DIAMOND_SWORD) > 0, "the sword waits in the stash");
+                    for (int i = 0; i < 36; i++) p.getInventory().setItem(i, ItemStack.EMPTY); // room again
+                })
+                .thenIdle(5)
+                .thenExecute(() -> {
+                    h.assertFalse(TrialStash.get(p).isEmpty(), "the retry waits: five ticks with room and no restore");
+                    TrialEvents.stopping(server); // a restart: the stop and the start forget every wait
+                    TrialEvents.started(server);
+                })
+                .thenWaitUntil(() -> {
+                    CoreTests.eq(h, 1, p.getInventory().countItem(Items.DIAMOND_SWORD), "after the restart the sword is back at once");
+                    h.assertTrue(TrialStash.get(p).isEmpty(), "the stash given back");
+                })
+                .thenExecute(() -> stashWithAThrowingRestore(p, altar))
+                .thenWaitUntil(() -> CoreTests.eq(h, 1, TOSSES.get(id), "the rescue's restore threw again"))
+                .thenExecute(() -> {
+                    GameProfile profile = p.getGameProfile();
+                    p.disconnect();
+                    server.getPlayerList().remove(p); // the logout forgets the player's wait
+                    again[0] = TrialTestKit.login(h, profile);
+                    h.assertTrue(TrialStash.get(again[0]).items().get(0).is(Items.DIAMOND_SWORD), "the stash saved with the player");
+                    for (int i = 0; i < 36; i++) again[0].getInventory().setItem(i, ItemStack.EMPTY); // room
+                })
+                .thenWaitUntil(() -> {
+                    CoreTests.eq(h, 1, again[0].getInventory().countItem(Items.DIAMOND_SWORD), "after the re-login the sword is back at once");
+                    h.assertTrue(TrialStash.get(again[0]).isEmpty(), "the stash given back");
+                })
+                .thenSucceed();
     }
 
     /**

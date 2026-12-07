@@ -29,6 +29,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
@@ -71,14 +72,26 @@ public final class TrialEvents {
      * in one call, so the set is emptied at every tick's end; a death outside a run takes its player out.
      */
     private static final Set<UUID> STASHED_NOW = ConcurrentHashMap.newKeySet();
-    /** A player whose restore threw is tried again by the rescue from this server tick on (no error logged every tick). */
+    /**
+     * A player whose restore threw waits this many more ticks before the rescue tries again (no error logged every tick).
+     * A countdown, one less every tick, not a deadline on the server's tick count: that count starts near 0 again when a
+     * world is loaded anew in the same game, while this static map lives on. Emptied at the server's stop and start; a
+     * player's entry goes at their logout.
+     */
     private static final Map<UUID, Integer> RESTORE_RETRY = new ConcurrentHashMap<>();
     /** The ticks between a restore that threw and the rescue's next try. */
     static final int RESTORE_RETRY_TICKS = 100;
+    /**
+     * The run's players whose open menu this mod closes at their logout ({@link #closeMenuKeepingItsDrops}): what the close
+     * tosses is caught here ({@link #onToss}) instead of dropping in the arena.
+     */
+    private static final Map<UUID, List<ItemStack>> CLOSING = new ConcurrentHashMap<>();
 
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post e) {
         STASHED_NOW.clear();
+        RESTORE_RETRY.replaceAll((id, left) -> left - 1);
+        RESTORE_RETRY.values().removeIf(left -> left <= 0);
         rescueUndoneDeaths(e.getServer());
         TrialFlow.tick(e.getServer());
     }
@@ -112,6 +125,8 @@ public final class TrialEvents {
     }
 
     private static void settle(MinecraftServer server, String when) {
+        STASHED_NOW.clear(); // the static sets outlive a world: the next one starts clean
+        RESTORE_RETRY.clear();
         int stakes = PendingItems.get(server).refundRituals();
         int runs = TrialRuns.get(server).runs().size();
         TrialFlow.abortAll(server);
@@ -158,7 +173,8 @@ public final class TrialEvents {
      * The drops of a death that took a stash (decision D11): other mods add theirs here (Curios and other accessory mods,
      * their slots' stacks), and in the arena the run's end would sweep them away. They go into the stash's extra stacks,
      * given back at the respawn, and the drops are cleared and cancelled. Last, so the other mods have added theirs, and
-     * only if no listener cancelled the drops (a grave mod that took them keeps them).
+     * only if no listener cancelled the drops (a grave mod that took them keeps them). A mod registering its own LOWEST
+     * listener after this one could still add drops after ours: those drop as usual.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDrops(LivingDropsEvent e) {
@@ -176,12 +192,11 @@ public final class TrialEvents {
      * player is skipped, and the respawn gives the stash back in the same call that copies it to the new player: so a
      * living player holds a stash only after such an undo, after a logout whose open inventory found no room
      * (TrialStash.keepOpenInventory), or after a restore that threw (the rest waits there). Every tick each one gets it
-     * back at once (one whose restore threw after {@link #RESTORE_RETRY_TICKS}) and, while still where they died (the
+     * back at once (one whose restore threw after {@link #RESTORE_RETRY_TICKS} ticks) and, while still where they died (the
      * trial dimension, or a running arena of any level), goes to the run's altar (or their respawn point if it is gone). A
      * stash left empty by a read is dropped.
      */
     static void rescueUndoneDeaths(MinecraftServer server) {
-        int now = server.getTickCount();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (p.isDeadOrDying() || !p.hasData(TrialStash.TYPE)) continue;
             TrialStash held = TrialStash.get(p);
@@ -189,8 +204,7 @@ public final class TrialEvents {
                 p.removeData(TrialStash.TYPE);
                 continue;
             }
-            Integer retry = RESTORE_RETRY.get(p.getUUID());
-            if (retry != null && now < retry) continue;
+            if (RESTORE_RETRY.containsKey(p.getUUID())) continue; // its restore threw: waiting for the next try
             restoreLogged(p);
             TrialRuns runs = TrialRuns.get(server);
             if (held.altar().isPresent() && runs.runOf(p.getUUID()) == null
@@ -210,7 +224,7 @@ public final class TrialEvents {
             TrialStash.restore(p);
             RESTORE_RETRY.remove(p.getUUID());
         } catch (RuntimeException ex) {
-            RESTORE_RETRY.put(p.getUUID(), p.server.getTickCount() + RESTORE_RETRY_TICKS);
+            RESTORE_RETRY.put(p.getUUID(), RESTORE_RETRY_TICKS);
             LOGGER.error("The Trial could not give {} all their things back; the rest waits in their stash", p.getGameProfile().getName(), ex);
         }
     }
@@ -266,18 +280,55 @@ public final class TrialEvents {
     /**
      * A run's player who logs out is out, and comes back to its altar at their next login (decision D12). It runs before
      * the logout saves the player and before the flow's next step (which would drop the offline player without a return).
-     * What they hold in an open inventory (the cursor, the crafting grid) goes into their inventory first, saved with
-     * them (TrialStash.keepOpenInventory): the menu closed after the save would drop it in the arena.
+     * What they hold in an open menu (the cursor; the crafting grid; another menu's own grid, {@link #closeMenuKeepingItsDrops})
+     * goes into their inventory first, saved with them (TrialStash.keepOpenInventory): the menu closed after the save
+     * would drop it in the arena. Every logout forgets the player's wait for a restore's retry ({@link #RESTORE_RETRY}).
      */
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
+        RESTORE_RETRY.remove(p.getUUID());
         TrialRuns runs = TrialRuns.get(p.server);
         TrialRun run = runs.runOf(p.getUUID());
         if (run == null) return;
-        TrialStash.keepOpenInventory(p);
+        TrialStash.keepOpenInventory(p, closeMenuKeepingItsDrops(p));
         TrialFlow.leave(p, false);
         runs.setPendingReturn(p.getUUID(), run.altar());
+    }
+
+    /**
+     * Closes a menu other than the inventory (a crafting table's, an anvil's, another mod's) of a run's player at their
+     * logout, before the save, and returns what its close gave back. For a disconnecting player vanilla's close drops the
+     * cursor's stack and a temporary grid's stacks where the player stands (AbstractContainerMenu.removed and
+     * clearContainer put them back only for a connected, living player): those drops are the player's tosses, caught here
+     * ({@link #onToss}) instead of landing in the arena. A container that keeps its items (a chest, a backpack) keeps them.
+     * The limit: a mod's menu that spawns its items otherwise than as the player's toss still drops them. A close that
+     * throws (another mod's listener) is logged; what it tossed before is returned all the same.
+     */
+    static List<ItemStack> closeMenuKeepingItsDrops(ServerPlayer p) {
+        if (p.containerMenu == p.inventoryMenu) return List.of();
+        List<ItemStack> caught = new ArrayList<>();
+        CLOSING.put(p.getUUID(), caught);
+        try {
+            p.doCloseContainer(); // its client is gone: no close packet
+        } catch (RuntimeException ex) {
+            LOGGER.error("The Trial could not close {}'s open menu at their logout", p.getGameProfile().getName(), ex);
+        } finally {
+            CLOSING.remove(p.getUUID());
+        }
+        return caught;
+    }
+
+    /**
+     * A toss while this mod closes a run's player's menu at their logout ({@link #closeMenuKeepingItsDrops}): caught and
+     * cancelled, so it never lands in the arena. Last, and only if no listener cancelled it.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onToss(ItemTossEvent e) {
+        List<ItemStack> into = CLOSING.get(e.getPlayer().getUUID());
+        if (into == null) return;
+        into.add(e.getEntity().getItem().copy());
+        e.setCanceled(true);
     }
 
     @SubscribeEvent
