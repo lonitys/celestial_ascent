@@ -262,6 +262,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private boolean minorBoss;
     /** Set as it dies with its parent boss ({@link #dieWithParent}): no loot, no XP, no kill record. Saved. */
     private boolean diesWithParent;
+    /**
+     * The boss rush run (B2b, trial.TrialRun) this boss fights in, or null outside a rush ({@link #setRushRun}). A rush
+     * boss plays the veterans' short intro, drops nothing and records nothing at its death (the run pays and records at
+     * its end); its kill credit and the armor resonance stay. Saved ("RushRun").
+     */
+    @org.jetbrains.annotations.Nullable
+    private UUID rushRun;
     /** Players who have the running scene's payload; newcomers within range get the rest of it. */
     private final java.util.Set<UUID> sceneViewers = new java.util.HashSet<>();
     /** The boss's real effects (Fx 2.0): sent to the players tracking it, long ones again to newcomers ({@link #fx}). */
@@ -2166,7 +2173,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         introDone = true;
         List<Player> watching = level().getEntitiesOfClass(Player.class, getBoundingBox().inflate(SCENE_RADIUS),
                 p -> !p.isSpectator() && p.isAlive() && p.distanceToSqr(this) <= SCENE_RADIUS * SCENE_RADIUS);
-        int ticks = introTicks(scenesOn(), Progress.allDefeated(watching, bossId()));
+        // A rush boss always plays the veterans' intro (B2b: each boss of a rush with its short intro).
+        int ticks = introTicks(scenesOn(), inRush() || Progress.allDefeated(watching, bossId()));
         if (ticks <= 0) return;
         Player nearest = level().getNearestPlayer(this, SCENE_RADIUS);
         // holdFacing, not faceTowards: the look goals ticked just before this step and may have left a look target
@@ -3289,6 +3297,21 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return diesWithParent;
     }
 
+    /** Makes this a boss of the rush run {@code run} (B2b); set it before the boss joins the level. */
+    public void setRushRun(@org.jetbrains.annotations.Nullable UUID run) {
+        this.rushRun = run;
+    }
+
+    /** The rush run it fights in, or null. */
+    public @org.jetbrains.annotations.Nullable UUID rushRun() {
+        return rushRun;
+    }
+
+    /** Whether it fights in a boss rush (B2b). */
+    public boolean inRush() {
+        return rushRun != null;
+    }
+
     /**
      * Nobody's kill while it dies with its parent ({@link #dieWithParent}): vanilla's death would credit whoever hit it
      * last (its kill score: the mob-kill stat, the score, the {@code player_killed_entity} advancement trigger).
@@ -3371,7 +3394,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         discardTelegraphs(null);
         fx.clear(); // the fight's effects end; the DEATH scene may start its own (deathFx)
         for (BossMinion m : minions()) m.dieWithBoss();
-        lootRecipients = diesWithParent ? new ArrayList<>() : eligibleIds(); // dying with its parent: nobody's kill
+        // Dying with its parent: nobody's kill. A rush boss: the run records and pays at its end (B2b).
+        lootRecipients = diesWithParent || inRush() ? new ArrayList<>() : eligibleIds();
         recordAscension(); // before the kills: a first kill counts from what the player had won before it
         firstKills.clear();
         for (UUID id : lootRecipients) {
@@ -3398,7 +3422,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         ascensionTrophies.clear();
         AscensionTier tier = activeTier();
         deathTier = tier; // fixed now, for the drop at the end of the scene
-        if (minorBoss || diesWithParent) return;
+        if (minorBoss || diesWithParent || inRush()) return; // a rush records its wins at its end (B2b)
         LinkedHashMap<UUID, ServerPlayer> fought = new LinkedHashMap<>();
         for (Player p : participants()) if (p instanceof ServerPlayer sp) fought.put(sp.getUUID(), sp);
         for (UUID id : lootRecipients) {
@@ -3428,7 +3452,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      */
     @Override
     protected void dropAllDeathLoot(ServerLevel level, DamageSource src) {
-        if (diesWithParent) return; // dying with its parent: no loot, no equipment, no XP
+        if (diesWithParent || inRush()) return; // dying with its parent, or in a rush (B2b): no loot, no equipment, no XP
         lootPending = true;
         lootSource = src;
         lootPlayerId = lastHurtByPlayer == null ? null : lastHurtByPlayer.getUUID();
@@ -3471,7 +3495,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             }
         }
         firstKills.clear();
-        if (minorBoss || diesWithParent) return; // an add's death, or one that died with its parent, is no news
+        if (minorBoss || diesWithParent || inRush()) return; // an add's death, one with its parent, a rush's boss: no news
         sl.getServer().getPlayerList().broadcastSystemMessage(
                 Component.translatable("message.celestialascent.boss_defeated", getDisplayName()).withColor(0xFFD966), false);
     }
@@ -3808,6 +3832,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         tag.putBoolean("IntroDone", introDone);
         if (minorBoss) tag.putBoolean("MinorBoss", true);
         if (diesWithParent) tag.putBoolean("DiesWithParent", true);
+        if (rushRun != null) tag.putUUID("RushRun", rushRun);
         if (ascensionTier != AscensionTier.I) tag.putInt("AscensionTier", ascensionTier.number);
         if (rage) tag.putBoolean("Rage", true);
         tag.putByte("Scene", (byte) scene().ordinal());
@@ -3838,6 +3863,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         introDone = tag.contains("IntroDone") ? tag.getBoolean("IntroDone") : tag.contains("Phase");
         minorBoss = tag.getBoolean("MinorBoss");
         diesWithParent = tag.getBoolean("DiesWithParent");
+        rushRun = tag.hasUUID("RushRun") ? tag.getUUID("RushRun") : null;
         BossScene s = BossScene.byId(tag.getByte("Scene"));
         int ticks = tag.getInt("SceneTicks");
         if (tag.contains("DeathTicks")) {
