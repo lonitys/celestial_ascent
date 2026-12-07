@@ -25,9 +25,9 @@ public final class TrialItems {
     public static final DeferredBlock<Block> TRIAL_STONE = Content.block("trial_stone", () -> new Block(arena(MapColor.COLOR_BLUE)));
     public static final DeferredBlock<Block> TRIAL_BRICKS = Content.block("trial_bricks", () -> new Block(arena(MapColor.COLOR_BLUE)));
     public static final DeferredBlock<Block> TRIAL_LAMP = Content.block("trial_lamp", () -> new Block(arena(MapColor.GOLD).lightLevel(s -> 15)));
-    /** The arena's way out (decision D14). */
+    /** The arena's way out (decision D14): no piston moves it, as the altar. */
     public static final DeferredBlock<ReturnBeaconBlock> RETURN_BEACON = Content.block("return_beacon",
-            () -> new ReturnBeaconBlock(arena(MapColor.COLOR_LIGHT_BLUE).lightLevel(s -> 10).noOcclusion()));
+            () -> new ReturnBeaconBlock(arena(MapColor.COLOR_LIGHT_BLUE).lightLevel(s -> 10).noOcclusion().pushReaction(PushReaction.BLOCK)));
     /** The Trial Altar (decision G): obsidian-like (a diamond pickaxe; no piston moves it: a run is keyed by its position). */
     public static final DeferredBlock<TrialAltarBlock> TRIAL_ALTAR = Content.block("trial_altar",
             () -> new TrialAltarBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(50f, 1200f)

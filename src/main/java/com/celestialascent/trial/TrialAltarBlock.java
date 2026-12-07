@@ -34,19 +34,27 @@ public class TrialAltarBlock extends FacingBlock {
 
     /**
      * Where a player comes back to the altar at {@code altar} (a return, a respawn after a death in the trial): in front of
-     * it, else to its right, its left or behind it, where two blocks are free over something to stand on; else on top.
+     * it, else to its right, its left or behind it, where two blocks are free (passable and dry: never into water or lava)
+     * over something to stand on; else on top.
      */
     public static Vec3 standBeside(ServerLevel level, BlockPos altar) {
         BlockState s = level.getBlockState(altar);
         Direction front = s.hasProperty(FACING) ? s.getValue(FACING) : Direction.NORTH;
         for (Direction d : List.of(front, front.getClockWise(), front.getCounterClockWise(), front.getOpposite())) {
             BlockPos spot = altar.relative(d);
-            if (free(level, spot) && free(level, spot.above()) && !free(level, spot.below())) return Vec3.atBottomCenterOf(spot);
+            if (free(level, spot) && free(level, spot.above()) && ground(level, spot.below())) return Vec3.atBottomCenterOf(spot);
         }
         return Vec3.atBottomCenterOf(altar.above());
     }
 
+    /** Passable and without a fluid. */
     private static boolean free(ServerLevel level, BlockPos p) {
-        return level.getBlockState(p).getCollisionShape(level, p).isEmpty();
+        BlockState s = level.getBlockState(p);
+        return s.getCollisionShape(level, p).isEmpty() && s.getFluidState().isEmpty();
+    }
+
+    /** Something to stand on (a fluid is not). */
+    private static boolean ground(ServerLevel level, BlockPos p) {
+        return !level.getBlockState(p).getCollisionShape(level, p).isEmpty();
     }
 }

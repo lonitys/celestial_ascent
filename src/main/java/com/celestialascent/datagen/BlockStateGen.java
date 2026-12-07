@@ -10,6 +10,7 @@ import com.celestialascent.empire.PylonBlock;
 import com.celestialascent.stars.StarGatePedestalBlock;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.trial.TrialItems;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.PackOutput;
@@ -105,6 +106,13 @@ public class BlockStateGen extends BlockStateProvider {
                 }, AmethystClusterBlock.WATERLOGGED);
             } else if (block instanceof FacingBlock) {
                 horizontalBlock(block, placed(name));
+            } else if (block == TrialItems.TRIAL_STONE.get()) {
+                // the arena floor: one model in four turns (vanilla's random variant list), so its tiling does not repeat
+                ModelFile stone = placed(name);
+                simpleBlock(block, ConfiguredModel.builder().modelFile(stone)
+                        .nextModel().modelFile(stone).rotationY(90)
+                        .nextModel().modelFile(stone).rotationY(180)
+                        .nextModel().modelFile(stone).rotationY(270).build());
             } else {
                 simpleBlock(block, placed(name));
             }

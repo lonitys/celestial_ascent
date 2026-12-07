@@ -35,6 +35,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -170,6 +171,9 @@ public final class TrialWorldTests {
         CoreTests.eq(h, 15, TrialItems.TRIAL_LAMP.get().defaultBlockState().getLightEmission(), "the lamp's light");
         h.assertTrue(TrialItems.TRIAL_ALTAR.get().defaultBlockState().requiresCorrectToolForDrops(), "the altar wants its tool");
         h.assertTrue(TrialItems.TRIAL_ALTAR.get().defaultBlockState().is(BlockTags.NEEDS_DIAMOND_TOOL), "a diamond pickaxe, as obsidian");
+        CoreTests.eq(h, PushReaction.BLOCK, TrialItems.TRIAL_ALTAR.get().defaultBlockState().getPistonPushReaction(), "no piston moves the altar");
+        CoreTests.eq(h, PushReaction.BLOCK, TrialItems.RETURN_BEACON.get().defaultBlockState().getPistonPushReaction(),
+                "no piston moves the beacon: the arena's way out");
         BlockPos at = h.absolutePos(new BlockPos(8, 2, 8));
         for (Block b : List.of(TrialItems.TRIAL_STONE.get(), TrialItems.TRIAL_BRICKS.get(), TrialItems.TRIAL_LAMP.get(),
                 TrialItems.RETURN_BEACON.get(), TrialItems.TRIAL_ALTAR.get())) {
@@ -212,6 +216,62 @@ public final class TrialWorldTests {
         for (Direction d : Direction.Plane.HORIZONTAL) h.setBlock(rel.relative(d), Blocks.AIR);
         h.setBlock(rel, Blocks.AIR);
         h.succeed();
+    }
+
+    /**
+     * Task 9 fix: no spot beside the altar with a fluid in it (a player respawned into water or lava). Water in front of it,
+     * lava to its right: its left; water at head height there as well: behind it.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void standBesideTheAltarKeepsDry(GameTestHelper h) {
+        BlockPos rel = new BlockPos(8, 2, 8), abs = h.absolutePos(rel);
+        h.setBlock(rel, TrialItems.TRIAL_ALTAR.get().defaultBlockState().setValue(TrialAltarBlock.FACING, Direction.NORTH));
+        h.setBlock(rel.north(), Blocks.WATER);
+        h.setBlock(rel.east(), Blocks.LAVA);
+        CoreTests.eq(h, Vec3.atBottomCenterOf(abs.west()), TrialAltarBlock.standBeside(h.getLevel(), abs),
+                "water in front, lava to the right: to its left (west)");
+        h.setBlock(rel.west().above(), Blocks.WATER);
+        CoreTests.eq(h, Vec3.atBottomCenterOf(abs.south()), TrialAltarBlock.standBeside(h.getLevel(), abs),
+                "water at head height on the left as well: behind it (south)");
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            h.setBlock(rel.relative(d), Blocks.AIR);
+            h.setBlock(rel.relative(d).above(), Blocks.AIR);
+        }
+        h.setBlock(rel, Blocks.AIR);
+        h.succeed();
+    }
+
+    /**
+     * Task 9 fix: the floor's trial stone comes in four turns (vanilla's random variant list: one model at y 0, 90, 180 and
+     * 270), so its tiling does not repeat visibly; the bricks keep their courses (one variant). Read from the generated
+     * blockstate on the classpath (the server's resource manager holds data, not assets).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void trialStoneTurnsAtRandom(GameTestHelper h) {
+        JsonObject stone = blockstate(h, "trial_stone").getAsJsonObject("variants");
+        h.assertTrue(stone.has("") && stone.get("").isJsonArray(), "the trial stone's variant is a list: " + stone);
+        JsonArray turns = stone.getAsJsonArray("");
+        CoreTests.eq(h, 4, turns.size(), "four turns");
+        for (int i = 0; i < 4; i++) {
+            JsonObject v = turns.get(i).getAsJsonObject();
+            CoreTests.eq(h, CelestialAscent.MODID + ":block/trial_stone", v.get("model").getAsString(), "turn " + i + "'s model");
+            CoreTests.eq(h, i * 90, v.has("y") ? v.get("y").getAsInt() : 0, "turn " + i + "'s rotation");
+            h.assertFalse(v.has("x"), "turn " + i + " stays level");
+        }
+        JsonObject bricks = blockstate(h, "trial_bricks").getAsJsonObject("variants");
+        h.assertTrue(bricks.has("") && bricks.get("").isJsonObject(), "the bricks keep one variant: " + bricks);
+        h.succeed();
+    }
+
+    /** A generated blockstate of the mod, read from the classpath (as GuideTests.langFile reads the lang files). */
+    private static JsonObject blockstate(GameTestHelper h, String block) {
+        String path = "/assets/" + CelestialAscent.MODID + "/blockstates/" + block + ".json";
+        try (var in = TrialWorldTests.class.getResourceAsStream(path)) {
+            h.assertTrue(in != null, path + " exists (./gradlew runData)");
+            return JsonParser.parseReader(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
     }
 
     /** Decision C: the colosseum as placed: floor, ring, lamps, wall, barrier ring, pillars, beacon, 56 blocks clear, the arrival spots; the sweep; the clear pass. */
