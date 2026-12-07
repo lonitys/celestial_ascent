@@ -2,25 +2,219 @@ package com.celestialascent.trial;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.core.Travel;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.RespawnAnchorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import org.jetbrains.annotations.Nullable;
 
-/** The Trial's listeners (B2b decision J): the tick, deaths; later the respawn, login and logout, the stop, the no-building rule. */
+import java.util.Optional;
+
+/**
+ * The Trial's listeners (B2b decision J): the tick, deaths, the respawn, login and logout, level changes, the no-building
+ * rule; later the stop.
+ * <p>
+ * How a death, a respawn, a logout and a change of level meet the flow: each takes the player out of the run's active set
+ * at once, in its own event, before the flow's next step (which only drops players it finds gone: offline, elsewhere,
+ * dead, out of the box), so the flow never sees a run's player dead or offline and a logout always leaves its pending
+ * return. Every teleport of a run's player out of the arena (a return, the win's send-home, a respawn) comes after they
+ * left the active set, so no change of level is taken for a second leaving. A death that another listener undoes after
+ * this mod's took the stash is caught at the next tick ({@link #rescueUndoneDeaths}).
+ */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class TrialEvents {
     private TrialEvents() {}
 
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post e) {
+        rescueUndoneDeaths(e.getServer());
         TrialFlow.tick(e.getServer());
     }
 
-    /** Last, and only if no listener cancelled the death: a rush boss's death is noted by its run. */
+    /**
+     * Last, and only if no listener cancelled the death: a rush boss's death is noted by its run; a player who dies in a
+     * run keeps everything (decision D11: every slot and the XP into the stash, so nothing drops whatever keepInventory
+     * says) and is out of it.
+     */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDeath(LivingDeathEvent e) {
-        if (e.getEntity() instanceof CelestialBoss boss && boss.inRush()) TrialFlow.onBossDeath(boss);
+        if (e.getEntity() instanceof CelestialBoss boss && boss.inRush()) {
+            TrialFlow.onBossDeath(boss);
+        } else if (e.getEntity() instanceof ServerPlayer p) {
+            TrialRun run = TrialRuns.get(p.server).runOf(p.getUUID());
+            if (run == null) return;
+            TrialStash.stash(p, run.altar());
+            TrialFlow.leave(p, false);
+        }
+    }
+
+    /**
+     * A death in a run that a later listener undid (one of the same LOWEST priority registered after this mod's cancelled
+     * it, or brought the player back to life) leaves the player alive, out of the run, their things in the stash. A dead
+     * player is skipped, and the respawn gives the stash back in the same call that copies it to the new player: so a
+     * living player holds a stash only after such an undo (or a respawn listener that failed). Every tick each one gets it
+     * back at once and, while still where they died (the trial dimension, or a running arena of any level), goes to the
+     * run's altar (or their respawn point if it is gone). A stash left empty by a read is dropped.
+     */
+    static void rescueUndoneDeaths(MinecraftServer server) {
+        for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+            if (p.isDeadOrDying() || !p.hasData(TrialStash.TYPE)) continue;
+            TrialStash held = TrialStash.get(p);
+            if (held.isEmpty()) {
+                p.removeData(TrialStash.TYPE);
+                continue;
+            }
+            TrialStash.restore(p);
+            TrialRuns runs = TrialRuns.get(server);
+            if (held.altar().isPresent() && runs.runOf(p.getUUID()) == null
+                    && (Travel.TRIAL.equals(p.level().dimension()) || runs.arenaAt(p.level(), p.blockPosition()))) {
+                TrialFlow.returnToAltar(p, held.altar().get());
+            }
+        }
+    }
+
+    /**
+     * After a death in a run: the respawn beside the run's altar while it is still a Trial Altar, else the normal one
+     * (decision D11). Last, so the altar holds over another mod's general respawn rule. A charge vanilla's respawn lookup
+     * took from the player's anchor before this event goes back ({@link #giveBackAnchorCharge}).
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onRespawnPosition(PlayerRespawnPositionEvent e) {
+        if (e.isFromEndFight() || !(e.getEntity() instanceof ServerPlayer p) || !p.hasData(TrialStash.TYPE)) return;
+        Optional<GlobalPos> altar = TrialStash.get(p).altar();
+        if (altar.isEmpty()) return;
+        ServerLevel level = p.server.getLevel(altar.get().dimension());
+        if (level == null || !(level.getBlockState(altar.get().pos()).getBlock() instanceof TrialAltarBlock)) return;
+        Vec3 at = TrialAltarBlock.standBeside(level, altar.get().pos());
+        e.setDimensionTransition(new DimensionTransition(level, at, Vec3.ZERO, p.getYRot(), 0f, DimensionTransition.DO_NOTHING));
+        giveBackAnchorCharge(p, e);
+    }
+
+    /**
+     * Nothing is lost in the Trial (decision D11): vanilla's respawn lookup, run before {@link PlayerRespawnPositionEvent},
+     * took a charge of the player's respawn anchor although the altar's spot replaced the anchor's. It takes one exactly
+     * when the spawn is an anchor, not forced, and the lookup found a spot there (the original transition misses no block):
+     * that charge goes back.
+     */
+    private static void giveBackAnchorCharge(ServerPlayer p, PlayerRespawnPositionEvent e) {
+        BlockPos spawn = p.getRespawnPosition();
+        ServerLevel level = p.server.getLevel(p.getRespawnDimension());
+        if (spawn == null || level == null || p.isRespawnForced() || e.getOriginalDimensionTransition().missingRespawnBlock()) return;
+        BlockState s = level.getBlockState(spawn);
+        if (s.getBlock() instanceof RespawnAnchorBlock && s.getValue(RespawnAnchorBlock.CHARGE) < RespawnAnchorBlock.MAX_CHARGES) {
+            level.setBlock(spawn, s.setValue(RespawnAnchorBlock.CHARGE, s.getValue(RespawnAnchorBlock.CHARGE) + 1), Block.UPDATE_ALL);
+        }
+    }
+
+    /**
+     * The respawn: the stash goes back (the same slots where free; the respawn put the player at the altar already, so a
+     * pending return from a stop meanwhile is dropped), then what a login does for a player who logged in dead. First of
+     * the respawn's listeners, so each stack finds its own slot before another listener's gift takes it.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || e.isEndConquered()) return;
+        if (p.hasData(TrialStash.TYPE) && TrialStash.restore(p)) TrialRuns.get(p.server).takePendingReturn(p.getUUID());
+        welcome(p); // a pending return, the trial-dimension check, items owed
+    }
+
+    /**
+     * A run's player who logs out is out, and comes back to its altar at their next login (decision D12). It runs before
+     * the logout saves the player and before the flow's next step (which would drop the offline player without a return).
+     */
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p)) return;
+        TrialRuns runs = TrialRuns.get(p.server);
+        TrialRun run = runs.runOf(p.getUUID());
+        if (run == null) return;
+        TrialFlow.leave(p, false);
+        runs.setPendingReturn(p.getUUID(), run.altar());
+    }
+
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) welcome(p);
+    }
+
+    /**
+     * A login (public: tests call it as the login does): a pending return puts the player at its altar (or their respawn
+     * point if it is gone); a player in the trial dimension without a run (a crash) goes to their respawn point; what is
+     * owed to them is delivered (decision D15). A player who logs in dead waits: their respawn runs this ({@link #onRespawn}).
+     */
+    public static void welcome(ServerPlayer p) {
+        if (p.isDeadOrDying()) return; // on the death screen: the respawn does it
+        TrialRuns runs = TrialRuns.get(p.server);
+        GlobalPos back = runs.takePendingReturn(p.getUUID());
+        if (back != null) {
+            TrialFlow.returnToAltar(p, back);
+            p.sendSystemMessage(Component.translatable("trial.celestialascent.returned").withStyle(ChatFormatting.GOLD));
+        } else if (Travel.TRIAL.equals(p.level().dimension()) && runs.runOf(p.getUUID()) == null) {
+            TrialFlow.toRespawnPoint(p);
+        }
+        PendingItems.get(p.server).deliver(p);
+    }
+
+    /** A run's player who goes to another level by any means is out (decision D12); the start's own teleport goes into the run's level. */
+    @SubscribeEvent
+    public static void onChangedDimension(PlayerEvent.PlayerChangedDimensionEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p)) return;
+        TrialRun run = TrialRuns.get(p.server).runOf(p.getUUID());
+        if (run != null && !e.getTo().equals(run.level())) TrialFlow.leave(p, false);
+    }
+
+    /**
+     * The no-building rule (decision D9): no player but a creative one breaks or places a block, or empties a bucket, in the
+     * trial dimension, nor in a running arena of any level (the GameTests' overworld). Boss edits are no player actions.
+     * The trial dimension is refused on either side (the client predicts no bucket there either); a running arena is
+     * known to the server only.
+     */
+    public static boolean buildingRefused(@Nullable Entity who, LevelAccessor level, BlockPos pos) {
+        if (!(who instanceof Player p) || p.isCreative() || !(level instanceof Level l)) return false;
+        if (Travel.TRIAL.equals(l.dimension())) return true;
+        return l instanceof ServerLevel sl && TrialRuns.get(sl.getServer()).arenaAt(sl, pos);
+    }
+
+    @SubscribeEvent
+    public static void onBreak(BlockEvent.BreakEvent e) {
+        if (buildingRefused(e.getPlayer(), e.getLevel(), e.getPos())) e.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onPlace(BlockEvent.EntityPlaceEvent e) {
+        if (buildingRefused(e.getEntity(), e.getLevel(), e.getPos())) e.setCanceled(true);
+    }
+
+    /** NeoForge 21.1 has no bucket event: the bucket's use is refused (filled or empty, a fish bucket too). */
+    @SubscribeEvent
+    public static void onBucket(PlayerInteractEvent.RightClickItem e) {
+        if (e.getItemStack().getItem() instanceof BucketItem && buildingRefused(e.getEntity(), e.getLevel(), e.getPos())) {
+            e.setCanceled(true);
+            e.setCancellationResult(InteractionResult.FAIL);
+        }
     }
 }

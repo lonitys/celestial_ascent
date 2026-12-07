@@ -1,13 +1,16 @@
 package com.celestialascent.trial;
 
 import com.mojang.logging.LogUtils;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -90,6 +93,13 @@ public final class TrialRuns extends SavedData {
         for (TrialRun r : runs.values()) used.add(r.slot());
         for (int i = 0; i < SLOTS; i++) if (!used.contains(i)) return i;
         return -1;
+    }
+
+    /** Whether a position lies in a running arena of that level (its box, TrialArena.inside): the no-building rule (decision D9). */
+    public boolean arenaAt(Level level, BlockPos pos) {
+        Vec3 at = Vec3.atCenterOf(pos);
+        for (TrialRun r : runs.values()) if (r.level().equals(level.dimension()) && TrialArena.inside(r.centre(), at)) return true;
+        return false;
     }
 
     public Map<UUID, GlobalPos> pendingReturns() {

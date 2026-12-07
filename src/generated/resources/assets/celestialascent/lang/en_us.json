@@ -917,6 +917,7 @@
   "trial.celestialascent.refuse.off": "The Trial is off on this server.",
   "trial.celestialascent.refuse.running": "A Trial is already running at this altar.",
   "trial.celestialascent.refuse.tier": "You have not unlocked %s for this rush.",
+  "trial.celestialascent.returned": "You were brought back from the Trial to its altar.",
   "trial.celestialascent.rush.empire_abyss": "Empire & Abyss",
   "trial.celestialascent.rush.empire_abyss.condition": "Defeat the Sentinel Construct, the Ender Colossus and the Void Sovereign once.",
   "trial.celestialascent.rush.great": "Great Rush",

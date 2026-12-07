@@ -14,7 +14,9 @@ import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
 import com.celestialascent.trial.TrialStart;
 import com.celestialascent.trial.TrialTimings;
+import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
@@ -23,11 +25,14 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestRunner;
+import net.minecraft.network.Connection;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -90,6 +95,19 @@ final class TrialTestKit {
         if (now != null) list.remove(now);
     }
 
+    /** Logs a profile in again (Bosses2Tests.survivalPlayer's connection): the saved player loads, PlayerLoggedInEvent fires; removed when the test ends. */
+    static ServerPlayer login(GameTestHelper h, GameProfile profile) {
+        var server = h.getLevel().getServer();
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
+        ServerPlayer p = new ServerPlayer(server, h.getLevel(), profile, cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, p, cookie);
+        UUID id = p.getUUID();
+        afterTest(h, () -> removePlayer(h, id));
+        return p;
+    }
+
     /** A survival player (Bosses2Tests.survivalPlayer) at an absolute position, removed when the test ends. */
     static ServerPlayer player(GameTestHelper h, Vec3 at) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
@@ -121,6 +139,10 @@ final class TrialTestKit {
     static final int K_FLOW_WON_EMPTY = 41, K_FLOW_CORPSE = 42, K_FLOW_UNDONE = 43;
     /** The start's missing tests (Task 14 fix, out of the planned range): the switch off, every slot full, the roster's exclusions, a failed teleport. */
     static final int K_START_OFF = 44, K_START_FULL = 45, K_START_EXCLUDED = 46, K_START_GUARDED = 47;
+    /** The rules' grids (Task 16): the plan's 18 to 22 plus one, as Task 14's and 15's are. */
+    static final int K_DEATH = 19, K_DEATH_GONE = 20, K_LOGOUT = 21, K_LEVEL = 22, K_BUILD = 23;
+    /** The rules' guards (Task 16, out of the planned range): a death another listener cancels, keepInventory on, a re-login on the death screen, an anchor spawn. */
+    static final int K_DEATH_CANCELLED = 48, K_DEATH_KEEP_RULE = 49, K_DEATH_RELOG = 50, K_DEATH_ANCHOR = 51;
 
     /** A level no server has: a run there needs no arena, and TrialFlow ends it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

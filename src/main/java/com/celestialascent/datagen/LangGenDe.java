@@ -705,5 +705,6 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.bar.return", "Rückkehr in %s s");
         de("trial.celestialascent.won", "%s auf %s in %s gewonnen.");
         de("trial.celestialascent.failed", "Die Prüfung ist gescheitert (%s): Niemand ist mehr in der Arena, und ihre Kosten sind verbraucht.");
+        de("trial.celestialascent.returned", "Du wurdest aus der Prüfung zu ihrem Altar zurückgebracht.");
     }
 }

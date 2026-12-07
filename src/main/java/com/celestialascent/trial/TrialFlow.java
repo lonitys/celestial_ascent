@@ -1,6 +1,7 @@
 package com.celestialascent.trial;
 
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.core.Travel;
 import com.mojang.logging.LogUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -15,7 +16,6 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.portal.DimensionTransition;
-import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -221,9 +221,7 @@ public final class TrialFlow {
     public static void returnToAltar(ServerPlayer p, GlobalPos altar) {
         ServerLevel level = p.server.getLevel(altar.dimension());
         if (level != null && level.getBlockState(altar.pos()).getBlock() instanceof TrialAltarBlock) {
-            Vec3 at = TrialAltarBlock.standBeside(level, altar.pos());
-            p.teleportTo(level, at.x, at.y, at.z, p.getYRot(), p.getXRot());
-            p.resetFallDistance();
+            Travel.teleport(p, level, TrialAltarBlock.standBeside(level, altar.pos()), p.getYRot(), p.getXRot());
         } else {
             toRespawnPoint(p);
         }
@@ -232,8 +230,7 @@ public final class TrialFlow {
     /** Puts a player at their respawn point (bed or anchor without using a charge, else the world's spawn). */
     public static void toRespawnPoint(ServerPlayer p) {
         DimensionTransition t = p.findRespawnPositionAndUseSpawnBlock(true, DimensionTransition.DO_NOTHING);
-        p.teleportTo(t.newLevel(), t.pos().x, t.pos().y, t.pos().z, t.yRot(), t.xRot());
-        p.resetFallDistance();
+        Travel.teleport(p, t.newLevel(), t.pos(), t.yRot(), t.xRot());
     }
 
     /** A rush boss died (TrialEvents, LivingDeathEvent at LOWEST, uncancelled): its run notes the time, and after the last boss its winners. */
@@ -245,6 +242,21 @@ public final class TrialFlow {
         run.died(level.getGameTime());
         if (run.lastBoss()) run.holdWinners(); // decision F: those active as it dies win, whatever its death scene brings
         runs.setDirty();
+    }
+
+    /**
+     * The player leaves the run they are active in, if any (decisions D11, D12, D14): out of its active set first, then out
+     * of its bar; {@code home}: then back at its altar. A player who leaves after the last boss's death stays among the
+     * winners held then (decision F).
+     */
+    public static void leave(ServerPlayer p, boolean home) {
+        TrialRuns runs = TrialRuns.get(p.server);
+        TrialRun run = runs.runOf(p.getUUID());
+        if (run == null) return;
+        run.leave(p.getUUID());
+        run.bar().removePlayer(p);
+        runs.setDirty();
+        if (home) returnToAltar(p, run.altar());
     }
 
     /** The run's bar for its active players: the first boss, the next one, the return, counting down; hidden in a fight. */

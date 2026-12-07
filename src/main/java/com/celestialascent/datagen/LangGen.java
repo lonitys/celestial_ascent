@@ -677,5 +677,6 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.bar.return", "Return in %s s");
         add("trial.celestialascent.won", "%s won at %s in %s.");
         add("trial.celestialascent.failed", "The Trial failed (%s): nobody is left in the arena, and its costs are spent.");
+        add("trial.celestialascent.returned", "You were brought back from the Trial to its altar.");
     }
 }
