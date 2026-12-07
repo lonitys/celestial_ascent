@@ -33,6 +33,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
@@ -44,6 +45,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.IntFunction;
 import java.util.function.Supplier;
 
 /**
@@ -148,13 +150,20 @@ public final class TrialArenaMechanicsTests {
                 z -> z.shape() == shape && Math.abs(z.size() - size) < 0.01 && (!steadyOnly || z.isSteady()));
     }
 
-    /** The floor's top and the 3 blocks over it within {@code r} of C's column: what a boss's edits change. */
+    /**
+     * The tallest structure a boss raises on the floor (Task 12 fix 2): the Sentinel's pylons, the Colossus's and the Seraph's
+     * pillars, the Frost Titan's walls. The {@link #snapshot} reaches one block over it.
+     */
+    static final int TALLEST = Math.max(Math.max(SentinelConstruct.PYLON_HEIGHT, EnderColossus.PILLAR_HEIGHT),
+            Math.max(AstralSeraph.PILLAR_HEIGHT, FrostTitan.WALL_HEIGHT));
+
+    /** The floor's top and the blocks over it up to one over the {@link #TALLEST} structure, within {@code r} of C's column: what a boss's edits change. */
     static Map<BlockPos, BlockState> snapshot(ServerLevel level, BlockPos c, int r) {
         Map<BlockPos, BlockState> out = new HashMap<>();
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
                 if (dx * dx + dz * dz > r * r) continue;
-                for (int dy = -1; dy <= 3; dy++) {
+                for (int dy = -1; dy <= TALLEST; dy++) {
                     BlockPos p = c.offset(dx, dy, dz);
                     out.put(p, level.getBlockState(p));
                 }
@@ -171,6 +180,42 @@ public final class TrialArenaMechanicsTests {
             if (now != s && out.size() < 8) out.add(p + ": " + s + " -> " + now);
         });
         return out;
+    }
+
+    /**
+     * A boss's columns stand on the Trial Stone floor (Task 12 fix 2), not just in number: each of {@code blocks} is its row's
+     * block ({@code row}, the row counted from C.y); every column's foot is C.y (the floor's top + 1) with Trial Stone under
+     * it, and its {@code height} blocks reach C.y + height - 1. Fails once with every bad block or column; returns the
+     * columns' count.
+     */
+    static int standOnTheFloor(GameTestHelper h, BlockPos c, List<BlockPos> blocks, int height, IntFunction<Block> row, String what) {
+        ServerLevel level = h.getLevel();
+        List<String> bad = new ArrayList<>();
+        Map<BlockPos, List<Integer>> columns = new HashMap<>();
+        for (BlockPos p : blocks) {
+            int r = p.getY() - c.getY();
+            columns.computeIfAbsent(new BlockPos(p.getX(), 0, p.getZ()), k -> new ArrayList<>()).add(p.getY());
+            if (r < 0 || r >= height) bad.add(p.subtract(c) + ": row " + r + ", outside 0 to " + (height - 1));
+            else if (!level.getBlockState(p).is(row.apply(r))) bad.add(p.subtract(c) + ": " + level.getBlockState(p) + ", not " + row.apply(r));
+        }
+        columns.forEach((col, ys) -> {
+            int foot = ys.stream().min(Integer::compare).orElseThrow(), top = ys.stream().max(Integer::compare).orElseThrow();
+            BlockPos under = new BlockPos(col.getX(), foot - 1, col.getZ());
+            if (foot != c.getY()) bad.add("the column at " + col.offset(0, foot, 0).subtract(c) + ": its foot " + (foot - c.getY()) + " over C, not 0");
+            if (top != c.getY() + height - 1 || ys.size() != height) bad.add("the column at " + col.offset(0, foot, 0).subtract(c) + ": " + ys.size()
+                    + " blocks up to " + (top - c.getY()) + " over C, not " + height + " up to " + (height - 1));
+            if (!level.getBlockState(under).is(TrialItems.TRIAL_STONE.get())) bad.add("the column at " + col.offset(0, foot, 0).subtract(c)
+                    + ": " + level.getBlockState(under) + " under its foot, not trial stone");
+        });
+        CoreTests.eq(h, List.of(), bad, what + " stand on the trial stone floor");
+        return columns.size();
+    }
+
+    /** Every one of these positions is air (a structure taken away with its boss). */
+    static void allAir(GameTestHelper h, BlockPos c, List<BlockPos> positions, String what) {
+        List<String> left = new ArrayList<>();
+        for (BlockPos p : positions) if (!h.getLevel().getBlockState(p).isAir()) left.add(p.subtract(c) + ": " + h.getLevel().getBlockState(p));
+        CoreTests.eq(h, List.of(), left, what + " gone: air again");
     }
 
     /** The boss removed: no edit left, the floor as before. */
@@ -308,7 +353,10 @@ public final class TrialArenaMechanicsTests {
         });
     }
 
-    /** Sentinel Construct: its stage change raises four pylons round C; all restored. */
+    /**
+     * Sentinel Construct: its stage change raises four pylons round C, standing on the trial stone floor (three purpur pillars
+     * and an end rod each, from C.y up); all restored.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_sentinel", timeoutTicks = 300)
     public static void sentinelInTheArena(GameTestHelper h) {
         BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_SENTINEL);
@@ -321,18 +369,26 @@ public final class TrialArenaMechanicsTests {
         discardMinions(h, boss); // SentinelConstructTests.noDrones
         clock.at(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         int risen = START + SentinelConstruct.PYLON_HEIGHT * SentinelConstruct.PYLON_ROW_DELAY + 4;
+        List<BlockPos> pylons = new ArrayList<>();
         clock.at(risen, () -> {
-            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT * SentinelConstruct.PYLON_HEIGHT, boss.arena().positions(SentinelConstruct.PYLONS).size(),
-                    "every pylon block stands");
+            pylons.addAll(boss.arena().positions(SentinelConstruct.PYLONS));
+            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT * SentinelConstruct.PYLON_HEIGHT, pylons.size(), "every pylon block stands");
             CoreTests.eq(h, SentinelConstruct.PYLON_COUNT, boss.livePylons().size(), "four live pylons");
+            int columns = standOnTheFloor(h, c, pylons, SentinelConstruct.PYLON_HEIGHT,
+                    r -> r == SentinelConstruct.PYLON_HEIGHT - 1 ? Blocks.END_ROD : Blocks.PURPUR_PILLAR, "the pylons");
+            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT, columns, "a column per pylon");
         });
         clock.at(risen + 2, () -> {
             restored(h, boss, before);
+            allAir(h, c, pylons, "the pylons");
             h.succeed();
         });
     }
 
-    /** Ender Colossus: its stage change raises three crystal pillars and calls two guards onto the floor; all restored, the guards gone. */
+    /**
+     * Ender Colossus: its stage change raises three crystal pillars on the trial stone floor (two end stone bricks and an
+     * obsidian top each, from C.y up) and calls two guards onto the floor's top; all restored, the guards gone.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_colossus", timeoutTicks = 300)
     public static void colossusInTheArena(GameTestHelper h) {
         BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_COLOSSUS);
@@ -350,24 +406,34 @@ public final class TrialArenaMechanicsTests {
             for (BossMinion m : boss.minions()) m.setNoAi(true);
         });
         clock.at(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        List<BlockPos> pillars = new ArrayList<>();
         clock.at(5 + CelestialBoss.TRANSITION_TICKS - 2, () -> {
-            CoreTests.eq(h, EnderColossus.PILLAR_COUNT * EnderColossus.PILLAR_HEIGHT, boss.arena().positions(EnderColossus.PILLARS).size(),
-                    "every pillar block stands");
+            pillars.addAll(boss.arena().positions(EnderColossus.PILLARS));
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT * EnderColossus.PILLAR_HEIGHT, pillars.size(), "every pillar block stands");
+            int columns = standOnTheFloor(h, c, pillars, EnderColossus.PILLAR_HEIGHT,
+                    r -> r == EnderColossus.PILLAR_HEIGHT - 1 ? Blocks.OBSIDIAN : Blocks.END_STONE_BRICKS, "the crystal pillars");
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT, columns, "a column per pillar");
             List<SentinelConstruct> g = guards.get();
             CoreTests.eq(h, 2, g.size(), "two guards at stage 2");
-            for (SentinelConstruct s : g) {
-                h.assertTrue(s.onGround() || level.getBlockState(s.blockPosition().below()).isSolid(), "a guard stands on the floor");
+            for (SentinelConstruct s : g) { // on the floor's top itself (bricks under a sunk guard would be solid too)
+                h.assertTrue(Math.abs(s.getY() - c.getY()) <= 0.01, "a guard's feet at C.y, the floor's top: " + (s.getY() - c.getY()) + " over C");
+                h.assertTrue(level.getBlockState(s.blockPosition().below()).is(TrialItems.TRIAL_STONE.get()),
+                        "trial stone under a guard: " + level.getBlockState(s.blockPosition().below()));
             }
         });
         clock.at(5 + CelestialBoss.TRANSITION_TICKS, () -> {
             List<SentinelConstruct> g = guards.get();
             restored(h, boss, before);
+            allAir(h, c, pillars, "the crystal pillars");
             h.assertTrue(g.stream().allMatch(SentinelConstruct::isRemoved), "its guards went with it");
             h.succeed();
         });
     }
 
-    /** Void Sovereign: a collapse pit one block deep under its target, back after the hold; its throne crumbles the outer ring; all restored. */
+    /**
+     * Void Sovereign: a collapse pit one block deep under its target, back after the hold; its throne, centred on C (it is
+     * held there), crumbles the outer ring; all restored.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_void", timeoutTicks = 520)
     public static void voidSovereignInTheArena(GameTestHelper h) {
         BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_VOID);
@@ -379,19 +445,25 @@ public final class TrialArenaMechanicsTests {
         BossClock clock = BossClock.of(h, boss);
         pin(h, boss, inner);
         AiRuleTests.idle(boss);
+        holdInPlace(h, () -> boss); // Task 12 fix 2: it stays at C, so its throne is centred on C exactly
         BossAttack collapse = boss.attack("collapse"), throne = boss.attack("abyssal_throne");
         int impact = START + 1 + collapse.impactTick();
         clock.at(START, () -> {
             boss.setNoAi(false);
             boss.forceAttack(collapse, inner);
         });
+        // Task 12 fix 2: idle again after the impact, after the collapse's end (which sets its own cooldown, shorter than the
+        // hold) and at its return, so no second collapse comes before the throne is forced.
+        clock.at(START + collapse.duration() + 3, () -> AiRuleTests.idle(boss));
         clock.at(impact + 1, () -> {
+            AiRuleTests.idle(boss);
             h.assertTrue(level.getBlockState(c.offset(0, -1, 3)).isAir(), "the floor under the player caved in");
             h.assertTrue(level.getBlockState(c.offset(0, -2, 3)).is(TrialItems.TRIAL_BRICKS.get()), "one block deep: the bricks under it stay");
             h.assertFalse(boss.arena().positions(VoidSovereign.COLLAPSE_TAG).isEmpty(), "the pit is an arena edit");
         });
         int back = impact + VoidSovereign.COLLAPSE_HOLD + 3;
         clock.at(back, () -> {
+            AiRuleTests.idle(boss);
             h.assertTrue(level.getBlockState(c.offset(0, -1, 3)).is(TrialItems.TRIAL_STONE.get()), "the floor came back after the hold");
             h.assertTrue(boss.arena().positions(VoidSovereign.COLLAPSE_TAG).isEmpty(), "no collapse edit left");
         });
@@ -402,6 +474,7 @@ public final class TrialArenaMechanicsTests {
         });
         clock.at(crumble0 + 2, () -> {
             h.assertTrue(boss.throneRunning(), "the throne runs");
+            CoreTests.eq(h, c, boss.throneCentre(), "the throne centred on C");
             h.assertTrue(level.getBlockState(c.offset(17, -1, 0)).isAir(), "its outer ring (16 to 18) crumbled");
             h.assertTrue(level.getBlockState(c.offset(17, -2, 0)).is(TrialItems.TRIAL_BRICKS.get()), "one block deep");
             h.assertTrue(level.getBlockState(c.offset(0, -1, 3)).is(TrialItems.TRIAL_STONE.get()), "the floor within 6 stands");

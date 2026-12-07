@@ -25,6 +25,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -289,6 +290,13 @@ public final class TrialWorldTests {
         }
     }
 
+    /** Degrees between where a player at {@code at} looks with {@code yaw} (flat) and the way to C's centre. */
+    private static double offCentre(BlockPos c, Vec3 at, float yaw) {
+        double tx = c.getX() + 0.5 - at.x, tz = c.getZ() + 0.5 - at.z, r = Math.hypot(tx, tz);
+        double fx = -Math.sin(Math.toRadians(yaw)), fz = Math.cos(Math.toRadians(yaw)); // a yaw faces (-sin, cos)
+        return Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, (fx * tx + fz * tz) / r))));
+    }
+
     /** Decision C: the colosseum as placed: floor, ring, lamps, wall, barrier ring, pillars, beacon, 56 blocks clear, the arrival spots; the sweep; the clear pass. */
     @GameTest(template = CoreTests.FLOOR, batch = ARENA, timeoutTicks = 200)
     public static void colosseumGeometry(GameTestHelper h) {
@@ -355,28 +363,47 @@ public final class TrialWorldTests {
         h.assertTrue(level.getBlockState(BlockPos.containing(pad).below()).is(TrialItems.TRIAL_BRICKS.get()), "the pad's bricks");
         // Task 10 fix: the arrival arcs. Every spot of any roster size (each distinct spot, then the shared ones after them) is
         // free and on the floor, never in the beacon, the wall or a pillar; at least 26 from C, where the first boss spawns;
-        // south of C within 75 degrees of the axis. The distinct spots stand apart, so up to that many players stand alone.
+        // south of C within 75 degrees of the axis; its player faces C (Task 12 fix 2, TrialArena.arrivalYaw). The distinct spots
+        // stand apart, so up to that many players stand alone. Every bad spot is collected, and the test fails once with them all.
         int spots = TrialArena.ARRIVAL_SPOTS;
         h.assertTrue(spots >= 120, "room for a large roster: " + spots + " spots");
         List<Vec3> distinct = new ArrayList<>();
+        List<String> bad = new ArrayList<>();
         for (int i = 0; i <= Math.max(120, 2 * spots); i++) {
             Vec3 v = TrialArena.arrival(c, i);
             BlockPos at = BlockPos.containing(v);
             if (!level.getBlockState(at).isAir() || !level.getBlockState(at.above()).isAir() || level.getBlockState(at.below()).isAir()) {
-                h.fail("arrival spot " + i + " free and on the floor at " + at.subtract(c));
+                bad.add(i + ": not free and on the floor at " + at.subtract(c));
             }
             double dx = v.x - (c.getX() + 0.5), dz = v.z - (c.getZ() + 0.5), r = Math.hypot(dx, dz);
-            if (r < 26) h.fail("arrival spot " + i + " at least 26 from C, not " + r + " (at " + at.subtract(c) + ")");
+            if (r < 26) bad.add(i + ": nearer C than 26, " + r + " (at " + at.subtract(c) + ")");
             if (dz <= 0 || Math.toDegrees(Math.atan2(Math.abs(dx), dz)) > TrialArena.ARRIVAL_HALF_ANGLE + 1e-6) {
-                h.fail("arrival spot " + i + " south of C within " + TrialArena.ARRIVAL_HALF_ANGLE + " degrees of the axis: " + at.subtract(c));
+                bad.add(i + ": not south of C within " + TrialArena.ARRIVAL_HALF_ANGLE + " degrees of the axis, at " + at.subtract(c));
             }
+            double off = offCentre(c, v, TrialArena.arrivalYaw(i));
+            if (off > 1) bad.add(i + ": its yaw " + TrialArena.arrivalYaw(i) + " misses C by " + off + " degrees (at " + at.subtract(c) + ")");
             if (i < spots) distinct.add(v);
         }
         for (int i = 0; i < distinct.size(); i++) {
             for (int j = i + 1; j < distinct.size(); j++) {
-                if (distinct.get(i).distanceTo(distinct.get(j)) < 1.45) h.fail("arrival spots " + i + " and " + j + " stand apart");
+                if (distinct.get(i).distanceTo(distinct.get(j)) < 1.45) bad.add(i + " and " + j + ": closer than 1.45");
             }
         }
+        CoreTests.eq(h, List.of(), bad, "the arrival spots (free on the floor, 26 or more from C, south within 75 degrees, facing C, apart)");
+        // Task 12 fix 2: the pad's player, the farthest east and the farthest west face C within a degree (not all north).
+        int east = 0, west = 0;
+        for (int i = 0; i < distinct.size(); i++) {
+            if (distinct.get(i).x > distinct.get(east).x) east = i;
+            if (distinct.get(i).x < distinct.get(west).x) west = i;
+        }
+        h.assertTrue(distinct.get(east).x - (c.getX() + 0.5) > 20 && distinct.get(west).x - (c.getX() + 0.5) < -20,
+                "far east and far west spots: " + distinct.get(east).subtract(Vec3.atCenterOf(c)) + ", " + distinct.get(west).subtract(Vec3.atCenterOf(c)));
+        for (int i : new int[]{0, east, west}) {
+            double off = offCentre(c, distinct.get(i), TrialArena.arrivalYaw(i));
+            h.assertTrue(off <= 1, "arrival spot " + i + " at " + distinct.get(i).subtract(Vec3.atCenterOf(c)) + " faces C with yaw "
+                    + TrialArena.arrivalYaw(i) + ": " + off + " degrees off");
+        }
+        h.assertTrue(Math.abs(Mth.wrapDegrees(TrialArena.arrivalYaw(0) - 180f)) < 0.01f, "the pad's player faces north: " + TrialArena.arrivalYaw(0));
         // The sweep (decision D10): a mob and a test player inside, an item and an XP orb; a mob just outside its box (50 from C).
         Pig pig = EntityType.PIG.create(level);
         pig.moveTo(c.getX() + 5.5, c.getY(), c.getZ() + 5.5);

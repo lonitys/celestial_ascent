@@ -159,13 +159,28 @@ public final class TrialArena {
      * and west of the axis up to 75 degrees from it; then the arc of radius 33, then that of 27 ({@link #ARRIVAL_RINGS}).
      * Spots within 1.5 of the beacon or a pillar are left out (the floor's lamps are flush with it, walkable floor). Past
      * the last of the {@link #ARRIVAL_SPOTS} spots a roster shares the two outer arcs' spots (players standing in each other
-     * come to no harm). So no roster size puts anyone in the beacon, the wall or a pillar. The players face north, toward C
-     * (TrialStart's teleport).
+     * come to no harm). So no roster size puts anyone in the beacon, the wall or a pillar. Each player faces C from their
+     * spot ({@link #arrivalYaw}, TrialStart's teleport): the pad's faces north, a spot east of the axis faces west of north.
      */
     public static Vec3 arrival(BlockPos centre, int index) {
-        int n = ARRIVALS.size(), i = Math.max(0, index);
-        Vec3 at = i < n ? ARRIVALS.get(i) : OUTER_ARRIVALS.get((i - n) % OUTER_ARRIVALS.size());
+        Vec3 at = spot(index);
         return new Vec3(centre.getX() + 0.5 + at.x, centre.getY(), centre.getZ() + 0.5 + at.z);
+    }
+
+    /**
+     * The yaw the {@code index}th arriving player faces (Task 12 fix 2): from their {@link #arrival} spot towards C, so
+     * the players on the arcs face the centre, where the first boss comes, not all north. Minecraft's yaw: 0 faces south
+     * (+z), 90 west, 180 north; the pad's spot, due south of C, faces 180.
+     */
+    public static float arrivalYaw(int index) {
+        Vec3 at = spot(index); // C's centre seen from here: (-at.x, -at.z), and a yaw faces (-sin, cos)
+        return (float) Math.toDegrees(Math.atan2(at.x, -at.z));
+    }
+
+    /** The {@code index}th arrival spot relative to C's centre (x and z): a spot of its own, or past them a shared outer one. */
+    private static Vec3 spot(int index) {
+        int n = ARRIVALS.size(), i = Math.max(0, index);
+        return i < n ? ARRIVALS.get(i) : OUTER_ARRIVALS.get((i - n) % OUTER_ARRIVALS.size());
     }
 
     /** The spots of these arcs in order, relative to C's centre: on each, the axis first, then alternately east and west of it. */
