@@ -138,6 +138,16 @@ public final class CelestialJeiPlugin implements IModPlugin {
         trophies.add(new ItemStack(AscensionItems.TROPHY_ITEM.get()));
         for (AscensionTier t : AscensionCategory.recipes()) trophies.addAll(AscensionCategory.trophies(t));
         info(registration, trophies, "ascension_trophy");
+        // B2b: the Trial's items. Each rush trophy (rush and tier) is an item of its own to JEI (registerItemSubtypes), so
+        // every one carries the page, the plain one too; the Trial Altar's recipe shows by itself.
+        info(registration, List.of(new ItemStack(com.celestialascent.trial.TrialItems.TRIAL_STAR.get())), "trial_star");
+        List<ItemStack> rushTrophies = new ArrayList<>();
+        rushTrophies.add(new ItemStack(com.celestialascent.trial.TrialItems.RUSH_TROPHY_ITEM.get()));
+        for (com.celestialascent.trial.Rush r : com.celestialascent.trial.Rush.values()) {
+            for (AscensionTier t : AscensionTier.values()) rushTrophies.add(com.celestialascent.trial.TrialItems.rushTrophy(r, t));
+        }
+        info(registration, rushTrophies, "rush_trophy");
+        info(registration, List.of(new ItemStack(com.celestialascent.trial.TrialItems.TRIAL_ALTAR.get())), "trial_altar");
         // The Celestial Crystal belongs to the trade city update; look it up so this builds without it.
         Optional<Item> crystal = BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "celestial_crystal"));
         crystal.ifPresent(item -> info(registration, List.of(new ItemStack(item)), "celestial_crystal"));
@@ -168,6 +178,7 @@ public final class CelestialJeiPlugin implements IModPlugin {
     /**
      * Each boss's splitter, and each boss and tier's trophy, as an item of its own (B2a): JEI lists the ten splitters the
      * creative tab shows, and a lookup on one finds its own boss's pages. A plain splitter or trophy (no boss) is the item.
+     * B2b: each rush trophy too, by the rush and tier its block-state component carries (the 20 the creative tab shows).
      */
     @Override
     public void registerItemSubtypes(ISubtypeRegistration registration) {
@@ -188,6 +199,23 @@ public final class CelestialJeiPlugin implements IModPlugin {
         };
         registration.registerSubtypeInterpreter(AscensionItems.SPLITTER.get(), byBoss);
         registration.registerSubtypeInterpreter(AscensionItems.TROPHY_ITEM.get(), byBoss);
+        // B2b: a rush trophy's rush and tier (its block-state component); one without a rush is the plain item.
+        registration.registerSubtypeInterpreter(com.celestialascent.trial.TrialItems.RUSH_TROPHY_ITEM.get(), new ISubtypeInterpreter<>() {
+            @Override
+            public Object getSubtypeData(ItemStack stack, UidContext context) {
+                var props = stack.get(net.minecraft.core.component.DataComponents.BLOCK_STATE);
+                if (props == null) return null;
+                com.celestialascent.trial.Rush rush = props.get(com.celestialascent.trial.RushTrophyBlock.RUSH);
+                Integer tier = props.get(com.celestialascent.trial.RushTrophyBlock.TIER);
+                return rush == null ? null : rush.key() + "/" + (tier == null ? 1 : tier);
+            }
+
+            @Override
+            public String getLegacyStringSubtypeInfo(ItemStack stack, UidContext context) {
+                Object data = getSubtypeData(stack, context);
+                return data == null ? "" : data.toString();
+            }
+        });
     }
 
     @Override

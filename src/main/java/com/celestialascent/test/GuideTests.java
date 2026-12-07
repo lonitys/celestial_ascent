@@ -25,6 +25,13 @@ import com.celestialascent.guide.GuideUi;
 import com.celestialascent.guide.NextStep;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.trial.Rush;
+import com.celestialascent.trial.TrialArena;
+import com.celestialascent.trial.TrialFlow;
+import com.celestialascent.trial.TrialRecords;
+import com.celestialascent.trial.TrialRun;
+import com.celestialascent.trial.TrialStart;
+import com.celestialascent.trial.TrialTimings;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.minecraft.gametest.framework.GameTest;
@@ -786,6 +793,198 @@ public final class GuideTests {
         for (String part : List.of("Bronze für Stufe II", "Silber für III", "Gold für IV", "Sternenlicht für V")) {
             h.assertTrue(trophyDe.contains(part) && de.get(p + "rewards.text").contains(part), "the German trophy's frames: \"" + part + "\": " + trophyDe);
         }
+        h.succeed();
+    }
+
+    /** The rush trophy's frames, tier I to V, as the Codex and the JEI page name them (English, German). */
+    static final List<String> RUSH_FRAMES = List.of("starstone for tier I", "bronze for II", "silver for III", "gold for IV", "starlight for V"),
+            RUSH_FRAMES_DE = List.of("Sternstein für Stufe I", "Bronze für II", "Silber für III", "Gold für IV", "Sternenlicht für V");
+
+    /** Asserts that {@code text} names {@code names} in this order in the sentence that starts with {@code start}. */
+    private static void namesInOrder(GameTestHelper h, String text, String start, List<String> names) {
+        int at = text.indexOf(start);
+        h.assertTrue(at >= 0, "\"" + start + "\" in: " + text);
+        int end = text.indexOf(". ", at), pos = at + start.length();
+        if (end < 0) end = text.length();
+        for (String name : names) {
+            int i = text.indexOf(name, pos);
+            h.assertTrue(i >= 0 && i < end, start + " names " + name + " next (in ladder order): " + text);
+            pos = i + name.length();
+        }
+    }
+
+    /**
+     * The chapter "The Trial" (B2b decision I and the coordinator's amendment: the behaviour as built): right after Ascension
+     * Tiers, every string in both generated language files, German numbers and the B2b terms, and every number and fact the
+     * code's: each rush's bosses in ladder order (Rush.bosses), the altar's recipe, a seal per boss and the splitters per
+     * tier (Rush, AscensionTier), the roster's radius, the arrival on the south side and the first boss's delay, the pause,
+     * the heal to half, the return after a win, the beacon's window and gap, the rewards x1.5 and their splitters per tier
+     * (Rush.splitterReward), the rush trophy's frames, the best five times, the switch's config key.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void trialChapter(GameTestHelper h) {
+        GuideBook.Chapter c = GuideChapters.byId("trial");
+        h.assertTrue(c != null, "the codex has a Trial chapter");
+        List<String> order = GuideChapters.ALL.stream().map(GuideBook.Chapter::id).toList();
+        h.assertTrue(order.indexOf("trial") == order.indexOf("ascension_tiers") + 1, "right after Ascension Tiers: " + order);
+        Map<String, String> en = langFile("en_us"), de = langFile("de_de");
+        CoreTests.eq(h, "The Trial", en.get(c.titleKey()), "the English title");
+        CoreTests.eq(h, "Die Prüfung", de.get(c.titleKey()), "the German title");
+        List<String> keys = new ArrayList<>();
+        keys.add(c.titleKey());
+        for (GuideBook.Element e : c.elements()) {
+            if (e instanceof GuideBook.Heading hd) keys.add(hd.key());
+            else if (e instanceof GuideBook.Text t) keys.add(t.key());
+        }
+        var strings = GuideBook.strings();
+        StringBuilder allEn = new StringBuilder(), allDe = new StringBuilder();
+        for (String key : keys) {
+            String e = en.get(key), d = de.get(key);
+            h.assertTrue(e != null && !e.isBlank() && !e.equals(key), "English text for " + key + " (run runData?)");
+            h.assertTrue(d != null && !d.isBlank() && !d.equals(key), "German text for " + key + " (run runData?)");
+            h.assertTrue(!e.equals(d), "German differs from English: " + key);
+            CoreTests.eq(h, strings.get(key)[0], e, "en_us is up to date for " + key);
+            CoreTests.eq(h, strings.get(key)[1], d, "de_de is up to date for " + key);
+            h.assertFalse(d.matches("(?s).*\\d\\.\\d.*"), "no decimal point in German: " + d);
+            h.assertFalse(d.matches("(?s).*\\d%.*"), "a space before the percent sign in German: " + d);
+            allEn.append(e).append('\n');
+            allDe.append(d).append('\n');
+        }
+        // The B2b terms in German, and the blocks and items by the names the language files give them.
+        for (String term : List.of("Ansturm", "Anstürme", "Prüfung", "Durchgang", "Stufe", "Aufstiegssiegel", "Aufstiegssplitter",
+                de.get("block.celestialascent.trial_altar"), de.get("block.celestialascent.return_beacon"), de.get("item.celestialascent.trial_star"),
+                de.get("block.celestialascent.rush_trophy"))) {
+            h.assertTrue(term != null && allDe.indexOf(term) >= 0, "the German chapter uses \"" + term + "\"");
+        }
+        for (String name : List.of(en.get("block.celestialascent.trial_altar"), en.get("block.celestialascent.return_beacon"), en.get("item.celestialascent.trial_star"))) {
+            h.assertTrue(name != null && allEn.indexOf(name) >= 0, "the chapter names the " + name);
+        }
+        String p = GuideBook.PREFIX + "trial.";
+
+        // The rushes: each region rush's bosses in ladder order after its name, the Great Rush all ten from first to last.
+        String rushes = en.get(p + "rushes.text"), rushesDe = de.get(p + "rushes.text");
+        for (Rush r : List.of(Rush.TITANS, Rush.EMPIRE_ABYSS, Rush.STARS)) {
+            List<String> names = r.bosses().stream().map(b -> en.get("entity." + b.getNamespace() + "." + b.getPath())).toList();
+            List<String> namesDe = r.bosses().stream().map(b -> de.get("entity." + b.getNamespace() + "." + b.getPath())).toList();
+            namesInOrder(h, rushes, en.get("trial.celestialascent.rush." + r.key()) + ": ", names);
+            namesInOrder(h, rushesDe, de.get("trial.celestialascent.rush." + r.key()) + ": ", namesDe);
+        }
+        List<ResourceLocation> all = Rush.GREAT.bosses();
+        CoreTests.eq(h, 10, all.size(), "the Great Rush: all ten bosses");
+        java.util.function.BiFunction<Map<String, String>, ResourceLocation, String> name = (lang, b) -> lang.get("entity." + b.getNamespace() + "." + b.getPath());
+        h.assertTrue(rushes.contains(en.get("trial.celestialascent.rush.great") + ": all ten in turn, from the " + name.apply(en, all.get(0)) + " to the "
+                + name.apply(en, all.get(all.size() - 1))), "the Great Rush's bosses: " + rushes);
+        h.assertTrue(rushesDe.contains(de.get("trial.celestialascent.rush.great") + ": alle zehn nacheinander, vom " + name.apply(de, all.get(0)) + " bis zum "
+                + name.apply(de, all.get(all.size() - 1))), "the German Great Rush's bosses: " + rushesDe);
+        h.assertTrue(rushes.contains("once you have defeated each of its bosses once") && rushes.contains("once you have won the other three rushes at any tier"),
+                "the unlocks (Rush.unlocked): " + rushes);
+        h.assertTrue(rushesDe.contains("sobald du jeden seiner Bosse einmal besiegt hast") && rushesDe.contains("sobald du die anderen drei Anstürme auf beliebiger Stufe gewonnen hast"),
+                "the German unlocks: " + rushesDe);
+
+        // The altar: its recipe, the roster's radius, a seal per boss, from tier III on a single summon's splitters of each boss.
+        var recipe = h.getLevel().getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "trial_altar"));
+        h.assertTrue(recipe.isPresent(), "the Trial Altar's recipe");
+        var ingredients = recipe.get().value().getIngredients();
+        long seals = ingredients.stream().filter(i -> i.test(new ItemStack(com.celestialascent.boss.ascension.AscensionItems.SEAL.get()))).count();
+        long obsidian = ingredients.stream().filter(i -> i.test(new ItemStack(Items.OBSIDIAN))).count();
+        long lodestone = ingredients.stream().filter(i -> i.test(new ItemStack(Items.LODESTONE))).count();
+        CoreTests.eq(h, 1L, lodestone, "one lodestone");
+        CoreTests.eq(h, (long) ingredients.size(), seals + obsidian + lodestone, "nothing else in the recipe");
+        String altar = en.get(p + "altar.text"), altarDe = de.get(p + "altar.text");
+        h.assertTrue(altar.contains("from " + seals + " Ascension Seals, " + obsidian + " obsidian and a lodestone"), "the recipe: " + altar);
+        h.assertTrue(altarDe.contains("aus " + seals + " Aufstiegssiegeln, " + obsidian + " Obsidian und einem Leitstein"), "the German recipe: " + altarDe);
+        int radius = (int) TrialStart.ROSTER_RADIUS;
+        CoreTests.eq(h, (double) radius, TrialStart.ROSTER_RADIUS, "a whole number of blocks");
+        h.assertTrue(altar.contains("within " + radius + " blocks") && altarDe.contains("Umkreis von " + radius + " Blöcken"), "the roster's radius: " + altar);
+        for (Rush r : Rush.values()) CoreTests.eq(h, r.bosses().size(), r.seals(), r + ": a seal per boss");
+        h.assertTrue(altar.contains("1 Ascension Seal per boss") && altarDe.contains("1 Aufstiegssiegel je Boss"), "a seal per boss");
+        for (AscensionTier t : AscensionTier.values()) CoreTests.eq(h, t.splitters(), Rush.STARS.splittersPerBoss(t), "a single summon's splitters at " + t.roman());
+        CoreTests.eq(h, 0, Rush.STARS.splittersPerBoss(AscensionTier.II), "no splitters below tier III");
+        String cost = "(" + Rush.STARS.splittersPerBoss(AscensionTier.III) + " at tier III, " + Rush.STARS.splittersPerBoss(AscensionTier.IV) + " at IV, "
+                + Rush.STARS.splittersPerBoss(AscensionTier.V) + " at V)";
+        String costDe = "(" + Rush.STARS.splittersPerBoss(AscensionTier.III) + " auf Stufe III, " + Rush.STARS.splittersPerBoss(AscensionTier.IV) + " auf IV, "
+                + Rush.STARS.splittersPerBoss(AscensionTier.V) + " auf V)";
+        h.assertTrue(altar.contains("from tier III on") && altar.contains(cost) && altarDe.contains("ab Stufe III") && altarDe.contains(costDe), "the splitters: " + altar);
+
+        // The run: the arrival on the south side (every spot), the first boss's delay, the pause, the heal to half, the return.
+        for (int i = 0; i < TrialArena.ARRIVAL_SPOTS + 3; i++) {
+            h.assertTrue(TrialArena.arrival(net.minecraft.core.BlockPos.ZERO, i).z > 1, "arrival spot " + i + " south of the centre");
+        }
+        String flow = en.get(p + "flow.text"), flowDe = de.get(p + "flow.text");
+        h.assertTrue(flow.contains("arrives on the south side") && flowDe.contains("auf der Südseite"), "the arrival: " + flow);
+        int arrival = TrialTimings.DEFAULT.arrival() / 20, pause = TrialTimings.DEFAULT.pause() / 20, back = TrialTimings.DEFAULT.returning() / 20;
+        h.assertTrue(flow.contains(arrival + " seconds after the arrival") && flowDe.contains(arrival + " Sekunden nach der Ankunft"), "the first boss's delay: " + flow);
+        h.assertTrue(flow.contains(pause + "-second pause") && flowDe.contains("Pause von " + pause + " Sekunden"), "the pause: " + flow);
+        CoreTests.eq(h, 0.5f, TrialFlow.HEAL_SHARE, "the heal the text calls half");
+        h.assertTrue(flow.contains("healed to half") && flowDe.contains("auf die Hälfte geheilt"), "healed to half");
+        h.assertTrue(flow.contains(back + " seconds after a win") && flowDe.contains(back + " Sekunden nach einem Sieg"), "the return after a win: " + flow);
+        String build = en.get(p + "flow.build"), buildDe = de.get(p + "flow.build");
+        h.assertTrue(build.contains("creative mode") && buildDe.contains("Kreativmodus"), "the no-building rule spares creative players: " + build);
+
+        // Death and leaving: the respawn beside the altar; the beacon at the south edge, its gap and window; the refunds.
+        String death = en.get(p + "death.text"), deathDe = de.get(p + "death.text");
+        h.assertTrue(death.contains("respawn beside the altar while it stands") && deathDe.contains("neben dem Altar wieder, solange er steht"), "the respawn: " + death);
+        CoreTests.eq(h, 0, TrialArena.BEACON.getX(), "the beacon on the centre's line");
+        h.assertTrue(TrialArena.BEACON.getZ() > TrialArena.PILLAR_RADIUS, "the beacon at the south edge, beyond the pillars");
+        String beacon = en.get(p + "death.beacon"), beaconDe = de.get(p + "death.beacon");
+        CoreTests.eq(h, 10, TrialRun.MIN_GAP, "the gap the text calls half a second");
+        int window = TrialTimings.DEFAULT.giveUpWindow() / 20;
+        h.assertTrue(beacon.contains("at the arena's south edge") && beaconDe.contains("am Südrand der Arena"), "the beacon's place: " + beacon);
+        h.assertTrue(beacon.contains("at least half a second and at most " + window + " seconds after the first"), "the beacon's gap and window: " + beacon);
+        h.assertTrue(beaconDe.contains("frühestens eine halbe Sekunde und spätestens " + window + " Sekunden nach dem ersten"), "the German beacon: " + beaconDe);
+        String stop = en.get(p + "death.stop"), stopDe = de.get(p + "death.stop");
+        h.assertTrue(stop.contains("unless the run was already won") && stopDe.contains("außer der Durchgang war schon gewonnen"), "a won run is not refunded: " + stop);
+        h.assertTrue(stop.contains("Empty Throne") && stop.contains("Abyssal Beacon") && stopDe.contains("Leeren Thron") && stopDe.contains("Abgrundleuchtfeuer"),
+                "the summons refunded too: " + stop);
+
+        // The rewards: x1.5 of a single win's splitters (II 1, III 3, IV 4, V 6, none at I) and coins, the trophy's frames, the best five.
+        String rewards = en.get(p + "rewards.text"), rewardsDe = de.get(p + "rewards.text");
+        CoreTests.eq(h, 1.5, Rush.REWARD, "the rewards the text calls one and a half times");
+        h.assertTrue(rewards.contains("one and a half times") && rewardsDe.contains("eineinhalbmal"), "x1.5");
+        CoreTests.eq(h, 0, Rush.STARS.splitterReward(AscensionTier.I), "no splitters at tier I");
+        String seq = Rush.STARS.splitterReward(AscensionTier.II) + " at tier II, " + Rush.STARS.splitterReward(AscensionTier.III) + " at III, "
+                + Rush.STARS.splitterReward(AscensionTier.IV) + " at IV, " + Rush.STARS.splitterReward(AscensionTier.V) + " at V; none at tier I";
+        String seqDe = Rush.STARS.splitterReward(AscensionTier.II) + " auf Stufe II, " + Rush.STARS.splitterReward(AscensionTier.III) + " auf III, "
+                + Rush.STARS.splitterReward(AscensionTier.IV) + " auf IV, " + Rush.STARS.splitterReward(AscensionTier.V) + " auf V; keine auf Stufe I";
+        h.assertTrue(rewards.contains(seq) && rewardsDe.contains(seqDe), "the splitters per tier: " + seq);
+        h.assertTrue(rewards.contains("one and a half times the normal coin loot") && rewardsDe.contains("des Eineinhalbfachen der normalen Münzbeute"), "the coins: " + rewards);
+        for (int i = 0; i < AscensionTier.MAX; i++) {
+            h.assertTrue(rewards.contains(RUSH_FRAMES.get(i)) && rewardsDe.contains(RUSH_FRAMES_DE.get(i)), "the rush trophy's frame at tier " + (i + 1) + ": " + rewards);
+        }
+        CoreTests.eq(h, 5, TrialRecords.KEEP, "the best times the text calls five");
+        h.assertTrue(en.get(p + "rewards.times").contains("five best times") && de.get(p + "rewards.times").contains("fünf besten Zeiten"), "the best five");
+
+        // The switch: its section and key.
+        List<String> path = com.celestialascent.core.ModConfig.ASCENSION_TRIAL_ENABLED.getPath();
+        String config = en.get(p + "config"), configDe = de.get(p + "config");
+        h.assertTrue(config.contains("section " + path.get(0)) && config.contains(path.get(path.size() - 1))
+                && configDe.contains("Abschnitt " + path.get(0)) && configDe.contains(path.get(path.size() - 1)), "the config tip names " + path + ": " + config);
+        h.succeed();
+    }
+
+    /**
+     * B2b's JEI pages: the Trial Star, the rush trophy, the Trial Altar, in both languages with German numbers; the trophy's
+     * frames and the altar's radius and seals as the Codex chapter says them.
+     */
+    @GameTest(template = CoreTests.FLOOR)
+    public static void trialJeiTexts(GameTestHelper h) {
+        Map<String, String> en = langFile("en_us"), de = langFile("de_de");
+        for (String key : List.of("jei.celestialascent.info.trial_star", "jei.celestialascent.info.rush_trophy", "jei.celestialascent.info.trial_altar")) {
+            h.assertTrue(en.get(key) != null && !en.get(key).isBlank(), "English " + key + " (run runData?)");
+            h.assertTrue(de.get(key) != null && !de.get(key).isBlank() && !de.get(key).equals(en.get(key)), "German " + key);
+            h.assertFalse(de.get(key).matches("(?s).*\\d\\.\\d.*"), "no decimal point in German: " + de.get(key));
+            h.assertFalse(de.get(key).matches("(?s).*\\d%.*"), "a space before the percent sign in German: " + de.get(key));
+        }
+        String star = en.get("jei.celestialascent.info.trial_star"), starDe = de.get("jei.celestialascent.info.trial_star");
+        h.assertTrue(star.contains("first win of each rush at each tier") && starDe.contains("ersten Sieg jedes Ansturms auf jeder Stufe"), "the star's first wins: " + star);
+        String trophy = en.get("jei.celestialascent.info.rush_trophy"), trophyDe = de.get("jei.celestialascent.info.rush_trophy");
+        for (int i = 0; i < AscensionTier.MAX; i++) {
+            h.assertTrue(trophy.contains(RUSH_FRAMES.get(i)) && trophyDe.contains(RUSH_FRAMES_DE.get(i)), "the rush trophy's frame at tier " + (i + 1) + ": " + trophy);
+        }
+        int radius = (int) TrialStart.ROSTER_RADIUS;
+        String altar = en.get("jei.celestialascent.info.trial_altar"), altarDe = de.get("jei.celestialascent.info.trial_altar");
+        h.assertTrue(altar.contains("within " + radius + " blocks") && altarDe.contains("Umkreis von " + radius + " Blöcken"), "the altar's page quotes the roster's radius: " + altar);
+        h.assertTrue(altar.contains("1 Ascension Seal per boss") && altarDe.contains("1 Aufstiegssiegel je Boss"), "and a seal per boss: " + altar);
         h.succeed();
     }
 
