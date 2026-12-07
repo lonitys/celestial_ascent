@@ -3295,7 +3295,17 @@ Base commit: `1244edfc` (the plan commit on top of `957ea80c`; it adds only the 
   Every boss's home is C. Edits reach 32 from home, the leash is 48: the wall at 40.5 to 42.5 keeps both. Slots on a
   2048-block grid (participants look 64 blocks round a boss: instances never see each other).
 
-(Tasks 11 to 13 add each boss's result.)
+- **The titans in the colosseum (Task 11, `b2b_arena_*`).** Frost: the stage freeze turns the trial stone within 8 to
+  packed ice (197 tops: every column within 8; the test asks at least 150), its three walls stand (129 blocks; at least
+  30). Tide: the tide stands (409 edits: 349 water, 60 reef; more than 100), a water source 5 out; in the test
+  overworld's plains, the trial's warm biome being checked by its JSON.
+  Storm: 6 rods of 6 (at least 4; the minions taken away as they come; a wisp in a spot takes a rod, decision of
+  3c6cfc1b), two lightning rods each. Magma: the trial stone cracks; 90 cracks at stage 2 (the test's own crack among
+  them; at least 21), magma with air over it. Every edit restored after the boss's removal (no edit left, the floor's
+  top and the 3 blocks over it within 32 of C as before, no water left). The counts are one run's: the rods' and the
+  cracks' angles are random.
+
+(Tasks 12 and 13 add the others.)
 
 ### Decisions taken where the spec was silent
 
