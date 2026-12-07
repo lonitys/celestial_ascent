@@ -4,12 +4,14 @@ import com.celestialascent.armor.ArmorAbility;
 import com.celestialascent.core.Travel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.HashMap;
@@ -24,22 +26,38 @@ public class VoidAbilities implements ArmorAbility {
     public static final int DASH_COOLDOWN = 80;
     private final Map<UUID, Long> lastDash = new HashMap<>();
     private final Map<UUID, Long> invulnerableUntil = new HashMap<>();
-    private final Map<UUID, BlockPos> lastFooting = new HashMap<>();
+    /** Where each wearer last stood, and in which level: a footing is the way back only in its own level. */
+    private final Map<UUID, Footing> lastFooting = new HashMap<>();
+
+    private record Footing(ResourceKey<Level> level, BlockPos pos) {}
 
     @Override
     public void tick(ServerPlayer p) {
         if (p.hasEffect(MobEffects.WITHER)) p.removeEffect(MobEffects.WITHER);
         if (p.hasEffect(MobEffects.DARKNESS)) p.removeEffect(MobEffects.DARKNESS);
-        if (p.onGround()) lastFooting.put(p.getUUID(), p.blockPosition());
+        if (p.onGround()) lastFooting.put(p.getUUID(), new Footing(p.level().dimension(), p.blockPosition()));
         boolean intoVoid = p.getY() < p.level().getMinBuildHeight() - 8;
         // In the Fallen Stars the void is the way into the Abyss, so it is left alone there.
         if (intoVoid && p.level().dimension() != Travel.FALLEN_STARS) {
-            BlockPos back = lastFooting.getOrDefault(p.getUUID(), p.level().getSharedSpawnPos());
+            BlockPos back = rescueSpot(p);
+            if (back == null) return;
             p.teleportTo(back.getX() + 0.5, back.getY() + 1, back.getZ() + 0.5);
             p.resetFallDistance();
             p.setDeltaMovement(Vec3.ZERO);
             p.serverLevel().playSound(null, back, SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 0.5f);
         }
+    }
+
+    /**
+     * Where the void rescue puts a wearer back: its last footing if it stood in this level; with none here, the shared
+     * spawn position, but only in the overworld, whose spawn it is; else nowhere, and the void claims the wearer as it would
+     * anyone. A footing (or the spawn) of another level lies over this level's void, and the rescue would loop until the
+     * void's damage killed the wearer.
+     */
+    private BlockPos rescueSpot(ServerPlayer p) {
+        Footing f = lastFooting.get(p.getUUID());
+        if (f != null && f.level() == p.level().dimension()) return f.pos();
+        return p.level().dimension() == Level.OVERWORLD ? p.level().getSharedSpawnPos() : null;
     }
 
     @Override

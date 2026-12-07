@@ -2,6 +2,7 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
+import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.compat.Emc;
@@ -17,7 +18,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
@@ -26,6 +30,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -57,7 +62,8 @@ public final class TrialWorldTests {
         JsonObject type = data(h, "dimension_type/trial.json");
         CoreTests.eq(h, 18000L, type.get("fixed_time").getAsLong(), "a fixed night");
         h.assertTrue(type.get("has_skylight").getAsBoolean() && !type.get("has_ceiling").getAsBoolean(), "an open sky");
-        CoreTests.eq(h, "celestialascent:fallen_stars", type.get("effects").getAsString(), "the Fallen Stars' sky");
+        CoreTests.eq(h, Travel.FALLEN_STARS.location().toString(), type.get("effects").getAsString(), "the Fallen Stars' sky (the key SkyRenderer registers)");
+        h.assertTrue(type.has("infiniburn") && type.get("infiniburn").getAsString().startsWith("#"), "infiniburn set to a block tag");
         CoreTests.eq(h, 0.4, type.get("ambient_light").getAsDouble(), "readable without torches");
         CoreTests.eq(h, 0, type.get("min_y").getAsInt(), "min_y");
         CoreTests.eq(h, 256, type.get("height").getAsInt(), "height");
@@ -81,6 +87,57 @@ public final class TrialWorldTests {
         for (var e : biome.getAsJsonObject("spawners").entrySet()) CoreTests.eq(h, 0, e.getValue().getAsJsonArray().size(), "no " + e.getKey() + " spawns");
         JsonArray features = biome.getAsJsonArray("features");
         for (int i = 0; i < features.size(); i++) CoreTests.eq(h, 0, features.get(i).getAsJsonArray().size(), "no features at step " + i);
+        h.assertTrue(biome.has("carvers") && biome.get("carvers").isJsonObject(), "a carvers entry");
+        for (var e : biome.getAsJsonObject("carvers").entrySet()) {
+            h.assertTrue(e.getValue().isJsonArray() && e.getValue().getAsJsonArray().isEmpty(), "no " + e.getKey() + " carvers");
+        }
+        h.succeed();
+    }
+
+    /**
+     * The Void set's void rescue keeps to the level of its footing (Task 8 fix; it predates B2b): a footing noted in one level
+     * is never the way back in another, where it lies over that level's void. Footing in the test's overworld, then below the
+     * Nether's rescue height: no rescue there (no footing of its own, and the shared spawn is the overworld's). A footing in
+     * the Nether brings the wearer back there; back in the overworld with only that one, the overworld's own spawn as before.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = DIMENSION, timeoutTicks = 100)
+    public static void voidRescueKeepsToTheLevelOfItsFooting(GameTestHelper h) {
+        ServerLevel overworld = h.getLevel();
+        ServerLevel nether = overworld.getServer().getLevel(Level.NETHER);
+        h.assertTrue(nether != null, "the test server's Nether");
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
+        p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Abyss.VOID_HELMET.get()));
+        p.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Abyss.VOID_CHESTPLATE.get()));
+        p.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Abyss.VOID_LEGGINGS.get()));
+        p.setItemSlot(EquipmentSlot.FEET, new ItemStack(Abyss.VOID_BOOTS.get()));
+        p.setOnGround(true);
+        ArmorSets.onTick(new PlayerTickEvent.Post(p)); // the set's tick notes the footing in the overworld
+        BlockPos footing = p.blockPosition();
+        p.setOnGround(false);
+        // Into the Nether, right under the overworld footing's column and below the Nether's rescue height.
+        double low = nether.getMinBuildHeight() - 20;
+        p.teleportTo(nether, footing.getX() + 0.5, low, footing.getZ() + 0.5, 0, 0);
+        h.assertTrue(p.level() == nether, "the wearer is in the Nether");
+        Vec3 fell = p.position();
+        ArmorSets.onTick(new PlayerTickEvent.Post(p));
+        h.assertTrue(p.level() == nether && p.position().equals(fell),
+                "no rescue to the overworld's footing in the Nether: " + fell + " became " + p.position());
+        // A footing of the Nether's own brings the wearer back there.
+        BlockPos netherFooting = new BlockPos(footing.getX() + 37, 140, footing.getZ() - 23);
+        p.teleportTo(netherFooting.getX() + 0.5, netherFooting.getY(), netherFooting.getZ() + 0.5);
+        p.setOnGround(true);
+        ArmorSets.onTick(new PlayerTickEvent.Post(p));
+        p.setOnGround(false);
+        p.teleportTo(netherFooting.getX() + 0.5, low, netherFooting.getZ() + 0.5);
+        ArmorSets.onTick(new PlayerTickEvent.Post(p));
+        CoreTests.eq(h, netherFooting.above(), p.blockPosition(), "back at the Nether's footing");
+        h.assertTrue(p.level() == nether, "still in the Nether");
+        // Back in the overworld with only the Nether's footing noted: the overworld's own spawn, as the set always did.
+        p.teleportTo(overworld, netherFooting.getX() + 0.5, overworld.getMinBuildHeight() - 20, netherFooting.getZ() + 0.5, 0, 0);
+        h.assertTrue(p.level() == overworld, "the wearer is back in the overworld");
+        ArmorSets.onTick(new PlayerTickEvent.Post(p));
+        CoreTests.eq(h, overworld.getSharedSpawnPos().above(), p.blockPosition(), "the overworld's spawn, not the Nether's footing");
+        TrialTestKit.removePlayer(h, p.getUUID());
         h.succeed();
     }
 
