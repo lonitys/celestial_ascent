@@ -94,9 +94,11 @@ public final class TrialRecords extends SavedData {
         TrialRecords r = new TrialRecords();
         for (Tag t : tag.getList("Best", Tag.TAG_COMPOUND)) {
             CompoundTag c = (CompoundTag) t;
+            if (!c.contains("Key", Tag.TAG_STRING)) continue; // a list for no rush and tier
             List<Entry> list = new ArrayList<>();
             for (Tag e : c.getList("Entries", Tag.TAG_COMPOUND)) {
                 CompoundTag et = (CompoundTag) e;
+                if (et.getLong("Ticks") < 0) continue; // no time is negative; a time without names is kept without them
                 List<String> names = new ArrayList<>();
                 for (Tag n : et.getList("Names", Tag.TAG_STRING)) names.add(n.getAsString());
                 list.add(new Entry(et.getLong("Ticks"), names));

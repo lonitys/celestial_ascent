@@ -43,11 +43,11 @@ public final class PendingItems extends SavedData {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, NAME);
     }
 
-    /** Owes these stacks (copies; empty ones skipped) to the player. */
+    /** Owes these stacks (copies; empty ones skipped) to the player. Marks the store dirty only if something was added. */
     public void add(UUID player, Collection<ItemStack> stacks) {
-        List<ItemStack> list = owed.computeIfAbsent(player, k -> new ArrayList<>());
-        for (ItemStack s : stacks) if (!s.isEmpty()) list.add(s.copy());
-        if (list.isEmpty()) owed.remove(player);
+        List<ItemStack> copies = stacks.stream().filter(s -> !s.isEmpty()).map(ItemStack::copy).toList();
+        if (copies.isEmpty()) return;
+        owed.computeIfAbsent(player, k -> new ArrayList<>()).addAll(copies);
         setDirty();
     }
 
@@ -101,9 +101,15 @@ public final class PendingItems extends SavedData {
         return id;
     }
 
-    /** The summon's boss spawned: its stake is spent. */
-    public void ritualDone(@Nullable UUID id) {
-        if (id != null && rituals.remove(id) != null) setDirty();
+    /**
+     * The summon's boss spawned: its stake is spent. True if the stake was still pending; false for a null id (a creative
+     * payer's summon, or an empty stake) or a stake no longer pending (refunded at a stop or after a crash before this late
+     * spawn: its payer got it back, so the caller can tell).
+     */
+    public boolean ritualDone(@Nullable UUID id) {
+        if (id == null || rituals.remove(id) == null) return false;
+        setDirty();
+        return true;
     }
 
     public Map<UUID, Ritual> rituals() {
@@ -153,7 +159,8 @@ public final class PendingItems extends SavedData {
         for (Tag t : tag.getList("Rituals", Tag.TAG_COMPOUND)) {
             CompoundTag c = (CompoundTag) t;
             if (!c.hasUUID("Id") || !c.hasUUID("Payer")) continue;
-            out.rituals.put(c.getUUID("Id"), new Ritual(c.getUUID("Payer"), readStacks(c.getList("Items", Tag.TAG_COMPOUND), registries)));
+            List<ItemStack> stacks = readStacks(c.getList("Items", Tag.TAG_COMPOUND), registries);
+            if (!stacks.isEmpty()) out.rituals.put(c.getUUID("Id"), new Ritual(c.getUUID("Payer"), stacks)); // nothing readable: no stake
         }
         return out;
     }

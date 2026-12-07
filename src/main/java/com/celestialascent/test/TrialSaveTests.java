@@ -16,6 +16,10 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -23,6 +27,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.saveddata.SavedData;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -46,19 +51,33 @@ public final class TrialSaveTests {
         return true;
     }
 
+    /** Clears the store's dirty flag, so the next assertion sees what one change did. */
+    static <T extends SavedData> T clean(T data) {
+        data.setDirty(false);
+        return data;
+    }
+
     /** Decision D16: the best five per rush and tier, fastest first; a place 1 to 5 or 0; ties after the earlier; NBT; the format. */
     @GameTest(template = CoreTests.FLOOR, batch = SAVES)
     public static void recordsKeepTheBestFive(GameTestHelper h) {
         TrialRecords r = new TrialRecords();
+        h.assertFalse(r.isDirty(), "a new store is clean");
         CoreTests.eq(h, 1, r.add(Rush.STARS, AscensionTier.II, 300, List.of("Ann")), "the first time is first");
-        CoreTests.eq(h, 1, r.add(Rush.STARS, AscensionTier.II, 100, List.of("Bo", "Cy")), "a faster one goes first");
-        CoreTests.eq(h, 2, r.add(Rush.STARS, AscensionTier.II, 200, List.of("Di")), "a middle one second");
-        CoreTests.eq(h, 3, r.add(Rush.STARS, AscensionTier.II, 200, List.of("Ed")), "a tie comes after the earlier time");
+        h.assertTrue(r.isDirty(), "a listed time marks the store dirty");
+        CoreTests.eq(h, 1, clean(r).add(Rush.STARS, AscensionTier.II, 100, List.of("Bo", "Cy")), "a faster one goes first");
+        h.assertTrue(r.isDirty(), "a faster time marks it dirty");
+        CoreTests.eq(h, 2, clean(r).add(Rush.STARS, AscensionTier.II, 200, List.of("Di")), "a middle one second");
+        h.assertTrue(r.isDirty(), "a middle time marks it dirty");
+        CoreTests.eq(h, 3, clean(r).add(Rush.STARS, AscensionTier.II, 200, List.of("Ed")), "a tie comes after the earlier time");
+        h.assertTrue(r.isDirty(), "a tie marks it dirty");
         CoreTests.eq(h, List.of(100L, 200L, 200L, 300L), r.best(Rush.STARS, AscensionTier.II).stream().map(TrialRecords.Entry::ticks).toList(), "in order");
         CoreTests.eq(h, List.of("Di"), r.best(Rush.STARS, AscensionTier.II).get(1).names(), "the earlier tie keeps its place");
-        CoreTests.eq(h, 5, r.add(Rush.STARS, AscensionTier.II, 400, List.of("Fa")), "fifth");
-        CoreTests.eq(h, 0, r.add(Rush.STARS, AscensionTier.II, 500, List.of("Gu")), "slower than the fifth: not listed");
-        CoreTests.eq(h, 2, r.add(Rush.STARS, AscensionTier.II, 150, List.of("Ha")), "a new second");
+        CoreTests.eq(h, 5, clean(r).add(Rush.STARS, AscensionTier.II, 400, List.of("Fa")), "fifth");
+        h.assertTrue(r.isDirty(), "a fifth time marks it dirty");
+        CoreTests.eq(h, 0, clean(r).add(Rush.STARS, AscensionTier.II, 500, List.of("Gu")), "slower than the fifth: not listed");
+        h.assertFalse(r.isDirty(), "a time not listed leaves the store clean");
+        CoreTests.eq(h, 2, clean(r).add(Rush.STARS, AscensionTier.II, 150, List.of("Ha")), "a new second");
+        h.assertTrue(r.isDirty(), "a time pushing the fifth out marks it dirty");
         CoreTests.eq(h, TrialRecords.KEEP, r.best(Rush.STARS, AscensionTier.II).size(), "five kept");
         CoreTests.eq(h, 300L, r.best(Rush.STARS, AscensionTier.II).get(4).ticks(), "the old fifth fell off");
         CoreTests.eq(h, List.of(), r.best(Rush.STARS, AscensionTier.III), "each tier its own list");
@@ -73,24 +92,85 @@ public final class TrialSaveTests {
         h.succeed();
     }
 
+    /** A corrupt save keeps its good times: a list without a key and a negative time are skipped, a time without names kept. */
+    @GameTest(template = CoreTests.FLOOR, batch = SAVES)
+    public static void recordsSkipCorruptEntries(GameTestHelper h) {
+        ListTag stars = new ListTag();
+        stars.add(time(300, "Ann"));
+        stars.add(time(-5, "Neg"));
+        CompoundTag nameless = new CompoundTag();
+        nameless.putLong("Ticks", 200);
+        stars.add(nameless);
+        stars.add(time(100, "Bo", "Cy"));
+        ListTag keyless = new ListTag();
+        keyless.add(time(50, "Nokey"));
+        ListTag titans = new ListTag();
+        titans.add(time(400, "Di"));
+        ListTag best = new ListTag();
+        best.add(recordList(Rush.STARS.key() + "/" + AscensionTier.II.number, stars));
+        best.add(recordList(null, keyless));
+        best.add(recordList(Rush.TITANS.key() + "/" + AscensionTier.III.number, titans));
+        CompoundTag tag = new CompoundTag();
+        tag.put("Best", best);
+        TrialRecords back = TrialRecords.load(tag, h.getLevel().registryAccess());
+        CoreTests.eq(h, List.of(new TrialRecords.Entry(100, List.of("Bo", "Cy")), new TrialRecords.Entry(200, List.of()),
+                new TrialRecords.Entry(300, List.of("Ann"))), back.best(Rush.STARS, AscensionTier.II),
+                "the good times kept in order, the negative one skipped, the one without names kept without names");
+        CoreTests.eq(h, List.of(new TrialRecords.Entry(400, List.of("Di"))), back.best(Rush.TITANS, AscensionTier.III), "the list after the bad one kept");
+        CoreTests.eq(h, 2, back.save(new CompoundTag(), h.getLevel().registryAccess()).getList("Best", Tag.TAG_COMPOUND).size(),
+                "the list without a key skipped");
+        h.assertFalse(back.isDirty(), "a loaded store is clean");
+        h.succeed();
+    }
+
+    private static CompoundTag time(long ticks, String... names) {
+        CompoundTag t = new CompoundTag();
+        t.putLong("Ticks", ticks);
+        ListTag list = new ListTag();
+        for (String n : names) list.add(StringTag.valueOf(n));
+        t.put("Names", list);
+        return t;
+    }
+
+    private static CompoundTag recordList(@org.jetbrains.annotations.Nullable String key, ListTag entries) {
+        CompoundTag t = new CompoundTag();
+        if (key != null) t.putString("Key", key);
+        t.put("Entries", entries);
+        return t;
+    }
+
     /** Decision D15: owed stacks are kept per player, saved, and delivered once: into the inventory, the rest at the feet. */
     @GameTest(template = CoreTests.FLOOR, batch = SAVES)
     public static void pendingItemsOwedAndDelivered(GameTestHelper h) {
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
         ResourceLocation frost = TrialTestKit.id("frost_titan");
         PendingItems pending = new PendingItems();
+        h.assertFalse(pending.isDirty(), "a new store is clean");
         List<ItemStack> paid = List.of(new ItemStack(AscensionItems.SEAL.get(), 3), AscensionItems.splitter(frost, 2));
         pending.add(p.getUUID(), paid);
+        h.assertTrue(pending.isDirty(), "owing marks the store dirty");
         h.assertTrue(same(paid, pending.of(p.getUUID())), "owed as paid");
+        clean(pending).add(p.getUUID(), List.of(ItemStack.EMPTY));
+        h.assertFalse(pending.isDirty(), "owing only empty stacks changes nothing");
+        clean(pending).add(UUID.randomUUID(), List.of());
+        h.assertFalse(pending.isDirty(), "owing nothing to a new player changes nothing");
+        h.assertTrue(same(paid, pending.of(p.getUUID())), "still owed as paid");
         CompoundTag saved = pending.save(new CompoundTag(), h.getLevel().registryAccess());
         PendingItems back = PendingItems.load(saved, h.getLevel().registryAccess());
         h.assertTrue(same(paid, back.of(p.getUUID())), "a round trip, components and all");
+        h.assertFalse(back.isDirty(), "a loaded store is clean");
         h.assertTrue(back.deliver(p), "delivered");
+        h.assertTrue(back.isDirty(), "a delivery marks the store dirty");
         CoreTests.eq(h, 3, p.getInventory().countItem(AscensionItems.SEAL.get()), "the seals in the inventory");
         CoreTests.eq(h, 2, com.celestialascent.boss.ascension.AscensionAltar.splitters(p, frost), "the splitters in the inventory");
         h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.delivered"), "with a line saying so");
         CoreTests.eq(h, List.of(), back.of(p.getUUID()), "nothing owed after");
-        h.assertFalse(back.deliver(p), "nothing to deliver twice");
+        h.assertFalse(clean(back).deliver(p), "nothing to deliver twice");
+        h.assertFalse(back.isDirty(), "a delivery of nothing leaves the store clean");
+        h.assertTrue(same(paid, clean(pending).take(p.getUUID())), "take hands over what is owed");
+        h.assertTrue(pending.isDirty(), "a take marks the store dirty");
+        CoreTests.eq(h, List.of(), clean(pending).take(p.getUUID()), "nothing to take twice");
+        h.assertFalse(pending.isDirty(), "a take of nothing leaves the store clean");
         // A full inventory: the rest lands at the player's feet.
         for (int i = 0; i < 36; i++) p.getInventory().setItem(i, new ItemStack(Items.DIRT, 64));
         back.add(p.getUUID(), List.of(new ItemStack(AscensionItems.SEAL.get(), 1)));
@@ -100,6 +180,85 @@ public final class TrialSaveTests {
         CoreTests.eq(h, 1, dropped.size(), "the seal dropped at the feet");
         dropped.forEach(ItemEntity::discard);
         h.succeed();
+    }
+
+    /** A dead player (on the death screen, their inventory lost with the respawn) gets nothing; once alive, the delivery works. */
+    @GameTest(template = CoreTests.FLOOR, batch = SAVES)
+    public static void pendingItemsWaitForTheLiving(GameTestHelper h) {
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
+        PendingItems pending = new PendingItems();
+        List<ItemStack> owed = List.of(new ItemStack(AscensionItems.SEAL.get(), 2));
+        pending.add(p.getUUID(), owed);
+        p.setHealth(0);
+        h.assertTrue(p.isDeadOrDying(), "the player is dead");
+        h.assertFalse(clean(pending).deliver(p), "nothing delivered to a dead player");
+        h.assertTrue(same(owed, pending.of(p.getUUID())), "still owed");
+        h.assertFalse(pending.isDirty(), "the store unchanged");
+        CoreTests.eq(h, 0, p.getInventory().countItem(AscensionItems.SEAL.get()), "nothing in the inventory");
+        p.setHealth(p.getMaxHealth()); // as at the respawn
+        h.assertTrue(pending.deliver(p), "delivered once the player lives");
+        CoreTests.eq(h, 2, p.getInventory().countItem(AscensionItems.SEAL.get()), "the seals in the inventory");
+        CoreTests.eq(h, List.of(), pending.of(p.getUUID()), "nothing owed after");
+        h.succeed();
+    }
+
+    /** A corrupt save keeps its good entries: a bad player id, an unknown item, a ritual without an id or with nothing readable are skipped. */
+    @GameTest(template = CoreTests.FLOOR, batch = SAVES)
+    public static void pendingItemsSkipCorruptEntries(GameTestHelper h) {
+        var registries = h.getLevel().registryAccess();
+        UUID good = UUID.randomUUID(), payer = UUID.randomUUID(), ritual = UUID.randomUUID();
+        ItemStack seal = new ItemStack(AscensionItems.SEAL.get(), 2);
+        CompoundTag unknown = new CompoundTag();
+        unknown.putString("id", "celestialascent:no_such_item");
+        unknown.putInt("count", 1);
+        ListTag owed = new ListTag();
+        CompoundTag stringPlayer = stake(seal, registries);
+        stringPlayer.putString("Player", "not a uuid");
+        owed.add(stringPlayer);
+        CompoundTag shortPlayer = stake(seal, registries);
+        shortPlayer.put("Player", new IntArrayTag(new int[] {1, 2, 3}));
+        owed.add(shortPlayer);
+        CompoundTag goodPlayer = stake(seal, registries);
+        goodPlayer.getList("Items", Tag.TAG_COMPOUND).add(0, unknown.copy());
+        goodPlayer.putUUID("Player", good);
+        owed.add(goodPlayer);
+        ListTag rituals = new ListTag();
+        CompoundTag noId = stake(seal, registries);
+        noId.putUUID("Payer", payer);
+        rituals.add(noId);
+        CompoundTag unreadable = new CompoundTag();
+        unreadable.putUUID("Id", UUID.randomUUID());
+        unreadable.putUUID("Payer", payer);
+        ListTag onlyUnknown = new ListTag();
+        onlyUnknown.add(unknown.copy());
+        unreadable.put("Items", onlyUnknown);
+        rituals.add(unreadable);
+        CompoundTag goodRitual = stake(seal, registries);
+        goodRitual.getList("Items", Tag.TAG_COMPOUND).add(unknown.copy());
+        goodRitual.putUUID("Id", ritual);
+        goodRitual.putUUID("Payer", payer);
+        rituals.add(goodRitual);
+        CompoundTag tag = new CompoundTag();
+        tag.put("Owed", owed);
+        tag.put("Rituals", rituals);
+        PendingItems back = PendingItems.load(tag, registries);
+        h.assertTrue(same(List.of(seal), back.of(good)), "the good entry keeps its good stack, the unknown item skipped");
+        CoreTests.eq(h, 1, back.save(new CompoundTag(), registries).getList("Owed", Tag.TAG_COMPOUND).size(), "the entries with a bad player id skipped");
+        CoreTests.eq(h, Set.of(ritual), back.rituals().keySet(), "the ritual without an id and the one with nothing readable skipped");
+        h.assertTrue(same(List.of(seal), back.rituals().get(ritual).items()), "the good ritual keeps its good stack");
+        CoreTests.eq(h, payer, back.rituals().get(ritual).payer(), "and its payer");
+        CoreTests.eq(h, 1, back.refundRituals(), "only the good stake is refunded");
+        h.assertTrue(same(List.of(seal), back.of(payer)), "owed to its payer");
+        h.succeed();
+    }
+
+    /** An entry's "Items" holding one saved stack. */
+    private static CompoundTag stake(ItemStack stack, net.minecraft.core.HolderLookup.Provider registries) {
+        CompoundTag t = new CompoundTag();
+        ListTag items = new ListTag();
+        items.add(stack.save(registries));
+        t.put("Items", items);
+        return t;
     }
 
     /** Decision H: a ritual's stake recorded at the payment, cleared at the spawn, refunded once; nothing for a creative payer. */
@@ -114,16 +273,25 @@ public final class TrialSaveTests {
         PendingItems pending = new PendingItems();
         UUID done = pending.ritualPaid(p, PendingItems.ritualCost(AscensionTier.II, frost, sigil));
         h.assertTrue(done != null && pending.rituals().containsKey(done), "recorded at the payment");
-        pending.ritualDone(done);
+        h.assertTrue(pending.isDirty(), "a recorded stake marks the store dirty");
+        h.assertTrue(clean(pending).ritualDone(done), "the stake was pending as its boss spawned");
         h.assertTrue(pending.rituals().isEmpty(), "cleared as its boss spawns");
+        h.assertTrue(pending.isDirty(), "a cleared stake marks the store dirty");
+        h.assertFalse(clean(pending).ritualDone(done), "a second spawn finds nothing pending");
+        h.assertFalse(pending.ritualDone(null), "nor does a creative payer's summon");
+        h.assertFalse(pending.isDirty(), "nothing cleared: the store clean");
         UUID open = pending.ritualPaid(p, PendingItems.ritualCost(AscensionTier.II, frost, sigil));
         PendingItems back = PendingItems.load(pending.save(new CompoundTag(), h.getLevel().registryAccess()), h.getLevel().registryAccess());
         h.assertTrue(back.rituals().containsKey(open) && back.rituals().get(open).payer().equals(p.getUUID()), "a pending ritual is saved");
-        CoreTests.eq(h, 1, back.refundRituals(), "one ritual refunded");
+        CoreTests.eq(h, 1, clean(back).refundRituals(), "one ritual refunded");
+        h.assertTrue(back.isDirty(), "a refund marks the store dirty");
         h.assertTrue(same(List.of(new ItemStack(AscensionItems.SEAL.get()), sigil), back.of(p.getUUID())), "its stake owed to the payer");
-        CoreTests.eq(h, 0, back.refundRituals(), "nothing refunded twice");
+        CoreTests.eq(h, 0, clean(back).refundRituals(), "nothing refunded twice");
+        h.assertFalse(back.isDirty(), "nothing refunded: the store clean");
+        h.assertFalse(back.ritualDone(open), "a late spawn after the refund: its stake was no longer pending");
         p.setGameMode(GameType.CREATIVE);
-        h.assertTrue(back.ritualPaid(p, PendingItems.ritualCost(AscensionTier.II, frost, sigil)) == null, "a creative payer paid nothing");
+        h.assertTrue(clean(back).ritualPaid(p, PendingItems.ritualCost(AscensionTier.II, frost, sigil)) == null, "a creative payer paid nothing");
+        h.assertFalse(back.isDirty(), "nothing recorded: the store clean");
         h.succeed();
     }
 
