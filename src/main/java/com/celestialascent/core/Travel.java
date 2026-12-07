@@ -24,6 +24,14 @@ public final class Travel {
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "fallen_stars"));
     public static final ResourceKey<Level> ABYSS = ResourceKey.create(Registries.DIMENSION,
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "abyss"));
+    /** The Trial's dimension (B2b): a starry void where each run places its own arena (trial.TrialArena). */
+    public static final ResourceKey<Level> TRIAL = ResourceKey.create(Registries.DIMENSION,
+            ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "trial"));
+
+    /** Whether a dimension shows the Fallen Stars' starry night sky at all times: the Fallen Stars and the Trial (B2b decision A6). */
+    public static boolean starryNight(ResourceKey<Level> dimension) {
+        return FALLEN_STARS.equals(dimension) || TRIAL.equals(dimension);
+    }
 
     private static final String RETURN = "celestialascent_return";
 

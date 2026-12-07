@@ -16,7 +16,7 @@ public class StellarAbilities implements ArmorAbility {
 
     public static boolean underNightSky(ServerPlayer p) {
         var level = p.serverLevel();
-        return level.dimension() == com.celestialascent.core.Travel.FALLEN_STARS
+        return com.celestialascent.core.Travel.starryNight(level.dimension())
                 || (Stars.nightSky(level) && level.canSeeSky(p.blockPosition().above()));
     }
 

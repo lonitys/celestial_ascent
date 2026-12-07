@@ -214,7 +214,7 @@ public final class WeaponAbilities {
     }
 
     public static boolean starrySky(Level level) {
-        return level.dimension() == Travel.FALLEN_STARS || Stars.nightSky(level);
+        return Travel.starryNight(level.dimension()) || Stars.nightSky(level);
     }
 
     /** A star crystal falls onto {@code at} and hurts everything but players within 2 blocks when it lands. */
