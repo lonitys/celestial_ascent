@@ -33,6 +33,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -631,5 +632,52 @@ public final class TrialArenaMechanicsTests {
             }
             h.succeed();
         });
+    }
+
+    /** When the supernova test forces its burst: past a new player's 60 ticks that cannot be hurt (SunHeraldTests.START). */
+    static final int NOVA_AT = 65;
+
+    /**
+     * Sun Herald's supernova in the colosseum (decision A3, Task 13 fix): the cover pillars exist for it. Forced at C in stage
+     * 3 (loaded straight into it: no stage change, so no sun fire), the boss otherwise idle, held in place and without
+     * minions, with one player hidden behind cover pillar 0 and one in the open at the same distance (27 out, between pillars
+     * 7 and 0): the burst spares the hidden player and burns the open one. Each player is tracked for the boss's damage only.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_herald_nova", timeoutTicks = 360)
+    public static void heraldSupernovaSparesThePillarsCover(GameTestHelper h) {
+        BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_HERALD_NOVA);
+        double a = Math.toRadians(22.5); // pillar 0's angle (TrialArena.pillars)
+        ServerPlayer hidden = TrialTestKit.player(h, new Vec3(c.getX() + 0.5 + 27 * Math.cos(a), c.getY(), c.getZ() + 0.5 + 27 * Math.sin(a)));
+        ServerPlayer open = TrialTestKit.player(h, new Vec3(c.getX() + 0.5 + 27, c.getY(), c.getZ() + 0.5));
+        sturdy(hidden);
+        sturdy(open);
+        SunHerald boss = bossAt(h, Stars.HERALD.get(), c, 2, 0, 0);
+        BossClock clock = BossClock.of(h, boss);
+        pin(h, boss, open);
+        AiRuleTests.idle(boss);
+        discardMinions(h, boss);
+        holdInPlace(h, () -> boss);
+        float[] hiddenDealt = tracker(h, boss, hidden), openDealt = tracker(h, boss, open); // each heals its player itself
+        BossAttack nova = boss.attack("supernova");
+        clock.at(NOVA_AT, () -> {
+            CoreTests.eq(h, 2, boss.phase(), "stage 3, where the supernova is");
+            Vec3 core = boss.position().add(0, boss.getBbHeight() / 2, 0); // the geometry by a clip of its own, not the boss's rule under test
+            CoreTests.eq(h, HitResult.Type.BLOCK, sight(boss, core, hidden).getType(), "pillar 0 stands between the core and the hidden player");
+            CoreTests.eq(h, HitResult.Type.MISS, sight(boss, core, open).getType(), "nothing stands between the core and the open player");
+            hiddenDealt[0] = 0;
+            openDealt[0] = 0; // only the burst counts
+            boss.forceAttack(nova, open);
+        });
+        clock.at(NOVA_AT + nova.impactTick() + nova.activeTicks() + 3, () -> { // its burst and every retry of it are over
+            CoreTests.eq(h, 0f, hiddenDealt[0], "the supernova spares the player behind the cover pillar");
+            h.assertTrue(openDealt[0] > 0, "the supernova burns the player in the open at the same distance: " + openDealt[0]);
+            CoreTests.eq(h, List.of(), boss.sunFireCells(), "no sun fire burnt either of them");
+            h.succeed();
+        });
+    }
+
+    /** What stands between the boss's core and a player's eyes: a plain block clip (the colosseum's geometry). */
+    private static HitResult sight(CelestialBoss boss, Vec3 core, ServerPlayer p) {
+        return boss.level().clip(new ClipContext(core, p.getEyePosition(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, boss));
     }
 }

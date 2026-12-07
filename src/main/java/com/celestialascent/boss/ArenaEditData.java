@@ -297,6 +297,10 @@ public final class ArenaEditData extends SavedData {
      * uses the box, so each record in it is stale (a crash saved it, its boss never came back), and left there it would
      * refuse a new boss those positions until the safety sweep ({@link #SWEEP_AFTER}). The caller's rewrite restores the
      * blocks; edits of the same bosses outside the box stay recorded.
+     * <p>
+     * Never call it on a box where a fight runs: its boss's records there would vanish, and with them every restore, so its
+     * edits would stay for good. The Trial calls it only as it places a slot no live run holds ({@code TrialArena.place},
+     * from {@code TrialStart.tryStart} at {@code TrialRuns.freeSlot}).
      *
      * @return the number of positions forgotten
      */

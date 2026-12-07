@@ -109,6 +109,8 @@ final class TrialTestKit {
             K_SERAPH = 8, K_LEVIATHAN = 9, K_HERALD = 10, K_STALE = 11;
     /** The run tests' own grids (after the arena tests' 0 to 11). */
     static final int K_START_ROSTER = 12, K_START_REFUSALS = 13, K_START_TIER3 = 14, K_START_CREATIVE = 15;
+    /** The Herald's supernova in the arena (Task 13 fix): out of the run tests' range, so their ids stay as planned plus one. */
+    static final int K_HERALD_NOVA = 40;
 
     /** Test {@code k}'s grid: origins 8192 blocks apart, C at y 151 (the floor's top at 150), far from the GameTest grid. */
     static TrialArena.Grid grid(int k) {
