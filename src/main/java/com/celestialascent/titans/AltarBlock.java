@@ -5,6 +5,7 @@ import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.ascension.TierSelections;
 import com.celestialascent.core.FacingBlock;
 import com.celestialascent.core.Scheduler;
+import com.celestialascent.trial.PendingItems;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -34,6 +35,8 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+
+import java.util.UUID;
 
 /** Shrine altar: use the matching Elemental Sigil to begin a ritual that summons the titan. */
 public class AltarBlock extends FacingBlock implements EntityBlock, AscensionAltar.SummoningBlock {
@@ -93,17 +96,20 @@ public class AltarBlock extends FacingBlock implements EntityBlock, AscensionAlt
         // The selected tier's cost (B2a), after the altar's own refusals: a refusal takes nothing, not the sigil either.
         AscensionTier tier = AscensionAltar.payFor(player, be.tierSelections(), ascensionBoss(state));
         if (tier == null) return ItemInteractionResult.CONSUME;
+        // B2b (decision H): the stake is kept until the titan comes; a stop or a crash before that refunds it.
+        UUID ritual = PendingItems.get(sl.getServer()).ritualPaid(player, PendingItems.ritualCost(tier, ascensionBoss(state), stack.copyWithCount(1)));
         if (!player.getAbilities().instabuild) stack.shrink(1);
         be.lastSummon = level.getGameTime();
         be.ritualActive = true;
         be.setChanged();
         Vec3 away = Vec3.atCenterOf(pos).subtract(player.position()).multiply(1, 0, 1);
         Vec3 dir = away.lengthSqr() < 0.01 ? new Vec3(0, 0, -1) : away.normalize();
-        startRitual(sl, pos, dir, be, tier);
+        startRitual(sl, pos, dir, be, tier, ritual);
         return ItemInteractionResult.CONSUME;
     }
 
-    private void startRitual(ServerLevel sl, BlockPos pos, Vec3 dir, AltarBlockEntity be, AscensionTier tier) {
+    /** The ritual's particles, then the titan; {@code ritual}: the stake PendingItems keeps until it comes (null: none, a creative payer). */
+    private void startRitual(ServerLevel sl, BlockPos pos, Vec3 dir, AltarBlockEntity be, AscensionTier tier, @Nullable UUID ritual) {
         Vec3 c = Vec3.atCenterOf(pos).add(0, 1.2, 0);
         DustParticleOptions dust = new DustParticleOptions(new Vector3f(
                 ((element.color >> 16) & 0xFF) / 255f, ((element.color >> 8) & 0xFF) / 255f, (element.color & 0xFF) / 255f), 2.0f);
@@ -130,7 +136,8 @@ public class AltarBlock extends FacingBlock implements EntityBlock, AscensionAlt
             titan.moveTo(spawn.x, ground.getY(), spawn.z, (float) (Math.toDegrees(Math.atan2(-dir.z, -dir.x)) - 90), 0);
             titan.setAscensionTier(tier); // before it joins the level: its intro, bar and health know it
             titan.setHome(pos);
-            sl.addFreshEntity(titan);
+            // The stake is spent once the titan is in the level; a spawn that failed stays refundable (decision H).
+            if (sl.addFreshEntity(titan)) PendingItems.get(sl.getServer()).ritualDone(ritual);
             sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, spawn.x, ground.getY() + 2, spawn.z, 1, 0, 0, 0, 0);
             sl.playSound(null, pos, SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 3f, 0.7f);
             Component msg = Component.translatable("message.celestialascent.titan_awakens",

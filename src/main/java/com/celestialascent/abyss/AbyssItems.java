@@ -4,6 +4,7 @@ import com.celestialascent.boss.ascension.AscensionAltar;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.Travel;
+import com.celestialascent.trial.PendingItems;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -22,6 +23,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import com.celestialascent.boss.ascension.AscensionItems;
 import java.util.List;
+import java.util.UUID;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -73,6 +75,8 @@ public final class AbyssItems {
             // The tier kept on the beacon, clamped to what this player has unlocked, and its cost (B2a): a refusal takes nothing.
             AscensionTier tier = AscensionAltar.payFor(player, AscensionAltar.selectedOnStack(stack, player, sovereign), sovereign);
             if (tier == null) return InteractionResultHolder.fail(stack);
+            // B2b (decision H): the stake (the beacon with its tier) is kept until the Sovereign comes; a stop or a crash refunds it.
+            UUID ritual = PendingItems.get(sl.getServer()).ritualPaid(player, PendingItems.ritualCost(tier, sovereign, stack.copyWithCount(1)));
             if (!player.getAbilities().instabuild) stack.shrink(1);
             Vec3 look = player.getLookAngle().multiply(1, 0, 1).normalize();
             Vec3 at = player.position().add(look.scale(9));
@@ -89,7 +93,8 @@ public final class AbyssItems {
                 boss.moveTo(at.x, g.getY(), at.z, player.getYRot() + 180, 0);
                 boss.setAscensionTier(tier); // before it joins the level: its intro, bar and health know it
                 boss.setHome(g);
-                sl.addFreshEntity(boss);
+                // The stake is spent once the Sovereign is in the level; a spawn that failed stays refundable (decision H).
+                if (sl.addFreshEntity(boss)) PendingItems.get(sl.getServer()).ritualDone(ritual);
                 sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, g.getY() + 2, at.z, 2, 1, 1, 1, 0);
                 sl.playSound(null, g, SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 4f, 0.4f);
                 Component msg = Component.translatable("message.celestialascent.sovereign_awakens").withColor(0xB45CFF);

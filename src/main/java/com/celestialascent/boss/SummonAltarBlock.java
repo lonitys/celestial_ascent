@@ -7,6 +7,7 @@ import com.celestialascent.core.CAReg;
 import com.celestialascent.core.FacingBlock;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.progress.Progress;
+import com.celestialascent.trial.PendingItems;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -41,6 +42,7 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
@@ -119,6 +121,8 @@ public class SummonAltarBlock extends FacingBlock implements EntityBlock, Ascens
         // The selected tier's cost (B2a), after the altar's own refusals: a refusal takes nothing, not the offering either.
         AscensionTier tier = AscensionAltar.payFor(player, be.tierSelections(), ascensionBoss(state));
         if (tier == null) return ItemInteractionResult.CONSUME;
+        // B2b (decision H): the stake is kept until the boss comes; a stop or a crash before that refunds it.
+        UUID ritual = PendingItems.get(sl.getServer()).ritualPaid(player, PendingItems.ritualCost(tier, ascensionBoss(state), stack.copyWithCount(count)));
         if (!player.getAbilities().instabuild) stack.shrink(count);
         be.last = level.getGameTime();
         be.ritual = true;
@@ -146,7 +150,8 @@ public class SummonAltarBlock extends FacingBlock implements EntityBlock, Ascens
             b.moveTo(at.x, at.y, at.z, (float) Math.toDegrees(Math.atan2(-dir.z, -dir.x)) - 90, 0);
             b.setAscensionTier(tier); // before it joins the level: its intro, bar and health know it
             b.setHome(pos);
-            sl.addFreshEntity(b);
+            // The stake is spent once the boss is in the level; a spawn that failed stays refundable (decision H).
+            if (sl.addFreshEntity(b)) PendingItems.get(sl.getServer()).ritualDone(ritual);
             sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, at.x, at.y + 1, at.z, 1, 0, 0, 0, 0);
             sl.playSound(null, pos, SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 3f, 0.8f);
             Component msg = Component.translatable("message.celestialascent.titan_awakens", b.getDisplayName()).withColor(color);
