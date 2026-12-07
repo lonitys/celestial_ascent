@@ -6,6 +6,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
 
@@ -65,6 +67,12 @@ public final class TrialRecords extends SavedData {
     public static String format(long ticks) {
         long tenths = Math.max(0, ticks) / 2;
         return String.format(Locale.ROOT, "%d:%02d.%d", tenths / 600, (tenths / 10) % 60, tenths % 10);
+    }
+
+    /** A time for the chat and the menu in the reader's language: "12:34.5", in German "12:34,5" (key trial.celestialascent.time). */
+    public static MutableComponent time(long ticks) {
+        long tenths = Math.max(0, ticks) / 2;
+        return Component.translatable("trial.celestialascent.time", tenths / 600, String.format(Locale.ROOT, "%02d", (tenths / 10) % 60), tenths % 10);
     }
 
     @Override

@@ -1,12 +1,17 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossScene;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionAltar;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
+import com.celestialascent.trial.TrialAltarBlock;
 import com.celestialascent.trial.TrialArena;
+import com.celestialascent.trial.TrialFlow;
 import com.celestialascent.trial.TrialItems;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
@@ -14,21 +19,30 @@ import com.celestialascent.trial.TrialStart;
 import com.celestialascent.trial.TrialTimings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 
 /** A run of the Trial (B2b spec §3, decisions D4 to D8, D13): the start, the bosses one after another, the pause, the win, the failure. */
 @GameTestHolder(CelestialAscent.MODID)
@@ -141,5 +155,267 @@ public final class TrialRunTests {
         CoreTests.eq(h, List.of(), run.paid(), "nothing paid");
         CoreTests.eq(h, AscensionTier.V, AscensionProgress.unlocked(p, Rush.STARS.bosses().get(0)), "tier V open at each");
         h.succeed();
+    }
+
+    /**
+     * Decisions D7, D8, D10: the bosses come one after another in ladder order at C, each a rush boss of the run at its tier
+     * with the short intro (a newcomer watching); the pause heals to half health, sweeps the arena (an item stays) and the
+     * bar names the next boss; after the last boss's death the time is recorded and everyone goes back to the altar.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_flow_sequence", timeoutTicks = 300)
+    public static void bossesComeOneAfterAnother(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer starter = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5)); // a newcomer: never defeated a Star boss
+        TrialTestKit.unlock(starter, Rush.STARS, 0);
+        TrialTestKit.seals(starter, 3);
+        TrialRun run = TrialTestKit.start(h, starter, altar, Rush.STARS, AscensionTier.II, TrialTestKit.K_FLOW_SEQUENCE);
+        h.assertTrue(run != null, "started");
+        List<ResourceLocation> order = new ArrayList<>();
+        Set<String> barKeys = new HashSet<>();
+        long[] lastKill = {-1};
+        boolean[] paused = {false};
+        Pig[] pig = {null};
+        ItemEntity[] item = {null};
+        h.onEachTick(() -> {
+            if (TrialRuns.get(level.getServer()).byId(run.id()) == null) return;
+            if (run.bar().isVisible() && run.bar().getName().getContents() instanceof TranslatableContents t) barKeys.add(t.getKey());
+            if (run.phase() == TrialRun.Phase.PAUSE && !paused[0]) {
+                paused[0] = true;
+                h.assertTrue(friend.getHealth() >= friend.getMaxHealth() * TrialFlow.HEAL_SHARE - 0.01f, "healed to half: " + friend.getHealth());
+                h.assertTrue(pig[0] != null && pig[0].isRemoved(), "the pause swept the mob");
+                h.assertFalse(item[0].isRemoved(), "an item stays");
+                item[0].discard();
+            }
+            if (run.phase() != TrialRun.Phase.FIGHT) return;
+            h.assertFalse(run.bar().isVisible(), "the run's bar hides while a boss fights");
+            CelestialBoss b = run.currentBoss(level);
+            if (b == null || !b.isAlive() || b.tickCount < 2) return;
+            ResourceLocation type = BuiltInRegistries.ENTITY_TYPE.getKey(b.getType());
+            order.add(type);
+            CoreTests.eq(h, run.id(), b.rushRun(), type + ": a rush boss of this run");
+            CoreTests.eq(h, run.centre(), b.home(), type + ": its home is the arena's centre");
+            CoreTests.eq(h, AscensionTier.II, b.ascensionTier(), type + ": at the run's tier");
+            CoreTests.eq(h, BossScene.INTRO, b.scene(), type + " plays its intro");
+            CoreTests.eq(h, CelestialBoss.INTRO_TICKS_SEEN, b.sceneLength(), type + ": the short intro, a newcomer watching");
+            if (order.size() == 1) {
+                friend.setHealth(4);
+                pig[0] = EntityType.PIG.create(level);
+                pig[0].moveTo(run.centre().getX() + 6.5, run.centre().getY(), run.centre().getZ() + 6.5);
+                level.addFreshEntity(pig[0]);
+                item[0] = new ItemEntity(level, run.centre().getX() + 4.5, run.centre().getY(), run.centre().getZ() + 4.5, new ItemStack(Items.DIAMOND));
+                level.addFreshEntity(item[0]);
+            }
+            lastKill[0] = level.getGameTime();
+            b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE); // its death recorded
+            b.discard();                                              // its removal at once (no death scene to wait for)
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(TrialRuns.get(level.getServer()).byId(run.id()) == null, "the run is over");
+            CoreTests.eq(h, Rush.STARS.bosses(), order, "every boss once, in ladder order");
+            h.assertTrue(paused[0], "a pause came between the bosses");
+            CoreTests.eq(h, Set.of("trial.celestialascent.bar.first", "trial.celestialascent.bar.next", "trial.celestialascent.bar.return"), barKeys,
+                    "the bar's three lines");
+            CoreTests.eq(h, lastKill[0] - run.startTick(), run.timeTicks(), "the time: from the first boss's spawn to the last boss's death");
+            Vec3 home = TrialAltarBlock.standBeside(level, altar.pos());
+            for (ServerPlayer p : List.of(starter, friend)) h.assertTrue(p.position().distanceTo(home) < 1.5, "back at the altar: " + p.position());
+            h.assertFalse(level.getForcedChunks().contains(ChunkPos.asLong(run.centre().getX() >> 4, run.centre().getZ() >> 4)), "its chunks let go");
+            h.assertTrue(Bosses2Tests.received(starter, "trial.celestialascent.won"), "the win's line");
+        });
+    }
+
+    /**
+     * Decision D13: nobody left in the arena while bosses remain: the run fails, its boss goes, the costs are spent, the
+     * roster is told. The player who stepped out of the arena's box in its level is brought back to the altar (Task 15:
+     * in the trial dimension, out of the box is the void).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_flow_failure", timeoutTicks = 200)
+    public static void runFailsWhenNobodyIsLeft(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_FLOW_FAILURE);
+        CelestialBoss[] boss = {null};
+        h.onEachTick(() -> {
+            if (boss[0] != null || run.phase() != TrialRun.Phase.FIGHT || run.currentBoss(level) == null) return;
+            boss[0] = run.currentBoss(level);
+            Vec3 away = h.absoluteVec(new Vec3(8.5, 2, 3.5));
+            p.teleportTo(away.x, away.y, away.z); // out of the arena in the same level
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(boss[0] != null, "the player left during a fight");
+            h.assertTrue(TrialRuns.get(level.getServer()).byId(run.id()) == null, "the run failed");
+            h.assertTrue(boss[0].isRemoved(), "its boss is gone");
+            CoreTests.eq(h, 0, AscensionAltar.seals(p), "the costs are spent");
+            CoreTests.eq(h, List.of(), PendingItems.get(level.getServer()).of(p.getUUID()), "and not refunded");
+            h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.failed"), "the roster is told");
+            h.assertFalse(level.getForcedChunks().contains(ChunkPos.asLong(run.centre().getX() >> 4, run.centre().getZ() >> 4)), "its chunks let go");
+            h.assertTrue(p.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01,
+                    "out of the box in the run's level: brought back to the altar, " + p.position());
+        });
+    }
+
+    /** A boss gone without a death (discarded) comes again after TrialFlow.MISSING_TICKS: the same boss, a new entity. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_flow_missing", timeoutTicks = 200)
+    public static void bossGoneWithoutADeathComesAgain(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_FLOW_MISSING);
+        UUID[] first = {null};
+        long[] gone = {-1}, came = {-1};
+        h.onEachTick(() -> {
+            CelestialBoss b = run.currentBoss(level);
+            if (first[0] != null) { // when the boss is there again (succeedWhen retries, so it cannot time this itself)
+                if (came[0] < 0 && b != null && !b.getUUID().equals(first[0])) {
+                    came[0] = level.getGameTime();
+                    h.assertTrue(came[0] - gone[0] > TrialFlow.MISSING_TICKS, "not before the missing time: back " + (came[0] - gone[0]) + " ticks after");
+                }
+                return;
+            }
+            if (run.phase() != TrialRun.Phase.FIGHT || b == null) return;
+            first[0] = b.getUUID();
+            gone[0] = level.getGameTime();
+            b.discard();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(first[0] != null, "the first boss came and went");
+            CelestialBoss again = run.currentBoss(level);
+            h.assertTrue(again != null && !again.getUUID().equals(first[0]), "a boss is there again");
+            h.assertTrue(came[0] - gone[0] > TrialFlow.MISSING_TICKS, "not before the missing time: back " + (came[0] - gone[0]) + " ticks after");
+            CoreTests.eq(h, 0, run.bossIndex(), "still the first boss of the rush");
+            CoreTests.eq(h, Rush.STARS.bosses().get(0), BuiltInRegistries.ENTITY_TYPE.getKey(again.getType()), "the Astral Seraph again");
+            CoreTests.eq(h, 1, level.getEntitiesOfClass(CelestialBoss.class, TrialArena.box(run.centre())).size(), "one boss in the arena, not two");
+        });
+    }
+
+    /**
+     * Decision F, the winners held at the last boss's death: everyone leaving the arena while it plays its death scene
+     * fails nothing. The run waits for its removal and wins then, its line going to the held winner; with nobody left to
+     * return, it ends.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_flow_won_empty", timeoutTicks = 300)
+    public static void winHeldWhenEveryoneLeavesDuringTheLastDeath(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_FLOW_WON_EMPTY);
+        CelestialBoss[] last = {null};
+        boolean[] waited = {false};
+        h.onEachTick(() -> {
+            if (last[0] != null) {
+                if (waited[0] || !run.active().isEmpty()) return;
+                waited[0] = true; // the player is out, the last boss dying: the run must still be there
+                h.assertTrue(TrialRuns.get(level.getServer()).byId(run.id()) != null, "the run waits for the last boss's removal");
+                h.assertFalse(Bosses2Tests.received(p, "trial.celestialascent.failed"), "no failure");
+                CoreTests.eq(h, TrialRun.Phase.FIGHT, run.phase(), "still the last fight, its death scene playing");
+                last[0].discard(); // the end of its death scene
+                return;
+            }
+            if (run.phase() != TrialRun.Phase.FIGHT) return;
+            CelestialBoss b = run.currentBoss(level);
+            if (b == null || !b.isAlive() || b.tickCount < 1) return;
+            b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+            if (!run.lastBoss()) {
+                b.discard();
+                return;
+            }
+            last[0] = b; // its death scene plays; the player leaves the arena meanwhile
+            h.assertTrue(b.isDeadOrDying() && !b.isRemoved(), "the last boss is dying");
+            Vec3 away = h.absoluteVec(new Vec3(8.5, 2, 3.5));
+            p.teleportTo(away.x, away.y, away.z);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(waited[0], "everyone left during the last death scene");
+            h.assertTrue(TrialRuns.get(level.getServer()).byId(run.id()) == null, "the run is over");
+            h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.won"), "won all the same: the line to the held winner");
+            h.assertFalse(Bosses2Tests.received(p, "trial.celestialascent.failed"), "never failed");
+            h.assertTrue(run.timeTicks() >= 0, "its time taken");
+            h.assertFalse(level.getForcedChunks().contains(ChunkPos.asLong(run.centre().getX() >> 4, run.centre().getZ() >> 4)), "its chunks let go");
+        });
+    }
+
+    /**
+     * A dead boss that never goes (its death scene held: its entity never ticks it out) holds no run for good: past
+     * TrialFlow.DEATH_WAIT after its death it is taken away and the pause comes, then the next boss.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_flow_corpse", timeoutTicks = 400)
+    public static void deadBossThatNeverGoesIsTakenAway(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_FLOW_CORPSE);
+        CelestialBoss[] corpse = {null};
+        long[] died = {-1}, taken = {-1};
+        h.onEachTick(() -> {
+            if (corpse[0] != null) {
+                if (!corpse[0].isRemoved()) corpse[0].deathTime = 0; // its death scene never ends by itself
+                else if (taken[0] < 0) {
+                    taken[0] = level.getGameTime();
+                    h.assertTrue(taken[0] - died[0] > TrialFlow.DEATH_WAIT, "not before the death wait: taken " + (taken[0] - died[0]) + " ticks after its death");
+                }
+                return;
+            }
+            if (run.phase() != TrialRun.Phase.FIGHT) return;
+            CelestialBoss b = run.currentBoss(level);
+            if (b == null || !b.isAlive() || b.tickCount < 1) return;
+            b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+            corpse[0] = b;
+            died[0] = level.getGameTime();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(corpse[0] != null && corpse[0].isRemoved(), "the dead boss was taken away");
+            CoreTests.eq(h, 1, run.bossIndex(), "the next boss's turn");
+            CelestialBoss next = run.currentBoss(level);
+            h.assertTrue(next != null && next.isAlive(), "the next boss came");
+            CoreTests.eq(h, Rush.STARS.bosses().get(1), BuiltInRegistries.ENTITY_TYPE.getKey(next.getType()), "the Nebula Leviathan");
+            h.assertTrue(taken[0] - died[0] > TrialFlow.DEATH_WAIT, "not before the death wait: taken " + (taken[0] - died[0]) + " ticks after its death");
+        });
+    }
+
+    /**
+     * A boss's death noted by its run and then undone (a later listener brings it back: its health above 0 again) is
+     * forgotten: the run fights it on, so neither its removal nor TrialFlow.DEATH_WAIT counts a living boss as beaten.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_flow_undone", timeoutTicks = 200)
+    public static void deathUndoneIsForgotten(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_FLOW_UNDONE);
+        CelestialBoss[] boss = {null};
+        long[] undone = {-1};
+        h.onEachTick(() -> {
+            if (boss[0] != null) {
+                if (level.getGameTime() <= undone[0]) return;
+                // a server tick (TrialFlow's step) has passed since its death was noted and undone
+                CoreTests.eq(h, -1L, run.deathTick(), "its death forgotten");
+                CoreTests.eq(h, TrialRun.Phase.FIGHT, run.phase(), "still its fight");
+                h.assertTrue(run.currentBoss(level) == boss[0] && boss[0].isAlive(), "the same boss, alive, fought on");
+                CoreTests.eq(h, 0, run.bossIndex(), "no next boss");
+                h.assertTrue(run.startTick() >= 0, "the clock keeps its start");
+                h.succeed();
+                return;
+            }
+            if (run.phase() != TrialRun.Phase.FIGHT) return;
+            CelestialBoss b = run.currentBoss(level);
+            if (b == null || !b.isAlive() || b.tickCount < 1) return;
+            b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+            h.assertTrue(run.deathTick() >= 0, "its death noted");
+            b.setHealth(b.getMaxHealth()); // undone after the run noted it
+            boss[0] = b;
+            undone[0] = level.getGameTime();
+        });
     }
 }

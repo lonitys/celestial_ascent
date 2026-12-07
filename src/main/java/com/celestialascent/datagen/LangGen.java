@@ -670,5 +670,11 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.refuse.missing", "Missing: %s");
         add("trial.celestialascent.refuse.full", "Every arena of the Trial is in use.");
         add("trial.celestialascent.refuse.arena", "The Trial's arena could not be built.");
+        add("trial.celestialascent.time", "%s:%s.%s");
+        add("trial.celestialascent.bar.first", "First: %s · %s s");
+        add("trial.celestialascent.bar.next", "Next: %s · %s s");
+        add("trial.celestialascent.bar.return", "Return in %s s");
+        add("trial.celestialascent.won", "%s won at %s in %s.");
+        add("trial.celestialascent.failed", "The Trial failed (%s): nobody is left in the arena, and its costs are spent.");
     }
 }

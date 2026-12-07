@@ -1,0 +1,288 @@
+package com.celestialascent.trial;
+
+import com.celestialascent.boss.CelestialBoss;
+import com.mojang.logging.LogUtils;
+import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerBossEvent;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * The Trial's flow (B2b spec §3, decisions D7 to D10, D13): every server tick steps every run through its phases,
+ * spawns its bosses one after another, pauses between them, ends it with a win, a failure or (Task 17) an abort, and
+ * keeps its boss bar.
+ * <p>
+ * The phases: ARRIVING until its deadline, then the first boss; FIGHT until the boss's removal after its death (its death
+ * scene plays); then PAUSE until its deadline and the next boss, or after the last boss the win and RETURNING until its
+ * deadline, then everyone still in the arena back to the altar. Each step first drops the active players who are gone
+ * (offline, in another level, dead, a spectator, out of the arena's box: that one, still in the level, back to the altar);
+ * with nobody left the run fails, unless the last boss already died (decision F: its winners are held, so the run is won
+ * at its removal) or it was won (it ends).
+ * <p>
+ * No run waits for good: a boss gone without a death comes again after {@link #MISSING_TICKS}, a corpse is taken away
+ * after {@link #DEATH_WAIT}, and with nobody left every phase ends; each way out goes through {@link #end}, which frees
+ * the slot and lets the chunks go. A boss is spawned only on entering FIGHT (from ARRIVING, from PAUSE, or for a missing
+ * one), a win comes only once (FIGHT to RETURNING), and a player leaves the active set before being sent anywhere.
+ */
+public final class TrialFlow {
+    private TrialFlow() {}
+
+    /** At a pause every active player below this share of their max health is set to it (spec §3: at least 50 %; effects stay). */
+    public static final float HEAL_SHARE = 0.5f;
+    /** A run's boss gone without a death (discarded) for this many ticks comes again (coordinator answer 7). */
+    public static final int MISSING_TICKS = 40;
+    /**
+     * A dead boss still there this many ticks after its death (its death scene lasts at most {@link CelestialBoss#DEATH_TICKS})
+     * is taken away, so a corpse that never goes holds no run, slot or chunks for good.
+     */
+    public static final int DEATH_WAIT = CelestialBoss.DEATH_TICKS + 60;
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    /** Steps every run (TrialEvents, every server tick). */
+    public static void tick(MinecraftServer server) {
+        TrialRuns runs = TrialRuns.get(server);
+        List<TrialRun> all = runs.runs();
+        if (all.isEmpty()) return;
+        for (TrialRun run : all) step(server, runs, run);
+        runs.setDirty();
+    }
+
+    static void step(MinecraftServer server, TrialRuns runs, TrialRun run) {
+        ServerLevel level = server.getLevel(run.level());
+        if (level == null) { // its level is gone (a datapack removed): the run cannot go on
+            end(server, run);
+            return;
+        }
+        long now = level.getGameTime();
+        dropTheGone(server, level, run);
+        if (run.active().isEmpty()) {
+            if (run.phase() == TrialRun.Phase.RETURNING) { // won, and nobody left to send back
+                end(server, run);
+                return;
+            }
+            if (!lastBossDied(run)) { // bosses remain (decision D13)
+                fail(server, run);
+                return;
+            }
+            // the last boss died with its winners held (decision F): the run is won at its removal all the same
+        }
+        switch (run.phase()) {
+            case ARRIVING -> {
+                if (now >= run.deadline()) spawnBoss(level, run, now);
+            }
+            case FIGHT -> fight(server, level, run, now);
+            case PAUSE -> {
+                if (now >= run.deadline()) {
+                    run.nextBoss();
+                    spawnBoss(level, run, now);
+                }
+            }
+            case RETURNING -> {
+                if (now >= run.deadline()) {
+                    sendHome(server, run);
+                    end(server, run);
+                    return;
+                }
+            }
+        }
+        if (runs.byId(run.id()) != null) syncBar(server, run, now);
+    }
+
+    /**
+     * Drops the run's active players who are gone: offline, in another level, dead, a spectator, or out of the arena's box.
+     * One out of the box but still in the run's level, alive and playing (flown over the barriers, fallen through the floor,
+     * moved by a command) is brought back to the altar: in the trial dimension the rest of the level is the void.
+     */
+    private static void dropTheGone(MinecraftServer server, ServerLevel level, TrialRun run) {
+        for (UUID id : List.copyOf(run.active())) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            boolean playing = p != null && p.level() == level && p.isAlive() && !p.isSpectator();
+            if (playing && TrialArena.inside(run.centre(), p.position())) continue;
+            run.leave(id);
+            if (playing) returnToAltar(p, run.altar());
+        }
+    }
+
+    /** Whether the run's last boss died (its death recorded, FIGHT until its removal): its winners are held (decision F). */
+    static boolean lastBossDied(TrialRun run) {
+        return run.phase() == TrialRun.Phase.FIGHT && run.lastBoss() && run.deathTick() >= 0;
+    }
+
+    /** FIGHT: wait for the boss's removal after its death (at most {@link #DEATH_WAIT}); then the pause or, after the last, the win. */
+    private static void fight(MinecraftServer server, ServerLevel level, TrialRun run, long now) {
+        CelestialBoss boss = run.currentBoss(level);
+        if (boss != null && !boss.isRemoved()) { // fighting, or its death scene playing
+            if (run.deathTick() >= 0 && !boss.isDeadOrDying()) { // a death noted, then undone (a later listener): it fights on
+                LOGGER.warn("Trial run {}: boss {} lives again after its death was noted, fought on", run.id(), run.bossType());
+                run.fighting(boss.getUUID(), now); // its death forgotten; the clock keeps its start
+            }
+            if (run.deathTick() < 0 || now - run.deathTick() <= DEATH_WAIT) {
+                run.seen(now);
+                return;
+            }
+            LOGGER.warn("Trial run {}: boss {} still there {} ticks after its death, taken away", run.id(), run.bossType(), now - run.deathTick());
+            boss.discard(); // its remove() restores its edits and discards its minions
+        }
+        if (run.deathTick() >= 0) {
+            if (run.lastBoss()) win(server, level, run, now);
+            else pause(level, run, now);
+        } else if (now - run.lastSeen() > MISSING_TICKS) {
+            LOGGER.warn("Trial run {}: boss {} gone without a death, spawning it again", run.id(), run.bossType());
+            spawnBoss(level, run, now); // gone without a death: it comes again
+        }
+    }
+
+    /** The boss of the run's index at C, at the run's tier, a rush boss of the run with home C (decision E). */
+    static void spawnBoss(ServerLevel level, TrialRun run, long now) {
+        ResourceLocation id = run.bossType();
+        Entity e = BuiltInRegistries.ENTITY_TYPE.getOptional(id).map(t -> t.create(level)).orElse(null);
+        if (!(e instanceof CelestialBoss boss)) { // a boss no longer registered (a removed mod's): counted as beaten
+            LOGGER.warn("Trial run {}: boss {} is not registered, counted as beaten", run.id(), id);
+            run.fighting(UUID.randomUUID(), now);
+            run.died(now);
+            if (run.lastBoss()) run.holdWinners(); // as a death of the last boss does (onBossDeath)
+            return;
+        }
+        BlockPos c = run.centre();
+        boss.moveTo(c.getX() + 0.5, c.getY(), c.getZ() + 0.5, 0f, 0f);
+        boss.setAscensionTier(run.tier());
+        boss.setHome(c);
+        boss.setRushRun(run.id());
+        run.fighting(boss.getUUID(), now); // before it joins: the join check (TrialEvents) knows it
+        level.addFreshEntity(boss);
+    }
+
+    /** The pause (spec §3): until now + the pause; the arena swept (decision D10); every active player at least at half health. */
+    static void pause(ServerLevel level, TrialRun run, long now) {
+        run.pausing(now + run.timings().pause());
+        TrialArena.sweep(level, run.centre());
+        for (ServerPlayer p : online(level.getServer(), run.active())) {
+            if (p.getHealth() < p.getMaxHealth() * HEAL_SHARE) p.setHealth(p.getMaxHealth() * HEAL_SHARE);
+        }
+    }
+
+    /** The last boss died and is gone: the time (decision D8), RETURNING, the arena swept, the win's line to its winners. */
+    static void win(MinecraftServer server, ServerLevel level, TrialRun run, long now) {
+        long ticks = Math.max(0, (run.deathTick() >= 0 ? run.deathTick() : now) - run.startTick());
+        run.won(ticks, now + run.timings().returning());
+        TrialArena.sweep(level, run.centre());
+        List<ServerPlayer> winners = online(server, run.winners());
+        Component line = Component.translatable("trial.celestialascent.won", run.rush().title(), run.tier().title(), TrialRecords.time(ticks))
+                .withStyle(ChatFormatting.GOLD);
+        for (ServerPlayer p : winners) p.sendSystemMessage(line);
+    }
+
+    /** Nobody is left while bosses remain (decision D13): the roster told, the run ended; the costs are spent. */
+    public static void fail(MinecraftServer server, TrialRun run) {
+        Component line = Component.translatable("trial.celestialascent.failed", run.rush().title()).withStyle(ChatFormatting.RED);
+        for (ServerPlayer p : online(server, run.roster())) p.sendSystemMessage(line);
+        end(server, run);
+    }
+
+    /** Ends a run: its boss discarded (its edits restored), the arena swept, its chunks let go, its bar gone, its slot freed. */
+    public static void end(MinecraftServer server, TrialRun run) {
+        ServerLevel level = server.getLevel(run.level());
+        if (level != null) {
+            CelestialBoss boss = run.currentBoss(level);
+            if (boss != null && !boss.isRemoved()) boss.discard();
+            TrialArena.sweep(level, run.centre());
+            TrialArena.force(level, run.centre(), false);
+        }
+        run.bar().removeAllPlayers();
+        TrialRuns.get(server).remove(run);
+    }
+
+    /** After a win's return time: every active player goes back to the altar (out of the run first, so nothing sees them twice). */
+    private static void sendHome(MinecraftServer server, TrialRun run) {
+        for (UUID id : List.copyOf(run.active())) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            run.leave(id);
+            if (p != null) returnToAltar(p, run.altar());
+        }
+    }
+
+    /** Puts a player beside the run's altar while it stands (TrialAltarBlock.standBeside), else at their respawn point. */
+    public static void returnToAltar(ServerPlayer p, GlobalPos altar) {
+        ServerLevel level = p.server.getLevel(altar.dimension());
+        if (level != null && level.getBlockState(altar.pos()).getBlock() instanceof TrialAltarBlock) {
+            Vec3 at = TrialAltarBlock.standBeside(level, altar.pos());
+            p.teleportTo(level, at.x, at.y, at.z, p.getYRot(), p.getXRot());
+            p.resetFallDistance();
+        } else {
+            toRespawnPoint(p);
+        }
+    }
+
+    /** Puts a player at their respawn point (bed or anchor without using a charge, else the world's spawn). */
+    public static void toRespawnPoint(ServerPlayer p) {
+        DimensionTransition t = p.findRespawnPositionAndUseSpawnBlock(true, DimensionTransition.DO_NOTHING);
+        p.teleportTo(t.newLevel(), t.pos().x, t.pos().y, t.pos().z, t.yRot(), t.xRot());
+        p.resetFallDistance();
+    }
+
+    /** A rush boss died (TrialEvents, LivingDeathEvent at LOWEST, uncancelled): its run notes the time, and after the last boss its winners. */
+    public static void onBossDeath(CelestialBoss boss) {
+        if (!(boss.level() instanceof ServerLevel level)) return;
+        TrialRuns runs = TrialRuns.get(level.getServer());
+        TrialRun run = runs.byId(boss.rushRun());
+        if (run == null || run.phase() != TrialRun.Phase.FIGHT || !boss.getUUID().equals(run.bossId())) return;
+        run.died(level.getGameTime());
+        if (run.lastBoss()) run.holdWinners(); // decision F: those active as it dies win, whatever its death scene brings
+        runs.setDirty();
+    }
+
+    /** The run's bar for its active players: the first boss, the next one, the return, counting down; hidden in a fight. */
+    static void syncBar(MinecraftServer server, TrialRun run, long now) {
+        ServerBossEvent bar = run.bar();
+        for (ServerPlayer p : List.copyOf(bar.getPlayers())) if (!run.isActive(p.getUUID())) bar.removePlayer(p);
+        for (ServerPlayer p : online(server, run.active())) if (!bar.getPlayers().contains(p)) bar.addPlayer(p);
+        long left = Math.max(0, run.deadline() - now);
+        int seconds = (int) ((left + 19) / 20);
+        switch (run.phase()) {
+            case ARRIVING -> show(bar, Component.translatable("trial.celestialascent.bar.first", bossName(run.bossType()), seconds), left, run.timings().arrival());
+            case PAUSE -> {
+                ResourceLocation next = run.nextBossType();
+                show(bar, Component.translatable("trial.celestialascent.bar.next", bossName(next != null ? next : run.bossType()), seconds), left,
+                        run.timings().pause());
+            }
+            case RETURNING -> show(bar, Component.translatable("trial.celestialascent.bar.return", seconds), left, run.timings().returning());
+            case FIGHT -> bar.setVisible(false);
+        }
+    }
+
+    private static void show(ServerBossEvent bar, Component name, long left, int total) {
+        bar.setName(name);
+        bar.setProgress(Mth.clamp(left / (float) Math.max(1, total), 0f, 1f));
+        bar.setVisible(true);
+    }
+
+    static Component bossName(ResourceLocation boss) {
+        return Component.translatable("entity." + boss.getNamespace() + "." + boss.getPath());
+    }
+
+    /** The online players among these ids. */
+    static List<ServerPlayer> online(MinecraftServer server, Collection<UUID> ids) {
+        List<ServerPlayer> out = new ArrayList<>();
+        for (UUID id : ids) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            if (p != null) out.add(p);
+        }
+        return out;
+    }
+}

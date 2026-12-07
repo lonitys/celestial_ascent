@@ -698,5 +698,11 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.refuse.missing", "Es fehlt: %s");
         de("trial.celestialascent.refuse.full", "Alle Arenen der Prüfung sind belegt.");
         de("trial.celestialascent.refuse.arena", "Die Arena der Prüfung konnte nicht gebaut werden.");
+        de("trial.celestialascent.time", "%s:%s,%s");
+        de("trial.celestialascent.bar.first", "Zuerst: %s · %s s");
+        de("trial.celestialascent.bar.next", "Als Nächstes: %s · %s s");
+        de("trial.celestialascent.bar.return", "Rückkehr in %s s");
+        de("trial.celestialascent.won", "%s auf %s in %s gewonnen.");
+        de("trial.celestialascent.failed", "Die Prüfung ist gescheitert (%s): Niemand ist mehr in der Arena, und ihre Kosten sind verbraucht.");
     }
 }

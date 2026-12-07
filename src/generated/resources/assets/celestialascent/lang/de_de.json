@@ -898,11 +898,15 @@
   "tooltip.celestialascent.stage": "Stufe %s",
   "tooltip.celestialascent.strong_against": "Stark gegen: %s",
   "tooltip.celestialascent.strong_all": "Stark gegen: jeden Boss (+%s %%)",
+  "trial.celestialascent.bar.first": "Zuerst: %s · %s s",
+  "trial.celestialascent.bar.next": "Als Nächstes: %s · %s s",
+  "trial.celestialascent.bar.return": "Rückkehr in %s s",
   "trial.celestialascent.cost.boss_splitter": "1 Aufstiegssplitter (%s)",
   "trial.celestialascent.cost.boss_splitters": "%s Aufstiegssplitter (%s)",
   "trial.celestialascent.cost.seal": "1 Aufstiegssiegel",
   "trial.celestialascent.cost.seals": "%s Aufstiegssiegel",
   "trial.celestialascent.delivered": "Was dir die Prüfung oder eine Beschwörung schuldete, ist bei dir: eine Rückerstattung nach einem Serverstopp oder Belohnungen, die nicht ins Inventar passten.",
+  "trial.celestialascent.failed": "Die Prüfung ist gescheitert (%s): Niemand ist mehr in der Arena, und ihre Kosten sind verbraucht.",
   "trial.celestialascent.refuse.arena": "Die Arena der Prüfung konnte nicht gebaut werden.",
   "trial.celestialascent.refuse.dimension": "Dieser Server hat keine Prüfungsdimension.",
   "trial.celestialascent.refuse.full": "Alle Arenen der Prüfung sind belegt.",
@@ -919,5 +923,7 @@
   "trial.celestialascent.rush.stars": "Sterne",
   "trial.celestialascent.rush.stars.condition": "Besiege den Astralseraph, den Nebelleviathan und den Sonnenherold einmal.",
   "trial.celestialascent.rush.titans": "Titanen",
-  "trial.celestialascent.rush.titans.condition": "Besiege alle vier Elementar-Titanen einmal."
+  "trial.celestialascent.rush.titans.condition": "Besiege alle vier Elementar-Titanen einmal.",
+  "trial.celestialascent.time": "%s:%s,%s",
+  "trial.celestialascent.won": "%s auf %s in %s gewonnen."
 }

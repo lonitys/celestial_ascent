@@ -111,6 +111,10 @@ final class TrialTestKit {
     static final int K_START_ROSTER = 12, K_START_REFUSALS = 13, K_START_TIER3 = 14, K_START_CREATIVE = 15;
     /** The Herald's supernova in the arena (Task 13 fix): out of the run tests' range, so their ids stay as planned plus one. */
     static final int K_HERALD_NOVA = 40;
+    /** The flow's grids (Task 15): the plan's 15 to 17 plus one, as Task 14's are (the stale-boss test took 11). */
+    static final int K_FLOW_SEQUENCE = 16, K_FLOW_FAILURE = 17, K_FLOW_MISSING = 18;
+    /** The flow's guards (Task 15, out of the planned range): the win held through the last death scene, a corpse that never goes, a death undone. */
+    static final int K_FLOW_WON_EMPTY = 41, K_FLOW_CORPSE = 42, K_FLOW_UNDONE = 43;
 
     /** Test {@code k}'s grid: origins 8192 blocks apart, C at y 151 (the floor's top at 150), far from the GameTest grid. */
     static TrialArena.Grid grid(int k) {

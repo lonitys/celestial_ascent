@@ -898,11 +898,15 @@
   "tooltip.celestialascent.stage": "Stage %s",
   "tooltip.celestialascent.strong_against": "Strong against: %s",
   "tooltip.celestialascent.strong_all": "Strong against: every boss (+%s%%)",
+  "trial.celestialascent.bar.first": "First: %s · %s s",
+  "trial.celestialascent.bar.next": "Next: %s · %s s",
+  "trial.celestialascent.bar.return": "Return in %s s",
   "trial.celestialascent.cost.boss_splitter": "1 %s splitter",
   "trial.celestialascent.cost.boss_splitters": "%s %s splitters",
   "trial.celestialascent.cost.seal": "1 Ascension Seal",
   "trial.celestialascent.cost.seals": "%s Ascension Seals",
   "trial.celestialascent.delivered": "What the Trial or a summoning owed you is back with you: a refund after a server stop, or rewards that did not fit.",
+  "trial.celestialascent.failed": "The Trial failed (%s): nobody is left in the arena, and its costs are spent.",
   "trial.celestialascent.refuse.arena": "The Trial's arena could not be built.",
   "trial.celestialascent.refuse.dimension": "This server has no Trial dimension.",
   "trial.celestialascent.refuse.full": "Every arena of the Trial is in use.",
@@ -919,5 +923,7 @@
   "trial.celestialascent.rush.stars": "Stars",
   "trial.celestialascent.rush.stars.condition": "Defeat the Astral Seraph, the Nebula Leviathan and the Sun Herald once.",
   "trial.celestialascent.rush.titans": "Titans",
-  "trial.celestialascent.rush.titans.condition": "Defeat all four Elemental Titans once."
+  "trial.celestialascent.rush.titans.condition": "Defeat all four Elemental Titans once.",
+  "trial.celestialascent.time": "%s:%s.%s",
+  "trial.celestialascent.won": "%s won at %s in %s."
 }
