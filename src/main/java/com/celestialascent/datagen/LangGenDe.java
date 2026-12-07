@@ -731,7 +731,7 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.menu.best", "Bestzeiten (%s)");
         de("trial.celestialascent.menu.best_none", "Noch keine Zeit.");
         de("trial.celestialascent.menu.best_line", "%s. %s  %s");
-        de("jei.celestialascent.info.trial_star", "Ein seltenes Material: Einen gibt es für deinen ersten Sieg jedes Ansturms auf jeder Stufe der Prüfung. Die kommende höchste Entwicklungsstufe der Rüstung wird ihn brauchen.");
+        de("jei.celestialascent.info.trial_star", "Ein seltenes Material: Einen gibt es für deinen ersten Sieg jedes Ansturms auf jeder Stufe der Prüfung. Die kommende höchste Entwicklungsstufe der Ausrüstung wird ihn brauchen.");
         de("jei.celestialascent.info.rush_trophy", "Es gibt sie für deinen ersten Sieg in einem Ansturm auf jeder Stufe der Prüfung: das Wappen des Ansturms auf einem Sockel, gerahmt in Sternstein für Stufe I, Bronze für II, Silber für III, Gold für IV und Sternenlicht für V. Sie behält Ansturm und Stufe, wenn du sie abbaust.");
         de("jei.celestialascent.info.trial_altar", "Klicke ihn mit Rechts an, um einen Ansturm der Prüfung zu beginnen: Wähle einen freigeschalteten Ansturm und eine Stufe, und jeder im Umkreis von 8 Blöcken kommt mit. Wer startet, bezahlt 1 Aufstiegssiegel je Boss und ab Stufe III außerdem die Aufstiegssplitter jedes Bosses, die eine einzelne Beschwörung auf dieser Stufe kostet.");
     }

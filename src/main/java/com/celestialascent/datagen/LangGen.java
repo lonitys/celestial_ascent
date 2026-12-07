@@ -703,7 +703,7 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.menu.best", "Best times (%s)");
         add("trial.celestialascent.menu.best_none", "No time yet.");
         add("trial.celestialascent.menu.best_line", "%s. %s  %s");
-        add("jei.celestialascent.info.trial_star", "A rare material: one comes with your first win of each rush at each tier of the Trial. The armor's coming highest stage will need it.");
+        add("jei.celestialascent.info.trial_star", "A rare material: one comes with your first win of each rush at each tier of the Trial. Your gear's coming highest stage will need it.");
         add("jei.celestialascent.info.rush_trophy", "Given for your first win of a rush at a tier of the Trial: the rush's emblem on a plinth, framed in starstone for tier I, bronze for II, silver for III, gold for IV and starlight for V. It keeps its rush and tier when you break it.");
         add("jei.celestialascent.info.trial_altar", "Right-click it to start a rush of the Trial: choose a rush you have unlocked and a tier, and everyone within 8 blocks goes along. The player who starts pays 1 Ascension Seal per boss, and from tier III on also the splitters of each boss that a single summon at that tier costs.");
     }

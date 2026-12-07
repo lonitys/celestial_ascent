@@ -951,6 +951,9 @@ public final class GuideTests {
         for (int i = 0; i < AscensionTier.MAX; i++) {
             h.assertTrue(rewards.contains(RUSH_FRAMES.get(i)) && rewardsDe.contains(RUSH_FRAMES_DE.get(i)), "the rush trophy's frame at tier " + (i + 1) + ": " + rewards);
         }
+        // The Trial Star is for the gear's coming highest stage (Evolution 2.0 covers armor and weapons), not the armor's alone.
+        h.assertTrue(rewards.contains("a rare material your gear's coming highest stage will need")
+                && rewardsDe.contains("das die kommende höchste Entwicklungsstufe der Ausrüstung brauchen wird"), "the Trial Star's use: " + rewards + " / " + rewardsDe);
         CoreTests.eq(h, 5, TrialRecords.KEEP, "the best times the text calls five");
         h.assertTrue(en.get(p + "rewards.times").contains("five best times") && de.get(p + "rewards.times").contains("fünf besten Zeiten"), "the best five");
 
@@ -977,6 +980,8 @@ public final class GuideTests {
         }
         String star = en.get("jei.celestialascent.info.trial_star"), starDe = de.get("jei.celestialascent.info.trial_star");
         h.assertTrue(star.contains("first win of each rush at each tier") && starDe.contains("ersten Sieg jedes Ansturms auf jeder Stufe"), "the star's first wins: " + star);
+        h.assertTrue(star.contains("Your gear's coming highest stage will need it.")
+                && starDe.contains("Die kommende höchste Entwicklungsstufe der Ausrüstung wird ihn brauchen."), "the star is for the gear's highest stage: " + star + " / " + starDe);
         String trophy = en.get("jei.celestialascent.info.rush_trophy"), trophyDe = de.get("jei.celestialascent.info.rush_trophy");
         for (int i = 0; i < AscensionTier.MAX; i++) {
             h.assertTrue(trophy.contains(RUSH_FRAMES.get(i)) && trophyDe.contains(RUSH_FRAMES_DE.get(i)), "the rush trophy's frame at tier " + (i + 1) + ": " + trophy);
