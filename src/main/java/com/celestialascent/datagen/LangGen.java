@@ -691,5 +691,17 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.rush.great.trophy", "Great Rush Trophy");
         add("trial.celestialascent.record", "A new best time on this server: place %s of %s.");
         add("container.celestialascent.trial_altar", "Trial Altar");
+        add("trial.celestialascent.menu.start", "Start the Trial");
+        add("trial.celestialascent.menu.off", "The Trial is off on this server.");
+        add("trial.celestialascent.menu.running", "A Trial is running at this altar.");
+        add("trial.celestialascent.menu.cost", "Cost: %s");
+        add("trial.celestialascent.menu.first", "First win at this tier: %s, %s");
+        add("trial.celestialascent.menu.first_done", "First win at this tier: already yours");
+        add("trial.celestialascent.menu.each", "Each win: %s");
+        add("trial.celestialascent.menu.each_splitter", "1 splitter of each boss");
+        add("trial.celestialascent.menu.each_splitters", "%s splitters of each boss");
+        add("trial.celestialascent.menu.best", "Best times (%s)");
+        add("trial.celestialascent.menu.best_none", "No time yet.");
+        add("trial.celestialascent.menu.best_line", "%s. %s  %s");
     }
 }

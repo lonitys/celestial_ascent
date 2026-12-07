@@ -46,6 +46,7 @@ public final class ClientSetup {
         e.register(Economy.SHOP_MENU.get(), ShopScreen::new);
         e.register(com.celestialascent.core.station.Stations.MENU.get(), StationScreen::new);
         e.register(Economy.QUEST_MENU.get(), QuestScreen::new);
+        e.register(com.celestialascent.trial.TrialItems.MENU.get(), TrialAltarScreen::new); // B2b
     }
 
     @SubscribeEvent

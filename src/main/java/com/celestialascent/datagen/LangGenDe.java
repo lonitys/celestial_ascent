@@ -719,5 +719,17 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.rush.great.trophy", "Trophäe des Großen Ansturms");
         de("trial.celestialascent.record", "Eine neue Bestzeit auf diesem Server: Platz %s von %s.");
         de("container.celestialascent.trial_altar", "Prüfungsaltar");
+        de("trial.celestialascent.menu.start", "Prüfung beginnen");
+        de("trial.celestialascent.menu.off", "Die Prüfung ist auf diesem Server abgeschaltet.");
+        de("trial.celestialascent.menu.running", "An diesem Altar läuft eine Prüfung.");
+        de("trial.celestialascent.menu.cost", "Kosten: %s");
+        de("trial.celestialascent.menu.first", "Erster Sieg auf dieser Stufe: %s, %s");
+        de("trial.celestialascent.menu.first_done", "Erster Sieg auf dieser Stufe: schon deiner");
+        de("trial.celestialascent.menu.each", "Jeder Sieg: %s");
+        de("trial.celestialascent.menu.each_splitter", "1 Aufstiegssplitter je Boss");
+        de("trial.celestialascent.menu.each_splitters", "%s Aufstiegssplitter je Boss");
+        de("trial.celestialascent.menu.best", "Bestzeiten (%s)");
+        de("trial.celestialascent.menu.best_none", "Noch keine Zeit.");
+        de("trial.celestialascent.menu.best_line", "%s. %s  %s");
     }
 }

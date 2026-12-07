@@ -4,7 +4,9 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ascension.AscensionAltar;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.ModConfig;
+import com.celestialascent.economy.Coins;
 import com.celestialascent.trial.Rush;
+import com.celestialascent.trial.TrialAltarLayout;
 import com.celestialascent.trial.TrialAltarMenu;
 import com.celestialascent.trial.TrialProgress;
 import com.celestialascent.trial.TrialRecords;
@@ -31,6 +33,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 /** The Trial Altar's menu (B2b decision G): what it shows a player, its round trip, its Start's checks; the screen's texts fit. */
@@ -202,6 +206,82 @@ public final class TrialMenuTests {
         h.assertTrue(client.altar() == null, "the client's menu knows no altar");
         h.assertTrue(client.data.rush(Rush.STARS).unlocked() && !client.data.rush(Rush.TITANS).unlocked(), "the opener's locks");
         p.closeContainer();
+        h.succeed();
+    }
+
+    /**
+     * Every text of the altar's screen fits its place in English and German (the default font, {@link FontWidths}): every
+     * line the screen draws, its widest case each (the Great Rush's tier V cost, each rush's first-win line, the Great
+     * Rush's tier V win, a 13-letter winner); and the screen's places themselves stack inside the texture's insets.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = TrialPureTests.PURE)
+    public static void trialScreenTextsFit(GameTestHelper h) {
+        for (String lang : List.of("en_us", "de_de")) {
+            Map<String, String> text = GuideTests.langFile(lang);
+            h.assertTrue(text.containsKey("trial.celestialascent.menu.start"), lang + " has the screen's texts (run runData?)");
+            String title = text.get("container.celestialascent.trial_altar");
+            h.assertTrue(FontWidths.width(title) <= TrialAltarLayout.WIDTH - 2 * TrialAltarLayout.LEFT_X, lang + " the title: " + title);
+            int small = TrialAltarLayout.smallTextWidth();
+            for (Rush r : Rush.values()) {
+                String name = text.get("trial.celestialascent.rush." + r.key());
+                h.assertTrue(FontWidths.width(name) <= TrialAltarLayout.rushTextWidth(), lang + " \"" + name + "\" (" + FontWidths.width(name) + " px) fits its button");
+                String condition = text.get("trial.celestialascent.rush." + r.key() + ".condition");
+                h.assertTrue(FontWidths.lines(condition, small) <= TrialAltarLayout.CONDITION_LINES, lang + " a locked rush's condition in the cost's place: " + condition);
+            }
+            for (AscensionTier t : AscensionTier.values()) {
+                String line = t == AscensionTier.I ? String.format(Locale.ROOT, text.get("ascension.celestialascent.tier_plain"), t.roman())
+                        : String.format(Locale.ROOT, text.get("ascension.celestialascent.tier_line"), t.roman(), text.get(t.nameKey()));
+                h.assertTrue(FontWidths.width(line) <= TrialAltarLayout.tierTextWidth(), lang + " \"" + line + "\" fits between the arrows");
+            }
+            String cost = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.cost"),
+                    String.format(Locale.ROOT, text.get("trial.celestialascent.cost.seals"), Rush.GREAT.seals()) + ", "
+                            + String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each_splitters"), AscensionTier.V.splitters()));
+            h.assertTrue(FontWidths.lines(cost, small) <= TrialAltarLayout.COST_LINES, lang + " the Great Rush's tier V cost: " + cost);
+            for (Rush r : Rush.values()) {
+                String first = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.first"),
+                        text.get("trial.celestialascent.rush." + r.key() + ".trophy"), text.get("item.celestialascent.trial_star"));
+                h.assertTrue(FontWidths.lines(first, small) <= TrialAltarLayout.FIRST_LINES, lang + " the first win's rewards: " + first);
+            }
+            String each = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each"),
+                    String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each_splitters"), Rush.GREAT.splitterReward(AscensionTier.V)) + ", "
+                            + Coins.format(Rush.GREAT.coins()));
+            h.assertTrue(FontWidths.lines(each, small) <= TrialAltarLayout.EACH_LINES, lang + " each win's rewards: " + each);
+            String one = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each"),
+                    text.get("trial.celestialascent.menu.each_splitter") + ", " + Coins.format(Rush.GREAT.coins()));
+            h.assertTrue(FontWidths.lines(one, small) <= TrialAltarLayout.EACH_LINES, lang + " each win's rewards with one splitter: " + one);
+            String best = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.best_line"), TrialRecords.KEEP, "75:00.0", "Steve_Builder");
+            h.assertTrue(FontWidths.lines(best, small) == 1, lang + " a best time with a 13-letter name on one line: " + best);
+            for (AscensionTier t : AscensionTier.values()) {
+                String heading = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.best"),
+                        String.format(Locale.ROOT, text.get("ascension.celestialascent.tier_plain"), t.roman()));
+                h.assertTrue(FontWidths.lines(heading, small) == 1, lang + " the best times' heading on one line: " + heading);
+            }
+            String none = text.get("trial.celestialascent.menu.best_none");
+            h.assertTrue(FontWidths.lines(none, small) == 1, lang + " no time yet, on one line: " + none);
+            String done = text.get("trial.celestialascent.menu.first_done");
+            h.assertTrue(FontWidths.lines(done, small) <= TrialAltarLayout.FIRST_LINES, lang + " a first win already had: " + done);
+            String off = text.get("trial.celestialascent.menu.off");
+            h.assertTrue(FontWidths.lines(off, small) <= TrialAltarLayout.OFF_LINES, lang + " the Trial off: " + off);
+            String running = text.get("trial.celestialascent.menu.running");
+            h.assertTrue(FontWidths.width(running) <= TrialAltarLayout.wideTextWidth(), lang + " a run going here, across the screen: " + running);
+            String start = text.get("trial.celestialascent.menu.start");
+            h.assertTrue(FontWidths.width(start) <= TrialAltarLayout.START_W - 8, lang + " the Start button's text: " + start);
+        }
+        // The places stack inside the texture's insets: the left column's blocks one under another, the right column's
+        // lines, the running line between the insets and Start, Start above the bottom trim.
+        int column = TrialAltarLayout.COLUMN_BOTTOM;
+        h.assertTrue(TrialAltarLayout.bottom(TrialAltarLayout.TEXT_Y, Math.max(TrialAltarLayout.COST_LINES, TrialAltarLayout.CONDITION_LINES))
+                < TrialAltarLayout.firstY(), "the cost (or a locked rush's condition) ends above the first win's rewards");
+        h.assertTrue(TrialAltarLayout.bottom(TrialAltarLayout.firstY(), TrialAltarLayout.FIRST_LINES) < TrialAltarLayout.eachY(),
+                "the first win's rewards end above each win's");
+        h.assertTrue(TrialAltarLayout.bottom(TrialAltarLayout.eachY(), TrialAltarLayout.EACH_LINES) <= column, "each win's rewards end inside the column");
+        h.assertTrue(TrialAltarLayout.bottom(TrialAltarLayout.TEXT_Y, TrialAltarLayout.OFF_LINES) <= column, "the Trial-off line inside the column");
+        h.assertTrue(TrialAltarLayout.bottom(TrialAltarLayout.bestY(TrialRecords.KEEP - 1), 1) <= column, "the fifth best time inside the column");
+        h.assertTrue(TrialAltarLayout.runningY() > column + 1 && TrialAltarLayout.bottom(TrialAltarLayout.runningY(), 1) < TrialAltarLayout.START_Y,
+                "the running line between the columns' insets and Start");
+        h.assertTrue(TrialAltarLayout.START_Y + TrialAltarLayout.START_H <= TrialAltarLayout.HEIGHT - 6, "Start above the bottom trim");
+        h.assertTrue(TrialAltarLayout.rushY(Rush.GREAT) + TrialAltarLayout.RUSH_H < TrialAltarLayout.TIER_Y
+                && TrialAltarLayout.TIER_Y + TrialAltarLayout.ARROW_H < TrialAltarLayout.TEXT_Y - 3, "the rushes, the tier row and the columns one under another");
         h.succeed();
     }
 }

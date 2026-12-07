@@ -14,6 +14,7 @@ Writes (under the mod's assets):
   textures/block/rush_trophy_stars.png     the Stars': three pale stars on night blue
   textures/block/rush_trophy_great.png     the Great Rush's: a great four-point star of white gold on violet
   textures/block/rush_trophy_bezel.png     the medallion's bezel in greys (tinted with the tier's metal), lit upper left
+  textures/gui/trial_altar.png             the altar's menu: gen_gui's night-blue panel with gold trim, insets behind the rushes and the two text columns
 Run from tools/art: python gen_trial.py
 """
 import math
@@ -287,6 +288,25 @@ def rush_bezel():
     return cv
 
 
+def trial_altar_gui():
+    """The altar's menu (trial/TrialAltarLayout: 252 x 200 on gen_gui's 256 canvas): gen_gui's panel, a recessed band behind
+    the rush buttons, the tier row left clear, two recessed columns side by side for the cost and rewards and the best
+    times (each 116 wide text column, from x 8 and x 128, inside its own inset), the row of the running line and the Start
+    button left clear, specks."""
+    from gen_gui import Gui
+    g = Gui(252, 200)
+    g.panel()
+    g.keep_clear(7, 5, 200, 14)          # the title
+    g.inset(5, 15, 246, 63)              # behind the 2 x 2 rush buttons (8..243, 18..61; the chosen one's outline 7..244, 17..62)
+    g.keep_clear(7, 65, 245, 81)         # the tier selector (arrows 8..21 and 230..243, 66..79)
+    g.inset(5, 85, 125, 161)             # the cost and the rewards (text 8..123, 88..160)
+    g.inset(126, 85, 246, 161)           # the best times (text 128..243)
+    g.keep_clear(7, 163, 245, 172)       # the line saying a run is going at this altar
+    g.keep_clear(7, 173, 245, 195)       # the Start button (8..243, 174..193)
+    g.specks(seed=97)
+    return g
+
+
 if __name__ == '__main__':
     trial_stone().save('textures/block/trial_stone.png')
     trial_bricks().save('textures/block/trial_bricks.png')
@@ -299,4 +319,5 @@ if __name__ == '__main__':
     for key in EMBLEMS:
         rush_emblem(key).save('textures/block/rush_trophy_%s.png' % key)
     rush_bezel().save('textures/block/rush_trophy_bezel.png')
-    print('wrote the Trial textures and the rush emblems')
+    trial_altar_gui().save('trial_altar')
+    print('wrote the Trial textures, the rush emblems and the altar GUI')
