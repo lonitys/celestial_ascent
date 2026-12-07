@@ -4,13 +4,21 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.Rush;
+import com.celestialascent.trial.TrialArena;
 import com.mojang.logging.LogUtils;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestRunner;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
@@ -78,6 +86,44 @@ final class TrialTestKit {
 
     static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, path);
+    }
+
+    /** Each test's own far grid (decision K: one origin per test, so tests never overlap): ids below. */
+    static final int K_ARENA = 0, K_FROST = 1, K_TIDE = 2, K_STORM = 3, K_MAGMA = 4, K_SENTINEL = 5, K_COLOSSUS = 6, K_VOID = 7,
+            K_SERAPH = 8, K_LEVIATHAN = 9, K_HERALD = 10;
+
+    /** Test {@code k}'s grid: origins 8192 blocks apart, C at y 151 (the floor's top at 150), far from the GameTest grid. */
+    static TrialArena.Grid grid(int k) {
+        return new TrialArena.Grid(new BlockPos(20_000 + k * 8192, 151, 20_000));
+    }
+
+    /**
+     * The colosseum at slot 0 of test {@code k}'s grid, force-loaded and ticking entities, held as the test's ground and
+     * taken away when the test ends. Returns its centre C.
+     */
+    static BlockPos arena(GameTestHelper h, int k) {
+        BlockPos c = grid(k).centre(0);
+        ServerLevel level = h.getLevel();
+        h.assertTrue(TrialArena.place(level, c), "the colosseum's template placed");
+        TrialArena.force(level, c, true);
+        CoreTests.untilTheyTick(level, c.getX() >> 4, c.getZ() >> 4, 2); // the forced 6 x 6 runs from -3 to +2: radius 2 checks only forced chunks
+        FailedTestCleanup.holdGround(h, TrialArena.box(c));
+        afterTest(h, () -> clearArena(level, c));
+        return c;
+    }
+
+    /** Takes an arena away: every entity in its box but players, every block of the template's box, its chunks let go. */
+    static void clearArena(ServerLevel level, BlockPos c) {
+        TrialArena.sweep(level, c);
+        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(c))) e.discard();
+        for (ExperienceOrb o : level.getEntitiesOfClass(ExperienceOrb.class, TrialArena.box(c))) o.discard();
+        BlockPos from = c.offset(TrialArena.OFFSET);
+        BlockPos to = from.offset(TrialArena.SIZE.getX() - 1, TrialArena.SIZE.getY() - 1, TrialArena.SIZE.getZ() - 1);
+        BlockState air = Blocks.AIR.defaultBlockState();
+        for (BlockPos p : BlockPos.betweenClosed(from, to)) {
+            if (!level.getBlockState(p).isAir()) level.setBlock(p, air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        }
+        TrialArena.force(level, c, false);
     }
 
     /** The player has defeated every boss of the rush once, and won tier {@code highest} at each (0: the kills only). */

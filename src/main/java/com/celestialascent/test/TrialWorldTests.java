@@ -9,6 +9,7 @@ import com.celestialascent.compat.Emc;
 import com.celestialascent.core.Travel;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.trial.TrialAltarBlock;
+import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialItems;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -21,11 +22,16 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.crafting.ShapedRecipe;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -44,6 +50,7 @@ public final class TrialWorldTests {
 
     static final String DIMENSION = "b2b_dimension";
     static final String ITEMS = "b2b_items";
+    static final String ARENA = "b2b_arena";
 
     /** A data file of the mod as the server reads it (the GameTest server has the files, not the dimension). */
     private static JsonObject data(GameTestHelper h, String path) {
@@ -204,6 +211,116 @@ public final class TrialWorldTests {
         CoreTests.eq(h, Vec3.atBottomCenterOf(abs.above()), TrialAltarBlock.standBeside(h.getLevel(), abs), "boxed in: on top");
         for (Direction d : Direction.Plane.HORIZONTAL) h.setBlock(rel.relative(d), Blocks.AIR);
         h.setBlock(rel, Blocks.AIR);
+        h.succeed();
+    }
+
+    /** Decision C: the colosseum as placed: floor, ring, lamps, wall, barrier ring, pillars, beacon, 56 blocks clear, the arrival spots; the sweep; the clear pass. */
+    @GameTest(template = CoreTests.FLOOR, batch = ARENA, timeoutTicks = 200)
+    public static void colosseumGeometry(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_ARENA);
+        for (int dx = -18; dx <= 18; dx++) {
+            for (int dz = -18; dz <= 18; dz++) {
+                if (dx * dx + dz * dz > 18 * 18) continue;
+                BlockPos col = c.offset(dx, 0, dz);
+                h.assertTrue(level.getBlockState(col.below()).is(TrialItems.TRIAL_STONE.get()), "trial stone on top at " + dx + ", " + dz);
+                h.assertTrue(level.getBlockState(col.below(2)).is(TrialItems.TRIAL_BRICKS.get())
+                        && level.getBlockState(col.below(3)).is(TrialItems.TRIAL_BRICKS.get()), "two layers of bricks under it at " + dx + ", " + dz);
+                h.assertTrue(level.getBlockState(col.below(4)).isAir(), "the void under the floor at " + dx + ", " + dz);
+                for (int y = 0; y < TrialArena.CLEAR; y++) {
+                    if (!level.getBlockState(col.above(y)).isAir()) h.fail("a block over the floor within 18 at " + dx + ", " + y + ", " + dz);
+                }
+            }
+        }
+        h.assertTrue(level.getBlockState(c.offset(20, -1, 0)).is(TrialItems.TRIAL_BRICKS.get()), "the ring of bricks at radius 20");
+        h.assertTrue(level.getBlockState(c.offset(40, -1, 0)).is(TrialItems.TRIAL_STONE.get()), "the fight floor reaches 40");
+        for (int y = 0; y < TrialArena.WALL_HEIGHT; y++) h.assertFalse(level.getBlockState(c.offset(41, y, 0)).isAir(), "the wall at 41, " + y);
+        h.assertTrue(level.getBlockState(c.offset(0, TrialArena.WALL_HEIGHT, -41)).isAir(), "the wall's inner ring is 8 high");
+        // The barrier ring, one block thick (coordinator answer 5): a ray from C's centre meets a barrier at every degree. A ray
+        // can cross a barrier on a short chord (near where two of them touch at a corner), which three samples step over at 16
+        // degrees; so it is read in tenths from 41 to 43 out, and the open cells round C are flooded as well: no way between them.
+        int mid = TrialArena.CLEAR / 2;
+        for (int deg = 0; deg < 360; deg++) {
+            double a = Math.toRadians(deg);
+            boolean barrier = false;
+            for (int i = 0; i <= 20 && !barrier; i++) {
+                double r = 41 + i * 0.1;
+                barrier = level.getBlockState(c.offset((int) Math.round(r * Math.cos(a)), mid, (int) Math.round(r * Math.sin(a)))).is(Blocks.BARRIER);
+            }
+            h.assertTrue(barrier, "the barrier ring has no gap at " + deg + " degrees");
+        }
+        int reach = 44;
+        boolean[][] seen = new boolean[2 * reach + 1][2 * reach + 1];
+        java.util.ArrayDeque<int[]> open = new java.util.ArrayDeque<>();
+        open.add(new int[]{0, 0});
+        seen[reach][reach] = true;
+        while (!open.isEmpty()) {
+            int[] q = open.poll();
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                int x = q[0] + d.getStepX(), z = q[1] + d.getStepZ();
+                if (x * x + z * z > 43 * 43) h.fail("a way round the barrier ring at C + " + mid + ", out at " + x + ", " + z);
+                if (seen[x + reach][z + reach] || level.getBlockState(c.offset(x, mid, z)).is(Blocks.BARRIER)) continue;
+                seen[x + reach][z + reach] = true;
+                open.add(new int[]{x, z});
+            }
+        }
+        h.assertTrue(level.getBlockState(c.offset(42, TrialArena.CLEAR, 0)).is(Blocks.BARRIER), "the barriers reach C + 56");
+        h.assertTrue(level.getBlockState(c.offset(42, TrialArena.CLEAR + 1, 0)).isAir(), "and end there");
+        CoreTests.eq(h, TrialArena.PILLARS, TrialArena.pillars().size(), "eight pillars");
+        for (BlockPos off : TrialArena.pillars()) {
+            BlockPos p = c.offset(off);
+            CoreTests.eq(h, TrialArena.PILLAR_RADIUS, (int) Math.round(Math.hypot(off.getX(), off.getZ())), "a pillar at radius 24");
+            for (int y = 0; y < TrialArena.PILLAR_HEIGHT - 1; y++) h.assertTrue(level.getBlockState(p.above(y)).is(TrialItems.TRIAL_BRICKS.get()), "pillar bricks");
+            h.assertTrue(level.getBlockState(p.above(TrialArena.PILLAR_HEIGHT - 1)).is(TrialItems.TRIAL_LAMP.get()), "a lamp on top");
+            h.assertTrue(level.getBlockState(p.above(TrialArena.PILLAR_HEIGHT)).isAir(), "7 high");
+        }
+        h.assertTrue(level.getBlockState(c.offset(TrialArena.BEACON)).is(TrialItems.RETURN_BEACON.get()), "the Return Beacon at C + (0, 0, 36)");
+        Vec3 pad = TrialArena.arrival(c, 0);
+        CoreTests.eq(h, new Vec3(c.getX() + 0.5, c.getY(), c.getZ() + 30.5), pad, "the first arrival spot on the pad");
+        h.assertTrue(level.getBlockState(BlockPos.containing(pad).below()).is(TrialItems.TRIAL_BRICKS.get()), "the pad's bricks");
+        for (int i = 0; i <= 120; i++) { // any roster size: never in the beacon, the wall or a pillar, always on the floor
+            BlockPos at = BlockPos.containing(TrialArena.arrival(c, i));
+            h.assertTrue(level.getBlockState(at).isAir() && level.getBlockState(at.above()).isAir() && !level.getBlockState(at.below()).isAir(),
+                    "arrival spot " + i + " free and on the floor at " + at.subtract(c));
+        }
+        // The sweep (decision D10): a mob and a test player inside, an item and an XP orb.
+        Pig pig = EntityType.PIG.create(level);
+        pig.moveTo(c.getX() + 5.5, c.getY(), c.getZ() + 5.5);
+        level.addFreshEntity(pig);
+        ItemEntity item = new ItemEntity(level, c.getX() + 4.5, c.getY(), c.getZ() + 4.5, new ItemStack(Items.DIAMOND));
+        level.addFreshEntity(item);
+        ExperienceOrb orb = new ExperienceOrb(level, c.getX() + 3.5, c.getY(), c.getZ() + 3.5, 5);
+        level.addFreshEntity(orb);
+        ServerPlayer p = TrialTestKit.player(h, new Vec3(c.getX() + 2.5, c.getY(), c.getZ() + 2.5));
+        h.assertTrue(TrialArena.sweep(level, c) >= 1, "the sweep discarded something");
+        h.assertTrue(pig.isRemoved(), "the mob is gone");
+        h.assertFalse(item.isRemoved() || orb.isRemoved() || p.isRemoved(), "items, XP orbs and players stay");
+        // Coordinator answer 11: a stray block and a water source left over the floor are gone after the next placement.
+        level.setBlock(c.offset(5, 1, 5), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);  // the floor + 2
+        level.setBlock(c.offset(-5, 0, 5), Blocks.WATER.defaultBlockState(), Block.UPDATE_CLIENTS); // the floor + 1, a source
+        h.assertTrue(TrialArena.place(level, c), "placed again");
+        h.assertTrue(level.getBlockState(c.offset(5, 1, 5)).isAir() && level.getFluidState(c.offset(-5, 0, 5)).isEmpty(), "the leftovers are gone");
+        BlockPos pillar = c.offset(TrialArena.pillars().get(0));
+        h.assertTrue(level.getBlockState(pillar.above(TrialArena.PILLAR_HEIGHT - 1)).is(TrialItems.TRIAL_LAMP.get())
+                && level.getBlockState(c.offset(TrialArena.BEACON)).is(TrialItems.RETURN_BEACON.get()), "the pillars and the beacon stand");
+        h.succeed();
+    }
+
+    /** The grid (decision C): slot to centre; the chunks a colosseum covers; what counts as inside an arena. */
+    @GameTest(template = CoreTests.FLOOR, batch = TrialPureTests.PURE)
+    public static void arenaGridChunksAndInside(GameTestHelper h) {
+        CoreTests.eq(h, new BlockPos(0, 101, 0), TrialArena.Grid.DEFAULT.centre(0), "slot 0");
+        CoreTests.eq(h, new BlockPos(2048, 101, 0), TrialArena.Grid.DEFAULT.centre(1), "slot 1");
+        CoreTests.eq(h, new BlockPos(0, 101, 2048), TrialArena.Grid.DEFAULT.centre(32), "slot 32: the next row");
+        CoreTests.eq(h, new BlockPos(2048, 101, 2048), TrialArena.Grid.DEFAULT.centre(33), "slot 33");
+        BlockPos c = TrialTestKit.grid(TrialTestKit.K_ARENA).centre(0);
+        List<ChunkPos> chunks = TrialArena.chunks(c);
+        CoreTests.eq(h, 36, chunks.size(), "six by six chunks");
+        h.assertTrue(chunks.contains(new ChunkPos((c.getX() - 42) >> 4, (c.getZ() + 42) >> 4)), "the template's corner chunk");
+        h.assertTrue(TrialArena.inside(c, new Vec3(c.getX() + 40, c.getY(), c.getZ())), "at the wall: inside");
+        h.assertTrue(TrialArena.inside(c, new Vec3(c.getX(), c.getY() + 55, c.getZ())), "under the barriers' top: inside");
+        h.assertFalse(TrialArena.inside(c, new Vec3(c.getX() + 50, c.getY(), c.getZ())), "past the sweep radius: outside");
+        h.assertFalse(TrialArena.inside(c, new Vec3(c.getX(), c.getY() - 20, c.getZ())), "far under the floor: outside");
         h.succeed();
     }
 }
