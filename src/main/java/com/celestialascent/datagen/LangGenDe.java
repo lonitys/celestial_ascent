@@ -706,5 +706,8 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.won", "%s auf %s in %s gewonnen.");
         de("trial.celestialascent.failed", "Die Prüfung ist gescheitert (%s): Niemand ist mehr in der Arena, und ihre Kosten sind verbraucht.");
         de("trial.celestialascent.returned", "Du wurdest aus der Prüfung zu ihrem Altar zurückgebracht.");
+        de("trial.celestialascent.beacon.confirm", "Benutze das Feuer noch einmal, um die Prüfung aufzugeben.");
+        de("trial.celestialascent.beacon.left", "Du hast die Prüfung verlassen.");
+        de("trial.celestialascent.aborted", "Die Prüfung (%s) wurde abgebrochen: Sie konnte nicht weitergehen.");
     }
 }

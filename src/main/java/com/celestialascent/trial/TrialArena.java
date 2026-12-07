@@ -234,4 +234,15 @@ public final class TrialArena {
         for (Entity e : gone) e.discard();
         return gone.size();
     }
+
+    /**
+     * Discards every item and XP orb in the arena's box (the sweep spares them, decision D10); how many. At a run's end
+     * (TrialFlow.end, coordinator amendment 4): its players have gone home, so nothing is saved with its released chunks
+     * and loaded into the next run at that slot.
+     */
+    public static int discardDrops(ServerLevel level, BlockPos centre) {
+        List<Entity> gone = level.getEntities((Entity) null, box(centre), e -> e instanceof ItemEntity || e instanceof ExperienceOrb);
+        for (Entity e : gone) e.discard();
+        return gone.size();
+    }
 }

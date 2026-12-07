@@ -24,9 +24,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The Trial's flow (B2b spec §3, decisions D7 to D10, D13): every server tick steps every run through its phases,
- * spawns its bosses one after another, pauses between them, ends it with a win, a failure or (Task 17) an abort, and
- * keeps its boss bar.
+ * The Trial's flow (B2b spec §3, decisions D7 to D10, D13 to D15): every server tick steps every run through its phases,
+ * spawns its bosses one after another, pauses between them, ends it with a win, a failure or an abort ({@link #abort}: a
+ * server stop, runs found at a start after a crash, a run that cannot go on), keeps its boss bar, and answers the Return
+ * Beacon ({@link #beacon}).
  * <p>
  * The phases: ARRIVING until its deadline, then the first boss; FIGHT until the boss's removal after its death (its death
  * scene plays); then PAUSE until its deadline and the next boss, or after the last boss the win and RETURNING until its
@@ -35,10 +36,11 @@ import java.util.UUID;
  * with nobody left the run fails, unless the last boss already died (decision F: its winners are held, so the run is won
  * at its removal) or it was won (it ends).
  * <p>
- * No run waits for good: a boss gone without a death comes again after {@link #MISSING_TICKS}, a corpse is taken away
- * after {@link #DEATH_WAIT}, and with nobody left every phase ends; each way out goes through {@link #end}, which frees
- * the slot and lets the chunks go. A boss is spawned only on entering FIGHT (from ARRIVING, from PAUSE, or for a missing
- * one), a win comes only once (FIGHT to RETURNING), and a player leaves the active set before being sent anywhere.
+ * No run waits for good: a boss gone without a death comes again after {@link #MISSING_TICKS}, one whose spawn is refused
+ * {@link #MAX_SPAWN_REFUSALS} times in a row aborts the run, a corpse is taken away after {@link #DEATH_WAIT}, and with
+ * nobody left every phase ends; each way out goes through {@link #end}, which frees the slot and lets the chunks go. A
+ * boss is spawned only on entering FIGHT (from ARRIVING, from PAUSE, or for a missing one), a win comes only once (FIGHT
+ * to RETURNING), and a player leaves the active set before being sent anywhere.
  */
 public final class TrialFlow {
     private TrialFlow() {}
@@ -52,6 +54,11 @@ public final class TrialFlow {
      * is taken away, so a corpse that never goes holds no run, slot or chunks for good.
      */
     public static final int DEATH_WAIT = CelestialBoss.DEATH_TICKS + 60;
+    /**
+     * A boss whose spawn is refused (its join cancelled by another mod's listener) is tried again after {@link #MISSING_TICKS};
+     * this many refusals in a row abort the run with its refund (coordinator amendment 5), so it never tries for good.
+     */
+    public static final int MAX_SPAWN_REFUSALS = 5;
     private static final Logger LOGGER = LogUtils.getLogger();
 
     /** Steps every run (TrialEvents, every server tick). */
@@ -65,8 +72,8 @@ public final class TrialFlow {
 
     static void step(MinecraftServer server, TrialRuns runs, TrialRun run) {
         ServerLevel level = server.getLevel(run.level());
-        if (level == null) { // its level is gone (a datapack removed): the run cannot go on
-            end(server, run);
+        if (level == null) { // its level is gone (a datapack removed): the run cannot go on, aborted as at a stop (refunded)
+            abort(server, run, false);
             return;
         }
         long now = level.getGameTime();
@@ -143,12 +150,16 @@ public final class TrialFlow {
             if (run.lastBoss()) win(server, level, run, now);
             else pause(level, run, now);
         } else if (now - run.lastSeen() > MISSING_TICKS) {
-            LOGGER.warn("Trial run {}: boss {} gone without a death, spawning it again", run.id(), run.bossType());
+            if (run.spawnRefusals() == 0) LOGGER.warn("Trial run {}: boss {} gone without a death, spawning it again", run.id(), run.bossType());
             spawnBoss(level, run, now); // gone without a death: it comes again
         }
     }
 
-    /** The boss of the run's index at C, at the run's tier, a rush boss of the run with home C (decision E). */
+    /**
+     * The boss of the run's index at C, at the run's tier, a rush boss of the run with home C (decision E). A refused join
+     * leaves FIGHT without its boss, so it is tried again after {@link #MISSING_TICKS}; the first refusal is logged, and
+     * {@link #MAX_SPAWN_REFUSALS} in a row abort the run with its refund (coordinator amendment 5).
+     */
     static void spawnBoss(ServerLevel level, TrialRun run, long now) {
         ResourceLocation id = run.bossType();
         Entity e = BuiltInRegistries.ENTITY_TYPE.getOptional(id).map(t -> t.create(level)).orElse(null);
@@ -165,7 +176,16 @@ public final class TrialFlow {
         boss.setHome(c);
         boss.setRushRun(run.id());
         run.fighting(boss.getUUID(), now); // before it joins: the join check (TrialEvents) knows it
-        level.addFreshEntity(boss);
+        if (level.addFreshEntity(boss)) {
+            run.spawned();
+            return;
+        }
+        int refusals = run.spawnRefused();
+        if (refusals == 1) LOGGER.warn("Trial run {}: boss {} was refused as it spawned (its join cancelled), trying again", run.id(), id);
+        if (refusals >= MAX_SPAWN_REFUSALS) {
+            LOGGER.error("Trial run {}: boss {} was refused {} times in a row, the run is called off with its refund", run.id(), id, refusals);
+            abort(level.getServer(), run, false);
+        }
     }
 
     /** The pause (spec §3): until now + the pause; the arena swept (decision D10); every active player at least at half health. */
@@ -195,13 +215,18 @@ public final class TrialFlow {
         end(server, run);
     }
 
-    /** Ends a run: its boss discarded (its edits restored), the arena swept, its chunks let go, its bar gone, its slot freed. */
+    /**
+     * Ends a run: its boss discarded (its edits restored), the arena swept and its items and XP orbs discarded (its players
+     * have gone home, or leave with a stop: nothing is saved with its released chunks for the next run at the slot,
+     * coordinator amendment 4), its chunks let go, its bar gone, its slot freed.
+     */
     public static void end(MinecraftServer server, TrialRun run) {
         ServerLevel level = server.getLevel(run.level());
         if (level != null) {
             CelestialBoss boss = run.currentBoss(level);
             if (boss != null && !boss.isRemoved()) boss.discard();
             TrialArena.sweep(level, run.centre());
+            TrialArena.discardDrops(level, run.centre());
             TrialArena.force(level, run.centre(), false);
         }
         run.bar().removeAllPlayers();
@@ -257,6 +282,70 @@ public final class TrialFlow {
         run.bar().removePlayer(p);
         runs.setDirty();
         if (home) returnToAltar(p, run.altar());
+    }
+
+    /** A server stop, or runs found at a start (a crash): every run aborted (decision D15), its players' returns pending. */
+    public static void abortAll(MinecraftServer server) {
+        for (TrialRun run : TrialRuns.get(server).runs()) abort(server, run, true);
+    }
+
+    /**
+     * Aborts a run (decision D15): the starter's paid stacks owed back ({@link PendingItems}) unless the run was already won
+     * (coordinator answer 6: they bought the win), then the run ended ({@link #end}: its boss discarded, its edits
+     * restored). Only a run its store still holds is aborted, so none is refunded twice (a second stop or start, an
+     * instance from before a reload).
+     * <p>
+     * {@code stopping}: a server stop, or runs found at a start after a crash. Every rostered player still in the arena
+     * (there and alive, or offline and still active) gets a pending return to the altar for their next login: the stop
+     * logs them out right after. Otherwise the server goes on (the run's level is gone, its boss refused): the online
+     * players in the arena go back to the altar now (out of the run first), the online roster is told, an offline active
+     * player gets the pending return, and the starter, online, gets the refund now (dead: at the respawn), else at the next
+     * login. A dead player is left to the respawn, which puts a run's dead beside its altar (decision D11).
+     */
+    public static void abort(MinecraftServer server, TrialRun run, boolean stopping) {
+        TrialRuns runs = TrialRuns.get(server);
+        if (runs.at(run.altar()) != run) return; // ended already: nothing is owed twice
+        PendingItems owed = PendingItems.get(server);
+        if (run.phase() != TrialRun.Phase.RETURNING) owed.add(run.starter(), run.paid());
+        ServerLevel level = server.getLevel(run.level());
+        List<ServerPlayer> home = new ArrayList<>();
+        for (UUID id : run.roster()) {
+            ServerPlayer p = server.getPlayerList().getPlayer(id);
+            if (p == null) {
+                if (run.isActive(id)) runs.setPendingReturn(id, run.altar()); // offline and still in: back at their next login
+            } else if (level != null && p.level() == level && p.isAlive() && TrialArena.inside(run.centre(), p.position())) {
+                if (stopping) runs.setPendingReturn(id, run.altar());
+                else home.add(p);
+            }
+        }
+        if (!stopping) {
+            Component line = Component.translatable("trial.celestialascent.aborted", run.rush().title()).withStyle(ChatFormatting.RED);
+            for (ServerPlayer p : online(server, run.roster())) p.sendSystemMessage(line);
+        }
+        for (ServerPlayer p : home) run.leave(p.getUUID()); // out of the run before the teleport: no second leaving
+        end(server, run);
+        for (ServerPlayer p : home) returnToAltar(p, run.altar());
+        ServerPlayer starter = stopping ? null : server.getPlayerList().getPlayer(run.starter());
+        if (starter != null) owed.deliver(starter);
+    }
+
+    /**
+     * The Return Beacon (decision D14): a first use asks again; a second within the timings' window takes the player out and
+     * back to the altar; after a win one use does. The run fails only when nobody is left (the flow's next step). A player
+     * in the trial dimension in no run goes to their respawn point.
+     */
+    public static void beacon(ServerPlayer p) {
+        TrialRun run = TrialRuns.get(p.server).runOf(p.getUUID());
+        if (run == null) {
+            if (Travel.TRIAL.equals(p.level().dimension())) toRespawnPoint(p);
+            return;
+        }
+        if (run.phase() == TrialRun.Phase.RETURNING || run.confirmGiveUp(p.getUUID(), p.serverLevel().getGameTime())) {
+            leave(p, true);
+            p.displayClientMessage(Component.translatable("trial.celestialascent.beacon.left").withStyle(ChatFormatting.GOLD), true);
+        } else {
+            p.displayClientMessage(Component.translatable("trial.celestialascent.beacon.confirm").withStyle(ChatFormatting.GOLD), true);
+        }
     }
 
     /** The run's bar for its active players: the first boss, the next one, the return, counting down; hidden in a fight. */

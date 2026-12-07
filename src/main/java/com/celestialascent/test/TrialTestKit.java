@@ -143,8 +143,12 @@ final class TrialTestKit {
     static final int K_DEATH = 19, K_DEATH_GONE = 20, K_LOGOUT = 21, K_LEVEL = 22, K_BUILD = 23;
     /** The rules' guards (Task 16, out of the planned range): a death another listener cancels, keepInventory on, a re-login on the death screen, an anchor spawn. */
     static final int K_DEATH_CANCELLED = 48, K_DEATH_KEEP_RULE = 49, K_DEATH_RELOG = 50, K_DEATH_ANCHOR = 51;
+    /** The stop, the crash, the beacon and the switch (Task 17): the plan's 23 to 27 plus one, as Task 14's to 16's are. */
+    static final int K_STOP = 24, K_CRASH = 25, K_BEACON = 26, K_BEACON_WON = 27, K_CONFIG = 28;
+    /** Task 17's guards (out of the planned range): a won run stopped while returning, the drops gone at a run's end, a boss refused at its spawn. */
+    static final int K_STOP_WON = 52, K_END_DROPS = 53, K_SPAWN_REFUSED = 54;
 
-    /** A level no server has: a run there needs no arena, and TrialFlow ends it at its next step (its level is missing). */
+    /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
 
     /**
@@ -154,6 +158,25 @@ final class TrialTestKit {
     static TrialRun cheapRun(int slot, Collection<UUID> roster) {
         return new TrialRun(UUID.randomUUID(), GlobalPos.of(NOWHERE, new BlockPos(slot, 0, 0)), NOWHERE, slot, BlockPos.ZERO, Rush.STARS,
                 AscensionTier.I, TrialTimings.FAST, UUID.randomUUID(), List.of(), roster, 0);
+    }
+
+    /**
+     * Adds a rush boss (its rushRun set) to the level as the flow's own spawn does: its run holds it as its current boss as
+     * it joins, so it is no stale rush boss (Task 17, TrialEvents.onJoin, which discards those). The holding run, a cheap
+     * one in {@link #NOWHERE} with the boss's run id and nobody on its roster, is in the store only while the boss joins
+     * (taken out in the same tick), so no step of the flow ever sees it.
+     */
+    static void addHeld(ServerLevel level, CelestialBoss boss) {
+        TrialRuns runs = TrialRuns.get(level.getServer());
+        TrialRun holder = new TrialRun(boss.rushRun(), GlobalPos.of(NOWHERE, new BlockPos(-1, 0, 0)), NOWHERE, TrialRuns.SLOTS - 1, BlockPos.ZERO,
+                Rush.STARS, AscensionTier.I, TrialTimings.FAST, UUID.randomUUID(), List.of(), List.of(), 0);
+        holder.fighting(boss.getUUID(), level.getGameTime());
+        boolean held = runs.add(holder);
+        try {
+            level.addFreshEntity(boss);
+        } finally {
+            if (held) runs.remove(holder);
+        }
     }
 
     /** Test {@code k}'s grid: origins 8192 blocks apart, C at y 151 (the floor's top at 150), far from the GameTest grid. */
@@ -236,15 +259,30 @@ final class TrialTestKit {
         return run;
     }
 
-    /** A test's run taken away: its boss and bar gone, the run removed, its arena cleared, its players' pending returns and items dropped. */
+    /** Kills each boss of the run as soon as it has ticked (genericKill: its death recorded), then discards it (no death scene to wait for). */
+    static void killBossesAsTheyCome(GameTestHelper h, TrialRun run) {
+        h.onEachTick(() -> {
+            CelestialBoss b = run.currentBoss(h.getLevel());
+            if (b == null || !b.isAlive() || b.tickCount < 1) return;
+            b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+            b.discard();
+        });
+    }
+
+    /**
+     * A test's run taken away: its boss and bar gone, the run removed, its arena cleared, its players' pending returns and
+     * items dropped. The bar of this very instance goes too when the store holds another (the crash test reloads the runs).
+     */
     static void endRun(GameTestHelper h, TrialRun run) {
         MinecraftServer server = h.getLevel().getServer();
         TrialRuns runs = TrialRuns.get(server);
-        if (runs.byId(run.id()) != null) {
-            CelestialBoss boss = run.currentBoss(h.getLevel());
+        run.bar().removeAllPlayers();
+        TrialRun held = runs.byId(run.id());
+        if (held != null) {
+            CelestialBoss boss = held.currentBoss(h.getLevel());
             if (boss != null) boss.discard();
-            run.bar().removeAllPlayers();
-            runs.remove(runs.byId(run.id()));
+            held.bar().removeAllPlayers();
+            runs.remove(held);
         }
         clearArena(h.getLevel(), run.centre());
         for (UUID id : run.roster()) {

@@ -2,7 +2,9 @@ package com.celestialascent.trial;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.Travel;
+import com.mojang.logging.LogUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -24,19 +26,23 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.server.ServerStartedEvent;
+import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
 
 import java.util.Optional;
 
 /**
  * The Trial's listeners (B2b decision J): the tick, deaths, the respawn, login and logout, level changes, the no-building
- * rule; later the stop.
+ * rule, the server's stop and start (decision D15: refunds and returns), a stale rush boss joining.
  * <p>
  * How a death, a respawn, a logout and a change of level meet the flow: each takes the player out of the run's active set
  * at once, in its own event, before the flow's next step (which only drops players it finds gone: offline, elsewhere,
@@ -49,10 +55,62 @@ import java.util.Optional;
 public final class TrialEvents {
     private TrialEvents() {}
 
+    private static final Logger LOGGER = LogUtils.getLogger();
+
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post e) {
         rescueUndoneDeaths(e.getServer());
         TrialFlow.tick(e.getServer());
+    }
+
+    @SubscribeEvent
+    public static void onStopping(ServerStoppingEvent e) {
+        stopping(e.getServer());
+    }
+
+    @SubscribeEvent
+    public static void onStarted(ServerStartedEvent e) {
+        started(e.getServer());
+    }
+
+    /**
+     * A server stop (players still online, levels loaded; the world is saved after it): the summoning rituals' pending
+     * stakes owed back (decision H), then every run aborted, its costs owed back and its players' returns pending
+     * (decision D15). An aborted run is gone from the saved runs, so the next start finds nothing to refund again. Public:
+     * tests call it (a GameTest cannot stop the server).
+     */
+    public static void stopping(MinecraftServer server) {
+        settle(server, "stop");
+    }
+
+    /**
+     * A start: stakes and runs still saved were never settled by a stop (a crash skips ServerStoppingEvent): settled the
+     * same way. No player is online yet, so an active one of a run gets the pending return. Public: tests call it.
+     */
+    public static void started(MinecraftServer server) {
+        settle(server, "start");
+    }
+
+    private static void settle(MinecraftServer server, String when) {
+        int stakes = PendingItems.get(server).refundRituals();
+        int runs = TrialRuns.get(server).runs().size();
+        TrialFlow.abortAll(server);
+        if (stakes > 0 || runs > 0) LOGGER.info("The Trial at the server's {}: {} runs aborted, {} summoning stakes owed back", when, runs, stakes);
+    }
+
+    /**
+     * A rush boss joining a level while its run does not hold it as its current boss (a chunk loaded after a crash, a run
+     * ended while it was unloaded) goes on its next tick, if it is in the level then: discarded, so its remove() restores
+     * its edits (decision D15). The flow's own spawn notes the boss in its run before it joins (TrialFlow.spawnBoss).
+     */
+    @SubscribeEvent
+    public static void onJoin(EntityJoinLevelEvent e) {
+        if (!(e.getLevel() instanceof ServerLevel level) || !(e.getEntity() instanceof CelestialBoss boss) || !boss.inRush()) return;
+        TrialRun run = TrialRuns.get(level.getServer()).byId(boss.rushRun());
+        if (run != null && boss.getUUID().equals(run.bossId())) return;
+        Scheduler.later(level, 1, () -> {
+            if (!boss.isRemoved() && boss.isAddedToLevel()) boss.discard(); // not if its join was cancelled after this listener
+        });
     }
 
     /**

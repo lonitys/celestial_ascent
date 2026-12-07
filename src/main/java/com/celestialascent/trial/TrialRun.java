@@ -37,9 +37,9 @@ import java.util.UUID;
  * the rush, tier and timings, where its arena is (level, slot, centre) and which altar it came from (its key and where
  * its players go back), what the starter paid (refunded if a stop aborts it), and where the flow is: the boss index, the
  * phase and its deadline, the first boss's spawn tick, the current boss and its death tick, a win's time. Saved in
- * {@link TrialRuns}; the boss bar and the beacon's first uses are not saved. Every change of a run marks its
- * {@link TrialRuns} dirty by itself ({@link #onChange}), so a stop or a crash never restores a stale phase, boss index or
- * active set.
+ * {@link TrialRuns}; the boss bar, the beacon's first uses and the refusals of a boss's spawn are not saved. Every
+ * change of a run marks its {@link TrialRuns} dirty by itself ({@link #onChange}), so a stop or a crash never restores a
+ * stale phase, boss index or active set.
  */
 public final class TrialRun {
     /** Decision D7: arriving, a boss fought (its death scene included), the pause before the next, returning after a win. */
@@ -74,6 +74,8 @@ public final class TrialRun {
     /** The players active as the last boss died (decision F: the winners), held for the payout at its removal; not saved. */
     @Nullable
     private Set<UUID> winners;
+    /** Refusals in a row of the current boss's spawn (its join cancelled, TrialFlow.spawnBoss); not saved. */
+    private int spawnRefusals;
     /** Called after every change of this run: TrialRuns marks itself dirty while it holds the run; nothing otherwise. */
     private Runnable onChange = NO_CHANGE_HOOK;
 
@@ -170,6 +172,25 @@ public final class TrialRun {
     public void seen(long now) {
         lastSeen = now;
         changed();
+    }
+
+    /** How many times in a row the current boss's spawn was refused (0 once a boss joined). */
+    public int spawnRefusals() {
+        return spawnRefusals;
+    }
+
+    /** The boss's spawn was refused (its join cancelled): how many times in a row now. */
+    public int spawnRefused() {
+        spawnRefusals++;
+        changed(); // not saved, marked anyway: every change of a run marks its store
+        return spawnRefusals;
+    }
+
+    /** A boss joined: the refusals count from zero again. */
+    public void spawned() {
+        if (spawnRefusals == 0) return;
+        spawnRefusals = 0;
+        changed(); // not saved, marked anyway
     }
 
     public void died(long now) {

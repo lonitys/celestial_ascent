@@ -1,23 +1,37 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.ascension.AscensionAltar;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.core.ModConfig;
 import com.celestialascent.core.Travel;
+import com.celestialascent.titans.FrostTitan;
+import com.celestialascent.titans.Titans;
 import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
 import com.celestialascent.trial.TrialAltarBlock;
+import com.celestialascent.trial.TrialArena;
+import com.celestialascent.trial.TrialEvents;
+import com.celestialascent.trial.TrialFlow;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
 import com.celestialascent.trial.TrialStash;
+import com.celestialascent.trial.TrialTimings;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -31,10 +45,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.RespawnAnchorBlock;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
@@ -42,7 +58,9 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -361,5 +379,306 @@ public final class TrialRuleTests {
         CoreTests.eq(h, 2, nether.getBlockState(anchor).getValue(RespawnAnchorBlock.CHARGE), "no charge spent on the anchor");
         CoreTests.eq(h, anchor, back.getRespawnPosition(), "the anchor is still their spawn");
         h.succeed();
+    }
+
+    /**
+     * Decision D15: a server stop aborts the run: its boss gone, the starter's costs owed back, everyone in the arena returns
+     * at the next login. Refunded once: the start after the stop finds nothing left to abort.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_stop_refunds", timeoutTicks = 200)
+    public static void serverStopRefundsAndReturns(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        TrialTestKit.unlock(p, Rush.STARS, 2);
+        TrialTestKit.seals(p, 3);
+        for (ResourceLocation b : Rush.STARS.bosses()) p.getInventory().add(AscensionItems.splitter(b, 1));
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.III, TrialTestKit.K_STOP);
+        h.assertTrue(run != null && run.isActive(friend.getUUID()), "started at tier III with the friend");
+        List<ItemStack> paid = run.paid();
+        CelestialBoss[] boss = {null};
+        List<List<ItemStack>> owed = new ArrayList<>();
+        List<Map<UUID, GlobalPos>> returns = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (boss[0] != null || run.phase() != TrialRun.Phase.FIGHT || run.currentBoss(level) == null) return;
+            boss[0] = run.currentBoss(level);
+            TrialEvents.stopping(server); // what ServerStoppingEvent runs (a GameTest cannot stop the server)
+            owed.add(PendingItems.get(server).of(p.getUUID()));
+            returns.add(Map.copyOf(TrialRuns.get(server).pendingReturns()));
+            TrialEvents.started(server); // the next start (ServerStartedEvent): nothing left to abort
+            owed.add(PendingItems.get(server).of(p.getUUID()));
+            TrialEvents.welcome(p); // the starter's next login
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(boss[0] != null, "the stop came during a fight");
+            h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the run was aborted");
+            h.assertTrue(boss[0].isRemoved(), "its boss is gone");
+            h.assertTrue(TrialSaveTests.same(paid, owed.get(0)), "what the starter paid was owed back");
+            h.assertTrue(TrialSaveTests.same(paid, owed.get(1)), "the start after the stop owed nothing more: refunded once");
+            CoreTests.eq(h, altar, returns.get(0).get(p.getUUID()), "the starter had a pending return");
+            CoreTests.eq(h, altar, returns.get(0).get(friend.getUUID()), "and so had the friend");
+            h.assertTrue(p.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "the login put the starter at the altar");
+            CoreTests.eq(h, 3, AscensionAltar.seals(p), "the seals back");
+            for (ResourceLocation b : Rush.STARS.bosses()) CoreTests.eq(h, 1, AscensionAltar.splitters(p, b), b + "'s splitter back");
+            h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.delivered"), "with a line saying so");
+            CoreTests.eq(h, List.of(), PendingItems.get(server).of(p.getUUID()), "nothing owed after");
+        });
+    }
+
+    /**
+     * Decision D15: a crash skips the stop; the runs saved come back at the start and are aborted there the same way, once:
+     * a second start finds nothing, and the run's instance from before the restart, no longer held, is aborted no more.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_crash", timeoutTicks = 200)
+    public static void runsFoundAtAStartAreAborted(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_CRASH);
+        CelestialBoss[] boss = {null};
+        h.onEachTick(() -> {
+            if (boss[0] != null || run.phase() != TrialRun.Phase.FIGHT || run.currentBoss(level) == null) return;
+            boss[0] = run.currentBoss(level);
+            // The runs as the crash left them on disk, loaded at the restart, then the start's handler.
+            CompoundTag saved = TrialRuns.get(server).save(new CompoundTag(), level.registryAccess());
+            server.overworld().getDataStorage().set(TrialRuns.NAME, TrialRuns.load(saved, level.registryAccess()));
+            TrialEvents.started(server);
+            TrialEvents.started(server); // started again: nothing is left
+            TrialFlow.abort(server, run, true); // the instance from before the restart: its store no longer holds it
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(boss[0] != null, "the restart came during a fight");
+            h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the saved run was aborted");
+            h.assertTrue(boss[0].isRemoved(), "its boss is gone");
+            CoreTests.eq(h, 3, PendingItems.get(server).of(p.getUUID()).stream().mapToInt(ItemStack::getCount).sum(), "the seals owed back, once");
+            CoreTests.eq(h, altar, TrialRuns.get(server).pendingReturns().get(p.getUUID()), "a return at the next login");
+        });
+    }
+
+    /** Decision D15: a rush boss whose run does not run it (a crash, a chunk loaded late) is discarded as it joins. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_stale", timeoutTicks = 60)
+    public static void staleRushBossIsDiscarded(GameTestHelper h) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        FrostTitan b = Titans.FROST_TITAN.get().create(h.getLevel());
+        Vec3 at = h.absoluteVec(new Vec3(8.5, 2, 8.5));
+        b.moveTo(at.x, at.y, at.z, 0, 0);
+        b.setRushRun(UUID.randomUUID());
+        b.setNoAi(true);
+        h.getLevel().addFreshEntity(b);
+        h.succeedWhen(() -> h.assertTrue(b.isRemoved(), "the stale rush boss is discarded"));
+    }
+
+    /** Decision D14: the beacon's first use asks again; a second use within the window takes that player out, home; the run goes on. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_beacon_give_up", timeoutTicks = 100)
+    public static void beaconGivesUpOnTheSecondUse(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        TrialRun run = runWithFriend(h, altar, p, friend, TrialTestKit.K_BEACON);
+        BlockPos beacon = run.centre().offset(TrialArena.BEACON);
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(beacon), Direction.UP, beacon, false);
+        level.getBlockState(beacon).useWithoutItem(level, friend, hit);
+        h.assertTrue(run.isActive(friend.getUUID()), "one use: still in");
+        h.assertTrue(Bosses2Tests.received(friend, "trial.celestialascent.beacon.confirm"), "asked to use it again");
+        level.getBlockState(beacon).useWithoutItem(level, friend, hit);
+        h.assertFalse(run.isActive(friend.getUUID()), "the second use within the window: out");
+        h.assertTrue(friend.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "back at the altar");
+        h.assertTrue(run.isActive(p.getUUID()) && TrialRuns.get(level.getServer()).byId(run.id()) != null, "the run goes on with the starter");
+        h.succeed();
+    }
+
+    /** Decision D14: after a win one use of the beacon returns at once; the run then ends without failing. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_beacon_won", timeoutTicks = 200)
+    public static void beaconReturnsAtOnceAfterAWin(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_BEACON_WON);
+        TrialTestKit.killBossesAsTheyCome(h, run);
+        boolean[] used = {false};
+        h.onEachTick(() -> {
+            if (used[0] || run.phase() != TrialRun.Phase.RETURNING) return;
+            used[0] = true;
+            BlockPos beacon = run.centre().offset(TrialArena.BEACON);
+            level.getBlockState(beacon).useWithoutItem(level, p, new BlockHitResult(Vec3.atCenterOf(beacon), Direction.UP, beacon, false));
+            h.assertFalse(run.isActive(p.getUUID()), "one use after a win: out at once");
+            h.assertTrue(p.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "back at the altar");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(used[0], "the beacon was used after the win");
+            h.assertTrue(TrialRuns.get(level.getServer()).byId(run.id()) == null, "the run ended with nobody left");
+            h.assertFalse(Bosses2Tests.received(p, "trial.celestialascent.failed"), "a won run does not fail");
+        });
+    }
+
+    /** Decision D17: off, the altar starts no run and takes nothing; a run already going goes on. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_config_run", timeoutTicks = 200)
+    public static void switchOffRefusesNewRunsOnly(GameTestHelper h) {
+        TrialTestKit.afterTest(h, () -> restoreTrial(h.getLevel()));
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 6);
+        ModConfig.ASCENSION_TRIAL_ENABLED.set(false);
+        h.assertTrue(TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_CONFIG) == null, "off: no new run");
+        h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.refuse.off"), "refused as off");
+        CoreTests.eq(h, 6, AscensionAltar.seals(p), "nothing taken");
+        ModConfig.ASCENSION_TRIAL_ENABLED.set(true);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_CONFIG);
+        h.assertTrue(run != null, "on: it starts");
+        ModConfig.ASCENSION_TRIAL_ENABLED.set(false);
+        h.succeedWhen(() -> CoreTests.eq(h, TrialRun.Phase.FIGHT, run.phase(), "a run already going goes on with the Trial off"));
+    }
+
+    @AfterBatch(batch = "b2b_config_run")
+    public static void restoreTrial(ServerLevel level) {
+        ModConfig.ASCENSION_TRIAL_ENABLED.set(true);
+    }
+
+    /**
+     * Coordinator answer 6: a won run aborted while it returns (a stop after the win) owes nothing back: its costs bought
+     * the win. Its players still get the return at their next login.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_stop_won", timeoutTicks = 200)
+    public static void wonRunStoppedWhileReturningRefundsNothing(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_STOP_WON);
+        TrialTestKit.killBossesAsTheyCome(h, run);
+        boolean[] stopped = {false};
+        h.onEachTick(() -> {
+            if (stopped[0] || run.phase() != TrialRun.Phase.RETURNING) return;
+            stopped[0] = true;
+            TrialEvents.stopping(server);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(stopped[0], "the stop came after the win, while returning");
+            h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the run was aborted");
+            CoreTests.eq(h, List.of(), PendingItems.get(server).of(p.getUUID()), "nothing owed back: the costs bought the win");
+            CoreTests.eq(h, altar, TrialRuns.get(server).pendingReturns().get(p.getUUID()), "a return at the next login all the same");
+        });
+    }
+
+    /**
+     * Coordinator amendment 4: a run's end takes the items and XP orbs left in its arena (everyone has gone home by then),
+     * so its released chunks save none, and the next run at the slot starts without them. The pause's sweep spares them (D10).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_end_drops", timeoutTicks = 200)
+    public static void runsEndTakesTheDropsInItsArena(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 6);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_END_DROPS);
+        ItemEntity[] item = {null};
+        ExperienceOrb[] orb = {null};
+        TrialRun[] next = {null};
+        h.onEachTick(() -> {
+            if (item[0] == null) {
+                if (run.phase() != TrialRun.Phase.FIGHT) return;
+                BlockPos c = run.centre();
+                item[0] = new ItemEntity(level, c.getX() + 4.5, c.getY(), c.getZ() + 4.5, new ItemStack(Items.DIAMOND));
+                level.addFreshEntity(item[0]);
+                orb[0] = new ExperienceOrb(level, c.getX() - 4.5, c.getY(), c.getZ() + 4.5, 7);
+                level.addFreshEntity(orb[0]);
+                Vec3 away = h.absoluteVec(new Vec3(8.5, 2, 3.5));
+                p.teleportTo(away.x, away.y, away.z); // nobody left: the run fails and ends at the next step
+                return;
+            }
+            if (next[0] != null || TrialRuns.get(level.getServer()).byId(run.id()) != null) return;
+            h.assertTrue(item[0].getRemovalReason() == Entity.RemovalReason.DISCARDED,
+                    "the item left in the arena went with the run's end: " + item[0].getRemovalReason());
+            h.assertTrue(orb[0].getRemovalReason() == Entity.RemovalReason.DISCARDED, "and the XP orb: " + orb[0].getRemovalReason());
+            next[0] = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_END_DROPS);
+            h.assertTrue(next[0] != null && next[0].slot() == run.slot(), "the next run at the same slot");
+            CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(next[0].centre())).size(), "no item in the next run's arena");
+            CoreTests.eq(h, 0, level.getEntitiesOfClass(ExperienceOrb.class, TrialArena.box(next[0].centre())).size(), "no XP orb in it");
+        });
+        h.succeedWhen(() -> h.assertTrue(next[0] != null, "the next run started at the slot"));
+    }
+
+    /**
+     * A run whose level is gone (a datapack removed it) cannot go on: the flow aborts it as a stop does (Task 15 ended it
+     * without the refund), its starter's costs owed back and every player still in it, offline, given the return.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_abort_level_gone", timeoutTicks = 60)
+    public static void runInALevelGoneIsAbortedWithItsRefund(GameTestHelper h) {
+        MinecraftServer server = h.getLevel().getServer();
+        UUID starter = UUID.randomUUID(), friend = UUID.randomUUID(); // offline: no player of theirs on the server
+        List<ItemStack> paid = List.of(new ItemStack(AscensionItems.SEAL.get(), 3));
+        TrialRun run = new TrialRun(UUID.randomUUID(), GlobalPos.of(TrialTestKit.NOWHERE, BlockPos.ZERO), TrialTestKit.NOWHERE, 0, BlockPos.ZERO,
+                Rush.STARS, AscensionTier.I, TrialTimings.FAST, starter, paid, List.of(starter, friend), 0);
+        h.assertTrue(TrialRuns.get(server).add(run), "the run is held");
+        TrialTestKit.afterTest(h, () -> {
+            TrialRuns runs = TrialRuns.get(server);
+            runs.remove(run);
+            for (UUID id : List.of(starter, friend)) {
+                runs.takePendingReturn(id);
+                PendingItems.get(server).take(id);
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the flow aborted it");
+            h.assertTrue(TrialSaveTests.same(paid, PendingItems.get(server).of(starter)), "its costs owed back to the starter");
+            for (UUID id : List.of(starter, friend)) {
+                CoreTests.eq(h, run.altar(), TrialRuns.get(server).pendingReturns().get(id), "a player still in it returns at their next login");
+            }
+        });
+    }
+
+    /** Refused spawns by run (as another mod's join listener might refuse them), with how many {@link #REFUSE_JOIN} refused. */
+    private static final Map<UUID, Integer> REFUSED = new ConcurrentHashMap<>();
+    /** One instance, so the bus can unregister it. */
+    private static final Consumer<EntityJoinLevelEvent> REFUSE_JOIN = e -> {
+        if (e.getEntity() instanceof CelestialBoss b && b.inRush() && REFUSED.computeIfPresent(b.rushRun(), (id, n) -> n + 1) != null) {
+            e.setCanceled(true);
+        }
+    };
+
+    /**
+     * Coordinator amendment 5: a boss whose spawn is refused (another mod cancels its join) is tried again after
+     * TrialFlow.MISSING_TICKS; after TrialFlow.MAX_SPAWN_REFUSALS refusals in a row the run is aborted with its refund. The
+     * server goes on, so the starter, online, gets the refund at once and the players in the arena go back to the altar now
+     * (no return left for a later login), told why.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_spawn_refused", timeoutTicks = 400)
+    public static void bossRefusedAtItsSpawnAbortsTheRunAfterAFewTries(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        TrialRun run = runWithFriend(h, altar, p, friend, TrialTestKit.K_SPAWN_REFUSED);
+        REFUSED.put(run.id(), 0);
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, EntityJoinLevelEvent.class, REFUSE_JOIN);
+        TrialTestKit.afterTest(h, () -> {
+            NeoForge.EVENT_BUS.unregister(REFUSE_JOIN);
+            REFUSED.remove(run.id());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the run was aborted");
+            CoreTests.eq(h, TrialFlow.MAX_SPAWN_REFUSALS, REFUSED.get(run.id()), "after so many refusals in a row, and no more");
+            CoreTests.eq(h, 3, AscensionAltar.seals(p), "the starter, online, got the seals back at once");
+            CoreTests.eq(h, List.of(), PendingItems.get(server).of(p.getUUID()), "nothing left owed");
+            Vec3 home = TrialAltarBlock.standBeside(level, altar.pos());
+            for (ServerPlayer q : List.of(p, friend)) {
+                h.assertTrue(q.position().distanceTo(home) < 0.01, "back at the altar now: " + q.position());
+                h.assertFalse(TrialRuns.get(server).pendingReturns().containsKey(q.getUUID()), "no return left for a later login");
+            }
+            h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.aborted"), "told the run was called off");
+        });
     }
 }
