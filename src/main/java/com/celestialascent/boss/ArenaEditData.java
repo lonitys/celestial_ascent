@@ -291,6 +291,29 @@ public final class ArenaEditData extends SavedData {
     }
 
     /**
+     * Forgets every recorded position inside {@code box}, whichever boss owns it (its original and its layers go with it),
+     * and every boss left with no edit; no block changes. For a structure about to be rewritten (B2b: the Trial's slots,
+     * {@code TrialArena.place}, whose clear pass and template put back every block a fight there edits): no live fight
+     * uses the box, so each record in it is stale (a crash saved it, its boss never came back), and left there it would
+     * refuse a new boss those positions until the safety sweep ({@link #SWEEP_AFTER}). The caller's rewrite restores the
+     * blocks; edits of the same bosses outside the box stay recorded.
+     *
+     * @return the number of positions forgotten
+     */
+    public int forgetIn(BoundingBox box) {
+        LongArrayList inside = new LongArrayList();
+        for (LongIterator it = owners.keySet().iterator(); it.hasNext(); ) {
+            long p = it.nextLong();
+            if (box.isInside(BlockPos.getX(p), BlockPos.getY(p), BlockPos.getZ(p))) inside.add(p);
+        }
+        for (LongIterator it = inside.iterator(); it.hasNext(); ) {
+            long p = it.nextLong();
+            forget(owners.get(p), p);
+        }
+        return inside.size();
+    }
+
+    /**
      * Where the boss's edits with that tag stand now, in loaded chunks: the top layer there has the tag and the block is
      * still the one it put (not broken, not built over).
      */

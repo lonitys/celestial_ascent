@@ -3,11 +3,14 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
 import com.celestialascent.armor.ArmorSets;
+import com.celestialascent.boss.ArenaEditData;
 import com.celestialascent.boss.ArenaEdits;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.compat.Emc;
 import com.celestialascent.core.Travel;
 import com.celestialascent.stars.Stars;
+import com.celestialascent.titans.Titans;
 import com.celestialascent.trial.TrialAltarBlock;
 import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialItems;
@@ -429,6 +432,49 @@ public final class TrialWorldTests {
         BlockPos pillar = c.offset(TrialArena.pillars().get(0));
         h.assertTrue(level.getBlockState(pillar.above(TrialArena.PILLAR_HEIGHT - 1)).is(TrialItems.TRIAL_LAMP.get())
                 && level.getBlockState(c.offset(TrialArena.BEACON)).is(TrialItems.RETURN_BEACON.get()), "the pillars and the beacon stand");
+        h.succeed();
+    }
+
+    /**
+     * Task 12 fix: placing a slot forgets the stale arena-edit records in its box ({@link ArenaEditData#forgetIn}). A boss
+     * made but never added stands in for a crashed run's (its records saved, the boss never back, so never restored): it
+     * froze the floor's top and put a block over it, inside the template's box, and one over the barriers' top, outside
+     * it. After the next placement its records in the box are gone (none of any boss is left there), the one outside
+     * stands, the floor is the template's again, and a new boss edits a formerly recorded position: no "another boss owns
+     * the position" refusal for the 30 minutes of the safety sweep.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ARENA, timeoutTicks = 100)
+    public static void placementForgetsStaleArenaEdits(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_STALE);
+        CelestialBoss stale = Titans.FROST_TITAN.get().create(level), next = Titans.FROST_TITAN.get().create(level);
+        for (CelestialBoss b : List.of(stale, next)) {
+            b.moveTo(c.getX() + 0.5, c.getY(), c.getZ() + 0.5);
+            b.setHome(c);
+        }
+        BlockPos top = c.offset(6, -1, 0), over = c.offset(0, 1, 6), outside = c.offset(3, TrialArena.CLEAR + 2, 3);
+        TrialTestKit.afterTest(h, () -> { // after the arena's own cleanup (registered first), which took the box's blocks away
+            ArenaEditData.get(level).forgetIn(TrialArena.footprint(c));
+            stale.arena().restoreAll(); // the record outside the box: its block goes
+            next.arena().restoreAll();
+        });
+        BlockState ice = Blocks.PACKED_ICE.defaultBlockState(), stone = Blocks.STONE.defaultBlockState();
+        h.assertTrue(stale.arena().set(top, ice), "the stale boss froze the floor's top");
+        h.assertTrue(stale.arena().set(over, stone), "and put a block over the floor");
+        h.assertTrue(stale.arena().set(outside, stone), "and one over the barriers' top, outside the template's box");
+        h.assertFalse(TrialArena.footprint(c).isInside(outside), "outside the box indeed");
+        CoreTests.eq(h, 3, ArenaEditData.get(level).count(stale.getUUID()), "the stale boss's records");
+        h.assertTrue(TrialArena.place(level, c), "the slot placed again (a new run)");
+        CoreTests.eq(h, 1, ArenaEditData.get(level).count(stale.getUUID()), "its records in the box forgotten, the one outside kept");
+        h.assertTrue(ArenaEditData.get(level).isBossPlaced(outside, stone) && level.getBlockState(outside).is(Blocks.STONE),
+                "the record outside the box stands, its block with it");
+        CoreTests.eq(h, 0, ArenaEditData.get(level).forgetIn(TrialArena.footprint(c)), "no record of any boss left in the box");
+        h.assertTrue(level.getBlockState(top).is(TrialItems.TRIAL_STONE.get()) && level.getBlockState(over).isAir(),
+                "the template's floor again: trial stone, nothing over it");
+        h.assertTrue(next.arena().set(top, ice), "a new boss edits a formerly recorded position");
+        next.arena().restoreAll();
+        h.assertTrue(level.getBlockState(top).is(TrialItems.TRIAL_STONE.get()), "its edit restored");
+        CoreTests.eq(h, 0, ArenaEditData.get(level).count(next.getUUID()), "the new boss's records");
         h.succeed();
     }
 

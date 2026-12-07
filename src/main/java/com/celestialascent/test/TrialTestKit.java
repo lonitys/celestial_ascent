@@ -94,7 +94,7 @@ final class TrialTestKit {
 
     /** Each test's own far grid (decision K: one origin per test, so tests never overlap): ids below. */
     static final int K_ARENA = 0, K_FROST = 1, K_TIDE = 2, K_STORM = 3, K_MAGMA = 4, K_SENTINEL = 5, K_COLOSSUS = 6, K_VOID = 7,
-            K_SERAPH = 8, K_LEVIATHAN = 9, K_HERALD = 10;
+            K_SERAPH = 8, K_LEVIATHAN = 9, K_HERALD = 10, K_STALE = 11;
 
     /** Test {@code k}'s grid: origins 8192 blocks apart, C at y 151 (the floor's top at 150), far from the GameTest grid. */
     static TrialArena.Grid grid(int k) {

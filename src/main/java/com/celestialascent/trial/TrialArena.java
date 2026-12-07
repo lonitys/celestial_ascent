@@ -1,6 +1,8 @@
 package com.celestialascent.trial;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.ArenaEditData;
+import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
@@ -14,10 +16,12 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -30,6 +34,8 @@ import java.util.List;
  */
 public final class TrialArena {
     private TrialArena() {}
+
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     public static final ResourceLocation TEMPLATE = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "trial/colosseum");
     /** The fight floor's radius (81 across); the wall's outer radius (the floor runs under the wall). */
@@ -69,16 +75,26 @@ public final class TrialArena {
     }
 
     /**
-     * Places the colosseum with its centre at {@code centre}: every covered chunk loaded first, then the clear pass (what a
-     * run left over the floor), then the template, which puts the pillars and the beacon back; false without its template.
+     * Places the colosseum with its centre at {@code centre}: every covered chunk loaded first; then the arena-edit records
+     * in its {@link #footprint} forgotten (Task 12 fix, {@link ArenaEditData#forgetIn}: a slot is placed only for a new run,
+     * so a record there is a crashed run's, and would refuse the new boss those positions); then the clear pass (what a run
+     * left over the floor), then the template, which puts the pillars and the beacon back; false without its template.
      */
     public static boolean place(ServerLevel level, BlockPos centre) {
         StructureTemplate t = level.getStructureManager().get(TEMPLATE).orElse(null);
         if (t == null) return false;
         for (ChunkPos c : chunks(centre)) level.getChunk(c.x, c.z);
+        int stale = ArenaEditData.get(level).forgetIn(footprint(centre));
+        if (stale > 0) LOGGER.info("Trial arena at {}: forgot {} stale arena-edit records in its slot", centre, stale);
         clear(level, centre);
         BlockPos origin = centre.offset(OFFSET);
         return t.placeInWorld(level, origin, origin, new StructurePlaceSettings(), level.getRandom(), Block.UPDATE_CLIENTS);
+    }
+
+    /** The template's whole box round C ({@link #OFFSET}, {@link #SIZE}): 85 x 85, from the floor's bottom to C + {@link #CLEAR}. */
+    public static BoundingBox footprint(BlockPos centre) {
+        BlockPos from = centre.offset(OFFSET);
+        return BoundingBox.fromCorners(from, from.offset(SIZE.getX() - 1, SIZE.getY() - 1, SIZE.getZ() - 1));
     }
 
     /**
