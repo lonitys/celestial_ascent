@@ -3306,7 +3306,14 @@ Base commit: `1244edfc` (the plan commit on top of `957ea80c`; it adds only the 
   top and the 3 blocks over it within 32 of C as before, no water left). The counts are one run's: the rods' and the
   cracks' angles are random.
 
-(Tasks 12 and 13 add the others.)
+- **The Empire & Abyss in the colosseum (Task 12).** Sentinel: 4 pylons round C (16 blocks, 9 out on the diagonals
+  round where it stood). Colossus: 3 pillars round C (9 blocks), 2 guards on the floor at stage 2 (7 to 9 blocks out,
+  away from its target), gone with it. Void Sovereign: a collapse pit one deep (13 columns under the target; the floor
+  is 3 thick: its crumble wants a full block under the top), back after 200 ticks; the throne's outer ring crumbles
+  (16 to 18 out: 212 columns), the floor within 6 stands. Every edit restored after the boss's removal. The counts
+  are one run's.
+
+(Task 13 adds the Stars.)
 
 ### Decisions taken where the spec was silent
 

@@ -1,17 +1,23 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.Abyss;
+import com.celestialascent.abyss.VoidSovereign;
 import com.celestialascent.boss.ArenaEditData;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
+import com.celestialascent.empire.EnderColossus;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.StormTitan;
 import com.celestialascent.titans.TideTitan;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.trial.TrialItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -285,6 +291,111 @@ public final class TrialArenaMechanicsTests {
             }
         });
         clock.at(START + CelestialBoss.TRANSITION_TICKS + 6, () -> {
+            restored(h, boss, before);
+            h.succeed();
+        });
+    }
+
+    /** Sentinel Construct: its stage change raises four pylons round C; all restored. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_sentinel", timeoutTicks = 300)
+    public static void sentinelInTheArena(GameTestHelper h) {
+        BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_SENTINEL);
+        Map<BlockPos, BlockState> before = snapshot(h.getLevel(), c, 32);
+        ServerPlayer p = playerAt(h, c, 0, 16);
+        SentinelConstruct boss = bossAt(h, Empire.SENTINEL.get(), c, 0, 0, 0);
+        BossClock clock = BossClock.of(h, boss);
+        pin(h, boss, p);
+        AiRuleTests.idle(boss);
+        discardMinions(h, boss); // SentinelConstructTests.noDrones
+        clock.at(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        int risen = START + SentinelConstruct.PYLON_HEIGHT * SentinelConstruct.PYLON_ROW_DELAY + 4;
+        clock.at(risen, () -> {
+            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT * SentinelConstruct.PYLON_HEIGHT, boss.arena().positions(SentinelConstruct.PYLONS).size(),
+                    "every pylon block stands");
+            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT, boss.livePylons().size(), "four live pylons");
+        });
+        clock.at(risen + 2, () -> {
+            restored(h, boss, before);
+            h.succeed();
+        });
+    }
+
+    /** Ender Colossus: its stage change raises three crystal pillars and calls two guards onto the floor; all restored, the guards gone. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_colossus", timeoutTicks = 300)
+    public static void colossusInTheArena(GameTestHelper h) {
+        BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_COLOSSUS);
+        ServerLevel level = h.getLevel();
+        Map<BlockPos, BlockState> before = snapshot(level, c, 32);
+        ServerPlayer p = playerAt(h, c, 0, -12);
+        EnderColossus boss = bossAt(h, Empire.COLOSSUS.get(), c, 0, 180, 0);
+        BossClock clock = BossClock.of(h, boss);
+        pin(h, boss, p);
+        AiRuleTests.idle(boss);
+        Supplier<List<SentinelConstruct>> guards = () -> level.getEntitiesOfClass(SentinelConstruct.class, boss.getBoundingBox().inflate(32),
+                CelestialBoss::minorBoss);
+        h.onEachTick(() -> { // EnderColossusTests: the guards and Riftlings held still, so they move nothing the test watches
+            for (SentinelConstruct g : guards.get()) g.setNoAi(true);
+            for (BossMinion m : boss.minions()) m.setNoAi(true);
+        });
+        clock.at(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        clock.at(5 + CelestialBoss.TRANSITION_TICKS - 2, () -> {
+            CoreTests.eq(h, EnderColossus.PILLAR_COUNT * EnderColossus.PILLAR_HEIGHT, boss.arena().positions(EnderColossus.PILLARS).size(),
+                    "every pillar block stands");
+            List<SentinelConstruct> g = guards.get();
+            CoreTests.eq(h, 2, g.size(), "two guards at stage 2");
+            for (SentinelConstruct s : g) {
+                h.assertTrue(s.onGround() || level.getBlockState(s.blockPosition().below()).isSolid(), "a guard stands on the floor");
+            }
+        });
+        clock.at(5 + CelestialBoss.TRANSITION_TICKS, () -> {
+            List<SentinelConstruct> g = guards.get();
+            restored(h, boss, before);
+            h.assertTrue(g.stream().allMatch(SentinelConstruct::isRemoved), "its guards went with it");
+            h.succeed();
+        });
+    }
+
+    /** Void Sovereign: a collapse pit one block deep under its target, back after the hold; its throne crumbles the outer ring; all restored. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_void", timeoutTicks = 520)
+    public static void voidSovereignInTheArena(GameTestHelper h) {
+        BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_VOID);
+        ServerLevel level = h.getLevel();
+        Map<BlockPos, BlockState> before = snapshot(level, c, 32);
+        ServerPlayer inner = playerAt(h, c, 0, 3);
+        VoidSovereign boss = bossAt(h, Abyss.VOID_SOVEREIGN.get(), c, 2, 180, 0);
+        boss.setNoAi(true);
+        BossClock clock = BossClock.of(h, boss);
+        pin(h, boss, inner);
+        AiRuleTests.idle(boss);
+        BossAttack collapse = boss.attack("collapse"), throne = boss.attack("abyssal_throne");
+        int impact = START + 1 + collapse.impactTick();
+        clock.at(START, () -> {
+            boss.setNoAi(false);
+            boss.forceAttack(collapse, inner);
+        });
+        clock.at(impact + 1, () -> {
+            h.assertTrue(level.getBlockState(c.offset(0, -1, 3)).isAir(), "the floor under the player caved in");
+            h.assertTrue(level.getBlockState(c.offset(0, -2, 3)).is(TrialItems.TRIAL_BRICKS.get()), "one block deep: the bricks under it stay");
+            h.assertFalse(boss.arena().positions(VoidSovereign.COLLAPSE_TAG).isEmpty(), "the pit is an arena edit");
+        });
+        int back = impact + VoidSovereign.COLLAPSE_HOLD + 3;
+        clock.at(back, () -> {
+            h.assertTrue(level.getBlockState(c.offset(0, -1, 3)).is(TrialItems.TRIAL_STONE.get()), "the floor came back after the hold");
+            h.assertTrue(boss.arena().positions(VoidSovereign.COLLAPSE_TAG).isEmpty(), "no collapse edit left");
+        });
+        int throneAt = back + 2, crumble0 = throneAt + 1 + throne.impactTick() + VoidSovereign.THRONE_WARN;
+        clock.at(throneAt, () -> {
+            AiRuleTests.idle(boss);
+            boss.forceAttack(throne, inner);
+        });
+        clock.at(crumble0 + 2, () -> {
+            h.assertTrue(boss.throneRunning(), "the throne runs");
+            h.assertTrue(level.getBlockState(c.offset(17, -1, 0)).isAir(), "its outer ring (16 to 18) crumbled");
+            h.assertTrue(level.getBlockState(c.offset(17, -2, 0)).is(TrialItems.TRIAL_BRICKS.get()), "one block deep");
+            h.assertTrue(level.getBlockState(c.offset(0, -1, 3)).is(TrialItems.TRIAL_STONE.get()), "the floor within 6 stands");
+            h.assertFalse(boss.arena().positions(VoidSovereign.THRONE_TAG).isEmpty(), "the ring is an arena edit");
+        });
+        clock.at(crumble0 + 4, () -> {
             restored(h, boss, before);
             h.succeed();
         });
