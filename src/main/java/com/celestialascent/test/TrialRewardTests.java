@@ -1,21 +1,43 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.ascension.AscensionAltar;
+import com.celestialascent.boss.ascension.AscensionItems;
+import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.ascension.TrophyBlock;
+import com.celestialascent.economy.Coins;
+import com.celestialascent.progress.Progress;
+import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
 import com.celestialascent.trial.RushTrophyBlock;
+import com.celestialascent.trial.TrialAltarBlock;
+import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialItems;
+import com.celestialascent.trial.TrialProgress;
+import com.celestialascent.trial.TrialRecords;
+import com.celestialascent.trial.TrialRun;
+import com.celestialascent.trial.TrialRuns;
+import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.block.Blocks;
@@ -28,6 +50,8 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** The Trial's rewards (B2b decision F): the rush trophy; what a win pays, once and every time; the best times. */
 @GameTestHolder(CelestialAscent.MODID)
@@ -84,5 +108,374 @@ public final class TrialRewardTests {
         CoreTests.eq(h, RushTrophyBlock.STARSTONE, RushTrophyBlock.frameColor(1), "tier I: a plain starstone frame");
         for (int t = 2; t <= AscensionTier.MAX; t++) CoreTests.eq(h, TrophyBlock.frameColor(t), RushTrophyBlock.frameColor(t), "tier " + t + " as B2a's trophy");
         h.succeed();
+    }
+
+    /** Rush trophies of this rush and tier in the player's inventory. */
+    static int trophies(ServerPlayer p, Rush rush, AscensionTier tier) {
+        int n = 0;
+        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            if (s.is(TrialItems.RUSH_TROPHY_ITEM.get()) && props(s).get(RushTrophyBlock.RUSH) == rush
+                    && Integer.valueOf(tier.number).equals(props(s).get(RushTrophyBlock.TIER))) n += s.getCount();
+        }
+        return n;
+    }
+
+    /** Asserts that the player got nothing of a win: no rush trophy or Trial Star, no coins, nothing owed, the rush not won, no win's line. */
+    static void paidNothing(GameTestHelper h, ServerPlayer p, Rush rush, AscensionTier tier, String who) {
+        CoreTests.eq(h, 0, trophies(p, rush, tier) + p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), who + ": no trophy, no star");
+        CoreTests.eq(h, 0L, Coins.countInventory(p), who + ": no coins");
+        CoreTests.eq(h, List.of(), PendingItems.get(p.server).of(p.getUUID()), who + ": nothing owed");
+        CoreTests.eq(h, 0, TrialProgress.highest(p, rush), who + ": the rush not won");
+        h.assertFalse(Bosses2Tests.received(p, "trial.celestialascent.won"), who + ": no win's line");
+    }
+
+    /** Kills each boss of the run once it has ticked (its death recorded) and discards it; at the last one {@code atLast} runs first, in that tick. */
+    static void killWithLast(GameTestHelper h, TrialRun run, Runnable atLast) {
+        boolean[] last = {false};
+        h.onEachTick(() -> {
+            if (last[0] || run.phase() != TrialRun.Phase.FIGHT) return;
+            CelestialBoss b = run.currentBoss(h.getLevel());
+            if (b == null || !b.isAlive() || b.tickCount < 1) return;
+            if (run.lastBoss()) {
+                last[0] = true;
+                atLast.run();
+            }
+            b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+            b.discard();
+        });
+    }
+
+    /**
+     * Decision F: a first win at tier II pays everyone active at the win a rush trophy, a Trial Star, a splitter of each boss
+     * (x1.5 of one, rounded down) and the rush's coins, and counts as a tier II win at each boss; a player who gave up gets
+     * nothing; the time is the server's first best time, with the winners' names.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_first", timeoutTicks = 300)
+    public static void firstWinPaysTrophyStarSplittersAndCoins(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        TrialRecords.get(server).clear(Rush.STARS, AscensionTier.II);
+        TrialTestKit.afterTest(h, () -> TrialRecords.get(server).clear(Rush.STARS, AscensionTier.II));
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer starter = TrialTestKit.namedPlayerOnFloor(h, "trial-starter", new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.namedPlayerOnFloor(h, "trial-friend", new Vec3(11.5, 2, 8.5));
+        ServerPlayer leaver = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 11.5));
+        TrialTestKit.unlock(starter, Rush.STARS, 1);
+        TrialTestKit.seals(starter, 3);
+        TrialRun run = TrialTestKit.start(h, starter, altar, Rush.STARS, AscensionTier.II, TrialTestKit.K_WIN_FIRST);
+        h.assertTrue(run != null && run.roster().size() == 3, "all three went");
+        BlockPos beacon = run.centre().offset(TrialArena.BEACON);
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(beacon), Direction.UP, beacon, false);
+        level.getBlockState(beacon).useWithoutItem(level, leaver, hit); // asked to use it again
+        long asked = level.getGameTime();
+        h.onEachTick(() -> {
+            if (!run.isActive(leaver.getUUID()) || level.getGameTime() - asked < TrialRun.MIN_GAP) return;
+            h.assertTrue(run.timeTicks() < 0, "the leaver gives up before the win");
+            level.getBlockState(beacon).useWithoutItem(level, leaver, hit); // a real second use: gave up
+            h.assertFalse(run.isActive(leaver.getUUID()), "the leaver is out");
+        });
+        TrialTestKit.killBossesAsTheyCome(h, run);
+        h.succeedWhen(() -> {
+            h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the run is over");
+            for (ServerPlayer p : List.of(starter, friend)) {
+                String who = p.getGameProfile().getName();
+                CoreTests.eq(h, 1, trophies(p, Rush.STARS, AscensionTier.II), who + ": a Stars rush trophy of tier II");
+                CoreTests.eq(h, 1, p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), who + ": a Trial Star");
+                for (ResourceLocation b : Rush.STARS.bosses()) {
+                    CoreTests.eq(h, Rush.STARS.splitterReward(AscensionTier.II), AscensionAltar.splitters(p, b), who + ", " + b + ": its splitters x1.5");
+                    h.assertFalse(AscensionProgress.hasTrophy(p, b, AscensionTier.II), who + ", " + b + ": no boss trophy on top");
+                    h.assertTrue(Progress.has(p, b), who + ", " + b + ": the kill recorded");
+                }
+                CoreTests.eq(h, Rush.STARS.coins(), Coins.countInventory(p), who + ": the rush's coins");
+                CoreTests.eq(h, 2, TrialProgress.highest(p, Rush.STARS), who + ": the rush won at tier II");
+                h.assertTrue(TrialProgress.firstWon(p, Rush.STARS, AscensionTier.II), who + ": its first win marked");
+                h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.won") && Bosses2Tests.received(p, "trial.celestialascent.record"),
+                        who + ": the win's and the record's lines");
+            }
+            for (ResourceLocation b : Rush.STARS.bosses()) {
+                CoreTests.eq(h, 2, AscensionProgress.highest(starter, b), b + ": the starter (tier I won) went up to II");
+                CoreTests.eq(h, 1, AscensionProgress.highest(friend, b), b + ": the newcomer went up one tier (spec §2)");
+            }
+            h.assertFalse(run.winners().contains(leaver.getUUID()), "the leaver is no winner");
+            paidNothing(h, leaver, Rush.STARS, AscensionTier.II, "the player who gave up");
+            List<TrialRecords.Entry> best = TrialRecords.get(server).best(Rush.STARS, AscensionTier.II);
+            CoreTests.eq(h, 1, best.size(), "one best time");
+            CoreTests.eq(h, run.timeTicks(), best.get(0).ticks(), "the run's time");
+            CoreTests.eq(h, Set.of("trial-starter", "trial-friend"), Set.copyOf(best.get(0).names()), "the winners' names");
+        });
+    }
+
+    /** Decision F: a second win at the same rush and tier pays coins (and splitters from II) again, no second trophy or star; two times listed. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_repeat", timeoutTicks = 400)
+    public static void repeatWinPaysNoSecondTrophy(GameTestHelper h) {
+        MinecraftServer server = h.getLevel().getServer();
+        TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I);
+        TrialTestKit.afterTest(h, () -> TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I));
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 6);
+        TrialRun[] runs = {TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_WIN_REPEAT), null};
+        h.assertTrue(runs[0] != null, "the first run started");
+        h.onEachTick(() -> { // one callback for both runs: no callback registers another
+            TrialRun now = runs[1] != null ? runs[1] : runs[0];
+            if (TrialRuns.get(server).byId(now.id()) == null) {
+                if (runs[1] == null && p.position().distanceTo(Vec3.atCenterOf(altar.pos())) < 3) {
+                    CoreTests.eq(h, 1, trophies(p, Rush.STARS, AscensionTier.I), "the first win's trophy (tier I)");
+                    CoreTests.eq(h, Rush.STARS.coins(), Coins.countInventory(p), "the first win's coins");
+                    runs[1] = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_WIN_REPEAT);
+                    h.assertTrue(runs[1] != null, "the second run started");
+                }
+                return;
+            }
+            var b = now.currentBoss(h.getLevel());
+            if (b == null || !b.isAlive() || b.tickCount < 1) return;
+            b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+            b.discard();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(runs[1] != null && TrialRuns.get(server).byId(runs[1].id()) == null, "the second run is over");
+            CoreTests.eq(h, 1, trophies(p, Rush.STARS, AscensionTier.I), "still one trophy");
+            CoreTests.eq(h, 1, p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), "still one Trial Star");
+            CoreTests.eq(h, 2 * Rush.STARS.coins(), Coins.countInventory(p), "the coins twice");
+            for (ResourceLocation b : Rush.STARS.bosses()) CoreTests.eq(h, 0, AscensionAltar.splitters(p, b), b + ": no splitter at tier I");
+            CoreTests.eq(h, 1 << 1, TrialProgress.firstWins(p, Rush.STARS), "one first win: tier I");
+            List<Long> times = TrialRecords.get(server).best(Rush.STARS, AscensionTier.I).stream().map(TrialRecords.Entry::ticks).collect(Collectors.toList());
+            CoreTests.eq(h, 2, times.size(), "both times listed");
+            h.assertTrue(times.get(0) <= times.get(1), "fastest first: " + times);
+        });
+    }
+
+    /**
+     * A winner with a full inventory: nothing is dropped in the arena; the trophy, the star and the coins are owed and
+     * handed over at the return to the altar.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_full", timeoutTicks = 300)
+    public static void fullInventoryRewardsComeAtTheReturn(GameTestHelper h) {
+        MinecraftServer server = h.getLevel().getServer();
+        TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I);
+        TrialTestKit.afterTest(h, () -> TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I));
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_WIN_FULL);
+        h.assertTrue(run != null, "the run started");
+        Inventory inv = p.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) inv.setItem(i, new ItemStack(Items.COBBLESTONE, 64)); // every slot full
+        TrialTestKit.killBossesAsTheyCome(h, run);
+        boolean[] returning = {false};
+        h.onEachTick(() -> {
+            if (returning[0] || run.phase() != TrialRun.Phase.RETURNING) return;
+            returning[0] = true; // won, before the return
+            List<ItemStack> owed = PendingItems.get(server).of(p.getUUID());
+            h.assertTrue(owed.stream().anyMatch(s -> s.is(TrialItems.RUSH_TROPHY_ITEM.get())) && owed.stream().anyMatch(s -> s.is(TrialItems.TRIAL_STAR.get())),
+                    "the trophy and the star owed, not dropped: " + owed);
+            CoreTests.eq(h, 0, h.getLevel().getEntitiesOfClass(ItemEntity.class, TrialArena.box(run.centre())).size(), "nothing dropped in the arena");
+            inv.clearContent(); // room made before the return
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(returning[0] && TrialRuns.get(server).byId(run.id()) == null, "the run is over");
+            CoreTests.eq(h, 1, trophies(p, Rush.STARS, AscensionTier.I), "the trophy handed over at the altar");
+            CoreTests.eq(h, 1, inv.countItem(TrialItems.TRIAL_STAR.get()), "the star too");
+            CoreTests.eq(h, Rush.STARS.coins(), Coins.countInventory(p), "and the coins");
+            CoreTests.eq(h, List.of(), PendingItems.get(server).of(p.getUUID()), "nothing owed any more");
+            h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.delivered"), "with a line saying so");
+        });
+    }
+
+    /**
+     * Coordinator amendment 4: the winners are checked as the last boss dies. A player moved out of the arena's box and one
+     * dead whose death the run has not seen (another mod cancelled it before the Trial saw it), both in that tick and so
+     * still in the active set until the flow's next step, win nothing; the one left in the arena is paid, and named alone
+     * among the best times.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_same_tick", timeoutTicks = 300)
+    public static void playersGoneAsTheLastBossDiesWinNothing(GameTestHelper h) {
+        MinecraftServer server = h.getLevel().getServer();
+        TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I);
+        TrialTestKit.afterTest(h, () -> TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I));
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer stays = TrialTestKit.namedPlayerOnFloor(h, "trial-stays", new Vec3(8.5, 2, 5.5));
+        ServerPlayer out = TrialTestKit.namedPlayerOnFloor(h, "trial-out", new Vec3(11.5, 2, 8.5));
+        ServerPlayer dead = TrialTestKit.namedPlayerOnFloor(h, "trial-dead", new Vec3(8.5, 2, 11.5));
+        TrialTestKit.unlock(stays, Rush.STARS, 0);
+        TrialTestKit.seals(stays, 3);
+        TrialRun run = TrialTestKit.start(h, stays, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_WIN_SAME_TICK);
+        h.assertTrue(run != null && run.active().size() == 3, "all three went");
+        killWithLast(h, run, () -> {
+            Vec3 away = h.absoluteVec(new Vec3(3.5, 2, 3.5));
+            out.teleportTo(away.x, away.y, away.z); // out of the arena's box, in its level
+            dead.setHealth(0); // dead, with no death event: the run has not seen it
+            h.assertTrue(run.isActive(out.getUUID()) && run.isActive(dead.getUUID()), "both still active until the flow's next step");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the run is over");
+            CoreTests.eq(h, Set.of(stays.getUUID()), run.winners(), "the one winner held: the player in the arena");
+            CoreTests.eq(h, 1, trophies(stays, Rush.STARS, AscensionTier.I), "the winner's trophy");
+            CoreTests.eq(h, 1, stays.getInventory().countItem(TrialItems.TRIAL_STAR.get()), "the winner's star");
+            CoreTests.eq(h, Rush.STARS.coins(), Coins.countInventory(stays), "the winner's coins");
+            paidNothing(h, out, Rush.STARS, AscensionTier.I, "the player out of the box");
+            paidNothing(h, dead, Rush.STARS, AscensionTier.I, "the dead player");
+            List<TrialRecords.Entry> best = TrialRecords.get(server).best(Rush.STARS, AscensionTier.I);
+            CoreTests.eq(h, 1, best.size(), "one best time");
+            CoreTests.eq(h, List.of("trial-stays"), best.get(0).names(), "the winner's name alone");
+        });
+    }
+
+    /**
+     * Coordinator amendment 5: a win with no winner is a failure. The only player leaves the arena's box in the tick the
+     * last boss dies, so nobody is held; at the boss's removal the run fails (the costs spent, no rewards, no progress, no
+     * best time, the failure's line) instead of winning without names.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_nobody", timeoutTicks = 300)
+    public static void winWithNoWinnerFails(GameTestHelper h) {
+        MinecraftServer server = h.getLevel().getServer();
+        TrialRecords.get(server).clear(Rush.STARS, AscensionTier.II);
+        TrialTestKit.afterTest(h, () -> TrialRecords.get(server).clear(Rush.STARS, AscensionTier.II));
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 1);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.II, TrialTestKit.K_WIN_NOBODY);
+        h.assertTrue(run != null, "the run started");
+        killWithLast(h, run, () -> {
+            Vec3 away = h.absoluteVec(new Vec3(3.5, 2, 3.5));
+            p.teleportTo(away.x, away.y, away.z); // out of the arena's box in the tick the last boss dies
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the run is over");
+            h.assertTrue(run.winners().isEmpty(), "nobody held");
+            h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.failed"), "it failed, and the roster is told");
+            paidNothing(h, p, Rush.STARS, AscensionTier.II, "the player");
+            for (ResourceLocation b : Rush.STARS.bosses()) {
+                CoreTests.eq(h, 1, AscensionProgress.highest(p, b), b + ": no tier II won");
+                CoreTests.eq(h, 0, AscensionAltar.splitters(p, b), b + ": no splitter");
+            }
+            CoreTests.eq(h, List.of(), TrialRecords.get(server).best(Rush.STARS, AscensionTier.II), "no best time");
+            CoreTests.eq(h, -1L, run.timeTicks(), "no time taken");
+            CoreTests.eq(h, 0, AscensionAltar.seals(p), "the costs are spent");
+        });
+    }
+
+    /**
+     * Decision F and coordinator amendment 7: a winner who dies during the last boss's death scene is still paid, all of it
+     * owed (never into the dead inventory, which the respawn does not keep), and it is handed over at the respawn, with
+     * the progress recorded on the dead player. At tier III, where a win's splitters x1.5 (3 of each boss) differ from a
+     * single win's (2).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_dead", timeoutTicks = 300)
+    public static void winnerDeadAtThePayoutGetsItAllAtTheRespawn(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        TrialRecords.get(server).clear(Rush.STARS, AscensionTier.III);
+        TrialTestKit.afterTest(h, () -> TrialRecords.get(server).clear(Rush.STARS, AscensionTier.III));
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 2);
+        TrialTestKit.seals(p, 3);
+        for (ResourceLocation b : Rush.STARS.bosses()) p.getInventory().add(AscensionItems.splitter(b, Rush.STARS.splittersPerBoss(AscensionTier.III)));
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.III, TrialTestKit.K_WIN_DEAD);
+        h.assertTrue(run != null, "the run started at tier III");
+        for (ResourceLocation b : Rush.STARS.bosses()) CoreTests.eq(h, 0, AscensionAltar.splitters(p, b), b + ": its splitters paid at the start");
+        CelestialBoss[] last = {null};
+        ServerPlayer[] back = {null};
+        h.onEachTick(() -> {
+            if (back[0] != null) return;
+            if (last[0] == null) {
+                if (run.phase() != TrialRun.Phase.FIGHT) return;
+                CelestialBoss b = run.currentBoss(level);
+                if (b == null || !b.isAlive() || b.tickCount < 1) return;
+                b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+                if (!run.lastBoss()) {
+                    b.discard();
+                    return;
+                }
+                last[0] = b; // its death scene plays
+                h.assertTrue(run.winners().contains(p.getUUID()), "the player held as a winner");
+                return;
+            }
+            if (p.isAlive()) {
+                p.hurt(p.damageSources().genericKill(), Float.MAX_VALUE); // dies during the last boss's death scene
+                h.assertTrue(p.isDeadOrDying(), "the winner died");
+                last[0].discard(); // the death scene's end: the win and its payout at the flow's next step
+                return;
+            }
+            if (run.timeTicks() < 0) return; // not won yet
+            CoreTests.eq(h, 0, trophies(p, Rush.STARS, AscensionTier.III) + p.getInventory().countItem(TrialItems.TRIAL_STAR.get()),
+                    "nothing into the dead inventory");
+            List<ItemStack> owed = PendingItems.get(server).of(p.getUUID());
+            h.assertTrue(owed.stream().anyMatch(s -> s.is(TrialItems.RUSH_TROPHY_ITEM.get())) && owed.stream().anyMatch(s -> s.is(TrialItems.TRIAL_STAR.get())),
+                    "the trophy and the star owed: " + owed);
+            CoreTests.eq(h, Rush.STARS.coins(), owed.stream().mapToLong(Coins::valueOf).sum(), "the coins owed too");
+            back[0] = server.getPlayerList().respawn(p, false, Entity.RemovalReason.KILLED);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(back[0] != null, "respawned after the win");
+            ServerPlayer q = back[0];
+            CoreTests.eq(h, 1, trophies(q, Rush.STARS, AscensionTier.III), "the trophy handed over at the respawn");
+            CoreTests.eq(h, 1, q.getInventory().countItem(TrialItems.TRIAL_STAR.get()), "the star too");
+            CoreTests.eq(h, Rush.STARS.coins(), Coins.countInventory(q), "and the coins");
+            for (ResourceLocation b : Rush.STARS.bosses()) {
+                CoreTests.eq(h, Rush.STARS.splitterReward(AscensionTier.III), AscensionAltar.splitters(q, b), b + ": its splitters x1.5");
+                CoreTests.eq(h, 3, AscensionProgress.highest(q, b), b + ": tier III won, kept over the death");
+            }
+            CoreTests.eq(h, List.of(), PendingItems.get(server).of(q.getUUID()), "nothing owed any more");
+            h.assertTrue(Bosses2Tests.received(q, "trial.celestialascent.delivered"), "with a line saying so");
+            CoreTests.eq(h, 3, TrialProgress.highest(q, Rush.STARS), "the rush won at tier III, kept over the death");
+            h.assertTrue(TrialProgress.firstWon(q, Rush.STARS, AscensionTier.III), "its first win marked");
+            h.assertTrue(Bosses2Tests.received(q, "trial.celestialascent.won"), "the win's line");
+        });
+    }
+
+    /**
+     * Coordinator amendment 5, the winners online: the only winner held at the last boss's death logs out during its death
+     * scene, so at its removal nobody can be paid or named: the run fails (no best time without names), and the player,
+     * owed nothing, comes back to the altar at the next login.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_logged_out", timeoutTicks = 300)
+    public static void winWhoseWinnersAllLoggedOutFails(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I);
+        TrialTestKit.afterTest(h, () -> TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I));
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_WIN_LOGGED_OUT);
+        h.assertTrue(run != null, "the run started");
+        GameProfile profile = p.getGameProfile();
+        CelestialBoss[] last = {null};
+        boolean[] gone = {false};
+        h.onEachTick(() -> {
+            if (gone[0]) return;
+            if (last[0] == null) {
+                if (run.phase() != TrialRun.Phase.FIGHT) return;
+                CelestialBoss b = run.currentBoss(level);
+                if (b == null || !b.isAlive() || b.tickCount < 1) return;
+                b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+                if (!run.lastBoss()) {
+                    b.discard();
+                    return;
+                }
+                last[0] = b; // its death scene plays
+                h.assertTrue(run.winners().contains(p.getUUID()), "the player held as a winner");
+                return;
+            }
+            gone[0] = true;
+            server.getPlayerList().remove(p); // logs out during the death scene
+            last[0].discard(); // its end: the payout at the flow's next step finds nobody online
+        });
+        ServerPlayer[] again = {null};
+        h.succeedWhen(() -> {
+            h.assertTrue(gone[0] && TrialRuns.get(server).byId(run.id()) == null, "the run is over");
+            CoreTests.eq(h, List.of(), TrialRecords.get(server).best(Rush.STARS, AscensionTier.I), "no best time without names");
+            CoreTests.eq(h, -1L, run.timeTicks(), "no time taken: it failed");
+            if (again[0] == null) again[0] = TrialTestKit.login(h, profile);
+            h.assertTrue(again[0].position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "back at the altar: " + again[0].position());
+            paidNothing(h, again[0], Rush.STARS, AscensionTier.I, "the player who logged out");
+        });
     }
 }

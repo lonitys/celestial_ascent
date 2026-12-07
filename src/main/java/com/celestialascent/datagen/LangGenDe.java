@@ -703,7 +703,7 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.bar.first", "Zuerst: %s · %s s");
         de("trial.celestialascent.bar.next", "Als Nächstes: %s · %s s");
         de("trial.celestialascent.bar.return", "Rückkehr in %s s");
-        de("trial.celestialascent.won", "%s auf %s in %s gewonnen.");
+        de("trial.celestialascent.won", "Prüfung gewonnen: %s auf %s in %s.");
         de("trial.celestialascent.failed", "Die Prüfung ist gescheitert (%s): Niemand ist mehr in der Arena, und ihre Kosten sind verbraucht.");
         de("trial.celestialascent.returned", "Du wurdest aus der Prüfung zu ihrem Altar zurückgebracht.");
         de("trial.celestialascent.returned_spawn", "Du wurdest aus der Prüfung zu deinem Einstiegspunkt zurückgebracht: Ihr Altar war nicht erreichbar.");
@@ -716,5 +716,6 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.rush.empire_abyss.trophy", "Trophäe des Ansturms Imperium & Abgrund");
         de("trial.celestialascent.rush.stars.trophy", "Trophäe des Sternen-Ansturms");
         de("trial.celestialascent.rush.great.trophy", "Trophäe des Großen Ansturms");
+        de("trial.celestialascent.record", "Eine neue Bestzeit auf diesem Server: Platz %s von %s.");
     }
 }

@@ -675,7 +675,7 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.bar.first", "First: %s · %s s");
         add("trial.celestialascent.bar.next", "Next: %s · %s s");
         add("trial.celestialascent.bar.return", "Return in %s s");
-        add("trial.celestialascent.won", "%s won at %s in %s.");
+        add("trial.celestialascent.won", "Trial won: %s at %s in %s.");
         add("trial.celestialascent.failed", "The Trial failed (%s): nobody is left in the arena, and its costs are spent.");
         add("trial.celestialascent.returned", "You were brought back from the Trial to its altar.");
         add("trial.celestialascent.returned_spawn", "You were brought back from the Trial to your respawn point: its altar could not be reached.");
@@ -688,5 +688,6 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.rush.empire_abyss.trophy", "Empire & Abyss Rush Trophy");
         add("trial.celestialascent.rush.stars.trophy", "Stars Rush Trophy");
         add("trial.celestialascent.rush.great.trophy", "Great Rush Trophy");
+        add("trial.celestialascent.record", "A new best time on this server: place %s of %s.");
     }
 }

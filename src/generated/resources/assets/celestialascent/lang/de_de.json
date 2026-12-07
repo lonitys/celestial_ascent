@@ -912,6 +912,7 @@
   "trial.celestialascent.cost.seals": "%s Aufstiegssiegel",
   "trial.celestialascent.delivered": "Was dir die Prüfung oder eine Beschwörung schuldete, ist bei dir: eine Rückerstattung nach einem Serverstopp oder Belohnungen, die nicht ins Inventar passten.",
   "trial.celestialascent.failed": "Die Prüfung ist gescheitert (%s): Niemand ist mehr in der Arena, und ihre Kosten sind verbraucht.",
+  "trial.celestialascent.record": "Eine neue Bestzeit auf diesem Server: Platz %s von %s.",
   "trial.celestialascent.refuse.arena": "Die Arena der Prüfung konnte nicht gebaut werden.",
   "trial.celestialascent.refuse.away": "Du bist nicht an diesem Altar: Beginne die Prüfung direkt neben ihm.",
   "trial.celestialascent.refuse.dimension": "Dieser Server hat keine Prüfungsdimension.",
@@ -937,5 +938,5 @@
   "trial.celestialascent.rush.titans.condition": "Besiege alle vier Elementar-Titanen einmal.",
   "trial.celestialascent.rush.titans.trophy": "Trophäe des Titanen-Ansturms",
   "trial.celestialascent.time": "%s:%s,%s",
-  "trial.celestialascent.won": "%s auf %s in %s gewonnen."
+  "trial.celestialascent.won": "Prüfung gewonnen: %s auf %s in %s."
 }

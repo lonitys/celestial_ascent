@@ -912,6 +912,7 @@
   "trial.celestialascent.cost.seals": "%s Ascension Seals",
   "trial.celestialascent.delivered": "What the Trial or a summoning owed you is back with you: a refund after a server stop, or rewards that did not fit.",
   "trial.celestialascent.failed": "The Trial failed (%s): nobody is left in the arena, and its costs are spent.",
+  "trial.celestialascent.record": "A new best time on this server: place %s of %s.",
   "trial.celestialascent.refuse.arena": "The Trial's arena could not be built.",
   "trial.celestialascent.refuse.away": "You are not at this altar: start the Trial from beside it.",
   "trial.celestialascent.refuse.dimension": "This server has no Trial dimension.",
@@ -937,5 +938,5 @@
   "trial.celestialascent.rush.titans.condition": "Defeat all four Elemental Titans once.",
   "trial.celestialascent.rush.titans.trophy": "Titans Rush Trophy",
   "trial.celestialascent.time": "%s:%s.%s",
-  "trial.celestialascent.won": "%s won at %s in %s."
+  "trial.celestialascent.won": "Trial won: %s at %s in %s."
 }

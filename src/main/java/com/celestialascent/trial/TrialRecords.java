@@ -63,6 +63,11 @@ public final class TrialRecords extends SavedData {
         return at + 1;
     }
 
+    /** Forgets a rush and tier's times: an operator's fix, GameTests (the test world keeps its data between runs). */
+    public void clear(Rush rush, AscensionTier tier) {
+        if (best.remove(key(rush, tier)) != null) setDirty();
+    }
+
     /** A time as the menu and the chat show it: minutes, seconds, tenths ("12:34.5"). */
     public static String format(long ticks) {
         long tenths = Math.max(0, ticks) / 2;

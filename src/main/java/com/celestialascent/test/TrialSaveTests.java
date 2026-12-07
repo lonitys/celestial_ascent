@@ -412,7 +412,7 @@ public final class TrialSaveTests {
         marks(h, runs, "spawned", () -> run.spawned(1005));
         marks(h, runs, "seen", () -> run.seen(1100));
         marks(h, runs, "died", () -> run.died(1300));
-        marks(h, runs, "holdWinners", run::holdWinners);
+        marks(h, runs, "holdWinners", () -> run.holdWinners(id -> true));
         marks(h, runs, "pausing", () -> run.pausing(1610));
         marks(h, runs, "nextBoss", run::nextBoss);
         marks(h, runs, "confirmGiveUp", () -> run.confirmGiveUp(b, 1620));

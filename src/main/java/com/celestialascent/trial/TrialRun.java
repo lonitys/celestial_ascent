@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * One run of the Trial (B2b spec §3, decisions D5 to D8, J): who went (the roster) and who is still in (the active set),
@@ -224,9 +225,15 @@ public final class TrialRun {
         changed();
     }
 
-    /** At the last boss's death: who is active now wins (decision F), whatever happens during its death scene. */
-    public void holdWinners() {
-        winners = Set.copyOf(active);
+    /**
+     * At the last boss's death: who is active now and {@code inArena} (TrialFlow.inArena, checked now: the active set is
+     * cleaned only at the flow's next step, so one who died or left the box in this very tick is still in it; coordinator
+     * amendment 4) wins (decision F), whatever happens during its death scene.
+     */
+    public void holdWinners(Predicate<UUID> inArena) {
+        LinkedHashSet<UUID> held = new LinkedHashSet<>();
+        for (UUID id : active) if (inArena.test(id)) held.add(id);
+        winners = Collections.unmodifiableSet(held);
         changed(); // not saved (see winners()), marked anyway: every change of a run marks its store
     }
 

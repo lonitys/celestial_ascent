@@ -17,6 +17,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -31,12 +32,12 @@ import java.util.UUID;
  * answers the Return Beacon ({@link #beacon}).
  * <p>
  * The phases: ARRIVING until its deadline, then (the arena cleared of what a crashed run left, {@link #clearLeftovers}) the
- * first boss; FIGHT until the boss's removal after its death (its death
- * scene plays); then PAUSE until its deadline and the next boss, or after the last boss the win and RETURNING until its
- * deadline, then everyone still in the arena back to the altar. Each step first drops the active players who are gone
- * (offline, in another level, dead, a spectator, out of the arena's box: that one, still in the level, back to the altar);
- * with nobody left the run fails, unless the last boss already died (decision F: its winners are held, so the run is won
- * at its removal) or it was won (it ends).
+ * first boss; FIGHT until the boss's removal after its death (its death scene plays); then PAUSE until its deadline and
+ * the next boss, or after the last boss the win (or, with no winner online, the failure: coordinator amendment 5) and
+ * RETURNING until its deadline, then everyone still in the arena back to the altar. Each step first drops the active
+ * players who are gone (offline, in another level, dead, a spectator, out of the arena's box: that one, still in the
+ * level, back to the altar); with nobody left the run fails, unless the last boss already died (decision F: its winners
+ * are held, so the run is won at its removal) or it was won (it ends).
  * <p>
  * No run waits for good: a boss gone without a death comes again after {@link #MISSING_TICKS}, one whose spawn is refused
  * {@link #MAX_SPAWN_REFUSALS} times in a row aborts the run, a corpse is taken away after {@link #DEATH_WAIT}, and with
@@ -89,7 +90,7 @@ public final class TrialFlow {
                 fail(server, run);
                 return;
             }
-            // the last boss died with its winners held (decision F): the run is won at its removal all the same
+            // the last boss died with its winners held (decision F): the run is won at its removal all the same (with none held, it fails there)
         }
         switch (run.phase()) {
             case ARRIVING -> {
@@ -124,12 +125,25 @@ public final class TrialFlow {
      */
     private static void dropTheGone(MinecraftServer server, ServerLevel level, TrialRun run) {
         for (UUID id : List.copyOf(run.active())) {
+            if (inArena(server, level, run, id)) continue;
             ServerPlayer p = server.getPlayerList().getPlayer(id);
-            boolean playing = p != null && p.level() == level && p.isAlive() && !p.isSpectator();
-            if (playing && TrialArena.inside(run.centre(), p.position())) continue;
             run.leave(id);
-            if (playing) returnSafely(p, run.altar());
+            if (playing(p, level)) returnSafely(p, run.altar());
         }
+    }
+
+    /**
+     * Whether the player is in the run's arena now: online, in the run's level, alive, no spectator, in its box. The flow's
+     * drops ({@link #dropTheGone}) and the winners held at the last boss's death (coordinator amendment 4) ask it.
+     */
+    static boolean inArena(MinecraftServer server, ServerLevel level, TrialRun run, UUID id) {
+        ServerPlayer p = server.getPlayerList().getPlayer(id);
+        return playing(p, level) && TrialArena.inside(run.centre(), p.position());
+    }
+
+    /** Online, in this level, alive and no spectator. */
+    private static boolean playing(@Nullable ServerPlayer p, ServerLevel level) {
+        return p != null && p.level() == level && p.isAlive() && !p.isSpectator();
     }
 
     /**
@@ -165,8 +179,9 @@ public final class TrialFlow {
             boss.discard(); // its remove() restores its edits and discards its minions
         }
         if (run.deathTick() >= 0) {
-            if (run.lastBoss()) win(server, level, run, now);
-            else pause(level, run, now);
+            if (!run.lastBoss()) pause(level, run, now);
+            else if (online(server, run.winners()).isEmpty()) fail(server, run); // no winner, no win (coordinator amendment 5)
+            else win(server, level, run, now);
         } else if (now - run.lastSeen() > MISSING_TICKS) {
             if (run.spawnRefusals() == 0) LOGGER.warn("Trial run {}: boss {} gone without a death, spawning it again", run.id(), run.bossType());
             spawnBoss(level, run, now); // gone without a death: it comes again
@@ -187,7 +202,7 @@ public final class TrialFlow {
             run.fighting(UUID.randomUUID(), now);
             run.spawned(now); // as if it came and died at once: the first one starts the clock
             run.died(now);
-            if (run.lastBoss()) run.holdWinners(); // as a death of the last boss does (onBossDeath)
+            if (run.lastBoss()) run.holdWinners(p -> inArena(level.getServer(), level, run, p)); // as a death of the last boss does (onBossDeath)
             return;
         }
         BlockPos c = run.centre();
@@ -217,15 +232,40 @@ public final class TrialFlow {
         }
     }
 
-    /** The last boss died and is gone: the time (decision D8), RETURNING, the arena swept, the win's line to its winners. */
+    /**
+     * The last boss died and is gone, with a winner online: the time (decision D8), RETURNING, the arena swept, the winners
+     * paid (decision F, {@link TrialRewards}: once, as only FIGHT wins), the best times (D16), the lines. The winners are
+     * the players held at the last boss's death and online now: one who died during its death scene too (all of it owed,
+     * TrialRewards.give); one who logged out meanwhile gets nothing.
+     */
     static void win(MinecraftServer server, ServerLevel level, TrialRun run, long now) {
         long ticks = Math.max(0, (run.deathTick() >= 0 ? run.deathTick() : now) - run.startTick());
         run.won(ticks, now + run.timings().returning());
         TrialArena.sweep(level, run.centre());
         List<ServerPlayer> winners = online(server, run.winners());
+        for (ServerPlayer p : winners) paySafely(p, run); // the rush pays at its end (decision F)
+        int place = TrialRecords.get(server).add(run.rush(), run.tier(), ticks, winners.stream().map(p -> p.getGameProfile().getName()).toList());
         Component line = Component.translatable("trial.celestialascent.won", run.rush().title(), run.tier().title(), TrialRecords.time(ticks))
                 .withStyle(ChatFormatting.GOLD);
-        for (ServerPlayer p : winners) p.sendSystemMessage(line);
+        Component record = place > 0
+                ? Component.translatable("trial.celestialascent.record", place, TrialRecords.KEEP).withStyle(ChatFormatting.YELLOW) : null;
+        for (ServerPlayer p : winners) {
+            p.sendSystemMessage(line);
+            if (record != null) p.sendSystemMessage(record);
+        }
+    }
+
+    /**
+     * One winner's pay ({@link TrialRewards#pay}) from the server's tick: an exception (another mod's listener) is logged, so
+     * it neither crashes the tick, after which the run, already won, would be aborted at the next start without paying the
+     * others, nor stops the others' pay.
+     */
+    private static void paySafely(ServerPlayer p, TrialRun run) {
+        try {
+            TrialRewards.pay(p, run.rush(), run.tier());
+        } catch (RuntimeException e) {
+            LOGGER.error("Trial run {}: paying {} its win failed", run.id(), p.getGameProfile().getName(), e);
+        }
     }
 
     /** Nobody is left while bosses remain (decision D13): the roster told, the run ended; the costs are spent. */
@@ -265,14 +305,18 @@ public final class TrialFlow {
     /**
      * Puts a player beside the run's altar while it stands (TrialAltarBlock.standBeside), else at their respawn point; at
      * the respawn point too if the altar's spot was not reached (another mod refused the change of level). True if the
-     * player is beside the altar now (so the line a login sends names the right place).
+     * player is beside the altar now (so the line a login sends names the right place). What is owed to the player is
+     * handed over there ({@link #deliverOwed}: a win's rewards that did not fit in the arena).
      */
     public static boolean returnToAltar(ServerPlayer p, GlobalPos altar) {
         ServerLevel level = p.server.getLevel(altar.dimension());
         if (level != null && level.getBlockState(altar.pos()).getBlock() instanceof TrialAltarBlock) {
             Vec3 spot = TrialAltarBlock.standBeside(level, altar.pos());
             Travel.teleport(p, level, spot, p.getYRot(), p.getXRot());
-            if (p.level() == level && p.position().distanceToSqr(spot) < 1) return true;
+            if (p.level() == level && p.position().distanceToSqr(spot) < 1) {
+                deliverOwed(p);
+                return true;
+            }
         }
         toRespawnPoint(p);
         return false;
@@ -291,10 +335,25 @@ public final class TrialFlow {
         }
     }
 
-    /** Puts a player at their respawn point (bed or anchor without using a charge, else the world's spawn). */
+    /**
+     * Puts a player at their respawn point (bed or anchor without using a charge, else the world's spawn); what is owed to
+     * the player is handed over there ({@link #deliverOwed}).
+     */
     public static void toRespawnPoint(ServerPlayer p) {
         DimensionTransition t = p.findRespawnPositionAndUseSpawnBlock(true, DimensionTransition.DO_NOTHING);
         Travel.teleport(p, t.newLevel(), t.pos(), t.yRot(), t.xRot());
+        deliverOwed(p);
+    }
+
+    /**
+     * Hands the player what is owed (PendingItems.deliver: into the inventory, the rest at their feet; nothing for a dead
+     * player, whose respawn does it) once they are out of every arena: a player whose return failed, still in the trial
+     * dimension or a running arena, keeps it owed for their next return, respawn or login, as its rest would be dropped
+     * where the run's end sweeps (the once-only trophy and star with it).
+     */
+    static void deliverOwed(ServerPlayer p) {
+        if (Travel.TRIAL.equals(p.level().dimension()) || TrialRuns.get(p.server).arenaAt(p.level(), p.blockPosition())) return;
+        PendingItems.get(p.server).deliver(p);
     }
 
     /** A rush boss died (TrialEvents, LivingDeathEvent at LOWEST, uncancelled): its run notes the time, and after the last boss its winners. */
@@ -304,7 +363,9 @@ public final class TrialFlow {
         TrialRun run = runs.byId(boss.rushRun());
         if (run == null || run.phase() != TrialRun.Phase.FIGHT || !boss.getUUID().equals(run.bossId())) return;
         run.died(level.getGameTime());
-        if (run.lastBoss()) run.holdWinners(); // decision F: those active as it dies win, whatever its death scene brings
+        if (run.lastBoss()) { // decision F: those in the arena as it dies win, whatever its death scene brings (checked now: amendment 4)
+            run.holdWinners(id -> inArena(level.getServer(), level, run, id));
+        }
         runs.setDirty();
     }
 

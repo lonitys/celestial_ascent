@@ -38,6 +38,7 @@ import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -124,6 +125,24 @@ final class TrialTestKit {
         return player(h, h.absoluteVec(rel));
     }
 
+    /**
+     * A survival player named {@code name} on the test's floor (as Bosses2Tests.survivalPlayer, whose players all share one
+     * name: the best times list names), removed when the test ends.
+     */
+    static ServerPlayer namedPlayerOnFloor(GameTestHelper h, String name, Vec3 rel) {
+        var server = h.getLevel().getServer();
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), name), false);
+        ServerPlayer p = new ServerPlayer(server, h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, p, cookie);
+        UUID id = p.getUUID();
+        afterTest(h, () -> removePlayer(h, id));
+        p.setGameMode(GameType.SURVIVAL);
+        p.moveTo(h.absoluteVec(rel));
+        return p;
+    }
+
     static ResourceLocation id(String path) {
         return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, path);
     }
@@ -157,6 +176,10 @@ final class TrialTestKit {
             K_FLOW_GUARDED_RETURN = 60;
     /** The Task 17 fix's guards: a boss refused, then spawned (the clock, the count reset), the leftovers cleared at the arrival, the current boss loaded again. */
     static final int K_SPAWN_RESET = 61, K_ARRIVAL_CLEARS = 62, K_BOSS_RELOAD = 63;
+    /** What a win pays (Task 19): the plan's 28, 29 and 31 plus one, as Task 14's to 17's are. */
+    static final int K_WIN_FIRST = 29, K_WIN_REPEAT = 30, K_WIN_FULL = 32;
+    /** Task 19's guards (its amendment): players gone in the tick the last boss dies, a win with no winner, a winner dead at the payout. */
+    static final int K_WIN_SAME_TICK = 65, K_WIN_NOBODY = 66, K_WIN_DEAD = 67, K_WIN_LOGGED_OUT = 68;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
