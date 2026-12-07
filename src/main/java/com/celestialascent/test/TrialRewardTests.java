@@ -705,14 +705,21 @@ public final class TrialRewardTests {
         return p;
     }
 
+    /** Rush trophies of this rush and tier among the stacks. */
+    private static int trophiesIn(List<ItemStack> stacks, Rush rush, AscensionTier tier) {
+        return stacks.stream().filter(s -> s.is(TrialItems.RUSH_TROPHY_ITEM.get()) && props(s).get(RushTrophyBlock.RUSH) == rush
+                && Integer.valueOf(tier.number).equals(props(s).get(RushTrophyBlock.TIER))).mapToInt(ItemStack::getCount).sum();
+    }
+
     /**
-     * Task 19 fix: a payment cut short (the inventory throws as the coins go in) never spends the once-only claim. What was
-     * not given is owed (the coin stack's rest and every stack after it), so the stacks held and owed are one win's rewards,
-     * nothing lost and nothing twice; the first win is not marked and nothing is recorded (the items come first, the claim
-     * next, the progress last), so the next win at that rush and tier pays the trophy and the star again, and marks it.
+     * Task 19 fix, as the Task 21 fix has it: a payment cut short (the inventory throws as the first coin stack goes in)
+     * owes what was not given (the coin stack's rest and every stack after it), so the stacks held and owed are one win's
+     * rewards, nothing lost and nothing twice. The first win's claim is spent, its trophy and star being held by then, so
+     * the next win at that rush and tier pays no second trophy or star; and the win is recorded all the same (the rush's
+     * progress, each boss's win and kill) before the exception goes on.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_cut_short", timeoutTicks = 100)
-    public static void paymentCutShortSpendsNoFirstWin(GameTestHelper h) {
+    public static void paymentCutShortPaysOnceAndRecordsTheWin(GameTestHelper h) {
         MinecraftServer server = h.getLevel().getServer();
         int[] breakAtAdd = {0};
         ServerPlayer p = playerWithABrokenInventory(h, new Vec3(8.5, 2, 8.5), breakAtAdd);
@@ -725,9 +732,12 @@ public final class TrialRewardTests {
             thrown = e;
         }
         h.assertTrue(thrown != null, "the broken inventory's exception went on");
-        h.assertFalse(TrialProgress.firstWon(p, Rush.STARS, AscensionTier.I), "the first win's claim is not spent");
-        CoreTests.eq(h, 0, TrialProgress.highest(p, Rush.STARS), "the rush's win not recorded: the progress comes last");
-        for (ResourceLocation b : Rush.STARS.bosses()) h.assertFalse(Progress.has(p, b), b + ": no kill recorded");
+        h.assertTrue(TrialProgress.firstWon(p, Rush.STARS, AscensionTier.I), "the first win's claim spent: its trophy and star are held");
+        CoreTests.eq(h, 1, TrialProgress.highest(p, Rush.STARS), "the rush's win recorded all the same");
+        for (ResourceLocation b : Rush.STARS.bosses()) {
+            h.assertTrue(Progress.has(p, b), b + ": the kill recorded all the same");
+            CoreTests.eq(h, 1, AscensionProgress.highest(p, b), b + ": tier I won");
+        }
         List<ItemStack> owed = PendingItems.get(server).of(p.getUUID());
         long heldCoins = Coins.countInventory(p), owedCoins = owed.stream().mapToLong(Coins::valueOf).sum();
         h.assertTrue(heldCoins > 0 && owedCoins > 0, "half the coin stack went in, the rest owed: " + heldCoins + " held, " + owedCoins + " owed");
@@ -737,15 +747,54 @@ public final class TrialRewardTests {
         h.assertFalse(owed.stream().anyMatch(s -> s.is(TrialItems.RUSH_TROPHY_ITEM.get()) || s.is(TrialItems.TRIAL_STAR.get())), "neither owed as well: " + owed);
         PendingItems.get(server).take(p.getUUID());
         p.getInventory().clearContent();
-        h.assertTrue(TrialRewards.pay(p, Rush.STARS, AscensionTier.I), "the next win is still a first win");
-        CoreTests.eq(h, 1, trophies(p, Rush.STARS, AscensionTier.I), "its trophy paid");
-        CoreTests.eq(h, 1, p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), "its star paid");
+        h.assertFalse(TrialRewards.pay(p, Rush.STARS, AscensionTier.I), "the next win is no first win");
+        CoreTests.eq(h, 0, trophies(p, Rush.STARS, AscensionTier.I), "no second trophy");
+        CoreTests.eq(h, 0, p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), "no second star");
         CoreTests.eq(h, Rush.STARS.coins(), Coins.countInventory(p), "its coins paid");
-        h.assertTrue(TrialProgress.firstWon(p, Rush.STARS, AscensionTier.I), "the claim spent now");
-        CoreTests.eq(h, 1, TrialProgress.highest(p, Rush.STARS), "the win recorded");
-        for (ResourceLocation b : Rush.STARS.bosses()) h.assertTrue(Progress.has(p, b), b + ": the kill recorded");
-        h.assertFalse(TrialRewards.pay(p, Rush.STARS, AscensionTier.I), "the win after is no first win");
-        CoreTests.eq(h, 1, trophies(p, Rush.STARS, AscensionTier.I), "no trophy again");
+        CoreTests.eq(h, List.of(), PendingItems.get(server).of(p.getUUID()), "nothing owed");
+        h.succeed();
+    }
+
+    /**
+     * Task 21 fix: the inventory throws at the trophy itself. What a throwing inventory did not take is owed, and so is
+     * every stack after it: the trophy and the star are owed (nothing held), so the claim is spent with them (left unset,
+     * the next win would pay a second trophy and star on top of the owed ones). The splitters and coins are owed too, the
+     * win is recorded all the same (the rush's progress, each boss's win and kill), and the exception goes on.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_cut_short", timeoutTicks = 100)
+    public static void paymentCutShortAtTheTrophy(GameTestHelper h) {
+        MinecraftServer server = h.getLevel().getServer();
+        int[] breakAtAdd = {0};
+        ServerPlayer p = playerWithABrokenInventory(h, new Vec3(11.5, 2, 8.5), breakAtAdd);
+        p.getInventory().clearContent();
+        breakAtAdd[0] = 1; // the trophy's add breaks the inventory (half of one: nothing goes in)
+        RuntimeException thrown = null;
+        try {
+            TrialRewards.pay(p, Rush.STARS, AscensionTier.II);
+        } catch (RuntimeException e) {
+            thrown = e;
+        }
+        h.assertTrue(thrown != null, "the broken inventory's exception went on");
+        CoreTests.eq(h, 0, trophies(p, Rush.STARS, AscensionTier.II) + p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), "neither trophy nor star held");
+        CoreTests.eq(h, 0L, Coins.countInventory(p), "no coins held");
+        List<ItemStack> owed = PendingItems.get(server).of(p.getUUID());
+        CoreTests.eq(h, 1, trophiesIn(owed, Rush.STARS, AscensionTier.II), "the trophy owed: " + owed);
+        CoreTests.eq(h, 1, owed.stream().filter(s -> s.is(TrialItems.TRIAL_STAR.get())).mapToInt(ItemStack::getCount).sum(), "the star owed");
+        for (ResourceLocation b : Rush.STARS.bosses()) {
+            CoreTests.eq(h, Rush.STARS.splitterReward(AscensionTier.II), owed.stream().filter(s -> s.is(AscensionItems.SPLITTER.get()) && b.equals(AscensionItems.bossOf(s)))
+                    .mapToInt(ItemStack::getCount).sum(), b + ": its splitters owed");
+        }
+        CoreTests.eq(h, Rush.STARS.coins(), owed.stream().mapToLong(Coins::valueOf).sum(), "the coins owed");
+        h.assertTrue(TrialProgress.firstWon(p, Rush.STARS, AscensionTier.II), "the claim spent with the trophy and the star owed");
+        CoreTests.eq(h, 2, TrialProgress.highest(p, Rush.STARS), "the rush's win at tier II recorded all the same");
+        for (ResourceLocation b : Rush.STARS.bosses()) {
+            h.assertTrue(Progress.has(p, b), b + ": the kill recorded all the same");
+            CoreTests.eq(h, 1, AscensionProgress.highest(p, b), b + ": the newcomer up one tier (spec §2)");
+        }
+        PendingItems.get(server).take(p.getUUID()); // handed over
+        h.assertFalse(TrialRewards.pay(p, Rush.STARS, AscensionTier.II), "the next win is no first win");
+        CoreTests.eq(h, 0, trophies(p, Rush.STARS, AscensionTier.II) + p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), "no second trophy or star");
+        CoreTests.eq(h, Rush.STARS.coins(), Coins.countInventory(p), "its coins paid");
         h.succeed();
     }
 }

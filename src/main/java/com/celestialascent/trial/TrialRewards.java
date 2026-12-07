@@ -24,9 +24,11 @@ public final class TrialRewards {
 
     /**
      * Pays and records one winner's win (TrialFlow.win, once per win); true if it was their first win of this rush and
-     * tier. The items first (each held or owed, {@link #giveAll}), then the first win's claim, then the progress: a payment
-     * cut short (another mod's inventory throwing) never spends the once-only claim, so the next win at this rush and tier
-     * pays the trophy and the star again (Task 19 fix), and whatever was not given is owed.
+     * tier. The items in turn (each held or owed, {@link #giveAll}); the first win's claim is spent as soon as its trophy
+     * and star are held or owed, so a payment cut short later on (another mod's inventory throwing at a splitter or coin
+     * stack) cannot pay them a second time at the next win (Task 21 fix), and whatever was not given is owed. The
+     * progress is recorded in any case, also when the payment was cut short (the rush's own, then each boss's win and
+     * kill); the exception goes on after it.
      */
     public static boolean pay(ServerPlayer p, Rush rush, AscensionTier tier) {
         boolean first = !TrialProgress.firstWon(p, rush, tier);
@@ -38,24 +40,43 @@ public final class TrialRewards {
         int n = rush.splitterReward(tier);
         if (n > 0) for (ResourceLocation boss : rush.bosses()) items.add(AscensionItems.splitter(boss, n));
         items.addAll(Coins.breakdown(rush.coins()));
-        giveAll(p, items);
-        if (first) TrialProgress.claimFirst(p, rush, tier); // spent only now that its trophy and star are held or owed
-        TrialProgress.recordWin(p, rush, tier);
-        for (ResourceLocation boss : rush.bosses()) { // in ladder order
-            AscensionRewards.recordWin(p, boss, TrialFlow.bossName(boss), tier); // before the kill (AscensionRewards.recordWin's rule)
-            if (Progress.recordKill(p, boss)) AscensionProgress.sync(p); // a first kill is tier I won: the Codex's front page
+        RuntimeException cut = null;
+        try {
+            giveAll(p, items, first ? 2 : 0, () -> TrialProgress.claimFirst(p, rush, tier));
+        } catch (RuntimeException e) {
+            cut = e; // kept: the win is recorded all the same
+        }
+        try {
+            TrialProgress.recordWin(p, rush, tier);
+            for (ResourceLocation boss : rush.bosses()) { // in ladder order
+                AscensionRewards.recordWin(p, boss, TrialFlow.bossName(boss), tier); // before the kill (AscensionRewards.recordWin's rule)
+                if (Progress.recordKill(p, boss)) AscensionProgress.sync(p); // a first kill is tier I won: the Codex's front page
+            }
+        } finally {
+            if (cut != null) throw cut;
         }
         return first;
     }
 
-    /** Each stack {@link #give}n in turn; should one throw, every stack after it is owed too, and the exception goes on. */
-    private static void giveAll(ServerPlayer p, List<ItemStack> items) {
+    /**
+     * Each stack {@link #give}n in turn; once the first {@code claimAfter} of them (the first win's trophy and star) are held
+     * or owed, {@code claim} runs (the once-only claim spent with them). Should a stack throw, every stack after it is owed
+     * too, and so the first ones are all held or owed then: the claim runs if it has not (only should the owing itself fail
+     * does it stay unset), and the exception goes on.
+     */
+    private static void giveAll(ServerPlayer p, List<ItemStack> items, int claimAfter, Runnable claim) {
+        boolean claimed = claimAfter == 0;
         for (int i = 0; i < items.size(); i++) {
             try {
                 give(p, items.get(i));
             } catch (RuntimeException e) {
                 PendingItems.get(p.server).add(p.getUUID(), items.subList(i + 1, items.size()));
+                if (!claimed) claim.run(); // what give did not hand over is owed, and so is everything after it
                 throw e;
+            }
+            if (!claimed && i == claimAfter - 1) {
+                claim.run(); // the trophy and the star held or owed
+                claimed = true;
             }
         }
     }

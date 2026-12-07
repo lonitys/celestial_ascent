@@ -2,20 +2,23 @@ package com.celestialascent.client;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ascension.AscensionTier;
-import com.celestialascent.economy.Coins;
 import com.celestialascent.trial.Rush;
+import com.celestialascent.trial.TrialAltarLayout;
 import com.celestialascent.trial.TrialAltarMenu;
 import com.celestialascent.trial.TrialRecords;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.FormattedText;
+import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.world.entity.player.Inventory;
 
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 import static com.celestialascent.trial.TrialAltarLayout.*;
@@ -27,7 +30,10 @@ import static com.celestialascent.trial.TrialAltarLayout.*;
  * goes from I to the rush's cap. The cost (red when the inventory cannot pay it) and the splitters come from {@link Rush}
  * on the client, the coins, first wins and best times from the menu's data. Start sends the rush and tier as a menu
  * button; the server checks everything again, so the screen greys it only for what it knows: the Trial off, a run going
- * at this altar, a locked rush. Places and line counts are {@link com.celestialascent.trial.TrialAltarLayout}'s.
+ * at this altar, a locked rush. Places and line counts are {@link TrialAltarLayout}'s, and so is the composition of the
+ * cost, first-win, each-win and best-time lines (the fit test measures the same strings); a line too long for its place
+ * ends with "…", and a best time whose names were cut shows them all as its tooltip. The menu's data is a snapshot taken
+ * when the menu opened (TrialAltarMenu.Data): the screen does not follow later changes, the server checks Start again.
  */
 public class TrialAltarScreen extends AbstractContainerScreen<TrialAltarMenu> {
     private static final ResourceLocation BG = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/gui/trial_altar.png");
@@ -35,6 +41,8 @@ public class TrialAltarScreen extends AbstractContainerScreen<TrialAltarMenu> {
     private Button left, right, start;
     private Rush rush = Rush.TITANS;
     private int tier = 1;
+    /** The full names of each best time shown cut this frame (null where they fit), for the tooltip. */
+    private final String[] cutNames = new String[TrialRecords.KEEP];
 
     public TrialAltarScreen(TrialAltarMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
@@ -60,9 +68,9 @@ public class TrialAltarScreen extends AbstractContainerScreen<TrialAltarMenu> {
             }
             addRenderableWidget(b);
         }
-        left = addRenderableWidget(Button.builder(Component.literal("<"), btn -> tier = Math.max(1, tier - 1))
+        left = addRenderableWidget(Button.builder(Component.literal("<"), btn -> setTier(tier - 1))
                 .bounds(leftPos + TIER_X, topPos + TIER_Y, ARROW_W, ARROW_H).build());
-        right = addRenderableWidget(Button.builder(Component.literal(">"), btn -> tier = Math.min(cap(), tier + 1))
+        right = addRenderableWidget(Button.builder(Component.literal(">"), btn -> setTier(tier + 1))
                 .bounds(leftPos + TIER_X + TIER_W - ARROW_W, topPos + TIER_Y, ARROW_W, ARROW_H).build());
         start = addRenderableWidget(Button.builder(Component.translatable("trial.celestialascent.menu.start"), btn -> {
             if (minecraft != null && minecraft.gameMode != null) {
@@ -79,17 +87,20 @@ public class TrialAltarScreen extends AbstractContainerScreen<TrialAltarMenu> {
 
     private void select(Rush r) {
         rush = r;
-        tier = Math.min(tier, cap());
+        setTier(tier);
+    }
+
+    /** The tier within I to the shown rush's cap. */
+    private void setTier(int t) {
+        tier = Math.max(1, Math.min(cap(), t));
         updateButtons();
     }
 
-    @Override
-    protected void containerTick() {
-        super.containerTick();
-        updateButtons();
-    }
-
-    /** The arrows within I to the cap; Start greyed for what the screen knows refuses it (the server checks the rest). */
+    /**
+     * The arrows within I to the cap; Start greyed for what the screen knows refuses it (the server checks the rest).
+     * Called when the rush or the tier changes: the menu's data is the snapshot taken at the opening, so nothing else
+     * changes what these show (no per-tick update).
+     */
     private void updateButtons() {
         left.active = tier > 1;
         right.active = tier < cap();
@@ -115,10 +126,12 @@ public class TrialAltarScreen extends AbstractContainerScreen<TrialAltarMenu> {
                 RIGHT_X, bestY(-1), HEAD, 1);
         List<TrialRecords.Entry> best = info.best().size() >= t.number ? info.best().get(t.number - 1) : List.of();
         if (best.isEmpty()) small(g, Component.translatable("trial.celestialascent.menu.best_none"), RIGHT_X, bestY(0), DIM, 1);
+        Arrays.fill(cutNames, null);
         for (int i = 0; i < Math.min(best.size(), TrialRecords.KEEP); i++) {
             TrialRecords.Entry e = best.get(i);
-            small(g, Component.translatable("trial.celestialascent.menu.best_line", i + 1, TrialRecords.time(e.ticks()), String.join(", ", e.names())),
-                    RIGHT_X, bestY(i), TEXT, 1);
+            String line = TrialAltarLayout.bestLine(TEXTS, i + 1, TrialRecords.time(e.ticks()).getString(), e.names(), smallTextWidth(), font::width);
+            if (line.endsWith(TrialAltarLayout.ELLIPSIS)) cutNames[i] = String.join(", ", e.names()); // its names cut: all of them on hover
+            small(g, Component.literal(line), RIGHT_X, bestY(i), TEXT, 1);
         }
         if (!menu.data.enabled()) {
             small(g, Component.translatable("trial.celestialascent.menu.off"), LEFT_X, TEXT_Y, RED, OFF_LINES);
@@ -126,52 +139,46 @@ public class TrialAltarScreen extends AbstractContainerScreen<TrialAltarMenu> {
         }
         if (info.unlocked()) {
             boolean pays = minecraft == null || minecraft.player == null || rush.canPay(minecraft.player, t);
-            small(g, Component.translatable("trial.celestialascent.menu.cost", costText(t)), LEFT_X, TEXT_Y, pays ? TEXT : RED, COST_LINES);
+            small(g, Component.literal(TrialAltarLayout.costLine(TEXTS, rush, t)), LEFT_X, TEXT_Y, pays ? TEXT : RED, COST_LINES);
         } else { // every rush locked: the first is shown, with what opens it
             small(g, info.condition(), LEFT_X, TEXT_Y, RED, CONDITION_LINES);
         }
         boolean won = (info.firstWins() & (1 << t.number)) != 0;
-        small(g, won ? Component.translatable("trial.celestialascent.menu.first_done")
-                : Component.translatable("trial.celestialascent.menu.first", Component.translatable("trial.celestialascent.rush." + rush.key() + ".trophy"),
-                Component.translatable("item.celestialascent.trial_star")), LEFT_X, firstY(), won ? DIM : GOLD, FIRST_LINES);
-        small(g, Component.translatable("trial.celestialascent.menu.each", eachText(t, info)), LEFT_X, eachY(), TEXT, EACH_LINES);
+        small(g, won ? Component.translatable("trial.celestialascent.menu.first_done") : Component.literal(TrialAltarLayout.firstLine(TEXTS, rush)),
+                LEFT_X, firstY(), won ? DIM : GOLD, FIRST_LINES);
+        small(g, Component.literal(TrialAltarLayout.eachLine(TEXTS, rush, t, info.coins())), LEFT_X, eachY(), TEXT, EACH_LINES);
         if (menu.data.running()) { // across the screen: the German line is wider than a column
             small(g, Component.translatable("trial.celestialascent.menu.running"), LEFT_X, runningY(), GOLD, 1, wideTextWidth());
         }
     }
 
-    /** "10 Ascension Seals, 3 splitters of each boss" (Rush's cost, on the client). */
-    private MutableComponent costText(AscensionTier t) {
-        MutableComponent out = Component.translatable("trial.celestialascent.cost.seals", rush.seals());
-        int each = rush.splittersPerBoss(t);
-        if (each > 0) out.append(", ").append(splitters(each));
-        return out;
-    }
+    /** The client's language, as TrialAltarLayout's lines take it. */
+    private static final TrialAltarLayout.Texts TEXTS = I18n::get;
 
-    /** "3 splitters of each boss, 585,000 ✦"; tier I the coins only. */
-    private MutableComponent eachText(AscensionTier t, TrialAltarMenu.RushInfo info) {
-        int each = rush.splitterReward(t);
-        MutableComponent out = Component.empty();
-        if (each > 0) out.append(splitters(each)).append(", ");
-        return out.append(Coins.format(info.coins()));
-    }
-
-    private static Component splitters(int n) {
-        return n == 1 ? Component.translatable("trial.celestialascent.menu.each_splitter") : Component.translatable("trial.celestialascent.menu.each_splitters", n);
-    }
-
-    /** Small text wrapped to a column, at most {@code maxLines} lines (the last cut to fit). */
+    /** Small text wrapped to a column, at most {@code maxLines} lines. */
     private void small(GuiGraphics g, Component text, int x, int y, int color, int maxLines) {
         small(g, text, x, y, color, maxLines, smallTextWidth());
     }
 
-    /** Small text wrapped to {@code width} unscaled pixels, at most {@code maxLines} lines (one line: cut to fit). */
+    /**
+     * Small text wrapped to {@code width} unscaled pixels, at most {@code maxLines} lines; the last line shown of a text
+     * that goes on ends with "…" (a modded language's longer text is never cut silently), as does a single line too long.
+     */
     private void small(GuiGraphics g, Component text, int x, int y, int color, int maxLines, int width) {
+        List<String> lines = new ArrayList<>();
+        if (maxLines == 1) {
+            lines.add(TrialAltarLayout.fit(text.getString(), width, font::width));
+        } else {
+            for (FormattedText line : font.getSplitter().splitLines(text, width, Style.EMPTY)) lines.add(line.getString());
+            if (lines.size() > maxLines) {
+                lines.subList(maxLines, lines.size()).clear();
+                lines.set(maxLines - 1, TrialAltarLayout.cut(lines.get(maxLines - 1), width, font::width));
+            }
+        }
         g.pose().pushPose();
         g.pose().translate(x, y, 0);
         g.pose().scale(SMALL, SMALL, 1);
-        List<FormattedCharSequence> lines = font.split(maxLines == 1 ? font.substrByWidth(text, width) : text, width);
-        for (int i = 0; i < Math.min(maxLines, lines.size()); i++) g.drawString(font, lines.get(i), 0, i * font.lineHeight, color, false);
+        for (int i = 0; i < lines.size(); i++) g.drawString(font, lines.get(i), 0, i * font.lineHeight, color, false);
         g.pose().popPose();
     }
 
@@ -179,5 +186,12 @@ public class TrialAltarScreen extends AbstractContainerScreen<TrialAltarMenu> {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
+        int x = mouseX - leftPos - RIGHT_X;
+        for (int i = 0; i < cutNames.length; i++) { // a best time whose names were cut: all of them
+            int y = mouseY - topPos - bestY(i);
+            if (cutNames[i] != null && x >= 0 && x < COLUMN_W && y >= 0 && y < SMALL_LINE) {
+                g.renderTooltip(font, font.split(Component.literal(cutNames[i]), 200), mouseX, mouseY);
+            }
+        }
     }
 }

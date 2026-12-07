@@ -327,7 +327,10 @@ public final class TrialMenuTests {
     /**
      * Every text of the altar's screen fits its place in English and German (the default font, {@link FontWidths}): every
      * line the screen draws, its widest case each (the Great Rush's tier V cost, each rush's first-win line, the Great
-     * Rush's tier V win, a 13-letter winner); and the screen's places themselves stack inside the texture's insets.
+     * Rush's tier V win, a 13-letter winner); and the screen's places themselves stack inside the texture's insets. Task 21
+     * fix: the cost, first-win, each-win and best-time lines are composed by the same helpers the screen uses
+     * ({@link TrialAltarLayout#costLine} and the others); a best time's names end with "…" where they would run past the
+     * column (a 16-letter name, a 5-way tie of long names), and so does any line the screen has to cut.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TrialPureTests.PURE)
     public static void trialScreenTextsFit(GameTestHelper h) {
@@ -348,24 +351,42 @@ public final class TrialMenuTests {
                         : String.format(Locale.ROOT, text.get("ascension.celestialascent.tier_line"), t.roman(), text.get(t.nameKey()));
                 h.assertTrue(FontWidths.width(line) <= TrialAltarLayout.tierTextWidth(), lang + " \"" + line + "\" fits between the arrows");
             }
-            String cost = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.cost"),
-                    String.format(Locale.ROOT, text.get("trial.celestialascent.cost.seals"), Rush.GREAT.seals()) + ", "
-                            + String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each_splitters"), AscensionTier.V.splitters()));
+            // The cost, the first win's and each win's lines as the screen composes them (TrialAltarLayout's helpers, Task 21 fix).
+            TrialAltarLayout.Texts texts = (key, args) -> String.format(Locale.ROOT, text.get(key), args);
+            String cost = TrialAltarLayout.costLine(texts, Rush.GREAT, AscensionTier.V);
+            h.assertTrue(cost.contains(String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each_splitters"), AscensionTier.V.splitters())),
+                    lang + " the tier V cost names its splitters: " + cost);
             h.assertTrue(FontWidths.lines(cost, small) <= TrialAltarLayout.COST_LINES, lang + " the Great Rush's tier V cost: " + cost);
             for (Rush r : Rush.values()) {
-                String first = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.first"),
-                        text.get("trial.celestialascent.rush." + r.key() + ".trophy"), text.get("item.celestialascent.trial_star"));
+                String first = TrialAltarLayout.firstLine(texts, r);
+                h.assertTrue(first.contains(text.get("trial.celestialascent.rush." + r.key() + ".trophy")), lang + " the first win names its trophy: " + first);
                 h.assertTrue(FontWidths.lines(first, small) <= TrialAltarLayout.FIRST_LINES, lang + " the first win's rewards: " + first);
             }
-            String each = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each"),
-                    String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each_splitters"), Rush.GREAT.splitterReward(AscensionTier.V)) + ", "
-                            + Coins.format(Rush.GREAT.coins()));
+            String each = TrialAltarLayout.eachLine(texts, Rush.GREAT, AscensionTier.V, Rush.GREAT.coins());
+            h.assertTrue(each.contains(Coins.format(Rush.GREAT.coins())), lang + " each win names its coins: " + each);
             h.assertTrue(FontWidths.lines(each, small) <= TrialAltarLayout.EACH_LINES, lang + " each win's rewards: " + each);
-            String one = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each"),
-                    text.get("trial.celestialascent.menu.each_splitter") + ", " + Coins.format(Rush.GREAT.coins()));
+            String one = TrialAltarLayout.eachLine(texts, Rush.GREAT, AscensionTier.II, Rush.GREAT.coins());
+            h.assertTrue(one.contains(text.get("trial.celestialascent.menu.each_splitter")), lang + " tier II: one splitter of each boss: " + one);
             h.assertTrue(FontWidths.lines(one, small) <= TrialAltarLayout.EACH_LINES, lang + " each win's rewards with one splitter: " + one);
-            String best = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.best_line"), TrialRecords.KEEP, "75:00.0", "Steve_Builder");
-            h.assertTrue(FontWidths.lines(best, small) == 1, lang + " a best time with a 13-letter name on one line: " + best);
+            CoreTests.eq(h, String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each"), Coins.format(Rush.GREAT.coins())),
+                    TrialAltarLayout.eachLine(texts, Rush.GREAT, AscensionTier.I, Rush.GREAT.coins()), lang + " tier I: the coins alone");
+            // A best time's line: its names end with "…" where they would run past the column (a 16-letter name, a 5-way tie).
+            String time = String.format(Locale.ROOT, text.get("trial.celestialascent.time"), 75, "00", 0);
+            String best = TrialAltarLayout.bestLine(texts, TrialRecords.KEEP, time, List.of("Steve_Builder"), small, FontWidths::width);
+            CoreTests.eq(h, String.format(Locale.ROOT, text.get("trial.celestialascent.menu.best_line"), TrialRecords.KEEP, time, "Steve_Builder"), best,
+                    lang + " a best time with a 13-letter name, whole");
+            h.assertTrue(FontWidths.width(best) <= small, lang + " a best time with a 13-letter name on one line: " + best);
+            String longest = "WWWWWWWWWWWWWWWW"; // 16 letters, the longest a name has, of the widest letter
+            String sixteen = TrialAltarLayout.bestLine(texts, TrialRecords.KEEP, time, List.of(longest), small, FontWidths::width);
+            h.assertTrue(FontWidths.width(sixteen) <= small, lang + " a 16-letter name fits the column: " + sixteen + " (" + FontWidths.width(sixteen) + " px)");
+            h.assertTrue(sixteen.endsWith(longest) || sixteen.endsWith(TrialAltarLayout.ELLIPSIS), lang + " whole, or cut with \"…\": " + sixteen);
+            List<String> tie = List.of("Kai_the_Wanderer", "Lena_Sternfeuer1", "Mo", "Ilse_Wolkenreich", "Johanna_Brightwa");
+            String five = TrialAltarLayout.bestLine(texts, TrialRecords.KEEP, time, tie, small, FontWidths::width);
+            h.assertTrue(FontWidths.width(five) <= small, lang + " a 5-way tie fits the column: " + five + " (" + FontWidths.width(five) + " px)");
+            h.assertTrue(five.endsWith(TrialAltarLayout.ELLIPSIS), lang + " its names end with \"…\": " + five);
+            h.assertTrue(five.startsWith(String.format(Locale.ROOT, text.get("trial.celestialascent.menu.best_line"), TrialRecords.KEEP, time, "Kai")),
+                    lang + " the rank, the time and the first name kept: " + five);
+            h.assertFalse(five.contains(", " + TrialAltarLayout.ELLIPSIS) || five.contains(" " + TrialAltarLayout.ELLIPSIS), lang + " no comma or space before \"…\": " + five);
             for (AscensionTier t : AscensionTier.values()) {
                 String heading = String.format(Locale.ROOT, text.get("trial.celestialascent.menu.best"),
                         String.format(Locale.ROOT, text.get("ascension.celestialascent.tier_plain"), t.roman()));
@@ -382,6 +403,16 @@ public final class TrialMenuTests {
             String start = text.get("trial.celestialascent.menu.start");
             h.assertTrue(FontWidths.width(start) <= TrialAltarLayout.START_W - 8, lang + " the Start button's text: " + start);
         }
+        // The screen's overflow mark (Task 21 fix): a text too long for its room ends with "…" inside it; one that fits stays whole.
+        String sentence = "The quick brown fox jumps over the lazy dog, again and again";
+        String cut = TrialAltarLayout.fit(sentence, 100, FontWidths::width);
+        h.assertTrue(cut.endsWith(TrialAltarLayout.ELLIPSIS) && FontWidths.width(cut) <= 100 && FontWidths.width(cut) > 100 - 2 * FontWidths.width("W"),
+                "an overflowing line cut with \"…\", as much of it kept as fits: " + cut + " (" + FontWidths.width(cut) + " px)");
+        CoreTests.eq(h, "Kai, Lena…", TrialAltarLayout.cut("Kai, Lena, Mo", FontWidths.width("Kai, Lena, M") - 1, FontWidths::width), "no comma before \"…\"");
+        CoreTests.eq(h, sentence, TrialAltarLayout.fit(sentence, FontWidths.width(sentence), FontWidths::width), "a line that fits stays whole");
+        h.assertTrue(TrialAltarLayout.cut("Kai", FontWidths.width("Kai"), FontWidths::width).endsWith(TrialAltarLayout.ELLIPSIS)
+                && FontWidths.width(TrialAltarLayout.cut("Kai", FontWidths.width("Kai"), FontWidths::width)) <= FontWidths.width("Kai"),
+                "the last line shown of a longer text always ends with \"…\", inside its room");
         // The places stack inside the texture's insets: the left column's blocks one under another, the right column's
         // lines, the running line between the insets and Start, Start above the bottom trim.
         int column = TrialAltarLayout.COLUMN_BOTTOM;
