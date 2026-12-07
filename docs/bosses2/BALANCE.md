@@ -3279,7 +3279,15 @@ Base commit: `1244edfc` (the plan commit on top of `957ea80c`; it adds only the 
 
 ### The arena and the bosses
 
-(Filled by Tasks 7, 10 to 13.)
+- **The Nebula Leviathan's ring of rifts (decision A2).** Its stage-3 rim needs a void edge within 26 blocks of home;
+  on wider ground (the Trial's 81-block floor) nothing used to happen. Now its rifts open there on a ring of the
+  ground: 12 spots (one per stretch of the rim), 17 blocks out (14 to 20 where the ground asks), each reached over
+  level ground from home (a gap, a step or a wall on the way stops its ray). Its own hint: "Nebula rifts tear open in
+  the floor: keep out of them!". The rifts are the refused rim's: radius 2.5, 6 damage every 20 ticks outside scenes,
+  600 ticks renewed while stage 3 lasts (x1.5 from tier IV). On its sanctum, on the bench (its barrier wall stops the
+  rays) and on the GameTest grid (the gap to the next test's floor stops them), nothing changes.
+
+(Tasks 10 to 13 add the arena's notes.)
 
 ### Decisions taken where the spec was silent
 

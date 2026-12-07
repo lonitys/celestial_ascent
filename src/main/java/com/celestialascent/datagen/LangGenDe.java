@@ -574,6 +574,7 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.hint.burrow_dive", "Er taucht unter dir auf: raus aus dem Kreis!");
         de("message.celestialascent.hint.gravity_tide", "Die Flut zieht und stößt: geh dagegen an!");
         de("message.celestialascent.hint.island_edge", "Der Inselrand bricht weg: bleib vom Rand fern!");
+        de("message.celestialascent.hint.nebula_rifts", "Nebelrisse reißen im Boden auf: bleib ihnen fern!"); // B2b: der Ring
     }
 
     private static void sunHerald() {

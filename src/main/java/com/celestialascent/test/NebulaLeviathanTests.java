@@ -1813,6 +1813,98 @@ public final class NebulaLeviathanTests {
     }
 
     /**
+     * B2b (decision A2): on ground with no void edge within reach (a disc of radius 27.5: no rim), stage 3 opens the
+     * rifts on a ring of the ground round home, one per stretch of the rim, 14 to 20 blocks out on the floor's top; they
+     * are hazards, no arena edit, and strike whoever stands in one after the stage change.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 300, batch = "leviathan_rift_ring", skyAccess = true)
+    public static void flatGroundOpensRiftsOnARing(GameTestHelper h) {
+        forceAround(h);
+        List<BlockPos> island = island(h, 27.5, false);
+        TrialTestKit.afterTest(h, () -> { // pass or fail: a floating island left behind would give the next test ground
+            clearIsland(h, island);
+            unforce(h.getLevel());
+        });
+        Map<BlockPos, BlockState> before = snapshot(h, island);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, onIsland(8.5, 6.5));
+        NebulaLeviathan boss = leviathan(h, onIsland(8.5, 8.5).add(0, 1, 0), 0);
+        BossClock clock = BossClock.of(h, boss);
+        target(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        // Standing still as stand() does, but without its healing: a tick's callbacks run in no fixed order, and a heal
+        // before the tracker's would erase the hit it has to count (the tracker heals the player itself).
+        h.onEachTick(() -> {
+            p.setOnGround(true);
+            p.setDeltaMovement(Vec3.ZERO);
+        });
+        Vec3[] rift = {null};
+        boolean[] hazardHit = {false}; // what struck it was a hazard of the leviathan's (the rift), not one of its attacks
+        h.onEachTick(() -> {
+            DamageSource src = p.getLastDamageSource();
+            if (rift[0] != null && src != null && src.getEntity() == boss && src.is(com.celestialascent.boss.BossHazardDamage.TYPE)) hazardHit[0] = true;
+        });
+        clock.at(START, () -> {
+            h.assertTrue(boss.rimColumns().isEmpty(), "no void edge within reach: no rim");
+            CoreTests.eq(h, NebulaLeviathan.RIFTS_MAX, boss.riftRing().size(), "a ring spot per stretch of the rim");
+            boss.setHealth(boss.getMaxHealth() * 0.3f);
+        });
+        clock.at(START + 4, () -> {
+            CoreTests.eq(h, 2, boss.phase(), "stage 3 has begun");
+            List<BlockPos> spots = boss.riftSpots();
+            CoreTests.eq(h, NebulaLeviathan.RIFTS_MAX, spots.size(), "the ring's rifts opened");
+            BlockPos home = boss.home();
+            for (BlockPos s : spots) {
+                double d = Math.hypot(s.getX() - home.getX(), s.getZ() - home.getZ());
+                h.assertTrue(d >= NebulaLeviathan.RIFT_RING_MIN - 1 && d <= NebulaLeviathan.RIFT_RING_MAX + 1, "a rift " + d + " out");
+                h.assertTrue(h.getLevel().getBlockState(s).is(Blocks.STONE_BRICKS) && h.getLevel().getBlockState(s.above()).isAir(),
+                        "a rift on the floor's top at " + h.relativePos(s));
+            }
+            CoreTests.eq(h, spots.size(), zones(h, boss, Telegraph.Shape.CIRCLE, NebulaLeviathan.RIFT_RADIUS, true).size(), "a steady zone on each rift");
+            CoreTests.eq(h, 0, boss.arena().count(), "rifts are no arena edit");
+            h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.hint.nebula_rifts"), "the ring's own hint (coordinator answer 2)");
+            rift[0] = Vec3.atBottomCenterOf(spots.get(0).above());
+            dealt[0] = 0; // as arenaChangesOffFallsBack: only what comes after this counts
+        });
+        clock.at(START + CelestialBoss.TRANSITION_TICKS, () -> {
+            CoreTests.eq(h, 0f, dealt[0], "no strike during the stage change");
+            p.teleportTo(rift[0].x, rift[0].y, rift[0].z);
+        });
+        clock.at(START + CelestialBoss.TRANSITION_TICKS + NebulaLeviathan.RIFT_EVERY + 4, () -> {
+            h.assertTrue(dealt[0] > 0, "the rift struck the player standing in it");
+            h.assertTrue(hazardHit[0], "the strike was a hazard's (the rift's)");
+            done(h, boss, p);
+            CoreTests.eq(h, List.of(), changes(h, before), "island blocks that differ");
+            AABB around = new AABB(h.absolutePos(BlockPos.ZERO)).inflate(40);
+            for (BossMinion m : h.getLevel().getEntitiesOfClass(BossMinion.class, around)) m.discard();
+            h.succeed(); // the island goes with the test's end (afterTest above)
+        });
+    }
+
+    /** B2b: over nothing (no ground within reach of home) stage 3 still opens no rift. */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 160, batch = "leviathan_rift_ring_void")
+    public static void noGroundOpensNoRifts(GameTestHelper h) {
+        NebulaLeviathan boss = leviathan(h, new Vec3(8.5, 40, 8.5), 0); // 39 above the test floor
+        BossClock clock = BossClock.of(h, boss);
+        AiRuleTests.idle(boss);
+        clock.at(5, () -> {
+            h.assertTrue(boss.riftRing().isEmpty(), "no ground: no ring");
+            boss.setHealth(boss.getMaxHealth() * 0.3f);
+        });
+        clock.at(10, () -> {
+            CoreTests.eq(h, 2, boss.phase(), "stage 3 has begun");
+            CoreTests.eq(h, List.of(), boss.riftSpots(), "no rifts");
+            boss.discard();
+            h.succeed();
+        });
+    }
+
+    @AfterBatch(batch = "leviathan_rift_ring")
+    public static void unforceRiftRing(ServerLevel level) {
+        unforce(level);
+    }
+
+    /**
      * {@code fights.arenaChanges=false}: no block changes. Stage 3's rim becomes nebula rifts (steady zones on it) that
      * never strike during the stage change but strike a player standing in one after it; a rift's zone outlives an attack
      * cut short (it belongs to no attack); and a reload keeps the rifts (their spots are saved and shown again). In a

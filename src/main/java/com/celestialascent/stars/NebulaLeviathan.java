@@ -251,6 +251,14 @@ public class NebulaLeviathan extends FlyingBoss {
     public static final double RIFT_RADIUS = 2.5;
     public static final int RIFT_TICKS = 600, RIFT_EVERY = 20, RIFTS_MAX = 12;
     public static final float RIFT_DAMAGE = 6;
+    /**
+     * B2b: the rifts' ring where no rim breaks ({@link #riftRing}): each on the ground top nearest {@link #RIFT_RING} blocks
+     * out, tried from {@link #RIFT_RING_MIN} to {@link #RIFT_RING_MAX}, reached over ground level with home's within
+     * {@link #RIFT_RING_STEP} all the way out.
+     */
+    public static final int RIFT_RING = 17, RIFT_RING_MIN = 14, RIFT_RING_MAX = 20, RIFT_RING_STEP = 1;
+    /** The radii a ring spot is tried at, nearest {@link #RIFT_RING} first. */
+    private static final int[] RIFT_RING_ORDER = {17, 16, 18, 15, 19, 14, 20};
 
     // ---- real effects (Fx 2.0, stage c) ----
     /** Its nebula's two lights: violet and teal (rays, streaks and threads; the nebula sheets use the material's colours). */
@@ -1202,11 +1210,19 @@ public class NebulaLeviathan extends FlyingBoss {
      * its own minions are not spared: they may fall), one something hangs on (item frames, paintings: their items would
      * drop into the void). A column near where a creature in the air will come down ({@link #RIM_LAND_SPARE}) waits for
      * the last batch, and is spared if that still holds then. Refused columns (config, mob griefing, claims) become nebula
-     * rifts ({@link #startRifts}). On ground with no void edge nothing happens.
+     * rifts ({@link #startRifts}). On ground with no void edge they open on a ring of that ground instead
+     * ({@link #riftRing}, B2b); with no ground at home nothing happens.
      */
     private void breakRim() {
         List<BlockPos> cols = rimColumns();
-        if (cols.isEmpty()) return;
+        if (cols.isEmpty()) {
+            // No void edge within reach (a flat arena, the Trial's colosseum): the rifts open on a ring of the ground (B2b).
+            List<BlockPos> ring = riftRing();
+            if (ring.isEmpty()) return; // no ground at home either: nothing happens, as before
+            hint("nebula_rifts"); // nothing breaks away here: the rifts open in the floor (coordinator answer 2)
+            setRifts(ring);
+            return;
+        }
         hint("island_edge");
         if (!arena().allowed()) {
             setRifts(cols);
@@ -1418,6 +1434,42 @@ public class NebulaLeviathan extends FlyingBoss {
                     p.move(0, -1, 0);
                 }
                 if (thick >= RIM_MIN_THICK && thick <= RIM_MAX_THICK) out.add(top);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Where no rim breaks (B2b, decision A2: a flat arena, the Trial's colosseum, any ground without a void edge within
+     * reach): {@link #RIFTS_MAX} spots on the ground round home, one at the middle of each stretch of the rim
+     * ({@link #setRifts} picks one per stretch), each the ground top nearest {@link #RIFT_RING} blocks out
+     * ({@link #RIFT_RING_ORDER}) that its ray from home reaches over level ground: every column from home out to it within
+     * {@link #RIFT_RING_STEP} of home's ground (a gap, a step, a wall or a pillar on the way stops the ray, so the ring
+     * stays on the ground home stands on: never another GameTest's floor beyond a gap, never the bench's barrier wall).
+     * Empty without ground at home. Public: a GameTest hook.
+     */
+    public List<BlockPos> riftRing() {
+        List<BlockPos> out = new ArrayList<>();
+        BlockPos h = home();
+        BlockPos homeTop = topAt(h.getX(), h.getZ(), h.getY());
+        if (homeTop == null) {
+            double y = ZoneGround.groundY(level(), h.getX(), h.getZ(), h.getY(), 16);
+            if (Double.isNaN(y)) return out;
+            homeTop = BlockPos.containing(h.getX(), y - 0.5, h.getZ());
+        }
+        int y0 = homeTop.getY();
+        for (int k = 0; k < RIFTS_MAX; k++) {
+            double a = -Math.PI + (k + 0.5) * 2 * Math.PI / RIFTS_MAX;
+            int reach = 0; // how far out the ground stays level along this ray
+            for (int r = 1; r <= RIFT_RING_MAX; r++) {
+                BlockPos t = topAt(h.getX() + (int) Math.round(Math.cos(a) * r), h.getZ() + (int) Math.round(Math.sin(a) * r), y0);
+                if (t == null || Math.abs(t.getY() - y0) > RIFT_RING_STEP) break;
+                reach = r;
+            }
+            for (int r : RIFT_RING_ORDER) {
+                if (r > reach) continue;
+                out.add(topAt(h.getX() + (int) Math.round(Math.cos(a) * r), h.getZ() + (int) Math.round(Math.sin(a) * r), y0));
+                break;
             }
         }
         return out;

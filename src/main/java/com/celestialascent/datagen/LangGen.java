@@ -539,6 +539,7 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.burrow_dive", "It comes up under you: leave the circle!");
         add("message.celestialascent.hint.gravity_tide", "The tide pulls and pushes: walk against it!");
         add("message.celestialascent.hint.island_edge", "The island's edge breaks away: stay off the rim!");
+        add("message.celestialascent.hint.nebula_rifts", "Nebula rifts tear open in the floor: keep out of them!"); // B2b: the ring
     }
 
     private void sunHerald() {
