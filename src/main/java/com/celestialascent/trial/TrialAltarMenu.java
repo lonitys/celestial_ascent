@@ -3,6 +3,7 @@ package com.celestialascent.trial;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.CAMenu;
 import com.celestialascent.core.Travel;
+import io.netty.handler.codec.DecoderException;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -42,8 +43,18 @@ public class TrialAltarMenu extends CAMenu {
         }
     }
 
-    /** The menu's state for the player who opened it (decision G): the switch, a run at this altar, every rush (by ordinal). */
+    /**
+     * The menu's state for the player who opened it (decision G): the switch, a run at this altar, every rush (by ordinal).
+     * A snapshot taken when the menu opens: the screen shows it unchanged while it stays open, and the server checks
+     * everything again at every Start ({@link TrialAltarMenu#clickMenuButton}), whatever the snapshot said.
+     */
     public record Data(boolean enabled, boolean running, List<RushInfo> rushes) {
+        /**
+         * The most names one best time carries in the extra data (far more than the screen's line shows): {@link #write}
+         * writes no more, {@link #read} refuses more.
+         */
+        public static final int MAX_NAMES = 256;
+
         public Data {
             rushes = List.copyOf(rushes);
         }
@@ -64,7 +75,7 @@ public class TrialAltarMenu extends CAMenu {
             return new Data(TrialConfig.enabled(), TrialRuns.get(p.server).at(altar) != null, rushes);
         }
 
-        /** The extra data (every list with its size first, so {@link #read} needs no count of its own). */
+        /** The extra data (every list with its size first, so {@link #read} needs no count of its own; at most {@link #MAX_NAMES} names a time). */
         public void write(RegistryFriendlyByteBuf buf) {
             buf.writeBoolean(enabled);
             buf.writeBoolean(running);
@@ -80,30 +91,36 @@ public class TrialAltarMenu extends CAMenu {
                     buf.writeVarInt(list.size());
                     for (TrialRecords.Entry e : list) {
                         buf.writeVarLong(e.ticks());
-                        buf.writeVarInt(e.names().size());
-                        for (String n : e.names()) buf.writeUtf(n);
+                        List<String> names = e.names().size() > MAX_NAMES ? e.names().subList(0, MAX_NAMES) : e.names();
+                        buf.writeVarInt(names.size());
+                        for (String n : names) buf.writeUtf(n);
                     }
                 }
             }
         }
 
+        /**
+         * The extra data back (the client's menu). Every count is checked as it is read (Task 20 fix): every rush, every
+         * tier per rush, at most {@link TrialRecords#KEEP} best times per tier and {@link #MAX_NAMES} names per time, none
+         * negative; a corrupt buffer fails here with a {@link DecoderException}, not later on a missing index.
+         */
         public static Data read(RegistryFriendlyByteBuf buf) {
             boolean enabled = buf.readBoolean(), running = buf.readBoolean();
-            int count = buf.readVarInt();
+            int count = count(buf, Rush.values().length, Rush.values().length, "rushes");
             List<RushInfo> rushes = new ArrayList<>();
             for (int r = 0; r < count; r++) {
                 boolean unlocked = buf.readBoolean();
                 Component condition = ComponentSerialization.STREAM_CODEC.decode(buf);
                 int cap = buf.readVarInt(), firsts = buf.readVarInt();
                 long coins = buf.readVarLong();
-                int tiers = buf.readVarInt();
+                int tiers = count(buf, AscensionTier.MAX, AscensionTier.MAX, "tiers");
                 List<List<TrialRecords.Entry>> best = new ArrayList<>();
                 for (int t = 0; t < tiers; t++) {
-                    int n = buf.readVarInt();
+                    int n = count(buf, 0, TrialRecords.KEEP, "best times");
                     List<TrialRecords.Entry> list = new ArrayList<>();
                     for (int k = 0; k < n; k++) {
                         long ticks = buf.readVarLong();
-                        int names = buf.readVarInt();
+                        int names = count(buf, 0, MAX_NAMES, "names");
                         List<String> who = new ArrayList<>();
                         for (int m = 0; m < names; m++) who.add(buf.readUtf());
                         list.add(new TrialRecords.Entry(ticks, who));
@@ -113,6 +130,15 @@ public class TrialAltarMenu extends CAMenu {
                 rushes.add(new RushInfo(unlocked, condition, cap, firsts, coins, best));
             }
             return new Data(enabled, running, rushes);
+        }
+
+        /** A count from the buffer, refused outside {@code min} to {@code max} (a corrupt buffer). */
+        private static int count(RegistryFriendlyByteBuf buf, int min, int max, String what) {
+            int n = buf.readVarInt();
+            if (n < min || n > max) {
+                throw new DecoderException("Trial altar menu data: " + n + " " + what + ", expected " + (min == max ? String.valueOf(min) : min + " to " + max));
+            }
+            return n;
         }
     }
 

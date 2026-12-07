@@ -14,6 +14,7 @@ import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
 import com.celestialascent.trial.TrialTimings;
 import io.netty.buffer.Unpooled;
+import io.netty.handler.codec.DecoderException;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
@@ -21,6 +22,8 @@ import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.ComponentSerialization;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -32,6 +35,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -105,11 +109,97 @@ public final class TrialMenuTests {
         trialBefore = null;
     }
 
+    static final String CLICK = "b2b_menu_click";
+
+    /** The switch back after {@link #startButtonIsCheckedAgain} (it switches the Trial off for one click), however it ended. */
+    @AfterBatch(batch = CLICK)
+    public static void restoreTrialAfterClick(ServerLevel level) {
+        restoreTrial(level);
+    }
+
     /**
-     * clickMenuButton (decision G): out-of-range ids, a locked rush, a tier above the cap, a missing cost refused on the
-     * action bar with the menu kept; a valid one starts and closes the menu.
+     * Extra data laid out as Data.write lays it out, with these counts: rushes, tiers per rush, best times per tier, names
+     * per time (the counts written as given, the entries after them as many).
      */
-    @GameTest(template = CoreTests.FLOOR, batch = "b2b_menu_click", timeoutTicks = 100)
+    static RegistryFriendlyByteBuf written(GameTestHelper h, int rushes, int tiers, int times, int names) {
+        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), h.getLevel().registryAccess());
+        buf.writeBoolean(true);
+        buf.writeBoolean(false);
+        buf.writeVarInt(rushes);
+        for (int r = 0; r < rushes; r++) {
+            buf.writeBoolean(true);
+            ComponentSerialization.STREAM_CODEC.encode(buf, Component.literal("open"));
+            buf.writeVarInt(1);
+            buf.writeVarInt(0);
+            buf.writeVarLong(10);
+            buf.writeVarInt(tiers);
+            for (int t = 0; t < tiers; t++) {
+                buf.writeVarInt(times);
+                for (int k = 0; k < times; k++) {
+                    buf.writeVarLong(100 + k);
+                    buf.writeVarInt(names);
+                    for (int m = 0; m < names; m++) buf.writeUtf("P" + m);
+                }
+            }
+        }
+        return buf;
+    }
+
+    /** Whether Data.read refuses the buffer with a DecoderException (anything else thrown fails the test). */
+    static boolean refused(RegistryFriendlyByteBuf buf) {
+        try {
+            TrialAltarMenu.Data.read(buf);
+            return false;
+        } catch (DecoderException e) {
+            return true;
+        }
+    }
+
+    /**
+     * Task 20 fix: Data.read checks every count before it reads on: the rushes are every rush, the tiers per rush every
+     * tier, the best times per tier at most {@link TrialRecords#KEEP}, the names per time at most
+     * {@link TrialAltarMenu.Data#MAX_NAMES} (none negative), so a corrupt buffer fails there, as a DecoderException, and not
+     * later on a missing index. Data.write never writes more names than read takes.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = TrialPureTests.PURE)
+    public static void menuDataCountsCheckedOnRead(GameTestHelper h) {
+        int rushes = Rush.values().length, tiers = AscensionTier.MAX, keep = TrialRecords.KEEP, names = TrialAltarMenu.Data.MAX_NAMES;
+        RegistryFriendlyByteBuf full = written(h, rushes, tiers, keep, names);
+        TrialAltarMenu.Data most = TrialAltarMenu.Data.read(full);
+        CoreTests.eq(h, 0, full.readableBytes(), "the most a buffer holds reads to its end");
+        CoreTests.eq(h, rushes, most.rushes().size(), "every rush");
+        CoreTests.eq(h, names, most.rush(Rush.GREAT).best().get(tiers - 1).get(keep - 1).names().size(), "every name of the last time");
+        h.assertTrue(refused(written(h, rushes - 1, tiers, 0, 0)), "a rush missing");
+        h.assertTrue(refused(written(h, rushes + 1, tiers, 0, 0)), "a rush too many");
+        h.assertTrue(refused(written(h, -1, tiers, 0, 0)), "a negative rush count");
+        h.assertTrue(refused(written(h, rushes, tiers - 1, 0, 0)), "a tier missing");
+        h.assertTrue(refused(written(h, rushes, tiers + 1, 0, 0)), "a tier too many");
+        h.assertTrue(refused(written(h, rushes, tiers, keep + 1, 1)), "a best time too many");
+        h.assertTrue(refused(written(h, rushes, tiers, -1, 1)), "a negative count of times");
+        h.assertTrue(refused(written(h, rushes, tiers, 1, names + 1)), "a name too many");
+        h.assertTrue(refused(written(h, rushes, tiers, 1, -1)), "a negative count of names");
+        List<String> crowd = new ArrayList<>();
+        for (int m = 0; m < names + 3; m++) crowd.add("W" + m);
+        List<TrialAltarMenu.RushInfo> infos = new ArrayList<>();
+        for (Rush r : Rush.values()) {
+            List<List<TrialRecords.Entry>> best = new ArrayList<>();
+            for (AscensionTier t : AscensionTier.values()) best.add(t == AscensionTier.I ? List.of(new TrialRecords.Entry(50, crowd)) : List.of());
+            infos.add(new TrialAltarMenu.RushInfo(true, r.condition(), 1, 0, r.coins(), best));
+        }
+        RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), h.getLevel().registryAccess());
+        new TrialAltarMenu.Data(true, false, infos).write(buf);
+        TrialAltarMenu.Data back = TrialAltarMenu.Data.read(buf);
+        CoreTests.eq(h, crowd.subList(0, names), back.rush(Rush.TITANS).best().get(0).get(0).names(), "a crowd of winners written as the first MAX_NAMES");
+        CoreTests.eq(h, 0, buf.readableBytes(), "and read to its end");
+        h.succeed();
+    }
+
+    /**
+     * clickMenuButton (decision G): out-of-range ids, a locked rush, a tier above the cap, a missing cost, the Trial
+     * switched off (Task 20 fix) refused on the action bar with the menu kept and nothing paid; a valid one starts and
+     * closes the menu; then another player's Start at the same altar is refused, a run being there (Task 20 fix).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = CLICK, timeoutTicks = 100)
     public static void startButtonIsCheckedAgain(GameTestHelper h) {
         GlobalPos altar = TrialTestKit.altar(h);
         TrialTestKit.afterTest(h, () -> { // whatever click starts a run (pass or fail): it goes with the test's end
@@ -133,12 +223,37 @@ public final class TrialMenuTests {
         h.assertTrue(p.containerMenu == menu, "a refusal keeps the menu open");
         h.assertTrue(TrialRuns.get(h.getLevel().getServer()).at(altar) == null, "no run yet");
         TrialTestKit.seals(p, 3);
+        boolean startedWhileOff;
+        trialBefore = ModConfig.ASCENSION_TRIAL_ENABLED.get();
+        try {
+            ModConfig.ASCENSION_TRIAL_ENABLED.set(false);
+            startedWhileOff = menu.clickMenuButton(p, TrialAltarMenu.button(Rush.STARS, AscensionTier.I));
+        } finally {
+            restoreTrial(h.getLevel());
+        }
+        h.assertFalse(startedWhileOff, "the Trial switched off: no start, though paid for");
+        h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.refuse.off"), "refused: the Trial is off");
+        h.assertTrue(p.containerMenu == menu, "the menu kept open");
+        CoreTests.eq(h, 3, AscensionAltar.seals(p), "nothing paid while off");
+        h.assertTrue(TrialRuns.get(h.getLevel().getServer()).at(altar) == null, "no run while off");
         h.assertTrue(menu.clickMenuButton(p, TrialAltarMenu.button(Rush.STARS, AscensionTier.I)), "paid: it starts");
         TrialRun run = TrialRuns.get(h.getLevel().getServer()).at(altar);
         h.assertTrue(run != null && run.rush() == Rush.STARS && run.tier() == AscensionTier.I, "the run of that rush and tier");
         h.assertTrue(run.isActive(p.getUUID()), "with its starter");
         CoreTests.eq(h, 0, AscensionAltar.seals(p), "its seals paid");
         h.assertTrue(p.containerMenu == p.inventoryMenu, "the menu closed");
+        // Another player comes to the altar after the start (so the roster did not take them) and could pay for the same run.
+        ServerPlayer q = TrialTestKit.playerOnFloor(h, new Vec3(9.5, 2, 5.5));
+        TrialTestKit.unlock(q, Rush.STARS, 0);
+        TrialTestKit.seals(q, 3);
+        TrialAltarMenu other = new TrialAltarMenu(2, TrialAltarMenu.Data.of(q, altar), altar, h.getLevel(),
+                TrialTestKit.grid(TrialTestKit.K_MENU), TrialTimings.FAST);
+        q.containerMenu = other;
+        h.assertFalse(other.clickMenuButton(q, TrialAltarMenu.button(Rush.STARS, AscensionTier.I)), "a run at this altar: no second start");
+        h.assertTrue(Bosses2Tests.received(q, "trial.celestialascent.refuse.running"), "refused: a run is going here");
+        h.assertTrue(q.containerMenu == other, "the menu kept open");
+        CoreTests.eq(h, 3, AscensionAltar.seals(q), "nothing paid");
+        h.assertTrue(TrialRuns.get(h.getLevel().getServer()).at(altar) == run && !run.roster().contains(q.getUUID()), "the first run alone at the altar, without them");
         h.succeed();
     }
 
