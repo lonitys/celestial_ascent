@@ -340,6 +340,7 @@ public final class TrialRunTests {
         List<ResourceLocation> order = new ArrayList<>();
         Set<String> barKeys = new HashSet<>();
         long[] lastKill = {-1};
+        long[] firstSpawn = {-1}; // the first boss's own spawn tick, read off its clock (not off the run)
         boolean[] paused = {false};
         Pig[] pig = {null};
         ItemEntity[] item = {null};
@@ -365,6 +366,7 @@ public final class TrialRunTests {
             CoreTests.eq(h, BossScene.INTRO, b.scene(), type + " plays its intro");
             CoreTests.eq(h, CelestialBoss.INTRO_TICKS_SEEN, b.sceneLength(), type + ": the short intro, a newcomer watching");
             if (order.size() == 1) {
+                firstSpawn[0] = level.getGameTime() - b.tickCount; // it has ticked once a game tick since it joined (forced chunks)
                 friend.setHealth(4);
                 pig[0] = EntityType.PIG.create(level);
                 pig[0].moveTo(run.centre().getX() + 6.5, run.centre().getY(), run.centre().getZ() + 6.5);
@@ -372,6 +374,7 @@ public final class TrialRunTests {
                 item[0] = new ItemEntity(level, run.centre().getX() + 4.5, run.centre().getY(), run.centre().getZ() + 4.5, new ItemStack(Items.DIAMOND));
                 level.addFreshEntity(item[0]);
             }
+            CoreTests.eq(h, firstSpawn[0], run.startTick(), type + ": the clock's start is still the first boss's spawn tick");
             lastKill[0] = level.getGameTime();
             b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE); // its death recorded
             b.discard();                                              // its removal at once (no death scene to wait for)
@@ -382,7 +385,9 @@ public final class TrialRunTests {
             h.assertTrue(paused[0], "a pause came between the bosses");
             CoreTests.eq(h, Set.of("trial.celestialascent.bar.first", "trial.celestialascent.bar.next", "trial.celestialascent.bar.return"), barKeys,
                     "the bar's three lines");
-            CoreTests.eq(h, lastKill[0] - run.startTick(), run.timeTicks(), "the time: from the first boss's spawn to the last boss's death");
+            h.assertTrue(firstSpawn[0] >= 0, "the first boss's spawn tick was read");
+            CoreTests.eq(h, firstSpawn[0], run.startTick(), "the clock started at the first boss's own spawn tick");
+            CoreTests.eq(h, lastKill[0] - firstSpawn[0], run.timeTicks(), "the time: from the first boss's spawn to the last boss's death");
             Vec3 home = TrialAltarBlock.standBeside(level, altar.pos());
             for (ServerPlayer p : List.of(starter, friend)) h.assertTrue(p.position().distanceTo(home) < 1.5, "back at the altar: " + p.position());
             h.assertFalse(level.getForcedChunks().contains(ChunkPos.asLong(run.centre().getX() >> 4, run.centre().getZ() >> 4)), "its chunks let go");
