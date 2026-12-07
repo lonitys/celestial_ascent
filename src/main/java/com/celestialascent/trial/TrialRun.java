@@ -37,11 +37,15 @@ import java.util.UUID;
  * the rush, tier and timings, where its arena is (level, slot, centre) and which altar it came from (its key and where
  * its players go back), what the starter paid (refunded if a stop aborts it), and where the flow is: the boss index, the
  * phase and its deadline, the first boss's spawn tick, the current boss and its death tick, a win's time. Saved in
- * {@link TrialRuns}; the boss bar and the beacon's first uses are not saved.
+ * {@link TrialRuns}; the boss bar and the beacon's first uses are not saved. Every change of a run marks its
+ * {@link TrialRuns} dirty by itself ({@link #onChange}), so a stop or a crash never restores a stale phase, boss index or
+ * active set.
  */
 public final class TrialRun {
     /** Decision D7: arriving, a boss fought (its death scene included), the pause before the next, returning after a win. */
     public enum Phase { ARRIVING, FIGHT, PAUSE, RETURNING }
+
+    private static final Runnable NO_CHANGE_HOOK = () -> {};
 
     private final UUID id;
     private final GlobalPos altar;
@@ -70,6 +74,8 @@ public final class TrialRun {
     /** The players active as the last boss died (decision F: the winners), held for the payout at its removal; not saved. */
     @Nullable
     private Set<UUID> winners;
+    /** Called after every change of this run: TrialRuns marks itself dirty while it holds the run; nothing otherwise. */
+    private Runnable onChange = NO_CHANGE_HOOK;
 
     public TrialRun(UUID id, GlobalPos altar, ResourceKey<Level> level, int slot, BlockPos centre, Rush rush, AscensionTier tier,
                     TrialTimings timings, UUID starter, List<ItemStack> paid, Collection<UUID> roster, long arrivalEnds) {
@@ -137,7 +143,19 @@ public final class TrialRun {
         return bossId != null && level.getEntity(bossId) instanceof CelestialBoss b ? b : null;
     }
 
-    // ---- the flow's transitions (TrialFlow)
+    /**
+     * What to call after every change of this run (TrialRuns: its own {@code setDirty} while it holds the run; null: nothing).
+     * Package-private: only TrialRuns wires a run, as it adds or loads it, and unwires it as it removes it.
+     */
+    void onChange(@Nullable Runnable hook) {
+        onChange = hook != null ? hook : NO_CHANGE_HOOK;
+    }
+
+    private void changed() {
+        onChange.run();
+    }
+
+    // ---- the flow's transitions (TrialFlow); each one marks the run's TrialRuns dirty by itself
 
     /** A boss of the run joined: FIGHT; the clock starts with the first. */
     public void fighting(UUID boss, long now) {
@@ -146,19 +164,23 @@ public final class TrialRun {
         deathTick = -1;
         lastSeen = now;
         if (startTick < 0) startTick = now;
+        changed();
     }
 
     public void seen(long now) {
         lastSeen = now;
+        changed();
     }
 
     public void died(long now) {
         deathTick = now;
+        changed();
     }
 
     /** At the last boss's death: who is active now wins (decision F), whatever happens during its death scene. */
     public void holdWinners() {
         winners = Set.copyOf(active);
+        changed(); // not saved (see winners()), marked anyway: every change of a run marks its store
     }
 
     /** The winners held at the last boss's death; the active players if none were held (a run loaded after a restart). */
@@ -171,10 +193,12 @@ public final class TrialRun {
         phase = Phase.PAUSE;
         bossId = null;
         deadline = until;
+        changed();
     }
 
     public void nextBoss() {
         bossIndex = Math.min(bossIndex + 1, rush.bosses().size() - 1);
+        changed();
     }
 
     /** The last boss died: the time, and RETURNING until {@code until}. */
@@ -183,20 +207,23 @@ public final class TrialRun {
         bossId = null;
         timeTicks = ticks;
         deadline = until;
+        changed();
     }
 
     /** The player is out of the run (died, left, gave up, logged out). */
     public void leave(UUID player) {
         active.remove(player);
         giveUp.remove(player);
+        changed();
     }
 
     /** The beacon (decision D14): true on a second use within the window, else this use starts the window. */
     public boolean confirmGiveUp(UUID player, long now) {
         Long first = giveUp.remove(player);
-        if (first != null && now - first <= timings.giveUpWindow()) return true;
-        giveUp.put(player, now);
-        return false;
+        boolean confirmed = first != null && now - first <= timings.giveUpWindow();
+        if (!confirmed) giveUp.put(player, now);
+        changed(); // the window is not saved, marked anyway: every change of a run marks its store
+        return confirmed;
     }
 
     /** The run's own vanilla boss bar (decision D7: arrival, pause, return; no custom payload). */
@@ -232,20 +259,27 @@ public final class TrialRun {
         return t;
     }
 
-    /** A saved run, or null when its ids, altar, level, centre or rush cannot be read. */
+    /**
+     * A saved run, or null when its ids, altar, level (missing or empty), centre or rush cannot be read or its slot lies off
+     * the grid ([0, {@link TrialRuns#SLOTS})). Its active set keeps only players on its roster.
+     */
     public static @Nullable TrialRun load(CompoundTag t, HolderLookup.Provider registries) {
         if (!t.hasUUID("Id") || !t.hasUUID("Starter")) return null;
+        int slot = t.getInt("Slot");
+        if (slot < 0 || slot >= TrialRuns.SLOTS) return null;
+        ResourceLocation level = ResourceLocation.tryParse(t.getString("Level"));
+        if (level == null || level.getPath().isEmpty()) return null; // missing or empty: tryParse reads "" as "minecraft:"
         GlobalPos altar = readPos(t.getCompound("Altar"));
         Rush rush = Rush.byKey(t.getString("Rush"));
-        ResourceLocation level = ResourceLocation.tryParse(t.getString("Level"));
         BlockPos centre = NbtUtils.readBlockPos(t, "Centre").orElse(null);
-        if (altar == null || rush == null || level == null || centre == null) return null;
-        TrialRun run = new TrialRun(t.getUUID("Id"), altar, ResourceKey.create(Registries.DIMENSION, level), t.getInt("Slot"), centre, rush,
+        if (altar == null || rush == null || centre == null) return null;
+        TrialRun run = new TrialRun(t.getUUID("Id"), altar, ResourceKey.create(Registries.DIMENSION, level), slot, centre, rush,
                 AscensionTier.of(t.getInt("Tier")), TrialTimings.of(t.getIntArray("Timings")), t.getUUID("Starter"),
                 PendingItems.readStacks(t.getList("Paid", Tag.TAG_COMPOUND), registries), readUuids(t.getList("Roster", Tag.TAG_INT_ARRAY)),
                 t.getLong("Deadline"));
         run.active.clear();
         run.active.addAll(readUuids(t.getList("Active", Tag.TAG_INT_ARRAY)));
+        run.active.retainAll(run.roster); // no one is in a run without having gone
         run.bossIndex = Mth.clamp(t.getInt("BossIndex"), 0, rush.bosses().size() - 1);
         try {
             run.phase = Phase.valueOf(t.getString("Phase"));

@@ -1,5 +1,6 @@
 package com.celestialascent.trial;
 
+import com.mojang.logging.LogUtils;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -8,6 +9,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.saveddata.SavedData;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -27,6 +29,7 @@ public final class TrialRuns extends SavedData {
     public static final String NAME = "celestialascent_trial_runs";
     /** Arena slots: the grid's 32 x 32 (TrialArena.Grid). */
     public static final int SLOTS = 1024;
+    private static final Logger LOGGER = LogUtils.getLogger();
     private static final Factory<TrialRuns> FACTORY = new Factory<>(TrialRuns::new, TrialRuns::load, null);
 
     private final Map<GlobalPos, TrialRun> runs = new LinkedHashMap<>();
@@ -57,16 +60,31 @@ public final class TrialRuns extends SavedData {
         return null;
     }
 
-    public void add(TrialRun run) {
-        runs.put(run.altar(), run);
+    /**
+     * Adds a run at its altar and takes its slot. Never overwrites: false, with nothing added and the store unchanged, when
+     * a run already holds that altar (one run per altar); true otherwise. From here on every change of the run marks this
+     * store dirty by itself ({@link TrialRun}'s change hook).
+     */
+    public boolean add(TrialRun run) {
+        if (runs.putIfAbsent(run.altar(), run) != null) return false;
+        run.onChange(this::setDirty);
         setDirty();
+        return true;
     }
 
+    /** Removes the run (only this very run, at its altar), frees its slot, and unhooks it: its later changes mark nothing. */
     public void remove(TrialRun run) {
-        if (runs.remove(run.altar(), run)) setDirty();
+        if (runs.remove(run.altar(), run)) {
+            run.onChange(null);
+            setDirty();
+        }
     }
 
-    /** The lowest slot no run holds, or -1 when all {@link #SLOTS} are taken. */
+    /**
+     * The lowest slot no run holds, or -1 when all {@link #SLOTS} are taken. It reserves nothing: a slot is taken only by
+     * {@link #add}ing the run that holds it, so call {@code add} before the next {@code freeSlot} (TrialStart does both
+     * in one server tick).
+     */
     public int freeSlot() {
         Set<Integer> used = new HashSet<>();
         for (TrialRun r : runs.values()) used.add(r.slot());
@@ -106,12 +124,19 @@ public final class TrialRuns extends SavedData {
         return tag;
     }
 
-    /** Public for the reload tests. */
+    /** Public for the reload tests. A run that cannot be read is dropped; of two saved at one altar the first is kept. */
     public static TrialRuns load(CompoundTag tag, HolderLookup.Provider registries) {
         TrialRuns out = new TrialRuns();
         for (Tag t : tag.getList("Runs", Tag.TAG_COMPOUND)) {
             TrialRun r = TrialRun.load((CompoundTag) t, registries);
-            if (r != null) out.runs.put(r.altar(), r);
+            if (r == null) {
+                LOGGER.warn("A saved Trial run could not be read and is dropped: {}", t);
+            } else if (out.runs.putIfAbsent(r.altar(), r) != null) {
+                LOGGER.warn("A second saved Trial run {} at the altar {} is dropped (the first, {}, is kept)", r.id(), r.altar(),
+                        out.runs.get(r.altar()).id());
+            } else {
+                r.onChange(out::setDirty);
+            }
         }
         for (Tag t : tag.getList("PendingReturns", Tag.TAG_COMPOUND)) {
             CompoundTag c = (CompoundTag) t;

@@ -18,6 +18,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntArrayTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
@@ -92,7 +93,10 @@ public final class TrialSaveTests {
         h.succeed();
     }
 
-    /** A corrupt save keeps its good times: a list without a key and a negative time are skipped, a time without names kept. */
+    /**
+     * A corrupt save keeps its good times: a list without a key, a negative time and an entry without a time (it would load
+     * as 0 ticks and hold first place for good) are skipped, a time without names kept.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = SAVES)
     public static void recordsSkipCorruptEntries(GameTestHelper h) {
         ListTag stars = new ListTag();
@@ -101,6 +105,9 @@ public final class TrialSaveTests {
         CompoundTag nameless = new CompoundTag();
         nameless.putLong("Ticks", 200);
         stars.add(nameless);
+        CompoundTag timeless = time(0, "Notime");
+        timeless.remove("Ticks");
+        stars.add(timeless);
         stars.add(time(100, "Bo", "Cy"));
         ListTag keyless = new ListTag();
         keyless.add(time(50, "Nokey"));
@@ -115,7 +122,7 @@ public final class TrialSaveTests {
         TrialRecords back = TrialRecords.load(tag, h.getLevel().registryAccess());
         CoreTests.eq(h, List.of(new TrialRecords.Entry(100, List.of("Bo", "Cy")), new TrialRecords.Entry(200, List.of()),
                 new TrialRecords.Entry(300, List.of("Ann"))), back.best(Rush.STARS, AscensionTier.II),
-                "the good times kept in order, the negative one skipped, the one without names kept without names");
+                "the good times kept in order, the negative one and the one without a time skipped, the one without names kept without names");
         CoreTests.eq(h, List.of(new TrialRecords.Entry(400, List.of("Di"))), back.best(Rush.TITANS, AscensionTier.III), "the list after the bad one kept");
         CoreTests.eq(h, 2, back.save(new CompoundTag(), h.getLevel().registryAccess()).getList("Best", Tag.TAG_COMPOUND).size(),
                 "the list without a key skipped");
@@ -309,6 +316,7 @@ public final class TrialSaveTests {
         CoreTests.eq(h, TrialRun.Phase.ARRIVING, run.phase(), "a new run arrives");
         CoreTests.eq(h, Set.of(a, b), run.active(), "every rostered player starts active");
         run.fighting(boss, 1005);
+        run.seen(1290);
         run.died(1300);
         run.pausing(1610);
         run.nextBoss();
@@ -327,10 +335,16 @@ public final class TrialSaveTests {
         CoreTests.eq(h, Set.of(a), back.active(), "the active set");
         CoreTests.eq(h, List.of(1, TrialRun.Phase.PAUSE, 1610L), List.of(back.bossIndex(), back.phase(), back.deadline()), "boss index, phase, deadline");
         CoreTests.eq(h, List.of(1005L, 1300L, -1L), List.of(back.startTick(), back.deathTick(), back.timeTicks()), "start, death and time ticks");
+        CoreTests.eq(h, 1290L, back.lastSeen(), "the tick the boss was last found");
         CoreTests.eq(h, null, back.bossId(), "no boss in a pause");
         CoreTests.eq(h, TrialTestKit.id("nebula_leviathan"), back.bossType(), "the second boss is next");
         run.fighting(boss, 1610);
         CoreTests.eq(h, boss, TrialRun.load(run.save(h.getLevel().registryAccess()), h.getLevel().registryAccess()).bossId(), "the boss fought");
+        run.won(2500, 3100);
+        TrialRun won = TrialRun.load(run.save(h.getLevel().registryAccess()), h.getLevel().registryAccess());
+        CoreTests.eq(h, List.of(TrialRun.Phase.RETURNING, 3100L, 2500L, 1610L, 1005L), List.of(won.phase(), won.deadline(), won.timeTicks(),
+                won.lastSeen(), won.startTick()), "a won run: returning until its deadline, its time, last seen, its start");
+        CoreTests.eq(h, null, won.bossId(), "no boss while returning");
         CompoundTag broken = run.save(h.getLevel().registryAccess());
         broken.putString("Rush", "nope");
         h.assertTrue(TrialRun.load(broken, h.getLevel().registryAccess()) == null, "an unknown rush: dropped");
@@ -345,9 +359,9 @@ public final class TrialSaveTests {
         TrialRuns runs = new TrialRuns();
         CoreTests.eq(h, 0, runs.freeSlot(), "the first slot");
         TrialRun first = run(h, new BlockPos(0, 64, 0), runs.freeSlot(), List.of(a));
-        runs.add(first);
+        h.assertTrue(runs.add(first), "the first run added");
         TrialRun second = run(h, new BlockPos(40, 64, 0), runs.freeSlot(), List.of(b));
-        runs.add(second);
+        h.assertTrue(runs.add(second), "the second run, at another altar, added");
         CoreTests.eq(h, List.of(0, 1), List.of(first.slot(), second.slot()), "slots in order");
         CoreTests.eq(h, 2, runs.freeSlot(), "the next free slot");
         runs.setPendingReturn(c, first.altar());
@@ -364,6 +378,132 @@ public final class TrialSaveTests {
         CoreTests.eq(h, 0, back.freeSlot(), "a freed slot is reused");
         TrialRuns old = TrialRuns.load(new CompoundTag(), h.getLevel().registryAccess());
         h.assertTrue(old.runs().isEmpty() && old.pendingReturns().isEmpty(), "a save from before B2b: no runs, no returns");
+        h.succeed();
+    }
+
+    /** A run as cheap as it gets (no stacks, one player, no level needed), for the slot and altar tests. */
+    private static TrialRun cheap(BlockPos altar, int slot) {
+        UUID p = UUID.randomUUID();
+        return new TrialRun(UUID.randomUUID(), GlobalPos.of(Level.OVERWORLD, altar), Level.OVERWORLD, slot, BlockPos.ZERO, Rush.STARS,
+                AscensionTier.I, TrialTimings.FAST, p, List.of(), List.of(p), 0);
+    }
+
+    /** Asserts that {@code change} alone marks {@code runs} dirty. */
+    private static void marks(GameTestHelper h, TrialRuns runs, String what, Runnable change) {
+        clean(runs);
+        change.run();
+        h.assertTrue(runs.isDirty(), what + " marks the runs dirty");
+    }
+
+    /**
+     * Task 5 fix: every change of a run marks its TrialRuns dirty by itself (a forgotten setDirty in the flow would let a
+     * stop or crash restore a stale phase, boss index or active set), for a run added and a run loaded; a removed run
+     * marks nothing.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = SAVES)
+    public static void runChangesMarkTheirSavedData(GameTestHelper h) {
+        var registries = h.getLevel().registryAccess();
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID(), boss = UUID.randomUUID();
+        TrialRuns runs = new TrialRuns();
+        TrialRun run = run(h, new BlockPos(0, 64, 0), 0, List.of(a, b));
+        h.assertTrue(runs.add(run), "added");
+        marks(h, runs, "fighting", () -> run.fighting(boss, 1005));
+        marks(h, runs, "seen", () -> run.seen(1100));
+        marks(h, runs, "died", () -> run.died(1300));
+        marks(h, runs, "holdWinners", run::holdWinners);
+        marks(h, runs, "pausing", () -> run.pausing(1610));
+        marks(h, runs, "nextBoss", run::nextBoss);
+        marks(h, runs, "confirmGiveUp", () -> run.confirmGiveUp(b, 1620));
+        marks(h, runs, "leave", () -> run.leave(b));
+        marks(h, runs, "won", () -> run.won(3000, 3600));
+        TrialRuns back = TrialRuns.load(runs.save(new CompoundTag(), registries), registries);
+        h.assertFalse(back.isDirty(), "a loaded store is clean");
+        TrialRun loaded = back.at(run.altar());
+        marks(h, back, "a loaded run's change", () -> loaded.leave(a));
+        runs.remove(run);
+        clean(runs);
+        run.leave(a);
+        h.assertFalse(runs.isDirty(), "a removed run's change marks nothing");
+        h.succeed();
+    }
+
+    /** Task 5 fix: add never overwrites the run at an altar (false, nothing added, the refused run not wired); another altar adds. */
+    @GameTest(template = CoreTests.FLOOR, batch = SAVES)
+    public static void addNeverOverwritesARun(GameTestHelper h) {
+        TrialRuns runs = new TrialRuns();
+        TrialRun first = cheap(new BlockPos(5, 64, 5), 0);
+        h.assertTrue(runs.add(first), "the first run at the altar is added");
+        h.assertTrue(runs.isDirty(), "an added run marks the runs dirty");
+        TrialRun rival = cheap(new BlockPos(5, 64, 5), 1);
+        h.assertFalse(clean(runs).add(rival), "a second run at the same altar is refused");
+        h.assertFalse(runs.isDirty(), "a refused add changes nothing");
+        h.assertTrue(runs.at(first.altar()) == first, "the first run keeps its altar");
+        CoreTests.eq(h, List.of(first.id()), runs.runs().stream().map(TrialRun::id).toList(), "nothing added");
+        rival.nextBoss();
+        h.assertFalse(runs.isDirty(), "the refused run's changes mark nothing");
+        runs.remove(rival);
+        h.assertTrue(runs.at(first.altar()) == first, "removing the refused run leaves the first");
+        h.assertTrue(runs.add(cheap(new BlockPos(6, 64, 5), 1)), "another altar takes a run of its own");
+        CoreTests.eq(h, 2, runs.runs().size(), "two runs");
+        h.succeed();
+    }
+
+    /** Task 5 fix: freeSlot is the lowest slot no run holds (a middle gap first) and reserves nothing; -1 with every slot taken. */
+    @GameTest(template = CoreTests.FLOOR, batch = SAVES)
+    public static void freeSlotFillsGapsFirstAndRunsOut(GameTestHelper h) {
+        TrialRuns runs = new TrialRuns();
+        for (int s : new int[] {0, 1, 3}) runs.add(cheap(new BlockPos(s, 64, 0), s));
+        CoreTests.eq(h, 2, runs.freeSlot(), "the middle gap first");
+        CoreTests.eq(h, 2, runs.freeSlot(), "asking again: freeSlot reserves nothing, only add takes the slot");
+        h.assertTrue(runs.add(cheap(new BlockPos(2, 64, 0), runs.freeSlot())), "the gap's run added");
+        CoreTests.eq(h, 4, runs.freeSlot(), "the gap filled: past the last");
+        TrialRuns full = new TrialRuns();
+        for (int s = 0; s < TrialRuns.SLOTS; s++) full.add(cheap(new BlockPos(s, 64, 0), s));
+        CoreTests.eq(h, TrialRuns.SLOTS, full.runs().size(), "a run in every slot");
+        CoreTests.eq(h, -1, full.freeSlot(), "every slot taken: none free");
+        h.succeed();
+    }
+
+    /**
+     * Task 5 fix: a saved run with a slot off the grid or without a level is dropped; an active player not on the roster
+     * is dropped; of two runs saved at one altar the first is kept.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = SAVES)
+    public static void loadDropsInvalidRuns(GameTestHelper h) {
+        var registries = h.getLevel().registryAccess();
+        UUID a = UUID.randomUUID(), b = UUID.randomUUID(), stranger = UUID.randomUUID();
+        TrialRun run = run(h, new BlockPos(1, 64, 1), 7, List.of(a, b));
+        CompoundTag good = run.save(registries);
+        h.assertTrue(TrialRun.load(good, registries) != null, "the run as saved loads");
+        for (int slot : new int[] {-1, TrialRuns.SLOTS, TrialRuns.SLOTS + 5}) {
+            CompoundTag t = good.copy();
+            t.putInt("Slot", slot);
+            h.assertTrue(TrialRun.load(t, registries) == null, "slot " + slot + " is off the grid: dropped");
+        }
+        CompoundTag last = good.copy();
+        last.putInt("Slot", TrialRuns.SLOTS - 1);
+        h.assertTrue(TrialRun.load(last, registries) != null, "the last slot is on the grid");
+        CompoundTag noLevel = good.copy();
+        noLevel.remove("Level");
+        h.assertTrue(TrialRun.load(noLevel, registries) == null, "no level: dropped");
+        CompoundTag emptyLevel = good.copy();
+        emptyLevel.putString("Level", "");
+        h.assertTrue(TrialRun.load(emptyLevel, registries) == null, "an empty level key: dropped");
+        CompoundTag strangers = good.copy();
+        ListTag active = new ListTag();
+        active.add(NbtUtils.createUUID(b));
+        active.add(NbtUtils.createUUID(stranger));
+        strangers.put("Active", active);
+        CoreTests.eq(h, Set.of(b), TrialRun.load(strangers, registries).active(), "an active player not on the roster is dropped");
+        ListTag both = new ListTag();
+        both.add(good.copy());
+        both.add(run(h, new BlockPos(1, 64, 1), 8, List.of(stranger)).save(registries));
+        CompoundTag tag = new CompoundTag();
+        tag.put("Runs", both);
+        TrialRuns back = TrialRuns.load(tag, registries);
+        CoreTests.eq(h, 1, back.runs().size(), "one run per altar");
+        CoreTests.eq(h, run.id(), back.at(run.altar()).id(), "the first saved is kept");
+        CoreTests.eq(h, null, back.runOf(stranger), "the second is dropped");
         h.succeed();
     }
 }

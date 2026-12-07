@@ -98,7 +98,9 @@ public final class TrialRecords extends SavedData {
             List<Entry> list = new ArrayList<>();
             for (Tag e : c.getList("Entries", Tag.TAG_COMPOUND)) {
                 CompoundTag et = (CompoundTag) e;
-                if (et.getLong("Ticks") < 0) continue; // no time is negative; a time without names is kept without them
+                // No time: it would load as 0 ticks and hold first place for good. No time is negative. A time without names
+                // is kept without them.
+                if (!et.contains("Ticks", Tag.TAG_ANY_NUMERIC) || et.getLong("Ticks") < 0) continue;
                 List<String> names = new ArrayList<>();
                 for (Tag n : et.getList("Names", Tag.TAG_STRING)) names.add(n.getAsString());
                 list.add(new Entry(et.getLong("Ticks"), names));
