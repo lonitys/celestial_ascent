@@ -45,6 +45,23 @@ public final class TrialRun {
     /** Decision D7: arriving, a boss fought (its death scene included), the pause before the next, returning after a win. */
     public enum Phase { ARRIVING, FIGHT, PAUSE, RETURNING }
 
+    /** What a use of the Return Beacon means for its player (decision D14, {@link #confirmGiveUp}). */
+    public enum GiveUp {
+        /** A first use, or one after the window: the player is asked to use it again. */
+        ASK,
+        /** A use within {@link #MIN_GAP} of the use before (the use key held, or pressed twice at once): nothing, and no message. */
+        REPEAT,
+        /** A real second use within the window: the player gives up. */
+        CONFIRM
+    }
+
+    /**
+     * The fewest ticks between a use of the beacon and the use before it for that use to count as a second one (Task 17
+     * fix): the client repeats a block's use every 4 ticks while the use key is held, so a press of a fifth of a second
+     * would otherwise be both uses, and the player out before reading "use again".
+     */
+    public static final int MIN_GAP = 10;
+
     private static final Runnable NO_CHANGE_HOOK = () -> {};
 
     private final UUID id;
@@ -70,7 +87,10 @@ public final class TrialRun {
     private UUID bossId;
     @Nullable
     private ServerBossEvent bar;
-    private final Map<UUID, Long> giveUp = new HashMap<>();
+    /** A beacon's ask: the game time of its first use (the window's start) and of the latest use. */
+    private record Ask(long first, long last) {}
+
+    private final Map<UUID, Ask> giveUp = new HashMap<>();
     /** The players active as the last boss died (decision F: the winners), held for the payout at its removal; not saved. */
     @Nullable
     private Set<UUID> winners;
@@ -159,13 +179,15 @@ public final class TrialRun {
 
     // ---- the flow's transitions (TrialFlow); each one marks the run's TrialRuns dirty by itself
 
-    /** A boss of the run joined: FIGHT; the clock starts with the first. */
+    /**
+     * A boss of the run is about to join (noted before its join, so the join check knows it; TrialFlow.spawnBoss): FIGHT.
+     * The clock does not start here: a join can be refused ({@link #spawned} starts it).
+     */
     public void fighting(UUID boss, long now) {
         phase = Phase.FIGHT;
         bossId = boss;
         deathTick = -1;
         lastSeen = now;
-        if (startTick < 0) startTick = now;
         changed();
     }
 
@@ -186,11 +208,15 @@ public final class TrialRun {
         return spawnRefusals;
     }
 
-    /** A boss joined: the refusals count from zero again. */
-    public void spawned() {
-        if (spawnRefusals == 0) return;
+    /**
+     * A boss joined (its spawn went through): the clock starts with the first (decision D8; Task 17 fix: the first boss's
+     * refused spawns add nothing to the time), and the refusals count from zero again.
+     */
+    public void spawned(long now) {
+        if (spawnRefusals == 0 && startTick >= 0) return;
         spawnRefusals = 0;
-        changed(); // not saved, marked anyway
+        if (startTick < 0) startTick = now;
+        changed();
     }
 
     public void died(long now) {
@@ -238,13 +264,28 @@ public final class TrialRun {
         changed();
     }
 
-    /** The beacon (decision D14): true on a second use within the window, else this use starts the window. */
-    public boolean confirmGiveUp(UUID player, long now) {
-        Long first = giveUp.remove(player);
-        boolean confirmed = first != null && now - first <= timings.giveUpWindow();
-        if (!confirmed) giveUp.put(player, now);
+    /**
+     * A use of the beacon (decision D14, Task 17 fix). One within {@link #MIN_GAP} of the player's use before is a
+     * {@link GiveUp#REPEAT}: the client repeats the use every 4 ticks while the key is held, so it is no second use; it
+     * keeps the window's start and only moves the latest use on, so a key held for any time gives up nothing. A use at
+     * least {@link #MIN_GAP} after the one before (the key let go between) and within the timings' window from the first
+     * is a {@link GiveUp#CONFIRM}. Any other use (the first, or one after the window) asks again and starts the window.
+     */
+    public GiveUp confirmGiveUp(UUID player, long now) {
+        Ask ask = giveUp.get(player);
+        GiveUp answer;
+        if (ask != null && now - ask.last() < MIN_GAP) {
+            giveUp.put(player, new Ask(ask.first(), now));
+            answer = GiveUp.REPEAT;
+        } else if (ask != null && now - ask.first() <= timings.giveUpWindow()) {
+            giveUp.remove(player);
+            answer = GiveUp.CONFIRM;
+        } else {
+            giveUp.put(player, new Ask(now, now));
+            answer = GiveUp.ASK;
+        }
         changed(); // the window is not saved, marked anyway: every change of a run marks its store
-        return confirmed;
+        return answer;
     }
 
     /** The run's own vanilla boss bar (decision D7: arrival, pause, return; no custom payload). */

@@ -24,7 +24,10 @@ import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * The Trial's colosseum (B2b decision C): one structure template ({@link #TEMPLATE}, tools/make_trial_arena.py), placed
@@ -241,7 +244,16 @@ public final class TrialArena {
      * and loaded into the next run at that slot.
      */
     public static int discardDrops(ServerLevel level, BlockPos centre) {
-        List<Entity> gone = level.getEntities((Entity) null, box(centre), e -> e instanceof ItemEntity || e instanceof ExperienceOrb);
+        return discardDrops(level, centre, Set.of());
+    }
+
+    /**
+     * {@link #discardDrops}, sparing the items these players threw (their thrower, ItemEntity.getOwner, one of them in the
+     * level): the arrival's clearing (TrialFlow.clearLeftovers) keeps a stack a run's player handed a friend.
+     */
+    public static int discardDrops(ServerLevel level, BlockPos centre, Collection<UUID> spareThrownBy) {
+        List<Entity> gone = level.getEntities((Entity) null, box(centre), e -> e instanceof ExperienceOrb
+                || e instanceof ItemEntity item && !(item.getOwner() != null && spareThrownBy.contains(item.getOwner().getUUID())));
         for (Entity e : gone) e.discard();
         return gone.size();
     }

@@ -26,7 +26,9 @@ import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestRunner;
 import net.minecraft.network.Connection;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -153,6 +155,8 @@ final class TrialTestKit {
      */
     static final int K_DEATH_DROPS = 55, K_LOGOUT_OPEN = 56, K_LOGOUT_ALTAR_GONE = 57, K_DEATH_ANCHOR_GONE = 58, K_DEATH_UNDONE_LOGOUT = 59,
             K_FLOW_GUARDED_RETURN = 60;
+    /** The Task 17 fix's guards: a boss refused, then spawned (the clock, the count reset), the leftovers cleared at the arrival, the current boss loaded again. */
+    static final int K_SPAWN_RESET = 61, K_ARRIVAL_CLEARS = 62, K_BOSS_RELOAD = 63;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
@@ -170,19 +174,32 @@ final class TrialTestKit {
      * Adds a rush boss (its rushRun set) to the level as the flow's own spawn does: its run holds it as its current boss as
      * it joins, so it is no stale rush boss (Task 17, TrialEvents.onJoin, which discards those). The holding run, a cheap
      * one in {@link #NOWHERE} with the boss's run id and nobody on its roster, is in the store only while the boss joins
-     * (taken out in the same tick), so no step of the flow ever sees it.
+     * (taken out in the same tick), so no step of the flow ever sees it. Asserted to be added (Task 17 fix): a boss that
+     * joined without it would be discarded as stale, and the test would check a boss that is gone.
      */
-    static void addHeld(ServerLevel level, CelestialBoss boss) {
+    static void addHeld(GameTestHelper h, CelestialBoss boss) {
+        ServerLevel level = h.getLevel();
         TrialRuns runs = TrialRuns.get(level.getServer());
         TrialRun holder = new TrialRun(boss.rushRun(), GlobalPos.of(NOWHERE, new BlockPos(-1, 0, 0)), NOWHERE, TrialRuns.SLOTS - 1, BlockPos.ZERO,
                 Rush.STARS, AscensionTier.I, TrialTimings.FAST, UUID.randomUUID(), List.of(), List.of(), 0);
         holder.fighting(boss.getUUID(), level.getGameTime());
-        boolean held = runs.add(holder);
+        h.assertTrue(runs.add(holder), "the run holding the boss is added (no other run at its altar)");
         try {
             level.addFreshEntity(boss);
         } finally {
-            if (held) runs.remove(holder);
+            runs.remove(holder);
         }
+    }
+
+    /** How many lines (chat or action bar) with this key the player was sent: Bosses2Tests.received, counted. */
+    static int receivedCount(ServerPlayer p, String key) {
+        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return 0;
+        int n = 0;
+        for (Object o : channel.outboundMessages()) {
+            if (o instanceof ClientboundSystemChatPacket chat && chat.content().getContents() instanceof TranslatableContents t
+                    && t.getKey().equals(key)) n++;
+        }
+        return n;
     }
 
     /** Test {@code k}'s grid: origins 8192 blocks apart, C at y 151 (the floor's top at 150), far from the GameTest grid. */
@@ -255,7 +272,12 @@ final class TrialTestKit {
      * the test ends. Null if refused.
      */
     static @Nullable TrialRun start(GameTestHelper h, ServerPlayer starter, GlobalPos altar, Rush rush, AscensionTier tier, int k) {
-        TrialRun run = TrialStart.tryStart(starter, altar, h.getLevel(), rush, tier, grid(k), TrialTimings.FAST);
+        return start(h, starter, altar, rush, tier, k, TrialTimings.FAST);
+    }
+
+    /** {@link #start} with these timings (a long arrival: a run without a boss for a while). */
+    static @Nullable TrialRun start(GameTestHelper h, ServerPlayer starter, GlobalPos altar, Rush rush, AscensionTier tier, int k, TrialTimings timings) {
+        TrialRun run = TrialStart.tryStart(starter, altar, h.getLevel(), rush, tier, grid(k), timings);
         if (run != null) {
             BlockPos c = run.centre();
             CoreTests.untilTheyTick(h.getLevel(), c.getX() >> 4, c.getZ() >> 4, 2); // only forced chunks (as in arena)

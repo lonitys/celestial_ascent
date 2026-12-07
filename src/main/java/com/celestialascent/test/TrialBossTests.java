@@ -36,7 +36,7 @@ public final class TrialBossTests {
         b.moveTo(at.x, at.y, at.z, 180, 0);
         b.setRushRun(run);
         b.setNoAi(true);
-        TrialTestKit.addHeld(h.getLevel(), b); // its run holds it as it joins: no stale rush boss (Task 17)
+        TrialTestKit.addHeld(h, b); // its run holds it as it joins: no stale rush boss (Task 17)
         return b;
     }
 

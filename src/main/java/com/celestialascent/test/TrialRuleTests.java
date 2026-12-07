@@ -34,8 +34,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -68,6 +70,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** The Trial's rules (B2b decisions D9, D11, D12, D14, D15, D17): death, leaving, no building, the stop, the beacon, the switch. */
@@ -694,7 +697,7 @@ public final class TrialRuleTests {
             server.overworld().getDataStorage().set(TrialRuns.NAME, TrialRuns.load(saved, level.registryAccess()));
             TrialEvents.started(server);
             TrialEvents.started(server); // started again: nothing is left
-            TrialFlow.abort(server, run, true); // the instance from before the restart: its store no longer holds it
+            TrialFlow.abortAtStop(server, run); // the instance from before the restart: its store no longer holds it
         });
         h.succeedWhen(() -> {
             h.assertTrue(boss[0] != null, "the restart came during a fight");
@@ -718,24 +721,65 @@ public final class TrialRuleTests {
         h.succeedWhen(() -> h.assertTrue(b.isRemoved(), "the stale rush boss is discarded"));
     }
 
-    /** Decision D14: the beacon's first use asks again; a second use within the window takes that player out, home; the run goes on. */
-    @GameTest(template = CoreTests.FLOOR, batch = "b2b_beacon_give_up", timeoutTicks = 100)
-    public static void beaconGivesUpOnTheSecondUse(GameTestHelper h) {
+    /**
+     * Decision D14 and the Task 17 fix: the beacon's first use asks again; a use confirms only as a real second use, at
+     * least TrialRun.MIN_GAP ticks after the use before it (the client repeats a held use key every 4 ticks) and within the
+     * window from the first; a use after the window asks again. Uses 4 and 8 ticks apart, and the key held for 40 ticks
+     * (a use every 4), leave the player in, asked once; uses 12 ticks apart take the player out, home; the run goes on. The
+     * run arrives for the whole test: no boss comes.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_beacon_give_up", timeoutTicks = 300)
+    public static void beaconGivesUpOnlyOnARealSecondUse(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         GlobalPos altar = TrialTestKit.altar(h);
-        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
-        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
-        TrialRun run = runWithFriend(h, altar, p, friend, TrialTestKit.K_BEACON);
+        ServerPlayer starter = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer quick = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));   // two uses 4 ticks apart
+        ServerPlayer doubled = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 11.5)); // two uses 8 ticks apart
+        ServerPlayer real = TrialTestKit.playerOnFloor(h, new Vec3(5.5, 2, 8.5));     // two uses 12 ticks apart: out
+        ServerPlayer late = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 11.5));   // after the window: asked again; then out
+        ServerPlayer held = TrialTestKit.playerOnFloor(h, new Vec3(5.5, 2, 5.5));     // the use key held for 40 ticks
+        TrialTestKit.unlock(starter, Rush.STARS, 0);
+        TrialTestKit.seals(starter, 3);
+        TrialTimings noBoss = new TrialTimings(1000, 10, 10, TrialTimings.FAST.giveUpWindow());
+        TrialRun run = TrialTestKit.start(h, starter, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_BEACON, noBoss);
+        h.assertTrue(run != null && run.active().size() == 6, "all six went");
+        int window = run.timings().giveUpWindow();
         BlockPos beacon = run.centre().offset(TrialArena.BEACON);
         BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(beacon), Direction.UP, beacon, false);
-        level.getBlockState(beacon).useWithoutItem(level, friend, hit);
-        h.assertTrue(run.isActive(friend.getUUID()), "one use: still in");
-        h.assertTrue(Bosses2Tests.received(friend, "trial.celestialascent.beacon.confirm"), "asked to use it again");
-        level.getBlockState(beacon).useWithoutItem(level, friend, hit);
-        h.assertFalse(run.isActive(friend.getUUID()), "the second use within the window: out");
-        h.assertTrue(friend.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "back at the altar");
-        h.assertTrue(run.isActive(p.getUUID()) && TrialRuns.get(level.getServer()).byId(run.id()) != null, "the run goes on with the starter");
-        h.succeed();
+        Consumer<ServerPlayer> use = p -> level.getBlockState(beacon).useWithoutItem(level, p, hit);
+        long t0 = level.getGameTime();
+        long again = 1 + window + 1, end = again + 12;
+        h.onEachTick(() -> {
+            long dt = level.getGameTime() - t0;
+            if (dt == 1) for (ServerPlayer p : List.of(quick, doubled, real, late)) use.accept(p);
+            if (dt >= 1 && dt <= 41 && (dt - 1) % 4 == 0) use.accept(held);
+            if (dt == 5) use.accept(quick);
+            if (dt == 9) use.accept(doubled);
+            if (dt == 13) use.accept(real);
+            if (dt == again) {
+                use.accept(late);
+                h.assertTrue(run.isActive(late.getUUID()), "a use after the window: still in, asked again");
+            }
+            if (dt == end) use.accept(late);
+        });
+        Map<ServerPlayer, String> in = Map.of(starter, "the starter (no use)", quick, "two uses 4 ticks apart", doubled, "two uses 8 ticks apart",
+                held, "the key held for 40 ticks");
+        Map<ServerPlayer, String> out = Map.of(real, "two uses 12 ticks apart", late, "asked again after the window, then a use 12 ticks on");
+        h.succeedWhen(() -> {
+            h.assertTrue(level.getGameTime() - t0 > end, "every use made");
+            in.forEach((p, who) -> h.assertTrue(run.isActive(p.getUUID()), who + ": still in, no real second use"));
+            Vec3 home = TrialAltarBlock.standBeside(level, altar.pos());
+            out.forEach((p, who) -> {
+                h.assertFalse(run.isActive(p.getUUID()), who + ": a real second use within the window, out");
+                h.assertTrue(p.position().distanceTo(home) < 0.01, who + ": back at the altar, " + p.position());
+                h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.beacon.left"), who + ": told so");
+            });
+            String confirm = "trial.celestialascent.beacon.confirm";
+            CoreTests.eq(h, List.of(1, 1, 1, 1), List.of(TrialTestKit.receivedCount(quick, confirm), TrialTestKit.receivedCount(doubled, confirm),
+                    TrialTestKit.receivedCount(held, confirm), TrialTestKit.receivedCount(real, confirm)), "asked once each: a repeat sends nothing");
+            CoreTests.eq(h, 2, TrialTestKit.receivedCount(late, confirm), "asked again after the window");
+            h.assertTrue(TrialRuns.get(level.getServer()).byId(run.id()) != null && run.phase() == TrialRun.Phase.ARRIVING, "the run goes on");
+        });
     }
 
     /** Decision D14: after a win one use of the beacon returns at once; the run then ends without failing. */
@@ -772,6 +816,7 @@ public final class TrialRuleTests {
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
         TrialTestKit.unlock(p, Rush.STARS, 0);
         TrialTestKit.seals(p, 6);
+        trialBefore = ModConfig.ASCENSION_TRIAL_ENABLED.get();
         ModConfig.ASCENSION_TRIAL_ENABLED.set(false);
         h.assertTrue(TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_CONFIG) == null, "off: no new run");
         h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.refuse.off"), "refused as off");
@@ -783,9 +828,14 @@ public final class TrialRuleTests {
         h.succeedWhen(() -> CoreTests.eq(h, TrialRun.Phase.FIGHT, run.phase(), "a run already going goes on with the Trial off"));
     }
 
+    /** The switch before {@link #switchOffRefusesNewRunsOnly} changed it, or null. */
+    private static Boolean trialBefore;
+
+    /** The switch back as it was before the test (a server that runs with the Trial off keeps it off), however the test ended. */
     @AfterBatch(batch = "b2b_config_run")
     public static void restoreTrial(ServerLevel level) {
-        ModConfig.ASCENSION_TRIAL_ENABLED.set(true);
+        if (trialBefore != null) ModConfig.ASCENSION_TRIAL_ENABLED.set(trialBefore);
+        trialBefore = null;
     }
 
     /**
@@ -924,6 +974,136 @@ public final class TrialRuleTests {
                 h.assertFalse(TrialRuns.get(server).pendingReturns().containsKey(q.getUUID()), "no return left for a later login");
             }
             h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.aborted"), "told the run was called off");
+        });
+    }
+
+    /** Joins of a listed run's bosses so far (as {@link #REFUSE_SOME} counts them), by run. */
+    private static final Map<UUID, Integer> JOINS = new ConcurrentHashMap<>();
+    /** The game time of each join {@link #REFUSE_SOME} let in, by run, in order. */
+    private static final Map<UUID, List<Long>> LET_IN = new ConcurrentHashMap<>();
+    /** Refuses a listed run's boss joins but every fifth (the 1st to 4th, 6th to 9th...), which it lets in. One instance, so the bus can unregister it. */
+    private static final Consumer<EntityJoinLevelEvent> REFUSE_SOME = e -> {
+        if (!(e.getEntity() instanceof CelestialBoss b) || !b.inRush()) return;
+        Integer n = JOINS.computeIfPresent(b.rushRun(), (id, k) -> k + 1);
+        if (n == null) return;
+        if (n % 5 == 0) LET_IN.get(b.rushRun()).add(e.getLevel().getGameTime());
+        else e.setCanceled(true);
+    };
+
+    /**
+     * Task 17 fix: a refused spawn starts no clock (the run's time starts at the first boss's successful spawn), and a
+     * boss that joins resets the refusals: four refusals of the first boss, its spawn, four of the second, its spawn, and
+     * the run goes on (without the reset the second boss's first refusal would be the fifth in a row and call it off).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_spawn_refused_reset", timeoutTicks = 600)
+    public static void bossThatJoinsResetsTheRefusalsAndStartsTheClock(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        p.getAbilities().invulnerable = true; // a long fight: no boss takes the only player out
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_SPAWN_RESET);
+        h.assertTrue(run != null, "the run started");
+        JOINS.put(run.id(), 0);
+        LET_IN.put(run.id(), new CopyOnWriteArrayList<>());
+        NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, EntityJoinLevelEvent.class, REFUSE_SOME);
+        TrialTestKit.afterTest(h, () -> {
+            NeoForge.EVENT_BUS.unregister(REFUSE_SOME);
+            JOINS.remove(run.id());
+            LET_IN.remove(run.id());
+        });
+        h.onEachTick(() -> {
+            if (run.bossIndex() != 0 || run.phase() != TrialRun.Phase.FIGHT) return;
+            CelestialBoss b = run.currentBoss(level);
+            if (b == null || !b.isAlive() || b.tickCount < 1) return;
+            CoreTests.eq(h, LET_IN.get(run.id()).get(0), run.startTick(), "the clock started at the first boss's spawn, not at its first refused one");
+            b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE); // the first boss beaten: the second one's turn
+            b.discard();
+        });
+        h.succeedWhen(() -> {
+            CoreTests.eq(h, 10, JOINS.get(run.id()), "ten joins: four refused, one in, four refused, one in");
+            h.assertTrue(TrialRuns.get(server).byId(run.id()) != null, "the run goes on");
+            CoreTests.eq(h, 1, run.bossIndex(), "the second boss's turn");
+            CelestialBoss b = run.currentBoss(level);
+            h.assertTrue(b != null && b.isAlive(), "the second boss came after its four refusals");
+            CoreTests.eq(h, 0, run.spawnRefusals(), "its join reset the count");
+            CoreTests.eq(h, LET_IN.get(run.id()).get(0), run.startTick(), "the clock's start is still the first boss's spawn");
+            h.assertFalse(Bosses2Tests.received(p, "trial.celestialascent.aborted"), "never called off");
+        });
+    }
+
+    /**
+     * Task 17 fix: what a crashed run left at a slot (an item, an XP orb, a mob: after a crash the start found the arena's
+     * entities not yet loaded, so its end's sweep found nothing) is gone when the next run's first boss comes there: the
+     * arrival's end sweeps the arena and discards its drops. A stack the run's own player threw while arriving stays.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_arrival_clears", timeoutTicks = 100)
+    public static void arrivalClearsWhatACrashedRunLeft(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        int slot = TrialRuns.get(level.getServer()).freeSlot();
+        BlockPos c = TrialTestKit.grid(TrialTestKit.K_ARRIVAL_CLEARS).centre(slot);
+        TrialTestKit.afterTest(h, () -> TrialTestKit.clearArena(level, c)); // also should the test fail before the run takes the slot
+        TrialArena.force(level, c, true);
+        CoreTests.untilTheyTick(level, c.getX() >> 4, c.getZ() >> 4, 2);
+        ItemEntity item = new ItemEntity(level, c.getX() + 4.5, c.getY() + 1, c.getZ() + 4.5, new ItemStack(Items.DIAMOND));
+        ExperienceOrb orb = new ExperienceOrb(level, c.getX() - 4.5, c.getY() + 1, c.getZ() + 4.5, 7);
+        Pig mob = EntityType.PIG.create(level);
+        mob.moveTo(c.getX() + 6.5, c.getY() + 1, c.getZ() - 6.5);
+        mob.setNoAi(true);
+        for (Entity e : List.of(item, orb, mob)) level.addFreshEntity(e);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_ARRIVAL_CLEARS);
+        h.assertTrue(run != null && run.slot() == slot, "the run started at that slot");
+        h.assertTrue(!item.isRemoved() && !orb.isRemoved() && !mob.isRemoved(), "what was left is there as the run arrives");
+        ItemEntity thrown = p.drop(new ItemStack(Items.EMERALD), true); // as the drop key does: the player its thrower
+        h.assertTrue(thrown != null && TrialArena.inside(run.centre(), thrown.position()), "the run's player threw a stack in the arena");
+        h.succeedWhen(() -> {
+            h.assertTrue(run.currentBoss(level) != null, "the first boss came");
+            h.assertTrue(item.isRemoved(), "the item left there is gone");
+            h.assertTrue(orb.isRemoved(), "the XP orb too");
+            h.assertTrue(mob.isRemoved(), "and the mob");
+            h.assertFalse(thrown.isRemoved(), "the stack the run's player threw stays");
+        });
+    }
+
+    /**
+     * Task 17 fix: the run's own boss unloaded with its chunk and loaded again (the same UUID) is no stale rush boss: the
+     * join check finds its run holding it, so it fights on.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_boss_reload", timeoutTicks = 100)
+    public static void currentBossLoadedAgainFightsOn(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        p.getAbilities().invulnerable = true;
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_BOSS_RELOAD);
+        CelestialBoss[] again = {null};
+        long[] at = {-1};
+        h.onEachTick(() -> {
+            if (again[0] != null || run.phase() != TrialRun.Phase.FIGHT) return;
+            CelestialBoss b = run.currentBoss(level);
+            if (b == null || b.tickCount < 1) return;
+            CompoundTag saved = b.saveWithoutId(new CompoundTag());
+            b.remove(Entity.RemovalReason.UNLOADED_TO_CHUNK); // its chunk unloaded
+            CelestialBoss copy = (CelestialBoss) b.getType().create(level);
+            copy.load(saved); // as its chunk loads again: the same UUID, the same run
+            h.assertTrue(copy.getUUID().equals(b.getUUID()) && level.addFreshEntity(copy), "loaded again with its UUID");
+            again[0] = copy;
+            at[0] = level.getGameTime();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(again[0] != null && level.getGameTime() > at[0] + 3, "a few ticks after it loaded again");
+            h.assertFalse(again[0].isRemoved(), "not taken for a stale rush boss");
+            h.assertTrue(run.currentBoss(level) == again[0], "its run fights it on");
+            CoreTests.eq(h, 0, run.bossIndex(), "still the first boss");
+            CoreTests.eq(h, TrialRun.Phase.FIGHT, run.phase(), "its fight goes on");
         });
     }
 }

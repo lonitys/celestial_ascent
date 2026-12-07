@@ -316,6 +316,7 @@ public final class TrialSaveTests {
         CoreTests.eq(h, TrialRun.Phase.ARRIVING, run.phase(), "a new run arrives");
         CoreTests.eq(h, Set.of(a, b), run.active(), "every rostered player starts active");
         run.fighting(boss, 1005);
+        run.spawned(1005); // its join went through: the clock starts (Task 17 fix: not at fighting, which a refused join also calls)
         run.seen(1290);
         run.died(1300);
         run.pausing(1610);
@@ -408,6 +409,7 @@ public final class TrialSaveTests {
         TrialRun run = run(h, new BlockPos(0, 64, 0), 0, List.of(a, b));
         h.assertTrue(runs.add(run), "added");
         marks(h, runs, "fighting", () -> run.fighting(boss, 1005));
+        marks(h, runs, "spawned", () -> run.spawned(1005));
         marks(h, runs, "seen", () -> run.seen(1100));
         marks(h, runs, "died", () -> run.died(1300));
         marks(h, runs, "holdWinners", run::holdWinners);
