@@ -155,6 +155,7 @@ public final class TrialRunTests {
         TrialTestKit.unlock(p, Rush.STARS, 0);
         TrialTestKit.seals(p, 3);
         TrialRun run;
+        switchBefore = ModConfig.ASCENSION_TRIAL_ENABLED.get();
         try {
             ModConfig.ASCENSION_TRIAL_ENABLED.set(false);
             run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_OFF);
@@ -169,10 +170,14 @@ public final class TrialRunTests {
     }
 
     static final String START_OFF = "b2b_start_off";
+    /** The switch before {@link #trialSwitchedOffRefuses} changed it, or null. */
+    private static Boolean switchBefore;
 
+    /** The switch back as it was before the test (a server that runs with the Trial off keeps it off), however the test ended. */
     @AfterBatch(batch = START_OFF)
     public static void restoreTrialSwitch(ServerLevel level) {
-        ModConfig.ASCENSION_TRIAL_ENABLED.set(true);
+        if (switchBefore != null) ModConfig.ASCENSION_TRIAL_ENABLED.set(switchBefore);
+        switchBefore = null;
     }
 
     /**
@@ -289,6 +294,45 @@ public final class TrialRunTests {
         for (ServerPlayer p : List.of(starter, friend)) h.assertTrue(TrialArena.inside(run.centre(), p.position()), "arrived in the arena: " + p.position());
         h.assertFalse(TrialArena.inside(run.centre(), rider.position()), "the rider's teleport failed: " + rider.position());
         h.succeed();
+    }
+
+    /**
+     * Task 16 fix: a return that throws for one player as the flow drops them from the arena's box (a broken listener on
+     * their dismount: the teleport takes them off their pig first) crashes neither the server's tick nor the others'
+     * return: logged, that player out of the run all the same, the other one back at the altar, the run going on.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_flow_guarded_return", timeoutTicks = 100)
+    public static void oneReturnThatThrowsStopsNothingElse(GameTestHelper h) {
+        TrialTestKit.afterTest(h, () -> { // first of the test's cleanups: before the rider is removed (and taken off the pig)
+            NeoForge.EVENT_BUS.unregister(DISMOUNT_THROWS);
+            THROW_ON_DISMOUNT.clear();
+        });
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer starter = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer rider = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(5.5, 2, 8.5));
+        TrialTestKit.unlock(starter, Rush.STARS, 0);
+        TrialTestKit.seals(starter, 3);
+        TrialRun run = TrialTestKit.start(h, starter, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_FLOW_GUARDED_RETURN);
+        h.assertTrue(run != null && run.active().size() == 3, "all three went");
+        Vec3 riderAt = h.absoluteVec(new Vec3(11.5, 2, 12.5)), friendAt = h.absoluteVec(new Vec3(5.5, 2, 12.5));
+        rider.teleportTo(riderAt.x, riderAt.y, riderAt.z); // out of the arena's box (a command, say): the flow's next step drops both
+        friend.teleportTo(friendAt.x, friendAt.y, friendAt.z);
+        Pig pig = h.spawn(EntityType.PIG, new Vec3(11.5, 2, 12.5));
+        h.assertTrue(rider.startRiding(pig, true), "the rider on the pig");
+        THROW_ON_DISMOUNT.add(rider.getUUID());
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, EntityMountEvent.class, DISMOUNT_THROWS);
+        h.succeedWhen(() -> {
+            h.assertFalse(run.isActive(rider.getUUID()), "the rider is out of the run");
+            h.assertTrue(rider.getVehicle() == pig, "still on the pig: their return threw");
+            h.assertFalse(run.isActive(friend.getUUID()), "the friend is out of the run");
+            h.assertTrue(friend.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "the friend back at the altar: " + friend.position());
+            h.assertTrue(run.isActive(starter.getUUID()) && TrialRuns.get(level.getServer()).byId(run.id()) != null, "the run goes on with the starter");
+            NeoForge.EVENT_BUS.unregister(DISMOUNT_THROWS); // before the success removes the pig (and so dismounts the rider)
+            THROW_ON_DISMOUNT.clear();
+            rider.stopRiding();
+        });
     }
 
     /** Decision D4: from tier III a splitter of each boss on top of the seals; the stacks kept as paid. */

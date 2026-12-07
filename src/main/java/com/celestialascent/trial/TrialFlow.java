@@ -16,6 +16,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.portal.DimensionTransition;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -114,7 +115,8 @@ public final class TrialFlow {
     /**
      * Drops the run's active players who are gone: offline, in another level, dead, a spectator, or out of the arena's box.
      * One out of the box but still in the run's level, alive and playing (flown over the barriers, fallen through the floor,
-     * moved by a command) is brought back to the altar: in the trial dimension the rest of the level is the void.
+     * moved by a command) is brought back to the altar: in the trial dimension the rest of the level is the void. A return
+     * that throws is logged ({@link #returnSafely}): it stops neither the tick nor the others.
      */
     private static void dropTheGone(MinecraftServer server, ServerLevel level, TrialRun run) {
         for (UUID id : List.copyOf(run.active())) {
@@ -122,7 +124,7 @@ public final class TrialFlow {
             boolean playing = p != null && p.level() == level && p.isAlive() && !p.isSpectator();
             if (playing && TrialArena.inside(run.centre(), p.position())) continue;
             run.leave(id);
-            if (playing) returnToAltar(p, run.altar());
+            if (playing) returnSafely(p, run.altar());
         }
     }
 
@@ -238,17 +240,36 @@ public final class TrialFlow {
         for (UUID id : List.copyOf(run.active())) {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
             run.leave(id);
-            if (p != null) returnToAltar(p, run.altar());
+            if (p != null) returnSafely(p, run.altar());
         }
     }
 
-    /** Puts a player beside the run's altar while it stands (TrialAltarBlock.standBeside), else at their respawn point. */
-    public static void returnToAltar(ServerPlayer p, GlobalPos altar) {
+    /**
+     * Puts a player beside the run's altar while it stands (TrialAltarBlock.standBeside), else at their respawn point; at
+     * the respawn point too if the altar's spot was not reached (another mod refused the change of level). True if the
+     * player is beside the altar now (so the line a login sends names the right place).
+     */
+    public static boolean returnToAltar(ServerPlayer p, GlobalPos altar) {
         ServerLevel level = p.server.getLevel(altar.dimension());
         if (level != null && level.getBlockState(altar.pos()).getBlock() instanceof TrialAltarBlock) {
-            Travel.teleport(p, level, TrialAltarBlock.standBeside(level, altar.pos()), p.getYRot(), p.getXRot());
-        } else {
-            toRespawnPoint(p);
+            Vec3 spot = TrialAltarBlock.standBeside(level, altar.pos());
+            Travel.teleport(p, level, spot, p.getYRot(), p.getXRot());
+            if (p.level() == level && p.position().distanceToSqr(spot) < 1) return true;
+        }
+        toRespawnPoint(p);
+        return false;
+    }
+
+    /**
+     * {@link #returnToAltar} from the server's tick (the flow's drops, the win's send-home, an abort, the rescue of an
+     * undone death): an exception (another mod's listener on the teleport) is logged, so it neither crashes the tick nor
+     * stops the others' returns. The player has left the run before.
+     */
+    static void returnSafely(ServerPlayer p, GlobalPos altar) {
+        try {
+            returnToAltar(p, altar);
+        } catch (RuntimeException e) {
+            LOGGER.error("The Trial could not return {} to its altar at {}", p.getGameProfile().getName(), altar, e);
         }
     }
 
@@ -324,7 +345,7 @@ public final class TrialFlow {
         }
         for (ServerPlayer p : home) run.leave(p.getUUID()); // out of the run before the teleport: no second leaving
         end(server, run);
-        for (ServerPlayer p : home) returnToAltar(p, run.altar());
+        for (ServerPlayer p : home) returnSafely(p, run.altar());
         ServerPlayer starter = stopping ? null : server.getPlayerList().getPlayer(run.starter());
         if (starter != null) owed.deliver(starter);
     }

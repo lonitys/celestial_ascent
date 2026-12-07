@@ -678,6 +678,7 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.won", "%s won at %s in %s.");
         add("trial.celestialascent.failed", "The Trial failed (%s): nobody is left in the arena, and its costs are spent.");
         add("trial.celestialascent.returned", "You were brought back from the Trial to its altar.");
+        add("trial.celestialascent.returned_spawn", "You were brought back from the Trial to your respawn point: its altar could not be reached.");
         add("trial.celestialascent.beacon.confirm", "Use the beacon again to give up the Trial.");
         add("trial.celestialascent.beacon.left", "You left the Trial.");
         add("trial.celestialascent.aborted", "The Trial (%s) was called off: it could not go on.");

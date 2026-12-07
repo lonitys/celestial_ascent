@@ -148,29 +148,92 @@ public record TrialStash(Optional<GlobalPos> altar, List<ItemStack> items, int l
 
     /**
      * At the respawn: every stack back in its own slot where it is free (else into the inventory, else dropped at the
-     * player's feet), then the extra stacks the same way, the XP back; the stash is emptied last, so nothing is lost if
-     * anything fails midway. False if there was nothing.
+     * player's feet), then the extra stacks the same way, the XP back last. The stash is taken first (its data removed):
+     * should anything throw midway (another mod's listener on a drop, say), what was not placed yet goes back into the
+     * attachment before the exception goes on, so nothing is lost and nothing is given twice; a later restore gives the
+     * rest. False if there was nothing.
      */
     public static boolean restore(ServerPlayer p) {
         TrialStash s = get(p);
         if (s.isEmpty()) return false;
+        p.removeData(TYPE);
         Inventory inv = p.getInventory();
-        List<ItemStack> later = new ArrayList<>();
-        for (int i = 0; i < s.items().size(); i++) {
-            ItemStack stack = s.items().get(i).copy();
-            if (stack.isEmpty()) continue;
-            if (i < inv.getContainerSize() && inv.getItem(i).isEmpty()) inv.setItem(i, stack);
-            else later.add(stack);
-        }
-        for (ItemStack stack : s.extra()) if (!stack.isEmpty()) later.add(stack.copy());
-        for (ItemStack stack : later) {
-            inv.add(stack);
-            if (!stack.isEmpty()) p.drop(stack, false);
+        ItemStack[] slots = new ItemStack[s.items().size()]; // what is still to place of each slot, by index
+        for (int i = 0; i < slots.length; i++) slots[i] = s.items().get(i).copy();
+        List<ItemStack> extra = new ArrayList<>();
+        for (ItemStack stack : s.extra()) if (!stack.isEmpty()) extra.add(stack.copy());
+        try {
+            for (int i = 0; i < slots.length; i++) { // first every stack whose own slot is free
+                if (!slots[i].isEmpty() && i < inv.getContainerSize() && inv.getItem(i).isEmpty()) {
+                    inv.setItem(i, slots[i]);
+                    slots[i] = ItemStack.EMPTY;
+                }
+            }
+            for (int i = 0; i < slots.length; i++) { // then the displaced ones (and the cursor's and the grid's)
+                if (slots[i].isEmpty()) continue;
+                give(p, slots[i]);
+                slots[i] = ItemStack.EMPTY;
+            }
+            while (!extra.isEmpty()) {
+                give(p, extra.get(0));
+                extra.remove(0);
+            }
+        } catch (RuntimeException e) {
+            List<ItemStack> restItems = new ArrayList<>(slots.length);
+            for (ItemStack stack : slots) restItems.add(stack.copy());
+            List<ItemStack> restExtra = new ArrayList<>();
+            for (ItemStack stack : extra) restExtra.add(stack.copy());
+            p.setData(TYPE, new TrialStash(s.altar(), List.copyOf(restItems), s.level(), s.total(), s.progress(), List.copyOf(restExtra)));
+            throw e;
         }
         p.experienceLevel = s.level();
         p.totalExperience = s.total();
         p.experienceProgress = s.progress();
-        p.removeData(TYPE);
         return true;
+    }
+
+    /**
+     * Into the inventory, the rest dropped at the player's feet. The stack shrinks by what went into the inventory, so if
+     * the drop throws, it holds exactly what was not placed.
+     */
+    private static void give(ServerPlayer p, ItemStack stack) {
+        p.getInventory().add(stack);
+        if (!stack.isEmpty()) p.drop(stack, false);
+    }
+
+    /**
+     * Adds stacks to the held stash's extra stacks (a new stash without an altar if none is held); it never overwrites
+     * (see {@link #merge}). For what reaches a player of a run outside their slots: the drops other mods add to a death
+     * in a run (TrialEvents.onDrops: an accessory mod's slots), a logout's open inventory with no room
+     * ({@link #keepOpenInventory}).
+     */
+    public static void keep(ServerPlayer p, List<ItemStack> stacks) {
+        List<ItemStack> more = new ArrayList<>();
+        for (ItemStack stack : stacks) if (!stack.isEmpty()) more.add(stack.copy());
+        if (more.isEmpty()) return;
+        TrialStash held = get(p);
+        p.setData(TYPE, held.isEmpty() ? new TrialStash(Optional.empty(), List.of(), 0, 0, 0f, List.copyOf(more)) : held.merge(more, 0, 0, 0f));
+    }
+
+    /**
+     * At a logout in a run, before the player is saved (TrialEvents.onLogout): the stack on the cursor and the 2 x 2
+     * crafting grid go into the inventory, and what finds no room there into the stash's extra stacks ({@link #keep}:
+     * saved with the player, given back at the first tick after the login, TrialEvents.rescueUndoneDeaths). Else the menu,
+     * closed as the player is removed after the save, would drop them where the player stood: in the arena, which the
+     * login leaves for the altar.
+     */
+    public static void keepOpenInventory(ServerPlayer p) {
+        List<ItemStack> loose = new ArrayList<>();
+        loose.add(p.containerMenu.getCarried());
+        p.containerMenu.setCarried(ItemStack.EMPTY);
+        CraftingContainer grid = p.inventoryMenu.getCraftSlots();
+        for (int i = 0; i < grid.getContainerSize(); i++) loose.add(grid.removeItemNoUpdate(i));
+        List<ItemStack> noRoom = new ArrayList<>();
+        for (ItemStack stack : loose) {
+            if (stack.isEmpty()) continue;
+            p.getInventory().add(stack);
+            if (!stack.isEmpty()) noRoom.add(stack);
+        }
+        keep(p, noRoom);
     }
 }

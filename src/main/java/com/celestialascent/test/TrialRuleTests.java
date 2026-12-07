@@ -35,6 +35,7 @@ import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
@@ -51,7 +52,9 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
+import net.neoforged.neoforge.event.entity.item.ItemTossEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -173,7 +176,67 @@ public final class TrialRuleTests {
         h.assertTrue(again.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "back at the altar: " + again.position());
         h.assertFalse(TrialRuns.get(level.getServer()).pendingReturns().containsKey(profile.getId()), "the return is done");
         h.assertTrue(Bosses2Tests.received(again, "trial.celestialascent.returned"), "with a line saying so");
+        h.assertFalse(Bosses2Tests.received(again, "trial.celestialascent.returned_spawn"), "not the respawn point's line");
         h.succeed();
+    }
+
+    /** Task 16 fix: a logout's return with the altar gone puts the player at their respawn point, and its line says so. */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_leave_altar_gone", timeoutTicks = 100)
+    public static void logoutWithTheAltarGoneReturnsToTheRespawnPoint(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        TrialRun run = runWithFriend(h, altar, p, friend, TrialTestKit.K_LOGOUT_ALTAR_GONE);
+        GameProfile profile = friend.getGameProfile();
+        Vec3 beside = TrialAltarBlock.standBeside(level, altar.pos());
+        level.getServer().getPlayerList().remove(friend);
+        CoreTests.eq(h, altar, TrialRuns.get(level.getServer()).pendingReturns().get(profile.getId()), "a pending return to the altar");
+        h.setBlock(new BlockPos(8, 2, 8), Blocks.AIR); // the altar is gone before the login
+        ServerPlayer again = TrialTestKit.login(h, profile);
+        h.assertFalse(TrialArena.inside(run.centre(), again.position()), "out of the arena: " + again.position());
+        h.assertTrue(again.position().distanceTo(beside) > 0.5, "not where the altar stood: " + again.position());
+        h.assertTrue(Bosses2Tests.received(again, "trial.celestialascent.returned_spawn"), "the respawn point's line");
+        h.assertFalse(Bosses2Tests.received(again, "trial.celestialascent.returned"), "not the altar's");
+        h.succeed();
+    }
+
+    /**
+     * Task 16 fix: a run's player who logs out with the inventory open (a stack on the cursor, more in the crafting grid)
+     * loses nothing: before the save it goes into the inventory, and what finds no room there into the stash, so the menu
+     * closed at the removal drops nothing in the arena; after the login it is all back (the stash's part at the next tick).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_leave_open_inventory", timeoutTicks = 100)
+    public static void logoutWithTheInventoryOpenDropsNothingInTheArena(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        TrialRun run = runWithFriend(h, altar, p, friend, TrialTestKit.K_LOGOUT_OPEN);
+        Inventory inv = friend.getInventory();
+        inv.clearContent();
+        for (int i = 0; i < 35; i++) inv.setItem(i, new ItemStack(Items.DIRT, 64)); // one free slot left
+        friend.containerMenu.setCarried(new ItemStack(Items.DIAMOND, 3));                // into the free slot
+        friend.inventoryMenu.getCraftSlots().setItem(0, new ItemStack(Items.GOLDEN_APPLE, 2)); // no room: into the stash
+        friend.inventoryMenu.getCraftSlots().setItem(3, new ItemStack(Items.ARROW, 5));
+        GameProfile profile = friend.getGameProfile();
+        friend.disconnect(); // as the connection's end does before the removal: a menu closed now drops what it holds
+        level.getServer().getPlayerList().remove(friend);
+        CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(run.centre())).size(), "nothing dropped in the arena");
+        ServerPlayer again = TrialTestKit.login(h, profile);
+        h.assertTrue(again.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "back at the altar: " + again.position());
+        CoreTests.eq(h, 3, again.getInventory().countItem(Items.DIAMOND), "the cursor's stack saved in the inventory");
+        TrialStash kept = TrialStash.get(again);
+        h.assertTrue(kept.extra().stream().anyMatch(st -> ItemStack.matches(st, new ItemStack(Items.GOLDEN_APPLE, 2)))
+                && kept.extra().stream().anyMatch(st -> ItemStack.matches(st, new ItemStack(Items.ARROW, 5))), "the grid's stacks saved in the stash");
+        CoreTests.eq(h, Optional.empty(), kept.altar(), "a stash of a living player: no altar to respawn at");
+        for (int i = 0; i < 35; i++) again.getInventory().setItem(i, ItemStack.EMPTY); // room for them
+        h.succeedWhen(() -> {
+            CoreTests.eq(h, List.of(3, 2, 5), List.of(again.getInventory().countItem(Items.DIAMOND), again.getInventory().countItem(Items.GOLDEN_APPLE),
+                    again.getInventory().countItem(Items.ARROW)), "everything back in the inventory, once");
+            h.assertTrue(TrialStash.get(again).isEmpty(), "the stash given back");
+            CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(run.centre())).size(), "still nothing in the arena");
+        });
     }
 
     /** Decision D12: a player who goes to another level by any means is out; the run goes on. */
@@ -208,6 +271,12 @@ public final class TrialRuleTests {
                 level.getBlockState(floor), p)).isCanceled(), "nor places a block");
         p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.WATER_BUCKET));
         h.assertTrue(NeoForge.EVENT_BUS.post(new PlayerInteractEvent.RightClickItem(p, InteractionHand.MAIN_HAND)).isCanceled(), "nor empties a bucket");
+        p.setXRot(90f); // looking down at the floor under their feet
+        p.gameMode.useItem(p, level, p.getMainHandItem(), InteractionHand.MAIN_HAND); // the use itself, as a right click
+        for (BlockPos q : BlockPos.betweenClosed(p.blockPosition().offset(-1, -1, -1), p.blockPosition().offset(1, 1, 1))) {
+            h.assertTrue(level.getFluidState(q).isEmpty(), "no water poured at " + q.subtract(run.centre()) + " from C");
+        }
+        h.assertTrue(p.getMainHandItem().is(Items.WATER_BUCKET), "the bucket still full");
         ServerPlayer outside = TrialTestKit.playerOnFloor(h, new Vec3(3.5, 2, 3.5));
         BlockPos testFloor = h.absolutePos(new BlockPos(3, 1, 3));
         h.assertFalse(NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, testFloor, level.getBlockState(testFloor), outside)).isCanceled(),
@@ -379,6 +448,182 @@ public final class TrialRuleTests {
         CoreTests.eq(h, 2, nether.getBlockState(anchor).getValue(RespawnAnchorBlock.CHARGE), "no charge spent on the anchor");
         CoreTests.eq(h, anchor, back.getRespawnPosition(), "the anchor is still their spawn");
         h.succeed();
+    }
+
+    /**
+     * Task 16 fix, the anchor's negative case: with the altar gone the respawn is the anchor's, as in vanilla, and so is its
+     * cost: the charge is spent (nothing is given back for a respawn the altar did not replace).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_death_anchor_gone", timeoutTicks = 100)
+    public static void deathWithTheAltarGoneSpendsTheAnchorChargeAsUsual(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        ServerLevel nether = level.getServer().getLevel(Level.NETHER);
+        BlockPos anchor = new BlockPos(40, 110, 56);
+        Travel.platform(nether, anchor.below(), Blocks.OBSIDIAN.defaultBlockState(), 2);
+        nether.setBlockAndUpdate(anchor, Blocks.RESPAWN_ANCHOR.defaultBlockState().setValue(RespawnAnchorBlock.CHARGE, 2));
+        TrialTestKit.afterTest(h, () -> {
+            for (BlockPos q : BlockPos.betweenClosed(anchor.offset(-2, -1, -2), anchor.offset(2, 3, 2))) nether.setBlockAndUpdate(q, Blocks.AIR.defaultBlockState());
+        });
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        p.setRespawnPosition(Level.NETHER, anchor, 0f, false, false);
+        runWithFriend(h, altar, p, friend, TrialTestKit.K_DEATH_ANCHOR_GONE);
+        p.getInventory().setItem(0, new ItemStack(Items.DIAMOND_SWORD));
+        p.hurt(p.damageSources().genericKill(), Float.MAX_VALUE);
+        h.setBlock(new BlockPos(8, 2, 8), Blocks.AIR); // the altar is gone before the respawn
+        ServerPlayer back = level.getServer().getPlayerList().respawn(p, false, Entity.RemovalReason.KILLED);
+        h.assertTrue(back.level() == nether && back.position().distanceTo(Vec3.atCenterOf(anchor)) < 3, "respawned at the anchor: " + back.position());
+        CoreTests.eq(h, 1, nether.getBlockState(anchor).getValue(RespawnAnchorBlock.CHARGE), "the charge spent, as in vanilla");
+        h.assertTrue(back.getInventory().getItem(0).is(Items.DIAMOND_SWORD), "everything back all the same");
+        h.succeed();
+    }
+
+    /** Players whose death's drops {@link #ACCESSORY_DROPS} adds to (as an accessory mod adds its slots' stacks). */
+    private static final Set<UUID> WEARS_ACCESSORY = ConcurrentHashMap.newKeySet();
+    /** As Curios or another accessory mod: the slots' stacks added to the death's drops, at the normal priority. One instance, so the bus can unregister it. */
+    private static final Consumer<LivingDropsEvent> ACCESSORY_DROPS = e -> {
+        LivingEntity dead = e.getEntity();
+        if (WEARS_ACCESSORY.contains(dead.getUUID())) {
+            e.getDrops().add(new ItemEntity(dead.level(), dead.getX(), dead.getY(), dead.getZ(), new ItemStack(Items.HEART_OF_THE_SEA)));
+        }
+    };
+
+    /**
+     * Task 16 fix: the drops another mod adds to a death in a run (an accessory mod's slots) go into the stash with the
+     * rest: nothing lies on the arena's floor, and the respawn gives them back. A death outside a run drops them as usual.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_death_drops", timeoutTicks = 100)
+    public static void otherModsDeathDropsGoIntoTheStash(GameTestHelper h) {
+        TrialTestKit.afterTest(h, () -> {
+            NeoForge.EVENT_BUS.unregister(ACCESSORY_DROPS);
+            WEARS_ACCESSORY.clear();
+        });
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        TrialRun run = runWithFriend(h, altar, p, friend, TrialTestKit.K_DEATH_DROPS);
+        ServerPlayer outsider = TrialTestKit.playerOnFloor(h, new Vec3(3.5, 2, 3.5)); // in no run
+        p.getInventory().setItem(0, new ItemStack(Items.DIAMOND_SWORD));
+        WEARS_ACCESSORY.add(p.getUUID());
+        WEARS_ACCESSORY.add(outsider.getUUID());
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, LivingDropsEvent.class, ACCESSORY_DROPS);
+        p.hurt(p.damageSources().genericKill(), Float.MAX_VALUE);
+        h.assertTrue(p.isDeadOrDying(), "the player died");
+        CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(run.centre())).size(), "nothing lies on the arena's floor");
+        h.assertTrue(TrialStash.get(p).extra().stream().anyMatch(st -> st.is(Items.HEART_OF_THE_SEA)), "the accessory's stack in the stash");
+        outsider.hurt(outsider.damageSources().genericKill(), Float.MAX_VALUE);
+        List<ItemEntity> outside = level.getEntitiesOfClass(ItemEntity.class, outsider.getBoundingBox().inflate(3), e -> e.getItem().is(Items.HEART_OF_THE_SEA));
+        CoreTests.eq(h, 1, outside.size(), "a death outside a run drops it as usual");
+        h.assertTrue(TrialStash.get(outsider).isEmpty(), "and takes no stash");
+        level.getEntitiesOfClass(ItemEntity.class, outsider.getBoundingBox().inflate(3)).forEach(ItemEntity::discard); // its drops, the Codex too
+        ServerPlayer back = level.getServer().getPlayerList().respawn(p, false, Entity.RemovalReason.KILLED);
+        CoreTests.eq(h, 1, back.getInventory().countItem(Items.HEART_OF_THE_SEA), "the accessory's stack back after the respawn");
+        h.assertTrue(back.getInventory().getItem(0).is(Items.DIAMOND_SWORD), "the sword back in its slot");
+        CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(run.centre())).size(), "still nothing on the arena's floor");
+        h.succeed();
+    }
+
+    /** How often each listed player's stack was tossed while {@link #FIRST_TOSS_THROWS} listens. */
+    private static final Map<UUID, Integer> TOSSES = new ConcurrentHashMap<>();
+    /** A broken mod's listener: the first toss of a listed player throws. One instance, so the bus can unregister it. */
+    private static final Consumer<ItemTossEvent> FIRST_TOSS_THROWS = e -> {
+        Integer n = TOSSES.computeIfPresent(e.getPlayer().getUUID(), (id, k) -> k + 1);
+        if (n != null && n == 1) throw new IllegalStateException("a test's broken toss listener");
+    };
+
+    /**
+     * Task 16 fix: a restore that throws midway (here a toss listener, as a stack with no room is dropped) loses nothing and
+     * gives nothing twice: the player holds what was placed, the stash exactly the rest (and the XP); a later restore gives
+     * the rest, once.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_death_restore", timeoutTicks = 100)
+    public static void restoreThatThrowsLosesAndDoublesNothing(GameTestHelper h) {
+        TrialTestKit.afterTest(h, () -> {
+            NeoForge.EVENT_BUS.unregister(FIRST_TOSS_THROWS);
+            TOSSES.clear();
+        });
+        ServerLevel level = h.getLevel();
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
+        Inventory inv = p.getInventory();
+        inv.clearContent();
+        inv.setItem(0, new ItemStack(Items.DIAMOND_SWORD));
+        inv.setItem(1, new ItemStack(Items.GOLDEN_APPLE, 3));
+        inv.setItem(39, new ItemStack(Items.DIAMOND_HELMET));
+        p.containerMenu.setCarried(new ItemStack(Items.ARROW, 5));
+        p.experienceLevel = 5;
+        p.totalExperience = 55;
+        GlobalPos altar = GlobalPos.of(level.dimension(), h.absolutePos(new BlockPos(8, 2, 8)));
+        TrialStash.stash(p, altar);
+        for (int i = 0; i < 36; i++) inv.setItem(i, new ItemStack(Items.DIRT, 64)); // the sword's and the apples' slots taken, no room
+        TOSSES.put(p.getUUID(), 0);
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, ItemTossEvent.class, FIRST_TOSS_THROWS);
+        RuntimeException thrown = null;
+        try {
+            TrialStash.restore(p); // the helmet's slot is free: placed; the sword has no room: dropped, and the toss throws
+        } catch (RuntimeException e) {
+            thrown = e;
+        }
+        h.assertTrue(thrown != null, "the toss listener's exception went on");
+        h.assertTrue(inv.getItem(39).is(Items.DIAMOND_HELMET), "the placed part: the helmet in its own slot");
+        TrialStash rest = TrialStash.get(p);
+        h.assertTrue(rest.items().get(0).is(Items.DIAMOND_SWORD) && ItemStack.matches(new ItemStack(Items.GOLDEN_APPLE, 3), rest.items().get(1)),
+                "the sword and the apples wait in the stash, in their slots");
+        h.assertTrue(rest.items().stream().anyMatch(st -> ItemStack.matches(new ItemStack(Items.ARROW, 5), st)), "the cursor's arrows wait too");
+        CoreTests.eq(h, 3L, rest.items().stream().filter(st -> !st.isEmpty()).count() + rest.extra().size(), "exactly the rest: not the helmet");
+        CoreTests.eq(h, List.of(5, 55), List.of(rest.level(), rest.total()), "the XP waits in the stash");
+        CoreTests.eq(h, Optional.of(altar), rest.altar(), "with its altar");
+        CoreTests.eq(h, 0, p.experienceLevel, "no XP given yet");
+        CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(3)).size(), "nothing dropped: the toss failed");
+        for (int i = 0; i < 36; i++) inv.setItem(i, ItemStack.EMPTY); // room again
+        h.assertTrue(TrialStash.restore(p), "a later restore");
+        CoreTests.eq(h, List.of(1, 3, 1, 5), List.of(inv.countItem(Items.DIAMOND_SWORD), inv.countItem(Items.GOLDEN_APPLE),
+                inv.countItem(Items.DIAMOND_HELMET), inv.countItem(Items.ARROW)), "everything once");
+        h.assertTrue(inv.getItem(0).is(Items.DIAMOND_SWORD) && inv.getItem(1).is(Items.GOLDEN_APPLE), "in their own slots");
+        CoreTests.eq(h, List.of(5, 55), List.of(p.experienceLevel, p.totalExperience), "the XP once");
+        h.assertTrue(TrialStash.get(p).isEmpty(), "the stash given back");
+        CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(3)).size(), "nothing dropped");
+        h.succeed();
+    }
+
+    /**
+     * Task 16 fix: a death in a run undone after the Trial took the stash, then a logout before the next tick (before the
+     * rescue): the stash is saved with the player and comes back after the login, with the player sent to the altar.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_death_undone_logout", timeoutTicks = 100)
+    public static void undoneDeathThenLogoutKeepsTheStash(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        TrialRun run = runWithFriend(h, altar, p, friend, TrialTestKit.K_DEATH_UNDONE_LOGOUT);
+        p.getInventory().setItem(0, new ItemStack(Items.DIAMOND_SWORD));
+        p.experienceLevel = 5;
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingDeathEvent.class, SAVE_LAST); // after TrialEvents' own
+        try {
+            SAVED_LAST.add(p.getUUID());
+            p.hurt(p.damageSources().genericKill(), Float.MAX_VALUE);
+        } finally {
+            SAVED_LAST.clear();
+            NeoForge.EVENT_BUS.unregister(SAVE_LAST);
+        }
+        h.assertTrue(p.isAlive() && !run.isActive(p.getUUID()), "saved after the Trial took the death: alive, out of the run");
+        h.assertTrue(p.getInventory().isEmpty() && !TrialStash.get(p).isEmpty(), "everything in the stash");
+        GameProfile profile = p.getGameProfile();
+        p.disconnect();
+        level.getServer().getPlayerList().remove(p); // in the same tick: before the rescue
+        ServerPlayer again = TrialTestKit.login(h, profile);
+        CoreTests.eq(h, Optional.of(altar), TrialStash.get(again).altar(), "the stash saved with the player");
+        h.assertTrue(TrialStash.get(again).items().get(0).is(Items.DIAMOND_SWORD), "the sword in it");
+        h.succeedWhen(() -> {
+            h.assertTrue(again.getInventory().getItem(0).is(Items.DIAMOND_SWORD), "the sword back in its slot");
+            CoreTests.eq(h, 1, again.getInventory().countItem(Items.DIAMOND_SWORD), "once");
+            CoreTests.eq(h, 5, again.experienceLevel, "the XP back");
+            h.assertTrue(TrialStash.get(again).isEmpty(), "the stash given back");
+            h.assertTrue(again.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "sent to the altar: " + again.position());
+            h.assertTrue(run.isActive(friend.getUUID()), "the friend fights on");
+        });
     }
 
     /**

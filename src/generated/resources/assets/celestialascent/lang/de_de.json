@@ -921,6 +921,7 @@
   "trial.celestialascent.refuse.running": "An diesem Altar läuft bereits eine Prüfung.",
   "trial.celestialascent.refuse.tier": "Du hast %s für diesen Ansturm nicht freigeschaltet.",
   "trial.celestialascent.returned": "Du wurdest aus der Prüfung zu ihrem Altar zurückgebracht.",
+  "trial.celestialascent.returned_spawn": "Du wurdest aus der Prüfung zu deinem Einstiegspunkt zurückgebracht: Ihr Altar war nicht erreichbar.",
   "trial.celestialascent.rush.empire_abyss": "Imperium & Abgrund",
   "trial.celestialascent.rush.empire_abyss.condition": "Besiege das Wächterkonstrukt, den Ender-Koloss und den Leerenherrscher einmal.",
   "trial.celestialascent.rush.great": "Großer Ansturm",

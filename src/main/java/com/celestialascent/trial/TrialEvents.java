@@ -14,8 +14,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.Block;
@@ -28,6 +30,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDropsEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerRespawnPositionEvent;
@@ -38,7 +41,13 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The Trial's listeners (B2b decision J): the tick, deaths, the respawn, login and logout, level changes, the no-building
@@ -56,9 +65,20 @@ public final class TrialEvents {
     private TrialEvents() {}
 
     private static final Logger LOGGER = LogUtils.getLogger();
+    /**
+     * The players whose death in a run took a stash in this very death ({@link #onDeath}): their death's drops, which other
+     * mods add at LivingDropsEvent (an accessory mod's slots), go into it too ({@link #onDrops}). A death and its drops come
+     * in one call, so the set is emptied at every tick's end; a death outside a run takes its player out.
+     */
+    private static final Set<UUID> STASHED_NOW = ConcurrentHashMap.newKeySet();
+    /** A player whose restore threw is tried again by the rescue from this server tick on (no error logged every tick). */
+    private static final Map<UUID, Integer> RESTORE_RETRY = new ConcurrentHashMap<>();
+    /** The ticks between a restore that threw and the rescue's next try. */
+    static final int RESTORE_RETRY_TICKS = 100;
 
     @SubscribeEvent
     public static void onServerTick(ServerTickEvent.Post e) {
+        STASHED_NOW.clear();
         rescueUndoneDeaths(e.getServer());
         TrialFlow.tick(e.getServer());
     }
@@ -116,7 +136,7 @@ public final class TrialEvents {
     /**
      * Last, and only if no listener cancelled the death: a rush boss's death is noted by its run; a player who dies in a
      * run keeps everything (decision D11: every slot and the XP into the stash, so nothing drops whatever keepInventory
-     * says) and is out of it.
+     * says, and the drops other mods add go there too, {@link #onDrops}) and is out of it.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDeath(LivingDeathEvent e) {
@@ -124,21 +144,44 @@ public final class TrialEvents {
             TrialFlow.onBossDeath(boss);
         } else if (e.getEntity() instanceof ServerPlayer p) {
             TrialRun run = TrialRuns.get(p.server).runOf(p.getUUID());
-            if (run == null) return;
+            if (run == null) {
+                STASHED_NOW.remove(p.getUUID()); // a death outside a run (after an undone one this tick) drops as usual
+                return;
+            }
             TrialStash.stash(p, run.altar());
+            STASHED_NOW.add(p.getUUID());
             TrialFlow.leave(p, false);
         }
+    }
+
+    /**
+     * The drops of a death that took a stash (decision D11): other mods add theirs here (Curios and other accessory mods,
+     * their slots' stacks), and in the arena the run's end would sweep them away. They go into the stash's extra stacks,
+     * given back at the respawn, and the drops are cleared and cancelled. Last, so the other mods have added theirs, and
+     * only if no listener cancelled the drops (a grave mod that took them keeps them).
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onDrops(LivingDropsEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || !STASHED_NOW.remove(p.getUUID())) return;
+        List<ItemStack> found = new ArrayList<>();
+        for (ItemEntity drop : e.getDrops()) found.add(drop.getItem());
+        e.getDrops().clear();
+        e.setCanceled(true);
+        TrialStash.keep(p, found);
     }
 
     /**
      * A death in a run that a later listener undid (one of the same LOWEST priority registered after this mod's cancelled
      * it, or brought the player back to life) leaves the player alive, out of the run, their things in the stash. A dead
      * player is skipped, and the respawn gives the stash back in the same call that copies it to the new player: so a
-     * living player holds a stash only after such an undo (or a respawn listener that failed). Every tick each one gets it
-     * back at once and, while still where they died (the trial dimension, or a running arena of any level), goes to the
-     * run's altar (or their respawn point if it is gone). A stash left empty by a read is dropped.
+     * living player holds a stash only after such an undo, after a logout whose open inventory found no room
+     * (TrialStash.keepOpenInventory), or after a restore that threw (the rest waits there). Every tick each one gets it
+     * back at once (one whose restore threw after {@link #RESTORE_RETRY_TICKS}) and, while still where they died (the
+     * trial dimension, or a running arena of any level), goes to the run's altar (or their respawn point if it is gone). A
+     * stash left empty by a read is dropped.
      */
     static void rescueUndoneDeaths(MinecraftServer server) {
+        int now = server.getTickCount();
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
             if (p.isDeadOrDying() || !p.hasData(TrialStash.TYPE)) continue;
             TrialStash held = TrialStash.get(p);
@@ -146,12 +189,29 @@ public final class TrialEvents {
                 p.removeData(TrialStash.TYPE);
                 continue;
             }
-            TrialStash.restore(p);
+            Integer retry = RESTORE_RETRY.get(p.getUUID());
+            if (retry != null && now < retry) continue;
+            restoreLogged(p);
             TrialRuns runs = TrialRuns.get(server);
             if (held.altar().isPresent() && runs.runOf(p.getUUID()) == null
                     && (Travel.TRIAL.equals(p.level().dimension()) || runs.arenaAt(p.level(), p.blockPosition()))) {
-                TrialFlow.returnToAltar(p, held.altar().get());
+                TrialFlow.returnSafely(p, held.altar().get());
             }
+        }
+    }
+
+    /**
+     * Gives the stash back (TrialStash.restore). Should it throw (another mod's listener), the error is logged and what was
+     * not placed waits in the stash for the rescue's next try ({@link #rescueUndoneDeaths}), so neither the respawn nor the
+     * server's tick fails.
+     */
+    private static void restoreLogged(ServerPlayer p) {
+        try {
+            TrialStash.restore(p);
+            RESTORE_RETRY.remove(p.getUUID());
+        } catch (RuntimeException ex) {
+            RESTORE_RETRY.put(p.getUUID(), p.server.getTickCount() + RESTORE_RETRY_TICKS);
+            LOGGER.error("The Trial could not give {} all their things back; the rest waits in their stash", p.getGameProfile().getName(), ex);
         }
     }
 
@@ -196,13 +256,18 @@ public final class TrialEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent e) {
         if (!(e.getEntity() instanceof ServerPlayer p) || e.isEndConquered()) return;
-        if (p.hasData(TrialStash.TYPE) && TrialStash.restore(p)) TrialRuns.get(p.server).takePendingReturn(p.getUUID());
+        if (p.hasData(TrialStash.TYPE) && !TrialStash.get(p).isEmpty()) {
+            TrialRuns.get(p.server).takePendingReturn(p.getUUID());
+            restoreLogged(p);
+        }
         welcome(p); // a pending return, the trial-dimension check, items owed
     }
 
     /**
      * A run's player who logs out is out, and comes back to its altar at their next login (decision D12). It runs before
      * the logout saves the player and before the flow's next step (which would drop the offline player without a return).
+     * What they hold in an open inventory (the cursor, the crafting grid) goes into their inventory first, saved with
+     * them (TrialStash.keepOpenInventory): the menu closed after the save would drop it in the arena.
      */
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
@@ -210,6 +275,7 @@ public final class TrialEvents {
         TrialRuns runs = TrialRuns.get(p.server);
         TrialRun run = runs.runOf(p.getUUID());
         if (run == null) return;
+        TrialStash.keepOpenInventory(p);
         TrialFlow.leave(p, false);
         runs.setPendingReturn(p.getUUID(), run.altar());
     }
@@ -221,16 +287,18 @@ public final class TrialEvents {
 
     /**
      * A login (public: tests call it as the login does): a pending return puts the player at its altar (or their respawn
-     * point if it is gone); a player in the trial dimension without a run (a crash) goes to their respawn point; what is
-     * owed to them is delivered (decision D15). A player who logs in dead waits: their respawn runs this ({@link #onRespawn}).
+     * point if it is gone), with a line saying where; a player in the trial dimension without a run (a crash) goes to their
+     * respawn point; what is owed to them is delivered (decision D15). A player who logs in dead waits: their respawn runs
+     * this ({@link #onRespawn}).
      */
     public static void welcome(ServerPlayer p) {
         if (p.isDeadOrDying()) return; // on the death screen: the respawn does it
         TrialRuns runs = TrialRuns.get(p.server);
         GlobalPos back = runs.takePendingReturn(p.getUUID());
         if (back != null) {
-            TrialFlow.returnToAltar(p, back);
-            p.sendSystemMessage(Component.translatable("trial.celestialascent.returned").withStyle(ChatFormatting.GOLD));
+            boolean atAltar = TrialFlow.returnToAltar(p, back);
+            p.sendSystemMessage(Component.translatable(atAltar ? "trial.celestialascent.returned" : "trial.celestialascent.returned_spawn")
+                    .withStyle(ChatFormatting.GOLD));
         } else if (Travel.TRIAL.equals(p.level().dimension()) && runs.runOf(p.getUUID()) == null) {
             TrialFlow.toRespawnPoint(p);
         }

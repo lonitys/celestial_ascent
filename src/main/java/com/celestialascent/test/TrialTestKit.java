@@ -147,6 +147,12 @@ final class TrialTestKit {
     static final int K_STOP = 24, K_CRASH = 25, K_BEACON = 26, K_BEACON_WON = 27, K_CONFIG = 28;
     /** Task 17's guards (out of the planned range): a won run stopped while returning, the drops gone at a run's end, a boss refused at its spawn. */
     static final int K_STOP_WON = 52, K_END_DROPS = 53, K_SPAWN_REFUSED = 54;
+    /**
+     * The Task 16 fix's guards: another mod's death drops, a logout with the inventory open, a logout whose altar is gone, an
+     * anchor spawn with the altar gone, an undone death then a logout, a return that throws.
+     */
+    static final int K_DEATH_DROPS = 55, K_LOGOUT_OPEN = 56, K_LOGOUT_ALTAR_GONE = 57, K_DEATH_ANCHOR_GONE = 58, K_DEATH_UNDONE_LOGOUT = 59,
+            K_FLOW_GUARDED_RETURN = 60;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
