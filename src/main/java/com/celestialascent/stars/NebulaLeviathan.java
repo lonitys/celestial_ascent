@@ -1217,6 +1217,8 @@ public class NebulaLeviathan extends FlyingBoss {
         List<BlockPos> cols = rimColumns();
         if (cols.isEmpty()) {
             // No void edge within reach (a flat arena, the Trial's colosseum): the rifts open on a ring of the ground (B2b).
+            // The ring ignores arena().allowed() on purpose: rifts are hazards, not arena edits, so they open with arena
+            // changes off, mob griefing off or under a claim as well.
             List<BlockPos> ring = riftRing();
             if (ring.isEmpty()) return; // no ground at home either: nothing happens, as before
             hint("nebula_rifts"); // nothing breaks away here: the rifts open in the floor (coordinator answer 2)
@@ -1446,6 +1448,8 @@ public class NebulaLeviathan extends FlyingBoss {
      * ({@link #RIFT_RING_ORDER}) that its ray from home reaches over level ground: every column from home out to it within
      * {@link #RIFT_RING_STEP} of home's ground (a gap, a step, a wall or a pillar on the way stops the ray, so the ring
      * stays on the ground home stands on: never another GameTest's floor beyond a gap, never the bench's barrier wall).
+     * Rays are sampled one block at a time: a void line one block wide on a diagonal can be crossed, and an obstacle one
+     * block high is within the tolerance, so a spot can land on top of it; acceptable in an arena.
      * Empty without ground at home. Public: a GameTest hook.
      */
     public List<BlockPos> riftRing() {

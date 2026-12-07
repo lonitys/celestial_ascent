@@ -1899,6 +1899,67 @@ public final class NebulaLeviathanTests {
         });
     }
 
+    /**
+     * B2b (Task 7 fix): a ray stops at a step or a gap, so the ring never lands on ground beyond one (a neighbouring floor,
+     * a wall's top). On the ring test's island one stretch's ray meets a step 2 blocks up from 10 blocks out (beyond the
+     * tolerance of {@link NebulaLeviathan#RIFT_RING_STEP}), another's a gap 2 blocks wide 10 and 11 blocks out with the
+     * island going on behind it: neither stretch gets a spot, every other one gets one, on the island's top. Its own
+     * batch: the island reaches past the floor.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = "leviathan_rift_ring_stop", skyAccess = true)
+    public static void aStepOrAGapStopsARingRay(GameTestHelper h) {
+        List<BlockPos> island = island(h, 27.5, false);
+        List<BlockPos> step = new ArrayList<>();
+        NebulaLeviathan[] boss = {null};
+        TrialTestKit.afterTest(h, () -> { // pass or fail: the island, its step and the boss go with the test
+            if (boss[0] != null) boss[0].discard();
+            clearIsland(h, step);
+            clearIsland(h, island);
+        });
+        int stepStretch = 7, gapStretch = 1; // the rays at 45 and -135 degrees
+        int quiet = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
+        BlockPos top = new BlockPos((int) Math.floor(ISLAND_X), ISLAND_TOP, (int) Math.floor(ISLAND_Z)); // the top under home
+        for (int dx = -28; dx <= 28; dx++) {
+            for (int dz = -28; dz <= 28; dz++) {
+                double d = Math.hypot(dx, dz);
+                if (d > 27.5) continue; // off the island
+                if (offStretch(dx, dz, stepStretch) <= 10 && d >= 9.5) {
+                    for (int up = 1; up <= 2; up++) {
+                        BlockPos p = h.absolutePos(top.offset(dx, up, dz));
+                        h.getLevel().setBlock(p, Blocks.STONE_BRICKS.defaultBlockState(), quiet);
+                        step.add(p);
+                    }
+                }
+                if (offStretch(dx, dz, gapStretch) <= 10 && d >= 9.5 && d < 11.5) {
+                    for (int down = 0; down <= 2; down++) h.getLevel().setBlock(h.absolutePos(top.offset(dx, -down, dz)), Blocks.AIR.defaultBlockState(), quiet);
+                }
+            }
+        }
+        boss[0] = leviathan(h, onIsland(ISLAND_X, ISLAND_Z).add(0, 1, 0), 0);
+        BlockPos home = boss[0].home();
+        List<BlockPos> ring = boss[0].riftRing();
+        boss[0].discard();
+        CoreTests.eq(h, NebulaLeviathan.RIFTS_MAX - 2, ring.size(), "a spot on every stretch but the two whose ray a step or a gap stops");
+        for (int k = 0; k < NebulaLeviathan.RIFTS_MAX; k++) {
+            int stretch = k;
+            long on = ring.stream().filter(s -> offStretch(s.getX() - home.getX(), s.getZ() - home.getZ(), stretch) < 15).count();
+            CoreTests.eq(h, k == stepStretch || k == gapStretch ? 0L : 1L, on, "spots on stretch " + k);
+        }
+        int y = h.absolutePos(top).getY();
+        for (BlockPos s : ring) {
+            double d = Math.hypot(s.getX() - home.getX(), s.getZ() - home.getZ());
+            h.assertTrue(s.getY() == y && d >= NebulaLeviathan.RIFT_RING_MIN - 1 && d <= NebulaLeviathan.RIFT_RING_MAX + 1,
+                    "a spot on the island's top, " + d + " out, at " + h.relativePos(s));
+        }
+        h.succeed();
+    }
+
+    /** How many degrees the column {@code (dx, dz)} from home lies off the middle of the rim's stretch {@code k} (setRifts'). */
+    private static double offStretch(int dx, int dz, int k) {
+        double mid = -180 + (k + 0.5) * 360.0 / NebulaLeviathan.RIFTS_MAX;
+        return Math.abs(net.minecraft.util.Mth.wrapDegrees(Math.toDegrees(Math.atan2(dz, dx)) - mid));
+    }
+
     @AfterBatch(batch = "leviathan_rift_ring")
     public static void unforceRiftRing(ServerLevel level) {
         unforce(level);
