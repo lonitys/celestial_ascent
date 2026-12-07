@@ -5,8 +5,10 @@ import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.Rush;
 import com.celestialascent.trial.TrialArena;
+import com.celestialascent.trial.TrialItems;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestListener;
@@ -22,6 +24,8 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -99,7 +103,9 @@ final class TrialTestKit {
 
     /**
      * The colosseum at slot 0 of test {@code k}'s grid, force-loaded and ticking entities, held as the test's ground and
-     * taken away when the test ends. Returns its centre C.
+     * taken away when the test ends. Returns its centre C. Its floor's top is checked to be Trial Stone under C and 8 and
+     * 16 out on the four axes (Task 11 fix), where the bosses edit it: the Frost and Magma tests ask that their freeze and
+     * cracks act on Trial Stone, so a template with another floor fails here, at the start, not on that other block.
      */
     static BlockPos arena(GameTestHelper h, int k) {
         BlockPos c = grid(k).centre(0);
@@ -109,6 +115,14 @@ final class TrialTestKit {
         CoreTests.untilTheyTick(level, c.getX() >> 4, c.getZ() >> 4, 2); // the forced 6 x 6 runs from -3 to +2: radius 2 checks only forced chunks
         FailedTestCleanup.holdGround(h, TrialArena.box(c));
         afterTest(h, () -> clearArena(level, c));
+        List<BlockPos> tops = new ArrayList<>(List.of(c.below()));
+        for (int r : new int[]{8, 16}) {
+            for (Direction d : Direction.Plane.HORIZONTAL) tops.add(c.relative(d, r).below());
+        }
+        for (BlockPos top : tops) {
+            h.assertTrue(level.getBlockState(top).is(TrialItems.TRIAL_STONE.get()), "the floor's top is trial stone at C + " + top.subtract(c)
+                    + ", not " + level.getBlockState(top));
+        }
         return c;
     }
 

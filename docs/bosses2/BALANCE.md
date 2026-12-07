@@ -3298,13 +3298,14 @@ Base commit: `1244edfc` (the plan commit on top of `957ea80c`; it adds only the 
 
 - **The titans in the colosseum (Task 11, `b2b_arena_*`).** Frost: the stage freeze turns the trial stone within 8 to
   packed ice (197 tops: every column within 8; the test asks at least 150), its three walls stand (129 blocks; at least
-  30). Tide: the tide stands (409 edits: 349 water, 60 reef; more than 100), a water source 5 out; in the test
-  overworld's plains, the trial's warm biome being checked by its JSON.
+  90, so one wall alone fails: Task 11 fix). Tide: the tide stands (409 edits: 349 water, 60 reef; more than 100), a
+  water source 5 out; in the test overworld's plains, the trial's warm biome being checked by its JSON.
   Storm: 6 rods of 6 (at least 4; the minions taken away as they come; a wisp in a spot takes a rod, decision of
   3c6cfc1b), two lightning rods each. Magma: the trial stone cracks; 90 cracks at stage 2 (the test's own crack among
-  them; at least 21), magma with air over it. Every edit restored after the boss's removal (no edit left, the floor's
-  top and the 3 blocks over it within 32 of C as before, no water left). The counts are one run's: the rods' and the
-  cracks' angles are random.
+  them; at least 21 besides it: Task 11 fix), magma with air over it. Every edit restored after the boss's removal (no
+  edit left, the floor's top and the 3 blocks over it within 32 of C as before, no water left). Every arena test first
+  checks that the floor's top is Trial Stone under C and 8 and 16 out on the axes (Task 11 fix). The counts are one
+  run's: the rods' and the cracks' angles are random.
 
 - **The Empire & Abyss in the colosseum (Task 12).** Sentinel: 4 pylons round C (16 blocks, 9 out on the diagonals
   round where it stood). Colossus: 3 pillars round C (9 blocks), 2 guards on the floor at stage 2 (7 to 9 blocks out,

@@ -196,7 +196,8 @@ public final class TrialArenaMechanicsTests {
         });
         clock.at(wallAt, () -> boss.forceAttack(wall, p));
         clock.at(wallAt + wall.duration() + 3, () -> AiRuleTests.idle(boss)); // its end set its own cooldown
-        clock.at(impact + 8, () -> h.assertTrue(boss.arena().positions(FrostTitan.FROST).size() >= 30,
+        // Three walls of about 43 blocks each (129 in a run, Task 11): at least 90, so one wall alone (a partial regression) fails.
+        clock.at(impact + 8, () -> h.assertTrue(boss.arena().positions(FrostTitan.FROST).size() >= 90,
                 "three glacier walls rose: " + boss.arena().positions(FrostTitan.FROST).size() + " frost blocks"));
         clock.at(impact + 12, () -> {
             restored(h, boss, before);
@@ -277,15 +278,17 @@ public final class TrialArenaMechanicsTests {
         AiRuleTests.idle(boss);
         discardMinions(h, boss);
         holdInPlace(h, () -> boss);
+        BlockPos own = c.offset(10, -1, 10); // the test's own crack, in the floor's top
         clock.at(5, () -> {
             CoreTests.eq(h, MagmaTitan.Crack.CHANGED, boss.crack(Vec3.atBottomCenterOf(c.offset(10, 0, 10)), MagmaTitan.CRACKS, ArenaEditData.FOREVER),
                     "the trial stone cracks");
-            h.assertTrue(level.getBlockState(c.offset(10, -1, 10)).is(Blocks.MAGMA_BLOCK), "magma in the floor's top");
+            h.assertTrue(level.getBlockState(own).is(Blocks.MAGMA_BLOCK), "magma in the floor's top");
         });
         clock.at(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         clock.at(START + CelestialBoss.TRANSITION_TICKS + 4, () -> {
             List<BlockPos> cracks = boss.arena().positions(MagmaTitan.CRACKS);
-            h.assertTrue(cracks.size() >= MagmaTitan.CRACK_LINES * 3, "magma cracks through the floor: " + cracks.size());
+            long stage = cracks.stream().filter(q -> !q.equals(own)).count(); // the stage's alone (Task 11 fix)
+            h.assertTrue(stage >= MagmaTitan.CRACK_LINES * 3, "the stage change's magma cracks through the floor, the test's own left out: " + stage);
             for (BlockPos q : cracks) {
                 h.assertTrue(level.getBlockState(q).is(Blocks.MAGMA_BLOCK) && level.getBlockState(q.above()).isAir(), "magma with air over it at " + q);
             }

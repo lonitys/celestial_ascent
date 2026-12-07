@@ -225,7 +225,8 @@ public final class TrialWorldTests {
 
     /**
      * Task 9 fix: no spot beside the altar with a fluid in it (a player respawned into water or lava). Water in front of it,
-     * lava to its right: its left; water at head height there as well: behind it.
+     * lava to its right: its left; water at head height there as well: behind it. Task 11 fix: water under the front spot
+     * (not in it) is no ground to stand on: its right.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
     public static void standBesideTheAltarKeepsDry(GameTestHelper h) {
@@ -242,6 +243,12 @@ public final class TrialWorldTests {
             h.setBlock(rel.relative(d), Blocks.AIR);
             h.setBlock(rel.relative(d).above(), Blocks.AIR);
         }
+        BlockPos under = rel.north().below(); // the floor under the front spot, the spot itself free and dry
+        BlockState floor = h.getBlockState(under);
+        h.setBlock(under, Blocks.WATER);
+        CoreTests.eq(h, Vec3.atBottomCenterOf(abs.east()), TrialAltarBlock.standBeside(h.getLevel(), abs),
+                "water under the front spot: no ground there, to its right (east)");
+        h.setBlock(under, floor);
         h.setBlock(rel, Blocks.AIR);
         h.succeed();
     }
