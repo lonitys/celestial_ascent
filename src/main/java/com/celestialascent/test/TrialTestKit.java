@@ -1,27 +1,39 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
+import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.progress.Progress;
+import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
 import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialItems;
+import com.celestialascent.trial.TrialRun;
+import com.celestialascent.trial.TrialRuns;
+import com.celestialascent.trial.TrialStart;
+import com.celestialascent.trial.TrialTimings;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestRunner;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -95,6 +107,8 @@ final class TrialTestKit {
     /** Each test's own far grid (decision K: one origin per test, so tests never overlap): ids below. */
     static final int K_ARENA = 0, K_FROST = 1, K_TIDE = 2, K_STORM = 3, K_MAGMA = 4, K_SENTINEL = 5, K_COLOSSUS = 6, K_VOID = 7,
             K_SERAPH = 8, K_LEVIATHAN = 9, K_HERALD = 10, K_STALE = 11;
+    /** The run tests' own grids (after the arena tests' 0 to 11). */
+    static final int K_START_ROSTER = 12, K_START_REFUSALS = 13, K_START_TIER3 = 14, K_START_CREATIVE = 15;
 
     /** Test {@code k}'s grid: origins 8192 blocks apart, C at y 151 (the floor's top at 150), far from the GameTest grid. */
     static TrialArena.Grid grid(int k) {
@@ -145,6 +159,51 @@ final class TrialTestKit {
         for (ResourceLocation boss : rush.bosses()) {
             Progress.recordKill(p, boss);
             if (highest > 0) AscensionProgress.set(p, boss, highest);
+        }
+    }
+
+    /** A Trial Altar on the test's floor at helper (8, 2, 8), facing north; its global position. */
+    static GlobalPos altar(GameTestHelper h) {
+        BlockPos rel = new BlockPos(8, 2, 8);
+        h.setBlock(rel, TrialItems.TRIAL_ALTAR.get().defaultBlockState());
+        return GlobalPos.of(h.getLevel().dimension(), h.absolutePos(rel));
+    }
+
+    /** Gives the player {@code n} Ascension Seals. */
+    static void seals(ServerPlayer p, int n) {
+        p.getInventory().add(new ItemStack(AscensionItems.SEAL.get(), n));
+    }
+
+    /**
+     * Starts a run from {@code altar} with the arena in the test overworld on test {@code k}'s grid and the fast timings
+     * (TrialStart.tryStart, as the altar's menu does); its chunks ticking, its ground held, and the run taken away when
+     * the test ends. Null if refused.
+     */
+    static @Nullable TrialRun start(GameTestHelper h, ServerPlayer starter, GlobalPos altar, Rush rush, AscensionTier tier, int k) {
+        TrialRun run = TrialStart.tryStart(starter, altar, h.getLevel(), rush, tier, grid(k), TrialTimings.FAST);
+        if (run != null) {
+            BlockPos c = run.centre();
+            CoreTests.untilTheyTick(h.getLevel(), c.getX() >> 4, c.getZ() >> 4, 2); // only forced chunks (as in arena)
+            FailedTestCleanup.holdGround(h, TrialArena.box(c));
+            afterTest(h, () -> endRun(h, run));
+        }
+        return run;
+    }
+
+    /** A test's run taken away: its boss and bar gone, the run removed, its arena cleared, its players' pending returns and items dropped. */
+    static void endRun(GameTestHelper h, TrialRun run) {
+        MinecraftServer server = h.getLevel().getServer();
+        TrialRuns runs = TrialRuns.get(server);
+        if (runs.byId(run.id()) != null) {
+            CelestialBoss boss = run.currentBoss(h.getLevel());
+            if (boss != null) boss.discard();
+            run.bar().removeAllPlayers();
+            runs.remove(runs.byId(run.id()));
+        }
+        clearArena(h.getLevel(), run.centre());
+        for (UUID id : run.roster()) {
+            runs.takePendingReturn(id);
+            PendingItems.get(server).take(id);
         }
     }
 }

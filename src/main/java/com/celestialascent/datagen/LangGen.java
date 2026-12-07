@@ -661,5 +661,14 @@ public class LangGen extends LanguageProvider {
         add("block.celestialascent.return_beacon", "Return Beacon");
         add("block.celestialascent.trial_altar", "Trial Altar");
         add("item.celestialascent.trial_star", "Trial Star");
+        add("trial.celestialascent.refuse.off", "The Trial is off on this server.");
+        add("trial.celestialascent.refuse.dimension", "This server has no Trial dimension.");
+        add("trial.celestialascent.refuse.running", "A Trial is already running at this altar.");
+        add("trial.celestialascent.refuse.in_run", "You are already in a Trial.");
+        add("trial.celestialascent.refuse.locked", "%s is locked: %s");
+        add("trial.celestialascent.refuse.tier", "You have not unlocked %s for this rush.");
+        add("trial.celestialascent.refuse.missing", "Missing: %s");
+        add("trial.celestialascent.refuse.full", "Every arena of the Trial is in use.");
+        add("trial.celestialascent.refuse.arena", "The Trial's arena could not be built.");
     }
 }

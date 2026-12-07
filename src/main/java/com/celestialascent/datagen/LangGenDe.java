@@ -689,5 +689,14 @@ public class LangGenDe extends LanguageProvider {
         de("block.celestialascent.return_beacon", "Rückkehrfeuer");
         de("block.celestialascent.trial_altar", "Prüfungsaltar");
         de("item.celestialascent.trial_star", "Prüfungsstern");
+        de("trial.celestialascent.refuse.off", "Die Prüfung ist auf diesem Server abgeschaltet.");
+        de("trial.celestialascent.refuse.dimension", "Dieser Server hat keine Prüfungsdimension.");
+        de("trial.celestialascent.refuse.running", "An diesem Altar läuft bereits eine Prüfung.");
+        de("trial.celestialascent.refuse.in_run", "Du bist bereits in einer Prüfung.");
+        de("trial.celestialascent.refuse.locked", "%s ist gesperrt: %s");
+        de("trial.celestialascent.refuse.tier", "Du hast %s für diesen Ansturm nicht freigeschaltet.");
+        de("trial.celestialascent.refuse.missing", "Es fehlt: %s");
+        de("trial.celestialascent.refuse.full", "Alle Arenen der Prüfung sind belegt.");
+        de("trial.celestialascent.refuse.arena", "Die Arena der Prüfung konnte nicht gebaut werden.");
     }
 }
