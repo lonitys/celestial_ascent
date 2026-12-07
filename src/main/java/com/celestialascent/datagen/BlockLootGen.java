@@ -47,6 +47,14 @@ public class BlockLootGen extends BlockLootSubProvider {
                                             .copyComponents(net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction.Source.BLOCK_ENTITY)
                                             .include(com.celestialascent.boss.ascension.AscensionItems.BOSS.get())
                                             .include(com.celestialascent.boss.ascension.AscensionItems.TIER.get())))));
+            // B2b: the rush trophy likewise (decision F), its rush and tier copied from its block state into its item's.
+            else if (b == com.celestialascent.trial.TrialItems.RUSH_TROPHY.get()) add(b, net.minecraft.world.level.storage.loot.LootTable.lootTable()
+                    .withPool(net.minecraft.world.level.storage.loot.LootPool.lootPool()
+                            .setRolls(net.minecraft.world.level.storage.loot.providers.number.ConstantValue.exactly(1))
+                            .add(net.minecraft.world.level.storage.loot.entries.LootItem.lootTableItem(b)
+                                    .apply(net.minecraft.world.level.storage.loot.functions.CopyBlockState.copyState(b)
+                                            .copy(com.celestialascent.trial.RushTrophyBlock.TIER)
+                                            .copy(com.celestialascent.trial.RushTrophyBlock.RUSH)))));
             else dropSelf(b);
         }
     }

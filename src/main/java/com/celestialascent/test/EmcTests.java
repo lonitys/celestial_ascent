@@ -121,7 +121,7 @@ public final class EmcTests {
      */
     static final Set<String> NO_EMC = Set.of("frost_altar", "tide_altar", "storm_altar", "magma_altar", "seraph_altar", "leviathan_altar",
             "herald_altar", "imperial_pylon", "imperial_barrier", "empty_throne", "relic_pedestal", "star_gate_frame", "star_gate_pedestal",
-            "stardust_ore", "void_essence_ore", "lore_tablet", "ascension_trophy", "trial_stone", "trial_bricks", "trial_lamp", "return_beacon");
+            "stardust_ore", "void_essence_ore", "lore_tablet", "ascension_trophy", "trial_stone", "trial_bricks", "trial_lamp", "return_beacon", "rush_trophy");
 
     /** One ingredient slot: any one of {@code options}, {@code amount} times. */
     record Input(List<String> options, int amount) {}

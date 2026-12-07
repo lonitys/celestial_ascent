@@ -1,9 +1,14 @@
 package com.celestialascent.trial;
 
+import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.compat.Emc;
+import com.celestialascent.core.CAReg;
 import com.celestialascent.core.Content;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -35,9 +40,27 @@ public final class TrialItems {
             new Item.Properties().rarity(Rarity.RARE));
     /** The Trial Star (decision F): the rare material Evolution 2.0's highest stage needs; a first win per rush and tier pays one. */
     public static final DeferredItem<Item> TRIAL_STAR = Content.item("trial_star", () -> new Item(new Item.Properties().rarity(Rarity.EPIC).fireResistant()));
+    /**
+     * The rush trophy (decision F): its rush and tier in its block state and its item's block-state component. Blast
+     * resistance 1200 and dropped by whatever breaks it (its loot table), no piston moves it, as B2a's trophy.
+     */
+    public static final DeferredBlock<RushTrophyBlock> RUSH_TROPHY = CAReg.BLOCKS.register("rush_trophy", () -> new RushTrophyBlock(
+            BlockBehaviour.Properties.of().mapColor(MapColor.STONE).strength(1.5f, 1200f).sound(SoundType.STONE).noOcclusion()
+                    .pushReaction(PushReaction.BLOCK)));
+    public static final DeferredItem<RushTrophyItem> RUSH_TROPHY_ITEM = CAReg.ITEMS.register("rush_trophy",
+            () -> new RushTrophyItem(RUSH_TROPHY.get(), new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant())); // once only: lava spares it
 
     static {
         Emc.set(TRIAL_STAR, 500_000_000L); // a reward's fixed value, above the Void Heart's (250,000,000)
+        Content.BLOCKS.add(RUSH_TROPHY); // its blockstate, item model and loot table come from datagen like every block's
+        CAReg.TAB_ORDER.add(RUSH_TROPHY_ITEM);
+    }
+
+    /** The trophy of a rush and tier. */
+    public static ItemStack rushTrophy(Rush rush, AscensionTier tier) {
+        ItemStack s = new ItemStack(RUSH_TROPHY_ITEM.get());
+        s.set(DataComponents.BLOCK_STATE, BlockItemStateProperties.EMPTY.with(RushTrophyBlock.TIER, tier.number).with(RushTrophyBlock.RUSH, rush));
+        return s;
     }
 
     /** Loads the class (its registrations): from the mod's constructor. */

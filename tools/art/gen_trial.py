@@ -9,6 +9,11 @@ Writes (under the mod's assets):
   textures/block/trial_altar_side.png      the altar's sides: obsidian-dark stone with a gold seal socket on the body's face
   textures/block/trial_altar_top.png       its top: a gold compass rose (four long points, four short) on dark stone, a seal in each corner
   textures/item/trial_star.png             the Trial Star: an eight-point star of white gold round a violet core, two glints
+  textures/block/rush_trophy_titans.png    the Titans' medallion emblem: four gems (frost, tide, storm, magma) round a centre
+  textures/block/rush_trophy_empire_abyss.png the Empire & Abyss's: an Ender eye (green iris, slit pupil) on violet
+  textures/block/rush_trophy_stars.png     the Stars': three pale stars on night blue
+  textures/block/rush_trophy_great.png     the Great Rush's: a great four-point star of white gold on violet
+  textures/block/rush_trophy_bezel.png     the medallion's bezel in greys (tinted with the tier's metal), lit upper left
 Run from tools/art: python gen_trial.py
 """
 import math
@@ -204,6 +209,84 @@ def trial_star():
     return cv
 
 
+# The rush trophies' medallions (models/block/rush_trophy_base.json): the rush's emblem, 8 x 6 pixels, on a raised plate
+# (the face's uv 4..12 x 1..7) in a bezel of the tier's metal (rush_trophy_bezel, tinted like the B2a trophy's frame).
+# Lit from the upper left like every Trial texture: a lower-case letter is a lighter tone of its capital.
+EMBLEMS = {
+    # the four Elemental Titans: their gems round a centre, frost above, tide and storm beside, magma below
+    'titans': ([
+        "...fF...",
+        "...FF...",
+        ".tT..sS.",
+        ".TT..SS.",
+        "...mM...",
+        "...MM...",
+    ], {'.': NIGHT[1], 'f': '#e2fbff', 'F': '#7fe6f5', 't': '#a8c4ff', 'T': '#4f7cf0', 's': '#fff6b0', 'S': '#f2cf3a',
+        'm': '#ffc890', 'M': '#ef7a2a'}),
+    # the Empire and the Abyss: the Ender eye of the Colossus and the Void, its green iris round a slit pupil
+    'empire_abyss': ([
+        "pppppppp",
+        "ppwwwwpp",
+        "pwEKKewp",
+        "pwEKKEwp",
+        "ppwwwwpp",
+        "pppppppp",
+    ], {'p': '#2a1240', 'w': '#d8c8f0', 'E': '#2fbf71', 'e': '#8ff0b4', 'K': '#0b1a12'}),
+    # the Fallen Stars: three pale stars on the night sky, each white at its heart
+    'stars': ([
+        "nYnnnnnn",
+        "YWYnnnYn",
+        "nYnnnYWY",
+        "nnnYnnYn",
+        "nnYWYnnn",
+        "nnnYnnnn",
+    ], {'n': NIGHT[1], 'Y': '#fff4c4', 'W': '#ffffff'}),
+    # the Great Rush, all ten: a great star of white gold on violet (its upper left lit), the Trial Star's colours
+    'great': ([
+        "vvvYCvvv",
+        "vvYYCCvv",
+        "YYYWWYYY",
+        "CCCWWCCC",
+        "vvYYCCvv",
+        "vvvYCvvv",
+    ], {'v': VIOLET[0], 'Y': '#fff4c4', 'C': '#f6d674', 'W': '#ffffff'}),
+}
+
+
+def rush_emblem(key):
+    """A medallion's emblem: the 8 x 6 grid at x 4..11, y 1..6 (the plate's face), the rest night stone."""
+    rows, pal = EMBLEMS[key]
+    cv = Canvas(fill=NIGHT[1])
+    assert len(rows) == 6, key
+    for j, row in enumerate(rows):
+        assert len(row) == 8, (key, j)
+        for i, ch in enumerate(row):
+            cv.put(4 + i, 1 + j, pal[ch])
+    return cv
+
+
+def grey(v):
+    return '#%02x%02x%02x' % (v, v, v)
+
+
+def rush_bezel():
+    """The medallion's bezel in greys (tinted with the tier's metal, as the B2a trophy's frame): the ring the plate leaves
+    showing (x 3..12, y 0..7), lit on its top and left edge, shaded on its bottom and right, a bright pixel at its upper
+    left corner; mid grey inside, under the plate."""
+    cv = Canvas(fill=grey(178))
+    for x in range(3, 13):
+        cv.put(x, 0, grey(244))
+        cv.put(x, 7, grey(140))
+    for y in range(1, 7):
+        cv.put(3, y, grey(222))
+        cv.put(12, y, grey(160))
+    cv.put(3, 0, grey(255))
+    cv.put(12, 0, grey(206))
+    cv.put(3, 7, grey(176))
+    cv.put(12, 7, grey(124))
+    return cv
+
+
 if __name__ == '__main__':
     trial_stone().save('textures/block/trial_stone.png')
     trial_bricks().save('textures/block/trial_bricks.png')
@@ -213,4 +296,7 @@ if __name__ == '__main__':
     trial_altar_side().save('textures/block/trial_altar_side.png')
     trial_altar_top().save('textures/block/trial_altar_top.png')
     trial_star().save('textures/item/trial_star.png')
-    print('wrote the Trial textures')
+    for key in EMBLEMS:
+        rush_emblem(key).save('textures/block/rush_trophy_%s.png' % key)
+    rush_bezel().save('textures/block/rush_trophy_bezel.png')
+    print('wrote the Trial textures and the rush emblems')

@@ -28,7 +28,9 @@ public class ItemModelGen extends ItemModelProvider {
         for (var block : Content.BLOCKS) {
             ResourceLocation id = BuiltInRegistries.BLOCK.getKey(block.get());
             if (BlockStateGen.SKIPPED.contains(id.getPath())) continue;
-            if (block.get() == Stars.STAR_CRYSTAL.get()) {
+            if (block.get() == com.celestialascent.trial.TrialItems.RUSH_TROPHY.get()) {
+                rushTrophy();
+            } else if (block.get() == Stars.STAR_CRYSTAL.get()) {
                 withExistingParent(id.getPath(), mcLoc("item/generated")).texture("layer0", modLoc("block/" + id.getPath()));
             } else {
                 withExistingParent(id.getPath(), modLoc("block/" + id.getPath()));
@@ -49,6 +51,16 @@ public class ItemModelGen extends ItemModelProvider {
             for (int st = 2; st <= 3; st++) {
                 base.override().predicate(stage, st).model(weaponModel(id + "_stage" + st, id, st, gem)).end();
             }
+        }
+    }
+
+    /** B2b: the rush trophy's item: the Titans' medallion, and per rush (the item property celestialascent:rush, client.TrialClient) its own. */
+    private void rushTrophy() {
+        ResourceLocation rush = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "rush");
+        var base = withExistingParent("rush_trophy", modLoc("block/rush_trophy_titans"));
+        for (com.celestialascent.trial.Rush r : com.celestialascent.trial.Rush.values()) {
+            if (r.ordinal() == 0) continue;
+            base.override().predicate(rush, r.ordinal()).model(withExistingParent("rush_trophy_" + r.key(), modLoc("block/rush_trophy_" + r.key()))).end();
         }
     }
 

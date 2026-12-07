@@ -73,6 +73,7 @@ public class BlockStateGen extends BlockStateProvider {
                     : generated ? !ready(null, name)
                     : block instanceof PylonBlock ? !ready(name) || !ready(name + "_restored")
                     : block instanceof StarGatePedestalBlock ? !ready(name) || !ready(name + "_head")
+                    : block instanceof com.celestialascent.trial.RushTrophyBlock ? !ready(name + "_titans")
                     : !ready(name)) {
                 SKIPPED.add(name);
                 continue;
@@ -104,6 +105,11 @@ public class BlockStateGen extends BlockStateProvider {
                     int y = switch (d) { case EAST -> 90; case SOUTH -> 180; case WEST -> 270; default -> 0; };
                     return ConfiguredModel.builder().modelFile(cross).rotationX(x).rotationY(y).build();
                 }, AmethystClusterBlock.WATERLOGGED);
+            } else if (block instanceof com.celestialascent.trial.RushTrophyBlock) {
+                // B2b: one model per rush (its emblem), turned with its facing; the tier is the frame's tint (client.TrialClient).
+                getVariantBuilder(block).forAllStates(st -> ConfiguredModel.builder()
+                        .modelFile(existing(name + "_" + st.getValue(com.celestialascent.trial.RushTrophyBlock.RUSH).key()))
+                        .rotationY(((int) st.getValue(FacingBlock.FACING).toYRot() + 180) % 360).build());
             } else if (block instanceof FacingBlock) {
                 horizontalBlock(block, placed(name));
             } else if (block == TrialItems.TRIAL_STONE.get()) {

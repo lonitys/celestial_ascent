@@ -39,7 +39,7 @@ public class BlockTagGen extends BlockTagsProvider {
         // B2b: the Trial's blocks break fastest with a pickaxe; the altar wants a diamond one, as obsidian.
         tag(BlockTags.MINEABLE_WITH_PICKAXE).add(com.celestialascent.trial.TrialItems.TRIAL_ALTAR.get(), com.celestialascent.trial.TrialItems.TRIAL_STONE.get(),
                 com.celestialascent.trial.TrialItems.TRIAL_BRICKS.get(), com.celestialascent.trial.TrialItems.TRIAL_LAMP.get(),
-                com.celestialascent.trial.TrialItems.RETURN_BEACON.get());
+                com.celestialascent.trial.TrialItems.RETURN_BEACON.get(), com.celestialascent.trial.TrialItems.RUSH_TROPHY.get());
         tag(BlockTags.NEEDS_DIAMOND_TOOL).add(com.celestialascent.trial.TrialItems.TRIAL_ALTAR.get());
         // What block_rot may take from a ruin: rails and bars, never stairs or slabs (roofs, arches and landings are built of
         // them, and one rotted stair would leave the rest of its row hanging). tools/ruins/checks.py reads this tag.

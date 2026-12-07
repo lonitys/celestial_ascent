@@ -1,0 +1,304 @@
+{
+  "variants": {
+    "facing=east,rush=empire_abyss,tier=1": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 90
+    },
+    "facing=east,rush=empire_abyss,tier=2": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 90
+    },
+    "facing=east,rush=empire_abyss,tier=3": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 90
+    },
+    "facing=east,rush=empire_abyss,tier=4": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 90
+    },
+    "facing=east,rush=empire_abyss,tier=5": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 90
+    },
+    "facing=east,rush=great,tier=1": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 90
+    },
+    "facing=east,rush=great,tier=2": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 90
+    },
+    "facing=east,rush=great,tier=3": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 90
+    },
+    "facing=east,rush=great,tier=4": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 90
+    },
+    "facing=east,rush=great,tier=5": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 90
+    },
+    "facing=east,rush=stars,tier=1": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 90
+    },
+    "facing=east,rush=stars,tier=2": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 90
+    },
+    "facing=east,rush=stars,tier=3": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 90
+    },
+    "facing=east,rush=stars,tier=4": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 90
+    },
+    "facing=east,rush=stars,tier=5": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 90
+    },
+    "facing=east,rush=titans,tier=1": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 90
+    },
+    "facing=east,rush=titans,tier=2": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 90
+    },
+    "facing=east,rush=titans,tier=3": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 90
+    },
+    "facing=east,rush=titans,tier=4": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 90
+    },
+    "facing=east,rush=titans,tier=5": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 90
+    },
+    "facing=north,rush=empire_abyss,tier=1": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss"
+    },
+    "facing=north,rush=empire_abyss,tier=2": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss"
+    },
+    "facing=north,rush=empire_abyss,tier=3": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss"
+    },
+    "facing=north,rush=empire_abyss,tier=4": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss"
+    },
+    "facing=north,rush=empire_abyss,tier=5": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss"
+    },
+    "facing=north,rush=great,tier=1": {
+      "model": "celestialascent:block/rush_trophy_great"
+    },
+    "facing=north,rush=great,tier=2": {
+      "model": "celestialascent:block/rush_trophy_great"
+    },
+    "facing=north,rush=great,tier=3": {
+      "model": "celestialascent:block/rush_trophy_great"
+    },
+    "facing=north,rush=great,tier=4": {
+      "model": "celestialascent:block/rush_trophy_great"
+    },
+    "facing=north,rush=great,tier=5": {
+      "model": "celestialascent:block/rush_trophy_great"
+    },
+    "facing=north,rush=stars,tier=1": {
+      "model": "celestialascent:block/rush_trophy_stars"
+    },
+    "facing=north,rush=stars,tier=2": {
+      "model": "celestialascent:block/rush_trophy_stars"
+    },
+    "facing=north,rush=stars,tier=3": {
+      "model": "celestialascent:block/rush_trophy_stars"
+    },
+    "facing=north,rush=stars,tier=4": {
+      "model": "celestialascent:block/rush_trophy_stars"
+    },
+    "facing=north,rush=stars,tier=5": {
+      "model": "celestialascent:block/rush_trophy_stars"
+    },
+    "facing=north,rush=titans,tier=1": {
+      "model": "celestialascent:block/rush_trophy_titans"
+    },
+    "facing=north,rush=titans,tier=2": {
+      "model": "celestialascent:block/rush_trophy_titans"
+    },
+    "facing=north,rush=titans,tier=3": {
+      "model": "celestialascent:block/rush_trophy_titans"
+    },
+    "facing=north,rush=titans,tier=4": {
+      "model": "celestialascent:block/rush_trophy_titans"
+    },
+    "facing=north,rush=titans,tier=5": {
+      "model": "celestialascent:block/rush_trophy_titans"
+    },
+    "facing=south,rush=empire_abyss,tier=1": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 180
+    },
+    "facing=south,rush=empire_abyss,tier=2": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 180
+    },
+    "facing=south,rush=empire_abyss,tier=3": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 180
+    },
+    "facing=south,rush=empire_abyss,tier=4": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 180
+    },
+    "facing=south,rush=empire_abyss,tier=5": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 180
+    },
+    "facing=south,rush=great,tier=1": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 180
+    },
+    "facing=south,rush=great,tier=2": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 180
+    },
+    "facing=south,rush=great,tier=3": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 180
+    },
+    "facing=south,rush=great,tier=4": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 180
+    },
+    "facing=south,rush=great,tier=5": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 180
+    },
+    "facing=south,rush=stars,tier=1": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 180
+    },
+    "facing=south,rush=stars,tier=2": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 180
+    },
+    "facing=south,rush=stars,tier=3": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 180
+    },
+    "facing=south,rush=stars,tier=4": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 180
+    },
+    "facing=south,rush=stars,tier=5": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 180
+    },
+    "facing=south,rush=titans,tier=1": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 180
+    },
+    "facing=south,rush=titans,tier=2": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 180
+    },
+    "facing=south,rush=titans,tier=3": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 180
+    },
+    "facing=south,rush=titans,tier=4": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 180
+    },
+    "facing=south,rush=titans,tier=5": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 180
+    },
+    "facing=west,rush=empire_abyss,tier=1": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 270
+    },
+    "facing=west,rush=empire_abyss,tier=2": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 270
+    },
+    "facing=west,rush=empire_abyss,tier=3": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 270
+    },
+    "facing=west,rush=empire_abyss,tier=4": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 270
+    },
+    "facing=west,rush=empire_abyss,tier=5": {
+      "model": "celestialascent:block/rush_trophy_empire_abyss",
+      "y": 270
+    },
+    "facing=west,rush=great,tier=1": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 270
+    },
+    "facing=west,rush=great,tier=2": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 270
+    },
+    "facing=west,rush=great,tier=3": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 270
+    },
+    "facing=west,rush=great,tier=4": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 270
+    },
+    "facing=west,rush=great,tier=5": {
+      "model": "celestialascent:block/rush_trophy_great",
+      "y": 270
+    },
+    "facing=west,rush=stars,tier=1": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 270
+    },
+    "facing=west,rush=stars,tier=2": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 270
+    },
+    "facing=west,rush=stars,tier=3": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 270
+    },
+    "facing=west,rush=stars,tier=4": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 270
+    },
+    "facing=west,rush=stars,tier=5": {
+      "model": "celestialascent:block/rush_trophy_stars",
+      "y": 270
+    },
+    "facing=west,rush=titans,tier=1": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 270
+    },
+    "facing=west,rush=titans,tier=2": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 270
+    },
+    "facing=west,rush=titans,tier=3": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 270
+    },
+    "facing=west,rush=titans,tier=4": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 270
+    },
+    "facing=west,rush=titans,tier=5": {
+      "model": "celestialascent:block/rush_trophy_titans",
+      "y": 270
+    }
+  }
+}

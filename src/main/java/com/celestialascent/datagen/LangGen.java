@@ -682,5 +682,11 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.beacon.confirm", "Use the beacon again to give up the Trial.");
         add("trial.celestialascent.beacon.left", "You left the Trial.");
         add("trial.celestialascent.aborted", "The Trial (%s) was called off: it could not go on.");
+        add("block.celestialascent.rush_trophy", "Rush Trophy");
+        add("block.celestialascent.rush_trophy.named", "%s · %s");
+        add("trial.celestialascent.rush.titans.trophy", "Titans Rush Trophy");
+        add("trial.celestialascent.rush.empire_abyss.trophy", "Empire & Abyss Rush Trophy");
+        add("trial.celestialascent.rush.stars.trophy", "Stars Rush Trophy");
+        add("trial.celestialascent.rush.great.trophy", "Great Rush Trophy");
     }
 }
