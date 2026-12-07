@@ -53,11 +53,16 @@ public final class Travel {
     }
 
     public static void teleport(Entity e, ServerLevel to, Vec3 pos) {
+        teleport(e, to, pos, e.getYRot(), e.getXRot());
+    }
+
+    /** As {@link #teleport(Entity, ServerLevel, Vec3)}, the entity then facing {@code yaw} and {@code pitch} (B2b: the Trial's arrivals and returns). */
+    public static void teleport(Entity e, ServerLevel to, Vec3 pos, float yaw, float pitch) {
         if (e instanceof ServerPlayer p) {
-            p.teleportTo(to, pos.x, pos.y, pos.z, p.getYRot(), p.getXRot());
+            p.teleportTo(to, pos.x, pos.y, pos.z, yaw, pitch);
             p.resetFallDistance();
         } else {
-            e.changeDimension(new DimensionTransition(to, pos, Vec3.ZERO, e.getYRot(), e.getXRot(), DimensionTransition.DO_NOTHING));
+            e.changeDimension(new DimensionTransition(to, pos, Vec3.ZERO, yaw, pitch, DimensionTransition.DO_NOTHING));
         }
     }
 

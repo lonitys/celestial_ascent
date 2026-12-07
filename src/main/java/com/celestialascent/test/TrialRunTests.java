@@ -7,6 +7,7 @@ import com.celestialascent.boss.ascension.AscensionAltar;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.core.ModConfig;
 import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
 import com.celestialascent.trial.TrialAltarBlock;
@@ -20,6 +21,7 @@ import com.celestialascent.trial.TrialTimings;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -34,7 +36,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -43,6 +49,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /** A run of the Trial (B2b spec §3, decisions D4 to D8, D13): the start, the bosses one after another, the pause, the win, the failure. */
 @GameTestHolder(CelestialAscent.MODID)
@@ -88,21 +96,28 @@ public final class TrialRunTests {
         h.succeed();
     }
 
-    /** Decision D4 and D6: every refusal names why and takes nothing; one run per altar; one run per player. */
+    /**
+     * Decision D4 and D6: every refusal names why and takes nothing (the starter's seals stay as they were); one run per
+     * altar; one run per player; a starter in another level than the altar's is refused (Task 14 fix).
+     */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_start_refusals", timeoutTicks = 100)
     public static void refusalsTakeNothing(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         GlobalPos altar = TrialTestKit.altar(h);
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.seals(p, 2); // two of the three a Stars run costs: every refusal below leaves both
         h.assertTrue(TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_REFUSALS) == null, "a locked rush");
         h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.refuse.locked"), "refused as locked");
+        CoreTests.eq(h, 2, AscensionAltar.seals(p), "the locked refusal took nothing");
         TrialTestKit.unlock(p, Rush.STARS, 0);
         h.assertTrue(TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.III, TrialTestKit.K_START_REFUSALS) == null, "tier III, II open");
         h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.refuse.tier"), "refused for its tier");
-        h.assertTrue(TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_REFUSALS) == null, "no seals");
+        CoreTests.eq(h, 2, AscensionAltar.seals(p), "the tier refusal took nothing");
+        h.assertTrue(TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_REFUSALS) == null, "a seal short");
         h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.refuse.missing"), "refused for what is missing");
+        CoreTests.eq(h, 2, AscensionAltar.seals(p), "the missing refusal took nothing");
         h.assertTrue(TrialRuns.get(level.getServer()).at(altar) == null, "no run");
-        TrialTestKit.seals(p, 3);
+        TrialTestKit.seals(p, 1);
         TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_REFUSALS);
         h.assertTrue(run != null, "paid: it starts");
         ServerPlayer q = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 11.5));
@@ -122,7 +137,157 @@ public final class TrialRunTests {
         h.assertTrue(TrialStart.tryStart(q, other, null, Rush.STARS, AscensionTier.I, TrialTestKit.grid(TrialTestKit.K_START_REFUSALS), TrialTimings.FAST) == null,
                 "no trial dimension");
         h.assertTrue(Bosses2Tests.received(q, "trial.celestialascent.refuse.dimension"), "refused: no dimension");
+        q.teleportTo(level.getServer().getLevel(Level.NETHER), 0.5, 100, 0.5, 0f, 0f); // away from the altar's level
+        h.assertTrue(TrialStart.tryStart(q, other, level, Rush.STARS, AscensionTier.I, TrialTestKit.grid(TrialTestKit.K_START_REFUSALS), TrialTimings.FAST) == null,
+                "a starter in another level than the altar's");
+        h.assertTrue(Bosses2Tests.received(q, "trial.celestialascent.refuse.away"), "refused: not at the altar");
+        CoreTests.eq(h, 3, AscensionAltar.seals(q), "the away refusal took nothing");
+        h.assertTrue(TrialRuns.get(level.getServer()).at(other) == null, "no run at the other altar");
         h.setBlock(otherRel, net.minecraft.world.level.block.Blocks.AIR);
+        h.succeed();
+    }
+
+    /** Decision D17: the Trial switched off refuses the start and takes nothing. In a batch of its own: it changes the config. */
+    @GameTest(template = CoreTests.FLOOR, batch = START_OFF, timeoutTicks = 100)
+    public static void trialSwitchedOffRefuses(GameTestHelper h) {
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run;
+        try {
+            ModConfig.ASCENSION_TRIAL_ENABLED.set(false);
+            run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_OFF);
+        } finally {
+            restoreTrialSwitch(h.getLevel());
+        }
+        h.assertTrue(run == null, "no run while the Trial is off");
+        h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.refuse.off"), "refused: the Trial is off");
+        CoreTests.eq(h, 3, AscensionAltar.seals(p), "nothing taken");
+        h.assertTrue(TrialRuns.get(h.getLevel().getServer()).at(altar) == null, "no run at the altar");
+        h.succeed();
+    }
+
+    static final String START_OFF = "b2b_start_off";
+
+    @AfterBatch(batch = START_OFF)
+    public static void restoreTrialSwitch(ServerLevel level) {
+        ModConfig.ASCENSION_TRIAL_ENABLED.set(true);
+    }
+
+    /**
+     * Decision D6: with every arena slot taken (cheap runs in no level fill the store) the start is refused and takes
+     * nothing. In a batch of its own: it fills the server's run store, emptied again before the test returns.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_start_full", timeoutTicks = 100)
+    public static void everySlotTakenRefuses(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRuns runs = TrialRuns.get(level.getServer());
+        List<TrialRun> fillers = new ArrayList<>();
+        TrialTestKit.afterTest(h, () -> fillers.forEach(runs::remove)); // should the test fail midway
+        TrialRun run;
+        try {
+            for (int slot = 0; slot < TrialRuns.SLOTS; slot++) {
+                TrialRun filler = TrialTestKit.cheapRun(slot, List.of());
+                if (runs.add(filler)) fillers.add(filler);
+            }
+            CoreTests.eq(h, -1, runs.freeSlot(), "every slot taken");
+            run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_FULL);
+        } finally {
+            fillers.forEach(runs::remove);
+        }
+        h.assertTrue(run == null, "no run with every slot taken");
+        h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.refuse.full"), "refused: every arena in use");
+        CoreTests.eq(h, 3, AscensionAltar.seals(p), "nothing taken");
+        h.assertTrue(runs.at(altar) == null && runs.freeSlot() == 0, "no run at the altar, the store empty again");
+        h.succeed();
+    }
+
+    /**
+     * Decision D5: the roster leaves out a friend within 8 who is already in a run, a dead one, and one in another level
+     * (the Nether) at coordinates within 8 of the altar's; each stays where they are.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_start_excluded", timeoutTicks = 100)
+    public static void rosterLeavesOutTheBusyTheDeadAndTheElsewhere(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer starter = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(12.5, 2, 8.5));
+        ServerPlayer busy = TrialTestKit.playerOnFloor(h, new Vec3(4.5, 2, 8.5));
+        ServerPlayer dead = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 11.5));
+        ServerPlayer elsewhere = TrialTestKit.playerOnFloor(h, new Vec3(10.5, 2, 10.5));
+        Vec3 there = elsewhere.position();
+        ServerLevel nether = level.getServer().getLevel(Level.NETHER);
+        elsewhere.teleportTo(nether, there.x, there.y, there.z, 0f, 0f);
+        h.assertTrue(elsewhere.level() == nether && elsewhere.position().distanceTo(Vec3.atCenterOf(altar.pos())) < TrialStart.ROSTER_RADIUS,
+                "in the Nether within 8 of the altar's coordinates: " + elsewhere.position());
+        dead.hurt(dead.damageSources().genericKill(), Float.MAX_VALUE);
+        h.assertTrue(dead.isDeadOrDying(), "the dead friend is dead");
+        TrialRuns runs = TrialRuns.get(level.getServer());
+        TrialRun other = TrialTestKit.cheapRun(TrialRuns.SLOTS - 1, List.of(busy.getUUID()));
+        h.assertTrue(runs.add(other) && runs.runOf(busy.getUUID()) == other, "the busy friend is in another run");
+        TrialTestKit.afterTest(h, () -> runs.remove(other));
+        Vec3 busyAt = busy.position(), deadAt = dead.position();
+        TrialTestKit.unlock(starter, Rush.STARS, 0);
+        TrialTestKit.seals(starter, 3);
+        TrialRun run;
+        try {
+            run = TrialTestKit.start(h, starter, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_EXCLUDED);
+        } finally {
+            runs.remove(other);
+        }
+        h.assertTrue(run != null, "the run started");
+        CoreTests.eq(h, Set.of(starter.getUUID(), friend.getUUID()), run.roster(), "the starter and the friend; not the busy, the dead or the one elsewhere");
+        h.assertTrue(busy.level() == level && busy.position().distanceTo(busyAt) < 0.01, "the busy friend stays");
+        h.assertTrue(dead.level() == level && dead.position().distanceTo(deadAt) < 0.01, "the dead friend stays");
+        h.assertTrue(elsewhere.level() == nether && elsewhere.position().distanceTo(there) < 0.01, "the friend elsewhere stays");
+        h.assertTrue(TrialArena.inside(run.centre(), friend.position()), "the friend went: " + friend.position());
+        h.succeed();
+    }
+
+    /** The players whose dismount throws while {@link #DISMOUNT_THROWS} listens (a broken mod's listener). */
+    private static final Set<UUID> THROW_ON_DISMOUNT = ConcurrentHashMap.newKeySet();
+    /** One instance, so the bus can unregister it. */
+    private static final Consumer<EntityMountEvent> DISMOUNT_THROWS = e -> {
+        if (e.isDismounting() && THROW_ON_DISMOUNT.contains(e.getEntityMounting().getUUID())) {
+            throw new IllegalStateException("a test's broken dismount listener");
+        }
+    };
+
+    /**
+     * Task 14 fix: a teleport that throws for one player (a broken listener on their dismount: the teleport takes them off
+     * their pig first) stops neither the others' teleports nor the run, which stays registered with what was paid.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_start_guarded", timeoutTicks = 100)
+    public static void oneFailedTeleportStopsNothingElse(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer starter = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer rider = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(5.5, 2, 8.5));
+        Pig pig = h.spawn(EntityType.PIG, new Vec3(11.5, 2, 8.5));
+        h.assertTrue(rider.startRiding(pig, true), "the rider on the pig");
+        TrialTestKit.unlock(starter, Rush.STARS, 0);
+        TrialTestKit.seals(starter, 3);
+        THROW_ON_DISMOUNT.add(rider.getUUID());
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, EntityMountEvent.class, DISMOUNT_THROWS);
+        TrialRun run;
+        try {
+            run = TrialTestKit.start(h, starter, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_GUARDED);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(DISMOUNT_THROWS);
+            THROW_ON_DISMOUNT.clear();
+        }
+        h.assertTrue(run != null, "the start went through");
+        CoreTests.eq(h, Set.of(starter.getUUID(), rider.getUUID(), friend.getUUID()), run.roster(), "all three on the roster");
+        h.assertTrue(TrialRuns.get(level.getServer()).at(altar) == run, "the run stays registered");
+        h.assertTrue(TrialSaveTests.same(List.of(new ItemStack(AscensionItems.SEAL.get(), 3)), run.paid()), "what was paid kept for a refund");
+        for (ServerPlayer p : List.of(starter, friend)) h.assertTrue(TrialArena.inside(run.centre(), p.position()), "arrived in the arena: " + p.position());
+        h.assertFalse(TrialArena.inside(run.centre(), rider.position()), "the rider's teleport failed: " + rider.position());
         h.succeed();
     }
 

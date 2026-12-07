@@ -663,6 +663,7 @@ public class LangGen extends LanguageProvider {
         add("item.celestialascent.trial_star", "Trial Star");
         add("trial.celestialascent.refuse.off", "The Trial is off on this server.");
         add("trial.celestialascent.refuse.dimension", "This server has no Trial dimension.");
+        add("trial.celestialascent.refuse.away", "You are not at this altar: start the Trial from beside it.");
         add("trial.celestialascent.refuse.running", "A Trial is already running at this altar.");
         add("trial.celestialascent.refuse.in_run", "You are already in a Trial.");
         add("trial.celestialascent.refuse.locked", "%s is locked: %s");

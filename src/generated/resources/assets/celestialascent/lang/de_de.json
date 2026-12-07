@@ -908,6 +908,7 @@
   "trial.celestialascent.delivered": "Was dir die Prüfung oder eine Beschwörung schuldete, ist bei dir: eine Rückerstattung nach einem Serverstopp oder Belohnungen, die nicht ins Inventar passten.",
   "trial.celestialascent.failed": "Die Prüfung ist gescheitert (%s): Niemand ist mehr in der Arena, und ihre Kosten sind verbraucht.",
   "trial.celestialascent.refuse.arena": "Die Arena der Prüfung konnte nicht gebaut werden.",
+  "trial.celestialascent.refuse.away": "Du bist nicht an diesem Altar: Beginne die Prüfung direkt neben ihm.",
   "trial.celestialascent.refuse.dimension": "Dieser Server hat keine Prüfungsdimension.",
   "trial.celestialascent.refuse.full": "Alle Arenen der Prüfung sind belegt.",
   "trial.celestialascent.refuse.in_run": "Du bist bereits in einer Prüfung.",

@@ -908,6 +908,7 @@
   "trial.celestialascent.delivered": "What the Trial or a summoning owed you is back with you: a refund after a server stop, or rewards that did not fit.",
   "trial.celestialascent.failed": "The Trial failed (%s): nobody is left in the arena, and its costs are spent.",
   "trial.celestialascent.refuse.arena": "The Trial's arena could not be built.",
+  "trial.celestialascent.refuse.away": "You are not at this altar: start the Trial from beside it.",
   "trial.celestialascent.refuse.dimension": "This server has no Trial dimension.",
   "trial.celestialascent.refuse.full": "Every arena of the Trial is in use.",
   "trial.celestialascent.refuse.in_run": "You are already in a Trial.",

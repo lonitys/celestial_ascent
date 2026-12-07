@@ -1,6 +1,8 @@
 package com.celestialascent.trial;
 
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.core.Travel;
+import com.mojang.logging.LogUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -12,6 +14,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -27,12 +30,17 @@ public final class TrialStart {
 
     /** Players this close to the altar, in its level, go with the starter (spec §3). */
     public static final double ROSTER_RADIUS = 8;
+    private static final Logger LOGGER = LogUtils.getLogger();
 
-    /** Why {@code starter} cannot start this run now, or null (decisions D4, D6, D17). */
+    /**
+     * Why {@code starter} cannot start this run now, or null (decisions D4, D6, D17). A starter in another level than the
+     * altar's is refused ({@code refuse.away}): the roster is taken round the altar, in its level.
+     */
     public static @Nullable Component refusal(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, Rush rush, AscensionTier tier) {
         TrialRuns runs = TrialRuns.get(starter.server);
         if (!TrialConfig.enabled()) return Component.translatable("trial.celestialascent.refuse.off");
         if (arena == null) return Component.translatable("trial.celestialascent.refuse.dimension");
+        if (!altar.dimension().equals(starter.level().dimension())) return Component.translatable("trial.celestialascent.refuse.away");
         if (runs.at(altar) != null) return Component.translatable("trial.celestialascent.refuse.running");
         if (runs.runOf(starter.getUUID()) != null) return Component.translatable("trial.celestialascent.refuse.in_run");
         if (!rush.unlocked(starter)) return Component.translatable("trial.celestialascent.refuse.locked", rush.title(), rush.condition());
@@ -42,13 +50,18 @@ public final class TrialStart {
         return null;
     }
 
-    /** The roster (decision D5): the starter, then every other player within 8 of the altar in its level, alive, no spectator, in no run. */
-    public static List<ServerPlayer> whoGoes(ServerPlayer starter, BlockPos altar) {
+    /**
+     * The roster (decision D5): the starter, then every other player within 8 of the altar in the altar's level (read from
+     * its position, not the starter's), alive, no spectator, in no run.
+     */
+    public static List<ServerPlayer> whoGoes(ServerPlayer starter, GlobalPos altar) {
         TrialRuns runs = TrialRuns.get(starter.server);
-        Vec3 c = Vec3.atCenterOf(altar);
         List<ServerPlayer> out = new ArrayList<>();
         out.add(starter);
-        for (ServerPlayer p : starter.serverLevel().getEntitiesOfClass(ServerPlayer.class, new AABB(altar).inflate(ROSTER_RADIUS))) {
+        ServerLevel level = starter.server.getLevel(altar.dimension());
+        if (level == null) return out;
+        Vec3 c = Vec3.atCenterOf(altar.pos());
+        for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, new AABB(altar.pos()).inflate(ROSTER_RADIUS))) {
             if (p == starter || !p.isAlive() || p.isSpectator() || p.distanceToSqr(c) > ROSTER_RADIUS * ROSTER_RADIUS) continue;
             if (runs.runOf(p.getUUID()) != null) continue;
             out.add(p);
@@ -63,6 +76,10 @@ public final class TrialStart {
      * second run at one altar) what was paid goes straight back and the start is refused; the arena's chunks stay loaded
      * for the run's life; the roster lands on the arrival spots, each player facing C ({@link TrialArena#arrivalYaw}); the
      * run arrives until now + the arrival time (decision D7).
+     * <p>
+     * Each player's teleport is guarded: one that throws (a broken listener of another mod) is logged and stops neither the
+     * others nor the run, which stays registered with what was paid (refunded should a stop abort it, decision D15); the
+     * flow's next step drops that player, who never reached the arena's box (TrialFlow.dropTheGone).
      */
     public static @Nullable TrialRun tryStart(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, Rush rush, AscensionTier tier,
                                               TrialArena.Grid grid, TrialTimings timings) {
@@ -75,13 +92,14 @@ public final class TrialStart {
             return null;
         }
         BlockPos centre = grid.centre(slot);
-        List<ServerPlayer> going = whoGoes(starter, altar.pos());
+        List<ServerPlayer> going = whoGoes(starter, altar);
         List<ItemStack> paid = rush.pay(starter, tier);
         List<UUID> roster = going.stream().map(Entity::getUUID).toList();
         TrialRun run = new TrialRun(UUID.randomUUID(), altar, arena.dimension(), slot, centre, rush, tier, timings, starter.getUUID(), paid, roster,
                 arena.getGameTime() + timings.arrival());
         // Before the teleport: a change of level into the run's own is no leaving (TrialEvents). The refusal's check of this
-        // altar ran in this very tick, so the store never says no here; if it does, the run already there stays.
+        // altar ran in this very tick, so the store never says no here (no test can reach this branch: nothing runs between
+        // that check and this add); if it does, the run already there stays and what was just paid goes back.
         if (!runs.add(run)) {
             giveBack(starter, paid);
             refuse(starter, Component.translatable("trial.celestialascent.refuse.running"));
@@ -89,10 +107,12 @@ public final class TrialStart {
         }
         TrialArena.force(arena, centre, true);
         for (int i = 0; i < going.size(); i++) {
-            Vec3 at = TrialArena.arrival(centre, i);
             ServerPlayer p = going.get(i);
-            p.teleportTo(arena, at.x, at.y, at.z, TrialArena.arrivalYaw(i), 0f);
-            p.resetFallDistance();
+            try {
+                Travel.teleport(p, arena, TrialArena.arrival(centre, i), TrialArena.arrivalYaw(i), 0f);
+            } catch (RuntimeException e) {
+                LOGGER.error("Trial run {}: the teleport of {} into the arena failed; the others go on", run.id(), p.getGameProfile().getName(), e);
+            }
         }
         return run;
     }

@@ -18,10 +18,12 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestRunner;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -29,6 +31,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -37,6 +40,7 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -115,6 +119,20 @@ final class TrialTestKit {
     static final int K_FLOW_SEQUENCE = 16, K_FLOW_FAILURE = 17, K_FLOW_MISSING = 18;
     /** The flow's guards (Task 15, out of the planned range): the win held through the last death scene, a corpse that never goes, a death undone. */
     static final int K_FLOW_WON_EMPTY = 41, K_FLOW_CORPSE = 42, K_FLOW_UNDONE = 43;
+    /** The start's missing tests (Task 14 fix, out of the planned range): the switch off, every slot full, the roster's exclusions, a failed teleport. */
+    static final int K_START_OFF = 44, K_START_FULL = 45, K_START_EXCLUDED = 46, K_START_GUARDED = 47;
+
+    /** A level no server has: a run there needs no arena, and TrialFlow ends it at its next step (its level is missing). */
+    static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
+
+    /**
+     * A cheap run in {@link #NOWHERE} (no arena, no chunks, nothing paid) holding {@code slot}, with this roster, at an
+     * altar of its own there (one per slot). Not added: the caller adds it to TrialRuns and takes it out again.
+     */
+    static TrialRun cheapRun(int slot, Collection<UUID> roster) {
+        return new TrialRun(UUID.randomUUID(), GlobalPos.of(NOWHERE, new BlockPos(slot, 0, 0)), NOWHERE, slot, BlockPos.ZERO, Rush.STARS,
+                AscensionTier.I, TrialTimings.FAST, UUID.randomUUID(), List.of(), roster, 0);
+    }
 
     /** Test {@code k}'s grid: origins 8192 blocks apart, C at y 151 (the floor's top at 150), far from the GameTest grid. */
     static TrialArena.Grid grid(int k) {

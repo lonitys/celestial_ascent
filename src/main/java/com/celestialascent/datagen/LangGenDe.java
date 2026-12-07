@@ -691,6 +691,7 @@ public class LangGenDe extends LanguageProvider {
         de("item.celestialascent.trial_star", "Prüfungsstern");
         de("trial.celestialascent.refuse.off", "Die Prüfung ist auf diesem Server abgeschaltet.");
         de("trial.celestialascent.refuse.dimension", "Dieser Server hat keine Prüfungsdimension.");
+        de("trial.celestialascent.refuse.away", "Du bist nicht an diesem Altar: Beginne die Prüfung direkt neben ihm.");
         de("trial.celestialascent.refuse.running", "An diesem Altar läuft bereits eine Prüfung.");
         de("trial.celestialascent.refuse.in_run", "Du bist bereits in einer Prüfung.");
         de("trial.celestialascent.refuse.locked", "%s ist gesperrt: %s");
