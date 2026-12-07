@@ -52,7 +52,9 @@ public class VoidAbilities implements ArmorAbility {
      * Where the void rescue puts a wearer back: its last footing if it stood in this level; with none here, the shared
      * spawn position, but only in the overworld, whose spawn it is; else nowhere, and the void claims the wearer as it would
      * anyone. A footing (or the spawn) of another level lies over this level's void, and the rescue would loop until the
-     * void's damage killed the wearer.
+     * void's damage killed the wearer. One footing per wearer, with its level: the last ground it stood on anywhere. So in a
+     * level where it has no footing (but the overworld, with its spawn) there is no rescue: an Ascendant wearer, immune to the
+     * void's damage, flies back up.
      */
     private BlockPos rescueSpot(ServerPlayer p) {
         Footing f = lastFooting.get(p.getUUID());

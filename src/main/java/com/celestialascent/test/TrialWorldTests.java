@@ -35,13 +35,18 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** The Trial's world (B2b decisions A, B, C): its dimension, its blocks, its arena. */
 @GameTestHolder(CelestialAscent.MODID)
@@ -338,15 +343,39 @@ public final class TrialWorldTests {
         Vec3 pad = TrialArena.arrival(c, 0);
         CoreTests.eq(h, new Vec3(c.getX() + 0.5, c.getY(), c.getZ() + 30.5), pad, "the first arrival spot on the pad");
         h.assertTrue(level.getBlockState(BlockPos.containing(pad).below()).is(TrialItems.TRIAL_BRICKS.get()), "the pad's bricks");
-        for (int i = 0; i <= 120; i++) { // any roster size: never in the beacon, the wall or a pillar, always on the floor
-            BlockPos at = BlockPos.containing(TrialArena.arrival(c, i));
-            h.assertTrue(level.getBlockState(at).isAir() && level.getBlockState(at.above()).isAir() && !level.getBlockState(at.below()).isAir(),
-                    "arrival spot " + i + " free and on the floor at " + at.subtract(c));
+        // Task 10 fix: the arrival arcs. Every spot of any roster size (each distinct spot, then the shared ones after them) is
+        // free and on the floor, never in the beacon, the wall or a pillar; at least 26 from C, where the first boss spawns;
+        // south of C within 75 degrees of the axis. The distinct spots stand apart, so up to that many players stand alone.
+        int spots = TrialArena.ARRIVAL_SPOTS;
+        h.assertTrue(spots >= 120, "room for a large roster: " + spots + " spots");
+        List<Vec3> distinct = new ArrayList<>();
+        for (int i = 0; i <= Math.max(120, 2 * spots); i++) {
+            Vec3 v = TrialArena.arrival(c, i);
+            BlockPos at = BlockPos.containing(v);
+            if (!level.getBlockState(at).isAir() || !level.getBlockState(at.above()).isAir() || level.getBlockState(at.below()).isAir()) {
+                h.fail("arrival spot " + i + " free and on the floor at " + at.subtract(c));
+            }
+            double dx = v.x - (c.getX() + 0.5), dz = v.z - (c.getZ() + 0.5), r = Math.hypot(dx, dz);
+            if (r < 26) h.fail("arrival spot " + i + " at least 26 from C, not " + r + " (at " + at.subtract(c) + ")");
+            if (dz <= 0 || Math.toDegrees(Math.atan2(Math.abs(dx), dz)) > TrialArena.ARRIVAL_HALF_ANGLE + 1e-6) {
+                h.fail("arrival spot " + i + " south of C within " + TrialArena.ARRIVAL_HALF_ANGLE + " degrees of the axis: " + at.subtract(c));
+            }
+            if (i < spots) distinct.add(v);
         }
-        // The sweep (decision D10): a mob and a test player inside, an item and an XP orb.
+        for (int i = 0; i < distinct.size(); i++) {
+            for (int j = i + 1; j < distinct.size(); j++) {
+                if (distinct.get(i).distanceTo(distinct.get(j)) < 1.45) h.fail("arrival spots " + i + " and " + j + " stand apart");
+            }
+        }
+        // The sweep (decision D10): a mob and a test player inside, an item and an XP orb; a mob just outside its box (50 from C).
         Pig pig = EntityType.PIG.create(level);
         pig.moveTo(c.getX() + 5.5, c.getY(), c.getZ() + 5.5);
         level.addFreshEntity(pig);
+        Pig outside = EntityType.PIG.create(level);
+        outside.moveTo(c.getX() + 0.5 + 50, c.getY(), c.getZ() + 0.5);
+        level.addFreshEntity(outside);
+        TrialTestKit.afterTest(h, outside::discard); // outside the arena's box: the arena's cleanup would leave it
+        h.assertTrue(level.getEntitiesOfClass(Pig.class, outside.getBoundingBox()).contains(outside), "the outside pig is in a loaded chunk");
         ItemEntity item = new ItemEntity(level, c.getX() + 4.5, c.getY(), c.getZ() + 4.5, new ItemStack(Items.DIAMOND));
         level.addFreshEntity(item);
         ExperienceOrb orb = new ExperienceOrb(level, c.getX() + 3.5, c.getY(), c.getZ() + 3.5, 5);
@@ -355,11 +384,41 @@ public final class TrialWorldTests {
         h.assertTrue(TrialArena.sweep(level, c) >= 1, "the sweep discarded something");
         h.assertTrue(pig.isRemoved(), "the mob is gone");
         h.assertFalse(item.isRemoved() || orb.isRemoved() || p.isRemoved(), "items, XP orbs and players stay");
+        h.assertFalse(outside.isRemoved(), "the sweep spares a mob outside its box");
+        outside.discard();
+        item.discard(); // the clear pass's check below wants no item in the arena
+        orb.discard();
         // Coordinator answer 11: a stray block and a water source left over the floor are gone after the next placement.
         level.setBlock(c.offset(5, 1, 5), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);  // the floor + 2
         level.setBlock(c.offset(-5, 0, 5), Blocks.WATER.defaultBlockState(), Block.UPDATE_CLIENTS); // the floor + 1, a source
+        // Task 10 fix: a chest with an item in it goes without spilling it into the arena. The clear pass keeps to radius 40.5
+        // (the wall's ring stays as it was, a block on its inner ring over its top as well: the template writes no air) and to
+        // C + 12 (a block one over that stays).
+        BlockPos chest = c.offset(7, 0, -7), onWall = c.offset(41, 9, 0), high = c.offset(3, TrialArena.CLEAR_PASS_TOP + 1, 3);
+        level.setBlock(chest, Blocks.CHEST.defaultBlockState(), Block.UPDATE_CLIENTS);
+        h.assertTrue(level.getBlockEntity(chest) instanceof ChestBlockEntity, "a chest");
+        ((ChestBlockEntity) level.getBlockEntity(chest)).setItem(0, new ItemStack(Items.DIAMOND, 5));
+        level.setBlock(onWall, Blocks.GOLD_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
+        level.setBlock(high, Blocks.GOLD_BLOCK.defaultBlockState(), Block.UPDATE_CLIENTS);
+        Map<BlockPos, BlockState> wall = new HashMap<>();
+        for (int dx = -43; dx <= 43; dx++) {
+            for (int dz = -43; dz <= 43; dz++) {
+                double r = Math.hypot(dx, dz);
+                if (r <= TrialArena.FLOOR_RADIUS || r > TrialArena.WALL_RADIUS) continue;
+                for (int y = 0; y <= TrialArena.CLEAR_PASS_TOP; y++) wall.put(c.offset(dx, y, dz), level.getBlockState(c.offset(dx, y, dz)));
+            }
+        }
+        h.assertTrue(wall.get(onWall).is(Blocks.GOLD_BLOCK), "the block on the wall's inner ring is in the wall's snapshot");
         h.assertTrue(TrialArena.place(level, c), "placed again");
         h.assertTrue(level.getBlockState(c.offset(5, 1, 5)).isAir() && level.getFluidState(c.offset(-5, 0, 5)).isEmpty(), "the leftovers are gone");
+        h.assertTrue(level.getBlockState(chest).isAir(), "the chest is gone");
+        CoreTests.eq(h, List.of(), level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(c)), "no item spilled into the arena");
+        List<String> changed = new ArrayList<>();
+        wall.forEach((q, s) -> {
+            if (level.getBlockState(q) != s && changed.size() < 8) changed.add(q.subtract(c) + ": " + s + " -> " + level.getBlockState(q));
+        });
+        CoreTests.eq(h, List.of(), changed, "the clear pass leaves the wall's ring (past 40.5) as it was");
+        h.assertTrue(level.getBlockState(high).is(Blocks.GOLD_BLOCK), "a block over C + 12 stays");
         BlockPos pillar = c.offset(TrialArena.pillars().get(0));
         h.assertTrue(level.getBlockState(pillar.above(TrialArena.PILLAR_HEIGHT - 1)).is(TrialItems.TRIAL_LAMP.get())
                 && level.getBlockState(c.offset(TrialArena.BEACON)).is(TrialItems.RETURN_BEACON.get()), "the pillars and the beacon stand");

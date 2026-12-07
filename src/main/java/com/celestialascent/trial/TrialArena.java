@@ -5,6 +5,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Clearable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -43,8 +44,13 @@ public final class TrialArena {
     /** The Return Beacon relative to C; the arrival pad's distance south of C. */
     public static final BlockPos BEACON = new BlockPos(0, 0, 36);
     public static final int ARRIVAL_Z = 30;
-    /** Rows of arrival spots, three abreast, 1.5 apart from the pad toward C (z 30.5 down to 5); more players share spots. */
-    public static final int ARRIVAL_ROWS = 18;
+    /**
+     * The arrival arcs south of C (Task 10 fix), their radii in the order they fill: the pad's, then 3 outside it, then 3
+     * inside it. A spot every {@link #ARRIVAL_STEP} blocks along an arc, at most {@link #ARRIVAL_HALF_ANGLE} degrees either
+     * side of the south axis, none within {@link #ARRIVAL_CLEARANCE} of the beacon or a pillar.
+     */
+    public static final List<Double> ARRIVAL_RINGS = List.of((double) ARRIVAL_Z, ARRIVAL_Z + 3.0, ARRIVAL_Z - 3.0);
+    public static final double ARRIVAL_STEP = 1.5, ARRIVAL_HALF_ANGLE = 75, ARRIVAL_CLEARANCE = 1.5;
     /** Coordinator answer 11: the clear pass's top over C (C is the floor's top + 1). */
     public static final int CLEAR_PASS_TOP = 12;
     /** The sweep's (and a player's "in the arena") radius round C. */
@@ -78,7 +84,8 @@ public final class TrialArena {
     /**
      * The clear pass (coordinator answer 11): every non-air block and every fluid within {@link #FLOOR_RADIUS} of C's column,
      * from C (the floor's top + 1) up to C + {@link #CLEAR_PASS_TOP}, set to air without drops: a block or water a run left
-     * behind (an edit no removal restored) never stays for the next run.
+     * behind (an edit no removal restored) never stays for the next run. A block entity's contents are cleared first (Task 10
+     * fix), so a container spills nothing into the arena.
      */
     static void clear(ServerLevel level, BlockPos c) {
         BlockState air = Blocks.AIR.defaultBlockState();
@@ -89,7 +96,9 @@ public final class TrialArena {
                 for (int y = 0; y <= CLEAR_PASS_TOP; y++) {
                     p.set(c.getX() + dx, c.getY() + y, c.getZ() + dz);
                     BlockState s = level.getBlockState(p);
-                    if (!s.isAir() || !s.getFluidState().isEmpty()) level.setBlock(p, air, Block.UPDATE_CLIENTS);
+                    if (s.isAir() && s.getFluidState().isEmpty()) continue;
+                    if (s.hasBlockEntity()) Clearable.tryClear(level.getBlockEntity(p));
+                    level.setBlock(p, air, Block.UPDATE_CLIENTS);
                 }
             }
         }
@@ -104,7 +113,11 @@ public final class TrialArena {
         return out;
     }
 
-    /** Force-loads the covered chunks for a run's life ({@code on}), or lets them go. */
+    /**
+     * Force-loads the covered chunks for a run's life ({@code on}), or lets them go. Forced chunks are a set, not a counter:
+     * forcing twice or letting go twice is harmless, and one release lets a chunk go whoever else forced it. The run manager
+     * forces them at a run's start and lets them go at its end (Tasks 14 to 17).
+     */
     public static void force(ServerLevel level, BlockPos centre, boolean on) {
         for (ChunkPos c : chunks(centre)) level.setChunkForced(c.x, c.z, on);
     }
@@ -119,16 +132,53 @@ public final class TrialArena {
         return out;
     }
 
+    /** The arrival spots relative to C's centre (x and z), arc after arc; the first two arcs' (radius 30 and 33) alone. */
+    private static final List<Vec3> ARRIVALS = arcs(ARRIVAL_RINGS), OUTER_ARRIVALS = arcs(ARRIVAL_RINGS.subList(0, 2));
+    /** How many players arrive on spots of their own: a larger roster shares the outer arcs' spots. */
+    public static final int ARRIVAL_SPOTS = ARRIVALS.size();
+
     /**
-     * The {@code index}th arriving player's spot, from the pad 30 south of C: three abreast (the first in the middle), further
-     * rows 1.5 apart toward C ({@link #ARRIVAL_ROWS}, down to 5 south of C); a larger roster shares spots (players standing in
-     * each other come to no harm). So no roster size puts anyone in the beacon, the wall or a pillar.
+     * The {@code index}th arriving player's spot (Task 10 fix): on arcs south of C, never nearer C than 27, where the first
+     * boss spawns. The first on the pad, 30 south of C; then along the pad's arc, a spot every 1.5 blocks, alternately east
+     * and west of the axis up to 75 degrees from it; then the arc of radius 33, then that of 27 ({@link #ARRIVAL_RINGS}).
+     * Spots within 1.5 of the beacon or a pillar are left out (the floor's lamps are flush with it, walkable floor). Past
+     * the last of the {@link #ARRIVAL_SPOTS} spots a roster shares the two outer arcs' spots (players standing in each other
+     * come to no harm). So no roster size puts anyone in the beacon, the wall or a pillar. The players face north, toward C
+     * (TrialStart's teleport).
      */
     public static Vec3 arrival(BlockPos centre, int index) {
-        int spot = index % (3 * ARRIVAL_ROWS);
-        int col = spot % 3;
-        double dx = col == 0 ? 0 : col == 1 ? -1.5 : 1.5;
-        return new Vec3(centre.getX() + 0.5 + dx, centre.getY(), centre.getZ() + ARRIVAL_Z + 0.5 - (spot / 3) * 1.5);
+        int n = ARRIVALS.size(), i = Math.max(0, index);
+        Vec3 at = i < n ? ARRIVALS.get(i) : OUTER_ARRIVALS.get((i - n) % OUTER_ARRIVALS.size());
+        return new Vec3(centre.getX() + 0.5 + at.x, centre.getY(), centre.getZ() + 0.5 + at.z);
+    }
+
+    /** The spots of these arcs in order, relative to C's centre: on each, the axis first, then alternately east and west of it. */
+    private static List<Vec3> arcs(List<Double> radii) {
+        List<Vec3> out = new ArrayList<>();
+        for (double r : radii) {
+            double step = ARRIVAL_STEP / r;
+            int most = (int) (Math.toRadians(ARRIVAL_HALF_ANGLE) / step);
+            for (int k = 0; k <= 2 * most; k++) {
+                double a = (k + 1) / 2 * (k % 2 == 1 ? step : -step); // 0, +1, -1, +2, -2, ... steps
+                Vec3 at = new Vec3(r * Math.sin(a), 0, r * Math.cos(a));
+                if (clearOfCover(at)) out.add(at);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    /** Whether a spot (relative to C's centre) keeps {@link #ARRIVAL_CLEARANCE} from the beacon's block and every pillar's 3 x 3. */
+    private static boolean clearOfCover(Vec3 at) {
+        if (gap(at, BEACON, 0.5) < ARRIVAL_CLEARANCE) return false;
+        for (BlockPos p : pillars()) {
+            if (gap(at, p, 1.5) < ARRIVAL_CLEARANCE) return false;
+        }
+        return true;
+    }
+
+    /** The horizontal distance from a spot to the square of half-width {@code half} round a block's centre (both relative to C). */
+    private static double gap(Vec3 at, BlockPos block, double half) {
+        return Math.hypot(Math.max(Math.abs(at.x - block.getX()) - half, 0), Math.max(Math.abs(at.z - block.getZ()) - half, 0));
     }
 
     /** The arena's box: radius 48 round C, from 8 under the floor's bottom to C + 64. */
@@ -143,7 +193,10 @@ public final class TrialArena {
                 && at.y >= centre.getY() - FLOOR_THICK - 8 && at.y <= centre.getY() + 64;
     }
 
-    /** Discards every entity in the arena's box that is no player, item or XP orb (decision D10); how many. */
+    /**
+     * Discards every entity in the arena's box that is no player, item or XP orb (decision D10); how many. That takes pets and
+     * vehicles too: players arrive alone (a teleport dismounts them), so nothing of theirs is in the box but what they drop.
+     */
     public static int sweep(ServerLevel level, BlockPos centre) {
         List<Entity> gone = level.getEntities((Entity) null, box(centre),
                 e -> !(e instanceof Player) && !(e instanceof ItemEntity) && !(e instanceof ExperienceOrb));

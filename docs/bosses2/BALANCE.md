@@ -3290,8 +3290,9 @@ Base commit: `1244edfc` (the plan commit on top of `957ea80c`; it adds only the 
 - **The colosseum (decision C).** A floor of radius 42.5, 3 thick (top Trial Stone, natural ground; two layers of
   Trial Bricks), the fight floor to 40.5; a wall from 40.5 to 42.5, 8 high, with barriers on its outer ring to C + 56;
   8 cover pillars (3 x 3, 7 high) at radius 24; the Return Beacon at C + (0, 0, 36), the arrival pad at C + (0, 0, 30)
-  (further arrivals in rows toward C). Each placement first clears every block and fluid over the floor within 40.5 of C
-  up to C + 12 (coordinator answer 11).
+  (further arrivals on arcs south of C at radius 30, 33 and 27: 151 spots 1.5 apart, none nearer C than 27; Task 10
+  fix). Each placement first clears every block and fluid over the floor within 40.5 of C up to C + 12 (coordinator
+  answer 11).
   Every boss's home is C. Edits reach 32 from home, the leash is 48: the wall at 40.5 to 42.5 keeps both. Slots on a
   2048-block grid (participants look 64 blocks round a boss: instances never see each other).
 
