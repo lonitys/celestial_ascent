@@ -38,6 +38,7 @@ import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -128,18 +129,24 @@ public final class TrialRitualTests {
      * and only once: the late spawn (the test server goes on, where a stopped one drops its Scheduler) takes nothing back
      * and adds nothing, a start after it finds nothing more. A ritual still pending at a start (a crash skipped the stop)
      * is owed the same way, once. Only the stop must come before the boss; the login and the starts run among the checks.
+     * Everything between the click and {@link AscensionAltarTests#afterTheBoss} (the cleanup, the captures, the stop) runs
+     * in one {@link #beforeTheBoss}, so nothing there can throw before the titan's discard is registered.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_ritual_refund", timeoutTicks = 160)
     public static void stopBeforeTheSpawnRefundsTheStake(GameTestHelper h) {
         MinecraftServer server = h.getLevel().getServer();
         ServerPlayer p = summonFrost(h, false);
-        TrialTestKit.afterTest(h, () -> PendingItems.get(server).take(p.getUUID()));
-        List<List<ItemStack>> paid = stakes(server, p);
-        Runnable stop = beforeTheBoss(() -> TrialEvents.stopping(server)); // what ServerStoppingEvent runs
-        List<List<ItemStack>> afterStop = stakes(server, p);
-        List<ItemStack> owed = PendingItems.get(server).of(p.getUUID());
+        List<List<ItemStack>> paid = new ArrayList<>(), afterStop = new ArrayList<>();
+        List<ItemStack> owed = new ArrayList<>();
+        Runnable beforeBoss = beforeTheBoss(() -> {
+            TrialTestKit.afterTest(h, () -> PendingItems.get(server).take(p.getUUID()));
+            paid.addAll(stakes(server, p));
+            TrialEvents.stopping(server); // what ServerStoppingEvent runs
+            afterStop.addAll(stakes(server, p));
+            owed.addAll(PendingItems.get(server).of(p.getUUID()));
+        });
         AscensionAltarTests.afterTheBoss(h, FrostTitan.class, aroundFrost(h), "the titan came (the game server goes on here)", titan -> {
-            stop.run();
+            beforeBoss.run();
             CoreTests.eq(h, 1, paid.size(), "a pending ritual before the stop");
             CoreTests.eq(h, List.of(), afterStop, "no pending ritual after the stop");
             h.assertTrue(TrialSaveTests.same(frostStake(), owed), "the stake owed to the payer");

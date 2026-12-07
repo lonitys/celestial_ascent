@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.ascension.AscensionAltar;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.titans.Element;
@@ -24,6 +25,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -33,6 +35,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -299,6 +302,51 @@ public final class TrialSaveTests {
         p.setGameMode(GameType.CREATIVE);
         h.assertTrue(clean(back).ritualPaid(p, PendingItems.ritualCost(AscensionTier.II, frost, sigil)) == null, "a creative payer paid nothing");
         h.assertFalse(back.isDirty(), "nothing recorded: the store clean");
+        h.succeed();
+    }
+
+    /**
+     * Decision H: a tier IV stake is what a tier IV summon takes. A player holds exactly the cost (a seal, two splitters of
+     * the boss) and the offering; {@link AscensionAltar#pay} takes the cost and leaves the offering, which the site takes
+     * itself. What it took, then the offering, is {@link PendingItems#ritualCost}'s stake, stack by stack (item, count,
+     * splitter boss), so a refund gives back what was paid.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = SAVES)
+    public static void tierFourStakeIsWhatTheSummonTakes(GameTestHelper h) {
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
+        ResourceLocation frost = TrialTestKit.id("frost_titan");
+        ItemStack sigil = new ItemStack(Titans.SIGILS.get(Element.FROST).get());
+        Inventory inv = p.getInventory();
+        inv.clearContent();
+        inv.selected = 0;
+        inv.setItem(0, sigil.copy()); // the offering in the main hand, as at the shrine
+        inv.setItem(1, new ItemStack(AscensionItems.SEAL.get(), AscensionTier.IV.seals()));
+        inv.setItem(2, AscensionItems.splitter(frost, AscensionTier.IV.splitters()));
+        CoreTests.eq(h, 1, AscensionAltar.seals(p), "tier IV costs one seal");
+        CoreTests.eq(h, 2, AscensionAltar.splitters(p, frost), "and two splitters of the boss");
+        h.assertTrue(AscensionAltar.canPay(p, frost, AscensionTier.IV), "the player holds exactly the tier IV cost");
+        List<ItemStack> before = new ArrayList<>();
+        for (int i = 0; i < inv.getContainerSize(); i++) before.add(inv.getItem(i).copy());
+        AscensionAltar.pay(p, frost, AscensionTier.IV);
+        List<ItemStack> taken = new ArrayList<>();
+        for (int i = 0; i < inv.getContainerSize(); i++) {
+            ItemStack was = before.get(i), now = inv.getItem(i);
+            if (was.isEmpty()) continue;
+            int gone = now.isEmpty() ? was.getCount() : ItemStack.isSameItemSameComponents(was, now) ? was.getCount() - now.getCount() : was.getCount();
+            if (gone > 0) taken.add(was.copyWithCount(gone));
+        }
+        h.assertTrue(ItemStack.matches(sigil, p.getMainHandItem()), "the offering is left for the site to take");
+        CoreTests.eq(h, 0, AscensionAltar.seals(p) + AscensionAltar.splitters(p, frost), "nothing of the cost is left");
+        taken.add(sigil.copy()); // what the site takes itself
+        List<ItemStack> stake = PendingItems.ritualCost(AscensionTier.IV, frost, sigil);
+        CoreTests.eq(h, taken.size(), stake.size(), "as many stacks staked as were taken: " + stake + " for " + taken);
+        for (int i = 0; i < stake.size(); i++) {
+            ItemStack s = stake.get(i), t = taken.get(i);
+            CoreTests.eq(h, t.getItem(), s.getItem(), "stack " + i + ": the item");
+            CoreTests.eq(h, t.getCount(), s.getCount(), "stack " + i + ": the count");
+            CoreTests.eq(h, AscensionItems.bossOf(t), AscensionItems.bossOf(s), "stack " + i + ": the splitter's boss");
+        }
+        h.assertTrue(same(taken, stake), "the stake matches what was taken, components and all");
         h.succeed();
     }
 
