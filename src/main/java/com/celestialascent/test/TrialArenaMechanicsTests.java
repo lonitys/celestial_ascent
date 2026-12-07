@@ -12,11 +12,16 @@ import com.celestialascent.boss.WarningZone;
 import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
+import com.celestialascent.stars.AstralSeraph;
+import com.celestialascent.stars.NebulaLeviathan;
+import com.celestialascent.stars.Stars;
+import com.celestialascent.stars.SunHerald;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.titans.StormTitan;
 import com.celestialascent.titans.TideTitan;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -30,6 +35,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -126,11 +132,14 @@ public final class TrialArenaMechanicsTests {
         p.setHealth(p.getMaxHealth());
     }
 
-    /** A test player standing still on the ground (NebulaLeviathanTests.stand). */
+    /**
+     * A test player standing still on the ground (NebulaLeviathanTests.stand without its heal, as Task 7's ring test: a
+     * tick's callbacks run in no fixed order, and a heal before the {@link #tracker}'s would erase the hit it counts; the
+     * tracker heals the player itself).
+     */
     static void stand(ServerPlayer p) {
         p.setOnGround(true);
         p.setDeltaMovement(Vec3.ZERO);
-        p.setHealth(p.getMaxHealth());
     }
 
     /** The boss's warning zones of this shape and size (SunHeraldTests.zones). */
@@ -400,6 +409,153 @@ public final class TrialArenaMechanicsTests {
         });
         clock.at(crumble0 + 4, () -> {
             restored(h, boss, before);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Astral Seraph: its stage change raises three crystal pillars round it, on the floor's top about 8 out (it stands at
+     * C, the ground under it is the floor); all restored.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_seraph", timeoutTicks = 300)
+    public static void seraphInTheArena(GameTestHelper h) {
+        BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_SERAPH);
+        Map<BlockPos, BlockState> before = snapshot(h.getLevel(), c, 32);
+        AstralSeraph boss = bossAt(h, Stars.SERAPH.get(), c, 0, 0, 0); // no player: no target, it stays put (AstralSeraphTests)
+        BossClock clock = BossClock.of(h, boss);
+        clock.at(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        int after = 5 + CelestialBoss.TRANSITION_TICKS + 4;
+        clock.at(after, () -> {
+            for (int k = 0; k < AstralSeraph.PILLARS; k++) {
+                h.assertTrue(boss.pillarStands(k), "pillar " + k + " stands with its crystal");
+                List<BlockPos> blocks = boss.arena().positions(AstralSeraph.PILLAR + k);
+                CoreTests.eq(h, AstralSeraph.PILLAR_HEIGHT, blocks.size(), "pillar " + k + "'s blocks");
+                BlockPos bottom = blocks.stream().min(java.util.Comparator.comparingInt(BlockPos::getY)).orElseThrow();
+                double d = Math.hypot(bottom.getX() - c.getX(), bottom.getZ() - c.getZ());
+                h.assertTrue(bottom.getY() == c.getY() && Math.abs(d - AstralSeraph.PILLAR_RADIUS) <= 2.5,
+                        "pillar " + k + " stands on the floor's top about 8 out: " + bottom.subtract(c) + ", " + d + " out");
+            }
+            CoreTests.eq(h, AstralSeraph.PILLARS * AstralSeraph.PILLAR_HEIGHT, boss.arena().count(), "each pillar's blocks are arena edits");
+        });
+        clock.at(after + 2, () -> {
+            restored(h, boss, before);
+            h.succeed();
+        });
+    }
+
+    /**
+     * Nebula Leviathan: no rim in the colosseum (the floor's edge is 40 out, past its rim scan); its rifts open on the ring
+     * of the floor (Task 7), with the ring's own hint, and strike a player standing in one once the stage change is over;
+     * no block changes.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_leviathan", timeoutTicks = 300)
+    public static void leviathanInTheArena(GameTestHelper h) {
+        BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_LEVIATHAN);
+        ServerLevel level = h.getLevel();
+        Map<BlockPos, BlockState> before = snapshot(level, c, 32);
+        ServerPlayer p = TrialTestKit.player(h, new Vec3(c.getX() + 0.5, c.getY(), c.getZ() + 6.5));
+        NebulaLeviathan boss = bossAt(h, Stars.LEVIATHAN.get(), c, 0, 0, 1);
+        BossClock clock = BossClock.of(h, boss);
+        pin(h, boss, p);
+        AiRuleTests.idle(boss);
+        float[] dealt = tracker(h, boss, p);
+        h.onEachTick(() -> stand(p));
+        Vec3[] rift = {null};
+        boolean[] hazardHit = {false}; // what struck it was a hazard of the leviathan's (the rift), not one of its attacks
+        h.onEachTick(() -> {
+            DamageSource src = p.getLastDamageSource();
+            if (rift[0] != null && src != null && src.getEntity() == boss && src.is(com.celestialascent.boss.BossHazardDamage.TYPE)) hazardHit[0] = true;
+        });
+        clock.at(START, () -> {
+            h.assertTrue(boss.rimColumns().isEmpty(), "the floor's edge is out of reach: no rim");
+            CoreTests.eq(h, NebulaLeviathan.RIFTS_MAX, boss.riftRing().size(), "a ring spot per stretch of the rim");
+            boss.setHealth(boss.getMaxHealth() * 0.3f);
+        });
+        clock.at(START + 4, () -> {
+            CoreTests.eq(h, 2, boss.phase(), "stage 3");
+            List<BlockPos> spots = boss.riftSpots();
+            CoreTests.eq(h, NebulaLeviathan.RIFTS_MAX, spots.size(), "its rifts opened");
+            for (BlockPos s : spots) {
+                double d = Math.hypot(s.getX() - c.getX(), s.getZ() - c.getZ());
+                h.assertTrue(s.getY() == c.getY() - 1 && d >= NebulaLeviathan.RIFT_RING_MIN - 1 && d <= NebulaLeviathan.RIFT_RING_MAX + 1,
+                        "a rift on the floor's top, " + d + " out");
+                h.assertTrue(level.getBlockState(s).is(TrialItems.TRIAL_STONE.get()) && level.getBlockState(s.above()).isAir(),
+                        "a rift on the trial stone at C + " + s.subtract(c));
+            }
+            CoreTests.eq(h, spots.size(), zones(h, boss, Telegraph.Shape.CIRCLE, NebulaLeviathan.RIFT_RADIUS, true).size(), "a zone on each rift");
+            CoreTests.eq(h, 0, boss.arena().count(), "no arena edit");
+            h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.hint.nebula_rifts"), "the ring's own hint (coordinator answer 2)");
+            rift[0] = Vec3.atBottomCenterOf(spots.get(0).above());
+            dealt[0] = 0; // only what comes after this counts
+        });
+        clock.at(START + CelestialBoss.TRANSITION_TICKS, () -> {
+            CoreTests.eq(h, 0f, dealt[0], "no strike during the stage change");
+            p.teleportTo(rift[0].x, rift[0].y, rift[0].z);
+        });
+        clock.at(START + CelestialBoss.TRANSITION_TICKS + NebulaLeviathan.RIFT_EVERY + 4, () -> {
+            h.assertTrue(dealt[0] > 0, "a rift struck the player standing in it");
+            h.assertTrue(hazardHit[0], "the strike was a hazard's (the rift's)");
+            restored(h, boss, before);
+            CoreTests.eq(h, 0, zones(h, boss, Telegraph.Shape.CIRCLE, NebulaLeviathan.RIFT_RADIUS, true).size(), "the rifts closed with it");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Sun Herald: a cover pillar hides a player from its core, the open floor does not (the clip its supernova burns by);
+     * its stage change kindles sun fire on the floor's top, 5 to 11 out; it rises its full height under the open sky; all
+     * restored.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_herald", timeoutTicks = 460)
+    public static void heraldInTheArena(GameTestHelper h) {
+        BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_HERALD);
+        ServerLevel level = h.getLevel();
+        Map<BlockPos, BlockState> before = snapshot(level, c, 32);
+        ServerPlayer p = playerAt(h, c, 0, 8);
+        sturdy(p);
+        double a = Math.toRadians(22.5); // pillar 0's angle (TrialArena.pillars)
+        ServerPlayer hidden = playerAt(h, c, 27 * Math.cos(a), 27 * Math.sin(a)); // healed every tick: the rise's rain aims at them too
+        ServerPlayer open = playerAt(h, c, 27, 0); // between pillars 7 and 0
+        SunHerald boss = bossAt(h, Stars.HERALD.get(), c, 0, 0, 0);
+        BossClock clock = BossClock.of(h, boss);
+        pin(h, boss, p);
+        AiRuleTests.idle(boss);
+        discardMinions(h, boss); // SunHeraldTests.clearMinions
+        double[] highest = {0};
+        h.onEachTick(() -> highest[0] = Math.max(highest[0], boss.getY() - c.getY()));
+        clock.at(3, () -> {
+            Vec3 core = boss.position().add(0, boss.getBbHeight() / 2, 0);
+            CoreTests.eq(h, HitResult.Type.BLOCK, boss.coverBetween(core, hidden).getType(), "a cover pillar hides the player behind it");
+            CoreTests.eq(h, HitResult.Type.MISS, boss.coverBetween(core, open).getType(), "the open floor hides nobody");
+        });
+        clock.at(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        clock.at(START + SunHerald.PATCH_DELAY + 4, () -> {
+            List<BlockPos> cells = boss.sunFireCells();
+            h.assertTrue(cells.size() >= SunHerald.STAGE_PATCHES[1], "patches kindled: " + cells.size() + " cells");
+            for (BlockPos cell : cells) {
+                double d = Math.hypot(cell.getX() - c.getX(), cell.getZ() - c.getZ());
+                h.assertTrue(cell.getY() == c.getY() && level.getBlockState(cell).is(Stars.SUN_FIRE.get()), "sun fire on the floor's top at " + cell);
+                h.assertTrue(d >= SunHerald.PATCH_MIN - SunHerald.PATCH_RADIUS - 1 && d <= SunHerald.PATCH_MAX + SunHerald.PATCH_RADIUS + 1,
+                        "a patch 5 to 11 out (and its radius): " + d);
+            }
+        });
+        int stage3 = START + CelestialBoss.TRANSITION_TICKS + 5;
+        clock.at(stage3, () -> boss.setHealth(boss.getMaxHealth() * 0.3f));
+        BossAttack rise = boss.attack("heliacal_rise");
+        int riseAt = stage3 + CelestialBoss.TRANSITION_TICKS + 5;
+        clock.at(riseAt, () -> {
+            AiRuleTests.idle(boss);
+            highest[0] = 0;
+            boss.forceAttack(rise, p);
+        });
+        clock.at(riseAt + rise.duration() + 4, () -> {
+            h.assertTrue(highest[0] > SunHerald.RISE_HEIGHT - 0.5, "it rose its full height under the open sky: " + highest[0]);
+            restored(h, boss, before);
+            for (int dx = -TrialArena.PILLAR_RADIUS; dx <= TrialArena.PILLAR_RADIUS; dx++) {
+                for (int dz = -TrialArena.PILLAR_RADIUS; dz <= TrialArena.PILLAR_RADIUS; dz++) {
+                    h.assertFalse(level.getBlockState(c.offset(dx, 0, dz)).is(Stars.SUN_FIRE.get()), "no sun fire left at " + dx + ", " + dz);
+                }
+            }
             h.succeed();
         });
     }

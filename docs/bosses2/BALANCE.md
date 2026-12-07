@@ -3314,7 +3314,13 @@ Base commit: `1244edfc` (the plan commit on top of `957ea80c`; it adds only the 
   (16 to 18 out: 212 columns), the floor within 6 stands. Every edit restored after the boss's removal. The counts
   are one run's.
 
-(Task 13 adds the Stars.)
+- **The Stars in the colosseum (Task 13).** Seraph: 3 pillars round it (12 blocks, on the floor's top 8 out).
+  Leviathan: no rim (the floor's edge is 40 out, past its 26-block scan), 12 rifts on the ring of the floor instead
+  (Task 7; 16.5 to 17 out, on the trial stone), with the ring's own hint; one struck a player standing in it after the
+  stage change (6 damage); no block changed. Herald: its patches burn on the floor's top, 5 to 11 out (36 cells at stage 2);
+  its rise climbs the full 8 (56 clear); a cover pillar blocks its core's line to a player behind it (the clip its
+  supernova burns by; the line stops on the pillar's face), the open floor does not. Every edit restored after the
+  boss's removal. The counts are one run's.
 
 ### Decisions taken where the spec was silent
 
