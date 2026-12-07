@@ -671,6 +671,7 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.refuse.missing", "Missing: %s");
         add("trial.celestialascent.refuse.full", "Every arena of the Trial is in use.");
         add("trial.celestialascent.refuse.arena", "The Trial's arena could not be built.");
+        add("trial.celestialascent.refuse.dead_or_spectating", "You cannot start the Trial while dead or spectating.");
         add("trial.celestialascent.time", "%s:%s.%s");
         add("trial.celestialascent.bar.first", "First: %s · %s s");
         add("trial.celestialascent.bar.next", "Next: %s · %s s");
@@ -689,5 +690,6 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.rush.stars.trophy", "Stars Rush Trophy");
         add("trial.celestialascent.rush.great.trophy", "Great Rush Trophy");
         add("trial.celestialascent.record", "A new best time on this server: place %s of %s.");
+        add("container.celestialascent.trial_altar", "Trial Altar");
     }
 }

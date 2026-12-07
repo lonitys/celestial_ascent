@@ -5,6 +5,7 @@ import com.celestialascent.compat.Emc;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.Content;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
@@ -14,7 +15,9 @@ import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.material.MapColor;
 import net.minecraft.world.level.material.PushReaction;
+import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.registries.DeferredBlock;
+import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredItem;
 
 import java.util.ArrayList;
@@ -53,6 +56,9 @@ public final class TrialItems {
                     .pushReaction(PushReaction.BLOCK)));
     public static final DeferredItem<RushTrophyItem> RUSH_TROPHY_ITEM = CAReg.ITEMS.register("rush_trophy",
             () -> new RushTrophyItem(RUSH_TROPHY.get(), new Item.Properties().stacksTo(1).rarity(Rarity.EPIC).fireResistant())); // once only: lava spares it
+    /** The Trial Altar's menu (decision G): its state as extra data. */
+    public static final DeferredHolder<MenuType<?>, MenuType<TrialAltarMenu>> MENU =
+            CAReg.MENUS.register("trial_altar", () -> IMenuTypeExtension.create(TrialAltarMenu::client));
 
     static {
         Emc.set(TRIAL_STAR, 500_000_000L); // a reward's fixed value, above the Void Heart's (250,000,000)

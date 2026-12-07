@@ -699,6 +699,7 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.refuse.missing", "Es fehlt: %s");
         de("trial.celestialascent.refuse.full", "Alle Arenen der Prüfung sind belegt.");
         de("trial.celestialascent.refuse.arena", "Die Arena der Prüfung konnte nicht gebaut werden.");
+        de("trial.celestialascent.refuse.dead_or_spectating", "Tot oder als Zuschauer kannst du keine Prüfung beginnen.");
         de("trial.celestialascent.time", "%s:%s,%s");
         de("trial.celestialascent.bar.first", "Zuerst: %s · %s s");
         de("trial.celestialascent.bar.next", "Als Nächstes: %s · %s s");
@@ -717,5 +718,6 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.rush.stars.trophy", "Trophäe des Sternen-Ansturms");
         de("trial.celestialascent.rush.great.trophy", "Trophäe des Großen Ansturms");
         de("trial.celestialascent.record", "Eine neue Bestzeit auf diesem Server: Platz %s von %s.");
+        de("container.celestialascent.trial_altar", "Prüfungsaltar");
     }
 }

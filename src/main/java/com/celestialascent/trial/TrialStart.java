@@ -33,12 +33,14 @@ public final class TrialStart {
     private static final Logger LOGGER = LogUtils.getLogger();
 
     /**
-     * Why {@code starter} cannot start this run now, or null (decisions D4, D6, D17). A starter in another level than the
-     * altar's is refused ({@code refuse.away}): the roster is taken round the altar, in its level.
+     * Why {@code starter} cannot start this run now, or null (decisions D4, D6, D17). A dead or dying starter, or a
+     * spectator (who could reach the altar's menu), is refused ({@code refuse.dead_or_spectating}). A starter in another
+     * level than the altar's is refused ({@code refuse.away}): the roster is taken round the altar, in its level.
      */
     public static @Nullable Component refusal(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, Rush rush, AscensionTier tier) {
         TrialRuns runs = TrialRuns.get(starter.server);
         if (!TrialConfig.enabled()) return Component.translatable("trial.celestialascent.refuse.off");
+        if (!starter.isAlive() || starter.isSpectator()) return Component.translatable("trial.celestialascent.refuse.dead_or_spectating");
         if (arena == null) return Component.translatable("trial.celestialascent.refuse.dimension");
         if (!altar.dimension().equals(starter.level().dimension())) return Component.translatable("trial.celestialascent.refuse.away");
         if (runs.at(altar) != null) return Component.translatable("trial.celestialascent.refuse.running");

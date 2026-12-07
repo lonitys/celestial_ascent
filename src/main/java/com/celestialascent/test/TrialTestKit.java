@@ -16,6 +16,7 @@ import com.celestialascent.trial.TrialStart;
 import com.celestialascent.trial.TrialTimings;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
+import io.netty.buffer.Unpooled;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -26,8 +27,10 @@ import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestRunner;
 import net.minecraft.network.Connection;
+import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.network.protocol.PacketFlow;
+import net.minecraft.network.protocol.common.ClientboundCustomPayloadPacket;
 import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -44,6 +47,8 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.network.payload.AdvancedOpenScreenPayload;
+import net.neoforged.neoforge.network.registration.ChannelAttributes;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
@@ -182,6 +187,10 @@ final class TrialTestKit {
     static final int K_WIN_SAME_TICK = 65, K_WIN_NOBODY = 66, K_WIN_DEAD = 67, K_WIN_LOGGED_OUT = 68;
     /** The Task 18 fix's guard: a logout with another menu open (a crafting table's grid). */
     static final int K_LOGOUT_MENU = 70;
+    /** The altar's menu (Task 20): the plan's 30 plus one, as Task 14's to 19's are. */
+    static final int K_MENU = 31;
+    /** Task 20's guard (its amendment): a spectator, a dead starter, one who walked away. */
+    static final int K_MENU_REFUSE = 71;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
@@ -225,6 +234,30 @@ final class TrialTestKit {
                     && t.getKey().equals(key)) n++;
         }
         return n;
+    }
+
+    /**
+     * Lets a test player's connection take NeoForge's menu-opening payload with extra data (neoforge:advanced_open_screen),
+     * as a modded client's negotiated connection does: the test connection negotiated nothing, and NeoForge refuses to send
+     * a payload over a channel the client has not declared (NetworkRegistry.checkPacket).
+     */
+    static void acceptsMenuData(ServerPlayer p) {
+        ChannelAttributes.getOrCreateAdHocChannels(p.connection.getConnection()).add(AdvancedOpenScreenPayload.TYPE.id());
+    }
+
+    /**
+     * The extra data a menu's opening sent the player (the last opening of that window, {@link #acceptsMenuData}), as the
+     * client's menu factory reads it; null if none was sent.
+     */
+    static @Nullable RegistryFriendlyByteBuf menuDataSent(GameTestHelper h, ServerPlayer p, int windowId) {
+        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return null;
+        byte[] data = null;
+        for (Object o : channel.outboundMessages()) {
+            if (o instanceof ClientboundCustomPayloadPacket c && c.payload() instanceof AdvancedOpenScreenPayload open && open.windowId() == windowId) {
+                data = open.additionalData();
+            }
+        }
+        return data == null ? null : new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(data), h.getLevel().registryAccess());
     }
 
     /** Test {@code k}'s grid: origins 8192 blocks apart, C at y 151 (the floor's top at 150), far from the GameTest grid. */
