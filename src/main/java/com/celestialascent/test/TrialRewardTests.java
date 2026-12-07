@@ -18,23 +18,28 @@ import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialItems;
 import com.celestialascent.trial.TrialProgress;
 import com.celestialascent.trial.TrialRecords;
+import com.celestialascent.trial.TrialRewards;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.Connection;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.PacketFlow;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
@@ -45,6 +50,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.loot.LootParams;
@@ -60,6 +66,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -572,5 +579,173 @@ public final class TrialRewardTests {
             h.assertTrue(again[0].position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "back at the altar: " + again[0].position());
             paidNothing(h, again[0], Rush.STARS, AscensionTier.I, "the player who logged out");
         });
+    }
+
+    /** The stacks lying within 3 blocks of the player (what a delivery dropped at their feet). */
+    private static List<ItemStack> atTheFeet(ServerPlayer p) {
+        return p.serverLevel().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(3)).stream().map(ItemEntity::getItem).toList();
+    }
+
+    /**
+     * Task 19 fix: a winner already out of the arena at the payout (they gave up by the beacon during the last boss's death
+     * scene, so they stand at the altar) gets what did not fit at once, not at a later login: with a full inventory the
+     * trophy, the star and the coins land at their feet by the altar right after the payout, nothing stays owed and nothing
+     * lies in the arena. A winner still in the arena keeps the overflow owed (it would land where the run's end sweeps)
+     * until the return.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_outside", timeoutTicks = 300)
+    public static void winnerOutsideAtThePayoutGetsTheOverflowAtOnce(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I);
+        TrialTestKit.afterTest(h, () -> TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I));
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer stays = TrialTestKit.namedPlayerOnFloor(h, "trial-stays", new Vec3(8.5, 2, 5.5));
+        ServerPlayer leaves = TrialTestKit.namedPlayerOnFloor(h, "trial-leaves", new Vec3(11.5, 2, 8.5));
+        TrialTestKit.unlock(stays, Rush.STARS, 0);
+        TrialTestKit.seals(stays, 3);
+        TrialRun run = TrialTestKit.start(h, stays, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_WIN_OUTSIDE);
+        h.assertTrue(run != null && run.active().size() == 2, "both went");
+        for (ServerPlayer p : List.of(stays, leaves)) {
+            Inventory inv = p.getInventory();
+            for (int i = 0; i < inv.getContainerSize(); i++) inv.setItem(i, new ItemStack(Items.COBBLESTONE, 64)); // every slot full
+        }
+        BlockPos beacon = run.centre().offset(TrialArena.BEACON);
+        BlockHitResult hit = new BlockHitResult(Vec3.atCenterOf(beacon), Direction.UP, beacon, false);
+        CelestialBoss[] last = {null};
+        long[] asked = {-1};
+        boolean[] paid = {false};
+        h.onEachTick(() -> {
+            if (paid[0]) return;
+            if (last[0] == null) {
+                if (run.phase() != TrialRun.Phase.FIGHT) return;
+                CelestialBoss b = run.currentBoss(level);
+                if (b == null || !b.isAlive() || b.tickCount < 1) return;
+                b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+                if (!run.lastBoss()) {
+                    b.discard();
+                    return;
+                }
+                last[0] = b; // its death scene plays
+                h.assertTrue(run.winners().contains(leaves.getUUID()), "the leaver held as a winner");
+                level.getBlockState(beacon).useWithoutItem(level, leaves, hit); // asked to use it again
+                asked[0] = level.getGameTime();
+                return;
+            }
+            if (run.isActive(leaves.getUUID())) {
+                if (level.getGameTime() - asked[0] < TrialRun.MIN_GAP) return;
+                level.getBlockState(beacon).useWithoutItem(level, leaves, hit); // a real second use: gives up during the death scene
+                h.assertFalse(run.isActive(leaves.getUUID()), "the leaver is out");
+                h.assertTrue(leaves.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "at the altar: " + leaves.position());
+                h.assertTrue(last[0].isDeadOrDying() && !last[0].isRemoved(), "the last boss still in its death scene");
+                last[0].discard(); // its end: the win and its payout at the flow's next step
+                return;
+            }
+            if (run.phase() != TrialRun.Phase.RETURNING) return;
+            paid[0] = true; // right after the payout
+            CoreTests.eq(h, List.of(), PendingItems.get(server).of(leaves.getUUID()), "nothing stays owed to the winner outside the arena");
+            List<ItemStack> dropped = atTheFeet(leaves);
+            CoreTests.eq(h, 1, dropped.stream().filter(s -> s.is(TrialItems.RUSH_TROPHY_ITEM.get()) && props(s).get(RushTrophyBlock.RUSH) == Rush.STARS)
+                    .mapToInt(ItemStack::getCount).sum(), "the rush trophy at their feet by the altar (a full inventory): " + dropped);
+            CoreTests.eq(h, 1, dropped.stream().filter(s -> s.is(TrialItems.TRIAL_STAR.get())).mapToInt(ItemStack::getCount).sum(), "the Trial Star too");
+            CoreTests.eq(h, Rush.STARS.coins(), dropped.stream().mapToLong(Coins::valueOf).sum(), "and the coins");
+            h.assertTrue(Bosses2Tests.received(leaves, "trial.celestialascent.delivered"), "with a line saying so");
+            List<ItemStack> owed = PendingItems.get(server).of(stays.getUUID());
+            h.assertTrue(owed.stream().anyMatch(s -> s.is(TrialItems.RUSH_TROPHY_ITEM.get())) && owed.stream().anyMatch(s -> s.is(TrialItems.TRIAL_STAR.get())),
+                    "the winner still in the arena keeps the overflow owed: " + owed);
+            CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(run.centre())).size(), "nothing lies in the arena");
+            stays.getInventory().clearContent(); // room before the return
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(paid[0] && TrialRuns.get(server).byId(run.id()) == null, "the run is over");
+            CoreTests.eq(h, 1, trophies(stays, Rush.STARS, AscensionTier.I), "the winner in the arena got the trophy at the return");
+            CoreTests.eq(h, List.of(), PendingItems.get(server).of(stays.getUUID()), "nothing owed any more");
+            CoreTests.eq(h, List.of(), PendingItems.get(server).of(leaves.getUUID()), "nor to the one who left");
+            level.getEntitiesOfClass(ItemEntity.class, leaves.getBoundingBox().inflate(3)).forEach(ItemEntity::discard); // the test floor left clean
+        });
+    }
+
+    /**
+     * A survival player whose inventory breaks while {@code breakAtAdd[0]} counts down (a broken mod's inventory): its
+     * adds go through until the count reaches 0, and that add puts half of its stack in and throws. Removed when the test ends.
+     */
+    private static ServerPlayer playerWithABrokenInventory(GameTestHelper h, Vec3 rel, int[] breakAtAdd) {
+        MinecraftServer server = h.getLevel().getServer();
+        CommonListenerCookie cookie = CommonListenerCookie.createInitial(new GameProfile(UUID.randomUUID(), "trial-broken"), false);
+        ServerPlayer p = new ServerPlayer(server, h.getLevel(), cookie.gameProfile(), cookie.clientInformation()) {
+            private Inventory broken;
+
+            @Override
+            public Inventory getInventory() {
+                Inventory real = super.getInventory();
+                if (breakAtAdd[0] <= 0) return real;
+                if (broken == null) {
+                    broken = new Inventory(this) {
+                        @Override
+                        public boolean add(ItemStack stack) {
+                            if (--breakAtAdd[0] > 0) return real.add(stack);
+                            real.add(stack.split(stack.getCount() / 2)); // half of it went in
+                            throw new IllegalStateException("a test's broken inventory");
+                        }
+                    };
+                }
+                return broken;
+            }
+        };
+        Connection connection = new Connection(PacketFlow.SERVERBOUND);
+        new EmbeddedChannel(connection);
+        server.getPlayerList().placeNewPlayer(connection, p, cookie);
+        UUID id = p.getUUID();
+        TrialTestKit.afterTest(h, () -> {
+            TrialTestKit.removePlayer(h, id);
+            PendingItems.get(server).take(id);
+        });
+        p.setGameMode(GameType.SURVIVAL);
+        p.moveTo(h.absoluteVec(rel));
+        return p;
+    }
+
+    /**
+     * Task 19 fix: a payment cut short (the inventory throws as the coins go in) never spends the once-only claim. What was
+     * not given is owed (the coin stack's rest and every stack after it), so the stacks held and owed are one win's rewards,
+     * nothing lost and nothing twice; the first win is not marked and nothing is recorded (the items come first, the claim
+     * next, the progress last), so the next win at that rush and tier pays the trophy and the star again, and marks it.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_cut_short", timeoutTicks = 100)
+    public static void paymentCutShortSpendsNoFirstWin(GameTestHelper h) {
+        MinecraftServer server = h.getLevel().getServer();
+        int[] breakAtAdd = {0};
+        ServerPlayer p = playerWithABrokenInventory(h, new Vec3(8.5, 2, 8.5), breakAtAdd);
+        p.getInventory().clearContent();
+        breakAtAdd[0] = 3; // the trophy, the star, then the first coin stack breaks the inventory
+        RuntimeException thrown = null;
+        try {
+            TrialRewards.pay(p, Rush.STARS, AscensionTier.I);
+        } catch (RuntimeException e) {
+            thrown = e;
+        }
+        h.assertTrue(thrown != null, "the broken inventory's exception went on");
+        h.assertFalse(TrialProgress.firstWon(p, Rush.STARS, AscensionTier.I), "the first win's claim is not spent");
+        CoreTests.eq(h, 0, TrialProgress.highest(p, Rush.STARS), "the rush's win not recorded: the progress comes last");
+        for (ResourceLocation b : Rush.STARS.bosses()) h.assertFalse(Progress.has(p, b), b + ": no kill recorded");
+        List<ItemStack> owed = PendingItems.get(server).of(p.getUUID());
+        long heldCoins = Coins.countInventory(p), owedCoins = owed.stream().mapToLong(Coins::valueOf).sum();
+        h.assertTrue(heldCoins > 0 && owedCoins > 0, "half the coin stack went in, the rest owed: " + heldCoins + " held, " + owedCoins + " owed");
+        CoreTests.eq(h, Rush.STARS.coins(), heldCoins + owedCoins, "the coins held and owed: the win's, once");
+        CoreTests.eq(h, 1, trophies(p, Rush.STARS, AscensionTier.I), "the trophy given before the break");
+        CoreTests.eq(h, 1, p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), "and the star");
+        h.assertFalse(owed.stream().anyMatch(s -> s.is(TrialItems.RUSH_TROPHY_ITEM.get()) || s.is(TrialItems.TRIAL_STAR.get())), "neither owed as well: " + owed);
+        PendingItems.get(server).take(p.getUUID());
+        p.getInventory().clearContent();
+        h.assertTrue(TrialRewards.pay(p, Rush.STARS, AscensionTier.I), "the next win is still a first win");
+        CoreTests.eq(h, 1, trophies(p, Rush.STARS, AscensionTier.I), "its trophy paid");
+        CoreTests.eq(h, 1, p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), "its star paid");
+        CoreTests.eq(h, Rush.STARS.coins(), Coins.countInventory(p), "its coins paid");
+        h.assertTrue(TrialProgress.firstWon(p, Rush.STARS, AscensionTier.I), "the claim spent now");
+        CoreTests.eq(h, 1, TrialProgress.highest(p, Rush.STARS), "the win recorded");
+        for (ResourceLocation b : Rush.STARS.bosses()) h.assertTrue(Progress.has(p, b), b + ": the kill recorded");
+        h.assertFalse(TrialRewards.pay(p, Rush.STARS, AscensionTier.I), "the win after is no first win");
+        CoreTests.eq(h, 1, trophies(p, Rush.STARS, AscensionTier.I), "no trophy again");
+        h.succeed();
     }
 }

@@ -10,8 +10,10 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Clearable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
+import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -232,10 +234,26 @@ public final class TrialArena {
      * vehicles too: players arrive alone (a teleport dismounts them), so nothing of theirs is in the box but what they drop.
      */
     public static int sweep(ServerLevel level, BlockPos centre) {
+        return sweep(level, centre, Set.of());
+    }
+
+    /**
+     * {@link #sweep}, sparing what belongs to these players (Task 19 fix): their projectiles (Projectile.getOwner, one of
+     * them in the level: an arrow, a trident, an ender pearl in flight) and the animals they own (OwnableEntity: a tamed
+     * pet). The arrival's clearing (TrialFlow.clearLeftovers) passes the run's roster.
+     */
+    public static int sweep(ServerLevel level, BlockPos centre, Collection<UUID> spareOwnedBy) {
         List<Entity> gone = level.getEntities((Entity) null, box(centre),
-                e -> !(e instanceof Player) && !(e instanceof ItemEntity) && !(e instanceof ExperienceOrb));
+                e -> !(e instanceof Player) && !(e instanceof ItemEntity) && !(e instanceof ExperienceOrb) && !ownedBy(e, spareOwnedBy));
         for (Entity e : gone) e.discard();
         return gone.size();
+    }
+
+    /** Whether the entity is a projectile of one of these players or an animal one of them owns. */
+    private static boolean ownedBy(Entity e, Collection<UUID> players) {
+        if (players.isEmpty()) return false;
+        if (e instanceof Projectile p) return p.getOwner() != null && players.contains(p.getOwner().getUUID());
+        return e instanceof OwnableEntity o && o.getOwnerUUID() != null && players.contains(o.getOwnerUUID());
     }
 
     /**

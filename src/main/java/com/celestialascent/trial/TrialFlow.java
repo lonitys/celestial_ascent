@@ -151,10 +151,12 @@ public final class TrialFlow {
      * runs are aborted at the start, before the arena's entities have loaded, so that run's end swept nothing, and its
      * items, XP orbs and minions came back with its chunks. By now the run's chunks have been force-loaded for the whole
      * arrival and their entities are in: every entity but a player is swept, and the items and XP orbs are discarded, but
-     * for the stacks the run's own players threw (one handed to a friend while arriving).
+     * for what belongs to the run's own players (Task 19 fix): the stacks they threw (one handed to a friend while
+     * arriving), their projectiles (a trident thrown, an ender pearl in flight in the arrival's last tick) and the animals
+     * they own (a tamed pet).
      */
     static void clearLeftovers(ServerLevel level, TrialRun run) {
-        TrialArena.sweep(level, run.centre());
+        TrialArena.sweep(level, run.centre(), run.roster());
         TrialArena.discardDrops(level, run.centre(), run.roster());
     }
 
@@ -236,7 +238,8 @@ public final class TrialFlow {
      * The last boss died and is gone, with a winner online: the time (decision D8), RETURNING, the arena swept, the winners
      * paid (decision F, {@link TrialRewards}: once, as only FIGHT wins), the best times (D16), the lines. The winners are
      * the players held at the last boss's death and online now: one who died during its death scene too (all of it owed,
-     * TrialRewards.give); one who logged out meanwhile gets nothing.
+     * TrialRewards.give); one who logged out meanwhile gets nothing. A winner already out of the arena (who gave up by the
+     * beacon, or died and respawned at the altar, during the death scene) gets what did not fit at once (Task 19 fix).
      */
     static void win(MinecraftServer server, ServerLevel level, TrialRun run, long now) {
         long ticks = Math.max(0, (run.deathTick() >= 0 ? run.deathTick() : now) - run.startTick());
@@ -252,6 +255,7 @@ public final class TrialFlow {
         for (ServerPlayer p : winners) {
             p.sendSystemMessage(line);
             if (record != null) p.sendSystemMessage(record);
+            deliverSafely(p, run); // after the win's lines: what did not fit, at once to a winner out of the arena
         }
     }
 
@@ -265,6 +269,20 @@ public final class TrialFlow {
             TrialRewards.pay(p, run.rush(), run.tier());
         } catch (RuntimeException e) {
             LOGGER.error("Trial run {}: paying {} its win failed", run.id(), p.getGameProfile().getName(), e);
+        }
+    }
+
+    /**
+     * After a winner's pay, what is owed to them handed over ({@link #deliverOwed}, Task 19 fix): at once to a winner
+     * already out of the arena, who would otherwise wait for their next login, respawn or return; kept owed for one still
+     * in it, until the return. An exception (another mod's listener on the drop at their feet) is logged, as in
+     * {@link #paySafely}.
+     */
+    private static void deliverSafely(ServerPlayer p, TrialRun run) {
+        try {
+            deliverOwed(p);
+        } catch (RuntimeException e) {
+            LOGGER.error("Trial run {}: handing {} what the win owes them failed", run.id(), p.getGameProfile().getName(), e);
         }
     }
 
@@ -349,7 +367,8 @@ public final class TrialFlow {
      * Hands the player what is owed (PendingItems.deliver: into the inventory, the rest at their feet; nothing for a dead
      * player, whose respawn does it) once they are out of every arena: a player whose return failed, still in the trial
      * dimension or a running arena, keeps it owed for their next return, respawn or login, as its rest would be dropped
-     * where the run's end sweeps (the once-only trophy and star with it).
+     * where the run's end sweeps (the once-only trophy and star with it). Every delivery of owed items goes through here
+     * (Task 19 fix): the returns, the respawn point, the login (TrialEvents.welcome), a win's payout, an abort's refund.
      */
     static void deliverOwed(ServerPlayer p) {
         if (Travel.TRIAL.equals(p.level().dimension()) || TrialRuns.get(p.server).arenaAt(p.level(), p.blockPosition())) return;
@@ -401,8 +420,9 @@ public final class TrialFlow {
     /**
      * Aborts a run that cannot go on while the server runs (its level is gone, its boss refused): the online players in
      * the arena go back to the altar now (out of the run first), the online roster is told, an offline active player gets
-     * the pending return, and the starter, online, gets the refund now (dead: at the respawn), else at the next login. A
-     * dead player is left to the respawn, which puts a run's dead beside its altar (decision D11). See {@link #abort}.
+     * the pending return, and the starter, online, gets the refund now ({@link #deliverOwed}: out of every arena; dead: at
+     * the respawn), else at the next login. A dead player is left to the respawn, which puts a run's dead beside its altar
+     * (decision D11). See {@link #abort}.
      */
     public static void abortNow(MinecraftServer server, TrialRun run) {
         abort(server, run, false);
@@ -438,7 +458,7 @@ public final class TrialFlow {
         end(server, run);
         for (ServerPlayer p : home) returnSafely(p, run.altar());
         ServerPlayer starter = stopping ? null : server.getPlayerList().getPlayer(run.starter());
-        if (starter != null) owed.deliver(starter);
+        if (starter != null) deliverOwed(starter);
     }
 
     /**

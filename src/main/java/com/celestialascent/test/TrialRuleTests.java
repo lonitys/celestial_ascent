@@ -7,6 +7,7 @@ import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.core.Travel;
+import com.celestialascent.economy.Coins;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.Titans;
 import com.celestialascent.trial.PendingItems;
@@ -15,6 +16,9 @@ import com.celestialascent.trial.TrialAltarBlock;
 import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialEvents;
 import com.celestialascent.trial.TrialFlow;
+import com.celestialascent.trial.TrialItems;
+import com.celestialascent.trial.TrialProgress;
+import com.celestialascent.trial.TrialRecords;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
 import com.celestialascent.trial.TrialStash;
@@ -40,7 +44,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerLevelAccess;
@@ -164,6 +170,48 @@ public final class TrialRuleTests {
         ServerPlayer back = level.getServer().getPlayerList().respawn(p, false, Entity.RemovalReason.KILLED);
         CoreTests.eq(h, 1, back.getInventory().countItem(AscensionItems.SEAL.get()), "handed over at the respawn");
         CoreTests.eq(h, List.of(), owed.of(p.getUUID()), "nothing owed any more");
+        h.succeed();
+    }
+
+    /**
+     * Task 19 fix: every delivery of owed items goes through TrialFlow.deliverOwed, the login's too. A login whose return
+     * leaves the player in a running arena's box (the altar gone, the respawn point the return falls back on in there; in
+     * the trial dimension: a change of level another mod refused) keeps the items owed, as there what did not fit would
+     * land where the run's end sweeps. Once the player is out, the next login hands them over.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_leave_owed_arena", timeoutTicks = 100)
+    public static void owedItemsWaitWhileALoginLeavesThePlayerInAnArena(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer starter = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(starter, Rush.STARS, 0);
+        TrialTestKit.seals(starter, 3);
+        TrialTimings noBoss = new TrialTimings(1000, 10, 10, TrialTimings.FAST.giveUpWindow());
+        TrialRun run = TrialTestKit.start(h, starter, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_OWED_IN_ARENA, noBoss);
+        h.assertTrue(run != null, "a run holds its arena");
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(3.5, 2, 3.5)); // in no run
+        UUID id = p.getUUID();
+        TrialTestKit.afterTest(h, () -> {
+            PendingItems.get(server).take(id);
+            TrialRuns.get(server).takePendingReturn(id);
+        });
+        PendingItems.get(server).add(id, List.of(new ItemStack(AscensionItems.SEAL.get(), 2)));
+        TrialRuns.get(server).setPendingReturn(id, GlobalPos.of(level.dimension(), h.absolutePos(new BlockPos(3, 2, 12)))); // no altar stands there
+        p.setRespawnPosition(level.dimension(), run.centre().offset(6, 0, -6), 0f, true, false); // forced, in the running arena
+        NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(p)); // the login (TrialEvents.welcome)
+        h.assertTrue(TrialArena.inside(run.centre(), p.position()), "the return left the player in the running arena: " + p.position());
+        h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.returned_spawn"), "the return's line");
+        CoreTests.eq(h, 0, p.getInventory().countItem(AscensionItems.SEAL.get()), "nothing handed over in the arena");
+        CoreTests.eq(h, 2, PendingItems.get(server).of(id).stream().mapToInt(ItemStack::getCount).sum(), "the seals still owed");
+        CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(run.centre())).size(), "nothing dropped in the arena");
+        h.assertFalse(Bosses2Tests.received(p, "trial.celestialascent.delivered"), "no delivery's line");
+        Vec3 out = h.absoluteVec(new Vec3(3.5, 2, 3.5));
+        p.teleportTo(out.x, out.y, out.z); // out of the arena
+        NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(p)); // the next login
+        CoreTests.eq(h, 2, p.getInventory().countItem(AscensionItems.SEAL.get()), "handed over once out");
+        CoreTests.eq(h, List.of(), PendingItems.get(server).of(id), "nothing owed any more");
+        h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.delivered"), "with a line saying so");
         h.succeed();
     }
 
@@ -981,6 +1029,55 @@ public final class TrialRuleTests {
     }
 
     /**
+     * Task 19 fix, a regression guard: a stop while a won run returns, the next start, and its winners log in again (the
+     * real login): each holds the win's rewards once (what did not fit at the win, owed then, handed over at the login,
+     * once), nothing is refunded, both are back at the altar, and the best times list the win once.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_stop_won_login", timeoutTicks = 300)
+    public static void wonRunStoppedWhileReturningPaysNothingTwiceAtTheLogin(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I);
+        TrialTestKit.afterTest(h, () -> TrialRecords.get(server).clear(Rush.STARS, AscensionTier.I));
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer starter = TrialTestKit.namedPlayerOnFloor(h, "trial-starter", new Vec3(8.5, 2, 5.5));
+        ServerPlayer full = TrialTestKit.namedPlayerOnFloor(h, "trial-full", new Vec3(11.5, 2, 8.5));
+        TrialRun run = runWithFriend(h, altar, starter, full, TrialTestKit.K_STOP_WON_LOGIN);
+        Inventory inv = full.getInventory();
+        for (int i = 0; i < inv.getContainerSize(); i++) inv.setItem(i, new ItemStack(Items.COBBLESTONE, 64)); // no room for the rewards
+        TrialTestKit.killBossesAsTheyCome(h, run);
+        List<GameProfile> profiles = List.of(starter.getGameProfile(), full.getGameProfile());
+        List<ServerPlayer> again = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (!again.isEmpty() || run.phase() != TrialRun.Phase.RETURNING) return;
+            List<ItemStack> owed = PendingItems.get(server).of(full.getUUID());
+            h.assertTrue(owed.stream().anyMatch(s -> s.is(TrialItems.RUSH_TROPHY_ITEM.get())), "won: the full inventory's trophy owed: " + owed);
+            TrialEvents.stopping(server); // a stop while the won run returns
+            TrialEvents.started(server); // and the next start
+            inv.clearContent(); // room, saved with the player at the logout
+            for (ServerPlayer p : List.of(starter, full)) server.getPlayerList().remove(p); // the stop logged them out
+            for (GameProfile profile : profiles) again.add(TrialTestKit.login(h, profile)); // the real login
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(again.size() == 2, "both logged in again after the stop");
+            h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the run was aborted");
+            Vec3 home = TrialAltarBlock.standBeside(level, altar.pos());
+            for (ServerPlayer p : again) {
+                String who = p.getGameProfile().getName();
+                CoreTests.eq(h, 1, TrialRewardTests.trophies(p, Rush.STARS, AscensionTier.I), who + ": the trophy once");
+                CoreTests.eq(h, 1, p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), who + ": the star once");
+                CoreTests.eq(h, Rush.STARS.coins(), Coins.countInventory(p), who + ": the coins once");
+                CoreTests.eq(h, 1 << 1, TrialProgress.firstWins(p, Rush.STARS), who + ": one first win, tier I");
+                CoreTests.eq(h, 0, AscensionAltar.seals(p), who + ": nothing refunded");
+                CoreTests.eq(h, List.of(), PendingItems.get(server).of(p.getUUID()), who + ": nothing owed");
+                h.assertTrue(p.position().distanceTo(home) < 0.01, who + ": back at the altar: " + p.position());
+                h.assertFalse(TrialRuns.get(server).pendingReturns().containsKey(p.getUUID()), who + ": the return done");
+            }
+            CoreTests.eq(h, 1, TrialRecords.get(server).best(Rush.STARS, AscensionTier.I).size(), "the win listed once");
+        });
+    }
+
+    /**
      * Coordinator amendment 4: a run's end takes the items and XP orbs left in its arena (everyone has gone home by then),
      * so its released chunks save none, and the next run at the slot starts without them. The pause's sweep spares them (D10).
      */
@@ -1176,12 +1273,31 @@ public final class TrialRuleTests {
         h.assertTrue(!item.isRemoved() && !orb.isRemoved() && !mob.isRemoved(), "what was left is there as the run arrives");
         ItemEntity thrown = p.drop(new ItemStack(Items.EMERALD), true); // as the drop key does: the player its thrower
         h.assertTrue(thrown != null && TrialArena.inside(run.centre(), thrown.position()), "the run's player threw a stack in the arena");
+        // Task 19 fix: the run's own projectiles and pets stay as well; another's go.
+        Arrow shot = new Arrow(level, p, new ItemStack(Items.ARROW), null); // the run's player shot it while arriving
+        shot.moveTo(c.getX() + 3.5, c.getY() + 0.5, c.getZ() + 8.5);
+        Arrow stray = new Arrow(EntityType.ARROW, level); // nobody's
+        stray.moveTo(c.getX() - 3.5, c.getY() + 0.5, c.getZ() + 8.5);
+        Wolf pet = EntityType.WOLF.create(level); // the run's player's own
+        pet.moveTo(c.getX() + 8.5, c.getY(), c.getZ() + 3.5);
+        pet.setTame(true, false);
+        pet.setOwnerUUID(p.getUUID());
+        Wolf strangers = EntityType.WOLF.create(level); // a player's not on the roster
+        strangers.moveTo(c.getX() - 8.5, c.getY(), c.getZ() + 3.5);
+        strangers.setTame(true, false);
+        strangers.setOwnerUUID(UUID.randomUUID());
+        for (Wolf w : List.of(pet, strangers)) w.setNoAi(true);
+        for (Entity e : List.of(shot, stray, pet, strangers)) h.assertTrue(level.addFreshEntity(e), "added: " + e);
         h.succeedWhen(() -> {
             h.assertTrue(run.currentBoss(level) != null, "the first boss came");
             h.assertTrue(item.isRemoved(), "the item left there is gone");
             h.assertTrue(orb.isRemoved(), "the XP orb too");
             h.assertTrue(mob.isRemoved(), "and the mob");
             h.assertFalse(thrown.isRemoved(), "the stack the run's player threw stays");
+            h.assertFalse(shot.isRemoved(), "the arrow the run's player shot stays");
+            h.assertFalse(pet.isRemoved(), "the run's player's tamed wolf stays");
+            h.assertTrue(stray.isRemoved(), "an arrow nobody shot goes");
+            h.assertTrue(strangers.isRemoved(), "a wolf tamed by a player not on the roster goes");
         });
     }
 

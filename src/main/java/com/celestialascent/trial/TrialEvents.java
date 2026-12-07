@@ -339,8 +339,9 @@ public final class TrialEvents {
     /**
      * A login (public: tests call it as the login does): a pending return puts the player at its altar (or their respawn
      * point if it is gone), with a line saying where; a player in the trial dimension without a run (a crash) goes to their
-     * respawn point; what is owed to them is delivered (decision D15). A player who logs in dead waits: their respawn runs
-     * this ({@link #onRespawn}).
+     * respawn point; what is owed to them is delivered (decision D15) once they are out of every arena (TrialFlow.deliverOwed,
+     * Task 19 fix: a return that left them in one keeps it owed). A player who logs in dead waits: their respawn runs this
+     * ({@link #onRespawn}).
      */
     public static void welcome(ServerPlayer p) {
         if (p.isDeadOrDying()) return; // on the death screen: the respawn does it
@@ -353,7 +354,7 @@ public final class TrialEvents {
         } else if (Travel.TRIAL.equals(p.level().dimension()) && runs.runOf(p.getUUID()) == null) {
             TrialFlow.toRespawnPoint(p);
         }
-        PendingItems.get(p.server).deliver(p);
+        TrialFlow.deliverOwed(p);
     }
 
     /** A run's player who goes to another level by any means is out (decision D12); the start's own teleport goes into the run's level. */

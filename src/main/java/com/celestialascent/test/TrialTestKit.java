@@ -191,6 +191,8 @@ final class TrialTestKit {
     static final int K_MENU = 31;
     /** Task 20's guard (its amendment): a spectator, a dead starter, one who walked away. */
     static final int K_MENU_REFUSE = 71;
+    /** The Task 19 fix's guards: a winner outside the arena at the payout, items owed to a player a login leaves in an arena, a won run stopped then logged into. */
+    static final int K_WIN_OUTSIDE = 72, K_OWED_IN_ARENA = 73, K_STOP_WON_LOGIN = 74;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

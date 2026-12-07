@@ -22,14 +22,14 @@ import java.util.List;
 public final class TrialRewards {
     private TrialRewards() {}
 
-    /** Pays and records one winner's win (TrialFlow.win, once per win); true if it was their first win of this rush and tier. */
+    /**
+     * Pays and records one winner's win (TrialFlow.win, once per win); true if it was their first win of this rush and
+     * tier. The items first (each held or owed, {@link #giveAll}), then the first win's claim, then the progress: a payment
+     * cut short (another mod's inventory throwing) never spends the once-only claim, so the next win at this rush and tier
+     * pays the trophy and the star again (Task 19 fix), and whatever was not given is owed.
+     */
     public static boolean pay(ServerPlayer p, Rush rush, AscensionTier tier) {
-        for (ResourceLocation boss : rush.bosses()) { // in ladder order
-            AscensionRewards.recordWin(p, boss, TrialFlow.bossName(boss), tier); // before the kill (AscensionRewards.recordWin's rule)
-            if (Progress.recordKill(p, boss)) AscensionProgress.sync(p); // a first kill is tier I won: the Codex's front page
-        }
-        boolean first = TrialProgress.claimFirst(p, rush, tier);
-        TrialProgress.recordWin(p, rush, tier);
+        boolean first = !TrialProgress.firstWon(p, rush, tier);
         List<ItemStack> items = new ArrayList<>();
         if (first) {
             items.add(TrialItems.rushTrophy(rush, tier));
@@ -38,18 +38,40 @@ public final class TrialRewards {
         int n = rush.splitterReward(tier);
         if (n > 0) for (ResourceLocation boss : rush.bosses()) items.add(AscensionItems.splitter(boss, n));
         items.addAll(Coins.breakdown(rush.coins()));
-        for (ItemStack s : items) give(p, s);
+        giveAll(p, items);
+        if (first) TrialProgress.claimFirst(p, rush, tier); // spent only now that its trophy and star are held or owed
+        TrialProgress.recordWin(p, rush, tier);
+        for (ResourceLocation boss : rush.bosses()) { // in ladder order
+            AscensionRewards.recordWin(p, boss, TrialFlow.bossName(boss), tier); // before the kill (AscensionRewards.recordWin's rule)
+            if (Progress.recordKill(p, boss)) AscensionProgress.sync(p); // a first kill is tier I won: the Codex's front page
+        }
         return first;
+    }
+
+    /** Each stack {@link #give}n in turn; should one throw, every stack after it is owed too, and the exception goes on. */
+    private static void giveAll(ServerPlayer p, List<ItemStack> items) {
+        for (int i = 0; i < items.size(); i++) {
+            try {
+                give(p, items.get(i));
+            } catch (RuntimeException e) {
+                PendingItems.get(p.server).add(p.getUUID(), items.subList(i + 1, items.size()));
+                throw e;
+            }
+        }
     }
 
     /**
      * Into the inventory; what does not fit, and everything for a winner who died during the last boss's death scene (a
      * dead player's inventory is not the one they respawn with), is owed (PendingItems, saved) and handed over at the
-     * return to the altar or the respawn: never dropped in the arena, which is left after the return and swept at the
-     * run's end (the once-only trophy and star would be lost with it).
+     * return to the altar or the respawn (or at once to a winner already out of the arena, TrialFlow.win): never dropped
+     * in the arena, which is left after the return and swept at the run's end (the once-only trophy and star would be lost
+     * with it). Should the inventory's add throw, what it did not take is owed all the same.
      */
     static void give(ServerPlayer p, ItemStack stack) {
-        if (!p.isDeadOrDying()) p.getInventory().add(stack);
-        if (!stack.isEmpty()) PendingItems.get(p.server).add(p.getUUID(), List.of(stack));
+        try {
+            if (!p.isDeadOrDying()) p.getInventory().add(stack);
+        } finally {
+            if (!stack.isEmpty()) PendingItems.get(p.server).add(p.getUUID(), List.of(stack));
+        }
     }
 }
