@@ -1371,6 +1371,11 @@
         "type": "projecte:item",
         "emc_value": 10000000,
         "id": "celestialascent:ascension_splitter"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 500000000,
+        "id": "celestialascent:trial_star"
       }
     ]
   }

@@ -655,5 +655,11 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.cost.boss_splitter", "1 %s splitter");
         add("trial.celestialascent.cost.boss_splitters", "%s %s splitters");
         add("trial.celestialascent.delivered", "What the Trial or a summoning owed you is back with you: a refund after a server stop, or rewards that did not fit.");
+        add("block.celestialascent.trial_stone", "Trial Stone");
+        add("block.celestialascent.trial_bricks", "Trial Bricks");
+        add("block.celestialascent.trial_lamp", "Trial Lamp");
+        add("block.celestialascent.return_beacon", "Return Beacon");
+        add("block.celestialascent.trial_altar", "Trial Altar");
+        add("item.celestialascent.trial_star", "Trial Star");
     }
 }

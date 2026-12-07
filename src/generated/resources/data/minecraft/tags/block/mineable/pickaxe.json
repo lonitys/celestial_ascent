@@ -16,6 +16,11 @@
     "celestialascent:ascension_altar",
     "celestialascent:imperial_forge",
     "celestialascent:lore_tablet",
-    "celestialascent:ascension_trophy"
+    "celestialascent:ascension_trophy",
+    "celestialascent:trial_altar",
+    "celestialascent:trial_stone",
+    "celestialascent:trial_bricks",
+    "celestialascent:trial_lamp",
+    "celestialascent:return_beacon"
   ]
 }

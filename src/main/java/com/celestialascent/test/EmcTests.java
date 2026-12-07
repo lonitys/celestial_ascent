@@ -82,6 +82,7 @@ public final class EmcTests {
             Map.entry("minecraft:iron_block", 2_304L),
             Map.entry("minecraft:iron_ingot", 256L),
             Map.entry("minecraft:lightning_rod", 384L),
+            Map.entry("minecraft:lodestone", 57_352L), // B2b: the Trial Altar's; 8 chiseled stone bricks (1 each) and a netherite ingot (57,344)
             Map.entry("minecraft:magma_cream", 800L),
             Map.entry("minecraft:nautilus_shell", 1_024L),
             Map.entry("minecraft:nether_star", 139_264L),
@@ -115,12 +116,12 @@ public final class EmcTests {
             Map.entry("potion:minecraft:awkward", 9L));
 
     /**
-     * Our items without EMC: blocks that only exist in structures, ores (ProjectE gives vanilla ores none either), and the
-     * Ascension trophy (a unique reward).
+     * Our items without EMC: blocks that only exist in structures (the Trial's arena blocks too), ores (ProjectE gives
+     * vanilla ores none either), and the Ascension trophy (a unique reward).
      */
     static final Set<String> NO_EMC = Set.of("frost_altar", "tide_altar", "storm_altar", "magma_altar", "seraph_altar", "leviathan_altar",
             "herald_altar", "imperial_pylon", "imperial_barrier", "empty_throne", "relic_pedestal", "star_gate_frame", "star_gate_pedestal",
-            "stardust_ore", "void_essence_ore", "lore_tablet", "ascension_trophy");
+            "stardust_ore", "void_essence_ore", "lore_tablet", "ascension_trophy", "trial_stone", "trial_bricks", "trial_lamp", "return_beacon");
 
     /** One ingredient slot: any one of {@code options}, {@code amount} times. */
     record Input(List<String> options, int amount) {}

@@ -119,6 +119,12 @@ public class RecipeGen extends RecipeProvider {
                 .requires(com.celestialascent.boss.ascension.AscensionItems.ASCENSION_CORES).requires(Items.GOLD_INGOT, 4)
                 .unlockedBy("has_core", has(com.celestialascent.boss.ascension.AscensionItems.ASCENSION_CORES)).save(out);
 
+        // B2b: the Trial Altar, from four Ascension Seals, four obsidian and a lodestone.
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, com.celestialascent.trial.TrialItems.TRIAL_ALTAR.get())
+                .pattern("SOS").pattern("OLO").pattern("SOS")
+                .define('S', com.celestialascent.boss.ascension.AscensionItems.SEAL.get()).define('O', Items.OBSIDIAN).define('L', Items.LODESTONE)
+                .unlockedBy("has_seal", has(com.celestialascent.boss.ascension.AscensionItems.SEAL.get())).save(out);
+
         sigil(out, Element.FROST, Items.BLUE_ICE, Items.DIAMOND);
         sigil(out, Element.TIDE, Items.PRISMARINE_SHARD, Items.NAUTILUS_SHELL);
         sigil(out, Element.STORM, Items.LIGHTNING_ROD, Items.AMETHYST_SHARD);

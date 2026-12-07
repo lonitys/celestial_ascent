@@ -36,6 +36,11 @@ public class BlockTagGen extends BlockTagsProvider {
         tag(BlockTags.NEEDS_IRON_TOOL).add(com.celestialascent.ruins.Ruins.LORE_TABLET.get());
         // B2a: the Ascension trophy breaks fastest with a pickaxe, and with any tool or none it drops itself.
         tag(BlockTags.MINEABLE_WITH_PICKAXE).add(com.celestialascent.boss.ascension.AscensionItems.TROPHY.get());
+        // B2b: the Trial's blocks break fastest with a pickaxe; the altar wants a diamond one, as obsidian.
+        tag(BlockTags.MINEABLE_WITH_PICKAXE).add(com.celestialascent.trial.TrialItems.TRIAL_ALTAR.get(), com.celestialascent.trial.TrialItems.TRIAL_STONE.get(),
+                com.celestialascent.trial.TrialItems.TRIAL_BRICKS.get(), com.celestialascent.trial.TrialItems.TRIAL_LAMP.get(),
+                com.celestialascent.trial.TrialItems.RETURN_BEACON.get());
+        tag(BlockTags.NEEDS_DIAMOND_TOOL).add(com.celestialascent.trial.TrialItems.TRIAL_ALTAR.get());
         // What block_rot may take from a ruin: rails and bars, never stairs or slabs (roofs, arches and landings are built of
         // them, and one rotted stair would leave the rest of its row hanging). tools/ruins/checks.py reads this tag.
         tag(com.celestialascent.ruins.Ruins.FRAGILE).addTags(BlockTags.WALLS)
@@ -70,6 +75,7 @@ public class BlockTagGen extends BlockTagsProvider {
                         Economy.RELIC_PEDESTAL.get());
         Titans.ALTARS.values().forEach(a -> arena.add(a.get())); // the titans' shrine cores
         com.celestialascent.boss.SummonAltarBlock.ALL.forEach(a -> arena.add(a.get())); // the Seraph, Leviathan and Herald altars
+        arena.add(com.celestialascent.trial.TrialItems.TRIAL_ALTAR.get(), com.celestialascent.trial.TrialItems.RETURN_BEACON.get()); // B2b
 
         // Ground a push or a descent must never come down on (SafePush): it burns whoever lands there. Campfires count only
         // while lit (SafePush checks). The framework names no lane's block: the Sun Herald's sun fire is added here.
@@ -92,6 +98,9 @@ public class BlockTagGen extends BlockTagsProvider {
         tag(com.celestialascent.boss.ArenaEdits.NATURAL_GROUND)
                 .addTags(BlockTags.DIRT, BlockTags.SAND, BlockTags.BASE_STONE_OVERWORLD, BlockTags.BASE_STONE_NETHER, BlockTags.NYLIUM)
                 .add(Blocks.GRAVEL, Blocks.CLAY, Blocks.CALCITE, Blocks.SNOW_BLOCK, Blocks.SOUL_SAND, Blocks.SOUL_SOIL, Blocks.END_STONE);
+        // B2b (decision A1): the Trial's floor top is natural ground, so the Frost Titan's freeze and the Magma Titan's cracks act
+        // on it there. Starstone stays out (it is the Fallen Stars' building stone).
+        tag(com.celestialascent.boss.ArenaEdits.NATURAL_GROUND).add(com.celestialascent.trial.TrialItems.TRIAL_STONE.get());
 
         // The multitool mines what a pickaxe, an axe and a shovel mine; our ores count as ores (ore sense, mods).
         tag(com.celestialascent.weapons.Weapons.MULTITOOL_MINEABLE).addTags(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.MINEABLE_WITH_AXE, BlockTags.MINEABLE_WITH_SHOVEL);

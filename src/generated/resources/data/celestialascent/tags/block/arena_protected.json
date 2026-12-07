@@ -24,6 +24,8 @@
     "celestialascent:magma_altar",
     "celestialascent:seraph_altar",
     "celestialascent:leviathan_altar",
-    "celestialascent:herald_altar"
+    "celestialascent:herald_altar",
+    "celestialascent:trial_altar",
+    "celestialascent:return_beacon"
   ]
 }

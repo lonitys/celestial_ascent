@@ -11,6 +11,7 @@
     "minecraft:snow_block",
     "minecraft:soul_sand",
     "minecraft:soul_soil",
-    "minecraft:end_stone"
+    "minecraft:end_stone",
+    "celestialascent:trial_stone"
   ]
 }

@@ -32,6 +32,7 @@ public final class CelestialAscent {
         com.celestialascent.stars.Stars.init();
         com.celestialascent.abyss.Abyss.init();
         com.celestialascent.boss.ascension.AscensionItems.init();
+        com.celestialascent.trial.TrialItems.init();
         com.celestialascent.weapons.Weapons.init();
         com.celestialascent.weapons.Consumables.init();
         com.celestialascent.weapons.Enchants.init();
