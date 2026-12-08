@@ -3646,3 +3646,46 @@ fixes (Tasks 2 to 5 and 7 to 23, and second fixes for Tasks 12 and 23).
   `build/libs/celestialascent-2.0.0-preview10.jar`. Its `neoforge.mods.toml` says version 2.0.0-preview10.
   - It was copied to `C:\modwork\ca_feature\preview\`, next to the earlier previews (`gradle.properties` unchanged).
   - The coordinator makes the preview's gallery from it (spec §4, build order).
+
+### Final fix
+
+On `f568d5da`, after the final integration review (not ready: one Critical, three Important, six minor findings), with
+the coordinator's decisions. The behaviour changes are decisions 37 to 42 above; the rest:
+
+- **Docs slips** (BALANCE B2b, the Codex): the arena tests check the floor's top and the 5 blocks over it (decision
+  "The titans in the colosseum"); the no-building rule names bucket items (`BucketItem`; a powder snow bucket is
+  refused as a placement, milk can be drunk); the beacon's `MIN_GAP` counts from the last click (the Codex said "after
+  the first"); the missing template's refusal comes after the altar's menu closed (decisions 7 and 18); the arrival pad
+  is at C + (0, -1, 30), the first player standing on it at C + (0, 0, 30) (decision 4, "The arena and the bosses").
+- **Test hygiene.**
+  - The four winning tests (`b2b_flow_sequence`, `b2b_flow_won_empty`, `b2b_beacon_won`, `b2b_stop_won`) clear the best
+    times they add (`TrialTestKit.clearBestTimes`: now and when the test ends), as the new run tests do.
+  - The ritual tests hand the payer's pending stakes and owed items to the test's end, passed or failed
+    (`TrialRitualTests.stakesGoWithTheTest`).
+  - `refusalsTakeNothing` starts every run through the kit (a `start` overload with the arena's level), so a start
+    that went through after all is ended with the test.
+  - The switches' restores (`TrialPureTests.restoreConfig`, `TrialPlayerTests.restoreTiers`) put back the value from
+    before the test, not `true`.
+  - `b2b_saves` stays shared by `TrialPlayerTests` and `TrialSaveTests`: none of their tests reads a server-wide store
+    (each makes its own `TrialRuns`, `PendingItems` or `TrialRecords`, or works on its own player's attachments).
+  - The test grids are a whole row of slots apart (`TrialTestKit.GRID_SPACING`, 32 x 2048), so a test's slot 4 is no
+    longer the next test's slot 0.
+- **Test robustness.**
+  - `b2b_flow_sequence` reads the first boss's spawn tick from a join listener of its own, not from the boss's
+    `tickCount`: with `-Dcelestialascent.test.lateBoss=5` it passes, where the old derivation fails (66 against 61).
+  - `b2b_ritual_join` waits until the throne's spawn was tried and refused (it passed before the attempt).
+  - `b2b_arena_colossus` checks the two guards captured at stage 2, before the Colossus's discard.
+- **Coverage**: a Titans run (`b2b_win_titans`: the four titans in ladder order) and an Empire & Abyss run
+  (`b2b_win_empire`: the Colossus's stage change calls its guards, which share the run's rush and stay; one killed by a
+  player drops nothing), each to a win paid once (trophy, star, coins, no splitters at tier I, one best time, one line).
+- **Runs**: the full suite three times in a row, "All 1673 required tests passed" each time (1663 and the ten new
+  tests), in 8.8, 8.8 and 8.9 minutes.
+  - A run before them failed one test, `afailedtestcleansupafteritself` ("its boss thrown off the floor is removed
+    (null)"): the flake B1 and the Stars lane recorded with the same message, unrelated to the Trial. The three runs
+    after it passed.
+  - `./gradlew runData` left the tree clean.
+  - Every file the final fix changed (26: 22 `.java`, 2 `.json`, 2 `.md`) decodes as strict UTF-8, with no byte order
+    mark and no U+FFFD; no working copy mixes line endings, and no committed blob has a CR.
+  - The preview jar: `./gradlew jar -Pmod_version=2.0.0-preview11` built `build/libs/celestialascent-2.0.0-preview11.jar`
+    (its `neoforge.mods.toml` says version 2.0.0-preview11), copied to `C:\modwork\ca_feature\preview\`
+    (`gradle.properties` unchanged).

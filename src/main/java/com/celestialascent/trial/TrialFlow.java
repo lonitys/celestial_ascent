@@ -246,10 +246,10 @@ public final class TrialFlow {
     /**
      * The last boss died and is gone, with a winner online: the time (decision D8), RETURNING, the arena swept (sparing the
      * players' things, as the pause's sweep), the winners paid (decision F, {@link TrialRewards}: once, as only FIGHT
-     * wins), the best times (D16), the lines. The winners are
-     * the players held at the last boss's death and online now: one who died during its death scene too (all of it owed,
-     * TrialRewards.give); one who logged out meanwhile gets nothing. A winner already out of the arena (who gave up by the
-     * beacon, or died and respawned at the altar, during the death scene) gets what did not fit at once (Task 19 fix).
+     * wins), the best times (D16), the lines. The winners are the players held at the last boss's death and online now:
+     * one who died during its death scene too (all of it owed, TrialRewards.give); one who logged out meanwhile gets
+     * nothing. A winner already out of the arena (who gave up by the beacon, or died and respawned at the altar, during
+     * the death scene) gets what did not fit at once (Task 19 fix).
      */
     static void win(MinecraftServer server, ServerLevel level, TrialRun run, long now) {
         long ticks = Math.max(0, (run.deathTick() >= 0 ? run.deathTick() : now) - run.startTick());
