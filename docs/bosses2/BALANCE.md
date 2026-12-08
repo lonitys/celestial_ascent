@@ -3540,3 +3540,51 @@ Accepted, each with its reason:
   the payer can summon again.
 - **An offline winner at the payout is not paid.** A winner who logs out during the last boss's death scene gets
   nothing: the rewards go to the held winners online at its removal (item 14).
+
+### Closing runs
+
+On `40f31e66`: Tasks 1 to 25 with their fixes, 48 commits since the base (`1244edfc`): one per task and 23 review
+fixes (Tasks 2 to 5 and 7 to 23, and second fixes for Tasks 12 and 23).
+
+- **The full suite three times in a row** (`./gradlew runGameTestServer`): "All 1663 required tests passed" each time,
+  in 8.9, 8.6 and 8.6 minutes. That is 1528 at the base plus the 135 tests B2b's tasks and review fixes added (the
+  plan's 73 counted no fixes). No run failed, so there is no flake to record.
+  - Slower than B2a's 3.1 minutes, but not because of B2b. The `b2b_` batches take 96 of the third run's 501 seconds
+    (from the batch start times).
+  - The rest slowed down overnight with no server-side change. The same 1662 tests ran in 230 seconds on `298a92b0`
+    (2026-12-07) and in 493 seconds on `046f283e` (2026-12-08), whose only change is the client's `Showcase`.
+    `ruins_magma` alone went from 5 or 6 seconds to 26.
+  - Two earlier slow spells (2026-12-05 evening, 2026-12-06 22:41) ended without a code change.
+- **`./gradlew build` and `./gradlew runData`**: both successful; `runData` left the tree clean.
+- **Encodings.**
+  - Every file B2b added or changed since `957ea80c` (131: 63 `.java`, 44 `.json`, 6 `.md`, 3 `.py`, 14 `.png`,
+    1 `.nbt`) decodes as strict UTF-8, with no byte order mark and no U+FFFD. All 116 text files were checked.
+  - No working copy mixes line endings (32 CRLF, 84 LF), and no committed text file has a CR.
+- **The Leviathan's bench rows** (`-Pbench -PtestOnly='^bench_.*nebula_leviathan'`): 12 of 12 passed in 55 seconds.
+  Every median equals B2a's closing bench tick for tick, so the ring of rifts (Task 7) finds no ring on the bench:
+
+| Fight | B2a | Now |
+|---|---|---|
+| Relaxed solo | 1719 | 1719 |
+| Standard solo | 2811 | 2811 |
+| Finale solo | 3799 | 3799 |
+| Relaxed 4 players | 2203 | 2203 |
+| Standard 4 players (4p / solo) | 4053 (1.442) | 4053 (1.442) |
+| Finale 4 players | 6033 | 6033 |
+| Tier II, III, IV, V | 3266, 3643, 4358, 5099 | 3266, 3643, 4358, 5099 |
+| Stretch II to V | 0.965, 0.923, 0.966, 1.005 | 0.965, 0.923, 0.966, 1.005 |
+| Tier V survey: cap, largest hit, largest add hit | 91.76, 91.76, 37.50 | 91.76, 91.76, 37.50 |
+
+- **The attack survey** (`bench_survey_nebula_leviathan`) passed too.
+  - Its typical hit, 14.0, is its `BossReference` pin.
+  - Its stage-3 ambient row notes `no_rim_rifts`, as recorded under "Attack survey (2.0)".
+- **The gallery**: Task 24's shots, `run/screenshots/ca_hud_b2b_*.png`, in English and German.
+  - They show the altar's menu (also with a locked rush's tooltip), the arrival with the run's bar, the colosseum
+    from above, and the first boss's intro card with its tier and its bar.
+  - Then the pause's bar, the Return Beacon, the Trial's blocks and items, and the rush trophies.
+  - The same run retook B2a's altar refusal (`ca_hud_b2a_altar_refused*.png`, in the gallery as `_v2`).
+  - There was no new client run: the coordinator builds the gallery from these shots.
+- **The preview jar**: `./gradlew jar -Pmod_version=2.0.0-preview10` built
+  `build/libs/celestialascent-2.0.0-preview10.jar`. Its `neoforge.mods.toml` says version 2.0.0-preview10.
+  - It was copied to `C:\modwork\ca_feature\preview\`, next to the earlier previews (`gradle.properties` unchanged).
+  - The coordinator makes the preview's gallery from it (spec §4, build order).
