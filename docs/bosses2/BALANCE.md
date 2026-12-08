@@ -3324,4 +3324,219 @@ Base commit: `1244edfc` (the plan commit on top of `957ea80c`; it adds only the 
 
 ### Decisions taken where the spec was silent
 
-(Filled by Task 25.)
+The plan's twenty-three (1 to 23), corrected where the execution changed them, then the coordinator's later decisions
+from the reviews (24 to 36), each with its task and its reason. Decisions A to M and the coordinator's answers are in
+`docs/superpowers/plans/2026-12-06-endgame-b2b-trial-decisions.md`; the arena's numbers per boss are in "The arena and
+the bosses" above. The limits accepted on the way follow the list ("Known limits").
+
+1. **The arena premise.** The spec's "every boss mechanic works on it, because they all work on the bench's flat floor"
+   did not hold: the bench fights on a 16 x 16 stone floor, 1 thick, in a barrier box. So the colosseum is built for
+   the mechanics and a test proves each boss there (`b2b_arena_<boss>`, Tasks 11 to 13): its floor's top is Trial
+   Stone, in `arena_natural_ground` (freeze, cracks); 3 thick (the Void throne's pit); the Nebula Leviathan opens its
+   rifts on a ring of floor where no void edge is in reach (above, "The arena and the bosses"); 8 cover pillars (the
+   Sun Herald's supernova: a player behind one takes nothing from it, one in the open does, `b2b_arena_herald_nova`,
+   Task 13 fix); a warm, dry biome (the Tide Titan's water); a fixed night (the Storm Titan's weather does nothing
+   there).
+2. **The dimension.** A void (the flat generator with no layers, features, lakes or structures), `fixed_time` 18000,
+   the Fallen Stars' sky, `ambient_light` 0.4, no beds or anchors, no spawners; it counts as a starry night sky for
+   the Stellar set and the Falling Star ability (`Travel.starryNight`).
+3. **The arena's blocks.** Trial Stone, Trial Bricks, Trial Lamp and the Return Beacon have hardness 2 and blast
+   resistance 1200, not unbreakable: arena edits refuse unbreakable blocks, and the bosses must edit the floor. No
+   player breaks them in the trial (the no-building rule); outside it they are creative-only blocks with no EMC. Trial
+   Stone shows in four random rotations, so the floor does not repeat visibly; the Return Beacon, the arena's way out,
+   is not moved by pistons (Task 9 fix).
+4. **The geometry.** Floor radius 40.5 (81 across), wall 40.5 to 42.5 and 8 high, barriers one block thick on the
+   wall's outer ring up to C + 56 (56 blocks clear; a per-degree gap check, coordinator answer 5), pillars 3 x 3 and 7
+   high at radius 24 and 22.5 degrees off the axes, the pad at C + (0, 0, 30) and the beacon at C + (0, 0, 36); inlays
+   (a ring of bricks at radius 20, sixteen lamps at radius 34, the pad) only outside radius 18. Before each placement
+   the slot's stale arena-edit records are forgotten (item 25), then a clear pass sets every non-air block and every
+   fluid within radius 40.5 of C, from the floor's top + 1 up to C + 12, to air without drops (coordinator answer 11;
+   a block entity's contents cleared first, so a chest spills nothing: Task 10 fix); the template then puts the
+   pillars and the beacon back.
+5. **The grid.** Slots 2048 apart, 32 to a row, 1024 slots, the lowest free first, C at y 101; a run forces its
+   arena's chunks until it ends.
+6. **One run per altar; who goes.** Runs are keyed by the altar's position (`TrialRuns.add` never overwrites one,
+   item 26). The starter and every player within 8 of the altar in the altar's level (read from its position), alive,
+   no spectator, in no run. A starter who is dead, dying or a spectator (who can reach the menu), or stands in another
+   level than the altar's, is refused (Task 14 fix, Task 20 amendment). Players arrive on arcs south of C, each facing
+   C (item 24): never in the beacon, the wall or a pillar, never nearer C than 27. Each player's teleport is guarded
+   (Task 14 fix): one that throws stops neither the others nor the run, whose payment stays for a refund.
+7. **The cost and its refund.** The starter pays at the start (a seal per boss, from III the splitters); what was
+   taken is kept on the run (`AscensionAltar.take` returns the taken stacks) and owed back at a stop or after a crash,
+   unless the run was already won. The arena is placed before anything is taken: a missing template refuses the start
+   with nothing paid. A failed run's costs are spent. Creative starters pay nothing.
+8. **The flow's times.** Arrival 100 ticks, pause 300 counted from the dead boss's removal (after its death scene),
+   return 600, the beacon's confirmation window 100. A boss gone without a death (discarded) comes again after 40
+   ticks; a boss no longer registered counts as beaten; both log a warning (coordinator answer 7). A corpse still there
+   200 ticks after its death (`DEATH_WAIT`: the death scene's 140 and 60 more) is taken away; a boss whose spawn is
+   refused (another mod cancels its join) is tried again after 40 ticks, and the fifth refusal in a row aborts the run
+   with its refund (`MAX_SPAWN_REFUSALS`, Task 17 amendment): no run waits for good. The time runs from the first
+   boss's spawn (the first that went through, item 30) to the last boss's death, pauses included.
+9. **The bar.** The run's own vanilla boss bar: "First: <boss> · n s", "Next: <boss> · n s", "Return in n s",
+   hidden while a boss fights (the boss shows its own). No custom payload, so the protocol stays.
+10. **Who is in the run.** An active player is out when they die, log out, change level by any means, become a
+    spectator or leave the arena's box (radius 48 round C, from 8 under the floor's bottom to C + 64); one who leaves
+    the box but stays in the level (flown over the barriers, fallen through the floor) is brought back to the altar at
+    once. One who logged out is owed a return to the altar at their next login; anyone who logs in inside the trial
+    dimension without a run goes to their respawn point. A run's changes mark its saved data by themselves (item 26).
+11. **Death keeps everything.** At `LivingDeathEvent` (lowest priority, not cancelled) every slot by index and the XP
+    go into the stash, so nothing drops whatever `keepInventory` says; the respawn is next to the altar while it is a
+    Trial Altar (never into a fluid: Task 9 fix), else the normal one; the stash comes back in the same slots where
+    free. The stack on the cursor and the 2 x 2 crafting grid are stashed too (a death with the inventory open), and so
+    are the drops other mods add (item 28). A charge vanilla's respawn lookup took from the player's anchor goes back
+    when the altar's spot replaced the anchor's. A death another listener undid after this mod took the stash is caught
+    at the next tick: the stash goes back, and the player, still in the arena, to the altar. A return without a
+    standing altar (a login, the beacon) goes to the player's respawn point, a bed or anchor without using a charge.
+    How the stash merges and restores: item 27.
+12. **No building.** No player but a creative one breaks or places a block, or uses a bucket (any bucket item, filled
+    or empty, a fish bucket too: its right-click is cancelled, as NeoForge 21.1 has no bucket event), in the trial
+    dimension, and in any running arena's box (for the tests; coordinator answer 4); boss edits are no player actions.
+13. **Stop and crash.** A stop aborts every run (the boss discarded, the refund unless won, pending returns for those
+    in the arena); runs found at a start are aborted the same way; the summoning rituals' stakes are owed back first
+    (item 19). An aborted run is gone from the saved runs, so no second stop or start refunds it again. Items owed are
+    delivered at the next login (added, the rest dropped at the feet), or at the respawn for a player who logs in dead,
+    and only out of every arena (item 35).
+14. **Rewards.** Paid to the players active as the last boss died (held at its death, checked to be in the arena then,
+    item 32; paid at its removal after the death scene; a winner who logs out meanwhile is not paid, and with no winner
+    online the run fails, item 33): per boss of the rush its win at the tier (`AscensionRewards` `recordWin`, then the
+    kill), the rush's own progress, splitters x1.5 rounded down, coins x1.5 of the mean coin loot (fixed, exact in the
+    menu: today Titans 15 900, Empire & Abyss 2 956 500, Stars 585 000, Great Rush 3 557 400); first win per rush and
+    tier: a rush trophy and a Trial Star. No boss trophies and no single-fight splitters. What does not fit, or
+    everything for a winner dead at the payout, is owed (`PendingItems`) and handed over at the return to the altar or
+    the respawn, or at once to a winner already out of the arena (item 35): nothing is ever dropped in the arena. The
+    order of the payment and the first win's claim: item 34.
+15. **The rush trophy.** A block with `TIER` and `RUSH` properties, its item carrying both in the vanilla block-state
+    component (no block entity); B2a's stepped starstone pedestal with the rush's emblem on a medallion (one model per
+    rush), its rim, band and bezel in the tier's colour: plain starstone I, bronze II, silver III, gold IV, starlight V;
+    blast resistance 1200, always dropped (its loot table copies rush and tier back), no piston moves it, its item
+    fire-resistant and named "Stars Rush Trophy · Tier IV", pick-block keeping rush and tier, no EMC; all twenty in
+    the creative tab (Task 18 fix). The item model picks the emblem by `Rush.ordinal()`: reordering the enum needs
+    `runData`.
+16. **The Trial Star.** Rarity epic, fire-resistant (as the Void Heart), EMC 500 000 000, twice the Void Heart's
+    250 000 000 (coordinator answer 1), a flat sprite. What it crafts into is sub-project C's.
+17. **Best times.** The server's best five per rush and tier, with the winners' names, in the altar's menu; written
+    "6:12.6" (German "6:12,6"); a win's line says when it entered the list.
+18. **The altar.** Obsidian's strength, a diamond pickaxe, protected from boss edits, no piston moves it, no block
+    entity (runs are keyed by its position). Its menu's state goes as extra data at the opening (a snapshot; its counts
+    checked when read, Task 20 fix); Start is the vanilla menu button `rush x 8 + tier`, checked again on the server
+    (the starter still within 8 of the standing altar in its level, then every refusal of the start); a refusal is an
+    action-bar line and keeps the menu open.
+19. **The rituals' stakes (decision H).** The titan altars, the celestial altars, the throne and the Abyssal Beacon
+    record what a summon took (the offering copied before it is used up) and clear it once the boss is in the level (a
+    spawn that fails stays refundable); leftovers at a stop or a start are owed to the payer, refunded before the runs'
+    aborts. The pylon pays and spawns in the same tick and needs none. A creative payer records nothing. The stake is
+    built from the tier's cost (`PendingItems.ritualCost`): a refund gives plain seals and splitters of the boss, as
+    many as were taken, and the offering as a real copy. A refunded summon leaves its altar on its saved cooldown (the
+    titan altars' `lastSummon`, the celestial altars' `last`): accepted (Task 22 amendment).
+20. **Texts.** The Codex chapter is "The Trial" / "Die Prüfung" (`trial`, after "Ascension Tiers"); German rush names
+    "Titanen", "Imperium & Abgrund", "Sterne", "Großer Ansturm", the trophies "Trophäe des Titanen-Ansturms" (and so
+    on), the star "Prüfungsstern", the beacon "Rückkehrfeuer", the altar "Prüfungsaltar". The chapter states the Trial
+    as built, its numbers checked against the code (`GuideTests.trialChapter`, the unlocks and the cap on a player too:
+    Task 23 fix 2).
+21. **The switch.** `ascension.trialEnabled = false` refuses new runs and shows the Trial as off in the menu; runs
+    already going finish.
+22. **The Leviathan's ring and its hint.** Each ring spot is reached over level ground from home (a gap, a step or a
+    wall on the way stops its ray: no rift on another GameTest's floor or on the bench; Task 7 fix: a test with a step
+    and a gap), and the ring has its own hint, "Nebula rifts tear open in the floor: keep out of them!" / "Nebelrisse
+    reißen im Boden auf: bleib ihnen fern!" (`message.celestialascent.hint.nebula_rifts`, coordinator answer 2); the rim
+    keeps its own line. The ring opens with arena changes off, mob griefing off or under a claim as well: its rifts are
+    hazards, not arena edits.
+23. **The menu's German lines.** The first win's rewards take up to four small lines (German); the best times'
+    heading names the tier by its numeral only ("Bestzeiten (Stufe IV)"); the running line goes across the screen. A
+    GameTest checks every line the screen draws, in both languages; a line that would overflow (a modded language pack,
+    long names in a best time) ends with "…", a best time's full names in its tooltip (Task 21 fix).
+24. **The arrival arcs** (Task 10 fix, coordinator decision). Players arrive on arcs south of C: the pad's (radius 30),
+    then radius 33, then 27, a spot every 1.5 blocks along the arc, alternately east and west of the axis, up to 75
+    degrees either side; spots within 1.5 of the beacon or a pillar are left out (computed, not listed): 151 spots of
+    their own, and a larger roster shares the two outer arcs' 110. Each faces C (`TrialArena.arrivalYaw`, Task 12 fix
+    2). The reason: the plan's column, three abreast from the pad inward, put the 19th player and those after 5 to 10
+    blocks from C, where the first boss spawns 100 ticks later; facing north would turn the players at the arcs' ends
+    away from the centre.
+25. **Stale arena-edit records forgotten as a slot is placed** (Task 12 fix, coordinator decision).
+    `TrialArena.place` calls `ArenaEditData.forgetIn` for the template's footprint before the clear pass: every
+    record in it is dropped, no block touched. The reason: a crash mid-fight saves the records but not always the boss,
+    and a new rush boss in that slot was refused every edit on those positions (another boss owns them) until the
+    30-minute safety sweep, so it fought with its fallbacks. A slot being placed belongs to no live run, and the clear
+    pass and the template rewrite every block those records cover. Never on a box where a fight runs (Task 13 fix).
+26. **A run marks its saved data by itself** (Task 5 fix). Every mutator of `TrialRun` calls an `onChange` hook that
+    `TrialRuns` sets as it adds or loads the run (and unsets as it removes it); `add` returns false and adds nothing
+    at an altar a run already holds (the start then pays back in the same tick); `load` drops a run with its slot off
+    the grid or no level, keeps only rostered players active, and keeps the first of two runs saved at one altar. The
+    reason: one forgotten `setDirty()` in the flow would make a stop or a crash restore a stale phase, boss index or
+    active set (a wrong refund, a boss fought twice, a player lost).
+27. **The stash merges and restores safely** (Task 3 fix, Task 16 fix, Task 18 fix). A second `stash` while one is
+    held (a death handler firing twice, a second death before the respawn) never overwrites it: the held slots and
+    altar stay, what the second call finds goes into its extra stacks, and the XP is summed in points. The restore
+    takes the stash first (its data removed) and places; should anything throw midway, what was not placed goes back
+    into the attachment, so nothing is lost and nothing given twice, and the next tick's rescue tries again after 100
+    ticks (a countdown, cleared at a stop, a start and a logout, so a world loaded anew waits for nothing). One stack
+    that no longer parses (a removed mod's item) costs only itself. The reason: the plan's stash lost everything on a
+    second call, and its restore either lost the rest or doubled it when a listener threw.
+28. **Accessory drops and open menus** (Task 16 fix, Task 18 fix). The drops other mods add at `LivingDropsEvent` (the
+    slots of Curios and other accessory mods) for a player whose death in a run took a stash this tick go into the
+    stash's extra stacks, and the drops are cancelled (LOWEST, only if not cancelled). At a logout in a run the cursor's
+    stack, the 2 x 2 grid and another open menu's temporary grid (a crafting table's, an anvil's: the close's tosses
+    caught) go into the inventory before the save, what finds no room into the stash. The reason: in the arena all of
+    it would drop where the run's end sweeps, and the logout's own close drops it after the save.
+29. **The beacon's real second use** (Task 17 fix). The second use confirms only from `MIN_GAP` (10 ticks) after the
+    latest use and within the window (100) from the first; a use inside `MIN_GAP` changes nothing (no message), a use
+    after the window asks again. The reason: the client repeats a block's use every 4 ticks while the key is held, so a
+    press of a fifth of a second counted as both uses and the player was out before reading "use again" (the last one
+    out fails the run): the spec's confirmation was defeated.
+30. **The clock starts at the first spawn that goes through** (Task 17 fix): `startTick` is set when the first boss's
+    join succeeds (`TrialRun.spawned`), not before it. The reason: every refused first spawn added about 41 ticks to
+    the time.
+31. **Crash leftovers cleared on arrival** (Task 17 fix, Task 19 fix). At the arrival's end, before the first boss,
+    the arena is swept and its items and XP orbs discarded, sparing what belongs to the run's players (the stacks they
+    threw, their projectiles, their tamed animals); a run's end discards items and XP too (Task 17 amendment). The
+    reason: after a crash the runs are aborted at the start, before the arena's entities have loaded, so that end swept
+    nothing and the items, orbs and minions came back in the next run at the slot; by the arrival's end the forced
+    chunks' entities are in.
+32. **Winners checked as they are held** (Task 19 amendment). At the last boss's death only the active players who are
+    in the arena then (`TrialFlow.inArena`: online, in the run's level, alive, no spectator, in the box) are held as
+    winners. The reason: the active set is cleaned only at the flow's next step, so a player killed or gone in the
+    very tick the last boss died would have been paid.
+33. **A win without a winner fails** (Task 19 amendment). If no held winner is online when the last boss is removed,
+    the run fails: no best time without names, no rewards, its costs spent.
+34. **The payment's order and the claim** (Task 19 fix, Task 21 fix, Task 23 fix 2). `TrialRewards.pay` gives the
+    items in turn, each held or owed (`give` owes what the inventory did not take, also if it throws); the first win's
+    claim is spent as soon as its items (the trophy and the Trial Star, counted from the list) are held or owed; a
+    stack that throws makes every later stack owed and spends the claim if it is not yet spent (a claim that throws
+    too is added to the stack's exception as suppressed); the progress (the rush's, then each boss's win and kill) is
+    recorded in any case, then the exception goes on, and the flow logs it and pays the others. The reason: a payment
+    cut short by another mod's inventory must neither pay the once-only trophy and star a second time at the next win
+    nor lose them or the win's progress.
+35. **Deliveries only outside the arena** (Task 19 fix, Task 4 fix). Every delivery of owed items goes through
+    `TrialFlow.deliverOwed`, which keeps them owed while the player is in the trial dimension or a running arena's box;
+    `PendingItems.deliver` gives nothing to a dead player (the respawn does). A winner already out of the arena at the
+    payout (given up during the death scene, or died and respawned at the altar) gets what did not fit at once. The
+    reason: the rest of a delivery drops at the player's feet, which in an arena the run's end sweeps away (the
+    once-only trophy and star with it), and a dead player's inventory is not the one they respawn with.
+36. **The Void set's rescue keeps to its level** (Task 8 fix, a bug from before B2b). The rescue from the void
+    remembers each wearer's last footing with its level and puts them back only on a footing of the level they fall
+    in (the overworld's spawn as the fallback only in the overworld); in another level with no footing there is no
+    rescue. The reason: a fall into the trial's void could put the wearer on a footing of another level, void there,
+    and loop until void damage killed them.
+
+### Known limits
+
+Accepted, each with its reason:
+
+- **A grave mod above LOWEST.** A grave or corpse mod that takes a dying player's things before this mod's LOWEST
+  listeners (at the death, or by cancelling the drops) keeps them: its grave stays in the arena, out of reach after
+  the respawn at the altar, and the run's end or the next placement at that slot clears it. The stash is taken last
+  on purpose, only for a death no listener cancelled (another mod's revive), so a mod that acts earlier comes first.
+- **A later LOWEST drops listener.** A mod that registers its own LOWEST `LivingDropsEvent` listener after this mod's
+  can still add drops after the stash took the others: those drop in the arena as usual.
+- **A hard kill without any save can pay a refund twice.** The player's file and the world's saved data are written
+  at different moments; killed with neither a stop nor an autosave after a refund was handed over and the player's
+  file written (a logout), the next start still finds the refund owed (or the run saved) and pays it again. Vanilla
+  has the same limit for anything moved between a player and the world.
+- **A stop during the last boss's death scene refunds instead of paying the win.** The run is still in its fight (the
+  win comes at the boss's removal), and the winners held at its death are not saved: the stop aborts it with its
+  refund, and nobody is paid the win or enters a best time.
+- **A refunded ritual gives plain seals and splitters and keeps the altar's cooldown** (item 19): a seal or splitter
+  that carried a custom name comes back plain, and the titan or celestial altar waits out its saved cooldown before
+  the payer can summon again.
+- **An offline winner at the payout is not paid.** A winner who logs out during the last boss's death scene gets
+  nothing: the rewards go to the held winners online at its removal (item 14).

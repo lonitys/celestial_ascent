@@ -301,6 +301,10 @@ T Titans, S Stars, E Empire, G the lane guide.
   boss's water was is dried too.
 - [x] **`StormWeather` with the weather cycle turned off mid-fight** (338d245): the end puts the weather back whatever
   the storm's age while it thunders (`weatherComesBackWithTheCycleTurnedOff`).
+- [ ] **B3's final boss joins the Trial** (LANE-GUIDE §3.14, rule 22): its `BossReference` row puts it in the Great
+  Rush; an arena test `b2b_arena_<boss>` in `TrialArenaMechanicsTests`; coin loot in its `BossDrops` entry; its own
+  death-time drops and records check `inRush()`; its summoning site records the ritual's stake if it pays before a
+  delayed spawn.
 
 ### Hazards and blows
 
@@ -514,6 +518,10 @@ damage and the gear scaling multiply every hit).
   damage only, like every add (`SentinelConstruct.damageFactor`); their own tier stays I (tier I's health, no
   reinforcement, no win or reward, no numeral), and a guard whose Colossus is not loaded hits at tier I. The Colossus's
   tier bench rows: BALANCE.md, "Tier bench".
+- [x] **The boss rush (the Trial)** (B2b, plan `docs/superpowers/plans/2026-12-06-endgame-b2b-trial.md`): four rushes
+  in their own colosseum, the rush's rewards and best times; the Nebula Leviathan's ring of rifts where no void edge is
+  in reach. Numbers, decisions and the limits accepted ("Known limits") in `docs/bosses2/BALANCE.md`, "B2b: the boss
+  rush (the Trial)". Open: a rush's length is not benched (the best times will show it in play).
 
 ### Effects (Fx 2.0, `feature/bosses-2-fx`)
 
@@ -553,3 +561,9 @@ The renderer is in the base since the Fx 2.0 merge (91071ca, "The Fx 2.0 merge" 
   sneak listener (`PlayerInteractEvent.RightClickBlock`'s cancellation on Forge), the one-shot cap's two listeners
   (`LivingIncomingDamageEvent` at HIGH and LOWEST: each port's pre-armor damage event, keeping the order trident factor,
   cap, the player's defences, backstop).
+- [ ] **B2b per version:** the trial dimension's JSON (dimension type, flat generator, biome), the attachments `trial`
+  and `trial_stash` and the rush trophy's block-state item component (1.20.1 has neither attachments nor data
+  components), the respawn at the altar (NeoForge 21.1's `PlayerRespawnPositionEvent` and `DimensionTransition`;
+  1.21.2 and later `TeleportTransition`), `StructureTemplate.placeInWorld`, the menu's extra data
+  (`IMenuTypeExtension`), the no-building listeners and the bucket's right-click, the death's drops (`LivingDropsEvent`)
+  and the logout's menu tosses (`ItemTossEvent`).

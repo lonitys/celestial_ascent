@@ -148,6 +148,7 @@ B3's final boss joins the Great Rush later (B3's spec).
 - A ring wall the bosses' push can't throw a player over, and at least 48 blocks of clear height for the flying bosses.
 - A Return Beacon at the edge.
 - Every boss mechanic works on it, because they all work on the bench's flat floor today. Arena edits restore as in a ruin.
+  - *Corrected in planning (2026-12-06):* the bench fights on a 16 × 16 stone floor 1 block thick inside a barrier box, so this premise did not hold. The colosseum is built so that every mechanic works, and a test proves it per boss: the floor's top is Trial Stone (natural ground for the freeze and the cracks), the Nebula Leviathan opens its rifts on a ring of floor where no void edge is in reach, eight pillars give cover from the Sun Herald's supernova, and the biome is warm and dry. Each boss's edit attacks are forced in the colosseum (`TrialArenaMechanicsTests`, `b2b_arena_<boss>`, in the test overworld at a far origin, as the GameTest server has no mod dimension) and checked to happen on the Trial Stone floor and to restore after the boss's removal: the Frost Titan's freeze and walls, the Tide Titan's water, the Storm Titan's rods, the Magma Titan's cracks, the Sentinel Construct's pylons, the Ender Colossus's pillars and guards, the Void Sovereign's collapse and throne, the Astral Seraph's pillars, the Leviathan's ring of rifts, the Herald's fire and rise, and its supernova sparing a player behind a pillar. Details: `docs/bosses2/BALANCE.md`, "B2b: the boss rush (the Trial)".
 
 **Flow.**
 - The bosses come one after another, each with its short (veteran) intro. B1's group health counts the players in the arena.
@@ -197,6 +198,8 @@ B3's final boss joins the Great Rush later (B3's spec).
   - the Return Beacon.
 
 **Network:** the boss stage payload carries the tier and the rage flag (protocol bump). The altar menu has its own payloads.
+
+*Corrected in planning (2026-12-06):* the Trial Altar's menu sends its state as the menu's extra data when it opens and Start as a vanilla menu-button click (decision G), so B2b adds no custom payload and no protocol bump.
 
 **Saves:**
 - The boss saves its tier.
