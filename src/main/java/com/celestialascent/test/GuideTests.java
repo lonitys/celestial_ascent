@@ -943,6 +943,10 @@ public final class GuideTests {
         h.assertTrue(flow.contains(back + " seconds after a win") && flowDe.contains(back + " Sekunden nach einem Sieg"), "the return after a win: " + flow);
         String build = en.get(p + "flow.build"), buildDe = de.get(p + "flow.build");
         h.assertTrue(build.contains("creative mode") && buildDe.contains("Kreativmodus"), "the no-building rule spares creative players: " + build);
+        h.assertTrue(build.contains("The blocks the bosses raise can be broken as in any fight")
+                && buildDe.contains("Die Blöcke, die die Bosse errichten, lassen sich wie in jedem Kampf abbauen"), "the bosses' own blocks break (final fix): " + build);
+        h.assertTrue(build.contains("(milk can still be drunk)") && buildDe.contains("(Milch kann man trotzdem trinken)"), "a bucket item, not milk: " + build);
+        h.assertTrue(flow.contains("your own things stay") && flowDe.contains("deine eigenen Sachen bleiben"), "the pause spares the players' things: " + flow);
 
         // Death and leaving: the respawn beside the altar; the beacon at the south edge, its gap and window; the refunds.
         String death = en.get(p + "death.text"), deathDe = de.get(p + "death.text");
@@ -953,8 +957,11 @@ public final class GuideTests {
         CoreTests.eq(h, 10, TrialRun.MIN_GAP, "the gap the text calls half a second");
         int window = TrialTimings.DEFAULT.giveUpWindow() / 20;
         h.assertTrue(beacon.contains("at the arena's south edge") && beaconDe.contains("am Südrand der Arena"), "the beacon's place: " + beacon);
-        h.assertTrue(beacon.contains("at least half a second and at most " + window + " seconds after the first"), "the beacon's gap and window: " + beacon);
-        h.assertTrue(beaconDe.contains("frühestens eine halbe Sekunde und spätestens " + window + " Sekunden nach dem ersten"), "the German beacon: " + beaconDe);
+        // The gap from the latest use (TrialRun.confirmGiveUp, Task 17 fix), the window from the first (final fix: the text said "after the first" for both).
+        h.assertTrue(beacon.contains("at least half a second after the last click and at most " + window + " seconds after the first"),
+                "the beacon's gap and window: " + beacon);
+        h.assertTrue(beaconDe.contains("frühestens eine halbe Sekunde nach dem letzten Klick und spätestens " + window + " Sekunden nach dem ersten"),
+                "the German beacon: " + beaconDe);
         String stop = en.get(p + "death.stop"), stopDe = de.get(p + "death.stop");
         h.assertTrue(stop.contains("unless the run was already won") && stopDe.contains("außer der Durchgang war schon gewonnen"), "a won run is not refunded: " + stop);
         h.assertTrue(stop.contains("Empty Throne") && stop.contains("Abyssal Beacon") && stopDe.contains("Leeren Thron") && stopDe.contains("Abgrundleuchtfeuer"),

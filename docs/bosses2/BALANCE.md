@@ -3289,9 +3289,9 @@ Base commit: `1244edfc` (the plan commit on top of `957ea80c`; it adds only the 
 
 - **The colosseum (decision C).** A floor of radius 42.5, 3 thick (top Trial Stone, natural ground; two layers of
   Trial Bricks), the fight floor to 40.5; a wall from 40.5 to 42.5, 8 high, with barriers on its outer ring to C + 56;
-  8 cover pillars (3 x 3, 7 high) at radius 24; the Return Beacon at C + (0, 0, 36), the arrival pad at C + (0, 0, 30)
-  (further arrivals on arcs south of C at radius 30, 33 and 27: 151 spots 1.5 apart, none nearer C than 27; Task 10
-  fix). Each placement first clears every block and fluid over the floor within 40.5 of C up to C + 12 (coordinator
+  8 cover pillars (3 x 3, 7 high) at radius 24; the Return Beacon at C + (0, 0, 36), the arrival pad (3 x 3 bricks in
+  the floor's top) at C + (0, -1, 30), the first player standing on it at C + (0, 0, 30) (further arrivals on arcs
+  south of C at radius 30, 33 and 27: 151 spots 1.5 apart, none nearer C than 27; Task 10 fix). Each placement first clears every block and fluid over the floor within 40.5 of C up to C + 12 (coordinator
   answer 11).
   Every boss's home is C. Edits reach 32 from home, the leash is 48: the wall at 40.5 to 42.5 keeps both. Slots on a
   2048-block grid (participants look 64 blocks round a boss: instances never see each other).
@@ -3303,7 +3303,8 @@ Base commit: `1244edfc` (the plan commit on top of `957ea80c`; it adds only the 
   Storm: 6 rods of 6 (at least 4; the minions taken away as they come; a wisp in a spot takes a rod, decision of
   3c6cfc1b), two lightning rods each. Magma: the trial stone cracks; 90 cracks at stage 2 (the test's own crack among
   them; at least 21 besides it: Task 11 fix), magma with air over it. Every edit restored after the boss's removal (no
-  edit left, the floor's top and the 3 blocks over it within 32 of C as before, no water left). Every arena test first
+  edit left, the floor's top and the 5 blocks over it within 32 of C as before, no water left: the arena tests' snapshot
+  reaches one block over the tallest structure a boss raises, 4 high). Every arena test first
   checks that the floor's top is Trial Stone under C and 8 and 16 out on the axes (Task 11 fix). The counts are one
   run's: the rods' and the cracks' angles are random.
 
@@ -3325,7 +3326,7 @@ Base commit: `1244edfc` (the plan commit on top of `957ea80c`; it adds only the 
 ### Decisions taken where the spec was silent
 
 The plan's twenty-three (1 to 23), corrected where the execution changed them, then the coordinator's later decisions
-from the reviews (24 to 36), each with its task and its reason. Decisions A to M and the coordinator's answers are in
+from the reviews (24 to 36) and from the final integration review (37 to 42), each with its task and its reason. Decisions A to M and the coordinator's answers are in
 `docs/superpowers/plans/2026-12-06-endgame-b2b-trial-decisions.md`; the arena's numbers per boss are in "The arena and
 the bosses" above. The limits accepted on the way follow the list ("Known limits").
 
@@ -3342,12 +3343,14 @@ the bosses" above. The limits accepted on the way follow the list ("Known limits
    the Stellar set and the Falling Star ability (`Travel.starryNight`).
 3. **The arena's blocks.** Trial Stone, Trial Bricks, Trial Lamp and the Return Beacon have hardness 2 and blast
    resistance 1200, not unbreakable: arena edits refuse unbreakable blocks, and the bosses must edit the floor. No
-   player breaks them in the trial (the no-building rule); outside it they are creative-only blocks with no EMC. Trial
+   player but a creative one breaks them in the trial (the no-building rule); outside it they are creative-only blocks
+   with no EMC. Trial
    Stone shows in four random rotations, so the floor does not repeat visibly; the Return Beacon, the arena's way out,
    is not moved by pistons (Task 9 fix).
 4. **The geometry.** Floor radius 40.5 (81 across), wall 40.5 to 42.5 and 8 high, barriers one block thick on the
    wall's outer ring up to C + 56 (56 blocks clear; a per-degree gap check, coordinator answer 5), pillars 3 x 3 and 7
-   high at radius 24 and 22.5 degrees off the axes, the pad at C + (0, 0, 30) and the beacon at C + (0, 0, 36); inlays
+   high at radius 24 and 22.5 degrees off the axes, the pad at C + (0, -1, 30) (an inlay in the floor's top: the first
+   player stands at C + (0, 0, 30)) and the beacon at C + (0, 0, 36); inlays
    (a ring of bricks at radius 20, sixteen lamps at radius 34, the pad) only outside radius 18. Before each placement
    the slot's stale arena-edit records are forgotten (item 25), then a clear pass sets every non-air block and every
    fluid within radius 40.5 of C, from the floor's top + 1 up to C + 12, to air without drops (coordinator answer 11;
@@ -3360,11 +3363,13 @@ the bosses" above. The limits accepted on the way follow the list ("Known limits
    no spectator, in no run. A starter who is dead, dying or a spectator (who can reach the menu), or stands in another
    level than the altar's, is refused (Task 14 fix, Task 20 amendment). Players arrive on arcs south of C, each facing
    C (item 24): never in the beacon, the wall or a pillar, never nearer C than 27. Each player's teleport is guarded
-   (Task 14 fix): one that throws stops neither the others nor the run, whose payment stays for a refund.
+   (Task 14 fix): one that throws stops neither the others nor the run, whose payment stays for a refund; a start that
+   left nobody of its roster in the arena is called off at once with its refund (item 41).
 7. **The cost and its refund.** The starter pays at the start (a seal per boss, from III the splitters); what was
    taken is kept on the run (`AscensionAltar.take` returns the taken stacks) and owed back at a stop or after a crash,
    unless the run was already won. The arena is placed before anything is taken: a missing template refuses the start
-   with nothing paid. A failed run's costs are spent. Creative starters pay nothing.
+   with nothing paid (that refusal comes from the start itself, after the altar's menu has closed: the menu's own checks
+   cannot see the template). A failed run's costs are spent. Creative starters pay nothing.
 8. **The flow's times.** Arrival 100 ticks, pause 300 counted from the dead boss's removal (after its death scene),
    return 600, the beacon's confirmation window 100. A boss gone without a death (discarded) comes again after 40
    ticks; a boss no longer registered counts as beaten; both log a warning (coordinator answer 7). A corpse still there
@@ -3375,9 +3380,9 @@ the bosses" above. The limits accepted on the way follow the list ("Known limits
 9. **The bar.** The run's own vanilla boss bar: "First: <boss> · n s", "Next: <boss> · n s", "Return in n s",
    hidden while a boss fights (the boss shows its own). No custom payload, so the protocol stays.
 10. **Who is in the run.** An active player is out when they die, log out, change level by any means, become a
-    spectator or leave the arena's box (radius 48 round C, from 8 under the floor's bottom to C + 64); one who leaves
-    the box but stays in the level (flown over the barriers, fallen through the floor) is brought back to the altar at
-    once. One who logged out is owed a return to the altar at their next login; anyone who logs in inside the trial
+    spectator or leave the arena's box (radius 48 round C, from 8 under the floor's bottom to C + 72, 16 over the
+    barriers' top: item 42); one who leaves the box but stays in the level (flown over the barriers, fallen through the
+    floor) is told why ("You left the arena: you are out of the Trial.") and brought back to the altar at once. One who logged out is owed a return to the altar at their next login; anyone who logs in inside the trial
     dimension without a run goes to their respawn point. A run's changes mark its saved data by themselves (item 26).
 11. **Death keeps everything.** At `LivingDeathEvent` (lowest priority, not cancelled) every slot by index and the XP
     go into the stash, so nothing drops whatever `keepInventory` says; the respawn is next to the altar while it is a
@@ -3388,9 +3393,12 @@ the bosses" above. The limits accepted on the way follow the list ("Known limits
     at the next tick: the stash goes back, and the player, still in the arena, to the altar. A return without a
     standing altar (a login, the beacon) goes to the player's respawn point, a bed or anchor without using a charge.
     How the stash merges and restores: item 27.
-12. **No building.** No player but a creative one breaks or places a block, or uses a bucket (any bucket item, filled
-    or empty, a fish bucket too: its right-click is cancelled, as NeoForge 21.1 has no bucket event), in the trial
-    dimension, and in any running arena's box (for the tests; coordinator answer 4); boss edits are no player actions.
+12. **No building.** No player but a creative one places a block or uses a bucket item (`BucketItem`: water, lava, a
+    fish bucket, the empty one; its right-click is cancelled, as NeoForge 21.1 has no bucket event; a powder snow bucket
+    is refused as a block placement, and milk can be drunk) in the trial dimension and in any running arena's box (for
+    the tests; coordinator answer 4), nor breaks a block there, but for the blocks the bosses raise (their arena edits:
+    the Seraph's crystals, the Storm Titan's rods, the Sentinel's pylon end rods, the Tide Titan's reef), which break as
+    in any fight (item 37). Boss edits are no player actions.
 13. **Stop and crash.** A stop aborts every run (the boss discarded, the refund unless won, pending returns for those
     in the arena); runs found at a start are aborted the same way; the summoning rituals' stakes are owed back first
     (item 19). An aborted run is gone from the saved runs, so no second stop or start refunds it again. Items owed are
@@ -3420,7 +3428,8 @@ the bosses" above. The limits accepted on the way follow the list ("Known limits
     entity (runs are keyed by its position). Its menu's state goes as extra data at the opening (a snapshot; its counts
     checked when read, Task 20 fix); Start is the vanilla menu button `rush x 8 + tier`, checked again on the server
     (the starter still within 8 of the standing altar in its level, then every refusal of the start); a refusal is an
-    action-bar line and keeps the menu open.
+    action-bar line and keeps the menu open (a missing template's refusal and a start nobody reached come after the menu
+    has closed: items 7 and 41).
 19. **The rituals' stakes (decision H).** The titan altars, the celestial altars, the throne and the Abyssal Beacon
     record what a summon took (the offering copied before it is used up) and clear it once the boss is in the level (a
     spawn that fails stays refundable); leftovers at a stop or a start are owed to the payer, refunded before the runs'
@@ -3488,7 +3497,8 @@ the bosses" above. The limits accepted on the way follow the list ("Known limits
     the time.
 31. **Crash leftovers cleared on arrival** (Task 17 fix, Task 19 fix). At the arrival's end, before the first boss,
     the arena is swept and its items and XP orbs discarded, sparing what belongs to the run's players (the stacks they
-    threw, their projectiles, their tamed animals); a run's end discards items and XP too (Task 17 amendment). The
+    threw, their projectiles, their tamed animals; since item 38 also what any sweep given the roster spares); a run's
+    end discards items and XP too (Task 17 amendment). The
     reason: after a crash the runs are aborted at the start, before the arena's entities have loaded, so that end swept
     nothing and the items, orbs and minions came back in the next run at the slot; by the arrival's end the forced
     chunks' entities are in.
@@ -3517,6 +3527,49 @@ the bosses" above. The limits accepted on the way follow the list ("Known limits
     in (the overworld's spawn as the fallback only in the overworld); in another level with no footing there is no
     rescue. The reason: a fall into the trial's void could put the wearer on a footing of another level, void there,
     and loop until void damage killed them.
+37. **The bosses' own blocks break in the Trial** (final fix, the review's Critical). In the trial and a running arena
+    a non-creative player may break a block that is a boss's arena edit (`TrialEvents.onBreak`,
+    `ArenaEditData.isBossPlaced(pos, state)`): the Astral Seraph's pillar crystals (its ward: a hit takes 70 % while
+    one stands) and choir crystals (its heal), the Storm Titan's lightning rods, the Sentinel Construct's pylon end
+    rods, the Tide Titan's reef. Everything else stays refused, and placing too. Such a block drops nothing
+    (`ArenaLoot`), and the edits are restored after the fight. The reason: decision D9 refused every break, so the
+    fights' "break it" counterplay was gone in the Trial (the Seraph kept its ward for good). Test
+    `b2b_build_boss_blocks`: a survival player breaks the three crystals (the ward is gone), a rod and an end rod (that
+    pylon zaps no more), while a Trial Stone floor block and a cover pillar's Trial Bricks stay refused; with the
+    exemption taken out it fails.
+38. **The sweeps spare the players' things** (final fix). The pause's and the win's sweeps get the roster, as the
+    arrival's clearing did: the roster's projectiles and tamed animals stay, and so does every trident a player may
+    pick up (pickup not `DISALLOWED`: a player's, whoever owns it now, its thrower logged out or dead, or a warded boss
+    that reflected it), every vehicle (boats, minecarts with what they carry), armor stand and hanging entity (item
+    frames, paintings). Bosses, minions, the bosses' projectiles (a Tide Titan's trident, which no player may pick up),
+    warning zones and effects go; a run's end still sweeps everything. The coordinator's "tridents, whoever owns them"
+    is keyed on the pickup so the Tide Titan's own tridents still go. The reason: a thrown trident, a boat or a
+    minecart with its load, an armor stand, an item frame or a painting were destroyed at every pause and at the win.
+    Test `b2b_pause_spares` (fails with the new exemptions taken out: the roster alone spares no frame).
+39. **A full logout keeps the XP** (final fix). `TrialStash.restore` sets the XP only from a stash that holds some
+    (level, total or progress not 0); a merge keeps the summed XP as before. The reason: a logout's open inventory with
+    no room goes into a stash with no XP (`keepOpenInventory`), and its restore after the login set the player's XP to
+    0. Test `b2b_leave_full_xp` (36 full main slots and a stack on the cursor, a real logout and login).
+40. **A rush's guards and wraiths drop nothing** (final fix). The guards a rush Colossus calls share its rush
+    (`EnderColossus.callGuard` sets their `rushRun`): killed on their own they drop no loot and no XP and record no
+    kill. `TrialEvents.onJoin`'s stale check skips minor bosses (a guard is never its run's current boss, and leaves by
+    its own checks once its Colossus is gone); `TrialFlow.onBossDeath` already ignored anything but the run's current
+    boss. A rush Sovereign's Void Wraiths drop nothing either (`VoidWraith.inRush`, saved, taken from the Sovereign as
+    the wraith is called). The reason: the guards' full loot table rolled per player and the wraiths dropped void
+    essence and XP, in a rush whose bosses drop nothing. Tests `b2b_boss_guard_rush` (also fails with the stale check
+    not skipping minor bosses: the guards are discarded as they join), `b2b_boss_guard_plain` (a plain Colossus's
+    guard still drops its loot), `b2b_boss_wraith_rush`, `b2b_boss_wraith_plain`, and the run `b2b_win_empire`.
+41. **A start nobody reached is called off** (final fix). Should no player of the roster be in the arena after the
+    start's teleports (every one failed or was cancelled), `TrialStart.tryStart` aborts the run at once
+    (`TrialFlow.abortNow`: the refund handed to the starter, the "called off" line to the roster) and returns null. The
+    reason: the next step found nobody and failed the run with its costs spent, for teleports nobody chose to miss.
+    Test `b2b_start_nobody` (every player on a pig whose dismount throws).
+42. **Leaving the arena says why; the box's top** (final fix). A player the flow drops for leaving the arena's box gets
+    "You left the arena: you are out of the Trial." / "Du hast die Arena verlassen: Du bist aus der Prüfung
+    ausgeschieden." before the return to the altar (`b2b_flow_failure` checks it). The box reaches C + 72
+    (`TrialArena.TOP`: 16 over the barriers' top at C + 56; it was C + 64), for `inside` and the sweep's `box` alike.
+    The reason: a player dropped from the run was not told why, and one thrown or carried over the barriers inside
+    the ring was out at 8 blocks over their top.
 
 ### Known limits
 
@@ -3540,6 +3593,11 @@ Accepted, each with its reason:
   the payer can summon again.
 - **An offline winner at the payout is not paid.** A winner who logs out during the last boss's death scene gets
   nothing: the rewards go to the held winners online at its removal (item 14).
+- **A crashed run's placed things stay until the next run's end.** The arrival's clearing spares what any sweep given
+  the roster spares (item 38): a boat, an armor stand, an item frame or a trident a player may pick up that a crashed
+  run left at the slot stays through the next run there, and goes at its end.
+- **Over the box is out.** A player above C + 72 (or below 8 under the floor's bottom, or 48 out) is out of the run and
+  brought back to the altar (item 42), whatever carried them there.
 
 ### Closing runs
 
