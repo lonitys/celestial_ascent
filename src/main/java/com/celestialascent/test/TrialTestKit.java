@@ -10,6 +10,7 @@ import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
 import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialItems;
+import com.celestialascent.trial.TrialRecords;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
 import com.celestialascent.trial.TrialStart;
@@ -267,9 +268,15 @@ final class TrialTestKit {
         return data == null ? null : new RegistryFriendlyByteBuf(Unpooled.wrappedBuffer(data), h.getLevel().registryAccess());
     }
 
-    /** Test {@code k}'s grid: origins 8192 blocks apart, C at y 151 (the floor's top at 150), far from the GameTest grid. */
+    /** Blocks between two tests' grid origins: a whole row of slots (32 x 2048), so no slot of one test's row reaches the next test's. */
+    static final int GRID_SPACING = TrialArena.GRID_ROW * TrialArena.GRID_STEP;
+
+    /**
+     * Test {@code k}'s grid: origins {@link #GRID_SPACING} blocks apart (final fix: they were 8192 apart, so a test's slot 4
+     * was the next test's slot 0), C at y 151 (the floor's top at 150), far from the GameTest grid.
+     */
     static TrialArena.Grid grid(int k) {
-        return new TrialArena.Grid(new BlockPos(20_000 + k * 8192, 151, 20_000));
+        return new TrialArena.Grid(new BlockPos(20_000 + k * GRID_SPACING, 151, 20_000));
     }
 
     /**
@@ -342,7 +349,16 @@ final class TrialTestKit {
 
     /** {@link #start} with these timings (a long arrival: a run without a boss for a while). */
     static @Nullable TrialRun start(GameTestHelper h, ServerPlayer starter, GlobalPos altar, Rush rush, AscensionTier tier, int k, TrialTimings timings) {
-        TrialRun run = TrialStart.tryStart(starter, altar, h.getLevel(), rush, tier, grid(k), timings);
+        return start(h, starter, altar, h.getLevel(), rush, tier, k, timings);
+    }
+
+    /**
+     * {@link #start} with the arena's level given ({@code null}: no trial dimension, a refusal): a start a test expects
+     * refused goes through here too, so should it start after all the run is taken away when the test ends.
+     */
+    static @Nullable TrialRun start(GameTestHelper h, ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, Rush rush, AscensionTier tier,
+                                    int k, TrialTimings timings) {
+        TrialRun run = TrialStart.tryStart(starter, altar, arena, rush, tier, grid(k), timings);
         if (run != null) {
             BlockPos c = run.centre();
             CoreTests.untilTheyTick(h.getLevel(), c.getX() >> 4, c.getZ() >> 4, 2); // only forced chunks (as in arena)
@@ -350,6 +366,16 @@ final class TrialTestKit {
             afterTest(h, () -> endRun(h, run));
         }
         return run;
+    }
+
+    /**
+     * The best times of a rush and tier cleared now and when the test ends (the test world keeps its data between runs): a
+     * test whose run is won clears what it adds.
+     */
+    static void clearBestTimes(GameTestHelper h, Rush rush, AscensionTier tier) {
+        MinecraftServer server = h.getLevel().getServer();
+        TrialRecords.get(server).clear(rush, tier);
+        afterTest(h, () -> TrialRecords.get(server).clear(rush, tier));
     }
 
     /** Kills each boss of the run as soon as it has ticked (genericKill: its death recorded), then discards it (no death scene to wait for). */

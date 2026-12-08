@@ -109,7 +109,9 @@ public final class TrialPlayerTests {
     public static void tierCapWithTiersOff(GameTestHelper h) {
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
         TrialTestKit.unlock(p, Rush.TITANS, 4);
+        tiersBefore = ModConfig.ASCENSION_ENABLED.get();
         try {
+            ModConfig.ASCENSION_ENABLED.set(true);
             CoreTests.eq(h, AscensionTier.V, Rush.TITANS.cap(p), "with tiers on");
             ModConfig.ASCENSION_ENABLED.set(false);
             CoreTests.eq(h, AscensionTier.I, Rush.TITANS.cap(p), "with tiers off");
@@ -119,9 +121,14 @@ public final class TrialPlayerTests {
         h.succeed();
     }
 
+    /** The tiers' switch before {@link #tierCapWithTiersOff} changed it, or null. */
+    private static Boolean tiersBefore;
+
+    /** The tiers' switch back as it was before the test (final fix: a server that runs with tiers off keeps them off), however the test ended. */
     @AfterBatch(batch = UNLOCK_OFF)
     public static void restoreTiers(ServerLevel level) {
-        ModConfig.ASCENSION_ENABLED.set(true);
+        if (tiersBefore != null) ModConfig.ASCENSION_ENABLED.set(tiersBefore);
+        tiersBefore = null;
     }
 
     /** Decision D4: a seal per boss, from III the summon's splitters of each boss; a refusal names what is missing; creative pays nothing. */

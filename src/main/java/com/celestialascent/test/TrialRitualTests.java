@@ -41,6 +41,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * The summoning rituals' stakes (B2b decision H): kept from the payment to the spawn, refunded if a stop or a crash comes
@@ -60,6 +61,21 @@ public final class TrialRitualTests {
     /** This payer's pending rituals' stakes. */
     static List<List<ItemStack>> stakes(MinecraftServer server, ServerPlayer p) {
         return PendingItems.get(server).rituals().values().stream().filter(r -> r.payer().equals(p.getUUID())).map(PendingItems.Ritual::items).toList();
+    }
+
+    /**
+     * The payer's pending stakes and what is owed to them go with the test (final fix), passed or failed: a stake a failed
+     * test left pending would be refunded at a later test's stop or start.
+     */
+    static void stakesGoWithTheTest(GameTestHelper h, ServerPlayer p) {
+        MinecraftServer server = h.getLevel().getServer();
+        TrialTestKit.afterTest(h, () -> {
+            PendingItems pending = PendingItems.get(server);
+            List.copyOf(pending.rituals().entrySet()).forEach(r -> {
+                if (r.getValue().payer().equals(p.getUUID())) pending.ritualDone(r.getKey());
+            });
+            pending.take(p.getUUID());
+        });
     }
 
     /** The seal and the Frost sigil, a tier II titan summon's stake. */
@@ -92,6 +108,7 @@ public final class TrialRitualTests {
         h.setBlock(FROST_ALTAR, Titans.ALTARS.get(Element.FROST).get());
         TrialTestKit.afterTest(h, () -> h.setBlock(FROST_ALTAR, Blocks.AIR)); // the titan: afterTheBoss discards it
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 1.5));
+        stakesGoWithTheTest(h, p);
         if (creative) p.setGameMode(GameType.CREATIVE);
         AscensionProgress.set(p, AscensionAltarTests.FROST, 1);
         ((AltarBlock.AltarBlockEntity) h.getLevel().getBlockEntity(abs)).tierSelections().set(p.getUUID(), 2);
@@ -189,6 +206,7 @@ public final class TrialRitualTests {
         h.setBlock(rel, Stars.SERAPH_ALTAR.get());
         TrialTestKit.afterTest(h, () -> h.setBlock(rel, Blocks.AIR));
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 1.5));
+        stakesGoWithTheTest(h, p);
         AscensionProgress.set(p, TrialTestKit.id("astral_seraph"), 1);
         ((SummonAltarBlock.AltarEntity) h.getLevel().getBlockEntity(abs)).tierSelections().set(p.getUUID(), 2);
         ItemStack dust = new ItemStack(Stars.STARDUST.get(), 16);
@@ -212,6 +230,7 @@ public final class TrialRitualTests {
         h.setBlock(rel, Empire.THRONE.get().defaultBlockState().setValue(FacingBlock.FACING, Direction.SOUTH));
         TrialTestKit.afterTest(h, () -> h.setBlock(rel, Blocks.AIR));
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 1.5));
+        stakesGoWithTheTest(h, p);
         ItemStack heart = new ItemStack(Empire.DRAGON_HEART.get());
         p.setItemInHand(InteractionHand.MAIN_HAND, heart);
         h.getLevel().getBlockState(abs).useItemOn(heart, h.getLevel(), p, InteractionHand.MAIN_HAND, AscensionAltarTests.hit(abs));
@@ -228,6 +247,7 @@ public final class TrialRitualTests {
     public static void beaconStakeClearedAtTheSpawn(GameTestHelper h) {
         MinecraftServer server = h.getLevel().getServer();
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
+        stakesGoWithTheTest(h, p);
         AscensionProgress.set(p, TrialTestKit.id("void_sovereign"), 1);
         ItemStack beacon = new ItemStack(Abyss.ABYSSAL_BEACON.get());
         beacon.set(AscensionItems.TIER.get(), 2);
@@ -249,6 +269,8 @@ public final class TrialRitualTests {
 
     /** The area where an Ender Colossus may not join the level while set (as another mod's join listener refuses one), or null. */
     private static volatile AABB refuseColossusIn;
+    /** How many Colossus joins the listener refused in that area (final fix: the test waits for the spawn's attempt). */
+    private static final AtomicInteger colossusRefused = new AtomicInteger();
     private static boolean joinHooked;
 
     private static void refuseColossusJoinIn(AABB area) {
@@ -256,15 +278,20 @@ public final class TrialRitualTests {
             joinHooked = true;
             NeoForge.EVENT_BUS.addListener(EventPriority.HIGHEST, false, EntityJoinLevelEvent.class, e -> {
                 AABB in = refuseColossusIn;
-                if (in != null && e.getEntity() instanceof EnderColossus && in.contains(e.getEntity().position())) e.setCanceled(true);
+                if (in != null && e.getEntity() instanceof EnderColossus && in.contains(e.getEntity().position())) {
+                    e.setCanceled(true);
+                    colossusRefused.incrementAndGet();
+                }
             });
         }
+        colossusRefused.set(0);
         refuseColossusIn = area;
     }
 
     /**
      * Decision H: the stake is spent only when the boss is in the level. A spawn whose join is refused (addFreshEntity
-     * false) leaves it pending, so a stop or a start still refunds it.
+     * false) leaves it pending, so a stop or a start still refunds it. The checks wait for the refused join (final fix:
+     * before the throne's spawn was tried, the stake is pending anyway, and the test passed on nothing).
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_ritual_join", timeoutTicks = 160)
     public static void refusedSpawnKeepsTheStake(GameTestHelper h) {
@@ -276,26 +303,24 @@ public final class TrialRitualTests {
         TrialTestKit.afterTest(h, () -> {
             refuseColossusIn = null;
             h.setBlock(rel, Blocks.AIR);
-            PendingItems pending = PendingItems.get(server);
-            pending.rituals().forEach((id, r) -> {
-                if (r.payer().equals(p.getUUID())) pending.ritualDone(id); // the stake kept: it goes with the test
-            });
+            for (EnderColossus c : h.getLevel().getEntitiesOfClass(EnderColossus.class, around)) c.discard(); // one that joined all the same
         });
+        stakesGoWithTheTest(h, p); // the stake kept: it goes with the test
         refuseColossusJoinIn(around);
         ItemStack heart = new ItemStack(Empire.DRAGON_HEART.get());
         p.setItemInHand(InteractionHand.MAIN_HAND, heart);
         h.getLevel().getBlockState(abs).useItemOn(heart, h.getLevel(), p, InteractionHand.MAIN_HAND, AscensionAltarTests.hit(abs));
         List<List<ItemStack>> stake = stakes(server, p);
-        h.runAfterDelay(70, () -> { // past the throne's 60 ticks: its spawn was tried, and refused
+        h.succeedWhen(() -> { // once the throne's spawn (60 ticks on) was tried and refused
             List<EnderColossus> came = h.getLevel().getEntitiesOfClass(EnderColossus.class, around);
             for (EnderColossus c : came) c.discard(); // before any check: one that joined all the same is not left behind
-            refuseColossusIn = null;
             h.assertTrue(came.isEmpty(), "the Colossus's join was refused");
+            h.assertTrue(colossusRefused.get() > 0, "the throne tried to spawn the Colossus");
+            refuseColossusIn = null;
             CoreTests.eq(h, 1, stake.size(), "the stake recorded at the payment");
             List<List<ItemStack>> now = stakes(server, p);
             h.assertTrue(now.size() == 1 && TrialSaveTests.same(List.of(new ItemStack(Empire.DRAGON_HEART.get())), now.get(0)),
                     "still pending after the failed spawn (refundable): " + now);
-            h.succeed();
         });
     }
 }

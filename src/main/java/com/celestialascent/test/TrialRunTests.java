@@ -49,6 +49,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityMountEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -61,6 +62,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** A run of the Trial (B2b spec §3, decisions D4 to D8, D13): the start, the bosses one after another, the pause, the win, the failure. */
@@ -109,7 +111,8 @@ public final class TrialRunTests {
 
     /**
      * Decision D4 and D6: every refusal names why and takes nothing (the starter's seals stay as they were); one run per
-     * altar; one run per player; a starter in another level than the altar's is refused (Task 14 fix).
+     * altar; one run per player; a starter in another level than the altar's is refused (Task 14 fix). Every start goes
+     * through the kit's (final fix), so one that started after all is ended when the test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_start_refusals", timeoutTicks = 100)
     public static void refusalsTakeNothing(GameTestHelper h) {
@@ -134,7 +137,7 @@ public final class TrialRunTests {
         ServerPlayer q = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 11.5));
         TrialTestKit.unlock(q, Rush.STARS, 0);
         TrialTestKit.seals(q, 3);
-        h.assertTrue(TrialStart.tryStart(q, altar, level, Rush.STARS, AscensionTier.I, TrialTestKit.grid(TrialTestKit.K_START_REFUSALS), TrialTimings.FAST) == null,
+        h.assertTrue(TrialTestKit.start(h, q, altar, level, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_REFUSALS, TrialTimings.FAST) == null,
                 "one run per altar");
         h.assertTrue(Bosses2Tests.received(q, "trial.celestialascent.refuse.running"), "refused: a run is going here");
         CoreTests.eq(h, 3, AscensionAltar.seals(q), "nothing taken");
@@ -142,14 +145,14 @@ public final class TrialRunTests {
         h.setBlock(otherRel, TrialItems.TRIAL_ALTAR.get().defaultBlockState());
         GlobalPos other = GlobalPos.of(level.dimension(), h.absolutePos(otherRel));
         TrialTestKit.seals(p, 3);
-        h.assertTrue(TrialStart.tryStart(p, other, level, Rush.STARS, AscensionTier.I, TrialTestKit.grid(TrialTestKit.K_START_REFUSALS), TrialTimings.FAST) == null,
+        h.assertTrue(TrialTestKit.start(h, p, other, level, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_REFUSALS, TrialTimings.FAST) == null,
                 "a player in a run starts no other");
         h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.refuse.in_run"), "refused: already in a Trial");
-        h.assertTrue(TrialStart.tryStart(q, other, null, Rush.STARS, AscensionTier.I, TrialTestKit.grid(TrialTestKit.K_START_REFUSALS), TrialTimings.FAST) == null,
+        h.assertTrue(TrialTestKit.start(h, q, other, null, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_REFUSALS, TrialTimings.FAST) == null,
                 "no trial dimension");
         h.assertTrue(Bosses2Tests.received(q, "trial.celestialascent.refuse.dimension"), "refused: no dimension");
         q.teleportTo(level.getServer().getLevel(Level.NETHER), 0.5, 100, 0.5, 0f, 0f); // away from the altar's level
-        h.assertTrue(TrialStart.tryStart(q, other, level, Rush.STARS, AscensionTier.I, TrialTestKit.grid(TrialTestKit.K_START_REFUSALS), TrialTimings.FAST) == null,
+        h.assertTrue(TrialTestKit.start(h, q, other, level, Rush.STARS, AscensionTier.I, TrialTestKit.K_START_REFUSALS, TrialTimings.FAST) == null,
                 "a starter in another level than the altar's");
         h.assertTrue(Bosses2Tests.received(q, "trial.celestialascent.refuse.away"), "refused: not at the altar");
         CoreTests.eq(h, 3, AscensionAltar.seals(q), "the away refusal took nothing");
@@ -430,6 +433,7 @@ public final class TrialRunTests {
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_flow_sequence", timeoutTicks = 300)
     public static void bossesComeOneAfterAnother(GameTestHelper h) {
         ServerLevel level = h.getLevel();
+        TrialTestKit.clearBestTimes(h, Rush.STARS, AscensionTier.II); // the win enters a best time
         GlobalPos altar = TrialTestKit.altar(h);
         ServerPlayer starter = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
         ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5)); // a newcomer: never defeated a Star boss
@@ -437,10 +441,19 @@ public final class TrialRunTests {
         TrialTestKit.seals(starter, 3);
         TrialRun run = TrialTestKit.start(h, starter, altar, Rush.STARS, AscensionTier.II, TrialTestKit.K_FLOW_SEQUENCE);
         h.assertTrue(run != null, "started");
+        // The game time each of the run's bosses joined the level, seen by a listener of the test's own (final fix: not
+        // derived from the boss's tickCount, which a boss starting late, -Dcelestialascent.test.lateBoss, holds back).
+        List<Long> joins = new CopyOnWriteArrayList<>();
+        JOINS.put(run.id(), joins);
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, EntityJoinLevelEvent.class, NOTE_JOIN);
+        TrialTestKit.afterTest(h, () -> {
+            NeoForge.EVENT_BUS.unregister(NOTE_JOIN);
+            JOINS.remove(run.id());
+        });
         List<ResourceLocation> order = new ArrayList<>();
         Set<String> barKeys = new HashSet<>();
         long[] lastKill = {-1};
-        long[] firstSpawn = {-1}; // the first boss's own spawn tick, read off its clock (not off the run)
+        long[] firstSpawn = {-1}; // the first boss's own join, seen by the test's listener (not read off the run)
         boolean[] paused = {false};
         Pig[] pig = {null};
         ItemEntity[] item = {null};
@@ -466,7 +479,8 @@ public final class TrialRunTests {
             CoreTests.eq(h, BossScene.INTRO, b.scene(), type + " plays its intro");
             CoreTests.eq(h, CelestialBoss.INTRO_TICKS_SEEN, b.sceneLength(), type + ": the short intro, a newcomer watching");
             if (order.size() == 1) {
-                firstSpawn[0] = level.getGameTime() - b.tickCount; // it has ticked once a game tick since it joined (forced chunks)
+                h.assertFalse(joins.isEmpty(), "the first boss's join was seen");
+                firstSpawn[0] = joins.get(0);
                 friend.setHealth(4);
                 pig[0] = EntityType.PIG.create(level);
                 pig[0].moveTo(run.centre().getX() + 6.5, run.centre().getY(), run.centre().getZ() + 6.5);
@@ -550,6 +564,15 @@ public final class TrialRunTests {
         });
     }
 
+    /** The game times the bosses of a listed run joined the level, in order, by run ({@link #NOTE_JOIN}). */
+    private static final Map<UUID, List<Long>> JOINS = new ConcurrentHashMap<>();
+    /** Notes a listed run's boss joining (a join no listener cancelled; not a guard). One instance, so the bus can unregister it. */
+    private static final Consumer<EntityJoinLevelEvent> NOTE_JOIN = e -> {
+        if (!(e.getEntity() instanceof CelestialBoss b) || !b.inRush() || b.minorBoss()) return;
+        List<Long> times = JOINS.get(b.rushRun());
+        if (times != null) times.add(e.getLevel().getGameTime());
+    };
+
     /**
      * Decision D13: nobody left in the arena while bosses remain: the run fails, its boss goes, the costs are spent, the
      * roster is told. The player who stepped out of the arena's box in its level is brought back to the altar (Task 15:
@@ -628,6 +651,7 @@ public final class TrialRunTests {
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_flow_won_empty", timeoutTicks = 300)
     public static void winHeldWhenEveryoneLeavesDuringTheLastDeath(GameTestHelper h) {
         ServerLevel level = h.getLevel();
+        TrialTestKit.clearBestTimes(h, Rush.STARS, AscensionTier.I); // the win enters a best time
         GlobalPos altar = TrialTestKit.altar(h);
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
         TrialTestKit.unlock(p, Rush.STARS, 0);

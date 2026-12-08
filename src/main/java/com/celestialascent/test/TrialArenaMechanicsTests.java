@@ -413,6 +413,7 @@ public final class TrialArenaMechanicsTests {
         });
         clock.at(5, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         List<BlockPos> pillars = new ArrayList<>();
+        List<SentinelConstruct> called = new ArrayList<>(); // the guards seen at stage 2: the ones that must go with it
         clock.at(5 + CelestialBoss.TRANSITION_TICKS - 2, () -> {
             pillars.addAll(boss.arena().positions(EnderColossus.PILLARS));
             CoreTests.eq(h, EnderColossus.PILLAR_COUNT * EnderColossus.PILLAR_HEIGHT, pillars.size(), "every pillar block stands");
@@ -421,6 +422,7 @@ public final class TrialArenaMechanicsTests {
             CoreTests.eq(h, EnderColossus.PILLAR_COUNT, columns, "a column per pillar");
             List<SentinelConstruct> g = guards.get();
             CoreTests.eq(h, 2, g.size(), "two guards at stage 2");
+            called.addAll(g);
             for (SentinelConstruct s : g) { // on the floor's top itself (bricks under a sunk guard would be solid too)
                 h.assertTrue(Math.abs(s.getY() - c.getY()) <= 0.01, "a guard's feet at C.y, the floor's top: " + (s.getY() - c.getY()) + " over C");
                 h.assertTrue(level.getBlockState(s.blockPosition().below()).is(TrialItems.TRIAL_STONE.get()),
@@ -428,10 +430,12 @@ public final class TrialArenaMechanicsTests {
             }
         });
         clock.at(5 + CelestialBoss.TRANSITION_TICKS, () -> {
-            List<SentinelConstruct> g = guards.get();
+            // Final fix: the guards captured at stage 2, before the discard (a list read now could be empty and pass on nothing).
+            CoreTests.eq(h, 2, called.size(), "the two guards captured at stage 2");
+            h.assertTrue(called.stream().noneMatch(SentinelConstruct::isRemoved), "both still there before the Colossus goes");
             restored(h, boss, before);
             allAir(h, c, pillars, "the crystal pillars");
-            h.assertTrue(g.stream().allMatch(SentinelConstruct::isRemoved), "its guards went with it");
+            h.assertTrue(called.stream().allMatch(SentinelConstruct::isRemoved), "its guards went with it");
             h.succeed();
         });
     }

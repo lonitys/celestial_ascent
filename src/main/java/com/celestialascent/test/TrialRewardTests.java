@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionAltar;
 import com.celestialascent.boss.ascension.AscensionItems;
@@ -9,6 +10,8 @@ import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.ascension.TrophyBlock;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.economy.Coins;
+import com.celestialascent.empire.EnderColossus;
+import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
@@ -30,6 +33,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.Connection;
@@ -42,6 +46,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.BlockItem;
@@ -61,6 +66,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.HashSet;
 import java.util.List;
@@ -833,5 +839,131 @@ public final class TrialRewardTests {
         CoreTests.eq(h, 1, owed.stream().filter(s -> s.is(TrialItems.TRIAL_STAR.get())).mapToInt(ItemStack::getCount).sum(), "the star owed");
         CoreTests.eq(h, Rush.STARS.coins(), owed.stream().mapToLong(Coins::valueOf).sum(), "the coins owed");
         h.succeed();
+    }
+
+    /**
+     * After a first win at tier I, alone: the rush's rewards held once (a rush trophy, a Trial Star, the coins; no splitters
+     * at tier I), nothing owed, the rush won once with its first win, each boss killed and won, one best time (the run's),
+     * one win's line, the player back at the altar.
+     */
+    private static void paidOnce(GameTestHelper h, ServerPlayer p, GlobalPos altar, TrialRun run) {
+        ServerLevel level = h.getLevel();
+        Rush rush = run.rush();
+        h.assertTrue(TrialRuns.get(level.getServer()).byId(run.id()) == null, "the run is over");
+        CoreTests.eq(h, 1, trophies(p, rush, AscensionTier.I), "one rush trophy of tier I");
+        CoreTests.eq(h, 1, p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), "one Trial Star");
+        CoreTests.eq(h, rush.coins(), Coins.countInventory(p), "the rush's coins, once");
+        CoreTests.eq(h, List.of(), PendingItems.get(level.getServer()).of(p.getUUID()), "nothing owed");
+        CoreTests.eq(h, 1, TrialProgress.highest(p, rush), "the rush won at tier I");
+        CoreTests.eq(h, 1 << 1, TrialProgress.firstWins(p, rush), "one first win, tier I");
+        for (ResourceLocation b : rush.bosses()) {
+            h.assertTrue(Progress.has(p, b), b + ": the kill recorded");
+            h.assertTrue(AscensionProgress.highest(p, b) >= 1, b + ": the win at tier I recorded");
+            h.assertFalse(AscensionProgress.hasTrophy(p, b, AscensionTier.I), b + ": no boss trophy");
+        }
+        List<TrialRecords.Entry> best = TrialRecords.get(level.getServer()).best(rush, AscensionTier.I);
+        CoreTests.eq(h, 1, best.size(), "one best time");
+        CoreTests.eq(h, run.timeTicks(), best.get(0).ticks(), "the run's time");
+        CoreTests.eq(h, 1, TrialTestKit.receivedCount(p, "trial.celestialascent.won"), "one win's line");
+        h.assertTrue(p.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "back at the altar: " + p.position());
+    }
+
+    /**
+     * Final fix (coverage): a Titans run to a win, its four titans one after another in ladder order (each killed as it
+     * comes), paid once ({@link #paidOnce}).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_titans", timeoutTicks = 400)
+    public static void titansRushWinsAndPaysOnce(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        TrialTestKit.clearBestTimes(h, Rush.TITANS, AscensionTier.I);
+        TrialTestKit.afterTest(h, () -> CoreTests.clearWeather(level)); // should a Storm Titan's stage change start a storm
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.namedPlayerOnFloor(h, "trial-titans", new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.TITANS, 0);
+        TrialTestKit.seals(p, Rush.TITANS.seals());
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.TITANS, AscensionTier.I, TrialTestKit.K_RUN_TITANS);
+        h.assertTrue(run != null && run.roster().size() == 1, "started alone");
+        CoreTests.eq(h, 0, AscensionAltar.seals(p), "a seal per titan paid");
+        List<ResourceLocation> order = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (run.phase() != TrialRun.Phase.FIGHT) return;
+            CelestialBoss b = run.currentBoss(level);
+            if (b == null || !b.isAlive() || b.tickCount < 1) return;
+            order.add(BuiltInRegistries.ENTITY_TYPE.getKey(b.getType()));
+            b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+            b.discard();
+        });
+        h.succeedWhen(() -> {
+            CoreTests.eq(h, Rush.TITANS.bosses(), order, "the four titans once each, in ladder order");
+            paidOnce(h, p, altar, run);
+        });
+    }
+
+    /**
+     * Final fix (coverage): an Empire & Abyss run to a win: the Sentinel Construct, then the Ender Colossus, whose stage
+     * change calls its guards (they share the run's rush and stay; one a player kills on its own drops nothing in the
+     * arena), then the Void Sovereign; paid once ({@link #paidOnce}).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_empire", timeoutTicks = 600)
+    public static void empireAbyssRushWinsAndPaysOnce(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        TrialTestKit.clearBestTimes(h, Rush.EMPIRE_ABYSS, AscensionTier.I);
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.namedPlayerOnFloor(h, "trial-empire", new Vec3(8.5, 2, 5.5));
+        p.getAbilities().invulnerable = true; // the Colossus and its guards stand a while: none takes the only player out
+        TrialTestKit.unlock(p, Rush.EMPIRE_ABYSS, 0);
+        TrialTestKit.seals(p, Rush.EMPIRE_ABYSS.seals());
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.EMPIRE_ABYSS, AscensionTier.I, TrialTestKit.K_RUN_EMPIRE);
+        h.assertTrue(run != null && run.roster().size() == 1, "started alone");
+        CoreTests.eq(h, 0, AscensionAltar.seals(p), "a seal per boss paid");
+        List<ResourceLocation> order = new ArrayList<>();
+        List<SentinelConstruct> guards = new ArrayList<>();
+        int[] stageAt = {-1};
+        SentinelConstruct[] killed = {null};
+        Supplier<List<SentinelConstruct>> guardsNow = () -> level.getEntitiesOfClass(SentinelConstruct.class, TrialArena.box(run.centre()),
+                CelestialBoss::minorBoss);
+        h.onEachTick(() -> {
+            if (TrialRuns.get(level.getServer()).byId(run.id()) == null) return;
+            for (SentinelConstruct g : guardsNow.get()) if (g.isAlive()) g.setNoAi(true); // as EnderColossusTests: held still
+            if (run.phase() != TrialRun.Phase.FIGHT) return;
+            CelestialBoss b = run.currentBoss(level);
+            if (b == null || !b.isAlive() || b.tickCount < 1) return;
+            if (b instanceof EnderColossus colossus) {
+                for (BossMinion m : colossus.minions()) m.discard(); // its Riftlings
+                if (stageAt[0] < 0) { // its stage change: the guards come
+                    AiRuleTests.idle(colossus);
+                    colossus.setHealth(colossus.getMaxHealth() * 0.6f);
+                    stageAt[0] = colossus.tickCount;
+                    return;
+                }
+                if (killed[0] == null) {
+                    if (colossus.tickCount - stageAt[0] < CelestialBoss.TRANSITION_TICKS + 4) return; // its stage-change scene first
+                    AiRuleTests.idle(colossus);
+                    guards.addAll(guardsNow.get());
+                    h.assertFalse(guards.isEmpty(), "the stage change called its guards, and they stayed");
+                    for (SentinelConstruct g : guards) CoreTests.eq(h, run.id(), g.rushRun(), "a guard shares the run's rush");
+                    SentinelConstruct g = guards.get(0);
+                    g.creditDamage(p, g.getMaxHealth()); // enough for its loot
+                    g.invulnerableTime = 0;
+                    g.hurt(level.damageSources().playerAttack(p), 1f); // a player hit it just now: its XP
+                    g.hurt(level.damageSources().genericKill(), Float.MAX_VALUE);
+                    h.assertTrue(g.isDeadOrDying() && !g.diesWithParent(), "a guard killed on its own");
+                    killed[0] = g;
+                    return;
+                }
+                if (!killed[0].isRemoved()) return; // its death scene, at whose end a drop would come
+                CoreTests.eq(h, List.of(0, 0), List.of(level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(run.centre())).size(),
+                        level.getEntitiesOfClass(ExperienceOrb.class, TrialArena.box(run.centre())).size()), "the rush guard dropped nothing: items, XP orbs");
+            }
+            order.add(BuiltInRegistries.ENTITY_TYPE.getKey(b.getType()));
+            b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+            b.discard();
+        });
+        h.succeedWhen(() -> {
+            CoreTests.eq(h, Rush.EMPIRE_ABYSS.bosses(), order, "the three bosses once each, in ladder order");
+            h.assertTrue(killed[0] != null, "the Colossus called its guards");
+            h.assertTrue(guards.stream().allMatch(SentinelConstruct::isRemoved), "its guards went with it");
+            paidOnce(h, p, altar, run);
+        });
     }
 }

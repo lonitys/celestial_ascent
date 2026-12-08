@@ -1053,6 +1053,7 @@ public final class TrialRuleTests {
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_beacon_won", timeoutTicks = 200)
     public static void beaconReturnsAtOnceAfterAWin(GameTestHelper h) {
         ServerLevel level = h.getLevel();
+        TrialTestKit.clearBestTimes(h, Rush.STARS, AscensionTier.I); // the win enters a best time
         GlobalPos altar = TrialTestKit.altar(h);
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
         TrialTestKit.unlock(p, Rush.STARS, 0);
@@ -1113,6 +1114,7 @@ public final class TrialRuleTests {
     public static void wonRunStoppedWhileReturningRefundsNothing(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         MinecraftServer server = level.getServer();
+        TrialTestKit.clearBestTimes(h, Rush.STARS, AscensionTier.I); // the win enters a best time
         GlobalPos altar = TrialTestKit.altar(h);
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
         TrialTestKit.unlock(p, Rush.STARS, 0);

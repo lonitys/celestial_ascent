@@ -137,20 +137,26 @@ public final class TrialPureTests {
     /** The switch (decision D17): on by default; off turns the Trial off. */
     @GameTest(template = CoreTests.FLOOR, batch = CONFIG)
     public static void trialSwitch(GameTestHelper h) {
+        CoreTests.eq(h, true, ModConfig.ASCENSION_TRIAL_ENABLED.getDefault(), "the config's default: on");
+        switchBefore = ModConfig.ASCENSION_TRIAL_ENABLED.get();
         try {
-            h.assertTrue(TrialConfig.enabled(), "on by default");
-            CoreTests.eq(h, true, ModConfig.ASCENSION_TRIAL_ENABLED.getDefault(), "the config's default");
+            ModConfig.ASCENSION_TRIAL_ENABLED.set(true);
+            h.assertTrue(TrialConfig.enabled(), "on");
             ModConfig.ASCENSION_TRIAL_ENABLED.set(false);
             h.assertFalse(TrialConfig.enabled(), "off");
         } finally {
             restoreConfig(h.getLevel());
         }
-        h.assertTrue(TrialConfig.enabled(), "on again");
         h.succeed();
     }
 
+    /** The switch before {@link #trialSwitch} changed it, or null. */
+    private static Boolean switchBefore;
+
+    /** The switch back as it was before the test (final fix: a server that runs with the Trial off keeps it off), however the test ended. */
     @AfterBatch(batch = CONFIG)
     public static void restoreConfig(ServerLevel level) {
-        ModConfig.ASCENSION_TRIAL_ENABLED.set(true);
+        if (switchBefore != null) ModConfig.ASCENSION_TRIAL_ENABLED.set(switchBefore);
+        switchBefore = null;
     }
 }
