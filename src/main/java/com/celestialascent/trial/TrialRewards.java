@@ -37,12 +37,13 @@ public final class TrialRewards {
             items.add(TrialItems.rushTrophy(rush, tier));
             items.add(new ItemStack(TrialItems.TRIAL_STAR.get()));
         }
+        int firstItems = items.size(); // the first win's items, which the claim is spent with (none on a later win)
         int n = rush.splitterReward(tier);
         if (n > 0) for (ResourceLocation boss : rush.bosses()) items.add(AscensionItems.splitter(boss, n));
         items.addAll(Coins.breakdown(rush.coins()));
         RuntimeException cut = null;
         try {
-            giveAll(p, items, first ? 2 : 0, () -> TrialProgress.claimFirst(p, rush, tier));
+            giveAll(p, items, firstItems, () -> TrialProgress.claimFirst(p, rush, tier));
         } catch (RuntimeException e) {
             cut = e; // kept: the win is recorded all the same
         }
@@ -62,16 +63,23 @@ public final class TrialRewards {
      * Each stack {@link #give}n in turn; once the first {@code claimAfter} of them (the first win's trophy and star) are held
      * or owed, {@code claim} runs (the once-only claim spent with them). Should a stack throw, every stack after it is owed
      * too, and so the first ones are all held or owed then: the claim runs if it has not (only should the owing itself fail
-     * does it stay unset), and the exception goes on.
+     * does it stay unset), and the stack's exception goes on, with the claim's, should it throw too, added as suppressed
+     * (the cause kept). Public: tests call it (a claim that throws cannot be staged through a player's attachment).
      */
-    private static void giveAll(ServerPlayer p, List<ItemStack> items, int claimAfter, Runnable claim) {
+    public static void giveAll(ServerPlayer p, List<ItemStack> items, int claimAfter, Runnable claim) {
         boolean claimed = claimAfter == 0;
         for (int i = 0; i < items.size(); i++) {
             try {
                 give(p, items.get(i));
             } catch (RuntimeException e) {
                 PendingItems.get(p.server).add(p.getUUID(), items.subList(i + 1, items.size()));
-                if (!claimed) claim.run(); // what give did not hand over is owed, and so is everything after it
+                if (!claimed) { // what give did not hand over is owed, and so is everything after it
+                    try {
+                        claim.run();
+                    } catch (RuntimeException second) {
+                        e.addSuppressed(second);
+                    }
+                }
                 throw e;
             }
             if (!claimed && i == claimAfter - 1) {

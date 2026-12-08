@@ -797,4 +797,41 @@ public final class TrialRewardTests {
         CoreTests.eq(h, Rush.STARS.coins(), Coins.countInventory(p), "its coins paid");
         h.succeed();
     }
+
+    /**
+     * Task 23 fix 2: the inventory throws at the trophy, and the claim run after it throws as well (a broken mod's hook; a
+     * player's attachment write cannot be made to throw, so the test hands giveAll a claim that does). The inventory's
+     * exception is the one that goes on, the claim's added to it as suppressed (not the other way round, which would hide
+     * the cause); the owing ran before the claim, so the trophy, the star and the coins are all owed.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_win_cut_short", timeoutTicks = 100)
+    public static void throwingClaimKeepsTheInventorysException(GameTestHelper h) {
+        MinecraftServer server = h.getLevel().getServer();
+        int[] breakAtAdd = {0};
+        ServerPlayer p = playerWithABrokenInventory(h, new Vec3(5.5, 2, 8.5), breakAtAdd);
+        p.getInventory().clearContent();
+        List<ItemStack> items = new java.util.ArrayList<>(List.of(TrialItems.rushTrophy(Rush.STARS, AscensionTier.III), new ItemStack(TrialItems.TRIAL_STAR.get())));
+        items.addAll(Coins.breakdown(Rush.STARS.coins()));
+        breakAtAdd[0] = 1; // the trophy's add breaks the inventory
+        boolean[] claimTried = {false};
+        RuntimeException thrown = null;
+        try {
+            TrialRewards.giveAll(p, items, 2, () -> {
+                claimTried[0] = true;
+                throw new IllegalStateException("a test's broken claim");
+            });
+        } catch (RuntimeException e) {
+            thrown = e;
+        }
+        h.assertTrue(thrown != null, "an exception went on");
+        CoreTests.eq(h, "a test's broken inventory", thrown.getMessage(), "the inventory's exception goes on, not the claim's");
+        CoreTests.eq(h, List.of("a test's broken claim"), java.util.Arrays.stream(thrown.getSuppressed()).map(Throwable::getMessage).toList(),
+                "the claim's exception suppressed by it");
+        h.assertTrue(claimTried[0], "the claim was tried");
+        List<ItemStack> owed = PendingItems.get(server).of(p.getUUID());
+        CoreTests.eq(h, 1, trophiesIn(owed, Rush.STARS, AscensionTier.III), "the trophy owed: " + owed);
+        CoreTests.eq(h, 1, owed.stream().filter(s -> s.is(TrialItems.TRIAL_STAR.get())).mapToInt(ItemStack::getCount).sum(), "the star owed");
+        CoreTests.eq(h, Rush.STARS.coins(), owed.stream().mapToLong(Coins::valueOf).sum(), "the coins owed");
+        h.succeed();
+    }
 }

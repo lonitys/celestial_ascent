@@ -880,6 +880,28 @@ public final class GuideTests {
                 "the unlocks (Rush.unlocked): " + rushes);
         h.assertTrue(rushesDe.contains("sobald du jeden seiner Bosse einmal besiegt hast") && rushesDe.contains("sobald du die anderen drei Anstürme auf beliebiger Stufe gewonnen hast"),
                 "the German unlocks: " + rushesDe);
+        // The unlocks and the cap as the text states them, on a player (Rush.unlocked, Rush.cap): each boss of a region
+        // killed once opens its rush and no other; the three region rushes won, at any tiers, open the Great Rush; the cap is
+        // the lowest tier unlocked among the rush's bosses.
+        ServerPlayer reader = TrialTestKit.playerOnFloor(h, new net.minecraft.world.phys.Vec3(8.5, 2, 8.5));
+        TrialTestKit.unlock(reader, Rush.TITANS, 0);
+        h.assertTrue(Rush.TITANS.unlocked(reader), "the four titans' kills open the Titans");
+        h.assertFalse(Rush.EMPIRE_ABYSS.unlocked(reader) || Rush.STARS.unlocked(reader) || Rush.GREAT.unlocked(reader), "and no other rush");
+        com.celestialascent.trial.TrialProgress.recordWin(reader, Rush.TITANS, AscensionTier.I);
+        com.celestialascent.trial.TrialProgress.recordWin(reader, Rush.EMPIRE_ABYSS, AscensionTier.III);
+        h.assertFalse(Rush.GREAT.unlocked(reader), "two region rushes won");
+        com.celestialascent.trial.TrialProgress.recordWin(reader, Rush.STARS, AscensionTier.V);
+        h.assertTrue(Rush.GREAT.unlocked(reader), "the three region rushes won, at any tiers, open the Great Rush");
+        List<ResourceLocation> titans = Rush.TITANS.bosses();
+        for (ResourceLocation b : titans) com.celestialascent.boss.ascension.AscensionProgress.set(reader, b, 3);
+        com.celestialascent.boss.ascension.AscensionProgress.set(reader, titans.get(0), 4);
+        com.celestialascent.boss.ascension.AscensionProgress.set(reader, titans.get(1), 1);
+        CoreTests.eq(h, AscensionTier.II, com.celestialascent.boss.ascension.AscensionProgress.unlocked(reader, titans.get(1)), "the lowest titan: tier I won, II unlocked");
+        CoreTests.eq(h, AscensionTier.V, com.celestialascent.boss.ascension.AscensionProgress.unlocked(reader, titans.get(0)), "the highest titan: tier IV won, V unlocked");
+        CoreTests.eq(h, AscensionTier.II, Rush.TITANS.cap(reader), "the cap: the lowest tier unlocked among the rush's bosses");
+        h.assertTrue(en.get(p + "altar.text").contains("at most the lowest tier you have unlocked among the rush's bosses")
+                && de.get(p + "altar.text").contains("höchstens die niedrigste Stufe, die du bei den Bossen des Ansturms freigeschaltet hast"), "the text states the cap so");
+        // (the player is removed by the test kit when the test ends, passed or failed)
 
         // The altar: its recipe, the roster's radius, a seal per boss, from tier III on a single summon's splitters of each boss.
         var recipe = h.getLevel().getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "trial_altar"));
@@ -896,6 +918,7 @@ public final class GuideTests {
         int radius = (int) TrialStart.ROSTER_RADIUS;
         CoreTests.eq(h, (double) radius, TrialStart.ROSTER_RADIUS, "a whole number of blocks");
         h.assertTrue(altar.contains("within " + radius + " blocks") && altarDe.contains("Umkreis von " + radius + " Blöcken"), "the roster's radius: " + altar);
+        h.assertTrue(altarDe.contains("jeder im Umkreis von " + radius + " Blöcken kommt mit"), "the German radius without a second \"um den Altar\": " + altarDe);
         for (Rush r : Rush.values()) CoreTests.eq(h, r.bosses().size(), r.seals(), r + ": a seal per boss");
         h.assertTrue(altar.contains("1 Ascension Seal per boss") && altarDe.contains("1 Aufstiegssiegel je Boss"), "a seal per boss");
         for (AscensionTier t : AscensionTier.values()) CoreTests.eq(h, t.splitters(), Rush.STARS.splittersPerBoss(t), "a single summon's splitters at " + t.roman());
@@ -954,6 +977,10 @@ public final class GuideTests {
         // The Trial Star is for the gear's coming highest stage (Evolution 2.0 covers armor and weapons), not the armor's alone.
         h.assertTrue(rewards.contains("a rare material your gear's coming highest stage will need")
                 && rewardsDe.contains("das die kommende höchste Entwicklungsstufe der Ausrüstung brauchen wird"), "the Trial Star's use: " + rewards + " / " + rewardsDe);
+        // One person in the German paragraph, as in the rest of the chapter ("du"): a winner who dies, then the inventory.
+        h.assertTrue(rewardsDe.contains("Stirbst du als Sieger, bevor der letzte Boss verschwunden ist, bekommst du alles beim Wiedererscheinen, und was nicht in dein Inventar passt, bekommst du,"),
+                "the German winner's death in one person: " + rewardsDe);
+        h.assertFalse(rewardsDe.contains("Wer als Sieger"), "no \"wer\" beside \"dein\": " + rewardsDe);
         CoreTests.eq(h, 5, TrialRecords.KEEP, "the best times the text calls five");
         h.assertTrue(en.get(p + "rewards.times").contains("five best times") && de.get(p + "rewards.times").contains("fünf besten Zeiten"), "the best five");
 
