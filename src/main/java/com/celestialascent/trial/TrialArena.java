@@ -11,9 +11,14 @@ import net.minecraft.world.Clearable;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.OwnableEntity;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.entity.vehicle.VehicleEntity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -230,30 +235,41 @@ public final class TrialArena {
     }
 
     /**
-     * Discards every entity in the arena's box that is no player, item or XP orb (decision D10); how many. That takes pets and
-     * vehicles too: players arrive alone (a teleport dismounts them), so nothing of theirs is in the box but what they drop.
+     * Discards every entity in the arena's box that is no player, item or XP orb (decision D10); how many. That takes pets,
+     * vehicles and placed things too: a run's end (TrialFlow.end), when its players have gone home, so nothing is saved with
+     * its released chunks for the next run at the slot.
      */
     public static int sweep(ServerLevel level, BlockPos centre) {
         return sweep(level, centre, Set.of());
     }
 
     /**
-     * {@link #sweep}, sparing what belongs to these players (Task 19 fix): their projectiles (Projectile.getOwner, one of
-     * them in the level: an arrow, a trident, an ender pearl in flight) and the animals they own (OwnableEntity: a tamed
-     * pet). The arrival's clearing (TrialFlow.clearLeftovers) passes the run's roster.
+     * {@link #sweep} while a run's players are in the arena, given its roster: what belongs to the players stays. Their
+     * projectiles (Projectile.getOwner, one of them in the level: an arrow, an ender pearl in flight) and the animals they
+     * own (OwnableEntity: a tamed pet), Task 19 fix; and (final fix) every trident a player may pick up (pickup not
+     * DISALLOWED: a player's trident whoever owns it now, its thrower logged out or dead, a warded boss's reflection),
+     * vehicles (boats, minecarts with what they carry), armor stands and hanging entities (item frames, paintings). Bosses,
+     * minions, the bosses' projectiles (a Tide Titan's trident, which no player may pick up), warning zones and effects go.
+     * The arrival's clearing (TrialFlow.clearLeftovers), the pause and the win pass the run's roster.
      */
     public static int sweep(ServerLevel level, BlockPos centre, Collection<UUID> spareOwnedBy) {
-        List<Entity> gone = level.getEntities((Entity) null, box(centre),
-                e -> !(e instanceof Player) && !(e instanceof ItemEntity) && !(e instanceof ExperienceOrb) && !ownedBy(e, spareOwnedBy));
+        boolean spare = !spareOwnedBy.isEmpty();
+        List<Entity> gone = level.getEntities((Entity) null, box(centre), e -> !(e instanceof Player) && !(e instanceof ItemEntity)
+                && !(e instanceof ExperienceOrb) && !(spare && (ownedBy(e, spareOwnedBy) || playersThing(e))));
         for (Entity e : gone) e.discard();
         return gone.size();
     }
 
     /** Whether the entity is a projectile of one of these players or an animal one of them owns. */
     private static boolean ownedBy(Entity e, Collection<UUID> players) {
-        if (players.isEmpty()) return false;
         if (e instanceof Projectile p) return p.getOwner() != null && players.contains(p.getOwner().getUUID());
         return e instanceof OwnableEntity o && o.getOwnerUUID() != null && players.contains(o.getOwnerUUID());
+    }
+
+    /** Whether the entity is a player's thing whoever owns it: a trident a player may pick up, a vehicle, an armor stand, a hanging entity. */
+    private static boolean playersThing(Entity e) {
+        return e instanceof ThrownTrident t && t.pickup != AbstractArrow.Pickup.DISALLOWED
+                || e instanceof VehicleEntity || e instanceof ArmorStand || e instanceof HangingEntity;
     }
 
     /**

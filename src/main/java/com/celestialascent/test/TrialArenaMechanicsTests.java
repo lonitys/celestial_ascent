@@ -67,13 +67,18 @@ public final class TrialArenaMechanicsTests {
      * C: the boss test classes' spawners at an absolute place. Unpinned when the test ends (the arena's cleanup discards it).
      */
     static <T extends CelestialBoss> T bossAt(GameTestHelper h, EntityType<T> type, BlockPos c, int phase, float yaw, double lift) {
+        return bossAt(h, type, c, Vec3.atBottomCenterOf(c).add(0, lift, 0), phase, yaw);
+    }
+
+    /** {@link #bossAt} standing at {@code at} (absolute), its home still C. */
+    static <T extends CelestialBoss> T bossAt(GameTestHelper h, EntityType<T> type, BlockPos c, Vec3 at, int phase, float yaw) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true); // peaceful would cancel the damage to players
         T boss = type.create(h.getLevel());
         CompoundTag tag = new CompoundTag();
         tag.putInt("Phase", phase);
         tag.putBoolean("IntroDone", true);
         boss.load(tag);
-        boss.moveTo(c.getX() + 0.5, c.getY() + lift, c.getZ() + 0.5, yaw, 0);
+        boss.moveTo(at.x, at.y, at.z, yaw, 0);
         boss.setHome(c);
         h.getLevel().addFreshEntity(boss);
         TrialTestKit.afterTest(h, () -> {

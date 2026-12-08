@@ -193,6 +193,11 @@ final class TrialTestKit {
     static final int K_MENU_REFUSE = 71;
     /** The Task 19 fix's guards: a winner outside the arena at the payout, items owed to a player a login leaves in an arena, a won run stopped then logged into. */
     static final int K_WIN_OUTSIDE = 72, K_OWED_IN_ARENA = 73, K_STOP_WON_LOGIN = 74;
+    /**
+     * The final fix's: the bosses' own blocks broken in a running arena, a pause sparing the players' things, a logout with
+     * a full inventory keeping the XP, a start nobody reached, a Titans run and an Empire & Abyss run to a win.
+     */
+    static final int K_BUILD_BOSS = 75, K_PAUSE_SPARES = 76, K_LOGOUT_XP = 77, K_NOBODY_ARRIVED = 78, K_RUN_TITANS = 79, K_RUN_EMPIRE = 80;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

@@ -1,6 +1,7 @@
 package com.celestialascent.trial;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.ArenaEditData;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.Travel;
@@ -136,11 +137,13 @@ public final class TrialEvents {
     /**
      * A rush boss joining a level while its run does not hold it as its current boss (a chunk loaded after a crash, a run
      * ended while it was unloaded) goes on its next tick, if it is in the level then: discarded, so its remove() restores
-     * its edits (decision D15). The flow's own spawn notes the boss in its run before it joins (TrialFlow.spawnBoss).
+     * its edits (decision D15). The flow's own spawn notes the boss in its run before it joins (TrialFlow.spawnBoss). A minor
+     * boss is skipped (final fix): a rush Colossus's guard shares its rush (EnderColossus.callGuard) but is never its run's
+     * current boss, and leaves by its own checks once its Colossus is gone.
      */
     @SubscribeEvent
     public static void onJoin(EntityJoinLevelEvent e) {
-        if (!(e.getLevel() instanceof ServerLevel level) || !(e.getEntity() instanceof CelestialBoss boss) || !boss.inRush()) return;
+        if (!(e.getLevel() instanceof ServerLevel level) || !(e.getEntity() instanceof CelestialBoss boss) || !boss.inRush() || boss.minorBoss()) return;
         TrialRun run = TrialRuns.get(level.getServer()).byId(boss.rushRun());
         if (run != null && boss.getUUID().equals(run.bossId())) return;
         Scheduler.later(level, 1, () -> {
@@ -369,7 +372,7 @@ public final class TrialEvents {
      * The no-building rule (decision D9): no player but a creative one breaks or places a block, or empties a bucket, in the
      * trial dimension, nor in a running arena of any level (the GameTests' overworld). Boss edits are no player actions.
      * The trial dimension is refused on either side (the client predicts no bucket there either); a running arena is
-     * known to the server only.
+     * known to the server only. A break of a block a boss raised is let through ({@link #onBreak}).
      */
     public static boolean buildingRefused(@Nullable Entity who, LevelAccessor level, BlockPos pos) {
         if (!(who instanceof Player p) || p.isCreative() || !(level instanceof Level l)) return false;
@@ -377,9 +380,17 @@ public final class TrialEvents {
         return l instanceof ServerLevel sl && TrialRuns.get(sl.getServer()).arenaAt(sl, pos);
     }
 
+    /**
+     * A break the no-building rule refuses ({@link #buildingRefused}), but for a block a boss raised: one of its arena edits
+     * (ArenaEditData.isBossPlaced), which the fights expect players to break (the Astral Seraph's pillar and choir crystals,
+     * the Storm Titan's lightning rods, the Sentinel Construct's pylon end rods, the Tide Titan's reef). Such a block drops
+     * nothing (ArenaLoot) and the edits are restored after the fight. Final fix: decision D9 had refused them too.
+     */
     @SubscribeEvent
     public static void onBreak(BlockEvent.BreakEvent e) {
-        if (buildingRefused(e.getPlayer(), e.getLevel(), e.getPos())) e.setCanceled(true);
+        if (!buildingRefused(e.getPlayer(), e.getLevel(), e.getPos())) return;
+        if (e.getLevel() instanceof ServerLevel sl && ArenaEditData.get(sl).isBossPlaced(e.getPos(), e.getState())) return;
+        e.setCanceled(true);
     }
 
     @SubscribeEvent

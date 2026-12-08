@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionAltar;
@@ -8,6 +9,7 @@ import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.ModConfig;
+import com.celestialascent.titans.TideTitan;
 import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
 import com.celestialascent.trial.TrialAltarBlock;
@@ -19,6 +21,7 @@ import com.celestialascent.trial.TrialRuns;
 import com.celestialascent.trial.TrialStart;
 import com.celestialascent.trial.TrialTimings;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -29,9 +32,15 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
@@ -46,7 +55,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -436,6 +447,61 @@ public final class TrialRunTests {
             for (ServerPlayer p : List.of(starter, friend)) h.assertTrue(p.position().distanceTo(home) < 1.5, "back at the altar: " + p.position());
             h.assertFalse(level.getForcedChunks().contains(ChunkPos.asLong(run.centre().getX() >> 4, run.centre().getZ() >> 4)), "its chunks let go");
             h.assertTrue(Bosses2Tests.received(starter, "trial.celestialascent.won"), "the win's line");
+        });
+    }
+
+    /**
+     * Final fix: the pause's sweep spares the players' things: a trident a run's player threw (lying on the floor), one
+     * whose owner is gone (a player's trident, whoever owns it now), a boat, an armor stand and an item frame; a minion and a
+     * boss's projectile (a trident like the Tide Titan's, which no player may pick up) are swept.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_pause_spares", timeoutTicks = 200)
+    public static void pauseSparesThePlayersThings(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_PAUSE_SPARES);
+        h.assertTrue(run != null, "started");
+        Map<String, Entity> spared = new LinkedHashMap<>(), swept = new LinkedHashMap<>();
+        boolean[] paused = {false};
+        h.onEachTick(() -> {
+            if (paused[0]) return;
+            if (run.phase() == TrialRun.Phase.PAUSE) {
+                paused[0] = true;
+                spared.forEach((what, e) -> h.assertFalse(e.isRemoved(), what + " stays through the pause"));
+                swept.forEach((what, e) -> h.assertTrue(e.isRemoved(), what + " is swept at the pause"));
+                h.succeed();
+                return;
+            }
+            if (run.phase() != TrialRun.Phase.FIGHT || !spared.isEmpty()) return;
+            CelestialBoss b = run.currentBoss(level);
+            if (b == null || !b.isAlive() || b.tickCount < 1) return;
+            BlockPos c = run.centre();
+            ThrownTrident own = new ThrownTrident(level, p, new ItemStack(Items.TRIDENT)); // the run's player threw it
+            own.moveTo(c.getX() + 5.5, c.getY(), c.getZ() + 10.5);
+            ThrownTrident ownerGone = new ThrownTrident(level, p, new ItemStack(Items.TRIDENT));
+            ownerGone.moveTo(c.getX() - 5.5, c.getY(), c.getZ() + 10.5);
+            ownerGone.setOwner(null); // its thrower logged out, or a warded boss took it over: still a player's trident
+            Boat boat = EntityType.BOAT.create(level);
+            boat.moveTo(c.getX() + 10.5, c.getY(), c.getZ() + 4.5);
+            ArmorStand stand = new ArmorStand(level, c.getX() - 10.5, c.getY(), c.getZ() + 4.5);
+            BlockPos pillar = c.offset(TrialArena.pillars().get(0));
+            ItemFrame frame = new ItemFrame(level, pillar.offset(-2, 1, 0), Direction.WEST); // on the cover pillar's west face
+            h.assertTrue(frame.survives(), "the frame hangs on the pillar");
+            spared.putAll(Map.of("the player's trident", own, "a trident whose owner is gone", ownerGone, "a boat", boat,
+                    "an armor stand", stand, "an item frame", frame));
+            BossMinion minion = b.ownMinionType().create(level); // a stray minion: no boss of its own to leave with
+            minion.moveTo(c.getX() - 6.5, c.getY(), c.getZ() - 6.5);
+            ThrownTrident bosses = new ThrownTrident(level, b, new ItemStack(Items.TRIDENT));
+            bosses.pickup = AbstractArrow.Pickup.DISALLOWED;
+            TideTitan.markTrident(bosses);
+            bosses.moveTo(c.getX() + 6.5, c.getY(), c.getZ() - 6.5);
+            swept.putAll(Map.of("a minion", minion, "a boss's trident", bosses));
+            for (Entity e : List.of(own, ownerGone, boat, stand, frame, minion, bosses)) h.assertTrue(level.addFreshEntity(e), "added: " + e);
+            b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE); // the first boss beaten: the pause comes
+            b.discard();
         });
     }
 

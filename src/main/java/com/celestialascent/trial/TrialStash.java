@@ -151,7 +151,9 @@ public record TrialStash(Optional<GlobalPos> altar, List<ItemStack> items, int l
      * player's feet), then the extra stacks the same way, the XP back last. The stash is taken first (its data removed):
      * should anything throw midway (another mod's listener on a drop, say), what was not placed yet goes back into the
      * attachment before the exception goes on, so nothing is lost and nothing is given twice; a later restore gives the
-     * rest. False if there was nothing.
+     * rest. The XP is set only from a stash that holds some (final fix): a stash of a living player's loose stacks
+     * ({@link #keep}: a logout's open inventory with no room) holds none, and its restore leaves the player's XP as it is.
+     * False if there was nothing.
      */
     public static boolean restore(ServerPlayer p) {
         TrialStash s = get(p);
@@ -186,9 +188,11 @@ public record TrialStash(Optional<GlobalPos> altar, List<ItemStack> items, int l
             p.setData(TYPE, new TrialStash(s.altar(), List.copyOf(restItems), s.level(), s.total(), s.progress(), List.copyOf(restExtra)));
             throw e;
         }
-        p.experienceLevel = s.level();
-        p.totalExperience = s.total();
-        p.experienceProgress = s.progress();
+        if (s.level() != 0 || s.total() != 0 || s.progress() != 0) {
+            p.experienceLevel = s.level();
+            p.totalExperience = s.total();
+            p.experienceProgress = s.progress();
+        }
         return true;
     }
 

@@ -30,7 +30,8 @@ import java.util.UUID;
  * at its side (its attacks spare it), dies with it (no loot, no XP) and leaves once it is gone: every
  * {@link #CHECK_TICKS} ticks it looks for its Sovereign, alive and loaded; without it, it leaves at once when the chunks
  * around where the Sovereign was have their entities loaded, else on the {@link #MAX_MISSED}th miss in a row (a chunk
- * unload does not remove the Sovereign through {@code remove()}: trap 11). Wraiths of the Abyss's own spawning have no
+ * unload does not remove the Sovereign through {@code remove()}: trap 11). The wraith of a Sovereign in the Trial's
+ * rush drops nothing at all, as its Sovereign ({@link #inRush}, B2b). Wraiths of the Abyss's own spawning have no
  * Sovereign and are as before.
  *
  * <p>A ruin vault's guardian ({@code "Guardian": 1b} in the Abyss citadel's structure NBT, Ruins 2.0) has no Sovereign
@@ -52,6 +53,11 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
     private BlockPos sovereignPos;
     private int missed;
     private boolean diesWithSovereign;
+    /**
+     * A wraith of a Sovereign in the Trial's rush (B2b final fix: {@code CelestialBoss.inRush}, read as it joins its
+     * Sovereign): it drops nothing, no loot and no XP, as its Sovereign drops nothing. Saved.
+     */
+    private boolean rush;
     /** A ruin vault's guardian: no Sovereign, it keeps watch at its post (where it was placed). */
     private boolean guardian;
     @Nullable
@@ -129,7 +135,13 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
         sovereign = s.getUUID();
         sovereignPos = s.blockPosition();
         missed = 0;
+        rush = s.inRush();
         s.trackWraith(this);
+    }
+
+    /** Whether it is the wraith of a Sovereign in the Trial's rush: it drops nothing. */
+    public boolean inRush() {
+        return rush;
     }
 
     /** The UUID of the Sovereign that called it, or null for a wraith of the Abyss's own. */
@@ -223,12 +235,12 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
 
     @Override
     protected boolean shouldDropLoot() {
-        return !diesWithSovereign && super.shouldDropLoot();
+        return !diesWithSovereign && !rush && super.shouldDropLoot();
     }
 
     @Override
     public boolean shouldDropExperience() {
-        return !diesWithSovereign && super.shouldDropExperience();
+        return !diesWithSovereign && !rush && super.shouldDropExperience();
     }
 
     @Override
@@ -236,6 +248,7 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
         super.addAdditionalSaveData(tag);
         if (sovereign != null) tag.putUUID("Sovereign", sovereign);
         if (sovereignPos != null) tag.put("SovereignPos", NbtUtils.writeBlockPos(sovereignPos));
+        if (rush) tag.putBoolean("Rush", true);
         if (guardian) {
             tag.putBoolean("Guardian", true);
             if (post != null) tag.put("GuardPos", NbtUtils.writeBlockPos(post));
@@ -247,6 +260,7 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
         super.readAdditionalSaveData(tag);
         sovereign = tag.hasUUID("Sovereign") ? tag.getUUID("Sovereign") : null;
         sovereignPos = NbtUtils.readBlockPos(tag, "SovereignPos").orElse(null);
+        rush = tag.getBoolean("Rush");
         guardian = tag.getBoolean("Guardian");
         if (guardian) {
             // Placed by a structure, its position is set before this runs: its post is where it stands now.

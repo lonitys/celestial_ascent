@@ -1466,7 +1466,8 @@ public class EnderColossus extends CelestialBoss {
      * the camera and the Colossus under the title card), on ground with room for it; none without such a spot. It knows
      * this Colossus and dies with it ({@link SentinelConstruct#setGuardOf}), and starts no attack before the stage-change
      * scene it arrives in is over ({@link SentinelConstruct#holdAttacks}). It gets no tier of its own: it hits at this
-     * Colossus's tier and keeps tier I's health ({@link SentinelConstruct#damageFactor}).
+     * Colossus's tier and keeps tier I's health ({@link SentinelConstruct#damageFactor}). A rush Colossus's guard shares its
+     * rush ({@code setRushRun}, B2b): killed on its own it drops nothing and records nothing.
      */
     private void callGuard(ServerLevel s) {
         guardsPending = Math.max(0, guardsPending - 1);
@@ -1488,6 +1489,7 @@ public class EnderColossus extends CelestialBoss {
             guard.moveTo(at.x, at.y, at.z, Float.isNaN(yaw) ? 0 : yaw, 0);
             guard.setMinorBoss(true); // the Colossus's guards join its fight: no scenes of their own over its own
             guard.setGuardOf(this);   // it dies with the Colossus
+            if (inRush()) guard.setRushRun(rushRun()); // a rush's guard drops nothing and records nothing either (B2b final fix)
             guard.holdAttacks(sceneTicksLeft() + 1); // no attack while the Colossus's stage-change scene runs
             s.addFreshEntity(guard);
             fx(EmpireFx.riftSheet(at.add(0, GUARD_RIFT * 1.35, 0), flatDir(at, t != null ? t.position() : position()), GUARD_RIFT * 1.4, RIFT_SHEET_TICKS));

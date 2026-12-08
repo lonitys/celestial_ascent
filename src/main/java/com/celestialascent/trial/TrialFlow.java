@@ -153,7 +153,8 @@ public final class TrialFlow {
      * arrival and their entities are in: every entity but a player is swept, and the items and XP orbs are discarded, but
      * for what belongs to the run's own players (Task 19 fix): the stacks they threw (one handed to a friend while
      * arriving), their projectiles (a trident thrown, an ender pearl in flight in the arrival's last tick) and the animals
-     * they own (a tamed pet).
+     * they own (a tamed pet); and, as at the pause, every trident a player may pick up, vehicle, armor stand and hanging
+     * entity (TrialArena.sweep given the roster: a crashed run's one stays until this run's end).
      */
     static void clearLeftovers(ServerLevel level, TrialRun run) {
         TrialArena.sweep(level, run.centre(), run.roster());
@@ -225,18 +226,23 @@ public final class TrialFlow {
         }
     }
 
-    /** The pause (spec §3): until now + the pause; the arena swept (decision D10); every active player at least at half health. */
+    /**
+     * The pause (spec §3): until now + the pause; the arena swept (decision D10), sparing the players' things (the roster's
+     * projectiles and pets, their tridents, vehicles, armor stands and hanging entities: TrialArena.sweep, final fix); every
+     * active player at least at half health.
+     */
     static void pause(ServerLevel level, TrialRun run, long now) {
         run.pausing(now + run.timings().pause());
-        TrialArena.sweep(level, run.centre());
+        TrialArena.sweep(level, run.centre(), run.roster());
         for (ServerPlayer p : online(level.getServer(), run.active())) {
             if (p.getHealth() < p.getMaxHealth() * HEAL_SHARE) p.setHealth(p.getMaxHealth() * HEAL_SHARE);
         }
     }
 
     /**
-     * The last boss died and is gone, with a winner online: the time (decision D8), RETURNING, the arena swept, the winners
-     * paid (decision F, {@link TrialRewards}: once, as only FIGHT wins), the best times (D16), the lines. The winners are
+     * The last boss died and is gone, with a winner online: the time (decision D8), RETURNING, the arena swept (sparing the
+     * players' things, as the pause's sweep), the winners paid (decision F, {@link TrialRewards}: once, as only FIGHT
+     * wins), the best times (D16), the lines. The winners are
      * the players held at the last boss's death and online now: one who died during its death scene too (all of it owed,
      * TrialRewards.give); one who logged out meanwhile gets nothing. A winner already out of the arena (who gave up by the
      * beacon, or died and respawned at the altar, during the death scene) gets what did not fit at once (Task 19 fix).
@@ -244,7 +250,7 @@ public final class TrialFlow {
     static void win(MinecraftServer server, ServerLevel level, TrialRun run, long now) {
         long ticks = Math.max(0, (run.deathTick() >= 0 ? run.deathTick() : now) - run.startTick());
         run.won(ticks, now + run.timings().returning());
-        TrialArena.sweep(level, run.centre());
+        TrialArena.sweep(level, run.centre(), run.roster()); // the players' things stay for the return's time (final fix)
         List<ServerPlayer> winners = online(server, run.winners());
         for (ServerPlayer p : winners) paySafely(p, run); // the rush pays at its end (decision F)
         int place = TrialRecords.get(server).add(run.rush(), run.tier(), ticks, winners.stream().map(p -> p.getGameProfile().getName()).toList());

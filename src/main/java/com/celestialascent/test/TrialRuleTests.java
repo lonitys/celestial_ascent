@@ -8,7 +8,12 @@ import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.core.Travel;
 import com.celestialascent.economy.Coins;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.empire.SentinelConstruct;
+import com.celestialascent.stars.AstralSeraph;
+import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.FrostTitan;
+import com.celestialascent.titans.StormTitan;
 import com.celestialascent.titans.Titans;
 import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
@@ -338,6 +343,43 @@ public final class TrialRuleTests {
         });
     }
 
+    /**
+     * Final fix: a run's player who logs out with every main slot full and a stack on the cursor keeps their XP. The stack
+     * finds no room and goes into the stash, which holds no XP; its restore after the login gives the stack back and leaves
+     * the XP as the login loaded it (TrialStash.restore sets the XP only from a stash that holds some).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_leave_full_xp", timeoutTicks = 100)
+    public static void logoutWithAFullInventoryKeepsTheXp(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(11.5, 2, 8.5));
+        TrialRun run = runWithFriend(h, altar, p, friend, TrialTestKit.K_LOGOUT_XP);
+        Inventory inv = friend.getInventory();
+        inv.clearContent();
+        for (int i = 0; i < 36; i++) inv.setItem(i, new ItemStack(Items.DIRT, 64)); // every main slot full
+        friend.containerMenu.setCarried(new ItemStack(Items.DIAMOND, 3));          // no room: into the stash
+        friend.experienceLevel = 12;
+        friend.totalExperience = 250;
+        friend.experienceProgress = 0.4f;
+        GameProfile profile = friend.getGameProfile();
+        friend.disconnect(); // as the connection's end does before the removal
+        level.getServer().getPlayerList().remove(friend);
+        CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(run.centre())).size(), "nothing dropped in the arena");
+        ServerPlayer again = TrialTestKit.login(h, profile);
+        TrialStash kept = TrialStash.get(again);
+        h.assertTrue(kept.extra().stream().anyMatch(st -> ItemStack.matches(st, new ItemStack(Items.DIAMOND, 3))), "the cursor's stack saved in the stash");
+        CoreTests.eq(h, List.of(0, 0), List.of(kept.level(), kept.total()), "a stash with no XP");
+        CoreTests.eq(h, List.of(12, 250), List.of(again.experienceLevel, again.totalExperience), "the XP loaded with the player");
+        for (int i = 0; i < 36; i++) again.getInventory().setItem(i, ItemStack.EMPTY); // room for the stack
+        h.succeedWhen(() -> {
+            h.assertTrue(TrialStash.get(again).isEmpty(), "the stash given back");
+            CoreTests.eq(h, 3, again.getInventory().countItem(Items.DIAMOND), "the extra stack back, once");
+            CoreTests.eq(h, List.of(12, 250), List.of(again.experienceLevel, again.totalExperience), "the XP unchanged");
+            h.assertTrue(Math.abs(again.experienceProgress - 0.4f) < 1e-6, "the XP bar unchanged: " + again.experienceProgress);
+        });
+    }
+
     /** Decision D12: a player who goes to another level by any means is out; the run goes on. */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_leave_level", timeoutTicks = 100)
     public static void leavingTheLevelLeavesTheRun(GameTestHelper h) {
@@ -383,6 +425,69 @@ public final class TrialRuleTests {
         p.setGameMode(GameType.CREATIVE);
         h.assertFalse(NeoForge.EVENT_BUS.post(new BlockEvent.BreakEvent(level, floor, level.getBlockState(floor), p)).isCanceled(), "a creative player may");
         h.succeed();
+    }
+
+    /**
+     * Final fix (Critical): the bosses' own "break it" counterplay works in the Trial. In a running arena a survival player
+     * breaks what a boss raised there (its arena edits, ArenaEditData.isBossPlaced): the Astral Seraph's pillar crystals
+     * (its ward is gone), a Storm Titan's lightning rod, a Sentinel Construct's pylon end rod (that pylon zaps no more); the
+     * arena's own blocks (a Trial Stone floor block, a cover pillar's Trial Bricks) stay refused. The run arrives for the
+     * whole test (no rush boss comes); the three bosses stand apart in its arena, home C, and their stage changes raise
+     * their structures, as in their own arena tests.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_build_boss_blocks", timeoutTicks = 300)
+    public static void bossRaisedBlocksCanBeBrokenInTheArena(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 5.5));
+        p.getAbilities().invulnerable = true; // three bosses and the only player in the arena: no boss takes them out
+        TrialTestKit.unlock(p, Rush.STARS, 0);
+        TrialTestKit.seals(p, 3);
+        TrialTimings noBoss = new TrialTimings(1000, 10, 10, TrialTimings.FAST.giveUpWindow());
+        TrialRun run = TrialTestKit.start(h, p, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_BUILD_BOSS, noBoss);
+        h.assertTrue(run != null, "a run holds its arena");
+        BlockPos c = run.centre();
+        AstralSeraph seraph = TrialArenaMechanicsTests.bossAt(h, Stars.SERAPH.get(), c, Vec3.atBottomCenterOf(c.offset(0, 0, -13)), 0, 0);
+        StormTitan storm = TrialArenaMechanicsTests.bossAt(h, Titans.STORM_TITAN.get(), c, Vec3.atBottomCenterOf(c.offset(-12, 0, 7)), 0, 0);
+        SentinelConstruct sentinel = TrialArenaMechanicsTests.bossAt(h, Empire.SENTINEL.get(), c, Vec3.atBottomCenterOf(c.offset(12, 0, 7)), 0, 0);
+        storm.setSkyCalm(true);
+        h.onEachTick(() -> p.setHealth(p.getMaxHealth()));
+        for (CelestialBoss b : List.of(seraph, storm, sentinel)) {
+            BossClock clock = BossClock.of(h, b);
+            AiRuleTests.idle(b);
+            TrialArenaMechanicsTests.discardMinions(h, b); // a wisp or a drone in a spot would take a rod's or a pylon's place
+            TrialArenaMechanicsTests.holdInPlace(h, () -> b);
+            clock.at(5, () -> b.setHealth(b.getMaxHealth() * 0.6f)); // the stage change raises its structure
+        }
+        BlockPos stone = c.offset(3, -1, 3), bricks = c.offset(TrialArena.pillars().get(0)).above();
+        h.assertTrue(level.getBlockState(stone).is(TrialItems.TRIAL_STONE.get()) && level.getBlockState(bricks).is(TrialItems.TRIAL_BRICKS.get()),
+                "the arena's own blocks: " + level.getBlockState(stone) + ", " + level.getBlockState(bricks));
+        boolean[] done = {false};
+        h.onEachTick(() -> {
+            if (done[0]) return;
+            for (int k = 0; k < AstralSeraph.PILLARS; k++) if (!seraph.pillarStands(k)) return;
+            if (storm.rodTips().size() < StormRuinTests.MIN_RODS || sentinel.livePylons().size() < SentinelConstruct.PYLON_COUNT) return;
+            done[0] = true; // every structure stands: the player breaks them
+            for (CelestialBoss b : List.of(seraph, storm, sentinel)) AiRuleTests.idle(b);
+            h.assertTrue(TrialRuns.get(level.getServer()).arenaAt(level, stone) && run.isActive(p.getUUID()), "the arena runs, the player in it");
+            for (int k = 0; k < AstralSeraph.PILLARS; k++) {
+                BlockPos crystal = seraph.pillarCrystal(k);
+                h.assertTrue(p.gameMode.destroyBlock(crystal), "the survival player breaks pillar " + k + "'s crystal at " + crystal.subtract(c));
+            }
+            h.assertFalse(seraph.shielded(), "the Seraph's pillars shield it no more");
+            BlockPos tip = storm.rodTips().iterator().next();
+            h.assertTrue(p.gameMode.destroyBlock(tip), "the survival player breaks a Storm Titan's rod at " + tip.subtract(c));
+            h.assertFalse(level.getBlockState(tip).is(Blocks.LIGHTNING_ROD), "the rod's block is gone");
+            BlockPos endRod = sentinel.arena().positions(SentinelConstruct.PYLONS).stream().filter(q -> level.getBlockState(q).is(Blocks.END_ROD))
+                    .findFirst().orElseThrow();
+            h.assertTrue(p.gameMode.destroyBlock(endRod), "the survival player breaks a pylon's end rod at " + endRod.subtract(c));
+            CoreTests.eq(h, SentinelConstruct.PYLON_COUNT - 1, sentinel.livePylons().size(), "that pylon zaps no more");
+            h.assertFalse(p.gameMode.destroyBlock(stone), "the Trial Stone floor stays refused");
+            h.assertFalse(p.gameMode.destroyBlock(bricks), "a cover pillar's Trial Bricks stay refused");
+            h.assertTrue(level.getBlockState(stone).is(TrialItems.TRIAL_STONE.get()) && level.getBlockState(bricks).is(TrialItems.TRIAL_BRICKS.get()),
+                    "both still stand");
+            h.succeed();
+        });
     }
 
     /** Players whose death {@link #SAVE_FIRST} cancels: first of all listeners, before the Trial sees it. */
