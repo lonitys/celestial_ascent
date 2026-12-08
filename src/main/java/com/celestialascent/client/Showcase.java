@@ -3,17 +3,36 @@ package com.celestialascent.client;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.ascension.AscensionProgress;
+import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.Content;
 import com.celestialascent.core.Fx;
+import com.celestialascent.core.Travel;
 import com.celestialascent.progress.Constellations;
 import com.celestialascent.progress.Progress;
+import com.celestialascent.trial.Rush;
+import com.celestialascent.trial.TrialAltarBlock;
+import com.celestialascent.trial.TrialAltarMenu;
+import com.celestialascent.trial.TrialArena;
+import com.celestialascent.trial.TrialFlow;
+import com.celestialascent.trial.TrialItems;
+import com.celestialascent.trial.TrialProgress;
+import com.celestialascent.trial.TrialRecords;
+import com.celestialascent.trial.TrialRun;
+import com.celestialascent.trial.TrialRuns;
+import com.celestialascent.trial.TrialStart;
+import com.celestialascent.trial.TrialTimings;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
 import net.minecraft.client.Screenshot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.util.Mth;
@@ -21,10 +40,16 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.fml.util.ObfuscationReflectionHelper;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Consumer;
 
 /**
@@ -213,6 +238,7 @@ public final class Showcase {
         motionShots();
         b1Shots();
         b2aShots();
+        b2bShots();
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
@@ -7989,6 +8015,276 @@ public final class Showcase {
         net.minecraft.world.item.ItemStack s = new net.minecraft.world.item.ItemStack(com.celestialascent.abyss.Abyss.ABYSSAL_BEACON.get());
         if (tier > 1) s.set(com.celestialascent.boss.ascension.AscensionItems.TIER.get(), tier);
         return s;
+    }
+
+    // ------------------------------------------------------------------ B2b: the Trial
+
+    /** Where the B2b shots put the Trial Altar on the stage (B2a's altar spot), facing north: the camera stands north of it. */
+    private static final BlockPos B2B_ALTAR = new BlockPos(0, 200, 2);
+    /**
+     * The showcase run's arrival time (ticks from its start to its first boss), and how far into the first boss's short
+     * intro (40 ticks) the fight shot comes: the card is at full strength from tick 15 to about 23 (SceneOverlay.card).
+     */
+    private static final int B2B_ARRIVAL = 200, B2B_CARD = 19;
+    /** The ticks of the steps from the run's start to the fight shot's step: the arrival's, the overview's, the walk back. */
+    private static final int B2B_BEFORE_FIGHT = 80 + 50 + 50;
+    /** What {@link #b2bGrant} changed, kept by its first call and given back by {@link #b2bGiveBack}; null: nothing taken. */
+    private static List<ResourceLocation> b2bKillsBefore;
+    private static Map<ResourceLocation, Integer> b2bTiersBefore;
+    private static Map<Rush, Integer> b2bTrialBefore;
+    private static List<TrialRecords.Entry> b2bRecordsBefore;
+    /** The three regional rushes: their kills open them, their wins the Great Rush. */
+    private static final List<Rush> B2B_REGIONAL = List.of(Rush.TITANS, Rush.EMPIRE_ABYSS, Rush.STARS);
+
+    /**
+     * B2b, in English and German: the Trial Altar's menu with the Great Rush locked (its condition as the tooltip of its
+     * greyed button), then with every rush open (the Titans chosen, tier I, the cost and rewards, the best times); then a
+     * real run in the trial dimension: the arrival with the run's bar, the colosseum from above, the first boss's short
+     * intro with its tier on the card, its own bar, the pause's bar after its death, the Return Beacon with its confirm
+     * line; the Trial Star and three rush trophies with their names. Then the dev-world check of a login in the trial
+     * dimension without a run, four rush trophies (tiers I, II, IV, V; the four emblems) and one up close. The arrival logs
+     * the dev-world checks a GameTest cannot make (the trial level is loaded, its sky is the Fallen Stars', the weapons and
+     * the Stellar set see a starry sky there).
+     */
+    private static void b2bShots() {
+        for (String suffix : new String[]{"", "_de"}) {
+            // The stage: the altar on quartz, the camera north of it facing it; the grants for the shots without the
+            // regional rushes' wins (the Great Rush stays locked); the altar's menu opened, as a click on it opens it.
+            STEPS.add(new Step(40, p -> {
+                cmd(p, "tick unfreeze");
+                b2aTake(p);
+                discardBosses(p);
+                cmd(p, "execute in minecraft:overworld run tp @s 0.5 200 -0.5 0 20");
+                cmd(p, "kill @e[type=!minecraft:player]");
+                cmd(p, "fill -24 200 -12 24 212 24 minecraft:air");
+                cmd(p, "fill -24 199 -12 24 199 24 minecraft:smooth_quartz");
+                cmd(p, "time set 6000");
+                b2bGrant(p, false);
+                p.server.overworld().setBlock(B2B_ALTAR, TrialItems.TRIAL_ALTAR.get().defaultBlockState()
+                        .setValue(TrialAltarBlock.FACING, Direction.NORTH), 3);
+                ServerLevel trial = p.server.getLevel(Travel.TRIAL);
+                com.mojang.logging.LogUtils.getLogger().info("[Showcase] b2b: the trial dimension is loaded: {}", trial != null);
+                if (suffix.equals("_de")) client(() -> {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                });
+                p.inventoryMenu.broadcastChanges(); // the emptied hotbar reaches the client before the menu (which syncs no inventory)
+                TrialAltarMenu.open(p, B2B_ALTAR);
+            }, "hud_b2b_setup" + suffix, 0, 20, CameraType.FIRST_PERSON));
+            // The menu with the Great Rush locked: the mouse over its greyed button shows what opens it; the Titans are
+            // chosen (the first rush open).
+            step(20, "hud_b2b_menu_locked" + suffix, 0, 20, CameraType.FIRST_PERSON, p -> client(Showcase::b2bHoverLocked));
+            // Every rush open (the regional rushes' wins granted, the menu opened again: its data is a snapshot): the Titans
+            // chosen, tier I, its cost and rewards, the three best times. The mouse off the panel: no button hovered.
+            step(30, "hud_b2b_menu" + suffix, 0, 20, CameraType.FIRST_PERSON, p -> {
+                client(() -> b2bMouse(0, 0));
+                if (b2bKillsBefore == null) return;
+                b2bGrant(p, true);
+                TrialAltarMenu.open(p, B2B_ALTAR);
+            });
+            // The run, started as the menu's Start does (the menu closed first): tier III, slot 0 of the default grid in
+            // the trial dimension. The camera lands on the arrival pad facing north; the run's bar counts down to the
+            // first boss ("First: Frost Titan - 6 s"). The dev-world checks go to the log. No hand in the arena's shots: the
+            // long German lines would cross it (given back after the shots).
+            step(80, "hud_b2b_arrival" + suffix, 180, 0, CameraType.FIRST_PERSON, p -> {
+                client(() -> Minecraft.getInstance().gameRenderer.setRenderHand(false));
+                p.closeContainer();
+                ServerLevel trial = p.server.getLevel(Travel.TRIAL);
+                TrialRun run = TrialStart.tryStart(p, GlobalPos.of(p.server.overworld().dimension(), B2B_ALTAR), trial,
+                        Rush.TITANS, AscensionTier.III, TrialArena.Grid.DEFAULT, new TrialTimings(B2B_ARRIVAL, 300, 600, 100));
+                var log = com.mojang.logging.LogUtils.getLogger();
+                if (run == null) log.warn("[Showcase] b2b: the run did not start (the refusal is on the action bar)");
+                if (trial == null) return;
+                log.info("[Showcase] b2b: starry sky in the trial: weapons {}, Stellar set {}",
+                        com.celestialascent.weapons.WeaponAbilities.starrySky(trial), com.celestialascent.stars.StellarAbilities.underNightSky(p));
+                ServerLevel stars = p.server.getLevel(Travel.FALLEN_STARS);
+                log.info("[Showcase] b2b: the trial's sky: effects {}, fixed time {} (the Fallen Stars': effects {}, fixed time {}); the camera in {} at {}",
+                        trial.dimensionType().effectsLocation(), trial.dimensionType().fixedTime(),
+                        stars == null ? null : stars.dimensionType().effectsLocation(), stars == null ? null : stars.dimensionType().fixedTime(),
+                        p.level().dimension().location(), p.position());
+            });
+            // The colosseum from above, inside the run's box (within 48 of C's column, below C + 64): the floor, the
+            // pillars, the wall and its lamps, the pad and the beacon under the starry sky.
+            step(50, "hud_b2b_overview" + suffix, 180, 48, CameraType.FIRST_PERSON, p -> b2bLook(p, 0.5, 52, 46.5, 180, 48));
+            // Back on the pad, facing the middle, where the first boss comes.
+            STEPS.add(new Step(50, p -> b2bLook(p, 0.5, 0, 30.5, 180, -5), null, 0, 0, CameraType.FIRST_PERSON));
+            // The first boss's short intro: the card with "Tier III - Unbound" over "Frost Titan".
+            step(B2B_ARRIVAL + B2B_CARD - B2B_BEFORE_FIGHT, "hud_b2b_fight" + suffix, 180, -5, CameraType.FIRST_PERSON, p -> {});
+            // Its own bar ("Frost Titan III"); the run's bar is hidden while a boss fights.
+            step(60, "hud_b2b_fight_bar" + suffix, 180, -5, CameraType.FIRST_PERSON, p -> {});
+            // Its death noted as the death event would (no die(): no DEATH scene, whose card would cover the shot), the boss
+            // discarded; then the pause: "Next: Tide Titan - 10 s".
+            step(100, "hud_b2b_pause" + suffix, 180, 0, CameraType.FIRST_PERSON, p -> {
+                TrialRun run = b2bRun(p);
+                ServerLevel level = run == null ? null : p.server.getLevel(run.level());
+                CelestialBoss boss = level == null ? null : run.currentBoss(level);
+                if (boss != null) {
+                    TrialFlow.onBossDeath(boss);
+                    boss.discard();
+                }
+                b2bLook(p, 0.5, 0, 30.5, 180, 0);
+            });
+            // The Return Beacon up close (36 south of C, behind the pad), used once as a player uses it (ReturnBeaconBlock):
+            // its confirm line on the action bar ("Use the beacon again to give up the Trial."), the pause's bar above.
+            step(30, "hud_b2b_beacon" + suffix, 0, 20, CameraType.FIRST_PERSON, p -> {
+                b2bLook(p, 0.5, 0, 33.5, 0, 20);
+                TrialRun run = b2bRun(p);
+                if (run == null || !(p.level() instanceof ServerLevel level) || !level.dimension().equals(run.level())) return;
+                BlockPos beacon = run.centre().offset(TrialArena.BEACON);
+                level.getBlockState(beacon).useWithoutItem(level, p, new BlockHitResult(Vec3.atCenterOf(beacon), Direction.NORTH, beacon, false));
+            });
+            // The run ends (the arena swept, its chunks let go, the bar gone, the slot free); the camera back at the altar.
+            STEPS.add(new Step(40, p -> {
+                TrialRun run = b2bRun(p);
+                if (run == null) return;
+                TrialFlow.end(p.server, run);
+                TrialFlow.returnToAltar(p, run.altar());
+            }, null, 0, 0, CameraType.FIRST_PERSON));
+            // The Trial Star and three rush trophies (Titans I, Stars IV, Great Rush V) with their names.
+            STEPS.add(new Step(25, p -> client(() -> Minecraft.getInstance().setScreen(new WeaponShowcase.TooltipBoard(List.of(
+                    new net.minecraft.world.item.ItemStack(TrialItems.TRIAL_STAR.get()), TrialItems.rushTrophy(Rush.TITANS, AscensionTier.I),
+                    TrialItems.rushTrophy(Rush.STARS, AscensionTier.IV), TrialItems.rushTrophy(Rush.GREAT, AscensionTier.V))))),
+                    "hud_b2b_items" + suffix, 0, 0, CameraType.FIRST_PERSON));
+            STEPS.add(new Step(5, p -> client(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
+        }
+        // The dev-world check of a login in the trial dimension without a run (a GameTest has no trial level): the camera
+        // put on slot 0's floor (its run has ended), then the login event a real login posts; TrialEvents.welcome sends it
+        // to its respawn point. Only after the shots' setup ran (else the camera stays where it is).
+        STEPS.add(new Step(40, p -> {
+            ServerLevel trial = p.server.getLevel(Travel.TRIAL);
+            if (b2bKillsBefore == null || trial == null || b2bRun(p) != null) return;
+            BlockPos c = TrialArena.Grid.DEFAULT.centre(0);
+            p.teleportTo(trial, c.getX() + 0.5, c.getY(), c.getZ() + 30.5, 180, 0);
+            String in = p.level().dimension().location().toString();
+            NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerLoggedInEvent(p));
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] b2b: a login in {} without a run: now in {} at {}",
+                    in, p.level().dimension().location(), p.blockPosition());
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> {
+            b2bGiveBack(p);
+            b2aMode(p);
+            client(() -> {
+                Minecraft.getInstance().setScreen(null);
+                Minecraft.getInstance().gameRenderer.setRenderHand(true);
+                if (languageBefore != null) language(languageBefore);
+                languageBefore = null;
+            });
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        // The rush trophies, facing the camera (north; facing south, +x is on the left): from left to right the Titans' at
+        // tier I (plain starstone), Empire & Abyss at II (bronze), the Stars at IV (gold), the Great Rush at V
+        // (starlight); then the Great Rush's medallion up close. Without the HUD: no hotbar or crosshair over them.
+        step(40, "hud_b2b_trophies", 0, 14, CameraType.FIRST_PERSON, p -> {
+            b2aTake(p);
+            discardBosses(p);
+            cmd(p, "execute in minecraft:overworld run tp @s 0.5 200.5 -0.5 0 14");
+            String[][] row = {{"3", "1", "titans"}, {"1", "2", "empire_abyss"}, {"-1", "4", "stars"}, {"-3", "5", "great"}};
+            for (String[] t : row) {
+                cmd(p, "setblock " + t[0] + " 200 3 celestialascent:rush_trophy[facing=north,tier=" + t[1] + ",rush=" + t[2] + "]");
+            }
+            client(() -> Minecraft.getInstance().options.hideGui = true);
+        });
+        step(30, "hud_b2b_trophy_close", 0, 40, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tp @s -2.5 200.2 2 0 40");
+            client(() -> Minecraft.getInstance().options.hideGui = true);
+        });
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "fill -4 200 3 4 200 3 minecraft:air");
+            b2aGiveBack(p);
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** The camera player's run, or null (none started, or a filter skipped the start). */
+    private static TrialRun b2bRun(ServerPlayer p) {
+        return TrialRuns.get(p.server).runOf(p.getUUID());
+    }
+
+    /** Puts the camera at C + (dx, dy, dz) of its run's arena, facing {@code yaw} and {@code pitch}; nothing without a run. */
+    private static void b2bLook(ServerPlayer p, double dx, double dy, double dz, float yaw, float pitch) {
+        TrialRun run = b2bRun(p);
+        ServerLevel level = run == null ? null : p.server.getLevel(run.level());
+        if (level == null) return;
+        BlockPos c = run.centre();
+        p.teleportTo(level, c.getX() + dx, c.getY() + dy, c.getZ() + dz, yaw, pitch);
+        p.resetFallDistance();
+    }
+
+    /**
+     * For the shots: the three regional rushes' kills (they open), tier III unlocked at the four titans (the run's tier),
+     * three best times of the Titans at tier I in place of the server's (the menu's list), and the regional rushes' wins
+     * if {@code wins} (the Great Rush opens), else none (it stays locked). The first call keeps what it changes;
+     * {@link #b2bGiveBack} gives it back.
+     */
+    private static void b2bGrant(ServerPlayer p, boolean wins) {
+        TrialRecords records = TrialRecords.get(p.server);
+        if (b2bKillsBefore == null) {
+            b2bKillsBefore = new ArrayList<>(Progress.get(p).kills());
+            b2bTiersBefore = new HashMap<>();
+            for (ResourceLocation boss : Rush.TITANS.bosses()) b2bTiersBefore.put(boss, AscensionProgress.highest(p, boss));
+            b2bTrialBefore = new EnumMap<>(Rush.class);
+            for (Rush r : B2B_REGIONAL) b2bTrialBefore.put(r, TrialProgress.highest(p, r));
+            b2bRecordsBefore = List.copyOf(records.best(Rush.TITANS, AscensionTier.I));
+        }
+        List<ResourceLocation> kills = new ArrayList<>(Progress.get(p).kills());
+        for (Rush r : B2B_REGIONAL) {
+            for (ResourceLocation boss : r.bosses()) if (!kills.contains(boss)) kills.add(boss);
+        }
+        setKills(p, kills);
+        for (ResourceLocation boss : Rush.TITANS.bosses()) AscensionProgress.set(p, boss, Math.max(2, b2bTiersBefore.get(boss)));
+        for (Rush r : B2B_REGIONAL) TrialProgress.set(p, r, wins ? Math.max(1, b2bTrialBefore.get(r)) : 0);
+        records.clear(Rush.TITANS, AscensionTier.I);
+        records.add(Rush.TITANS, AscensionTier.I, 7452, List.of(p.getGameProfile().getName())); // 6:12.6
+        records.add(Rush.TITANS, AscensionTier.I, 8013, List.of("Alex", "Steve"));             // 6:40.6
+        records.add(Rush.TITANS, AscensionTier.I, 9640, List.of("Kai"));                       // 8:02.0
+    }
+
+    /** Gives back what {@link #b2bGrant} changed and takes the altar away (nothing if it changed nothing). */
+    private static void b2bGiveBack(ServerPlayer p) {
+        if (b2bKillsBefore == null) return;
+        setKills(p, b2bKillsBefore);
+        b2bTiersBefore.forEach((boss, highest) -> AscensionProgress.set(p, boss, highest));
+        b2bTrialBefore.forEach((r, highest) -> TrialProgress.set(p, r, highest));
+        TrialRecords records = TrialRecords.get(p.server);
+        records.clear(Rush.TITANS, AscensionTier.I);
+        for (TrialRecords.Entry e : b2bRecordsBefore) records.add(Rush.TITANS, AscensionTier.I, e.ticks(), e.names());
+        p.server.overworld().setBlock(B2B_ALTAR, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+        b2bKillsBefore = null;
+        b2bTiersBefore = null;
+        b2bTrialBefore = null;
+        b2bRecordsBefore = null;
+    }
+
+    /**
+     * The mouse over the Trial Altar screen's first locked rush (client thread): its greyed button shows its condition as
+     * its tooltip, as for a player hovering it. Nothing without that screen or a locked rush.
+     */
+    private static void b2bHoverLocked() {
+        if (!(Minecraft.getInstance().screen instanceof TrialAltarScreen screen)) return;
+        for (Rush r : Rush.values()) {
+            if (screen.getMenu().data.rush(r).unlocked()) continue;
+            for (var child : screen.children()) {
+                if (child instanceof net.minecraft.client.gui.components.Button b && b.getMessage().equals(r.title())) {
+                    b2bMouse(b.getX() + b.getWidth() / 2.0, b.getY() + b.getHeight() / 2.0);
+                    return;
+                }
+            }
+        }
+    }
+
+    /**
+     * Puts the mouse at these GUI coordinates (client thread): the mouse handler keeps window pixels, which the game
+     * renderer scales to the GUI's for the screen's hover and tooltips. Only a real move of the mouse over the window
+     * changes it again.
+     */
+    private static void b2bMouse(double guiX, double guiY) {
+        Minecraft mc = Minecraft.getInstance();
+        var w = mc.getWindow();
+        double x = guiX * w.getScreenWidth() / w.getGuiScaledWidth(), y = guiY * w.getScreenHeight() / w.getGuiScaledHeight();
+        try {
+            ObfuscationReflectionHelper.setPrivateValue(MouseHandler.class, mc.mouseHandler, x, "xpos");
+            ObfuscationReflectionHelper.setPrivateValue(MouseHandler.class, mc.mouseHandler, y, "ypos");
+        } catch (RuntimeException e) {
+            com.mojang.logging.LogUtils.getLogger().warn("[Showcase] b2b: the mouse could not be moved", e);
+        }
     }
 
     // ------------------------------------------------------------------ the Storm Titan (Titans lane)
