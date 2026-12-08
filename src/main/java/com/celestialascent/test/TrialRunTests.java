@@ -308,6 +308,51 @@ public final class TrialRunTests {
     }
 
     /**
+     * Final fix: a start whose every teleport fails (a broken listener on each player's dismount: each rides a pig) leaves
+     * nobody in the arena. The run is aborted at once with its refund (the starter, online, holds the seals again) and the
+     * roster is told, instead of the next step failing it with its costs spent; the start counts as refused (null).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_start_nobody", timeoutTicks = 100)
+    public static void startNobodyReachedIsAbortedWithItsRefund(GameTestHelper h) {
+        TrialTestKit.afterTest(h, () -> { // first of the test's cleanups: before the riders are removed (and taken off their pigs)
+            NeoForge.EVENT_BUS.unregister(DISMOUNT_THROWS);
+            THROW_ON_DISMOUNT.clear();
+        });
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        Vec3 starterAt = new Vec3(8.5, 2, 5.5), friendAt = new Vec3(11.5, 2, 8.5);
+        ServerPlayer starter = TrialTestKit.playerOnFloor(h, starterAt);
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, friendAt);
+        for (ServerPlayer p : List.of(starter, friend)) {
+            Pig pig = h.spawn(EntityType.PIG, p == starter ? starterAt : friendAt);
+            h.assertTrue(p.startRiding(pig, true), "a rider on a pig");
+            THROW_ON_DISMOUNT.add(p.getUUID());
+        }
+        TrialTestKit.unlock(starter, Rush.STARS, 0);
+        TrialTestKit.seals(starter, 3);
+        BlockPos c = TrialTestKit.grid(TrialTestKit.K_NOBODY_ARRIVED).centre(TrialRuns.get(level.getServer()).freeSlot());
+        TrialTestKit.afterTest(h, () -> TrialTestKit.clearArena(level, c)); // the arena was placed before the teleports
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, EntityMountEvent.class, DISMOUNT_THROWS);
+        TrialRun run;
+        try {
+            run = TrialTestKit.start(h, starter, altar, Rush.STARS, AscensionTier.I, TrialTestKit.K_NOBODY_ARRIVED);
+        } finally {
+            NeoForge.EVENT_BUS.unregister(DISMOUNT_THROWS);
+            THROW_ON_DISMOUNT.clear();
+        }
+        h.assertTrue(run == null, "no run: nobody reached its arena");
+        h.assertTrue(TrialRuns.get(level.getServer()).at(altar) == null, "no run at the altar");
+        CoreTests.eq(h, 3, AscensionAltar.seals(starter), "the starter, online, has the seals back at once");
+        CoreTests.eq(h, List.of(), PendingItems.get(level.getServer()).of(starter.getUUID()), "nothing left owed");
+        for (ServerPlayer p : List.of(starter, friend)) {
+            h.assertFalse(TrialArena.inside(c, p.position()), "never in the arena: " + p.position());
+            h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.aborted"), "told the run was called off");
+        }
+        h.assertFalse(level.getForcedChunks().contains(ChunkPos.asLong(c.getX() >> 4, c.getZ() >> 4)), "its chunks let go");
+        h.succeed();
+    }
+
+    /**
      * Task 16 fix: a return that throws for one player as the flow drops them from the arena's box (a broken listener on
      * their dismount: the teleport takes them off their pig first) crashes neither the server's tick nor the others'
      * return: logged, that player out of the run all the same, the other one back at the altar, the run going on.
@@ -535,6 +580,7 @@ public final class TrialRunTests {
             h.assertFalse(level.getForcedChunks().contains(ChunkPos.asLong(run.centre().getX() >> 4, run.centre().getZ() >> 4)), "its chunks let go");
             h.assertTrue(p.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01,
                     "out of the box in the run's level: brought back to the altar, " + p.position());
+            h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.left_arena"), "told why: they left the arena (final fix)");
         });
     }
 

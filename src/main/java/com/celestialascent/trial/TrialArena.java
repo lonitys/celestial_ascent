@@ -71,6 +71,11 @@ public final class TrialArena {
     public static final int CLEAR_PASS_TOP = 12;
     /** The sweep's (and a player's "in the arena") radius round C. */
     public static final double SWEEP_RADIUS = 48;
+    /**
+     * The arena box's top over C: 16 over the barriers' top (C + {@link #CLEAR}, final fix; it was C + 64), so a player a
+     * boss throws or a jump carries over the barriers inside the ring is not out of the run at once.
+     */
+    public static final int TOP = CLEAR + 16;
     /** Blocks between two slots' centres, and slots per row. */
     public static final int GRID_STEP = 2048, GRID_ROW = 32;
 
@@ -222,16 +227,16 @@ public final class TrialArena {
         return Math.hypot(Math.max(Math.abs(at.x - block.getX()) - half, 0), Math.max(Math.abs(at.z - block.getZ()) - half, 0));
     }
 
-    /** The arena's box: radius 48 round C, from 8 under the floor's bottom to C + 64. */
+    /** The arena's box: radius 48 round C, from 8 under the floor's bottom to C + {@link #TOP}. */
     public static AABB box(BlockPos centre) {
         return new AABB(centre.getX() - SWEEP_RADIUS, centre.getY() - FLOOR_THICK - 8, centre.getZ() - SWEEP_RADIUS,
-                centre.getX() + 1 + SWEEP_RADIUS, centre.getY() + 64, centre.getZ() + 1 + SWEEP_RADIUS);
+                centre.getX() + 1 + SWEEP_RADIUS, centre.getY() + TOP, centre.getZ() + 1 + SWEEP_RADIUS);
     }
 
-    /** Whether a position is in the arena (within 48 of C's column, between 8 under the floor and C + 64). */
+    /** Whether a position is in the arena (within 48 of C's column, between 8 under the floor and C + {@link #TOP}). */
     public static boolean inside(BlockPos centre, Vec3 at) {
         return Math.hypot(at.x - (centre.getX() + 0.5), at.z - (centre.getZ() + 0.5)) <= SWEEP_RADIUS
-                && at.y >= centre.getY() - FLOOR_THICK - 8 && at.y <= centre.getY() + 64;
+                && at.y >= centre.getY() - FLOOR_THICK - 8 && at.y <= centre.getY() + TOP;
     }
 
     /**

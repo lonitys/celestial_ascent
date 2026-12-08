@@ -8103,7 +8103,7 @@ public final class Showcase {
                         stars == null ? null : stars.dimensionType().effectsLocation(), stars == null ? null : stars.dimensionType().fixedTime(),
                         p.level().dimension().location(), p.position());
             });
-            // The colosseum from above, inside the run's box (within 48 of C's column, below C + 64): the floor, the
+            // The colosseum from above, inside the run's box (within 48 of C's column, below C + 72): the floor, the
             // pillars, the wall and its lamps, the pad and the beacon under the starry sky.
             step(50, "hud_b2b_overview" + suffix, 180, 48, CameraType.FIRST_PERSON, p -> b2bLook(p, 0.5, 52, 46.5, 180, 48));
             // Back on the pad, facing the middle, where the first boss comes.

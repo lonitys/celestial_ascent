@@ -711,6 +711,7 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.beacon.confirm", "Benutze das Feuer noch einmal, um die Prüfung aufzugeben.");
         de("trial.celestialascent.beacon.left", "Du hast die Prüfung verlassen.");
         de("trial.celestialascent.aborted", "Die Prüfung (%s) wurde abgebrochen: Sie konnte nicht weitergehen.");
+        de("trial.celestialascent.left_arena", "Du hast die Arena verlassen: Du bist aus der Prüfung ausgeschieden.");
         de("block.celestialascent.rush_trophy", "Ansturm-Trophäe");
         de("block.celestialascent.rush_trophy.named", "%s · %s");
         de("trial.celestialascent.rush.titans.trophy", "Trophäe des Titanen-Ansturms");

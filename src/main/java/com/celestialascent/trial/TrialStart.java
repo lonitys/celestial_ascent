@@ -80,8 +80,10 @@ public final class TrialStart {
      * run arrives until now + the arrival time (decision D7).
      * <p>
      * Each player's teleport is guarded: one that throws (a broken listener of another mod) is logged and stops neither the
-     * others nor the run, which stays registered with what was paid (refunded should a stop abort it, decision D15); the
-     * flow's next step drops that player, who never reached the arena's box (TrialFlow.dropTheGone).
+     * others nor the run; the flow's next step drops that player, who never reached the arena's box (TrialFlow.dropTheGone).
+     * Should no player of the roster be in the arena after the teleports (every one failed, or was cancelled), the run is
+     * aborted at once (TrialFlow.abortNow: the refund handed to the starter, the roster told) and the start returns null
+     * (final fix: the next step would have failed it, its costs spent).
      */
     public static @Nullable TrialRun tryStart(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, Rush rush, AscensionTier tier,
                                               TrialArena.Grid grid, TrialTimings timings) {
@@ -115,6 +117,11 @@ public final class TrialStart {
             } catch (RuntimeException e) {
                 LOGGER.error("Trial run {}: the teleport of {} into the arena failed; the others go on", run.id(), p.getGameProfile().getName(), e);
             }
+        }
+        if (going.stream().noneMatch(p -> TrialFlow.inArena(starter.server, arena, run, p.getUUID()))) {
+            LOGGER.warn("Trial run {}: nobody of its roster reached the arena, called off with its refund", run.id());
+            TrialFlow.abortNow(starter.server, run);
+            return null;
         }
         return run;
     }

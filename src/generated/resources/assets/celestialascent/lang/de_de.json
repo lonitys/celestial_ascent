@@ -933,6 +933,7 @@
   "trial.celestialascent.cost.seals": "%s Aufstiegssiegel",
   "trial.celestialascent.delivered": "Was dir die Prüfung oder eine Beschwörung schuldete, ist bei dir: eine Rückerstattung nach einem Serverstopp oder Belohnungen, die nicht ins Inventar passten.",
   "trial.celestialascent.failed": "Die Prüfung ist gescheitert (%s): Niemand ist mehr in der Arena, und ihre Kosten sind verbraucht.",
+  "trial.celestialascent.left_arena": "Du hast die Arena verlassen: Du bist aus der Prüfung ausgeschieden.",
   "trial.celestialascent.menu.best": "Bestzeiten (%s)",
   "trial.celestialascent.menu.best_line": "%s. %s  %s",
   "trial.celestialascent.menu.best_none": "Noch keine Zeit.",

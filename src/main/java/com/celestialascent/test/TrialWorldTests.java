@@ -518,6 +518,11 @@ public final class TrialWorldTests {
         h.assertTrue(chunks.contains(new ChunkPos((c.getX() - 42) >> 4, (c.getZ() + 42) >> 4)), "the template's corner chunk");
         h.assertTrue(TrialArena.inside(c, new Vec3(c.getX() + 40, c.getY(), c.getZ())), "at the wall: inside");
         h.assertTrue(TrialArena.inside(c, new Vec3(c.getX(), c.getY() + 55, c.getZ())), "under the barriers' top: inside");
+        // Final fix: the box reaches a margin over the barriers' top (C + CLEAR), so a player thrown over them is not out at once.
+        h.assertTrue(TrialArena.TOP >= TrialArena.CLEAR + 16, "the box's top 16 or more over the barriers': C + " + TrialArena.TOP);
+        h.assertTrue(TrialArena.inside(c, new Vec3(c.getX() + 0.5, c.getY() + TrialArena.CLEAR + 15, c.getZ() + 0.5)), "15 over the barriers' top: inside");
+        h.assertFalse(TrialArena.inside(c, new Vec3(c.getX() + 0.5, c.getY() + TrialArena.TOP + 1, c.getZ() + 0.5)), "over the box's top: outside");
+        CoreTests.eq(h, (double) c.getY() + TrialArena.TOP, TrialArena.box(c).maxY, "the sweep's box reaches the same top");
         h.assertFalse(TrialArena.inside(c, new Vec3(c.getX() + 50, c.getY(), c.getZ())), "past the sweep radius: outside");
         h.assertFalse(TrialArena.inside(c, new Vec3(c.getX(), c.getY() - 20, c.getZ())), "far under the floor: outside");
         h.succeed();

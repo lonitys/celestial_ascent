@@ -933,6 +933,7 @@
   "trial.celestialascent.cost.seals": "%s Ascension Seals",
   "trial.celestialascent.delivered": "What the Trial or a summoning owed you is back with you: a refund after a server stop, or rewards that did not fit.",
   "trial.celestialascent.failed": "The Trial failed (%s): nobody is left in the arena, and its costs are spent.",
+  "trial.celestialascent.left_arena": "You left the arena: you are out of the Trial.",
   "trial.celestialascent.menu.best": "Best times (%s)",
   "trial.celestialascent.menu.best_line": "%s. %s  %s",
   "trial.celestialascent.menu.best_none": "No time yet.",

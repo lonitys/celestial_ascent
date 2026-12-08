@@ -120,15 +120,19 @@ public final class TrialFlow {
     /**
      * Drops the run's active players who are gone: offline, in another level, dead, a spectator, or out of the arena's box.
      * One out of the box but still in the run's level, alive and playing (flown over the barriers, fallen through the floor,
-     * moved by a command) is brought back to the altar: in the trial dimension the rest of the level is the void. A return
-     * that throws is logged ({@link #returnSafely}): it stops neither the tick nor the others.
+     * moved by a command) is told why (final fix: "You left the arena: you are out of the Trial.") and brought back to the
+     * altar: in the trial dimension the rest of the level is the void. A return that throws is logged
+     * ({@link #returnSafely}): it stops neither the tick nor the others.
      */
     private static void dropTheGone(MinecraftServer server, ServerLevel level, TrialRun run) {
         for (UUID id : List.copyOf(run.active())) {
             if (inArena(server, level, run, id)) continue;
             ServerPlayer p = server.getPlayerList().getPlayer(id);
             run.leave(id);
-            if (playing(p, level)) returnSafely(p, run.altar());
+            if (playing(p, level)) {
+                p.sendSystemMessage(Component.translatable("trial.celestialascent.left_arena").withStyle(ChatFormatting.RED));
+                returnSafely(p, run.altar());
+            }
         }
     }
 
