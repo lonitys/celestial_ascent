@@ -156,3 +156,16 @@ The base is `957ea80c` (B2a final fix and final fix 2 on top of `af29cb30`; 1528
 12. **Final-fix names:** fine as planned.
 13. **Splits** (`TrialStart`, `TrialFlow`; the trophy item's block-state component): approved.
 14. **Spec §4 note:** Task 25 also adds a note under the spec's §4 "Network" that the altar menu uses the menu's extra data and its button clicks (decision G), so no custom payload and no protocol bump.
+
+---
+
+## Amendments after implementation (coordinator, 2026-12-08)
+
+The code as built differs from these decisions where reviews found them wrong or incomplete; BALANCE.md's B2b section (decisions 1-42, Known limits, Final fix) is the authoritative record. The changes to the decisions above:
+
+- **D9 (no building):** wrong as written. A non-creative player may break a block that is a boss's arena edit (`ArenaEditData.isBossPlaced`): the Seraph's crystals, the Storm Titan's rods, the Sentinel's pylon end rods and the Tide Titan's reef are the fights' own counterplay. Placing blocks and bucket items stay refused. (Final integration review, Critical.)
+- **D10 (the sweep):** the pause and win sweeps spare the roster's projectiles and pets, players' tridents, vehicles, armor stands and hanging entities; a run's end sweeps everything. The arena box reaches C + 72 (above the barrier top at C + 56).
+- **C (arrival):** arrival spots are arcs south of C at radius 30, 33 and 27 (151 spots), each facing C; the pad block is at C + (0, -1, 30), the first player stands at C + (0, 0, 30).
+- **E (the rush boss):** the Ender Colossus's guards carry the rush flag in a rush and drop nothing; a Void Sovereign's wraiths in a rush drop nothing.
+- **D11 (death):** accessory-mod death drops go into the stash too; a second death merges; the restore is exception-safe and sets XP only if the stash holds some.
+- **D7/F (flow and rewards):** the clock starts at the first successful spawn; winners are checked as alive and in the arena when the last boss dies; a win without a winner fails; owed rewards are handed over only outside the arena and never to the dead.
