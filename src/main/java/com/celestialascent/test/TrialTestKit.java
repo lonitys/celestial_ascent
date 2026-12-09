@@ -201,6 +201,11 @@ final class TrialTestKit {
      * a full inventory keeping the XP, a start nobody reached, a Titans run and an Empire & Abyss run to a win.
      */
     static final int K_BUILD_BOSS = 75, K_PAUSE_SPARES = 76, K_LOGOUT_XP = 77, K_NOBODY_ARRIVED = 78, K_RUN_TITANS = 79, K_RUN_EMPIRE = 80;
+    /**
+     * B3a's grids (decision L: 33 to 39, 64, 69 and 81 upward are free): one per test that places an arena, in the plan's
+     * order. A test added by an amendment takes the next free id after the highest here.
+     */
+    static final int K_RUSH_TERMS = 33;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
@@ -376,13 +381,36 @@ final class TrialTestKit {
     static @Nullable TrialRun start(GameTestHelper h, ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, Rush rush, AscensionTier tier,
                                     int k, TrialTimings timings) {
         TrialRun run = TrialStart.tryStart(starter, altar, arena, rush, tier, grid(k), timings);
-        if (run != null) {
-            BlockPos c = run.centre();
-            CoreTests.untilTheyTick(h.getLevel(), c.getX() >> 4, c.getZ() >> 4, 2); // only forced chunks (as in arena)
-            FailedTestCleanup.holdGround(h, run.arena().box());
-            afterTest(h, () -> endRun(h, run));
-        }
+        if (run != null) held(h, run);
         return run;
+    }
+
+    /**
+     * A run a test started: its chunks ticking, its ground held, and the run taken away when the test ends (every kind of
+     * arena: its own box, B3a).
+     */
+    static void held(GameTestHelper h, TrialRun run) {
+        BlockPos c = run.centre();
+        if (run.arena().kind() == com.celestialascent.trial.ArenaKind.ZENITH) {
+            untilTheyTick(h.getLevel(), com.celestialascent.zenith.ZenithArena.chunks(c)); // exactly the throne's forced chunks
+        } else {
+            CoreTests.untilTheyTick(h.getLevel(), c.getX() >> 4, c.getZ() >> 4, 2); // the colosseum's forced chunks
+        }
+        FailedTestCleanup.holdGround(h, run.arena().box());
+        afterTest(h, () -> endRun(h, run));
+    }
+
+    /**
+     * Waits (at most 10 s) until every one of {@code chunks} is entity-ticking: the exact forced set of a non-square arena.
+     * The Zenith's forced chunks are c-2 to c+1 round its centre's chunk c ({@code ZenithArena.chunks}), so the square wait of
+     * radius 2 would wait for c+2, which never ticks entities, and stall every Zenith test for the full 10 s.
+     */
+    static void untilTheyTick(ServerLevel level, List<net.minecraft.world.level.ChunkPos> chunks) {
+        long until = net.minecraft.Util.getMillis() + 10_000;
+        while (net.minecraft.Util.getMillis() < until) {
+            if (chunks.stream().allMatch(c -> level.isPositionEntityTicking(c.getWorldPosition()))) return;
+            if (!level.getChunkSource().pollTask()) java.util.concurrent.locks.LockSupport.parkNanos(100_000L);
+        }
     }
 
     /**

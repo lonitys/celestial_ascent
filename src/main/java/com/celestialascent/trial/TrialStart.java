@@ -4,7 +4,6 @@ import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.Travel;
 import com.mojang.logging.LogUtils;
 import net.minecraft.ChatFormatting;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -32,31 +31,43 @@ public final class TrialStart {
     public static final double ROSTER_RADIUS = 8;
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    /**
-     * Why {@code starter} cannot start this run now, or null (decisions D4, D6, D17). A dead or dying starter, or a
-     * spectator (who could reach the altar's menu), is refused ({@code refuse.dead_or_spectating}). A starter in another
-     * level than the altar's is refused ({@code refuse.away}): the roster is taken round the altar, in its level.
-     */
+    /** A rush's refusal ({@link RushTerms}): B2b's callers. */
     public static @Nullable Component refusal(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, Rush rush, AscensionTier tier) {
+        return refusal(starter, altar, arena, new RushTerms(rush), tier);
+    }
+
+    /**
+     * Why {@code starter} cannot start this run now, or null (decisions D4, D6, D17; the kind's own checks:
+     * {@link RunTerms#refusal}). A dead or dying starter, or a spectator (who could reach the altar's menu), is refused
+     * ({@code refuse.dead_or_spectating}). A starter in another level than the altar's is refused ({@code refuse.away}):
+     * the roster is taken round the altar, in its level.
+     */
+    public static @Nullable Component refusal(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, RunTerms terms, AscensionTier tier) {
         TrialRuns runs = TrialRuns.get(starter.server);
-        if (!TrialConfig.enabled()) return Component.translatable("trial.celestialascent.refuse.off");
-        if (!starter.isAlive() || starter.isSpectator()) return Component.translatable("trial.celestialascent.refuse.dead_or_spectating");
-        if (arena == null) return Component.translatable("trial.celestialascent.refuse.dimension");
-        if (!altar.dimension().equals(starter.level().dimension())) return Component.translatable("trial.celestialascent.refuse.away");
-        if (runs.at(altar) != null) return Component.translatable("trial.celestialascent.refuse.running");
-        if (runs.runOf(starter.getUUID()) != null) return Component.translatable("trial.celestialascent.refuse.in_run");
-        if (!rush.unlocked(starter)) return Component.translatable("trial.celestialascent.refuse.locked", rush.title(), rush.condition());
-        if (tier.number > rush.cap(starter).number) return Component.translatable("trial.celestialascent.refuse.tier", tier.title());
-        if (!rush.canPay(starter, tier)) return Component.translatable("trial.celestialascent.refuse.missing", rush.missing(starter, tier));
-        if (runs.freeSlot() < 0) return Component.translatable("trial.celestialascent.refuse.full");
+        String why = terms.textPrefix() + "refuse.";
+        if (terms.off()) return Component.translatable(why + "off");
+        if (!starter.isAlive() || starter.isSpectator()) return Component.translatable(why + "dead_or_spectating");
+        if (arena == null) return Component.translatable(why + "dimension");
+        if (!altar.dimension().equals(starter.level().dimension())) return Component.translatable(why + "away");
+        if (runs.at(altar) != null) return Component.translatable(why + "running");
+        if (runs.runOf(starter.getUUID()) != null) return Component.translatable(why + "in_run");
+        Component own = terms.refusal(starter, tier);
+        if (own != null) return own;
+        if (runs.freeSlot(terms.arenaKind()) < 0) return Component.translatable(why + "full");
         return null;
+    }
+
+    /** {@link #whoGoes(ServerPlayer, GlobalPos, RunTerms, List)} without terms: everyone near goes (B2b). */
+    public static List<ServerPlayer> whoGoes(ServerPlayer starter, GlobalPos altar) {
+        return whoGoes(starter, altar, null, null);
     }
 
     /**
      * The roster (decision D5): the starter, then every other player within 8 of the altar in the altar's level (read from
-     * its position, not the starter's), alive, no spectator, in no run.
+     * its position, not the starter's), alive, no spectator, in no run, whom the terms let go ({@link RunTerms#mayGo}); one
+     * they do not is added to {@code leftOut} when given.
      */
-    public static List<ServerPlayer> whoGoes(ServerPlayer starter, GlobalPos altar) {
+    public static List<ServerPlayer> whoGoes(ServerPlayer starter, GlobalPos altar, @Nullable RunTerms terms, @Nullable List<ServerPlayer> leftOut) {
         TrialRuns runs = TrialRuns.get(starter.server);
         List<ServerPlayer> out = new ArrayList<>();
         out.add(starter);
@@ -66,18 +77,29 @@ public final class TrialStart {
         for (ServerPlayer p : level.getEntitiesOfClass(ServerPlayer.class, new AABB(altar.pos()).inflate(ROSTER_RADIUS))) {
             if (p == starter || !p.isAlive() || p.isSpectator() || p.distanceToSqr(c) > ROSTER_RADIUS * ROSTER_RADIUS) continue;
             if (runs.runOf(p.getUUID()) != null) continue;
+            if (terms != null && !terms.mayGo(p)) {
+                if (leftOut != null) leftOut.add(p);
+                continue;
+            }
             out.add(p);
         }
         return out;
     }
 
+    /** A rush's start ({@link RushTerms}): B2b's callers (the altar's menu, the showcase, the tests). */
+    public static @Nullable TrialRun tryStart(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, Rush rush, AscensionTier tier,
+                                              TrialArena.Grid grid, TrialTimings timings) {
+        return tryStart(starter, altar, arena, new RushTerms(rush), tier, grid, timings);
+    }
+
     /**
-     * Starts a run, or shows the refusal on the starter's action bar and returns null with nothing taken. The arena goes
-     * at the lowest free slot of {@code grid} in {@code arena}; the starter pays (what was taken is kept for a refund,
-     * decision D15); the run is added before anyone moves, and should its altar be taken after all (the store refuses a
-     * second run at one altar) what was paid goes straight back and the start is refused; the arena's chunks stay loaded
-     * for the run's life; the roster lands on the arrival spots, each player facing C ({@link TrialArena#arrivalYaw}); the
-     * run arrives until now + the arrival time (decision D7).
+     * Starts a run, or shows the refusal on the starter's action bar and returns null with nothing taken. The arena of the
+     * terms' kind goes at the lowest free slot of that kind on {@code grid} in {@code arena}; the starter pays (what was
+     * taken is kept for a refund, decision D15); the run is added before anyone moves, and should its altar be taken after
+     * all (the store refuses a second run at one altar) what was paid goes straight back and the start is refused; the
+     * arena's chunks stay loaded for the run's life; the roster lands on the arrival spots, each player facing C
+     * ({@link RunArena#arrivalYaw}); the run arrives until now + the arrival time (decision D7). Players near the altar whom
+     * the terms do not let go are told why (RunTerms.tellLeftOut) as the run starts.
      * <p>
      * Each player's teleport is guarded: one that throws (a broken listener of another mod) is logged and stops neither the
      * others nor the run; the flow's next step drops that player, who never reached the arena's box (TrialFlow.dropTheGone).
@@ -85,35 +107,37 @@ public final class TrialStart {
      * aborted at once (TrialFlow.abortNow: the refund handed to the starter, the roster told) and the start returns null
      * (final fix: the next step would have failed it, its costs spent).
      */
-    public static @Nullable TrialRun tryStart(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, Rush rush, AscensionTier tier,
+    public static @Nullable TrialRun tryStart(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, RunTerms terms, AscensionTier tier,
                                               TrialArena.Grid grid, TrialTimings timings) {
         TrialRuns runs = TrialRuns.get(starter.server);
-        Component no = refusal(starter, altar, arena, rush, tier);
-        int slot = no == null ? runs.freeSlot() : -1;
-        if (no == null && !TrialArena.place(arena, grid.centre(slot))) no = Component.translatable("trial.celestialascent.refuse.arena");
+        Component no = refusal(starter, altar, arena, terms, tier);
+        int slot = no == null ? runs.freeSlot(terms.arenaKind()) : -1;
+        if (no == null && !terms.arenaKind().place(arena, grid.centre(slot))) no = Component.translatable(terms.textPrefix() + "refuse.arena");
         if (no != null) {
             refuse(starter, no);
             return null;
         }
-        BlockPos centre = grid.centre(slot);
-        List<ServerPlayer> going = whoGoes(starter, altar);
-        List<ItemStack> paid = rush.pay(starter, tier);
+        RunArena where = new RunArena(terms.arenaKind(), arena.dimension(), slot, grid.centre(slot));
+        List<ServerPlayer> leftOut = new ArrayList<>();
+        List<ServerPlayer> going = whoGoes(starter, altar, terms, leftOut);
+        List<ItemStack> paid = terms.pay(starter, tier);
         List<UUID> roster = going.stream().map(Entity::getUUID).toList();
-        TrialRun run = new TrialRun(UUID.randomUUID(), altar, arena.dimension(), slot, centre, rush, tier, timings, starter.getUUID(), paid, roster,
+        TrialRun run = new TrialRun(UUID.randomUUID(), altar, where, terms.kind(), terms.rush(), tier, timings, starter.getUUID(), paid, roster,
                 arena.getGameTime() + timings.arrival());
         // Before the teleport: a change of level into the run's own is no leaving (TrialEvents). The refusal's check of this
         // altar ran in this very tick, so the store never says no here (no test can reach this branch: nothing runs between
         // that check and this add); if it does, the run already there stays and what was just paid goes back.
         if (!runs.add(run)) {
             giveBack(starter, paid);
-            refuse(starter, Component.translatable("trial.celestialascent.refuse.running"));
+            refuse(starter, Component.translatable(terms.textPrefix() + "refuse.running"));
             return null;
         }
-        TrialArena.force(arena, centre, true);
+        where.force(arena, true);
+        for (ServerPlayer p : leftOut) terms.tellLeftOut(p);
         for (int i = 0; i < going.size(); i++) {
             ServerPlayer p = going.get(i);
             try {
-                Travel.teleport(p, arena, TrialArena.arrival(centre, i), TrialArena.arrivalYaw(i), 0f);
+                Travel.teleport(p, arena, where.arrival(i), where.arrivalYaw(i), 0f);
             } catch (RuntimeException e) {
                 LOGGER.error("Trial run {}: the teleport of {} into the arena failed; the others go on", run.id(), p.getGameProfile().getName(), e);
             }

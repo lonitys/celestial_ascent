@@ -24,9 +24,10 @@ import java.util.UUID;
 
 /**
  * Every running Trial (B2b decisions D6, D12, J), overworld data {@value #NAME}: the runs by their altar (one run per
- * altar; many altars run at once, one arena slot each), the slots (the lowest free one; {@link #SLOTS} on the grid), and
- * the pending returns (a player who logged out of a run, or was in an arena a server stop ended: their run's altar, for
- * their next login). The start is TrialStart's, the per-tick step TrialFlow's. A save from before B2b has no runs.
+ * altar; many altars run at once, one arena slot each), the slots (the lowest free one of each arena kind, B3a;
+ * {@link #SLOTS} on each kind's grid), and the pending returns (a player who logged out of a run, or was in an arena a
+ * server stop ended: their run's altar, for their next login). The start is TrialStart's, the per-tick step TrialFlow's.
+ * A save from before B2b has no runs.
  */
 public final class TrialRuns extends SavedData {
     public static final String NAME = "celestialascent_trial_runs";
@@ -83,14 +84,20 @@ public final class TrialRuns extends SavedData {
         }
     }
 
-    /**
-     * The lowest slot no run holds, or -1 when all {@link #SLOTS} are taken. It reserves nothing: a slot is taken only by
-     * {@link #add}ing the run that holds it, so call {@code add} before the next {@code freeSlot} (TrialStart does both
-     * in one server tick).
-     */
+    /** The lowest free colosseum slot ({@link #freeSlot(ArenaKind)}): B2b's callers start rushes. */
     public int freeSlot() {
+        return freeSlot(ArenaKind.COLOSSEUM);
+    }
+
+    /**
+     * The lowest slot of this arena kind no run holds, or -1 when all {@link #SLOTS} are taken (B3a decision D2: each kind
+     * has its own grid in its own dimension, so a Zenith run never blocks a colosseum). It reserves nothing: a slot is
+     * taken only by {@link #add}ing the run that holds it, so call {@code add} before the next {@code freeSlot} (TrialStart
+     * does both in one tick).
+     */
+    public int freeSlot(ArenaKind kind) {
         Set<Integer> used = new HashSet<>();
-        for (TrialRun r : runs.values()) used.add(r.slot());
+        for (TrialRun r : runs.values()) if (r.arena().kind() == kind) used.add(r.slot());
         for (int i = 0; i < SLOTS; i++) if (!used.contains(i)) return i;
         return -1;
     }
