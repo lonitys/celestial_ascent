@@ -13,6 +13,8 @@ import com.celestialascent.trial.ArenaKind;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
 import com.celestialascent.trial.TrialStart;
+import com.celestialascent.trial.TrialTimings;
+import com.celestialascent.zenith.ZenithStart;
 import com.celestialascent.zenith.ZenithTerms;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -104,6 +106,45 @@ public final class ZenithStartTests {
         CoreTests.eq(h, 2, run.paid().size(), "both kept for a refund");
         h.assertTrue(run.paid().stream().anyMatch(s -> s.is(Ascendant.ZENITH_SIGIL.get()) && s.getCount() == 1), "the sigil kept");
         h.assertTrue(run.paid().stream().anyMatch(s -> s.is(AscensionItems.SEAL.get()) && s.getCount() == 1), "the seal kept");
+        CoreTests.removePlayers(h, p);
+        h.succeed();
+    }
+
+    /** The tier chosen at the altar (its TierSelections) is the run's tier: the altar path reads the Holder. */
+    @GameTest(template = CoreTests.FLOOR, batch = START, timeoutTicks = 100)
+    public static void theAltarsChosenTierStartsTheRun(GameTestHelper h) {
+        GlobalPos altar = TrialTestKit.ascensionAltar(h);
+        ServerPlayer p = ZenithTestKit.worthy(h, new Vec3(8.5, 2, 6.5), 1);
+        AscensionProgress.recordWin(p, ZenithTestKit.KNIGHT, AscensionTier.I);
+        p.getInventory().add(new ItemStack(AscensionItems.SEAL.get(), 1));
+        ((AscensionAltar.Holder) h.getLevel().getBlockEntity(altar.pos())).tierSelections().set(p.getUUID(), 2);
+        TrialRun run = ZenithStart.startAtAltar(p, altar.pos(), h.getLevel(), TrialTestKit.grid(TrialTestKit.K_Z_ALTAR_TIER), TrialTimings.ZENITH_FAST);
+        if (run != null) TrialTestKit.held(h, run);
+        h.assertTrue(run != null, "the ascent starts through the altar path");
+        CoreTests.eq(h, AscensionTier.II, run.tier(), "at the tier chosen at the altar");
+        CoreTests.eq(h, 0, AscensionAltar.seals(p), "its seal paid");
+        CoreTests.removePlayers(h, p);
+        h.succeed();
+    }
+
+    /** A tier with splitters takes the knight's splitters too, exactly the tier's number; the sigil, seals and the extra splitter stay right. */
+    @GameTest(template = CoreTests.FLOOR, batch = START, timeoutTicks = 100)
+    public static void aTierWithSplittersTakesThem(GameTestHelper h) {
+        GlobalPos altar = TrialTestKit.ascensionAltar(h);
+        ServerPlayer p = ZenithTestKit.worthy(h, new Vec3(8.5, 2, 6.5), 1);
+        AscensionTier tier = AscensionTier.III; // the first tier with splitters (III 1, IV 2, V 3)
+        h.assertTrue(tier.splitters() >= 1, "tier III costs splitters");
+        AscensionProgress.set(p, ZenithTestKit.KNIGHT, tier.number - 1);
+        p.getInventory().add(new ItemStack(AscensionItems.SEAL.get(), tier.seals() + 1));
+        p.getInventory().add(AscensionItems.splitter(ZenithTestKit.KNIGHT, tier.splitters() + 1));
+        TrialRun run = ZenithTestKit.start(h, TrialTestKit.K_Z_SPLITTERS, p, altar, tier);
+        h.assertTrue(run != null, "the ascent starts at tier III");
+        CoreTests.eq(h, tier, run.tier(), "at tier III");
+        CoreTests.eq(h, 0, ZenithTestKit.sigils(p), "the sigil gone");
+        CoreTests.eq(h, 1, AscensionAltar.seals(p), "exactly the tier's seals gone");
+        CoreTests.eq(h, 1, AscensionAltar.splitters(p, ZenithTestKit.KNIGHT), "exactly the tier's splitters gone, the extra one stays");
+        int paidSplitters = run.paid().stream().filter(s -> s.is(AscensionItems.SPLITTER.get())).mapToInt(ItemStack::getCount).sum();
+        CoreTests.eq(h, tier.splitters(), paidSplitters, "the splitters kept for a refund");
         CoreTests.removePlayers(h, p);
         h.succeed();
     }
