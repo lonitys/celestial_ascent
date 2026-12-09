@@ -59,6 +59,8 @@ ATTACKS = {
     'ascendant_lunge': 1.8,
     'verdict': 2.2,
     'riposte_stance': 2.5,
+    'elemental_cascade': 2.9,
+    'elemental_wave': 1.9,
 }
 
 

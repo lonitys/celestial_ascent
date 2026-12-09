@@ -1,17 +1,24 @@
 package com.celestialascent.ascendant;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossKnockback;
 import com.celestialascent.boss.BossTimings;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.DotGate;
+import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.trial.RunLinked;
 import com.celestialascent.trial.TrialRewards;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
+import com.celestialascent.zenith.Realm;
+import com.celestialascent.zenith.ZenithArena;
+import com.celestialascent.zenith.ZenithBlocks;
+import com.celestialascent.zenith.ZenithLampBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
@@ -24,6 +31,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -33,10 +42,13 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -91,6 +103,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     @Override
     protected void registerAttacks() {
         registerBaseKit();
+        registerElements();
         combos.add(BossCombo.of(COMBO, "ascendant_lunge", "crown_combo", "verdict").weight(8).cooldown(300).range(6, 24));
     }
 
@@ -185,8 +198,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return n;
     }
 
-    /** What a landed hit carries beyond its damage: in the base kit nothing (Task 11 adds the Elemental Blade's riders). */
+    /** What a landed hit carries: in the Elements realm the blade's element (a cascade circle's own element over it). */
     protected void afterHit(LivingEntity e, float damage) {
+        Element el = rider != null ? rider : element();
+        if (el != null) bladeRider(el, e, damage);
     }
 
     /** Crown Strike's n-th strike (0 to 2), lowered in the Void realm so that the attack and its shadow keep R2. */
@@ -374,11 +389,335 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return super.hurt(src, amount);
     }
 
-    /** Every AI tick outside scenes: another attack running ends "the riposte was the last" (never twice in a row). */
+    /**
+     * Every AI tick outside scenes: "the riposte was the last" ends with another attack; the realm of the phase is set up
+     * when it is not (decision E8: after the intro or the TRANSITION, or after a reload) and its signature ticks.
+     */
     @Override
     protected void passiveTick(LivingEntity target) {
         BossAttack a = currentAttack();
         if (a != null && !a.id.equals("riposte_stance")) riposteLast = false;
+        int p = phase();
+        if (p < ASCENDED && realmUp != p) setUpRealm(p);
+        if (realmUp >= 0 && !quiet) realmTick(target);
+    }
+
+    /** The next TRANSITION begins: the realm in place goes, whichever it is (decision E4b: skipped realms never stood). */
+    @Override
+    protected void onPhaseChange(int newPhase) {
+        tearDownRealm();
+    }
+
+    // ---- the realms (Tasks 11 to 14, decisions E4b, E7, E8) ------------------------------------
+
+    /** Arena-edit tags of the realms: every teardown expires all of them. */
+    public static final String TAG_ELEMENTS = "realm_elements", TAG_PILLARS = "realm_pillars", TAG_STARS = "realm_stars",
+            TAG_CRACKS = "realm_cracks", TAG_HOLES = "realm_holes", TAG_LAMPS = "realm_lamps";
+    /** The two Ender pylons' columns and their end rods (Task 12). */
+    public static final int PYLON_COUNT = 2;
+
+    public static String pylonTag(int k) {
+        return "realm_pylon" + k;
+    }
+
+    public static String rodTag(int k) {
+        return "realm_rods" + k;
+    }
+
+    static List<String> realmTags() {
+        List<String> tags = new ArrayList<>(List.of(TAG_ELEMENTS, TAG_PILLARS, TAG_STARS, TAG_CRACKS, TAG_HOLES, TAG_LAMPS));
+        for (int k = 0; k < PYLON_COUNT; k++) {
+            tags.add(pylonTag(k));
+            tags.add(rodTag(k));
+        }
+        return tags;
+    }
+
+    /** The realm phase whose arena and signature stand: -1 none. Not saved: after a reload the realm is set up again. */
+    private int realmUp = -1;
+    /** Bumped at every teardown: a realm's scheduled beats check it, so none outlives its realm. */
+    private int realmEpoch;
+    /** The game time the standing realm was set up: the signature clocks count from it. */
+    private long realmSince;
+    /** The standing realm's lingering zones (patches, afterglows, hole edges), discarded at its teardown. */
+    private final List<Hazard> realmHazards = new ArrayList<>();
+    /** The realms set up, in order (a skipped realm never is). */
+    private final List<Integer> realmLog = new ArrayList<>();
+
+    public int realmUp() {
+        return realmUp;
+    }
+
+    /**
+     * Tests: the realm's signature beats held (pylon beams, constellations, hole patterns, the blade's hints), so only what
+     * a test calls happens; the arena changes and the blade's element stay. Not saved.
+     */
+    private boolean quiet;
+
+    public void quiet(boolean q) {
+        quiet = q;
+    }
+
+    public List<Integer> realmLog() {
+        return List.copyOf(realmLog);
+    }
+
+    /** Ticks since the standing realm was set up (0 with none). */
+    public long realmTicks() {
+        return realmUp < 0 ? 0 : level().getGameTime() - realmSince;
+    }
+
+    /**
+     * The Zenith throne he fights on: his home C when the floor under it is Zenith Stone; else null (a /summon elsewhere).
+     * It reads the block under C as it stands: a realm that reskins C's own floor block (the Elements quarters) answers
+     * null until its teardown, so a realm reads it at its setup, before its own edits.
+     */
+    public @Nullable BlockPos throne() {
+        BlockPos c = home();
+        return level().getBlockState(c.below()).is(ZenithBlocks.ZENITH_STONE.get()) ? c : null;
+    }
+
+    private void setUpRealm(int p) {
+        if (realmUp >= 0) tearDownRealm();
+        clearRealmTags(); // a reload's layers from before
+        realmUp = p;
+        realmSince = level().getGameTime();
+        realmLog.add(p);
+        lightLamp(Realm.byPhase(p));
+        switch (p) {
+            case 0 -> setUpElements();
+            default -> { }
+        }
+    }
+
+    private void tearDownRealm() {
+        realmEpoch++;
+        for (Hazard z : realmHazards) z.discard();
+        realmHazards.clear();
+        clearRealmTags();
+        realmUp = -1;
+    }
+
+    private void clearRealmTags() {
+        for (String tag : realmTags()) arena().expire(tag);
+    }
+
+    private void realmTick(@Nullable LivingEntity target) {
+        switch (realmUp) {
+            case 0 -> elementsTick();
+            default -> { }
+        }
+    }
+
+    /** A realm's gate lamp lit, as an arena edit (decision E8), when the throne's lamp of that realm stands there. */
+    private void lightLamp(Realm realm) {
+        BlockPos c = throne();
+        if (c == null) return;
+        BlockPos at = c.offset(ZenithArena.lamp(realm));
+        BlockState s = level().getBlockState(at);
+        if (s.is(ZenithBlocks.ZENITH_LAMP.get()) && s.getValue(ZenithLampBlock.REALM) == realm) {
+            arena().set(at, s.setValue(ZenithLampBlock.LIT, true), TAG_LAMPS, ArenaEditData.FOREVER);
+        }
+    }
+
+    /** The Zenith floor's top blocks (stone, seam stone) from {@code inner} to {@code outer} blocks of C. */
+    List<BlockPos> floorTop(BlockPos c, double inner, double outer) {
+        List<BlockPos> out = new ArrayList<>();
+        int r = (int) Math.ceil(outer);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                double d2 = dx * dx + dz * dz;
+                if (d2 > outer * outer || d2 < inner * inner) continue;
+                BlockPos pos = c.offset(dx, -1, dz);
+                if (zenithFloor(level().getBlockState(pos))) out.add(pos);
+            }
+        }
+        return out;
+    }
+
+    static boolean zenithFloor(BlockState s) {
+        return s.is(ZenithBlocks.ZENITH_STONE.get()) || s.is(ZenithBlocks.ZENITH_SEAM_STONE.get());
+    }
+
+    // ---- the Elements realm (Task 11) -------------------------------------------------------
+
+    /** The blade's four elements in their order, with their colour and their quarter's block (themed, harmless). */
+    public enum Element {
+        FROST(0x9ED8FF, Blocks.PACKED_ICE), TIDE(0x2FB6B0, Blocks.PRISMARINE), STORM(0xF5E26B, Blocks.OXIDIZED_COPPER),
+        MAGMA(0xFF7A2E, Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS);
+
+        public final int colour;
+        private final net.minecraft.world.level.block.Block floor;
+
+        Element(int colour, net.minecraft.world.level.block.Block floor) {
+            this.colour = colour;
+            this.floor = floor;
+        }
+
+        public BlockState floor() {
+            return floor.defaultBlockState();
+        }
+
+        /** The quarter of a column (dx, dz from C): south frost, east tide, north storm, west magma. */
+        public static Element quarter(int dx, int dz) {
+            if (dz >= Math.abs(dx)) return FROST;
+            if (dx > Math.abs(dz)) return TIDE;
+            if (-dz >= Math.abs(dx)) return STORM;
+            return MAGMA;
+        }
+    }
+
+    public static final List<String> ELEMENTS_MOVES = List.of("elemental_cascade", "elemental_wave");
+    /** The quarters' reach from C. */
+    public static final double ELEMENTS_RADIUS = 26;
+    /** Decision E7: 12 seconds an element, frost first. */
+    public static final int ELEMENT_TICKS = 240;
+    /** Frost's slowness (Slowness II, 3 s), tide's throw, storm's jump reach, magma's patch (6 s, 3 x 3). */
+    public static final int FROST_TICKS = 60, MAGMA_TICKS = 120;
+    public static final double TIDE_KNOCKBACK = 1.8, STORM_REACH = 6, MAGMA_HALF = 1.5;
+    /** Fourfold Cascade: four circles, one every 8 ticks from the impact, at the target and 5 blocks round it. */
+    public static final int CASCADE_WINDUP = 20, CASCADE_EVERY = 8, CASCADE_ACTIVE = 26, CASCADE_RECOVERY = 12;
+    public static final double CASCADE_RADIUS = 3.5, CASCADE_OFFSET = 5;
+    /** Elemental Wave: a cone of the blade's element. */
+    public static final int WAVE_WINDUP = 18, WAVE_ACTIVE = 6, WAVE_RECOVERY = 14;
+    public static final double WAVE_HALF_ANGLE = 35, WAVE_REACH = 14;
+
+    /** A cascade circle's own element while its hits land; null otherwise. */
+    private @Nullable Element rider;
+    private final Vec3[] cascade = new Vec3[4];
+
+    /** The element at {@code ticks} after the realm's setup. */
+    public static Element elementAt(long ticks) {
+        return Element.values()[(int) ((ticks / ELEMENT_TICKS) % 4)];
+    }
+
+    /** The blade's element now; null outside the Elements realm. */
+    public @Nullable Element element() {
+        return realmUp == 0 ? elementAt(realmTicks()) : null;
+    }
+
+    /** Tests: the blade turned to {@code e} now (the clock moved, so its rhythm goes on from there). */
+    public void forceElement(Element e) {
+        if (realmUp != 0) return;
+        realmSince = level().getGameTime() - (long) e.ordinal() * ELEMENT_TICKS;
+    }
+
+    /** The burning patches' life: 6 s, x1.5 from tier IV on (decision E7). */
+    public int magmaTicks() {
+        return hazardTicks(MAGMA_TICKS);
+    }
+
+    private void setUpElements() {
+        BlockPos c = throne();
+        if (c == null) return;
+        ArenaEdits.Group g = arena().group(TAG_ELEMENTS, ArenaEditData.FOREVER);
+        for (BlockPos pos : floorTop(c, 0, ELEMENTS_RADIUS)) g.set(pos, Element.quarter(pos.getX() - c.getX(), pos.getZ() - c.getZ()).floor());
+    }
+
+    private void elementsTick() {
+        long t = realmTicks();
+        Element el = elementAt(t);
+        if (t % ELEMENT_TICKS == 0) hint("blade_" + el.name().toLowerCase(java.util.Locale.ROOT));
+        if (t % 5 == 0) dust(position().add(getLookAngle().scale(0.8)).add(0, 1.8, 0), el.colour, 4, 0.25);
+    }
+
+    private void bladeRider(Element el, LivingEntity e, float damage) {
+        switch (el) {
+            case FROST -> e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, FROST_TICKS, 1), this);
+            case TIDE -> BossKnockback.knockback(e, TIDE_KNOCKBACK, getX() - e.getX(), getZ() - e.getZ());
+            case STORM -> stormJump(e, damage);
+            case MAGMA -> magmaPatch(e.position());
+        }
+    }
+
+    /** Storm (spec §2.2): once an attack, to the nearest other player within 6 the attack has not hit, at half (never under 11). */
+    private void stormJump(LivingEntity from, float damage) {
+        if (strikes.jumped) return;
+        Player next = null;
+        double best = STORM_REACH * STORM_REACH;
+        for (Player p : level().players()) {
+            if (p == from || !isEnemy(p) || strikes.struck.contains(p.getUUID())) continue;
+            double d = p.distanceToSqr(from);
+            if (d <= best) {
+                best = d;
+                next = p;
+            }
+        }
+        if (next == null) return;
+        strikes.jumped = true;
+        strikes.struck.add(next.getUUID());
+        if (strike(next, AscendantDamage.stormJump(damage))) {
+            Vec3 a = from.position().add(0, 1, 0), b = next.position().add(0, 1, 0);
+            for (int s = 0; s <= 8; s++) particles(ParticleTypes.ELECTRIC_SPARK, a.lerp(b, s / 8.0), 2, 0.05);
+        }
+    }
+
+    /** Magma (spec §2.2): a burning 3 x 3 patch at the victim's feet, on the one damage-over-time clock (R3). */
+    private void magmaPatch(Vec3 at) {
+        Telegraph patch = Telegraph.square(floor(at), new Vec3(0, 0, 1), MAGMA_HALF);
+        int epoch = realmEpoch;
+        realmHazards.removeIf(Hazard::gone); // burnt out: the list keeps only the standing ones
+        realmHazards.add(Hazard.start(this, patch, magmaTicks(), AscendantDamage.DOT_GATE, v -> {
+            if (epoch == realmEpoch) dot.strike(this, v, AscendantDamage.MAGMA_PULSE);
+        }));
+        particles(ParticleTypes.LAVA, floor(at).add(0, 0.2, 0), 6, 0.8);
+    }
+
+    private void registerElements() {
+        // Four warning circles strike one after another, one per element, each with its rider.
+        attacks.add(BossAttack.of("elemental_cascade").phases(0, 0).range(0, 20).cooldown(140).weight(10)
+                .windup(CASCADE_WINDUP).active(CASCADE_ACTIVE).recovery(CASCADE_RECOVERY)
+                .onStart((b, t, i) -> {
+                    freshStrikes();
+                    aim = flat(position(), t.position());
+                    Vec3 at = floor(t.position());
+                    cascade[0] = at;
+                    for (int k = 1; k < 4; k++) cascade[k] = floor(at.add(aim.yRot((float) Math.toRadians(90 * k)).scale(CASCADE_OFFSET)));
+                    for (int k = 0; k < 4; k++) {
+                        telegraph(Telegraph.circle(cascade[k], CASCADE_RADIUS), Element.values()[k].colour, CASCADE_WINDUP + k * CASCADE_EVERY);
+                    }
+                })
+                .onImpact((b, t, i) -> cascadeCircle(0, new HashSet<>()))
+                .onTick((b, t, i) -> {
+                    int k = i - CASCADE_WINDUP;
+                    if (k > 0 && k % CASCADE_EVERY == 0 && k / CASCADE_EVERY < 4) cascadeCircle(k / CASCADE_EVERY, null);
+                }));
+
+        // A wave of the blade's element along a cone.
+        attacks.add(BossAttack.of("elemental_wave").phases(0, 0).range(0, WAVE_REACH).cooldown(120).weight(10)
+                .windup(WAVE_WINDUP).active(WAVE_ACTIVE).recovery(WAVE_RECOVERY)
+                .onStart((b, t, i) -> {
+                    freshStrikes();
+                    aim = flat(position(), t.position());
+                    Element el = element();
+                    telegraph(Telegraph.cone(floor(position()), aim, WAVE_HALF_ANGLE, WAVE_REACH), el != null ? el.colour : GOLD);
+                })
+                .onTick((b, t, i) -> holdFacing(position().add(aim)))
+                .onImpact((b, t, i) -> {
+                    hitAll(Telegraph.cone(floor(position()), aim, WAVE_HALF_ANGLE, WAVE_REACH), AscendantDamage.WAVE);
+                    Element el = element();
+                    for (int s = 2; s <= (int) WAVE_REACH; s += 2) {
+                        for (int a = -30; a <= 30; a += 15) {
+                            dust(position().add(aim.yRot((float) Math.toRadians(a)).scale(s)).add(0, 0.5, 0), el != null ? el.colour : GOLD, 1, 0.1);
+                        }
+                    }
+                    playSound(SoundEvents.GENERIC_SPLASH, 2f, 0.6f);
+                }));
+    }
+
+    /** One cascade circle with its element as the rider: each player once over all four circles. */
+    private Set<UUID> cascadeHits = new HashSet<>();
+
+    private void cascadeCircle(int k, @Nullable Set<UUID> fresh) {
+        if (fresh != null) cascadeHits = fresh;
+        Element el = Element.values()[k];
+        rider = el;
+        try {
+            for (LivingEntity e : enemiesIn(Telegraph.circle(cascade[k], CASCADE_RADIUS))) hit(e, AscendantDamage.CASCADE, cascadeHits);
+        } finally {
+            rider = null;
+        }
+        dust(cascade[k].add(0, 0.3, 0), el.colour, 30, CASCADE_RADIUS * 0.5);
     }
 
     /** The flat unit direction from a to b (south when they stand on one spot). */

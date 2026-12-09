@@ -218,6 +218,8 @@ final class TrialTestKit {
     static final int K_Z_ARRIVAL = 64, K_Z_WIN = 69, K_Z_LOST = 81, K_Z_STALE = 82, K_Z_STOP = 83, K_Z_CRASH = 84, K_Z_LOGOUT = 85;
     /** The bound sky and the fall rescue (Task 9). */
     static final int K_SKY_BOUND = 86, K_SKY_RELEASED = 87, K_RESCUE = 88, K_RESCUE_NEVER_KILLS = 89, K_RESCUE_STAYS = 90;
+    /** The Elements realm on a placed throne (Task 11). */
+    static final int K_REALM_ELEMENTS = 91;
     /** Task 7's fix: the altar's chosen tier reaches the run, and a tier with splitters pays them (free: no planned task uses 105 and up). */
     static final int K_Z_ALTAR_TIER = 105, K_Z_SPLITTERS = 106;
     /** Task 8's fix: a full inventory is owed the Spark, delivered after the return (107 is free: the planned ids end at 104). */

@@ -37,8 +37,9 @@ public final class AscendantKitTests {
     /**
      * A knight loaded straight into {@code phase} (no stage change, no intro) at {@code at}, home there, raw damage
      * (legacy tuning, no per-player scaling), every move cooled ({@link AiRuleTests#idle}): tests force what he does.
-     * Spawned by the test itself, not by a run's flow, so his AI never runs before the test has cooled his moves.
-     * Discarded when the test ends, however it ends.
+     * Spawned by the test itself, not by a run's flow, so his AI never runs before the test has cooled his moves; his
+     * realm's signature beats held ({@code FirstAscendant.quiet}): a test calls the one it checks. Discarded when the test
+     * ends, however it ends.
      */
     static FirstAscendant knight(GameTestHelper h, BlockPos at, int phase) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true); // peaceful would cancel his damage to players
@@ -53,6 +54,29 @@ public final class AscendantKitTests {
         k.retune(BossTuning.legacy().withPerPlayer(0));
         h.getLevel().addFreshEntity(k);
         AiRuleTests.idle(k);
+        k.quiet(true);
+        TrialTestKit.afterTest(h, k::discard);
+        return k;
+    }
+
+    /**
+     * A knight on a placed Zenith throne (absolute centre {@code c}, from TrialTestKit.zenithArena), home C, loaded into
+     * {@code phase}, raw damage, every move cooled, his realm's signature beats held; discarded when the test ends (his
+     * arena edits are restored then).
+     */
+    static FirstAscendant knightOnThrone(GameTestHelper h, BlockPos c, int phase) {
+        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
+        FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("Phase", phase);
+        tag.putBoolean("IntroDone", true);
+        k.load(tag);
+        k.moveTo(c.getX() + 0.5, c.getY(), c.getZ() + 0.5, 0, 0);
+        k.setHome(c);
+        k.retune(BossTuning.legacy().withPerPlayer(0));
+        h.getLevel().addFreshEntity(k);
+        AiRuleTests.idle(k);
+        k.quiet(true);
         TrialTestKit.afterTest(h, k::discard);
         return k;
     }

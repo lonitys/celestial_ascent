@@ -73,6 +73,30 @@
       "stages": [1, 2, 3, 4],
       "ultimate": false,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "elemental_cascade",
+      "clip": "attack.elemental_cascade",
+      "windup": 20,
+      "active": 26,
+      "recovery": 12,
+      "duration": 58,
+      "impact": 20,
+      "stages": [1],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "elemental_wave",
+      "clip": "attack.elemental_wave",
+      "windup": 18,
+      "active": 6,
+      "recovery": 14,
+      "duration": 38,
+      "impact": 18,
+      "stages": [1],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
   "combos": [
