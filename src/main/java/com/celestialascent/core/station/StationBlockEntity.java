@@ -27,11 +27,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Shared block entity for all upgrade stations. Slot 0 = base, 1..n = materials, last = output. */
-public class StationBlockEntity extends BlockEntity {
+public class StationBlockEntity extends BlockEntity implements com.celestialascent.boss.ascension.AscensionAltar.Holder {
     public final StationType type;
     public final SimpleContainer items;
     private int progress;
     private boolean conditionOk = true;
+    /** Each player's tier at this station, used where the station is a summoning block (the Ascension Altar, B3a decision I). */
+    private final com.celestialascent.boss.ascension.TierSelections tiers = new com.celestialascent.boss.ascension.TierSelections();
+
+    @Override
+    public com.celestialascent.boss.ascension.TierSelections tierSelections() {
+        return tiers;
+    }
 
     public final ContainerData data = new ContainerData() {
         @Override
@@ -177,6 +184,7 @@ public class StationBlockEntity extends BlockEntity {
         super.saveAdditional(tag, lookup);
         saveItems(tag, lookup);
         tag.putInt("Progress", progress);
+        tiers.save(tag);
     }
 
     @Override
@@ -185,5 +193,6 @@ public class StationBlockEntity extends BlockEntity {
         loadItems(tag, lookup);
         progress = tag.getInt("Progress");
         active = tag.getBoolean("Active");
+        tiers.load(tag); // a save from before B3a has no choices: everyone at tier I
     }
 }

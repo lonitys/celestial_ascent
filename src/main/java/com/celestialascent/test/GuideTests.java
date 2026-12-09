@@ -439,13 +439,13 @@ public final class GuideTests {
         h.assertTrue(choose.contains("A block in your main hand, or in your off hand while your main hand is empty, is placed as always."), "the placed block: " + choose);
         h.assertTrue(chooseDe.contains("mit leerer Hand oder einem Gegenstand, der kein Block ist"), "the German sneak-click's hand: " + chooseDe);
         h.assertTrue(chooseDe.contains("Ein Block in der Haupthand, oder in der Nebenhand bei leerer Haupthand, wird wie immer gesetzt."), "the German placed block: " + chooseDe);
-        // The Ascension Altar, the Ascendant armor's station, summons no boss: a tip says so, by the block's own name.
-        h.assertFalse(Abyss.ASCENSION_ALTAR.get() instanceof com.celestialascent.boss.ascension.AscensionAltar.SummoningBlock, "the Ascension Altar is no summoning block");
+        // The Ascension Altar, the Ascendant armor's station, is the First Ascendant's summoning block (B3a decision I): a tip says so.
+        h.assertTrue(Abyss.ASCENSION_ALTAR.get() instanceof com.celestialascent.boss.ascension.AscensionAltar.SummoningBlock, "the Ascension Altar is a summoning block");
         String altar = en.get(p + "choose.altar"), altarDe = de.get(p + "choose.altar");
-        h.assertTrue(altar != null && altar.startsWith("The " + en.get("block.celestialascent.ascension_altar") + " is the Ascendant armor's station, not a summoning block"),
-                "the altar's tip: " + altar);
-        h.assertTrue(altarDe != null && altarDe.startsWith("Der " + de.get("block.celestialascent.ascension_altar") + " ist die Station der Aufgestiegenen Rüstung, kein Beschwörungsblock"),
-                "the German altar's tip: " + altarDe);
+        h.assertTrue(altar != null && altar.startsWith("The " + en.get("block.celestialascent.ascension_altar")
+                + " is the Ascendant armor's station and the First Ascendant's summoning block"), "the altar's tip: " + altar);
+        h.assertTrue(altarDe != null && altarDe.startsWith("Der " + de.get("block.celestialascent.ascension_altar")
+                + " ist die Station der Aufgestiegenen Rüstung und der Beschwörungsblock des Ersten Aufgestiegenen"), "the German altar's tip: " + altarDe);
 
         // The table: a paragraph per tier II to V, its name as the lang names it, its health and damage the defaults.
         String tiers = en.get(p + "tiers.list"), tiersDe = de.get(p + "tiers.list");

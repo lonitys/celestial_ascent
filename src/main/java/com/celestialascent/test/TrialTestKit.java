@@ -213,6 +213,7 @@ final class TrialTestKit {
      * order. A test added by an amendment takes the next free id after the highest here.
      */
     static final int K_RUSH_TERMS = 33, K_ZENITH_WIN_GUARD = 34, K_ZENITH_TEMPLATE = 35;
+    static final int K_Z_REFUSALS = 36, K_Z_ROSTER = 37, K_Z_PAYMENT = 38, K_Z_TIERS_OFF = 39;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

@@ -92,9 +92,10 @@ public final class Abyss {
                     .requiresCorrectToolForDrops().noOcclusion().lightLevel(s -> 10), () -> INFUSER));
     public static final StationType ASCENSION = new StationType("ascension_altar", 600,
             new int[]{30, 35}, new int[][]{{66, 17}, {66, 35}, {66, 53}}, new int[]{124, 35}, new int[]{90, 35});
-    public static final DeferredBlock<StationBlock> ASCENSION_ALTAR = Stations.register("ascension_altar",
-            () -> new StationBlock(BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(8f, 3600000f).sound(SoundType.AMETHYST)
-                    .requiresCorrectToolForDrops().noOcclusion().lightLevel(s -> 15), () -> ASCENSION));
+    /** Also the First Ascendant's summoning block (B3a decision I): AscensionAltarBlock, a StationBlock. */
+    public static final DeferredBlock<StationBlock> ASCENSION_ALTAR = Stations.<StationBlock>register("ascension_altar",
+            () -> new com.celestialascent.zenith.AscensionAltarBlock(BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(8f, 3600000f)
+                    .sound(SoundType.AMETHYST).requiresCorrectToolForDrops().noOcclusion().lightLevel(s -> 15), () -> ASCENSION));
 
     public static final DeferredHolder<EntityType<?>, EntityType<VoidWraith>> VOID_WRAITH = CAReg.ENTITIES.register("void_wraith",
             () -> EntityType.Builder.of(VoidWraith::new, MobCategory.MONSTER).sized(0.5f, 0.9f).fireImmune().clientTrackingRange(8).build("void_wraith"));

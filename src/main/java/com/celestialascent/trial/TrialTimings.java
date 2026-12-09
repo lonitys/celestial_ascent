@@ -9,6 +9,10 @@ public record TrialTimings(int arrival, int pause, int returning, int giveUpWind
     public static final TrialTimings DEFAULT = new TrialTimings(100, 300, 600, 100);
     /** The tests' timings: the same flow, a few ticks each (the give-up window as the game's). */
     public static final TrialTimings FAST = new TrialTimings(5, 10, 10, 100);
+    /** A ZENITH run (B3a decision D3): the trial's arrival and give-up window, no pause (one boss), a 20 s return (spec §1.5). */
+    public static final TrialTimings ZENITH = new TrialTimings(100, 300, 400, 100);
+    /** The Zenith's tests: a few ticks each; the return long enough for one "Return in 1 s" line. */
+    public static final TrialTimings ZENITH_FAST = new TrialTimings(5, 10, 20, 100);
 
     public int[] toArray() {
         return new int[]{arrival, pause, returning, giveUpWindow};

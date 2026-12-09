@@ -738,6 +738,21 @@ public class LangGen extends LanguageProvider {
         add("zenith.celestialascent.left_arena", "You left the Zenith's throne: you are out of the ascent.");
         add("zenith.celestialascent.beacon.confirm", "Use the beacon again to give up the ascent.");
         add("zenith.celestialascent.beacon.left", "You left the ascent.");
+        // The start's refusals (Task 7): TrialStart's shared checks under the Zenith's prefix, then its own terms. The
+        // switch (refuse.off) never refuses an ascent (decision D6), but every shared key has its text.
+        add("zenith.celestialascent.refuse.off", "The ascent is off on this server.");
+        add("zenith.celestialascent.refuse.dead_or_spectating", "You cannot ascend while dead or spectating.");
+        add("zenith.celestialascent.refuse.dimension", "This server has no Zenith dimension.");
+        add("zenith.celestialascent.refuse.away", "You are not at this altar: ascend from beside it.");
+        add("zenith.celestialascent.refuse.running", "An ascent is already under way from this altar.");
+        add("zenith.celestialascent.refuse.in_run", "You are already in a Trial or an ascent.");
+        add("zenith.celestialascent.refuse.full", "Every throne of the Zenith is in use.");
+        add("zenith.celestialascent.refuse.arena", "The Zenith's throne could not be built.");
+        add("zenith.celestialascent.refuse.not_worthy", "Only those who defeated the Void Sovereign may ascend.");
+        add("zenith.celestialascent.refuse.left_out", "Only those who defeated the Void Sovereign may ascend.");
+        add("zenith.celestialascent.refuse.tier", "%s is not unlocked for the First Ascendant yet.");
+        add("zenith.celestialascent.refuse.sigil", "You need a Zenith Sigil to ascend.");
+        add("zenith.celestialascent.refuse.missing", "%s – missing: %s");
         add("block.celestialascent.zenith_stone", "Zenith Stone");
         add("block.celestialascent.zenith_seam_stone", "Zenith Seam Stone");
         add("block.celestialascent.zenith_bricks", "Zenith Bricks");
