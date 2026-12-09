@@ -103,4 +103,12 @@ public final class TrialRewards {
             if (!stack.isEmpty()) PendingItems.get(p.server).add(p.getUUID(), List.of(stack));
         }
     }
+
+    /**
+     * {@link #give} for code outside the Trial: the First Ascendant's loot in a Zenith run (B3a decision H): the inventory
+     * first, the rest owed (PendingItems), delivered outside the arena; a dead player's all owed.
+     */
+    public static void giveOrOwe(ServerPlayer p, ItemStack stack) {
+        give(p, stack);
+    }
 }

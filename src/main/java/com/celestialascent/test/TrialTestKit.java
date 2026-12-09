@@ -214,6 +214,8 @@ final class TrialTestKit {
      */
     static final int K_RUSH_TERMS = 33, K_ZENITH_WIN_GUARD = 34, K_ZENITH_TEMPLATE = 35;
     static final int K_Z_REFUSALS = 36, K_Z_ROSTER = 37, K_Z_PAYMENT = 38, K_Z_TIERS_OFF = 39;
+    /** The Zenith run's flow and his loot (Task 8). */
+    static final int K_Z_ARRIVAL = 64, K_Z_WIN = 69, K_Z_LOST = 81, K_Z_STALE = 82, K_Z_STOP = 83, K_Z_CRASH = 84, K_Z_LOGOUT = 85;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

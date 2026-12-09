@@ -995,6 +995,7 @@
   "trial.celestialascent.time": "%s:%s,%s",
   "trial.celestialascent.won": "Prüfung gewonnen: %s auf %s in %s.",
   "zenith.celestialascent.aborted": "Der Aufstieg (%s) wurde abgebrochen: Er konnte nicht weitergehen.",
+  "zenith.celestialascent.bar.arrival": "%s · %s s",
   "zenith.celestialascent.beacon.confirm": "Benutze das Feuer noch einmal, um den Aufstieg aufzugeben.",
   "zenith.celestialascent.beacon.left": "Du hast den Aufstieg verlassen.",
   "zenith.celestialascent.failed": "Der Aufstieg ist gescheitert (%s): Niemand ist mehr auf dem Zenit, und seine Kosten sind verbraucht.",
@@ -1011,5 +1012,6 @@
   "zenith.celestialascent.refuse.off": "Der Aufstieg ist auf diesem Server abgeschaltet.",
   "zenith.celestialascent.refuse.running": "Von diesem Altar aus läuft bereits ein Aufstieg.",
   "zenith.celestialascent.refuse.sigil": "Zum Aufsteigen brauchst du ein Zenitsiegel.",
-  "zenith.celestialascent.refuse.tier": "%s ist für den Ersten Aufgestiegenen noch nicht freigeschaltet."
+  "zenith.celestialascent.refuse.tier": "%s ist für den Ersten Aufgestiegenen noch nicht freigeschaltet.",
+  "zenith.celestialascent.return": "Rückkehr in %s s"
 }

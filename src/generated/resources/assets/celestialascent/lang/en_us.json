@@ -995,6 +995,7 @@
   "trial.celestialascent.time": "%s:%s.%s",
   "trial.celestialascent.won": "Trial won: %s at %s in %s.",
   "zenith.celestialascent.aborted": "The ascent (%s) was called off: it could not go on.",
+  "zenith.celestialascent.bar.arrival": "%s · %s s",
   "zenith.celestialascent.beacon.confirm": "Use the beacon again to give up the ascent.",
   "zenith.celestialascent.beacon.left": "You left the ascent.",
   "zenith.celestialascent.failed": "The ascent failed (%s): nobody is left on the Zenith, and its costs are spent.",
@@ -1011,5 +1012,6 @@
   "zenith.celestialascent.refuse.off": "The ascent is off on this server.",
   "zenith.celestialascent.refuse.running": "An ascent is already under way from this altar.",
   "zenith.celestialascent.refuse.sigil": "You need a Zenith Sigil to ascend.",
-  "zenith.celestialascent.refuse.tier": "%s is not unlocked for the First Ascendant yet."
+  "zenith.celestialascent.refuse.tier": "%s is not unlocked for the First Ascendant yet.",
+  "zenith.celestialascent.return": "Return in %s s"
 }

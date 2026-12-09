@@ -3524,9 +3524,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * Owned loot for every recipient fixed at death (or, outside the death scene, every eligible player). Every recipient
      * who is online, in any dimension, rolls with the same odds: as the killer, with their luck. Where it drops is
-     * separate: at the feet of a recipient alive in this level; at the boss's {@link #safeDropSpot} (it must not land in
-     * lava or the void, nor where a dead one died) for one who is dead, elsewhere or offline, still only theirs and
-     * lasting {@link #OWNED_AT_BOSS_LIFESPAN} ticks. Nobody eligible: the plain loot drop, at the same spot
+     * separate ({@link #giveLoot}): at the feet of a recipient alive in this level; at the boss's {@link #safeDropSpot}
+     * (it must not land in lava or the void, nor where a dead one died) for one who is dead, elsewhere or offline, still
+     * only theirs and lasting {@link #OWNED_AT_BOSS_LIFESPAN} ticks. Nobody eligible: the plain loot drop, at the same spot
      * ({@link #spawnAtLocation}).
      */
     @Override
@@ -3563,8 +3563,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                         .withLuck(sp.getLuck());
             }
             for (ItemStack stack : table.getRandomItems(params.create(LootContextParamSets.ENTITY))) {
-                if (here) giveOwned(sl, sp, stack);
-                else hold(dropOwned(sl, id, dropSpot.pos(), stack), dropSpot).lifespan = OWNED_AT_BOSS_LIFESPAN;
+                giveLoot(sl, id, sp, here, stack);
             }
             // Its Ascension rewards (B2a): splitters from tier II on, the trophy of a first win at its tier; none from an
             // add, nor without a death that fixed its recipients (no win was recorded).
@@ -3572,10 +3571,19 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             AscensionTier paid = deathTier != null ? deathTier : activeTier(); // the tier it died at; the fallback is an old save
             for (ItemStack stack : AscensionRewards.forWin(bossId(), paid, ascensionTrophies.contains(id))) {
                 if (stack.is(AscensionItems.TROPHY_ITEM.get())) trophiesPaid.add(id); // its claim is kept (releaseUnpaidTrophies)
-                if (here) giveOwned(sl, sp, stack);
-                else hold(dropOwned(sl, id, dropSpot.pos(), stack), dropSpot).lifespan = OWNED_AT_BOSS_LIFESPAN;
+                giveLoot(sl, id, sp, here, stack);
             }
         }
+    }
+
+    /**
+     * Hands one stack of a loot recipient's share over (B3a decision H): at the feet of a recipient here and alive
+     * ({@link #giveOwned}), else at the drop spot, owned by them, as every boss has always done. The First Ascendant
+     * overrides it in a Zenith run: his loot goes through the Trial's give/owe path, never onto the floor.
+     */
+    protected void giveLoot(ServerLevel sl, UUID id, @org.jetbrains.annotations.Nullable ServerPlayer sp, boolean here, ItemStack stack) {
+        if (here) giveOwned(sl, sp, stack);
+        else hold(dropOwned(sl, id, dropSpot.pos(), stack), dropSpot).lifespan = OWNED_AT_BOSS_LIFESPAN;
     }
 
     /** Drops let go deeper than this (blocks) above their ground count as having none ({@link #landingGround}). */

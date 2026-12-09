@@ -533,13 +533,30 @@ public final class TrialFlow {
         }
     }
 
-    /** The run's bar for its active players: the first boss, the next one, the return, counting down; hidden in a fight. */
+    /**
+     * The run's bar for its active players: the first boss, the next one, the return, counting down; hidden in a fight; a
+     * ZENITH run's only while arriving, its return counted down on the action bar once a second.
+     */
     static void syncBar(MinecraftServer server, TrialRun run, long now) {
         ServerBossEvent bar = run.bar();
         for (ServerPlayer p : List.copyOf(bar.getPlayers())) if (!run.isActive(p.getUUID())) bar.removePlayer(p);
         for (ServerPlayer p : online(server, run.active())) if (!bar.getPlayers().contains(p)) bar.addPlayer(p);
         long left = Math.max(0, run.deadline() - now);
         int seconds = (int) ((left + 19) / 20);
+        if (run.kind() == TrialRun.Kind.ZENITH) { // B3a decision D4: its bar only while arriving; the return on the action bar
+            if (run.phase() == TrialRun.Phase.ARRIVING) {
+                show(bar, Component.translatable("zenith.celestialascent.bar.arrival",
+                        Component.translatable("boss." + TrialRun.ZENITH_BOSS.getNamespace() + "." + TrialRun.ZENITH_BOSS.getPath() + ".the"), seconds),
+                        left, run.timings().arrival());
+            } else {
+                bar.setVisible(false);
+            }
+            if (run.phase() == TrialRun.Phase.RETURNING && left > 0 && left % 20 == 0) {
+                Component line = Component.translatable("zenith.celestialascent.return", seconds).withStyle(ChatFormatting.GOLD);
+                for (ServerPlayer p : online(server, run.active())) p.displayClientMessage(line, true);
+            }
+            return;
+        }
         switch (run.phase()) {
             case ARRIVING -> show(bar, Component.translatable("trial.celestialascent.bar.first", bossName(run.bossType()), seconds), left, run.timings().arrival());
             case PAUSE -> {

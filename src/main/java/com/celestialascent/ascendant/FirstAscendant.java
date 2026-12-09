@@ -4,14 +4,20 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossTimings;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.trial.RunLinked;
+import com.celestialascent.trial.TrialRewards;
+import com.celestialascent.trial.TrialRun;
+import com.celestialascent.trial.TrialRuns;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -80,6 +86,24 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     @Override public @Nullable UUID runId() { return runId; }
     @Override public void setRunId(@Nullable UUID run) { this.runId = run; }
+
+    /**
+     * In a Zenith run (B3a decision H) each participant's loot goes through the Trial's give/owe path: only to one still
+     * active in the run, alive and inside the arena at the payout; never onto the floor. Summoned outside a run: as every boss.
+     */
+    @Override
+    protected void giveLoot(ServerLevel sl, UUID id, @Nullable ServerPlayer sp, boolean here, ItemStack stack) {
+        if (runId == null) {
+            super.giveLoot(sl, id, sp, here, stack);
+            return;
+        }
+        TrialRun run = TrialRuns.get(sl.getServer()).byId(runId);
+        if (run == null || sp == null || !sp.isAlive() || !run.isActive(id) || !sp.level().dimension().equals(run.arena().level())
+                || !run.arena().inside(sp.position())) {
+            return;
+        }
+        TrialRewards.giveOrOwe(sp, stack);
+    }
 
     // ---- the temporary end (decision A) ------------------------------------------------------
 

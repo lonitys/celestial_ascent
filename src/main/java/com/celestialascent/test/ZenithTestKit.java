@@ -2,8 +2,12 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.ascendant.Ascendant;
+import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionAltar;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.core.ModConfig;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialTimings;
@@ -17,6 +21,8 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /** B3a: helpers for the Zenith's tests (players who may ascend, sigils, starts held by the test). */
 final class ZenithTestKit {
@@ -42,6 +48,54 @@ final class ZenithTestKit {
         TrialRun run = ZenithStart.start(starter, altar, h.getLevel(), tier, TrialTestKit.grid(k), TrialTimings.ZENITH_FAST);
         if (run != null) TrialTestKit.held(h, run);
         return run;
+    }
+
+    /**
+     * A ZENITH run on the placed throne at test {@code k}'s grid (ZENITH_FAST), the players on the pad, held by the test. The
+     * knight, once he comes, has no AI: the tests drive him, and from Task 10 on his attacks would hit the test players once
+     * their own 60 unhurtable ticks are over. Call it at the test's start (it registers a tick callback).
+     */
+    static TrialRun throneRun(GameTestHelper h, int k, GlobalPos altar, List<ItemStack> paid, ServerPlayer... players) {
+        TrialTestKit.zenithArena(h, k);
+        TrialRun run = TrialTestKit.zenithRun(h, k, altar, AscensionTier.I, TrialTimings.ZENITH_FAST, paid, players);
+        h.onEachTick(() -> {
+            FirstAscendant knight = knight(h, run);
+            if (knight != null && !knight.isNoAi()) knight.setNoAi(true);
+        });
+        return run;
+    }
+
+    /** The run's knight once he stands in the arena, or null. */
+    static @Nullable FirstAscendant knight(GameTestHelper h, TrialRun run) {
+        CelestialBoss b = run.currentBoss(h.getLevel());
+        return b instanceof FirstAscendant k ? k : null;
+    }
+
+    /**
+     * Each player strikes him until they hold a loot share ({@code bosses.lootShare}), each strike at his full health so
+     * that no stage is crossed: a hit takes at most 8 % of his max health before his armor, about 4.6 % after it, so a
+     * player needs two. Then, at just above the break, the first player's blow takes him past it: he dies of it (the
+     * temporary end), and every player is a loot recipient. Raw damage and no safety net first (legacy tuning): the run's
+     * knight keeps the Standard preset's net, which would hold back most of these same-tick hits.
+     */
+    static void defeat(FirstAscendant k, ServerPlayer... players) {
+        k.retune(BossTuning.legacy().withPerPlayer(0));
+        k.skipIntro();
+        double need = ModConfig.BOSS_LOOT_SHARE.get();
+        for (ServerPlayer p : players) {
+            for (int i = 0; i < 10 && k.lootShare(p.getUUID()) < need; i++) {
+                k.setHealth(k.getMaxHealth());
+                strike(k, p);
+            }
+        }
+        k.setHealth(k.getMaxHealth() * (FirstAscendant.BREAK + 0.02f));
+        strike(k, players[0]);
+    }
+
+    /** One melee blow of the player's, its cooldown gone first. */
+    private static void strike(FirstAscendant k, ServerPlayer p) {
+        k.invulnerableTime = 0;
+        k.hurt(p.damageSources().playerAttack(p), 1e6f);
     }
 
     /** The translation key of a component (a refusal), or "" for a literal one. */

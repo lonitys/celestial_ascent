@@ -766,6 +766,8 @@ public class LangGenDe extends LanguageProvider {
         de("zenith.celestialascent.left_arena", "Du hast den Thron des Zenits verlassen: Du bist aus dem Aufstieg ausgeschieden.");
         de("zenith.celestialascent.beacon.confirm", "Benutze das Feuer noch einmal, um den Aufstieg aufzugeben.");
         de("zenith.celestialascent.beacon.left", "Du hast den Aufstieg verlassen.");
+        de("zenith.celestialascent.bar.arrival", "%s · %s s");
+        de("zenith.celestialascent.return", "Rückkehr in %s s");
         de("zenith.celestialascent.refuse.off", "Der Aufstieg ist auf diesem Server abgeschaltet.");
         de("zenith.celestialascent.refuse.dead_or_spectating", "Tot oder als Zuschauer kannst du nicht aufsteigen.");
         de("zenith.celestialascent.refuse.dimension", "Dieser Server hat keine Zenitdimension.");

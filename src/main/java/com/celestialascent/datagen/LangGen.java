@@ -738,6 +738,8 @@ public class LangGen extends LanguageProvider {
         add("zenith.celestialascent.left_arena", "You left the Zenith's throne: you are out of the ascent.");
         add("zenith.celestialascent.beacon.confirm", "Use the beacon again to give up the ascent.");
         add("zenith.celestialascent.beacon.left", "You left the ascent.");
+        add("zenith.celestialascent.bar.arrival", "%s · %s s");
+        add("zenith.celestialascent.return", "Return in %s s");
         // The start's refusals (Task 7): TrialStart's shared checks under the Zenith's prefix, then its own terms. The
         // switch (refuse.off) never refuses an ascent (decision D6), but every shared key has its text.
         add("zenith.celestialascent.refuse.off", "The ascent is off on this server.");
