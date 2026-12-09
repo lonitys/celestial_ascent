@@ -12,6 +12,8 @@
     "minecraft:soul_sand",
     "minecraft:soul_soil",
     "minecraft:end_stone",
-    "celestialascent:trial_stone"
+    "celestialascent:trial_stone",
+    "celestialascent:zenith_stone",
+    "celestialascent:zenith_seam_stone"
   ]
 }

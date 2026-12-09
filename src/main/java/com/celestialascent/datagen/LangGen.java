@@ -717,5 +717,9 @@ public class LangGen extends LanguageProvider {
         add("zenith.celestialascent.left_arena", "You left the Zenith's throne: you are out of the ascent.");
         add("zenith.celestialascent.beacon.confirm", "Use the beacon again to give up the ascent.");
         add("zenith.celestialascent.beacon.left", "You left the ascent.");
+        add("block.celestialascent.zenith_stone", "Zenith Stone");
+        add("block.celestialascent.zenith_seam_stone", "Zenith Seam Stone");
+        add("block.celestialascent.zenith_bricks", "Zenith Bricks");
+        add("block.celestialascent.zenith_lamp", "Zenith Lamp");
     }
 }

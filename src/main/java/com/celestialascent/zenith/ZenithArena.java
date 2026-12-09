@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ArenaEditData;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -60,6 +61,80 @@ public final class ZenithArena {
     private static final double[] ARRIVAL_Z = {20, 18.5, 17, 15.5, 14};
     /** How many players arrive on spots of their own; a larger roster shares them from the first again. */
     public static final int ARRIVAL_SPOTS = ARRIVAL_X.length * ARRIVAL_Z.length;
+    /** {@link #island}'s answers other than an island index. */
+    public static final int SEAM = -1, OUTSIDE = -2, GATE = -3;
+    /** The central island's radius; the six outer islands' radius and their centres' distance from C. */
+    public static final int CENTRAL_RADIUS = 9, OUTER_RADIUS = 8, OUTER_DISTANCE = 19;
+    /** A gate's pillars: 6 high from C.y; the lintel over them at C.y + 6, 9 wide at radial 29; the lamp in its middle. */
+    public static final int GATE_PILLAR_HEIGHT = 6;
+
+    /**
+     * What the floor column at (dx, dz) from C is (decision C): beyond the disc (radius 30.5) {@link #OUTSIDE}; a gate
+     * pillar's footprint {@link #GATE} (not a seam: the gates stay as ruins in B3b); the central island (radius 9) 0; an outer
+     * island (radius 8, centred 19 from C at 60 k degrees from south towards east) k + 1, so 1 is south, 4 north (the
+     * throne's); any other column of the disc a {@link #SEAM}. tools/make_zenith_arena.py computes the same.
+     */
+    public static int island(int dx, int dz) {
+        int d2 = dx * dx + dz * dz;
+        if (d2 > FLOOR_RADIUS * FLOOR_RADIUS) return OUTSIDE;
+        if (gateFootprint(dx, dz)) return GATE;
+        if (d2 <= CENTRAL_RADIUS * CENTRAL_RADIUS) return 0;
+        for (int k = 0; k < 6; k++) {
+            double a = Math.toRadians(60 * k);
+            double ex = dx - OUTER_DISTANCE * Math.sin(a), ez = dz - OUTER_DISTANCE * Math.cos(a);
+            if (ex * ex + ez * ez <= OUTER_RADIUS * OUTER_RADIUS + EDGE) return k + 1;
+        }
+        return SEAM;
+    }
+
+    /**
+     * The tolerance on an outer island's edge: a column exactly at radius 8 belongs to it, whatever the last bit of sin and
+     * cos say (sin 180 degrees is not 0 in doubles), the same in Java and Python, so both sides agree and the islands are
+     * mirror images of each other.
+     */
+    static final double EDGE = 1e-6;
+
+    /** Whether a column is a gate pillar's footprint: tangential 3 or 4 off the gate's axis, radial 28 to 30, at any of the four gates. */
+    public static boolean gateFootprint(int dx, int dz) {
+        for (Realm r : Realm.values()) {
+            int[] tr = local(r.gate(), dx, dz);
+            int t = Math.abs(tr[0]);
+            if ((t == 3 || t == 4) && tr[1] >= 28 && tr[1] <= 30) return true;
+        }
+        return false;
+    }
+
+    /** A column's gate-local (tangential, radial) coordinates for the gate on {@code side}. */
+    static int[] local(Direction side, int dx, int dz) {
+        return switch (side) {
+            case SOUTH -> new int[]{dx, dz};
+            case EAST -> new int[]{dz, dx};
+            case NORTH -> new int[]{dx, -dz};
+            case WEST -> new int[]{dz, -dx};
+            default -> throw new IllegalArgumentException("no gate on " + side);
+        };
+    }
+
+    /** The block at gate-local (t, y, r) of a realm's gate, relative to C. */
+    public static BlockPos gateBlock(Realm realm, int t, int y, int r) {
+        return switch (realm.gate()) {
+            case SOUTH -> new BlockPos(t, y, r);
+            case EAST -> new BlockPos(r, y, t);
+            case NORTH -> new BlockPos(t, y, -r);
+            case WEST -> new BlockPos(-r, y, t);
+            default -> throw new IllegalArgumentException("no gate on " + realm.gate());
+        };
+    }
+
+    /** A realm's gate lamp relative to C: the lintel's middle, C.y + 6 at radial 29. */
+    public static BlockPos lamp(Realm realm) {
+        return gateBlock(realm, 0, GATE_PILLAR_HEIGHT, 29);
+    }
+
+    /** Whether a column is the arrival pad's (3 x 3 bricks in the floor's top round C + (0, -1, 20)). */
+    public static boolean onPad(int dx, int dz) {
+        return Math.abs(dx - ARRIVAL_PAD.getX()) <= 1 && Math.abs(dz - ARRIVAL_PAD.getZ()) <= 1;
+    }
 
     /**
      * Places the arena with C at {@code centre}: the chunks it covers loaded, stale arena-edit records in its footprint

@@ -1,0 +1,13 @@
+{
+  "type": "celestialascent:zenith",
+  "generator": {
+    "type": "minecraft:flat",
+    "settings": {
+      "biome": "celestialascent:zenith",
+      "layers": [],
+      "lakes": false,
+      "features": false,
+      "structure_overrides": []
+    }
+  }
+}

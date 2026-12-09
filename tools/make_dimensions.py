@@ -1,4 +1,5 @@
-"""Generates the Fallen Stars and Abyss dimensions (types, noise settings, biomes, features) and the Trial's void (B2b).
+"""Generates the Fallen Stars and Abyss dimensions (types, noise settings, biomes, features), the Trial's void (B2b)
+and the Zenith's (B3a).
 
 Noise routers are taken from vanilla (floating_islands / caves) read straight from the Minecraft jar,
 with our own blocks, fluids and surface rules.
@@ -168,6 +169,29 @@ def trial():
         'spawn_costs': {}, 'carvers': {}, 'features': [[] for _ in range(11)]})
 
 
+def zenith():
+    """B3a: the Zenith's dimension, the trial's settings under its own keys (decision B): a starry void with a fixed night,
+    the Fallen Stars' sky, light enough to read the arena, a warm biome without precipitation and no spawners, beds and
+    anchors off. Each ascent places its own throne there (zenith/ZenithArena)."""
+    dump(os.path.join(ROOT, NS, 'dimension_type', 'zenith.json'), {
+        'ultrawarm': False, 'natural': False, 'coordinate_scale': 1.0, 'has_skylight': True, 'has_ceiling': False,
+        'ambient_light': 0.4, 'fixed_time': 18000, 'monster_spawn_light_level': 0, 'monster_spawn_block_light_limit': 0,
+        'piglin_safe': False, 'bed_works': False, 'respawn_anchor_works': False, 'has_raids': False,
+        'logical_height': 256, 'min_y': 0, 'height': 256, 'infiniburn': '#minecraft:infiniburn_end',
+        'effects': ns('fallen_stars')})
+    dump(os.path.join(ROOT, NS, 'dimension', 'zenith.json'), {
+        'type': ns('zenith'),
+        'generator': {'type': 'minecraft:flat', 'settings': {
+            'biome': ns('zenith'), 'layers': [], 'lakes': False, 'features': False, 'structure_overrides': []}}})
+    dump(os.path.join(ROOT, NS, 'worldgen', 'biome', 'zenith.json'), {
+        'has_precipitation': False, 'temperature': 0.8, 'downfall': 0.0,
+        'effects': {'sky_color': 0x05030F, 'fog_color': 0x140E2E, 'water_color': 0x3F2A8C, 'water_fog_color': 0x1A1040,
+                    'particle': {'options': {'type': 'minecraft:end_rod'}, 'probability': 0.0015}},
+        'spawners': {k: [] for k in ('monster', 'creature', 'ambient', 'axolotls', 'underground_water_creature',
+                                     'water_creature', 'water_ambient', 'misc')},
+        'spawn_costs': {}, 'carvers': {}, 'features': [[] for _ in range(11)]})
+
+
 def ore(name, target, state, size, count, lo, hi, configured=None):
     cfg = configured or name
     if configured is None:
@@ -201,4 +225,5 @@ if __name__ == '__main__':
     fallen_stars()
     abyss()
     trial()
+    zenith()
     print('dimensions written')

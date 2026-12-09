@@ -74,6 +74,7 @@ public class BlockStateGen extends BlockStateProvider {
                     : block instanceof PylonBlock ? !ready(name) || !ready(name + "_restored")
                     : block instanceof StarGatePedestalBlock ? !ready(name) || !ready(name + "_head")
                     : block instanceof com.celestialascent.trial.RushTrophyBlock ? !ready(name + "_titans")
+                    : block instanceof com.celestialascent.zenith.ZenithLampBlock ? !ready(null, name + "_elements_on")
                     : !ready(name)) {
                 SKIPPED.add(name);
                 continue;
@@ -110,6 +111,14 @@ public class BlockStateGen extends BlockStateProvider {
                 getVariantBuilder(block).forAllStates(st -> ConfiguredModel.builder()
                         .modelFile(existing(name + "_" + st.getValue(com.celestialascent.trial.RushTrophyBlock.RUSH).key()))
                         .rotationY(((int) st.getValue(FacingBlock.FACING).toYRot() + 180) % 360).build());
+            } else if (block instanceof com.celestialascent.zenith.ZenithLampBlock) {
+                // B3a: one model per realm, dark or lit (a gate's lamp lights with its realm, decision E8); the item shows the Elements' lamp lit
+                models().cubeAll(name, modLoc("block/" + name + "_elements_on"));
+                getVariantBuilder(block).forAllStates(st -> {
+                    String n = name + "_" + st.getValue(com.celestialascent.zenith.ZenithLampBlock.REALM).getSerializedName()
+                            + (st.getValue(com.celestialascent.zenith.ZenithLampBlock.LIT) ? "_on" : "");
+                    return ConfiguredModel.builder().modelFile(models().cubeAll(n, modLoc("block/" + n))).build();
+                });
             } else if (block instanceof FacingBlock) {
                 horizontalBlock(block, placed(name));
             } else if (block == TrialItems.TRIAL_STONE.get()) {

@@ -745,5 +745,9 @@ public class LangGenDe extends LanguageProvider {
         de("zenith.celestialascent.left_arena", "Du hast den Thron des Zenits verlassen: Du bist aus dem Aufstieg ausgeschieden.");
         de("zenith.celestialascent.beacon.confirm", "Benutze das Feuer noch einmal, um den Aufstieg aufzugeben.");
         de("zenith.celestialascent.beacon.left", "Du hast den Aufstieg verlassen.");
+        de("block.celestialascent.zenith_stone", "Zenitstein");
+        de("block.celestialascent.zenith_seam_stone", "Zenit-Nahtstein");
+        de("block.celestialascent.zenith_bricks", "Zenitziegel");
+        de("block.celestialascent.zenith_lamp", "Zenitlampe");
     }
 }

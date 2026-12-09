@@ -41,6 +41,8 @@ public class BlockTagGen extends BlockTagsProvider {
                 com.celestialascent.trial.TrialItems.TRIAL_BRICKS.get(), com.celestialascent.trial.TrialItems.TRIAL_LAMP.get(),
                 com.celestialascent.trial.TrialItems.RETURN_BEACON.get(), com.celestialascent.trial.TrialItems.RUSH_TROPHY.get());
         tag(BlockTags.NEEDS_DIAMOND_TOOL).add(com.celestialascent.trial.TrialItems.TRIAL_ALTAR.get());
+        tag(BlockTags.MINEABLE_WITH_PICKAXE).add(com.celestialascent.zenith.ZenithBlocks.ZENITH_STONE.get(), com.celestialascent.zenith.ZenithBlocks.ZENITH_SEAM_STONE.get(),
+                com.celestialascent.zenith.ZenithBlocks.ZENITH_BRICKS.get(), com.celestialascent.zenith.ZenithBlocks.ZENITH_LAMP.get()); // B3a
         // What block_rot may take from a ruin: rails and bars, never stairs or slabs (roofs, arches and landings are built of
         // them, and one rotted stair would leave the rest of its row hanging). tools/ruins/checks.py reads this tag.
         tag(com.celestialascent.ruins.Ruins.FRAGILE).addTags(BlockTags.WALLS)
@@ -99,8 +101,10 @@ public class BlockTagGen extends BlockTagsProvider {
                 .addTags(BlockTags.DIRT, BlockTags.SAND, BlockTags.BASE_STONE_OVERWORLD, BlockTags.BASE_STONE_NETHER, BlockTags.NYLIUM)
                 .add(Blocks.GRAVEL, Blocks.CLAY, Blocks.CALCITE, Blocks.SNOW_BLOCK, Blocks.SOUL_SAND, Blocks.SOUL_SOIL, Blocks.END_STONE);
         // B2b (decision A1): the Trial's floor top is natural ground, so the Frost Titan's freeze and the Magma Titan's cracks act
-        // on it there. Starstone stays out (it is the Fallen Stars' building stone).
-        tag(com.celestialascent.boss.ArenaEdits.NATURAL_GROUND).add(com.celestialascent.trial.TrialItems.TRIAL_STONE.get());
+        // on it there. Starstone stays out (it is the Fallen Stars' building stone). B3a (decision C): the Zenith's stone and seam
+        // stone likewise, so the realms act on its floor; its bricks and lamps do not.
+        tag(com.celestialascent.boss.ArenaEdits.NATURAL_GROUND).add(com.celestialascent.trial.TrialItems.TRIAL_STONE.get(),
+                com.celestialascent.zenith.ZenithBlocks.ZENITH_STONE.get(), com.celestialascent.zenith.ZenithBlocks.ZENITH_SEAM_STONE.get());
 
         // The multitool mines what a pickaxe, an axe and a shovel mine; our ores count as ores (ore sense, mods).
         tag(com.celestialascent.weapons.Weapons.MULTITOOL_MINEABLE).addTags(BlockTags.MINEABLE_WITH_PICKAXE, BlockTags.MINEABLE_WITH_AXE, BlockTags.MINEABLE_WITH_SHOVEL);

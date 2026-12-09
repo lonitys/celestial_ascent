@@ -19,6 +19,8 @@ import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
 import com.celestialascent.trial.TrialStart;
 import com.celestialascent.trial.TrialTimings;
+import com.celestialascent.zenith.ZenithArena;
+import com.celestialascent.zenith.ZenithBlocks;
 import com.mojang.authlib.GameProfile;
 import com.mojang.logging.LogUtils;
 import io.netty.buffer.Unpooled;
@@ -210,7 +212,7 @@ final class TrialTestKit {
      * B3a's grids (decision L: 33 to 39, 64, 69 and 81 upward are free): one per test that places an arena, in the plan's
      * order. A test added by an amendment takes the next free id after the highest here.
      */
-    static final int K_RUSH_TERMS = 33, K_ZENITH_WIN_GUARD = 34;
+    static final int K_RUSH_TERMS = 33, K_ZENITH_WIN_GUARD = 34, K_ZENITH_TEMPLATE = 35;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
@@ -313,6 +315,24 @@ final class TrialTestKit {
             h.assertTrue(level.getBlockState(top).is(TrialItems.TRIAL_STONE.get()), "the floor's top is trial stone at C + " + top.subtract(c)
                     + ", not " + level.getBlockState(top));
         }
+        return c;
+    }
+
+    /**
+     * The Zenith's throne at slot 0 of test {@code k}'s grid (B3a), force-loaded and ticking, held as the test's ground and
+     * taken away when the test ends. Returns its centre C. The floor's top under C is checked to be Zenith Stone.
+     */
+    static BlockPos zenithArena(GameTestHelper h, int k) {
+        BlockPos c = grid(k).centre(0);
+        ServerLevel level = h.getLevel();
+        h.assertTrue(ZenithArena.place(level, c), "the throne's template placed");
+        ZenithArena.force(level, c, true);
+        untilTheyTick(level, ZenithArena.chunks(c)); // exactly the forced chunks (Task 3)
+        FailedTestCleanup.holdGround(h, ZenithArena.box(c));
+        RunArena arena = new RunArena(ArenaKind.ZENITH, level.dimension(), 0, c);
+        afterTest(h, () -> clearArena(level, arena));
+        h.assertTrue(level.getBlockState(c.below()).is(ZenithBlocks.ZENITH_STONE.get()), "the floor's top under C is Zenith Stone, not "
+                + level.getBlockState(c.below()));
         return c;
     }
 
