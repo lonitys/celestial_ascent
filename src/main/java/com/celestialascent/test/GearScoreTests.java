@@ -287,7 +287,7 @@ public final class GearScoreTests {
         double offense = GearScore.offense(p, boss), defense = GearScore.defense(p, boss, 9);
         double health = GearScore.maxHealth(p), armor = GearScore.armor(p), toughness = GearScore.toughness(p);
         for (Constellations.Entry c : Constellations.ALL) Progress.recordKill(p, c.boss()); // applies them as a kill does
-        near(h, 24, p.getAttributeValue(Attributes.MAX_HEALTH), 1e-6, "the constellations are on the player: dragon and herald +2 health each");
+        near(h, 28, p.getAttributeValue(Attributes.MAX_HEALTH), 1e-6, "the constellations are on the player: dragon and herald +2 health each, The Crown +4");
         near(h, 21, p.getAttributeValue(Attributes.ARMOR), 1e-6, "frost +1 armor");
         near(h, 13, p.getAttributeValue(Attributes.ARMOR_TOUGHNESS), 1e-6, "colossus +1 toughness");
         near(h, 8.4, p.getAttributeValue(Attributes.ATTACK_DAMAGE), 1e-6, "sovereign +5 % (multiplied base): 8 x 1.05");

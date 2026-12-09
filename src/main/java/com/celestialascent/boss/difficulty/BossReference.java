@@ -49,9 +49,13 @@ import java.util.List;
 public final class BossReference {
     private BossReference() {}
 
-    /** The ten bosses in ladder order (the config's per-boss sections follow it). B3's final boss adds its own row. */
+    /**
+     * The bosses in ladder order (the config's per-boss sections follow it): the ten of 2.0's ladder, then B3's final boss,
+     * the First Ascendant, with his own (provisional) row.
+     */
     public static final List<String> BOSSES = List.of("frost_titan", "tide_titan", "storm_titan", "magma_titan",
-            "sentinel_construct", "ender_colossus", "astral_seraph", "nebula_leviathan", "sun_herald", "void_sovereign");
+            "sentinel_construct", "ender_colossus", "astral_seraph", "nebula_leviathan", "sun_herald", "void_sovereign",
+            "first_ascendant");
 
     /** A player's max health without bonuses. */
     public static final double BASE_HEALTH = 20;
@@ -78,7 +82,7 @@ public final class BossReference {
                       double armorPoints, double toughness, double protectionPoints, double maxHealth, double typicalHit,
                       int targetTicks) {}
 
-    private static final String NETHERITE = "netherite", TITAN = "titan", IMPERIAL = "imperial", STELLAR = "stellar";
+    private static final String NETHERITE = "netherite", TITAN = "titan", IMPERIAL = "imperial", STELLAR = "stellar", ASCENDANT = "ascendant";
 
     private static String id(String tier, String item) {
         return (tier.equals(NETHERITE) ? "minecraft:netherite_" : "celestialascent:" + tier + "_") + item;
@@ -146,7 +150,10 @@ public final class BossReference {
                     List.of(piece(IMPERIAL, "helmet", null), piece(IMPERIAL, "chestplate", null), piece(STELLAR, "leggings", null),
                             piece(IMPERIAL, "boots", null)),
                     20.8, 26, 20, BASE_HEALTH, 15.0, 4800),
-            ref("void_sovereign", weapons(STELLAR, null), 5, armor(STELLAR), 22.4, 28, 20, BASE_HEALTH, 19.0, 9200));
+            ref("void_sovereign", weapons(STELLAR, null), 5, armor(STELLAR), 22.4, 28, 20, BASE_HEALTH, 19.0, 9200),
+            // B3a: provisional (decision E12): the Ascendant set and Stellar weapons, typical hit 22, target 12 000 ticks.
+            // B3b measures it. Offense: (11 + 6 set + 3) x 1.6 x 1.25 set; the set's +20 health; armor 6 + 9 + 12 + 6, capped at 30.
+            ref("first_ascendant", weapons(STELLAR, null), 5, armor(ASCENDANT), 40.0, 30, 20, BASE_HEALTH + 20, 22.0, 12000));
 
     /** The row of a boss by its id path, or null: a boss without a row gets no gear scaling and no safety net. */
     public static Row row(String boss) {

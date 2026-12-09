@@ -61,6 +61,14 @@ public final class MoreAddsTests {
             @SuppressWarnings("unchecked")
             CelestialBoss b = inStage(h, (EntityType<CelestialBoss>) type, 0, new BlockPos(8, 2, 8));
             try {
+                if (b instanceof com.celestialascent.ascendant.FirstAscendant k) {
+                    CoreTests.eq(h, null, b.ownMinionType(), "the First Ascendant calls no boss minions: his echoes");
+                    b.setAscensionTier(AscensionTier.III);
+                    CoreTests.eq(h, 3, k.echoCap(), "his echo cap at III (decision E10)");
+                    b.setAscensionTier(AscensionTier.IV);
+                    CoreTests.eq(h, 4, k.echoCap(), "his echo cap at IV: x1.5, rounded down");
+                    continue;
+                }
                 if (b.ownMinionType() == null) {
                     CoreTests.eq(h, "void_sovereign", boss, "only the Void Sovereign has no minions");
                     continue;

@@ -5,6 +5,7 @@ import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionSync;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.ascension.TierSelections;
+import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.progress.Progress;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
@@ -114,7 +115,7 @@ public final class AscensionProgressTests {
         CoreTests.eq(h, 1, AscensionProgress.highest(p, FROST), "a kill is tier I won");
         CoreTests.eq(h, AscensionTier.II, AscensionProgress.unlocked(p, FROST), "tier II selectable");
         CoreTests.eq(h, 1, AscensionProgress.wonByBoss(p).get(FROST), "the Codex's number");
-        CoreTests.eq(h, 10, AscensionProgress.wonByBoss(p).size(), "all ten bosses");
+        CoreTests.eq(h, BossReference.BOSSES.size(), AscensionProgress.wonByBoss(p).size(), "every boss of the ladder");
         CoreTests.removePlayers(h, p);
         h.succeed();
     }

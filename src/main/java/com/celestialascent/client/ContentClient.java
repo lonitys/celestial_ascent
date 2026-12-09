@@ -35,6 +35,7 @@ public final class ContentClient {
         e.registerEntityRenderer(com.celestialascent.stars.Stars.HERALD.get(), ctx -> new BossRenderer<>(ctx, "sun_herald", 1.2f));
         e.registerEntityRenderer(com.celestialascent.stars.Stars.EMBER_ACOLYTE.get(), ctx -> new MinionRenderer<>(ctx, "ember_acolyte", 0.4f));
         e.registerEntityRenderer(com.celestialascent.abyss.Abyss.VOID_SOVEREIGN.get(), ctx -> new BossRenderer<>(ctx, "void_sovereign", 2.0f));
+        e.registerEntityRenderer(com.celestialascent.ascendant.Ascendant.FIRST_ASCENDANT.get(), ctx -> new BossRenderer<>(ctx, "first_ascendant", 0.7f, false));
         e.registerEntityRenderer(com.celestialascent.abyss.Abyss.VOID_WRAITH.get(), VoidWraithRenderer::new);
         e.registerEntityRenderer(com.celestialascent.core.CAReg.WARNING_ZONE.get(), WarningZoneRenderer::new);
     }

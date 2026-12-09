@@ -46,6 +46,9 @@ public final class EarlierMovesTests {
             "ender_colossus", "shulker_barrage", "astral_seraph", "radiant_nova", "nebula_leviathan", "star_rain",
             "sun_herald", "eclipse", "void_sovereign", "collapse");
 
+    /** Bosses with their own tier III rule (B3a decision E4: the First Ascendant's union, AscendantTierTests). */
+    static final Set<String> OWN_RULE = Set.of("first_ascendant");
+
     /**
      * Each boss's defences with a cooldown floor and a threat of the same first stage whose check its test player passes,
      * in reach at 7 blocks: {boss, defence, threat}.
@@ -74,6 +77,7 @@ public final class EarlierMovesTests {
     @GameTest(template = CoreTests.FLOOR, batch = MOVES)
     public static void attackPhaseOfEveryBoss(GameTestHelper h) {
         for (String boss : BossReference.BOSSES) {
+            if (OWN_RULE.contains(boss)) continue;
             for (int stage = 0; stage <= 2; stage++) {
                 for (AscensionTier t : AscensionTier.values()) {
                     CelestialBoss b = loaded(h, type(boss), stage, t);
@@ -93,6 +97,7 @@ public final class EarlierMovesTests {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 6.5));
         try {
             for (String boss : BossReference.BOSSES) {
+                if (OWN_RULE.contains(boss)) continue;
                 CelestialBoss b = AttackSurvey.spawnInStage(h, type(boss), 0);
                 try {
                     b.setNoAi(true);
@@ -175,6 +180,7 @@ public final class EarlierMovesTests {
         try {
             h.assertFalse(BossAi.GROUNDING_PULSE.hasCooldownFloor(), "the grounding pulse is a threat");
             for (String boss : BossReference.BOSSES) {
+                if (OWN_RULE.contains(boss)) continue;
                 for (int stage = 0; stage <= 2; stage++) {
                     CelestialBoss b = AttackSurvey.spawnInStage(h, type(boss), stage);
                     try {

@@ -341,6 +341,7 @@ public class LangGenDe extends LanguageProvider {
         nebulaLeviathan();
         sunHerald();
         voidSovereign();
+        firstAscendant();
         difficulty();
         ascension();
         trial();
@@ -605,6 +606,26 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.hint.void_chains", "Leerenketten: bleib innerhalb von 8 Blöcken bei ihm!");
         de("message.celestialascent.hint.unmaking", "Die Auslöschung: raus aus jedem Kreis, bevor er zuschlägt!");
         de("message.celestialascent.hint.abyssal_throne", "Der Boden zerbröckelt vom Rand her: rück nah an ihn heran!");
+    }
+
+    /** B3a: der Erste Aufgestiegene. */
+    private static void firstAscendant() {
+        de("entity.celestialascent.first_ascendant", "Erster Aufgestiegener");
+        de("boss.celestialascent.first_ascendant.the", "Der Erste Aufgestiegene");
+        de("boss.celestialascent.first_ascendant.epithet", "Gefallene Krone der vier Reiche");
+        de("boss.celestialascent.first_ascendant.stage2", "Reich der Ender");
+        de("boss.celestialascent.first_ascendant.stage3", "Reich der Sterne");
+        de("boss.celestialascent.first_ascendant.stage4", "Reich der Leere");
+        de("boss.celestialascent.first_ascendant.stage5", "Aufgestiegen");
+        de("boss.celestialascent.first_ascendant.realm.elements", "Reich der Elemente");
+        de("boss.celestialascent.first_ascendant.realm.ender", "Reich der Ender");
+        de("boss.celestialascent.first_ascendant.realm.stars", "Reich der Sterne");
+        de("boss.celestialascent.first_ascendant.realm.void", "Reich der Leere");
+        de("item.celestialascent.zenith_sigil", "Zenitsiegel");
+        de("item.celestialascent.spark_of_the_first", "Funke des Ersten");
+        de("tooltip.celestialascent.spark_of_the_first", "Für Stufe V deiner Ausrüstung, sobald Evolution 2.0 kommt.");
+        de("constellation.celestialascent.crown", "Die Krone");
+        de("jei.celestialascent.where.zenith", "Benutze ein Zenitsiegel am Aufstiegsaltar, sobald du den Leerenherrscher besiegt hast: der Aufstieg führt hinauf zum Thron des Zenits.");
     }
 
     // ---- B1: boss difficulty ----

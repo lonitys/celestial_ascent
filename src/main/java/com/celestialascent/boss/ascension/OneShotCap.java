@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * No one-shot (B2a spec §1): on no combination of tier and preset may a single boss hit kill a player in the boss's
  * reference armor (its {@link BossReference} row) at full health. Each hit that goes through the boss's damage path (the
  * boss, its adds, its projectiles, its hazards) is capped before armor so that, after that armor, it takes at most
- * {@link #SHARE} of the row's full health: 16 of 20. The cap is the same at every tier; R1 to R3 hold at tier I, and the
+ * {@link #SHARE} of a full health without set bonuses ({@link #limit}): 16 of 20. The cap is the same at every tier; R1 to R3 hold at tier I, and the
  * tiers scale every hit evenly up to it. The listener ({@link #cap}) applies it on the victim's side, so every path is
  * covered by the one place. It comes first among the hit's changes (priority HIGH; only the Tide Titan's trident factor,
  * at HIGHEST, scales the hit before it, so that factor is capped too): the player's defences (Steadfast, Starward, the
@@ -36,15 +36,19 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class OneShotCap {
     private OneShotCap() {}
 
-    /** The most a single hit may take after the reference armor, as a share of the reference's full health. */
+    /** The most a single hit may take after the reference armor, as a share of a full health without set bonuses ({@link #limit}). */
     public static final double SHARE = 0.8;
 
     /** Each row's cap, worked out once (the rows are constants; keyed by the whole row, so a changed row is a new key). */
     private static final Map<BossReference.Row, Double> CAPS = new ConcurrentHashMap<>();
 
-    /** The most a single hit may take after the row's gear: {@link #SHARE} of its max health. */
+    /**
+     * The most a single hit may take after the row's gear: {@link #SHARE} of a full health without set bonuses
+     * ({@link BossReference#BASE_HEALTH}), 16 for every row (B2a spec §1: 8 hearts, as the Codex says). The ten rows of B2a
+     * have exactly that health; the First Ascendant's reference set adds 20 (B3a), which the cap does not follow.
+     */
     public static double limit(BossReference.Row row) {
-        return SHARE * row.maxHealth();
+        return SHARE * BossReference.BASE_HEALTH;
     }
 
     /**

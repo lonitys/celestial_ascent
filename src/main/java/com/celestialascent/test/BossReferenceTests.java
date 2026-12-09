@@ -75,7 +75,7 @@ public final class BossReferenceTests {
     @GameTest(template = CoreTests.FLOOR, batch = GearScoreTests.ITEMS)
     public static void referenceCoversTheTenBosses(GameTestHelper h) {
         CoreTests.eq(h, List.of("frost_titan", "tide_titan", "storm_titan", "magma_titan", "sentinel_construct", "ender_colossus",
-                "astral_seraph", "nebula_leviathan", "sun_herald", "void_sovereign"), BossReference.BOSSES, "the ladder");
+                "astral_seraph", "nebula_leviathan", "sun_herald", "void_sovereign", "first_ascendant"), BossReference.BOSSES, "the ladder");
         CoreTests.eq(h, BossReference.BOSSES, BossReference.ROWS.stream().map(BossReference.Row::boss).toList(), "one row each, in order");
         for (BossReference.Row row : BossReference.ROWS) {
             h.assertTrue(BuiltInRegistries.ENTITY_TYPE.containsKey(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, row.boss())),

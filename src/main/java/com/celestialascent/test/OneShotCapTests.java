@@ -81,9 +81,12 @@ public final class OneShotCapTests {
     /** The numbers BALANCE.md records (rows of 72a74324); a changed row moves them, and BALANCE.md with them. */
     @GameTest(template = CoreTests.FLOOR, batch = AscensionTierTests.PURE)
     public static void capsOfTheTenRows(GameTestHelper h) {
-        Map<String, Double> want = Map.of("frost_titan", 63.08, "tide_titan", 63.08, "storm_titan", 63.08, "magma_titan", 66.59,
-                "sentinel_construct", 78.70, "ender_colossus", 78.70, "astral_seraph", 91.76, "nebula_leviathan", 91.76,
-                "sun_herald", 91.76, "void_sovereign", 99.31);
+        Map<String, Double> want = Map.ofEntries(Map.entry("frost_titan", 63.08), Map.entry("tide_titan", 63.08),
+                Map.entry("storm_titan", 63.08), Map.entry("magma_titan", 66.59), Map.entry("sentinel_construct", 78.70),
+                Map.entry("ender_colossus", 78.70), Map.entry("astral_seraph", 91.76), Map.entry("nebula_leviathan", 91.76),
+                Map.entry("sun_herald", 91.76), Map.entry("void_sovereign", 99.31),
+                // B3a: armor 30 (the Ascendant set's 33, capped by the attribute's range), toughness 20, Protection IV, limit 16.
+                Map.entry("first_ascendant", 107.41));
         for (BossReference.Row row : BossReference.ROWS) {
             DifficultyWiringTests.near(h, want.get(row.boss()), OneShotCap.preArmorCap(row), 0.01, row.boss() + " cap");
         }

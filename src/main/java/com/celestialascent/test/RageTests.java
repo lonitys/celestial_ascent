@@ -44,6 +44,7 @@ public final class RageTests {
     @GameTest(template = CoreTests.FLOOR, batch = RAGE, timeoutTicks = 100)
     public static void everyBossRagesBelowAQuarterAtTierFive(GameTestHelper h) {
         for (String boss : BossReference.BOSSES) {
+            if (boss.equals("first_ascendant")) continue; // B3a: below 25 % lies past his temporary end at 40 %; B3b restores his case
             EntityType<?> type = EarlierMovesTests.type(boss);
             @SuppressWarnings("unchecked")
             CelestialBoss b = MoreAddsTests.inStage(h, (EntityType<CelestialBoss>) type, 2, new BlockPos(8, 1, 11));

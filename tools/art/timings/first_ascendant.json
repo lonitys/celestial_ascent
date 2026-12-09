@@ -1,0 +1,32 @@
+{
+  "boss": "first_ascendant",
+  "fullAnimationSet": false,
+  "blend": {
+    "main": 5,
+    "attack": 2
+  },
+  "lead": {
+    "attack": 2,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [],
+  "combos": [],
+  "points": {},
+  "beats": {}
+}

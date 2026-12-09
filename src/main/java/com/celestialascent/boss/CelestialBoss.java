@@ -386,7 +386,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public abstract double baseMaxHealth();
 
     /**
-     * Every boss evolves through three stages: the second starts at 66% health, the third at 33%.
+     * Every boss but the First Ascendant ({@link #stagesOf}) evolves through three stages: the second starts at 66% health, the third at 33%.
      * Each stage changes its look (BossRenderer), unlocks attacks and gets a name (lang: boss.celestialascent.&lt;id&gt;.stage2/3).
      */
     public static final float[] STAGES = {0.66f, 0.33f};
@@ -395,11 +395,25 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return STAGES;
     }
 
+    /** The First Ascendant's thresholds (B3a decision E2): the Ender at 85 %, the Stars at 70 %, the Void at 55 %, the break at 40 %. */
+    private static final float[] ASCENDANT_STAGES = {0.85f, 0.70f, 0.55f, 0.40f};
+
+    /**
+     * A boss's stage thresholds by its id path, also where no instance exists (the boss bar draws its notches and gems from
+     * them, B3a decision E4h): {@link #STAGES} for the ten, four for the First Ascendant. A copy each time.
+     */
+    public static float[] stagesOf(String bossPath) {
+        return ("first_ascendant".equals(bossPath) ? ASCENDANT_STAGES : STAGES).clone();
+    }
+
     /** Element colour of each boss (same as the veins of its stage textures, tools/art/bosses/gen_stages.py). */
-    private static final java.util.Map<String, Integer> ACCENT = java.util.Map.of(
-            "frost_titan", 0x7FE6F5, "tide_titan", 0x5CA0FF, "storm_titan", 0xFFE45C, "magma_titan", 0xFF8228,
-            "sentinel_construct", 0xC77DFF, "ender_colossus", 0x8E6BFF, "astral_seraph", 0xFFECAA,
-            "nebula_leviathan", 0xC86EFF, "sun_herald", 0xFFBE32, "void_sovereign", 0x963CFF);
+    private static final java.util.Map<String, Integer> ACCENT = java.util.Map.ofEntries(
+            java.util.Map.entry("frost_titan", 0x7FE6F5), java.util.Map.entry("tide_titan", 0x5CA0FF),
+            java.util.Map.entry("storm_titan", 0xFFE45C), java.util.Map.entry("magma_titan", 0xFF8228),
+            java.util.Map.entry("sentinel_construct", 0xC77DFF), java.util.Map.entry("ender_colossus", 0x8E6BFF),
+            java.util.Map.entry("astral_seraph", 0xFFECAA), java.util.Map.entry("nebula_leviathan", 0xC86EFF),
+            java.util.Map.entry("sun_herald", 0xFFBE32), java.util.Map.entry("void_sovereign", 0x963CFF),
+            java.util.Map.entry("first_ascendant", 0xF2D58A));
 
     /**
      * Accent colour (0xRRGGBB) of a boss by its id path, e.g. "frost_titan": its warning zones, boss bar, banner and

@@ -818,10 +818,11 @@ public final class GuideChapters {
                             "The first time you defeat a boss, its constellation appears in your night sky (only you see your own) and you keep a bonus forever:",
                             "Wenn du einen Boss zum ersten Mal besiegst, erscheint sein Sternbild an deinem Nachthimmel (nur du siehst deine eigenen) und du behältst für immer einen Bonus:")
                     .p("list",
-                            "%s: +1 armor\n%s: breath lasts longer\n%s: +3%% speed\n%s: burning ends sooner\n%s: +1 heart\n%s: +1 armor toughness\n%s: +0.5 reach\n%s: +10%% swim speed\n%s: +1 heart\n%s: +5%% attack damage",
-                            "%s: +1 Rüstung\n%s: Atem hält länger\n%s: +3 %% Tempo\n%s: Brennen endet früher\n%s: +1 Herz\n%s: +1 Rüstungshärte\n%s: +0,5 Reichweite\n%s: +10 %% Schwimmtempo\n%s: +1 Herz\n%s: +5 %% Angriffsschaden",
+                            "%s: +1 armor\n%s: breath lasts longer\n%s: +3%% speed\n%s: burning ends sooner\n%s: +1 heart\n%s: +1 armor toughness\n%s: +0.5 reach\n%s: +10%% swim speed\n%s: +1 heart\n%s: +5%% attack damage\n%s: +2 hearts",
+                            "%s: +1 Rüstung\n%s: Atem hält länger\n%s: +3 %% Tempo\n%s: Brennen endet früher\n%s: +1 Herz\n%s: +1 Rüstungshärte\n%s: +0,5 Reichweite\n%s: +10 %% Schwimmtempo\n%s: +1 Herz\n%s: +5 %% Angriffsschaden\n%s: +2 Herzen",
                             e(Titans.FROST_TITAN), e(Titans.TIDE_TITAN), e(Titans.STORM_TITAN), e(Titans.MAGMA_TITAN), e(() -> EntityType.ENDER_DRAGON),
-                            e(Empire.COLOSSUS), e(Stars.SERAPH), e(Stars.LEVIATHAN), e(Stars.HERALD), e(Abyss.VOID_SOVEREIGN))
+                            e(Empire.COLOSSUS), e(Stars.SERAPH), e(Stars.LEVIATHAN), e(Stars.HERALD), e(Abyss.VOID_SOVEREIGN),
+                            e(com.celestialascent.ascendant.Ascendant.FIRST_ASCENDANT))
                     .tip("look",
                             "Look up on a clear night to see them.",
                             "Schau in einer klaren Nacht nach oben, um sie zu sehen.")

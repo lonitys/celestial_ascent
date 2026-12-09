@@ -32,7 +32,7 @@ public final class WeaponTagGen {
         protected void addTags(HolderLookup.Provider lookup) {
             tag(Weapons.BOSSES).add(Titans.FROST_TITAN.get(), Titans.TIDE_TITAN.get(), Titans.STORM_TITAN.get(), Titans.MAGMA_TITAN.get(),
                     Empire.SENTINEL.get(), Empire.COLOSSUS.get(), Stars.SERAPH.get(), Stars.LEVIATHAN.get(), Stars.HERALD.get(),
-                    Abyss.VOID_SOVEREIGN.get(), EntityType.ENDER_DRAGON, EntityType.WITHER);
+                    Abyss.VOID_SOVEREIGN.get(), com.celestialascent.ascendant.Ascendant.FIRST_ASCENDANT.get(), EntityType.ENDER_DRAGON, EntityType.WITHER);
         }
     }
 

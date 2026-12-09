@@ -26,8 +26,8 @@ import java.util.function.Supplier;
 
 /**
  * The Trial's rushes (B2b spec §3, decision D1): three by region and the Great Rush of every boss. A rush's bosses are
- * the ladder ({@link BossReference#BOSSES}) filtered by membership, so they come in ladder order and the Great Rush takes
- * B3's boss as soon as B3 adds its row. The cost and reward math here is pure (decisions D4 and F): what a run costs
+ * the ladder ({@link BossReference#BOSSES}) filtered by membership, so they come in ladder order; the Great Rush takes
+ * every boss but those B3a leaves out until B3b builds the Zenith act ({@code NotYet}). The cost and reward math here is pure (decisions D4 and F): what a run costs
  * and pays, the same on the server and in the altar's screen.
  * <p>
  * The order matters: the rush trophy's item model picks its emblem by {@link #ordinal()} (the item property
@@ -45,6 +45,14 @@ public enum Rush implements StringRepresentable {
     /** A win's splitters and coins: this many times a single win's splitters and the bosses' mean coin loot (spec §3). */
     public static final double REWARD = 1.5;
 
+    /**
+     * B3a decision F: bosses the Great Rush leaves out until B3b builds their act: the First Ascendant, whose fight needs
+     * the Zenith. A holder class, because an enum's own static fields are not yet set while its constants are made.
+     */
+    private static final class NotYet {
+        static final Set<String> IN_GREAT = Set.of("first_ascendant");
+    }
+
     private final String key;
     private final List<ResourceLocation> bosses;
     /** {@link #coins()}, computed on first use (it needs the registries) and kept: the altar's screen asks every frame. */
@@ -52,7 +60,7 @@ public enum Rush implements StringRepresentable {
 
     Rush(String key, @Nullable Set<String> members) {
         this.key = key;
-        this.bosses = BossReference.BOSSES.stream().filter(id -> members == null || members.contains(id))
+        this.bosses = BossReference.BOSSES.stream().filter(id -> members == null ? !NotYet.IN_GREAT.contains(id) : members.contains(id))
                 .map(id -> ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, id)).toList();
         this.coins = Suppliers.memoize(this::computeCoins);
     }

@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "G": {
+      "item": "minecraft:gold_ingot"
+    },
+    "I": {
+      "item": "celestialascent:imperial_plating"
+    },
+    "S": {
+      "item": "celestialascent:stardust"
+    },
+    "T": {
+      "item": "celestialascent:titan_shard"
+    },
+    "V": {
+      "item": "celestialascent:void_essence"
+    }
+  },
+  "pattern": [
+    "TST",
+    "VGV",
+    "ISI"
+  ],
+  "result": {
+    "count": 1,
+    "id": "celestialascent:zenith_sigil"
+  }
+}

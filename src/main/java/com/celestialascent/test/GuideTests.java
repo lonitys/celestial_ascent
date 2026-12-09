@@ -606,7 +606,7 @@ public final class GuideTests {
             h.assertTrue(en.containsKey(name) && de.containsKey(name), "the boss's name in both languages: " + name);
         }
         CoreTests.eq(h, "III", ((TranslatableContents) lines.get(1).getContents()).getArgs()[1], "the Frost Titan's tier III");
-        CoreTests.eq(h, "V", ((TranslatableContents) lines.get(BossReference.BOSSES.size()).getContents()).getArgs()[1], "the Void Sovereign's tier V");
+        CoreTests.eq(h, "V", ((TranslatableContents) lines.get(BossReference.BOSSES.indexOf("void_sovereign") + 1).getContents()).getArgs()[1], "the Void Sovereign's tier V");
         for (String key : List.of(GuideUi.TIERS, GuideUi.TIER_WON, GuideUi.TIER_NONE)) {
             h.assertTrue(en.containsKey(key) && de.containsKey(key) && !en.get(key).equals(de.get(key)), "both languages have " + key + " (run runData?)");
         }
@@ -666,6 +666,9 @@ public final class GuideTests {
             if (b instanceof VoidSovereign) {
                 CoreTests.eq(h, Abyss.VOID_WRAITH.get(), shown, "the Void Sovereign shows its Void Wraiths");
                 CoreTests.eq(h, null, own, "the Void Sovereign calls no boss minions");
+            } else if (b instanceof com.celestialascent.ascendant.FirstAscendant) {
+                CoreTests.eq(h, null, own, "the First Ascendant calls no boss minions: his echoes are his own (decision E10)");
+                CoreTests.eq(h, null, shown, "and shows none");
             } else {
                 CoreTests.eq(h, own, shown, id + " shows its own minion");
                 if (b.fullAnimationSet()) h.assertTrue(own != null, id + " has the full 2.0 set, so its minion too");

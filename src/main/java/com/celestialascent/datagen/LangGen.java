@@ -297,6 +297,7 @@ public class LangGen extends LanguageProvider {
         nebulaLeviathan();
         sunHerald();
         voidSovereign();
+        firstAscendant();
         difficulty();
         ascension();
         trial();
@@ -571,6 +572,26 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.void_chains", "Void chains: stay within 8 blocks of it!");
         add("message.celestialascent.hint.unmaking", "The Unmaking: leave each circle before it strikes!");
         add("message.celestialascent.hint.abyssal_throne", "The floor crumbles from the edge: get close to it!");
+    }
+
+    /** B3a: the First Ascendant. Tasks 9 to 15 and 22 add his fight's lines. */
+    private void firstAscendant() {
+        add("entity.celestialascent.first_ascendant", "First Ascendant");
+        add("boss.celestialascent.first_ascendant.the", "The First Ascendant");
+        add("boss.celestialascent.first_ascendant.epithet", "Fallen Crown of the Four Realms");
+        add("boss.celestialascent.first_ascendant.stage2", "Realm of the Ender");
+        add("boss.celestialascent.first_ascendant.stage3", "Realm of the Stars");
+        add("boss.celestialascent.first_ascendant.stage4", "Realm of the Void");
+        add("boss.celestialascent.first_ascendant.stage5", "Ascended");
+        add("boss.celestialascent.first_ascendant.realm.elements", "Realm of the Elements");
+        add("boss.celestialascent.first_ascendant.realm.ender", "Realm of the Ender");
+        add("boss.celestialascent.first_ascendant.realm.stars", "Realm of the Stars");
+        add("boss.celestialascent.first_ascendant.realm.void", "Realm of the Void");
+        add("item.celestialascent.zenith_sigil", "Zenith Sigil");
+        add("item.celestialascent.spark_of_the_first", "Spark of the First");
+        add("tooltip.celestialascent.spark_of_the_first", "Used for stage V of your gear once Evolution 2.0 arrives.");
+        add("constellation.celestialascent.crown", "The Crown");
+        add("jei.celestialascent.where.zenith", "Use a Zenith Sigil on the Ascension Altar once you have beaten the Void Sovereign: the ascent leads up to the Zenith's throne.");
     }
 
     // ---- B1: boss difficulty (the chat line when a boss adapts to the players' gear) ----

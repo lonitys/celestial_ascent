@@ -129,6 +129,14 @@ public class RecipeGen extends RecipeProvider {
         sigil(out, Element.TIDE, Items.PRISMARINE_SHARD, Items.NAUTILUS_SHELL);
         sigil(out, Element.STORM, Items.LIGHTNING_ROD, Items.AMETHYST_SHARD);
         sigil(out, Element.MAGMA, Items.MAGMA_CREAM, Items.BLAZE_ROD);
+
+        // B3a: the Zenith Sigil, the cost of one ascent: materials of the four realms.
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, com.celestialascent.ascendant.Ascendant.ZENITH_SIGIL.get())
+                .pattern("TST").pattern("VGV").pattern("ISI")
+                .define('T', Titans.TITAN_SHARD).define('S', com.celestialascent.stars.Stars.STARDUST)
+                .define('V', com.celestialascent.abyss.Abyss.VOID_ESSENCE).define('G', Items.GOLD_INGOT)
+                .define('I', com.celestialascent.empire.Empire.IMPERIAL_PLATING)
+                .unlockedBy("has_void_essence", has(com.celestialascent.abyss.Abyss.VOID_ESSENCE)).save(out);
     }
 
     private void sigil(RecipeOutput out, Element e, Item corner, Item edge) {

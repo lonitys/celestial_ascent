@@ -1,6 +1,7 @@
 package com.celestialascent.boss;
 
 import com.celestialascent.abyss.Abyss;
+import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
@@ -32,7 +33,7 @@ public final class BossSummons {
 
     private static final Supplier<List<Summon>> ALL = Suppliers.memoize(BossSummons::build);
 
-    /** Every summon in ladder order (titans, the dragon, the empire, the stars, the abyss). */
+    /** Every summon in ladder order (titans, the dragon, the empire, the stars, the abyss, the Zenith). */
     public static List<Summon> all() {
         return ALL.get();
     }
@@ -65,6 +66,7 @@ public final class BossSummons {
         out.add(new Summon(Stars.LEVIATHAN, List.of(stack(Stars.LEVIATHAN_ALTAR, 1), stack(Stars.STARDUST, 16)), WHERE + "fallen_stars"));
         out.add(new Summon(Stars.HERALD, List.of(stack(Stars.HERALD_ALTAR, 1), stack(Stars.STARDUST, 16)), WHERE + "herald"));
         out.add(new Summon(Abyss.VOID_SOVEREIGN, List.of(stack(Abyss.ABYSSAL_BEACON, 1)), WHERE + "abyss"));
+        out.add(new Summon(Ascendant.FIRST_ASCENDANT, List.of(stack(Abyss.ASCENSION_ALTAR, 1), stack(Ascendant.ZENITH_SIGIL, 1)), WHERE + "zenith"));
         return List.copyOf(out);
     }
 }

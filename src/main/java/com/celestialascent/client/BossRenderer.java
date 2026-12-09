@@ -27,13 +27,22 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
     private final ResourceLocation[] stageTextures;
 
     public BossRenderer(EntityRendererProvider.Context ctx, String name, float shadow) {
+        this(ctx, name, shadow, true);
+    }
+
+    /**
+     * @param stageTextures false for a boss with one texture for every stage (the First Ascendant: his realm look is bone
+     *                      visibility, B3a decision E4c): &lt;name&gt;.png for all three
+     */
+    public BossRenderer(EntityRendererProvider.Context ctx, String name, float shadow, boolean stageTextures) {
         super(ctx, new HeadLookModel<>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, name), CelestialBoss::headLooks));
         this.shadowRadius = shadow;
         addRenderLayer(new AutoGlowingGeoLayer<>(this)); // glow masks follow the stage texture (<texture>_glowmask.png)
-        this.stageTextures = new ResourceLocation[]{
-                ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/" + name + ".png"),
+        ResourceLocation base = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/" + name + ".png");
+        this.stageTextures = stageTextures ? new ResourceLocation[]{base,
                 ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/" + name + "_stage2.png"),
-                ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/" + name + "_stage3.png")};
+                ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/" + name + "_stage3.png")}
+                : new ResourceLocation[]{base, base, base};
     }
 
     /** The boss, then the shell of its projectile ward while it is up (and fading). */

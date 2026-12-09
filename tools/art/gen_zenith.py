@@ -6,9 +6,11 @@ Writes (under the mod's assets):
   textures/block/zenith_bricks.png            four courses of pale gold bricks in dark mortar
   textures/block/zenith_lamp_<realm>.png      a gate lamp, dark: its realm's colour dimmed behind a gold frame
   textures/block/zenith_lamp_<realm>_on.png   the same lamp lit: its realm's colour bright, white at the middle
+  textures/item/zenith_sigil.png              a gold ring with a pale star and the four realms' colours
+  textures/item/spark_of_the_first.png        a white-gold four-pointed spark in a soft glow
 Run from tools/art: python gen_zenith.py
 """
-from common import Canvas, mix, tile_noise
+from common import Canvas, hexc, mix, tile_noise
 
 PALE = ['#5c5240', '#8a7d5e', '#b4a67e', '#d2c49a', '#e8dcb4', '#f8f0d4']   # dark .. light
 GOLD = ['#5a3c0c', '#8a6216', '#b88a24', '#e0b23a', '#f6d674', '#fff2c0']
@@ -87,6 +89,37 @@ def zenith_lamp(realm, lit):
     return cv
 
 
+def zenith_sigil():
+    """A gold ring (radius 6.5 to 4.5) with a pale star at its middle and a dot of each realm's colour at its four
+    points: south Elements, east Ender, north Stars, west Void (the gates' sides)."""
+    cv = Canvas()
+    for y in range(16):
+        for x in range(16):
+            r = ((x - 7.5) ** 2 + (y - 7.5) ** 2) ** 0.5
+            if 4.5 <= r <= 6.5:
+                cv.put(x, y, GOLD[4] if y < 8 else GOLD[2])
+    for x, y in [(7, 6), (8, 6), (6, 7), (7, 7), (8, 7), (9, 7), (6, 8), (7, 8), (8, 8), (9, 8), (7, 9), (8, 9)]:
+        cv.put(x, y, GOLD[5])
+    for realm, (x, y) in {'elements': (7, 14), 'ender': (14, 7), 'stars': (8, 1), 'void': (1, 8)}.items():
+        cv.put(x, y, REALMS[realm])
+    return cv
+
+
+def spark_of_the_first():
+    """A four-pointed spark, white at its heart, gold toward its tips, in a faint pale glow."""
+    cv = Canvas()
+    for y in range(16):
+        for x in range(16):
+            dx, dy = abs(x - 7.5), abs(y - 7.5)
+            if min(dx, dy) < 1 and max(dx, dy) < 7:
+                cv.put(x, y, '#ffffff' if max(dx, dy) < 2 else GOLD[5] if max(dx, dy) < 4.5 else GOLD[4])
+            elif dx + dy < 4:
+                cv.put(x, y, GOLD[5])
+            elif (dx * dx + dy * dy) ** 0.5 < 5.5:
+                cv.put(x, y, hexc(PALE[5], 90))
+    return cv
+
+
 if __name__ == '__main__':
     zenith_stone().save('textures/block/zenith_stone.png')
     zenith_seam_stone().save('textures/block/zenith_seam_stone.png')
@@ -94,4 +127,6 @@ if __name__ == '__main__':
     for realm in REALMS:
         zenith_lamp(realm, False).save('textures/block/zenith_lamp_%s.png' % realm)
         zenith_lamp(realm, True).save('textures/block/zenith_lamp_%s_on.png' % realm)
+    zenith_sigil().save('textures/item/zenith_sigil.png')
+    spark_of_the_first().save('textures/item/spark_of_the_first.png')
     print('wrote the Zenith textures')

@@ -1376,6 +1376,11 @@
         "type": "projecte:item",
         "emc_value": 500000000,
         "id": "celestialascent:trial_star"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 600000000,
+        "id": "celestialascent:spark_of_the_first"
       }
     ]
   }

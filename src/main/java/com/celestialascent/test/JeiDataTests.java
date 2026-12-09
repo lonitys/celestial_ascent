@@ -62,7 +62,7 @@ public final class JeiDataTests {
     @GameTest(template = CoreTests.FLOOR)
     public static void bossDropsMatchLootTables(GameTestHelper h) {
         var server = h.getLevel().getServer();
-        h.assertTrue(BossDrops.all().size() == 10, "ten bosses have drop tables, got " + BossDrops.all().size());
+        h.assertTrue(BossDrops.all().size() == 11, "eleven bosses have drop tables, got " + BossDrops.all().size());
         for (BossDrops.Entry e : BossDrops.all()) {
             EntityType<?> type = e.type().get();
             LootTable table = server.reloadableRegistries().getLootTable(type.getDefaultLootTable());
@@ -95,7 +95,7 @@ public final class JeiDataTests {
             // 35% per kill: in 64 rolls a book must turn up (and not every time).
             h.assertTrue(books > 5 && books < 50, type.getDescriptionId() + ": " + books + " books in 64 rolls");
         }
-        h.assertTrue(BossSummons.all().size() == 11, "ten bosses and the Ender Dragon can be summoned, got " + BossSummons.all().size());
+        h.assertTrue(BossSummons.all().size() == 12, "eleven bosses and the Ender Dragon can be summoned, got " + BossSummons.all().size());
         for (BossSummons.Summon s : BossSummons.all()) {
             h.assertTrue(!BossSummons.drops(s).isEmpty(), s.type().get().getDescriptionId() + " shows its drops");
         }

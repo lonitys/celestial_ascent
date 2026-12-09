@@ -122,13 +122,13 @@ public final class AscensionItemsTests {
         h.succeed();
     }
 
-    /** The creative tab (and so JEI) shows the ten splitters, in ladder order, right after the plain one. */
+    /** The creative tab (and so JEI) shows a splitter per boss, in ladder order, right after the plain one. */
     @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
     public static void tabShowsTheTenSplitters(GameTestHelper h) {
         List<Supplier<ItemStack>> extras = CAReg.TAB_EXTRAS.get(AscensionItems.SPLITTER);
         h.assertTrue(extras != null, "variants after the splitter");
-        CoreTests.eq(h, 10, extras.size(), "one per boss");
-        for (int i = 0; i < 10; i++) {
+        CoreTests.eq(h, BossReference.BOSSES.size(), extras.size(), "one per boss");
+        for (int i = 0; i < BossReference.BOSSES.size(); i++) {
             CoreTests.eq(h, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, BossReference.BOSSES.get(i)),
                     AscensionItems.bossOf(extras.get(i).get()), "variant " + i);
         }
