@@ -29,6 +29,7 @@ import java.util.List;
  * Trial's grid ({@code TrialArena.Grid}) in the Zenith's own dimension. The template is
  * {@code data/celestialascent/structure/zenith/throne.nbt}, written by {@code tools/make_zenith_arena.py}, whose constants
  * mirror these.
+ * <p>Kept parallel to {@code TrialArena}: a fix to one belongs in the other.
  */
 public final class ZenithArena {
     private ZenithArena() {}
@@ -55,8 +56,8 @@ public final class ZenithArena {
     /** The knight faces south (+z), towards the arrival, as he rises from the throne. */
     public static final float BOSS_YAW = 0f;
     /** Arrival spots relative to C's centre: columns 1.5 apart round the pad's axis, rows from the pad towards C, all on the south island. */
-    static final double[] ARRIVAL_X = {0, -1.5, 1.5, -3, 3, -4.5, 4.5};
-    static final double[] ARRIVAL_Z = {20, 18.5, 17, 15.5, 14};
+    private static final double[] ARRIVAL_X = {0, -1.5, 1.5, -3, 3, -4.5, 4.5};
+    private static final double[] ARRIVAL_Z = {20, 18.5, 17, 15.5, 14};
     /** How many players arrive on spots of their own; a larger roster shares them from the first again. */
     public static final int ARRIVAL_SPOTS = ARRIVAL_X.length * ARRIVAL_Z.length;
 

@@ -12,6 +12,9 @@ import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.IntArrayTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.resources.ResourceLocation;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -90,6 +93,58 @@ public final class RunKindSaveTests {
         CoreTests.eq(h, TrialRun.Kind.RUSH, back.kind(), "as a rush");
         CoreTests.eq(h, new RunArena(ArenaKind.COLOSSEUM, TrialTestKit.NOWHERE, 7, new BlockPos(14336, 101, 2048)), back.arena(),
                 "with one colosseum from its loose fields");
+        h.succeed();
+    }
+
+    /**
+     * The literal B2b keys (as {@code TrialRun.save} wrote them at 1120fb8d): a rush save still writes them, and a hand-built
+     * B2b tag, with no "Arena" and no "Kind", loads as a rush in a colosseum with the same level, slot and centre. A rename of
+     * one of these keys in both save and load would drop every old save, and only this test would notice.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = SAVE)
+    public static void theLiteralB2bKeysArePinned(GameTestHelper h) {
+        BlockPos centre = new BlockPos(14336, 101, 2048);
+        CompoundTag fresh = rushRun().save(h.getLevel().registryAccess());
+        h.assertTrue(fresh.contains("Level") && fresh.contains("Slot") && fresh.contains("Centre") && fresh.contains("Rush"),
+                "a rush save has the literal keys Level, Slot, Centre and Rush");
+        CoreTests.eq(h, "celestialascent:trial/colosseum", fresh.getString("Arena"), "the colosseum's literal template id");
+        CoreTests.eq(h, 7, fresh.getInt("Slot"), "Slot");
+        CoreTests.eq(h, centre, NbtUtils.readBlockPos(fresh, "Centre").orElse(null), "Centre");
+        CoreTests.eq(h, "titans", fresh.getString("Rush"), "Rush");
+        CoreTests.eq(h, TrialTestKit.NOWHERE.location().toString(), fresh.getString("Level"), "Level");
+
+        UUID id = UUID.randomUUID(), starter = UUID.randomUUID();
+        CompoundTag altar = new CompoundTag();
+        altar.putString("Dim", TrialTestKit.NOWHERE.location().toString());
+        altar.put("Pos", NbtUtils.writeBlockPos(new BlockPos(3, 4, 5)));
+        ListTag roster = new ListTag();
+        roster.add(NbtUtils.createUUID(starter));
+        CompoundTag old = new CompoundTag();
+        old.putUUID("Id", id);
+        old.put("Altar", altar);
+        old.putString("Level", TrialTestKit.NOWHERE.location().toString());
+        old.putInt("Slot", 7);
+        old.put("Centre", NbtUtils.writeBlockPos(centre));
+        old.putString("Rush", "titans");
+        old.putInt("Tier", 2);
+        old.put("Timings", new IntArrayTag(TrialTimings.FAST.toArray()));
+        old.putUUID("Starter", starter);
+        old.put("Paid", new ListTag());
+        old.put("Roster", roster);
+        old.put("Active", new ListTag());
+        old.putInt("BossIndex", 0);
+        old.putString("Phase", "ARRIVING");
+        old.putLong("Deadline", 40);
+        old.putLong("StartTick", -1);
+        old.putLong("DeathTick", -1);
+        old.putLong("LastSeen", 0);
+        old.putLong("TimeTicks", -1);
+        TrialRun back = TrialRun.load(old, h.getLevel().registryAccess());
+        h.assertTrue(back != null, "a hand-built B2b save loads");
+        CoreTests.eq(h, TrialRun.Kind.RUSH, back.kind(), "as a rush");
+        CoreTests.eq(h, Rush.TITANS, back.rush(), "its rush");
+        CoreTests.eq(h, new RunArena(ArenaKind.COLOSSEUM, TrialTestKit.NOWHERE, 7, centre), back.arena(),
+                "a colosseum with the same level, slot and centre");
         h.succeed();
     }
 

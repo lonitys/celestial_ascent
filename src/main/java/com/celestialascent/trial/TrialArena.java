@@ -41,6 +41,7 @@ import java.util.UUID;
  * fresh at every run's start on a fixed grid ({@link Grid}, one slot per run), force-loaded for the run's life, swept
  * between bosses (decision D10). Every boss's home is the arena's centre C, the air block over the floor's middle. The
  * constants here match the template's script.
+ * <p>Kept parallel to {@code ZenithArena}: a fix to one belongs in the other.
  */
 public final class TrialArena {
     private TrialArena() {}

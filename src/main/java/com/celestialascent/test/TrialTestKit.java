@@ -6,6 +6,7 @@ import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.progress.Progress;
+import com.celestialascent.trial.ArenaKind;
 import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
 import com.celestialascent.trial.RunArena;
@@ -311,18 +312,9 @@ final class TrialTestKit {
         return c;
     }
 
-    /** Takes an arena away: every entity in its box but players, every block of the template's box, its chunks let go. */
+    /** Takes a colosseum away: see {@link #clearArena(ServerLevel, RunArena)}; the slot is not used by the clearing. */
     static void clearArena(ServerLevel level, BlockPos c) {
-        TrialArena.sweep(level, c);
-        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, TrialArena.box(c))) e.discard();
-        for (ExperienceOrb o : level.getEntitiesOfClass(ExperienceOrb.class, TrialArena.box(c))) o.discard();
-        BlockPos from = c.offset(TrialArena.OFFSET);
-        BlockPos to = from.offset(TrialArena.SIZE.getX() - 1, TrialArena.SIZE.getY() - 1, TrialArena.SIZE.getZ() - 1);
-        BlockState air = Blocks.AIR.defaultBlockState();
-        for (BlockPos p : BlockPos.betweenClosed(from, to)) {
-            if (!level.getBlockState(p).isAir()) level.setBlock(p, air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
-        }
-        TrialArena.force(level, c, false);
+        clearArena(level, new RunArena(ArenaKind.COLOSSEUM, level.dimension(), 0, c));
     }
 
     /** Takes any kind of arena away (B3a): every entity in its box but players, every block of its template's box, its chunks let go. */

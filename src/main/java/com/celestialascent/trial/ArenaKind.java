@@ -38,46 +38,75 @@ public enum ArenaKind {
 
     /** The template's corner relative to C. */
     public Vec3i templateOffset() {
-        return this == COLOSSEUM ? TrialArena.OFFSET : ZenithArena.OFFSET;
+        return switch (this) {
+            case COLOSSEUM -> TrialArena.OFFSET;
+            case ZENITH -> ZenithArena.OFFSET;
+        };
     }
 
     /** The template's size. */
     public Vec3i templateSize() {
-        return this == COLOSSEUM ? TrialArena.SIZE : ZenithArena.SIZE;
+        return switch (this) {
+            case COLOSSEUM -> TrialArena.SIZE;
+            case ZENITH -> ZenithArena.SIZE;
+        };
     }
 
     public boolean place(ServerLevel level, BlockPos centre) {
-        return this == COLOSSEUM ? TrialArena.place(level, centre) : ZenithArena.place(level, centre);
+        return switch (this) {
+            case COLOSSEUM -> TrialArena.place(level, centre);
+            case ZENITH -> ZenithArena.place(level, centre);
+        };
     }
 
     public void force(ServerLevel level, BlockPos centre, boolean on) {
-        if (this == COLOSSEUM) TrialArena.force(level, centre, on);
-        else ZenithArena.force(level, centre, on);
+        switch (this) {
+            case COLOSSEUM -> TrialArena.force(level, centre, on);
+            case ZENITH -> ZenithArena.force(level, centre, on);
+        }
     }
 
     public AABB box(BlockPos centre) {
-        return this == COLOSSEUM ? TrialArena.box(centre) : ZenithArena.box(centre);
+        return switch (this) {
+            case COLOSSEUM -> TrialArena.box(centre);
+            case ZENITH -> ZenithArena.box(centre);
+        };
     }
 
     public boolean inside(BlockPos centre, Vec3 at) {
-        return this == COLOSSEUM ? TrialArena.inside(centre, at) : ZenithArena.inside(centre, at);
+        return switch (this) {
+            case COLOSSEUM -> TrialArena.inside(centre, at);
+            case ZENITH -> ZenithArena.inside(centre, at);
+        };
     }
 
     public Vec3 arrival(BlockPos centre, int index) {
-        return this == COLOSSEUM ? TrialArena.arrival(centre, index) : ZenithArena.arrival(centre, index);
+        return switch (this) {
+            case COLOSSEUM -> TrialArena.arrival(centre, index);
+            case ZENITH -> ZenithArena.arrival(centre, index);
+        };
     }
 
     public float arrivalYaw(int index) {
-        return this == COLOSSEUM ? TrialArena.arrivalYaw(index) : ZenithArena.arrivalYaw(index);
+        return switch (this) {
+            case COLOSSEUM -> TrialArena.arrivalYaw(index);
+            case ZENITH -> ZenithArena.arrivalYaw(index);
+        };
     }
 
     /** Where a run's boss spawns: the colosseum's C (B2b decision E), the throne's dais. */
     public Vec3 bossSpawn(BlockPos centre) {
-        return this == COLOSSEUM ? new Vec3(centre.getX() + 0.5, centre.getY(), centre.getZ() + 0.5) : ZenithArena.bossSpawn(centre);
+        return switch (this) {
+            case COLOSSEUM -> new Vec3(centre.getX() + 0.5, centre.getY(), centre.getZ() + 0.5);
+            case ZENITH -> ZenithArena.bossSpawn(centre);
+        };
     }
 
     /** The spawned boss's yaw: 0 (south) for both. */
     public float bossYaw() {
-        return this == COLOSSEUM ? 0f : ZenithArena.BOSS_YAW;
+        return switch (this) {
+            case COLOSSEUM -> 0f;
+            case ZENITH -> ZenithArena.BOSS_YAW;
+        };
     }
 }
