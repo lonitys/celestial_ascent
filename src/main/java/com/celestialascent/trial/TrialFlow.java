@@ -137,8 +137,9 @@ public final class TrialFlow {
     /**
      * Drops the run's active players who are gone: offline, in another level, dead, a spectator, or out of the arena's box.
      * One out of the box but still in the run's level, alive and playing (flown over the barriers, fallen through the floor,
-     * moved by a command) is told why (final fix: "You left the arena: you are out of the Trial.") and brought back to the
-     * altar: in the trial dimension the rest of the level is the void. A return that throws is logged
+     * moved by a command) is told why (final fix: "You left the arena: you are out of the Trial." or the Zenith's line, by
+     * the run's kind) and brought back to the run's altar: in an arena dimension the rest of the level is the void. A return
+     * that throws is logged
      * ({@link #returnSafely}): it stops neither the tick nor the others.
      */
     private static void dropTheGone(MinecraftServer server, ServerLevel level, TrialRun run) {
@@ -237,7 +238,12 @@ public final class TrialFlow {
         boss.setAscensionTier(run.tier());
         boss.setHome(c);
         if (run.kind() == TrialRun.Kind.ZENITH && boss instanceof RunLinked linked) linked.setRunId(run.id()); // his own link, no rush flag (decision D4)
-        else boss.setRushRun(run.id());
+        else {
+            if (run.kind() == TrialRun.Kind.ZENITH && ZENITH_UNLINKED_WARNED.add(id)) { // once per boss type: it would lose the ascent's loot and records
+                LOGGER.warn("Trial run {}: the Zenith's boss {} does not implement RunLinked, falling back to a rush link", run.id(), id);
+            }
+            boss.setRushRun(run.id());
+        }
         run.fighting(boss.getUUID(), now); // before it joins: the join check (TrialEvents) knows it
         if (level.addFreshEntity(boss)) {
             run.spawned(now); // the clock starts at the first boss's own spawn, not at a refused one (Task 17 fix)
@@ -270,8 +276,9 @@ public final class TrialFlow {
      * wins), the best times (D16), the lines. The winners are the players held at the last boss's death and online now:
      * one who died during its death scene too (all of it owed, TrialRewards.give); one who logged out meanwhile gets
      * nothing. A winner already out of the arena (who gave up by the beacon, or died and respawned at the altar, during
-     * the death scene) gets what did not fit at once (Task 19 fix). A ZENITH run (B3a decision D1) only goes to
-     * RETURNING, the arena swept: his loot was handed out at his death.
+     * the death scene) gets what did not fit at once (Task 19 fix). A ZENITH run (B3a decision D1) pays no Trial rewards
+     * and keeps no best times, and sends no rush line: it only goes to RETURNING with the arena swept and the winners'
+     * leftovers delivered, as his loot was handed out at his death.
      */
     static void win(MinecraftServer server, ServerLevel level, TrialRun run, long now) {
         long ticks = Math.max(0, (run.deathTick() >= 0 ? run.deathTick() : now) - run.startTick());
@@ -550,6 +557,9 @@ public final class TrialFlow {
         bar.setProgress(Mth.clamp(left / (float) Math.max(1, total), 0f, 1f));
         bar.setVisible(true);
     }
+
+    /** The boss types of ZENITH runs already warned about for not implementing {@link RunLinked} ({@link #spawnBoss}). */
+    private static final java.util.Set<ResourceLocation> ZENITH_UNLINKED_WARNED = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     static Component bossName(ResourceLocation boss) {
         return Component.translatable("entity." + boss.getNamespace() + "." + boss.getPath());

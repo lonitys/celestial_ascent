@@ -59,7 +59,7 @@ public final class TrialRuns extends SavedData {
         return null;
     }
 
-    /** The run this player is active in, or null. */
+    /** The run this player is active in, or null (a player's id: the run they are active in; for a boss see {@link #runOf(CelestialBoss)}). */
     public @Nullable TrialRun runOf(UUID player) {
         for (TrialRun r : runs.values()) if (r.isActive(player)) return r;
         return null;

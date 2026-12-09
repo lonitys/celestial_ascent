@@ -153,7 +153,7 @@ public final class TrialRun {
 
     /** What the run's lines call it: the rush's title, or the Zenith's boss by name. */
     public MutableComponent title() {
-        return kind == Kind.ZENITH ? Component.translatable("entity." + ZENITH_BOSS.getNamespace() + "." + ZENITH_BOSS.getPath()) : rush.title();
+        return kind == Kind.ZENITH ? TrialFlow.bossName(ZENITH_BOSS).copy() : rush.title();
     }
 
     public AscensionTier tier() { return tier; }

@@ -60,10 +60,11 @@ public enum ArenaKind {
     }
 
     public void force(ServerLevel level, BlockPos centre, boolean on) {
-        switch (this) {
-            case COLOSSEUM -> TrialArena.force(level, centre, on);
-            case ZENITH -> ZenithArena.force(level, centre, on);
-        }
+        Runnable forced = switch (this) { // an expression: a third kind without a case does not compile
+            case COLOSSEUM -> () -> TrialArena.force(level, centre, on);
+            case ZENITH -> () -> ZenithArena.force(level, centre, on);
+        };
+        forced.run();
     }
 
     public AABB box(BlockPos centre) {

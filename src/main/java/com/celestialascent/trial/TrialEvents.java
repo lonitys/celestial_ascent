@@ -53,7 +53,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The Trial's listeners (B2b decision J): the tick, deaths, the respawn, login and logout, level changes, the no-building
- * rule, the server's stop and start (decision D15: refunds and returns), a stale rush boss joining.
+ * rule, the server's stop and start (decision D15: refunds and returns), a stale rush boss joining. They serve every run
+ * kind (the Trial's colosseum and B3a's Zenith) through the run link ({@link TrialRuns#runOf}: a player's id, or a boss's
+ * rush link or {@link RunLinked} link).
  * <p>
  * How a death, a respawn, a logout and a change of level meet the flow: each takes the player out of the run's active set
  * at once, in its own event, before the flow's next step (which only drops players it finds gone: offline, elsewhere,

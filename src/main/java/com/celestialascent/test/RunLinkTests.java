@@ -124,6 +124,12 @@ public final class RunLinkTests {
         TrialRuns runs = TrialRuns.get(server);
         TrialRun lost = zenithNowhere(-11, p, Items.GOLD_INGOT);
         TrialRun off = zenithNowhere(-12, p, Items.EMERALD);
+        TrialTestKit.afterTest(h, () -> { // also on a failure: a refund entry for this deleted player would stay in the world for good
+            runs.remove(lost);
+            runs.remove(off);
+            runs.takePendingReturn(p.getUUID());
+            com.celestialascent.trial.PendingItems.get(server).take(p.getUUID());
+        });
         h.assertTrue(runs.add(lost), "the first run is added");
         TrialFlow.fail(server, lost);
         h.assertTrue(runs.byId(lost.id()) == null, "the failed run is over");
