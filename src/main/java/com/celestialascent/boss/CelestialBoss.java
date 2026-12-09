@@ -3579,7 +3579,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * Hands one stack of a loot recipient's share over (B3a decision H): at the feet of a recipient here and alive
      * ({@link #giveOwned}), else at the drop spot, owned by them, as every boss has always done. The First Ascendant
-     * overrides it in a Zenith run: his loot goes through the Trial's give/owe path, never onto the floor.
+     * overrides it in a Zenith run: each participant's loot goes through the Trial's give/owe path, never dropped (the XP
+     * orbs, and the plain loot drop when no participant qualifies, still land at the drop spot, as for any boss).
      */
     protected void giveLoot(ServerLevel sl, UUID id, @org.jetbrains.annotations.Nullable ServerPlayer sp, boolean here, ItemStack stack) {
         if (here) giveOwned(sl, sp, stack);

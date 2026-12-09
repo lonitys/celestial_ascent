@@ -12,10 +12,13 @@ import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialTimings;
 import com.celestialascent.zenith.ZenithStart;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -53,7 +56,9 @@ final class ZenithTestKit {
     /**
      * A ZENITH run on the placed throne at test {@code k}'s grid (ZENITH_FAST), the players on the pad, held by the test. The
      * knight, once he comes, has no AI: the tests drive him, and from Task 10 on his attacks would hit the test players once
-     * their own 60 unhurtable ticks are over. Call it at the test's start (it registers a tick callback).
+     * their own 60 unhurtable ticks are over. He is spawned by the flow's own tick and gets {@code noAi} from this callback,
+     * so his AI runs once before it (the spawn path is production code); the intro holds him through that tick, and the
+     * kit's tests that give him attacks must account for it. Call it at the test's start (it registers a tick callback).
      */
     static TrialRun throneRun(GameTestHelper h, int k, GlobalPos altar, List<ItemStack> paid, ServerPlayer... players) {
         TrialTestKit.zenithArena(h, k);
@@ -87,6 +92,10 @@ final class ZenithTestKit {
                 k.setHealth(k.getMaxHealth());
                 strike(k, p);
             }
+            if (k.lootShare(p.getUUID()) < need) {
+                throw new GameTestAssertException("no loot share after 10 strikes: " + p.getGameProfile().getName() + " holds "
+                        + k.lootShare(p.getUUID()) + " of the " + need + " needed");
+            }
         }
         k.setHealth(k.getMaxHealth() * (FirstAscendant.BREAK + 0.02f));
         strike(k, players[0]);
@@ -96,6 +105,15 @@ final class ZenithTestKit {
     private static void strike(FirstAscendant k, ServerPlayer p) {
         k.invulnerableTime = 0;
         k.hurt(p.damageSources().playerAttack(p), 1e6f);
+    }
+
+    /** Whether the player was sent this translatable line on the action bar (an overlay message), not in chat. */
+    static boolean receivedOnActionBar(ServerPlayer p, String key) {
+        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return false;
+        for (Object o : channel.outboundMessages()) {
+            if (o instanceof ClientboundSystemChatPacket chat && chat.overlay() && key(chat.content()).equals(key)) return true;
+        }
+        return false;
     }
 
     /** The translation key of a component (a refusal), or "" for a literal one. */

@@ -91,7 +91,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     /**
      * In a Zenith run (B3a decision H) each participant's loot goes through the Trial's give/owe path: only to one still
-     * active in the run, alive and inside the arena at the payout; never onto the floor. Summoned outside a run: as every boss.
+     * active in the run, alive and inside the arena at the payout. Their loot is never dropped (the inventory, else owed); the
+     * XP orbs, and the plain loot drop when no participant qualifies, still land at the drop spot as for any boss, and
+     * {@code TrialFlow.end} discards what is left. Summoned outside a run: as every boss.
      */
     @Override
     protected void giveLoot(ServerLevel sl, UUID id, @Nullable ServerPlayer sp, boolean here, ItemStack stack) {

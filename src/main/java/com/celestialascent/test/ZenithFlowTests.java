@@ -27,6 +27,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -49,6 +50,8 @@ public final class ZenithFlowTests {
         GlobalPos altar = TrialTestKit.ascensionAltar(h);
         ServerPlayer p = ZenithTestKit.worthy(h, new Vec3(8.5, 2, 6.5), 0);
         TrialRun run = ZenithTestKit.throneRun(h, TrialTestKit.K_Z_ARRIVAL, altar, List.of(), p);
+        // The global step is safe here: at one game time it is idempotent for every run of the batch (an arrival spawns once,
+        // dropTheGone repeats), so it only reads the bar a tick early.
         TrialFlow.tick(h.getLevel().getServer());
         h.assertTrue(run.bar().isVisible(), "the bar shows while arriving");
         CoreTests.eq(h, "zenith.celestialascent.bar.arrival", ZenithTestKit.key(run.bar().getName()), "the Zenith's own bar");
@@ -107,7 +110,7 @@ public final class ZenithFlowTests {
                 String who = p.getGameProfile().getName() + " " + p.getUUID();
                 CoreTests.eq(h, 1, sparks(p), who + " has one Spark of the First");
                 h.assertTrue(Progress.has(p, ZenithTestKit.KNIGHT), who + ": his kill recorded as any boss's");
-                h.assertTrue(Bosses2Tests.received(p, "zenith.celestialascent.return"), "the return counted down on the action bar");
+                h.assertTrue(ZenithTestKit.receivedOnActionBar(p, "zenith.celestialascent.return"), "the return counted down on the action bar");
                 h.assertTrue(p.position().distanceTo(Vec3.atCenterOf(altar.pos())) < 4, "back beside the altar");
             }
             CoreTests.eq(h, 0, sparks(gone), "the one who left the arena before the payout has no Spark");
@@ -122,6 +125,48 @@ public final class ZenithFlowTests {
                 h.assertFalse(Bosses2Tests.received(p, "trial.celestialascent.record"), "no Trial record line");
             }
             CoreTests.eq(h, recordsBefore, TrialRecords.get(server).save(new CompoundTag(), level.registryAccess()), "no best time kept");
+        });
+    }
+
+    /**
+     * A participant with a full inventory is owed the Spark (PendingItems; not in the inventory, nothing on the floor in the
+     * arena, as decision H says); after the return, outside the arena, delivery finds the inventory still full and drops it
+     * at their feet beside the altar with the delivery line (PendingItems.deliver), and nothing stays owed.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = FLOW, timeoutTicks = 500)
+    public static void aFullInventoryIsOwedThenDelivered(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        GlobalPos altar = TrialTestKit.ascensionAltar(h);
+        ServerPlayer p = ZenithTestKit.worthy(h, new Vec3(8.5, 2, 6.5), 0);
+        for (int i = 0; i < p.getInventory().items.size(); i++) p.getInventory().items.set(i, new ItemStack(Items.COBBLESTONE, 64));
+        TrialRun run = ZenithTestKit.throneRun(h, TrialTestKit.K_Z_FULL_INVENTORY, altar, List.of(), p);
+        boolean[] struck = {false}, returning = {false};
+        h.onEachTick(() -> {
+            if (run.phase() == TrialRun.Phase.RETURNING && !returning[0]) {
+                returning[0] = true;
+                CoreTests.eq(h, 0, sparks(p), "the Spark is not in the full inventory");
+                CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, run.arena().box(),
+                        e -> e.getItem().is(Ascendant.SPARK_OF_THE_FIRST.get())).size(), "nor on the arena's floor");
+                CoreTests.eq(h, 1, PendingItems.get(server).of(p.getUUID()).stream()
+                        .filter(s -> s.is(Ascendant.SPARK_OF_THE_FIRST.get())).mapToInt(ItemStack::getCount).sum(), "the Spark is owed");
+            }
+            FirstAscendant k = ZenithTestKit.knight(h, run);
+            if (struck[0] || k == null || k.tickCount < 1) return;
+            struck[0] = true;
+            ZenithTestKit.defeat(k, p);
+            h.assertTrue(k.isDeadOrDying(), "he fell to the blow past the break");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(returning[0], "the owed Spark was checked while returning");
+            h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the run ended after the return");
+            h.assertTrue(p.position().distanceTo(Vec3.atCenterOf(altar.pos())) < 4, "back beside the altar");
+            CoreTests.eq(h, 0, sparks(p), "the inventory is still full");
+            CoreTests.eq(h, List.of(), PendingItems.get(server).of(p.getUUID()), "nothing is owed any more");
+            h.assertTrue(Bosses2Tests.received(p, "trial.celestialascent.delivered"), "the delivery line was sent");
+            CoreTests.eq(h, 1, level.getEntitiesOfClass(ItemEntity.class, new AABB(altar.pos()).inflate(8),
+                    e -> e.getItem().is(Ascendant.SPARK_OF_THE_FIRST.get())).stream().mapToInt(e -> e.getItem().getCount()).sum(),
+                    "the Spark lies at their feet beside the altar");
         });
     }
 
