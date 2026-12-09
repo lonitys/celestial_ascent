@@ -2,6 +2,7 @@ package com.celestialascent.zenith;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.trial.TrialArena;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -54,8 +55,11 @@ public final class ZenithArena {
     public static final int BOX_BELOW = 25, TOP = 72;
     /** The fall rescue's line (decision G): a player below C.y - this (the floor - 12) is rescued. Above the box's bottom. */
     public static final int RESCUE_BELOW = 13;
-    /** The floor's top in the Zenith dimension (C.y - 1 of every slot on TrialArena.Grid.DEFAULT, decision C). */
-    public static final int FLOOR_TOP = 100;
+    /**
+     * The floor's top in the Zenith dimension (decision C): C.y - 1 of every slot on TrialArena.Grid.DEFAULT, read from it,
+     * so the no-run fallback's line ({@code FLOOR_TOP - RESCUE_BELOW + 1}) stays the runs' ({@code C.y - RESCUE_BELOW}).
+     */
+    public static final int FLOOR_TOP = TrialArena.Grid.DEFAULT.origin().getY() - 1;
     /**
      * Relative to C: the arrival pad (a floor block), the return beacon, the throne, the knight's spawn on the dais.
      * Mirrored in tools/make_zenith_arena.py (PAD, BEACON_Z, THRONE_Z, the dais, and the disc's, islands' and gates'

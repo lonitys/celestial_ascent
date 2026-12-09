@@ -222,6 +222,8 @@ final class TrialTestKit {
     static final int K_Z_ALTAR_TIER = 105, K_Z_SPLITTERS = 106;
     /** Task 8's fix: a full inventory is owed the Spark, delivered after the return (107 is free: the planned ids end at 104). */
     static final int K_Z_FULL_INVENTORY = 107;
+    /** Task 9's fix: a run's player below the line outside the box is the run's, not the no-run fallback's (108 is the next free id). */
+    static final int K_RESCUE_FALLBACK = 108;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

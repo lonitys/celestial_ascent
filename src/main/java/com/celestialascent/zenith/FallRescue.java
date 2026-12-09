@@ -4,8 +4,10 @@ import com.celestialascent.core.Travel;
 import com.celestialascent.trial.TrialFlow;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Map;
@@ -15,10 +17,12 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * The Zenith's fall rescue (B3a decision G): a player of an active ZENITH run inside its box, below the floor - 12, goes
  * to the arena's nearest safe floor (ZenithArena.safeFloor) and pays {@code min(maxHealth / 5, health - 1)} of
- * {@code zenith_fall}: never a death. Not twice within {@link #GUARD} ticks. A player in the Zenith dimension outside any
- * run (a stale chunk, a command) goes to their respawn point instead (planner's open question 8). It runs in the
- * player's tick, before the run's step (ZenithEvents), far above the void and the armor sets' void rescue. Pets and items
- * are not rescued.
+ * {@code zenith_fall}: never a death (and ZenithEvents.neverKills holds that against any amplifier). Not twice within
+ * {@link #GUARD} ticks. A player in the Zenith dimension outside any run (a stale chunk, a command), neither creative nor
+ * spectator, goes to their respawn point instead (planner's open question 8). A run's player outside its box is not
+ * that: the run's own step drops them in the same tick (TrialFlow.dropTheGone: the "left the arena" line, back to the
+ * Ascension Altar). It runs in the player's tick, before the run's step (ZenithEvents), far above the void and the armor
+ * sets' void rescue. Pets and items are not rescued.
  */
 public final class FallRescue {
     private FallRescue() {}
@@ -29,13 +33,21 @@ public final class FallRescue {
 
     /** One check of a player; true if it rescued them now. */
     public static boolean tick(ServerPlayer p) {
+        return tick(p, Travel.ZENITH);
+    }
+
+    /**
+     * One check of a player, with the level the no-run fallback watches given (the tests' seam: the GameTest server has no
+     * Zenith, so they pass the test level's key); true if it rescued them now.
+     */
+    public static boolean tick(ServerPlayer p, ResourceKey<Level> zenith) {
         if (!p.isAlive() || p.isSpectator()) return false;
         ServerLevel level = p.serverLevel();
         long now = level.getGameTime();
         Long last = LAST.get(p.getUUID());
         if (last != null && now - last <= GUARD && now >= last) return false;
-        TrialRun run = TrialRuns.get(p.server).runOf(p.getUUID());
-        if (run != null && run.kind() == TrialRun.Kind.ZENITH && run.isActive(p.getUUID()) && level.dimension().equals(run.arena().level())
+        TrialRun run = TrialRuns.get(p.server).runOf(p.getUUID()); // only a run the player is active in
+        if (run != null && run.kind() == TrialRun.Kind.ZENITH && level.dimension().equals(run.arena().level())
                 && run.arena().inside(p.position())) {
             if (p.getY() >= run.centre().getY() - ZenithArena.RESCUE_BELOW) return false;
             Vec3 to = ZenithArena.safeFloor(level, run.centre());
@@ -48,7 +60,8 @@ public final class FallRescue {
             pay(p);
             return true;
         }
-        if (Travel.ZENITH.equals(level.dimension()) && p.getY() < ZenithArena.FLOOR_TOP - ZenithArena.RESCUE_BELOW + 1) {
+        // Outside every run only: a run's player out of its box is the run's (dropTheGone); a creative one explores freely.
+        if (run == null && !p.isCreative() && zenith.equals(level.dimension()) && p.getY() < ZenithArena.FLOOR_TOP - ZenithArena.RESCUE_BELOW + 1) {
             LAST.put(p.getUUID(), now);
             TrialFlow.toRespawnPoint(p);
             return true;
@@ -56,7 +69,7 @@ public final class FallRescue {
         return false;
     }
 
-    /** The rescue's cost: a fifth of the max health, never the last point. */
+    /** The rescue's cost: a fifth of the max health, never the last point (ZenithEvents.neverKills, whatever amplifies it). */
     static void pay(ServerPlayer p) {
         float cost = Math.min(p.getMaxHealth() / 5f, p.getHealth() - 1f);
         if (cost <= 0) return;
