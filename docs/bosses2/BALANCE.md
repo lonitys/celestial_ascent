@@ -3689,3 +3689,97 @@ the coordinator's decisions. The behaviour changes are decisions 37 to 42 above;
   - The preview jar: `./gradlew jar -Pmod_version=2.0.0-preview11` built `build/libs/celestialascent-2.0.0-preview11.jar`
     (its `neoforge.mods.toml` says version 2.0.0-preview11), copied to `C:\modwork\ca_feature\preview\`
     (`gradle.properties` unchanged).
+
+## B3a: the Zenith and the knight
+
+Plan: `docs/superpowers/plans/2026-12-09-endgame-b3a-zenith-knight.md`. Decisions: `docs/superpowers/plans/2026-12-09-endgame-b3a-decisions.md`. Spec: `docs/superpowers/specs/2026-12-09-endgame-b3-final-boss-design.md` (B3a parts, §4.5).
+
+### Anchors at the start of B3a
+
+Base commit: `1120fb8d` (the decisions commit; only docs since b4b5f353; the plan commit `704b70a4` sits on top and changes only docs). Full suite: 1673 tests.
+
+| Symbol | File:line |
+|---|---|
+| TrialRun fields level/slot/centre | `src/main/java/com/celestialascent/trial/TrialRun.java:70` |
+| TrialRun constructor | `src/main/java/com/celestialascent/trial/TrialRun.java:103` |
+| TrialRun.lastBoss | `src/main/java/com/celestialascent/trial/TrialRun.java:149` |
+| TrialRun.save | `src/main/java/com/celestialascent/trial/TrialRun.java:306` |
+| TrialRun.load | `src/main/java/com/celestialascent/trial/TrialRun.java:335` |
+| TrialRuns.freeSlot | `src/main/java/com/celestialascent/trial/TrialRuns.java:91` |
+| TrialRuns.arenaAt | `src/main/java/com/celestialascent/trial/TrialRuns.java:99` |
+| TrialStart.refusal | `src/main/java/com/celestialascent/trial/TrialStart.java:40` |
+| TrialStart.whoGoes | `src/main/java/com/celestialascent/trial/TrialStart.java:59` |
+| TrialStart.tryStart | `src/main/java/com/celestialascent/trial/TrialStart.java:88` |
+| TrialFlow.inArena | `src/main/java/com/celestialascent/trial/TrialFlow.java:143` |
+| TrialFlow.spawnBoss | `src/main/java/com/celestialascent/trial/TrialFlow.java:204` |
+| TrialFlow.win | `src/main/java/com/celestialascent/trial/TrialFlow.java:254` |
+| TrialFlow.fail | `src/main/java/com/celestialascent/trial/TrialFlow.java:300` |
+| TrialFlow.end | `src/main/java/com/celestialascent/trial/TrialFlow.java:311` |
+| TrialFlow.returnToAltar | `src/main/java/com/celestialascent/trial/TrialFlow.java:339` |
+| TrialFlow.deliverOwed | `src/main/java/com/celestialascent/trial/TrialFlow.java:383` |
+| TrialFlow.onBossDeath | `src/main/java/com/celestialascent/trial/TrialFlow.java:389` |
+| TrialFlow.abort | `src/main/java/com/celestialascent/trial/TrialFlow.java:447` |
+| TrialFlow.beacon | `src/main/java/com/celestialascent/trial/TrialFlow.java:480` |
+| TrialFlow.syncBar | `src/main/java/com/celestialascent/trial/TrialFlow.java:499` |
+| TrialEvents.onJoin | `src/main/java/com/celestialascent/trial/TrialEvents.java:145` |
+| TrialEvents.onDeath | `src/main/java/com/celestialascent/trial/TrialEvents.java:160` |
+| TrialEvents.onRespawnPosition | `src/main/java/com/celestialascent/trial/TrialEvents.java:241` |
+| TrialEvents.welcome | `src/main/java/com/celestialascent/trial/TrialEvents.java:349` |
+| TrialEvents.buildingRefused | `src/main/java/com/celestialascent/trial/TrialEvents.java:377` |
+| TrialArena.sweep(level, centre, spare) | `src/main/java/com/celestialascent/trial/TrialArena.java:260` |
+| TrialArena.discardDrops(level, centre, spare) | `src/main/java/com/celestialascent/trial/TrialArena.java:293` |
+| Rush constructor (bosses filter) | `src/main/java/com/celestialascent/trial/Rush.java:55` |
+| Travel.starryNight | `src/main/java/com/celestialascent/core/Travel.java:32` |
+| Abyss.ASCENSION_ALTAR | `src/main/java/com/celestialascent/abyss/Abyss.java:95` |
+| StationBlockEntity.saveAdditional | `src/main/java/com/celestialascent/core/station/StationBlockEntity.java:176` |
+| CelestialBoss.STAGES | `src/main/java/com/celestialascent/boss/CelestialBoss.java:392` |
+| CelestialBoss.ACCENT | `src/main/java/com/celestialascent/boss/CelestialBoss.java:399` |
+| CelestialBoss.customServerAiStep: phaseFor | `src/main/java/com/celestialascent/boss/CelestialBoss.java:1428` |
+| CelestialBoss.beginPhase | `src/main/java/com/celestialascent/boss/CelestialBoss.java:2105` |
+| CelestialBoss.finalDamage | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3059` |
+| CelestialBoss.dropFromLootTable: giveOwned per recipient | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3548` |
+| CelestialBoss.phaseVariant | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3974` |
+| CelestialBoss.registerControllers | `src/main/java/com/celestialascent/boss/CelestialBoss.java:4032` |
+| BossBarOverlay notches | `src/main/java/com/celestialascent/client/BossBarOverlay.java:137` |
+| BossRenderer stage textures | `src/main/java/com/celestialascent/client/BossRenderer.java:33` |
+| VoidSovereign.dotStrike | `src/main/java/com/celestialascent/abyss/VoidSovereign.java:1523` |
+| VoidWraith.setSovereign | `src/main/java/com/celestialascent/abyss/VoidWraith.java:134` |
+| OneShotCap.bossPath | `src/main/java/com/celestialascent/boss/ascension/OneShotCap.java:132` |
+| GroundedEffect.tick | `src/main/java/com/celestialascent/effects/GroundedEffect.java:131` |
+| BossReference.BOSSES | `src/main/java/com/celestialascent/boss/difficulty/BossReference.java:53` |
+| AttackSurvey stage loop | `src/main/java/com/celestialascent/test/AttackSurvey.java:643` |
+| animkit STAGE_IDLE | `tools/art/animkit/contract.py:18` |
+| animkit HEAD_FREE | `tools/art/animkit/clip.py:130` |
+
+### The damage table
+
+The First Ascendant's typical hit is 22 (provisional row, decision E12): R1 = every hit in [11, 44], R2 = an attack's total on one player ≤ 55 (77 for an ultimate, none in B3a), R3 = damage over time ≤ 11 a second. The constants are `ascendant/AscendantDamage.java`; `AscendantDamageTests.everyNumberKeepsR1R2R3` checks every row. In phase 4 every attack leaves a shadow that repeats its last hit pattern 40 ticks later (decision E5); its damage is that hit's, and it counts toward the attack's R2.
+
+| Attack / source | Phases | Hits on one player (phases 1–3) | Phase 4 hits | Shadow | Worst total | Rule |
+|---|---|---|---|---|---|---|
+| `crown_combo` | 1–4 | 14, 14, 18 (each strike once) | 11, 11, 16 | 16 | 46; phase 4: 38 + 16 = 54 | R1, R2 |
+| `ascendant_lunge` | 1–4 | 24 once | 24 | 24 | 24; phase 4: 48 | R1, R2 |
+| `verdict` | 1–4 | slam 30 (r ≤ 3) or ring 22 (3 < r ≤ 9), once | same | ring 22 | 30; phase 4: 52 | R1, R2 |
+| `riposte_stance` counter | 1–4 | 36, once per hitter | 36 | none (no area) | 36 | R1, R2 |
+| Elemental Blade storm jump | 1 | half the hit to 0.5 down, never under 11; once per attack, never to a player that attack already hit | — | — | crown: 11 + 14 + 18 = 43 | R1, R2 |
+| magma patch (blade rider) | 1 | 8 per pulse, every 20 ticks (DotGate) | — | — | 8/s | R3 |
+| `elemental_cascade` | 1 | 24 once (four circles) | — | — | 24 | R1, R2 |
+| `elemental_wave` | 1 | 26 once | — | — | 26 | R1, R2 |
+| pylon beam (signature) | 2 | 20 once per sweep | — | — | 20 + afterglow 2 × 8 = 36 | R1, R2 |
+| beam afterglow | 2 | 8 per pulse, every 20 ticks (DotGate), 40 ticks (tier IV 60) | — | — | 8/s | R3 |
+| `blink_chain` | 2 | 18 per line, each line once | — | — | 54 | R1, R2 |
+| `imperial_lance` | 2 | 16 per ring pulse, three pulses, each once | — | — | 48 | R1, R2 |
+| constellation (signature) | 3 | 22 once per drawing | — | — | 22 | R1, R2 |
+| `starfall` | 3 | 17 per wave, three waves, each once | — | — | 51 | R1, R2 |
+| `star_crescent` | 3 | 20 out, 20 back, each once | — | — | 40 | R1, R2 |
+| `void_grasp` | 4 | ring slash 26 once | 26 | 26 | 52 | R1, R2 |
+| `void_rift` | 4 | 20 once (the line opening) | 20 | 20 | 40 | R1, R2 |
+| void hole edge (signature) | 4 | 6 per pulse, every 20 ticks (DotGate), while open | — | — | 6/s | R3 |
+
+### Decisions taken where the spec was silent
+
+1. The run's arena is saved flat in the run's tag: B2b's top-level `Level`, `Slot` and `Centre` stay, `Arena` (the template id) and `Kind` are new; a tag without them is a B2b colosseum rush. (`TrialSaveTests.loadDropsInvalidRuns` edits the top-level keys, so they cannot move into a sub-tag.)
+2. `ArenaKind.ZENITH` and the Zenith's pure geometry (`zenith/ZenithArena`: box, arrival, boss spawn) come with the run refactor (Task 2), so per-kind slots can be tested there; the template and its blocks come in Task 5.
+3. The places that check "the run's altar still stands" accept either altar block (a Trial Altar or the Ascension Altar): the death stash and the pending returns store only the altar's position, not the run's kind.
+4. His idle and walk loops per realm follow the code's naming, `idle`, `idle_p2`, `idle_p3`, `idle_p4` (and the same for `walk`), plus `phase4`: the 2.0 contract's names are final in `CelestialBoss.fullAnimationNames`, so `idle_p1` cannot replace `idle`.
+5. "Shallow water" in the Elements realm is prismarine, not a fluid: a water source on the open islands would flow over the quarters and off the rim.
