@@ -973,5 +973,10 @@
   "trial.celestialascent.rush.titans.condition": "Defeat all four Elemental Titans once.",
   "trial.celestialascent.rush.titans.trophy": "Titans Rush Trophy",
   "trial.celestialascent.time": "%s:%s.%s",
-  "trial.celestialascent.won": "Trial won: %s at %s in %s."
+  "trial.celestialascent.won": "Trial won: %s at %s in %s.",
+  "zenith.celestialascent.aborted": "The ascent (%s) was called off: it could not go on.",
+  "zenith.celestialascent.beacon.confirm": "Use the beacon again to give up the ascent.",
+  "zenith.celestialascent.beacon.left": "You left the ascent.",
+  "zenith.celestialascent.failed": "The ascent failed (%s): nobody is left on the Zenith, and its costs are spent.",
+  "zenith.celestialascent.left_arena": "You left the Zenith's throne: you are out of the ascent."
 }

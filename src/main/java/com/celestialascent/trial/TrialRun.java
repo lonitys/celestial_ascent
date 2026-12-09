@@ -13,6 +13,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerBossEvent;
@@ -148,6 +149,11 @@ public final class TrialRun {
     /** The run's bosses in order: the rush's, or the Zenith's one. */
     public List<ResourceLocation> bosses() {
         return kind == Kind.ZENITH ? List.of(ZENITH_BOSS) : rush.bosses();
+    }
+
+    /** What the run's lines call it: the rush's title, or the Zenith's boss by name. */
+    public MutableComponent title() {
+        return kind == Kind.ZENITH ? Component.translatable("entity." + ZENITH_BOSS.getNamespace() + "." + ZENITH_BOSS.getPath()) : rush.title();
     }
 
     public AscensionTier tier() { return tier; }

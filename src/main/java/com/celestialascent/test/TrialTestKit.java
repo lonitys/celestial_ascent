@@ -1,10 +1,12 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.Abyss;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.core.Travel;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.ArenaKind;
 import com.celestialascent.trial.PendingItems;
@@ -42,6 +44,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
@@ -57,6 +60,7 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
@@ -206,7 +210,7 @@ final class TrialTestKit {
      * B3a's grids (decision L: 33 to 39, 64, 69 and 81 upward are free): one per test that places an arena, in the plan's
      * order. A test added by an amendment takes the next free id after the highest here.
      */
-    static final int K_RUSH_TERMS = 33;
+    static final int K_RUSH_TERMS = 33, K_ZENITH_WIN_GUARD = 34;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
@@ -345,6 +349,33 @@ final class TrialTestKit {
         BlockPos rel = new BlockPos(8, 2, 8);
         h.setBlock(rel, TrialItems.TRIAL_ALTAR.get().defaultBlockState());
         return GlobalPos.of(h.getLevel().dimension(), h.absolutePos(rel));
+    }
+
+    /** An Ascension Altar on the test's floor at helper (8, 2, 8); its global position (B3a: a ZENITH run's altar). */
+    static GlobalPos ascensionAltar(GameTestHelper h) {
+        BlockPos rel = new BlockPos(8, 2, 8);
+        h.setBlock(rel, Abyss.ASCENSION_ALTAR.get().defaultBlockState());
+        return GlobalPos.of(h.getLevel().dimension(), h.absolutePos(rel));
+    }
+
+    /**
+     * A ZENITH run at slot 0 of test {@code k}'s grid in the test overworld, added as TrialStart adds one, without its
+     * template (a test that needs the throne places it: ZenithArena.place); its chunks forced and ticking, its ground held,
+     * the players on its arrival spots (the first is the starter), ARRIVING until now + the timings' arrival; taken away
+     * when the test ends.
+     */
+    static TrialRun zenithRun(GameTestHelper h, int k, GlobalPos altar, AscensionTier tier, TrialTimings timings, List<ItemStack> paid,
+                              ServerPlayer... players) {
+        ServerLevel level = h.getLevel();
+        RunArena arena = new RunArena(ArenaKind.ZENITH, level.dimension(), 0, grid(k).centre(0));
+        List<UUID> roster = Arrays.stream(players).map(Entity::getUUID).toList();
+        TrialRun run = new TrialRun(UUID.randomUUID(), altar, arena, TrialRun.Kind.ZENITH, null, tier, timings, players[0].getUUID(), paid, roster,
+                level.getGameTime() + timings.arrival());
+        h.assertTrue(TrialRuns.get(level.getServer()).add(run), "the Zenith run is added (no other run at its altar)");
+        arena.force(level, true);
+        held(h, run);
+        for (int i = 0; i < players.length; i++) Travel.teleport(players[i], level, arena.arrival(i), arena.arrivalYaw(i), 0f);
+        return run;
     }
 
     /** Gives the player {@code n} Ascension Seals. */

@@ -344,6 +344,7 @@ public class LangGenDe extends LanguageProvider {
         difficulty();
         ascension();
         trial();
+        zenith();
 
         // ---- attack hints ----
         de("message.celestialascent.hint.absolute_zero", "Bleib in Bewegung oder erfriere!");
@@ -735,5 +736,14 @@ public class LangGenDe extends LanguageProvider {
         de("jei.celestialascent.info.trial_star", "Ein seltenes Material: Einen gibt es für deinen ersten Sieg jedes Ansturms auf jeder Stufe der Prüfung. Die kommende höchste Entwicklungsstufe der Ausrüstung wird ihn brauchen.");
         de("jei.celestialascent.info.rush_trophy", "Es gibt sie für deinen ersten Sieg in einem Ansturm auf jeder Stufe der Prüfung: das Wappen des Ansturms auf einem Sockel, gerahmt in Sternstein für Stufe I, Bronze für II, Silber für III, Gold für IV und Sternenlicht für V. Sie behält Ansturm und Stufe, wenn du sie abbaust.");
         de("jei.celestialascent.info.trial_altar", "Klicke ihn mit Rechts an, um einen Ansturm der Prüfung zu beginnen: Wähle einen freigeschalteten Ansturm und eine Stufe, und jeder im Umkreis von 8 Blöcken kommt mit. Wer startet, bezahlt 1 Aufstiegssiegel je Boss und ab Stufe III außerdem die Aufstiegssplitter jedes Bosses, die eine einzelne Beschwörung auf dieser Stufe kostet.");
+    }
+
+    /** B3a: der Zenit (der Aufstieg zum Ersten Aufgestiegenen). */
+    private static void zenith() {
+        de("zenith.celestialascent.failed", "Der Aufstieg ist gescheitert (%s): Niemand ist mehr auf dem Zenit, und seine Kosten sind verbraucht.");
+        de("zenith.celestialascent.aborted", "Der Aufstieg (%s) wurde abgebrochen: Er konnte nicht weitergehen.");
+        de("zenith.celestialascent.left_arena", "Du hast den Thron des Zenits verlassen: Du bist aus dem Aufstieg ausgeschieden.");
+        de("zenith.celestialascent.beacon.confirm", "Benutze das Feuer noch einmal, um den Aufstieg aufzugeben.");
+        de("zenith.celestialascent.beacon.left", "Du hast den Aufstieg verlassen.");
     }
 }

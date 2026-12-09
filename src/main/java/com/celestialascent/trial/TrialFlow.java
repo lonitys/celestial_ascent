@@ -1,5 +1,6 @@
 package com.celestialascent.trial;
 
+import com.celestialascent.abyss.Abyss;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.core.Travel;
 import com.mojang.logging.LogUtils;
@@ -8,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerBossEvent;
@@ -15,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
@@ -63,6 +66,20 @@ public final class TrialFlow {
      */
     public static final int MAX_SPAWN_REFUSALS = 5;
     private static final Logger LOGGER = LogUtils.getLogger();
+
+    /**
+     * Whether a block is a run's altar: a Trial Altar or the Ascension Altar (B3a decision D5). Either is accepted where
+     * only the altar's position is known (the death stash, the pending returns), not the run's kind.
+     */
+    public static boolean runAltar(BlockState s) {
+        return s.getBlock() instanceof TrialAltarBlock || s.is(Abyss.ASCENSION_ALTAR.get());
+    }
+
+    /** A line of the run's kind, with the run's title: {@code trial.celestialascent.<what>} for a rush, {@code zenith.celestialascent.<what>} for an ascent. */
+    static MutableComponent runLine(TrialRun run, String what) {
+        String prefix = run.kind() == TrialRun.Kind.ZENITH ? "zenith.celestialascent." : "trial.celestialascent.";
+        return Component.translatable(prefix + what, run.title());
+    }
 
     /** Steps every run (TrialEvents, every server tick). */
     public static void tick(MinecraftServer server) {
@@ -130,7 +147,7 @@ public final class TrialFlow {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
             run.leave(id);
             if (playing(p, level)) {
-                p.sendSystemMessage(Component.translatable("trial.celestialascent.left_arena").withStyle(ChatFormatting.RED));
+                p.sendSystemMessage(runLine(run, "left_arena").withStyle(ChatFormatting.RED));
                 returnSafely(p, run.altar());
             }
         }
@@ -197,7 +214,8 @@ public final class TrialFlow {
 
     /**
      * The boss of the run's index at its arena's boss spawn (the colosseum's C; B3a: RunArena.bossSpawn), at the run's
-     * tier, a rush boss of the run with home C (decision E). Its join going through starts the run's clock with the first
+     * tier, a rush boss of the run with home C (decision E; in a ZENITH run a RunLinked boss carries his own link instead,
+     * B3a decision D4). Its join going through starts the run's clock with the first
      * boss (TrialRun.spawned). A refused join leaves FIGHT without its boss,
      * so it is tried again after {@link #MISSING_TICKS}; the first refusal is logged, and {@link #MAX_SPAWN_REFUSALS} in a
      * row abort the run with its refund (coordinator amendment 5).
@@ -218,7 +236,8 @@ public final class TrialFlow {
         boss.moveTo(at.x, at.y, at.z, run.arena().bossYaw(), 0f);
         boss.setAscensionTier(run.tier());
         boss.setHome(c);
-        boss.setRushRun(run.id());
+        if (run.kind() == TrialRun.Kind.ZENITH && boss instanceof RunLinked linked) linked.setRunId(run.id()); // his own link, no rush flag (decision D4)
+        else boss.setRushRun(run.id());
         run.fighting(boss.getUUID(), now); // before it joins: the join check (TrialEvents) knows it
         if (level.addFreshEntity(boss)) {
             run.spawned(now); // the clock starts at the first boss's own spawn, not at a refused one (Task 17 fix)
@@ -251,13 +270,18 @@ public final class TrialFlow {
      * wins), the best times (D16), the lines. The winners are the players held at the last boss's death and online now:
      * one who died during its death scene too (all of it owed, TrialRewards.give); one who logged out meanwhile gets
      * nothing. A winner already out of the arena (who gave up by the beacon, or died and respawned at the altar, during
-     * the death scene) gets what did not fit at once (Task 19 fix).
+     * the death scene) gets what did not fit at once (Task 19 fix). A ZENITH run (B3a decision D1) only goes to
+     * RETURNING, the arena swept: his loot was handed out at his death.
      */
     static void win(MinecraftServer server, ServerLevel level, TrialRun run, long now) {
         long ticks = Math.max(0, (run.deathTick() >= 0 ? run.deathTick() : now) - run.startTick());
         run.won(ticks, now + run.timings().returning());
         run.arena().sweep(level, run.roster()); // the players' things stay for the return's time (final fix)
         List<ServerPlayer> winners = online(server, run.winners());
+        if (run.kind() == TrialRun.Kind.ZENITH) { // no Trial rewards, no best times (decision D1): his loot came with his death (decision H)
+            for (ServerPlayer p : winners) deliverSafely(p, run);
+            return;
+        }
         for (ServerPlayer p : winners) paySafely(p, run); // the rush pays at its end (decision F)
         int place = TrialRecords.get(server).add(run.rush(), run.tier(), ticks, winners.stream().map(p -> p.getGameProfile().getName()).toList());
         Component line = Component.translatable("trial.celestialascent.won", run.rush().title(), run.tier().title(), TrialRecords.time(ticks))
@@ -300,7 +324,7 @@ public final class TrialFlow {
 
     /** Nobody is left while bosses remain (decision D13): the roster told, the run ended; the costs are spent. */
     public static void fail(MinecraftServer server, TrialRun run) {
-        Component line = Component.translatable("trial.celestialascent.failed", run.rush().title()).withStyle(ChatFormatting.RED);
+        Component line = runLine(run, "failed").withStyle(ChatFormatting.RED);
         for (ServerPlayer p : online(server, run.roster())) p.sendSystemMessage(line);
         end(server, run);
     }
@@ -333,14 +357,15 @@ public final class TrialFlow {
     }
 
     /**
-     * Puts a player beside the run's altar while it stands (TrialAltarBlock.standBeside), else at their respawn point; at
+     * Puts a player beside the run's altar while it stands (a Trial Altar or the Ascension Altar: {@link #runAltar};
+     * TrialAltarBlock.standBeside), else at their respawn point; at
      * the respawn point too if the altar's spot was not reached (another mod refused the change of level). True if the
      * player is beside the altar now (so the line a login sends names the right place). What is owed to the player is
      * handed over there ({@link #deliverOwed}: a win's rewards that did not fit in the arena).
      */
     public static boolean returnToAltar(ServerPlayer p, GlobalPos altar) {
         ServerLevel level = p.server.getLevel(altar.dimension());
-        if (level != null && level.getBlockState(altar.pos()).getBlock() instanceof TrialAltarBlock) {
+        if (level != null && runAltar(level.getBlockState(altar.pos()))) {
             Vec3 spot = TrialAltarBlock.standBeside(level, altar.pos());
             Travel.teleport(p, level, spot, p.getYRot(), p.getXRot());
             if (p.level() == level && p.position().distanceToSqr(spot) < 1) {
@@ -377,21 +402,25 @@ public final class TrialFlow {
 
     /**
      * Hands the player what is owed (PendingItems.deliver: into the inventory, the rest at their feet; nothing for a dead
-     * player, whose respawn does it) once they are out of every arena: a player whose return failed, still in the trial
-     * dimension or a running arena, keeps it owed for their next return, respawn or login, as its rest would be dropped
+     * player, whose respawn does it) once they are out of every arena: a player whose return failed, still in an arena
+     * dimension (the Trial's or the Zenith's: Travel.arenaDimension) or a running arena, keeps it owed for their next
+     * return, respawn or login, as its rest would be dropped
      * where the run's end sweeps (the once-only trophy and star with it). Every delivery of owed items goes through here
      * (Task 19 fix): the returns, the respawn point, the login (TrialEvents.welcome), a win's payout, an abort's refund.
      */
     static void deliverOwed(ServerPlayer p) {
-        if (Travel.TRIAL.equals(p.level().dimension()) || TrialRuns.get(p.server).arenaAt(p.level(), p.blockPosition())) return;
+        if (Travel.arenaDimension(p.level().dimension()) || TrialRuns.get(p.server).arenaAt(p.level(), p.blockPosition())) return;
         PendingItems.get(p.server).deliver(p);
     }
 
-    /** A rush boss died (TrialEvents, LivingDeathEvent at LOWEST, uncancelled): its run notes the time, and after the last boss its winners. */
+    /**
+     * A run's boss died (by either link, TrialRuns.runLink; TrialEvents, LivingDeathEvent at LOWEST, uncancelled): its run
+     * notes the time, and after the last boss its winners.
+     */
     public static void onBossDeath(CelestialBoss boss) {
         if (!(boss.level() instanceof ServerLevel level)) return;
         TrialRuns runs = TrialRuns.get(level.getServer());
-        TrialRun run = runs.byId(boss.rushRun());
+        TrialRun run = runs.runOf(boss);
         if (run == null || run.phase() != TrialRun.Phase.FIGHT || !boss.getUUID().equals(run.bossId())) return;
         run.died(level.getGameTime());
         if (run.lastBoss()) { // decision F: those in the arena as it dies win, whatever its death scene brings (checked now: amendment 4)
@@ -463,7 +492,7 @@ public final class TrialFlow {
             }
         }
         if (!stopping) {
-            Component line = Component.translatable("trial.celestialascent.aborted", run.rush().title()).withStyle(ChatFormatting.RED);
+            Component line = runLine(run, "aborted").withStyle(ChatFormatting.RED);
             for (ServerPlayer p : online(server, run.roster())) p.sendSystemMessage(line);
         }
         for (ServerPlayer p : home) run.leave(p.getUUID()); // out of the run before the teleport: no second leaving
@@ -476,13 +505,13 @@ public final class TrialFlow {
     /**
      * The Return Beacon (decision D14): a first use asks again; a real second use within the timings' window takes the
      * player out and back to the altar (TrialRun.confirmGiveUp: the repeats of a held use key are none, Task 17 fix);
-     * after a win one use does. The run fails only when nobody is left (the flow's next step). A player in the trial
-     * dimension in no run goes to their respawn point.
+     * after a win one use does. The run fails only when nobody is left (the flow's next step). A player in an arena
+     * dimension (the Trial's or the Zenith's) in no run goes to their respawn point.
      */
     public static void beacon(ServerPlayer p) {
         TrialRun run = TrialRuns.get(p.server).runOf(p.getUUID());
         if (run == null) {
-            if (Travel.TRIAL.equals(p.level().dimension())) toRespawnPoint(p);
+            if (Travel.arenaDimension(p.level().dimension())) toRespawnPoint(p);
             return;
         }
         TrialRun.GiveUp use = run.phase() == TrialRun.Phase.RETURNING ? TrialRun.GiveUp.CONFIRM
@@ -490,9 +519,9 @@ public final class TrialFlow {
         switch (use) {
             case CONFIRM -> {
                 leave(p, true);
-                p.displayClientMessage(Component.translatable("trial.celestialascent.beacon.left").withStyle(ChatFormatting.GOLD), true);
+                p.displayClientMessage(runLine(run, "beacon.left").withStyle(ChatFormatting.GOLD), true);
             }
-            case ASK -> p.displayClientMessage(Component.translatable("trial.celestialascent.beacon.confirm").withStyle(ChatFormatting.GOLD), true);
+            case ASK -> p.displayClientMessage(runLine(run, "beacon.confirm").withStyle(ChatFormatting.GOLD), true);
             case REPEAT -> {} // the held key's repeat: no second use, and no message again
         }
     }

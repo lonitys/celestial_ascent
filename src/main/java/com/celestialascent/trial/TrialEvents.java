@@ -135,16 +135,19 @@ public final class TrialEvents {
     }
 
     /**
-     * A rush boss joining a level while its run does not hold it as its current boss (a chunk loaded after a crash, a run
-     * ended while it was unloaded) goes on its next tick, if it is in the level then: discarded, so its remove() restores
+     * A run's boss (by either link, TrialRuns.runLink) joining a level while its run does not hold it as its current boss
+     * (a chunk loaded after a crash, a run ended while it was unloaded) goes on its next tick, if it is in the level then:
+     * discarded, so its remove() restores
      * its edits (decision D15). The flow's own spawn notes the boss in its run before it joins (TrialFlow.spawnBoss). A minor
      * boss is skipped (final fix): a rush Colossus's guard shares its rush (EnderColossus.callGuard) but is never its run's
      * current boss, and leaves by its own checks once its Colossus is gone.
      */
     @SubscribeEvent
     public static void onJoin(EntityJoinLevelEvent e) {
-        if (!(e.getLevel() instanceof ServerLevel level) || !(e.getEntity() instanceof CelestialBoss boss) || !boss.inRush() || boss.minorBoss()) return;
-        TrialRun run = TrialRuns.get(level.getServer()).byId(boss.rushRun());
+        if (!(e.getLevel() instanceof ServerLevel level) || !(e.getEntity() instanceof CelestialBoss boss) || boss.minorBoss()) return;
+        UUID link = TrialRuns.runLink(boss);
+        if (link == null) return;
+        TrialRun run = TrialRuns.get(level.getServer()).byId(link);
         if (run != null && boss.getUUID().equals(run.bossId())) return;
         Scheduler.later(level, 1, () -> {
             if (!boss.isRemoved() && boss.isAddedToLevel()) boss.discard(); // not if its join was cancelled after this listener
@@ -152,13 +155,14 @@ public final class TrialEvents {
     }
 
     /**
-     * Last, and only if no listener cancelled the death: a rush boss's death is noted by its run; a player who dies in a
+     * Last, and only if no listener cancelled the death: a run's boss's death (by either link, TrialRuns.runLink) is noted
+     * by its run; a player who dies in a
      * run keeps everything (decision D11: every slot and the XP into the stash, so nothing drops whatever keepInventory
      * says, and the drops other mods add go there too, {@link #onDrops}) and is out of it.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDeath(LivingDeathEvent e) {
-        if (e.getEntity() instanceof CelestialBoss boss && boss.inRush()) {
+        if (e.getEntity() instanceof CelestialBoss boss && TrialRuns.runLink(boss) != null) {
             TrialFlow.onBossDeath(boss);
         } else if (e.getEntity() instanceof ServerPlayer p) {
             TrialRun run = TrialRuns.get(p.server).runOf(p.getUUID());
@@ -195,9 +199,9 @@ public final class TrialEvents {
      * player is skipped, and the respawn gives the stash back in the same call that copies it to the new player: so a
      * living player holds a stash only after such an undo, after a logout whose open inventory found no room
      * (TrialStash.keepOpenInventory), or after a restore that threw (the rest waits there). Every tick each one gets it
-     * back at once (one whose restore threw after {@link #RESTORE_RETRY_TICKS} ticks) and, while still where they died (the
-     * trial dimension, or a running arena of any level), goes to the run's altar (or their respawn point if it is gone). A
-     * stash left empty by a read is dropped.
+     * back at once (one whose restore threw after {@link #RESTORE_RETRY_TICKS} ticks) and, while still where they died (an
+     * arena dimension, the Trial's or the Zenith's, or a running arena of any level), goes to the run's altar (or their
+     * respawn point if it is gone). A stash left empty by a read is dropped.
      */
     static void rescueUndoneDeaths(MinecraftServer server) {
         for (ServerPlayer p : server.getPlayerList().getPlayers()) {
@@ -211,7 +215,7 @@ public final class TrialEvents {
             restoreLogged(p);
             TrialRuns runs = TrialRuns.get(server);
             if (held.altar().isPresent() && runs.runOf(p.getUUID()) == null
-                    && (Travel.TRIAL.equals(p.level().dimension()) || runs.arenaAt(p.level(), p.blockPosition()))) {
+                    && (Travel.arenaDimension(p.level().dimension()) || runs.arenaAt(p.level(), p.blockPosition()))) {
                 TrialFlow.returnSafely(p, held.altar().get());
             }
         }
@@ -233,9 +237,10 @@ public final class TrialEvents {
     }
 
     /**
-     * After a death in a run: the respawn beside the run's altar while it is still a Trial Altar, else the normal one
-     * (decision D11). Last, so the altar holds over another mod's general respawn rule. A charge vanilla's respawn lookup
-     * took from the player's anchor before this event goes back ({@link #giveBackAnchorCharge}).
+     * After a death in a run: the respawn beside the run's altar while it is still a run's altar (a Trial Altar or the
+     * Ascension Altar: TrialFlow.runAltar), else the normal one (decision D11). Last, so the altar holds over another mod's
+     * general respawn rule. A charge vanilla's respawn lookup took from the player's anchor before this event goes back
+     * ({@link #giveBackAnchorCharge}).
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onRespawnPosition(PlayerRespawnPositionEvent e) {
@@ -243,7 +248,7 @@ public final class TrialEvents {
         Optional<GlobalPos> altar = TrialStash.get(p).altar();
         if (altar.isEmpty()) return;
         ServerLevel level = p.server.getLevel(altar.get().dimension());
-        if (level == null || !(level.getBlockState(altar.get().pos()).getBlock() instanceof TrialAltarBlock)) return;
+        if (level == null || !TrialFlow.runAltar(level.getBlockState(altar.get().pos()))) return;
         Vec3 at = TrialAltarBlock.standBeside(level, altar.get().pos());
         e.setDimensionTransition(new DimensionTransition(level, at, Vec3.ZERO, p.getYRot(), 0f, DimensionTransition.DO_NOTHING));
         giveBackAnchorCharge(p, e);
@@ -341,10 +346,10 @@ public final class TrialEvents {
 
     /**
      * A login (public: tests call it as the login does): a pending return puts the player at its altar (or their respawn
-     * point if it is gone), with a line saying where; a player in the trial dimension without a run (a crash) goes to their
-     * respawn point; what is owed to them is delivered (decision D15) once they are out of every arena (TrialFlow.deliverOwed,
-     * Task 19 fix: a return that left them in one keeps it owed). A player who logs in dead waits: their respawn runs this
-     * ({@link #onRespawn}).
+     * point if it is gone), with a line saying where; a player in an arena dimension (the Trial's or the Zenith's) without a
+     * run (a crash) goes to their respawn point; what is owed to them is delivered (decision D15) once they are out of every
+     * arena (TrialFlow.deliverOwed, Task 19 fix: a return that left them in one keeps it owed). A player who logs in dead
+     * waits: their respawn runs this ({@link #onRespawn}).
      */
     public static void welcome(ServerPlayer p) {
         if (p.isDeadOrDying()) return; // on the death screen: the respawn does it
@@ -354,7 +359,7 @@ public final class TrialEvents {
             boolean atAltar = TrialFlow.returnToAltar(p, back);
             p.sendSystemMessage(Component.translatable(atAltar ? "trial.celestialascent.returned" : "trial.celestialascent.returned_spawn")
                     .withStyle(ChatFormatting.GOLD));
-        } else if (Travel.TRIAL.equals(p.level().dimension()) && runs.runOf(p.getUUID()) == null) {
+        } else if (Travel.arenaDimension(p.level().dimension()) && runs.runOf(p.getUUID()) == null) {
             TrialFlow.toRespawnPoint(p);
         }
         TrialFlow.deliverOwed(p);
@@ -370,13 +375,14 @@ public final class TrialEvents {
 
     /**
      * The no-building rule (decision D9): no player but a creative one breaks or places a block, or empties a bucket, in the
-     * trial dimension, nor in a running arena of any level (the GameTests' overworld). Boss edits are no player actions.
-     * The trial dimension is refused on either side (the client predicts no bucket there either); a running arena is
+     * trial or Zenith dimension (Travel.arenaDimension, B3a decision D5), nor in a running arena of any level (the
+     * GameTests' overworld). Boss edits are no player actions.
+     * The arena dimensions are refused on either side (the client predicts no bucket there either); a running arena is
      * known to the server only. A break of a block a boss raised is let through ({@link #onBreak}).
      */
     public static boolean buildingRefused(@Nullable Entity who, LevelAccessor level, BlockPos pos) {
         if (!(who instanceof Player p) || p.isCreative() || !(level instanceof Level l)) return false;
-        if (Travel.TRIAL.equals(l.dimension())) return true;
+        if (Travel.arenaDimension(l.dimension())) return true;
         return l instanceof ServerLevel sl && TrialRuns.get(sl.getServer()).arenaAt(sl, pos);
     }
 

@@ -973,5 +973,10 @@
   "trial.celestialascent.rush.titans.condition": "Besiege alle vier Elementar-Titanen einmal.",
   "trial.celestialascent.rush.titans.trophy": "Trophäe des Titanen-Ansturms",
   "trial.celestialascent.time": "%s:%s,%s",
-  "trial.celestialascent.won": "Prüfung gewonnen: %s auf %s in %s."
+  "trial.celestialascent.won": "Prüfung gewonnen: %s auf %s in %s.",
+  "zenith.celestialascent.aborted": "Der Aufstieg (%s) wurde abgebrochen: Er konnte nicht weitergehen.",
+  "zenith.celestialascent.beacon.confirm": "Benutze das Feuer noch einmal, um den Aufstieg aufzugeben.",
+  "zenith.celestialascent.beacon.left": "Du hast den Aufstieg verlassen.",
+  "zenith.celestialascent.failed": "Der Aufstieg ist gescheitert (%s): Niemand ist mehr auf dem Zenit, und seine Kosten sind verbraucht.",
+  "zenith.celestialascent.left_arena": "Du hast den Thron des Zenits verlassen: Du bist aus dem Aufstieg ausgeschieden."
 }

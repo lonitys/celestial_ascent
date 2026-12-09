@@ -300,6 +300,7 @@ public class LangGen extends LanguageProvider {
         difficulty();
         ascension();
         trial();
+        zenith();
 
         // ---- attack hints ----
         add("message.celestialascent.hint.absolute_zero", "Keep moving or freeze!");
@@ -707,5 +708,14 @@ public class LangGen extends LanguageProvider {
         add("jei.celestialascent.info.trial_star", "A rare material: one comes with your first win of each rush at each tier of the Trial. Your gear's coming highest stage will need it.");
         add("jei.celestialascent.info.rush_trophy", "Given for your first win of a rush at a tier of the Trial: the rush's emblem on a plinth, framed in starstone for tier I, bronze for II, silver for III, gold for IV and starlight for V. It keeps its rush and tier when you break it.");
         add("jei.celestialascent.info.trial_altar", "Right-click it to start a rush of the Trial: choose a rush you have unlocked and a tier, and everyone within 8 blocks goes along. The player who starts pays 1 Ascension Seal per boss, and from tier III on also the splitters of each boss that a single summon at that tier costs.");
+    }
+
+    /** B3a: the Zenith (the First Ascendant's ascent). Its run's lines; Tasks 7 to 9 and 22 add the rest. */
+    private void zenith() {
+        add("zenith.celestialascent.failed", "The ascent failed (%s): nobody is left on the Zenith, and its costs are spent.");
+        add("zenith.celestialascent.aborted", "The ascent (%s) was called off: it could not go on.");
+        add("zenith.celestialascent.left_arena", "You left the Zenith's throne: you are out of the ascent.");
+        add("zenith.celestialascent.beacon.confirm", "Use the beacon again to give up the ascent.");
+        add("zenith.celestialascent.beacon.left", "You left the ascent.");
     }
 }

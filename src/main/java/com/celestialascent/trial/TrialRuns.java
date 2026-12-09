@@ -1,5 +1,6 @@
 package com.celestialascent.trial;
 
+import com.celestialascent.boss.CelestialBoss;
 import com.mojang.logging.LogUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -62,6 +63,17 @@ public final class TrialRuns extends SavedData {
     public @Nullable TrialRun runOf(UUID player) {
         for (TrialRun r : runs.values()) if (r.isActive(player)) return r;
         return null;
+    }
+
+    /** The id of the run a boss belongs to: its rush's (CelestialBoss.rushRun) or its own link (RunLinked), or null (B3a decision D4). */
+    public static @Nullable UUID runLink(CelestialBoss boss) {
+        if (boss.rushRun() != null) return boss.rushRun();
+        return boss instanceof RunLinked linked ? linked.runId() : null;
+    }
+
+    /** The run this store holds for a boss's link ({@link #runLink}), or null. B3b's Great Rush asks it for the First Ascendant too. */
+    public @Nullable TrialRun runOf(CelestialBoss boss) {
+        return byId(runLink(boss));
     }
 
     /**

@@ -27,10 +27,24 @@ public final class Travel {
     /** The Trial's dimension (B2b): a starry void where each run places its own arena (trial.TrialArena). */
     public static final ResourceKey<Level> TRIAL = ResourceKey.create(Registries.DIMENSION,
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "trial"));
+    /** The Zenith's dimension (B3a): the starry void above everything where each ascent places its throne (zenith.ZenithArena). */
+    public static final ResourceKey<Level> ZENITH = ResourceKey.create(Registries.DIMENSION,
+            ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "zenith"));
 
-    /** Whether a dimension shows the Fallen Stars' starry night sky at all times: the Fallen Stars and the Trial (B2b decision A6). */
+    /**
+     * Whether a dimension holds only run arenas, the Trial's and the Zenith's (B3a decision D5): no building there, a player
+     * in no run there goes to their respawn point, owed items wait until they are out of it.
+     */
+    public static boolean arenaDimension(ResourceKey<Level> dimension) {
+        return TRIAL.equals(dimension) || ZENITH.equals(dimension);
+    }
+
+    /**
+     * Whether a dimension shows the Fallen Stars' starry night sky at all times: the Fallen Stars, the Trial (B2b decision
+     * A6) and the Zenith (B3a decision B).
+     */
     public static boolean starryNight(ResourceKey<Level> dimension) {
-        return FALLEN_STARS.equals(dimension) || TRIAL.equals(dimension);
+        return FALLEN_STARS.equals(dimension) || TRIAL.equals(dimension) || ZENITH.equals(dimension);
     }
 
     private static final String RETURN = "celestialascent_return";
