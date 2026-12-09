@@ -593,6 +593,7 @@ public class LangGen extends LanguageProvider {
         add("constellation.celestialascent.crown", "The Crown");
         add("jei.celestialascent.where.zenith", "Use a Zenith Sigil on the Ascension Altar once you have beaten the Void Sovereign: the ascent leads up to the Zenith's throne.");
         add("message.celestialascent.zenith.sky_bound", "The First Ascendant binds the sky.");
+        add("message.celestialascent.hint.riposte_stance", "His blade is raised: hold back, every blow is answered");
     }
 
     // ---- B1: boss difficulty (the chat line when a boss adapts to the players' gear) ----

@@ -1,0 +1,93 @@
+package com.celestialascent.test;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.ascendant.Ascendant;
+import com.celestialascent.ascendant.AscendantDamage;
+import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.difficulty.BossReference;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.HashSet;
+import java.util.Set;
+
+/** B3a decision E5: the First Ascendant's damage table, checked from its constants. */
+@GameTestHolder(CelestialAscent.MODID)
+@PrefixGameTestTemplate(false)
+public final class AscendantDamageTests {
+    static final String KIT = "b3a_kit";
+
+    private static float ceilTo(double v, double step) { return (float) (Math.ceil(v / step - 1e-9) * step); }
+    private static float floorTo(double v, double step) { return (float) (Math.floor(v / step + 1e-9) * step); }
+
+    private static float max(float[] xs) {
+        float m = 0;
+        for (float x : xs) m = Math.max(m, x);
+        return m;
+    }
+
+    /**
+     * Every hit in R1 [11, 44], every attack in R2 (55), phase 4's lowered hits plus the shadow in R2, every damage over
+     * time in R3 (11 a second), the storm jump never under 11 and never pushing an attack past R2, the beam with its
+     * afterglow (tier IV's longer one too) in R2.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = KIT)
+    public static void everyNumberKeepsR1R2R3(GameTestHelper h) {
+        double m = BossReference.row("first_ascendant").typicalHit();
+        CoreTests.eq(h, (double) AscendantDamage.TYPICAL, m, "the table's m is his row's typical hit");
+        float low = ceilTo(0.5 * m, 0.5), high = floorTo(2 * m, 0.5), r2 = (float) (2.5 * m), r3 = (float) (0.5 * m);
+        CoreTests.eq(h, 11f, low, "R1's low end at m 22");
+        CoreTests.eq(h, 44f, high, "R1's high end at m 22");
+        Set<String> ids = new HashSet<>();
+        for (AscendantDamage.Attack a : AscendantDamage.ATTACKS) {
+            h.assertTrue(ids.add(a.id()), "one row per attack: " + a.id());
+            h.assertTrue(a.hits().length > 0, a.id() + " has hits");
+            for (float x : a.hits()) h.assertTrue(x >= low && x <= high, a.id() + ": hit " + x + " outside R1");
+            h.assertTrue(a.total() <= r2, a.id() + ": " + a.total() + " over R2 " + r2);
+            for (int k = 0; k < a.hits().length; k++) {
+                float jump = AscendantDamage.stormJump(a.hits()[k]);
+                h.assertTrue(jump >= low, a.id() + ": a storm jump of " + jump + " under R1");
+                float rest = 0;
+                for (int j = k + 1; j < a.hits().length; j++) rest += a.hits()[j];
+                h.assertTrue(jump + rest <= r2, a.id() + ": a jump from hit " + k + " and the hits after it: " + (jump + rest) + " over R2");
+            }
+            if (a.phase4().length > 0) {
+                CoreTests.eq(h, a.hits().length, a.phase4().length, a.id() + ": one phase 4 number per hit");
+                for (float x : a.phase4()) h.assertTrue(x >= low && x <= high, a.id() + ": phase 4 hit " + x + " outside R1");
+                if (a.shadow() > 0) {
+                    h.assertTrue(a.shadow() >= low && a.shadow() <= max(a.phase4()), a.id() + ": the shadow repeats one hit, never more");
+                }
+                h.assertTrue(a.phase4Total() + a.shadow() <= r2, a.id() + ": phase 4 " + a.phase4Total() + " + shadow " + a.shadow() + " over R2");
+            } else {
+                CoreTests.eq(h, 0f, a.shadow(), a.id() + ": a shadow only in the Void realm");
+            }
+        }
+        CoreTests.eq(h, 12, ids.size(), "the knight's 12 attacks (decision K)");
+        for (float dot : new float[]{AscendantDamage.MAGMA_PULSE, AscendantDamage.AFTERGLOW, AscendantDamage.HOLE_EDGE}) {
+            h.assertTrue(dot * 20f / AscendantDamage.DOT_GATE <= r3, "a damage over time of " + dot + " per pulse over R3");
+        }
+        for (float sig : new float[]{AscendantDamage.BEAM, AscendantDamage.CONSTELLATION, AscendantDamage.RIPOSTE}) {
+            h.assertTrue(sig >= low && sig <= high, "a signature hit of " + sig + " outside R1");
+        }
+        for (int glow : new int[]{AscendantDamage.AFTERGLOW_TICKS, AscendantDamage.AFTERGLOW_TICKS * 3 / 2}) {
+            float beam = AscendantDamage.BEAM + AscendantDamage.AFTERGLOW * (glow / AscendantDamage.DOT_GATE);
+            h.assertTrue(beam <= r2, "beam and afterglow over " + glow + " ticks: " + beam + " over R2");
+        }
+        CoreTests.eq(h, 11f, AscendantDamage.stormJump(14), "half of 14 is under 11: 11");
+        CoreTests.eq(h, 15f, AscendantDamage.stormJump(30), "half of 30");
+        CoreTests.eq(h, 11.5f, AscendantDamage.stormJump(23), "half of 23 to 0.5 down");
+        h.succeed();
+    }
+
+    /** Every attack he has has its row: no number of his lives outside the table. */
+    @GameTest(template = CoreTests.FLOOR, batch = KIT)
+    public static void everyAttackOfHisHasARow(GameTestHelper h) {
+        FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        for (BossAttack a : k.moveset()) h.assertTrue(AscendantDamage.row(a.id) != null, a.id + " has no row in AscendantDamage");
+        k.discard();
+        h.succeed();
+    }
+}

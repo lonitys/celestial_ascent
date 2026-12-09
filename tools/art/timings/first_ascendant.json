@@ -25,8 +25,63 @@
     "stagger": 50,
     "maxSpeed": 2.0
   },
-  "attacks": [],
-  "combos": [],
+  "attacks": [
+    {
+      "id": "crown_combo",
+      "clip": "attack.crown_combo",
+      "windup": 14,
+      "active": 22,
+      "recovery": 12,
+      "duration": 48,
+      "impact": 14,
+      "stages": [1, 2, 3, 4],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "ascendant_lunge",
+      "clip": "attack.ascendant_lunge",
+      "windup": 16,
+      "active": 6,
+      "recovery": 14,
+      "duration": 36,
+      "impact": 16,
+      "stages": [1, 2, 3, 4],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "verdict",
+      "clip": "attack.verdict",
+      "windup": 22,
+      "active": 4,
+      "recovery": 18,
+      "duration": 44,
+      "impact": 22,
+      "stages": [1, 2, 3, 4],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "riposte_stance",
+      "clip": "attack.riposte_stance",
+      "windup": 8,
+      "active": 30,
+      "recovery": 12,
+      "duration": 50,
+      "impact": 8,
+      "stages": [1, 2, 3, 4],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [
+    {
+      "id": "ascendant_onslaught",
+      "links": ["ascendant_lunge", "crown_combo", "verdict"],
+      "fromStage": 1
+    }
+  ],
   "points": {},
   "beats": {}
 }

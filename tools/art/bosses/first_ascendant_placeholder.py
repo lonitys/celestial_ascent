@@ -3,7 +3,8 @@
 A plain knight of boxes, 50 px tall (his box is 3 blocks), so the boss can be registered, rendered and tested before his
 model exists. Writes under the mod's assets:
   geo/entity/first_ascendant.geo.json
-  animations/entity/first_ascendant.animation.json   idle, walk, phase, death: the 1.x set every fallback leads to
+  animations/entity/first_ascendant.animation.json   idle, walk, phase, death: the 1.x set every fallback leads to;
+                                                     attack.<id> for his attacks (ATTACKS, Task 10 on)
   textures/entity/first_ascendant.png               64 x 64: pale gold plates on dark steel
   textures/entity/first_ascendant_glowmask.png      64 x 64, transparent
 Run from tools/art/bosses: python first_ascendant_placeholder.py
@@ -51,8 +52,27 @@ def swing(a, period):
     return {'0.0': [a, 0, 0], str(half): [-a, 0, 0], str(float(period)): [a, 0, 0]}
 
 
+# attack.<id>: length in seconds (each at least its attack: windup + active + recovery ticks / 20), Task 10 on; Tasks 11
+# to 14 add their realms' moves; Task 19's first_ascendant_anims.py replaces them all.
+ATTACKS = {
+    'crown_combo': 2.4,
+    'ascendant_lunge': 1.8,
+    'verdict': 2.2,
+    'riposte_stance': 2.5,
+}
+
+
+def attack_clip(length):
+    """The sword arm raised over the first third, held, lowered by the end."""
+    third = round(length / 3, 3)
+    hold = round(length - 0.25, 3)
+    return {'animation_length': length,
+            'bones': {'right_arm': {'rotation': {'0.0': [0, 0, 0], str(third): [-120, 0, 0], str(hold): [-120, 0, 0],
+                                                 str(float(length)): [0, 0, 0]}}}}
+
+
 def anims():
-    return {'format_version': '1.8.0', 'animations': {
+    clips = {
         'idle': {'loop': True, 'animation_length': 2.0,
                  'bones': {'body': {'position': {'0.0': [0, 0, 0], '1.0': [0, -0.3, 0], '2.0': [0, 0, 0]}}}},
         'walk': {'loop': True, 'animation_length': 1.0,
@@ -64,7 +84,10 @@ def anims():
         'death': {'animation_length': 7.0,
                   'bones': {'body': {'rotation': {'0.0': [0, 0, 0], '3.0': [25, 0, 0], '7.0': [25, 0, 0]}},
                             'root': {'position': {'0.0': [0, 0, 0], '4.0': [0, 0, 0], '7.0': [0, -6, 0]}}}},
-    }}
+    }
+    for attack, length in ATTACKS.items():
+        clips['attack.' + attack] = attack_clip(length)
+    return {'format_version': '1.8.0', 'animations': clips}
 
 
 def texture():

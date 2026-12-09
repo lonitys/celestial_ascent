@@ -124,8 +124,8 @@ import java.util.UUID;
  * <p>
  * <b>Log</b> (Task 21 reads it), one line per stage's ambient, one per attack and one per boss:
  * <pre>
- * [Survey] boss=&lt;id&gt; stage=&lt;0-2&gt; hazard=ambient maxHit= total= avg= dps= hits= adds= addsHit= ticks= [also=] [note=]
- * [Survey] boss=&lt;id&gt; stage=&lt;0-2&gt; attack=&lt;id&gt; maxHit= total= worst= dps= after= dot= hits= adds= addsHit= length= last= ticks=
+ * [Survey] boss=&lt;id&gt; stage=&lt;0-3&gt; hazard=ambient maxHit= total= avg= dps= hits= adds= addsHit= ticks= [also=] [note=]
+ * [Survey] boss=&lt;id&gt; stage=&lt;0-3&gt; attack=&lt;id&gt; maxHit= total= worst= dps= after= dot= hits= adds= addsHit= length= last= ticks=
  *          runs= landed=&lt;k&gt;/&lt;n&gt; cut= [also=] [note=]
  * [Survey] boss=&lt;id&gt; typicalHit= cappedShare= armor= toughness= attacks= hitting= maxDps= maxDot= ambientDps=
  * </pre>
@@ -640,7 +640,7 @@ public final class AttackSurvey {
             h.fail(s.bossId + ": the capped hit took " + s.cappedShare + " of its health (landed " + hit + ", net held "
                     + first.netHeld() + "): expected more than 0, at most the 8 % cap");
         }
-        for (int stage = 0; stage <= 2; stage++) {
+        for (int stage = 0; stage <= lastStage(first); stage++) {
             s.jobs.add(new Job(stage, null));
             for (BossAttack a : first.moveset()) {
                 if (a.minPhase() != stage) continue; // each in its lowest stage
@@ -648,6 +648,19 @@ public final class AttackSurvey {
             }
         }
         first.discard();
+    }
+
+    /**
+     * The last stage the survey walks (B3a decision E4h): every stage of the boss, its stage list's length, so a boss with
+     * more than three is surveyed in all of them. The First Ascendant stops before his break while B3a's temporary end
+     * holds: loaded past it he ends the fight at his first AI step. The ten others: 2, as before.
+     */
+    static int lastStage(CelestialBoss boss) {
+        int last = CelestialBoss.stagesOf(boss.bossId().getPath()).length;
+        if (boss instanceof com.celestialascent.ascendant.FirstAscendant && com.celestialascent.ascendant.FirstAscendant.ENDS_AT_BREAK) {
+            last = Math.min(last, com.celestialascent.ascendant.FirstAscendant.ASCENDED - 1);
+        }
+        return last;
     }
 
     /** A boss loaded straight into a stage (no stage change, no intro), on the floor at BOSS_AT, facing north. */

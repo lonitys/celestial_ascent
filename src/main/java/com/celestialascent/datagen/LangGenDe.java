@@ -627,6 +627,7 @@ public class LangGenDe extends LanguageProvider {
         de("constellation.celestialascent.crown", "Die Krone");
         de("jei.celestialascent.where.zenith", "Benutze ein Zenitsiegel am Aufstiegsaltar, sobald du den Leerenherrscher besiegt hast: der Aufstieg führt hinauf zum Thron des Zenits.");
         de("message.celestialascent.zenith.sky_bound", "Der Erste Aufgestiegene bindet den Himmel.");
+        de("message.celestialascent.hint.riposte_stance", "Seine Klinge ist erhoben: haltet euch zurück, jeder Schlag wird beantwortet");
     }
 
     // ---- B1: boss difficulty ----

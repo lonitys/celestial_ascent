@@ -1,0 +1,87 @@
+package com.celestialascent.ascendant;
+
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+
+/**
+ * Every damage number of the First Ascendant (B3a decision E5): tier-I constants at his typical hit m = 22, so R1 is
+ * [11, 44], R2 55 an attack, R3 11 a second. Damage goes through CelestialBoss.strike, so presets, gear and tiers scale it
+ * as every boss's. AscendantDamageTests checks every row. "Once" = each player at most once per hit pattern of one attack
+ * run; the shadow (the Void realm, phase index 3) repeats the attack's last hit pattern 40 ticks later with that hit's
+ * damage and counts as part of the attack, so phase 4's hits are lowered where attack plus shadow would pass R2.
+ */
+public final class AscendantDamage {
+    private AscendantDamage() {}
+
+    /** m: his provisional typical hit (BossReference's row; B3b measures it). */
+    public static final float TYPICAL = 22f;
+    /** The one damage-over-time clock (decision E4e): at most one pulse a victim every this many ticks. */
+    public static final int DOT_GATE = 20;
+
+    // the base kit (phases 1 to 4)
+    public static final float CROWN_1 = 14f, CROWN_2 = 14f, CROWN_3 = 18f;
+    public static final float CROWN_1_P4 = 11f, CROWN_2_P4 = 11f, CROWN_3_P4 = 16f;
+    public static final float LUNGE = 24f;
+    public static final float VERDICT_SLAM = 30f, VERDICT_RING = 22f;
+    public static final float RIPOSTE = 36f;
+    // the Elements realm
+    public static final float STORM_MIN = 11f;
+    public static final float MAGMA_PULSE = 8f;
+    public static final float CASCADE = 24f, WAVE = 26f;
+    // the Ender realm
+    public static final float BEAM = 20f, AFTERGLOW = 8f;
+    /** The beam's afterglow at tier I; tier IV's lingering x1.5 (CelestialBoss.hazardTicks) makes 60. */
+    public static final int AFTERGLOW_TICKS = 40;
+    public static final float BLINK = 18f, LANCE = 16f;
+    // the Stars realm
+    public static final float CONSTELLATION = 22f, STARFALL = 17f, CRESCENT = 20f;
+    // the Void realm
+    public static final float GRASP = 26f, RIFT = 20f, HOLE_EDGE = 6f;
+
+    /**
+     * One attack's numbers: its hits on one player in phases 1 to 3 (each pattern once), its hits in phase 4 (empty: not a
+     * phase 4 attack) and its shadow's hit (0: none).
+     */
+    public record Attack(String id, float[] hits, float[] phase4, float shadow) {
+        public float total() {
+            float t = 0;
+            for (float x : hits) t += x;
+            return t;
+        }
+
+        public float phase4Total() {
+            float t = 0;
+            for (float x : phase4) t += x;
+            return t;
+        }
+    }
+
+    private static final float[] NONE = {};
+
+    public static final List<Attack> ATTACKS = List.of(
+            new Attack("crown_combo", new float[]{CROWN_1, CROWN_2, CROWN_3}, new float[]{CROWN_1_P4, CROWN_2_P4, CROWN_3_P4}, CROWN_3_P4),
+            new Attack("ascendant_lunge", new float[]{LUNGE}, new float[]{LUNGE}, LUNGE),
+            // slam or ring, once: the worst of the two; the shadow repeats the ring wave only
+            new Attack("verdict", new float[]{VERDICT_SLAM}, new float[]{VERDICT_SLAM}, VERDICT_RING),
+            // no area to repeat: no shadow
+            new Attack("riposte_stance", new float[]{RIPOSTE}, new float[]{RIPOSTE}, 0f),
+            new Attack("elemental_cascade", new float[]{CASCADE}, NONE, 0f),
+            new Attack("elemental_wave", new float[]{WAVE}, NONE, 0f),
+            new Attack("blink_chain", new float[]{BLINK, BLINK, BLINK}, NONE, 0f),
+            new Attack("imperial_lance", new float[]{LANCE, LANCE, LANCE}, NONE, 0f),
+            new Attack("starfall", new float[]{STARFALL, STARFALL, STARFALL}, NONE, 0f),
+            new Attack("star_crescent", new float[]{CRESCENT, CRESCENT}, NONE, 0f),
+            new Attack("void_grasp", new float[]{GRASP}, new float[]{GRASP}, GRASP),
+            new Attack("void_rift", new float[]{RIFT}, new float[]{RIFT}, RIFT));
+
+    public static @Nullable Attack row(String id) {
+        for (Attack a : ATTACKS) if (a.id().equals(id)) return a;
+        return null;
+    }
+
+    /** The storm blade's jump (spec §2.2): half the hit, to 0.5 down, never under R1's 11. */
+    public static float stormJump(float hit) {
+        return Math.max(STORM_MIN, (float) Math.floor(hit) / 2f);
+    }
+}

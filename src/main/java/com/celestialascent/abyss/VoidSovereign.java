@@ -315,7 +315,7 @@ public class VoidSovereign extends CelestialBoss {
      * The game time its damage over time last hurt each victim, by UUID ({@link #DOT_GATE}, {@link #dotStrike}): server
      * side, pruned as it goes, not saved (after a reload one pulse may come a little early).
      */
-    private final Map<UUID, Long> dotHits = new HashMap<>();
+    private final com.celestialascent.boss.DotGate dot = new com.celestialascent.boss.DotGate(DOT_GATE);
     private final List<Telegraph> collapseZones = new ArrayList<>();
     private final List<Chain> chains = new ArrayList<>();
     /** void_snare's chain (its beam and its arc), its flare and its strike; black_hole's vortex (its drawn rim is the pull's reach). */
@@ -1519,14 +1519,10 @@ public class VoidSovereign extends CelestialBoss {
      * less than {@link #DOT_GATE} ticks ago, from either source. Only a pulse that landed counts; one swallowed by the
      * victim's damage immunity or refused leaves the gate open. Vanilla's immunity alone would not do: it swallows only
      * hits less than 10 ticks after the last, so two sources (or the core's own 12-tick pulses) would land two a second.
+     * The clock itself is {@link com.celestialascent.boss.DotGate} (B3a), shared with the First Ascendant's.
      */
     private boolean dotStrike(LivingEntity e, float damage) {
-        long now = level().getGameTime();
-        dotHits.values().removeIf(t -> now - t >= DOT_GATE);
-        if (dotHits.containsKey(e.getUUID())) return false;
-        if (!strikeHazard(e, damage)) return false;
-        dotHits.put(e.getUUID(), now);
-        return true;
+        return dot.strike(this, e, damage);
     }
 
     /**
