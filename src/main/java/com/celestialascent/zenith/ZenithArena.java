@@ -18,6 +18,7 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlac
 import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
@@ -51,6 +52,10 @@ public final class ZenithArena {
     /** The arena's box (inside, the sweep, leaving the area): radius 40 round C's column, from the floor - 24 to C + 72. */
     public static final double BOX_RADIUS = 40;
     public static final int BOX_BELOW = 25, TOP = 72;
+    /** The fall rescue's line (decision G): a player below C.y - this (the floor - 12) is rescued. Above the box's bottom. */
+    public static final int RESCUE_BELOW = 13;
+    /** The floor's top in the Zenith dimension (C.y - 1 of every slot on TrialArena.Grid.DEFAULT, decision C). */
+    public static final int FLOOR_TOP = 100;
     /**
      * Relative to C: the arrival pad (a floor block), the return beacon, the throne, the knight's spawn on the dais.
      * Mirrored in tools/make_zenith_arena.py (PAD, BEACON_Z, THRONE_Z, the dais, and the disc's, islands' and gates'
@@ -226,5 +231,28 @@ public final class ZenithArena {
     /** Where the knight spawns: standing on the dais in front of the throne, C + {@link #BOSS_SPAWN}, at the block's centre. */
     public static Vec3 bossSpawn(BlockPos centre) {
         return new Vec3(centre.getX() + BOSS_SPAWN.getX() + 0.5, centre.getY() + BOSS_SPAWN.getY(), centre.getZ() + BOSS_SPAWN.getZ() + 0.5);
+    }
+
+    /**
+     * The nearest standing spot of the arena (decision G): a solid top under two blocks of air, from the floor's top up to
+     * six above, searched outward from C in square rings (the central island first), lowest first in each column; null if
+     * the arena has none (it was never placed).
+     */
+    public static @Nullable Vec3 safeFloor(ServerLevel l, BlockPos centre) {
+        for (int r = 0; r <= HALF; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                    for (int dy = 0; dy <= 6; dy++) {
+                        BlockPos feet = centre.offset(dx, dy, dz);
+                        if (l.getBlockState(feet.below()).isFaceSturdy(l, feet.below(), Direction.UP) && l.getBlockState(feet).isAir()
+                                && l.getBlockState(feet.above()).isAir()) {
+                            return Vec3.atBottomCenterOf(feet);
+                        }
+                    }
+                }
+            }
+        }
+        return null;
     }
 }

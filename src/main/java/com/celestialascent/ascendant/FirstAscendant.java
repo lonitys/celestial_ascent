@@ -40,6 +40,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     public static final boolean ENDS_AT_BREAK = true;
     /** The break: the share of his max health where stage 5 begins (his last threshold). */
     public static final float BREAK = 0.40f;
+    /** Stage 5's index, the ascended form (B3b); the bound sky ends there. */
+    public static final int ASCENDED = 4;
     /** His echoes at a time (decision E10), x1.5 from tier IV on through {@link #scaledCap}. */
     public static final int ECHO_CAP = 3;
 

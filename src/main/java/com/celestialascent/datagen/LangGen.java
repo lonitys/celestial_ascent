@@ -592,6 +592,7 @@ public class LangGen extends LanguageProvider {
         add("tooltip.celestialascent.spark_of_the_first", "Used for stage V of your gear once Evolution 2.0 arrives.");
         add("constellation.celestialascent.crown", "The Crown");
         add("jei.celestialascent.where.zenith", "Use a Zenith Sigil on the Ascension Altar once you have beaten the Void Sovereign: the ascent leads up to the Zenith's throne.");
+        add("message.celestialascent.zenith.sky_bound", "The First Ascendant binds the sky.");
     }
 
     // ---- B1: boss difficulty (the chat line when a boss adapts to the players' gear) ----
@@ -759,5 +760,6 @@ public class LangGen extends LanguageProvider {
         add("block.celestialascent.zenith_seam_stone", "Zenith Seam Stone");
         add("block.celestialascent.zenith_bricks", "Zenith Bricks");
         add("block.celestialascent.zenith_lamp", "Zenith Lamp");
+        add("death.attack.celestialascent.zenith_fall", "%1$s fell from the Zenith");
     }
 }

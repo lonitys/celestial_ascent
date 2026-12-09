@@ -57,6 +57,24 @@ public final class GroundedEffect extends MobEffect {
     }
 
     /**
+     * Stops a player's glide and flight (either side), as Grounded does every tick; true if either was on. The bound sky of
+     * the Zenith (B3a, ascendant.SkyBinding) uses it too, without the effect itself (milk would clear it).
+     */
+    public static boolean stopFlight(Player p) {
+        boolean was = false;
+        if (p.isFallFlying()) {
+            p.stopFallFlying();
+            was = true;
+        }
+        if (p.getAbilities().flying) {
+            p.getAbilities().flying = false;
+            p.onUpdateAbilities();
+            was = true;
+        }
+        return was;
+    }
+
+    /**
      * A safe descent still in the air renews its Slow Falling (and, toward safe ground, Grounded) once its Slow Falling is
      * down to this many ticks.
      */
@@ -139,13 +157,7 @@ public final class GroundedEffect extends MobEffect {
         }
         if (grounded) {
             if (!living.level().isClientSide && living.fallDistance > MAX_FALL) living.fallDistance = MAX_FALL;
-            if (living instanceof Player p) {
-                if (p.isFallFlying()) p.stopFallFlying();
-                if (p.getAbilities().flying) {
-                    p.getAbilities().flying = false;
-                    p.onUpdateAbilities();
-                }
-            }
+            if (living instanceof Player p) stopFlight(p);
         }
         if (!living.level().isClientSide && (grounded || living.hasEffect(MobEffects.SLOW_FALLING))) descentTick(living, grounded);
     }

@@ -626,6 +626,7 @@ public class LangGenDe extends LanguageProvider {
         de("tooltip.celestialascent.spark_of_the_first", "Für Stufe V deiner Ausrüstung, sobald Evolution 2.0 kommt.");
         de("constellation.celestialascent.crown", "Die Krone");
         de("jei.celestialascent.where.zenith", "Benutze ein Zenitsiegel am Aufstiegsaltar, sobald du den Leerenherrscher besiegt hast: der Aufstieg führt hinauf zum Thron des Zenits.");
+        de("message.celestialascent.zenith.sky_bound", "Der Erste Aufgestiegene bindet den Himmel.");
     }
 
     // ---- B1: boss difficulty ----
@@ -785,5 +786,6 @@ public class LangGenDe extends LanguageProvider {
         de("block.celestialascent.zenith_seam_stone", "Zenit-Nahtstein");
         de("block.celestialascent.zenith_bricks", "Zenitziegel");
         de("block.celestialascent.zenith_lamp", "Zenitlampe");
+        de("death.attack.celestialascent.zenith_fall", "%1$s stürzte vom Zenit");
     }
 }

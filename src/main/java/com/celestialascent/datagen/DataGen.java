@@ -24,12 +24,13 @@ public final class DataGen {
         DataGenerator gen = e.getGenerator();
         PackOutput out = gen.getPackOutput();
         ExistingFileHelper files = e.getExistingFileHelper();
-        // Our data-driven entries (the four enchantments, the boss hazard and sun fire damage types) on top of vanilla's, so tags and loot can refer to them.
+        // Our data-driven entries (the four enchantments, the boss hazard, sun fire and the Zenith's fall damage types) on top of vanilla's, so tags and loot can refer to them.
         var datapack = gen.addProvider(e.includeServer(), new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(out, e.getLookupProvider(),
                 new net.minecraft.core.RegistrySetBuilder().add(net.minecraft.core.registries.Registries.ENCHANTMENT, com.celestialascent.weapons.Enchants::bootstrap)
                         .add(net.minecraft.core.registries.Registries.DAMAGE_TYPE, ctx -> {
                             com.celestialascent.boss.BossHazardDamage.bootstrap(ctx);
                             com.celestialascent.stars.SunFireDamage.bootstrap(ctx);
+                            com.celestialascent.zenith.ZenithFallDamage.bootstrap(ctx);
                         }),
                 Set.of(CelestialAscent.MODID)));
         CompletableFuture<HolderLookup.Provider> lookup = datapack.getRegistryProvider();
