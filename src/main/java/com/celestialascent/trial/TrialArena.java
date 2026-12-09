@@ -258,8 +258,13 @@ public final class TrialArena {
      * The arrival's clearing (TrialFlow.clearLeftovers), the pause and the win pass the run's roster.
      */
     public static int sweep(ServerLevel level, BlockPos centre, Collection<UUID> spareOwnedBy) {
+        return sweep(level, box(centre), spareOwnedBy);
+    }
+
+    /** {@link #sweep(ServerLevel, BlockPos, Collection)} in any arena's box (B3a: every arena kind's {@code RunArena}). */
+    public static int sweep(ServerLevel level, AABB box, Collection<UUID> spareOwnedBy) {
         boolean spare = !spareOwnedBy.isEmpty();
-        List<Entity> gone = level.getEntities((Entity) null, box(centre), e -> !(e instanceof Player) && !(e instanceof ItemEntity)
+        List<Entity> gone = level.getEntities((Entity) null, box, e -> !(e instanceof Player) && !(e instanceof ItemEntity)
                 && !(e instanceof ExperienceOrb) && !(spare && (ownedBy(e, spareOwnedBy) || playersThing(e))));
         for (Entity e : gone) e.discard();
         return gone.size();
@@ -291,7 +296,12 @@ public final class TrialArena {
      * level): the arrival's clearing (TrialFlow.clearLeftovers) keeps a stack a run's player handed a friend.
      */
     public static int discardDrops(ServerLevel level, BlockPos centre, Collection<UUID> spareThrownBy) {
-        List<Entity> gone = level.getEntities((Entity) null, box(centre), e -> e instanceof ExperienceOrb
+        return discardDrops(level, box(centre), spareThrownBy);
+    }
+
+    /** {@link #discardDrops(ServerLevel, BlockPos, Collection)} in any arena's box. */
+    public static int discardDrops(ServerLevel level, AABB box, Collection<UUID> spareThrownBy) {
+        List<Entity> gone = level.getEntities((Entity) null, box, e -> e instanceof ExperienceOrb
                 || e instanceof ItemEntity item && !(item.getOwner() != null && spareThrownBy.contains(item.getOwner().getUUID())));
         for (Entity e : gone) e.discard();
         return gone.size();

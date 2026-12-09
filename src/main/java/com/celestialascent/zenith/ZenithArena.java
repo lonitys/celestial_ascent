@@ -1,0 +1,150 @@
+package com.celestialascent.zenith;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.ArenaEditData;
+import com.mojang.logging.LogUtils;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.Clearable;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructurePlaceSettings;
+import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemplate;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import org.slf4j.Logger;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The Zenith's throne arena (B3a decision C), relative to its centre C, the air block above the floor's centre: a disc of
+ * radius 30 three blocks thick (its top at C.y - 1), seven islands planned in it, four realm gates on the rim, the dais and
+ * throne on the north island, the arrival pad and the return beacon on the south one, open sky above. Slots lie on the
+ * Trial's grid ({@code TrialArena.Grid}) in the Zenith's own dimension. The template is
+ * {@code data/celestialascent/structure/zenith/throne.nbt}, written by {@code tools/make_zenith_arena.py}, whose constants
+ * mirror these.
+ */
+public final class ZenithArena {
+    private ZenithArena() {}
+
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    public static final ResourceLocation TEMPLATE = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "zenith/throne");
+    /** The disc's radius (a column belongs to it when its centre is within this of C's column centre). */
+    public static final double FLOOR_RADIUS = 30.5;
+    /** The template's half width: x and z from -30 to 30 round C. */
+    public static final int HALF = 30;
+    public static final int FLOOR_THICK = 3, CLEAR = 56;
+    /** The template's corner relative to C, and its size: 61 x 60 x 61, from the floor's bottom to C + {@link #CLEAR}. */
+    public static final BlockPos OFFSET = new BlockPos(-HALF, -FLOOR_THICK, -HALF);
+    public static final Vec3i SIZE = new Vec3i(2 * HALF + 1, FLOOR_THICK + CLEAR + 1, 2 * HALF + 1);
+    /** The clear pass before a placement: everything over the disc from C up to C + this goes. */
+    public static final int CLEAR_PASS_TOP = 12;
+    /** The arena's box (inside, the sweep, leaving the area): radius 40 round C's column, from the floor - 24 to C + 72. */
+    public static final double BOX_RADIUS = 40;
+    public static final int BOX_BELOW = 25, TOP = 72;
+    /** Relative to C: the arrival pad (a floor block), the return beacon, the throne, the knight's spawn on the dais. */
+    public static final BlockPos ARRIVAL_PAD = new BlockPos(0, -1, 20), BEACON = new BlockPos(0, 0, 24),
+            THRONE = new BlockPos(0, 1, -23), BOSS_SPAWN = new BlockPos(0, 1, -21);
+    /** The knight faces south (+z), towards the arrival, as he rises from the throne. */
+    public static final float BOSS_YAW = 0f;
+    /** Arrival spots relative to C's centre: columns 1.5 apart round the pad's axis, rows from the pad towards C, all on the south island. */
+    static final double[] ARRIVAL_X = {0, -1.5, 1.5, -3, 3, -4.5, 4.5};
+    static final double[] ARRIVAL_Z = {20, 18.5, 17, 15.5, 14};
+    /** How many players arrive on spots of their own; a larger roster shares them from the first again. */
+    public static final int ARRIVAL_SPOTS = ARRIVAL_X.length * ARRIVAL_Z.length;
+
+    /**
+     * Places the arena with C at {@code centre}: the chunks it covers loaded, stale arena-edit records in its footprint
+     * forgotten, the clear pass, then the template; false without the template. The same steps as the colosseum's
+     * ({@code TrialArena.place}).
+     */
+    public static boolean place(ServerLevel level, BlockPos centre) {
+        StructureTemplate t = level.getStructureManager().get(TEMPLATE).orElse(null);
+        if (t == null) return false;
+        for (ChunkPos c : chunks(centre)) level.getChunk(c.x, c.z);
+        int stale = ArenaEditData.get(level).forgetIn(footprint(centre));
+        if (stale > 0) LOGGER.info("Zenith arena at {}: forgot {} stale arena-edit records in its slot", centre, stale);
+        clear(level, centre);
+        BlockPos origin = centre.offset(OFFSET);
+        return t.placeInWorld(level, origin, origin, new StructurePlaceSettings(), level.getRandom(), Block.UPDATE_CLIENTS);
+    }
+
+    /** The template's whole box round C. */
+    public static BoundingBox footprint(BlockPos centre) {
+        BlockPos from = centre.offset(OFFSET);
+        return BoundingBox.fromCorners(from, from.offset(SIZE.getX() - 1, SIZE.getY() - 1, SIZE.getZ() - 1));
+    }
+
+    /** The clear pass: every non-air block and fluid over the disc from C to C + {@link #CLEAR_PASS_TOP}, to air without drops. */
+    static void clear(ServerLevel level, BlockPos c) {
+        BlockState air = Blocks.AIR.defaultBlockState();
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int dx = -HALF; dx <= HALF; dx++) {
+            for (int dz = -HALF; dz <= HALF; dz++) {
+                if (dx * dx + dz * dz > FLOOR_RADIUS * FLOOR_RADIUS) continue;
+                for (int y = 0; y <= CLEAR_PASS_TOP; y++) {
+                    p.set(c.getX() + dx, c.getY() + y, c.getZ() + dz);
+                    BlockState s = level.getBlockState(p);
+                    if (s.isAir() && s.getFluidState().isEmpty()) continue;
+                    if (s.hasBlockEntity()) Clearable.tryClear(level.getBlockEntity(p));
+                    level.setBlock(p, air, Block.UPDATE_CLIENTS);
+                }
+            }
+        }
+    }
+
+    /** The chunks the template covers. */
+    public static List<ChunkPos> chunks(BlockPos centre) {
+        int x0 = (centre.getX() + OFFSET.getX()) >> 4, x1 = (centre.getX() + OFFSET.getX() + SIZE.getX() - 1) >> 4;
+        int z0 = (centre.getZ() + OFFSET.getZ()) >> 4, z1 = (centre.getZ() + OFFSET.getZ() + SIZE.getZ() - 1) >> 4;
+        List<ChunkPos> out = new ArrayList<>();
+        for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) out.add(new ChunkPos(x, z));
+        return out;
+    }
+
+    /** Force-loads the covered chunks for a run's life, or lets them go (a set, not a counter). */
+    public static void force(ServerLevel level, BlockPos centre, boolean on) {
+        for (ChunkPos c : chunks(centre)) level.setChunkForced(c.x, c.z, on);
+    }
+
+    /** The arena's box: radius {@link #BOX_RADIUS} round C's column, from C.y - {@link #BOX_BELOW} (the floor - 24) to C + {@link #TOP}. */
+    public static AABB box(BlockPos centre) {
+        return new AABB(centre.getX() - BOX_RADIUS, centre.getY() - BOX_BELOW, centre.getZ() - BOX_RADIUS,
+                centre.getX() + 1 + BOX_RADIUS, centre.getY() + TOP, centre.getZ() + 1 + BOX_RADIUS);
+    }
+
+    /** Whether a position is in the arena: within {@link #BOX_RADIUS} of C's column, between C.y - {@link #BOX_BELOW} and C + {@link #TOP}. */
+    public static boolean inside(BlockPos centre, Vec3 at) {
+        return Math.hypot(at.x - (centre.getX() + 0.5), at.z - (centre.getZ() + 0.5)) <= BOX_RADIUS
+                && at.y >= centre.getY() - BOX_BELOW && at.y <= centre.getY() + TOP;
+    }
+
+    /** The {@code index}th arriving player's spot: on the south island round the pad, the rows towards C; past the last, round again. */
+    public static Vec3 arrival(BlockPos centre, int index) {
+        Vec3 at = spot(index);
+        return new Vec3(centre.getX() + 0.5 + at.x, centre.getY(), centre.getZ() + 0.5 + at.z);
+    }
+
+    /** The yaw from the {@code index}th spot towards C (Minecraft's: 0 south, 180 north): the pad's player faces north. */
+    public static float arrivalYaw(int index) {
+        Vec3 at = spot(index);
+        return (float) Math.toDegrees(Math.atan2(at.x, -at.z));
+    }
+
+    private static Vec3 spot(int index) {
+        int i = Math.floorMod(index, ARRIVAL_SPOTS);
+        return new Vec3(ARRIVAL_X[i % ARRIVAL_X.length], 0, ARRIVAL_Z[i / ARRIVAL_X.length]);
+    }
+
+    /** Where the knight spawns: standing on the dais in front of the throne, C + {@link #BOSS_SPAWN}, at the block's centre. */
+    public static Vec3 bossSpawn(BlockPos centre) {
+        return new Vec3(centre.getX() + BOSS_SPAWN.getX() + 0.5, centre.getY() + BOSS_SPAWN.getY(), centre.getZ() + BOSS_SPAWN.getZ() + 0.5);
+    }
+}

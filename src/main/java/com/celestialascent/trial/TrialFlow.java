@@ -142,7 +142,7 @@ public final class TrialFlow {
      */
     static boolean inArena(MinecraftServer server, ServerLevel level, TrialRun run, UUID id) {
         ServerPlayer p = server.getPlayerList().getPlayer(id);
-        return playing(p, level) && TrialArena.inside(run.centre(), p.position());
+        return playing(p, level) && run.arena().inside(p.position());
     }
 
     /** Online, in this level, alive and no spectator. */
@@ -161,8 +161,8 @@ public final class TrialFlow {
      * entity (TrialArena.sweep given the roster: a crashed run's one stays until this run's end).
      */
     static void clearLeftovers(ServerLevel level, TrialRun run) {
-        TrialArena.sweep(level, run.centre(), run.roster());
-        TrialArena.discardDrops(level, run.centre(), run.roster());
+        run.arena().sweep(level, run.roster());
+        run.arena().discardDrops(level, run.roster());
     }
 
     /** Whether the run's last boss died (its death recorded, FIGHT until its removal): its winners are held (decision F). */
@@ -196,8 +196,9 @@ public final class TrialFlow {
     }
 
     /**
-     * The boss of the run's index at C, at the run's tier, a rush boss of the run with home C (decision E). Its join going
-     * through starts the run's clock with the first boss (TrialRun.spawned). A refused join leaves FIGHT without its boss,
+     * The boss of the run's index at its arena's boss spawn (the colosseum's C; B3a: RunArena.bossSpawn), at the run's
+     * tier, a rush boss of the run with home C (decision E). Its join going through starts the run's clock with the first
+     * boss (TrialRun.spawned). A refused join leaves FIGHT without its boss,
      * so it is tried again after {@link #MISSING_TICKS}; the first refusal is logged, and {@link #MAX_SPAWN_REFUSALS} in a
      * row abort the run with its refund (coordinator amendment 5).
      */
@@ -213,7 +214,8 @@ public final class TrialFlow {
             return;
         }
         BlockPos c = run.centre();
-        boss.moveTo(c.getX() + 0.5, c.getY(), c.getZ() + 0.5, 0f, 0f);
+        Vec3 at = run.arena().bossSpawn();
+        boss.moveTo(at.x, at.y, at.z, run.arena().bossYaw(), 0f);
         boss.setAscensionTier(run.tier());
         boss.setHome(c);
         boss.setRushRun(run.id());
@@ -237,7 +239,7 @@ public final class TrialFlow {
      */
     static void pause(ServerLevel level, TrialRun run, long now) {
         run.pausing(now + run.timings().pause());
-        TrialArena.sweep(level, run.centre(), run.roster());
+        run.arena().sweep(level, run.roster());
         for (ServerPlayer p : online(level.getServer(), run.active())) {
             if (p.getHealth() < p.getMaxHealth() * HEAL_SHARE) p.setHealth(p.getMaxHealth() * HEAL_SHARE);
         }
@@ -254,7 +256,7 @@ public final class TrialFlow {
     static void win(MinecraftServer server, ServerLevel level, TrialRun run, long now) {
         long ticks = Math.max(0, (run.deathTick() >= 0 ? run.deathTick() : now) - run.startTick());
         run.won(ticks, now + run.timings().returning());
-        TrialArena.sweep(level, run.centre(), run.roster()); // the players' things stay for the return's time (final fix)
+        run.arena().sweep(level, run.roster()); // the players' things stay for the return's time (final fix)
         List<ServerPlayer> winners = online(server, run.winners());
         for (ServerPlayer p : winners) paySafely(p, run); // the rush pays at its end (decision F)
         int place = TrialRecords.get(server).add(run.rush(), run.tier(), ticks, winners.stream().map(p -> p.getGameProfile().getName()).toList());
@@ -313,9 +315,9 @@ public final class TrialFlow {
         if (level != null) {
             CelestialBoss boss = run.currentBoss(level);
             if (boss != null && !boss.isRemoved()) boss.discard();
-            TrialArena.sweep(level, run.centre());
-            TrialArena.discardDrops(level, run.centre());
-            TrialArena.force(level, run.centre(), false);
+            run.arena().sweep(level);
+            run.arena().discardDrops(level);
+            run.arena().force(level, false);
         }
         run.bar().removeAllPlayers();
         TrialRuns.get(server).remove(run);
@@ -455,7 +457,7 @@ public final class TrialFlow {
             ServerPlayer p = server.getPlayerList().getPlayer(id);
             if (p == null) {
                 if (run.isActive(id)) runs.setPendingReturn(id, run.altar()); // offline and still in: back at their next login
-            } else if (level != null && p.level() == level && p.isAlive() && TrialArena.inside(run.centre(), p.position())) {
+            } else if (level != null && p.level() == level && p.isAlive() && run.arena().inside(p.position())) {
                 if (stopping) runs.setPendingReturn(id, run.altar());
                 else home.add(p);
             }

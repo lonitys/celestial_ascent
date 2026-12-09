@@ -1,5 +1,6 @@
 package com.celestialascent.trial;
 
+import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionTier;
 import net.minecraft.core.BlockPos;
@@ -35,7 +36,8 @@ import java.util.function.Predicate;
 
 /**
  * One run of the Trial (B2b spec §3, decisions D5 to D8, J): who went (the roster) and who is still in (the active set),
- * the rush, tier and timings, where its arena is (level, slot, centre) and which altar it came from (its key and where
+ * its kind (a rush, or B3a's ascent to the Zenith) and rush, tier and timings, where its arena is (one {@link RunArena}:
+ * kind, level, slot, centre) and which altar it came from (its key and where
  * its players go back), what the starter paid (refunded if a stop aborts it), and where the flow is: the boss index, the
  * phase and its deadline, the first boss's spawn tick, the current boss and its death tick, a win's time. Saved in
  * {@link TrialRuns}; the boss bar, the beacon's first uses and the refusals of a boss's spawn are not saved. Every
@@ -45,6 +47,15 @@ import java.util.function.Predicate;
 public final class TrialRun {
     /** Decision D7: arriving, a boss fought (its death scene included), the pause before the next, returning after a win. */
     public enum Phase { ARRIVING, FIGHT, PAUSE, RETURNING }
+
+    /**
+     * What a run is (B3a decision D1): a rush of the Trial, or an ascent to the Zenith (one boss, the First Ascendant, at
+     * the Ascension Altar). Saved; a save without it is a rush.
+     */
+    public enum Kind { RUSH, ZENITH }
+
+    /** The Zenith's one boss. */
+    public static final ResourceLocation ZENITH_BOSS = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "first_ascendant");
 
     /** What a use of the Return Beacon means for its player (decision D14, {@link #confirmGiveUp}). */
     public enum GiveUp {
@@ -67,10 +78,10 @@ public final class TrialRun {
 
     private final UUID id;
     private final GlobalPos altar;
-    private final ResourceKey<Level> level;
-    private final int slot;
-    private final BlockPos centre;
-    private final Rush rush;
+    private final RunArena arena;
+    private final Kind kind;
+    /** The rush of a RUSH run; null for a ZENITH run (every reader checks the kind first). */
+    private final @Nullable Rush rush;
     private final AscensionTier tier;
     private final TrialTimings timings;
     private final UUID starter;
@@ -100,13 +111,13 @@ public final class TrialRun {
     /** Called after every change of this run: TrialRuns marks itself dirty while it holds the run; nothing otherwise. */
     private Runnable onChange = NO_CHANGE_HOOK;
 
-    public TrialRun(UUID id, GlobalPos altar, ResourceKey<Level> level, int slot, BlockPos centre, Rush rush, AscensionTier tier,
-                    TrialTimings timings, UUID starter, List<ItemStack> paid, Collection<UUID> roster, long arrivalEnds) {
+    public TrialRun(UUID id, GlobalPos altar, RunArena arena, Kind kind, @Nullable Rush rush, AscensionTier tier, TrialTimings timings,
+                    UUID starter, List<ItemStack> paid, Collection<UUID> roster, long arrivalEnds) {
+        if ((kind == Kind.RUSH) != (rush != null)) throw new IllegalArgumentException("a " + kind + " run with rush " + rush);
         this.id = id;
         this.altar = altar;
-        this.level = level;
-        this.slot = slot;
-        this.centre = centre.immutable();
+        this.arena = arena;
+        this.kind = kind;
         this.rush = rush;
         this.tier = tier;
         this.timings = timings;
@@ -117,12 +128,28 @@ public final class TrialRun {
         this.deadline = arrivalEnds;
     }
 
+    /** A rush in a colosseum (B2b's constructor): its arena from the loose level, slot and centre. */
+    public TrialRun(UUID id, GlobalPos altar, ResourceKey<Level> level, int slot, BlockPos centre, Rush rush, AscensionTier tier,
+                    TrialTimings timings, UUID starter, List<ItemStack> paid, Collection<UUID> roster, long arrivalEnds) {
+        this(id, altar, new RunArena(ArenaKind.COLOSSEUM, level, slot, centre), Kind.RUSH, rush, tier, timings, starter, paid, roster,
+                arrivalEnds);
+    }
+
     public UUID id() { return id; }
     public GlobalPos altar() { return altar; }
-    public ResourceKey<Level> level() { return level; }
-    public int slot() { return slot; }
-    public BlockPos centre() { return centre; }
-    public Rush rush() { return rush; }
+    public RunArena arena() { return arena; }
+    public Kind kind() { return kind; }
+    public ResourceKey<Level> level() { return arena.level(); }
+    public int slot() { return arena.slot(); }
+    public BlockPos centre() { return arena.centre(); }
+    /** The rush of a RUSH run, null for a ZENITH run. */
+    public @Nullable Rush rush() { return rush; }
+
+    /** The run's bosses in order: the rush's, or the Zenith's one. */
+    public List<ResourceLocation> bosses() {
+        return kind == Kind.ZENITH ? List.of(ZENITH_BOSS) : rush.bosses();
+    }
+
     public AscensionTier tier() { return tier; }
     public TrialTimings timings() { return timings; }
     public UUID starter() { return starter; }
@@ -147,18 +174,18 @@ public final class TrialRun {
 
     /** Whether the boss now (or last) fought is the rush's last. */
     public boolean lastBoss() {
-        return bossIndex >= rush.bosses().size() - 1;
+        return bossIndex >= bosses().size() - 1;
     }
 
     /** The boss (its id) of the boss index: fought now, or next after a pause. */
     public ResourceLocation bossType() {
-        return rush.bosses().get(Math.min(bossIndex, rush.bosses().size() - 1));
+        return bosses().get(Math.min(bossIndex, bosses().size() - 1));
     }
 
     /** The boss after the current one, or null after the last. */
     public @Nullable ResourceLocation nextBossType() {
         int n = bossIndex + 1;
-        return n < rush.bosses().size() ? rush.bosses().get(n) : null;
+        return n < bosses().size() ? bosses().get(n) : null;
     }
 
     /** The boss fought now, if it is loaded in {@code level}. */
@@ -251,7 +278,7 @@ public final class TrialRun {
     }
 
     public void nextBoss() {
-        bossIndex = Math.min(bossIndex + 1, rush.bosses().size() - 1);
+        bossIndex = Math.min(bossIndex + 1, bosses().size() - 1);
         changed();
     }
 
@@ -307,10 +334,9 @@ public final class TrialRun {
         CompoundTag t = new CompoundTag();
         t.putUUID("Id", id);
         t.put("Altar", writePos(altar));
-        t.putString("Level", level.location().toString());
-        t.putInt("Slot", slot);
-        t.put("Centre", NbtUtils.writeBlockPos(centre));
-        t.putString("Rush", rush.key());
+        arena.save(t);
+        t.putString("Kind", kind.name());
+        if (rush != null) t.putString("Rush", rush.key());
         t.putInt("Tier", tier.number);
         t.putIntArray("Timings", timings.toArray());
         t.putUUID("Starter", starter);
@@ -329,27 +355,30 @@ public final class TrialRun {
     }
 
     /**
-     * A saved run, or null when its ids, altar, level (missing or empty), centre or rush cannot be read or its slot lies off
-     * the grid ([0, {@link TrialRuns#SLOTS})). Its active set keeps only players on its roster.
+     * A saved run, or null when its ids, altar, arena (kind, level, slot, centre: RunArena.load) or kind cannot be read, or
+     * a RUSH run's rush cannot. Its active set keeps only players on its roster.
      */
     public static @Nullable TrialRun load(CompoundTag t, HolderLookup.Provider registries) {
         if (!t.hasUUID("Id") || !t.hasUUID("Starter")) return null;
-        int slot = t.getInt("Slot");
-        if (slot < 0 || slot >= TrialRuns.SLOTS) return null;
-        ResourceLocation level = ResourceLocation.tryParse(t.getString("Level"));
-        if (level == null || level.getPath().isEmpty()) return null; // missing or empty: tryParse reads "" as "minecraft:"
+        RunArena arena = RunArena.load(t);
         GlobalPos altar = readPos(t.getCompound("Altar"));
-        Rush rush = Rush.byKey(t.getString("Rush"));
-        BlockPos centre = NbtUtils.readBlockPos(t, "Centre").orElse(null);
-        if (altar == null || rush == null || centre == null) return null;
-        TrialRun run = new TrialRun(t.getUUID("Id"), altar, ResourceKey.create(Registries.DIMENSION, level), slot, centre, rush,
-                AscensionTier.of(t.getInt("Tier")), TrialTimings.of(t.getIntArray("Timings")), t.getUUID("Starter"),
+        if (arena == null || altar == null) return null;
+        Kind kind;
+        try {
+            kind = t.contains("Kind") ? Kind.valueOf(t.getString("Kind")) : Kind.RUSH;
+        } catch (IllegalArgumentException e) {
+            return null; // a kind no code knows
+        }
+        Rush rush = kind == Kind.RUSH ? Rush.byKey(t.getString("Rush")) : null;
+        if (kind == Kind.RUSH && rush == null) return null;
+        TrialRun run = new TrialRun(t.getUUID("Id"), altar, arena, kind, rush, AscensionTier.of(t.getInt("Tier")),
+                TrialTimings.of(t.getIntArray("Timings")), t.getUUID("Starter"),
                 PendingItems.readStacks(t.getList("Paid", Tag.TAG_COMPOUND), registries), readUuids(t.getList("Roster", Tag.TAG_INT_ARRAY)),
                 t.getLong("Deadline"));
         run.active.clear();
         run.active.addAll(readUuids(t.getList("Active", Tag.TAG_INT_ARRAY)));
         run.active.retainAll(run.roster); // no one is in a run without having gone
-        run.bossIndex = Mth.clamp(t.getInt("BossIndex"), 0, rush.bosses().size() - 1);
+        run.bossIndex = Mth.clamp(t.getInt("BossIndex"), 0, run.bosses().size() - 1);
         try {
             run.phase = Phase.valueOf(t.getString("Phase"));
         } catch (IllegalArgumentException e) {

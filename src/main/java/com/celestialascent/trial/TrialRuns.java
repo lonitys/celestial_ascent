@@ -95,10 +95,10 @@ public final class TrialRuns extends SavedData {
         return -1;
     }
 
-    /** Whether a position lies in a running arena of that level (its box, TrialArena.inside): the no-building rule (decision D9). */
+    /** Whether a position lies in a running arena of that level (its arena's box, RunArena.inside): the no-building rule (decision D9). */
     public boolean arenaAt(Level level, BlockPos pos) {
         Vec3 at = Vec3.atCenterOf(pos);
-        for (TrialRun r : runs.values()) if (r.level().equals(level.dimension()) && TrialArena.inside(r.centre(), at)) return true;
+        for (TrialRun r : runs.values()) if (r.level().equals(level.dimension()) && r.arena().inside(at)) return true;
         return false;
     }
 

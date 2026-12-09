@@ -8,6 +8,7 @@ import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.Rush;
+import com.celestialascent.trial.RunArena;
 import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialItems;
 import com.celestialascent.trial.TrialRecords;
@@ -22,6 +23,7 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestInfo;
@@ -318,6 +320,21 @@ final class TrialTestKit {
         TrialArena.force(level, c, false);
     }
 
+    /** Takes any kind of arena away (B3a): every entity in its box but players, every block of its template's box, its chunks let go. */
+    static void clearArena(ServerLevel level, RunArena arena) {
+        arena.sweep(level);
+        for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, arena.box())) e.discard();
+        for (ExperienceOrb o : level.getEntitiesOfClass(ExperienceOrb.class, arena.box())) o.discard();
+        BlockPos from = arena.centre().offset(arena.kind().templateOffset());
+        Vec3i size = arena.kind().templateSize();
+        BlockPos to = from.offset(size.getX() - 1, size.getY() - 1, size.getZ() - 1);
+        BlockState air = Blocks.AIR.defaultBlockState();
+        for (BlockPos p : BlockPos.betweenClosed(from, to)) {
+            if (!level.getBlockState(p).isAir()) level.setBlock(p, air, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+        }
+        arena.force(level, false);
+    }
+
     /** The player has defeated every boss of the rush once, and won tier {@code highest} at each (0: the kills only). */
     static void unlock(ServerPlayer p, Rush rush, int highest) {
         for (ResourceLocation boss : rush.bosses()) {
@@ -362,7 +379,7 @@ final class TrialTestKit {
         if (run != null) {
             BlockPos c = run.centre();
             CoreTests.untilTheyTick(h.getLevel(), c.getX() >> 4, c.getZ() >> 4, 2); // only forced chunks (as in arena)
-            FailedTestCleanup.holdGround(h, TrialArena.box(c));
+            FailedTestCleanup.holdGround(h, run.arena().box());
             afterTest(h, () -> endRun(h, run));
         }
         return run;
@@ -403,7 +420,7 @@ final class TrialTestKit {
             held.bar().removeAllPlayers();
             runs.remove(held);
         }
-        clearArena(h.getLevel(), run.centre());
+        clearArena(h.getLevel(), run.arena());
         for (UUID id : run.roster()) {
             runs.takePendingReturn(id);
             PendingItems.get(server).take(id);
