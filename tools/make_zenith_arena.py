@@ -25,6 +25,8 @@ sys.path.insert(0, os.path.join(HERE, 'ruins'))
 from tpl import Tpl  # noqa: E402
 import checks  # noqa: E402
 
+# The template, the disc, its islands and gates. Mirrors ZenithArena (Java): change both;
+# ZenithWorldTests.templateMatchesTheGeometry fails on drift.
 FLOOR_R = 30.5
 HALF = 30              # C's x and z in the template
 CY = 3                 # C's y in the template: the floor is y 0 to 2
@@ -34,6 +36,12 @@ H = CY + CLEAR + 1     # 60
 CENTRAL_R, OUTER_R, OUTER_D = 9, 8, 19
 SEAM, OUTSIDE, GATE = -1, -2, -3
 GATE_H = 6
+# The pad, dais, throne and beacon relative to C. Mirrors ZenithArena (Java): change both;
+# ZenithWorldTests.templateMatchesTheGeometry fails on drift.
+PAD = (0, 20)                           # ZenithArena.ARRIVAL_PAD's x, z: 3 x 3 bricks in the floor's top round it
+DAIS_X, DAIS_Z = (-3, 3), (-24, -20)    # the dais at C.y, both ends included (the test's dais loop)
+THRONE_Z = -23                          # ZenithArena.THRONE (0, 1, -23): the seat; its back and crown one block north
+BEACON_Z = 24                           # ZenithArena.BEACON (0, 0, 24)
 STONE = 'celestialascent:zenith_stone'
 SEAM_STONE = 'celestialascent:zenith_seam_stone'
 BRICKS = 'celestialascent:zenith_bricks'
@@ -91,18 +99,18 @@ def build():
             t.set(x, 0, z, BRICKS)
             t.set(x, 1, z, BRICKS)
             top = SEAM_STONE if k == SEAM else STONE
-            if abs(dx) <= 1 and abs(dz - 20) <= 1:  # the arrival pad
+            if abs(dx - PAD[0]) <= 1 and abs(dz - PAD[1]) <= 1:  # the arrival pad
                 top = BRICKS
             t.set(x, 2, z, top)
-    for dx in range(-3, 4):
-        for dz in range(-24, -19):
+    for dx in range(DAIS_X[0], DAIS_X[1] + 1):
+        for dz in range(DAIS_Z[0], DAIS_Z[1] + 1):
             t.set(dx + HALF, CY, dz + HALF, BRICKS)
-    t.set(HALF, CY + 1, HALF - 23, 'quartz_stairs', facing='north', half='bottom')
-    t.set(HALF - 1, CY + 1, HALF - 23, 'quartz_slab', type='bottom')
-    t.set(HALF + 1, CY + 1, HALF - 23, 'quartz_slab', type='bottom')
+    t.set(HALF, CY + 1, HALF + THRONE_Z, 'quartz_stairs', facing='north', half='bottom')
+    t.set(HALF - 1, CY + 1, HALF + THRONE_Z, 'quartz_slab', type='bottom')
+    t.set(HALF + 1, CY + 1, HALF + THRONE_Z, 'quartz_slab', type='bottom')
     for y in (1, 2, 3):
-        t.set(HALF, CY + y, HALF - 24, BRICKS)
-    t.set(HALF, CY + 4, HALF - 24, 'gold_block')
+        t.set(HALF, CY + y, HALF + THRONE_Z - 1, BRICKS)
+    t.set(HALF, CY + 4, HALF + THRONE_Z - 1, 'gold_block')
     for realm, side in GATES:
         for tt in (-4, -3, 3, 4):
             for r in (28, 29, 30):
@@ -115,7 +123,7 @@ def build():
                 t.set(dx + HALF, CY + GATE_H, dz + HALF, LAMP, realm=realm, lit='false')
             else:
                 t.set(dx + HALF, CY + GATE_H, dz + HALF, BRICKS)
-    t.set(HALF, CY, HALF + 24, BEACON)
+    t.set(HALF, CY, HALF + BEACON_Z, BEACON)
     return t
 
 

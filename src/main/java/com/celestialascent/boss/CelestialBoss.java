@@ -400,13 +400,17 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * A boss's stage thresholds by its id path, also where no instance exists (the boss bar draws its notches and gems from
-     * them, B3a decision E4h): {@link #STAGES} for the ten, four for the First Ascendant. A copy each time.
+     * them, B3a decision E4h): {@link #STAGES} for the ten, four for the First Ascendant. A copy each time, so a caller may
+     * change it; one that draws every frame keeps its own (the boss bar takes it once per stage payload).
      */
     public static float[] stagesOf(String bossPath) {
         return ("first_ascendant".equals(bossPath) ? ASCENDANT_STAGES : STAGES).clone();
     }
 
-    /** Element colour of each boss (same as the veins of its stage textures, tools/art/bosses/gen_stages.py). */
+    /**
+     * Element colour of each boss: for the ten, the same as the veins of their stage textures (tools/art/bosses/gen_stages.py);
+     * the First Ascendant, who has one texture, in pale gold (B3a decision E4d).
+     */
     private static final java.util.Map<String, Integer> ACCENT = java.util.Map.ofEntries(
             java.util.Map.entry("frost_titan", 0x7FE6F5), java.util.Map.entry("tide_titan", 0x5CA0FF),
             java.util.Map.entry("storm_titan", 0xFFE45C), java.util.Map.entry("magma_titan", 0xFF8228),

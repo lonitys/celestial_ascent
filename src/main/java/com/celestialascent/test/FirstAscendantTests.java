@@ -8,6 +8,7 @@ import com.celestialascent.boss.BossDrops;
 import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.BossSummons;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.economy.CoinTier;
@@ -118,6 +119,11 @@ public final class FirstAscendantTests {
         CoreTests.eq(h, 2, CelestialBoss.phaseFor(0.60f, t), "the Stars below 70 %");
         CoreTests.eq(h, 3, CelestialBoss.phaseFor(0.45f, t), "the Void below 55 %");
         CoreTests.eq(h, 4, CelestialBoss.phaseFor(0.40f, t), "the break at 40 %");
+        // The stage banner's and the TRANSITION card's numeral: the client's BossBarOverlay.roman delegates to
+        // AscensionTier.roman, so his five stages read I to V (the Void realm's card IV, not III again).
+        String[] numerals = {"I", "II", "III", "IV", "V"};
+        CoreTests.eq(h, numerals.length, t.length + 1, "a numeral for each of his stages");
+        for (int n = 1; n <= t.length + 1; n++) CoreTests.eq(h, numerals[n - 1], AscensionTier.roman(n), "stage " + n + "'s numeral");
 
         FirstAscendant k = (FirstAscendant) h.spawn(Ascendant.FIRST_ASCENDANT.get(), new BlockPos(8, 2, 8));
         try {
@@ -149,10 +155,13 @@ public final class FirstAscendantTests {
             k.hurt(p.damageSources().playerAttack(p), 1e6f); // the 8 % cap: 60 % to above 50 %
             h.assertFalse(k.isDeadOrDying(), "a hit that stays above 40 % is a hit");
             k.setHealth(k.getMaxHealth() * 0.43f);
+            k.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(20); // absorption hearts must not keep him up after the blow
+            k.setAbsorptionAmount(20);
+            DifficultyWiringTests.near(h, 20, k.getAbsorptionAmount(), 1e-6, "20 absorption before the blow");
             k.invulnerableTime = 0;
             k.hurt(p.damageSources().playerAttack(p), 1e6f); // the 8 % cap: 43 % to below 40 %
-            h.assertTrue(k.isDeadOrDying(), "a hit past 40 % kills him (B3a's temporary end); health share "
-                    + k.getHealth() / k.getMaxHealth());
+            h.assertTrue(k.isDeadOrDying(), "a hit past 40 % kills him (B3a's temporary end), his absorption too; health share "
+                    + k.getHealth() / k.getMaxHealth() + ", absorption " + k.getAbsorptionAmount());
             CoreTests.eq(h, BossScene.DEATH, k.scene(), "with the normal DEATH scene");
             CoreTests.eq(h, 3, k.phase(), "no stage 5: no TRANSITION began");
             CoreTests.eq(h, p, k.getKillCredit(), "credited to the player who dealt the blow");

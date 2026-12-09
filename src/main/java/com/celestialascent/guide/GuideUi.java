@@ -58,7 +58,7 @@ public final class GuideUi {
 
     /**
      * The front page's tooltip over the bosses defeated (B2a spec §2, "the Codex shows each boss's reached tier"): a heading,
-     * then each of the ten bosses in ladder order ({@link BossReference#BOSSES}) with the highest Ascension tier won there
+     * then each boss of the ladder in its order ({@link BossReference#BOSSES}) with the highest Ascension tier won there
      * ({@code won}, the client's copy {@code AscensionSync.clientWon}), or none yet.
      */
     public static List<Component> tierLines(Map<ResourceLocation, Integer> won) {

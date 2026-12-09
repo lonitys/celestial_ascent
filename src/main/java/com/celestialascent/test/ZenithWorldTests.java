@@ -19,7 +19,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -181,8 +185,16 @@ public final class ZenithWorldTests {
         for (int dx = -3; dx <= 3; dx++) {
             for (int dz = -24; dz <= -20; dz++) h.assertTrue(level.getBlockState(c.offset(dx, 0, dz)).is(bricks), "the dais at " + dx + ", " + dz);
         }
-        h.assertTrue(level.getBlockState(c.offset(ZenithArena.THRONE)).is(Blocks.QUARTZ_STAIRS), "the throne's seat");
-        h.assertTrue(level.getBlockState(c.offset(ZenithArena.THRONE).north()).is(bricks), "its back");
+        BlockPos throne = c.offset(ZenithArena.THRONE);
+        BlockState seat = level.getBlockState(throne);
+        h.assertTrue(seat.is(Blocks.QUARTZ_STAIRS) && seat.getValue(StairBlock.FACING) == Direction.NORTH && seat.getValue(StairBlock.HALF) == Half.BOTTOM,
+                "the throne's seat: a bottom quartz stair facing north (its back to the north, so it faces the arrival pad), not " + seat);
+        for (Direction side : new Direction[]{Direction.WEST, Direction.EAST}) {
+            BlockState arm = level.getBlockState(throne.relative(side));
+            h.assertTrue(arm.is(Blocks.QUARTZ_SLAB) && arm.getValue(SlabBlock.TYPE) == SlabType.BOTTOM, "the throne's " + side + " arm, a bottom quartz slab, not " + arm);
+        }
+        for (int y = 0; y < 3; y++) h.assertTrue(level.getBlockState(throne.north().above(y)).is(bricks), "its back, three high, at " + y);
+        h.assertTrue(level.getBlockState(throne.north().above(3)).is(Blocks.GOLD_BLOCK), "its gold crown on the back");
         h.assertTrue(level.getBlockState(c.offset(ZenithArena.BOSS_SPAWN)).isAir() && level.getBlockState(c.offset(ZenithArena.BOSS_SPAWN).above()).isAir()
                 && level.getBlockState(c.offset(ZenithArena.BOSS_SPAWN).above(2)).isAir(), "room for the knight in front of the throne");
         h.assertTrue(level.getBlockState(c.offset(ZenithArena.BEACON)).is(TrialItems.RETURN_BEACON.get()), "the return beacon");

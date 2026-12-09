@@ -593,7 +593,7 @@ public final class GuideTests {
         ResourceLocation frost = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan");
         ResourceLocation sovereign = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "void_sovereign");
         List<Component> lines = GuideUi.tierLines(Map.of(frost, 3, sovereign, 5));
-        CoreTests.eq(h, 1 + BossReference.BOSSES.size(), lines.size(), "a heading and the ten bosses");
+        CoreTests.eq(h, 1 + BossReference.BOSSES.size(), lines.size(), "a heading and every boss of the ladder");
         CoreTests.eq(h, GuideUi.TIERS, ((TranslatableContents) lines.get(0).getContents()).getKey(), "the heading");
         Map<String, String> en = langFile("en_us"), de = langFile("de_de");
         for (int i = 0; i < BossReference.BOSSES.size(); i++) {

@@ -131,7 +131,7 @@ public final class AscensionProgress {
         sync(p);
     }
 
-    /** The highest tier won at each of the ten bosses, in ladder order (the Codex's front page). */
+    /** The highest tier won at each boss of the ladder ({@link BossReference#BOSSES}), in its order (the Codex's front page). */
     public static Map<ResourceLocation, Integer> wonByBoss(Player p) {
         Map<ResourceLocation, Integer> out = new LinkedHashMap<>();
         for (String id : BossReference.BOSSES) {

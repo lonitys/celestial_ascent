@@ -90,13 +90,15 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     /**
      * A hit that would take him to the break or below takes all his health instead (B3a): he dies of that hit, so the
-     * kill, the DEATH scene and the loot are the blow's, and no TRANSITION to stage 5 begins.
+     * kill, the DEATH scene and the loot are the blow's, and no TRANSITION to stage 5 begins. Absorption comes off the
+     * returned amount after this step, so the blow takes his absorption hearts too: they cannot keep him up until his
+     * next AI step.
      */
     @Override
     public float finalDamage(DamageSource src, float damage) {
         float lost = super.finalDamage(src, damage);
         if (ENDS_AT_BREAK && !level().isClientSide && lost > 0 && (getHealth() - lost) / getMaxHealth() <= BREAK + PHASE_EPSILON) {
-            return getHealth();
+            return getHealth() + getAbsorptionAmount();
         }
         return lost;
     }

@@ -25,11 +25,11 @@ import java.util.List;
 
 /**
  * The Zenith's throne arena (B3a decision C), relative to its centre C, the air block above the floor's centre: a disc of
- * radius 30 three blocks thick (its top at C.y - 1), seven islands planned in it, four realm gates on the rim, the dais and
- * throne on the north island, the arrival pad and the return beacon on the south one, open sky above. Slots lie on the
- * Trial's grid ({@code TrialArena.Grid}) in the Zenith's own dimension. The template is
- * {@code data/celestialascent/structure/zenith/throne.nbt}, written by {@code tools/make_zenith_arena.py}, whose constants
- * mirror these.
+ * radius 30.5 on column centres (61 columns across), three blocks thick (its top at C.y - 1), seven islands planned in it,
+ * four realm gates on the rim, the dais and throne on the north island, the arrival pad and the return beacon on the south
+ * one, open sky above. Slots lie on the Trial's grid ({@code TrialArena.Grid}) in the Zenith's own dimension. The template
+ * is {@code data/celestialascent/structure/zenith/throne.nbt}, written by {@code tools/make_zenith_arena.py}, whose
+ * constants mirror these (see the note on {@link #ARRIVAL_PAD}).
  * <p>Kept parallel to {@code TrialArena}: a fix to one belongs in the other.
  */
 public final class ZenithArena {
@@ -51,7 +51,11 @@ public final class ZenithArena {
     /** The arena's box (inside, the sweep, leaving the area): radius 40 round C's column, from the floor - 24 to C + 72. */
     public static final double BOX_RADIUS = 40;
     public static final int BOX_BELOW = 25, TOP = 72;
-    /** Relative to C: the arrival pad (a floor block), the return beacon, the throne, the knight's spawn on the dais. */
+    /**
+     * Relative to C: the arrival pad (a floor block), the return beacon, the throne, the knight's spawn on the dais.
+     * Mirrored in tools/make_zenith_arena.py (PAD, BEACON_Z, THRONE_Z, the dais, and the disc's, islands' and gates'
+     * numbers above and below): change both; ZenithWorldTests.templateMatchesTheGeometry fails on drift.
+     */
     public static final BlockPos ARRIVAL_PAD = new BlockPos(0, -1, 20), BEACON = new BlockPos(0, 0, 24),
             THRONE = new BlockPos(0, 1, -23), BOSS_SPAWN = new BlockPos(0, 1, -21);
     /** The knight faces south (+z), towards the arrival, as he rises from the throne. */

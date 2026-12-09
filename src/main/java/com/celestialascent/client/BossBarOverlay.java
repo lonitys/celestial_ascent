@@ -44,8 +44,9 @@ public final class BossBarOverlay {
     /** The gold of the banner's lines (the scene cards share it). */
     static final int GOLD = 0xE6C25A;
 
+    /** One bar's state; {@code stages}: its boss's thresholds ({@link CelestialBoss#stagesOf}), taken per payload, not per frame. */
     private record Info(ResourceLocation boss, int stage, int color, long changedAt, boolean staggered, boolean finale, int tier,
-                        boolean rage) {}
+                        boolean rage, float[] stages) {}
 
     private static final Map<UUID, Info> BARS = new HashMap<>();
     /** Health shown by the lagging trail, per bar. */
@@ -59,8 +60,9 @@ public final class BossBarOverlay {
         long now = Util.getMillis();
         Info old = BARS.get(m.bar());
         boolean changed = m.announce() || (old != null && old.stage() != m.stage());
+        float[] stages = old != null && old.boss().equals(m.boss()) ? old.stages() : CelestialBoss.stagesOf(m.boss().getPath());
         BARS.put(m.bar(), new Info(m.boss(), m.stage(), m.color(), changed ? now : old == null ? Long.MIN_VALUE / 2 : old.changedAt(), m.staggered(),
-                m.finale(), m.tier(), m.rage()));
+                m.finale(), m.tier(), m.rage(), stages));
         if (m.announce()) {
             bannerBoss = Component.translatable("entity." + m.boss().getNamespace() + "." + m.boss().getPath());
             bannerStage = Component.translatable("boss." + m.boss().getNamespace() + "." + m.boss().getPath() + ".stage" + (m.stage() + 1));
@@ -81,8 +83,13 @@ public final class BossBarOverlay {
         com.celestialascent.progress.ProgressSync.clientKills = java.util.List.of();
     }
 
+    /**
+     * The stage numeral of the banner and the TRANSITION card ({@code SceneOverlay}): I to V, as the tiers'
+     * ({@link com.celestialascent.boss.ascension.AscensionTier#roman(int)}), so the First Ascendant's Void realm reads IV
+     * (B3a); the ten bosses' I to III are unchanged.
+     */
     static String roman(int n) {
-        return n == 1 ? "I" : n == 2 ? "II" : "III";
+        return com.celestialascent.boss.ascension.AscensionTier.roman(n);
     }
 
     /**
@@ -135,7 +142,7 @@ public final class BossBarOverlay {
         tint(g, info.rage() ? com.celestialascent.boss.ascension.Rage.RED : info.color(), 1f); // red in its rage (B2a)
         g.blit(TEX, x + 3, y + 3, 0, 16, filled, FILL_H, TW, TH);
         g.setColor(1f, 1f, 1f, 1f);
-        float[] stages = CelestialBoss.stagesOf(info.boss().getPath());
+        float[] stages = info.stages();
         int gems = stages.length + 1;
         for (float t : stages) g.blit(TEX, x + 3 + Math.round(FILL_W * t) - 1, y + 2, 36, 34, 3, 10, TW, TH);
         if (flash > 0) g.fill(x + 3, y + 3, x + 3 + FILL_W, y + 3 + FILL_H, ((int) (flash * 220) << 24) | 0xFFFFFF);

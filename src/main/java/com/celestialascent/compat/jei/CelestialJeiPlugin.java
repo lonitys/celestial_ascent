@@ -176,8 +176,9 @@ public final class CelestialJeiPlugin implements IModPlugin {
     }
 
     /**
-     * Each boss's splitter, and each boss and tier's trophy, as an item of its own (B2a): JEI lists the ten splitters the
-     * creative tab shows, and a lookup on one finds its own boss's pages. A plain splitter or trophy (no boss) is the item.
+     * Each boss's splitter, and each boss and tier's trophy, as an item of its own (B2a): JEI lists the splitters the
+     * creative tab shows, one per boss, and a lookup on one finds its own boss's pages. A plain splitter or trophy (no
+     * boss) is the item.
      * B2b: each rush trophy too, by the rush and tier its block-state component carries (the 20 the creative tab shows).
      */
     @Override

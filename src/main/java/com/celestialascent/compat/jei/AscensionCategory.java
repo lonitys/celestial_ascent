@@ -29,9 +29,9 @@ import java.util.List;
 /**
  * JEI's "Ascension Tiers" (B2a spec §4): one page per tier II to V ({@link AscensionLayout}). Left, what a summon costs on
  * top of its offering (the seal; from tier III the boss's splitters); right, what a win pays (the splitters each win, the
- * trophy the first time). The boss slots cycle through the ten bosses together, so one page shows one boss's splitters and
- * trophy at a time (a looked-up splitter or trophy holds them on its boss). Between them the tier's name over JEI's arrow;
- * below, its health and damage (the shipped table, as the Codex: never the server's config) and what it adds.
+ * trophy the first time). The boss slots cycle through every boss of the ladder together, so one page shows one boss's
+ * splitters and trophy at a time (a looked-up splitter or trophy holds them on its boss). Between them the tier's name over
+ * JEI's arrow; below, its health and damage (the shipped table, as the Codex: never the server's config) and what it adds.
  */
 final class AscensionCategory implements IRecipeCategory<AscensionTier> {
     static final RecipeType<AscensionTier> TYPE = RecipeType.create(CelestialAscent.MODID, "ascension", AscensionTier.class);
@@ -114,7 +114,7 @@ final class AscensionCategory implements IRecipeCategory<AscensionTier> {
                 .addItemStacks(trophies(t))
                 .addRichTooltipCallback((view, tooltip) -> tooltip.add(
                         Component.translatable("jei.celestialascent.ascension.first_win").withStyle(ChatFormatting.GOLD))));
-        // One boss at a time on every boss slot (each holds the ten bosses in the same order).
+        // One boss at a time on every boss slot (each holds every boss of the ladder in the same order).
         builder.createFocusLink(bosses.toArray(IRecipeSlotBuilder[]::new));
     }
 

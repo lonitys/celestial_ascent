@@ -62,7 +62,7 @@ public final class AscensionItems {
     static {
         Content.BLOCKS.add(TROPHY); // its blockstate, item model and loot table come from datagen like every block's
         CAReg.TAB_ORDER.add(TROPHY_ITEM);
-        // The creative tab, and JEI with it, show the ten bosses' splitters after the plain one.
+        // The creative tab, and JEI with it, show a splitter for every boss of the ladder after the plain one.
         List<Supplier<ItemStack>> variants = new ArrayList<>();
         for (String boss : BossReference.BOSSES) {
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, boss);
