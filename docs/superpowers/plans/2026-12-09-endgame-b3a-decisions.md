@@ -330,3 +330,10 @@ The spec `docs/superpowers/specs/2026-12-09-endgame-b3-final-boss-design.md` is 
   - never `git stash`, never `gradlew --stop`, never push, never `sed -i`, never amend;
   - strict UTF-8;
   - commits end with exactly `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
+
+## Corrections after planning (2026-12-09)
+
+The plan `2026-12-09-endgame-b3a-zenith-knight.md` carries the coordinator's answers to the planner's open questions in its header. Two of them change this file:
+
+- **Decision K, the gems (answer 6):** the list "frost blue, tide teal, storm yellow, magma orange" was an error; those are the Elemental Blade's element colours. The binding version is E4c's: four realm gems `gem_<realm>_lit` (Elements, Ender, Stars, Void) in his crown, in the realm colours of the `Realm` enum, only the active realm's gem lit. The blade's colour shows the current element.
+- **The Stars realm's sky (answer 11):** the sky darkens as the spec says, client-side from the synced `CelestialBoss.PHASE`, with no new payload (`ascendant/StarsSky`, `client/ZenithSky`, `SkyRenderer`). The rule "no new payload without proof" (decision M) is kept.
