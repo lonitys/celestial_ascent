@@ -10,7 +10,6 @@ import com.celestialascent.boss.BossHazardDamage;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.difficulty.BossTuning;
-import com.celestialascent.core.ModConfig;
 import com.celestialascent.zenith.Realm;
 import com.celestialascent.zenith.ZenithArena;
 import com.celestialascent.zenith.ZenithLampBlock;
@@ -24,7 +23,6 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.Difficulty;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -85,12 +83,12 @@ public final class EnderRealmTests {
      * the Ender lamp lights and the pylons' hint reaches a player near. The amendment: the pillars and the pylons' bodies
      * are fixed edits (TAG_PILLARS, pylonTag), the rods plain (rodTag), so a survival player's break of a pillar block or a
      * pylon block is refused and that of a rod let through (the pylon keeps its other rod); the fall rescue never lands on
-     * a pillar, even searched from a pillar's own top (its nearest candidate). His realm runs from its setup: while the
-     * pylons rise, and on to pylon 0's first beat, no column of light (the signal of a spot that fires in place of a
-     * pylon) shows over either pylon's spot. At BEAM_FIRST pylon 0 fires on his clock: its warning, then 20 to the player
-     * in the open, the real pylon's own column not in the ray's way. At the next stage change (a fresh beam warned just
-     * before it) every block of them is restored, no edit of his is left, no zone of the realm either (the afterglow, the
-     * fresh warning whose hit never comes), and the lamp goes dark.
+     * a pillar, even searched from a pillar's own top (its nearest candidate). His realm runs from its setup (its clock
+     * set right after it, PINNED): while the pylons rise, and on to pylon 0's first beat, no column of light (the
+     * signal of a spot that fires in place of a pylon) shows over either pylon's spot. At BEAM_FIRST pylon 0 fires on his
+     * clock, once: its warning, then 20 to the player in the open, the real pylon's own column not in the ray's way. At
+     * the next stage change (a fresh beam warned just before it) every block of them is restored, no edit of his is left,
+     * no zone of the realm either (the afterglow, the fresh warning whose hit never comes), and the lamp goes dark.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 200)
     public static void pylonsAndPillarsRise(GameTestHelper h) {
@@ -99,7 +97,7 @@ public final class EnderRealmTests {
         ServerPlayer p = onThrone(h, c, 6.5, 8.5); // in the open, a clear line to pylon 0 (east), past every pillar
         FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1);
         k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
-        k.quiet(false); // his realm's clock runs from its setup, through the rise
+        pinClock(h, k); // his realm's clock runs from just after its setup, through the rise
         float[] onP = TrialArenaMechanicsTests.tracker(h, k, p);
         int risen = 5 + EnderRealm.ENDER_RISE_TICKS; // his first tick sets the realm up; the rods last, with a margin
         h.runAfterDelay(risen, () -> {
@@ -150,11 +148,7 @@ public final class EnderRealmTests {
                         "searched from the top of the pillar at " + s[0] + "," + s[1] + " the rescue lands on a block he raised: " + spot);
             }
         });
-        int fire = 41; // the clock at BEAM_FIRST - 1 on tick 40: his AI step on tick 41 reads BEAM_FIRST, and pylon 0 fires
-        h.runAfterDelay(fire - 1, () -> {
-            k.realmClock(EnderRealm.BEAM_FIRST - 1);
-            k.quiet(false);
-        });
+        int fire = EnderRealm.BEAM_FIRST + 1; // his AI step on tick T reads T - 1 (pinClock): on tick 41 BEAM_FIRST, and pylon 0 fires
         h.runAfterDelay(fire + EnderRealm.BEAM_WARNING - 2, () -> AscendantKitTests.near(h, 0, onP[0], "nothing during the warning"));
         h.runAfterDelay(fire + EnderRealm.BEAM_WARNING + 3, () -> {
             for (int q = 0; q < FirstAscendant.PYLON_COUNT; q++) {
@@ -572,9 +566,10 @@ public final class EnderRealmTests {
      * A pylon kept down for the whole phase still fires: an armor stand parked on pylon 0's spot keeps it from rising (no
      * row, no rods: never armed, and no marked spot, since it may still rise), and pylon 0 fires from its spot as its
      * stand-in, as a marked spot does. Its column of light, the signal of a spot that fires in place of a pylon, shows over
-     * the spot only from just before its first beat on, not while the pylons rise; the risen pylon 1 shows none. At
-     * BEAM_FIRST its warning line starts at the spot, then its beam hits the player in the open with 20 on his clock; the
-     * stand is still parked there and pylon 0 has still not risen.
+     * the spot only from just before its first beat on, not while the pylons rise: none on his clock's 20, the first on
+     * its 30 (MARK_EVERY before BEAM_FIRST); the risen pylon 1 shows none. At BEAM_FIRST its warning line starts at the
+     * spot, then its beam hits the player in the open with 20 on his clock; the stand is still parked there and pylon 0
+     * has still not risen. His clock runs from just after his setup (PINNED).
      */
     @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 200)
     public static void aPylonKeptDownFiresFromItsSpot(GameTestHelper h) {
@@ -586,7 +581,7 @@ public final class EnderRealmTests {
         ServerPlayer p = onThrone(h, c, 6.5, 8.5); // in the open, a clear line to pylon 0's spot (east), past every pillar
         FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1);
         k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
-        k.quiet(false); // his realm's clock runs from its setup, through the rise
+        pinClock(h, k); // his realm's clock runs from just after its setup, through the rise
         float[] onP = TrialArenaMechanicsTests.tracker(h, k, p);
         h.runAfterDelay(5 + EnderRealm.ENDER_RISE_TICKS, () -> {
             CoreTests.eq(h, 0, columnsShown(p, spot), "no column over pylon 0's spot while the pylons rise");
@@ -595,11 +590,10 @@ public final class EnderRealmTests {
             h.assertFalse(k.armed(0) || k.marked(0), "pylon 0 is neither armed nor a marked spot");
             CoreTests.eq(h, 2, k.rods(1).size(), "pylon 1 rose and carries its rods");
         });
-        int fire = 41; // the clock at BEAM_FIRST - 1 on tick 40: his AI step on tick 41 reads BEAM_FIRST, and pylon 0 fires
-        h.runAfterDelay(fire - 1, () -> {
-            k.realmClock(EnderRealm.BEAM_FIRST - 1);
-            k.quiet(false);
-        });
+        // His AI step on tick T reads T - 1 (pinClock): the column's beats at 20 and 30 come on ticks 21 and 31.
+        h.runAfterDelay(26, () -> CoreTests.eq(h, 0, columnsShown(p, spot), "no column over pylon 0's spot on his clock's 20"));
+        h.runAfterDelay(36, () -> CoreTests.eq(h, 1, columnsShown(p, spot), "pylon 0's spot shows its first column on his clock's 30"));
+        int fire = EnderRealm.BEAM_FIRST + 1; // on tick 41 his AI step reads BEAM_FIRST, and pylon 0 fires
         h.runAfterDelay(fire + 2, () -> {
             h.assertFalse(level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c),
                     z -> z.shape() == Telegraph.Shape.LINE && z.telegraph().origin().distanceTo(spot) < 1e-3).isEmpty(),
@@ -615,6 +609,52 @@ public final class EnderRealmTests {
             for (int y = 0; y < EnderRealm.PYLON_HEIGHT + 2; y++) h.assertTrue(level.getBlockState(base.above(y)).isAir(), "pylon 0 has still not risen, row " + y);
             h.assertFalse(k.armed(0), "nor been armed");
             h.succeed();
+        });
+    }
+
+    /**
+     * Pylon 1 kept down for the whole phase (an armor stand parked on its spot) shows its column of light from its own
+     * clock: MARK_EVERY before its own first beat (at BEAM_FIRST + 80, so from 110 on), not from pylon 0's (30). None over
+     * its spot by his clock's 100, the first on its 110. His clock runs from just after his setup (PINNED).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 200)
+    public static void aPylonKeptDownShowsItsColumnOnItsOwnClock(GameTestHelper h) {
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_REALM_KEPT_DOWN_1);
+        parkStand(h, c.offset(EnderRealm.PYLONS[1][0], 0, EnderRealm.PYLONS[1][1]));
+        Vec3 spot1 = pylonSpot(c, 1);
+        ServerPlayer p = onThrone(h, c, 6.5, 8.5); // on the throne, within sight of both pylons' spots
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1);
+        k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
+        pinClock(h, k); // his realm's clock runs from just after its setup
+        h.runAfterDelay(5 + EnderRealm.ENDER_RISE_TICKS, () -> {
+            h.assertFalse(k.armed(1) || k.marked(1), "pylon 1 is neither armed nor a marked spot: kept down");
+            CoreTests.eq(h, 2, k.rods(0).size(), "pylon 0 rose and carries its rods");
+        });
+        // His AI step on tick T reads T - 1 (pinClock): the column's beats at 100 and 110 come on ticks 101 and 111.
+        h.runAfterDelay(106, () -> CoreTests.eq(h, 0, columnsShown(p, spot1), "no column over pylon 1's spot by his clock's 100: not from pylon 0's 30"));
+        h.runAfterDelay(116, () -> {
+            CoreTests.eq(h, 1, columnsShown(p, spot1), "pylon 1's spot shows its first column on his clock's 110");
+            CoreTests.eq(h, 0, columnsShown(p, pylonSpot(c, 0)), "the risen and armed pylon 0 shows none");
+            h.succeed();
+        });
+    }
+
+    /**
+     * The tick his held realm (AscendantKitTests.knightOnThrone) is let go on, right after his setup (his first AI tick,
+     * tick 1), its clock set to {@code PINNED - 1}: from then on his AI step on tick T reads T - 1, wherever in his first
+     * ticks the setup came, as if the clock had run from a setup on tick 1. So a test lets the clock run through the
+     * pylons' rise, knows each beat's tick, and never forces the clock a second time (a setup a tick earlier would then
+     * fire a beat twice). Held through the setup, the realm brings no echoes (EchoTests has them): no echo's hit on the
+     * test's player comes between it and a beam.
+     */
+    private static final int PINNED = 3;
+
+    /** His realm let go on tick PINNED with its clock set, after asserting that the realm stands by then. */
+    private static void pinClock(GameTestHelper h, FirstAscendant k) {
+        h.runAfterDelay(PINNED, () -> {
+            CoreTests.eq(h, 1, k.realmUp(), "the Ender realm stands by tick " + PINNED);
+            k.realmClock(PINNED - 1);
+            k.quiet(false);
         });
     }
 
@@ -649,7 +689,7 @@ public final class EnderRealmTests {
     public static void refusedPylonsBecomeMarkedSpots(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_REALM_MARKED);
-        refuseArenaChanges();
+        TrialTestKit.refuseArenaChanges();
         Map<BlockPos, BlockState> throne = throneBlocks(level, c);
         parkStand(h, c.offset(EnderRealm.PYLONS[1][0], 0, EnderRealm.PYLONS[1][1]));
         ServerPlayer p = onThrone(h, c, 6.5, 8.5); // in the open, a clear line to marked spot 0 (east)
@@ -699,23 +739,14 @@ public final class EnderRealmTests {
     }
 
     /**
-     * Arena changes as they were before a test of the refused batch turned them off, or null. Taken once, by the first of
-     * its tests: they run side by side, so a later one would see them off already, and its own restore could leave them
-     * off for good. Restored after the batch ({@link #restoreArenaChanges}).
+     * After the refused batch, however its tests ended (a timeout too): arena changes are back as they were. Its tests turn
+     * them off through TrialTestKit.refuseArenaChanges, which takes their value once for the batch: they run side by side,
+     * so a later one would see them off already, and a restore of its own could switch them back while a sibling still
+     * runs, or leave them off for good.
      */
-    private static Boolean arenaChangesBefore;
-
-    /** Arena changes off for a test of the refused batch (fights.arenaChanges is the server's); back after the batch. */
-    private static void refuseArenaChanges() {
-        if (arenaChangesBefore == null) arenaChangesBefore = ModConfig.ARENA_CHANGES.get();
-        ModConfig.ARENA_CHANGES.set(false);
-    }
-
-    /** After the refused batch, however its tests ended (a timeout too): arena changes are back as they were. */
     @AfterBatch(batch = ENDER_REFUSED)
     public static void restoreArenaChanges(ServerLevel level) {
-        if (arenaChangesBefore != null) ModConfig.ARENA_CHANGES.set(arenaChangesBefore);
-        arenaChangesBefore = null;
+        TrialTestKit.restoreBatchConfig();
     }
 
     /**
@@ -723,42 +754,28 @@ public final class EnderRealmTests {
      * the Ender realm with pylon 1 silenced (pylon1Silenced) and the clock at 100, arena changes off. His setup raises
      * nothing: pylon 0, its rods still to place, becomes a marked spot, and pylon 1, armed with nothing of it left to
      * place, does not. Let go, pylon 1's next beat (at 120) passes with no warning line from its spot and no beam on the
-     * player in the open, while marked spot 0 shows its column of light on that beat too (his realm ran through it). In
-     * the refused batch, since the config is the server's (its tests run side by side); restored after the batch.
+     * player in the open, while marked spot 0 shows its column of light on that beat too (his realm ran through it). The
+     * clock is let go only on tick 40, so a beam at that beat would land some 90 ticks in, past the player's first 60
+     * ticks, when nothing can hurt him: the damage check has teeth. In the refused batch, since the config is the
+     * server's (its tests run side by side); restored after the batch.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ENDER_REFUSED, timeoutTicks = 200)
     public static void aSilencedPylonStaysSilentThroughARefusedReload(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_REALM_MARKED_RELOAD);
-        refuseArenaChanges();
+        TrialTestKit.refuseArenaChanges();
         ServerPlayer p = onThrone(h, c, 6.5, 8.5); // in the open, a clear line to both pylons
         long saved = 100; // pylon 1's next beat at 120, pylon 0's at 200
-        // Loaded as AscendantKitTests.knightOnThrone spawns one, with the saved realm waiting for his setup.
-        level.getServer().setDifficulty(Difficulty.NORMAL, true); // peaceful would cancel his damage to players
-        CompoundTag tag = new CompoundTag();
-        tag.putInt("Phase", 1);
-        tag.putBoolean("IntroDone", true);
-        CompoundTag realm = new CompoundTag();
+        CompoundTag realm = new CompoundTag(); // his save's Realm compound, waiting for his setup
         realm.putInt("Phase", 1);
         realm.putLong("Ticks", saved);
         realm.put("Ender", pylon1Silenced());
-        tag.put("Realm", realm);
-        FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(level);
-        k.load(tag);
-        Vec3 home = Vec3.atBottomCenterOf(c);
-        k.moveTo(home.x, home.y, home.z, 0, 0);
-        k.setHome(c);
-        k.retune(BossTuning.legacy().withPerPlayer(0));
-        h.assertTrue(level.addFreshEntity(k), "the knight is loaded");
-        AiRuleTests.idle(k);
-        k.quiet(true); // held from the start: the clock his setup takes back stands still for the check
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1, realm); // held from the start: the clock his setup takes back stands still
         k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
-        TrialTestKit.afterTest(h, k::discard);
         float[] dealt = TrialArenaMechanicsTests.tracker(h, k, p);
         Vec3 spot0 = pylonSpot(c, 0), spot1 = pylonSpot(c, 1);
         BlockPos silenced = c.offset(EnderRealm.PYLONS[1][0], 0, EnderRealm.PYLONS[1][1]);
-        int again = 5; // his first tick sets the realm up from the save
-        h.runAfterDelay(again, () -> {
+        h.runAfterDelay(5, () -> { // his first tick set the realm up from the save
             CoreTests.eq(h, 1, k.realmUp(), "the Ender realm stands again");
             CoreTests.eq(h, saved, k.realmTicks(), "its clock goes on from where it stood");
             h.assertTrue(k.marked(0), "pylon 0, its rods still to place, is a marked spot where the arena refuses");
@@ -766,9 +783,15 @@ public final class EnderRealmTests {
             h.assertTrue(k.armed(1), "pylon 1 is armed: nothing of it is left to place");
             CoreTests.eq(h, 0, k.rods(1).size(), "no rod on pylon 1");
             for (int y = 0; y < EnderRealm.PYLON_HEIGHT + 2; y++) h.assertTrue(level.getBlockState(silenced.above(y)).isAir(), "nothing of pylon 1 rose, row " + y);
+        });
+        int again = 40; // the clock let go: a beam at pylon 1's beat would land past the player's first 60 ticks
+        h.runAfterDelay(again, () -> {
+            CoreTests.eq(h, saved, k.realmTicks(), "held at 100 until let go");
             k.quiet(false); // the clock runs on from 100: pylon 1's beat at 120
         });
         int beat = again + 20; // his AI step reads 120 about then
+        h.runAfterDelay(beat + EnderRealm.BEAM_WARNING - 2, () -> h.assertTrue(p.tickCount > 60,
+                "a beam at pylon 1's beat would land past the player's first 60 ticks: " + p.tickCount));
         h.runAfterDelay(beat + 5, () -> {
             h.assertTrue(level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c),
                     z -> z.shape() == Telegraph.Shape.LINE && z.telegraph().origin().distanceTo(spot1) < 1e-3).isEmpty(),

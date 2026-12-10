@@ -9,11 +9,11 @@ import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.difficulty.BossTuning;
-import com.celestialascent.core.ModConfig;
 import com.celestialascent.zenith.Realm;
 import com.celestialascent.zenith.ZenithArena;
 import com.celestialascent.zenith.ZenithFallDamage;
 import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -30,8 +30,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * B3a: the Void realm, the shadow trail and skipped realms (spec §2.2 phase 4; decisions E4b, E5, E7, E8): the cracked
@@ -42,7 +44,10 @@ import java.util.Map;
 @PrefixGameTestTemplate(false)
 public final class VoidRealmTests {
     static final String VOID = "b3a_void";
-    /** The void zones' test: a batch of its own, since it turns arena changes off for the whole server while it runs. */
+    /**
+     * The void zones' tests: a batch of their own, since they turn arena changes off for the whole server while they run
+     * (TrialTestKit.refuseArenaChanges); restored after the batch ({@link #restoreArenaChanges}).
+     */
     static final String VOID_REFUSED = "b3a_void_refused";
     private static final int START = AscendantKitTests.START;
 
@@ -534,15 +539,13 @@ public final class VoidRealmTests {
      * goes out, not the holes'. A hole is warned as ever, its warning standing on the tick before it would open; then
      * each player standing on its columns pays what the fall would cost, the fall rescue's zenith_fall and no boss damage:
      * a fifth of 100, and from a player with 3 health 2, never the last point. One beside it takes nothing. In a batch of
-     * its own, since the config is the server's; restored when the test ends, however it ends.
+     * its own, since the config is the server's; restored after the batch, however it ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = VOID_REFUSED, timeoutTicks = 200)
     public static void refusedHolesBecomeVoidZones(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_REALM_VOID_REFUSED);
-        boolean before = ModConfig.ARENA_CHANGES.get();
-        ModConfig.ARENA_CHANGES.set(false);
-        TrialTestKit.afterTest(h, () -> ModConfig.ARENA_CHANGES.set(before));
+        TrialTestKit.refuseArenaChanges();
         Map<BlockPos, BlockState> throne = throneBlocks(level, c);
         BlockPos hole = c.offset(-25, 0, 0);
         ServerPlayer p = onThrone(h, c, -24.5, 0.5); // on the hole's middle column
@@ -578,5 +581,79 @@ public final class VoidRealmTests {
             CoreTests.eq(h, 0, k.arena().count(), "no edit of his recorded");
             h.succeed();
         });
+    }
+
+    /** After the refused batch, however its tests ended (a timeout too): arena changes back as they were. */
+    @AfterBatch(batch = VOID_REFUSED)
+    public static void restoreArenaChanges(ServerLevel level) {
+        TrialTestKit.restoreBatchConfig();
+    }
+
+    /**
+     * The rift's guarantee on a slanted line (pure: no knight, no throne): on a 45 degree line, from a hundred origins
+     * across a block and in each of the four diagonal directions, every spot where a player's box (0.6 wide) lies wholly
+     * over the columns the rift opens ({@link VoidRealm#riftColumns}) stands under its warning, the line's zone as it is
+     * drawn. Exact, not sampled: the columns under the box change only where its edges cross a block's edge, so for its
+     * centre at whole blocks plus 0.3 or 0.7; the spots form rectangles between those values, and the warning, a rectangle
+     * too, holds all of one when it holds its corners. A half width of 0.9, or a hole more at the line's end, fails it.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = VOID)
+    public static void riftColumnsStayUnderTheWarningOnADiagonal(GameTestHelper h) {
+        double half = 0.3, y = 64; // half a player's box; any height, the warning's own
+        for (int q = 0; q < 4; q++) {
+            int degrees = 45 + 90 * q;
+            double a = Math.toRadians(degrees);
+            Vec3 dir = new Vec3(Math.sin(a), 0, Math.cos(a));
+            for (int gx = 0; gx < 10; gx++) {
+                for (int gz = 0; gz < 10; gz++) {
+                    Vec3 from = new Vec3(gx / 10.0, y, gz / 10.0);
+                    FirstAscendant.Line line = new FirstAscendant.Line(from, dir, VoidRealm.RIFT_LENGTH, VoidRealm.RIFT_HALF_WIDTH);
+                    Telegraph warning = line.zone();
+                    Set<Long> open = new HashSet<>();
+                    int minX = Integer.MAX_VALUE, maxX = Integer.MIN_VALUE, minZ = Integer.MAX_VALUE, maxZ = Integer.MIN_VALUE;
+                    for (BlockPos col : VoidRealm.riftColumns(line, (int) y)) {
+                        open.add(BlockPos.asLong(col.getX(), 0, col.getZ()));
+                        minX = Math.min(minX, col.getX());
+                        maxX = Math.max(maxX, col.getX());
+                        minZ = Math.min(minZ, col.getZ());
+                        maxZ = Math.max(maxZ, col.getZ());
+                    }
+                    List<Double> xs = boxEdges(minX, maxX), zs = boxEdges(minZ, maxZ);
+                    int drops = 0;
+                    for (int i = 0; i + 1 < xs.size(); i++) {
+                        double x0 = xs.get(i), x1 = xs.get(i + 1), xm = (x0 + x1) / 2;
+                        for (int j = 0; j + 1 < zs.size(); j++) {
+                            double z0 = zs.get(j), z1 = zs.get(j + 1), zm = (z0 + z1) / 2;
+                            boolean over = true; // every column under the box there is open
+                            for (double bx : new double[]{xm - half, xm + half}) {
+                                for (double bz : new double[]{zm - half, zm + half}) over &= open.contains(BlockPos.asLong((int) Math.floor(bx), 0, (int) Math.floor(bz)));
+                            }
+                            if (!over) continue;
+                            drops++;
+                            for (double x : new double[]{x0, x1}) {
+                                for (double z : new double[]{z0, z1}) {
+                                    if (!warning.contains(new Vec3(x, y, z))) {
+                                        h.fail(String.format("a player at (%.2f, %.2f) over the rift's holes stands outside its warning (the line from (%.1f, %.1f) at %d degrees)",
+                                                x, z, from.x, from.z, degrees));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    h.assertTrue(drops > 0, "the check sees spots where a player drops through the rift's holes (at " + degrees + " degrees)");
+                }
+            }
+        }
+        h.succeed();
+    }
+
+    /** Where a player's box centre crosses a block's edge with its own, from a block before {@code lo} to two past {@code hi}: k + 0.3 and k + 0.7. */
+    private static List<Double> boxEdges(int lo, int hi) {
+        List<Double> out = new ArrayList<>();
+        for (int k = lo - 1; k <= hi + 2; k++) {
+            out.add(k + 0.3);
+            out.add(k + 0.7);
+        }
+        return out;
     }
 }

@@ -29,6 +29,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -63,7 +64,7 @@ public final class AscendantKitTests {
      * however it ends.
      */
     static FirstAscendant knight(GameTestHelper h, BlockPos at, int phase) {
-        return spawn(h, h.absolutePos(at), h.absoluteVec(Vec3.atBottomCenterOf(at)), 180, phase);
+        return spawn(h, h.absolutePos(at), h.absoluteVec(Vec3.atBottomCenterOf(at)), 180, phase, null);
     }
 
     /**
@@ -72,16 +73,25 @@ public final class AscendantKitTests {
      * discarded when the test ends (his arena edits are restored then).
      */
     static FirstAscendant knightOnThrone(GameTestHelper h, BlockPos c, int phase) {
-        return spawn(h, c, Vec3.atBottomCenterOf(c), 0, phase);
+        return spawn(h, c, Vec3.atBottomCenterOf(c), 0, phase, null);
     }
 
-    /** {@link #knight} and {@link #knightOnThrone}: home and position absolute, his yaw, his phase. */
-    private static FirstAscendant spawn(GameTestHelper h, BlockPos home, Vec3 pos, float yaw, int phase) {
+    /**
+     * {@link #knightOnThrone}, loaded as from a save with his standing realm in it: {@code realm} is the {@code Realm}
+     * compound his save writes (FirstAscendant.addAdditionalSaveData), which his first tick's setup takes up.
+     */
+    static FirstAscendant knightOnThrone(GameTestHelper h, BlockPos c, int phase, CompoundTag realm) {
+        return spawn(h, c, Vec3.atBottomCenterOf(c), 0, phase, realm);
+    }
+
+    /** {@link #knight} and {@link #knightOnThrone}: home and position absolute, his yaw, his phase, a saved realm or none. */
+    private static FirstAscendant spawn(GameTestHelper h, BlockPos home, Vec3 pos, float yaw, int phase, @Nullable CompoundTag realm) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true); // peaceful would cancel his damage to players
         FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
         CompoundTag tag = new CompoundTag();
         tag.putInt("Phase", phase);
         tag.putBoolean("IntroDone", true);
+        if (realm != null) tag.put("Realm", realm);
         k.load(tag);
         k.moveTo(pos.x, pos.y, pos.z, yaw, 0);
         k.setHome(home);

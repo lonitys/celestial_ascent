@@ -1,10 +1,16 @@
 package com.celestialascent.abyss;
 
 import com.celestialascent.boss.BossKnockback;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.EchoCapable;
 import com.celestialascent.boss.difficulty.BossTuning;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
+import net.minecraft.nbt.Tag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -42,8 +48,13 @@ import java.util.UUID;
  * for {@link VoidSovereign#WRAITH_GRACE} ticks, one removed for good frees it at once ({@link #remove}), and one that
  * comes back from a long unload while the Sovereign already has the cap loaded leaves (a discard, no loot, no XP) at its
  * check.
+ *
+ * <p>Another boss may own it too ({@link #setBoss}, B3a: the First Ascendant's Void echo, {@link #makeEcho}): it fights
+ * for that boss with its damage factor and its row in the per-hit cap, follows it and leaves once it is gone, as a
+ * Sovereign's wraith does, without the Sovereign's cap and bookkeeping. As an echo it is tinted, at half health, and
+ * discarded when its life runs out (no death, no loot, no XP), all of it saved.
  */
-public class VoidWraith extends Vex implements BossKnockback.Ally {
+public class VoidWraith extends Vex implements BossKnockback.Ally, EchoCapable {
     /** How often a Sovereign's wraith looks for its Sovereign, and how many misses in a row it waits while the Sovereign's chunks load. */
     public static final int CHECK_TICKS = 20, MAX_MISSED = 5;
 
@@ -64,6 +75,13 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
     private BlockPos post;
     /** How far a guardian drifts from its post before it turns back (blocks), while it has no target. */
     public static final double GUARD_LEASH = 4;
+    /** An echo's tint 0xRRGGBB, -1 for no echo ({@link #echoTint}): synced, its renderer draws an echo translucent and tinted. */
+    private static final EntityDataAccessor<Integer> ECHO = SynchedEntityData.defineId(VoidWraith.class, EntityDataSerializers.INT);
+    /** Ticks left of an echo's life ({@link #makeEcho}). Saved ("EchoTicks"). */
+    private int echoTicks;
+    /** The path of its owner when that is no Void Sovereign ({@link #setBoss}), else null. Saved ("OwnerType"). */
+    @Nullable
+    private String ownerPath;
 
     public VoidWraith(EntityType<? extends Vex> type, Level level) {
         super(type, level);
@@ -73,6 +91,12 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
     public static AttributeSupplier.Builder attributes() {
         return Monster.createMonsterAttributes().add(Attributes.MAX_HEALTH, 40).add(Attributes.ATTACK_DAMAGE, 8)
                 .add(Attributes.FLYING_SPEED, 0.6).add(Attributes.MOVEMENT_SPEED, 0.6).add(Attributes.FOLLOW_RANGE, 32);
+    }
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder b) {
+        super.defineSynchedData(b);
+        b.define(ECHO, -1);
     }
 
     /**
@@ -112,15 +136,15 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
     }
 
     /**
-     * The multiplier on its hit (B1 spec §1): a Sovereign's wraith hits with its Sovereign's damage factor
-     * ({@code CelestialBoss.damageFactor}: preset, config, gear scaling); while its Sovereign is not loaded or dead (it
-     * leaves on its own checks) with the Sovereign type's tuning without gear scaling. A wild one hits as vanilla (1).
-     * Server side, as damage is.
+     * The multiplier on its hit (B1 spec §1): a boss's wraith hits with its owner's damage factor
+     * ({@code CelestialBoss.damageFactor}: preset, config, gear scaling); while its owner is not loaded or dead (it leaves
+     * on its own checks) with the owner type's tuning without gear scaling ({@link #ownerPath()}). A wild one hits as
+     * vanilla (1). Server side, as damage is.
      */
     private double bossDamageFactor() {
         if (sovereign == null) return 1.0;
-        VoidSovereign s = sovereign();
-        return s != null ? s.damageFactor() : BossTuning.forBoss(Abyss.VOID_SOVEREIGN.getId().getPath()).damage();
+        CelestialBoss o = owner();
+        return o != null ? o.damageFactor() : BossTuning.forBoss(ownerPath()).damage();
     }
 
     @Override
@@ -139,12 +163,41 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
         s.trackWraith(this);
     }
 
+    /**
+     * Makes it the wraith of any boss (B3a: the First Ascendant's Void echo). A Void Sovereign takes the Sovereign's own path
+     * ({@link #setSovereign}, its cap and bookkeeping); another boss only owns it: its damage factor, its checks, its row in
+     * the per-hit cap.
+     */
+    public void setBoss(CelestialBoss b) {
+        if (b instanceof VoidSovereign s) {
+            setSovereign(s);
+            return;
+        }
+        sovereign = b.getUUID();
+        sovereignPos = b.blockPosition();
+        missed = 0;
+        rush = b.inRush();
+        ownerPath = b.bossId().getPath();
+    }
+
+    /** Its owner (a Sovereign or another boss) if alive and loaded here, else null (always for a wild wraith). Server only. */
+    @Nullable
+    public CelestialBoss owner() {
+        if (sovereign == null || !(level() instanceof ServerLevel sl)) return null;
+        return sl.getEntity(sovereign) instanceof CelestialBoss b && b.isAlive() ? b : null;
+    }
+
+    /** The reference path of the boss it fights for: its owner's; the Void Sovereign's for a Sovereign's (and an old save's). */
+    public String ownerPath() {
+        return ownerPath != null ? ownerPath : Abyss.VOID_SOVEREIGN.getId().getPath();
+    }
+
     /** Whether it is the wraith of a Sovereign in the Trial's rush: it drops nothing. */
     public boolean inRush() {
         return rush;
     }
 
-    /** The UUID of the Sovereign that called it, or null for a wraith of the Abyss's own. */
+    /** The UUID of the Sovereign that called it (or of the boss that owns it, {@link #setBoss}), or null for a wraith of the Abyss's own. */
     @Nullable
     public UUID sovereignId() {
         return sovereign;
@@ -167,6 +220,8 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
     public void tick() {
         super.tick();
         if (!level().isClientSide && sovereign != null && !isDeadOrDying() && !isRemoved() && tickCount % CHECK_TICKS == 0) checkSovereign();
+        // An echo whose life runs out is discarded: no death, no loot.
+        if (!level().isClientSide && isEcho() && !isRemoved() && !isDeadOrDying() && --echoTicks <= 0) discard();
         // A guardian with no one to fight drifts back to its post (a vex wanders through walls otherwise): beyond its leash it
         // flies straight back at a steady pace, so it never strays far past it.
         if (!level().isClientSide && guardian && post != null && getTarget() == null) {
@@ -204,6 +259,12 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
             }
             return;
         }
+        CelestialBoss o = owner();
+        if (o != null) { // another boss's wraith (B3a): its leash follows it, no Sovereign bookkeeping
+            sovereignPos = o.blockPosition();
+            missed = 0;
+            return;
+        }
         if (sovereignPos == null || entitiesLoadedAround(sl, sovereignPos) || ++missed >= MAX_MISSED) discard();
     }
 
@@ -235,12 +296,36 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
 
     @Override
     protected boolean shouldDropLoot() {
-        return !diesWithSovereign && !rush && super.shouldDropLoot();
+        return !diesWithSovereign && !rush && !isEcho() && super.shouldDropLoot();
     }
 
     @Override
     public boolean shouldDropExperience() {
-        return !diesWithSovereign && !rush && super.shouldDropExperience();
+        return !diesWithSovereign && !rush && !isEcho() && super.shouldDropExperience();
+    }
+
+    // ---- an echo (B3a decision E10) --------------------------------------------------------------
+
+    @Override
+    public int echoTint() {
+        return entityData.get(ECHO);
+    }
+
+    @Override
+    public void makeEcho(int tint, int lifetime) {
+        entityData.set(ECHO, tint & 0xFFFFFF);
+        echoTicks = lifetime;
+        EchoCapable.halve(this);
+    }
+
+    @Override
+    public int echoTicksLeft() {
+        return isEcho() ? echoTicks : 0;
+    }
+
+    @Override
+    public void setEchoTicksLeft(int ticks) {
+        echoTicks = ticks;
     }
 
     @Override
@@ -253,6 +338,11 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
             tag.putBoolean("Guardian", true);
             if (post != null) tag.put("GuardPos", NbtUtils.writeBlockPos(post));
         }
+        if (ownerPath != null) tag.putString("OwnerType", ownerPath);
+        if (isEcho()) {
+            tag.putInt("Echo", echoTint());
+            tag.putInt("EchoTicks", echoTicks);
+        }
     }
 
     @Override
@@ -261,6 +351,9 @@ public class VoidWraith extends Vex implements BossKnockback.Ally {
         sovereign = tag.hasUUID("Sovereign") ? tag.getUUID("Sovereign") : null;
         sovereignPos = NbtUtils.readBlockPos(tag, "SovereignPos").orElse(null);
         rush = tag.getBoolean("Rush");
+        ownerPath = tag.contains("OwnerType", Tag.TAG_STRING) ? tag.getString("OwnerType") : null;
+        entityData.set(ECHO, tag.contains("Echo", Tag.TAG_INT) ? tag.getInt("Echo") : -1);
+        echoTicks = tag.getInt("EchoTicks");
         guardian = tag.getBoolean("Guardian");
         if (guardian) {
             // Placed by a structure, its position is set before this runs: its post is where it stands now.

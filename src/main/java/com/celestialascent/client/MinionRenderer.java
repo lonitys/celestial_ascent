@@ -3,18 +3,23 @@ package com.celestialascent.client;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossMinion;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
+import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
 import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
+import software.bernie.geckolib.util.Color;
 
 /**
  * Renderer for any boss minion, keyed by model name like {@link BossRenderer}: geo/entity/&lt;name&gt;.geo.json,
  * textures/entity/&lt;name&gt;.png (+ _glowmask), animations/entity/&lt;name&gt;.animation.json. The "head" bone tracks
  * the look direction. Each individual is a little larger or smaller ({@link BossMinion#renderScale()}); its own "death"
- * animation plays instead of the vanilla tip-over, tinted red only for the first {@link #DEATH_FLASH} ticks.
+ * animation plays instead of the vanilla tip-over, tinted red only for the first {@link #DEATH_FLASH} ticks. A boss's echo
+ * (B3a) is drawn translucent and tinted in its realm's colour ({@link EchoLook}), its glowmask too.
  */
 public class MinionRenderer<T extends BossMinion> extends GeoEntityRenderer<T> {
     /** Ticks a dying minion stays tinted red, like a hit. */
@@ -43,6 +48,20 @@ public class MinionRenderer<T extends BossMinion> extends GeoEntityRenderer<T> {
     @Override
     public ResourceLocation getTextureLocation(T animatable) {
         return guardianTexture != null && animatable.isGuardian() ? guardianTexture : super.getTextureLocation(animatable);
+    }
+
+    /** An echo (B3a) draws translucent ({@link EchoLook}). */
+    @Override
+    public RenderType getRenderType(T animatable, ResourceLocation texture, @Nullable MultiBufferSource bufferSource, float partialTick) {
+        return EchoLook.type(animatable, texture, super.getRenderType(animatable, texture, bufferSource, partialTick));
+    }
+
+    /** An echo (B3a) is tinted in its realm's colour at {@link EchoLook#ALPHA}; the glowmask layer takes this colour too. */
+    @Override
+    public Color getRenderColor(T animatable, float partialTick, int packedLight) {
+        if (!EchoLook.echo(animatable)) return super.getRenderColor(animatable, partialTick, packedLight);
+        int c = EchoLook.colour(animatable);
+        return Color.ofARGB(c >>> 24, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
     }
 
     @Override

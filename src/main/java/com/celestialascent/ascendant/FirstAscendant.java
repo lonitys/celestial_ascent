@@ -1,6 +1,7 @@
 package com.celestialascent.ascendant;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.VoidWraith;
 import com.celestialascent.ascendant.realm.ElementsRealm;
 import com.celestialascent.ascendant.realm.ElementsRealm.Element;
 import com.celestialascent.ascendant.realm.EnderRealm;
@@ -13,6 +14,7 @@ import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossKnockback;
+import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.BossTimings;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.DotGate;
@@ -42,6 +44,7 @@ import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
@@ -75,7 +78,8 @@ import static com.celestialascent.ascendant.KnightMotion.flat;
  * {@link #runId()} (decision E9), never by rushRun: he keeps his loot and records. Task 10 gave him his base kit, his
  * riposte and his damage-over-time clock (every number in {@link AscendantDamage}); Tasks 11 to 16 give him his realms
  * and his echoes. Each realm is a class of its own ({@link ElementsRealm}, {@link EnderRealm}, {@link StarsRealm},
- * {@link VoidRealm}); he runs the machinery they share and offers them his services ({@link RealmHost}).
+ * {@link VoidRealm}); he runs the machinery they share and offers them his services ({@link RealmHost}). His echoes
+ * ({@link Echoes}) arrive with each realm and vanish with it.
  */
 public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHost {
     public static final double BASE_HEALTH = 4000;
@@ -130,7 +134,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         combos.add(BossCombo.of(COMBO, "ascendant_lunge", "crown_combo", "verdict").weight(8).cooldown(300).range(6, 24));
     }
 
-    /** His echoes are his own (Task 15): the framework's stage-change minions stay off. */
+    /** His echoes are his own ({@link Echoes}): the framework's stage-change minions stay off. */
     @Override protected boolean minionsOnStageChange() { return false; }
 
     /** No stage growth (decision E4h): B3b's ascended form scales him its own way. */
@@ -141,6 +145,15 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     /** The most echoes alive at his tier: 3, from tier IV on 4. */
     public int echoCap() {
         return scaledCap(ECHO_CAP);
+    }
+
+    /**
+     * His Void echoes (wraiths, no boss minions: {@link Echoes}) are his allies too, as his minions are (decision E4f):
+     * their blows on him and his on them are refused.
+     */
+    @Override
+    public boolean isAlly(Entity e) {
+        return super.isAlly(e) || (e instanceof VoidWraith w && getUUID().equals(w.sovereignId()));
     }
 
     // ---- the base kit (Task 10, decisions E3, E5, E6) -----------------------------------------
@@ -782,7 +795,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
      * ticks still strikes with frost, never with the tide's push or a storm jump). Let go, the clock runs on from where it
      * stood. The arena changes stay, and the arena's upkeep keeps running while it is held: the Ender realm still raises a
      * pillar column or a pylon that a creature kept from rising, and arms that pylon ({@link EnderRealm#enderUpkeep}),
-     * since that keeps the arena and is no signature beat. Not saved.
+     * since that keeps the arena and is no signature beat. No echoes arrive with a realm set up while it is held
+     * ({@link Echoes}). Not saved.
      */
     private boolean quiet;
     /** The standing realm's clock while {@link #quiet} holds it: what {@link #realmTicks} answers then. */
@@ -832,10 +846,12 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     }
 
     /**
-     * The realm of phase {@code p} set up: the floor its own again, the clock from now, the lamp lit, the realm's arena.
-     * After a reload the saved realm of the same phase ({@link #pendingRealm}) carries on: its clock goes on from where it
-     * stood (the blade's element, the pylons' and the constellations' beats keep their rhythm) and the realm is raised
-     * again from its saved state (the Ender realm's rods and marked spots, the Void realm's holes in flight).
+     * The realm of phase {@code p} set up: the floor its own again, the clock from now, the lamp lit, the realm's arena,
+     * and its echoes arrive ({@link Echoes#arrive}; not while quiet holds the realm). After a reload the saved
+     * realm of the same phase ({@link #pendingRealm}) carries on: its clock goes on from where it stood (the blade's
+     * element, the pylons' and the constellations' beats keep their rhythm) and the realm is raised again from its saved
+     * state (the Ender realm's rods and marked spots, the Void realm's holes in flight); no new echoes come then, as the
+     * realm's own come back with their chunks (each saves its flag, its tint, its life and its knight).
      */
     private void setUpRealm(int p) {
         if (realmUp >= 0) tearDownRealm();
@@ -851,12 +867,13 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         lightLamp(Realm.byPhase(p));
         KnightRealm r = realmOf(p);
         if (r != null) r.setUp(saved != null && saved.contains(r.key(), Tag.TAG_COMPOUND) ? saved.getCompound(r.key()) : null);
+        if (!quiet && saved == null) Echoes.arrive(this, p);
     }
 
     /**
-     * The standing realm goes: its beats stop (the realm's epoch), its lingering zones and warnings go, its arena edits
-     * are restored. The Void realm's restore closes its holes, so its fall guard runs once more after it: a hole that
-     * closed round him leaves him on his home, not in the floor.
+     * The standing realm goes: its beats stop (the realm's epoch), its lingering zones go, its echoes vanish
+     * ({@link Echoes#vanish}), its warnings go, its arena edits are restored. The Void realm's restore closes its holes,
+     * so its fall guard runs once more after it: a hole that closed round him leaves him on his home, not in the floor.
      */
     private void tearDownRealm() {
         int was = realmUp;
@@ -864,6 +881,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         realmEpoch++;
         for (Hazard z : realmHazards) z.discard();
         realmHazards.clear();
+        Echoes.vanish(this);
         for (WarningZone z : realmZones) z.discard();
         realmZones.clear();
         clearRealmTags();
@@ -1078,6 +1096,27 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
             return getHealth() + getAbsorptionAmount();
         }
         return lost;
+    }
+
+    /**
+     * His death, in B3a the break (spec §2.3: any echo left vanishes): once it has really come (an event may cancel it), his
+     * echoes vanish ({@link Echoes#vanish}). The framework's death has sent his minions off by then, an echo among them
+     * discarded ({@link BossMinion#dieWithBoss}); this takes his Void wraiths.
+     */
+    @Override
+    public void die(DamageSource src) {
+        boolean wasDead = dead;
+        super.die(src);
+        if (!level().isClientSide && !wasDead && dead) Echoes.vanish(this);
+    }
+
+    /** Removed for good (not unloaded): his echoes go with him at once, as the framework sends his minions off. */
+    @Override
+    public void remove(RemovalReason reason) {
+        if (!level().isClientSide && reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER) {
+            Echoes.vanish(this);
+        }
+        super.remove(reason);
     }
 
     /** Health set below the break some other way (a command): the fight ends at the next AI step, before any stage change. */

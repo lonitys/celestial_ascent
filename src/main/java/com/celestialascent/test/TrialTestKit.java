@@ -6,6 +6,7 @@ import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.core.ModConfig;
 import com.celestialascent.core.Travel;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.ArenaKind;
@@ -56,6 +57,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.ModConfigSpec;
 import net.neoforged.neoforge.network.payload.AdvancedOpenScreenPayload;
 import net.neoforged.neoforge.network.registration.ChannelAttributes;
 import org.jetbrains.annotations.Nullable;
@@ -64,7 +66,9 @@ import org.slf4j.Logger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -104,6 +108,34 @@ final class TrialTestKit {
                 }
             }
         });
+    }
+
+    /**
+     * The server config switches a test of a config batch changed, each with its value from before the batch's first
+     * change. Taken once per switch: the batch's tests run side by side, so a later one would see the switch changed
+     * already, and a restore of its own could switch it back while a sibling still runs, or leave it changed for good.
+     * Restored after the batch ({@link #restoreBatchConfig}).
+     */
+    private static final Map<ModConfigSpec.BooleanValue, Boolean> CONFIG_BEFORE = new LinkedHashMap<>();
+
+    /**
+     * Sets a server config switch for a test of a config batch (a batch of its own, since the config is the server's);
+     * the batch's {@code @AfterBatch} calls {@link #restoreBatchConfig}, which runs however its tests ended (a timeout too).
+     */
+    static void configForBatch(ModConfigSpec.BooleanValue value, boolean to) {
+        CONFIG_BEFORE.putIfAbsent(value, value.get());
+        value.set(to);
+    }
+
+    /** Arena changes off (fights.arenaChanges) for a test of a refused batch ({@link #configForBatch}). */
+    static void refuseArenaChanges() {
+        configForBatch(ModConfig.ARENA_CHANGES, false);
+    }
+
+    /** After a config batch: every switch its tests changed ({@link #configForBatch}) back as it was. */
+    static void restoreBatchConfig() {
+        CONFIG_BEFORE.forEach(ModConfigSpec.BooleanValue::set);
+        CONFIG_BEFORE.clear();
     }
 
     /** Takes the player with this UUID out of the player list, whichever instance it is now (a respawn makes a new one). */
@@ -275,6 +307,11 @@ final class TrialTestKit {
      * 104 stay the plan's).
      */
     static final int K_REALM_MARKED_RELOAD = 124;
+    /**
+     * The Ender realm's pylon 1 kept down by an armor stand on its spot: its column of light from its own clock on (125 is
+     * the next free id; 95 to 104 stay the plan's).
+     */
+    static final int K_REALM_KEPT_DOWN_1 = 125;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

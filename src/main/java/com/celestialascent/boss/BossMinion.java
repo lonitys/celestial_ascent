@@ -64,11 +64,16 @@ import java.util.UUID;
  * <p>After a restart a minion may load before its boss. It remembers where its boss was (saved, "BossPos") and is
  * leashed there again on load; a check that does not find its boss gives it up only once the chunks around the boss's
  * place have their entities loaded (the boss is gone), or after {@link #MAX_MISSED_CHECKS} checks in a row.
+ *
+ * <p>A boss may make it its echo ({@link #makeEcho}, B3a: the First Ascendant's): tinted, at half health, discarded when
+ * its life runs out or its boss dies (no death, no XP), all of it saved. Every other minion is as before.
  */
-public abstract class BossMinion extends Monster implements GeoEntity {
+public abstract class BossMinion extends Monster implements GeoEntity, EchoCapable {
     private static final EntityDataAccessor<Boolean> EMERGING = SynchedEntityData.defineId(BossMinion.class, EntityDataSerializers.BOOLEAN);
     /** A ruin vault's guardian ({@link #isGuardian}): synced, its renderer may show a guardian look. */
     private static final EntityDataAccessor<Boolean> GUARDIAN = SynchedEntityData.defineId(BossMinion.class, EntityDataSerializers.BOOLEAN);
+    /** An echo's tint 0xRRGGBB, -1 for no echo ({@link #echoTint}): synced, its renderer draws an echo translucent and tinted. */
+    private static final EntityDataAccessor<Integer> ECHO = SynchedEntityData.defineId(BossMinion.class, EntityDataSerializers.INT);
 
     /** Ticks of the spawn: the minion appears out of the ground and stands still. */
     public static final int SPAWN_TICKS = 20;
@@ -93,6 +98,8 @@ public abstract class BossMinion extends Monster implements GeoEntity {
     /** Its boss, or null (it then leaves on its next check). Saved ("Boss"). */
     @Nullable
     private UUID bossId;
+    /** Ticks left of an echo's life ({@link #makeEcho}). Saved ("EchoTicks"). */
+    private int echoTicks;
     /** Where its boss was when last seen, or null: its leash's centre, and the chunk a missed check looks at. Saved ("BossPos"). */
     @Nullable
     private BlockPos bossPos;
@@ -292,12 +299,40 @@ public abstract class BossMinion extends Monster implements GeoEntity {
 
     /**
      * Dies because its boss died: its death plays as usual, it drops nothing and gives no XP (also when a player hit it
-     * just before).
+     * just before). An echo vanishes instead (discarded: no death).
      */
     public void dieWithBoss() {
         if (!isAlive()) return;
+        if (isEcho()) {
+            discard();
+            return;
+        }
         diesWithBoss = true;
         kill();
+    }
+
+    // ---- an echo (B3a decision E10) --------------------------------------------------------------
+
+    @Override
+    public int echoTint() {
+        return entityData.get(ECHO);
+    }
+
+    @Override
+    public void makeEcho(int tint, int lifetime) {
+        entityData.set(ECHO, tint & 0xFFFFFF);
+        echoTicks = lifetime;
+        EchoCapable.halve(this);
+    }
+
+    @Override
+    public int echoTicksLeft() {
+        return isEcho() ? echoTicks : 0;
+    }
+
+    @Override
+    public void setEchoTicksLeft(int ticks) {
+        echoTicks = ticks;
     }
 
     // ---- spawn ---------------------------------------------------------------------------------
@@ -307,6 +342,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         super.defineSynchedData(b);
         b.define(EMERGING, false);
         b.define(GUARDIAN, false);
+        b.define(ECHO, -1);
     }
 
     /**
@@ -342,7 +378,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
      * Server: the spawn counts down, the swing cooldown too, and every {@link #BOSS_CHECK_TICKS} ticks (from its 20th
      * tick, also with no AI) it checks its boss ({@link #checkBoss}): if the boss is alive and loaded here, its leash
      * moves to where the boss is now; if not, it leaves (at once, or after a few checks while the boss's chunk is not
-     * loaded). A dying minion finishes its death.
+     * loaded). A dying minion finishes its death. An echo whose life runs out is discarded: no death, no loot.
      */
     @Override
     public void tick() {
@@ -354,6 +390,7 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         }
         if (swingCooldown > 0) swingCooldown--;
         if (!isDeadOrDying() && tickCount % BOSS_CHECK_TICKS == 0) checkBoss();
+        if (isEcho() && !isRemoved() && !isDeadOrDying() && --echoTicks <= 0) discard();
     }
 
     // ---- targets and allies --------------------------------------------------------------------
@@ -545,10 +582,10 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         return false;
     }
 
-    /** XP only when it did not die with its boss. */
+    /** XP only when it did not die with its boss and is no echo. */
     @Override
     public boolean shouldDropExperience() {
-        return !diesWithBoss && super.shouldDropExperience();
+        return !diesWithBoss && !isEcho() && super.shouldDropExperience();
     }
 
     /** A swing in progress stops: the death animation plays alone. */
@@ -601,6 +638,10 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         if (bossType != null) tag.putString("BossType", bossType);
         if (isGuardian()) tag.putBoolean("Guardian", true);
         if (guardPos != null) tag.put("GuardPos", NbtUtils.writeBlockPos(guardPos));
+        if (isEcho()) {
+            tag.putInt("Echo", echoTint());
+            tag.putInt("EchoTicks", echoTicks);
+        }
     }
 
     /** Mob saves no leash: it is set again around where its boss was. */
@@ -617,6 +658,8 @@ public abstract class BossMinion extends Monster implements GeoEntity {
         // before this), not where it may have been pushed by the time of its first boss check.
         if (guardPos == null && isGuardian()) guardPos = blockPosition();
         if (guardPos != null) restrictTo(guardPos, GUARD_LEASH);
+        entityData.set(ECHO, tag.contains("Echo", net.minecraft.nbt.Tag.TAG_INT) ? tag.getInt("Echo") : -1);
+        echoTicks = tag.getInt("EchoTicks");
     }
 
     // ---- GeckoLib ------------------------------------------------------------------------------

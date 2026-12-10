@@ -65,8 +65,11 @@ public final class VoidRealm extends KnightRealm {
     public static final BlockState CRACKS = Blocks.CRACKED_DEEPSLATE_TILES.defaultBlockState();
     /** Decision E7: a pattern every 120 ticks, the first 40 ticks in; four holes, warned 40, open 120 (tier IV 180). */
     public static final int HOLES_FIRST = 40, HOLES_EVERY = 120, HOLE_WARNING = 40, HOLE_OPEN = 120, HOLES_PER_PATTERN = 4;
-    /** A hole resumed after a reload opens again only for at least this many ticks ({@link #resumeHoles}). */
-    public static final int RESUMED_MIN_OPEN = 20;
+    /**
+     * A hole resumed after a reload opens again only for at least this many ticks ({@link #resumeHoles}): the one clock's
+     * gap, {@link AscendantDamage#DOT_GATE}, so a hole that opens again burns at least once ({@link #pulsedFor}).
+     */
+    static final int RESUMED_MIN_OPEN = AscendantDamage.DOT_GATE;
     /** A hole 3 x 3; its burning edge 5 x 5; a pattern's hole centres in the ring 23 to 27. */
     public static final double HOLE_HALF = 1.5, HOLE_EDGE_HALF = 2.5, HOLE_RING_INNER = 23, HOLE_RING_OUTER = 27;
     /**
@@ -82,7 +85,10 @@ public final class VoidRealm extends KnightRealm {
     public static final double GRASP_RADIUS = 7, GRASP_REACH = 16, GRASP_LAND_PULL = 0.09;
     /**
      * Rift of the Void: its line, and the holes it opens along it on a throne from 2 blocks out (never under him) to a
-     * block short of its end, all under its warning ({@link #riftHoles}).
+     * block short of its end ({@link #riftColumns}): a player whose box lies over the opened columns always stands under
+     * its warning, though on a slanted line a column's corner may reach a little past the warning's side. That holds for
+     * every direction only with the half width at about 0.986 or more: narrower, a player could drop through a hole from
+     * beside the drawn line (VoidRealmTests pins it on a 45 degree line).
      */
     public static final int RIFT_WINDUP = 20, RIFT_ACTIVE = 4, RIFT_RECOVERY = 16, RIFT_FIRST_HOLE = 2;
     public static final double RIFT_LENGTH = 16, RIFT_HALF_WIDTH = 1.0;
@@ -454,23 +460,37 @@ public final class VoidRealm extends KnightRealm {
     }
 
     /**
-     * The rift's holes on a throne: the floor column under each whole block of its line from {@link #RIFT_FIRST_HOLE} out,
-     * the last a block short of its end (2 to 15 of its 16), opened through the three layers for as long as a pattern's
-     * holes ({@link #openColumn}, so never where something stands on the floor, by a pending landing or by his home). None
-     * opens beyond the warning: the column under the line's end point would reach up to a block past its drawn end, where
-     * a player outside every warning would drop. A player whose box lies over the opened columns always stands in the
-     * line: within a block of a point 2 to 15 out on it. The ground caving in is the rift's own hit: a column the arena
-     * refuses stays whole, with no void zone of its own. Not saved: a reload takes them back, as it ends an attack in
-     * flight.
+     * The rift's holes on a throne: each column of {@link #riftColumns} opened through the three layers for as long as a
+     * pattern's holes ({@link #openColumn}, so never where something stands on the floor, by a pending landing or by his
+     * home). The ground caving in is the rift's own hit: a column the arena refuses stays whole, with no void zone of its
+     * own. Not saved: a reload takes them back, as it ends an attack in flight.
      */
     private void riftHoles(Line line) {
         BlockPos c = host.throne();
         if (c == null) return;
         long until = host.level().getGameTime() + holeOpenTicks();
-        for (int s = RIFT_FIRST_HOLE; s < line.length(); s++) {
-            Vec3 at = line.from().add(line.dir().scale(s));
-            BlockPos column = BlockPos.containing(at.x, c.getY(), at.z);
+        for (BlockPos column : riftColumns(line, c.getY())) {
             if (openColumn(column, until) == Column.OPENED) host.particles(ParticleTypes.REVERSE_PORTAL, Vec3.atBottomCenterOf(column), 4, 0.3);
         }
+    }
+
+    /**
+     * The floor columns a rift along {@code line} takes (at floor level {@code y}, the air block over the floor's top): the
+     * column under each whole block of the line from {@link #RIFT_FIRST_HOLE} out to the last whose column still ends
+     * within the line, so a block short of its end (2 to 15 of its 16); a column met twice is taken once. None beyond the
+     * warning: an axis column reaches up to a block past its point, so the column under the line's end point would reach
+     * past its drawn end, where a player outside every warning would drop. A player whose box lies over these columns
+     * always stands in the line (within a block of a point 2 to 15 out on it), for every direction while
+     * {@link #RIFT_HALF_WIDTH} is about 0.986 or more; on a slanted line a column's corner may still reach a little past
+     * the warning's side, where no one can drop. Pure: tests check it on any line.
+     */
+    public static List<BlockPos> riftColumns(Line line, int y) {
+        List<BlockPos> out = new ArrayList<>();
+        for (int s = RIFT_FIRST_HOLE; s + 1 <= line.length(); s++) {
+            Vec3 at = line.from().add(line.dir().scale(s));
+            BlockPos column = BlockPos.containing(at.x, y, at.z);
+            if (!out.contains(column)) out.add(column);
+        }
+        return out;
     }
 }
