@@ -140,9 +140,13 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /** Crown Strike: three cones before him, the first at the impact, then one every STRIKE_EVERY ticks, a step forward each. */
     public static final int CROWN_WINDUP = 14, CROWN_ACTIVE = 22, CROWN_RECOVERY = 12, STRIKE_EVERY = 10;
     public static final double CROWN_REACH = 4.5, CROWN_HALF_ANGLE = 60, CROWN_STEP = 0.6;
-    /** Ascendant Lunge: up to 12 blocks along its warning line, as far as he walks ({@link #walk}) inside the leash. */
+    /**
+     * Ascendant Lunge: up to 12 blocks along its warning line, as far as he walks ({@link #walk}) inside the leash. With
+     * less than LUNGE_MIN (2) of it before him (a pillar or a wall right ahead, a hole's edge, the leash) he does not
+     * lunge at all: the move's condition refuses it, so another attack is picked instead of a 36-tick whiff.
+     */
     public static final int LUNGE_WINDUP = 16, LUNGE_ACTIVE = 6, LUNGE_RECOVERY = 14;
-    public static final double LUNGE_LENGTH = 12, LUNGE_HALF_WIDTH = 1.0;
+    public static final double LUNGE_LENGTH = 12, LUNGE_HALF_WIDTH = 1.0, LUNGE_MIN = 2;
     /** Verdict: a leap of at most 8 blocks onto his target, the slam's circle (3) and the ring wave's outer edge (9). */
     public static final int VERDICT_WINDUP = 22, VERDICT_ACTIVE = 4, VERDICT_RECOVERY = 18;
     public static final double VERDICT_LEAP = 8, SLAM_RADIUS = 3, RING_RADIUS = 9;
@@ -351,9 +355,12 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     else holdFacing(position().add(aim));
                 }));
 
-        // He rushes up to 12 blocks along a warning line at his target, as far as he can go: his gap closer.
+        // He rushes up to 12 blocks along a warning line at his target, as far as he can go: his gap closer. Only with
+        // room for 2 of them (canStart: the AI's pick, the gap-closer rule and the combo, whose first link it is):
+        // walking the first 2 is walking the line's first 2 (the same samples), so a line shorter than 2 never starts.
         attacks.add(BossAttack.of("ascendant_lunge").phases(0, 3).range(4, 24).cooldown(120).weight(10).gapCloser()
                 .windup(LUNGE_WINDUP).active(LUNGE_ACTIVE).recovery(LUNGE_RECOVERY)
+                .when((b, t) -> canWalk(flat(position(), t.position()), LUNGE_MIN))
                 .onStart((b, t, i) -> {
                     freshStrikes();
                     aim = flat(position(), t.position());
@@ -368,7 +375,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     else if (lunge != null) lungeStep(lunge);
                 }));
 
-        // He leaps onto his target and slams down; a ring wave runs outward.
+        // He leaps onto his target and slams down; a ring wave runs outward. The warning is the contract: the slam and the
+        // ring hit exactly the zones drawn round aimTo, and a landing that no longer fits at the impact fizzles.
         attacks.add(BossAttack.of("verdict").phases(0, 3).range(0, 12).cooldown(140).weight(9)
                 .windup(VERDICT_WINDUP).active(VERDICT_ACTIVE).recovery(VERDICT_RECOVERY)
                 .onStart((b, t, i) -> {
@@ -382,7 +390,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     if (i == VERDICT_WINDUP / 2) dust(position().add(0, 2, 0), GOLD, 20, 0.6);
                 })
                 .onImpact((b, t, i) -> {
-                    verdictHits(verdictLand(aimTo), true);
+                    if (verdictLand(aimTo)) verdictHits(aimTo, true);
+                    else dust(position().add(0, 0.3, 0), GOLD, 16, 0.8); // the slam fizzles: dust and the sound, no hit
                     playSound(SoundEvents.ANVIL_LAND, 2f, 0.5f);
                 }));
 
@@ -476,7 +485,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * Verdict's landing (the flat spot, at the height of the ground he lands on): on the ground under his target, or 8
      * blocks towards it; where his body does not fit there ({@link #restAt}, from the target's feet), half a block at a time
      * back towards him, the first spot where it does, inside the leash and within his leap's height
-     * ({@link #VERDICT_HEIGHT}) of him. Where none does, where he stands.
+     * ({@link #VERDICT_HEIGHT}) of him. Where none does, where he stands. The warning is drawn round it, and the hits
+     * come from exactly there ({@link #verdictHits}): one origin, at his rest height.
      */
     Vec3 verdictLanding(LivingEntity t) {
         Vec3 dir = flat(position(), t.position());
@@ -491,15 +501,18 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     }
 
     /**
-     * Verdict's impact: the landing checked again ({@link #restAt}: a hole opened or a block placed since the warning) and
-     * taken; where it no longer fits he slams where he stands. Where he actually is: the slam's and the ring's centre.
+     * Verdict's impact: the landing checked again ({@link #restAt}: a hole opened, a pillar risen or a block placed since
+     * the warning) and taken. Whether he landed where the warning showed (a leap where he stands, the warning round him,
+     * always does). Where the landing no longer fits he stays where he stands and the slam fizzles, with no hit at all:
+     * the warning is the contract, and a player never takes damage outside a drawn zone (the coordinator's decision, Task
+     * 10 fix 2).
      */
-    private Vec3 verdictLand(Vec3 to) {
-        if (Math.hypot(to.x - getX(), to.z - getZ()) < 1e-6) return position();
+    private boolean verdictLand(Vec3 to) {
+        if (Math.hypot(to.x - getX(), to.z - getZ()) < 1e-6) return true;
         double h = restAt(to, to.y, VERDICT_DEPTH);
-        if (Double.isNaN(h) || Math.abs(h - getY()) > VERDICT_HEIGHT || !inLeash(to)) return position();
+        if (Double.isNaN(h) || Math.abs(h - getY()) > VERDICT_HEIGHT || !inLeash(to)) return false;
         moveTo(to.x, h, to.z, getYRot(), getXRot());
-        return position();
+        return true;
     }
 
     /**
@@ -529,6 +542,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * is at most a step above {@code fromY}, as vanilla rests a body on the highest block under any part of it (at a
      * ledge's edge on the ledge, at a step's foot on the step). NaN where his centre has no ground in reach (the void, a
      * hole, the rim), where that ground is more than a step up (a wall), or where his box at that height is not clear.
+     * The box is checked 1e-4 short at its foot and its head (touching faces never collide): clear of the ground he rests
+     * on, and room under a ceiling exactly his 3 blocks up, as vanilla lets him stand there.
      */
     double restAt(Vec3 p, double fromY, int depth) {
         double centre = groundAt(p.x, p.z, fromY, depth);
@@ -540,7 +555,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                 if (!Double.isNaN(g) && g > h && g <= fromY + MAX_RISE) h = g;
             }
         }
-        AABB box = getBoundingBox().move(p.x - getX(), h + 0.01 - getY(), p.z - getZ());
+        AABB box = getBoundingBox().move(p.x - getX(), h - getY(), p.z - getZ()).deflate(0, 1e-4, 0);
         return level().noCollision(this, box) ? h : Double.NaN;
     }
 
@@ -554,11 +569,14 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return Math.hypot(p.x - home.x, p.z - home.z) <= LEASH_SAFE;
     }
 
-    /** The slam (30) inside 3 and the ring wave (22) out to 9, one pattern: each player once. */
+    /**
+     * The slam (30) inside 3 and the ring wave (22) out to 9, one pattern: each player once. Round {@code at}, the origin
+     * and height their warnings were drawn at (Verdict's {@code aimTo}), so they hit exactly the zones those showed.
+     */
     private void verdictHits(Vec3 at, boolean slam) {
         Set<UUID> pattern = new HashSet<>();
-        if (slam) for (LivingEntity e : enemiesIn(Telegraph.circle(floor(at), SLAM_RADIUS))) hit(e, AscendantDamage.VERDICT_SLAM, pattern);
-        for (LivingEntity e : enemiesIn(Telegraph.ring(floor(at), SLAM_RADIUS, RING_RADIUS))) hit(e, AscendantDamage.VERDICT_RING, pattern);
+        if (slam) for (LivingEntity e : enemiesIn(Telegraph.circle(at, SLAM_RADIUS))) hit(e, AscendantDamage.VERDICT_SLAM, pattern);
+        for (LivingEntity e : enemiesIn(Telegraph.ring(at, SLAM_RADIUS, RING_RADIUS))) hit(e, AscendantDamage.VERDICT_RING, pattern);
         for (int a = 0; a < 360; a += 15) {
             Vec3 d = new Vec3(0, 0, 1).yRot((float) Math.toRadians(a));
             dust(at.add(d.scale(RING_RADIUS)).add(0, 0.3, 0), GOLD, 2, 0.1);

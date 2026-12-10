@@ -213,7 +213,7 @@ The spec `docs/superpowers/specs/2026-12-09-endgame-b3-final-boss-design.md` is 
 ## G. The bound sky and the fall rescue
 
 - **`ascendant/SkyBinding`**, one class with one idempotent server tick check per player:
-  - **bound** = the player is in an active ZENITH run's arena (`inArena`), is not creative or spectator, and the run's boss has not reached stage 5 (or has not spawned yet), and the fight not over (his death or the return frees the sky, spec §2.5);
+  - **bound** = the player is in an active ZENITH run's arena (`inArena`), is not creative or spectator, and the run's boss has not reached stage 5 (or has not spawned yet), and the fight is not over (his death or the return frees the sky, spec §2.5);
   - **bound:** a transient modifier of −1 `ADD_MULTIPLIED_TOTAL` on `NeoForgeMod.CREATIVE_FLIGHT` (a `BooleanAttribute`; this force-disables it without touching the set's own modifier, codemap_zenith §5), `flying` set false with `onUpdateAbilities` when it was true, and the glide stopped. `effects/GroundedEffect` already stops gliding and flying every tick on both sides: reuse its logic (a shared helper) rather than writing a second version. Do not apply the Grounded effect itself: milk would clear it, and its icon means something else;
   - **not bound:** the modifier is removed if present.
   

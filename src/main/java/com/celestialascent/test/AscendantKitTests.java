@@ -5,7 +5,10 @@ import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.AscendantDamage;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import net.minecraft.core.BlockPos;
@@ -16,6 +19,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -26,7 +30,9 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** B3a Task 10: the First Ascendant's base kit, his riposte and his damage-over-time clock (decisions E3, E4e, E6). */
 @GameTestHolder(CelestialAscent.MODID)
@@ -213,6 +219,78 @@ public final class AscendantKitTests {
     }
 
     /**
+     * Crown Strike's blocked step (Task 10 fix 2): a 3-high pillar right before him, in the way of his 0.6 steps. He never
+     * steps; every cone his warnings draw has its apex where he stands, and the hits are the drawn cones': a player inside
+     * them, beside the pillar, takes all three strikes, and his target 5 out (beyond the drawn reach of 4.5, inside a cone
+     * a step further on) takes nothing.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = KIT, timeoutTicks = 200)
+    public static void crownStepBlockedKeepsTheConeWhereHeStands(GameTestHelper h) {
+        build(h, new BlockPos(8, 2, 11), new BlockPos(8, 4, 11)); // the pillar: its south face at z 12, his front at 12.05
+        FirstAscendant k = standing(h, new BlockPos(8, 2, 12), 0);
+        ServerPlayer out = victim(h, new Vec3(8.5, 2, 7.5)); // straight ahead, 5 out
+        ServerPlayer in = victim(h, new Vec3(6.5, 2, 10.5)); // 2.8 out, 45 degrees off his aim
+        target(h, k, out);
+        float[] onOut = TrialArenaMechanicsTests.tracker(h, k, out);
+        float[] onIn = TrialArenaMechanicsTests.tracker(h, k, in);
+        Vec3[] from = {null};
+        Set<Integer> cones = new HashSet<>();
+        h.onEachTick(() -> {
+            if (from[0] == null) return;
+            for (WarningZone z : h.getLevel().getEntitiesOfClass(WarningZone.class, k.getBoundingBox().inflate(8),
+                    z -> z.shape() == Telegraph.Shape.CONE && !z.isRemoved())) {
+                cones.add(z.getId());
+                double off = Math.hypot(z.getX() - k.getX(), z.getZ() - k.getZ());
+                if (off > 1e-3) h.fail("a cone drawn " + off + " from where he stands");
+            }
+        });
+        h.runAfterDelay(START, () -> {
+            from[0] = k.position();
+            k.setNoAi(false);
+            k.forceAttack("crown_combo", out);
+        });
+        h.runAfterDelay(START + FirstAscendant.CROWN_WINDUP + FirstAscendant.CROWN_ACTIVE + 4, () -> { // his recovery
+            double went = k.position().subtract(from[0]).horizontalDistance();
+            h.assertTrue(went < 1e-3, "no step into the pillar: " + went);
+            clearBody(h, k, "before the pillar");
+            CoreTests.eq(h, 3, cones.size(), "three cones drawn, one a strike");
+            near(h, AscendantDamage.CROWN_1 + AscendantDamage.CROWN_2 + AscendantDamage.CROWN_3, onIn[0], "three strikes inside the drawn cones");
+            near(h, 0, onOut[0], "nothing outside them");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Crown Strike's rim check (Task 10 fix 2): at the edge of a 4-high platform, facing out over it, his steps never take
+     * him off. He may stand out over the edge as far as his box still rests on the platform (as vanilla holds him), never
+     * farther: his feet stay on the platform's top all through the attack, his body clear.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = KIT, timeoutTicks = 200)
+    public static void crownStepNeverLeavesTheEdge(GameTestHelper h) {
+        build(h, new BlockPos(5, 2, 10), new BlockPos(11, 5, 15)); // the platform: 4 high, its top at y 6, its north edge at z 10
+        FirstAscendant k = standing(h, new BlockPos(8, 6, 10), 0); // his centre half a block from the edge
+        ServerPlayer p = victim(h, new Vec3(8.5, 2, 6.5)); // down on the floor, before him
+        target(h, k, p);
+        boolean[] going = {false};
+        h.onEachTick(() -> {
+            if (!going[0]) return;
+            Vec3 at = h.relativeVec(k.position());
+            if (Math.abs(at.y - 6) > 0.05) h.fail("he left the platform's top: " + at);
+        });
+        h.runAfterDelay(START, () -> {
+            going[0] = true;
+            k.setNoAi(false);
+            k.forceAttack("crown_combo", p);
+        });
+        h.runAfterDelay(START + FirstAscendant.CROWN_WINDUP + FirstAscendant.CROWN_ACTIVE + 4, () -> { // his recovery
+            Vec3 at = h.relativeVec(k.position());
+            h.assertTrue(at.z > 10 - k.getBbWidth() / 2 + 0.01, "his box still rests on the platform: " + at);
+            clearBody(h, k, "at the edge");
+            h.succeed();
+        });
+    }
+
+    /**
      * Verdict from a 1-block dais (as every fight starts on the throne's): he leaps down onto his target on the floor and
      * lands there, his body clear; the slam hits there (30), the ring wave a player 5 blocks off (22), each once.
      */
@@ -264,18 +342,66 @@ public final class AscendantKitTests {
     }
 
     /**
+     * The warning is Verdict's contract (Task 10 fix 2, the coordinator's decision): a block put where his body would
+     * land, during the windup, after the warning was drawn there. At the impact the landing no longer fits: he stays where
+     * he stands and the slam fizzles, dust and sound only. Nobody is hit: not the target on the drawn spot, nor a player
+     * beside him (within a slam's reach of him, and inside the drawn ring).
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = KIT, timeoutTicks = 200)
+    public static void verdictFizzlesWhenItsLandingIsTaken(GameTestHelper h) {
+        FirstAscendant k = standing(h, new BlockPos(8, 2, 12), 0);
+        ServerPlayer a = victim(h, new Vec3(8.5, 2, 7.5)); // his target, 5 out: the landing
+        ServerPlayer beside = victim(h, new Vec3(10.5, 2, 12.5)); // 2 east of him, 5.4 from the landing
+        target(h, k, a);
+        float[] onA = TrialArenaMechanicsTests.tracker(h, k, a);
+        float[] onBeside = TrialArenaMechanicsTests.tracker(h, k, beside);
+        Vec3[] from = {null};
+        h.runAfterDelay(START, () -> {
+            from[0] = k.position();
+            k.setNoAi(false);
+            k.forceAttack("verdict", a);
+        });
+        // Over a's head (a stands up to 3.8), where his body (3 high from the floor at 2) would be.
+        h.runAfterDelay(START + FirstAscendant.VERDICT_WINDUP / 2, () -> build(h, new BlockPos(8, 4, 7), new BlockPos(8, 4, 7)));
+        h.runAfterDelay(START + FirstAscendant.VERDICT_WINDUP + FirstAscendant.VERDICT_ACTIVE + 4, () -> { // his recovery
+            h.assertTrue(k.position().distanceTo(from[0]) < 1e-3, "he stayed where he stands: " + h.relativeVec(k.position()));
+            clearBody(h, k, "where he stands");
+            near(h, 0, onA[0], "the slam fizzled: nothing on the drawn spot");
+            near(h, 0, onBeside[0], "nothing on the player beside him");
+            h.succeed();
+        });
+    }
+
+    /**
      * Ascendant Lunge from a 1-block dais (as every fight starts on the throne's): he steps down onto the floor and slides
      * his full 12 blocks along the warning line, the slide itself carrying him, and ends on the floor with his body clear;
-     * a player 8 blocks out on the line takes 24 once, as he passes.
+     * a player 8 blocks out on the line takes 24 once, as he passes. Only the way swept so far is hit (Task 10 fix 2): a
+     * player 11 blocks out is still unhit after his first active tick, and is hit only once he has swept to them.
      */
     @GameTest(template = CoreTests.FLOOR, batch = KIT, timeoutTicks = 200)
     public static void lungeHitsAlongItsLine(GameTestHelper h) {
         build(h, new BlockPos(5, 2, 13), new BlockPos(11, 2, 15)); // the dais: 7 x 3, a block high
         FirstAscendant k = standing(h, new BlockPos(8, 3, 14), 0);
         ServerPlayer p = victim(h, new Vec3(8.5, 2, 6.5));
+        ServerPlayer far = victim(h, new Vec3(8.5, 2, 3.5)); // 11 blocks out on the line
         target(h, k, p);
         float[] dealt = TrialArenaMechanicsTests.tracker(h, k, p);
+        float[] onFar = TrialArenaMechanicsTests.tracker(h, k, far);
         Vec3[] from = {null};
+        // Each tick: how far he has gone along the line (north), and whether the far player is hit by now. The hit counts
+        // whether the tracker's heal ran before this callback this tick (its count) or not yet (the health lost).
+        double[] firstMove = {-1}, firstHit = {-1};
+        boolean[] hitOnFirstMove = {false};
+        h.onEachTick(() -> {
+            if (from[0] == null) return;
+            double went = from[0].z - k.getZ();
+            boolean hit = onFar[0] > 0 || far.getHealth() < far.getMaxHealth();
+            if (firstMove[0] < 0 && went > 0.5) {
+                firstMove[0] = went;
+                hitOnFirstMove[0] = hit;
+            }
+            if (firstHit[0] < 0 && hit) firstHit[0] = went;
+        });
         h.runAfterDelay(START, () -> {
             from[0] = k.position();
             k.setNoAi(false);
@@ -288,6 +414,141 @@ public final class AscendantKitTests {
             h.assertTrue(Math.abs(h.relativeVec(k.position()).y - 2) < 0.05, "down off the dais, on the floor: " + h.relativeVec(k.position()));
             clearBody(h, k, "at the lunge's end");
             near(h, AscendantDamage.LUNGE, dealt[0], "the lunge, once");
+            h.assertTrue(firstMove[0] > 0 && firstMove[0] < 11 - 1, "his first active tick took him part of the way: " + firstMove[0]);
+            h.assertFalse(hitOnFirstMove[0], "the player 11 out is still unhit after his first active tick");
+            h.assertTrue(firstHit[0] >= 11 - 0.01, "the player 11 out is hit only once he has swept to them, not at " + firstHit[0]);
+            near(h, AscendantDamage.LUNGE, onFar[0], "the player 11 out, once");
+            h.succeed();
+        });
+    }
+
+    /**
+     * The live re-walk (Task 10 fix 2): a 3-high wall raised across his clear 12-block line during the windup, after the
+     * warning showed all 12. The warning stays the 12 it showed; his slide, walked again each tick, stops before the wall
+     * with his body clear, and the player behind it takes nothing: nothing past where he got is hit.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = KIT, timeoutTicks = 200)
+    public static void lungeStopsAtAWallRaisedInItsWindup(GameTestHelper h) {
+        FirstAscendant k = standing(h, new BlockPos(8, 2, 14), 0);
+        ServerPlayer behind = victim(h, new Vec3(8.5, 2, 4.5));
+        target(h, k, behind);
+        float[] onBehind = TrialArenaMechanicsTests.tracker(h, k, behind);
+        h.runAfterDelay(START, () -> {
+            k.setNoAi(false);
+            k.forceAttack("ascendant_lunge", behind);
+        });
+        h.runAfterDelay(START + FirstAscendant.LUNGE_WINDUP / 2, () -> {
+            near(h, (float) FirstAscendant.LUNGE_LENGTH, (float) k.lungeLength(), "the warning showed the full 12 blocks");
+            build(h, new BlockPos(3, 2, 7), new BlockPos(13, 4, 7)); // the wall's south face at z 8
+        });
+        h.runAfterDelay(START + FirstAscendant.LUNGE_WINDUP + FirstAscendant.LUNGE_ACTIVE + 4, () -> { // his recovery
+            near(h, (float) FirstAscendant.LUNGE_LENGTH, (float) k.lungeLength(), "the warning is the 12 blocks it showed");
+            double z = h.relativeVec(k.position()).z;
+            h.assertTrue(z >= 8 + k.getBbWidth() / 2 - 0.01, "stopped before the wall, at z " + z);
+            h.assertTrue(z < 14.5 - 4, "he slid up to the wall, at z " + z);
+            clearBody(h, k, "before the wall");
+            near(h, 0, onBehind[0], "the player behind the wall takes nothing");
+            h.succeed();
+        });
+    }
+
+    /**
+     * The live re-walk over ground that goes (Task 10 fix 2; the Void realm's holes rely on it, Task 14): his lunge along
+     * a 3-high causeway, a 3-wide trench cut across it during the windup, after the warning showed all 12. Walked again
+     * each tick, his slide stops at the trench's edge, his centre still over the causeway, his feet on its top and his
+     * body clear; the player across the trench takes nothing. (A slide that only moved him would carry him on: vanilla's
+     * collision stops him at a wall, but not at a hole.)
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = KIT, timeoutTicks = 200)
+    public static void lungeStopsAtAHoleOpenedInItsWindup(GameTestHelper h) {
+        build(h, new BlockPos(6, 2, 0), new BlockPos(10, 4, 15)); // the causeway: 5 wide, 3 high, its top at y 5
+        FirstAscendant k = standing(h, new BlockPos(8, 5, 14), 0);
+        ServerPlayer across = victim(h, new Vec3(8.5, 5, 3.5));
+        target(h, k, across);
+        float[] onAcross = TrialArenaMechanicsTests.tracker(h, k, across);
+        h.runAfterDelay(START, () -> {
+            k.setNoAi(false);
+            k.forceAttack("ascendant_lunge", across);
+        });
+        h.runAfterDelay(START + FirstAscendant.LUNGE_WINDUP / 2, () -> {
+            near(h, (float) FirstAscendant.LUNGE_LENGTH, (float) k.lungeLength(), "the warning showed the full 12 blocks");
+            for (BlockPos p : BlockPos.betweenClosed(new BlockPos(6, 2, 6), new BlockPos(10, 4, 8))) h.setBlock(p, Blocks.AIR); // the trench, z 6 to 8
+        });
+        h.runAfterDelay(START + FirstAscendant.LUNGE_WINDUP + FirstAscendant.LUNGE_ACTIVE + 4, () -> { // his recovery
+            Vec3 at = h.relativeVec(k.position());
+            h.assertTrue(Math.abs(at.y - 5) < 0.05, "his feet still on the causeway's top: " + at);
+            h.assertTrue(at.z >= 9 - 0.01, "stopped at the trench's edge, his centre over the causeway: " + at);
+            h.assertTrue(at.z < 14.5 - 4, "he slid up to the trench: " + at);
+            clearBody(h, k, "at the trench's edge");
+            near(h, 0, onAcross[0], "the player across the trench takes nothing");
+            h.succeed();
+        });
+    }
+
+    /**
+     * An exact 3-block gap is room (Task 10 fix 2): under a ceiling exactly his 3 blocks over the floor, over him and his
+     * whole line, he may lunge (as vanilla lets him stand there): its condition lets it start, his line is the full 12
+     * blocks, and he slides them with his body clear.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = KIT, timeoutTicks = 200)
+    public static void lungeFitsUnderAnExactThreeBlockCeiling(GameTestHelper h) {
+        build(h, new BlockPos(6, 5, 1), new BlockPos(10, 5, 15)); // the ceiling: its underside at y 5, 3 over the floor's top
+        FirstAscendant k = standing(h, new BlockPos(8, 2, 14), 0);
+        ServerPlayer p = victim(h, new Vec3(8.5, 2, 1.5));
+        target(h, k, p);
+        Vec3[] from = {null};
+        h.runAfterDelay(START, () -> {
+            BossAttack lunge = k.attack("ascendant_lunge");
+            k.setCooldown(lunge, 0);
+            h.assertTrue(k.canStart(lunge, p), "room for the lunge under the exact 3-block ceiling");
+            from[0] = k.position();
+            k.setNoAi(false);
+            k.forceAttack(lunge, p);
+        });
+        h.runAfterDelay(START + FirstAscendant.LUNGE_WINDUP + FirstAscendant.LUNGE_ACTIVE + 4, () -> { // his recovery
+            near(h, (float) FirstAscendant.LUNGE_LENGTH, (float) k.lungeLength(), "his line: the full 12 blocks under the ceiling");
+            double went = k.position().subtract(from[0]).horizontalDistance();
+            h.assertTrue(Math.abs(went - FirstAscendant.LUNGE_LENGTH) < 0.6, "he slid his 12 blocks: " + went);
+            clearBody(h, k, "under the ceiling");
+            h.succeed();
+        });
+    }
+
+    /**
+     * No lunge without room (Task 10 fix 2): a 3-high wall a block before him, his target beyond it. The lunge, and the
+     * combo it leads, cannot start; his AI, free to pick with only those two off cooldown, never starts it (he holds his
+     * place meanwhile). Once the wall goes, the lunge may start, and his AI starts it.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = KIT, timeoutTicks = 300)
+    public static void noLungeWithoutRoom(GameTestHelper h) {
+        BlockPos wallFrom = new BlockPos(3, 2, 10), wallTo = new BlockPos(13, 4, 10);
+        build(h, wallFrom, wallTo); // its south face at z 11, a block before his front (12.05)
+        FirstAscendant k = standing(h, new BlockPos(8, 2, 12), 0);
+        k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds his place while his AI picks
+        ServerPlayer p = victim(h, new Vec3(8.5, 2, 2.5)); // 10 out: in the lunge's range and the combo's
+        target(h, k, p);
+        BossAttack lunge = k.attack("ascendant_lunge");
+        BossCombo combo = k.combo(FirstAscendant.COMBO);
+        int open = START + 55; // a fresh boss's 40-tick global cooldown first: his AI picks for the last 15 of these
+        long[] started = {-1};
+        h.onEachTick(() -> {
+            BossAttack a = k.currentAttack();
+            if (started[0] < 0 && a != null && a.id.equals(lunge.id)) started[0] = h.getTick();
+        });
+        h.runAfterDelay(START, () -> {
+            k.setCooldown(lunge, 0);
+            h.assertFalse(k.canStart(lunge, p), "no lunge with a block of room");
+            h.assertFalse(k.canStart(combo, p), "nor the combo it leads");
+            k.setNoAi(false);
+        });
+        h.runAfterDelay(open, () -> {
+            h.assertTrue(started[0] < 0, "never started with the wall before him, at tick " + started[0]);
+            near(h, 0, (float) k.lungeLength(), "no lunge line was ever drawn");
+            for (BlockPos q : BlockPos.betweenClosed(wallFrom, wallTo)) h.setBlock(q, Blocks.AIR);
+            h.assertTrue(k.canStart(lunge, p), "with the wall gone, room for the lunge");
+        });
+        h.runAfterDelay(open + 15, () -> {
+            h.assertTrue(started[0] >= open, "with the wall gone his AI starts it: at tick " + started[0]);
             h.succeed();
         });
     }
