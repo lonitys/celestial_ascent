@@ -124,8 +124,9 @@ public final class OneShotCap {
     /**
      * The reference row of the boss a hit belongs to, or null for a hit of no boss: the source's entity (a projectile's
      * owner, a hazard's boss) is a boss, a minion (its boss, or while that is not loaded its boss's type), a boss's wraith
-     * (its owner's row: a Sovereign's, or the First Ascendant's Void echo's), or a Tide Titan's marked trident whose titan is gone (vanilla then makes the trident itself the attacker;
-     * its hit still goes through the Tide Titan type's tuning, {@link TideTitan.Tridents}).
+     * (its owner's row: a Sovereign's, or the First Ascendant's Void echo's), or a Tide Titan's marked trident whose titan
+     * is gone (vanilla then makes the trident itself the attacker; its hit still goes through the Tide Titan type's tuning,
+     * {@link TideTitan.Tridents}).
      */
     public static @Nullable BossReference.Row rowOf(DamageSource src) {
         String path = bossPath(src.getEntity());

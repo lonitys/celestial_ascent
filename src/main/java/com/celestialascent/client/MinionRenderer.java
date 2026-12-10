@@ -50,18 +50,20 @@ public class MinionRenderer<T extends BossMinion> extends GeoEntityRenderer<T> {
         return guardianTexture != null && animatable.isGuardian() ? guardianTexture : super.getTextureLocation(animatable);
     }
 
-    /** An echo (B3a) draws translucent ({@link EchoLook}). */
+    /** An echo (B3a) draws translucent ({@link EchoLook}); an invisible one as GeckoLib draws any invisible entity. */
     @Override
-    public RenderType getRenderType(T animatable, ResourceLocation texture, @Nullable MultiBufferSource bufferSource, float partialTick) {
+    public @Nullable RenderType getRenderType(T animatable, ResourceLocation texture, @Nullable MultiBufferSource bufferSource, float partialTick) {
         return EchoLook.type(animatable, texture, super.getRenderType(animatable, texture, bufferSource, partialTick));
     }
 
-    /** An echo (B3a) is tinted in its realm's colour at {@link EchoLook#ALPHA}; the glowmask layer takes this colour too. */
+    /**
+     * An echo (B3a) is tinted in its realm's colour at {@link EchoLook#ALPHA}, on top of GeckoLib's own colour (so an
+     * invisible echo keeps its lowered alpha); the glowmask layer takes this colour too.
+     */
     @Override
     public Color getRenderColor(T animatable, float partialTick, int packedLight) {
-        if (!EchoLook.echo(animatable)) return super.getRenderColor(animatable, partialTick, packedLight);
-        int c = EchoLook.colour(animatable);
-        return Color.ofARGB(c >>> 24, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+        Color base = super.getRenderColor(animatable, partialTick, packedLight);
+        return EchoLook.echo(animatable) ? new Color(EchoLook.colour(animatable, base.argbInt())) : base;
     }
 
     @Override

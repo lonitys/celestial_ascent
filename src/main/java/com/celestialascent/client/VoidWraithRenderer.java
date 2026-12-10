@@ -6,13 +6,11 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.model.VexModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.VexRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FastColor;
 import net.minecraft.world.entity.monster.Vex;
-import org.jetbrains.annotations.Nullable;
 
 /** Void Wraith uses the vex body with its own spectral texture; a boss's echo (B3a) translucent and tinted (EchoLook). */
 public class VoidWraithRenderer extends VexRenderer {
@@ -28,17 +26,11 @@ public class VoidWraithRenderer extends VexRenderer {
         return TEX;
     }
 
-    /** An echo draws translucent (its colour and alpha come from {@link EchoVexModel}). */
-    @Override
-    protected @Nullable RenderType getRenderType(Vex entity, boolean bodyVisible, boolean translucent, boolean glowing) {
-        return EchoLook.echo(entity) && bodyVisible ? RenderType.entityTranslucent(getTextureLocation(entity))
-                : super.getRenderType(entity, bodyVisible, translucent, glowing);
-    }
-
     /**
      * The vex model drawing an echo in EchoLook's colour: LivingEntityRenderer passes a fixed colour to renderToBuffer,
      * but calls setupAnim with the entity just before, so the model remembers the colour there. Any other wraith: white
-     * (no change).
+     * (no change). The vex model already draws translucent ({@link VexModel}'s render type is entityTranslucent), so an
+     * echo's alpha shows with no render type of its own, and an invisible wraith is drawn as vanilla draws it.
      */
     static final class EchoVexModel extends VexModel {
         private int echo = 0xFFFFFFFF;

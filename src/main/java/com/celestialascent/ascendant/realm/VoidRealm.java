@@ -82,15 +82,20 @@ public final class VoidRealm extends KnightRealm {
     /** Void Grasp: 2 s of pull from the impact, then the ring slash. */
     public static final int GRASP_WINDUP = 12, GRASP_PULL = 40, GRASP_ACTIVE = 42, GRASP_RECOVERY = 14;
     public static final double GRASP_RADIUS = 7, GRASP_REACH = 16, GRASP_LAND_PULL = 0.09;
-    /**
-     * Rift of the Void: its line, and the holes it opens along it on a throne from 2 blocks out (never under him) to a
-     * block short of its end ({@link #riftColumns}): a player whose box lies over the opened columns always stands under
-     * its warning, though on a slanted line a column's corner may reach a little past the warning's side. That holds for
-     * every direction only with the half width at about 0.986 or more: narrower, a player could drop through a hole from
-     * beside the drawn line (VoidRealmTests pins it on a 45 degree line).
-     */
+    /** Rift of the Void: its windup, its active ticks (the line opening) and its recovery; its first hole 2 blocks out. */
     public static final int RIFT_WINDUP = 20, RIFT_ACTIVE = 4, RIFT_RECOVERY = 16, RIFT_FIRST_HOLE = 2;
-    public static final double RIFT_LENGTH = 16, RIFT_HALF_WIDTH = 1.0;
+    /**
+     * Rift of the Void's line: on a throne it opens holes along it from {@link #RIFT_FIRST_HOLE} blocks out (never under
+     * him) to a block short of its end ({@link #riftColumns}).
+     */
+    public static final double RIFT_LENGTH = 16;
+    /**
+     * The rift line's half width: a player whose box lies over the columns the rift opened always stands under its
+     * warning, though on a slanted line a column's corner may reach a little past the warning's side. That holds for every
+     * direction only with this at about 0.986 or more: narrower, a player could drop through a hole from beside the drawn
+     * line (VoidRealmTests pins it on a 45 degree line).
+     */
+    public static final double RIFT_HALF_WIDTH = 1.0;
 
     /**
      * A void hole of a pattern in flight, warned or open: its middle column (floor level: the air block over the floor's

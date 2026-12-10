@@ -10,12 +10,15 @@ import com.celestialascent.empire.Empire;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Titans;
 import com.celestialascent.zenith.Realm;
+import com.celestialascent.zenith.ZenithArena;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
@@ -43,7 +46,10 @@ public final class Echoes {
     static final int SPOT_DEPTH = 6, SPOT_TRIES = 16;
     /** How far over the ground a Void Wraith, a flier, appears. */
     static final double WRAITH_LIFT = 1.5;
-    /** How far round him his echoes are looked for: the whole throne (its arena reaches 30.5 blocks from C). */
+    /**
+     * How far round him his echoes are looked for, wherever he stands ({@link #reach}). Alone it does not cover a throne:
+     * he may stand up to 44 blocks from C, and an echo on the far side of the disc is then some 60 blocks from him.
+     */
     static final double RANGE = 48;
 
     /** The minions of a realm phase (spec §2.2), one picked at random for each echo. */
@@ -56,11 +62,27 @@ public final class Echoes {
         };
     }
 
-    /** His echoes alive within {@link #RANGE} blocks. Server only: none on the client. */
+    /** His echoes alive where they are looked for ({@link #reach}). Server only: none on the client. */
     public static List<LivingEntity> of(FirstAscendant k) {
         if (k.level().isClientSide) return List.of();
-        return k.level().getEntitiesOfClass(LivingEntity.class, k.getBoundingBox().inflate(RANGE),
+        return k.level().getEntitiesOfClass(LivingEntity.class, reach(k),
                 e -> e.isAlive() && e instanceof EchoCapable c && c.isEcho() && ownedBy(e, k));
+    }
+
+    /**
+     * Where his echoes are looked for: {@link #RANGE} round him, and on a throne its whole arena box as well
+     * ({@link ZenithArena#box}), so an echo anywhere on the throne is his wherever he stands on it: it counts toward his
+     * cap and vanishes with him and his realm.
+     */
+    static AABB reach(FirstAscendant k) {
+        AABB round = k.getBoundingBox().inflate(RANGE);
+        BlockPos c = k.throne();
+        return c != null ? round.minmax(ZenithArena.box(c)) : round;
+    }
+
+    /** Whether he has as many echoes alive as his cap allows ({@link FirstAscendant#echoCap()}): no more come then. */
+    public static boolean atCap(FirstAscendant k) {
+        return of(k).size() >= k.echoCap();
     }
 
     /** Whether {@code e} is his: a minion of his, or a wraith he owns. */
@@ -80,10 +102,11 @@ public final class Echoes {
 
     /**
      * One echo of realm phase {@code realm} 3 to 6 blocks from him ({@link #spot}), facing his target (or away from him),
-     * set on his target, a minion playing its spawn; or null at his cap, while he is dying or gone, or with no spot for it.
+     * set on his target, a minion playing its spawn; or null at his cap ({@link #atCap}), while he is dying or gone, with
+     * no spot for it, or when the level refuses it (another mod cancels its joining).
      */
     public static @Nullable LivingEntity spawn(FirstAscendant k, int realm) {
-        if (!(k.level() instanceof ServerLevel sl) || k.isRemoved() || k.isDeadOrDying() || of(k).size() >= k.echoCap()) return null;
+        if (!(k.level() instanceof ServerLevel sl) || k.isRemoved() || k.isDeadOrDying() || atCap(k)) return null;
         List<EntityType<?>> types = types(realm);
         Entity made = types.get(k.getRandom().nextInt(types.size())).create(sl);
         if (!(made instanceof LivingEntity e) || !(made instanceof EchoCapable echo)) return null;
@@ -104,8 +127,7 @@ public final class Echoes {
             w.setBoss(k);
             if (target != null) w.setTarget(target);
         }
-        sl.addFreshEntity(e);
-        return e;
+        return sl.addFreshEntity(e) ? e : null;
     }
 
     /**

@@ -50,12 +50,12 @@ import java.util.UUID;
  * check.
  *
  * <p>Another boss may own it too ({@link #setBoss}, B3a: the First Ascendant's Void echo, {@link #makeEcho}): it fights
- * for that boss with its damage factor and its row in the per-hit cap, follows it and leaves once it is gone, as a
- * Sovereign's wraith does, without the Sovereign's cap and bookkeeping. As an echo it is tinted, at half health, and
- * discarded when its life runs out (no death, no loot, no XP), all of it saved.
+ * for that boss with its damage factor and its row in the per-hit cap, and leaves once it is gone through the same
+ * checks as a Sovereign's wraith, without the Sovereign's cap and bookkeeping. As an echo it is tinted, at half health,
+ * and discarded when its life runs out (no death, no loot, no XP), all of it saved.
  */
 public class VoidWraith extends Vex implements BossKnockback.Ally, EchoCapable {
-    /** How often a Sovereign's wraith looks for its Sovereign, and how many misses in a row it waits while the Sovereign's chunks load. */
+    /** How often a boss's wraith looks for its owner, and how many misses in a row it waits while the owner's chunks load. */
     public static final int CHECK_TICKS = 20, MAX_MISSED = 5;
 
     @Nullable
@@ -100,9 +100,9 @@ public class VoidWraith extends Vex implements BossKnockback.Ally, EchoCapable {
     }
 
     /**
-     * Its melee hit, as vanilla's ({@code Mob.doHurtTarget}): its damage (a Sovereign's wraith's times its
-     * Sovereign's damage factor, {@link #bossDamageFactor}), its knockback, the weapon's after-effects; then Darkness.
-     * A Sovereign's wraith fights on its side ({@link BossKnockback.Ally}): the hit's own knockback is made safe by the
+     * Its melee hit, as vanilla's ({@code Mob.doHurtTarget}): its damage (a boss's wraith's times its owner's damage
+     * factor, {@link #bossDamageFactor}), its knockback, the weapon's after-effects; then Darkness.
+     * A boss's wraith fights on its owner's side ({@link BossKnockback.Ally}): the hit's own knockback is made safe by the
      * framework's listener, and its knockback on top of the hit (a Knockback weapon) goes through
      * {@link BossKnockback#knockback}, so neither carries a player off an edge of the Abyss into the void. A wild wraith
      * hits and knocks back as vanilla.
@@ -129,7 +129,7 @@ public class VoidWraith extends Vex implements BossKnockback.Ally, EchoCapable {
         return true;
     }
 
-    /** A Sovereign's wraith fights on its side: its knockback is a boss's, made safe ({@link BossKnockback}). */
+    /** A boss's wraith (a Sovereign's or another owner's) fights on its owner's side: its knockback is a boss's, made safe ({@link BossKnockback}). */
     @Override
     public boolean fightsForBoss() {
         return sovereign != null;
@@ -260,7 +260,7 @@ public class VoidWraith extends Vex implements BossKnockback.Ally, EchoCapable {
             return;
         }
         CelestialBoss o = owner();
-        if (o != null) { // another boss's wraith (B3a): its leash follows it, no Sovereign bookkeeping
+        if (o != null) { // another boss's wraith: its owner's spot kept for the next check, no Sovereign bookkeeping
             sovereignPos = o.blockPosition();
             missed = 0;
             return;

@@ -318,6 +318,11 @@ final class TrialTestKit {
      * realm stands, opening no hole there.
      */
     static final int K_TIER_FOUR_HOLES = 126, K_TIER_RIFT_IN_STARS = 127;
+    /**
+     * His echoes across the whole throne, on a throne of its own (128 is the next free id; 95 to 104 stay the plan's): an
+     * echo 55 blocks from him, on the far side of the disc, is still his.
+     */
+    static final int K_ECHO_ACROSS = 128;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
