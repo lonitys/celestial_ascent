@@ -62,13 +62,11 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -221,7 +219,15 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
         /** The line's first {@code upTo} blocks (the way swept so far); turned to its direction even at length 0. */
         public Telegraph zone(double upTo) {
-            return Telegraph.line(from, from.add(dir.scale(upTo)), halfWidth).facing(Telegraph.yawOf(dir));
+            return zone(0, upTo);
+        }
+
+        /**
+         * The stretch from {@code a} to {@code b} blocks along the line (a no further than b): a crescent's way back swept
+         * so far; turned to the line's direction even at length 0.
+         */
+        public Telegraph zone(double a, double b) {
+            return Telegraph.line(from.add(dir.scale(a)), from.add(dir.scale(b)), halfWidth).facing(Telegraph.yawOf(dir));
         }
 
         /** How far along the line a point lies, measured flat from its start. */
@@ -282,10 +288,25 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * or is blocked marks its victim, so one the victim's damage immunity swallowed is tried again by the pattern's next
      * check while the victim is still in its reach (a lunge's next tick, a cascade's next circle), and none strikes twice;
      * a blocked hit is not tried again (every retry would cost the shield again). A hit a raised shield blocked carries
-     * nothing ({@link #land}): spec §2.2's riders come with every hit he lands, and a blocked one has not landed.
+     * nothing ({@link #land}): spec §2.2's riders come with every hit he lands, and a blocked one has not landed. A blow:
+     * {@link #hit(LivingEntity, float, Set, boolean)} with {@code hazard} false.
      */
     public boolean hit(LivingEntity e, float damage, Set<UUID> pattern) {
-        return land(e, damage, pattern) != Landing.MISSED;
+        return hit(e, damage, pattern, false);
+    }
+
+    /**
+     * {@link #hit} as a blow or as a hazard (LANE-GUIDE's strikeHazard row, PHASE3.md "Hazards and blows"). A blow
+     * ({@code hazard} false) is his own: his blade, his charge, his slam, what he sends at a player from where he stands.
+     * It goes through {@link CelestialBoss#strike}, so a shield raised toward him blocks it, it knocks back away from
+     * him, and in the Elements realm the blade's element rides on it once it lands. A hazard ({@code hazard} true) is the
+     * arena's, not his blade's: what falls from above, rises from below or pulses from a spot on the floor, a ring or a
+     * zone aimed at no one. It goes through {@link CelestialBoss#strikeHazard}: no shield blocks it, it knocks nobody
+     * back, and the blade's element never rides on it (a move's own effect, such as a cascade circle's element, is the
+     * move's to add).
+     */
+    public boolean hit(LivingEntity e, float damage, Set<UUID> pattern, boolean hazard) {
+        return land(e, damage, pattern, hazard) != Landing.MISSED;
     }
 
     /** What one hit of his did ({@link #land}). */
@@ -307,9 +328,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * notes it, through {@link #blockedByShield}, which vanilla calls from inside the victim's hurt (before its damage
      * immunity is checked): a block, whole or (with a mod that lets some damage through) in part, carries no rider. The
      * victim is noted before the strike and forgotten right after it, before any rider: a storm jump's own strike on
-     * another player is no hit of this pattern.
+     * another player is no hit of this pattern. A hazard ({@code hazard} true) is never blocked, and the blade's element
+     * never rides on it: it lands bare.
      */
-    private Landing land(LivingEntity e, float damage, Set<UUID> pattern) {
+    private Landing land(LivingEntity e, float damage, Set<UUID> pattern, boolean hazard) {
         if (pattern.contains(e.getUUID())) return Landing.MISSED;
         LivingEntity outerHitting = hitting;
         boolean outerBlocked = hitBlocked;
@@ -317,7 +339,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         hitBlocked = false;
         boolean struck, blocked;
         try {
-            struck = strike(e, damage);
+            struck = strike(e, damage, hazard);
             blocked = hitBlocked;
         } finally {
             // Restored, not cleared, as CelestialBoss.strike restores its own: the hit may set off another in between.
@@ -328,7 +350,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         pattern.add(e.getUUID());
         strikes.struck.add(e.getUUID());
         if (blocked) return Landing.BLOCKED;
-        afterHit(e, damage);
+        if (!hazard) afterHit(e, damage);
         return Landing.LANDED;
     }
 
@@ -339,17 +361,22 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         if (defender == hitting) hitBlocked = true;
     }
 
-    /** Every enemy in a zone, each once: one hit pattern. How many it landed on. */
+    /** Every enemy in a zone, each once: one hit pattern of blows. How many it struck. */
     public int hitAll(Telegraph zone, float damage) {
+        return hitAll(zone, damage, false);
+    }
+
+    /** {@link #hitAll(Telegraph, float)} as blows or as hazards ({@link #hit(LivingEntity, float, Set, boolean)}). */
+    public int hitAll(Telegraph zone, float damage, boolean hazard) {
         Set<UUID> pattern = new HashSet<>();
         int n = 0;
-        for (LivingEntity e : enemiesIn(zone)) if (hit(e, damage, pattern)) n++;
+        for (LivingEntity e : enemiesIn(zone)) if (hit(e, damage, pattern, hazard)) n++;
         return n;
     }
 
-    /** What a landed hit carries: in the Elements realm the blade's element (a cascade circle's own element over it). */
+    /** What a blow of his carries once it lands: in the Elements realm the blade's element. */
     protected void afterHit(LivingEntity e, float damage) {
-        Element el = rider != null ? rider : element();
+        Element el = element();
         if (el != null) bladeRider(el, e, damage);
     }
 
@@ -462,7 +489,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         if (n < 2) {
             crownStep = canWalk(aim, CROWN_STEP) ? position().add(aim.scale(CROWN_STEP)) : position();
             crown = new Cone(floor(crownStep), aim);
-            telegraphChannel(crown.zone(), STRIKE_EVERY);
+            telegraph(crown.zone(), GOLD, STRIKE_EVERY); // full on the next strike, standing until it lands
         }
         for (int a = -60; a <= 60; a += 20) {
             Vec3 d = cone.dir().yRot((float) Math.toRadians(a));
@@ -637,7 +664,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         for (UUID id : List.copyOf(riposteHitters)) {
             if (!(level().getPlayerByUUID(id) instanceof Player p) || !p.isAlive() || p.isSpectator() || p.isCreative()
                     || p.distanceTo(this) > COUNTER_REACH) continue;
-            Landing l = land(p, AscendantDamage.RIPOSTE, pattern);
+            Landing l = land(p, AscendantDamage.RIPOSTE, pattern, false);
             if (l == Landing.MISSED) continue;
             if (l == Landing.LANDED) BossKnockback.knockback(p, 1.4, getX() - p.getX(), getZ() - p.getZ());
             Vec3 from = position().add(0, 1.6, 0), to = p.position().add(0, 1, 0);
@@ -991,8 +1018,6 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     public static final int WAVE_WINDUP = 18, WAVE_ACTIVE = 6, WAVE_RECOVERY = 14;
     public static final double WAVE_HALF_ANGLE = 35, WAVE_REACH = 14;
 
-    /** A cascade circle's own element while its hits land; null otherwise. */
-    private @Nullable Element rider;
     private final Vec3[] cascade = new Vec3[4];
 
     /** The element at {@code ticks} after the realm's setup. */
@@ -1033,10 +1058,28 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         if (t % 5 == 0) dust(position().add(getLookAngle().scale(0.8)).add(0, 1.8, 0), el.colour, 4, 0.25);
     }
 
+    /** The blade's element riding on a blow he landed on {@code e} (spec §2.2): the tide throws away from him. */
     private void bladeRider(Element el, LivingEntity e, float damage) {
+        elementOn(el, e, damage, position());
+    }
+
+    /**
+     * What element {@code el} does to {@code e}, struck by {@code damage}: frost slows, the tide throws back hard away from
+     * {@code from} (measured flat; away from him for one standing right on it), the storm jumps on to the nearest other
+     * player, magma leaves a burning patch at the feet. The blade's rider throws away from him; a cascade circle's
+     * element, the move's own effect, throws out of its circle.
+     */
+    private void elementOn(Element el, LivingEntity e, float damage, Vec3 from) {
         switch (el) {
             case FROST -> e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, FROST_TICKS, 1), this);
-            case TIDE -> BossKnockback.knockback(e, TIDE_KNOCKBACK, getX() - e.getX(), getZ() - e.getZ());
+            case TIDE -> {
+                double dx = from.x - e.getX(), dz = from.z - e.getZ();
+                if (dx * dx + dz * dz < 1e-4) {
+                    dx = getX() - e.getX();
+                    dz = getZ() - e.getZ();
+                }
+                BossKnockback.knockback(e, TIDE_KNOCKBACK, dx, dz);
+            }
             case STORM -> stormJump(e, damage);
             case MAGMA -> magmaPatch(e.position());
         }
@@ -1120,17 +1163,20 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                 }));
     }
 
-    /** One cascade circle with its element as the rider: each player once over all four circles. */
+    /** The running cascade's pattern: each player once over all four circles. */
     private Set<UUID> cascadeHits = new HashSet<>();
 
+    /**
+     * Cascade circle k: its element erupts from the floor in the circle, a hazard (it rises from below, out of a circle
+     * drawn on the floor, not from his blade): past every shield, no knockback from him, and the blade's own element
+     * never rides on it. The circle's element is the move's own effect (spec §2.2: "each with its rider"): it comes with
+     * every hit the circle lands, its tide throwing out of the circle ({@link #elementOn}).
+     */
     private void cascadeCircle(int k, @Nullable Set<UUID> fresh) {
         if (fresh != null) cascadeHits = fresh;
         Element el = Element.values()[k];
-        rider = el;
-        try {
-            for (LivingEntity e : enemiesIn(Telegraph.circle(cascade[k], CASCADE_RADIUS))) hit(e, AscendantDamage.CASCADE, cascadeHits);
-        } finally {
-            rider = null;
+        for (LivingEntity e : enemiesIn(Telegraph.circle(cascade[k], CASCADE_RADIUS))) {
+            if (land(e, AscendantDamage.CASCADE, cascadeHits, true) == Landing.LANDED) elementOn(el, e, AscendantDamage.CASCADE, cascade[k]);
         }
         dust(cascade[k].add(0, 0.3, 0), el.colour, 30, CASCADE_RADIUS * 0.5);
     }
@@ -1580,9 +1626,12 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         playSound(SoundEvents.ENDERMAN_TELEPORT, 1.5f, 0.8f);
     }
 
-    /** Ring k's pulse: each player in it once. */
+    /**
+     * Ring k's pulse: each player in it once. A hazard: the rings pulse out from the spear planted in the floor, aimed at
+     * no one, not from him (the spear itself strikes nobody as it lands), so they pass shields and knock nobody back.
+     */
     private void lancePulse(int k) {
-        hitAll(lance.ring(k), AscendantDamage.LANCE);
+        hitAll(lance.ring(k), AscendantDamage.LANCE, true);
         for (int a = 0; a < 360; a += 20) {
             Vec3 d = new Vec3(0, 0, 1).yRot((float) Math.toRadians(a));
             dust(lance.at().add(d.scale(LANCE_RING * (k + 1))).add(0, 0.3, 0), Realm.ENDER.colour(), 1, 0.05);
@@ -1603,55 +1652,18 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     public static final BlockState STAR_GLASS = Blocks.BLACK_STAINED_GLASS.defaultBlockState(), STAR_LANTERN = Blocks.SEA_LANTERN.defaultBlockState();
     /** Decision E7: a constellation every 300 ticks, the first 60 ticks in; warned 60, 5 less each, never under 40. */
     public static final int CONSTELLATION_FIRST = 60, CONSTELLATION_EVERY = 300, CONSTELLATION_WARNING = 60, CONSTELLATION_MIN_WARNING = 40;
-    /** Its stars on the ring 6 to 22 from his home, at least 6 apart; its lines 1.5 wide; a star's own circle. */
+    /** A constellation's stars ({@link Constellation}) on the ring 6 to 22 from his home, at least 6 apart; its lines 1.5 wide; a star's own circle. */
     public static final double CONSTELLATION_INNER = 6, CONSTELLATION_REACH = 22, STAR_SPACING = 6, CONSTELLATION_HALF_WIDTH = 0.75, STAR_RADIUS = 1.0;
     /** Starfall: three waves, one every 14 ticks from the impact, a circle following each player. */
     public static final int STARFALL_WINDUP = 16, STARFALL_EVERY = 14, STARFALL_ACTIVE = 30, STARFALL_RECOVERY = 12;
     /** A wave's circle, the players it follows (within 32 of him), and the column over a circle its stars fall through. */
     public static final double STARFALL_RADIUS = 2.5, STARFALL_REACH = 32, STARFALL_HEIGHT = 24;
-    /** Light Crescent: out along its line at the impact, back along it 16 ticks later. */
+    /**
+     * Light Crescent: from the impact it flies out along its line to the tip in CRESCENT_BACK / 2 ticks and back to him in
+     * as many, home CRESCENT_BACK ticks after the impact ({@link #crescentAt}).
+     */
     public static final int CRESCENT_WINDUP = 16, CRESCENT_BACK = 16, CRESCENT_ACTIVE = 18, CRESCENT_RECOVERY = 12;
     public static final double CRESCENT_LENGTH = 18, CRESCENT_HALF_WIDTH = 1.5;
-
-    /** A constellation: its stars (offsets from his home's middle, y 0) and its lines as pairs of star indices. */
-    public record Constellation(List<Vec3> stars, List<int[]> lines) {
-        /**
-         * The n-th of a realm (0 first): 6 stars, then 7, then 8, on the ring 6 to 22 round the middle and at least 6
-         * apart, joined in a closed loop in the order of their angle, and chords that join no neighbours up to 6 + n lines.
-         */
-        public static Constellation draw(long seed, int n) {
-            Random r = new Random(seed);
-            int count = 6 + Math.min(2, n);
-            List<Vec3> stars = new ArrayList<>();
-            for (int tries = 0; stars.size() < count && tries < 5000; tries++) {
-                double a = r.nextDouble() * Math.PI * 2, d = CONSTELLATION_INNER + r.nextDouble() * (CONSTELLATION_REACH - CONSTELLATION_INNER);
-                Vec3 s = new Vec3(Math.sin(a) * d, 0, Math.cos(a) * d);
-                boolean apart = true;
-                for (Vec3 o : stars) apart &= o.distanceTo(s) >= STAR_SPACING;
-                if (apart) stars.add(s);
-            }
-            stars.sort(Comparator.comparingDouble(s -> Math.atan2(s.x, s.z)));
-            List<int[]> lines = new ArrayList<>();
-            for (int k = 0; k < stars.size(); k++) lines.add(new int[]{k, (k + 1) % stars.size()});
-            int want = Math.min(6 + n, stars.size() * (stars.size() - 1) / 2);
-            for (int tries = 0; lines.size() < want && tries < 5000; tries++) {
-                int a = r.nextInt(stars.size()), b = r.nextInt(stars.size());
-                if (Math.abs(a - b) <= 1 || Math.abs(a - b) == stars.size() - 1) continue; // the same star, or a loop line already
-                boolean known = false;
-                for (int[] l : lines) known |= (l[0] == Math.min(a, b) && l[1] == Math.max(a, b));
-                if (!known) lines.add(new int[]{Math.min(a, b), Math.max(a, b)});
-            }
-            return new Constellation(List.copyOf(stars), List.copyOf(lines));
-        }
-
-        /** Its warning zones round {@code middle}: each line, and each star's own small circle. */
-        public List<Telegraph> zones(Vec3 middle) {
-            List<Telegraph> out = new ArrayList<>();
-            for (int[] l : lines) out.add(Telegraph.line(middle.add(stars.get(l[0])), middle.add(stars.get(l[1])), CONSTELLATION_HALF_WIDTH));
-            for (Vec3 s : stars) out.add(Telegraph.circle(middle.add(s), STAR_RADIUS));
-            return out;
-        }
-    }
 
     /** The n-th constellation's warning: 60, 5 less each, never under 40. */
     public static int constellationWarning(int n) {
@@ -1661,8 +1673,21 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /** The running Starfall's next circles (one on the ground under each player it follows) and the waves it has struck. */
     private final List<Vec3> starfallSpots = new ArrayList<>();
     private int starfallWaves;
-    /** The running Light Crescent's line, as its warning was drawn: both its hits come from it. */
+    /** The running Light Crescent's line, as its warning was drawn: both its passes sweep it. */
     private Line crescent = new Line(Vec3.ZERO, new Vec3(0, 0, 1), CRESCENT_LENGTH, CRESCENT_HALF_WIDTH);
+    /** Whom the running Light Crescent struck on its way out, and on its way back: each player once a pass. */
+    private Set<UUID> crescentOut = new HashSet<>(), crescentBack = new HashSet<>();
+
+    /**
+     * How far along its line the Light Crescent flies {@code k} ticks after the impact: out to its tip
+     * ({@link #CRESCENT_LENGTH}) over the first {@link #CRESCENT_BACK} / 2 ticks, back to him over the next as many; 0
+     * before the impact and from its return on.
+     */
+    public static double crescentAt(int k) {
+        int half = CRESCENT_BACK / 2;
+        if (k <= 0 || k >= CRESCENT_BACK) return 0;
+        return CRESCENT_LENGTH * (k <= half ? k : CRESCENT_BACK - k) / half;
+    }
 
     /**
      * The Stars realm's arena (spec §2.2 phase 3, on a throne only): the Zenith floor's top within 26 of C turns to star
@@ -1700,8 +1725,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /**
      * A constellation round his home's middle, on every preset and anywhere (it changes no blocks): its lines and stars
      * warned for {@code warning} ticks as the realm's own zones ({@link #realmZones}), then 22 once to each enemy under any
-     * of them (decision E5); a player in its gaps takes nothing. A teardown meanwhile (the realm's epoch) takes its
-     * warnings away and cancels the hit. Public for tests.
+     * of them (decision E5); a player in its gaps takes nothing. The lines ignite over the platform aimed at no one: a
+     * hazard ({@link CelestialBoss#strikeHazard}), so a shield raised toward him stops nothing and nobody is knocked away
+     * from him. A teardown meanwhile (the realm's epoch) takes its warnings away and cancels the hit. Public for tests.
      */
     public void constellation(Constellation k, int warning) {
         Vec3 middle = Vec3.atBottomCenterOf(home());
@@ -1717,7 +1743,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
             // One pattern over all its lines and stars: a player is marked only where a strike struck, as hit() marks.
             Set<UUID> pattern = new HashSet<>();
             for (Telegraph z : zones) {
-                for (LivingEntity e : enemiesIn(z)) if (!pattern.contains(e.getUUID()) && strike(e, AscendantDamage.CONSTELLATION)) pattern.add(e.getUUID());
+                for (LivingEntity e : enemiesIn(z)) if (!pattern.contains(e.getUUID()) && strikeHazard(e, AscendantDamage.CONSTELLATION)) pattern.add(e.getUUID());
             }
             for (Vec3 s : k.stars()) particles(ParticleTypes.FIREWORK, middle.add(s).add(0, 0.5, 0), 8, 0.3);
             playSound(SoundEvents.FIREWORK_ROCKET_TWINKLE, 2f, 1f);
@@ -1739,18 +1765,22 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     if (k > 0 && k % STARFALL_EVERY == 0 && k / STARFALL_EVERY < 3) starfallWave();
                 }));
 
-        // A crescent of starlight flies out along its warning line and comes back along it.
+        // A crescent of starlight flies out along its warning line and comes back along it, sweeping it both ways. His
+        // slash, thrown: a blow, so a shield raised toward him blocks it.
         attacks.add(BossAttack.of("star_crescent").phases(2, 2).range(0, CRESCENT_LENGTH).cooldown(110).weight(10)
                 .windup(CRESCENT_WINDUP).active(CRESCENT_ACTIVE).recovery(CRESCENT_RECOVERY)
                 .onStart((b, t, i) -> {
                     freshStrikes();
                     aim = flat(position(), t.position());
                     crescent = new Line(floor(position()), aim, CRESCENT_LENGTH, CRESCENT_HALF_WIDTH);
+                    crescentOut = new HashSet<>();
+                    crescentBack = new HashSet<>();
                     telegraph(crescent.zone(), Realm.STARS.colour());
                 })
                 .onImpact((b, t, i) -> {
-                    hitAll(crescent.zone(), AscendantDamage.CRESCENT);
-                    telegraphChannel(crescent.zone(), CRESCENT_BACK);
+                    // The whole line stays warned, filling, until the crescent is home: every hit of both passes lands
+                    // while it stands.
+                    telegraph(crescent.zone(), Realm.STARS.colour(), CRESCENT_BACK);
                     playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 2f, 1.4f);
                 })
                 .onTick((b, t, i) -> {
@@ -1759,18 +1789,34 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                         holdFacing(position().add(aim));
                         return;
                     }
-                    double along = k <= CRESCENT_BACK / 2 ? k / (CRESCENT_BACK / 2.0) : (CRESCENT_BACK - k) / (CRESCENT_BACK / 2.0);
-                    dust(crescent.from().add(crescent.dir().scale(CRESCENT_LENGTH * Math.max(0, along))).add(0, 1.2, 0), Realm.STARS.colour(), 4, 0.4);
-                    if (k == CRESCENT_BACK) {
-                        hitAll(crescent.zone(), AscendantDamage.CRESCENT);
-                        playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 2f, 1.0f);
-                    }
+                    crescentPass(k);
+                    dust(crescent.from().add(crescent.dir().scale(crescentAt(k))).add(0, 1.2, 0), Realm.STARS.colour(), 4, 0.4);
+                    if (k == CRESCENT_BACK) playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 2f, 1.0f);
                 }));
     }
 
     /**
+     * The Light Crescent {@code k} ticks after the impact, sweeping its line as the lunge sweeps his: on its way out the
+     * stretch from him to where it flies now ({@link #crescentAt}), on its way back the stretch from where it flies now to
+     * its tip, each player once a pass ({@link #hit}: one the victim's damage immunity swallowed is tried again while they
+     * stay in the stretch swept so far). Nobody is hit before the crescent reaches them. A player near the tip is crossed
+     * twice within vanilla's 10-tick damage immunity, which swallows the return's equal hit: only a player it crosses 10
+     * ticks apart or more (up to some 13.5 blocks out) takes both.
+     */
+    private void crescentPass(int k) {
+        int half = CRESCENT_BACK / 2;
+        if (k >= 1 && k <= half) {
+            for (LivingEntity e : enemiesIn(crescent.zone(crescentAt(k)))) hit(e, AscendantDamage.CRESCENT, crescentOut);
+        }
+        if (k >= half && k <= CRESCENT_BACK) {
+            for (LivingEntity e : enemiesIn(crescent.zone(crescentAt(k), CRESCENT_LENGTH))) hit(e, AscendantDamage.CRESCENT, crescentBack);
+        }
+    }
+
+    /**
      * The next wave's circles, one on the ground under each enemy player near ({@link #groundUnder}): in the windup a
-     * warning full at the impact, after a wave a channel for the {@link #STARFALL_EVERY} ticks to the next.
+     * warning full at the impact, after a wave one full on the next wave, {@link #STARFALL_EVERY} ticks later. Each
+     * stands, filling, until its stars fall, and goes with the attack if it is cut short.
      */
     private void markStarfall(boolean windup) {
         starfallSpots.clear();
@@ -1780,18 +1826,19 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
             starfallSpots.add(spot);
             Telegraph circle = Telegraph.circle(spot, STARFALL_RADIUS);
             if (windup) telegraph(circle, Realm.STARS.colour());
-            else telegraphChannel(circle, STARFALL_EVERY);
+            else telegraph(circle, Realm.STARS.colour(), STARFALL_EVERY);
         }
     }
 
     /**
      * One wave: the stars fall through the column over each marked circle ({@link #enemiesInColumn}, as every boss's
-     * falling stars do), each player struck once a wave; then the next wave is marked where the players stand now.
+     * falling stars do), each player struck once a wave; then the next wave is marked where the players stand now. What
+     * falls from the sky is a hazard: it passes shields and knocks nobody away from him.
      */
     private void starfallWave() {
         Set<UUID> pattern = new HashSet<>();
         for (Vec3 spot : starfallSpots) {
-            for (LivingEntity e : enemiesInColumn(Telegraph.circle(spot, STARFALL_RADIUS), STARFALL_HEIGHT)) hit(e, AscendantDamage.STARFALL, pattern);
+            for (LivingEntity e : enemiesInColumn(Telegraph.circle(spot, STARFALL_RADIUS), STARFALL_HEIGHT)) hit(e, AscendantDamage.STARFALL, pattern, true);
             particles(ParticleTypes.END_ROD, spot.add(0, 3, 0), 10, 0.4);
         }
         playSound(SoundEvents.FIREWORK_ROCKET_BLAST, 2f, 0.8f);

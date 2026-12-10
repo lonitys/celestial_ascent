@@ -250,6 +250,11 @@ final class TrialTestKit {
      * where the arena refuses, and its state across a reload (114 to 116 are the next free ids; 94 to 104 stay the plan's).
      */
     static final int K_REALM_BLOCKED = 114, K_REALM_MARKED = 115, K_REALM_RELOAD = 116;
+    /**
+     * His hazards against a raised shield on a throne of their own: Starfall among them falls on every player within 32 of
+     * him (117 is the next free id; 94 to 104 stay the plan's).
+     */
+    static final int K_ASCENDANT_HAZARDS = 117;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

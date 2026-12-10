@@ -25,6 +25,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -144,6 +145,23 @@ public final class AscendantKitTests {
         if (Math.abs(expected - actual) > 0.01f) h.fail(what + ": expected " + expected + " but was " + actual);
     }
 
+    /**
+     * Called on the tick before one of his hits: fails unless a warning of his over {@code at} holds to that hit, a filling
+     * zone in {@code colour} (not a steady channel, which has no fill or pulse and fades out over its last ticks) with at
+     * least one tick of its life to go. It still stands, filled and pulsing, as his next tick deals the hit: he ticks
+     * before the zones he spawned, and a zone's own tick takes it away only at the end of its life.
+     */
+    static void standsOnTheHit(GameTestHelper h, Vec3 at, int colour, String what) {
+        List<WarningZone> over = h.getLevel().getEntitiesOfClass(WarningZone.class, new AABB(at, at).inflate(24),
+                z -> !z.isRemoved() && z.telegraph().contains(at));
+        for (WarningZone z : over) if (!z.isSteady() && z.color() == (colour & 0xFFFFFF) && z.life() - z.age() >= 1) return;
+        StringBuilder seen = new StringBuilder();
+        for (WarningZone z : over) {
+            seen.append(String.format(" [%s %s #%06X age %d of %d]", z.shape(), z.isSteady() ? "steady" : "filling", z.color(), z.age(), z.life()));
+        }
+        h.fail(String.format("%s: no filling #%06X warning over %s; there:%s", what, colour & 0xFFFFFF, h.relativeVec(at), seen.length() == 0 ? " none" : seen));
+    }
+
     /** The registered boss type of a ladder id. */
     static net.minecraft.world.entity.EntityType<?> type(String boss) {
         return BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, boss));
@@ -177,7 +195,10 @@ public final class AscendantKitTests {
         h.succeed();
     }
 
-    /** Crown Strike: three strikes on a player before him, 14, 14 and 18, each once. */
+    /**
+     * Crown Strike: three strikes on a player before him, 14, 14 and 18, each once. The warning of each later strike holds
+     * to it: on the tick before the second and the third strike a filling gold cone stands over the player.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = KIT, timeoutTicks = 200)
     public static void crownComboStrikesThreeTimes(GameTestHelper h) {
         FirstAscendant k = knight(h, AT, 0);
@@ -185,6 +206,12 @@ public final class AscendantKitTests {
         target(h, k, p);
         float[] dealt = TrialArenaMechanicsTests.tracker(h, k, p);
         h.runAfterDelay(START, () -> k.forceAttack("crown_combo", p));
+        // Forced at START, his attack's tick 0 comes on START + 1: strike n on START + 1 + CROWN_WINDUP + n x STRIKE_EVERY.
+        for (int n = 1; n <= 2; n++) {
+            int strike = n;
+            h.runAfterDelay(START + FirstAscendant.CROWN_WINDUP + n * FirstAscendant.STRIKE_EVERY,
+                    () -> standsOnTheHit(h, p.position(), FirstAscendant.GOLD, "the warning of strike " + (strike + 1)));
+        }
         h.runAfterDelay(START + 60, () -> {
             near(h, AscendantDamage.CROWN_1 + AscendantDamage.CROWN_2 + AscendantDamage.CROWN_3, dealt[0], "three strikes");
             h.succeed();

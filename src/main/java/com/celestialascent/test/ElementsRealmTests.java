@@ -429,7 +429,8 @@ public final class ElementsRealmTests {
      * rider of the hits it lands: p in circle 0 alone takes 24 once; m, in the lens where circles 0 and 2 overlap (struck
      * 16 ticks apart, past vanilla's damage immunity), takes 24 once over both; l, in the lens of circles 0 and 1, takes 24
      * once with circle 0's frost and never circle 1's tide (a rider comes with a hit, not with a circle); t in circle 1
-     * alone is thrown back by its tide. Elemental Wave hits in its cone (26): p, m and l, not t.
+     * alone is thrown out of that circle by its tide (a cascade circle is a hazard: its push is its own, not one away from
+     * him). Elemental Wave hits in its cone (26): p, m and l, not t.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS, timeoutTicks = 300)
     public static void cascadeAndWaveHitOnce(GameTestHelper h) {
@@ -456,8 +457,9 @@ public final class ElementsRealmTests {
             Vec3 vl = l.getDeltaMovement();
             h.assertTrue(vl.horizontalDistance() < 0.5, "and not circle 1's tide, which did not strike l again: " + vl);
             AscendantKitTests.near(h, AscendantDamage.CASCADE, onT[0], "t in circle 1 alone: once");
-            Vec3 vt = t.getDeltaMovement(), away = t.position().subtract(k.position());
-            h.assertTrue(vt.horizontalDistance() > 0.5 && vt.x * away.x + vt.z * away.z > 0, "t thrown back by circle 1's tide: " + vt);
+            Vec3 vt = t.getDeltaMovement();
+            // Circle 1's centre is 2.5 east of t and he is south-east of it: its tide throws t out of the circle, due west.
+            h.assertTrue(vt.x < -0.5 && Math.abs(vt.z) < 0.05, "t thrown out of circle 1 by its tide, not away from him: " + vt);
             h.assertTrue(t.getEffect(MobEffects.MOVEMENT_SLOWDOWN) == null, "t: no frost, circle 0 never struck it");
         });
         h.runAfterDelay(START + 75, () -> {
