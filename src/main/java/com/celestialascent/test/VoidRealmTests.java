@@ -5,6 +5,8 @@ import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.AscendantDamage;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.boss.ArenaEdits;
+import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.core.ModConfig;
 import com.celestialascent.zenith.Realm;
@@ -16,6 +18,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
@@ -52,6 +55,33 @@ public final class VoidRealmTests {
 
     private static boolean open(ServerLevel level, BlockPos column) {
         return level.getBlockState(column.below()).isAir();
+    }
+
+    /**
+     * Every hit on a player from any source, the player healed each tick (TrialArenaMechanicsTests.tracker counts only
+     * his): [0] what he dealt, [1] what anything else dealt, [2] of that, what the fall rescue's zenith_fall dealt.
+     */
+    private static float[] everyHit(GameTestHelper h, FirstAscendant k, ServerPlayer p) {
+        float[] dealt = {0, 0, 0};
+        h.onEachTick(() -> {
+            float lost = p.getMaxHealth() - p.getHealth();
+            if (lost > 0) {
+                DamageSource src = p.getLastDamageSource();
+                if (src != null && src.getEntity() == k) {
+                    dealt[0] += lost;
+                } else {
+                    dealt[1] += lost;
+                    if (src != null && src.is(ZenithFallDamage.TYPE)) dealt[2] += lost;
+                }
+            }
+            p.setHealth(p.getMaxHealth());
+        });
+        return dealt;
+    }
+
+    /** Whether any warning zone stands over {@code at} on the throne round {@code c}. */
+    private static boolean warnedOver(ServerLevel level, BlockPos c, Vec3 at) {
+        return !level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c), z -> !z.isRemoved() && z.telegraph().contains(at)).isEmpty();
     }
 
     /** Every block of the throne's floor top and above, up to the gates' lamps. */
@@ -159,6 +189,46 @@ public final class VoidRealmTests {
     }
 
     /**
+     * The lunge's shadow (decision E5): left on the slide's last tick, over the way he swept and never more. A 3-high wall
+     * raised across his clear 12-block line during the windup, after the warning showed all 12, stops his slide before
+     * it. A player on the stretch he swept takes the lunge (24) and, 40 ticks after the slide's last tick, its shadow (24),
+     * its dark warning standing on the tick before; a player behind the wall, inside the line's drawn 12 but beyond where
+     * he stopped, takes neither.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 200)
+    public static void lungeShadowTakesOnlyTheWaySwept(GameTestHelper h) {
+        FirstAscendant k = AscendantKitTests.standing(h, new BlockPos(8, 2, 14), 3);
+        ServerPlayer swept = AscendantKitTests.victim(h, new Vec3(8.5, 2, 11.5)); // 3 out: on his way to the wall
+        ServerPlayer behind = AscendantKitTests.victim(h, new Vec3(8.5, 2, 4.5)); // 10 out: behind the wall, inside the drawn 12
+        AscendantKitTests.target(h, k, behind);
+        float[] onSwept = TrialArenaMechanicsTests.tracker(h, k, swept);
+        float[] onBehind = TrialArenaMechanicsTests.tracker(h, k, behind);
+        h.runAfterDelay(START, () -> {
+            k.setNoAi(false);
+            k.forceAttack("ascendant_lunge", behind);
+        });
+        h.runAfterDelay(START + FirstAscendant.LUNGE_WINDUP / 2, () -> {
+            AscendantKitTests.near(h, (float) FirstAscendant.LUNGE_LENGTH, (float) k.lungeLength(), "the warning showed the full 12 blocks");
+            AscendantKitTests.build(h, new BlockPos(3, 2, 7), new BlockPos(13, 4, 7)); // the wall's south face at z 8
+        });
+        // Forced at START, his attack's tick 0 comes on START + 1: the slide's last tick on START + LUNGE_WINDUP + LUNGE_ACTIVE.
+        int last = START + FirstAscendant.LUNGE_WINDUP + FirstAscendant.LUNGE_ACTIVE;
+        h.runAfterDelay(last + 3, () -> {
+            double z = h.relativeVec(k.position()).z;
+            h.assertTrue(z >= 8 + k.getBbWidth() / 2 - 0.01 && z < 11.5, "stopped before the wall, past the swept player, at z " + z);
+            AscendantKitTests.near(h, AscendantDamage.LUNGE, onSwept[0], "the slide on the player on its way");
+            AscendantKitTests.near(h, 0, onBehind[0], "nothing behind the wall");
+        });
+        h.runAfterDelay(last + FirstAscendant.SHADOW_DELAY - 1,
+                () -> AscendantKitTests.standsOnTheHit(h, swept.position(), FirstAscendant.SHADOW_COLOUR, "the shadow's warning over the way swept"));
+        h.runAfterDelay(last + FirstAscendant.SHADOW_DELAY + 3, () -> {
+            AscendantKitTests.near(h, 2 * AscendantDamage.LUNGE, onSwept[0], "the slide and its shadow on the way swept");
+            AscendantKitTests.near(h, 0, onBehind[0], "behind the wall, beyond where he stopped: no slide, no shadow");
+            h.succeed();
+        });
+    }
+
+    /**
      * Void Grasp: 2 s of pull from the impact, drawing every player within 16 towards him and dealing nothing, then the
      * ring slash (26) and its shadow (26) on a player inside 7 who stays; each warning stands, filling, on the tick before
      * its hit. The slash is his blade's, a blow: a player inside 7 with a shield raised toward him blocks it and its shadow
@@ -209,7 +279,8 @@ public final class VoidRealmTests {
      * Rift of the Void: 20 to a player on its line, and its shadow 20, the shadow's warning standing, filling, on the tick
      * before it strikes. The ground caves in: a hazard, so a player on the line with a shield raised toward him takes both
      * too, the shield nothing. Away from a throne its holes stay whole and leave no void zone (the rift's own hit is the
-     * cave-in). The realm's moves only in its phase; the cracked ring never changes in place.
+     * cave-in): every hit on both players, from any source, is his, and none is the fall rescue's zenith_fall. The realm's
+     * moves only in its phase; the cracked ring never changes in place.
      */
     @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 200)
     public static void voidRiftCutsItsLine(GameTestHelper h) {
@@ -221,8 +292,8 @@ public final class VoidRealmTests {
         ServerPlayer p = AscendantKitTests.victim(h, new Vec3(8.5, 2, 4.5));
         ServerPlayer q = AscendantKitTests.victim(h, new Vec3(8.5, 2, 7.5)); // on the line too, behind a shield
         AscendantKitTests.target(h, k, p);
-        float[] onP = TrialArenaMechanicsTests.tracker(h, k, p);
-        float[] onQ = TrialArenaMechanicsTests.tracker(h, k, q);
+        float[] onP = everyHit(h, k, p);
+        float[] onQ = everyHit(h, k, q);
         h.runAfterDelay(START, () -> {
             Bosses2Tests.raiseShield(h, q, k);
             q.setDeltaMovement(Vec3.ZERO); // raising it ticked the player
@@ -235,6 +306,8 @@ public final class VoidRealmTests {
             AscendantKitTests.near(h, 2 * AscendantDamage.RIFT, onP[0], "the rift and its shadow");
             AscendantKitTests.near(h, 2 * AscendantDamage.RIFT, onQ[0], "the cave-in and its shadow past the raised shield: hazards");
             CoreTests.eq(h, 0, q.getOffhandItem().getDamageValue(), "the shield took nothing");
+            AscendantKitTests.near(h, 0, onP[2] + onQ[2], "no zenith_fall: away from a throne the rift leaves no void zone");
+            AscendantKitTests.near(h, 0, onP[1] + onQ[1], "no hit on them but his own");
             h.succeed();
         });
     }
@@ -264,6 +337,9 @@ public final class VoidRealmTests {
      * so that its windup runs as they open. The far hole opens; the one at the landing spares every column within 2 of
      * it, all nine, and the one at C every column within 1.5 of C, all nine; the Verdict lands where its warning showed
      * and slams its target. Then, put over the far hole, he drops through it and is put back on his home, C, on its floor.
+     * He is never left in his own floor: put a block down in the far hole on the tick before it closes, he ends on C with
+     * his body clear, not in the floor that closed round him; put a third of a block deep into the floor's top elsewhere
+     * (his feet above the guard's depth, his body in the blocks), he is back on C on his next tick.
      */
     @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 260)
     public static void holesSpareHisLandingAndBringHimHome(GameTestHelper h) {
@@ -300,15 +376,35 @@ public final class VoidRealmTests {
         h.runAfterDelay(landed + 20, () -> {
             Vec3 off = k.position().subtract(Vec3.atBottomCenterOf(c));
             h.assertTrue(off.length() < 0.01, "he dropped through the hole and is back on C, not " + off);
+        });
+        // The far hole opened on START + HOLE_WARNING and closes HOLE_OPEN later, at the end of that tick's level tick.
+        int closes = START + FirstAscendant.HOLE_WARNING + FirstAscendant.HOLE_OPEN;
+        h.runAfterDelay(closes - 1, () -> {
+            h.assertTrue(open(level, far), "the far hole still open");
+            k.teleportTo(far.getX() + 0.5, c.getY() - 1, far.getZ() + 0.5); // a block down in it as it closes
+        });
+        h.runAfterDelay(closes + 10, () -> {
+            h.assertFalse(open(level, far), "the far hole closed");
+            Vec3 off = k.position().subtract(Vec3.atBottomCenterOf(c));
+            h.assertTrue(off.length() < 0.01, "not left in the floor that closed: back on C, not " + off);
+            AscendantKitTests.clearBody(h, k, "on C after the hole closed");
+            k.teleportTo(c.getX() + 5.5, c.getY() - 0.3, c.getZ() + 0.5); // into the floor's top, above the guard's depth
+        });
+        h.runAfterDelay(closes + 11, () -> {
+            Vec3 off = k.position().subtract(Vec3.atBottomCenterOf(c));
+            h.assertTrue(off.length() < 0.01, "his body in the floor: back on C on his next tick, not " + off);
+            AscendantKitTests.clearBody(h, k, "on C");
             h.succeed();
         });
     }
 
     /**
      * Rift of the Void on a placed throne: from him on C its line runs 16 south, and at the impact the floor column under
-     * each block of it from 2 out opens through all three layers (none under him: the column 1 out keeps its floor, as
-     * does the column beside the line), for as long as a pattern's holes, then closes by itself. The player on the line
-     * takes the rift's 20.
+     * each whole block of it from 2 out to 15, a block short of its end, opens through all three layers, every one wholly
+     * under the warning that showed the line (the four corners of each opened column's top inside it). None under him
+     * (the column 1 out keeps its floor), none beside the line, and none beyond the warning: the column 16 out, under the
+     * line's end point and reaching half a block past it, stays whole. They stay open as long as a pattern's holes, then
+     * close by themselves. The player on the line takes the rift's 20.
      */
     @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 260)
     public static void riftOpensALineOfHolesOnTheThrone(GameTestHelper h) {
@@ -319,19 +415,38 @@ public final class VoidRealmTests {
         k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
         AscendantKitTests.target(h, k, p);
         float[] onP = TrialArenaMechanicsTests.tracker(h, k, p);
+        int length = (int) FirstAscendant.RIFT_LENGTH, last = length - 1; // the last hole a block short of the line's end
+        // The floor's three layers round the line, 2 to each side and 2 beyond its end, as they were.
         Map<BlockPos, BlockState> before = new HashMap<>();
-        for (int y = 1; y <= 3; y++) {
-            for (int s = 1; s <= (int) FirstAscendant.RIFT_LENGTH; s++) before.put(c.offset(0, -y, s), level.getBlockState(c.offset(0, -y, s)));
-            before.put(c.offset(1, -y, 5), level.getBlockState(c.offset(1, -y, 5)));
-        }
+        for (BlockPos q : BlockPos.betweenClosed(c.offset(-2, -3, 0), c.offset(2, -1, length + 2))) before.put(q.immutable(), level.getBlockState(q));
+        Telegraph[] warned = {null};
         h.runAfterDelay(START, () -> k.forceAttack("void_rift", p));
         int impact = START + 1 + FirstAscendant.RIFT_WINDUP; // his attack's tick 0 comes on START + 1
+        h.runAfterDelay(impact - 1, () -> { // the line's warning, standing on the tick before it opens
+            for (WarningZone z : level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c), z -> !z.isRemoved() && !z.isSteady()
+                    && z.shape() == Telegraph.Shape.LINE && z.color() == (Realm.VOID.colour() & 0xFFFFFF))) warned[0] = z.telegraph();
+            h.assertTrue(warned[0] != null, "the rift's warning line stands");
+        });
         h.runAfterDelay(impact + 3, () -> {
-            for (int s = FirstAscendant.RIFT_FIRST_HOLE; s <= (int) FirstAscendant.RIFT_LENGTH; s++) {
-                for (int y = 1; y <= 3; y++) h.assertTrue(level.getBlockState(c.offset(0, -y, s)).isAir(), "the rift's hole " + s + " out, layer " + y);
+            List<BlockPos> opened = new ArrayList<>(), want = new ArrayList<>();
+            for (int dx = -2; dx <= 2; dx++) {
+                for (int dz = 0; dz <= length + 2; dz++) if (open(level, c.offset(dx, 0, dz))) opened.add(new BlockPos(dx, 0, dz));
+            }
+            for (int s = FirstAscendant.RIFT_FIRST_HOLE; s <= last; s++) want.add(new BlockPos(0, 0, s));
+            CoreTests.eq(h, want, opened, "the rift's holes: under each whole block of its line from 2 out to 15");
+            for (BlockPos o : opened) {
+                for (int x = 0; x <= 1; x++) {
+                    for (int z = 0; z <= 1; z++) {
+                        Vec3 corner = new Vec3(c.getX() + o.getX() + x, c.getY(), c.getZ() + o.getZ() + z);
+                        h.assertTrue(warned[0].contains(corner), "the column opened " + o.getZ() + " out lies wholly under the warning: not its corner " + corner.subtract(Vec3.atLowerCornerOf(c)));
+                    }
+                }
+                for (int y = 2; y <= 3; y++) h.assertTrue(level.getBlockState(c.offset(o.getX(), -y, o.getZ())).isAir(), "the rift's hole " + o.getZ() + " out, through layer " + y);
             }
             for (int y = 1; y <= 3; y++) {
                 CoreTests.eq(h, before.get(c.offset(0, -y, 1)), level.getBlockState(c.offset(0, -y, 1)), "1 out the floor stays: never under him, layer " + y);
+                CoreTests.eq(h, before.get(c.offset(0, -y, length)), level.getBlockState(c.offset(0, -y, length)),
+                        length + " out, past the last hole, the floor stays: no column beyond the warning, layer " + y);
                 CoreTests.eq(h, before.get(c.offset(1, -y, 5)), level.getBlockState(c.offset(1, -y, 5)), "beside the line the floor stays, layer " + y);
             }
             AscendantKitTests.near(h, AscendantDamage.RIFT, onP[0], "the rift on the player on its line");
@@ -346,29 +461,34 @@ public final class VoidRealmTests {
 
     /**
      * The holes in flight survive a reload (the knight saved and loaded again, as a chunk unload and load do: the same
-     * UUID, his edits kept): saved with hole a open (100 ticks to go) and hole b warned (30 to go), he sets the realm up
-     * again, taking a's floor back, and both come again under a warning: a warned for the 12 ticks the cracks take to
-     * rise, then open until it would have closed; b warned for the 30 left of its warning, then open its full 120.
+     * UUID, his edits kept, his warning zones gone, as none is saved): saved with hole a open (100 ticks to go), hole b
+     * warned (30 to go) and hole d open with 25 to go, he sets the realm up again, taking a's and d's floor back. a and b
+     * come again under a warning of his: a warned for the 12 ticks the cracks take to rise, then open until it would have
+     * closed; b warned for the 30 left of its warning, then open its full 120. d would have 13 ticks left after such a
+     * warning and would only flicker open: it is not opened again, no warning stands over it, and its floor stays as the
+     * reload restored it.
      */
-    @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 300)
+    @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 340)
     public static void aReloadKeepsTheHolesInFlight(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_REALM_VOID_RELOAD);
         FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 3);
         k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
-        BlockPos a = c.offset(-25, 0, 0), b = c.offset(25, 0, 0);
+        BlockPos a = c.offset(-25, 0, 0), b = c.offset(25, 0, 0), d = c.offset(18, 0, -18);
         FirstAscendant[] now = {k};
         int first = 5 + FirstAscendant.REALM_SPREAD_TICKS; // the realm set up and its cracks risen
-        h.runAfterDelay(first, () -> k.openHoles(List.of(a)));
-        int second = first + FirstAscendant.HOLE_WARNING + 10;
-        h.runAfterDelay(second, () -> {
-            h.assertTrue(open(level, a), "a is open");
-            k.openHoles(List.of(b));
+        int reload = first + FirstAscendant.HOLE_WARNING + FirstAscendant.HOLE_OPEN - 25; // d open, 25 ticks to go
+        h.runAfterDelay(first, () -> k.openHoles(List.of(d)));
+        h.runAfterDelay(reload - FirstAscendant.HOLE_WARNING - 20, () -> k.openHoles(List.of(a))); // open 20 ticks at the reload, 100 to go
+        h.runAfterDelay(reload - 10, () -> {
+            h.assertTrue(open(level, a) && open(level, d), "a and d are open");
+            k.openHoles(List.of(b)); // warned 30 more at the reload
         });
-        int reload = second + 10; // a open for 100 more ticks, b warned for 30 more
         h.runAfterDelay(reload, () -> {
             CompoundTag tag = k.saveWithoutId(new CompoundTag());
             k.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK); // as a chunk unload does: remove() is not called, his edits stay
+            // His warning zones go with the chunk (a zone is never saved): only the reloaded knight's warnings stand after it.
+            for (WarningZone z : level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c))) z.discard();
             FirstAscendant back = Ascendant.FIRST_ASCENDANT.get().create(level);
             back.load(tag);
             back.retune(BossTuning.legacy().withPerPlayer(0));
@@ -385,14 +505,18 @@ public final class VoidRealmTests {
             CoreTests.eq(h, k.getUUID(), now[0].getUUID(), "the same knight");
             CoreTests.eq(h, 3, now[0].realmUp(), "the Void realm stands again");
             h.assertFalse(open(level, a), "a's floor taken back at the reload");
+            h.assertFalse(open(level, d), "d's floor taken back at the reload");
             AscendantKitTests.standsOnTheHit(h, Vec3.atBottomCenterOf(a), Realm.VOID.colour(), "a warned again");
             AscendantKitTests.standsOnTheHit(h, Vec3.atBottomCenterOf(b), Realm.VOID.colour(), "b warned again");
+            h.assertFalse(warnedOver(level, c, Vec3.atBottomCenterOf(d)), "no warning over d: it will not open again");
         });
         h.runAfterDelay(setup + spread - 2, () -> h.assertFalse(open(level, a), "a still warned"));
         h.runAfterDelay(setup + spread + 2, () -> {
             h.assertTrue(open(level, a), "a open again after its warning");
             h.assertFalse(open(level, b), "b still warned");
+            h.assertFalse(open(level, d), "d, with 13 ticks left after a warning of 12, not opened again: it would only flicker");
         });
+        h.runAfterDelay(setup + 25 + 2, () -> h.assertFalse(open(level, d), "d's floor stays restored past when it would have closed"));
         h.runAfterDelay(setup + 30 + 2, () -> h.assertTrue(open(level, b), "b opens when what was left of its warning has run"));
         h.runAfterDelay(setup + 100 - 2, () -> h.assertTrue(open(level, a), "a open until it would have closed"));
         h.runAfterDelay(setup + 100 + 2, () -> h.assertFalse(open(level, a), "a closed when it would have"));

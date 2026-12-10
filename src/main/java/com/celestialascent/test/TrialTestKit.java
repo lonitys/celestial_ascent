@@ -270,6 +270,11 @@ final class TrialTestKit {
      */
     static final int K_REALM_GRASP = 119, K_REALM_VOID_REFUSED = 120, K_REALM_VOID_KEEPS = 121, K_REALM_RIFT = 122,
             K_REALM_VOID_RELOAD = 123;
+    /**
+     * The Ender realm reloaded where the arena refuses, a silenced pylon staying silent (124 is the next free id; 95 to
+     * 104 stay the plan's).
+     */
+    static final int K_REALM_MARKED_RELOAD = 124;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

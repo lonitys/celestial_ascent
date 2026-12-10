@@ -165,6 +165,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      */
     public static final int LUNGE_WINDUP = 16, LUNGE_ACTIVE = 6, LUNGE_RECOVERY = 14;
     public static final double LUNGE_LENGTH = 12, LUNGE_HALF_WIDTH = 1.0, LUNGE_MIN = 2;
+    /**
+     * The shortest way swept that leaves a lunge's shadow: the shortest line a warning zone draws (Telegraph's minimum
+     * length), so the shadow's dark line can always be shown.
+     */
+    static final double SHADOW_MIN_SWEPT = 0.1;
     /** Verdict: a leap of at most 8 blocks onto his target, the slam's circle (3) and the ring wave's outer edge (9). */
     public static final int VERDICT_WINDUP = 22, VERDICT_ACTIVE = 4, VERDICT_RECOVERY = 18;
     public static final double VERDICT_LEAP = 8, SLAM_RADIUS = 3, RING_RADIUS = 9;
@@ -395,6 +400,17 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         };
     }
 
+    /**
+     * The life of a warning drawn as an attack starts (in its onStart, on attack tick {@code start}) for a hit of that
+     * attack on attack tick {@code hit}: the attack's ticks run from the next game tick on, so the warning lives one tick
+     * longer than the ticks between them and still stands, filled, on the hit's tick, as a warning drawn with
+     * {@link #telegraph(Telegraph, int)} stands on the impact's. A warning that lived only the ticks between would be gone
+     * on the tick before its hit.
+     */
+    static int untilHit(int start, int hit) {
+        return hit - start + 1;
+    }
+
     private void registerBaseKit() {
         // Three sword strikes, stepping forward: melee.
         attacks.add(BossAttack.of("crown_combo").phases(0, 3).range(0, 5).cooldown(80).weight(14)
@@ -440,7 +456,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     } else if (lunge != null) {
                         double swept = lungeStep(lunge);
                         // On the slide's last tick its shadow takes the way it swept, never more (decision E5).
-                        if (i == LUNGE_WINDUP + LUNGE_ACTIVE - 1 && swept > 1e-6) {
+                        if (i == LUNGE_WINDUP + LUNGE_ACTIVE - 1 && swept >= SHADOW_MIN_SWEPT) {
                             leaveShadow(lunge.zone(swept), AscendantDamage.LUNGE, false);
                         }
                     }
@@ -728,7 +744,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         int p = phase();
         if (p < ASCENDED && realmUp != p) setUpRealm(p);
         if (realmUp >= 0 && !quiet) realmTick(target);
-        if (realmUp == 3) voidFallGuard();
+        if (realmUp == 3) voidFallGuard(throne());
     }
 
     /** The next TRANSITION begins: the realm in place goes, whichever it is (decision E4b: skipped realms never stood). */
@@ -888,7 +904,14 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         }
     }
 
+    /**
+     * The standing realm goes: its beats stop (the realm's epoch), its lingering zones and warnings go, its arena edits
+     * are restored. The Void realm's restore closes its holes, so its fall guard runs once more after it: a hole that
+     * closed round him leaves him on his home, not in the floor.
+     */
     private void tearDownRealm() {
+        int was = realmUp;
+        BlockPos c = realmThrone;
         realmEpoch++;
         for (Hazard z : realmHazards) z.discard();
         realmHazards.clear();
@@ -897,6 +920,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         clearRealmTags();
         realmUp = -1;
         realmThrone = null;
+        if (was == 3) voidFallGuard(c);
     }
 
     private void clearRealmTags() {
@@ -1162,7 +1186,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     cascade[0] = at;
                     for (int k = 1; k < 4; k++) cascade[k] = floor(at.add(aim.yRot((float) Math.toRadians(90 * k)).scale(CASCADE_OFFSET)));
                     for (int k = 0; k < 4; k++) {
-                        telegraph(Telegraph.circle(cascade[k], CASCADE_RADIUS), Element.values()[k].colour, CASCADE_WINDUP + k * CASCADE_EVERY);
+                        telegraph(Telegraph.circle(cascade[k], CASCADE_RADIUS), Element.values()[k].colour, untilHit(i, CASCADE_WINDUP + k * CASCADE_EVERY));
                     }
                 })
                 .onImpact((b, t, i) -> cascadeCircle(0, new HashSet<>()))
@@ -1319,8 +1343,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /**
      * Whether pylon k fires from its spot with no rod to break (while the Ender realm stands): a marked spot, or a pylon
      * not armed yet with no rod standing, kept down by a creature parked on its spot (an armor stand too) or still rising.
-     * That stand-in fires at its beat as a marked spot does, its column of light shown, until the pylon has risen and been
-     * armed; from then on its rods decide ({@link #fires}). So no creature on a spot keeps a beam off.
+     * That stand-in fires at its beat as a marked spot does, its column of light shown ({@link #showsColumn}), until the
+     * pylon has risen and been armed; from then on its rods decide ({@link #fires}). So no creature on a spot keeps a beam
+     * off.
      */
     private boolean standIn(int k) {
         return marked(k) || !armed(k) && rods(k).isEmpty();
@@ -1358,8 +1383,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * <p>
      * Where the arena refuses a pylon, it becomes a marked spot ({@link #markedPylons}), decided pylon by pylon: one that
      * rose stays a real pylon. Away from a Zenith throne no block changes and the pylons are marked spots, measured from
-     * his home, on the ground there (or at the height of his feet where there is none in reach, so the line and the column
-     * are never drawn in the void and the beam can hit). Where the arena refuses every change (arena changes off, no mob
+     * his home, on the ground there looked for from his feet down ({@link ZoneGround#groundUnder}: a ledge a block or two
+     * over his feet is never taken), or at the height of his feet where there is none in reach, so the line and the column
+     * are never drawn in the void and the beam can hit. Where the arena refuses every change (arena changes off, no mob
      * griefing there) that is decided at once: every pylon not armed is a marked spot, their hint goes out now, and no
      * pillar is tried, then or later. The hint says which: marked spots when there is one. A pylon a creature keeps from
      * rising fires from its spot meanwhile ({@link #standIn}).
@@ -1381,7 +1407,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
             BlockPos base = pylonBase(centre, k);
             Vec3 foot = Vec3.atBottomCenterOf(base);
             if (c == null) {
-                double y = ZoneGround.groundY(level(), base.getX(), base.getZ(), getY(), 16);
+                double y = ZoneGround.groundUnder(level(), base.getX() + .5, base.getZ() + .5, getY(), 16);
                 foot = new Vec3(foot.x, Double.isNaN(y) ? getY() : y, foot.z);
             }
             pylonAt[k] = foot;
@@ -1510,20 +1536,31 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /**
      * The pylons' clock (decision E7, from the realm's setup): pylon k fires {@link #BEAM_FIRST} + k x 80 ticks in, then
      * every {@link #BEAM_EVERY}, unless it is silenced ({@link #fires}: a marked spot, a pylon not armed yet as its
-     * stand-in, a pylon with a rod left), at {@link #beamTarget}. A stand-in ({@link #standIn}) shows its column of light
-     * meanwhile.
+     * stand-in, a pylon with a rod left), at {@link #beamTarget}. A spot that fires in place of a pylon shows its column
+     * of light meanwhile ({@link #showsColumn}).
      */
     private void enderTick(@Nullable LivingEntity target) {
         long t = realmTicks();
         for (int k = 0; k < PYLON_COUNT; k++) {
             Vec3 from = pylonAt[k];
             if (from == null) continue;
-            if (t % MARK_EVERY == 0 && standIn(k)) markColumn(from);
             long since = t - BEAM_FIRST - (long) k * (BEAM_EVERY / 2);
+            if (t % MARK_EVERY == 0 && showsColumn(k, since)) markColumn(from);
             if (since < 0 || since % BEAM_EVERY != 0 || !fires(k)) continue;
             LivingEntity at = beamTarget(from, target);
             if (at != null) beam(from, flat(from, at.position()));
         }
+    }
+
+    /**
+     * Whether pylon k's column of light shows now, {@code since} ticks after its first beat on its clock (negative before
+     * it): only where a spot really fires in place of a pylon, since the column is a signal. A marked spot's always. A
+     * pylon kept down's (not armed, no rod: {@link #standIn}) from {@link #MARK_EVERY} before its first beat on, so it
+     * shows before the first beam it fires from its spot; never an ordinary pylon's while it rises in the realm's first
+     * ticks, to be armed long before its first beat.
+     */
+    private boolean showsColumn(int k, long since) {
+        return marked(k) || standIn(k) && since >= -MARK_EVERY;
     }
 
     /**
@@ -1604,7 +1641,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     planBlinks(t);
                     for (int k = 0; k < 3; k++) {
                         blinkWarnings[k] = blinkCuts[k] == null ? null
-                                : telegraph(blinkCuts[k].zone(), Realm.ENDER.colour(), BLINK_WINDUP + k * BLINK_EVERY);
+                                : telegraph(blinkCuts[k].zone(), Realm.ENDER.colour(), untilHit(i, BLINK_WINDUP + k * BLINK_EVERY));
                     }
                 })
                 .onImpact((b, t, i) -> blinkTo(0))
@@ -1620,7 +1657,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                 .onStart((b, t, i) -> {
                     freshStrikes();
                     lance = new Lance(floor(t.position()));
-                    for (int k = 0; k < 3; k++) telegraph(lance.ring(k), Realm.ENDER.colour(), LANCE_WINDUP + k * LANCE_EVERY);
+                    for (int k = 0; k < 3; k++) telegraph(lance.ring(k), Realm.ENDER.colour(), untilHit(i, LANCE_WINDUP + k * LANCE_EVERY));
                 })
                 .onImpact((b, t, i) -> lancePulse(0))
                 .onTick((b, t, i) -> {
@@ -1928,6 +1965,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     public static final BlockState CRACKS = Blocks.CRACKED_DEEPSLATE_TILES.defaultBlockState();
     /** Decision E7: a pattern every 120 ticks, the first 40 ticks in; four holes, warned 40, open 120 (tier IV 180). */
     public static final int HOLES_FIRST = 40, HOLES_EVERY = 120, HOLE_WARNING = 40, HOLE_OPEN = 120, HOLES_PER_PATTERN = 4;
+    /** A hole resumed after a reload opens again only for at least this many ticks ({@link #resumeHoles}). */
+    public static final int RESUMED_MIN_OPEN = 20;
     /** A hole 3 x 3; its burning edge 5 x 5; a pattern's hole centres in the ring 23 to 27. */
     public static final double HOLE_HALF = 1.5, HOLE_EDGE_HALF = 2.5, HOLE_RING_INNER = 23, HOLE_RING_OUTER = 27;
     /**
@@ -1940,7 +1979,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /** Void Grasp: 2 s of pull from the impact, then the ring slash. */
     public static final int GRASP_WINDUP = 12, GRASP_PULL = 40, GRASP_ACTIVE = 42, GRASP_RECOVERY = 14;
     public static final double GRASP_RADIUS = 7, GRASP_REACH = 16, GRASP_LAND_PULL = 0.09;
-    /** Rift of the Void: its line, and the holes it opens along it on a throne from 2 blocks out (never under him). */
+    /**
+     * Rift of the Void: its line, and the holes it opens along it on a throne from 2 blocks out (never under him) to a
+     * block short of its end, all under its warning ({@link #riftHoles}).
+     */
     public static final int RIFT_WINDUP = 20, RIFT_ACTIVE = 4, RIFT_RECOVERY = 16, RIFT_FIRST_HOLE = 2;
     public static final double RIFT_LENGTH = 16, RIFT_HALF_WIDTH = 1.0;
 
@@ -2054,13 +2096,14 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     }
 
     /**
-     * Where a hole lies: on a throne the floor's top round its centre; away from one the ground there (his feet's height
-     * where there is none).
+     * Where a hole lies: on a throne the floor's top round its centre; away from one the ground there, looked for from his
+     * feet down ({@link ZoneGround#groundUnder}: a ledge a block or two over his feet is never taken), or his feet's
+     * height where there is none.
      */
     private Vec3 holeMiddle(BlockPos centre) {
         Vec3 m = Vec3.atBottomCenterOf(centre);
         if (throne() != null) return m;
-        double y = ZoneGround.groundY(level(), centre.getX(), centre.getZ(), getY(), 16);
+        double y = ZoneGround.groundUnder(level(), m.x, m.z, getY(), 16);
         return new Vec3(m.x, Double.isNaN(y) ? getY() : y, m.z);
     }
 
@@ -2183,24 +2226,35 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * The holes in flight at the save, after a reload. The reload's setup took their floor back ({@link #setUpRealm}), so
      * each is warned again, never for less than the cracks take to rise ({@link #REALM_SPREAD_TICKS}): a hole warned at the
      * save for what was left of its warning, one open at the save for those 12 ticks. Then it opens until it would have
-     * closed; one that would have closed by then is gone. No hole opens without its warning standing over it.
+     * closed. One left with less than {@link #RESUMED_MIN_OPEN} ticks of that is not opened again, since it would only
+     * flicker open for a tick or two: its floor stays as the setup restored it. No hole opens without its warning
+     * standing over it.
      */
     private void resumeHoles(CompoundTag saved) {
         for (Tag e : saved.getList("Holes", Tag.TAG_COMPOUND)) {
             CompoundTag t = (CompoundTag) e;
             int warning = (int) Math.max(REALM_SPREAD_TICKS, t.getLong("Opens"));
             long open = t.getLong("Closes") - warning;
-            if (open > 0) warnHole(new BlockPos(t.getInt("X"), t.getInt("Y"), t.getInt("Z")), warning, (int) open);
+            if (open >= RESUMED_MIN_OPEN) warnHole(new BlockPos(t.getInt("X"), t.getInt("Y"), t.getInt("Z")), warning, (int) open);
         }
     }
 
     /**
-     * He dropped through a hole on a throne (below the floor's middle layer, where only a hole lets him): he is put back
-     * on his home, C, whose floor no hole takes ({@link #HOME_KEEP}).
+     * How far under the floor's top of a throne his feet may be before he counts as fallen into a hole
+     * ({@link #voidFallGuard}): on a throne there is no ground under its top but a hole's.
      */
-    private void voidFallGuard() {
-        BlockPos c = throne();
-        if (c == null || getY() >= c.getY() - 2) return;
+    static final double FALL_GUARD_DEPTH = 0.5;
+
+    /**
+     * He fell into a hole on the throne {@code c} (his feet more than {@link #FALL_GUARD_DEPTH} under its floor's top), or
+     * his body is in blocks (a hole's columns closed on him as he fell through their top layers; the restore lifts every
+     * creature out of a closing hole but the boss whose edits they are): he is put back on his home, C, whose floor no hole
+     * takes ({@link #HOME_KEEP}). Nothing off a throne. Every AI tick while the Void realm stands, and once as it is torn
+     * down, after its floor is restored ({@link #tearDownRealm}), so no teardown leaves him in his own floor.
+     */
+    private void voidFallGuard(@Nullable BlockPos c) {
+        if (c == null) return;
+        if (getY() >= c.getY() - FALL_GUARD_DEPTH && level().noBlockCollision(this, getBoundingBox().deflate(1e-3))) return;
         teleportTo(c.getX() + 0.5, c.getY(), c.getZ() + 0.5);
         setDeltaMovement(Vec3.ZERO);
         fallDistance = 0;
@@ -2301,17 +2355,20 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     }
 
     /**
-     * The rift's holes on a throne: the floor column under each block of its line from {@link #RIFT_FIRST_HOLE} blocks out
-     * to its end, opened through the three layers for as long as a pattern's holes ({@link #openColumn}, so never where
-     * something stands on the floor, by a pending landing or by his home). The ground caving in is the rift's own hit: a
-     * column the arena refuses stays whole, with no void zone of its own. Not saved: a reload takes them back, as it ends
-     * an attack in flight.
+     * The rift's holes on a throne: the floor column under each whole block of its line from {@link #RIFT_FIRST_HOLE} out,
+     * the last a block short of its end (2 to 15 of its 16), opened through the three layers for as long as a pattern's
+     * holes ({@link #openColumn}, so never where something stands on the floor, by a pending landing or by his home). None
+     * opens beyond the warning: the column under the line's end point would reach up to a block past its drawn end, where
+     * a player outside every warning would drop. A player whose box lies over the opened columns always stands in the
+     * line: within a block of a point 2 to 15 out on it. The ground caving in is the rift's own hit: a column the arena
+     * refuses stays whole, with no void zone of its own. Not saved: a reload takes them back, as it ends an attack in
+     * flight.
      */
     private void riftHoles(Line line) {
         BlockPos c = throne();
         if (c == null) return;
         long until = level().getGameTime() + holeOpenTicks();
-        for (int s = RIFT_FIRST_HOLE; s <= (int) line.length(); s++) {
+        for (int s = RIFT_FIRST_HOLE; s < line.length(); s++) {
             Vec3 at = line.from().add(line.dir().scale(s));
             BlockPos column = BlockPos.containing(at.x, c.getY(), at.z);
             if (openColumn(column, until) == Column.OPENED) particles(ParticleTypes.REVERSE_PORTAL, Vec3.atBottomCenterOf(column), 4, 0.3);

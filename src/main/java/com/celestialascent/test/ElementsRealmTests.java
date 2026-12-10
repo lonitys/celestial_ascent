@@ -430,7 +430,8 @@ public final class ElementsRealmTests {
      * 16 ticks apart, past vanilla's damage immunity), takes 24 once over both; l, in the lens of circles 0 and 1, takes 24
      * once with circle 0's frost and never circle 1's tide (a rider comes with a hit, not with a circle); t in circle 1
      * alone is thrown out of that circle by its tide (a cascade circle is a hazard: its push is its own, not one away from
-     * him). Elemental Wave hits in its cone (26): p, m and l, not t.
+     * him). Every circle's warning, drawn in its element's colour as the attack starts, stands, filling, on the tick
+     * before its circle strikes. Elemental Wave hits in its cone (26): p, m and l, not t.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS, timeoutTicks = 300)
     public static void cascadeAndWaveHitOnce(GameTestHelper h) {
@@ -450,6 +451,13 @@ public final class ElementsRealmTests {
         float[] onL = TrialArenaMechanicsTests.tracker(h, k, l);
         float[] onT = TrialArenaMechanicsTests.tracker(h, k, t);
         h.runAfterDelay(START, () -> k.forceAttack("elemental_cascade", p));
+        // Forced at START, his attack's tick 0 comes on START + 1: circle n strikes on START + 1 + CASCADE_WINDUP + n x CASCADE_EVERY.
+        Vec3[] centres = {new Vec3(8.5, 2, 6.5), new Vec3(3.5, 2, 6.5), new Vec3(8.5, 2, 11.5), new Vec3(13.5, 2, 6.5)};
+        for (int n = 0; n < 4; n++) {
+            int circle = n;
+            h.runAfterDelay(START + FirstAscendant.CASCADE_WINDUP + n * FirstAscendant.CASCADE_EVERY, () -> AscendantKitTests.standsOnTheHit(h,
+                    h.absoluteVec(centres[circle]), Element.values()[circle].colour, "circle " + circle + "'s warning"));
+        }
         h.runAfterDelay(START + FirstAscendant.CASCADE_WINDUP + FirstAscendant.CASCADE_EVERY + 4, () -> { // circles 0 and 1 have struck
             AscendantKitTests.near(h, AscendantDamage.CASCADE, onP[0], "p in circle 0: once");
             AscendantKitTests.near(h, AscendantDamage.CASCADE, onL[0], "l in the lens of circles 0 and 1: once over both");
