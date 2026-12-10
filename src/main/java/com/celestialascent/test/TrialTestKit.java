@@ -245,6 +245,11 @@ final class TrialTestKit {
      * test area that reaches a neighbouring test's players (113 is the next free id; 94 to 104 stay the plan's).
      */
     static final int K_REALM_STARFALL = 113;
+    /**
+     * The Ender realm's upkeep (a pylon and a pillar column that a player kept from rising rise later), its marked spots
+     * where the arena refuses, and its state across a reload (114 to 116 are the next free ids; 94 to 104 stay the plan's).
+     */
+    static final int K_REALM_BLOCKED = 114, K_REALM_MARKED = 115, K_REALM_RELOAD = 116;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

@@ -78,10 +78,10 @@ public final class ArenaEdits {
     /**
      * The mark of a fixed tag ({@link #fixed}): its edits are no target of the fight, a boss's floor reskin or a lamp it
      * lit (B3a: the First Ascendant's realm floors and gate lamps, and his Ender cover, the pillars and pylon bodies), so
-     * no player but a creative one breaks them, in any
-     * level (TrialEvents.onBreak): a break would only dig a pit or open a hole until the restore. Every other edit stays
-     * as breakable as before (in a running arena a boss's rods, crystals and reefs: decision D9's final fix). Carried in
-     * the tag itself, so it holds after a reload with no change to the saved data.
+     * no player but a creative one breaks them, in any level (TrialEvents.onBreak): a break would only dig a pit or open
+     * a hole until the restore. Every other edit stays as breakable as before (in a running arena a boss's rods, crystals
+     * and reefs: decision D9's final fix). Carried in the tag itself, so it holds after a reload with no change to the
+     * saved data.
      */
     public static final String FIXED = "fixed/";
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();

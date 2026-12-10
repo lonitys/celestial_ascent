@@ -390,9 +390,11 @@ public final class ElementsRealmTests {
      * Magma: a burning 3 x 3 patch for 6 s on the one clock: 8 a pulse, one a second. A second magma hit, on a teammate a
      * block away 14 ticks later, lays a second patch over the first; p stands in both and still takes one pulse a second
      * (DotGate), not one per patch: the second patch's first pulse (at 34) comes 14 ticks after the first's (at 20), past
-     * vanilla's damage immunity, so only the shared clock holds it back; the first patch's next (at 40) lands.
+     * vanilla's damage immunity, so only the shared clock holds it back; the first patch's next (at 40) lands. In its 6 s
+     * the first patch pulses six times at tier I (20 to 120, decision E5's one a second), and the second's last (at 134)
+     * is held back too.
      */
-    @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS, timeoutTicks = 200)
+    @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS, timeoutTicks = 240)
     public static void magmaLeavesABurningPatch(GameTestHelper h) {
         FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 0);
         ServerPlayer p = AscendantKitTests.victim(h, new Vec3(4.5, 2, 4.5));
@@ -410,9 +412,14 @@ public final class ElementsRealmTests {
         });
         h.runAfterDelay(START + 37, () -> AscendantKitTests.near(h, AscendantDamage.CROWN_1 + AscendantDamage.MAGMA_PULSE, dealt[0],
                 "the hit and the first patch's pulse at 20; the second patch's at 34 held back by the one clock"));
-        h.runAfterDelay(START + 45, () -> {
-            AscendantKitTests.near(h, AscendantDamage.CROWN_1 + 2 * AscendantDamage.MAGMA_PULSE, dealt[0],
-                    "the hit and two pulses in 45 ticks: one clock for both patches");
+        h.runAfterDelay(START + 45, () -> AscendantKitTests.near(h, AscendantDamage.CROWN_1 + 2 * AscendantDamage.MAGMA_PULSE, dealt[0],
+                "the hit and two pulses in 45 ticks: one clock for both patches"));
+        int gate = AscendantDamage.DOT_GATE;
+        h.runAfterDelay(START + 6 * gate + 5, () -> AscendantKitTests.near(h, AscendantDamage.CROWN_1 + 6 * AscendantDamage.MAGMA_PULSE, dealt[0],
+                "the hit and six pulses in the patch's 6 s, the last at 120"));
+        h.runAfterDelay(START + 7 * gate, () -> {
+            AscendantKitTests.near(h, AscendantDamage.CROWN_1 + 6 * AscendantDamage.MAGMA_PULSE, dealt[0],
+                    "no seventh: the first patch is out, the second's last pulse (at 134) held back by the one clock");
             h.succeed();
         });
     }

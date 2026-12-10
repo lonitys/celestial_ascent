@@ -790,6 +790,7 @@
   "message.celestialascent.hint.devour": "Run from its maw!",
   "message.celestialascent.hint.eclipse": "Keep moving: the light strikes where you stood!",
   "message.celestialascent.hint.ender_beam": "Ender beam: leave the wedge or take cover!",
+  "message.celestialascent.hint.ender_marked": "Marked spots sweep beams across the platform: step out of their lines!",
   "message.celestialascent.hint.ender_pylons": "Pylons rise: hide behind the pillars, break both end rods to silence one!",
   "message.celestialascent.hint.eye_of_storm": "Eye of the storm: get into the calm eye, or out of the storm!",
   "message.celestialascent.hint.fire_geyser": "Fire rises at fliers: get down!",

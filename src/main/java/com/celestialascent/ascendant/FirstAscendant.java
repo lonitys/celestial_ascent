@@ -14,6 +14,7 @@ import com.celestialascent.boss.LineWall;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
+import com.celestialascent.core.Fx2;
 import com.celestialascent.trial.RunLinked;
 import com.celestialascent.trial.TrialRewards;
 import com.celestialascent.trial.TrialRun;
@@ -28,6 +29,7 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -519,15 +521,27 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * come from exactly there ({@link #verdictHits}): one origin, at his rest height.
      */
     Vec3 verdictLanding(LivingEntity t) {
+        Vec3 at = restToward(t, VERDICT_LEAP);
+        return at != null ? at : position();
+    }
+
+    /**
+     * Where his body comes to rest on the way to {@code t} (the flat spot, at the height of the ground there): on the
+     * ground under it, or {@code reach} blocks towards it; where his body does not fit there ({@link #restAt}, from the
+     * target's feet), half a block at a time back towards him, the first spot where it does, inside the leash and within
+     * his leap's height ({@link #VERDICT_HEIGHT}) of him. Null where none does. Verdict's landing, and Blink Chain's first
+     * point (a target hugging a pillar's face still has its point beside it).
+     */
+    private @Nullable Vec3 restToward(LivingEntity t, double reach) {
         Vec3 dir = flat(position(), t.position());
-        double dist = Math.min(Math.hypot(t.getX() - getX(), t.getZ() - getZ()), VERDICT_LEAP);
+        double dist = Math.min(Math.hypot(t.getX() - getX(), t.getZ() - getZ()), reach);
         for (double d = dist; d > WALK_STEP / 2; d -= WALK_STEP) {
             Vec3 p = position().add(dir.scale(d));
             if (!inLeash(p)) continue;
             double h = restAt(p, t.getY(), VERDICT_DEPTH);
             if (!Double.isNaN(h) && Math.abs(h - getY()) <= VERDICT_HEIGHT) return new Vec3(p.x, h, p.z);
         }
-        return position();
+        return null;
     }
 
     /**
@@ -706,8 +720,17 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return tags;
     }
 
-    /** The realm phase whose arena and signature stand: -1 none. Not saved: after a reload the realm is set up again. */
+    /**
+     * The realm phase whose arena and signature stand: -1 none. After a reload the realm is set up again, from what was
+     * saved of it ({@link #pendingRealm}).
+     */
     private int realmUp = -1;
+    /**
+     * The standing realm as it was saved ({@link #addAdditionalSaveData}: its phase, its clock, each realm's own state in
+     * a compound of its own), read back and waiting for the setup after the reload ({@link #setUpRealm}), which takes it
+     * when the phase is the same; null when nothing waits.
+     */
+    private @Nullable CompoundTag pendingRealm;
     /** The Zenith throne the standing realm was set up on (its C), or null: {@link #throne()} while a realm stands. */
     private @Nullable BlockPos realmThrone;
     /** Bumped at every teardown: a realm's scheduled beats check it, so none outlives its realm. */
@@ -783,18 +806,27 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return level().getBlockState(c.below()).is(ZenithBlocks.ZENITH_STONE.get()) ? c : null;
     }
 
+    /**
+     * The realm of phase {@code p} set up: the floor its own again, the clock from now, the lamp lit, the realm's arena.
+     * After a reload the saved realm of the same phase ({@link #pendingRealm}) carries on: its clock goes on from where it
+     * stood (the blade's element, the pylons' and the constellations' beats keep their rhythm) and the realm is raised
+     * again from its saved state (the Ender realm's rods and marked spots).
+     */
     private void setUpRealm(int p) {
         if (realmUp >= 0) tearDownRealm();
         clearRealmTags(); // a reload's layers from before
+        CompoundTag saved = pendingRealm != null && pendingRealm.getInt("Phase") == p ? pendingRealm : null;
+        pendingRealm = null;
         realmThrone = liveThrone(); // the floor is its own again: C's block as the template has it
         realmUp = p;
         realmSince = level().getGameTime();
         heldTicks = 0;
+        if (saved != null) realmClock(saved.getLong("Ticks"));
         realmLog.add(p);
         lightLamp(Realm.byPhase(p));
         switch (p) {
             case 0 -> setUpElements();
-            case 1 -> setUpEnder();
+            case 1 -> setUpEnder(saved != null && saved.contains("Ender", Tag.TAG_COMPOUND) ? saved.getCompound("Ender") : null);
             case 2 -> setUpStars();
             default -> { }
         }
@@ -893,16 +925,26 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         }
     }
 
+    /**
+     * The life to start a lingering zone with ({@link Hazard#start}) that pulses on the one clock every
+     * {@link AscendantDamage#DOT_GATE} ticks for {@code ticks}: one tick more, since a Hazard pulses only at the ticks
+     * below its life, so the pulse at {@code ticks} comes too and the zone pulses ticks / 20 times, one pulse a second as
+     * decision E5's table counts them: the beam's afterglow (40 ticks) twice, 60 at tier IV three times; the magma patch
+     * (120) six times, 180 at tier IV nine.
+     */
+    static int pulsedFor(int ticks) {
+        return ticks + 1;
+    }
+
     // ---- the Elements realm (Task 11) -------------------------------------------------------
 
     /**
      * The blade's four elements in their order, with their colour and their quarter's block: themed, harmless (none falls,
      * holds water or has a block entity), and none changes in place, so the restore always finds the block it put there.
      * No tool turns one into another block (an axe's scrape or strip, a shovel's path, a hoe's tilling), none weathers or
-     * takes wax (oxidized copper would do both). Packed ice never melts, by light or anything else, and breaking
-     * it leaves no water (plain ice does both). The storm's "storm stone" (spec
-     * §2.2) is chiseled tuff bricks, grey tiles that read apart from the ice, the prismarine, the black bricks and the
-     * cream Zenith floor round them.
+     * takes wax (oxidized copper would do both). Packed ice never melts, by light or anything else, and breaking it
+     * leaves no water (plain ice does both). The storm's "storm stone" (spec §2.2) is chiseled tuff bricks, grey tiles
+     * that read apart from the ice, the prismarine, the black bricks and the cream Zenith floor round them.
      */
     public enum Element {
         FROST(0x9ED8FF, Blocks.PACKED_ICE), TIDE(0x2FB6B0, Blocks.PRISMARINE), STORM(0xF5E26B, Blocks.CHISELED_TUFF_BRICKS),
@@ -1022,12 +1064,15 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         }
     }
 
-    /** Magma (spec §2.2): a burning 3 x 3 patch at the victim's feet, drawn in magma's orange, on the one damage-over-time clock (R3). */
+    /**
+     * Magma (spec §2.2): a burning 3 x 3 patch at the victim's feet for 6 s, drawn in magma's orange, pulsing once a second
+     * on the one damage-over-time clock (R3), six times ({@link #pulsedFor}).
+     */
     private void magmaPatch(Vec3 at) {
         Telegraph patch = Telegraph.square(floor(at), new Vec3(0, 0, 1), MAGMA_HALF);
         int epoch = realmEpoch;
         realmHazards.removeIf(Hazard::gone); // burnt out: the list keeps only the standing ones
-        realmHazards.add(Hazard.start(this, patch, magmaTicks(), AscendantDamage.DOT_GATE, Element.MAGMA.colour, v -> {
+        realmHazards.add(Hazard.start(this, patch, pulsedFor(magmaTicks()), AscendantDamage.DOT_GATE, Element.MAGMA.colour, v -> {
             if (epoch == realmEpoch) dot.strike(this, v, AscendantDamage.MAGMA_PULSE);
         }));
         particles(ParticleTypes.LAVA, floor(at).add(0, 0.2, 0), 6, 0.8);
@@ -1105,6 +1150,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      */
     public static final int ENDER_RISE_TICKS = PYLON_HEIGHT * ROW_DELAY + 2;
     /**
+     * The Ender realm's upkeep, every this many ticks while it stands ({@link #enderUpkeep}): a pillar column or a pylon
+     * that could not rise for a creature in its way rises once the way is free, and a pylon gets its rods then.
+     */
+    public static final int ENDER_UPKEEP_TICKS = 20;
+    /**
      * What the Ender realm raises: purpur pillar (the pillars), purpur (the pylons' bodies), end rods standing up. None
      * changes in place (no tool's change, no wax: EnderRealmTests checks it), as TrialEvents.editGuarded requires of every
      * block a boss places.
@@ -1113,8 +1163,19 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
             ROD_STATE = Blocks.END_ROD.defaultBlockState().setValue(EndRodBlock.FACING, Direction.UP);
     /** Decision E7: a beam every 160 ticks a pylon (the second half a beat later), warned 30 ticks, the first 40 ticks in. */
     public static final int BEAM_FIRST = 40, BEAM_EVERY = 160, BEAM_WARNING = 30;
-    /** The beam's line (its length and half width) and the height of its ray over the floor: chest high, so the pillars block it. */
-    public static final double BEAM_LENGTH = 52, BEAM_HALF_WIDTH = 1.0, BEAM_HEIGHT = 1.2;
+    /**
+     * The beam's line (its length and half width) and the height of its ray over the floor: chest high, so the pillars
+     * block it. 56 long, measured from its pylon: from either pylon it reaches every floor column of the throne to its far
+     * corner, the rim and the gates too (the farthest some 55 off), so silencing one pylon leaves no spot out of the
+     * other's reach.
+     */
+    public static final double BEAM_LENGTH = 56, BEAM_HALF_WIDTH = 1.0, BEAM_HEIGHT = 1.2;
+    /** The beam as it is seen: one Fx2 beam this wide, for this many ticks. */
+    private static final double BEAM_GLOW = 0.35;
+    private static final int BEAM_FX_TICKS = 10;
+    /** A marked spot's column of light: shown every this many ticks to the players within MARK_SEEN of it. */
+    private static final int MARK_EVERY = 10;
+    private static final double MARK_SEEN = 64;
     /**
      * Blink Chain: three points, a blink every 10 ticks from the impact. Not sooner: a player's damage immunity lasts 10
      * ticks after a hit and swallows an equal one, so a player where two cuts meet takes both (18 each, decision E5).
@@ -1140,13 +1201,42 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     private final Vec3[] blink = new Vec3[3];
     /** Its three cuts as their warnings were drawn: from where he stood to the first point, then point to point; null for none. */
     private final Line[] blinkCuts = new Line[3];
+    /** The warnings of its cuts (null for none): a chain that breaks off takes those still to come away. */
+    private final WarningZone[] blinkWarnings = new WarningZone[3];
     /** Whether the running Blink Chain has ended early: a point that no longer fit when he got to it. */
     private boolean blinkStopped;
     private Lance lance = new Lance(Vec3.ZERO);
 
+    /** Every pylon's bit ({@link #markedPylons}) and every rod's ({@link #rodsToPlace}). */
+    private static final int ALL_PYLONS = (1 << PYLON_COUNT) - 1, ALL_RODS = (1 << 2 * PYLON_COUNT) - 1;
+    /** Where each pylon's beam starts, floor level at its centre (a real pylon's or a marked spot's); set at the setup. */
+    private final Vec3[] pylonAt = new Vec3[PYLON_COUNT];
+    /**
+     * The end rods still to place while the Ender realm stands, bit 2k + r for rod r (0 the lower) of pylon k. A rod
+     * leaves it as it is placed, so none is ever placed twice: a rod a player broke stays broken. A pylon with none left
+     * is armed ({@link #armed}). After a reload it holds the rods that stood at the save and those not placed yet.
+     */
+    private int rodsToPlace = ALL_RODS;
+    /**
+     * The marked spots, bit k for pylon k (the framework's stand-in, as the Sentinel Construct's marked pylons): a pylon
+     * the arena refused (arena changes off, mob griefing, a claim), or every pylon away from a Zenith throne. A marked spot
+     * fires on the pylons' clock with the same warning and beam; it has no rods, so nothing silences it.
+     */
+    private int markedPylons;
+
     /** A pylon's end rods standing now (boss-placed blocks; broken ones are gone from the list). */
     public List<BlockPos> rods(int k) {
         return arena().positions(rodTag(k));
+    }
+
+    /** Whether pylon k is armed (while the Ender realm stands): every rod it gets is placed, and none comes back. */
+    public boolean armed(int k) {
+        return (rodsToPlace >> 2 * k & 3) == 0;
+    }
+
+    /** Whether pylon k is a marked spot (while the Ender realm stands): it fires with no pylon and no rods. */
+    public boolean marked(int k) {
+        return (markedPylons >> k & 1) != 0;
     }
 
     /** The beam's afterglow: 40 ticks, x1.5 from tier IV on (decision E7). */
@@ -1154,69 +1244,213 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return hazardTicks(AscendantDamage.AFTERGLOW_TICKS);
     }
 
+    private static BlockPos pylonBase(BlockPos c, int k) {
+        return c.offset(PYLONS[k][0], 0, PYLONS[k][1]);
+    }
+
+    /** The bottom blocks of a pillar's four columns. */
+    private static List<BlockPos> pillarBases(BlockPos c, int[] s) {
+        return List.of(c.offset(s[0], 0, s[1]), c.offset(s[0] + 1, 0, s[1]), c.offset(s[0], 0, s[1] + 1), c.offset(s[0] + 1, 0, s[1] + 1));
+    }
+
     /**
-     * The Ender realm's arena (spec §2.2 phase 2, on a throne only): the four broken pillars and the two pylons rise row by
-     * row ({@link LineWall#raise}: each row on its row below, into free space only), then each pylon's two end rods,
-     * {@link #ENDER_RISE_TICKS} after the setup, on a pylon whose top row stands. The pillars and the pylons' bodies are
-     * fixed edits ({@link #TAG_PILLARS}, {@link #pylonTag}); the rods are plain, there to be broken. A teardown while they
-     * rise stops the rest: a row rises only on its row below, which the teardown restored, and the rods check the epoch.
+     * The Ender realm's arena (spec §2.2 phase 2). On a throne the four broken pillars and the two pylons rise row by row
+     * ({@link LineWall#raise}: each row on its row below, into free space only), then each pylon's two end rods,
+     * {@link #ENDER_RISE_TICKS} after the setup, on a pylon whose top row stands ({@link #armPylon}). The pillars and the
+     * pylons' bodies are fixed edits ({@link #TAG_PILLARS}, {@link #pylonTag}); the rods are plain, there to be broken. A
+     * teardown while they rise stops the rest: a row rises only on its row below, which the teardown restored, and the
+     * rods check the epoch. What a creature kept from rising rises later ({@link #enderUpkeep}).
+     * <p>
+     * Where the arena refuses a pylon, it becomes a marked spot ({@link #markedPylons}), decided pylon by pylon: one that
+     * rose stays a real pylon. Away from a Zenith throne no block changes and both pylons are marked spots, measured from
+     * his home; no pillar stands where the arena refuses. The hint says which: marked spots when there is one.
+     * <p>
+     * Realms are set up only outside attacks (after a scene, after a reload, or a knight loaded straight into a phase):
+     * LineWall's rows are the running attack's laters ({@link CelestialBoss#later}), so a setup during an attack that was
+     * then cut short would stop every row still to rise. The upkeep raises those too. After a reload {@code saved} (the
+     * realm's saved state, {@link #enderState}) keeps the marked spots and the rods: a rod a player broke stays broken, so a
+     * silenced pylon stays silent.
      */
-    private void setUpEnder() {
+    private void setUpEnder(@Nullable CompoundTag saved) {
+        boolean restored = saved != null && saved.contains("Rods");
+        rodsToPlace = restored ? saved.getByte("Rods") & ALL_RODS : ALL_RODS;
+        markedPylons = restored ? saved.getByte("Marked") & ALL_PYLONS : 0;
         BlockPos c = throne();
-        if (c == null) return;
+        BlockPos centre = c != null ? c : home();
+        for (int k = 0; k < PYLON_COUNT; k++) {
+            Vec3 foot = Vec3.atBottomCenterOf(pylonBase(centre, k));
+            pylonAt[k] = c != null ? foot : floor(foot);
+        }
+        if (c == null) {
+            markedPylons = ALL_PYLONS; // away from a throne no block changes: every pylon is a marked spot
+            hint("ender_marked");
+            return;
+        }
         ArenaEdits.Group pillars = arena().group(TAG_PILLARS, ArenaEditData.FOREVER);
-        for (int[] s : PILLARS) {
-            List<BlockPos> bases = List.of(c.offset(s[0], 0, s[1]), c.offset(s[0] + 1, 0, s[1]), c.offset(s[0], 0, s[1] + 1), c.offset(s[0] + 1, 0, s[1] + 1));
-            LineWall.raise(this, bases, s[2], r -> PILLAR_STATE, ROW_DELAY, pillars);
+        for (int[] s : PILLARS) LineWall.raise(this, pillarBases(c, s), s[2], r -> PILLAR_STATE, ROW_DELAY, pillars);
+        for (int k = 0; k < PYLON_COUNT; k++) {
+            if (marked(k)) continue;
+            LineWall body = LineWall.raise(this, List.of(pylonBase(c, k)), PYLON_HEIGHT, r -> PYLON_STATE, ROW_DELAY,
+                    arena().group(pylonTag(k), ArenaEditData.FOREVER));
+            if (body.refused()) markedPylons |= 1 << k;
         }
         int epoch = realmEpoch;
-        for (int k = 0; k < PYLON_COUNT; k++) {
-            BlockPos base = c.offset(PYLONS[k][0], 0, PYLONS[k][1]);
-            LineWall.raise(this, List.of(base), PYLON_HEIGHT, r -> PYLON_STATE, ROW_DELAY, arena().group(pylonTag(k), ArenaEditData.FOREVER));
-            ArenaEdits.Group rods = arena().group(rodTag(k), ArenaEditData.FOREVER);
-            laterUnlessDead(ENDER_RISE_TICKS, () -> {
-                if (epoch != realmEpoch || !level().getBlockState(base.above(PYLON_HEIGHT - 1)).is(PYLON_STATE.getBlock())) return;
-                for (int r = 0; r < 2; r++) {
-                    BlockPos at = base.above(PYLON_HEIGHT + r);
-                    if (!LineWall.free(level(), at) || !rods.set(at, ROD_STATE)) return;
-                }
-            });
+        laterUnlessDead(ENDER_RISE_TICKS, () -> {
+            if (epoch != realmEpoch) return;
+            for (int k = 0; k < PYLON_COUNT; k++) armPylon(c, k);
+        });
+        enderUpkeep(c, epoch);
+        hint(markedPylons != 0 ? "ender_marked" : "ender_pylons");
+    }
+
+    /**
+     * The Ender realm's upkeep on the throne {@code c}, every {@link #ENDER_UPKEEP_TICKS} while the realm of {@code epoch}
+     * stands: the missing rows of every pillar column and of every pylon not yet armed, bottom up, into free space only
+     * (never into a creature, so a player or a mob standing on a spot only delays it), then that pylon's rods
+     * ({@link #armPylon}). An armed pylon is left as it is, so rods a player broke never come back. A pylon row the arena
+     * refuses makes that pylon a marked spot; a pillar's refused row leaves its column as it is.
+     */
+    private void enderUpkeep(BlockPos c, int epoch) {
+        laterUnlessDead(ENDER_UPKEEP_TICKS, () -> {
+            if (epoch != realmEpoch) return;
+            ArenaEdits.Group pillars = arena().group(TAG_PILLARS, ArenaEditData.FOREVER);
+            for (int[] s : PILLARS) {
+                for (BlockPos base : pillarBases(c, s)) raiseMissing(base, s[2], TAG_PILLARS, PILLAR_STATE, pillars);
+            }
+            for (int k = 0; k < PYLON_COUNT; k++) {
+                if (marked(k) || armed(k)) continue;
+                int stood = raiseMissing(pylonBase(c, k), PYLON_HEIGHT, pylonTag(k), PYLON_STATE, arena().group(pylonTag(k), ArenaEditData.FOREVER));
+                if (stood == -2) markPylon(k);
+                else if (stood == PYLON_HEIGHT) armPylon(c, k);
+            }
+            enderUpkeep(c, epoch);
+        });
+    }
+
+    /**
+     * A column's missing rows, bottom up: each row whose own edit ({@code tag}) does not stand is set where the space is
+     * free ({@link LineWall#free}: no block, no creature). How many rows stand now from the bottom, the whole column at
+     * {@code height}; -2 when the arena refused a free row.
+     */
+    private int raiseMissing(BlockPos base, int height, String tag, BlockState state, ArenaEdits.Group group) {
+        for (int r = 0; r < height; r++) {
+            BlockPos at = base.above(r);
+            if (tag.equals(arena().standingTag(at))) continue;
+            if (!LineWall.free(level(), at)) return r;
+            if (!group.set(at, state)) return -2;
         }
-        hint("ender_pylons");
+        return height;
+    }
+
+    /**
+     * Pylon k's end rods on the throne {@code c}, once its top row stands as his own edit: each rod still to place
+     * ({@link #rodsToPlace}), the lower first, into free space only; a creature or a block in the way leaves the rest for
+     * the next try ({@link #enderUpkeep}). A rod placed leaves the list for good. A rod the arena refuses makes the pylon
+     * a marked spot. Nothing for an armed pylon or a marked spot.
+     */
+    private void armPylon(BlockPos c, int k) {
+        if (armed(k) || marked(k)) return;
+        BlockPos base = pylonBase(c, k);
+        if (!pylonTag(k).equals(arena().standingTag(base.above(PYLON_HEIGHT - 1)))) return;
+        ArenaEdits.Group rods = arena().group(rodTag(k), ArenaEditData.FOREVER);
+        for (int r = 0; r < 2; r++) {
+            int bit = 1 << 2 * k + r;
+            if ((rodsToPlace & bit) == 0) continue;
+            BlockPos at = base.above(PYLON_HEIGHT + r);
+            if (!LineWall.free(level(), at)) return;
+            if (!rods.set(at, ROD_STATE)) {
+                markPylon(k);
+                return;
+            }
+            rodsToPlace &= ~bit;
+        }
+    }
+
+    /** Pylon k becomes a marked spot (the arena refused it), and the players near hear how to answer it. */
+    private void markPylon(int k) {
+        if (marked(k)) return;
+        markedPylons |= 1 << k;
+        hint("ender_marked");
+    }
+
+    /**
+     * The Ender realm's state for the save ({@link #addAdditionalSaveData}): {@code Rods}, the rods the setup after the
+     * reload places (bit 2k + r: those standing now and those not placed yet; a silenced pylon, armed with none standing,
+     * has none, so it stays silent), and {@code Marked}, the marked spots.
+     */
+    private CompoundTag enderState() {
+        int rods = rodsToPlace;
+        BlockPos c = realmThrone;
+        if (c != null) {
+            for (int k = 0; k < PYLON_COUNT; k++) {
+                BlockPos base = pylonBase(c, k);
+                for (BlockPos rod : rods(k)) {
+                    int r = rod.getY() - base.getY() - PYLON_HEIGHT;
+                    if (r >= 0 && r < 2) rods |= 1 << 2 * k + r;
+                }
+            }
+        }
+        CompoundTag t = new CompoundTag();
+        t.putByte("Rods", (byte) rods);
+        t.putByte("Marked", (byte) markedPylons);
+        return t;
     }
 
     /**
      * The pylons' clock (decision E7, from the realm's setup): pylon k fires {@link #BEAM_FIRST} + k x 80 ticks in, then
-     * every {@link #BEAM_EVERY}, while it has a rod left ({@link #rods}): at his target if it is an enemy within 48 of
-     * him, else at the first enemy player near him.
+     * every {@link #BEAM_EVERY}, while it has a rod left ({@link #rods}) or is a marked spot, at {@link #beamTarget}. A
+     * marked spot shows its column of light meanwhile.
      */
     private void enderTick(@Nullable LivingEntity target) {
-        BlockPos c = throne();
-        if (c == null) return;
         long t = realmTicks();
         for (int k = 0; k < PYLON_COUNT; k++) {
+            Vec3 from = pylonAt[k];
+            if (from == null) continue;
+            if (marked(k) && t % MARK_EVERY == 0) markColumn(from);
             long since = t - BEAM_FIRST - (long) k * (BEAM_EVERY / 2);
-            if (since < 0 || since % BEAM_EVERY != 0 || rods(k).isEmpty()) continue;
-            Vec3 base = Vec3.atBottomCenterOf(c.offset(PYLONS[k][0], 0, PYLONS[k][1]));
-            LivingEntity at = target != null && isEnemy(target) && target.distanceTo(this) < 48 ? target : null;
-            if (at == null) {
-                for (Player p : playersNear(48)) {
-                    if (isEnemy(p)) {
-                        at = p;
-                        break;
-                    }
-                }
-            }
-            if (at != null) beam(base, flat(base, at.position()));
+            if (since < 0 || since % BEAM_EVERY != 0 || !marked(k) && rods(k).isEmpty()) continue;
+            LivingEntity at = beamTarget(from, target);
+            if (at != null) beam(from, flat(from, at.position()));
         }
     }
 
     /**
-     * A pylon's beam from {@code from} (floor level at the pylon's centre) along the flat unit {@code dir}: a warning line
-     * for 30 ticks, then 20 to each enemy on the line whom a chest-high ray from just outside the pylon reaches (a pillar,
-     * or any block, between them blocks it: {@link #clearShot}), and an afterglow on the line, 8 a pulse on the one clock
-     * for those the ray reaches, for 40 ticks (tier IV 60). An arena zone, owned by no attack; a teardown meanwhile (the
-     * realm's epoch) cancels the beam, takes its warning away and ends its afterglow. Public for tests.
+     * Whom a beam from {@code from} aims at: his target, if it is an enemy within {@link #BEAM_LENGTH} of the pylon
+     * (measured flat), else the enemy player nearest the pylon within that reach; null for none.
+     */
+    private @Nullable LivingEntity beamTarget(Vec3 from, @Nullable LivingEntity target) {
+        if (target != null && isEnemy(target) && Math.hypot(target.getX() - from.x, target.getZ() - from.z) <= BEAM_LENGTH) return target;
+        LivingEntity best = null;
+        double nearest = BEAM_LENGTH;
+        for (Player p : level().getEntitiesOfClass(Player.class, new AABB(from, from).inflate(BEAM_LENGTH, 16, BEAM_LENGTH), this::isEnemy)) {
+            double d = Math.hypot(p.getX() - from.x, p.getZ() - from.z);
+            if (d <= nearest) {
+                nearest = d;
+                best = p;
+            }
+        }
+        return best;
+    }
+
+    /** A marked spot's column of light over {@code foot}, so the players see where its beam comes from: seen across the throne. */
+    private void markColumn(Vec3 foot) {
+        if (!(level() instanceof ServerLevel sl)) return;
+        for (ServerPlayer sp : sl.players()) {
+            if (sp.distanceToSqr(foot) <= MARK_SEEN * MARK_SEEN) {
+                sl.sendParticles(sp, ParticleTypes.END_ROD, true, foot.x, foot.y + 2.5, foot.z, 8, 0.12, 1.2, 0.12, 0);
+            }
+        }
+    }
+
+    /**
+     * A pylon's beam from {@code from} (floor level at the pylon's centre, or a marked spot's) along the flat unit
+     * {@code dir}: a warning line for 30 ticks, then 20 to each enemy on the line whom a chest-high ray from just outside
+     * the pylon reaches (a pillar, or any block, between them blocks it: {@link #clearShot}), and an afterglow on the line,
+     * 8 a pulse on the one clock for those the ray reaches, for 40 ticks (tier IV 60), twice (three times:
+     * {@link #pulsedFor}). Both are hazards from the pylon, not blows of his ({@link CelestialBoss#strikeHazard}): a shield
+     * raised toward him does not stop a beam from a pylon behind its holder, and nobody is knocked away from him. An arena
+     * zone, owned by no attack; a teardown meanwhile (the realm's epoch) cancels the beam, takes its warning away and ends
+     * its afterglow. Public for tests.
      */
     public void beam(Vec3 from, Vec3 dir) {
         Telegraph line = Telegraph.line(from, from.add(dir.scale(BEAM_LENGTH)), BEAM_HALF_WIDTH);
@@ -1227,15 +1461,15 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         laterUnlessDead(BEAM_WARNING, () -> {
             if (epoch != realmEpoch) return;
             Vec3 eye = from.add(dir).add(0, BEAM_HEIGHT, 0);
-            for (LivingEntity e : enemiesIn(line)) if (clearShot(eye, e)) strike(e, AscendantDamage.BEAM);
+            for (LivingEntity e : enemiesIn(line)) if (clearShot(eye, e)) strikeHazard(e, AscendantDamage.BEAM);
             realmHazards.removeIf(Hazard::gone); // burnt out: the list keeps only the standing ones
-            realmHazards.add(Hazard.start(this, line, afterglowTicks(), AscendantDamage.DOT_GATE, Realm.ENDER.colour(), v -> {
+            realmHazards.add(Hazard.start(this, line, pulsedFor(afterglowTicks()), AscendantDamage.DOT_GATE, Realm.ENDER.colour(), v -> {
                 if (epoch == realmEpoch && clearShot(eye, v)) dot.strike(this, v, AscendantDamage.AFTERGLOW);
             }));
-            // The ray as it is seen: up to the first block in its way, a pillar's shadow left dark.
+            // The ray as it is seen: one beam up to the first block in its way, a pillar's shadow left dark.
             BlockHitResult stop = level().clip(new ClipContext(eye, eye.add(dir.scale(BEAM_LENGTH)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
             double reach = stop.getType() == HitResult.Type.MISS ? BEAM_LENGTH : stop.getLocation().distanceTo(eye);
-            for (double s = 0; s < reach; s += 1) particles(ParticleTypes.END_ROD, eye.add(dir.scale(s)), 1, 0);
+            if (reach > 0.5) fx(Fx2.beam(eye, eye.add(dir.scale(reach)), BEAM_GLOW, BEAM_FX_TICKS).color(Realm.ENDER.colour()));
             playSound(SoundEvents.BEACON_DEACTIVATE, 2f, 1.6f);
         });
     }
@@ -1254,7 +1488,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     freshStrikes();
                     planBlinks(t);
                     for (int k = 0; k < 3; k++) {
-                        if (blinkCuts[k] != null) telegraph(blinkCuts[k].zone(), Realm.ENDER.colour(), BLINK_WINDUP + k * BLINK_EVERY);
+                        blinkWarnings[k] = blinkCuts[k] == null ? null
+                                : telegraph(blinkCuts[k].zone(), Realm.ENDER.colour(), BLINK_WINDUP + k * BLINK_EVERY);
                     }
                 })
                 .onImpact((b, t, i) -> blinkTo(0))
@@ -1285,9 +1520,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * each, turned 60 degrees to one side and then back (a zigzag through the target). Each where his body rests
      * ({@link #restAt}: its ground looked for from the point before, the first from the target's feet, as Verdict's
      * landing is), at most Verdict's leap height ({@link #VERDICT_HEIGHT}) off the point before (he himself for the first),
-     * inside the leash. A point where his body does not fit (a pillar, the rim, a hole, a wall) is no blink: he stays at
-     * the point before, and that cut is neither drawn nor made. The cuts run from where he stands to the first point, then
-     * on from point to point, as lines {@link #BLINK_HALF_WIDTH} to each side.
+     * inside the leash. Where his body does not fit at the first point (a target hugging a pillar's face), the point is
+     * pulled back half a block at a time towards him, as Verdict's landing is ({@link #restToward}). A later point where
+     * his body does not fit (a pillar, the rim, a hole, a wall), or a first one with no spot at all, is no blink: he stays
+     * at the point before, and that cut is neither drawn nor made. The cuts run from where he stands to the first point,
+     * then on from point to point, as lines {@link #BLINK_HALF_WIDTH} to each side.
      */
     private void planBlinks(LivingEntity t) {
         aim = flat(position(), t.position());
@@ -1298,17 +1535,23 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         blinkStopped = false;
         Vec3 prev = position(), cutFrom = floor(position());
         for (int k = 0; k < 3; k++) {
-            Vec3 p = raw[k];
-            double h = inLeash(p) ? restAt(p, k == 0 ? t.getY() : prev.y, VERDICT_DEPTH) : Double.NaN;
-            if (Double.isNaN(h) || Math.abs(h - prev.y) > VERDICT_HEIGHT) {
+            Vec3 at;
+            if (k == 0) {
+                at = restToward(t, Double.MAX_VALUE);
+            } else {
+                Vec3 p = raw[k];
+                double h = inLeash(p) ? restAt(p, prev.y, VERDICT_DEPTH) : Double.NaN;
+                at = Double.isNaN(h) || Math.abs(h - prev.y) > VERDICT_HEIGHT ? null : new Vec3(p.x, h, p.z);
+            }
+            if (at == null) {
                 blink[k] = prev;
                 blinkCuts[k] = null;
                 continue;
             }
-            blink[k] = new Vec3(p.x, h, p.z);
-            blinkCuts[k] = Line.between(cutFrom, blink[k], BLINK_HALF_WIDTH);
-            prev = blink[k];
-            cutFrom = blink[k];
+            blink[k] = at;
+            blinkCuts[k] = Line.between(cutFrom, at, BLINK_HALF_WIDTH);
+            prev = at;
+            cutFrom = at;
         }
     }
 
@@ -1316,7 +1559,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * The k-th blink (announced: CelestialBoss.teleportTo) and its cut, each player once a cut. The point is checked again
      * as he takes it, as Verdict's landing is ({@link #restAt}: a hole opened, a block put there since the warning): one
      * that no longer fits ends the chain where he stands, with no cut, this one or any after it (the warning is the
-     * contract: no hit beyond where he got).
+     * contract: no hit beyond where he got), and takes the warnings of the cuts that will not come away.
      */
     private void blinkTo(int k) {
         Line cut = blinkCuts[k];
@@ -1325,6 +1568,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         double h = inLeash(to) ? restAt(to, to.y, VERDICT_DEPTH) : Double.NaN;
         if (Double.isNaN(h) || Math.abs(h - getY()) > VERDICT_HEIGHT) {
             blinkStopped = true;
+            for (int j = k; j < 3; j++) {
+                if (blinkWarnings[j] != null && !blinkWarnings[j].isRemoved()) blinkWarnings[j].discard();
+            }
             dust(position().add(0, 1.2, 0), Realm.ENDER.colour(), 12, 0.6); // the chain breaks off: dust, no cut
             return;
         }
@@ -1627,15 +1873,31 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     // ---- saving ------------------------------------------------------------------------------
 
+    /**
+     * His run link, and the standing realm so that a reload keeps its rhythm: {@code Realm} holds its {@code Phase}, its
+     * clock ({@code Ticks}, {@link #realmTicks}: the blade's element, the pylons' and the constellations' beats all count
+     * from it) and a compound of its own for each realm with more to keep ({@code Ender}: {@link #enderState}). A knight
+     * saved again before his realm is set up after a reload keeps what still waits.
+     */
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         if (runId != null) tag.putUUID("RunId", runId);
+        if (realmUp >= 0) {
+            CompoundTag realm = new CompoundTag();
+            realm.putInt("Phase", realmUp);
+            realm.putLong("Ticks", realmTicks());
+            if (realmUp == 1) realm.put("Ender", enderState());
+            tag.put("Realm", realm);
+        } else if (pendingRealm != null) {
+            tag.put("Realm", pendingRealm.copy());
+        }
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         runId = tag.hasUUID("RunId") ? tag.getUUID("RunId") : null;
+        pendingRealm = tag.contains("Realm", Tag.TAG_COMPOUND) ? tag.getCompound("Realm").copy() : null;
     }
 }

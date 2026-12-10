@@ -599,6 +599,7 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.blade_storm", "His blade turns to storm: spread out, its hits jump!");
         add("message.celestialascent.hint.blade_magma", "His blade turns to magma: its hits leave burning ground!");
         add("message.celestialascent.hint.ender_pylons", "Pylons rise: hide behind the pillars, break both end rods to silence one!");
+        add("message.celestialascent.hint.ender_marked", "Marked spots sweep beams across the platform: step out of their lines!");
         add("message.celestialascent.hint.stars_constellation", "He draws constellations: stand in the gaps between the lines!");
     }
 

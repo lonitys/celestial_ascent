@@ -33,7 +33,10 @@ public final class AscendantDamage {
     public static final float CASCADE = 24f, WAVE = 26f;
     // the Ender realm
     public static final float BEAM = 20f, AFTERGLOW = 8f;
-    /** The beam's afterglow at tier I; tier IV's lingering x1.5 (CelestialBoss.hazardTicks) makes 60. */
+    /**
+     * The beam's afterglow at tier I, pulsing once a second: twice, so 20 + 2 x 8 = 36 with its beam. Tier IV's lingering
+     * x1.5 (CelestialBoss.hazardTicks) makes 60: three pulses, 44.
+     */
     public static final int AFTERGLOW_TICKS = 40;
     public static final float BLINK = 18f, LANCE = 16f;
     // the Stars realm

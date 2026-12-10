@@ -1,34 +1,48 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.AscendantDamage;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.boss.ArenaEdits;
+import com.celestialascent.boss.BossHazardDamage;
+import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
+import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.core.ModConfig;
 import com.celestialascent.zenith.Realm;
 import com.celestialascent.zenith.ZenithArena;
 import com.celestialascent.zenith.ZenithLampBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** B3a Task 12: the Ender realm (spec §2.2 phase 2; decisions E7, E8), and its amendment. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class EnderRealmTests {
     static final String ENDER = "b3a_ender";
+    /** The marked spots' test: a batch of its own, since it turns arena changes off for the whole server while it runs. */
+    static final String ENDER_REFUSED = "b3a_ender_refused";
     private static final int START = AscendantKitTests.START;
-    /** The four columns of a pillar, from its north-west corner. */
+    /** The four columns of a pillar, from its north-west corner (a block's four corners too). */
     private static final int[][] COLUMNS = {{0, 0}, {1, 0}, {0, 1}, {1, 1}};
 
     /** A sturdy survival player standing still at C + (dx, 0, dz), on the throne's floor; removed when the test ends. */
@@ -139,7 +153,11 @@ public final class EnderRealmTests {
         });
     }
 
-    /** A beam: warned 30 ticks, then 20 to a player in the open on its line; one behind a pillar takes nothing. */
+    /**
+     * A beam: warned 30 ticks, then 20 to a player in the open on its line; one behind a pillar takes nothing. Its
+     * afterglow then pulses on the one clock, 20 and 40 ticks after the beam, and no more at tier I: 20 + 2 x 8 = 36, as
+     * decision E5's table counts it.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 200)
     public static void beamHitsInTheOpenAndPillarsBlockIt(GameTestHelper h) {
         FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 1);
@@ -148,11 +166,43 @@ public final class EnderRealmTests {
         ServerPlayer behind = AscendantKitTests.victim(h, new Vec3(10.5, 2, 4.5));
         float[] onOpen = TrialArenaMechanicsTests.tracker(h, k, open);
         float[] onBehind = TrialArenaMechanicsTests.tracker(h, k, behind);
+        int gate = AscendantDamage.DOT_GATE;
         h.runAfterDelay(START, () -> k.beam(h.absoluteVec(new Vec3(2.5, 2, 4.5)), new Vec3(1, 0, 0)));
         h.runAfterDelay(START + FirstAscendant.BEAM_WARNING - 2, () -> AscendantKitTests.near(h, 0, onOpen[0], "nothing during the warning"));
         h.runAfterDelay(START + FirstAscendant.BEAM_WARNING + 3, () -> {
             AscendantKitTests.near(h, AscendantDamage.BEAM, onOpen[0], "the beam in the open");
             AscendantKitTests.near(h, 0, onBehind[0], "the pillar blocks it");
+        });
+        h.runAfterDelay(START + FirstAscendant.BEAM_WARNING + 2 * gate + 3, () -> AscendantKitTests.near(h,
+                AscendantDamage.BEAM + 2 * AscendantDamage.AFTERGLOW, onOpen[0], "the beam and the afterglow's two pulses, at 20 and 40"));
+        h.runAfterDelay(START + FirstAscendant.BEAM_WARNING + 3 * gate + 3, () -> {
+            AscendantKitTests.near(h, AscendantDamage.BEAM + 2 * AscendantDamage.AFTERGLOW, onOpen[0], "no third pulse at tier I");
+            AscendantKitTests.near(h, 0, onBehind[0], "the pillar keeps the afterglow off too");
+            h.succeed();
+        });
+    }
+
+    /**
+     * The beam is a hazard from its pylon, not a blow of his: a player whose raised shield faces him, the pylon behind
+     * them, still takes its 20, the boss's hazard damage, and the shield takes nothing. A stone column past the player
+     * stops the ray short of the tests beyond.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 200)
+    public static void aShieldTowardHimDoesNotStopTheBeam(GameTestHelper h) {
+        FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 1);
+        for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(7, y, 4), Blocks.STONE);
+        ServerPlayer s = AscendantKitTests.victim(h, new Vec3(4.5, 2, 4.5));
+        float[] onS = TrialArenaMechanicsTests.tracker(h, k, s);
+        h.runAfterDelay(START, () -> {
+            Bosses2Tests.raiseShield(h, s, k); // toward him, south-east of the player; the pylon is west of them, behind
+            k.beam(h.absoluteVec(new Vec3(0.5, 2, 4.5)), new Vec3(1, 0, 0));
+        });
+        h.runAfterDelay(START + FirstAscendant.BEAM_WARNING + 3, () -> {
+            h.assertTrue(s.isBlocking(), "the shield is still raised toward him");
+            AscendantKitTests.near(h, AscendantDamage.BEAM, onS[0], "the beam from the pylon behind passes the shield");
+            DamageSource src = s.getLastDamageSource();
+            h.assertTrue(src != null && src.is(BossHazardDamage.TYPE) && src.getEntity() == k, "his hazard, not a blow: " + src);
+            CoreTests.eq(h, 0, s.getOffhandItem().getDamageValue(), "the shield took nothing");
             h.succeed();
         });
     }
@@ -177,26 +227,35 @@ public final class EnderRealmTests {
         });
     }
 
-    /** Imperial Lance: three rings pulse round its spot; a player at the spot and one 4 blocks off each take one ring (16). */
+    /**
+     * Imperial Lance: three rings pulse round its spot; a player at the spot, one 4 blocks off and one 7.5 off (in the
+     * third ring, 6 to 9) each take one ring (16).
+     */
     @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 200)
     public static void imperialLancePulsesThreeRings(GameTestHelper h) {
         FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 1);
         ServerPlayer a = AscendantKitTests.victim(h, new Vec3(8.5, 2, 6.5));
         ServerPlayer b = AscendantKitTests.victim(h, new Vec3(8.5, 2, 2.5));
+        double off = 7.5 / Math.sqrt(2); // 7.5 from the spot, to the south-west: on the floor
+        ServerPlayer c = AscendantKitTests.victim(h, new Vec3(8.5 - off, 2, 6.5 + off));
         AscendantKitTests.target(h, k, a);
         float[] onA = TrialArenaMechanicsTests.tracker(h, k, a);
         float[] onB = TrialArenaMechanicsTests.tracker(h, k, b);
+        float[] onC = TrialArenaMechanicsTests.tracker(h, k, c);
         h.runAfterDelay(START, () -> k.forceAttack("imperial_lance", a));
         h.runAfterDelay(START + 70, () -> {
             AscendantKitTests.near(h, AscendantDamage.LANCE, onA[0], "the first ring at the spot");
             AscendantKitTests.near(h, AscendantDamage.LANCE, onB[0], "the second ring, 4 blocks off");
+            AscendantKitTests.near(h, AscendantDamage.LANCE, onC[0], "the third ring, 7.5 blocks off");
             h.succeed();
         });
     }
 
     /**
      * The realm's moves only in its phase; the pillars inside the platform, the pylons on its rim, none on a gate. What he
-     * raises never changes in place (TrialEvents.editGuarded's rule: no tool's change, no wax).
+     * raises never changes in place (TrialEvents.editGuarded's rule: no tool's change, no wax). From either pylon the
+     * beam (BEAM_LENGTH, measured from the pylon) reaches every floor column of the throne to its far corner, the rim and
+     * the gates too: silencing one pylon leaves no spot out of the other's reach.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ENDER)
     public static void enderMovesAndPlacesOnlyInTheirRealm(GameTestHelper h) {
@@ -215,6 +274,16 @@ public final class EnderRealmTests {
             double r = Math.sqrt(p[0] * p[0] + p[1] * p[1]);
             h.assertTrue(r >= 20 && r <= 26, "a pylon on the rim: " + r);
             h.assertTrue(ZenithArena.island(p[0], p[1]) != ZenithArena.OUTSIDE && ZenithArena.island(p[0], p[1]) != ZenithArena.GATE, "on the floor");
+            double worst = 0;
+            int edge = (int) Math.ceil(ZenithArena.FLOOR_RADIUS);
+            for (int x = -edge; x <= edge; x++) {
+                for (int z = -edge; z <= edge; z++) {
+                    if (ZenithArena.island(x, z) == ZenithArena.OUTSIDE) continue;
+                    for (int[] d : COLUMNS) worst = Math.max(worst, Math.hypot(x + d[0] - (p[0] + 0.5), z + d[1] - (p[1] + 0.5)));
+                }
+            }
+            h.assertTrue(worst > 52 && worst <= FirstAscendant.BEAM_LENGTH, "the beam from the pylon at " + p[0] + "," + p[1]
+                    + " reaches the farthest floor corner, " + worst + " off");
         }
         for (BlockState s : List.of(FirstAscendant.PILLAR_STATE, FirstAscendant.PYLON_STATE, FirstAscendant.ROD_STATE)) {
             ElementsRealmTests.assertNoChangeInPlace(h, s, "the Ender realm's " + s.getBlock());
@@ -269,6 +338,267 @@ public final class EnderRealmTests {
             h.assertTrue(z <= 11 - half + 0.01, "his body short of the pillar's face (z 11): z " + z);
             h.assertTrue(Math.hypot(k.getX() - beside.getX(), k.getZ() - beside.getZ()) < 1.5, "he landed beside his target: " + k.position().subtract(Vec3.atLowerCornerOf(c)));
             AscendantKitTests.near(h, AscendantDamage.VERDICT_SLAM, onBeside[0], "the slam on the target beside the pillar");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Blink Chain's three points for a knight at AscendantKitTests.AT (helper (8.5, 1, 12.5)) on a target at helper
+     * (8.5, 2, 8.5), as planBlinks draws them on open floor: the target's spot, then 6 on at 60 degrees to one side, then 6
+     * on turned back (his aim is north).
+     */
+    private static Vec3[] blinkPoints() {
+        Vec3 aim = new Vec3(0, 0, -1);
+        Vec3 p0 = new Vec3(8.5, 2, 8.5);
+        Vec3 p1 = p0.add(aim.yRot((float) Math.toRadians(60)).scale(FirstAscendant.BLINK_STEP));
+        Vec3 p2 = p1.add(aim.yRot((float) Math.toRadians(-60)).scale(FirstAscendant.BLINK_STEP));
+        return new Vec3[]{p0, p1, p2};
+    }
+
+    /** The warning lines drawn from inside this test's own area (a beam of another test may reach across it). */
+    private static int lineWarnings(GameTestHelper h) {
+        AABB own = h.getBounds();
+        return h.getLevel().getEntitiesOfClass(WarningZone.class, own, z -> z.shape() == Telegraph.Shape.LINE && own.contains(z.position())).size();
+    }
+
+    /** The knight's position, relative to the test, is {@code at} (flat, within a fifth of a block). */
+    private static void standsAt(GameTestHelper h, FirstAscendant k, Vec3 at, String what) {
+        Vec3 rel = h.relativeVec(k.position());
+        h.assertTrue(Math.hypot(rel.x - at.x, rel.z - at.z) < 0.2, what + ": he stands at " + rel + ", not " + at);
+    }
+
+    /**
+     * Blink Chain's points must fit his body when it is planned: with a stone column on point 1, that cut is neither
+     * drawn (two warning lines, not three) nor made (a player on its line takes nothing); the chain goes on from point 0
+     * to point 2, so the target at point 0 is cut twice (to it and from it), and he ends at point 2, his body clear.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 200)
+    public static void blinkSkipsAPointHisBodyDoesNotFit(GameTestHelper h) {
+        Vec3[] points = blinkPoints();
+        BlockPos onPoint1 = BlockPos.containing(points[1]);
+        AscendantKitTests.build(h, onPoint1, onPoint1.above(2));
+        FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 1);
+        k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // only his blinks move him
+        ServerPlayer a = AscendantKitTests.victim(h, points[0]);
+        ServerPlayer b = AscendantKitTests.victim(h, points[0].add(points[1]).scale(0.5)); // on cut 1's line
+        AscendantKitTests.target(h, k, a);
+        float[] onA = TrialArenaMechanicsTests.tracker(h, k, a);
+        float[] onB = TrialArenaMechanicsTests.tracker(h, k, b);
+        h.runAfterDelay(START, () -> k.forceAttack("blink_chain", a));
+        h.runAfterDelay(START + 3, () -> CoreTests.eq(h, 2, lineWarnings(h), "two cuts warned: the one to point 1, in the column, is not drawn"));
+        h.runAfterDelay(START + 70, () -> {
+            AscendantKitTests.near(h, 2 * AscendantDamage.BLINK, onA[0], "cut 0 to the target and cut 2 from it to point 2");
+            AscendantKitTests.near(h, 0, onB[0], "cut 1 is not made");
+            standsAt(h, k, points[2], "the chain ends at point 2");
+            AscendantKitTests.clearBody(h, k, "at point 2");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Blink Chain's points are checked again as he blinks: a stone column put on point 2 after its warning was drawn ends
+     * the chain at point 1, with no cut to point 2 (a player on its line takes nothing); the target at point 0 takes the
+     * two cuts that came, and he stays at point 1, his body clear.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 200)
+    public static void blinkStopsAtAPointTakenAfterItsWarning(GameTestHelper h) {
+        Vec3[] points = blinkPoints();
+        BlockPos onPoint2 = BlockPos.containing(points[2]);
+        FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 1);
+        k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // only his blinks move him
+        ServerPlayer a = AscendantKitTests.victim(h, points[0]);
+        ServerPlayer c = AscendantKitTests.victim(h, points[1].add(points[2]).scale(0.5)); // on cut 2's line
+        AscendantKitTests.target(h, k, a);
+        float[] onA = TrialArenaMechanicsTests.tracker(h, k, a);
+        float[] onC = TrialArenaMechanicsTests.tracker(h, k, c);
+        h.runAfterDelay(START, () -> k.forceAttack("blink_chain", a));
+        h.runAfterDelay(START + 3, () -> {
+            CoreTests.eq(h, 3, lineWarnings(h), "all three cuts warned");
+            AscendantKitTests.build(h, onPoint2, onPoint2.above(2)); // then point 2 is taken
+        });
+        h.runAfterDelay(START + 70, () -> {
+            AscendantKitTests.near(h, 2 * AscendantDamage.BLINK, onA[0], "cuts 0 and 1 meet at the target");
+            AscendantKitTests.near(h, 0, onC[0], "the chain broke off at point 2: no cut to it");
+            standsAt(h, k, points[1], "he stays at point 1");
+            AscendantKitTests.clearBody(h, k, "at point 1");
+            h.succeed();
+        });
+    }
+
+    /**
+     * A pylon or a pillar column a player stands on at the setup does not rise into them; once they step away, the
+     * realm's upkeep raises it within ENDER_UPKEEP_TICKS, the pylon with its rods (armed), and that pylon fires on its
+     * clock. With both its rods broken it is never armed again: its rods never come back.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 200)
+    public static void aBlockedPylonRisesOnceItsSpotIsFree(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_REALM_BLOCKED);
+        int[] pylon = FirstAscendant.PYLONS[0], pillar = FirstAscendant.PILLARS[0];
+        ServerPlayer p = onThrone(h, c, pylon[0] + 0.5, pylon[1] + 0.5); // on pylon 0's spot
+        ServerPlayer q = onThrone(h, c, pillar[0] + 0.5, pillar[1] + 0.5); // in the north-west column of pillar 0
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1);
+        k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
+        AscendantKitTests.target(h, k, p); // the beam aims at his target first: p, not q
+        float[] onP = TrialArenaMechanicsTests.tracker(h, k, p);
+        BlockPos base = c.offset(pylon[0], 0, pylon[1]), column = c.offset(pillar[0], 0, pillar[1]);
+        int risen = 5 + FirstAscendant.ENDER_RISE_TICKS; // his first tick sets the realm up; the rods last, with a margin
+        h.runAfterDelay(risen, () -> {
+            for (int y = 0; y < FirstAscendant.PYLON_HEIGHT + 2; y++) h.assertTrue(level.getBlockState(base.above(y)).isAir(), "pylon 0 does not rise into the player, row " + y);
+            h.assertFalse(k.armed(0), "pylon 0 is not armed");
+            CoreTests.eq(h, 0, k.rods(0).size(), "nor has it rods");
+            CoreTests.eq(h, 2, k.rods(1).size(), "pylon 1 rose and carries its rods");
+            for (int y = 0; y < pillar[2]; y++) {
+                h.assertTrue(level.getBlockState(column.above(y)).isAir(), "the column does not rise into the player, row " + y);
+                h.assertTrue(level.getBlockState(column.east().above(y)).is(Blocks.PURPUR_PILLAR), "the pillar's other columns rose, row " + y);
+            }
+            p.moveTo(c.getX() + 6.5, c.getY(), c.getZ() + 8.5); // both step away, into the open
+            q.moveTo(c.getX() - 6.5, c.getY(), c.getZ() - 8.5);
+        });
+        int upkept = risen + FirstAscendant.ENDER_UPKEEP_TICKS + 1; // the next upkeep comes within ENDER_UPKEEP_TICKS
+        h.runAfterDelay(upkept, () -> {
+            for (int y = 0; y < FirstAscendant.PYLON_HEIGHT; y++) h.assertTrue(level.getBlockState(base.above(y)).is(Blocks.PURPUR_BLOCK), "pylon 0 rose, row " + y);
+            CoreTests.eq(h, 2, k.rods(0).size(), "then its two rods");
+            h.assertTrue(k.armed(0), "pylon 0 is armed");
+            for (int y = 0; y < pillar[2]; y++) h.assertTrue(level.getBlockState(column.above(y)).is(Blocks.PURPUR_PILLAR), "the column rose, row " + y);
+            k.realmClock(FirstAscendant.BEAM_FIRST - 1); // his next AI step reads BEAM_FIRST: pylon 0 fires
+            k.quiet(false);
+        });
+        h.runAfterDelay(upkept + FirstAscendant.BEAM_WARNING - 1, () -> AscendantKitTests.near(h, 0, onP[0], "nothing during the warning"));
+        int hit = upkept + 1 + FirstAscendant.BEAM_WARNING + 3;
+        h.runAfterDelay(hit, () -> {
+            AscendantKitTests.near(h, AscendantDamage.BEAM, onP[0], "the risen pylon 0 fires on its clock");
+            k.quiet(true);
+            for (BlockPos rod : k.rods(0)) h.assertTrue(p.gameMode.destroyBlock(rod), "the survival player breaks pylon 0's rod at " + rod.subtract(c));
+            CoreTests.eq(h, 0, k.rods(0).size(), "both rods broken: pylon 0 is silenced");
+        });
+        h.runAfterDelay(hit + 2 * FirstAscendant.ENDER_UPKEEP_TICKS + 2, () -> {
+            CoreTests.eq(h, 0, k.rods(0).size(), "two upkeeps later its rods are still broken");
+            for (int y = 0; y < 2; y++) h.assertTrue(level.getBlockState(base.above(FirstAscendant.PYLON_HEIGHT + y)).isAir(), "no rod came back, row " + y);
+            h.assertTrue(k.armed(0), "an armed pylon is never armed again");
+            h.succeed();
+        });
+    }
+
+    /** The blocks of a throne's disc, from its floor's top to its gates' lintels (the lamps), by position. */
+    private static Map<BlockPos, BlockState> throneBlocks(ServerLevel level, BlockPos c) {
+        Map<BlockPos, BlockState> out = new HashMap<>();
+        for (BlockPos p : BlockPos.betweenClosed(c.offset(-ZenithArena.HALF, -1, -ZenithArena.HALF), c.offset(ZenithArena.HALF, ZenithArena.GATE_PILLAR_HEIGHT + 1, ZenithArena.HALF))) {
+            out.put(p.immutable(), level.getBlockState(p));
+        }
+        return out;
+    }
+
+    /**
+     * Where the arena refuses his changes (fights.arenaChanges off), the pylons become marked spots: no block changes (no
+     * pillar, no pylon, no rod, no lamp: his edits are refused, none is recorded), the realm sets up two marked spots and
+     * sends their own hint, not the pylons'; let go at BEAM_FIRST, marked spot 0 warns its beam on the pylons' clock and
+     * then hits the player in the open with 20. In a batch of its own, since the config is the server's; restored when
+     * the test ends, however it ends.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ENDER_REFUSED, timeoutTicks = 200)
+    public static void refusedPylonsBecomeMarkedSpots(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_REALM_MARKED);
+        boolean before = ModConfig.ARENA_CHANGES.get();
+        ModConfig.ARENA_CHANGES.set(false);
+        TrialTestKit.afterTest(h, () -> ModConfig.ARENA_CHANGES.set(before));
+        Map<BlockPos, BlockState> throne = throneBlocks(level, c);
+        ServerPlayer p = onThrone(h, c, 6.5, 8.5); // in the open, a clear line to marked spot 0 (east)
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1);
+        k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
+        float[] onP = TrialArenaMechanicsTests.tracker(h, k, p);
+        h.runAfterDelay(5 + FirstAscendant.ENDER_RISE_TICKS, () -> {
+            CoreTests.eq(h, 1, k.realmUp(), "the Ender realm stands");
+            for (int q = 0; q < FirstAscendant.PYLON_COUNT; q++) {
+                h.assertTrue(k.marked(q), "pylon " + q + " is a marked spot");
+                CoreTests.eq(h, 0, k.rods(q).size(), "marked spot " + q + " has no rods");
+            }
+            h.assertTrue(ZenithTestKit.receivedOnActionBar(p, "message.celestialascent.hint.ender_marked"), "the marked spots' hint reached the player");
+            h.assertFalse(ZenithTestKit.receivedOnActionBar(p, "message.celestialascent.hint.ender_pylons"), "not the pylons' hint");
+        });
+        int fire = 41; // the clock at BEAM_FIRST - 1 on tick 40: his AI step on tick 41 reads BEAM_FIRST
+        h.runAfterDelay(fire - 1, () -> {
+            k.realmClock(FirstAscendant.BEAM_FIRST - 1);
+            k.quiet(false);
+        });
+        h.runAfterDelay(fire + 2, () -> h.assertFalse(level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c),
+                z -> z.shape() == Telegraph.Shape.LINE).isEmpty(), "marked spot 0 warns its beam with a line"));
+        h.runAfterDelay(fire + FirstAscendant.BEAM_WARNING - 2, () -> AscendantKitTests.near(h, 0, onP[0], "nothing during the warning"));
+        h.runAfterDelay(fire + FirstAscendant.BEAM_WARNING + 3, () -> {
+            AscendantKitTests.near(h, AscendantDamage.BEAM, onP[0], "marked spot 0's beam hits the player in the open");
+            k.quiet(true);
+            List<BlockPos> changed = new ArrayList<>();
+            for (Map.Entry<BlockPos, BlockState> e : throne.entrySet()) {
+                if (level.getBlockState(e.getKey()) != e.getValue()) changed.add(e.getKey().subtract(c));
+            }
+            CoreTests.eq(h, List.of(), changed, "blocks of the throne that changed with arena changes refused");
+            CoreTests.eq(h, 0, k.arena().count(), "no edit of his recorded");
+            h.succeed();
+        });
+    }
+
+    /**
+     * The realm survives a reload (the knight saved and loaded again, as a chunk unload and load do: the same UUID, his
+     * edits kept): saved mid-realm with pylon 1 silenced (both rods broken) and the clock at 500, he sets the realm up
+     * again with the clock at 500 (held by quiet for the check), pylon 0 with its two rods, pylon 1's body without any
+     * (armed, silent). Let go, the clock runs on from 500: pylon 0 fires at 520, 20 ticks later (its beam and the
+     * afterglow's two pulses reach the player), and the silenced pylon 1 stays silent at 600.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 240)
+    public static void aReloadKeepsTheRealm(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_REALM_RELOAD);
+        ServerPlayer p = onThrone(h, c, 6.5, 8.5); // in the open, a clear line to both pylons
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1);
+        k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
+        FirstAscendant[] now = {k};
+        float[] dealt = {0};
+        h.onEachTick(() -> { // TrialArenaMechanicsTests.tracker, for the knight before the reload and after it
+            float lost = p.getMaxHealth() - p.getHealth();
+            DamageSource src = p.getLastDamageSource();
+            if (lost > 0 && src != null && src.getEntity() instanceof FirstAscendant) dealt[0] += lost;
+            p.setHealth(p.getMaxHealth());
+        });
+        long saved = 500;
+        BlockPos silenced = c.offset(FirstAscendant.PYLONS[1][0], 0, FirstAscendant.PYLONS[1][1]);
+        int risen = 5 + FirstAscendant.ENDER_RISE_TICKS; // his first tick sets the realm up; the rods last, with a margin
+        h.runAfterDelay(risen, () -> {
+            h.assertTrue(k.armed(0) && k.armed(1), "both pylons armed");
+            for (BlockPos rod : k.rods(1)) h.assertTrue(p.gameMode.destroyBlock(rod), "the survival player breaks pylon 1's rod at " + rod.subtract(c));
+            CoreTests.eq(h, 0, k.rods(1).size(), "pylon 1 is silenced");
+            k.realmClock(saved);
+            CompoundTag tag = k.saveWithoutId(new CompoundTag());
+            k.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK); // as a chunk unload does: remove() is not called, his edits stay
+            FirstAscendant back = Ascendant.FIRST_ASCENDANT.get().create(level);
+            back.load(tag);
+            back.retune(BossTuning.legacy().withPerPlayer(0));
+            back.quiet(true); // held from the start: the clock his setup takes back stands still for the check
+            h.assertTrue(level.addFreshEntity(back), "the knight is loaded again");
+            AiRuleTests.idle(back);
+            back.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+            TrialTestKit.afterTest(h, back::discard);
+            now[0] = back;
+        });
+        int again = risen + 3 + FirstAscendant.ENDER_RISE_TICKS; // his first tick sets the realm up again; the rods last
+        h.runAfterDelay(again, () -> {
+            FirstAscendant back = now[0];
+            CoreTests.eq(h, k.getUUID(), back.getUUID(), "the same knight");
+            CoreTests.eq(h, 1, back.realmUp(), "the Ender realm stands again");
+            CoreTests.eq(h, saved, back.realmTicks(), "its clock goes on from where it stood");
+            CoreTests.eq(h, 2, back.rods(0).size(), "pylon 0 carries its two rods again");
+            for (int y = 0; y < FirstAscendant.PYLON_HEIGHT; y++) h.assertTrue(level.getBlockState(silenced.above(y)).is(Blocks.PURPUR_BLOCK), "pylon 1's body stands again, row " + y);
+            CoreTests.eq(h, 0, back.rods(1).size(), "pylon 1's broken rods stay broken");
+            for (int y = 0; y < 2; y++) h.assertTrue(level.getBlockState(silenced.above(FirstAscendant.PYLON_HEIGHT + y)).isAir(), "no rod on pylon 1, row " + y);
+            h.assertTrue(back.armed(1) && !back.marked(1), "pylon 1 is armed, silent, no marked spot");
+            back.quiet(false); // the clock runs on from 500: pylon 0 fires at 520, pylon 1 would at 600
+        });
+        int beam0 = again + 20 + FirstAscendant.BEAM_WARNING; // pylon 0's hit
+        h.runAfterDelay(beam0 - 2, () -> AscendantKitTests.near(h, 0, dealt[0], "nothing before pylon 0's beam"));
+        h.runAfterDelay(beam0 + 3, () -> AscendantKitTests.near(h, AscendantDamage.BEAM, dealt[0], "pylon 0 fires at 520 on the kept clock"));
+        h.runAfterDelay(again + 100 + FirstAscendant.BEAM_WARNING + 5, () -> {
+            AscendantKitTests.near(h, AscendantDamage.BEAM + 2 * AscendantDamage.AFTERGLOW, dealt[0],
+                    "pylon 0's beam and its afterglow's two pulses, and nothing from the silenced pylon 1 at 600");
             h.succeed();
         });
     }
