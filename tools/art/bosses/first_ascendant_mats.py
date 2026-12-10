@@ -1,33 +1,38 @@
 """Materials for first_ascendant: the First Ascendant, the knight of the Zenith.
 
-Pale gold plate with gilded edges over dark steel mail, a closed great helm whose eye slit burns pale gold, a hollow
-gold crown cut into points and set with four bezel sockets (the realm gems sit in them), a silver longsword whose
-fuller burns with the visor, and midnight cloth: a tabard with the four-pointed star of the Ascendant embroidered in
-gold, and a long cape sown with stars, torn to ribbons at the hem.
+Pale gold plate with gilded edges over dark steel mail, a crested great helm whose T-shaped visor burns white-gold, a
+tall gold crown on a pearled band set with four bezel sockets (the realm gems sit in them), its points tipped with balls
+and the front one with a burning star, a longsword whose fuller burns with the visor and whose hilt carries the star,
+and midnight cloth: a tabard with the four-pointed star of the Ascendant embroidered in gold, and a long cape sown with
+burning stars, torn to ribbons at the hem.
 
-Accent discipline: the plate carries the figure (bevels, a polished band, a cool top light, ambient occlusion); gold
-only for the trim, the emblems, the belt, the crown and the hilt; the cloth is the dark ground the plate stands on.
-The glowmask holds only the visor slit, the fuller, the heart of the star on his breastplate, the realm gems, the cape's
-brightest stars and the hidden parts B3b grows (the halo and the wing feathers)."""
+Accent discipline: the pale plate carries the figure (bevels, a polished band, a cool top light, ambient occlusion);
+rich gold only for the trim, the emblems, the belt, the fans, the crown and the hilt; the cloth is the dark ground the
+plate stands on. Light is white-gold and kept to a few places: the visor, the fuller, the breastplate's star (its heart
+and its rays), the stars on the crown and the hilt, thin filigree lines along the pauldrons', the breastplate's and the
+crown's edges, the cape's stars, the realm gems, and the hidden parts B3b grows (the halo and the wing feathers). The
+only realm colour on him is the lit gem."""
 import math
 
 import numpy as np
 
 from bosslib import fbm, hash3, palette, vnoise
-from bossfx import bevel, dither, dramp, edge_dist, mix, plane_xy, smoothstep, spec, sramp
+from bossfx import bevel, border_coords, dither, dramp, edge_dist, mix, plane_xy, smoothstep, spec, sramp
 
 TAU = 2 * math.pi
 
-PLATE = palette("#2a1c09", "#4a3311", "#6e4d1b", "#93692a", "#b5873b", "#d1a651", "#e6c26e", "#f2d58a", "#f9e7b4",
-                "#fff7e0")
+PLATE = palette("#2a1d0a", "#4b3818", "#6f572b", "#957a41", "#b59a58", "#cfb472", "#e2cb8f", "#efdcae", "#f8edcf",
+                "#fffaee")
 GOLD = palette("#1f1003", "#3a2006", "#5c340b", "#824d12", "#a8671b", "#c88526", "#e0a53b", "#f0c463", "#fbe09a",
                "#fff4d0")
-STEEL = palette("#111319", "#1b1e26", "#272b35", "#353a46", "#464c59", "#5a616f", "#727a88", "#8f97a4", "#aeb5c0")
+STEEL = palette("#08090e", "#0f1118", "#171a24", "#21252f", "#2c313d", "#3a404d", "#4d5462", "#69717f", "#8a92a0")
 CLOTH = palette("#020309", "#060914", "#0a0f20", "#0f172e", "#16203d", "#1d2a4e", "#263661", "#314374")
-VISOR = palette("#6a4914", "#b88a2e", "#f2d58a", "#fff2cc", "#fffdf5")
-BLADE = palette("#373c46", "#545b67", "#78808d", "#a0a8b4", "#c6ccd5", "#e4e8ee", "#fafbfd")
+LIGHT = palette("#6a4914", "#b88a2e", "#f2d58a", "#fff2cc", "#fffdf5")
+BLADE = palette("#33383f", "#4f5661", "#737b88", "#9ba3af", "#c3c9d2", "#e2e6ec", "#fafbfd")
 SOCKET = palette("#07060a", "#0f0d14", "#18151f", "#24202d")
 LEATHER = palette("#140b07", "#22130b", "#331d10", "#472918")
+STAR_WHITE = np.array([238.0, 242.0, 255.0])
+STAR_WARM = np.array([255.0, 246.0, 222.0])
 # The four realms' colours (zenith.Realm): the gems on his crown and their dull stones, B3b's wings and halo.
 REALM = {"elements": 0x4FC3F7, "ender": 0x3DDC97, "stars": 0xFFF2C0, "void": 0x9A5CFF}
 REALM_ORDER = ("elements", "ender", "stars", "void")
@@ -60,16 +65,35 @@ def no_glow(ctx):
     return np.zeros(ctx.N, dtype=bool)
 
 
-def star4(x, y, r, long=1.0):
+def star4(x, y, r, long=1.0, waist=0.34):
     """A four-pointed star (the Ascendant's sign) of radius r around (0, 0), its vertical points ``long`` times the
     horizontal: two crossed diamonds, which keep their points at a few texels. Returns (inside, facet): facet is +1 on
     the lit (upper left) half of each point, -1 on the other, for an embossed look."""
     ax, ay = np.abs(x), np.abs(y)
-    vert = ax / (0.34 * r) + ay / (r * long) < 1.0
-    horiz = ax / r + ay / (0.34 * r) < 1.0
+    vert = ax / (waist * r) + ay / (r * long) < 1.0
+    horiz = ax / r + ay / (waist * r) < 1.0
     inside = vert | horiz
     facet = np.where((x < 0) == (y > 0), 1.0, -1.0) * np.where(ax * long > ay, 1.0, -1.0)
     return inside, facet
+
+
+def sparkle(x, y, rx, ry, p=0.6):
+    """The Ascendant's four-pointed star drawn as a sparkle: concave sides curving into four sharp points, ``rx`` and
+    ``ry`` its half width and half height."""
+    return (np.abs(x) / rx) ** p + (np.abs(y) / ry) ** p < 1.0
+
+
+def filigree_line(ctx, d, faces, min_side=6, dash=(3, 2)):
+    """A thin line of light ``d`` texels in from a face's borders (the filigree along an edge), on ``faces`` only and
+    only on faces big enough to carry it: dashed (``dash``: texels lit, texels dark), and broken at the corners, so it
+    reads as inlay, not as an outline."""
+    if ctx.face not in faces or min(ctx.tw, ctx.th) < min_side:
+        return no_glow(ctx)
+    a, e = border_coords(ctx)
+    i, j, tw, th = ctx.i, ctx.j, ctx.tw, ctx.th
+    corner = (np.minimum(i, tw - 1 - i) < d + 2) & (np.minimum(j, th - 1 - j) < d + 2)
+    on = np.mod(a, dash[0] + dash[1]) < dash[0]
+    return (e == d) & ~corner & on
 
 
 # =============================================================================== plate
@@ -77,32 +101,39 @@ def star4(x, y, r, long=1.0):
 def plate_value(ctx, polish=1.0):
     """The polished plate's ramp position: a bright band near the top of each side face and a dark reflection below it,
     bevels, the top light, a cool specular, ambient occlusion."""
-    v = 0.56 + (fbm(ctx.p, 0.4, 2, 31) - 0.5) * 0.06
+    v = 0.55 + (fbm(ctx.p, 0.4, 2, 31) - 0.5) * 0.06
     if side_face(ctx):
         t = ctx.t
-        v = v + polish * (0.26 * np.exp(-((t - 0.2) / 0.14) ** 2) - 0.2 * np.exp(-((t - 0.64) / 0.13) ** 2)
-                          + 0.06 * (t > 0.86))
+        v = v + polish * (0.27 * np.exp(-((t - 0.18) / 0.13) ** 2) - 0.22 * np.exp(-((t - 0.62) / 0.13) ** 2)
+                          + 0.07 * (t > 0.86))
     else:
-        v = v + (0.16 if ctx.face == "up" else -0.2)
-    return v + bevel(ctx, 2.2, 0.24, 0.24) + tone(ctx, 0.55) + 0.2 * spec(ctx, 8)
+        v = v + (0.18 if ctx.face == "up" else -0.22)
+    return v + bevel(ctx, 2.2, 0.26, 0.26) + tone(ctx, 0.55) + 0.2 * spec(ctx, 8)
 
 
 def gilded(ctx, v, width=1.0, line=True):
-    """Gold edging along a plate's borders (``width`` texels) with a dark engraved line inside it."""
+    """Gold edging along a plate's borders (``width`` texels) with a dark engraved line inside it; the gold's top edge
+    catches the light."""
     d = edge_dist(ctx)
     rim = d < width
     rgb = sramp(PLATE, v + dither(ctx, 0.04))
-    rgb[rim] = sramp(GOLD, v[rim] + 0.1 + dither(ctx, 0.04)[rim])
+    gv = v + 0.08 + 0.16 * (ctx.j == 0) - 0.12 * (ctx.j == ctx.th - 1) + dither(ctx, 0.04)
+    rgb[rim] = sramp(GOLD, gv[rim])
     if line and min(ctx.tw, ctx.th) >= 6:
         groove = (d >= width) & (d < width + 1)
-        rgb[groove] = sramp(PLATE, v[groove] - 0.24)
+        rgb[groove] = sramp(PLATE, v[groove] - 0.26)
     return rgb
 
 
-def plate(ctx, polish=1.0, edge=1.0, lace=False, emblem=False):
+def light_on(rgb, mask, v=0.55, pal=LIGHT):
+    """Paint light (white-gold, or ``pal``) onto ``mask``."""
+    rgb[mask] = sramp(pal, np.full(int(mask.sum()), v))
+    return rgb
+
+
+def plate(ctx, polish=1.0, edge=1.0, lace=False, glow_faces=()):
     """Pale gold plate, gilded at its edges. ``lace``: a second, inset gold line on its big faces (the pauldrons' top
-    lame, the backplate); ``emblem``: the four-pointed star embossed at the centre of the front face, over a raised
-    ridge down the middle (the breastplate)."""
+    lame, the backplate); ``glow_faces``: the faces whose engraved line is filigree of light."""
     v = plate_value(ctx, polish)
     rgb = gilded(ctx, v, edge)
     big = min(ctx.tw, ctx.th) >= 8
@@ -110,40 +141,180 @@ def plate(ctx, polish=1.0, edge=1.0, lace=False, emblem=False):
         d = edge_dist(ctx)
         inset = (d >= 3) & (d < 4)
         rgb[inset] = sramp(GOLD, v[inset] + 0.04)
-    if emblem and ctx.face == "north":
+    glow = filigree_line(ctx, int(edge), glow_faces)
+    rgb = light_on(rgb, glow, 0.78, GOLD)
+    return rgb, 255, glow
+
+
+def breastplate(ctx):
+    """The breastplate: plate, gilded, a raised ridge down its middle, and the Ascendant's four-pointed star large on
+    its front as a sparkle, burning: faceted white-gold (its lit facets brighter) inside a gold rim and a dark sunk
+    outline, a thin ring of light behind it, its heart a burning stone (its own cube). A dashed filigree line of light
+    runs along the front's top and sides inside the gilding."""
+    v = plate_value(ctx, 1.0)
+    rgb = gilded(ctx, v, 1.0)
+    glow = no_glow(ctx)
+    if ctx.face == "north":
         x, y = face_units(ctx)
         ridge = np.abs(x) < 0.5
         rgb[ridge] = sramp(PLATE, v[ridge] + 0.14 - 0.2 * (x[ridge] > 0))
-        y = y - ctx.params.get("emblem_y", 0.3)
-        r = ctx.params.get("emblem_r", 2.4)
-        inside, facet = star4(x, y, r, 1.3)
-        halo = ~inside & star4(x, y, r + 0.6, 1.3)[0]
-        rgb[halo] = sramp(PLATE, v[halo] - 0.24)
-        rgb[inside] = sramp(GOLD, v[inside] + 0.16 * facet[inside] + 0.08)
-        core = np.maximum(np.abs(x), np.abs(y)) < 0.5
-        rgb[core] = VISOR[3]
-        return rgb, 255, core
+        y = y - 0.1
+        inside = sparkle(x, y, 3.45, 3.9, 0.74)
+        core = sparkle(x, y, 2.95, 3.4, 0.74)
+        outline = ~inside & sparkle(x, y, 4.0, 4.45, 0.74)
+        rgb[outline] = sramp(PLATE, v[outline] - 0.34)
+        r = np.sqrt(x * x + y * y)
+        ring = (np.abs(r - 2.45) < 0.3) & ~inside & ~outline
+        rgb[ring] = sramp(GOLD, np.full(int(ring.sum()), 0.86))
+        facet = np.where((x < 0) == (y > 0), 1.0, -1.0) * np.where(np.abs(x) * 1.17 > np.abs(y), 1.0, -1.0)
+        rim = inside & ~core
+        rgb[rim] = sramp(GOLD, 0.74 + 0.14 * facet[rim])
+        rgb[core] = sramp(LIGHT, 0.72 + 0.16 * facet[core])
+        fil = filigree_line(ctx, 1, ("north",), dash=(5, 2)) & ~outline & ~inside & (ctx.j < ctx.th - 3)
+        rgb = light_on(rgb, fil, 0.7, GOLD)
+        glow = core | fil | ring
+    return rgb, 255, glow
+
+
+def plackart(ctx):
+    """The plackart over the waist: plate, gilded, the breastplate's ridge continued."""
+    v = plate_value(ctx, 0.9)
+    rgb = gilded(ctx, v, 1.0, line=False)
+    if ctx.face == "north":
+        x, _ = face_units(ctx)
+        ridge = np.abs(x) < 0.5
+        rgb[ridge] = sramp(PLATE, v[ridge] + 0.14 - 0.2 * (x[ridge] > 0))
     return rgb, 255, no_glow(ctx)
 
 
 def pauldron(ctx):
-    """A shoulder lame: plate, gilded; the largest lame has a second, inset gold line."""
-    return plate(ctx, polish=1.0, edge=1.0, lace=ctx.params.get("lace", False))
+    """A shoulder lame: plate, gilded; the largest lame has a second, inset gold line, and on its top its engraved line
+    is a dashed filigree line of light."""
+    lace = ctx.params.get("lace", False)
+    return plate(ctx, polish=1.0, edge=1.0, lace=lace, glow_faces=("up",) if lace else ())
 
 
-def gold(ctx, polish=1.0, bands=False):
-    """Polished gold (trim, belt plaques, cuffs, the crossguard)."""
+def haute(ctx):
+    """The standing neck guard on a pauldron: plate with a heavy gold top edge, a line of light under it on the outer
+    face."""
+    v = plate_value(ctx, 0.9)
+    rgb = gilded(ctx, v, 1.0, line=False)
+    top = side_face(ctx) & (ctx.j < 2)
+    rgb[top] = sramp(GOLD, v[top] + 0.12 + 0.1 * (ctx.j[top] == 0))
+    outer = "west" if ctx.params.get("side", -1) < 0 else "east"
+    glow = (ctx.j == 2) & (ctx.i > 0) & (ctx.i < ctx.tw - 1) & (np.mod(ctx.i, 5) < 3)
+    glow &= np.full(ctx.N, ctx.face == outer)
+    rgb = light_on(rgb, glow, 0.78, GOLD)
+    return rgb, 255, glow
+
+
+def lame(ctx):
+    """A lame (tassets, the rerebrace, the instep): plate whose lower edge is a band of gold, an engraved line above it."""
+    v = plate_value(ctx, 0.8) - 0.03 * ctx.params.get("lame", 0)
+    rgb = sramp(PLATE, v + dither(ctx, 0.04))
+    if side_face(ctx):
+        hb = ctx.th - 1 - ctx.j
+        band = hb < 2
+        rgb[band] = sramp(GOLD, v[band] + 0.06 + 0.12 * (hb[band] == 1))
+        groove = hb == 2
+        rgb[groove] = sramp(PLATE, v[groove] - 0.24)
+        top = ctx.j == 0
+        rgb[top] = sramp(PLATE, v[top] + 0.16)
+    return rgb, 255, no_glow(ctx)
+
+
+def cuisse(ctx):
+    """The thigh plate: plate, gilded at the bottom and the sides, a soft ridge down its front."""
+    v = plate_value(ctx, 0.9)
+    if ctx.face == "north":
+        x, _ = face_units(ctx)
+        v = v + 0.1 * (np.abs(x) < 0.5) - 0.08 * ((x > 0.5) & (x < 1.0))
+    return gilded(ctx, v, 1.0, line=False), 255, no_glow(ctx)
+
+
+def greave(ctx):
+    """The greave: plate, gilded; a sharp ridge down the shin, lit on its left, shaded on its right."""
+    v = plate_value(ctx, 0.9)
+    if ctx.face == "north":
+        x, _ = face_units(ctx)
+        v = v + 0.16 * ((x > -0.5) & (x <= 0)) - 0.16 * ((x > 0) & (x < 0.5))
+    return gilded(ctx, v, 1.0, line=False), 255, no_glow(ctx)
+
+
+def poleyn(ctx):
+    """A poleyn or couter: a domed plate, gilded, with a gold boss in the middle of its front."""
+    v = plate_value(ctx, 0.7)
+    rgb = gilded(ctx, v, 1.0, line=False)
+    if ctx.face in ("north", "south"):
+        x, y = face_units(ctx)
+        r = np.sqrt(x * x + y * y)
+        boss = r < 0.85
+        rgb[boss] = sramp(GOLD, 0.62 + 0.25 * (x[boss] < 0) * (y[boss] > 0) - 0.18 * (x[boss] > 0.2))
+    return rgb, 255, no_glow(ctx)
+
+
+def fan(ctx):
+    """The fan of a poleyn or couter: gold, fluted with grooves, its rim bright."""
+    v = 0.56 + (fbm(ctx.p, 0.45, 2, 33) - 0.5) * 0.08 + bevel(ctx, 1.5, 0.22, 0.22) + tone(ctx, 0.35) + 0.14 * spec(ctx, 8)
+    if side_face(ctx):
+        v = v - 0.2 * (np.mod(ctx.i, 2) == 1) * (edge_dist(ctx) > 0)
+    return sramp(GOLD, v + dither(ctx, 0.05)), 255, no_glow(ctx)
+
+
+def sabaton(ctx):
+    """The sabaton's sole: plate in lames across the foot, a dark sole edge."""
+    v = plate_value(ctx, 0.5)
+    rgb = sramp(PLATE, v + dither(ctx, 0.04))
+    if ctx.face == "up":
+        lines = np.mod(ctx.j, 3) == 0
+        rgb[lines] = sramp(GOLD, v[lines] - 0.02)
+    if side_face(ctx):
+        sole = ctx.j >= ctx.th - 1
+        rgb[sole] = sramp(PLATE, v[sole] - 0.35)
+    return rgb, 255, no_glow(ctx)
+
+
+def cheek(ctx):
+    """A cheek plate of the helm: plate, gilded, a row of breathing slits on its outer face."""
+    v = plate_value(ctx, 0.8)
+    rgb = gilded(ctx, v, 1.0, line=False)
+    outer = "west" if ctx.params.get("side", -1) < 0 else "east"
+    if ctx.face == outer:
+        x, _ = face_units(ctx)
+        slit = (np.mod(ctx.j, 3) == 1) & (ctx.j > 2) & (ctx.j < ctx.th - 3) & (np.abs(x) < 1.0)
+        rgb[slit] = SOCKET[2]
+    return rgb, 255, no_glow(ctx)
+
+
+# =============================================================================== gold
+
+def gold_value(ctx, polish=1.0):
     v = 0.56 + (fbm(ctx.p, 0.45, 2, 33) - 0.5) * 0.08
     if side_face(ctx):
         t = ctx.t
         v = v + polish * (0.22 * np.exp(-((t - 0.22) / 0.18) ** 2) - 0.12 * np.exp(-((t - 0.66) / 0.15) ** 2))
     else:
         v = v + (0.12 if ctx.face == "up" else -0.14)
-    v = v + bevel(ctx, 2.0, 0.24, 0.22) + tone(ctx) + 0.16 * spec(ctx, 8)
+    return v + bevel(ctx, 2.0, 0.24, 0.22) + tone(ctx) + 0.16 * spec(ctx, 8)
+
+
+def gold(ctx, polish=1.0, bands=False):
+    """Polished gold (trim, plaques, cuffs, quillons)."""
+    v = gold_value(ctx, polish)
     if bands and side_face(ctx):
         y = (1 - ctx.t) * ctx.th
         v = v - 0.2 * (np.mod(y, 4) < 1) + 0.08 * (np.mod(y - 1, 4) < 1)
     return sramp(GOLD, v + dither(ctx, 0.05)), 255, no_glow(ctx)
+
+
+def crest(ctx):
+    """The crest along the crown of the helm: gold, a bright ridge along its top."""
+    v = gold_value(ctx, 0.5)
+    rgb = sramp(GOLD, v + dither(ctx, 0.05))
+    if ctx.face == "up":
+        x, _ = face_units(ctx)
+        rgb[x < 0] = sramp(GOLD, v[x < 0] + 0.2)
+    return rgb, 255, no_glow(ctx)
 
 
 def belt(ctx):
@@ -160,13 +331,13 @@ def belt(ctx):
     return rgb, 255, no_glow(ctx)
 
 
-def buckle(ctx):
-    """The belt's buckle: gold, its front set with the four-pointed star."""
+def emblem_gold(ctx, r, long):
+    """Gold with the four-pointed star raised on its front, framed."""
     rgb, a, g = gold(ctx)
     if ctx.face == "north":
         x, y = face_units(ctx)
-        inside, facet = star4(x, y, 1.1, 0.9)
-        rgb[inside] = sramp(GOLD, 0.82 + 0.1 * facet[inside])
+        inside, facet = star4(x, y, r, long)
+        rgb[inside] = sramp(GOLD, 0.84 + 0.1 * facet[inside])
         frame = edge_dist(ctx) < 1
         rgb[frame] = GOLD[7]
     return rgb, a, g
@@ -176,7 +347,7 @@ def buckle(ctx):
 
 def mail(ctx):
     """Dark steel mail: staggered rings (a bright dot over a dark gap each), darkening downwards and in the occlusion."""
-    v = 0.5 + (fbm(ctx.p, 0.6, 2, 37) - 0.5) * 0.1 + tone(ctx, 0.6)
+    v = 0.48 + (fbm(ctx.p, 0.6, 2, 37) - 0.5) * 0.1 + tone(ctx, 0.6)
     if side_face(ctx):
         v = v + 0.1 * (0.5 - ctx.t)
     i, j = ctx.i, ctx.j
@@ -200,67 +371,92 @@ def gauntlet(ctx):
     return rgb, 255, no_glow(ctx)
 
 
-# =============================================================================== the helm and the crown
-
-def helm(ctx):
-    """The great helm's shell: plate, a gilded rim at the crown line and the neck, a raised ridge over the top."""
+def vambrace(ctx):
+    """The vambrace: plate, gilded at its ends, a raised ridge down its outer face."""
     v = plate_value(ctx, 0.9)
     rgb = sramp(PLATE, v + dither(ctx, 0.04))
     if side_face(ctx):
-        low = ctx.t > 0.88
+        ends = (ctx.j < 1) | (ctx.j >= ctx.th - 2)
+        rgb[ends] = sramp(GOLD, v[ends] + 0.06)
+        mid = (np.abs(ctx.s - 0.5) < 0.13) & ~ends
+        rgb[mid] = sramp(PLATE, v[mid] + 0.12)
+    return rgb, 255, no_glow(ctx)
+
+
+# =============================================================================== the helm and the crown
+
+def helm(ctx):
+    """The great helm's shell: plate, a gilded rim at the neck."""
+    v = plate_value(ctx, 0.9)
+    rgb = sramp(PLATE, v + dither(ctx, 0.04))
+    if side_face(ctx):
+        low = ctx.t > 0.9
         rgb[low] = sramp(GOLD, v[low] + 0.04)
-        if ctx.face in ("east", "west"):
-            # breathing holes on the cheeks: a few dark dots in two short rows
-            x, y = face_units(ctx)
-            hole = (np.mod(ctx.i, 3) == 1) & ((ctx.j == int(ctx.th * 0.62)) | (ctx.j == int(ctx.th * 0.62) + 2))
-            front = ((ctx.s > 0.6) & (ctx.s < 0.9)) if ctx.face == "west" else np.zeros(ctx.N, dtype=bool)
-            rgb[hole & front] = SOCKET[3]
-    if ctx.face == "up":
-        x, _ = face_units(ctx)
-        r = np.abs(x) < 0.5
-        rgb[r] = sramp(PLATE, v[r] + 0.2)
     return rgb, 255, no_glow(ctx)
 
 
 def visor(ctx):
-    """The helm's face plate: a burning eye slit across it under a gilded brow, a gilded strip down from it."""
+    """One half of the helm's face (``side`` -1 his right, 1 his left; the halves meet in a ridge down the middle): a
+    gilded brow band at the top, the eye slit under it running out from the ridge, the breathing slot down the ridge,
+    together a burning T framed by a gilded lip; above the slit the ridge is a raised gold strip, and below it a few
+    breathing holes."""
     v = plate_value(ctx, 0.8)
-    rgb = sramp(PLATE, v + dither(ctx, 0.04))
+    rgb = gilded(ctx, v, 1.0, line=False)
     glow = no_glow(ctx)
     if ctx.face == "north":
-        x, y = face_units(ctx)
+        W = ctx.tw / 2.0
         H = ctx.th / 2.0
-        yt = H / 2 - y                                   # units below the plate's top edge
+        xi = (1 - ctx.s if ctx.params.get("side", -1) < 0 else ctx.s) * W - 0.25   # units out from the ridge
+        yt = ctx.t * H                                   # units below the plate's top edge
         sy = ctx.params.get("slit", 1.0)
-        slit = (np.abs(yt - sy) < 0.5) & (np.abs(x) < ctx.tw / 4.0 - 0.6)
-        brow = (np.abs(yt - sy + 0.75) < 0.26) & (np.abs(x) < ctx.tw / 4.0 - 0.3)
-        rgb[brow] = sramp(GOLD, v[brow] + 0.1)
-        strip = (np.abs(x) < 0.5) & (yt > sy + 0.5)
-        rgb[strip] = sramp(GOLD, v[strip] + 0.06 * (x[strip] < 0) - 0.02)
-        core = slit & (np.abs(yt - sy) < 0.26) & (np.abs(x) < ctx.tw / 4.0 - 1.0)
-        rgb[slit] = VISOR[2]
-        rgb[core] = VISOR[4]
-        glow = slit
+        brow = yt < 1.0
+        rgb[brow] = sramp(GOLD, v[brow] + 0.1 + 0.12 * (ctx.j[brow] == 0) - 0.12 * (ctx.j[brow] == 1))
+        slit = (np.abs(yt - sy) < 0.5) & (xi < W - 1.05)
+        slot = (xi < 0.5) & (yt > sy) & (yt < H - 1.0)
+        t_mask = slit | slot
+        lip = ~t_mask & ~brow & (((np.abs(yt - sy) < 1.0) & (xi < W - 0.55)) | ((xi < 1.0) & (yt > sy) & (yt < H - 0.5)))
+        rgb[lip] = sramp(GOLD, v[lip] + 0.04 + 0.12 * (yt[lip] < sy))
+        ridge = (xi < 0.5) & ~brow & (yt < sy - 0.5)
+        rgb[ridge] = sramp(GOLD, v[ridge] + 0.22)
+        holes = ~lip & ~t_mask & (yt > sy + 1.5) & (yt < H - 1.2) & (xi > 1.4) & (xi < W - 0.9)
+        holes &= (np.mod(ctx.i, 2) == 0) & (np.mod(ctx.j, 2) == 1)
+        rgb[holes] = SOCKET[2]
+        core = (slit & (np.abs(yt - sy) < 0.26) & (xi < W - 1.4)) | (slot & (xi < 0.26))
+        rgb[t_mask] = LIGHT[1]
+        rgb[core] = LIGHT[3]
+        glow = t_mask
     return rgb, 255, glow
 
 
+# The crown: a hollow band (its lower edge at CROWN_Y0, head space) and a hollow box on it (the points' box: 9 x 4 x 9,
+# drawn 0.06 inside the band) whose faces are cut into points: a broad one in the middle of each side, half a broad one
+# at each end (the halves of two sides meet round the corner as one point) and a small one between. The broad points
+# carry balls (their own cubes, ``BALLS``), the front's middle one a burning star (its own cube, STAR_Y above the box's
+# lower edge). Points per face: (centre, units from the face's middle; half width at the base; height of the tip above
+# the box's lower edge).
+CROWN_Y0 = 43.6
+CROWN_HALF = 4.44                   # half the points' box's width (it is 9 wide, drawn 0.06 in)
+CORNER_TIP, MID_TIP, FRONT_TIP = 2.5, 2.7, 2.85
+POINTS = {
+    "north": ((-CROWN_HALF, 1.6, CORNER_TIP), (-2.2, 0.6, 1.3), (0.0, 1.5, FRONT_TIP), (2.2, 0.6, 1.3),
+              (CROWN_HALF, 1.6, CORNER_TIP)),
+    "side": ((-CROWN_HALF, 1.6, CORNER_TIP), (-2.2, 0.6, 1.3), (0.0, 1.5, MID_TIP), (2.2, 0.6, 1.3),
+             (CROWN_HALF, 1.6, CORNER_TIP)),
+}
+STAR_Y = 3.45
+# The balls on the broad points: (x, z, the tip's height above the points' box's lower edge), head space.
+BALLS = tuple((x, z, CORNER_TIP) for x in (-CROWN_HALF, CROWN_HALF) for z in (-4.24, 4.64)) + (
+    (-CROWN_HALF, 0.2, MID_TIP), (CROWN_HALF, 0.2, MID_TIP), (0.0, 4.64, MID_TIP))
 # The gem sockets on the band's front, from his right (-x) to his left: Elements, Ender, Stars, Void (model x, units).
 SOCKET_X = (-2.85, -0.95, 0.95, 2.85)
-SOCKET_Y = 1.25      # above the band's bottom edge
+SOCKET_Y = 1.5       # above the band's bottom edge
 SOCKET_R = 0.78      # the bezel's half width; the stone's is 0.43
-CROWN_BAND = 2.5
-CROWN_POINTS = {   # (centre along the face, units from its middle; half width at the base; height above the band)
-    "north": [(-4.0, 1.0, 1.9), (-2.0, 1.05, 2.6), (0.0, 1.15, 3.4), (2.0, 1.05, 2.6), (4.0, 1.0, 1.9)],
-    "south": [(-4.0, 1.0, 1.9), (-2.0, 1.05, 2.4), (0.0, 1.1, 2.8), (2.0, 1.05, 2.4), (4.0, 1.0, 1.9)],
-    "side": [(-4.0, 1.0, 1.9), (-2.0, 1.05, 2.4), (0.0, 1.1, 2.8), (2.0, 1.05, 2.4), (4.0, 1.0, 1.9)],
-}
-BALL_R = 0.55
 
 
-def crown(ctx):
-    """The crown: a hollow gold box. The lower 2.5 units of each side are the band, raised rims above and below; on
-    the front four bezels hold the realm stones, dull until their gem is lit (the gem bones sit over them). Above the band
-    the sides are cut into points, each topped by a gold ball, the front's above the stones. Top and bottom are open."""
+def crown_band(ctx):
+    """The crown's band: a hollow gold box, its top and bottom open. A pearled rim along the top, a raised rim below,
+    the face between them recessed, and a filigree line of light under the pearls; on the front four bezels hold the
+    realm stones, dull until their gem is lit (the gem bones sit over them)."""
     if ctx.face in ("up", "down"):
         return np.zeros((ctx.N, 3)), 0, no_glow(ctx)
     H = ctx.th / 2.0
@@ -270,44 +466,82 @@ def crown(ctx):
     else:
         f, W = lp(ctx, 2), ctx.hi[2] - ctx.lo[2]
     xs = (f - 0.5) * W                                    # units from the face's middle, along the cube's own axis
-    band = yb < CROWN_BAND
-    inside = band.copy()
     v = 0.58 + (fbm(ctx.pw, 0.5, 2, 41) - 0.5) * 0.06 + tone(ctx, 0.35)
-    ball = np.zeros(ctx.N, dtype=bool)
-    ball_v = np.zeros(ctx.N)
-    for cx, hw, hgt in CROWN_POINTS.get(ctx.face, CROWN_POINTS["side"]):
-        top = hgt - BALL_R
-        h = (yb - CROWN_BAND) / top
-        half = hw * np.clip(1 - h, 0, 1) ** 0.9 + 0.1
-        dx = xs - cx
-        on = (yb >= CROWN_BAND - 0.01) & (h <= 1.0) & (np.abs(dx) <= half)
-        inside |= on
-        v = np.where(on, v + 0.18 * (dx < -0.1) - 0.1 * (dx > 0.15) + 0.06 * h, v)
-        rr = np.sqrt(dx ** 2 + (yb - CROWN_BAND - top) ** 2)
-        b = rr < BALL_R
-        ball |= b
-        ball_v = np.where(b, 0.97 - 0.3 * ((dx > -0.1) | (yb < CROWN_BAND + top - 0.1)), ball_v)
-    inside |= ball
-    rgb = sramp(GOLD, v + dither(ctx, 0.04))
-    rgb[ball] = sramp(GOLD, ball_v[ball])
-    rim_t = band & (yb > CROWN_BAND - 0.5)
-    rim_b = band & (yb < 0.5)
-    mid = band & ~rim_t & ~rim_b
-    rgb[rim_t] = sramp(GOLD, v[rim_t] + 0.2)
-    rgb[rim_b] = sramp(GOLD, v[rim_b] + 0.06)
-    rgb[mid] = sramp(GOLD, v[mid] - 0.1)
+    rgb = sramp(GOLD, v - 0.1 + dither(ctx, 0.04))
+    pearl = ctx.j < 2
+    k = np.mod(ctx.i, 3)
+    pv = np.where(k == 2, 0.3, np.where((k == 0) & (ctx.j == 0), 0.98, np.where((k == 1) & (ctx.j == 1), 0.55, 0.78)))
+    rgb[pearl] = sramp(GOLD, pv[pearl])
+    rim_b = ctx.j >= ctx.th - 2
+    rgb[rim_b] = sramp(GOLD, v[rim_b] + 0.08 + 0.12 * (ctx.j[rim_b] == ctx.th - 2))
+    glow = ctx.j == 2
+    rgb[glow] = GOLD[8]
     if ctx.face == "north":
         for k, cx in enumerate(SOCKET_X):
             dx, dy = xs - cx, yb - SOCKET_Y
             d = np.maximum(np.abs(dx), np.abs(dy))
-            bez = band & (d < SOCKET_R)
-            stone = band & (d < SOCKET_R - 0.35)
+            bez = d < SOCKET_R
+            stone = d < SOCKET_R - 0.35
             rgb[bez] = sramp(GOLD, v[bez] + 0.26 - 0.22 * ((dx[bez] > 0) | (dy[bez] < 0)))
             c = rgb_of(REALM[REALM_ORDER[k]])
             lit = (dx < 0) & (dy > 0)
             rgb[stone] = c * 0.22 + 10 + (c * 0.18 + 18) * lit[stone][:, None]
+            glow &= ~bez
+    return rgb, 255, glow
+
+
+def crown_fleurons(ctx):
+    """The crown's points: a hollow gold box, top and bottom open, each side cut into its points (``POINTS``), each lit
+    on its left half and shaded on its right with a dark line along its edges."""
+    if ctx.face in ("up", "down"):
+        return np.zeros((ctx.N, 3)), 0, no_glow(ctx)
+    H = ctx.th / 2.0
+    yb = (1 - ctx.t) * H                                  # units above the box's lower edge
+    if ctx.face in ("north", "south"):
+        f, W = lp(ctx, 0), ctx.hi[0] - ctx.lo[0]
+    else:
+        f, W = lp(ctx, 2), ctx.hi[2] - ctx.lo[2]
+    xs = (f - 0.5) * W
+    pts = POINTS["north"] if ctx.face == "north" else POINTS["side"]
+    v = gold_value(ctx, 0.3)
+    inside = yb < 0.55
+    shade = np.zeros(ctx.N)
+    edge = np.zeros(ctx.N, dtype=bool)
+    for cx, hw, tip in pts:
+        dx = xs - cx
+        h = np.clip(yb / tip, 0, 1)
+        half = hw * (1 - h) ** 0.85 + 0.2
+        on = (yb <= tip) & (np.abs(dx) <= half)
+        inside |= on
+        lit = (dx < 0) if abs(cx) < 1 else (dx * np.sign(cx) < 0)     # a corner half: lit on the face's inner side
+        shade = np.where(on, np.where(lit, 0.16, -0.12) + 0.2 * h, shade)
+        edge |= on & (half - np.abs(dx) < 0.5) & (h > 0.1)
+    rgb = sramp(GOLD, v + shade + dither(ctx, 0.05))
+    rgb[edge] = sramp(GOLD, (v + shade)[edge] - 0.2)
     return rgb, np.where(inside, 255, 0), no_glow(ctx)
 
+
+def finial(ctx):
+    """A ball on a crown point: gold, bright at its upper left and dark at its lower right."""
+    x, y = plane_xy(ctx)
+    k = 0.66 + 0.2 * (y - x) * 0.5 + (0.14 if ctx.face == "up" else 0.0) - (0.3 if ctx.face == "down" else 0.0)
+    return sramp(GOLD, k + tone(ctx, 0.2)), 255, no_glow(ctx)
+
+
+def burning_star(ctx):
+    """A star-cut stone (a diamond, its cube turned 45 degrees): white-gold, burning, its heart white, a gold rim."""
+    x, y = plane_xy(ctx)
+    r = np.maximum(np.abs(x), np.abs(y))
+    rgb = sramp(LIGHT, 0.95 - 0.5 * r + 0.15 * (y - x) * 0.5)
+    glow = np.ones(ctx.N, dtype=bool)
+    if min(ctx.tw, ctx.th) >= 4:
+        edge = edge_dist(ctx) < 1
+        rgb[edge] = sramp(GOLD, np.full(int(edge.sum()), 0.8))
+        glow = ~edge
+    return rgb, 255, glow
+
+
+# =============================================================================== gems
 
 def gem(colour):
     """A realm gem, lit: a cabochon of its colour, bright in the middle and towards the upper left, deeper at its rim,
@@ -354,13 +588,10 @@ def tabard(ctx):
     side = W / 2 - np.abs(x)
     border = (side < 0.95) & (side > 0.3)
     rgb[border] = sramp(GOLD, (0.56 + 0.06 * fo + tone(ctx, 0.3) - 0.04 * ctx.t)[border])
-    # the emblem
     ey = ctx.params.get("emblem_y", 3.6)
     sx, sy = x, ey - yd
     inside, facet = star4(sx, sy, 2.0, 1.4)
-    m = inside
-    rgb[m] = sramp(GOLD, 0.62 + 0.08 * facet[m] + 0.04 * fo[m])
-    # the hem: a long ragged point with a few notches; a thin gold line follows the cut
+    rgb[inside] = sramp(GOLD, 0.62 + 0.08 * facet[inside] + 0.04 * fo[inside])
     rag = vnoise(np.c_[x * 1.9 + 7, np.zeros(ctx.N), np.zeros(ctx.N)], 1.0, 51)
     point = H - (1.6 + 1.4 * np.abs(x) / (W / 2)) - 0.9 * rag
     notch = (np.abs(np.mod(x + 0.7, 2.3) - 1.15) < 0.32) & (yd > point - 1.0)
@@ -371,13 +602,12 @@ def tabard(ctx):
 
 
 def cape(ctx):
-    """The cape: midnight cloth in deep pleats, a gold border at the shoulders and down its sides, sown with silver stars
-    (the brightest glow), the Ascendant's star faded on the back, and torn: long ragged tails at the hem, rents, moth
-    holes and frayed sides, each torn edge lighter where the cloth thins.
+    """The cape: midnight cloth in deep pleats, a gold border at the shoulders and down its sides, sown with stars that
+    burn as pinpoints (a few larger, with a four-rayed twinkle), the Ascendant's star faded on the back, and torn: long
+    ragged tails at the hem, rents, moth holes and frayed sides, each torn edge lighter where the cloth thins.
 
     params: v0/v1 (the panel's span of the whole cape, 0 at the shoulders, 1 at the hem), total (the cape's length in
-    units), pid (panel id: its own tears), side (-1/0/1: the side panels have no star), x0 (the panel's left edge across
-    the whole cape, units, for the emblem)."""
+    units), pid (panel id: its own tears), side (-1/0/1: the side panels have no star)."""
     prm = ctx.params
     v0, v1, pid = prm.get("v0", 0.0), prm.get("v1", 1.0), prm.get("pid", 0)
     total = prm.get("total", 30.0)
@@ -393,7 +623,6 @@ def cape(ctx):
     base = 0.48 + 0.2 * fold + 0.2 * lit + (fbm(P, 0.35, 3, 63) - 0.5) * 0.06 - 0.12 * v
     base += ((ctx.i + ctx.j) % 2) * 0.008 - ctx.ao * 0.3 + 0.1 * np.clip(1 - Y / 2.5, 0, 1)
     rgb = dramp(CLOTH, base, ctx, 0.35)
-    # gold border: along the shoulders and down the outer edges of the whole cape
     side = prm.get("side", 0)
     top = (Y > 0.5) & (Y < 1.3)
     rgb[top] = sramp(GOLD, 0.55 + 0.08 * fold[top] - 0.1 * ctx.ao[top])
@@ -401,20 +630,25 @@ def cape(ctx):
         outer = (ctx.s > 0.86) if side > 0 else (ctx.s < 0.14)
         sb = outer & (Y > 1.3) & (v < 0.9)
         rgb[sb] = sramp(GOLD, 0.48 + 0.08 * fold[sb] - 0.15 * v[sb])
-    # the faded star on the back (centre panel only)
     if not side:
         ex, ey = X, Y - prm.get("emblem_at", 9.0)
         inside, facet = star4(ex, ey, 3.6, 1.45)
         ring = (np.abs(np.sqrt(ex * ex + ey * ey) - 2.0) < 0.22) & ~inside
         m = inside | ring
         rgb[m] = mix(rgb[m], sramp(GOLD, 0.45 + 0.08 * facet[m] + 0.06 * fold[m]), 0.75)
-    # stars sown on the cloth: small silver ones, a few bright ones that glow
-    h = hash3(ctx.i, ctx.j + int(v0 * 997), np.full(ctx.N, pid * 3 + ctx.index), 67)
-    star = (h > 0.986) & (v > 0.12)
-    bright = (h > 0.9965) & (v > 0.12)
-    rgb[star] = np.array([176.0, 186.0, 214.0])
-    rgb[bright] = rgb_of(REALM["stars"])
-    glow = bright.copy()
+    # the stars, burning pinpoints; the largest twinkle with four short rays
+    seed = np.full(ctx.N, pid * 3 + ctx.index)
+    jj = ctx.j + int(v0 * 997)
+    h = hash3(ctx.i, jj, seed, 67)
+    star = (h > 0.981) & (v > 0.1) & (Y > 1.5)
+    big = np.zeros(ctx.N, dtype=bool)
+    for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        hn = hash3(ctx.i + di, jj + dj, seed, 67)
+        big |= (hn > 0.997)
+    big &= (v > 0.1) & (Y > 1.5) & ~star
+    rgb[star] = np.where((h[star] > 0.993)[:, None], STAR_WARM[None, :], STAR_WHITE[None, :])
+    rgb[big] = STAR_WHITE * 0.62 + rgb[big] * 0.2
+    glow = star | big
     # the tears (binary alpha)
     sx = np.abs(ctx.s - 0.5) * 2
     tails = vnoise(np.c_[X * 0.7 + pid * 13, np.zeros(ctx.N), np.zeros(ctx.N)], 1.0, 71)
@@ -430,17 +664,16 @@ def cape(ctx):
     fray = 1.0 - (0.015 + 0.16 * smoothstep(0.3, 1.0, v) * vnoise(np.c_[np.zeros(ctx.N), Y * 0.5 + pid * 9 + 3 * (ctx.s > 0.5),
                                                                        np.zeros(ctx.N)], 1.0, 75))
     cut = (v > hem) | (holes > hole_thr) | (sx > fray) | rent
-    # thinning cloth along the torn edges
     near = ~cut & ((v > hem - 0.035) | (holes > hole_thr - 0.035)) & (v > 0.3)
     rgb[near] = sramp(CLOTH, np.full(int(near.sum()), 0.72)) + 8
-    return rgb, np.where(cut, 0, 255), glow & ~cut
+    return rgb, np.where(cut, 0, 255), glow & ~cut & ~near
 
 
 # =============================================================================== the sword
 
 def blade(ctx):
-    """Silver steel: on the flats (north and south) a fuller down the middle that burns pale gold, bright edges; the
-    point's faces taper by their own boxes."""
+    """Silver steel: on the flats (north and south) a fuller down the middle that burns white-gold between dark grooves,
+    bright edges."""
     v = 0.62 + 0.1 * (fbm(ctx.pw * np.array([0.25, 0.04, 0.25]), 1.0, 2, 43) - 0.5) + tone(ctx, 0.3) + 0.12 * spec(ctx, 6)
     rgb = sramp(BLADE, np.clip(v, 0, 1) + dither(ctx, 0.04))
     glow = no_glow(ctx)
@@ -448,18 +681,56 @@ def blade(ctx):
         edge = (ctx.i == 0) | (ctx.i == ctx.tw - 1)
         rgb[edge] = BLADE[6]
         if ctx.params.get("fuller", True) and ctx.tw >= 4:
-            ful = (np.abs(ctx.s - 0.5) < 0.12) & (ctx.t > 0.03)
-            rgb[ful] = sramp(VISOR, np.full(int(ful.sum()), 0.5) + 0.25 * (1 - ctx.t[ful]))
-            groove = (np.abs(ctx.s - 0.5) >= 0.12) & (np.abs(ctx.s - 0.5) < 0.3)
-            rgb[groove] = sramp(BLADE, np.clip(v[groove] - 0.18, 0, 1))
+            ful = (np.abs(ctx.s - 0.5) < 0.17) & (ctx.t > 0.01)
+            rgb[ful] = sramp(LIGHT, np.full(int(ful.sum()), 0.62) + 0.25 * (1 - ctx.t[ful]))
+            groove = (np.abs(ctx.s - 0.5) >= 0.17) & (np.abs(ctx.s - 0.5) < 0.34)
+            rgb[groove] = sramp(BLADE, np.clip(v[groove] - 0.2, 0, 1))
             glow = ful
+    elif ctx.face in ("east", "west"):
+        rgb[:] = sramp(BLADE, np.clip(v + 0.2, 0, 1))
     return rgb, 255, glow
 
 
+def blade_tip(ctx):
+    """The blade's point: its flats cut to a taper (wide at the top, a point at the bottom), the fuller running out a
+    third of the way down, bright edges; the narrow sides and the ends open."""
+    if ctx.face not in ("north", "south"):
+        return np.zeros((ctx.N, 3)), 0, no_glow(ctx)
+    x = (ctx.s - 0.5) * 2
+    half = np.clip(1 - ctx.t, 0, 1) + 1.1 / ctx.tw
+    inside = np.abs(x) <= half
+    v = 0.66 + 0.1 * (fbm(ctx.pw * np.array([0.25, 0.04, 0.25]), 1.0, 2, 43) - 0.5) + tone(ctx, 0.3) + 0.12 * spec(ctx, 6)
+    rgb = sramp(BLADE, np.clip(v + 0.06 * (x < 0) - 0.06 * (x > 0), 0, 1) + dither(ctx, 0.04))
+    edge = inside & (half - np.abs(x) < 1.0 / ctx.tw * 2.0) & (ctx.t < 0.8)
+    rgb[edge] = BLADE[6]
+    ful = inside & (np.abs(ctx.s - 0.5) < 0.17) & (ctx.t < 0.3)
+    rgb[ful] = sramp(LIGHT, np.full(int(ful.sum()), 0.6))
+    return rgb, np.where(inside, 255, 0), ful
+
+
 def grip(ctx):
-    """The grip: dark leather wound in a spiral."""
+    """The grip: dark leather wound with gold wire."""
     v = 0.5 + 0.18 * np.sin((ctx.j + ctx.i * 0.7) * TAU / 4) + tone(ctx, 0.4)
-    return dramp(LEATHER, v, ctx, 0.5), 255, no_glow(ctx)
+    rgb = dramp(LEATHER, v, ctx, 0.5)
+    wire = np.mod(ctx.j + ctx.i, 4) == 0
+    rgb[wire] = sramp(GOLD, np.full(int(wire.sum()), 0.6))
+    return rgb, 255, no_glow(ctx)
+
+
+def crossguard(ctx):
+    """The crossguard: gold, an engraved line along it, its ends bright."""
+    v = gold_value(ctx, 0.6)
+    rgb = sramp(GOLD, v + dither(ctx, 0.05))
+    if side_face(ctx) and ctx.tw >= 8:
+        line = (ctx.j == ctx.th // 2) & (edge_dist(ctx) > 1)
+        rgb[line] = sramp(GOLD, v[line] - 0.24)
+    return rgb, 255, no_glow(ctx)
+
+
+def pommel(ctx):
+    """The pommel: faceted gold, each facet lit by its own side."""
+    v = gold_value(ctx, 0.4) + 0.1 * (ctx.s < 0.5) - 0.06 * (ctx.s >= 0.5)
+    return sramp(GOLD, v + dither(ctx, 0.05)), 255, no_glow(ctx)
 
 
 # =============================================================================== B3b's parts (hidden in B3a)
@@ -509,21 +780,41 @@ def halo(ctx):
 SHADERS = {
     "plate": lambda c: plate(c),
     "plate_lace": lambda c: plate(c, lace=True),
-    "breastplate": lambda c: plate(c, lace=True, emblem=True),
+    "breastplate": breastplate,
+    "plackart": plackart,
     "pauldron": pauldron,
+    "haute": haute,
+    "lame": lame,
+    "cuisse": cuisse,
+    "greave": greave,
+    "poleyn": poleyn,
+    "fan": fan,
+    "sabaton": sabaton,
+    "cheek": cheek,
+    "vambrace": vambrace,
     "gold": lambda c: gold(c),
     "gold_bands": lambda c: gold(c, bands=True),
+    "crest": crest,
     "belt": belt,
-    "buckle": buckle,
+    "buckle": lambda c: emblem_gold(c, 1.1, 1.0),
+    "clasp": lambda c: emblem_gold(c, 0.8, 1.0),
     "mail": mail,
     "gauntlet": gauntlet,
     "helm": helm,
     "visor": visor,
-    "crown": crown,
+    "crown_band": crown_band,
+    "crown_fleurons": crown_fleurons,
+    "finial": finial,
+    "crown_star": burning_star,
+    "star_gem": burning_star,
+    "hilt_star": burning_star,
     "tabard": tabard,
     "cape": cape,
     "blade": blade,
+    "blade_tip": blade_tip,
     "grip": grip,
+    "crossguard": crossguard,
+    "pommel": pommel,
     "wing": wing,
     "halo": halo,
     "gem_elements": gem(REALM["elements"]),
