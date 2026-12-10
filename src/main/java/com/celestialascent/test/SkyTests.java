@@ -30,11 +30,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.NeoForgeMod;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
+import java.util.UUID;
+import java.util.function.Consumer;
 
 /** B3a Task 9 (decision G): the bound sky and the fall rescue. */
 @GameTestHolder(CelestialAscent.MODID)
@@ -56,6 +61,17 @@ public final class SkyTests {
     static boolean mayFly(ServerPlayer p) {
         return p.getAttributeValue(NeoForgeMod.CREATIVE_FLIGHT) > 0;
     }
+
+    /** The player whose {@code zenith_fall} {@link #LATE_SCALING} multiplies (only while it is on the bus). */
+    private static volatile UUID scaled;
+    /**
+     * Another mod's scaling that listens after the clamp (the lowest priority, registered later than ZenithEvents): it
+     * multiplies a {@code zenith_fall} on {@link #scaled} by 1000 after ZenithEvents.neverKills held it. One instance, so
+     * the bus can unregister it.
+     */
+    private static final Consumer<LivingDamageEvent.Pre> LATE_SCALING = e -> {
+        if (e.getSource().is(ZenithFallDamage.TYPE) && e.getEntity().getUUID().equals(scaled)) e.setNewDamage(e.getNewDamage() * 1000f);
+    };
 
     /** Arriving in the arena binds the sky: the Ascendant set's flight is off, a flight is stopped, the player is told once. */
     @GameTest(template = CoreTests.FLOOR, batch = SKY, timeoutTicks = 100)
@@ -199,6 +215,20 @@ public final class SkyTests {
                 h.assertTrue(p.isAlive(), "a thousandfold rescue cost never kills");
                 DifficultyWiringTests.near(h, 1, p.getHealth(), 1e-4, "it stops at the last point");
                 DifficultyWiringTests.near(h, 0, p.getAbsorptionAmount(), 1e-4, "the absorption spent first, as health");
+                // A mod listening after the clamp outruns it: the Post backstop (ZenithEvents.neverKillsAfter) alone holds
+                // the player at the last point.
+                p.setHealth(3);
+                p.invulnerableTime = 0;
+                scaled = p.getUUID();
+                NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LivingDamageEvent.Pre.class, LATE_SCALING);
+                try {
+                    p.hurt(ZenithFallDamage.of(level), 2f);
+                } finally {
+                    NeoForge.EVENT_BUS.unregister(LATE_SCALING);
+                    scaled = null;
+                }
+                h.assertTrue(p.isAlive(), "scaled past the clamp by a later listener, the fall still never kills");
+                DifficultyWiringTests.near(h, 1, p.getHealth(), 1e-4, "the backstop sets the last point back");
                 h.succeed();
             }
         });

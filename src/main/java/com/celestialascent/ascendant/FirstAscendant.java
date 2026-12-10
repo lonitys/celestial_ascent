@@ -11,6 +11,7 @@ import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.DotGate;
 import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.trial.RunLinked;
 import com.celestialascent.trial.TrialRewards;
 import com.celestialascent.trial.TrialRun;
@@ -29,21 +30,23 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -132,17 +135,29 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /** Crown Strike: three cones before him, the first at the impact, then one every STRIKE_EVERY ticks, a step forward each. */
     public static final int CROWN_WINDUP = 14, CROWN_ACTIVE = 22, CROWN_RECOVERY = 12, STRIKE_EVERY = 10;
     public static final double CROWN_REACH = 4.5, CROWN_HALF_ANGLE = 60, CROWN_STEP = 0.6;
-    /** Ascendant Lunge: up to 12 blocks along its warning line, short of the leash and of a drop. */
+    /** Ascendant Lunge: up to 12 blocks along its warning line, as far as he walks ({@link #walk}) inside the leash. */
     public static final int LUNGE_WINDUP = 16, LUNGE_ACTIVE = 6, LUNGE_RECOVERY = 14;
     public static final double LUNGE_LENGTH = 12, LUNGE_HALF_WIDTH = 1.0;
     /** Verdict: a leap of at most 8 blocks onto his target, the slam's circle (3) and the ring wave's outer edge (9). */
     public static final int VERDICT_WINDUP = 22, VERDICT_ACTIVE = 4, VERDICT_RECOVERY = 18;
     public static final double VERDICT_LEAP = 8, SLAM_RADIUS = 3, RING_RADIUS = 9;
+    /**
+     * Verdict's landing: its ground is looked for from the target's feet this deep ({@link ZoneGround#groundY}), and lies at
+     * most this far above or below him (his leap's height).
+     */
+    public static final int VERDICT_DEPTH = 8;
+    public static final double VERDICT_HEIGHT = 4;
     /** Riposte: the window (decision E6: 30 ticks) and the counter's reach. */
     public static final int RIPOSTE_WINDUP = 8, RIPOSTE_WINDOW = 30, RIPOSTE_RECOVERY = 12;
     public static final double COUNTER_REACH = 16;
     /** How far from home his own moves may take him: the leash ({@link CelestialBoss#HOME_LEASH}, 48) less LANE-GUIDE §8's 4. */
     static final double LEASH_SAFE = HOME_LEASH - 4;
+    /**
+     * His walk ({@link #walk}, the Storm Titan's dash walk, StormTitan.dashSlide): half a block a step, the ground under him
+     * at most 2 lower (MAX_DROP) and a step (1.6, MAX_RISE) higher than at the step before, looked for this deep.
+     */
+    public static final double WALK_STEP = 0.5, MAX_DROP = 2.01, MAX_RISE = 1.61;
+    static final int WALK_DEPTH = 6;
 
     /** One attack run: who any of its hits landed on, and whether its storm jump (Task 11) was spent. */
     public static final class Strikes {
@@ -150,10 +165,47 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         boolean jumped;
     }
 
+    /**
+     * A Crown Strike's cone as its warning was drawn: the grounded apex and the flat direction. The strike hits exactly
+     * this zone, and a pattern can be replayed from it (the Void realm's shadow, Task 16).
+     */
+    public record Cone(Vec3 apex, Vec3 dir) {
+        public Telegraph zone() {
+            return Telegraph.cone(apex, dir, CROWN_HALF_ANGLE, CROWN_REACH);
+        }
+    }
+
+    /**
+     * An Ascendant Lunge's line as its warning was drawn: the grounded start, the flat direction and the length he can go.
+     * Its hits come from it, and a pattern can be replayed from it (the Void realm's shadow, Task 16).
+     */
+    public record Line(Vec3 from, Vec3 dir, double length) {
+        public Telegraph zone() {
+            return zone(length);
+        }
+
+        /** The line's first {@code upTo} blocks (the way swept so far); turned to its direction even at length 0. */
+        public Telegraph zone(double upTo) {
+            return Telegraph.line(from, from.add(dir.scale(upTo)), LUNGE_HALF_WIDTH).facing(Telegraph.yawOf(dir));
+        }
+
+        /** How far along the line a point lies, measured flat from its start. */
+        public double along(Vec3 p) {
+            return (p.x - from.x) * dir.x + (p.z - from.z) * dir.z;
+        }
+    }
+
     private final DotGate dot = new DotGate(AscendantDamage.DOT_GATE);
     private Strikes strikes = new Strikes();
-    /** The running attack's flat direction, start and end (a lunge's line, a verdict's landing). */
-    private Vec3 aim = new Vec3(0, 0, 1), aimFrom = Vec3.ZERO, aimTo = Vec3.ZERO;
+    /** The running attack's flat direction (held while it runs) and a verdict's landing. */
+    private Vec3 aim = new Vec3(0, 0, 1), aimTo = Vec3.ZERO;
+    /** The running Crown Strike's next cone and the spot that cone is drawn from (where his next step takes him). */
+    private Cone crown = new Cone(Vec3.ZERO, new Vec3(0, 0, 1));
+    private Vec3 crownStep = Vec3.ZERO;
+    /** The running lunge's line, who it hit (each player once a lunge) and whether its slide ended early. */
+    private @Nullable Line lunge;
+    private Set<UUID> lungeHits = new HashSet<>();
+    private boolean lungeStopped;
     private boolean riposteOpen, riposteLast;
     private final Set<UUID> riposteHitters = new LinkedHashSet<>();
 
@@ -165,6 +217,16 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /** Whether the riposte's window is open now. */
     public boolean riposteOpen() {
         return riposteOpen;
+    }
+
+    /** The players the open riposte has recorded so far, each once (a copy). */
+    public Set<UUID> riposteHitters() {
+        return Set.copyOf(riposteHitters);
+    }
+
+    /** The last lunge's length, as its warning line showed it (0 before any). */
+    public double lungeLength() {
+        return lunge != null ? lunge.length() : 0;
     }
 
     /** A combo of his by id, or null. */
@@ -179,12 +241,16 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     }
 
     /**
-     * His hit on {@code e} for one hit pattern (a strike, a wave, a line): once per pattern ({@code pattern} records who it
-     * hit), through strike, then what the blade carries in the Elements realm ({@link #afterHit}). Whether it landed.
+     * His hit on {@code e} for one hit pattern (a strike, a wave, a line): once per pattern, through strike, then what the
+     * blade carries in the Elements realm ({@link #afterHit}). Whether it landed. {@code pattern} records whom the pattern
+     * landed on, as {@link CelestialBoss#strike} documents it: only a hit that lands marks its victim, so one the victim's
+     * damage immunity swallowed is tried again by the pattern's next check while the victim is still in its reach (a
+     * lunge's next tick, a cascade's next circle), and none lands twice.
      */
     public boolean hit(LivingEntity e, float damage, Set<UUID> pattern) {
-        if (!pattern.add(e.getUUID())) return false;
+        if (pattern.contains(e.getUUID())) return false;
         if (!strike(e, damage)) return false;
+        pattern.add(e.getUUID());
         strikes.struck.add(e.getUUID());
         afterHit(e, damage);
         return true;
@@ -221,7 +287,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                 .onStart((b, t, i) -> {
                     freshStrikes();
                     aim = flat(position(), t.position());
-                    telegraph(crownCone(position()), GOLD);
+                    crownStep = position();
+                    crown = new Cone(floor(position()), aim);
+                    telegraph(crown.zone(), GOLD);
                 })
                 .onImpact((b, t, i) -> crownStrike(0))
                 .onTick((b, t, i) -> {
@@ -230,28 +298,21 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     else holdFacing(position().add(aim));
                 }));
 
-        // He rushes 12 blocks along a warning line at his target: his gap closer.
+        // He rushes up to 12 blocks along a warning line at his target, as far as he can go: his gap closer.
         attacks.add(BossAttack.of("ascendant_lunge").phases(0, 3).range(4, 24).cooldown(120).weight(10).gapCloser()
                 .windup(LUNGE_WINDUP).active(LUNGE_ACTIVE).recovery(LUNGE_RECOVERY)
                 .onStart((b, t, i) -> {
                     freshStrikes();
                     aim = flat(position(), t.position());
-                    aimFrom = position();
-                    aimTo = lungeEnd(aimFrom, aim);
-                    telegraph(lungeLine(), GOLD);
+                    lungeHits = new HashSet<>();
+                    lungeStopped = false;
+                    lunge = new Line(floor(position()), aim, lungeReach(position(), aim));
+                    telegraph(lunge.zone(), GOLD);
                 })
-                .onImpact((b, t, i) -> {
-                    hitAll(lungeLine(), AscendantDamage.LUNGE);
-                    playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f);
-                })
+                .onImpact((b, t, i) -> playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f))
                 .onTick((b, t, i) -> {
-                    if (i < LUNGE_WINDUP) {
-                        holdFacing(position().add(aim));
-                        return;
-                    }
-                    Vec3 at = aimFrom.lerp(aimTo, (i - LUNGE_WINDUP + 1) / (double) LUNGE_ACTIVE);
-                    moveTo(at.x, at.y, at.z, getYRot(), getXRot());
-                    dust(at.add(0, 1.2, 0), GOLD, 6, 0.3);
+                    if (i < LUNGE_WINDUP) holdFacing(position().add(aim));
+                    else if (lunge != null) lungeStep(lunge);
                 }));
 
         // He leaps onto his target and slams down; a ring wave runs outward.
@@ -260,16 +321,15 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                 .onStart((b, t, i) -> {
                     freshStrikes();
                     aimTo = verdictLanding(t);
-                    telegraph(Telegraph.circle(floor(aimTo), SLAM_RADIUS), GOLD);
-                    telegraph(Telegraph.ring(floor(aimTo), SLAM_RADIUS, RING_RADIUS), GOLD);
+                    telegraph(Telegraph.circle(aimTo, SLAM_RADIUS), GOLD);
+                    telegraph(Telegraph.ring(aimTo, SLAM_RADIUS, RING_RADIUS), GOLD);
                     playSound(SoundEvents.RAVAGER_ROAR, 1.5f, 1.2f);
                 })
                 .onTick((b, t, i) -> {
                     if (i == VERDICT_WINDUP / 2) dust(position().add(0, 2, 0), GOLD, 20, 0.6);
                 })
                 .onImpact((b, t, i) -> {
-                    moveTo(aimTo.x, aimTo.y, aimTo.z, getYRot(), getXRot());
-                    verdictHits(aimTo, true);
+                    verdictHits(verdictLand(aimTo), true);
                     playSound(SoundEvents.ANVIL_LAND, 2f, 0.5f);
                 }));
 
@@ -295,52 +355,150 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                 }));
     }
 
-    private Telegraph crownCone(Vec3 from) {
-        return Telegraph.cone(floor(from), aim, CROWN_HALF_ANGLE, CROWN_REACH);
-    }
-
+    /**
+     * Crown Strike's n-th strike: he steps to the spot the strike's warning was drawn from (if he still fits on the way:
+     * {@link #stepTo}), strikes exactly the cone that warning showed, wherever he ended, and decides his next step before
+     * he draws the next strike's warning from it: a blocked step (a block, the rim, a hole) leaves the apex where he stands.
+     * A player outside a drawn cone is never hit.
+     */
     private void crownStrike(int n) {
-        if (n > 0) stepForward(CROWN_STEP);
-        hitAll(crownCone(position()), crownDamage(n));
-        if (n < 2) telegraphChannel(crownCone(position().add(aim.scale(CROWN_STEP))), STRIKE_EVERY);
+        if (n > 0) stepTo(crownStep);
+        Cone cone = crown;
+        hitAll(cone.zone(), crownDamage(n));
+        if (n < 2) {
+            crownStep = canWalk(aim, CROWN_STEP) ? position().add(aim.scale(CROWN_STEP)) : position();
+            crown = new Cone(floor(crownStep), aim);
+            telegraphChannel(crown.zone(), STRIKE_EVERY);
+        }
         for (int a = -60; a <= 60; a += 20) {
-            Vec3 d = aim.yRot((float) Math.toRadians(a));
-            particles(ParticleTypes.SWEEP_ATTACK, position().add(d.scale(CROWN_REACH * 0.7)).add(0, 1.2, 0), 1, 0);
+            Vec3 d = cone.dir().yRot((float) Math.toRadians(a));
+            particles(ParticleTypes.SWEEP_ATTACK, cone.apex().add(d.scale(CROWN_REACH * 0.7)).add(0, 1.2, 0), 1, 0);
         }
         playSound(SoundEvents.PLAYER_ATTACK_SWEEP, 2f, 0.7f + 0.1f * n);
     }
 
-    /** A step forward, only where his box fits (in a test floor he stays). */
-    private void stepForward(double d) {
-        Vec3 by = aim.scale(d);
-        if (level().noCollision(this, getBoundingBox().move(by))) setPos(getX() + by.x, getY(), getZ() + by.z);
+    /**
+     * Crown Strike's step to {@code to} (flat), checked again as he takes it ({@link #walk}: ground under him, his box
+     * clear), moved with vanilla's collision; a step that no longer fits (a hole opened, a block placed) is not taken.
+     */
+    private void stepTo(Vec3 to) {
+        Vec3 by = new Vec3(to.x - getX(), 0, to.z - getZ());
+        double d = by.horizontalDistance();
+        if (d > 1e-6 && canWalk(by.scale(1 / d), d)) move(MoverType.SELF, by);
     }
 
-    private Telegraph lungeLine() {
-        return Telegraph.line(floor(aimFrom), floor(aimTo), LUNGE_HALF_WIDTH);
+    /** Whether he can walk {@code d} blocks from where he stands along the flat unit {@code dir} ({@link #walk}). */
+    private boolean canWalk(Vec3 dir, double d) {
+        return walk(position(), getY(), dir, d) >= d - 1e-6;
     }
 
-    /** Where a lunge from {@code from} along {@code dir} ends: up to 12 blocks, within the leash, over something solid. */
-    Vec3 lungeEnd(Vec3 from, Vec3 dir) {
-        for (double len = LUNGE_LENGTH; len >= 1; len -= 1) {
-            Vec3 to = from.add(dir.scale(len));
-            if (standable(to)) return to;
+    /** How far a lunge from {@code from} along {@code dir} goes: up to 12 blocks, as far as he walks ({@link #walk}). */
+    double lungeReach(Vec3 from, Vec3 dir) {
+        return walk(from, from.y, dir, LUNGE_LENGTH);
+    }
+
+    /**
+     * One tick of the lunge's slide (as StormTitan.dashStep): its share of the line, checked again from where he stands
+     * ({@link #walk}: a hole that opened in the windup, a block placed since, stops him at its edge, and the slide ends
+     * there), moved with vanilla's collision; then the way he has swept so far is hit, each player once a lunge
+     * ({@link #hit}: a hit the victim's immunity swallowed is tried again on the next tick). Nothing beyond where he got
+     * is hit, so a player behind a wall that stopped him is safe.
+     */
+    private void lungeStep(Line line) {
+        if (!lungeStopped) {
+            double done = line.along(position());
+            double want = Math.min(line.length(), done + line.length() / LUNGE_ACTIVE) - done;
+            if (want > 1e-6) {
+                double ok = walk(position(), getY(), line.dir(), want);
+                if (ok > 1e-6) move(MoverType.SELF, line.dir().scale(ok));
+                if (ok < want - 1e-6) lungeStopped = true;
+            }
         }
-        return from;
+        double swept = Mth.clamp(line.along(position()), 0, line.length());
+        for (LivingEntity e : enemiesIn(line.zone(swept))) hit(e, AscendantDamage.LUNGE, lungeHits);
+        dust(position().add(0, 1.2, 0), GOLD, 6, 0.3);
     }
 
-    /** Verdict's landing: on his target, or 8 blocks towards it, within the leash, over something solid; else where he stands. */
+    /**
+     * Verdict's landing (the flat spot, at the height of the ground he lands on): on the ground under his target, or 8
+     * blocks towards it; where his body does not fit there ({@link #restAt}, from the target's feet), half a block at a time
+     * back towards him, the first spot where it does, inside the leash and within his leap's height
+     * ({@link #VERDICT_HEIGHT}) of him. Where none does, where he stands.
+     */
     Vec3 verdictLanding(LivingEntity t) {
-        Vec3 to = new Vec3(t.getX(), getY(), t.getZ());
-        if (to.distanceTo(position()) > VERDICT_LEAP) to = position().add(flat(position(), to).scale(VERDICT_LEAP));
-        return standable(to) ? to : position();
+        Vec3 dir = flat(position(), t.position());
+        double dist = Math.min(Math.hypot(t.getX() - getX(), t.getZ() - getZ()), VERDICT_LEAP);
+        for (double d = dist; d > WALK_STEP / 2; d -= WALK_STEP) {
+            Vec3 p = position().add(dir.scale(d));
+            if (!inLeash(p)) continue;
+            double h = restAt(p, t.getY(), VERDICT_DEPTH);
+            if (!Double.isNaN(h) && Math.abs(h - getY()) <= VERDICT_HEIGHT) return new Vec3(p.x, h, p.z);
+        }
+        return position();
     }
 
-    /** Within the leash, and a block at his feet or under them (a void hole or the rim's edge is no landing). */
-    private boolean standable(Vec3 to) {
-        if (to.distanceTo(Vec3.atBottomCenterOf(home())) > LEASH_SAFE) return false;
-        BlockPos feet = BlockPos.containing(to.x, to.y + 0.01, to.z);
-        return !level().getBlockState(feet).isAir() || !level().getBlockState(feet.below()).isAir();
+    /**
+     * Verdict's impact: the landing checked again ({@link #restAt}: a hole opened or a block placed since the warning) and
+     * taken; where it no longer fits he slams where he stands. Where he actually is: the slam's and the ring's centre.
+     */
+    private Vec3 verdictLand(Vec3 to) {
+        if (Math.hypot(to.x - getX(), to.z - getZ()) < 1e-6) return position();
+        double h = restAt(to, to.y, VERDICT_DEPTH);
+        if (Double.isNaN(h) || Math.abs(h - getY()) > VERDICT_HEIGHT || !inLeash(to)) return position();
+        moveTo(to.x, h, to.z, getYRot(), getXRot());
+        return position();
+    }
+
+    /**
+     * How far his body walks from {@code from} (standing at height {@code y}) along the flat unit {@code dir}, up to
+     * {@code want} blocks: every half block and at {@code want}, each spot inside the leash (measured flat) with his body
+     * resting there ({@link #restAt}) at most 2 lower and a step higher than at the spot before. The first spot that fails
+     * ends the walk: a wall, a block his body would be in, a drop of more than 2, the rim, a hole. StormTitan.dashSlide's
+     * walk, with his box resting on the highest ground under it, so stepping off the 1-block dais (or onto it) is a step.
+     */
+    double walk(Vec3 from, double y, Vec3 dir, double want) {
+        double len = 0;
+        for (double d = Math.min(WALK_STEP, want); d > 1e-9; d = Math.min(d + WALK_STEP, want)) {
+            Vec3 p = from.add(dir.scale(d));
+            if (!inLeash(p)) break;
+            double h = restAt(p, y, WALK_DEPTH);
+            if (Double.isNaN(h) || h < y - MAX_DROP) break;
+            y = h;
+            len = d;
+            if (d >= want - 1e-9) break;
+        }
+        return len;
+    }
+
+    /**
+     * The height his body rests at with its centre on the flat point {@code p}: the highest ground
+     * ({@link ZoneGround#groundY} looked for from {@code fromY}, {@code depth} deep) under his box's centre and corners that
+     * is at most a step above {@code fromY}, as vanilla rests a body on the highest block under any part of it (at a
+     * ledge's edge on the ledge, at a step's foot on the step). NaN where his centre has no ground in reach (the void, a
+     * hole, the rim), where that ground is more than a step up (a wall), or where his box at that height is not clear.
+     */
+    double restAt(Vec3 p, double fromY, int depth) {
+        double centre = groundAt(p.x, p.z, fromY, depth);
+        if (Double.isNaN(centre) || centre > fromY + MAX_RISE) return Double.NaN;
+        double h = centre, r = getBbWidth() / 2 - 1e-3;
+        for (int sx = -1; sx <= 1; sx += 2) {
+            for (int sz = -1; sz <= 1; sz += 2) {
+                double g = groundAt(p.x + sx * r, p.z + sz * r, fromY, depth);
+                if (!Double.isNaN(g) && g > h && g <= fromY + MAX_RISE) h = g;
+            }
+        }
+        AABB box = getBoundingBox().move(p.x - getX(), h + 0.01 - getY(), p.z - getZ());
+        return level().noCollision(this, box) ? h : Double.NaN;
+    }
+
+    private double groundAt(double x, double z, double fromY, int depth) {
+        return ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), fromY, depth);
+    }
+
+    /** Inside the leash he keeps for his own moves ({@link #LEASH_SAFE}), measured flat from home. */
+    private boolean inLeash(Vec3 p) {
+        Vec3 home = Vec3.atBottomCenterOf(home());
+        return Math.hypot(p.x - home.x, p.z - home.z) <= LEASH_SAFE;
     }
 
     /** The slam (30) inside 3 and the ring wave (22) out to 9, one pattern: each player once. */
@@ -374,15 +532,15 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /**
      * The riposte (decision E6, CelestialBoss has no API for it: the Sentinel Construct's shield pattern, before super): in
      * the window a blow whose attacker is a player (melee, or a projectile's owner) is refused, no damage and no poise, its
-     * attacker recorded once, the projectile stopped. Damage without a player attacker, and anything that bypasses
-     * invulnerability, goes on as ever.
+     * attacker recorded once. The blow only: a projectile is left to vanilla's refused hit, as the Sentinel Construct leaves
+     * it, so an arrow or a trident bounces off and keeps its item (a Loyalty trident comes home) and an ender pearl still
+     * takes its thrower. Damage without a player attacker, and anything that bypasses invulnerability, goes on as ever.
      */
     @Override
     public boolean hurt(DamageSource src, float amount) {
         if (riposteOpen && !level().isClientSide && !src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !inScene()
                 && !isDeadOrDying() && src.getEntity() instanceof Player p && !isAlly(p)) {
             riposteHitters.add(p.getUUID());
-            if (src.getDirectEntity() instanceof Projectile shot) shot.discard();
             playSound(SoundEvents.SHIELD_BLOCK, 1.5f, 1.4f);
             return false;
         }
@@ -435,6 +593,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     /** The realm phase whose arena and signature stand: -1 none. Not saved: after a reload the realm is set up again. */
     private int realmUp = -1;
+    /** The Zenith throne the standing realm was set up on (its C), or null: {@link #throne()} while a realm stands. */
+    private @Nullable BlockPos realmThrone;
     /** Bumped at every teardown: a realm's scheduled beats check it, so none outlives its realm. */
     private int realmEpoch;
     /** The game time the standing realm was set up: the signature clocks count from it. */
@@ -469,10 +629,16 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     /**
      * The Zenith throne he fights on: his home C when the floor under it is Zenith Stone; else null (a /summon elsewhere).
-     * It reads the block under C as it stands: a realm that reskins C's own floor block (the Elements quarters) answers
-     * null until its teardown, so a realm reads it at its setup, before its own edits.
+     * While a realm stands it answers what the realm's setup found, for the whole realm: the realms change C's own floor
+     * block (the Elements quarters reskin it, the Stars' glass covers it, a Void hole can open under it), so the block is
+     * read only at the setup, after the floor is restored ({@link #setUpRealm}: the teardown before, or a reload's layers
+     * cleared). Between realms (the TRANSITION) it reads the floor as it stands.
      */
     public @Nullable BlockPos throne() {
+        return realmUp >= 0 ? realmThrone : liveThrone();
+    }
+
+    private @Nullable BlockPos liveThrone() {
         BlockPos c = home();
         return level().getBlockState(c.below()).is(ZenithBlocks.ZENITH_STONE.get()) ? c : null;
     }
@@ -480,6 +646,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     private void setUpRealm(int p) {
         if (realmUp >= 0) tearDownRealm();
         clearRealmTags(); // a reload's layers from before
+        realmThrone = liveThrone(); // the floor is its own again: C's block as the template has it
         realmUp = p;
         realmSince = level().getGameTime();
         realmLog.add(p);
@@ -496,6 +663,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         realmHazards.clear();
         clearRealmTags();
         realmUp = -1;
+        realmThrone = null;
     }
 
     private void clearRealmTags() {

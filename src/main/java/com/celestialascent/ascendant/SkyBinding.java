@@ -61,7 +61,7 @@ public final class SkyBinding {
         if (!p.level().dimension().equals(run.arena().level()) || !run.arena().inside(p.position())) return false;
         ServerLevel level = p.server.getLevel(run.arena().level());
         CelestialBoss boss = level == null ? null : run.currentBoss(level);
-        return boss == null || !boss.isDeadOrDying() && boss.phase() < FirstAscendant.ASCENDED;
+        return boss == null || (!boss.isDeadOrDying() && boss.phase() < FirstAscendant.ASCENDED);
     }
 
     private static void tell(ServerPlayer p) {

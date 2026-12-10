@@ -312,8 +312,8 @@ public class VoidSovereign extends CelestialBoss {
      */
     private Map<UUID, Integer> unmade = new HashMap<>();
     /**
-     * The game time its damage over time last hurt each victim, by UUID ({@link #DOT_GATE}, {@link #dotStrike}): server
-     * side, pruned as it goes, not saved (after a reload one pulse may come a little early).
+     * Its damage-over-time clock ({@link #DOT_GATE}, {@link #dotStrike}): a {@link com.celestialascent.boss.DotGate}, as the
+     * First Ascendant's (B3a). Server side, pruned as it goes, not saved (after a reload one pulse may come a little early).
      */
     private final com.celestialascent.boss.DotGate dot = new com.celestialascent.boss.DotGate(DOT_GATE);
     private final List<Telegraph> collapseZones = new ArrayList<>();

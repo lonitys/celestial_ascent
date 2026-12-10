@@ -2,7 +2,9 @@ package com.celestialascent.ascendant;
 
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * Every damage number of the First Ascendant (B3a decision E5): tier-I constants at his typical hit m = 22, so R1 is
@@ -41,9 +43,43 @@ public final class AscendantDamage {
 
     /**
      * One attack's numbers: its hits on one player in phases 1 to 3 (each pattern once), its hits in phase 4 (empty: not a
-     * phase 4 attack) and its shadow's hit (0: none).
+     * phase 4 attack) and its shadow's hit (0: none). Immutable: the arrays are copied in and handed out as copies, so no
+     * caller can change the table, and two rows with the same numbers are equal.
      */
     public record Attack(String id, float[] hits, float[] phase4, float shadow) {
+        public Attack {
+            hits = hits.clone();
+            phase4 = phase4.clone();
+        }
+
+        /** Its hits in phases 1 to 3: a copy. */
+        @Override
+        public float[] hits() {
+            return hits.clone();
+        }
+
+        /** Its hits in phase 4: a copy (empty: not a phase 4 attack). */
+        @Override
+        public float[] phase4() {
+            return phase4.clone();
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Attack a && id.equals(a.id) && Arrays.equals(hits, a.hits) && Arrays.equals(phase4, a.phase4)
+                    && Float.compare(shadow, a.shadow) == 0;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(id, Arrays.hashCode(hits), Arrays.hashCode(phase4), shadow);
+        }
+
+        @Override
+        public String toString() {
+            return "Attack[" + id + ", hits=" + Arrays.toString(hits) + ", phase4=" + Arrays.toString(phase4) + ", shadow=" + shadow + "]";
+        }
+
         public float total() {
             float t = 0;
             for (float x : hits) t += x;

@@ -36,8 +36,8 @@ public final class ElementsRealmTests {
 
     /**
      * On a placed throne the four quarters within 26 turn to ice (south), prismarine (east), oxidized copper (north) and
-     * cracked blackstone (west), the Elements lamp lights; beyond 26 nothing changes. At the stage change all of it is
-     * restored at once, and after the TRANSITION the Ender lamp lights.
+     * cracked blackstone (west), the Elements lamp lights; beyond 26 nothing changes, and the throne holds while C's own
+     * floor block is ice. At the stage change all of it is restored at once, and after the TRANSITION the Ender lamp lights.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS, timeoutTicks = 300)
     public static void quartersMadeAndRestored(GameTestHelper h) {
@@ -54,6 +54,8 @@ public final class ElementsRealmTests {
             h.assertTrue(level.getBlockState(w).is(Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS), "west: magma cracks, not " + level.getBlockState(w));
             CoreTests.eq(h, before[4], level.getBlockState(out), "beyond 26 the floor stays");
             h.assertTrue(lit(level, c, Realm.ELEMENTS), "the Elements lamp is lit");
+            h.assertTrue(level.getBlockState(c.below()).is(Blocks.PACKED_ICE), "C's own floor block is frost's quarter now");
+            CoreTests.eq(h, c, k.throne(), "the throne holds for the whole realm, C's floor block reskinned");
             k.setHealth(k.getMaxHealth() * 0.80f);
         });
         h.runAfterDelay(9, () -> {
@@ -68,6 +70,7 @@ public final class ElementsRealmTests {
         h.runAfterDelay(9 + 80, () -> {
             CoreTests.eq(h, 1, k.realmUp(), "after the TRANSITION the Ender realm stands");
             h.assertTrue(lit(level, c, Realm.ENDER), "the Ender lamp is lit");
+            CoreTests.eq(h, c, k.throne(), "the Ender realm found the throne again at its setup");
             h.succeed();
         });
     }

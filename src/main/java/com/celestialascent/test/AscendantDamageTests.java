@@ -79,6 +79,12 @@ public final class AscendantDamageTests {
         CoreTests.eq(h, 11f, AscendantDamage.stormJump(14), "half of 14 is under 11: 11");
         CoreTests.eq(h, 15f, AscendantDamage.stormJump(30), "half of 30");
         CoreTests.eq(h, 11.5f, AscendantDamage.stormJump(23), "half of 23 to 0.5 down");
+        // The table cannot be changed through a row: hits() and phase4() hand out copies.
+        AscendantDamage.Attack crown = AscendantDamage.row("crown_combo");
+        crown.hits()[0] = 99f;
+        crown.phase4()[0] = 99f;
+        CoreTests.eq(h, AscendantDamage.CROWN_1, crown.hits()[0], "the crown's first hit unchanged through a copy");
+        CoreTests.eq(h, AscendantDamage.CROWN_1_P4, crown.phase4()[0], "its phase 4 hit too");
         h.succeed();
     }
 
