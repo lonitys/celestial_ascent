@@ -3,7 +3,9 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.titans.Titans;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -100,6 +102,35 @@ public final class AscendantLookTests {
             for (String b : FirstAscendant.B3B_BONES) CoreTests.eq(h, 0f, k.boneShown(b, 0f), b + " hidden in phase " + p);
             k.discard();
         }
+        h.succeed();
+    }
+
+    /**
+     * His four realm looks (decision E4c): a loop per realm, "phase4" for the change into the Void realm, his 2.0 set with
+     * them, the fallbacks; every other boss keeps three looks and its set exactly as before.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ART)
+    public static void realmLoopsAndTransitions(GameTestHelper h) {
+        FirstAscendant k = (FirstAscendant) EarlierMovesTests.loaded(h, Ascendant.FIRST_ASCENDANT.get(), 3, AscensionTier.I);
+        CoreTests.eq(h, 4, k.lookStages(), "four realm looks");
+        CoreTests.eq(h, List.of("idle", "idle_p2", "idle_p3", "idle_p4", "idle_p4"), List.of(k.stageLoop("idle", 0), k.stageLoop("idle", 1),
+                k.stageLoop("idle", 2), k.stageLoop("idle", 3), k.stageLoop("idle", 4)), "his idle per realm; stage 5 capped (B3b raises it)");
+        CoreTests.eq(h, List.of("phase2", "phase3", "phase4"), List.of(k.transitionClip(1), k.transitionClip(2), k.transitionClip(3)),
+                "his realm changes");
+        CoreTests.eq(h, List.of("idle", "idle_p2", "idle_p3", "idle_p4", "walk", "walk_p2", "walk_p3", "walk_p4", "intro", "phase2",
+                "phase3", "phase4", "death", "stagger"), k.fullAnimationNames(), "his 2.0 set");
+        CoreTests.eq(h, List.of("idle_p4", "idle"), k.animationChain("idle_p4"), "the Void realm's idle falls back to idle");
+        CoreTests.eq(h, List.of("walk_p4", "walk"), k.animationChain("walk_p4"), "its walk to walk");
+        CoreTests.eq(h, List.of("phase4", "phase"), k.animationChain("phase4"), "its change to phase");
+        CelestialBoss titan = Titans.FROST_TITAN.get().create(h.getLevel());
+        CoreTests.eq(h, 3, titan.lookStages(), "every other boss: three looks");
+        CoreTests.eq(h, List.of("idle", "idle_p2", "idle_p3", "walk", "walk_p2", "walk_p3", "intro", "phase2", "phase3", "death", "stagger"),
+                titan.fullAnimationNames(), "the ten's set unchanged");
+        CoreTests.eq(h, "idle_p3", titan.stageLoop("idle", 3), "capped at its third look, as phaseVariant");
+        CoreTests.eq(h, "phase3", titan.transitionClip(3), "no fourth change for the ten");
+        CoreTests.eq(h, List.of("phase4"), titan.animationChain("phase4"), "phase4 is nothing of theirs");
+        k.discard();
+        titan.discard();
         h.succeed();
     }
 }

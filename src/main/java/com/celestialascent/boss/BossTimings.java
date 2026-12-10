@@ -20,7 +20,8 @@ import java.util.Map;
  * A boss's timings as one machine-readable file, tools/art/timings/&lt;boss&gt;.json, the single source the art scripts
  * (the *_anims.py clips, validate.py) read instead of copying numbers by hand:
  * <ul>
- *   <li>every attack: windup, active, recovery, duration, impact tick, the stages it runs in (1 to 3), its clip;</li>
+ *   <li>every attack: windup, active, recovery, duration, impact tick, the stages it runs in (1 to the boss's last
+ *       stage: 3, the First Ascendant's 5), its clip;</li>
  *   <li>the combos and the stage each starts in;</li>
  *   <li>the scene lengths in both modes (cinematic scenes on and off), the stagger and the clips' speed limit;</li>
  *   <li>the controllers' blends and the leads that follow from them ({@link CelestialBoss#attackClipLead()},

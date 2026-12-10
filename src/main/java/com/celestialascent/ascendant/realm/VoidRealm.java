@@ -85,8 +85,8 @@ public final class VoidRealm extends KnightRealm {
     /** Rift of the Void: its windup, its active ticks (the line opening) and its recovery; its first hole 2 blocks out. */
     public static final int RIFT_WINDUP = 20, RIFT_ACTIVE = 4, RIFT_RECOVERY = 16, RIFT_FIRST_HOLE = 2;
     /**
-     * Rift of the Void's line: on a throne it opens holes along it from {@link #RIFT_FIRST_HOLE} blocks out (never under
-     * him) to a block short of its end ({@link #riftColumns}).
+     * Rift of the Void's line: on a throne, and only in the Void realm's phase, it opens holes along it from
+     * {@link #RIFT_FIRST_HOLE} blocks out (never under him) to a block short of its end ({@link #riftColumns}).
      */
     public static final double RIFT_LENGTH = 16;
     /**
@@ -365,6 +365,15 @@ public final class VoidRealm extends KnightRealm {
     }
 
     /**
+     * Whether he stands in the Void realm's own phase ({@link FirstAscendant#VOID}): the one gate of what the realm adds
+     * to a move, its shadow ({@link #leaveShadow}) and the rift's holes ({@link #riftHoles}), so the two never drift
+     * apart. At tier III a Void move may run in the Stars realm (FirstAscendant's phaseFor); there it is a move only.
+     */
+    private boolean inOwnPhase() {
+        return host.phase() == FirstAscendant.VOID;
+    }
+
+    /**
      * Shadow Trail (spec §2.2 phase 4): in the Void realm a hit pattern strikes again 40 ticks later in the same place and
      * facing, with that hit's damage and its class, a blow as a blow and a hazard as a hazard
      * ({@link FirstAscendant#hit}), each player once, whether the pattern struck them or not: it counts as part of its
@@ -374,7 +383,7 @@ public final class VoidRealm extends KnightRealm {
      * away and cancels the hit.
      */
     public void leaveShadow(Telegraph zone, float damage, boolean hazard) {
-        if (host.phase() != 3) return;
+        if (!inOwnPhase()) return;
         host.addRealmZone(host.arenaZone(zone, SHADOW_COLOUR, SHADOW_DELAY));
         int epoch = host.realmEpoch();
         host.laterUnlessDead(SHADOW_DELAY, () -> {
@@ -406,7 +415,8 @@ public final class VoidRealm extends KnightRealm {
                 }));
 
         // A line of the void runs across the floor from him outward, shown by a warning line: the ground caves in along it,
-        // a hazard (the floor's, aimed at no one), and on a throne its floor opens as a line of holes.
+        // a hazard (the floor's, aimed at no one), and on a throne in the Void realm's phase its floor opens as a line
+        // of holes.
         attacks.add(BossAttack.of("void_rift").phases(3, 3).range(0, RIFT_LENGTH).cooldown(120).weight(10)
                 .windup(RIFT_WINDUP).active(RIFT_ACTIVE).recovery(RIFT_RECOVERY)
                 .onStart((b, t, i) -> {
@@ -470,7 +480,7 @@ public final class VoidRealm extends KnightRealm {
      */
     private void riftHoles(Line line) {
         BlockPos c = host.throne();
-        if (c == null || host.phase() != 3) return;
+        if (c == null || !inOwnPhase()) return;
         long until = host.level().getGameTime() + holeOpenTicks();
         for (BlockPos column : riftColumns(line, c.getY())) {
             if (openColumn(column, until) == Column.OPENED) host.particles(ParticleTypes.REVERSE_PORTAL, Vec3.atBottomCenterOf(column), 4, 0.3);

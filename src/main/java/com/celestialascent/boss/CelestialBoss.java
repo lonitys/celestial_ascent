@@ -100,7 +100,9 @@ import java.util.UUID;
  * <p>Until a boss is converted its file has the 1.x set: "idle", the move loop, "death", "phase" and its attacks. Each
  * missing 2.0 name then falls back along its chain, defined in one place ({@link #animationChain}): "idle_p2" and
  * "idle_p3" to "idle", the move's "_p2" and "_p3" to the move, "intro" to "idle", and "phase2", "phase3" and "stagger"
- * to "phase". The animation GameTest checks every boss's file against this contract.
+ * to "phase". A boss whose looks have a fourth stage ({@link #lookStages()}: the First Ascendant's realm phases) adds
+ * "idle_p4", the move's "_p4" and "phase4", which fall back the same way. The animation GameTest checks every boss's file
+ * against this contract.
  *
  * <p>Who plays what, by priority ({@link #animState}, from synced state, so a player who arrives late sees it too):
  * a scene (DEATH, INTRO, TRANSITION) on the "main" controller; else an attack, triggered by the server on the
@@ -838,11 +840,14 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return Mth.clamp(clipTicks / sceneTicks, 1, MAX_SCENE_SPEED);
     }
 
-    /** Length in ticks of the clip this boss plays for a scene: "death", "phase2" / "phase3" by its stage, "intro". */
+    /**
+     * Length in ticks of the clip this boss plays for a scene: "death", the stage change into its stage
+     * ({@link #transitionClip}), "intro".
+     */
     public double sceneClipTicks(BossScene s) {
         return switch (s) {
             case DEATH -> BossAnimations.length(this, animationChain("death"));
-            case TRANSITION -> BossAnimations.length(this, animationChain(phase() >= 2 ? "phase3" : "phase2"));
+            case TRANSITION -> BossAnimations.length(this, animationChain(transitionClip(phase())));
             case INTRO -> BossAnimations.length(this, animationChain("intro"));
             case NONE -> 0;
         };
@@ -4002,6 +4007,28 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return phase <= 0 ? name : name + "_p" + (Math.min(phase, 2) + 1);
     }
 
+    /**
+     * How many stages this boss's looks have (B3a decision E4c): one idle loop, one move loop and (after the first) one stage
+     * change per look ({@link #stageLoop}, {@link #transitionClip}). 3 for every boss but the First Ascendant (his four realm
+     * phases; B3b raises his to 5). The main controller, the 2.0 set, the fallbacks and the scene clip lengths read it.
+     */
+    public int lookStages() {
+        return 3;
+    }
+
+    /**
+     * A loop's name in a stage: the plain name in stage 1 (phase 0), "&lt;name&gt;_p&lt;n&gt;" in stage n, the last look's past
+     * {@link #lookStages()}. With three looks exactly {@link #phaseVariant}.
+     */
+    public String stageLoop(String name, int phase) {
+        return phase <= 0 ? name : name + "_p" + (Math.min(phase, lookStages() - 1) + 1);
+    }
+
+    /** The TRANSITION clip into stage index {@code phase} (1 up to lookStages() - 1, clamped): "phase2", "phase3", ... */
+    public String transitionClip(int phase) {
+        return "phase" + (Mth.clamp(phase, 1, lookStages() - 1) + 1);
+    }
+
     /** The move loop's name ({@link #moveAnimation()}: "walk", or "fly" for a flying boss). */
     public final String moveAnimationName() {
         return moveAnimation();
@@ -4016,31 +4043,37 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * The base and scene animations of the 2.0 set, in this order: "idle", "idle_p2", "idle_p3", the move loop and its
-     * "_p2" and "_p3" forms, "intro", "phase2", "phase3", "death", "stagger". (The attack animations come with the
-     * moveset.)
+     * The base and scene animations of the 2.0 set, in this order: the idle of each look ("idle", "idle_p2", "idle_p3",
+     * and "idle_p4" for a fourth, {@link #lookStages()}), the move loop of each, "intro", the stage changes ("phase2",
+     * "phase3", ...), "death", "stagger". (The attack animations come with the moveset.)
      */
     public final List<String> fullAnimationNames() {
         String move = moveAnimation();
-        return List.of("idle", phaseVariant("idle", 1), phaseVariant("idle", 2), move, phaseVariant(move, 1), phaseVariant(move, 2),
-                "intro", "phase2", "phase3", "death", "stagger");
+        List<String> out = new ArrayList<>();
+        for (int p = 0; p < lookStages(); p++) out.add(stageLoop("idle", p));
+        for (int p = 0; p < lookStages(); p++) out.add(stageLoop(move, p));
+        out.add("intro");
+        for (int p = 1; p < lookStages(); p++) out.add(transitionClip(p));
+        out.add("death");
+        out.add("stagger");
+        return List.copyOf(out);
     }
 
     /**
      * The one place that defines what plays when this boss's animation file lacks an animation: the name itself first,
-     * then its fallbacks in order ({@link BossAnimations#resolve}). "idle_p2"/"idle_p3" fall back to "idle", the move's
-     * "_p2"/"_p3" to the move, "intro" to "idle", "phase2", "phase3", "stagger" and "attack.grounding_pulse" to "phase";
-     * everything else (the 1.x base set, the attacks) has none.
+     * then its fallbacks in order ({@link BossAnimations#resolve}). A later look's idle ("idle_p2", "idle_p3", ...) falls
+     * back to "idle", its move loop to the move, "intro" to "idle", the stage changes ("phase2", "phase3", ...),
+     * "stagger" and "attack.grounding_pulse" to "phase"; everything else (the 1.x base set, the attacks) has none.
      */
     public final List<String> animationChain(String name) {
         String move = moveAnimation();
-        for (int p = 1; p <= 2; p++) {
-            if (name.equals(phaseVariant("idle", p))) return List.of(name, "idle");
-            if (name.equals(phaseVariant(move, p))) return List.of(name, move);
+        for (int p = 1; p < lookStages(); p++) {
+            if (name.equals(stageLoop("idle", p))) return List.of(name, "idle");
+            if (name.equals(stageLoop(move, p))) return List.of(name, move);
+            if (name.equals(transitionClip(p))) return List.of(name, "phase");
         }
         if (name.equals("intro")) return List.of(name, "idle");
-        if (name.equals("phase2") || name.equals("phase3") || name.equals("stagger")
-                || name.equals(BossAi.GROUNDING_PULSE.animationName())) return List.of(name, "phase");
+        if (name.equals("stagger") || name.equals(BossAi.GROUNDING_PULSE.animationName())) return List.of(name, "phase");
         return List.of(name);
     }
 
@@ -4058,24 +4091,26 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         // Resolved here, on the client, where the model's animations are known (BossAnimations).
-        String[] idleName = new String[3];
-        RawAnimation[] idle = new RawAnimation[3], move = new RawAnimation[3], stagger = new RawAnimation[3], transition = new RawAnimation[3];
+        int looks = lookStages();
+        String[] idleName = new String[looks];
+        RawAnimation[] idle = new RawAnimation[looks], move = new RawAnimation[looks], stagger = new RawAnimation[looks],
+                transition = new RawAnimation[looks];
         String stag = anim("stagger");
-        for (int p = 0; p < 3; p++) {
-            idleName[p] = anim(phaseVariant("idle", p));
+        for (int p = 0; p < looks; p++) {
+            idleName[p] = anim(stageLoop("idle", p));
             idle[p] = idleName[p] == null ? null : RawAnimation.begin().thenLoop(idleName[p]);
-            String m = anim(phaseVariant(moveAnimation(), p));
+            String m = anim(stageLoop(moveAnimation(), p));
             move[p] = m == null ? idle[p] : RawAnimation.begin().thenLoop(m);
             stagger[p] = once(stag, idleName[p]);
         }
         RawAnimation intro = once(anim("intro"), idleName[0]);
-        transition[1] = once(anim("phase2"), idleName[1]);
-        transition[2] = once(anim("phase3"), idleName[2]);
+        for (int p = 1; p < looks; p++) transition[p] = once(anim(transitionClip(p)), idleName[p]);
         String deathName = anim("death");
         RawAnimation death = deathName == null ? null : RawAnimation.begin().thenPlayAndHold(deathName);
         // The baked lengths of the clips a scene may speed up (sceneSpeed): the death, the stage changes.
         double deathTicks = sceneClipTicks(BossScene.DEATH);
-        double[] transitionTicks = {0, BossAnimations.length(this, animationChain("phase2")), BossAnimations.length(this, animationChain("phase3"))};
+        double[] transitionTicks = new double[looks];
+        for (int p = 1; p < looks; p++) transitionTicks[p] = BossAnimations.length(this, animationChain(transitionClip(p)));
         // Declared first so "main" can see whether it plays anything; added after "main", so it overrides "main".
         AnimationController<CelestialBoss> attack = new AnimationController<>(this, "attack", attackBlend(), state -> PlayState.STOP);
         // The AI's fallback anti-air move, which is in no moveset.
@@ -4086,7 +4121,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (a.skipsWindupInChain()) triggerable(attack, a.id + BossAttack.CHAIN_SUFFIX, anim(a.chainAnimationName()));
         }
         AnimationController<CelestialBoss> main = new AnimationController<>(this, "main", animTransition(), state -> {
-            int p = Mth.clamp(phase(), 0, 2);
+            int p = Mth.clamp(phase(), 0, looks - 1);
             AnimState now = animState(state.isMoving());
             // Entering a scene or the stagger starts its animation from its first frame, even when the same one played
             // before and "main" only stood aside meanwhile (a second stagger after an attack).
@@ -4130,7 +4165,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             long start = b.sceneStart();
             if (st != clipSpeedState || start != clipSpeedStart || b.phase() != clipSpeedPhase) {
                 BossScene s = st == AnimState.DEATH ? BossScene.DEATH : BossScene.TRANSITION;
-                double clip = s == BossScene.DEATH ? deathTicks : transitionTicks[Mth.clamp(b.phase(), 1, 2)];
+                double clip = s == BossScene.DEATH ? deathTicks : transitionTicks[Mth.clamp(b.phase(), 1, looks - 1)];
                 clipSpeedState = st;
                 clipSpeedStart = start;
                 clipSpeedPhase = b.phase();

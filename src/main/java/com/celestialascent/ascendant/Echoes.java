@@ -48,7 +48,10 @@ public final class Echoes {
     static final double WRAITH_LIFT = 1.5;
     /**
      * How far round him his echoes are looked for, wherever he stands ({@link #reach}). Alone it does not cover a throne:
-     * he may stand up to 44 blocks from C, and an echo on the far side of the disc is then some 60 blocks from him.
+     * the arena's box ({@link ZenithArena#box}) reaches {@link ZenithArena#BOX_RADIUS} (40) blocks round C's column,
+     * 40.5 from C's centre along each axis, and his own moves take him as far as KnightMotion's leash allows
+     * ({@link CelestialBoss#HOME_LEASH}, 48, less 4: 44 blocks from his home, C), so an echo at the far side of the box
+     * may be well over this from him.
      */
     static final double RANGE = 48;
 

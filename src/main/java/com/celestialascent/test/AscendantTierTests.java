@@ -18,7 +18,8 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -104,6 +105,37 @@ public final class AscendantTierTests {
         h.succeed();
     }
 
+    /**
+     * A borrowed blow carries the standing realm's signature (spec §2.2 and §3.4): at tier III in the Elements realm the
+     * Ender realm's Blink Chain is his to draw, and its first cut that lands carries the blade's element, frost's
+     * Slowness II, as every hit he lands in the Elements realm does.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = TIERS, timeoutTicks = 200)
+    public static void aBorrowedBlowCarriesTheStandingRealmsSignature(GameTestHelper h) {
+        FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 0);
+        k.setAscensionTier(AscensionTier.III);
+        k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // only his blinks move him
+        ServerPlayer p = AscendantKitTests.victim(h, new Vec3(8.5, 2, 8.5));
+        AscendantKitTests.target(h, k, p);
+        BossAttack blink = k.attack("blink_chain");
+        h.assertTrue(blink.allowedIn(k.phaseFor(blink)), "at tier III Blink Chain is his to draw in the Elements realm");
+        float[] dealt = TrialArenaMechanicsTests.tracker(h, k, p);
+        h.runAfterDelay(START, () -> {
+            CoreTests.eq(h, 0, k.realmUp(), "the Elements realm stands");
+            k.forceElement(ElementsRealm.Element.FROST);
+            CoreTests.eq(h, ElementsRealm.Element.FROST, k.element(), "his blade is frost");
+            p.removeAllEffects();
+            k.forceAttack("blink_chain", p);
+        });
+        // Forced at START, his attack's tick 0 comes on START + 1; the first cut lands on its impact.
+        h.runAfterDelay(START + 1 + EnderRealm.BLINK_WINDUP + 2, () -> {
+            h.assertTrue(dealt[1] > 0, "the first cut landed on the player at its point");
+            MobEffectInstance slow = p.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            h.assertTrue(slow != null && slow.getAmplifier() == 1, "frost's Slowness II rides on the borrowed cut: " + slow);
+            h.succeed();
+        });
+    }
+
     /** Tiers I and II: his own realm's moves and the base kit only. */
     @GameTest(template = CoreTests.FLOOR, batch = TIERS)
     public static void tiersOneAndTwoKeepTheirRealm(GameTestHelper h) {
@@ -153,21 +185,6 @@ public final class AscendantTierTests {
         return level.getBlockState(column.below()).isAir();
     }
 
-    /** The knight's hits on a player, the player healed each tick: [0] what they dealt, [1] how many there were. */
-    private static float[] hits(GameTestHelper h, FirstAscendant k, ServerPlayer p) {
-        float[] seen = {0, 0};
-        h.onEachTick(() -> {
-            float lost = p.getMaxHealth() - p.getHealth();
-            DamageSource src = p.getLastDamageSource();
-            if (lost > 0 && src != null && src.getEntity() == k) {
-                seen[0] += lost;
-                seen[1]++;
-            }
-            p.setHealth(p.getMaxHealth());
-        });
-        return seen;
-    }
-
     /** The floor's three layers from {@code from} to {@code to} (relative to C) as they stand. */
     private static Map<BlockPos, BlockState> floorBlocks(ServerLevel level, BlockPos c, BlockPos from, BlockPos to) {
         Map<BlockPos, BlockState> out = new HashMap<>();
@@ -198,7 +215,7 @@ public final class AscendantTierTests {
         k.setAscensionTier(AscensionTier.IV);
         k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
         AscendantKitTests.target(h, k, p);
-        float[] onEdge = hits(h, k, edge);
+        float[] onEdge = TrialArenaMechanicsTests.tracker(h, k, edge);
         int warned = 5 + FirstAscendant.REALM_SPREAD_TICKS; // his first tick sets the realm up; the spread done, with a margin
         h.runAfterDelay(warned, () -> {
             CoreTests.eq(h, 3, k.realmUp(), "the Void realm stands");
@@ -210,9 +227,12 @@ public final class AscendantTierTests {
         h.runAfterDelay(opens + 3, () -> h.assertTrue(open(level, hole), "the hole opened"));
         h.runAfterDelay(START, () -> k.forceAttack("void_rift", p));
         int impact = START + 1 + VoidRealm.RIFT_WINDUP; // his attack's tick 0 comes on START + 1
-        int last = (int) VoidRealm.RIFT_LENGTH - 1;     // the rift's holes: 2 to 15 out along its line, south of C
+        // The rift's holes: its line from C south, at his target, as VoidRealm opens them (2 to 15 out).
+        List<BlockPos> rift = VoidRealm.riftColumns(new FirstAscendant.Line(Vec3.atBottomCenterOf(c), new Vec3(0, 0, 1),
+                VoidRealm.RIFT_LENGTH, VoidRealm.RIFT_HALF_WIDTH), c.getY());
+        CoreTests.eq(h, (int) VoidRealm.RIFT_LENGTH - VoidRealm.RIFT_FIRST_HOLE, rift.size(), "a column for each block 2 to 15 out");
         h.runAfterDelay(impact + 3, () -> {
-            for (int s = VoidRealm.RIFT_FIRST_HOLE; s <= last; s++) h.assertTrue(open(level, c.offset(0, 0, s)), "the rift's hole " + s + " out opened");
+            for (BlockPos q : rift) h.assertTrue(open(level, q), "the rift's hole " + q.subtract(c) + " opened");
         });
         int closes = opens + 180;
         h.runAfterDelay(opens + VoidRealm.HOLE_OPEN + 5, () -> h.assertTrue(open(level, hole), "still open past tier I's 120 ticks"));
@@ -228,10 +248,10 @@ public final class AscendantTierTests {
         int riftCloses = impact + 180;
         h.runAfterDelay(impact + VoidRealm.HOLE_OPEN + 5, () -> h.assertTrue(open(level, c.offset(0, 0, 8)), "the rift's holes still open past tier I's 120 ticks"));
         h.runAfterDelay(riftCloses - 3, () -> {
-            for (int s = VoidRealm.RIFT_FIRST_HOLE; s <= last; s++) h.assertTrue(open(level, c.offset(0, 0, s)), "the rift's hole " + s + " out still open after 177 ticks");
+            for (BlockPos q : rift) h.assertTrue(open(level, q), "the rift's hole " + q.subtract(c) + " still open after 177 ticks");
         });
         h.runAfterDelay(riftCloses + 3, () -> {
-            for (int s = VoidRealm.RIFT_FIRST_HOLE; s <= last; s++) h.assertFalse(open(level, c.offset(0, 0, s)), "the rift's hole " + s + " out closed after its 180 ticks");
+            for (BlockPos q : rift) h.assertFalse(open(level, q), "the rift's hole " + q.subtract(c) + " closed after its 180 ticks");
             h.succeed();
         });
     }

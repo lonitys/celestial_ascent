@@ -95,6 +95,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     public static final int ASCENDED = 4;
     /** The Stars realm's stage index (stage 3): the client darkens the Zenith's sky while he is in it ({@link StarsSky}). */
     public static final int STARS = 2;
+    /**
+     * The Void realm's stage index (stage 4), his last realm phase: its holes, its shadow and his fall guard stand only
+     * in it ({@link VoidRealm}), and tier III's union adds nothing to it ({@link #phaseFor(BossAttack)}).
+     */
+    public static final int VOID = 3;
     /** His echoes at a time (decision E10), x1.5 from tier IV on through {@link #scaledCap}. */
     public static final int ECHO_CAP = 3;
 
@@ -168,6 +173,12 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         return gem >= 0 && gem == phase() ? 1f : 0f;
     }
 
+    /** His four realm looks (decision E4c): idle, walk and the realm change per realm phase. B3b raises it to 5. */
+    @Override
+    public int lookStages() {
+        return 4;
+    }
+
     // ---- tier III's union (decision E4) --------------------------------------------------------
 
     /**
@@ -176,16 +187,18 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
      * phase answers it (the base kit, his own realm's); one of the next realm's answers n + 1, where it is allowed; any
      * other answers his phase, where it is not. A defence with a cooldown floor keeps his phase, as CelestialBoss's rule
      * keeps it. Only the lists: the standing realm's signature, arena and floor rules stay its own (the Void realm's holes
-     * and shadow only in its phase, {@link VoidRealm}).
+     * and shadow only in its phase, {@link VoidRealm}). {@link CelestialBoss#attackPhase()} still answers the
+     * framework's single stage for him (4 at tier III in the Void realm), which does not describe this union: every
+     * selection of his goes through phaseFor, and so must any new one.
      */
     @Override
     public int phaseFor(BossAttack a) {
         int p = phase();
-        boolean early = activeTier().earlierMoves() && !a.hasCooldownFloor() && p < 3;
+        boolean early = activeTier().earlierMoves() && !a.hasCooldownFloor() && p < VOID;
         return early && !a.allowedIn(p) && a.allowedIn(p + 1) ? p + 1 : p;
     }
 
-    /** His combo is the base kit's (phases 1 to 4): always his phase, at every tier. */
+    /** His combos are the base kit's (phases 1 to 4): always his phase, at every tier. */
     @Override
     public int phaseFor(BossCombo c) {
         return phase();
@@ -445,7 +458,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
 
     /** Crown Strike's n-th strike (0 to 2), lowered in the Void realm so that the attack and its shadow keep R2. */
     public float crownDamage(int n) {
-        boolean lowered = phase() >= 3;
+        boolean lowered = phase() >= VOID;
         return switch (n) {
             case 0 -> lowered ? AscendantDamage.CROWN_1_P4 : AscendantDamage.CROWN_1;
             case 1 -> lowered ? AscendantDamage.CROWN_2_P4 : AscendantDamage.CROWN_2;
@@ -721,7 +734,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         int p = phase();
         if (p < ASCENDED && realmUp != p) setUpRealm(p);
         if (realmUp >= 0 && !quiet) realmTick(target);
-        if (realmUp == 3) voids.voidFallGuard(throne());
+        if (realmUp == VOID) voids.voidFallGuard(throne());
     }
 
     /** The next TRANSITION begins: the realm in place goes, whichever it is (decision E4b: skipped realms never stood). */
@@ -941,7 +954,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         clearRealmTags();
         realmUp = -1;
         realmThrone = null;
-        if (was == 3) voids.voidFallGuard(c);
+        if (was == VOID) voids.voidFallGuard(c);
     }
 
     private void clearRealmTags() {

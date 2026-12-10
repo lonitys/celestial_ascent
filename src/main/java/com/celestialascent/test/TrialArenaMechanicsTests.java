@@ -122,13 +122,19 @@ public final class TrialArenaMechanicsTests {
         });
     }
 
-    /** Damage the boss dealt the player, the player healed each tick (StormTitanTests.tracker). */
+    /**
+     * The boss's hits on the player, the player healed each tick (StormTitanTests.tracker): [0] the damage they dealt, [1]
+     * how many ticks one landed on.
+     */
     static float[] tracker(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
-        float[] dealt = {0};
+        float[] dealt = {0, 0};
         h.onEachTick(() -> {
             float lost = p.getMaxHealth() - p.getHealth();
             DamageSource src = p.getLastDamageSource();
-            if (lost > 0 && src != null && src.getEntity() == boss) dealt[0] += lost;
+            if (lost > 0 && src != null && src.getEntity() == boss) {
+                dealt[0] += lost;
+                dealt[1]++;
+            }
             p.setHealth(p.getMaxHealth());
         });
         return dealt;
