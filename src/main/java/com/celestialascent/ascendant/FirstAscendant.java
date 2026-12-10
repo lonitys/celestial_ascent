@@ -147,6 +147,27 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         return scaledCap(ECHO_CAP);
     }
 
+    // ---- his look (decisions E4c, E11) ---------------------------------------------------------
+
+    /** The lit gems on his crown, one per realm phase (index = stage index): each shows only in its realm. */
+    public static final List<String> GEMS = List.of("gem_elements_lit", "gem_ender_lit", "gem_stars_lit", "gem_void_lit");
+    /** The bones B3b grows, its wings and its halo: in the model now, never shown in B3a (decision E11). */
+    public static final List<String> B3B_BONES = List.of("b3b_wing_right", "b3b_wing_left", "b3b_halo");
+    private static final List<String> TOGGLED = java.util.stream.Stream.concat(GEMS.stream(), B3B_BONES.stream()).toList();
+
+    /** His realm look is bone visibility (BossRenderer's toggled bones): the gems and B3b's parts. */
+    @Override
+    public List<String> toggledBones() {
+        return TOGGLED;
+    }
+
+    /** A gem in its realm's phase: shown; every other toggled bone: hidden (stage 5 lights none, B3b decides it). */
+    @Override
+    public float boneShown(String bone, float partialTick) {
+        int gem = GEMS.indexOf(bone);
+        return gem >= 0 && gem == phase() ? 1f : 0f;
+    }
+
     // ---- tier III's union (decision E4) --------------------------------------------------------
 
     /**

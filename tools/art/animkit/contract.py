@@ -2,10 +2,12 @@
 validate.py use it for a boss whose timings say ``fullAnimationSet``.
 
 * **Lengths**: every attack clip as long as its attack (Java's AnimationTests needs at least that; the clips are made
-  exactly that long), "intro" the cinematic intro, "phase2"/"phase3" the cinematic stage change, "death" the cinematic
-  death, "stagger" the stagger.
+  exactly that long), "intro" the cinematic intro, "phase2"/"phase3" the cinematic stage change (and "phase4" for a boss
+  whose attacks run in a fourth stage, ``stages``: the First Ascendant's realms), "death" the cinematic death, "stagger"
+  the stagger.
 * **Stage poses**: an attack clip starts and ends on the base pose of the lowest stage it runs in (the stage's idle at
-  its first frame: "idle", "idle_p2", "idle_p3"), so the "attack" controller blends in from that stage's idle and
+  its first frame: "idle", "idle_p2", "idle_p3", and "idle_p4" for a boss with a fourth stage), so the "attack"
+  controller blends in from that stage's idle and
   "main" back to it without a posture pop. A stage-3-only attack starts crouched like idle_p3; a stage-1 attack at rest.
 * **Leads** (``check_leads``): every attack clip carries the lead marker the export writes (``animkit.attacks.MARKER``,
   ``[lead, anchor]``) with the timings' values, so a clip baked without the lead (exported while the boss was still
@@ -15,10 +17,16 @@ validate.py use it for a boss whose timings say ``fullAnimationSet``.
 from . import attacks
 from .clip import TICK
 
-STAGE_IDLE = {1: "idle", 2: "idle_p2", 3: "idle_p3"}
+STAGE_IDLE = {1: "idle", 2: "idle_p2", 3: "idle_p3", 4: "idle_p4"}
 # How far an attack's first or last frame may be from its stage's base pose, per channel.
 LIMITS = {"rotation": 4.0, "position": 0.6, "scale": 0.05}
 REST = {"rotation": 0.0, "position": 0.0, "scale": 1.0}
+
+
+def stages(t):
+    """How many stages a boss's looks have: 3, or the last stage any of its attacks runs in when that is later (the First
+    Ascendant's four realm phases, B3a decision E4c). Every other boss: 3, so its checks are as they were."""
+    return max([3] + [s for a in t.attacks for s in a.stages])
 
 
 def expected_lengths(t):
@@ -28,7 +36,8 @@ def expected_lengths(t):
         if a.clip:
             out[a.clip] = max(out.get(a.clip, 0.0), round(a.duration * TICK, 6))
     out["intro"] = round(t.scene("intro", "cinematic") * TICK, 6)
-    out["phase2"] = out["phase3"] = round(t.scene("transition", "cinematic") * TICK, 6)
+    for p in range(2, stages(t) + 1):
+        out[f"phase{p}"] = round(t.scene("transition", "cinematic") * TICK, 6)
     out["death"] = round(t.scene("death", "cinematic") * TICK, 6)
     out["stagger"] = round(t.scene("stagger") * TICK, 6)
     return out

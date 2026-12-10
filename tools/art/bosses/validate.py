@@ -259,7 +259,7 @@ def check_anims(name, spec, anim, geo_info, R):
     converted = tm is not None and tm.converted
     if converted:   # lengths and stage poses from Java's timings
         want = {"idle": (None, "loop"), move: (None, "loop"), "phase": (None, "once")}
-        for p in (2, 3):
+        for p in range(2, contract.stages(tm) + 1):
             want[f"idle_p{p}"] = (None, "loop")
             want[f"{move}_p{p}"] = (None, "loop")
         for an in contract.expected_lengths(tm):
@@ -387,12 +387,13 @@ def check_walks(name, tm, anims, R):
     fam = family.load("bosses")
     speed, size = tm.point("walk_speed"), tm.point("stage_size")
     geo0 = fam.gp.load_geo(os.path.join(ASSETS, "geo", "entity", f"{name}.geo.json"))
-    for st, an in enumerate(("walk", "walk_p2", "walk_p3")):
+    for st, an in enumerate(("walk", "walk_p2", "walk_p3", "walk_p4")[:contract.stages(tm)]):
         if an not in anims:
             continue
+        q = min(st, len(speed) - 1)   # a fourth stage walks at the third's speed and size (the points have three)
         try:
-            med, worst = anim_check.foot_slide(fam.gp, fam.stage_geo(geo0, st + 1), anims[an],
-                                               {"right": "right_foot", "left": "left_foot"}, speed[st], size[st])
+            med, worst = anim_check.foot_slide(fam.gp, fam.stage_geo(geo0, min(st, 2) + 1), anims[an],
+                                               {"right": "right_foot", "left": "left_foot"}, speed[q], size[q])
         except anim_check.NoContact as e:
             R.err(f"{name}: {an}: {e}")
             continue
