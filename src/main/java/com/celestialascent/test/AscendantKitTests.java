@@ -318,6 +318,49 @@ public final class AscendantKitTests {
     }
 
     /**
+     * Crown Strike's step is checked again as he takes it (a Void hole opens on its own beat, so the ground can go between
+     * a step being decided and taken): on a 4-high platform he stands across the line between two blocks, his centre on
+     * it, facing out over the one before him. His first strike decides his next 0.6 step over intact ground; before his
+     * second strike the ground before him goes, the block under his front half and the one beyond it, down to the floor.
+     * The step, checked again, is not taken: he holds his place (the block behind still bears him) and his feet stay on
+     * the platform's top all through the attack. Taken unchecked, it would leave his whole box over the gap.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = KIT, timeoutTicks = 200)
+    public static void crownStepRechecksTheGroundAsHeTakesIt(GameTestHelper h) {
+        build(h, new BlockPos(5, 2, 9), new BlockPos(11, 5, 15)); // the platform: 4 high, its top at y 6
+        FirstAscendant k = standing(h, new BlockPos(8, 6, 13), 0);
+        Vec3 at = h.absoluteVec(new Vec3(8.5, 6, 13.0)); // his box from z 12.55 to 13.45: on the blocks at z 12 and 13
+        k.moveTo(at.x, at.y, at.z, 180, 0);
+        ServerPlayer p = victim(h, new Vec3(8.5, 2, 4.5)); // down on the floor, before him
+        target(h, k, p);
+        boolean[] going = {false};
+        h.onEachTick(() -> {
+            if (!going[0]) return;
+            Vec3 now = h.relativeVec(k.position());
+            if (Math.abs(now.y - 6) > 0.05) h.fail("he left the platform's top: " + now);
+        });
+        Vec3[] from = {null};
+        h.runAfterDelay(START, () -> {
+            from[0] = k.position();
+            going[0] = true;
+            k.setNoAi(false);
+            k.forceAttack("crown_combo", p);
+        });
+        // After his first strike (START + 1 + CROWN_WINDUP) decided the step, before his second takes it: the ground before
+        // him goes, the blocks at z 11 and 12 under the platform's whole width, its four layers.
+        h.runAfterDelay(START + FirstAscendant.CROWN_WINDUP + FirstAscendant.STRIKE_EVERY / 2, () -> {
+            for (BlockPos q : BlockPos.betweenClosed(new BlockPos(5, 2, 11), new BlockPos(11, 5, 12))) h.setBlock(q, Blocks.AIR);
+        });
+        h.runAfterDelay(START + FirstAscendant.CROWN_WINDUP + FirstAscendant.CROWN_ACTIVE + 4, () -> { // his recovery
+            double went = k.position().subtract(from[0]).horizontalDistance();
+            h.assertTrue(went < 1e-3, "no step over the ground that went: " + went);
+            h.assertTrue(Math.abs(h.relativeVec(k.position()).y - 6) < 0.05, "his feet still on the platform's top: " + h.relativeVec(k.position()));
+            clearBody(h, k, "where he holds");
+            h.succeed();
+        });
+    }
+
+    /**
      * Verdict from a 1-block dais (as every fight starts on the throne's): he leaps down onto his target on the floor and
      * lands there, his body clear; the slam hits there (30), the ring wave a player 5 blocks off (22), each once.
      */
@@ -403,7 +446,9 @@ public final class AscendantKitTests {
      * Ascendant Lunge from a 1-block dais (as every fight starts on the throne's): he steps down onto the floor and slides
      * his full 12 blocks along the warning line, the slide itself carrying him, and ends on the floor with his body clear;
      * a player 8 blocks out on the line takes 24 once, as he passes. Only the way swept so far is hit (Task 10 fix 2): a
-     * player 11 blocks out is still unhit after his first active tick, and is hit only once he has swept to them.
+     * player 11 blocks out is still unhit after his first active tick, and is hit only once he has swept to them. The
+     * line's warning stands through the slide: on the tick before that player is hit (the slide's last) a filling gold line
+     * still stands over them.
      */
     @GameTest(template = CoreTests.FLOOR, batch = KIT, timeoutTicks = 200)
     public static void lungeHitsAlongItsLine(GameTestHelper h) {
@@ -434,6 +479,10 @@ public final class AscendantKitTests {
             k.setNoAi(false);
             k.forceAttack("ascendant_lunge", p);
         });
+        // Forced at START, his attack's tick 0 comes on START + 1: the slide's last tick, 2 blocks a tick from the impact,
+        // reaches 12 (and the player 11 out) on START + 1 + LUNGE_WINDUP + LUNGE_ACTIVE - 1.
+        h.runAfterDelay(START + FirstAscendant.LUNGE_WINDUP + FirstAscendant.LUNGE_ACTIVE - 1,
+                () -> standsOnTheHit(h, far.position(), FirstAscendant.GOLD, "the line's warning as the slide reaches the player 11 out"));
         h.runAfterDelay(START + FirstAscendant.LUNGE_WINDUP + FirstAscendant.LUNGE_ACTIVE + 4, () -> { // his recovery
             near(h, (float) FirstAscendant.LUNGE_LENGTH, (float) k.lungeLength(), "his line: the full 12 blocks");
             double went = k.position().subtract(from[0]).horizontalDistance();

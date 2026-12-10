@@ -258,7 +258,9 @@ public final class StarsRealmTests {
      * and on the tick before the return reaches them the line's warning still stands over them, filling, in the Stars
      * colour. Far is 14.5 out, near the tip: struck 7 ticks in (not 6) and, once the test lifts the damage immunity that
      * out-hit gave them, 10 ticks in on the way back (not 9). In a fight vanilla's 10-tick damage immunity swallows that
-     * return: the crescent crosses a player beyond some 13.5 blocks twice within it, so only those nearer take both.
+     * return. The crescent crosses a player 10 ticks apart or more only up to some 6.5 blocks out; from some 7 to 13.5
+     * blocks both hits still land, as hit() tries the return again once the immunity ends, at most 6 ticks after it
+     * passed and never later than k = 16; beyond 13.5 blocks, where far stands, only the hit on the way out lands.
      */
     @GameTest(template = CoreTests.FLOOR, batch = STARS, timeoutTicks = 200)
     public static void crescentGoesOutAndBack(GameTestHelper h) {

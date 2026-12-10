@@ -635,6 +635,9 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.hint.ender_pylons", "Pylonen erheben sich: geh hinter den Säulen in Deckung, zerbrich beide Endstäbe, um einen zum Schweigen zu bringen!");
         de("message.celestialascent.hint.ender_marked", "Markierte Stellen fegen Strahlen über die Plattform: tritt aus ihren Linien!");
         de("message.celestialascent.hint.stars_constellation", "Er zeichnet Sternbilder: stell dich in die Lücken zwischen den Linien!");
+        de("message.celestialascent.hint.void_holes", "Der äußere Ring bricht: Löcher der Leere öffnen sich, wo der Boden markiert ist!");
+        de("message.celestialascent.hint.void_marked", "Die Leere bricht hervor, wo der Boden markiert ist: tritt aus den markierten Feldern!");
+        de("message.celestialascent.hint.void_grasp", "Er zieht dich heran: sprinte gegen den Zug an!");
     }
 
     // ---- B1: boss difficulty ----

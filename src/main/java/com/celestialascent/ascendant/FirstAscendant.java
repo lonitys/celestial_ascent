@@ -11,6 +11,7 @@ import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.DotGate;
 import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.LineWall;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
@@ -19,6 +20,7 @@ import com.celestialascent.trial.RunLinked;
 import com.celestialascent.trial.TrialRewards;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
+import com.celestialascent.zenith.FallRescue;
 import com.celestialascent.zenith.Realm;
 import com.celestialascent.zenith.ZenithArena;
 import com.celestialascent.zenith.ZenithBlocks;
@@ -29,6 +31,7 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -42,6 +45,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MoverType;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -125,6 +129,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         registerElements();
         registerEnder();
         registerStars();
+        registerVoid();
         combos.add(BossCombo.of(COMBO, "ascendant_lunge", "crown_combo", "verdict").weight(8).cooldown(300).range(6, 24));
     }
 
@@ -189,7 +194,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     /**
      * A Crown Strike's cone as its warning was drawn: the grounded apex and the flat direction. The strike hits exactly
-     * this zone, and a pattern can be replayed from it (the Void realm's shadow, Task 16).
+     * this zone, and a pattern can be replayed from it (the Void realm's shadow, {@link #leaveShadow}).
      */
     public record Cone(Vec3 apex, Vec3 dir) {
         public Telegraph zone() {
@@ -200,7 +205,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /**
      * An Ascendant Lunge's line as its warning was drawn: the grounded start, the flat direction, the length he can go and
      * the half width (the lunge's {@link #LUNGE_HALF_WIDTH}); Blink Chain's cuts are lines too (Task 12, {@link #between}).
-     * Its hits come from it, and a pattern can be replayed from it (the Void realm's shadow, Task 16).
+     * Its hits come from it, and a pattern can be replayed from it (the Void realm's shadow, {@link #leaveShadow}).
      */
     public record Line(Vec3 from, Vec3 dir, double length, double halfWidth) {
         /** A lunge's line: {@link #LUNGE_HALF_WIDTH} to each side. */
@@ -315,7 +320,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         MISSED,
         /** Struck, but a raised shield blocked it ({@link #blockedByShield}): marked, no rider, no push of his own. */
         BLOCKED,
-        /** Struck and landed: marked, and what the blade carries came with it ({@link #afterHit}). */
+        /** Struck and landed: marked; a landed blow carries the blade's element ({@link #afterHit}), a hazard never does. */
         LANDED
     }
 
@@ -423,10 +428,22 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     lunge = new Line(floor(position()), aim, lungeReach(position(), aim));
                     telegraph(lunge.zone(), GOLD);
                 })
-                .onImpact((b, t, i) -> playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f))
+                .onImpact((b, t, i) -> {
+                    // The whole line stays warned, filling, until the slide ends: every hit of the slide lands while it
+                    // stands, the far end's too.
+                    if (lunge != null) telegraph(lunge.zone(), GOLD, LUNGE_ACTIVE);
+                    playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f);
+                })
                 .onTick((b, t, i) -> {
-                    if (i < LUNGE_WINDUP) holdFacing(position().add(aim));
-                    else if (lunge != null) lungeStep(lunge);
+                    if (i < LUNGE_WINDUP) {
+                        holdFacing(position().add(aim));
+                    } else if (lunge != null) {
+                        double swept = lungeStep(lunge);
+                        // On the slide's last tick its shadow takes the way it swept, never more (decision E5).
+                        if (i == LUNGE_WINDUP + LUNGE_ACTIVE - 1 && swept > 1e-6) {
+                            leaveShadow(lunge.zone(swept), AscendantDamage.LUNGE, false);
+                        }
+                    }
                 }));
 
         // He leaps onto his target and slams down; a ring wave runs outward. The warning is the contract: the slam and the
@@ -436,6 +453,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                 .onStart((b, t, i) -> {
                     freshStrikes();
                     aimTo = verdictLanding(t);
+                    pendingLanding = aimTo;
                     telegraph(Telegraph.circle(aimTo, SLAM_RADIUS), GOLD);
                     telegraph(Telegraph.ring(aimTo, SLAM_RADIUS, RING_RADIUS), GOLD);
                     playSound(SoundEvents.RAVAGER_ROAR, 1.5f, 1.2f);
@@ -444,15 +462,19 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     if (i == VERDICT_WINDUP / 2) dust(position().add(0, 2, 0), GOLD, 20, 0.6);
                 })
                 .onImpact((b, t, i) -> {
+                    pendingLanding = null;
                     if (verdictLand(aimTo)) {
                         verdictHits(aimTo, true);
+                        // The ring wave's shadow only (decision E5); a fizzled Verdict hit nothing and leaves none.
+                        leaveShadow(Telegraph.ring(aimTo, SLAM_RADIUS, RING_RADIUS), AscendantDamage.VERDICT_RING, false);
                         playSound(SoundEvents.ANVIL_LAND, 2f, 0.5f);
                     } else {
                         // The slam fizzles: gold dust and a soft hiss of its own, no hit, so nobody hears an impact.
                         dust(position().add(0, 0.3, 0), GOLD, 16, 0.8);
                         playSound(SoundEvents.FIRE_EXTINGUISH, 0.8f, 0.6f);
                     }
-                }));
+                })
+                .onEnd((b, t, i) -> pendingLanding = null)); // cut short in its windup: no landing pending
 
         // He raises his blade, glowing white: every blow he takes is refused, and each who struck him is answered.
         attacks.add(BossAttack.of("riposte_stance").phases(0, 3).range(0, COUNTER_REACH).cooldown(200).weight(6)
@@ -486,6 +508,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         if (n > 0) stepTo(crownStep);
         Cone cone = crown;
         hitAll(cone.zone(), crownDamage(n));
+        if (n == 2) leaveShadow(cone.zone(), crownDamage(2), false); // the last strike's cone (decision E5)
         if (n < 2) {
             crownStep = canWalk(aim, CROWN_STEP) ? position().add(aim.scale(CROWN_STEP)) : position();
             crown = new Cone(floor(crownStep), aim);
@@ -523,9 +546,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * ({@link #walk}: a hole that opened in the windup, a block placed since, stops him at its edge, and the slide ends
      * there), moved with vanilla's collision; then the way he has swept so far is hit, each player once a lunge
      * ({@link #hit}: a hit the victim's immunity swallowed is tried again on the next tick). Nothing beyond where he got
-     * is hit, so a player behind a wall that stopped him is safe.
+     * is hit, so a player behind a wall that stopped him is safe. Returns how far along the line he has swept.
      */
-    private void lungeStep(Line line) {
+    private double lungeStep(Line line) {
         if (!lungeStopped) {
             double done = line.along(position());
             double want = Math.min(line.length(), done + line.length() / LUNGE_ACTIVE) - done;
@@ -538,6 +561,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         double swept = Mth.clamp(line.along(position()), 0, line.length());
         for (LivingEntity e : enemiesIn(line.zone(swept))) hit(e, AscendantDamage.LUNGE, lungeHits);
         dust(position().add(0, 1.2, 0), GOLD, 6, 0.3);
+        return swept;
     }
 
     /**
@@ -694,7 +718,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     /**
      * Every AI tick outside scenes: "the riposte was the last" ends with another attack; the realm of the phase is set up
-     * when it is not (decision E8: after the intro or the TRANSITION, or after a reload) and its signature ticks.
+     * when it is not (decision E8: after the intro or the TRANSITION, or after a reload) and its signature ticks; in the
+     * Void realm a fall of his through a hole ends back on his home ({@link #voidFallGuard}).
      */
     @Override
     protected void passiveTick(LivingEntity target) {
@@ -703,6 +728,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         int p = phase();
         if (p < ASCENDED && realmUp != p) setUpRealm(p);
         if (realmUp >= 0 && !quiet) realmTick(target);
+        if (realmUp == 3) voidFallGuard();
     }
 
     /** The next TRANSITION begins: the realm in place goes, whichever it is (decision E4b: skipped realms never stood). */
@@ -768,8 +794,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     private final List<Hazard> realmHazards = new ArrayList<>();
     /**
      * The standing realm's own warnings, owned by no attack (a pylon's beam line, Task 12; a constellation's lines and
-     * stars, Task 13): discarded at its teardown, as the hit they warn of never comes then (the realm's epoch), so no
-     * warning outlives its realm.
+     * stars, Task 13; a void hole's square and a shadow): discarded at its teardown, as the hit they warn of never comes
+     * then (the realm's epoch), so no warning outlives its realm.
      */
     private final List<WarningZone> realmZones = new ArrayList<>();
     /** The realms set up, in order (a skipped realm never is). */
@@ -839,7 +865,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * The realm of phase {@code p} set up: the floor its own again, the clock from now, the lamp lit, the realm's arena.
      * After a reload the saved realm of the same phase ({@link #pendingRealm}) carries on: its clock goes on from where it
      * stood (the blade's element, the pylons' and the constellations' beats keep their rhythm) and the realm is raised
-     * again from its saved state (the Ender realm's rods and marked spots).
+     * again from its saved state (the Ender realm's rods and marked spots, the Void realm's holes in flight).
      */
     private void setUpRealm(int p) {
         if (realmUp >= 0) tearDownRealm();
@@ -857,6 +883,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
             case 0 -> setUpElements();
             case 1 -> setUpEnder(saved != null && saved.contains("Ender", Tag.TAG_COMPOUND) ? saved.getCompound("Ender") : null);
             case 2 -> setUpStars();
+            case 3 -> setUpVoid(saved != null && saved.contains("Void", Tag.TAG_COMPOUND) ? saved.getCompound("Void") : null);
             default -> { }
         }
     }
@@ -881,6 +908,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
             case 0 -> elementsTick();
             case 1 -> enderTick(target);
             case 2 -> starsTick();
+            case 3 -> voidTick();
             default -> { }
         }
     }
@@ -925,9 +953,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * flat distance r from C, each handed to {@code place} {@code (r - floor(inner)) * REALM_SPREAD_TICKS / (ceil(outer) -
      * floor(inner))} ticks after the setup (its innermost ring at once), so the change runs outward from its inner edge at
      * one speed and reaches its outer edge after {@link #REALM_SPREAD_TICKS}: some 2000 edits spread over 12 ticks instead
-     * of one. A ring that starts away from C (Task 14's cracks, 20 to 26 out) rises over the whole spread too, its first
-     * ring on the first tick (the delay is measured from {@code inner}, not from C); one from C (the Elements quarters,
-     * inner 0) keeps r * 12 / ceil(outer). Each later ring first checks the realm's epoch, and its
+     * of one. A ring that starts away from C (the Void realm's cracks, 22 to 30 out) rises over the whole spread too,
+     * its first ring on the first tick (the delay is measured from {@code inner}, not from C); one from C (the Elements
+     * quarters, inner 0) keeps r * 12 / ceil(outer). Each later ring first checks the realm's epoch, and its
      * blocks again ({@link #zenithFloor}): a teardown during the spread ({@link #tearDownRealm}, instant: every realm tag
      * expires) has restored exactly what the rings before it placed, and the rest never comes. A reload restores the old
      * layers at once ({@link #setUpRealm}) and the spread runs again. The rings go through {@link #laterUnlessDead}: none
@@ -959,7 +987,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * {@link AscendantDamage#DOT_GATE} ticks for {@code ticks}: one tick more, since a Hazard pulses only at the ticks
      * below its life, so the pulse at {@code ticks} comes too and the zone pulses ticks / 20 times, one pulse a second as
      * decision E5's table counts them: the beam's afterglow (40 ticks) twice, 60 at tier IV three times; the magma patch
-     * (120) six times, 180 at tier IV nine.
+     * (120) six times, 180 at tier IV nine; a void hole's edge as the patch.
      */
     static int pulsedFor(int ticks) {
         return ticks + 1;
@@ -1840,9 +1868,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * The Light Crescent {@code k} ticks after the impact, sweeping its line as the lunge sweeps his: on its way out the
      * stretch from him to where it flies now ({@link #crescentAt}), on its way back the stretch from where it flies now to
      * its tip, each player once a pass ({@link #hit}: one the victim's damage immunity swallowed is tried again while they
-     * stay in the stretch swept so far). Nobody is hit before the crescent reaches them. A player near the tip is crossed
-     * twice within vanilla's 10-tick damage immunity, which swallows the return's equal hit: only a player it crosses 10
-     * ticks apart or more (up to some 13.5 blocks out) takes both.
+     * stay in the stretch swept so far). Nobody is hit before the crescent reaches them. It crosses a player 10 ticks apart
+     * or more, past vanilla's 10-tick damage immunity, only up to some 6.5 blocks out. From some 7 to 13.5 blocks out both
+     * hits still land: the return passes within the immunity, and {@link #hit} tries it again once the immunity ends, at
+     * most 6 ticks after it passed and never later than k = 16, its home. Beyond 13.5 blocks the immunity swallows the
+     * return's equal hit.
      */
     private void crescentPass(int k) {
         int half = CRESCENT_BACK / 2;
@@ -1884,6 +1914,408 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         }
         playSound(SoundEvents.FIREWORK_ROCKET_BLAST, 2f, 0.8f);
         if (++starfallWaves < 3) markStarfall(false);
+    }
+
+    // ---- the Void realm (spec §2.2 phase 4; decisions E5, E7) -------------------------------
+
+    public static final List<String> VOID_MOVES = List.of("void_grasp", "void_rift");
+    /** The outer ring that cracks: from 22 to 30 blocks of C. */
+    public static final double CRACKS_INNER = 22, CRACKS_OUTER = 30;
+    /**
+     * The cracked ring: cracked deepslate tiles, dark against the cream floor. It never changes in place (no tool's change,
+     * no wax: VoidRealmTests checks it), as TrialEvents.editGuarded requires of every block a boss places.
+     */
+    public static final BlockState CRACKS = Blocks.CRACKED_DEEPSLATE_TILES.defaultBlockState();
+    /** Decision E7: a pattern every 120 ticks, the first 40 ticks in; four holes, warned 40, open 120 (tier IV 180). */
+    public static final int HOLES_FIRST = 40, HOLES_EVERY = 120, HOLE_WARNING = 40, HOLE_OPEN = 120, HOLES_PER_PATTERN = 4;
+    /** A hole 3 x 3; its burning edge 5 x 5; a pattern's hole centres in the ring 23 to 27. */
+    public static final double HOLE_HALF = 1.5, HOLE_EDGE_HALF = 2.5, HOLE_RING_INNER = 23, HOLE_RING_OUTER = 27;
+    /**
+     * No hole takes a floor column whose middle lies within LANDING_KEEP (flat) of a pending Verdict's landing
+     * ({@link #pendingLanding}), nor within HOME_KEEP of his home, where a fall of his ends ({@link #voidFallGuard}).
+     */
+    public static final double LANDING_KEEP = 2, HOME_KEEP = 1.5;
+    /** Shadow Trail: 40 ticks after its hit, in a dark violet. */
+    public static final int SHADOW_DELAY = 40, SHADOW_COLOUR = 0x2B1C44;
+    /** Void Grasp: 2 s of pull from the impact, then the ring slash. */
+    public static final int GRASP_WINDUP = 12, GRASP_PULL = 40, GRASP_ACTIVE = 42, GRASP_RECOVERY = 14;
+    public static final double GRASP_RADIUS = 7, GRASP_REACH = 16, GRASP_LAND_PULL = 0.09;
+    /** Rift of the Void: its line, and the holes it opens along it on a throne from 2 blocks out (never under him). */
+    public static final int RIFT_WINDUP = 20, RIFT_ACTIVE = 4, RIFT_RECOVERY = 16, RIFT_FIRST_HOLE = 2;
+    public static final double RIFT_LENGTH = 16, RIFT_HALF_WIDTH = 1.0;
+
+    /**
+     * A void hole of a pattern in flight, warned or open: its middle column (floor level: the air block over the floor's
+     * top; its 3 x 3 columns round it) and the game times it opens and closes at. Saved with the realm ({@link #voidState}).
+     */
+    private record VoidHole(BlockPos centre, long opensAt, long closesAt) {}
+
+    /** What a floor column did as a hole opened ({@link #openColumn}). */
+    private enum Column {
+        /** Its floor taken, through the three layers. */
+        OPENED,
+        /** The arena refused it, or he is off a throne: a void zone's column ({@link #voidBurst}). */
+        REFUSED,
+        /** Spared ({@link #keepsFloor}), or no floor of the throne to take there (open already, beyond the disc). */
+        KEPT
+    }
+
+    /** The standing Void realm's pattern holes in flight (warned or open), pruned as they close. */
+    private final List<VoidHole> voidHoles = new ArrayList<>();
+    /** The running Verdict's landing from its start to its impact, or null: none pending. */
+    private @Nullable Vec3 pendingLanding;
+    /** The running Void Grasp's centre, the ground under him at its start, as its warnings were drawn. */
+    private Vec3 grasp = Vec3.ZERO;
+    /** The running Rift of the Void's line, as its warning was drawn. */
+    private Line rift = new Line(Vec3.ZERO, new Vec3(0, 0, 1), RIFT_LENGTH, RIFT_HALF_WIDTH);
+
+    /** The open holes' life: 6 s, x1.5 from tier IV on (decision E7). */
+    public int holeOpenTicks() {
+        return hazardTicks(HOLE_OPEN);
+    }
+
+    /**
+     * The Verdict's landing while it is pending (its warning drawn round it, its impact to come), or null. No hole of his
+     * takes the floor within {@link #LANDING_KEEP} of it ({@link #keepsFloor}): the warning is the Verdict's contract, and a
+     * hole of his own would make it fizzle.
+     */
+    public @Nullable Vec3 pendingLanding() {
+        return pendingLanding;
+    }
+
+    /**
+     * The Void realm's arena (spec §2.2 phase 4). On a throne whose arena lets him the outer ring, 22 to 30 from C, cracks,
+     * spreading out from its inner edge ({@link #spreadOverFloor}), a fixed edit ({@link #TAG_CRACKS}), and his hole
+     * patterns open there ({@link #voidTick}). Where the arena refuses every change, or away from a throne, nothing cracks
+     * and every hole is a void zone instead ({@link #openHole}), and the hint says so. After a reload {@code saved} (the
+     * realm's saved state, {@link #voidState}) brings back the holes in flight ({@link #resumeHoles}).
+     */
+    private void setUpVoid(@Nullable CompoundTag saved) {
+        voidHoles.clear();
+        BlockPos c = throne();
+        boolean opens = c != null && arena().allowed();
+        if (opens) {
+            ArenaEdits.Group g = arena().group(TAG_CRACKS, ArenaEditData.FOREVER);
+            spreadOverFloor(c, CRACKS_INNER, CRACKS_OUTER, pos -> g.set(pos, CRACKS));
+        }
+        hint(opens ? "void_holes" : "void_marked");
+        if (saved != null) resumeHoles(saved);
+    }
+
+    /**
+     * The hole patterns' clock (decision E7, from the realm's setup): {@link #HOLES_FIRST} ticks in, then every
+     * {@link #HOLES_EVERY}, four holes in the ring 23 to 27 round the throne's C (away from a throne round his home), one
+     * in each quarter of the ring, at random.
+     */
+    private void voidTick() {
+        long t = realmTicks() - HOLES_FIRST;
+        if (t < 0 || t % HOLES_EVERY != 0) return;
+        BlockPos c = throne() != null ? throne() : home();
+        List<BlockPos> centres = new ArrayList<>();
+        double base = getRandom().nextDouble() * 90;
+        for (int k = 0; k < HOLES_PER_PATTERN; k++) {
+            double a = Math.toRadians(base + 90 * k + getRandom().nextDouble() * 40 - 20);
+            double r = HOLE_RING_INNER + getRandom().nextDouble() * (HOLE_RING_OUTER - HOLE_RING_INNER);
+            centres.add(c.offset((int) Math.round(Math.sin(a) * r), 0, (int) Math.round(Math.cos(a) * r)));
+        }
+        openHoles(centres);
+    }
+
+    /**
+     * A hole pattern at {@code centres} (each floor level, the air block over the floor's top): each hole warned 40 ticks,
+     * then opened for {@link #holeOpenTicks} ({@link #warnHole}). Public for tests.
+     */
+    public void openHoles(List<BlockPos> centres) {
+        for (BlockPos centre : centres) warnHole(centre, HOLE_WARNING, holeOpenTicks());
+    }
+
+    /**
+     * Hole {@code centre} warned: its 3 x 3 square filling for {@code warning} ticks in the Void's colour, the realm's own
+     * zone ({@link #realmZones}), so a teardown takes it away and the hole never opens (the realm's epoch). Then it opens
+     * for {@code open} ticks ({@link #openHole}). It is among the holes in flight until it closes.
+     */
+    private void warnHole(BlockPos centre, int warning, int open) {
+        Vec3 middle = holeMiddle(centre);
+        realmZones.removeIf(WarningZone::isRemoved); // run out: the list keeps only the standing ones
+        WarningZone shown = arenaZone(holeSquare(middle, HOLE_HALF), Realm.VOID.colour(), warning);
+        if (shown != null) realmZones.add(shown);
+        long now = level().getGameTime();
+        VoidHole hole = new VoidHole(centre, now + warning, now + warning + open);
+        voidHoles.removeIf(v -> v.closesAt() <= now); // closed: the list keeps only those in flight
+        voidHoles.add(hole);
+        int epoch = realmEpoch;
+        laterUnlessDead(warning, () -> {
+            if (epoch == realmEpoch) openHole(hole, middle, open);
+        });
+    }
+
+    private static Telegraph holeSquare(Vec3 middle, double half) {
+        return Telegraph.square(middle, new Vec3(0, 0, 1), half);
+    }
+
+    /**
+     * Where a hole lies: on a throne the floor's top round its centre; away from one the ground there (his feet's height
+     * where there is none).
+     */
+    private Vec3 holeMiddle(BlockPos centre) {
+        Vec3 m = Vec3.atBottomCenterOf(centre);
+        if (throne() != null) return m;
+        double y = ZoneGround.groundY(level(), centre.getX(), centre.getZ(), getY(), 16);
+        return new Vec3(m.x, Double.isNaN(y) ? getY() : y, m.z);
+    }
+
+    /**
+     * Hole {@code hole} opens for {@code open} ticks: each of its 3 x 3 columns through the floor's three layers
+     * ({@link #openColumn}), as arena edits that expire by themselves (decision E7). Round a hole that opened, its 5 x 5
+     * edge burns 6 a pulse on the one clock while it is open, a hazard ({@link DotGate}), {@link #pulsedFor} so that it
+     * pulses once a second. A column the arena refuses, and every column away from a throne (where no block changes), is
+     * a void zone's instead ({@link #voidBurst}): the warning stood as a hole's does, and the players on it pay what the
+     * fall would cost. A hole of which nothing opened has no edge and leaves the holes in flight.
+     */
+    private void openHole(VoidHole hole, Vec3 middle, int open) {
+        BlockPos c = throne();
+        long until = level().getGameTime() + open;
+        Set<Long> refused = new HashSet<>();
+        boolean opened = false;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                BlockPos column = hole.centre().offset(dx, 0, dz);
+                Column did = c == null ? Column.REFUSED : openColumn(column, until);
+                if (did == Column.OPENED) opened = true;
+                else if (did == Column.REFUSED) refused.add(flatKey(column.getX(), column.getZ()));
+            }
+        }
+        if (!refused.isEmpty()) voidBurst(middle, refused);
+        if (!opened) {
+            voidHoles.remove(hole);
+            return;
+        }
+        int epoch = realmEpoch;
+        realmHazards.removeIf(Hazard::gone); // burnt out: the list keeps only the standing ones
+        Telegraph edge = holeSquare(middle, HOLE_EDGE_HALF);
+        realmHazards.add(Hazard.start(this, edge, pulsedFor(open), AscendantDamage.DOT_GATE, Realm.VOID.colour(), v -> {
+            if (epoch == realmEpoch) dot.strike(this, v, AscendantDamage.HOLE_EDGE);
+        }));
+        particles(ParticleTypes.REVERSE_PORTAL, middle, 30, 1.2);
+    }
+
+    /**
+     * A floor column at {@code column} (floor level) opened until game time {@code until}: its top (the cracked ring, the
+     * floor's stone) and the two brick layers under it set to air, {@link #TAG_HOLES} edits that expire by themselves.
+     * KEPT where {@link #keepsFloor} spares it or its top is no floor to take ({@link #holeable}); REFUSED where the arena
+     * refuses its top (arena changes off, no mob griefing there, a claim).
+     */
+    private Column openColumn(BlockPos column, long until) {
+        BlockPos top = column.below();
+        if (keepsFloor(column) || !holeable(level().getBlockState(top))) return Column.KEPT;
+        if (!arena().set(top, Blocks.AIR.defaultBlockState(), TAG_HOLES, until)) return Column.REFUSED;
+        for (int y = 2; y <= ZenithArena.FLOOR_THICK; y++) {
+            BlockPos pos = column.below(y);
+            if (holeable(level().getBlockState(pos))) arena().set(pos, Blocks.AIR.defaultBlockState(), TAG_HOLES, until);
+        }
+        return Column.OPENED;
+    }
+
+    /**
+     * Whether a hole spares the floor column at {@code column} (floor level): something stands on the floor there (the
+     * dais, the Return Beacon, a gate's pillar, a block a player put down), so no hole leaves it hanging over the void; a
+     * Verdict is pending and its landing lies within {@link #LANDING_KEEP} (flat) of the column's middle; or his home lies
+     * within {@link #HOME_KEEP}, where a fall of his ends ({@link #voidFallGuard}).
+     */
+    private boolean keepsFloor(BlockPos column) {
+        if (!level().getBlockState(column).isAir()) return true;
+        double x = column.getX() + 0.5, z = column.getZ() + 0.5;
+        if (pendingLanding != null && Math.hypot(x - pendingLanding.x, z - pendingLanding.z) <= LANDING_KEEP) return true;
+        Vec3 h = Vec3.atBottomCenterOf(home());
+        return Math.hypot(x - h.x, z - h.z) <= HOME_KEEP;
+    }
+
+    /**
+     * A block a hole takes: the Zenith floor's stone and seam stone, the cracked ring over them, and the bricks of its two
+     * lower layers (and of the arrival pad's top). Holes reach only the floor's three layers under C.y.
+     */
+    static boolean holeable(BlockState s) {
+        return zenithFloor(s) || s.is(CRACKS.getBlock()) || s.is(ZenithBlocks.ZENITH_BRICKS.get());
+    }
+
+    /**
+     * A void zone at the moment its hole would open (the arena refused it, or he is off a throne): each player standing on
+     * one of its refused {@code columns} (by the column under their feet) pays what the fall through it would cost, the
+     * fall rescue's {@code zenith_fall} ({@link FallRescue#pay}: a fifth of their max health, never their last point). No
+     * boss damage: outside R1 to R3 and BossTuning, as the rescue is (decision G).
+     */
+    private void voidBurst(Vec3 middle, Set<Long> columns) {
+        for (LivingEntity e : enemiesIn(holeSquare(middle, HOLE_HALF))) {
+            if (e instanceof Player p && columns.contains(flatKey(Mth.floor(p.getX()), Mth.floor(p.getZ())))) FallRescue.pay(p);
+        }
+        particles(ParticleTypes.REVERSE_PORTAL, middle.add(0, 0.3, 0), 30, 1.2);
+        playSound(SoundEvents.ENDERMAN_TELEPORT, 1f, 0.5f);
+    }
+
+    private static long flatKey(int x, int z) {
+        return BlockPos.asLong(x, 0, z);
+    }
+
+    /**
+     * The Void realm's state for the save ({@link #addAdditionalSaveData}): {@code Holes}, its pattern holes in flight,
+     * each its centre ({@code X}, {@code Y}, {@code Z}) and the ticks from the save until it opens ({@code Opens}, 0 or less
+     * once open) and closes ({@code Closes}).
+     */
+    private CompoundTag voidState() {
+        long now = level().getGameTime();
+        ListTag holes = new ListTag();
+        for (VoidHole v : voidHoles) {
+            if (v.closesAt() <= now) continue;
+            CompoundTag t = new CompoundTag();
+            t.putInt("X", v.centre().getX());
+            t.putInt("Y", v.centre().getY());
+            t.putInt("Z", v.centre().getZ());
+            t.putLong("Opens", v.opensAt() - now);
+            t.putLong("Closes", v.closesAt() - now);
+            holes.add(t);
+        }
+        CompoundTag t = new CompoundTag();
+        t.put("Holes", holes);
+        return t;
+    }
+
+    /**
+     * The holes in flight at the save, after a reload. The reload's setup took their floor back ({@link #setUpRealm}), so
+     * each is warned again, never for less than the cracks take to rise ({@link #REALM_SPREAD_TICKS}): a hole warned at the
+     * save for what was left of its warning, one open at the save for those 12 ticks. Then it opens until it would have
+     * closed; one that would have closed by then is gone. No hole opens without its warning standing over it.
+     */
+    private void resumeHoles(CompoundTag saved) {
+        for (Tag e : saved.getList("Holes", Tag.TAG_COMPOUND)) {
+            CompoundTag t = (CompoundTag) e;
+            int warning = (int) Math.max(REALM_SPREAD_TICKS, t.getLong("Opens"));
+            long open = t.getLong("Closes") - warning;
+            if (open > 0) warnHole(new BlockPos(t.getInt("X"), t.getInt("Y"), t.getInt("Z")), warning, (int) open);
+        }
+    }
+
+    /**
+     * He dropped through a hole on a throne (below the floor's middle layer, where only a hole lets him): he is put back
+     * on his home, C, whose floor no hole takes ({@link #HOME_KEEP}).
+     */
+    private void voidFallGuard() {
+        BlockPos c = throne();
+        if (c == null || getY() >= c.getY() - 2) return;
+        teleportTo(c.getX() + 0.5, c.getY(), c.getZ() + 0.5);
+        setDeltaMovement(Vec3.ZERO);
+        fallDistance = 0;
+    }
+
+    /**
+     * Shadow Trail (spec §2.2 phase 4): in the Void realm a hit pattern strikes again 40 ticks later in the same place and
+     * facing, with that hit's damage and its class, a blow as a blow and a hazard as a hazard ({@link #hit}), each player
+     * once, whether the pattern struck them or not: it counts as part of its attack (decision E5), and phase 4's numbers
+     * keep the attack and its shadow within R2. {@code zone} is the pattern's own record as it struck (a cone, a line, a
+     * ring), never the running attack's aim, which the next attack overwrites. Shown dark meanwhile: a filling warning
+     * that stands until it strikes, the realm's own zone, so a teardown takes it away and cancels the hit.
+     */
+    void leaveShadow(Telegraph zone, float damage, boolean hazard) {
+        if (phase() != 3) return;
+        realmZones.removeIf(WarningZone::isRemoved); // run out: the list keeps only the standing ones
+        WarningZone shown = arenaZone(zone, SHADOW_COLOUR, SHADOW_DELAY);
+        if (shown != null) realmZones.add(shown);
+        int epoch = realmEpoch;
+        laterUnlessDead(SHADOW_DELAY, () -> {
+            if (epoch != realmEpoch) return;
+            Set<UUID> pattern = new HashSet<>();
+            for (LivingEntity e : enemiesIn(zone)) hit(e, damage, pattern, hazard);
+            particles(ParticleTypes.SQUID_INK, zone.origin().add(0, 0.6, 0), 20, 1.0);
+        });
+    }
+
+    private void registerVoid() {
+        // He pulls every player near towards him for 2 seconds, then slashes round him: the pull deals nothing, the slash
+        // is his blade's, a blow.
+        attacks.add(BossAttack.of("void_grasp").phases(3, 3).range(0, GRASP_REACH).cooldown(160).weight(10)
+                .windup(GRASP_WINDUP).active(GRASP_ACTIVE).recovery(GRASP_RECOVERY)
+                .onStart((b, t, i) -> {
+                    freshStrikes();
+                    grasp = floor(position());
+                    telegraph(Telegraph.ring(grasp, GRASP_REACH - 0.4, GRASP_REACH), Realm.VOID.colour());
+                    hint("void_grasp");
+                })
+                // The slash's circle stands, filling, over the 2 s of the pull until the slash.
+                .onImpact((b, t, i) -> telegraph(graspCircle(), Realm.VOID.colour(), GRASP_PULL))
+                .onTick((b, t, i) -> {
+                    int k = i - GRASP_WINDUP;
+                    if (k >= 0 && k < GRASP_PULL) pull();
+                    else if (k == GRASP_PULL) graspSlash();
+                }));
+
+        // A line of the void runs across the floor from him outward, shown by a warning line: the ground caves in along it,
+        // a hazard (the floor's, aimed at no one), and on a throne its floor opens as a line of holes.
+        attacks.add(BossAttack.of("void_rift").phases(3, 3).range(0, RIFT_LENGTH).cooldown(120).weight(10)
+                .windup(RIFT_WINDUP).active(RIFT_ACTIVE).recovery(RIFT_RECOVERY)
+                .onStart((b, t, i) -> {
+                    freshStrikes();
+                    aim = flat(position(), t.position());
+                    rift = new Line(floor(position()), aim, RIFT_LENGTH, RIFT_HALF_WIDTH);
+                    telegraph(rift.zone(), Realm.VOID.colour());
+                })
+                .onTick((b, t, i) -> {
+                    if (i < RIFT_WINDUP) holdFacing(position().add(aim));
+                })
+                .onImpact((b, t, i) -> {
+                    Telegraph line = rift.zone();
+                    hitAll(line, AscendantDamage.RIFT, true);
+                    leaveShadow(line, AscendantDamage.RIFT, true);
+                    riftHoles(rift);
+                    playSound(SoundEvents.END_PORTAL_SPAWN, 1.5f, 1.4f);
+                }));
+    }
+
+    private Telegraph graspCircle() {
+        return Telegraph.circle(grasp, GRASP_RADIUS);
+    }
+
+    /**
+     * One tick of the grasp's pull on every creature within 16 (not an armour stand) not at his feet already, towards
+     * him: a sprinter gets away, a walker is drawn in ({@link SafePush#sprintablePull}), and none is pulled off solid
+     * ground ({@link SafePush#of}). It deals nothing.
+     */
+    private void pull() {
+        for (LivingEntity e : enemiesIn(grasp, GRASP_REACH)) {
+            if (!(e instanceof Player) && !(e instanceof Mob)) continue;
+            Vec3 to = new Vec3(grasp.x - e.getX(), 0, grasp.z - e.getZ());
+            if (to.lengthSqr() < 1.5 * 1.5) continue;
+            Vec3 v = SafePush.of(e, to.normalize().scale(SafePush.sprintablePull(e, GRASP_LAND_PULL)));
+            e.push(v.x, 0, v.z);
+            e.hurtMarked = true;
+        }
+    }
+
+    /** The ring slash round the grasp's centre (26 once, a blow), and its shadow. */
+    private void graspSlash() {
+        Telegraph circle = graspCircle();
+        hitAll(circle, AscendantDamage.GRASP);
+        leaveShadow(circle, AscendantDamage.GRASP, false);
+        for (int a = 0; a < 360; a += 15) {
+            dust(grasp.add(new Vec3(0, 0, 1).yRot((float) Math.toRadians(a)).scale(GRASP_RADIUS)).add(0, 1, 0), Realm.VOID.colour(), 2, 0.1);
+        }
+        playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 2f, 0.6f);
+    }
+
+    /**
+     * The rift's holes on a throne: the floor column under each block of its line from {@link #RIFT_FIRST_HOLE} blocks out
+     * to its end, opened through the three layers for as long as a pattern's holes ({@link #openColumn}, so never where
+     * something stands on the floor, by a pending landing or by his home). The ground caving in is the rift's own hit: a
+     * column the arena refuses stays whole, with no void zone of its own. Not saved: a reload takes them back, as it ends
+     * an attack in flight.
+     */
+    private void riftHoles(Line line) {
+        BlockPos c = throne();
+        if (c == null) return;
+        long until = level().getGameTime() + holeOpenTicks();
+        for (int s = RIFT_FIRST_HOLE; s <= (int) line.length(); s++) {
+            Vec3 at = line.from().add(line.dir().scale(s));
+            BlockPos column = BlockPos.containing(at.x, c.getY(), at.z);
+            if (openColumn(column, until) == Column.OPENED) particles(ParticleTypes.REVERSE_PORTAL, Vec3.atBottomCenterOf(column), 4, 0.3);
+        }
     }
 
     /** The flat unit direction from a to b (south when they stand on one spot). */
@@ -1964,8 +2396,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /**
      * His run link, and the standing realm so that a reload keeps its rhythm: {@code Realm} holds its {@code Phase}, its
      * clock ({@code Ticks}, {@link #realmTicks}: the blade's element, the pylons' and the constellations' beats all count
-     * from it) and a compound of its own for each realm with more to keep ({@code Ender}: {@link #enderState}). A knight
-     * saved again before his realm is set up after a reload keeps what still waits.
+     * from it) and a compound of its own for each realm with more to keep ({@code Ender}: {@link #enderState}; {@code Void}:
+     * {@link #voidState}). A knight saved again before his realm is set up after a reload keeps what still waits.
      */
     @Override
     public void addAdditionalSaveData(CompoundTag tag) {
@@ -1976,6 +2408,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
             realm.putInt("Phase", realmUp);
             realm.putLong("Ticks", realmTicks());
             if (realmUp == 1) realm.put("Ender", enderState());
+            if (realmUp == 3) realm.put("Void", voidState());
             tag.put("Realm", realm);
         } else if (pendingRealm != null) {
             tag.put("Realm", pendingRealm.copy());

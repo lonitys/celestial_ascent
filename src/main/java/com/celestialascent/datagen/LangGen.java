@@ -601,6 +601,9 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.ender_pylons", "Pylons rise: hide behind the pillars, break both end rods to silence one!");
         add("message.celestialascent.hint.ender_marked", "Marked spots sweep beams across the platform: step out of their lines!");
         add("message.celestialascent.hint.stars_constellation", "He draws constellations: stand in the gaps between the lines!");
+        add("message.celestialascent.hint.void_holes", "The outer ring cracks: void holes open where the floor is marked!");
+        add("message.celestialascent.hint.void_marked", "The void bursts where the floor is marked: step out of the marked squares!");
+        add("message.celestialascent.hint.void_grasp", "He pulls you in: sprint against the pull!");
     }
 
     // ---- B1: boss difficulty (the chat line when a boss adapts to the players' gear) ----

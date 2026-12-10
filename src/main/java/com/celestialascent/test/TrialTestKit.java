@@ -224,6 +224,8 @@ final class TrialTestKit {
     static final int K_REALM_ENDER = 92;
     /** The Stars realm on a placed throne (Task 13). */
     static final int K_REALM_STARS = 93;
+    /** The Void realm on a placed throne. */
+    static final int K_REALM_VOID = 94;
     /** Task 7's fix: the altar's chosen tier reaches the run, and a tier with splitters pays them (free: no planned task uses 105 and up). */
     static final int K_Z_ALTAR_TIER = 105, K_Z_SPLITTERS = 106;
     /** Task 8's fix: a full inventory is owed the Spark, delivered after the return (107 is free: the planned ids end at 104). */
@@ -260,6 +262,14 @@ final class TrialTestKit {
      * stand-in (118 is the next free id; 94 to 104 stay the plan's).
      */
     static final int K_REALM_KEPT_DOWN = 118;
+    /**
+     * The Void realm's own thrones (119 to 123 are the next free ids; 95 to 104 stay the plan's): Void Grasp, which pulls
+     * every player within 16 of him and so would reach a neighbouring test's players in the test area; the holes where the
+     * arena refuses them (a batch of its own); a hole that spares his pending landing, and his fall back home; the rift's
+     * line of holes; the holes in flight across a reload.
+     */
+    static final int K_REALM_GRASP = 119, K_REALM_VOID_REFUSED = 120, K_REALM_VOID_KEEPS = 121, K_REALM_RIFT = 122,
+            K_REALM_VOID_RELOAD = 123;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

@@ -17,7 +17,8 @@ import static com.celestialascent.ascendant.FirstAscendant.STAR_SPACING;
 /**
  * A constellation of the Stars realm's signature (spec §2.2 phase 3, decision E7): its stars, as offsets from his home's
  * middle (y 0), and its lines, each joining two of them. A value: both lists are unmodifiable copies, and two
- * constellations with the same stars and lines are equal. {@link FirstAscendant#constellation} draws and ignites one.
+ * constellations with the same stars and lines are equal. {@link FirstAscendant#constellation} shows and ignites one;
+ * {@link #draw} draws it.
  */
 public record Constellation(List<Vec3> stars, List<Edge> lines) {
     /** A line of a constellation: the indices of the two stars it joins. */

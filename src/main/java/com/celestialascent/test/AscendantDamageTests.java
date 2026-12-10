@@ -88,11 +88,12 @@ public final class AscendantDamageTests {
         h.succeed();
     }
 
-    /** Every attack he has has its row: no number of his lives outside the table. */
+    /** Every attack he has has its row, and every row is an attack of his. */
     @GameTest(template = CoreTests.FLOOR, batch = KIT)
     public static void everyAttackOfHisHasARow(GameTestHelper h) {
         FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
         for (BossAttack a : k.moveset()) h.assertTrue(AscendantDamage.row(a.id) != null, a.id + " has no row in AscendantDamage");
+        for (AscendantDamage.Attack row : AscendantDamage.ATTACKS) h.assertTrue(k.attack(row.id()) != null, row.id() + " is a row but no attack of his");
         k.discard();
         h.succeed();
     }

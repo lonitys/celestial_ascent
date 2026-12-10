@@ -7,6 +7,7 @@ import com.celestialascent.trial.TrialRuns;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
@@ -69,8 +70,11 @@ public final class FallRescue {
         return false;
     }
 
-    /** The rescue's cost: a fifth of the max health, never the last point (ZenithEvents.neverKills, whatever amplifies it). */
-    static void pay(ServerPlayer p) {
+    /**
+     * The rescue's cost: a fifth of the max health, never the last point (ZenithEvents.neverKills, whatever amplifies it).
+     * Also what a void zone costs, a hole where the arena refuses it (FirstAscendant's Void realm): the fall it stands for.
+     */
+    public static void pay(LivingEntity p) {
         float cost = Math.min(p.getMaxHealth() / 5f, p.getHealth() - 1f);
         if (cost <= 0) return;
         p.invulnerableTime = 0;

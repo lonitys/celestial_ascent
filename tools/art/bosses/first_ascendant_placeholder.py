@@ -65,6 +65,8 @@ ATTACKS = {
     'imperial_lance': 2.8,
     'starfall': 2.9,
     'star_crescent': 2.3,
+    'void_grasp': 3.4,
+    'void_rift': 2.0,
 }
 
 

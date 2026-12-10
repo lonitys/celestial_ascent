@@ -145,6 +145,30 @@
       "stages": [3],
       "ultimate": false,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "void_grasp",
+      "clip": "attack.void_grasp",
+      "windup": 12,
+      "active": 42,
+      "recovery": 14,
+      "duration": 68,
+      "impact": 12,
+      "stages": [4],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "void_rift",
+      "clip": "attack.void_rift",
+      "windup": 20,
+      "active": 4,
+      "recovery": 16,
+      "duration": 40,
+      "impact": 20,
+      "stages": [4],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
   "combos": [
