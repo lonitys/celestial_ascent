@@ -16,6 +16,9 @@ import java.util.List;
  * does not hold it ({@link #tick}), and at the next TRANSITION the shared teardown ends it: the realm's epoch stops every
  * beat it scheduled, its lingering zones and warnings go, every realm tag is restored. Each realm resets its own state at
  * its setup. Its moves are registered with his attacks once ({@link #registerMoves}), each allowed in the realm's phase.
+ * <p>The realms are made in the knight's {@code registerAttacks}, which the framework's constructor calls before his own
+ * fields are initialised: a realm's constructor only stores {@link #host}, and never calls it or caches anything of the
+ * host's state (his motion, his damage clock, his strikes record), which is not there yet or is replaced right after.
  */
 public abstract class KnightRealm {
     /** The knight whose realm it is. */

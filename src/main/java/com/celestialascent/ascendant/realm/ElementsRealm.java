@@ -187,8 +187,7 @@ public final class ElementsRealm extends KnightRealm {
     private void magmaPatch(Vec3 at) {
         Telegraph patch = Telegraph.square(host.floor(at), new Vec3(0, 0, 1), MAGMA_HALF);
         int epoch = host.realmEpoch();
-        host.realmHazards().removeIf(Hazard::gone); // burnt out: the list keeps only the standing ones
-        host.realmHazards().add(Hazard.start(host.boss(), patch, pulsedFor(magmaTicks()), AscendantDamage.DOT_GATE, Element.MAGMA.colour, v -> {
+        host.addRealmHazard(Hazard.start(host.boss(), patch, pulsedFor(magmaTicks()), AscendantDamage.DOT_GATE, Element.MAGMA.colour, v -> {
             if (epoch == host.realmEpoch()) host.dot().strike(host.boss(), v, AscendantDamage.MAGMA_PULSE);
         }));
         host.particles(ParticleTypes.LAVA, host.floor(at).add(0, 0.2, 0), 6, 0.8);

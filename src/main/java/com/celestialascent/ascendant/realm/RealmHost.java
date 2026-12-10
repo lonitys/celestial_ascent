@@ -157,11 +157,14 @@ public interface RealmHost {
     /** The standing realm's epoch: a beat a realm schedules checks it, so none outlives its realm. */
     int realmEpoch();
 
-    /** The standing realm's own warnings, discarded at its teardown (the live list). */
-    List<WarningZone> realmZones();
+    /**
+     * A warning of the standing realm's own, owned by no attack, discarded at its teardown with the rest (the list stays
+     * the knight's: a realm adds, only the teardown clears); a null (no zone shown) adds nothing.
+     */
+    void addRealmZone(@Nullable WarningZone zone);
 
-    /** The standing realm's lingering zones, discarded at its teardown (the live list). */
-    List<Hazard> realmHazards();
+    /** A lingering zone of the standing realm, discarded at its teardown with the rest (the list stays the knight's). */
+    void addRealmHazard(Hazard hazard);
 
     void spreadOverFloor(BlockPos c, double inner, double outer, Consumer<BlockPos> place);
 }

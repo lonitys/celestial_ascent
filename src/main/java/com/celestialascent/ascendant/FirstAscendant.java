@@ -147,6 +147,29 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         return scaledCap(ECHO_CAP);
     }
 
+    // ---- tier III's union (decision E4) --------------------------------------------------------
+
+    /**
+     * Tier III's earlier moves for him (spec §3.4, decision E4): in realm phase n below 3 he draws realm n's moves, the base
+     * kit and the next realm's two moves; phase index 3 gets nothing extra, and the finale is B3b's. A move allowed in his
+     * phase answers it (the base kit, his own realm's); one of the next realm's answers n + 1, where it is allowed; any
+     * other answers his phase, where it is not. A defence with a cooldown floor keeps his phase, as CelestialBoss's rule
+     * keeps it. Only the lists: the standing realm's signature, arena and floor rules stay its own (the Void realm's holes
+     * and shadow only in its phase, {@link VoidRealm}).
+     */
+    @Override
+    public int phaseFor(BossAttack a) {
+        int p = phase();
+        boolean early = activeTier().earlierMoves() && !a.hasCooldownFloor() && p < 3;
+        return early && !a.allowedIn(p) && a.allowedIn(p + 1) ? p + 1 : p;
+    }
+
+    /** His combo is the base kit's (phases 1 to 4): always his phase, at every tier. */
+    @Override
+    public int phaseFor(BossCombo c) {
+        return phase();
+    }
+
     /**
      * His Void echoes (wraiths, no boss minions: {@link Echoes}) are his allies too, as his minions are (decision E4f):
      * their blows on him and his on them are refused.
@@ -282,8 +305,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
 
     /**
      * The Verdict's landing while it is pending (its warning drawn round it, its impact to come), or null. No hole of his
-     * takes the floor within {@link VoidRealm#LANDING_KEEP} of it ({@link VoidRealm#keepsFloor}): the warning is the
-     * Verdict's contract, and a hole of his own would make it fizzle.
+     * takes the floor within {@link VoidRealm#LANDING_KEEP} of it (VoidRealm.keepsFloor): the warning is the Verdict's
+     * contract, and a hole of his own would make it fizzle.
      */
     public @Nullable Vec3 pendingLanding() {
         return pendingLanding;
@@ -778,14 +801,24 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         return realmEpoch;
     }
 
+    /**
+     * A warning of the standing realm's own joins the list its teardown discards; the warnings that ran out leave it first,
+     * so it keeps only the standing ones. A null (no zone shown) adds nothing. Nobody outside can clear the list.
+     */
     @Override
-    public List<WarningZone> realmZones() {
-        return realmZones;
+    public void addRealmZone(@Nullable WarningZone zone) {
+        realmZones.removeIf(WarningZone::isRemoved);
+        if (zone != null) realmZones.add(zone);
     }
 
+    /**
+     * A lingering zone of the standing realm joins the list its teardown discards; the zones that burnt out leave it first,
+     * so it keeps only the standing ones.
+     */
     @Override
-    public List<Hazard> realmHazards() {
-        return realmHazards;
+    public void addRealmHazard(Hazard hazard) {
+        realmHazards.removeIf(Hazard::gone);
+        realmHazards.add(hazard);
     }
 
     /**
@@ -794,8 +827,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
      * frost from the setup, or the one {@link #forceElement} or {@link #realmClock} gave it (a kit test that runs past 240
      * ticks still strikes with frost, never with the tide's push or a storm jump). Let go, the clock runs on from where it
      * stood. The arena changes stay, and the arena's upkeep keeps running while it is held: the Ender realm still raises a
-     * pillar column or a pylon that a creature kept from rising, and arms that pylon ({@link EnderRealm#enderUpkeep}),
-     * since that keeps the arena and is no signature beat. No echoes arrive with a realm set up while it is held
+     * pillar column or a pylon that a creature kept from rising, and arms that pylon (EnderRealm.enderUpkeep), since that
+     * keeps the arena and is no signature beat. No echoes arrive with a realm set up while it is held
      * ({@link Echoes}). Not saved.
      */
     private boolean quiet;

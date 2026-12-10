@@ -432,15 +432,13 @@ public final class EnderRealm extends KnightRealm {
     public void beam(Vec3 from, Vec3 dir) {
         Telegraph line = Telegraph.line(from, from.add(dir.scale(BEAM_LENGTH)), BEAM_HALF_WIDTH);
         WarningZone warning = host.arenaZone(line, Realm.ENDER.colour(), BEAM_WARNING);
-        host.realmZones().removeIf(WarningZone::isRemoved); // run out: the list keeps only the standing ones
-        if (warning != null) host.realmZones().add(warning);
+        host.addRealmZone(warning);
         int epoch = host.realmEpoch();
         host.laterUnlessDead(BEAM_WARNING, () -> {
             if (epoch != host.realmEpoch()) return;
             Vec3 eye = from.add(dir).add(0, BEAM_HEIGHT, 0);
             for (LivingEntity e : host.enemiesIn(line)) if (clearShot(eye, e)) host.strikeHazard(e, AscendantDamage.BEAM);
-            host.realmHazards().removeIf(Hazard::gone); // burnt out: the list keeps only the standing ones
-            host.realmHazards().add(Hazard.start(host.boss(), line, pulsedFor(afterglowTicks()), AscendantDamage.DOT_GATE, Realm.ENDER.colour(), v -> {
+            host.addRealmHazard(Hazard.start(host.boss(), line, pulsedFor(afterglowTicks()), AscendantDamage.DOT_GATE, Realm.ENDER.colour(), v -> {
                 if (epoch == host.realmEpoch() && clearShot(eye, v)) host.dot().strike(host.boss(), v, AscendantDamage.AFTERGLOW);
             }));
             // The ray as it is seen: one beam up to the first block in its way, a pillar's shadow left dark.

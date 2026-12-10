@@ -312,6 +312,12 @@ final class TrialTestKit {
      * the next free id; 95 to 104 stay the plan's).
      */
     static final int K_REALM_KEPT_DOWN_1 = 125;
+    /**
+     * His tier rules on thrones of their own (126 and 127 are the next free ids; 95 to 104 stay the plan's): the Void
+     * realm's holes, their edges and the rift's holes lasting x1.5 at tier IV; at tier III the rift run while the Stars
+     * realm stands, opening no hole there.
+     */
+    static final int K_TIER_FOUR_HOLES = 126, K_TIER_RIFT_IN_STARS = 127;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

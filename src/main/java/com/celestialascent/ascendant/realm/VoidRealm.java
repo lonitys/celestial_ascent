@@ -10,7 +10,6 @@ import com.celestialascent.boss.DotGate;
 import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
-import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.zenith.FallRescue;
 import com.celestialascent.zenith.Realm;
@@ -74,7 +73,7 @@ public final class VoidRealm extends KnightRealm {
     public static final double HOLE_HALF = 1.5, HOLE_EDGE_HALF = 2.5, HOLE_RING_INNER = 23, HOLE_RING_OUTER = 27;
     /**
      * No hole takes a floor column whose middle lies within LANDING_KEEP (flat) of a pending Verdict's landing
-     * ({@link FirstAscendant#pendingLanding}), nor within HOME_KEEP of his home, where a fall of his ends
+     * ({@link FirstAscendant#pendingLanding()}), nor within HOME_KEEP of his home, where a fall of his ends
      * ({@link #voidFallGuard}).
      */
     public static final double LANDING_KEEP = 2, HOME_KEEP = 1.5;
@@ -174,14 +173,12 @@ public final class VoidRealm extends KnightRealm {
 
     /**
      * Hole {@code centre} warned: its 3 x 3 square filling for {@code warning} ticks in the Void's colour, the realm's own
-     * zone ({@link FirstAscendant#realmZones}), so a teardown takes it away and the hole never opens (the realm's epoch).
+     * zone ({@link RealmHost#addRealmZone}), so a teardown takes it away and the hole never opens (the realm's epoch).
      * Then it opens for {@code open} ticks ({@link #openHole}). It is among the holes in flight until it closes.
      */
     private void warnHole(BlockPos centre, int warning, int open) {
         Vec3 middle = holeMiddle(centre);
-        host.realmZones().removeIf(WarningZone::isRemoved); // run out: the list keeps only the standing ones
-        WarningZone shown = host.arenaZone(holeSquare(middle, HOLE_HALF), Realm.VOID.colour(), warning);
-        if (shown != null) host.realmZones().add(shown);
+        host.addRealmZone(host.arenaZone(holeSquare(middle, HOLE_HALF), Realm.VOID.colour(), warning));
         long now = host.level().getGameTime();
         VoidHole hole = new VoidHole(centre, now + warning, now + warning + open);
         voidHoles.removeIf(v -> v.closesAt() <= now); // closed: the list keeps only those in flight
@@ -235,9 +232,8 @@ public final class VoidRealm extends KnightRealm {
             return;
         }
         int epoch = host.realmEpoch();
-        host.realmHazards().removeIf(Hazard::gone); // burnt out: the list keeps only the standing ones
         Telegraph edge = holeSquare(middle, HOLE_EDGE_HALF);
-        host.realmHazards().add(Hazard.start(host.boss(), edge, pulsedFor(open), AscendantDamage.DOT_GATE, Realm.VOID.colour(), v -> {
+        host.addRealmHazard(Hazard.start(host.boss(), edge, pulsedFor(open), AscendantDamage.DOT_GATE, Realm.VOID.colour(), v -> {
             if (epoch == host.realmEpoch()) host.dot().strike(host.boss(), v, AscendantDamage.HOLE_EDGE);
         }));
         host.particles(ParticleTypes.REVERSE_PORTAL, middle, 30, 1.2);
@@ -327,7 +323,7 @@ public final class VoidRealm extends KnightRealm {
 
     /**
      * The holes in flight at the save, after a reload. The reload's setup took their floor back
-     * ({@link FirstAscendant#setUpRealm}), so each is warned again, never for less than the cracks take to rise
+     * (FirstAscendant.setUpRealm), so each is warned again, never for less than the cracks take to rise
      * ({@link FirstAscendant#REALM_SPREAD_TICKS}): a hole warned at the save for what was left of its warning, one open at
      * the save for those 12 ticks. Then it opens until it would have closed. One left with less than
      * {@link #RESUMED_MIN_OPEN} ticks of that is not opened again, since it would only flicker open for a tick or two: its
@@ -353,7 +349,7 @@ public final class VoidRealm extends KnightRealm {
      * his body is in blocks (a hole's columns closed on him as he fell through their top layers; the restore lifts every
      * creature out of a closing hole but the boss whose edits they are): he is put back on his home, C, whose floor no hole
      * takes ({@link #HOME_KEEP}). Nothing off a throne. Every AI tick while the Void realm stands, and once as it is torn
-     * down, after its floor is restored ({@link FirstAscendant#tearDownRealm}), so no teardown leaves him in his own floor.
+     * down, after its floor is restored (FirstAscendant.tearDownRealm), so no teardown leaves him in his own floor.
      */
     public void voidFallGuard(@Nullable BlockPos c) {
         if (c == null) return;
@@ -374,9 +370,7 @@ public final class VoidRealm extends KnightRealm {
      */
     public void leaveShadow(Telegraph zone, float damage, boolean hazard) {
         if (host.phase() != 3) return;
-        host.realmZones().removeIf(WarningZone::isRemoved); // run out: the list keeps only the standing ones
-        WarningZone shown = host.arenaZone(zone, SHADOW_COLOUR, SHADOW_DELAY);
-        if (shown != null) host.realmZones().add(shown);
+        host.addRealmZone(host.arenaZone(zone, SHADOW_COLOUR, SHADOW_DELAY));
         int epoch = host.realmEpoch();
         host.laterUnlessDead(SHADOW_DELAY, () -> {
             if (epoch != host.realmEpoch()) return;
@@ -463,11 +457,15 @@ public final class VoidRealm extends KnightRealm {
      * The rift's holes on a throne: each column of {@link #riftColumns} opened through the three layers for as long as a
      * pattern's holes ({@link #openColumn}, so never where something stands on the floor, by a pending landing or by his
      * home). The ground caving in is the rift's own hit: a column the arena refuses stays whole, with no void zone of its
-     * own. Not saved: a reload takes them back, as it ends an attack in flight.
+     * own. Not saved: a reload takes them back, as it ends an attack in flight. Only in the Void realm's phase, as its
+     * shadow ({@link #leaveShadow}): the holes are its arena change, and at tier III the rift also runs while the Stars
+     * realm stands (FirstAscendant's phaseFor), whose floor stays its own (spec §3.4: arena changes stay in their own
+     * phase). The star glass alone would not keep it whole: the arrival pad's bricks and the floor beyond the glass's 26
+     * blocks are holeable, and his fall guard ({@link #voidFallGuard}) runs only while the Void realm stands.
      */
     private void riftHoles(Line line) {
         BlockPos c = host.throne();
-        if (c == null) return;
+        if (c == null || host.phase() != 3) return;
         long until = host.level().getGameTime() + holeOpenTicks();
         for (BlockPos column : riftColumns(line, c.getY())) {
             if (openColumn(column, until) == Column.OPENED) host.particles(ParticleTypes.REVERSE_PORTAL, Vec3.atBottomCenterOf(column), 4, 0.3);

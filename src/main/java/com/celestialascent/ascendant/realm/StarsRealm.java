@@ -10,7 +10,6 @@ import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Telegraph;
-import com.celestialascent.boss.WarningZone;
 import com.celestialascent.zenith.Realm;
 import com.celestialascent.zenith.ZenithBlocks;
 import net.minecraft.core.BlockPos;
@@ -130,7 +129,7 @@ public final class StarsRealm extends KnightRealm {
 
     /**
      * A constellation round his home's middle, on every preset and anywhere (it changes no blocks): its lines and stars
-     * warned for {@code warning} ticks as the realm's own zones ({@link FirstAscendant#realmZones}), then 22 once to each
+     * warned for {@code warning} ticks as the realm's own zones ({@link RealmHost#addRealmZone}), then 22 once to each
      * enemy under any of them (decision E5); a player in its gaps takes nothing. The lines ignite over the platform aimed
      * at no one: a hazard ({@link CelestialBoss#strikeHazard}), so a shield raised toward him stops nothing and nobody is
      * knocked away from him. A teardown meanwhile (the realm's epoch) takes its warnings away and cancels the hit. Public
@@ -139,11 +138,7 @@ public final class StarsRealm extends KnightRealm {
     public void constellation(Constellation k, int warning) {
         Vec3 middle = Vec3.atBottomCenterOf(host.home());
         List<Telegraph> zones = k.zones(middle);
-        host.realmZones().removeIf(WarningZone::isRemoved); // run out: the list keeps only the standing ones
-        for (Telegraph z : zones) {
-            WarningZone shown = host.arenaZone(z, Realm.STARS.colour(), warning);
-            if (shown != null) host.realmZones().add(shown);
-        }
+        for (Telegraph z : zones) host.addRealmZone(host.arenaZone(z, Realm.STARS.colour(), warning));
         int epoch = host.realmEpoch();
         host.laterUnlessDead(warning, () -> {
             if (epoch != host.realmEpoch()) return;
