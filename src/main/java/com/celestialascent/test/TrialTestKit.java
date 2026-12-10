@@ -226,6 +226,11 @@ final class TrialTestKit {
     static final int K_Z_FULL_INVENTORY = 107;
     /** Task 9's fix: a run's player below the line outside the box is the run's, not the no-run fallback's (108 is the next free id). */
     static final int K_RESCUE_FALLBACK = 108;
+    /**
+     * Task 11's fix: the Elements realm spreading in rings and stopped by a stage change halfway, and the realm's fixed floor
+     * and lamp in a running Zenith arena (109 and 110 are the next free ids; 92 to 104 stay the plan's).
+     */
+    static final int K_REALM_SPREAD = 109, K_REALM_FIXED = 110;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

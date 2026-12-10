@@ -47,44 +47,37 @@ public final class AscendantKitTests {
     // ------------------------------------------------------------------ helpers (Tasks 11 to 16 use them too)
 
     /**
-     * A knight loaded straight into {@code phase} (no stage change, no intro) at {@code at}, home there, raw damage
-     * (legacy tuning, no per-player scaling), every move cooled ({@link AiRuleTests#idle}): tests force what he does.
-     * Spawned by the test itself, not by a run's flow, so his AI never runs before the test has cooled his moves; his
-     * realm's signature beats held ({@code FirstAscendant.quiet}): a test calls the one it checks. Discarded when the test
-     * ends, however it ends.
+     * A knight loaded straight into {@code phase} (no stage change, no intro) at {@code at}, home there, facing north, raw
+     * damage (legacy tuning, no per-player scaling), every move cooled ({@link AiRuleTests#idle}): tests force what he does.
+     * Spawned by the test itself, not by a run's flow, so his AI never runs before the test has cooled his moves. His realm
+     * held ({@code FirstAscendant.quiet}): its signature beats wait for the test to call the one it checks, and its clock
+     * stands still, so in the Elements realm his blade stays frost for the whole test (Slowness rides on his hits, never
+     * the tide's push or a storm jump) unless the test turns it ({@code forceElement}). Discarded when the test ends,
+     * however it ends.
      */
     static FirstAscendant knight(GameTestHelper h, BlockPos at, int phase) {
+        return spawn(h, h.absolutePos(at), h.absoluteVec(Vec3.atBottomCenterOf(at)), 180, phase);
+    }
+
+    /**
+     * A knight on a placed Zenith throne (absolute centre {@code c}, from TrialTestKit.zenithArena), home C, facing south,
+     * as {@link #knight} otherwise (his realm held: its beats wait, its clock stands still, the blade stays frost);
+     * discarded when the test ends (his arena edits are restored then).
+     */
+    static FirstAscendant knightOnThrone(GameTestHelper h, BlockPos c, int phase) {
+        return spawn(h, c, Vec3.atBottomCenterOf(c), 0, phase);
+    }
+
+    /** {@link #knight} and {@link #knightOnThrone}: home and position absolute, his yaw, his phase. */
+    private static FirstAscendant spawn(GameTestHelper h, BlockPos home, Vec3 pos, float yaw, int phase) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true); // peaceful would cancel his damage to players
         FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
         CompoundTag tag = new CompoundTag();
         tag.putInt("Phase", phase);
         tag.putBoolean("IntroDone", true);
         k.load(tag);
-        Vec3 pos = h.absoluteVec(Vec3.atBottomCenterOf(at));
-        k.moveTo(pos.x, pos.y, pos.z, 180, 0);
-        k.setHome(h.absolutePos(at));
-        k.retune(BossTuning.legacy().withPerPlayer(0));
-        h.getLevel().addFreshEntity(k);
-        AiRuleTests.idle(k);
-        k.quiet(true);
-        TrialTestKit.afterTest(h, k::discard);
-        return k;
-    }
-
-    /**
-     * A knight on a placed Zenith throne (absolute centre {@code c}, from TrialTestKit.zenithArena), home C, loaded into
-     * {@code phase}, raw damage, every move cooled, his realm's signature beats held; discarded when the test ends (his
-     * arena edits are restored then).
-     */
-    static FirstAscendant knightOnThrone(GameTestHelper h, BlockPos c, int phase) {
-        h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
-        FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
-        CompoundTag tag = new CompoundTag();
-        tag.putInt("Phase", phase);
-        tag.putBoolean("IntroDone", true);
-        k.load(tag);
-        k.moveTo(c.getX() + 0.5, c.getY(), c.getZ() + 0.5, 0, 0);
-        k.setHome(c);
+        k.moveTo(pos.x, pos.y, pos.z, yaw, 0);
+        k.setHome(home);
         k.retune(BossTuning.legacy().withPerPlayer(0));
         h.getLevel().addFreshEntity(k);
         AiRuleTests.idle(k);

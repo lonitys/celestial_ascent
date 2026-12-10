@@ -2,6 +2,7 @@ package com.celestialascent.trial;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.Travel;
@@ -18,6 +19,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.HoneycombItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelAccessor;
@@ -53,7 +55,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The Trial's listeners (B2b decision J): the tick, deaths, the respawn, login and logout, level changes, the no-building
- * rule, the server's stop and start (decision D15: refunds and returns), a stale rush boss joining. They serve every run
+ * rule and the guard on bosses' blocks (B3a: fixed edits, no change in place), the server's stop and start (decision D15:
+ * refunds and returns), a stale rush boss joining. They serve every run
  * kind (the Trial's colosseum and B3a's Zenith) through the run link ({@link TrialRuns#runOf}: a player's id, or a boss's
  * rush link or {@link RunLinked} link).
  * <p>
@@ -380,7 +383,9 @@ public final class TrialEvents {
      * trial or Zenith dimension (Travel.arenaDimension, B3a decision D5), nor in a running arena of any level (the
      * GameTests' overworld). Boss edits are no player actions.
      * The arena dimensions are refused on either side (the client predicts no bucket there either); a running arena is
-     * known to the server only. A break of a block a boss raised is let through ({@link #onBreak}).
+     * known to the server only. A break of a block a boss raised is let through ({@link #onBreak}), unless the boss marked
+     * it fixed. Wherever they stand, a boss's blocks are never changed in place by a player who is not creative (a tool's
+     * change, honeycomb: {@link #editGuarded}).
      */
     public static boolean buildingRefused(@Nullable Entity who, LevelAccessor level, BlockPos pos) {
         if (!(who instanceof Player p) || p.isCreative() || !(level instanceof Level l)) return false;
@@ -392,13 +397,67 @@ public final class TrialEvents {
      * A break the no-building rule refuses ({@link #buildingRefused}), but for a block a boss raised: one of its arena edits
      * (ArenaEditData.isBossPlaced), which the fights expect players to break (the Astral Seraph's pillar and choir crystals,
      * the Storm Titan's lightning rods, the Sentinel Construct's pylon end rods, the Tide Titan's reef). Such a block drops
-     * nothing (ArenaLoot) and the edits are restored after the fight. Final fix: decision D9 had refused them too.
+     * nothing (ArenaLoot) and the edits are restored after the fight. Final fix: decision D9 had refused them too. A
+     * fixed edit (ArenaEdits.fixed: the First Ascendant's realm floors and gate lamps, no target of his fight) is refused to
+     * every player but a creative one, in any level ({@link #fixedEdit}, B3a Task 11 fix).
      */
     @SubscribeEvent
     public static void onBreak(BlockEvent.BreakEvent e) {
+        if (fixedEdit(e.getPlayer(), e.getLevel(), e.getPos())) {
+            e.setCanceled(true);
+            return;
+        }
         if (!buildingRefused(e.getPlayer(), e.getLevel(), e.getPos())) return;
         if (e.getLevel() instanceof ServerLevel sl && ArenaEditData.get(sl).isBossPlaced(e.getPos(), e.getState())) return;
         e.setCanceled(true);
+    }
+
+    /**
+     * Whether a boss's fixed edit stands at {@code pos} (ArenaEdits.isFixed of its standing tag, ArenaEditData.standingTag:
+     * the block still the one placed) and {@code who} is no creative player. In any level: such an edit is a boss's floor or
+     * lamp, never something to break. Server only.
+     */
+    static boolean fixedEdit(@Nullable Player who, LevelAccessor level, BlockPos pos) {
+        if (who != null && who.isCreative() || !(level instanceof ServerLevel sl)) return false;
+        return ArenaEdits.isFixed(ArenaEditData.get(sl).standingTag(sl, pos));
+    }
+
+    /**
+     * Whether a boss's block stands at {@code pos} (ArenaEditData.isBossPlaced: a recorded edit, still the block the boss
+     * put there) and {@code who} is no creative player (null: a machine's use counts as a player's). Such a block is never
+     * changed in place (B3a Task 11 fix), in any level, a running arena or not: the restore after the fight puts the
+     * original back only over the boss's own block or a free place (ArenaEditData.stillTheBoss) and takes anything else for
+     * a player's build, which stays while the original drops as an item. An axe's scraped or stripped block, a shovel's
+     * path, a hoe's farmland or a waxed block would stay so for good, and leak the original (oxidized copper in the
+     * knight's floor once leaked Zenith Stone). Server only: a client predicts the change, and the server's block update
+     * after the use sets it right.
+     */
+    static boolean editGuarded(@Nullable Player who, LevelAccessor level, BlockPos pos, BlockState state) {
+        if (who != null && who.isCreative() || !(level instanceof ServerLevel sl)) return false;
+        return ArenaEditData.get(sl).isBossPlaced(pos, state);
+    }
+
+    /**
+     * A tool's change of a block in place (an axe's strip, scrape or wax-off, a shovel's path or douse, a hoe's tilling,
+     * any mod tool through NeoForge's item abilities; asked or done) on a boss's block: refused ({@link #editGuarded}). The
+     * tool then does nothing there.
+     */
+    @SubscribeEvent
+    public static void onToolModify(BlockEvent.BlockToolModificationEvent e) {
+        if (editGuarded(e.getPlayer(), e.getLevel(), e.getPos(), e.getState())) e.setCanceled(true);
+    }
+
+    /**
+     * Honeycomb waxes with a plain setBlock and posts no event of its own (HoneycombItem.useOn): its use on a boss's block
+     * is refused before the item acts ({@link #editGuarded}), with FAIL, and the honeycomb is kept.
+     */
+    @SubscribeEvent
+    public static void onWax(PlayerInteractEvent.RightClickBlock e) {
+        if (e.getItemStack().getItem() instanceof HoneycombItem
+                && editGuarded(e.getEntity(), e.getLevel(), e.getPos(), e.getLevel().getBlockState(e.getPos()))) {
+            e.setCanceled(true);
+            e.setCancellationResult(InteractionResult.FAIL);
+        }
     }
 
     @SubscribeEvent

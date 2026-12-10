@@ -35,8 +35,16 @@ public final class Hazard {
      * from the first, {@code pulse} runs for each enemy inside it ({@link CelestialBoss#enemiesIn(Telegraph)}).
      */
     public static Hazard start(CelestialBoss boss, Telegraph area, int ticks, int every, Consumer<LivingEntity> pulse) {
+        return start(boss, area, ticks, every, boss.stageColor(), pulse);
+    }
+
+    /**
+     * {@link #start(CelestialBoss, Telegraph, int, int, Consumer)} shown in {@code colour} (0xRRGGBB) instead of the boss's
+     * stage colour: a hazard whose look is its own (the First Ascendant's magma patch, magma's orange in any stage).
+     */
+    public static Hazard start(CelestialBoss boss, Telegraph area, int ticks, int every, int colour, Consumer<LivingEntity> pulse) {
         Telegraph steady = area.isSteady() ? area : area.steady();
-        WarningZone zone = boss.telegraph(steady, boss.stageColor(), ticks);
+        WarningZone zone = boss.telegraph(steady, colour, ticks);
         Hazard h = new Hazard(boss, steady, boss.level().getGameTime() + ticks, zone);
         for (int k = every; k < ticks; k += Math.max(1, every)) {
             boss.laterUnlessDead(k, () -> {

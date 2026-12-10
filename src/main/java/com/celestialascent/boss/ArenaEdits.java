@@ -75,7 +75,25 @@ public final class ArenaEdits {
      */
     public static final TagKey<Block> NATURAL_GROUND = TagKey.create(Registries.BLOCK,
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "arena_natural_ground"));
+    /**
+     * The mark of a fixed tag ({@link #fixed}): its edits are no target of the fight, a boss's floor reskin or a lamp it
+     * lit (B3a: the First Ascendant's realm floors and gate lamps), so no player but a creative one breaks them, in any
+     * level (TrialEvents.onBreak): a break would only dig a pit or open a hole until the restore. Every other edit stays
+     * as breakable as before (in a running arena a boss's rods, crystals and reefs: decision D9's final fix). Carried in
+     * the tag itself, so it holds after a reload with no change to the saved data.
+     */
+    public static final String FIXED = "fixed/";
     private static final org.slf4j.Logger LOGGER = com.mojang.logging.LogUtils.getLogger();
+
+    /** {@code tag} marked fixed ({@link #FIXED}): players who are not creative do not break its edits. */
+    public static String fixed(String tag) {
+        return FIXED + tag;
+    }
+
+    /** Whether a tag is fixed ({@link #fixed}); false for none. */
+    public static boolean isFixed(@org.jetbrains.annotations.Nullable String tag) {
+        return tag != null && tag.startsWith(FIXED);
+    }
 
     private final CelestialBoss boss;
 

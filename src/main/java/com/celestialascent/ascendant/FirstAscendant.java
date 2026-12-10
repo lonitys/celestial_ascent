@@ -44,6 +44,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -55,8 +56,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * The First Ascendant (B3 spec §2, B3a decisions E and F), the knight of the Zenith and the ladder's eleventh boss. Five
@@ -242,18 +247,66 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     /**
      * His hit on {@code e} for one hit pattern (a strike, a wave, a line): once per pattern, through strike, then what the
-     * blade carries in the Elements realm ({@link #afterHit}). Whether it landed. {@code pattern} records whom the pattern
-     * landed on, as {@link CelestialBoss#strike} documents it: only a hit that lands marks its victim, so one the victim's
-     * damage immunity swallowed is tried again by the pattern's next check while the victim is still in its reach (a
-     * lunge's next tick, a cascade's next circle), and none lands twice.
+     * blade carries in the Elements realm ({@link #afterHit}). Whether it struck: landed, or blocked by a shield.
+     * {@code pattern} records whom the pattern struck, as {@link CelestialBoss#strike} documents it: only a hit that lands
+     * or is blocked marks its victim, so one the victim's damage immunity swallowed is tried again by the pattern's next
+     * check while the victim is still in its reach (a lunge's next tick, a cascade's next circle), and none strikes twice;
+     * a blocked hit is not tried again (every retry would cost the shield again). A hit a raised shield blocked carries
+     * nothing ({@link #land}): spec §2.2's riders come with every hit he lands, and a blocked one has not landed.
      */
     public boolean hit(LivingEntity e, float damage, Set<UUID> pattern) {
-        if (pattern.contains(e.getUUID())) return false;
-        if (!strike(e, damage)) return false;
+        return land(e, damage, pattern) != Landing.MISSED;
+    }
+
+    /** What one hit of his did ({@link #land}). */
+    private enum Landing {
+        /** Not struck: the pattern had struck the victim already, its damage immunity swallowed the hit, or it was refused. */
+        MISSED,
+        /** Struck, but a raised shield blocked it ({@link #blockedByShield}): marked, no rider, no push of his own. */
+        BLOCKED,
+        /** Struck and landed: marked, and what the blade carries came with it ({@link #afterHit}). */
+        LANDED
+    }
+
+    /** The victim of the hit {@link #land} is dealing while its strike runs, or null; and whether its shield blocked it. */
+    private @Nullable LivingEntity hitting;
+    private boolean hitBlocked;
+
+    /**
+     * {@link #hit}, telling a blocked hit from a landed one. A shield's block is noted as {@link CelestialBoss#strike}
+     * notes it, through {@link #blockedByShield}, which vanilla calls from inside the victim's hurt (before its damage
+     * immunity is checked): a block, whole or (with a mod that lets some damage through) in part, carries no rider. The
+     * victim is noted before the strike and forgotten right after it, before any rider: a storm jump's own strike on
+     * another player is no hit of this pattern.
+     */
+    private Landing land(LivingEntity e, float damage, Set<UUID> pattern) {
+        if (pattern.contains(e.getUUID())) return Landing.MISSED;
+        LivingEntity outerHitting = hitting;
+        boolean outerBlocked = hitBlocked;
+        hitting = e;
+        hitBlocked = false;
+        boolean struck, blocked;
+        try {
+            struck = strike(e, damage);
+            blocked = hitBlocked;
+        } finally {
+            // Restored, not cleared, as CelestialBoss.strike restores its own: the hit may set off another in between.
+            hitting = outerHitting;
+            hitBlocked = outerBlocked;
+        }
+        if (!struck) return Landing.MISSED;
         pattern.add(e.getUUID());
         strikes.struck.add(e.getUUID());
+        if (blocked) return Landing.BLOCKED;
         afterHit(e, damage);
-        return true;
+        return Landing.LANDED;
+    }
+
+    /** As CelestialBoss notes a block for strike's answer, and for {@link #land}: the hit in progress was blocked. */
+    @Override
+    protected void blockedByShield(LivingEntity defender) {
+        super.blockedByShield(defender);
+        if (defender == hitting) hitBlocked = true;
     }
 
     /** Every enemy in a zone, each once: one hit pattern. How many it landed on. */
@@ -512,18 +565,22 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         }
     }
 
-    /** The riposte's counter (decision E6): each recorded hitter within 16 blocks, once: 36, knockback, a slash line. */
+    /**
+     * The riposte's counter (decision E6): each recorded hitter within 16 blocks, once: 36, a slash line, and a knockback
+     * of its own where it lands; a raised shield that blocks it takes the knockback with the hit ({@link #land}), as the
+     * framework never pushes a blocker on screen (BossKnockback).
+     */
     private void counter() {
         riposteOpen = false;
         Set<UUID> pattern = new HashSet<>();
         for (UUID id : List.copyOf(riposteHitters)) {
             if (!(level().getPlayerByUUID(id) instanceof Player p) || !p.isAlive() || p.isSpectator() || p.isCreative()
                     || p.distanceTo(this) > COUNTER_REACH) continue;
-            if (hit(p, AscendantDamage.RIPOSTE, pattern)) {
-                BossKnockback.knockback(p, 1.4, getX() - p.getX(), getZ() - p.getZ());
-                Vec3 from = position().add(0, 1.6, 0), to = p.position().add(0, 1, 0);
-                for (int s = 0; s <= 10; s++) dust(from.lerp(to, s / 10.0), 0xFFFFFF, 1, 0);
-            }
+            Landing l = land(p, AscendantDamage.RIPOSTE, pattern);
+            if (l == Landing.MISSED) continue;
+            if (l == Landing.LANDED) BossKnockback.knockback(p, 1.4, getX() - p.getX(), getZ() - p.getZ());
+            Vec3 from = position().add(0, 1.6, 0), to = p.position().add(0, 1, 0);
+            for (int s = 0; s <= 10; s++) dust(from.lerp(to, s / 10.0), 0xFFFFFF, 1, 0);
         }
         riposteHitters.clear();
         playSound(SoundEvents.PLAYER_ATTACK_STRONG, 2f, 0.6f);
@@ -568,9 +625,16 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     // ---- the realms (Tasks 11 to 14, decisions E4b, E7, E8) ------------------------------------
 
-    /** Arena-edit tags of the realms: every teardown expires all of them. */
-    public static final String TAG_ELEMENTS = "realm_elements", TAG_PILLARS = "realm_pillars", TAG_STARS = "realm_stars",
-            TAG_CRACKS = "realm_cracks", TAG_HOLES = "realm_holes", TAG_LAMPS = "realm_lamps";
+    /**
+     * Arena-edit tags of the realms: every teardown expires all of them. The floor reskins (the Elements quarters, the
+     * star glass, the cracked ring) and the lit gate lamp are fixed ({@link ArenaEdits#fixed}): no target of the fight, a
+     * player's break would only dig a pit in his floor or a hole in the gate, so only a creative player breaks them
+     * (TrialEvents.onBreak). His pillars, pylons and end rods (Task 12) and the holes keep plain tags: the rods are there
+     * to be broken (decision D9's final fix lets a player break a boss's blocks in a running arena).
+     */
+    public static final String TAG_ELEMENTS = ArenaEdits.fixed("realm_elements"), TAG_PILLARS = "realm_pillars",
+            TAG_STARS = ArenaEdits.fixed("realm_stars"), TAG_CRACKS = ArenaEdits.fixed("realm_cracks"), TAG_HOLES = "realm_holes",
+            TAG_LAMPS = ArenaEdits.fixed("realm_lamps");
     /** The two Ender pylons' columns and their end rods (Task 12). */
     public static final int PYLON_COUNT = 2;
 
@@ -609,12 +673,20 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     }
 
     /**
-     * Tests: the realm's signature beats held (pylon beams, constellations, hole patterns, the blade's hints), so only what
-     * a test calls happens; the arena changes and the blade's element stay. Not saved.
+     * Tests: the realm held. Its signature beats are held (pylon beams, constellations, hole patterns, the blade's hints),
+     * so only what a test calls happens, and its clock stands still ({@link #realmTicks}), so the blade keeps its element:
+     * frost from the setup, or the one {@link #forceElement} or {@link #realmClock} gave it (a kit test that runs past 240
+     * ticks still strikes with frost, never with the tide's push or a storm jump). Let go, the clock runs on from where it
+     * stood. The arena changes stay. Not saved.
      */
     private boolean quiet;
+    /** The standing realm's clock while {@link #quiet} holds it: what {@link #realmTicks} answers then. */
+    private long heldTicks;
 
     public void quiet(boolean q) {
+        if (q == quiet) return;
+        if (q) heldTicks = realmTicks(); // read while it still runs
+        else realmSince = level().getGameTime() - heldTicks;
         quiet = q;
     }
 
@@ -622,9 +694,20 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return List.copyOf(realmLog);
     }
 
-    /** Ticks since the standing realm was set up (0 with none). */
+    /** Ticks since the standing realm was set up (0 with none); standing still while {@link #quiet} holds the realm. */
     public long realmTicks() {
-        return realmUp < 0 ? 0 : level().getGameTime() - realmSince;
+        if (realmUp < 0) return 0;
+        return quiet ? heldTicks : level().getGameTime() - realmSince;
+    }
+
+    /**
+     * Tests: the standing realm's clock set to {@code ticks} now ({@link #realmTicks} answers it this tick); it runs on from
+     * there, or stands there while {@link #quiet} holds the realm. Nothing without a realm.
+     */
+    public void realmClock(long ticks) {
+        if (realmUp < 0) return;
+        realmSince = level().getGameTime() - ticks;
+        heldTicks = ticks;
     }
 
     /**
@@ -649,6 +732,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         realmThrone = liveThrone(); // the floor is its own again: C's block as the template has it
         realmUp = p;
         realmSince = level().getGameTime();
+        heldTicks = 0;
         realmLog.add(p);
         lightLamp(Realm.byPhase(p));
         switch (p) {
@@ -707,17 +791,59 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return s.is(ZenithBlocks.ZENITH_STONE.get()) || s.is(ZenithBlocks.ZENITH_SEAM_STONE.get());
     }
 
+    /** The ticks a realm's floor change takes to spread from C to its edge ({@link #spreadOverFloor}). */
+    public static final int REALM_SPREAD_TICKS = 12;
+
+    /**
+     * A realm's floor change spreading out from C ring by ring, the way the Frost Titan's freeze spreads (SpreadingRings),
+     * for every realm that reskins the floor (the Elements quarters; Task 13's star glass; Task 14's cracked ring): the
+     * Zenith floor's top blocks from {@code inner} to {@code outer} of C ({@link #floorTop}), grouped by their whole-block
+     * flat distance r from C, each handed to {@code place} {@code r * REALM_SPREAD_TICKS / ceil(outer)} ticks after the
+     * setup (the inner rings at once), so the change runs outward at one speed and reaches its edge after
+     * {@link #REALM_SPREAD_TICKS}: some 2000 edits spread over 12 ticks instead of one. Each later ring first checks the
+     * realm's epoch, and its blocks again ({@link #zenithFloor}): a teardown during the spread ({@link #tearDownRealm},
+     * instant: every realm tag expires) has restored exactly what the rings before it placed, and the rest never comes. A
+     * reload restores the old layers at once ({@link #setUpRealm}) and the spread runs again. The rings go through
+     * {@link #laterUnlessDead}: none after his death or removal.
+     */
+    void spreadOverFloor(BlockPos c, double inner, double outer, Consumer<BlockPos> place) {
+        int edge = Math.max(1, (int) Math.ceil(outer));
+        Map<Integer, List<BlockPos>> byDelay = new TreeMap<>();
+        for (BlockPos pos : floorTop(c, inner, outer)) {
+            int dx = pos.getX() - c.getX(), dz = pos.getZ() - c.getZ();
+            int ring = (int) Math.sqrt(dx * dx + dz * dz);
+            byDelay.computeIfAbsent(ring * REALM_SPREAD_TICKS / edge, d -> new ArrayList<>()).add(pos);
+        }
+        int epoch = realmEpoch;
+        for (Map.Entry<Integer, List<BlockPos>> at : byDelay.entrySet()) {
+            List<BlockPos> ring = at.getValue();
+            Runnable rise = () -> {
+                if (epoch != realmEpoch) return;
+                for (BlockPos pos : ring) if (zenithFloor(level().getBlockState(pos))) place.accept(pos);
+            };
+            if (at.getKey() == 0) rise.run();
+            else laterUnlessDead(at.getKey(), rise);
+        }
+    }
+
     // ---- the Elements realm (Task 11) -------------------------------------------------------
 
-    /** The blade's four elements in their order, with their colour and their quarter's block (themed, harmless). */
+    /**
+     * The blade's four elements in their order, with their colour and their quarter's block: themed, harmless (none falls,
+     * holds water or has a block entity), and none changes in place, so the restore always finds the block it put there.
+     * No tool turns one into another block (an axe's scrape or strip, a shovel's path, a hoe's tilling), none weathers or
+     * takes wax (oxidized copper did both: Task 11 fix), packed ice melts into nothing. The storm's "storm stone" (spec
+     * §2.2) is chiseled tuff bricks, grey tiles that read apart from the ice, the prismarine, the black bricks and the
+     * cream Zenith floor round them.
+     */
     public enum Element {
-        FROST(0x9ED8FF, Blocks.PACKED_ICE), TIDE(0x2FB6B0, Blocks.PRISMARINE), STORM(0xF5E26B, Blocks.OXIDIZED_COPPER),
+        FROST(0x9ED8FF, Blocks.PACKED_ICE), TIDE(0x2FB6B0, Blocks.PRISMARINE), STORM(0xF5E26B, Blocks.CHISELED_TUFF_BRICKS),
         MAGMA(0xFF7A2E, Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS);
 
         public final int colour;
-        private final net.minecraft.world.level.block.Block floor;
+        private final Block floor;
 
-        Element(int colour, net.minecraft.world.level.block.Block floor) {
+        Element(int colour, Block floor) {
             this.colour = colour;
             this.floor = floor;
         }
@@ -726,7 +852,12 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
             return floor.defaultBlockState();
         }
 
-        /** The quarter of a column (dx, dz from C): south frost, east tide, north storm, west magma. */
+        /**
+         * The quarter of a column (dx, dz from C): south frost, east tide, north storm, west magma. The diagonals
+         * (|dx| = |dz|) go to the south and north quarters: frost takes both southern ones and C itself, storm both
+         * northern ones, so tide and magma hold only the columns strictly inside their quarter. Cosmetic: frost's and
+         * storm's quarters are each one diagonal line larger.
+         */
         public static Element quarter(int dx, int dz) {
             if (dz >= Math.abs(dx)) return FROST;
             if (dx > Math.abs(dz)) return TIDE;
@@ -764,10 +895,12 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return realmUp == 0 ? elementAt(realmTicks()) : null;
     }
 
-    /** Tests: the blade turned to {@code e} now (the clock moved, so its rhythm goes on from there). */
+    /**
+     * Tests: the blade turned to {@code e} now ({@link #realmClock} at the start of e's 240 ticks: its rhythm goes on from
+     * there, or stands still while {@link #quiet} holds the realm).
+     */
     public void forceElement(Element e) {
-        if (realmUp != 0) return;
-        realmSince = level().getGameTime() - (long) e.ordinal() * ELEMENT_TICKS;
+        if (realmUp == 0) realmClock((long) e.ordinal() * ELEMENT_TICKS);
     }
 
     /** The burning patches' life: 6 s, x1.5 from tier IV on (decision E7). */
@@ -775,17 +908,18 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return hazardTicks(MAGMA_TICKS);
     }
 
+    /** The four quarters within 26 of C, spreading out from C ({@link #spreadOverFloor}). */
     private void setUpElements() {
         BlockPos c = throne();
         if (c == null) return;
         ArenaEdits.Group g = arena().group(TAG_ELEMENTS, ArenaEditData.FOREVER);
-        for (BlockPos pos : floorTop(c, 0, ELEMENTS_RADIUS)) g.set(pos, Element.quarter(pos.getX() - c.getX(), pos.getZ() - c.getZ()).floor());
+        spreadOverFloor(c, 0, ELEMENTS_RADIUS, pos -> g.set(pos, Element.quarter(pos.getX() - c.getX(), pos.getZ() - c.getZ()).floor()));
     }
 
     private void elementsTick() {
         long t = realmTicks();
         Element el = elementAt(t);
-        if (t % ELEMENT_TICKS == 0) hint("blade_" + el.name().toLowerCase(java.util.Locale.ROOT));
+        if (t % ELEMENT_TICKS == 0) hint("blade_" + el.name().toLowerCase(Locale.ROOT));
         if (t % 5 == 0) dust(position().add(getLookAngle().scale(0.8)).add(0, 1.8, 0), el.colour, 4, 0.25);
     }
 
@@ -820,12 +954,12 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         }
     }
 
-    /** Magma (spec §2.2): a burning 3 x 3 patch at the victim's feet, on the one damage-over-time clock (R3). */
+    /** Magma (spec §2.2): a burning 3 x 3 patch at the victim's feet, drawn in magma's orange, on the one damage-over-time clock (R3). */
     private void magmaPatch(Vec3 at) {
         Telegraph patch = Telegraph.square(floor(at), new Vec3(0, 0, 1), MAGMA_HALF);
         int epoch = realmEpoch;
         realmHazards.removeIf(Hazard::gone); // burnt out: the list keeps only the standing ones
-        realmHazards.add(Hazard.start(this, patch, magmaTicks(), AscendantDamage.DOT_GATE, v -> {
+        realmHazards.add(Hazard.start(this, patch, magmaTicks(), AscendantDamage.DOT_GATE, Element.MAGMA.colour, v -> {
             if (epoch == realmEpoch) dot.strike(this, v, AscendantDamage.MAGMA_PULSE);
         }));
         particles(ParticleTypes.LAVA, floor(at).add(0, 0.2, 0), 6, 0.8);
