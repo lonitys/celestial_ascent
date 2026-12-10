@@ -598,6 +598,7 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.blade_tide", "His blade turns to tide: its hits throw you back!");
         add("message.celestialascent.hint.blade_storm", "His blade turns to storm: spread out, its hits jump!");
         add("message.celestialascent.hint.blade_magma", "His blade turns to magma: its hits leave burning ground!");
+        add("message.celestialascent.hint.ender_pylons", "Pylons rise: hide behind the pillars, break both end rods to silence one!");
     }
 
     // ---- B1: boss difficulty (the chat line when a boss adapts to the players' gear) ----

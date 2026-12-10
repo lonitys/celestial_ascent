@@ -97,6 +97,30 @@
       "stages": [1],
       "ultimate": false,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "blink_chain",
+      "clip": "attack.blink_chain",
+      "windup": 24,
+      "active": 22,
+      "recovery": 16,
+      "duration": 62,
+      "impact": 24,
+      "stages": [2],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "imperial_lance",
+      "clip": "attack.imperial_lance",
+      "windup": 18,
+      "active": 26,
+      "recovery": 12,
+      "duration": 56,
+      "impact": 18,
+      "stages": [2],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
   "combos": [

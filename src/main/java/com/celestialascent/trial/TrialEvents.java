@@ -398,8 +398,9 @@ public final class TrialEvents {
      * (ArenaEditData.isBossPlaced), which the fights expect players to break (the Astral Seraph's pillar and choir crystals,
      * the Storm Titan's lightning rods, the Sentinel Construct's pylon end rods, the Tide Titan's reef). Such a block drops
      * nothing (ArenaLoot) and the edits are restored after the fight. Final fix: decision D9 had refused them too. A
-     * fixed edit (ArenaEdits.fixed: the First Ascendant's realm floors and gate lamps, no target of his fight) is refused to
-     * every player but a creative one, in any level ({@link #fixedEdit}, B3a Task 11 fix).
+     * fixed edit (ArenaEdits.fixed: the First Ascendant's realm floors and gate lamps, his Ender pillars and pylon bodies,
+     * no target of his fight; his end rods are plain) is refused to every player but a creative one, in any level
+     * ({@link #fixedEdit}, B3a Task 11 fix, Task 12).
      */
     @SubscribeEvent
     public static void onBreak(BlockEvent.BreakEvent e) {
@@ -414,8 +415,8 @@ public final class TrialEvents {
 
     /**
      * Whether a boss's fixed edit stands at {@code pos} (ArenaEdits.isFixed of its standing tag, ArenaEditData.standingTag:
-     * the block still the one placed) and {@code who} is no creative player. In any level: such an edit is a boss's floor or
-     * lamp, never something to break. Server only.
+     * the block still the one placed) and {@code who} is no creative player. In any level: such an edit is a boss's floor,
+     * lamp or cover, never something to break. Server only.
      */
     static boolean fixedEdit(@Nullable Player who, LevelAccessor level, BlockPos pos) {
         if (who != null && who.isCreative() || !(level instanceof ServerLevel sl)) return false;
@@ -431,6 +432,11 @@ public final class TrialEvents {
      * path, a hoe's farmland or a waxed block would stay so for good, and leak the original (oxidized copper in the
      * knight's floor once leaked Zenith Stone). Server only: a client predicts the change, and the server's block update
      * after the use sets it right.
+     * <p>The guard sees only what a player does. A dispenser's honeycomb waxes the block before it with a plain setBlock and
+     * posts no NeoForge event, so no guard can see it. Hence the rule: no boss places a block that a tool or wax can change in place
+     * (no weathering copper, nothing strippable, scrapable, tillable or waxable). ElementsRealmTests.noQuarterBlockChangesInPlace
+     * holds the First Ascendant's realm floors to it, EnderRealmTests.enderMovesAndPlacesOnlyInTheirRealm his pillars,
+     * pylons and end rods (Task 12).
      */
     static boolean editGuarded(@Nullable Player who, LevelAccessor level, BlockPos pos, BlockState state) {
         if (who != null && who.isCreative() || !(level instanceof ServerLevel sl)) return false;

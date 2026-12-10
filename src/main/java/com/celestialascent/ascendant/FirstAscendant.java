@@ -10,7 +10,9 @@ import com.celestialascent.boss.BossTimings;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.DotGate;
 import com.celestialascent.boss.Hazard;
+import com.celestialascent.boss.LineWall;
 import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
 import com.celestialascent.trial.RunLinked;
 import com.celestialascent.trial.TrialRewards;
@@ -21,6 +23,7 @@ import com.celestialascent.zenith.ZenithArena;
 import com.celestialascent.zenith.ZenithBlocks;
 import com.celestialascent.zenith.ZenithLampBlock;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -43,11 +46,15 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.EndRodBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
@@ -112,6 +119,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     protected void registerAttacks() {
         registerBaseKit();
         registerElements();
+        registerEnder();
         combos.add(BossCombo.of(COMBO, "ascendant_lunge", "crown_combo", "verdict").weight(8).cooldown(300).range(6, 24));
     }
 
@@ -185,17 +193,28 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     }
 
     /**
-     * An Ascendant Lunge's line as its warning was drawn: the grounded start, the flat direction and the length he can go.
+     * An Ascendant Lunge's line as its warning was drawn: the grounded start, the flat direction, the length he can go and
+     * the half width (the lunge's {@link #LUNGE_HALF_WIDTH}); Blink Chain's cuts are lines too (Task 12, {@link #between}).
      * Its hits come from it, and a pattern can be replayed from it (the Void realm's shadow, Task 16).
      */
-    public record Line(Vec3 from, Vec3 dir, double length) {
+    public record Line(Vec3 from, Vec3 dir, double length, double halfWidth) {
+        /** A lunge's line: {@link #LUNGE_HALF_WIDTH} to each side. */
+        public Line(Vec3 from, Vec3 dir, double length) {
+            this(from, dir, length, LUNGE_HALF_WIDTH);
+        }
+
+        /** The line from {@code a} to {@code b}: from a, along the flat direction to b, as long as their flat distance. */
+        public static Line between(Vec3 a, Vec3 b, double halfWidth) {
+            return new Line(a, flat(a, b), Math.hypot(b.x - a.x, b.z - a.z), halfWidth);
+        }
+
         public Telegraph zone() {
             return zone(length);
         }
 
         /** The line's first {@code upTo} blocks (the way swept so far); turned to its direction even at length 0. */
         public Telegraph zone(double upTo) {
-            return Telegraph.line(from, from.add(dir.scale(upTo)), LUNGE_HALF_WIDTH).facing(Telegraph.yawOf(dir));
+            return Telegraph.line(from, from.add(dir.scale(upTo)), halfWidth).facing(Telegraph.yawOf(dir));
         }
 
         /** How far along the line a point lies, measured flat from its start. */
@@ -647,19 +666,23 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * Arena-edit tags of the realms: every teardown expires all of them. The floor reskins (the Elements quarters, the
      * star glass, the cracked ring) and the lit gate lamp are fixed ({@link ArenaEdits#fixed}): no target of the fight, a
      * player's break would only dig a pit in his floor or a hole in the gate, so only a creative player breaks them
-     * (TrialEvents.onBreak). His pillars, pylons and end rods (Task 12) and the holes keep plain tags: the rods are there
-     * to be broken (decision D9's final fix lets a player break a boss's blocks in a running arena).
+     * (TrialEvents.onBreak). So is the Ender realm's cover (Task 12, the coordinator's decision): its pillars and the
+     * pylons' bodies, since spec §2.2 makes the pillars the cover that blocks the beam and breaking the rods the answer to
+     * the pylons. Only the end rods ({@link #rodTag}) and the holes keep plain tags: the rods are there to be broken
+     * (decision D9's final fix lets a player break a boss's blocks in a running arena).
      */
-    public static final String TAG_ELEMENTS = ArenaEdits.fixed("realm_elements"), TAG_PILLARS = "realm_pillars",
+    public static final String TAG_ELEMENTS = ArenaEdits.fixed("realm_elements"), TAG_PILLARS = ArenaEdits.fixed("realm_pillars"),
             TAG_STARS = ArenaEdits.fixed("realm_stars"), TAG_CRACKS = ArenaEdits.fixed("realm_cracks"), TAG_HOLES = "realm_holes",
             TAG_LAMPS = ArenaEdits.fixed("realm_lamps");
     /** The two Ender pylons' columns and their end rods (Task 12). */
     public static final int PYLON_COUNT = 2;
 
+    /** Pylon k's body, its purpur column: fixed, as the pillars ({@link #TAG_PILLARS}). */
     public static String pylonTag(int k) {
-        return "realm_pylon" + k;
+        return ArenaEdits.fixed("realm_pylon" + k);
     }
 
+    /** Pylon k's two end rods: a plain tag, so a player breaks them (spec §2.2: both broken silence the pylon). */
     public static String rodTag(int k) {
         return "realm_rods" + k;
     }
@@ -683,6 +706,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     private long realmSince;
     /** The standing realm's lingering zones (patches, afterglows, hole edges), discarded at its teardown. */
     private final List<Hazard> realmHazards = new ArrayList<>();
+    /**
+     * The standing realm's own warnings, owned by no attack (a pylon's beam line, Task 12): discarded at its teardown, as
+     * the hit they warn of never comes then (the realm's epoch), so no warning outlives its realm.
+     */
+    private final List<WarningZone> realmZones = new ArrayList<>();
     /** The realms set up, in order (a skipped realm never is). */
     private final List<Integer> realmLog = new ArrayList<>();
 
@@ -755,6 +783,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         lightLamp(Realm.byPhase(p));
         switch (p) {
             case 0 -> setUpElements();
+            case 1 -> setUpEnder();
             default -> { }
         }
     }
@@ -763,6 +792,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         realmEpoch++;
         for (Hazard z : realmHazards) z.discard();
         realmHazards.clear();
+        for (WarningZone z : realmZones) z.discard();
+        realmZones.clear();
         clearRealmTags();
         realmUp = -1;
         realmThrone = null;
@@ -775,6 +806,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     private void realmTick(@Nullable LivingEntity target) {
         switch (realmUp) {
             case 0 -> elementsTick();
+            case 1 -> enderTick(target);
             default -> { }
         }
     }
@@ -809,28 +841,32 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return s.is(ZenithBlocks.ZENITH_STONE.get()) || s.is(ZenithBlocks.ZENITH_SEAM_STONE.get());
     }
 
-    /** The ticks a realm's floor change takes to spread from C to its edge ({@link #spreadOverFloor}). */
+    /** The ticks a realm's floor change takes to spread from its inner edge to its outer one ({@link #spreadOverFloor}). */
     public static final int REALM_SPREAD_TICKS = 12;
 
     /**
-     * A realm's floor change spreading out from C ring by ring, the way the Frost Titan's freeze spreads (SpreadingRings),
+     * A realm's floor change spreading outward ring by ring, the way the Frost Titan's freeze spreads (SpreadingRings),
      * for every realm that reskins the floor (the Elements quarters; Task 13's star glass; Task 14's cracked ring): the
      * Zenith floor's top blocks from {@code inner} to {@code outer} of C ({@link #floorTop}), grouped by their whole-block
-     * flat distance r from C, each handed to {@code place} {@code r * REALM_SPREAD_TICKS / ceil(outer)} ticks after the
-     * setup (the inner rings at once), so the change runs outward at one speed and reaches its edge after
-     * {@link #REALM_SPREAD_TICKS}: some 2000 edits spread over 12 ticks instead of one. Each later ring first checks the
-     * realm's epoch, and its blocks again ({@link #zenithFloor}): a teardown during the spread ({@link #tearDownRealm},
-     * instant: every realm tag expires) has restored exactly what the rings before it placed, and the rest never comes. A
-     * reload restores the old layers at once ({@link #setUpRealm}) and the spread runs again. The rings go through
-     * {@link #laterUnlessDead}: none after his death or removal.
+     * flat distance r from C, each handed to {@code place} {@code (r - floor(inner)) * REALM_SPREAD_TICKS / (ceil(outer) -
+     * floor(inner))} ticks after the setup (its innermost ring at once), so the change runs outward from its inner edge at
+     * one speed and reaches its outer edge after {@link #REALM_SPREAD_TICKS}: some 2000 edits spread over 12 ticks instead
+     * of one. A ring that starts away from C (Task 14's cracks, 20 to 26 out) rises over the whole spread too, its first
+     * ring on the first tick (the delay measured from {@code inner}, not from C: the Task 11 fix review); one from C (the
+     * Elements quarters, inner 0) keeps r * 12 / ceil(outer). Each later ring first checks the realm's epoch, and its
+     * blocks again ({@link #zenithFloor}): a teardown during the spread ({@link #tearDownRealm}, instant: every realm tag
+     * expires) has restored exactly what the rings before it placed, and the rest never comes. A reload restores the old
+     * layers at once ({@link #setUpRealm}) and the spread runs again. The rings go through {@link #laterUnlessDead}: none
+     * after his death or removal. Public for tests.
      */
-    void spreadOverFloor(BlockPos c, double inner, double outer, Consumer<BlockPos> place) {
-        int edge = Math.max(1, (int) Math.ceil(outer));
+    public void spreadOverFloor(BlockPos c, double inner, double outer, Consumer<BlockPos> place) {
+        int start = Math.max(0, (int) Math.floor(inner));
+        int span = Math.max(1, (int) Math.ceil(outer) - start);
         Map<Integer, List<BlockPos>> byDelay = new TreeMap<>();
         for (BlockPos pos : floorTop(c, inner, outer)) {
             int dx = pos.getX() - c.getX(), dz = pos.getZ() - c.getZ();
             int ring = (int) Math.sqrt(dx * dx + dz * dz);
-            byDelay.computeIfAbsent(ring * REALM_SPREAD_TICKS / edge, d -> new ArrayList<>()).add(pos);
+            byDelay.computeIfAbsent(Math.max(0, ring - start) * REALM_SPREAD_TICKS / span, d -> new ArrayList<>()).add(pos);
         }
         int epoch = realmEpoch;
         for (Map.Entry<Integer, List<BlockPos>> at : byDelay.entrySet()) {
@@ -850,7 +886,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * The blade's four elements in their order, with their colour and their quarter's block: themed, harmless (none falls,
      * holds water or has a block entity), and none changes in place, so the restore always finds the block it put there.
      * No tool turns one into another block (an axe's scrape or strip, a shovel's path, a hoe's tilling), none weathers or
-     * takes wax (oxidized copper did both: Task 11 fix), packed ice melts into nothing. The storm's "storm stone" (spec
+     * takes wax (oxidized copper did both: Task 11 fix). Packed ice never melts, by light or anything else, and breaking
+     * it leaves no water (plain ice does both). The storm's "storm stone" (spec
      * §2.2) is chiseled tuff bricks, grey tiles that read apart from the ice, the prismarine, the black bricks and the
      * cream Zenith floor round them.
      */
@@ -1038,6 +1075,260 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
             rider = null;
         }
         dust(cascade[k].add(0, 0.3, 0), el.colour, 30, CASCADE_RADIUS * 0.5);
+    }
+
+    // ---- the Ender realm (Task 12) ----------------------------------------------------------
+
+    public static final List<String> ENDER_MOVES = List.of("blink_chain", "imperial_lance");
+    /** The four broken pillars (cover, spec §2.2): (dx, dz) of a 2 x 2 column's north-west corner from C, and its height. */
+    public static final int[][] PILLARS = {{11, 0, 4}, {-12, 0, 5}, {0, 11, 3}, {0, -12, 4}};
+    /** The two pylons on the rim: (dx, dz) from C; a column of 4 purpur, two end rods on top. */
+    public static final int[][] PYLONS = {{24, 0}, {-24, 0}};
+    /** A pylon's purpur rows, and the ticks between two rows as the pillars and the pylons rise (LineWall). */
+    public static final int PYLON_HEIGHT = 4, ROW_DELAY = 3;
+    /**
+     * Ticks from the Ender realm's setup until all of it stands: the end rods come then, after every pillar's and pylon's
+     * last row (a 5-high pillar's top row rises at 12).
+     */
+    public static final int ENDER_RISE_TICKS = PYLON_HEIGHT * ROW_DELAY + 2;
+    /**
+     * What the Ender realm raises: purpur pillar (the pillars), purpur (the pylons' bodies), end rods standing up. None
+     * changes in place (no tool's change, no wax: EnderRealmTests checks it), as TrialEvents.editGuarded requires of every
+     * block a boss places.
+     */
+    public static final BlockState PILLAR_STATE = Blocks.PURPUR_PILLAR.defaultBlockState(), PYLON_STATE = Blocks.PURPUR_BLOCK.defaultBlockState(),
+            ROD_STATE = Blocks.END_ROD.defaultBlockState().setValue(EndRodBlock.FACING, Direction.UP);
+    /** Decision E7: a beam every 160 ticks a pylon (the second half a beat later), warned 30 ticks, the first 40 ticks in. */
+    public static final int BEAM_FIRST = 40, BEAM_EVERY = 160, BEAM_WARNING = 30;
+    /** The beam's line (its length and half width) and the height of its ray over the floor: chest high, so the pillars block it. */
+    public static final double BEAM_LENGTH = 52, BEAM_HALF_WIDTH = 1.0, BEAM_HEIGHT = 1.2;
+    /**
+     * Blink Chain: three points, a blink every 10 ticks from the impact. Not sooner: a player's damage immunity lasts 10
+     * ticks after a hit and swallows an equal one, so a player where two cuts meet takes both (18 each, decision E5).
+     */
+    public static final int BLINK_WINDUP = 24, BLINK_EVERY = 10, BLINK_ACTIVE = 22, BLINK_RECOVERY = 16;
+    public static final double BLINK_STEP = 6, BLINK_HALF_WIDTH = 1.0;
+    /** Imperial Lance: three rings 3 wide round its spot, one every 12 ticks from the impact. */
+    public static final int LANCE_WINDUP = 18, LANCE_EVERY = 12, LANCE_ACTIVE = 26, LANCE_RECOVERY = 12;
+    public static final double LANCE_RING = 3;
+
+    /**
+     * An Imperial Lance as it was thrown: the spot where it sticks in the floor. Its three rings come from it (as a
+     * lunge's hits from its {@link Line}), so a pattern can be replayed from it.
+     */
+    public record Lance(Vec3 at) {
+        /** Ring k (0 to 2) round the spot: the circle of 3 first, then 3 to 6, then 6 to 9. */
+        public Telegraph ring(int k) {
+            return k == 0 ? Telegraph.circle(at, LANCE_RING) : Telegraph.ring(at, LANCE_RING * k, LANCE_RING * (k + 1));
+        }
+    }
+
+    /** The running Blink Chain's three points, where his body rests at each (a point that did not fit: the one before). */
+    private final Vec3[] blink = new Vec3[3];
+    /** Its three cuts as their warnings were drawn: from where he stood to the first point, then point to point; null for none. */
+    private final Line[] blinkCuts = new Line[3];
+    /** Whether the running Blink Chain has ended early: a point that no longer fit when he got to it. */
+    private boolean blinkStopped;
+    private Lance lance = new Lance(Vec3.ZERO);
+
+    /** A pylon's end rods standing now (boss-placed blocks; broken ones are gone from the list). */
+    public List<BlockPos> rods(int k) {
+        return arena().positions(rodTag(k));
+    }
+
+    /** The beam's afterglow: 40 ticks, x1.5 from tier IV on (decision E7). */
+    public int afterglowTicks() {
+        return hazardTicks(AscendantDamage.AFTERGLOW_TICKS);
+    }
+
+    /**
+     * The Ender realm's arena (spec §2.2 phase 2, on a throne only): the four broken pillars and the two pylons rise row by
+     * row ({@link LineWall#raise}: each row on its row below, into free space only), then each pylon's two end rods,
+     * {@link #ENDER_RISE_TICKS} after the setup, on a pylon whose top row stands. The pillars and the pylons' bodies are
+     * fixed edits ({@link #TAG_PILLARS}, {@link #pylonTag}); the rods are plain, there to be broken. A teardown while they
+     * rise stops the rest: a row rises only on its row below, which the teardown restored, and the rods check the epoch.
+     */
+    private void setUpEnder() {
+        BlockPos c = throne();
+        if (c == null) return;
+        ArenaEdits.Group pillars = arena().group(TAG_PILLARS, ArenaEditData.FOREVER);
+        for (int[] s : PILLARS) {
+            List<BlockPos> bases = List.of(c.offset(s[0], 0, s[1]), c.offset(s[0] + 1, 0, s[1]), c.offset(s[0], 0, s[1] + 1), c.offset(s[0] + 1, 0, s[1] + 1));
+            LineWall.raise(this, bases, s[2], r -> PILLAR_STATE, ROW_DELAY, pillars);
+        }
+        int epoch = realmEpoch;
+        for (int k = 0; k < PYLON_COUNT; k++) {
+            BlockPos base = c.offset(PYLONS[k][0], 0, PYLONS[k][1]);
+            LineWall.raise(this, List.of(base), PYLON_HEIGHT, r -> PYLON_STATE, ROW_DELAY, arena().group(pylonTag(k), ArenaEditData.FOREVER));
+            ArenaEdits.Group rods = arena().group(rodTag(k), ArenaEditData.FOREVER);
+            laterUnlessDead(ENDER_RISE_TICKS, () -> {
+                if (epoch != realmEpoch || !level().getBlockState(base.above(PYLON_HEIGHT - 1)).is(PYLON_STATE.getBlock())) return;
+                for (int r = 0; r < 2; r++) {
+                    BlockPos at = base.above(PYLON_HEIGHT + r);
+                    if (!LineWall.free(level(), at) || !rods.set(at, ROD_STATE)) return;
+                }
+            });
+        }
+        hint("ender_pylons");
+    }
+
+    /**
+     * The pylons' clock (decision E7, from the realm's setup): pylon k fires {@link #BEAM_FIRST} + k x 80 ticks in, then
+     * every {@link #BEAM_EVERY}, while it has a rod left ({@link #rods}): at his target if it is an enemy within 48 of
+     * him, else at the first enemy player near him.
+     */
+    private void enderTick(@Nullable LivingEntity target) {
+        BlockPos c = throne();
+        if (c == null) return;
+        long t = realmTicks();
+        for (int k = 0; k < PYLON_COUNT; k++) {
+            long since = t - BEAM_FIRST - (long) k * (BEAM_EVERY / 2);
+            if (since < 0 || since % BEAM_EVERY != 0 || rods(k).isEmpty()) continue;
+            Vec3 base = Vec3.atBottomCenterOf(c.offset(PYLONS[k][0], 0, PYLONS[k][1]));
+            LivingEntity at = target != null && isEnemy(target) && target.distanceTo(this) < 48 ? target : null;
+            if (at == null) {
+                for (Player p : playersNear(48)) {
+                    if (isEnemy(p)) {
+                        at = p;
+                        break;
+                    }
+                }
+            }
+            if (at != null) beam(base, flat(base, at.position()));
+        }
+    }
+
+    /**
+     * A pylon's beam from {@code from} (floor level at the pylon's centre) along the flat unit {@code dir}: a warning line
+     * for 30 ticks, then 20 to each enemy on the line whom a chest-high ray from just outside the pylon reaches (a pillar,
+     * or any block, between them blocks it: {@link #clearShot}), and an afterglow on the line, 8 a pulse on the one clock
+     * for those the ray reaches, for 40 ticks (tier IV 60). An arena zone, owned by no attack; a teardown meanwhile (the
+     * realm's epoch) cancels the beam, takes its warning away and ends its afterglow. Public for tests.
+     */
+    public void beam(Vec3 from, Vec3 dir) {
+        Telegraph line = Telegraph.line(from, from.add(dir.scale(BEAM_LENGTH)), BEAM_HALF_WIDTH);
+        WarningZone warning = arenaZone(line, Realm.ENDER.colour(), BEAM_WARNING);
+        realmZones.removeIf(WarningZone::isRemoved); // run out: the list keeps only the standing ones
+        if (warning != null) realmZones.add(warning);
+        int epoch = realmEpoch;
+        laterUnlessDead(BEAM_WARNING, () -> {
+            if (epoch != realmEpoch) return;
+            Vec3 eye = from.add(dir).add(0, BEAM_HEIGHT, 0);
+            for (LivingEntity e : enemiesIn(line)) if (clearShot(eye, e)) strike(e, AscendantDamage.BEAM);
+            realmHazards.removeIf(Hazard::gone); // burnt out: the list keeps only the standing ones
+            realmHazards.add(Hazard.start(this, line, afterglowTicks(), AscendantDamage.DOT_GATE, Realm.ENDER.colour(), v -> {
+                if (epoch == realmEpoch && clearShot(eye, v)) dot.strike(this, v, AscendantDamage.AFTERGLOW);
+            }));
+            // The ray as it is seen: up to the first block in its way, a pillar's shadow left dark.
+            BlockHitResult stop = level().clip(new ClipContext(eye, eye.add(dir.scale(BEAM_LENGTH)), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this));
+            double reach = stop.getType() == HitResult.Type.MISS ? BEAM_LENGTH : stop.getLocation().distanceTo(eye);
+            for (double s = 0; s < reach; s += 1) particles(ParticleTypes.END_ROD, eye.add(dir.scale(s)), 1, 0);
+            playSound(SoundEvents.BEACON_DEACTIVATE, 2f, 1.6f);
+        });
+    }
+
+    /** Whether a chest-high ray from {@code eye} reaches {@code e} (chest high too) without a block between. */
+    private boolean clearShot(Vec3 eye, LivingEntity e) {
+        Vec3 to = e.position().add(0, BEAM_HEIGHT, 0);
+        return level().clip(new ClipContext(eye, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, this)).getType() == HitResult.Type.MISS;
+    }
+
+    private void registerEnder() {
+        // He marks three points with warning lines, then blinks through all three, cutting along the lines.
+        attacks.add(BossAttack.of("blink_chain").phases(1, 1).range(0, 24).cooldown(140).weight(10)
+                .windup(BLINK_WINDUP).active(BLINK_ACTIVE).recovery(BLINK_RECOVERY)
+                .onStart((b, t, i) -> {
+                    freshStrikes();
+                    planBlinks(t);
+                    for (int k = 0; k < 3; k++) {
+                        if (blinkCuts[k] != null) telegraph(blinkCuts[k].zone(), Realm.ENDER.colour(), BLINK_WINDUP + k * BLINK_EVERY);
+                    }
+                })
+                .onImpact((b, t, i) -> blinkTo(0))
+                .onTick((b, t, i) -> {
+                    int k = i - BLINK_WINDUP;
+                    if (k > 0 && k % BLINK_EVERY == 0 && k / BLINK_EVERY < 3) blinkTo(k / BLINK_EVERY);
+                    else if (k < 0) holdFacing(position().add(aim));
+                }));
+
+        // He throws a spear of ender energy into the floor; three warning rings pulse round it.
+        attacks.add(BossAttack.of("imperial_lance").phases(1, 1).range(0, 24).cooldown(120).weight(10)
+                .windup(LANCE_WINDUP).active(LANCE_ACTIVE).recovery(LANCE_RECOVERY)
+                .onStart((b, t, i) -> {
+                    freshStrikes();
+                    lance = new Lance(floor(t.position()));
+                    for (int k = 0; k < 3; k++) telegraph(lance.ring(k), Realm.ENDER.colour(), LANCE_WINDUP + k * LANCE_EVERY);
+                })
+                .onImpact((b, t, i) -> lancePulse(0))
+                .onTick((b, t, i) -> {
+                    int k = i - LANCE_WINDUP;
+                    if (k >= 0 && k % 4 == 0) for (int y = 0; y < 3; y++) particles(ParticleTypes.END_ROD, lance.at().add(0, y, 0), 1, 0);
+                    if (k > 0 && k % LANCE_EVERY == 0 && k / LANCE_EVERY < 3) lancePulse(k / LANCE_EVERY);
+                }));
+    }
+
+    /**
+     * Blink Chain's points and cuts: the first point on the ground under his target, the next two {@link #BLINK_STEP} on
+     * each, turned 60 degrees to one side and then back (a zigzag through the target). Each where his body rests
+     * ({@link #restAt}: its ground looked for from the point before, the first from the target's feet, as Verdict's
+     * landing is), at most Verdict's leap height ({@link #VERDICT_HEIGHT}) off the point before (he himself for the first),
+     * inside the leash. A point where his body does not fit (a pillar, the rim, a hole, a wall) is no blink: he stays at
+     * the point before, and that cut is neither drawn nor made. The cuts run from where he stands to the first point, then
+     * on from point to point, as lines {@link #BLINK_HALF_WIDTH} to each side.
+     */
+    private void planBlinks(LivingEntity t) {
+        aim = flat(position(), t.position());
+        Vec3[] raw = new Vec3[3];
+        raw[0] = t.position();
+        raw[1] = raw[0].add(aim.yRot((float) Math.toRadians(60)).scale(BLINK_STEP));
+        raw[2] = raw[1].add(aim.yRot((float) Math.toRadians(-60)).scale(BLINK_STEP));
+        blinkStopped = false;
+        Vec3 prev = position(), cutFrom = floor(position());
+        for (int k = 0; k < 3; k++) {
+            Vec3 p = raw[k];
+            double h = inLeash(p) ? restAt(p, k == 0 ? t.getY() : prev.y, VERDICT_DEPTH) : Double.NaN;
+            if (Double.isNaN(h) || Math.abs(h - prev.y) > VERDICT_HEIGHT) {
+                blink[k] = prev;
+                blinkCuts[k] = null;
+                continue;
+            }
+            blink[k] = new Vec3(p.x, h, p.z);
+            blinkCuts[k] = Line.between(cutFrom, blink[k], BLINK_HALF_WIDTH);
+            prev = blink[k];
+            cutFrom = blink[k];
+        }
+    }
+
+    /**
+     * The k-th blink (announced: CelestialBoss.teleportTo) and its cut, each player once a cut. The point is checked again
+     * as he takes it, as Verdict's landing is ({@link #restAt}: a hole opened, a block put there since the warning): one
+     * that no longer fits ends the chain where he stands, with no cut, this one or any after it (the warning is the
+     * contract: no hit beyond where he got).
+     */
+    private void blinkTo(int k) {
+        Line cut = blinkCuts[k];
+        if (blinkStopped || cut == null) return;
+        Vec3 to = blink[k];
+        double h = inLeash(to) ? restAt(to, to.y, VERDICT_DEPTH) : Double.NaN;
+        if (Double.isNaN(h) || Math.abs(h - getY()) > VERDICT_HEIGHT) {
+            blinkStopped = true;
+            dust(position().add(0, 1.2, 0), Realm.ENDER.colour(), 12, 0.6); // the chain breaks off: dust, no cut
+            return;
+        }
+        particles(ParticleTypes.PORTAL, position().add(0, 1.5, 0), 20, 0.5);
+        teleportTo(to.x, h, to.z);
+        hitAll(cut.zone(), AscendantDamage.BLINK);
+        playSound(SoundEvents.ENDERMAN_TELEPORT, 1.5f, 0.8f);
+    }
+
+    /** Ring k's pulse: each player in it once. */
+    private void lancePulse(int k) {
+        hitAll(lance.ring(k), AscendantDamage.LANCE);
+        for (int a = 0; a < 360; a += 20) {
+            Vec3 d = new Vec3(0, 0, 1).yRot((float) Math.toRadians(a));
+            dust(lance.at().add(d.scale(LANCE_RING * (k + 1))).add(0, 0.3, 0), Realm.ENDER.colour(), 1, 0.05);
+        }
+        playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 2f, 0.6f + 0.2f * k);
     }
 
     /** The flat unit direction from a to b (south when they stand on one spot). */

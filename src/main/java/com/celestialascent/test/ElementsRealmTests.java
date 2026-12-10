@@ -43,7 +43,9 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 
 /** B3a Task 11: the Elements realm (spec §2.2 phase 1; decisions E7, E8), and its fix. */
@@ -89,6 +91,8 @@ public final class ElementsRealmTests {
             h.assertTrue(lit(level, c, Realm.ELEMENTS), "the Elements lamp is lit");
             h.assertTrue(level.getBlockState(c.below()).is(Blocks.PACKED_ICE), "C's own floor block is frost's quarter now");
             CoreTests.eq(h, c, k.throne(), "the throne holds for the whole realm, C's floor block reskinned");
+            // Task 12: the fall rescue skips only blocks he raised; a reskinned floor block is still the arena's floor.
+            CoreTests.eq(h, Vec3.atBottomCenterOf(c), ZenithArena.safeFloor(level, c), "the rescue still lands on C, its floor reskinned");
             k.setHealth(k.getMaxHealth() * 0.80f);
         });
         h.runAfterDelay(risen + 4, () -> {
@@ -144,6 +148,36 @@ public final class ElementsRealmTests {
         });
     }
 
+    /**
+     * The Task 11 fix review's carry-over (Task 12): a ring spread that starts away from C (Task 14's cracked ring, 20 to 26
+     * out) rises from its inner edge over the whole REALM_SPREAD_TICKS. Its inner ring (20) is handed over at once, in the
+     * call itself, and no other ring then; its outer edge (26) exactly REALM_SPREAD_TICKS later. On a throne in the Ender
+     * realm, which leaves the floor its own; the spread here only hands the blocks to the test, which changes none.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS, timeoutTicks = 100)
+    public static void aRingSpreadRisesFromItsInnerEdge(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_REALM_RING_SPREAD);
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1);
+        Map<Integer, Long> firstAt = new TreeMap<>(); // ring -> the game time its first block came
+        long[] called = {-1};
+        int at = 5 + FirstAscendant.ENDER_RISE_TICKS;
+        h.runAfterDelay(at, () -> {
+            CoreTests.eq(h, 1, k.realmUp(), "the Ender realm stands");
+            called[0] = level.getGameTime();
+            k.spreadOverFloor(c, 20, 26, pos -> {
+                int dx = pos.getX() - c.getX(), dz = pos.getZ() - c.getZ();
+                firstAt.putIfAbsent((int) Math.sqrt(dx * dx + dz * dz), level.getGameTime());
+            });
+            CoreTests.eq(h, Set.of(20), firstAt.keySet(), "at once: the inner ring (20), and no other");
+        });
+        h.runAfterDelay(at + FirstAscendant.REALM_SPREAD_TICKS + 2, () -> {
+            CoreTests.eq(h, List.of(20, 21, 22, 23, 24, 25, 26), List.copyOf(firstAt.keySet()), "every ring from 20 to 26 came");
+            CoreTests.eq(h, called[0] + FirstAscendant.REALM_SPREAD_TICKS, firstAt.get(26), "the outer edge (26) after the whole spread");
+            h.succeed();
+        });
+    }
+
     /** The blade's order and rhythm (decision E7): frost, tide, storm, magma, 240 ticks each, from frost at the setup. */
     @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS)
     public static void bladeTurnsEvery240Ticks(GameTestHelper h) {
@@ -168,24 +202,30 @@ public final class ElementsRealmTests {
      */
     @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS)
     public static void noQuarterBlockChangesInPlace(GameTestHelper h) {
+        for (Element el : Element.values()) assertNoChangeInPlace(h, el.floor(), el.toString());
+        h.succeed();
+    }
+
+    /**
+     * A block a boss places never changes in place (TrialEvents.editGuarded's rule): {@code s} is no weathering copper, has
+     * no waxed form (vanilla's list and NeoForge's data map), and no tool's item ability (an axe, a shovel, a hoe, shears,
+     * flint and steel, a brush) turns it into another block. Task 12's Ender blocks are held to it too.
+     */
+    static void assertNoChangeInPlace(GameTestHelper h, BlockState s, String what) {
         BlockPos at = h.absolutePos(new BlockPos(8, 1, 8));
         BlockHitResult top = new BlockHitResult(Vec3.atCenterOf(at).add(0, 0.5, 0), Direction.UP, at, false);
         List<ItemStack> tools = List.of(new ItemStack(Items.NETHERITE_AXE), new ItemStack(Items.NETHERITE_SHOVEL), new ItemStack(Items.NETHERITE_HOE),
                 new ItemStack(Items.SHEARS), new ItemStack(Items.FLINT_AND_STEEL), new ItemStack(Items.BRUSH));
-        for (Element el : Element.values()) {
-            BlockState s = el.floor();
-            h.assertFalse(s.getBlock() instanceof WeatheringCopper, el + ": " + s + " weathers");
-            h.assertFalse(HoneycombItem.WAXABLES.get().containsKey(s.getBlock()), el + ": " + s + " takes wax (vanilla's list)");
-            h.assertTrue(HoneycombItem.getWaxed(s).isEmpty(), el + ": " + s + " takes wax (the data map)");
-            for (ItemStack tool : tools) {
-                UseOnContext use = new UseOnContext(h.getLevel(), null, InteractionHand.MAIN_HAND, tool, top);
-                for (ItemAbility a : ItemAbility.getActions()) {
-                    BlockState to = s.getToolModifiedState(use, a, true);
-                    h.assertTrue(to == null || to == s, el + ": " + tool.getItem() + " (" + a.name() + ") turns " + s + " into " + to);
-                }
+        h.assertFalse(s.getBlock() instanceof WeatheringCopper, what + ": " + s + " weathers");
+        h.assertFalse(HoneycombItem.WAXABLES.get().containsKey(s.getBlock()), what + ": " + s + " takes wax (vanilla's list)");
+        h.assertTrue(HoneycombItem.getWaxed(s).isEmpty(), what + ": " + s + " takes wax (the data map)");
+        for (ItemStack tool : tools) {
+            UseOnContext use = new UseOnContext(h.getLevel(), null, InteractionHand.MAIN_HAND, tool, top);
+            for (ItemAbility a : ItemAbility.getActions()) {
+                BlockState to = s.getToolModifiedState(use, a, true);
+                h.assertTrue(to == null || to == s, what + ": " + tool.getItem() + " (" + a.name() + ") turns " + s + " into " + to);
             }
         }
-        h.succeed();
     }
 
     /** Frost slows (Slowness II, 3 s: 60 ticks); tide throws the player back, away from him. */

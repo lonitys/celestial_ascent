@@ -220,6 +220,8 @@ final class TrialTestKit {
     static final int K_SKY_BOUND = 86, K_SKY_RELEASED = 87, K_RESCUE = 88, K_RESCUE_NEVER_KILLS = 89, K_RESCUE_STAYS = 90;
     /** The Elements realm on a placed throne (Task 11). */
     static final int K_REALM_ELEMENTS = 91;
+    /** The Ender realm on a placed throne (Task 12). */
+    static final int K_REALM_ENDER = 92;
     /** Task 7's fix: the altar's chosen tier reaches the run, and a tier with splitters pays them (free: no planned task uses 105 and up). */
     static final int K_Z_ALTAR_TIER = 105, K_Z_SPLITTERS = 106;
     /** Task 8's fix: a full inventory is owed the Spark, delivered after the return (107 is free: the planned ids end at 104). */
@@ -231,6 +233,11 @@ final class TrialTestKit {
      * and lamp in a running Zenith arena (109 and 110 are the next free ids; 92 to 104 stay the plan's).
      */
     static final int K_REALM_SPREAD = 109, K_REALM_FIXED = 110;
+    /**
+     * Task 12's amendment: his lunge and his Verdict never end inside an Ender pillar, and a ring spread that starts away
+     * from C rises from its inner edge (111 and 112 are the next free ids; 93 to 104 stay the plan's).
+     */
+    static final int K_REALM_PILLAR_MOVES = 111, K_REALM_RING_SPREAD = 112;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

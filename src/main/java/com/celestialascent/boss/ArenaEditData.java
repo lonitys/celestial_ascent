@@ -231,6 +231,23 @@ public final class ArenaEditData extends SavedData {
         return level.getBlockState(pos).is(top.placed().getBlock()) ? top.tag() : null;
     }
 
+    /**
+     * Whether the block at this position is one a boss raised into free space: its edit stands there (the block still the
+     * one placed, as {@link #standingTag} reads it) and the position's original had no collision (air, or a cover such as
+     * grass or a snow layer). A block a boss changed in place is not (a floor block reskinned: its original was the
+     * floor). B3a's fall rescue lands on a reskinned floor, never on a pillar or a pylon the First Ascendant raised
+     * (ZenithArena.safeFloor, Task 12). Read from the record, so it answers while the boss is unloaded; false in an
+     * unloaded chunk.
+     */
+    public boolean raisedByBoss(ServerLevel level, BlockPos pos) {
+        if (!level.isLoaded(pos)) return false;
+        long key = pos.asLong();
+        UUID boss = owners.get(key);
+        Edit edit = boss == null ? null : edit(boss, key);
+        return edit != null && level.getBlockState(pos).is(edit.placed().getBlock())
+                && edit.original().getCollisionShape(level, pos).isEmpty();
+    }
+
     /** Records (or updates) the boss's edit at a position; the boss is seen now. */
     void put(UUID boss, long pos, Edit edit, long now) {
         Entry e = entries.computeIfAbsent(boss, k -> new Entry());

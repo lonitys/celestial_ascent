@@ -240,17 +240,20 @@ public final class ZenithArena {
     /**
      * The nearest standing spot of the arena (decision G): a solid top under two blocks of air, from the floor's top up to
      * six above, searched outward from C in square rings (the central island first), lowest first in each column; null if
-     * the arena has none (it was never placed).
+     * the arena has none (it was never placed). Never the top of a block a boss raised into free space (Task 12: the
+     * First Ascendant's Ender pillars and pylons, ArenaEditData.raisedByBoss): the rescue lands on the arena's own ground.
+     * A floor block a realm reskinned in place (the Elements quarters, the star glass) is still the floor and counts.
      */
     public static @Nullable Vec3 safeFloor(ServerLevel l, BlockPos centre) {
+        ArenaEditData edits = ArenaEditData.get(l);
         for (int r = 0; r <= HALF; r++) {
             for (int dx = -r; dx <= r; dx++) {
                 for (int dz = -r; dz <= r; dz++) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
                     for (int dy = 0; dy <= 6; dy++) {
-                        BlockPos feet = centre.offset(dx, dy, dz);
-                        if (l.getBlockState(feet.below()).isFaceSturdy(l, feet.below(), Direction.UP) && l.getBlockState(feet).isAir()
-                                && l.getBlockState(feet.above()).isAir()) {
+                        BlockPos feet = centre.offset(dx, dy, dz), under = feet.below();
+                        if (l.getBlockState(under).isFaceSturdy(l, under, Direction.UP) && l.getBlockState(feet).isAir()
+                                && l.getBlockState(feet.above()).isAir() && !edits.raisedByBoss(l, under)) {
                             return Vec3.atBottomCenterOf(feet);
                         }
                     }

@@ -61,6 +61,8 @@ ATTACKS = {
     'riposte_stance': 2.5,
     'elemental_cascade': 2.9,
     'elemental_wave': 1.9,
+    'blink_chain': 3.1,
+    'imperial_lance': 2.8,
 }
 
 
