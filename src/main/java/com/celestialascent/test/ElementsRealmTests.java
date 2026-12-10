@@ -3,7 +3,9 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.ascendant.AscendantDamage;
 import com.celestialascent.ascendant.FirstAscendant;
-import com.celestialascent.ascendant.FirstAscendant.Element;
+import com.celestialascent.ascendant.realm.ElementsRealm;
+import com.celestialascent.ascendant.realm.EnderRealm;
+import com.celestialascent.ascendant.realm.ElementsRealm.Element;
 import com.celestialascent.boss.ArenaEditData;
 import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.ascension.AscensionTier;
@@ -161,7 +163,7 @@ public final class ElementsRealmTests {
         FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1);
         Map<Integer, Long> firstAt = new TreeMap<>(); // ring -> the game time its first block came
         long[] called = {-1};
-        int at = 5 + FirstAscendant.ENDER_RISE_TICKS;
+        int at = 5 + EnderRealm.ENDER_RISE_TICKS;
         h.runAfterDelay(at, () -> {
             CoreTests.eq(h, 1, k.realmUp(), "the Ender realm stands");
             called[0] = level.getGameTime();
@@ -181,13 +183,13 @@ public final class ElementsRealmTests {
     /** The blade's order and rhythm (decision E7): frost, tide, storm, magma, 240 ticks each, from frost at the setup. */
     @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS)
     public static void bladeTurnsEvery240Ticks(GameTestHelper h) {
-        CoreTests.eq(h, 240, FirstAscendant.ELEMENT_TICKS, "12 seconds an element");
-        CoreTests.eq(h, Element.FROST, FirstAscendant.elementAt(0), "frost first");
-        CoreTests.eq(h, Element.FROST, FirstAscendant.elementAt(239), "frost for 240 ticks");
-        CoreTests.eq(h, Element.TIDE, FirstAscendant.elementAt(240), "then tide");
-        CoreTests.eq(h, Element.STORM, FirstAscendant.elementAt(480), "then storm");
-        CoreTests.eq(h, Element.MAGMA, FirstAscendant.elementAt(720), "then magma");
-        CoreTests.eq(h, Element.FROST, FirstAscendant.elementAt(960), "and round again");
+        CoreTests.eq(h, 240, ElementsRealm.ELEMENT_TICKS, "12 seconds an element");
+        CoreTests.eq(h, Element.FROST, ElementsRealm.elementAt(0), "frost first");
+        CoreTests.eq(h, Element.FROST, ElementsRealm.elementAt(239), "frost for 240 ticks");
+        CoreTests.eq(h, Element.TIDE, ElementsRealm.elementAt(240), "then tide");
+        CoreTests.eq(h, Element.STORM, ElementsRealm.elementAt(480), "then storm");
+        CoreTests.eq(h, Element.MAGMA, ElementsRealm.elementAt(720), "then magma");
+        CoreTests.eq(h, Element.FROST, ElementsRealm.elementAt(960), "and round again");
         CoreTests.eq(h, Element.FROST, Element.quarter(0, 10), "south is frost's quarter");
         CoreTests.eq(h, Element.TIDE, Element.quarter(10, 0), "east is the tide's");
         CoreTests.eq(h, Element.STORM, Element.quarter(0, -10), "north is the storm's");
@@ -234,7 +236,7 @@ public final class ElementsRealmTests {
         FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 0);
         ServerPlayer p = AscendantKitTests.victim(h, AscendantKitTests.FRONT);
         h.runAfterDelay(START, () -> {
-            CoreTests.eq(h, 60, FirstAscendant.FROST_TICKS, "frost's Slowness lasts 3 s");
+            CoreTests.eq(h, 60, ElementsRealm.FROST_TICKS, "frost's Slowness lasts 3 s");
             k.forceElement(Element.FROST);
             k.freshStrikes();
             h.assertTrue(k.hit(p, AscendantDamage.CROWN_1, new HashSet<>()), "the frost hit lands");
@@ -436,7 +438,7 @@ public final class ElementsRealmTests {
     @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS, timeoutTicks = 300)
     public static void cascadeAndWaveHitOnce(GameTestHelper h) {
         FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 0);
-        for (String id : FirstAscendant.ELEMENTS_MOVES) {
+        for (String id : ElementsRealm.ELEMENTS_MOVES) {
             h.assertTrue(k.attack(id).allowedIn(0), id + " in the Elements realm");
             for (int p = 1; p <= 4; p++) h.assertFalse(k.attack(id).allowedIn(p), id + " only there, not in phase " + p);
         }
@@ -455,10 +457,10 @@ public final class ElementsRealmTests {
         Vec3[] centres = {new Vec3(8.5, 2, 6.5), new Vec3(3.5, 2, 6.5), new Vec3(8.5, 2, 11.5), new Vec3(13.5, 2, 6.5)};
         for (int n = 0; n < 4; n++) {
             int circle = n;
-            h.runAfterDelay(START + FirstAscendant.CASCADE_WINDUP + n * FirstAscendant.CASCADE_EVERY, () -> AscendantKitTests.standsOnTheHit(h,
+            h.runAfterDelay(START + ElementsRealm.CASCADE_WINDUP + n * ElementsRealm.CASCADE_EVERY, () -> AscendantKitTests.standsOnTheHit(h,
                     h.absoluteVec(centres[circle]), Element.values()[circle].colour, "circle " + circle + "'s warning"));
         }
-        h.runAfterDelay(START + FirstAscendant.CASCADE_WINDUP + FirstAscendant.CASCADE_EVERY + 4, () -> { // circles 0 and 1 have struck
+        h.runAfterDelay(START + ElementsRealm.CASCADE_WINDUP + ElementsRealm.CASCADE_EVERY + 4, () -> { // circles 0 and 1 have struck
             AscendantKitTests.near(h, AscendantDamage.CASCADE, onP[0], "p in circle 0: once");
             AscendantKitTests.near(h, AscendantDamage.CASCADE, onL[0], "l in the lens of circles 0 and 1: once over both");
             h.assertTrue(l.getEffect(MobEffects.MOVEMENT_SLOWDOWN) != null, "l carries circle 0's frost");
@@ -497,7 +499,7 @@ public final class ElementsRealmTests {
         FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 0);
         ServerPlayer p = AscendantKitTests.victim(h, new Vec3(4.5, 2, 4.5));
         String frost = "message.celestialascent.hint.blade_frost", tide = "message.celestialascent.hint.blade_tide";
-        long before = FirstAscendant.ELEMENT_TICKS - 3;
+        long before = ElementsRealm.ELEMENT_TICKS - 3;
         h.runAfterDelay(5, () -> {
             CoreTests.eq(h, 0, k.realmUp(), "the Elements realm stands");
             h.assertFalse(ZenithTestKit.receivedOnActionBar(p, frost), "held: no hint at the realm's setup");

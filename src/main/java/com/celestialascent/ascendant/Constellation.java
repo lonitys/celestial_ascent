@@ -8,11 +8,11 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Random;
 
-import static com.celestialascent.ascendant.FirstAscendant.CONSTELLATION_HALF_WIDTH;
-import static com.celestialascent.ascendant.FirstAscendant.CONSTELLATION_INNER;
-import static com.celestialascent.ascendant.FirstAscendant.CONSTELLATION_REACH;
-import static com.celestialascent.ascendant.FirstAscendant.STAR_RADIUS;
-import static com.celestialascent.ascendant.FirstAscendant.STAR_SPACING;
+import static com.celestialascent.ascendant.realm.StarsRealm.CONSTELLATION_HALF_WIDTH;
+import static com.celestialascent.ascendant.realm.StarsRealm.CONSTELLATION_INNER;
+import static com.celestialascent.ascendant.realm.StarsRealm.CONSTELLATION_REACH;
+import static com.celestialascent.ascendant.realm.StarsRealm.STAR_RADIUS;
+import static com.celestialascent.ascendant.realm.StarsRealm.STAR_SPACING;
 
 /**
  * A constellation of the Stars realm's signature (spec §2.2 phase 3, decision E7): its stars, as offsets from his home's

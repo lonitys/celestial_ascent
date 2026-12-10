@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.AscendantDamage;
 import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.ascendant.realm.VoidRealm;
 import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
@@ -126,7 +127,7 @@ public final class VoidRealmTests {
             for (int y = 1; y <= 3; y++) layers[y - 1] = level.getBlockState(hole.below(y));
             k.openHoles(List.of(hole, beaconHole));
         });
-        int opens = warned + FirstAscendant.HOLE_WARNING; // in this tick's end, after the zones' own tick
+        int opens = warned + VoidRealm.HOLE_WARNING; // in this tick's end, after the zones' own tick
         h.runAfterDelay(opens - 2, () -> h.assertFalse(open(level, hole), "still warned, not open"));
         h.runAfterDelay(opens - 1, () -> AscendantKitTests.standsOnTheHit(h, Vec3.atBottomCenterOf(hole), Realm.VOID.colour(), "the hole's warning as it opens"));
         h.runAfterDelay(opens + 3, () -> {
@@ -139,7 +140,7 @@ public final class VoidRealmTests {
             for (int y = 1; y <= 3; y++) h.assertFalse(level.getBlockState(beacon.below(y)).isAir(), "the floor kept under the beacon, layer " + y);
             h.assertTrue(open(level, beacon.offset(1, 0, 0)) && open(level, beaconHole), "the rest of the hole by the beacon opened");
         });
-        int closes = opens + FirstAscendant.HOLE_OPEN;
+        int closes = opens + VoidRealm.HOLE_OPEN;
         h.runAfterDelay(closes + 3, () -> AscendantKitTests.near(h, 6 * AscendantDamage.HOLE_EDGE, onEdge[0], "six pulses of the edge while it was open, one a second"));
         h.runAfterDelay(closes + 5, () -> {
             for (int y = 1; y <= 3; y++) CoreTests.eq(h, layers[y - 1], level.getBlockState(hole.below(y)), "closed again, layer " + y);
@@ -163,9 +164,9 @@ public final class VoidRealmTests {
         h.runAfterDelay(START, () -> k.forceAttack("verdict", a));
         h.runAfterDelay(START + FirstAscendant.VERDICT_WINDUP + 5, () -> AscendantKitTests.near(h, AscendantDamage.VERDICT_RING, onB[0], "the ring wave"));
         // Forced at START, his attack's tick 0 comes on START + 1: the impact on START + 1 + VERDICT_WINDUP, its shadow 40 later.
-        h.runAfterDelay(START + FirstAscendant.VERDICT_WINDUP + FirstAscendant.SHADOW_DELAY,
-                () -> AscendantKitTests.standsOnTheHit(h, b.position(), FirstAscendant.SHADOW_COLOUR, "the shadow's warning over b"));
-        h.runAfterDelay(START + FirstAscendant.VERDICT_WINDUP + FirstAscendant.SHADOW_DELAY + 5, () -> {
+        h.runAfterDelay(START + FirstAscendant.VERDICT_WINDUP + VoidRealm.SHADOW_DELAY,
+                () -> AscendantKitTests.standsOnTheHit(h, b.position(), VoidRealm.SHADOW_COLOUR, "the shadow's warning over b"));
+        h.runAfterDelay(START + FirstAscendant.VERDICT_WINDUP + VoidRealm.SHADOW_DELAY + 5, () -> {
             AscendantKitTests.near(h, 2 * AscendantDamage.VERDICT_RING, onB[0], "and its shadow");
             AscendantKitTests.near(h, AscendantDamage.VERDICT_SLAM, onA[0], "the slam's player is not in the ring's shadow");
             h.succeed();
@@ -219,9 +220,9 @@ public final class VoidRealmTests {
             AscendantKitTests.near(h, AscendantDamage.LUNGE, onSwept[0], "the slide on the player on its way");
             AscendantKitTests.near(h, 0, onBehind[0], "nothing behind the wall");
         });
-        h.runAfterDelay(last + FirstAscendant.SHADOW_DELAY - 1,
-                () -> AscendantKitTests.standsOnTheHit(h, swept.position(), FirstAscendant.SHADOW_COLOUR, "the shadow's warning over the way swept"));
-        h.runAfterDelay(last + FirstAscendant.SHADOW_DELAY + 3, () -> {
+        h.runAfterDelay(last + VoidRealm.SHADOW_DELAY - 1,
+                () -> AscendantKitTests.standsOnTheHit(h, swept.position(), VoidRealm.SHADOW_COLOUR, "the shadow's warning over the way swept"));
+        h.runAfterDelay(last + VoidRealm.SHADOW_DELAY + 3, () -> {
             AscendantKitTests.near(h, 2 * AscendantDamage.LUNGE, onSwept[0], "the slide and its shadow on the way swept");
             AscendantKitTests.near(h, 0, onBehind[0], "behind the wall, beyond where he stopped: no slide, no shadow");
             h.succeed();
@@ -254,8 +255,8 @@ public final class VoidRealmTests {
         });
         // Forced at START, his attack's tick 0 comes on START + 1: the pull from START + 1 + GRASP_WINDUP, the slash
         // GRASP_PULL later, its shadow SHADOW_DELAY after that.
-        int slash = START + 1 + FirstAscendant.GRASP_WINDUP + FirstAscendant.GRASP_PULL;
-        h.runAfterDelay(START + FirstAscendant.GRASP_WINDUP + 6, () -> {
+        int slash = START + 1 + VoidRealm.GRASP_WINDUP + VoidRealm.GRASP_PULL;
+        h.runAfterDelay(START + VoidRealm.GRASP_WINDUP + 6, () -> {
             Vec3 middle = Vec3.atBottomCenterOf(c);
             for (ServerPlayer q : List.of(p, out)) {
                 Vec3 toHim = middle.subtract(q.position()), v = q.getDeltaMovement();
@@ -264,9 +265,9 @@ public final class VoidRealmTests {
         });
         h.runAfterDelay(slash - 4, () -> AscendantKitTests.near(h, 0, onP[0] + onOut[0], "the pull deals nothing"));
         h.runAfterDelay(slash - 1, () -> AscendantKitTests.standsOnTheHit(h, p.position(), Realm.VOID.colour(), "the slash's warning"));
-        h.runAfterDelay(slash + FirstAscendant.SHADOW_DELAY - 1,
-                () -> AscendantKitTests.standsOnTheHit(h, p.position(), FirstAscendant.SHADOW_COLOUR, "the shadow's warning"));
-        h.runAfterDelay(slash + FirstAscendant.SHADOW_DELAY + 5, () -> {
+        h.runAfterDelay(slash + VoidRealm.SHADOW_DELAY - 1,
+                () -> AscendantKitTests.standsOnTheHit(h, p.position(), VoidRealm.SHADOW_COLOUR, "the shadow's warning"));
+        h.runAfterDelay(slash + VoidRealm.SHADOW_DELAY + 5, () -> {
             AscendantKitTests.near(h, 2 * AscendantDamage.GRASP, onP[0], "the slash and its shadow");
             AscendantKitTests.near(h, 0, onS[0], "the shield toward him blocks the slash and its shadow: blows");
             h.assertTrue(s.getOffhandItem().getDamageValue() > 0, "the shield took them");
@@ -285,10 +286,10 @@ public final class VoidRealmTests {
     @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 200)
     public static void voidRiftCutsItsLine(GameTestHelper h) {
         FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 3);
-        for (String id : FirstAscendant.VOID_MOVES) {
+        for (String id : VoidRealm.VOID_MOVES) {
             for (int p = 0; p <= 4; p++) CoreTests.eq(h, p == 3, k.attack(id).allowedIn(p), id + " in phase " + p);
         }
-        ElementsRealmTests.assertNoChangeInPlace(h, FirstAscendant.CRACKS, "the Void realm's cracked ring");
+        ElementsRealmTests.assertNoChangeInPlace(h, VoidRealm.CRACKS, "the Void realm's cracked ring");
         ServerPlayer p = AscendantKitTests.victim(h, new Vec3(8.5, 2, 4.5));
         ServerPlayer q = AscendantKitTests.victim(h, new Vec3(8.5, 2, 7.5)); // on the line too, behind a shield
         AscendantKitTests.target(h, k, p);
@@ -300,9 +301,9 @@ public final class VoidRealmTests {
             k.forceAttack("void_rift", p);
         });
         // Forced at START, his attack's tick 0 comes on START + 1: the impact on START + 1 + RIFT_WINDUP, its shadow 40 later.
-        h.runAfterDelay(START + FirstAscendant.RIFT_WINDUP + FirstAscendant.SHADOW_DELAY,
-                () -> AscendantKitTests.standsOnTheHit(h, p.position(), FirstAscendant.SHADOW_COLOUR, "the shadow's warning over p"));
-        h.runAfterDelay(START + FirstAscendant.RIFT_WINDUP + FirstAscendant.SHADOW_DELAY + 6, () -> {
+        h.runAfterDelay(START + VoidRealm.RIFT_WINDUP + VoidRealm.SHADOW_DELAY,
+                () -> AscendantKitTests.standsOnTheHit(h, p.position(), VoidRealm.SHADOW_COLOUR, "the shadow's warning over p"));
+        h.runAfterDelay(START + VoidRealm.RIFT_WINDUP + VoidRealm.SHADOW_DELAY + 6, () -> {
             AscendantKitTests.near(h, 2 * AscendantDamage.RIFT, onP[0], "the rift and its shadow");
             AscendantKitTests.near(h, 2 * AscendantDamage.RIFT, onQ[0], "the cave-in and its shadow past the raised shield: hazards");
             CoreTests.eq(h, 0, q.getOffhandItem().getDamageValue(), "the shield took nothing");
@@ -352,9 +353,9 @@ public final class VoidRealmTests {
         float[] onP = TrialArenaMechanicsTests.tracker(h, k, p);
         BlockPos landing = c.offset(0, 0, 6), far = c.offset(-25, 0, 0);
         h.runAfterDelay(START, () -> k.openHoles(List.of(landing, far, c)));
-        int verdict = START + FirstAscendant.HOLE_WARNING - 10; // its tick 0 on the next, its impact 22 later: pending as the holes open
+        int verdict = START + VoidRealm.HOLE_WARNING - 10; // its tick 0 on the next, its impact 22 later: pending as the holes open
         h.runAfterDelay(verdict, () -> k.forceAttack("verdict", p));
-        h.runAfterDelay(START + FirstAscendant.HOLE_WARNING + 3, () -> {
+        h.runAfterDelay(START + VoidRealm.HOLE_WARNING + 3, () -> {
             Vec3 pending = k.pendingLanding();
             h.assertTrue(pending != null && Math.hypot(pending.x - p.getX(), pending.z - p.getZ()) < 0.01, "the Verdict pending, its landing on p: " + pending);
             h.assertTrue(open(level, far), "the far hole opened");
@@ -378,7 +379,7 @@ public final class VoidRealmTests {
             h.assertTrue(off.length() < 0.01, "he dropped through the hole and is back on C, not " + off);
         });
         // The far hole opened on START + HOLE_WARNING and closes HOLE_OPEN later, at the end of that tick's level tick.
-        int closes = START + FirstAscendant.HOLE_WARNING + FirstAscendant.HOLE_OPEN;
+        int closes = START + VoidRealm.HOLE_WARNING + VoidRealm.HOLE_OPEN;
         h.runAfterDelay(closes - 1, () -> {
             h.assertTrue(open(level, far), "the far hole still open");
             k.teleportTo(far.getX() + 0.5, c.getY() - 1, far.getZ() + 0.5); // a block down in it as it closes
@@ -415,13 +416,13 @@ public final class VoidRealmTests {
         k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
         AscendantKitTests.target(h, k, p);
         float[] onP = TrialArenaMechanicsTests.tracker(h, k, p);
-        int length = (int) FirstAscendant.RIFT_LENGTH, last = length - 1; // the last hole a block short of the line's end
+        int length = (int) VoidRealm.RIFT_LENGTH, last = length - 1; // the last hole a block short of the line's end
         // The floor's three layers round the line, 2 to each side and 2 beyond its end, as they were.
         Map<BlockPos, BlockState> before = new HashMap<>();
         for (BlockPos q : BlockPos.betweenClosed(c.offset(-2, -3, 0), c.offset(2, -1, length + 2))) before.put(q.immutable(), level.getBlockState(q));
         Telegraph[] warned = {null};
         h.runAfterDelay(START, () -> k.forceAttack("void_rift", p));
-        int impact = START + 1 + FirstAscendant.RIFT_WINDUP; // his attack's tick 0 comes on START + 1
+        int impact = START + 1 + VoidRealm.RIFT_WINDUP; // his attack's tick 0 comes on START + 1
         h.runAfterDelay(impact - 1, () -> { // the line's warning, standing on the tick before it opens
             for (WarningZone z : level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c), z -> !z.isRemoved() && !z.isSteady()
                     && z.shape() == Telegraph.Shape.LINE && z.color() == (Realm.VOID.colour() & 0xFFFFFF))) warned[0] = z.telegraph();
@@ -432,7 +433,7 @@ public final class VoidRealmTests {
             for (int dx = -2; dx <= 2; dx++) {
                 for (int dz = 0; dz <= length + 2; dz++) if (open(level, c.offset(dx, 0, dz))) opened.add(new BlockPos(dx, 0, dz));
             }
-            for (int s = FirstAscendant.RIFT_FIRST_HOLE; s <= last; s++) want.add(new BlockPos(0, 0, s));
+            for (int s = VoidRealm.RIFT_FIRST_HOLE; s <= last; s++) want.add(new BlockPos(0, 0, s));
             CoreTests.eq(h, want, opened, "the rift's holes: under each whole block of its line from 2 out to 15");
             for (BlockPos o : opened) {
                 for (int x = 0; x <= 1; x++) {
@@ -451,7 +452,7 @@ public final class VoidRealmTests {
             }
             AscendantKitTests.near(h, AscendantDamage.RIFT, onP[0], "the rift on the player on its line");
         });
-        h.runAfterDelay(impact + FirstAscendant.HOLE_OPEN + 3, () -> {
+        h.runAfterDelay(impact + VoidRealm.HOLE_OPEN + 3, () -> {
             List<BlockPos> changed = new ArrayList<>();
             for (Map.Entry<BlockPos, BlockState> e : before.entrySet()) if (level.getBlockState(e.getKey()) != e.getValue()) changed.add(e.getKey().subtract(c));
             CoreTests.eq(h, List.of(), changed, "the rift's holes closed again");
@@ -477,9 +478,9 @@ public final class VoidRealmTests {
         BlockPos a = c.offset(-25, 0, 0), b = c.offset(25, 0, 0), d = c.offset(18, 0, -18);
         FirstAscendant[] now = {k};
         int first = 5 + FirstAscendant.REALM_SPREAD_TICKS; // the realm set up and its cracks risen
-        int reload = first + FirstAscendant.HOLE_WARNING + FirstAscendant.HOLE_OPEN - 25; // d open, 25 ticks to go
+        int reload = first + VoidRealm.HOLE_WARNING + VoidRealm.HOLE_OPEN - 25; // d open, 25 ticks to go
         h.runAfterDelay(first, () -> k.openHoles(List.of(d)));
-        h.runAfterDelay(reload - FirstAscendant.HOLE_WARNING - 20, () -> k.openHoles(List.of(a))); // open 20 ticks at the reload, 100 to go
+        h.runAfterDelay(reload - VoidRealm.HOLE_WARNING - 20, () -> k.openHoles(List.of(a))); // open 20 ticks at the reload, 100 to go
         h.runAfterDelay(reload - 10, () -> {
             h.assertTrue(open(level, a) && open(level, d), "a and d are open");
             k.openHoles(List.of(b)); // warned 30 more at the reload
@@ -559,7 +560,7 @@ public final class VoidRealmTests {
             low.setHealth(3);
             k.openHoles(List.of(hole));
         });
-        int bursts = START + FirstAscendant.HOLE_WARNING;
+        int bursts = START + VoidRealm.HOLE_WARNING;
         h.runAfterDelay(bursts - 2, () -> AscendantKitTests.near(h, 100, p.getHealth(), "nothing during the warning"));
         h.runAfterDelay(bursts - 1, () -> AscendantKitTests.standsOnTheHit(h, Vec3.atBottomCenterOf(hole), Realm.VOID.colour(), "the void zone's warning as it bursts"));
         h.runAfterDelay(bursts + 3, () -> {

@@ -7,6 +7,7 @@ import com.celestialascent.ascendant.Constellation;
 import com.celestialascent.ascendant.Constellation.Edge;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.StarsSky;
+import com.celestialascent.ascendant.realm.StarsRealm;
 import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.BossHazardDamage;
 import com.celestialascent.boss.Telegraph;
@@ -96,7 +97,7 @@ public final class StarsRealmTests {
         });
         int draw = risen + 4; // the clock at CONSTELLATION_FIRST - 1 a tick before: his AI step then reads CONSTELLATION_FIRST
         h.runAfterDelay(draw - 1, () -> {
-            k.realmClock(FirstAscendant.CONSTELLATION_FIRST - 1);
+            k.realmClock(StarsRealm.CONSTELLATION_FIRST - 1);
             k.quiet(false);
         });
         h.runAfterDelay(draw + 2, () -> {
@@ -135,7 +136,7 @@ public final class StarsRealmTests {
         int[] warn = {60, 55, 50, 45, 40, 40, 40, 40};
         for (int i = 0; i < ns.length; i++) {
             int n = ns[i];
-            CoreTests.eq(h, warn[i], FirstAscendant.constellationWarning(n), "warning of constellation " + n);
+            CoreTests.eq(h, warn[i], StarsRealm.constellationWarning(n), "warning of constellation " + n);
             Constellation k = Constellation.draw(1234L + n, n);
             CoreTests.eq(h, Constellation.draw(1234L + n, n), k, "constellation " + n + " drawn again from its seed: equal by value");
             try {
@@ -149,13 +150,13 @@ public final class StarsRealmTests {
             for (int a = 0; a < k.stars().size(); a++) {
                 Vec3 s = k.stars().get(a);
                 double r = s.horizontalDistance();
-                h.assertTrue(r >= 6 - 1e-6 && r <= FirstAscendant.CONSTELLATION_REACH + 1e-6, "a star on the ring: " + r);
+                h.assertTrue(r >= 6 - 1e-6 && r <= StarsRealm.CONSTELLATION_REACH + 1e-6, "a star on the ring: " + r);
                 for (int b = a + 1; b < k.stars().size(); b++) {
-                    h.assertTrue(s.distanceTo(k.stars().get(b)) >= FirstAscendant.STAR_SPACING - 1e-6, "stars apart");
+                    h.assertTrue(s.distanceTo(k.stars().get(b)) >= StarsRealm.STAR_SPACING - 1e-6, "stars apart");
                 }
             }
             List<Telegraph> zones = k.zones(Vec3.ZERO);
-            int in = 0, all = 0, r = (int) FirstAscendant.STARS_RADIUS;
+            int in = 0, all = 0, r = (int) StarsRealm.STARS_RADIUS;
             for (int x = -r; x <= r; x++) {
                 for (int z = -r; z <= r; z++) {
                     if (x * x + z * z > r * r) continue;
@@ -167,11 +168,11 @@ public final class StarsRealmTests {
             h.assertTrue(in * 100 < all * 35, "gaps to stand in, constellation " + n + ": " + in + " of " + all + " sample points under a line or a star");
         }
         FirstAscendant knight = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
-        for (String id : FirstAscendant.STARS_MOVES) {
+        for (String id : StarsRealm.STARS_MOVES) {
             for (int p = 0; p <= 4; p++) CoreTests.eq(h, p == 2, knight.attack(id).allowedIn(p), id + " in phase " + p);
         }
         knight.discard();
-        for (BlockState s : List.of(FirstAscendant.STAR_GLASS, FirstAscendant.STAR_LANTERN)) {
+        for (BlockState s : List.of(StarsRealm.STAR_GLASS, StarsRealm.STAR_LANTERN)) {
             ElementsRealmTests.assertNoChangeInPlace(h, s, "the Stars realm's " + s.getBlock());
         }
         h.succeed();
@@ -232,15 +233,15 @@ public final class StarsRealmTests {
         float[] onB = TrialArenaMechanicsTests.tracker(h, k, b);
         h.runAfterDelay(START, () -> k.forceAttack("starfall", a));
         // Half way between the first wave (at the impact) and the second: b steps 7 blocks north, out of its circle.
-        h.runAfterDelay(START + FirstAscendant.STARFALL_WINDUP + FirstAscendant.STARFALL_EVERY / 2, () -> {
+        h.runAfterDelay(START + StarsRealm.STARFALL_WINDUP + StarsRealm.STARFALL_EVERY / 2, () -> {
             AscendantKitTests.near(h, AscendantDamage.STARFALL, onB[0], "the first wave on b");
             b.moveTo(c.getX() - 4.5, c.getY(), c.getZ() - 3.5);
         });
         // Forced at START, his attack's tick 0 comes on START + 1: wave w falls on START + 1 + STARFALL_WINDUP + w x STARFALL_EVERY.
         int stars = Realm.STARS.colour();
-        h.runAfterDelay(START + FirstAscendant.STARFALL_WINDUP + FirstAscendant.STARFALL_EVERY,
+        h.runAfterDelay(START + StarsRealm.STARFALL_WINDUP + StarsRealm.STARFALL_EVERY,
                 () -> AscendantKitTests.standsOnTheHit(h, a.position(), stars, "the second wave's warning over a"));
-        h.runAfterDelay(START + FirstAscendant.STARFALL_WINDUP + 2 * FirstAscendant.STARFALL_EVERY, () -> {
+        h.runAfterDelay(START + StarsRealm.STARFALL_WINDUP + 2 * StarsRealm.STARFALL_EVERY, () -> {
             AscendantKitTests.standsOnTheHit(h, a.position(), stars, "the third wave's warning over a");
             AscendantKitTests.standsOnTheHit(h, b.position(), stars, "the third wave's warning over b, where b stepped");
         });
@@ -272,7 +273,7 @@ public final class StarsRealmTests {
         long[] impact = {Long.MAX_VALUE};
         h.runAfterDelay(START, () -> {
             k.forceAttack("star_crescent", far);
-            impact[0] = h.getLevel().getGameTime() + 1 + FirstAscendant.CRESCENT_WINDUP; // his attack's tick 0 comes next tick
+            impact[0] = h.getLevel().getGameTime() + 1 + StarsRealm.CRESCENT_WINDUP; // his attack's tick 0 comes next tick
         });
         // One callback for the hits and the warning: each hit is noted with the tick after the impact it landed on.
         h.onEachTick(() -> {
