@@ -60,11 +60,13 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -90,6 +92,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     public static final float BREAK = 0.40f;
     /** Stage 5's index, the ascended form (B3b); the bound sky ends there. */
     public static final int ASCENDED = 4;
+    /** The Stars realm's stage index (stage 3): the client darkens the Zenith's sky while he is in it ({@link StarsSky}). */
+    public static final int STARS = 2;
     /** His echoes at a time (decision E10), x1.5 from tier IV on through {@link #scaledCap}. */
     public static final int ECHO_CAP = 3;
 
@@ -120,6 +124,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         registerBaseKit();
         registerElements();
         registerEnder();
+        registerStars();
         combos.add(BossCombo.of(COMBO, "ascendant_lunge", "crown_combo", "verdict").weight(8).cooldown(300).range(6, 24));
     }
 
@@ -374,9 +379,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     else holdFacing(position().add(aim));
                 }));
 
-        // He rushes up to 12 blocks along a warning line at his target, as far as he can go: his gap closer. Only with
-        // room for 2 of them (canStart: the AI's pick, the gap-closer rule and the combo, whose first link it is):
-        // walking the first 2 is walking the line's first 2 (the same samples), so a line shorter than 2 never starts.
+        // He rushes up to 12 blocks along a warning line at his target, as far as he can go: his gap closer. He starts it
+        // only with at least 2 blocks he can walk before him; the AI's pick, the gap-closer rule and the combo (whose
+        // first link it is) all check that condition. The check walks the same half-block samples his line is measured
+        // with, so a lunge that starts always draws a line of at least 2 blocks.
         attacks.add(BossAttack.of("ascendant_lunge").phases(0, 3).range(4, 24).cooldown(120).weight(10).gapCloser()
                 .windup(LUNGE_WINDUP).active(LUNGE_ACTIVE).recovery(LUNGE_RECOVERY)
                 .when((b, t) -> canWalk(flat(position(), t.position()), LUNGE_MIN))
@@ -409,9 +415,14 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
                     if (i == VERDICT_WINDUP / 2) dust(position().add(0, 2, 0), GOLD, 20, 0.6);
                 })
                 .onImpact((b, t, i) -> {
-                    if (verdictLand(aimTo)) verdictHits(aimTo, true);
-                    else dust(position().add(0, 0.3, 0), GOLD, 16, 0.8); // the slam fizzles: dust and the sound, no hit
-                    playSound(SoundEvents.ANVIL_LAND, 2f, 0.5f);
+                    if (verdictLand(aimTo)) {
+                        verdictHits(aimTo, true);
+                        playSound(SoundEvents.ANVIL_LAND, 2f, 0.5f);
+                    } else {
+                        // The slam fizzles: gold dust and a soft hiss of its own, no hit, so nobody hears an impact.
+                        dust(position().add(0, 0.3, 0), GOLD, 16, 0.8);
+                        playSound(SoundEvents.FIRE_EXTINGUISH, 0.8f, 0.6f);
+                    }
                 }));
 
         // He raises his blade, glowing white: every blow he takes is refused, and each who struck him is answered.
@@ -521,10 +532,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     /**
      * Verdict's impact: the landing checked again ({@link #restAt}: a hole opened, a pillar risen or a block placed since
-     * the warning) and taken. Whether he landed where the warning showed (a leap where he stands, the warning round him,
-     * always does). Where the landing no longer fits he stays where he stands and the slam fizzles, with no hit at all:
-     * the warning is the contract, and a player never takes damage outside a drawn zone (the coordinator's decision, Task
-     * 10 fix 2).
+     * the warning) and taken. Returns whether he landed where the warning showed; a leap onto the spot he stands on, with
+     * the warning round him, always does. Where the landing no longer fits he stays where he stands and the slam fizzles,
+     * with no hit at all: the warning is the contract, and a player never takes damage outside a drawn zone.
      */
     private boolean verdictLand(Vec3 to) {
         if (Math.hypot(to.x - getX(), to.z - getZ()) < 1e-6) return true;
@@ -666,10 +676,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * Arena-edit tags of the realms: every teardown expires all of them. The floor reskins (the Elements quarters, the
      * star glass, the cracked ring) and the lit gate lamp are fixed ({@link ArenaEdits#fixed}): no target of the fight, a
      * player's break would only dig a pit in his floor or a hole in the gate, so only a creative player breaks them
-     * (TrialEvents.onBreak). So is the Ender realm's cover (Task 12, the coordinator's decision): its pillars and the
-     * pylons' bodies, since spec §2.2 makes the pillars the cover that blocks the beam and breaking the rods the answer to
-     * the pylons. Only the end rods ({@link #rodTag}) and the holes keep plain tags: the rods are there to be broken
-     * (decision D9's final fix lets a player break a boss's blocks in a running arena).
+     * (TrialEvents.onBreak). So is the Ender realm's cover: its pillars and the pylons' bodies, since spec §2.2 makes the
+     * pillars the cover that blocks the beam and breaking the rods the answer to the pylons. Only the end rods
+     * ({@link #rodTag}) and the holes keep plain tags: the rods are there to be broken (decision D9: a player may break a
+     * boss's own blocks in a running arena).
      */
     public static final String TAG_ELEMENTS = ArenaEdits.fixed("realm_elements"), TAG_PILLARS = ArenaEdits.fixed("realm_pillars"),
             TAG_STARS = ArenaEdits.fixed("realm_stars"), TAG_CRACKS = ArenaEdits.fixed("realm_cracks"), TAG_HOLES = "realm_holes",
@@ -707,8 +717,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /** The standing realm's lingering zones (patches, afterglows, hole edges), discarded at its teardown. */
     private final List<Hazard> realmHazards = new ArrayList<>();
     /**
-     * The standing realm's own warnings, owned by no attack (a pylon's beam line, Task 12): discarded at its teardown, as
-     * the hit they warn of never comes then (the realm's epoch), so no warning outlives its realm.
+     * The standing realm's own warnings, owned by no attack (a pylon's beam line, Task 12; a constellation's lines and
+     * stars, Task 13): discarded at its teardown, as the hit they warn of never comes then (the realm's epoch), so no
+     * warning outlives its realm.
      */
     private final List<WarningZone> realmZones = new ArrayList<>();
     /** The realms set up, in order (a skipped realm never is). */
@@ -784,6 +795,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         switch (p) {
             case 0 -> setUpElements();
             case 1 -> setUpEnder();
+            case 2 -> setUpStars();
             default -> { }
         }
     }
@@ -807,6 +819,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         switch (realmUp) {
             case 0 -> elementsTick();
             case 1 -> enderTick(target);
+            case 2 -> starsTick();
             default -> { }
         }
     }
@@ -852,8 +865,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * floor(inner))} ticks after the setup (its innermost ring at once), so the change runs outward from its inner edge at
      * one speed and reaches its outer edge after {@link #REALM_SPREAD_TICKS}: some 2000 edits spread over 12 ticks instead
      * of one. A ring that starts away from C (Task 14's cracks, 20 to 26 out) rises over the whole spread too, its first
-     * ring on the first tick (the delay measured from {@code inner}, not from C: the Task 11 fix review); one from C (the
-     * Elements quarters, inner 0) keeps r * 12 / ceil(outer). Each later ring first checks the realm's epoch, and its
+     * ring on the first tick (the delay is measured from {@code inner}, not from C); one from C (the Elements quarters,
+     * inner 0) keeps r * 12 / ceil(outer). Each later ring first checks the realm's epoch, and its
      * blocks again ({@link #zenithFloor}): a teardown during the spread ({@link #tearDownRealm}, instant: every realm tag
      * expires) has restored exactly what the rings before it placed, and the rest never comes. A reload restores the old
      * layers at once ({@link #setUpRealm}) and the spread runs again. The rings go through {@link #laterUnlessDead}: none
@@ -886,7 +899,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * The blade's four elements in their order, with their colour and their quarter's block: themed, harmless (none falls,
      * holds water or has a block entity), and none changes in place, so the restore always finds the block it put there.
      * No tool turns one into another block (an axe's scrape or strip, a shovel's path, a hoe's tilling), none weathers or
-     * takes wax (oxidized copper did both: Task 11 fix). Packed ice never melts, by light or anything else, and breaking
+     * takes wax (oxidized copper would do both). Packed ice never melts, by light or anything else, and breaking
      * it leaves no water (plain ice does both). The storm's "storm stone" (spec
      * §2.2) is chiseled tuff bricks, grey tiles that read apart from the ice, the prismarine, the black bricks and the
      * cream Zenith floor round them.
@@ -1329,6 +1342,214 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
             dust(lance.at().add(d.scale(LANCE_RING * (k + 1))).add(0, 0.3, 0), Realm.ENDER.colour(), 1, 0.05);
         }
         playSound(SoundEvents.AMETHYST_BLOCK_RESONATE, 2f, 0.6f + 0.2f * k);
+    }
+
+    // ---- the Stars realm (Task 13) ----------------------------------------------------------
+
+    public static final List<String> STARS_MOVES = List.of("starfall", "star_crescent");
+    /** The star glass's reach from C. */
+    public static final double STARS_RADIUS = 26;
+    /**
+     * The star glass and its stars below: black stained glass over the floor, a sea lantern in the brick layer under it.
+     * Neither changes in place (no tool's change, no wax: StarsRealmTests checks it), as TrialEvents.editGuarded requires
+     * of every block a boss places.
+     */
+    public static final BlockState STAR_GLASS = Blocks.BLACK_STAINED_GLASS.defaultBlockState(), STAR_LANTERN = Blocks.SEA_LANTERN.defaultBlockState();
+    /** Decision E7: a constellation every 300 ticks, the first 60 ticks in; warned 60, 5 less each, never under 40. */
+    public static final int CONSTELLATION_FIRST = 60, CONSTELLATION_EVERY = 300, CONSTELLATION_WARNING = 60, CONSTELLATION_MIN_WARNING = 40;
+    /** Its stars on the ring 6 to 22 from his home, at least 6 apart; its lines 1.5 wide; a star's own circle. */
+    public static final double CONSTELLATION_INNER = 6, CONSTELLATION_REACH = 22, STAR_SPACING = 6, CONSTELLATION_HALF_WIDTH = 0.75, STAR_RADIUS = 1.0;
+    /** Starfall: three waves, one every 14 ticks from the impact, a circle following each player. */
+    public static final int STARFALL_WINDUP = 16, STARFALL_EVERY = 14, STARFALL_ACTIVE = 30, STARFALL_RECOVERY = 12;
+    /** A wave's circle, the players it follows (within 32 of him), and the column over a circle its stars fall through. */
+    public static final double STARFALL_RADIUS = 2.5, STARFALL_REACH = 32, STARFALL_HEIGHT = 24;
+    /** Light Crescent: out along its line at the impact, back along it 16 ticks later. */
+    public static final int CRESCENT_WINDUP = 16, CRESCENT_BACK = 16, CRESCENT_ACTIVE = 18, CRESCENT_RECOVERY = 12;
+    public static final double CRESCENT_LENGTH = 18, CRESCENT_HALF_WIDTH = 1.5;
+
+    /** A constellation: its stars (offsets from his home's middle, y 0) and its lines as pairs of star indices. */
+    public record Constellation(List<Vec3> stars, List<int[]> lines) {
+        /**
+         * The n-th of a realm (0 first): 6 stars, then 7, then 8, on the ring 6 to 22 round the middle and at least 6
+         * apart, joined in a closed loop in the order of their angle, and chords that join no neighbours up to 6 + n lines.
+         */
+        public static Constellation draw(long seed, int n) {
+            Random r = new Random(seed);
+            int count = 6 + Math.min(2, n);
+            List<Vec3> stars = new ArrayList<>();
+            for (int tries = 0; stars.size() < count && tries < 5000; tries++) {
+                double a = r.nextDouble() * Math.PI * 2, d = CONSTELLATION_INNER + r.nextDouble() * (CONSTELLATION_REACH - CONSTELLATION_INNER);
+                Vec3 s = new Vec3(Math.sin(a) * d, 0, Math.cos(a) * d);
+                boolean apart = true;
+                for (Vec3 o : stars) apart &= o.distanceTo(s) >= STAR_SPACING;
+                if (apart) stars.add(s);
+            }
+            stars.sort(Comparator.comparingDouble(s -> Math.atan2(s.x, s.z)));
+            List<int[]> lines = new ArrayList<>();
+            for (int k = 0; k < stars.size(); k++) lines.add(new int[]{k, (k + 1) % stars.size()});
+            int want = Math.min(6 + n, stars.size() * (stars.size() - 1) / 2);
+            for (int tries = 0; lines.size() < want && tries < 5000; tries++) {
+                int a = r.nextInt(stars.size()), b = r.nextInt(stars.size());
+                if (Math.abs(a - b) <= 1 || Math.abs(a - b) == stars.size() - 1) continue; // the same star, or a loop line already
+                boolean known = false;
+                for (int[] l : lines) known |= (l[0] == Math.min(a, b) && l[1] == Math.max(a, b));
+                if (!known) lines.add(new int[]{Math.min(a, b), Math.max(a, b)});
+            }
+            return new Constellation(List.copyOf(stars), List.copyOf(lines));
+        }
+
+        /** Its warning zones round {@code middle}: each line, and each star's own small circle. */
+        public List<Telegraph> zones(Vec3 middle) {
+            List<Telegraph> out = new ArrayList<>();
+            for (int[] l : lines) out.add(Telegraph.line(middle.add(stars.get(l[0])), middle.add(stars.get(l[1])), CONSTELLATION_HALF_WIDTH));
+            for (Vec3 s : stars) out.add(Telegraph.circle(middle.add(s), STAR_RADIUS));
+            return out;
+        }
+    }
+
+    /** The n-th constellation's warning: 60, 5 less each, never under 40. */
+    public static int constellationWarning(int n) {
+        return Math.max(CONSTELLATION_MIN_WARNING, CONSTELLATION_WARNING - 5 * n);
+    }
+
+    /** The running Starfall's next circles (one on the ground under each player it follows) and the waves it has struck. */
+    private final List<Vec3> starfallSpots = new ArrayList<>();
+    private int starfallWaves;
+    /** The running Light Crescent's line, as its warning was drawn: both its hits come from it. */
+    private Line crescent = new Line(Vec3.ZERO, new Vec3(0, 0, 1), CRESCENT_LENGTH, CRESCENT_HALF_WIDTH);
+
+    /**
+     * The Stars realm's arena (spec §2.2 phase 3, on a throne only): the Zenith floor's top within 26 of C turns to star
+     * glass, spreading outward ring by ring ({@link #spreadOverFloor}), with a sea lantern in the brick layer under every
+     * eleventh column as the stars below. Both are fixed edits ({@link #TAG_STARS}); a teardown restores them at once. The
+     * sky darkens on the client from his synced phase ({@link StarsSky}). The hint comes on every preset and anywhere:
+     * constellations change no blocks, so it does not wait for a throne.
+     */
+    private void setUpStars() {
+        hint("stars_constellation");
+        BlockPos c = throne();
+        if (c == null) return;
+        ArenaEdits.Group g = arena().group(TAG_STARS, ArenaEditData.FOREVER);
+        spreadOverFloor(c, 0, STARS_RADIUS, pos -> {
+            g.set(pos, STAR_GLASS);
+            int dx = pos.getX() - c.getX(), dz = pos.getZ() - c.getZ();
+            // The lantern goes into the brick layer under the floor's top (the template's two layers under it are bricks).
+            if (Math.floorMod(dx * 7 + dz * 13, 11) == 0 && level().getBlockState(pos.below()).is(ZenithBlocks.ZENITH_BRICKS.get())) {
+                g.set(pos.below(), STAR_LANTERN);
+            }
+        });
+    }
+
+    /**
+     * The constellations' clock (decision E7, from the realm's setup): the n-th (0 first) {@link #CONSTELLATION_FIRST} +
+     * n x {@link #CONSTELLATION_EVERY} ticks in, warned {@link #constellationWarning}(n) ticks.
+     */
+    private void starsTick() {
+        long t = realmTicks() - CONSTELLATION_FIRST;
+        if (t < 0 || t % CONSTELLATION_EVERY != 0) return;
+        int n = (int) (t / CONSTELLATION_EVERY);
+        constellation(Constellation.draw(getRandom().nextLong(), n), constellationWarning(n));
+    }
+
+    /**
+     * A constellation round his home's middle, on every preset and anywhere (it changes no blocks): its lines and stars
+     * warned for {@code warning} ticks as the realm's own zones ({@link #realmZones}), then 22 once to each enemy under any
+     * of them (decision E5); a player in its gaps takes nothing. A teardown meanwhile (the realm's epoch) takes its
+     * warnings away and cancels the hit. Public for tests.
+     */
+    public void constellation(Constellation k, int warning) {
+        Vec3 middle = Vec3.atBottomCenterOf(home());
+        List<Telegraph> zones = k.zones(middle);
+        realmZones.removeIf(WarningZone::isRemoved); // run out: the list keeps only the standing ones
+        for (Telegraph z : zones) {
+            WarningZone shown = arenaZone(z, Realm.STARS.colour(), warning);
+            if (shown != null) realmZones.add(shown);
+        }
+        int epoch = realmEpoch;
+        laterUnlessDead(warning, () -> {
+            if (epoch != realmEpoch) return;
+            // One pattern over all its lines and stars: a player is marked only where a strike struck, as hit() marks.
+            Set<UUID> pattern = new HashSet<>();
+            for (Telegraph z : zones) {
+                for (LivingEntity e : enemiesIn(z)) if (!pattern.contains(e.getUUID()) && strike(e, AscendantDamage.CONSTELLATION)) pattern.add(e.getUUID());
+            }
+            for (Vec3 s : k.stars()) particles(ParticleTypes.FIREWORK, middle.add(s).add(0, 0.5, 0), 8, 0.3);
+            playSound(SoundEvents.FIREWORK_ROCKET_TWINKLE, 2f, 1f);
+        });
+    }
+
+    private void registerStars() {
+        // Stars fall into warning circles, one following each player near, three waves.
+        attacks.add(BossAttack.of("starfall").phases(2, 2).range(0, STARFALL_REACH).cooldown(140).weight(10).persists()
+                .windup(STARFALL_WINDUP).active(STARFALL_ACTIVE).recovery(STARFALL_RECOVERY)
+                .onStart((b, t, i) -> {
+                    freshStrikes();
+                    starfallWaves = 0;
+                    markStarfall(true);
+                })
+                .onImpact((b, t, i) -> starfallWave())
+                .onTick((b, t, i) -> {
+                    int k = i - STARFALL_WINDUP;
+                    if (k > 0 && k % STARFALL_EVERY == 0 && k / STARFALL_EVERY < 3) starfallWave();
+                }));
+
+        // A crescent of starlight flies out along its warning line and comes back along it.
+        attacks.add(BossAttack.of("star_crescent").phases(2, 2).range(0, CRESCENT_LENGTH).cooldown(110).weight(10)
+                .windup(CRESCENT_WINDUP).active(CRESCENT_ACTIVE).recovery(CRESCENT_RECOVERY)
+                .onStart((b, t, i) -> {
+                    freshStrikes();
+                    aim = flat(position(), t.position());
+                    crescent = new Line(floor(position()), aim, CRESCENT_LENGTH, CRESCENT_HALF_WIDTH);
+                    telegraph(crescent.zone(), Realm.STARS.colour());
+                })
+                .onImpact((b, t, i) -> {
+                    hitAll(crescent.zone(), AscendantDamage.CRESCENT);
+                    telegraphChannel(crescent.zone(), CRESCENT_BACK);
+                    playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 2f, 1.4f);
+                })
+                .onTick((b, t, i) -> {
+                    int k = i - CRESCENT_WINDUP;
+                    if (k < 0) {
+                        holdFacing(position().add(aim));
+                        return;
+                    }
+                    double along = k <= CRESCENT_BACK / 2 ? k / (CRESCENT_BACK / 2.0) : (CRESCENT_BACK - k) / (CRESCENT_BACK / 2.0);
+                    dust(crescent.from().add(crescent.dir().scale(CRESCENT_LENGTH * Math.max(0, along))).add(0, 1.2, 0), Realm.STARS.colour(), 4, 0.4);
+                    if (k == CRESCENT_BACK) {
+                        hitAll(crescent.zone(), AscendantDamage.CRESCENT);
+                        playSound(SoundEvents.AMETHYST_BLOCK_CHIME, 2f, 1.0f);
+                    }
+                }));
+    }
+
+    /**
+     * The next wave's circles, one on the ground under each enemy player near ({@link #groundUnder}): in the windup a
+     * warning full at the impact, after a wave a channel for the {@link #STARFALL_EVERY} ticks to the next.
+     */
+    private void markStarfall(boolean windup) {
+        starfallSpots.clear();
+        for (Player p : playersNear(STARFALL_REACH)) {
+            if (!isEnemy(p)) continue;
+            Vec3 spot = groundUnder(p);
+            starfallSpots.add(spot);
+            Telegraph circle = Telegraph.circle(spot, STARFALL_RADIUS);
+            if (windup) telegraph(circle, Realm.STARS.colour());
+            else telegraphChannel(circle, STARFALL_EVERY);
+        }
+    }
+
+    /**
+     * One wave: the stars fall through the column over each marked circle ({@link #enemiesInColumn}, as every boss's
+     * falling stars do), each player struck once a wave; then the next wave is marked where the players stand now.
+     */
+    private void starfallWave() {
+        Set<UUID> pattern = new HashSet<>();
+        for (Vec3 spot : starfallSpots) {
+            for (LivingEntity e : enemiesInColumn(Telegraph.circle(spot, STARFALL_RADIUS), STARFALL_HEIGHT)) hit(e, AscendantDamage.STARFALL, pattern);
+            particles(ParticleTypes.END_ROD, spot.add(0, 3, 0), 10, 0.4);
+        }
+        playSound(SoundEvents.FIREWORK_ROCKET_BLAST, 2f, 0.8f);
+        if (++starfallWaves < 3) markStarfall(false);
     }
 
     /** The flat unit direction from a to b (south when they stand on one spot). */

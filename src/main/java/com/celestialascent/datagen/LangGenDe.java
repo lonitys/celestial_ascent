@@ -633,6 +633,7 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.hint.blade_storm", "Seine Klinge wird zum Sturm: halt Abstand, ihre Treffer springen über!");
         de("message.celestialascent.hint.blade_magma", "Seine Klinge wird zu Magma: ihre Treffer hinterlassen brennenden Boden!");
         de("message.celestialascent.hint.ender_pylons", "Pylonen erheben sich: geh hinter den Säulen in Deckung, zerbrich beide Endstäbe, um einen zum Schweigen zu bringen!");
+        de("message.celestialascent.hint.stars_constellation", "Er zeichnet Sternbilder: stell dich in die Lücken zwischen den Linien!");
     }
 
     // ---- B1: boss difficulty ----

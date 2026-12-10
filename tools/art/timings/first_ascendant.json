@@ -121,6 +121,30 @@
       "stages": [2],
       "ultimate": false,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "starfall",
+      "clip": "attack.starfall",
+      "windup": 16,
+      "active": 30,
+      "recovery": 12,
+      "duration": 58,
+      "impact": 16,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "star_crescent",
+      "clip": "attack.star_crescent",
+      "windup": 16,
+      "active": 18,
+      "recovery": 12,
+      "duration": 46,
+      "impact": 16,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
   "combos": [

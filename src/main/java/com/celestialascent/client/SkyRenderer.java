@@ -166,7 +166,7 @@ public final class SkyRenderer {
 
         @Override
         public Vec3 getBrightnessDependentFogColor(Vec3 fog, float brightness) {
-            return fog.scale(0.6);
+            return fog.scale(0.6 * Math.max(0.5, ZenithSky.factor())); // half the fog in the Stars realm (coordinator's answer 11)
         }
 
         @Override
@@ -183,15 +183,16 @@ public final class SkyRenderer {
             Matrix4f m = pose.last().pose();
             beginAdditive();
             BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
+            float dim = ZenithSky.factor(); // 1 everywhere but the Zenith in the Stars realm
             // Nebulae: large faint overlapping glows.
             int[][] neb = {{40, 20, 0x5A2CA0}, {70, 35, 0x2C5AA0}, {200, -10, 0xA02C7A}, {260, 50, 0x2CA08E}, {330, 5, 0x6B2CA0}, {150, -40, 0x2C3FA0}};
             for (int[] n : neb) {
-                for (int k = 0; k < 5; k++) glow(b, m, dir(n[0] + k * 5f, n[1] + (k % 3) * 4f - 4f), 26f + k * 6f, n[2], 0.16f);
+                for (int k = 0; k < 5; k++) glow(b, m, dir(n[0] + k * 5f, n[1] + (k % 3) * 4f - 4f), 26f + k * 6f, n[2], 0.16f * dim);
             }
             float time = ticks + partialTick;
             for (int i = 0; i < STARS; i++) {
                 float tw = 0.65f + 0.35f * (float) Math.sin(time / (6f + (i % 7)) + i);
-                star(b, m, dir(az[i], alt[i]), size[i], color[i], Math.min(1f, 0.55f + size[i]) * tw);
+                star(b, m, dir(az[i], alt[i]), size[i], color[i], Math.min(1f, 0.55f + size[i]) * tw * dim);
             }
             MeshData mesh = b.build();
             if (mesh != null) BufferUploader.drawWithShader(mesh);

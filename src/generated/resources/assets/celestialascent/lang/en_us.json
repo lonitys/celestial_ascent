@@ -829,6 +829,7 @@
   "message.celestialascent.hint.sky_inversion": "Gravity turns on you: get down!",
   "message.celestialascent.hint.skyward_spears": "Sunspears rise at you: get down!",
   "message.celestialascent.hint.solar_wind": "The solar wind throws you back!",
+  "message.celestialascent.hint.stars_constellation": "He draws constellations: stand in the gaps between the lines!",
   "message.celestialascent.hint.static_field": "Static field: stay out of the charged circles!",
   "message.celestialascent.hint.storm_dash": "Sidestep its dash!",
   "message.celestialascent.hint.storm_rods": "Lightning rods rise! Break them before they strike.",
