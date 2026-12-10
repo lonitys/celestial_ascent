@@ -784,7 +784,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * so only what a test calls happens, and its clock stands still ({@link #realmTicks}), so the blade keeps its element:
      * frost from the setup, or the one {@link #forceElement} or {@link #realmClock} gave it (a kit test that runs past 240
      * ticks still strikes with frost, never with the tide's push or a storm jump). Let go, the clock runs on from where it
-     * stood. The arena changes stay. Not saved.
+     * stood. The arena changes stay, and the arena's upkeep keeps running while it is held: the Ender realm still raises a
+     * pillar column or a pylon that a creature kept from rising, and arms that pylon ({@link #enderUpkeep}), since that
+     * keeps the arena and is no signature beat. Not saved.
      */
     private boolean quiet;
     /** The standing realm's clock while {@link #quiet} holds it: what {@link #realmTicks} answers then. */
@@ -1219,7 +1221,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /** The beam as it is seen: one Fx2 beam this wide, for this many ticks. */
     private static final double BEAM_GLOW = 0.35;
     private static final int BEAM_FX_TICKS = 10;
-    /** A marked spot's column of light: shown every this many ticks to the players within MARK_SEEN of it. */
+    /** A stand-in's column of light ({@link #markColumn}): shown every this many ticks to the players within MARK_SEEN of it. */
     private static final int MARK_EVERY = 10;
     private static final double MARK_SEEN = 64;
     /**
@@ -1265,8 +1267,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     private int rodsToPlace = ALL_RODS;
     /**
      * The marked spots, bit k for pylon k (the framework's stand-in, as the Sentinel Construct's marked pylons): a pylon
-     * the arena refused (arena changes off, mob griefing, a claim), or every pylon away from a Zenith throne. A marked spot
-     * fires on the pylons' clock with the same warning and beam; it has no rods, so nothing silences it.
+     * the arena refused (arena changes off, mob griefing, a claim), or every pylon away from a Zenith throne; never one
+     * already armed. A marked spot fires on the pylons' clock with the same warning and beam; it has no rods, so nothing
+     * silences it.
      */
     private int markedPylons;
 
@@ -1283,6 +1286,24 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     /** Whether pylon k is a marked spot (while the Ender realm stands): it fires with no pylon and no rods. */
     public boolean marked(int k) {
         return (markedPylons >> k & 1) != 0;
+    }
+
+    /**
+     * Whether pylon k fires from its spot with no rod to break (while the Ender realm stands): a marked spot, or a pylon
+     * not armed yet with no rod standing, kept down by a creature parked on its spot (an armor stand too) or still rising.
+     * That stand-in fires at its beat as a marked spot does, its column of light shown, until the pylon has risen and been
+     * armed; from then on its rods decide ({@link #fires}). So no creature on a spot keeps a beam off.
+     */
+    private boolean standIn(int k) {
+        return marked(k) || !armed(k) && rods(k).isEmpty();
+    }
+
+    /**
+     * Whether pylon k fires at its beat: a stand-in ({@link #standIn}) or a pylon with a rod standing. An armed pylon with
+     * both its rods broken is silent for the rest of the phase: silenced means silent.
+     */
+    private boolean fires(int k) {
+        return standIn(k) || !rods(k).isEmpty();
     }
 
     /** The beam's afterglow: 40 ticks, x1.5 from tier IV on (decision E7). */
@@ -1308,14 +1329,19 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
      * rods check the epoch. What a creature kept from rising rises later ({@link #enderUpkeep}).
      * <p>
      * Where the arena refuses a pylon, it becomes a marked spot ({@link #markedPylons}), decided pylon by pylon: one that
-     * rose stays a real pylon. Away from a Zenith throne no block changes and both pylons are marked spots, measured from
-     * his home; no pillar stands where the arena refuses. The hint says which: marked spots when there is one.
+     * rose stays a real pylon. Away from a Zenith throne no block changes and the pylons are marked spots, measured from
+     * his home, on the ground there (or at the height of his feet where there is none in reach, so the line and the column
+     * are never drawn in the void and the beam can hit). Where the arena refuses every change (arena changes off, no mob
+     * griefing there) that is decided at once: every pylon not armed is a marked spot, their hint goes out now, and no
+     * pillar is tried, then or later. The hint says which: marked spots when there is one. A pylon a creature keeps from
+     * rising fires from its spot meanwhile ({@link #standIn}).
      * <p>
      * Realms are set up only outside attacks (after a scene, after a reload, or a knight loaded straight into a phase):
      * LineWall's rows are the running attack's laters ({@link CelestialBoss#later}), so a setup during an attack that was
      * then cut short would stop every row still to rise. The upkeep raises those too. After a reload {@code saved} (the
      * realm's saved state, {@link #enderState}) keeps the marked spots and the rods: a rod a player broke stays broken, so a
-     * silenced pylon stays silent.
+     * silenced pylon stays silent, and it never becomes a marked spot, refused or not (it is armed: nothing of it is left to
+     * place).
      */
     private void setUpEnder(@Nullable CompoundTag saved) {
         boolean restored = saved != null && saved.contains("Rods");
@@ -1324,12 +1350,19 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         BlockPos c = throne();
         BlockPos centre = c != null ? c : home();
         for (int k = 0; k < PYLON_COUNT; k++) {
-            Vec3 foot = Vec3.atBottomCenterOf(pylonBase(centre, k));
-            pylonAt[k] = c != null ? foot : floor(foot);
+            BlockPos base = pylonBase(centre, k);
+            Vec3 foot = Vec3.atBottomCenterOf(base);
+            if (c == null) {
+                double y = ZoneGround.groundY(level(), base.getX(), base.getZ(), getY(), 16);
+                foot = new Vec3(foot.x, Double.isNaN(y) ? getY() : y, foot.z);
+            }
+            pylonAt[k] = foot;
         }
-        if (c == null) {
-            markedPylons = ALL_PYLONS; // away from a throne no block changes: every pylon is a marked spot
-            hint("ender_marked");
+        if (c == null || !arena().allowed()) {
+            // Nothing rises: away from a throne no block changes, and where the arena refuses every change no pillar is
+            // tried. Every pylon not armed is a marked spot at once; a silenced one stays silent.
+            for (int k = 0; k < PYLON_COUNT; k++) if (!armed(k)) markedPylons |= 1 << k;
+            hint(markedPylons != 0 ? "ender_marked" : "ender_pylons");
             return;
         }
         ArenaEdits.Group pillars = arena().group(TAG_PILLARS, ArenaEditData.FOREVER);
@@ -1338,7 +1371,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
             if (marked(k)) continue;
             LineWall body = LineWall.raise(this, List.of(pylonBase(c, k)), PYLON_HEIGHT, r -> PYLON_STATE, ROW_DELAY,
                     arena().group(pylonTag(k), ArenaEditData.FOREVER));
-            if (body.refused()) markedPylons |= 1 << k;
+            if (body.refused() && !armed(k)) markedPylons |= 1 << k; // armed: nothing left to place, a silenced pylon stays silent
         }
         int epoch = realmEpoch;
         laterUnlessDead(ENDER_RISE_TICKS, () -> {
@@ -1351,8 +1384,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     /**
      * The Ender realm's upkeep on the throne {@code c}, every {@link #ENDER_UPKEEP_TICKS} while the realm of {@code epoch}
-     * stands: the missing rows of every pillar column and of every pylon not yet armed, bottom up, into free space only
-     * (never into a creature, so a player or a mob standing on a spot only delays it), then that pylon's rods
+     * stands: the missing rows of every pillar column and of every pylon not yet armed, one row a beat, bottom up, into
+     * free space only (never into a creature: one standing on a spot holds that column back, an armor stand for good, and
+     * a pylon held back fires from its spot meanwhile, {@link #standIn}), then, once its top row stands, that pylon's rods
      * ({@link #armPylon}). An armed pylon is left as it is, so rods a player broke never come back. A pylon row the arena
      * refuses makes that pylon a marked spot; a pillar's refused row leaves its column as it is.
      */
@@ -1374,16 +1408,19 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
     }
 
     /**
-     * A column's missing rows, bottom up: each row whose own edit ({@code tag}) does not stand is set where the space is
-     * free ({@link LineWall#free}: no block, no creature). How many rows stand now from the bottom, the whole column at
+     * A column's next missing row: the lowest row whose own edit ({@code tag}) does not stand is set where the space is
+     * free ({@link LineWall#free}: no block, no creature), one row a call, so a column held back rises row by row once it
+     * is free, as at the setup, not all at once. How many rows stand now from the bottom, the whole column at
      * {@code height}; -2 when the arena refused a free row.
      */
     private int raiseMissing(BlockPos base, int height, String tag, BlockState state, ArenaEdits.Group group) {
+        boolean raised = false;
         for (int r = 0; r < height; r++) {
             BlockPos at = base.above(r);
             if (tag.equals(arena().standingTag(at))) continue;
-            if (!LineWall.free(level(), at)) return r;
+            if (raised || !LineWall.free(level(), at)) return r;
             if (!group.set(at, state)) return -2;
+            raised = true;
         }
         return height;
     }
@@ -1444,17 +1481,18 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
 
     /**
      * The pylons' clock (decision E7, from the realm's setup): pylon k fires {@link #BEAM_FIRST} + k x 80 ticks in, then
-     * every {@link #BEAM_EVERY}, while it has a rod left ({@link #rods}) or is a marked spot, at {@link #beamTarget}. A
-     * marked spot shows its column of light meanwhile.
+     * every {@link #BEAM_EVERY}, unless it is silenced ({@link #fires}: a marked spot, a pylon not armed yet as its
+     * stand-in, a pylon with a rod left), at {@link #beamTarget}. A stand-in ({@link #standIn}) shows its column of light
+     * meanwhile.
      */
     private void enderTick(@Nullable LivingEntity target) {
         long t = realmTicks();
         for (int k = 0; k < PYLON_COUNT; k++) {
             Vec3 from = pylonAt[k];
             if (from == null) continue;
-            if (marked(k) && t % MARK_EVERY == 0) markColumn(from);
+            if (t % MARK_EVERY == 0 && standIn(k)) markColumn(from);
             long since = t - BEAM_FIRST - (long) k * (BEAM_EVERY / 2);
-            if (since < 0 || since % BEAM_EVERY != 0 || !marked(k) && rods(k).isEmpty()) continue;
+            if (since < 0 || since % BEAM_EVERY != 0 || !fires(k)) continue;
             LivingEntity at = beamTarget(from, target);
             if (at != null) beam(from, flat(from, at.position()));
         }
@@ -1478,7 +1516,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked {
         return best;
     }
 
-    /** A marked spot's column of light over {@code foot}, so the players see where its beam comes from: seen across the throne. */
+    /**
+     * A stand-in's column of light over {@code foot} (a marked spot's, or a pylon's kept down: {@link #standIn}), so the
+     * players see where its beam comes from: seen across the throne.
+     */
     private void markColumn(Vec3 foot) {
         if (!(level() instanceof ServerLevel sl)) return;
         for (ServerPlayer sp : sl.players()) {

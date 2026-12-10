@@ -21,7 +21,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -426,11 +428,40 @@ public final class EnderRealmTests {
     }
 
     /**
-     * A pylon or a pillar column a player stands on at the setup does not rise into them; once they step away, the
-     * realm's upkeep raises it within ENDER_UPKEEP_TICKS, the pylon with its rods (armed), and that pylon fires on its
-     * clock. With both its rods broken it is never armed again: its rods never come back.
+     * Blink Chain's first point is pulled back from a column its target hugs, not dropped: with a stone column just north
+     * of the target (helper block z 7, its south face at z 8) and the target at z 8.3, his body does not fit on the
+     * target's spot, so point 0 is pulled back half a block towards him (to about z 8.8). All three cuts are warned, and
+     * the target, half a block from point 0, takes cut 1 from it, once (18). Dropped, point 0 would leave two cuts, both
+     * some 2.5 from the target, and it would take nothing. He stands on the floor, 4.2 blocks south of the target, as a
+     * knight on his feet does: the points after a dropped one are judged from his own height.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 200)
+    public static void blinkPullsItsFirstPointBackFromAColumn(GameTestHelper h) {
+        AscendantKitTests.build(h, new BlockPos(8, 2, 7), new BlockPos(8, 4, 7));
+        FirstAscendant k = AscendantKitTests.standing(h, new BlockPos(8, 2, 12), 1);
+        k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // only his blinks move him
+        ServerPlayer a = AscendantKitTests.victim(h, new Vec3(8.5, 2, 8.3)); // hugging the column from his side
+        AscendantKitTests.target(h, k, a);
+        float[] onA = TrialArenaMechanicsTests.tracker(h, k, a);
+        h.runAfterDelay(START, () -> {
+            k.setNoAi(false);
+            k.forceAttack("blink_chain", a);
+        });
+        h.runAfterDelay(START + 3, () -> CoreTests.eq(h, 3, lineWarnings(h), "three cuts warned: point 0 pulled back beside the column, not dropped"));
+        h.runAfterDelay(START + 70, () -> {
+            AscendantKitTests.near(h, AscendantDamage.BLINK, onA[0], "cut 1, from the pulled-back point 0, cuts the target once");
+            AscendantKitTests.clearBody(h, k, "at the chain's last point");
+            h.succeed();
+        });
+    }
+
+    /**
+     * A pylon or a pillar column a player stands on at the setup does not rise into them; once they step away, the
+     * realm's upkeep raises it row by row, one row each ENDER_UPKEEP_TICKS (its bottom row at the next upkeep, not the
+     * whole column at once), the pylon with its rods (armed) once its top row stands, and that pylon fires on its clock.
+     * With both its rods broken it is never armed again: its rods never come back.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 260)
     public static void aBlockedPylonRisesOnceItsSpotIsFree(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_REALM_BLOCKED);
@@ -455,7 +486,14 @@ public final class EnderRealmTests {
             p.moveTo(c.getX() + 6.5, c.getY(), c.getZ() + 8.5); // both step away, into the open
             q.moveTo(c.getX() - 6.5, c.getY(), c.getZ() - 8.5);
         });
-        int upkept = risen + FirstAscendant.ENDER_UPKEEP_TICKS + 1; // the next upkeep comes within ENDER_UPKEEP_TICKS
+        h.runAfterDelay(risen + FirstAscendant.ENDER_UPKEEP_TICKS + 1, () -> { // the next upkeep came, a second may have
+            h.assertTrue(level.getBlockState(base).is(Blocks.PURPUR_BLOCK), "pylon 0's bottom row rose at the next upkeep");
+            h.assertTrue(level.getBlockState(base.above(FirstAscendant.PYLON_HEIGHT - 1)).isAir(), "its top row not yet: it rises row by row");
+            h.assertFalse(k.armed(0), "not armed before its top row stands");
+            h.assertTrue(level.getBlockState(column).is(Blocks.PURPUR_PILLAR) && level.getBlockState(column.above(pillar[2] - 1)).isAir(),
+                    "the column rises row by row too");
+        });
+        int upkept = risen + Math.max(FirstAscendant.PYLON_HEIGHT, pillar[2]) * FirstAscendant.ENDER_UPKEEP_TICKS + 1; // a row an upkeep
         h.runAfterDelay(upkept, () -> {
             for (int y = 0; y < FirstAscendant.PYLON_HEIGHT; y++) h.assertTrue(level.getBlockState(base.above(y)).is(Blocks.PURPUR_BLOCK), "pylon 0 rose, row " + y);
             CoreTests.eq(h, 2, k.rods(0).size(), "then its two rods");
@@ -480,6 +518,58 @@ public final class EnderRealmTests {
         });
     }
 
+    /**
+     * A pylon kept down for the whole phase still fires: an armor stand parked on pylon 0's spot keeps it from rising (no
+     * row, no rods: never armed, and no marked spot, since it may still rise), and pylon 0 fires from its spot as its
+     * stand-in, as a marked spot does. Let go at BEAM_FIRST, its warning line starts at the spot, then its beam hits the
+     * player in the open with 20 on his clock; the stand is still parked there and pylon 0 has still not risen.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ENDER, timeoutTicks = 200)
+    public static void aPylonKeptDownFiresFromItsSpot(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_REALM_KEPT_DOWN);
+        BlockPos base = c.offset(FirstAscendant.PYLONS[0][0], 0, FirstAscendant.PYLONS[0][1]);
+        Vec3 spot = Vec3.atBottomCenterOf(base);
+        ArmorStand stand = parkStand(h, base);
+        ServerPlayer p = onThrone(h, c, 6.5, 8.5); // in the open, a clear line to pylon 0's spot (east), past every pillar
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1);
+        k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C
+        float[] onP = TrialArenaMechanicsTests.tracker(h, k, p);
+        h.runAfterDelay(5 + FirstAscendant.ENDER_RISE_TICKS, () -> {
+            CoreTests.eq(h, 1, k.realmUp(), "the Ender realm stands");
+            for (int y = 0; y < FirstAscendant.PYLON_HEIGHT + 2; y++) h.assertTrue(level.getBlockState(base.above(y)).isAir(), "pylon 0 does not rise into the stand, row " + y);
+            h.assertFalse(k.armed(0) || k.marked(0), "pylon 0 is neither armed nor a marked spot");
+            CoreTests.eq(h, 2, k.rods(1).size(), "pylon 1 rose and carries its rods");
+        });
+        int fire = 41; // the clock at BEAM_FIRST - 1 on tick 40: his AI step on tick 41 reads BEAM_FIRST, and pylon 0 fires
+        h.runAfterDelay(fire - 1, () -> {
+            k.realmClock(FirstAscendant.BEAM_FIRST - 1);
+            k.quiet(false);
+        });
+        h.runAfterDelay(fire + 2, () -> h.assertFalse(level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c),
+                z -> z.shape() == Telegraph.Shape.LINE && z.telegraph().origin().distanceTo(spot) < 1e-3).isEmpty(),
+                "pylon 0 warns its beam with a line from its spot"));
+        h.runAfterDelay(fire + FirstAscendant.BEAM_WARNING - 2, () -> AscendantKitTests.near(h, 0, onP[0], "nothing during the warning"));
+        h.runAfterDelay(fire + FirstAscendant.BEAM_WARNING + 3, () -> {
+            AscendantKitTests.near(h, AscendantDamage.BEAM, onP[0], "pylon 0's beam from its spot, on his clock");
+            k.quiet(true);
+            h.assertTrue(stand.isAlive() && stand.blockPosition().equals(base), "the stand is still parked on the spot");
+            for (int y = 0; y < FirstAscendant.PYLON_HEIGHT + 2; y++) h.assertTrue(level.getBlockState(base.above(y)).isAir(), "pylon 0 has still not risen, row " + y);
+            h.assertFalse(k.armed(0), "nor been armed");
+            h.succeed();
+        });
+    }
+
+    /** An armor stand parked on {@code at} (absolute: a pylon's spot), discarded when the test ends, however it ends. */
+    private static ArmorStand parkStand(GameTestHelper h, BlockPos at) {
+        ArmorStand stand = EntityType.ARMOR_STAND.create(h.getLevel());
+        Vec3 foot = Vec3.atBottomCenterOf(at);
+        stand.moveTo(foot.x, foot.y, foot.z, 0, 0);
+        h.getLevel().addFreshEntity(stand);
+        TrialTestKit.afterTest(h, stand::discard);
+        return stand;
+    }
+
     /** The blocks of a throne's disc, from its floor's top to its gates' lintels (the lamps), by position. */
     private static Map<BlockPos, BlockState> throneBlocks(ServerLevel level, BlockPos c) {
         Map<BlockPos, BlockState> out = new HashMap<>();
@@ -493,8 +583,9 @@ public final class EnderRealmTests {
      * Where the arena refuses his changes (fights.arenaChanges off), the pylons become marked spots: no block changes (no
      * pillar, no pylon, no rod, no lamp: his edits are refused, none is recorded), the realm sets up two marked spots and
      * sends their own hint, not the pylons'; let go at BEAM_FIRST, marked spot 0 warns its beam on the pylons' clock and
-     * then hits the player in the open with 20. In a batch of its own, since the config is the server's; restored when
-     * the test ends, however it ends.
+     * then hits the player in the open with 20. The refusal is decided at once, not row by row: an armor stand parked on
+     * pylon 1's spot, where no row could be tried, does not keep pylon 1 from being a marked spot. In a batch of its own,
+     * since the config is the server's; restored when the test ends, however it ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ENDER_REFUSED, timeoutTicks = 200)
     public static void refusedPylonsBecomeMarkedSpots(GameTestHelper h) {
@@ -504,6 +595,7 @@ public final class EnderRealmTests {
         ModConfig.ARENA_CHANGES.set(false);
         TrialTestKit.afterTest(h, () -> ModConfig.ARENA_CHANGES.set(before));
         Map<BlockPos, BlockState> throne = throneBlocks(level, c);
+        parkStand(h, c.offset(FirstAscendant.PYLONS[1][0], 0, FirstAscendant.PYLONS[1][1]));
         ServerPlayer p = onThrone(h, c, 6.5, 8.5); // in the open, a clear line to marked spot 0 (east)
         FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1);
         k.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0); // he holds C

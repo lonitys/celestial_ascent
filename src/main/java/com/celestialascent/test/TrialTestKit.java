@@ -255,6 +255,11 @@ final class TrialTestKit {
      * him (117 is the next free id; 94 to 104 stay the plan's).
      */
     static final int K_ASCENDANT_HAZARDS = 117;
+    /**
+     * The Ender realm's pylon kept down for the whole phase by an armor stand on its spot, firing from that spot as its
+     * stand-in (118 is the next free id; 94 to 104 stay the plan's).
+     */
+    static final int K_REALM_KEPT_DOWN = 118;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
