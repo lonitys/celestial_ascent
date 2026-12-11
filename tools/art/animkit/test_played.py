@@ -1,7 +1,8 @@
 """animkit.played against the scalar originals it batches:
 
 * ``Played`` against geo_preview.sample_anim: every clip of the First Ascendant's committed file at random times, at
-  some 120 of its key times spread over the clip (every n-th) and past a loop's end; a synthetic clip with pre/post keys, a one-key channel and a constant one;
+  some 120 of its key times spread over the clip (every n-th) and past a loop's end; a synthetic clip with pre/post
+  keys, a one-key channel and a constant one;
 * ``Kin.frames`` against geo_preview.bone_matrices: every bone of a synthetic rig (rest turns, turned and inflated cubes,
   offsets, scales), and every bone of the committed model;
 * ``Kin.lowest``, ``Kin.boxes`` and ``deepest`` against animkit.check: 6000 of his poses (frames of every clip, and poses

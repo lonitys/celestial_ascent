@@ -29,8 +29,8 @@ import java.util.Map;
  *   <li>what the boss adds itself ({@link CelestialBoss#exportTimings}): model points the gameplay and a clip share (the
  *       grasp's hand), beats of an attack or a scene clip (several impacts, a throw, the death's cracks), and the scene
  *       clips a clip cut short pops into ({@code cutPops}, written only for a boss that has any, with
- *       {@link CelestialBoss#CUT_MARGIN} as {@code cutMargin} and, where the boss gives them, the stages each attack clip
- *       runs in at tier III as {@code tierThreeStages}).</li>
+ *       {@link CelestialBoss#CUT_MARGIN} as {@code cutMargin}), and the stages each attack clip runs in at tier III
+ *       ({@code tierThreeStages}, written only for a boss that gives them).</li>
  * </ul>
  * The GameTest {@code TimingsTests.timingsFilesAreCurrent} fails while a checked-in file differs from the live values;
  * {@code ./gradlew runGameTestServer -PwriteTimings} writes them all.
@@ -124,7 +124,7 @@ public final class BossTimings {
         /**
          * The stages (1 to the boss's last) an attack's clip can run in at tier III, whose earlier moves draw from a later
          * stage ({@link CelestialBoss#phaseFor(BossAttack)}): the art scripts check its seams in each of them. Written only
-         * next to {@code cutPops}, for a boss whose seams the art scripts check that way.
+         * for a boss that gives them (the First Ascendant), whether or not it pops a cut clip, so none is dropped.
          */
         public Extras tierThreeStages(String clip, int... stages) {
             tierThreeStages.put(clip, stages.clone());
@@ -202,9 +202,9 @@ public final class BossTimings {
         if (pops != null) { // only a boss that pops a cut clip (the others' files stay as they were)
             o.add("cutPops", pops);
             o.addProperty("cutMargin", CelestialBoss.CUT_MARGIN);
-            JsonObject tierThree = x.tierThreeStagesJson();
-            if (tierThree != null) o.add("tierThreeStages", tierThree);
         }
+        JsonObject tierThree = x.tierThreeStagesJson();
+        if (tierThree != null) o.add("tierThreeStages", tierThree); // only a boss that gives them (after its pops, if any)
         return o;
     }
 

@@ -391,7 +391,10 @@ final class TrialTestKit {
         }
     }
 
-    /** How many lines (chat or action bar) with this key the player was sent: Bosses2Tests.received, counted. */
+    /**
+     * How many lines (chat or action bar) with this key the player was sent: Bosses2Tests.received, counted. A player
+     * without a test connection throws, as {@link #receivedCount(ServerPlayer, String, boolean)} does.
+     */
     static int receivedCount(ServerPlayer p, String key) {
         return receivedCount(p, key, false);
     }

@@ -12,14 +12,12 @@ import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialTimings;
 import com.celestialascent.zenith.ZenithStart;
-import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -148,13 +146,13 @@ final class ZenithTestKit {
         k.hurt(p.damageSources().playerAttack(p), 1e6f);
     }
 
-    /** Whether the player was sent this translatable line on the action bar (an overlay message), not in chat. */
+    /**
+     * Whether the player was sent this translatable line on the action bar (an overlay message), not in chat
+     * ({@link TrialTestKit#receivedCount(ServerPlayer, String, boolean)}): a player without a test connection throws, so a
+     * negative assert never passes for a player whose lines are not kept.
+     */
     static boolean receivedOnActionBar(ServerPlayer p, String key) {
-        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return false;
-        for (Object o : channel.outboundMessages()) {
-            if (o instanceof ClientboundSystemChatPacket chat && chat.overlay() && key(chat.content()).equals(key)) return true;
-        }
-        return false;
+        return TrialTestKit.receivedCount(p, key, true) > 0;
     }
 
     /** The translation key of a component (a refusal), or "" for a literal one. */

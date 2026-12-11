@@ -4,7 +4,11 @@ written file need to sample every clip finely and every seam between clips (boss
 it to that original:
 
 * ``Played(gp, anim)``: a baked clip as geo_preview.sample_anim samples it (each channel's keys parsed once): ``at(times)``
-  gives the poses at those clip times, ``frames(per_tick, a, b)`` every 1/per_tick clip tick of a stretch.
+  gives the poses at those clip times, ``frames(per_tick, a, b)`` every 1/per_tick clip tick of a stretch. A pre/post
+  key is stepped at its time, here as in geo_preview.sample_channel (its "pre" up to it, its "post" after); GeckoLib
+  4.9.3 ramps it over ``euler.PRE_LEAD`` instead, which only euler.seam_windows models. No file of ours has one yet;
+  should one come, a seam window there is still caught (first_ascendant_anims.window_wide reads the bone's own turn from
+  seam_windows), though the blade's turn ``window_check`` measures through ``Played`` shows no ramp.
 * A batch of n poses is {bone: {channel: (n, 3)}}, a channel it lacks at rest. ``stack(poses)`` makes one from poses as
   geo_preview takes them, ``one(batch, k)`` takes a pose back out, ``take(batch, a, b)`` a run of them.
 * ``Kin(gp, geo, bones)``: forward kinematics of the named bones (and their ancestors) for a batch, as
