@@ -80,6 +80,17 @@ public final class StarsRealm extends KnightRealm {
     private Line crescent = new Line(Vec3.ZERO, new Vec3(0, 0, 1), CRESCENT_LENGTH, CRESCENT_HALF_WIDTH);
     /** Whom the running Light Crescent struck on its way out, and on its way back: each player once a pass. */
     private Set<UUID> crescentOut = new HashSet<>(), crescentBack = new HashSet<>();
+    /** The constellation drawn last since the realm's setup, or null: what its warning shows. */
+    private @Nullable Constellation drawn;
+
+    /**
+     * The constellation drawn last since the realm's setup ({@link #constellation}), or null for none yet: what its
+     * warning shows. Read only (the arena proof of its gaps reads it through FirstAscendant.lastConstellation, which
+     * answers null while the Stars realm does not stand).
+     */
+    public @Nullable Constellation lastConstellation() {
+        return drawn;
+    }
 
     /**
      * How far along its line the Light Crescent flies {@code k} ticks after the impact: out to its tip
@@ -101,6 +112,7 @@ public final class StarsRealm extends KnightRealm {
      */
     @Override
     public void setUp(@Nullable CompoundTag saved) {
+        drawn = null;
         host.hint("stars_constellation");
         BlockPos c = host.throne();
         if (c == null) return;
@@ -136,6 +148,7 @@ public final class StarsRealm extends KnightRealm {
      * for tests.
      */
     public void constellation(Constellation k, int warning) {
+        drawn = k;
         Vec3 middle = Vec3.atBottomCenterOf(host.home());
         List<Telegraph> zones = k.zones(middle);
         for (Telegraph z : zones) host.addRealmZone(host.arenaZone(z, Realm.STARS.colour(), warning));

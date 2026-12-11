@@ -1117,6 +1117,14 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         stars.constellation(k, warning);
     }
 
+    /**
+     * The constellation drawn last in the standing Stars realm ({@link StarsRealm#lastConstellation}), or null: none drawn
+     * yet, or the Stars realm does not stand. Read only: what its warning shows (the arena proof of its gaps reads it).
+     */
+    public @Nullable Constellation lastConstellation() {
+        return realmUp == STARS ? stars.lastConstellation() : null;
+    }
+
     /** The open holes' life ({@link VoidRealm#holeOpenTicks}). */
     public int holeOpenTicks() {
         return voids.holeOpenTicks();
