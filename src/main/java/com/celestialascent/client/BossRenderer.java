@@ -120,6 +120,8 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
     @Override
     public void renderRecursively(PoseStack poseStack, T boss, GeoBone bone, RenderType renderType, MultiBufferSource bufferSource,
                                   VertexConsumer buffer, boolean isReRender, float partialTick, int packedLight, int packedOverlay, int colour) {
+        int tint = boss.boneTint(bone.getName()); // the boss's own colour on this bone and its children (CelestialBoss.boneTint)
+        if (tint != -1) colour = net.minecraft.util.FastColor.ARGB32.multiply(colour, 0xFF000000 | tint);
         float f = flinchNow;
         int part = f > 0 ? boss.flinchBones().indexOf(bone.getName()) : -1;
         if (part < 0) {

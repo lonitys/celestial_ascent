@@ -3,6 +3,7 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.ascendant.realm.ElementsRealm.Element;
 import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAnimations;
 import com.celestialascent.boss.BossAttack;
@@ -14,6 +15,7 @@ import com.celestialascent.titans.Titans;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -150,6 +152,32 @@ public final class AscendantLookTests {
             k.discard();
         }
         h.succeed();
+    }
+
+    /**
+     * The blade's colour shows the element (spec §2.2 phase 1): his AI step syncs the element of the standing Elements realm
+     * to the clients, and his sword, no other bone, takes its colour; the realm torn down at the next TRANSITION takes the
+     * colour with it.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ART)
+    public static void bladeTakesTheElementsColour(GameTestHelper h) {
+        FirstAscendant k = AscendantKitTests.knight(h, new BlockPos(1, 2, 1), 0);
+        var seq = h.startSequence().thenWaitUntil(() -> h.assertTrue(k.realmUp() == 0 && k.bladeElement() == Element.FROST,
+                "the Elements realm stands, its blade frost as the clients see it"));
+        for (Element e : Element.values()) {
+            seq = seq.thenExecute(() -> k.forceElement(e)).thenIdle(1).thenExecute(() -> {
+                CoreTests.eq(h, e, k.bladeElement(), "the blade's element synced");
+                CoreTests.eq(h, e.colour, k.boneTint(FirstAscendant.SWORD), "the sword in " + e + "'s colour");
+                for (String other : List.of("body", "right_hand", "crown", FirstAscendant.GEMS.getFirst())) {
+                    CoreTests.eq(h, -1, k.boneTint(other), other + " untinted");
+                }
+            });
+        }
+        seq.thenExecute(() -> k.setHealth(k.getMaxHealth() * 0.80f)).thenIdle(2).thenExecute(() -> {
+            h.assertTrue(k.phase() == 1 && k.inScene(), "the Ender TRANSITION runs");
+            h.assertTrue(k.bladeElement() == null, "no element without the Elements realm");
+            CoreTests.eq(h, -1, k.boneTint(FirstAscendant.SWORD), "the sword as drawn again");
+        }).thenSucceed();
     }
 
     /**

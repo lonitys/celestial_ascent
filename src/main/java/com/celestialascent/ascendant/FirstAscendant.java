@@ -36,6 +36,9 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -184,6 +187,44 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     public float boneShown(String bone, float partialTick) {
         int gem = GEMS.indexOf(bone);
         return gem >= 0 && gem == phase() ? 1f : 0f;
+    }
+
+    /** His sword's bone: the Elemental Blade's colour is drawn into it (spec §2.2 phase 1). */
+    public static final String SWORD = "sword";
+    /** The blade's element as the clients see it ({@link #bladeElement}): its ordinal, -1 for none. Not saved: set every AI step. */
+    private static final EntityDataAccessor<Byte> BLADE = SynchedEntityData.defineId(FirstAscendant.class, EntityDataSerializers.BYTE);
+
+    @Override
+    protected void defineSynchedData(SynchedEntityData.Builder b) {
+        super.defineSynchedData(b);
+        b.define(BLADE, (byte) -1);
+    }
+
+    /**
+     * The blade's element as his clients see it: {@link #element()}, synced at the end of each of his AI steps
+     * ({@link #customServerAiStep}), so it changes as the element turns and goes with the Elements realm (its teardown at
+     * the next TRANSITION). Null outside the Elements realm.
+     */
+    public @Nullable Element bladeElement() {
+        int i = entityData.get(BLADE);
+        return i >= 0 && i < Element.values().length ? Element.values()[i] : null;
+    }
+
+    /**
+     * In the Elements realm his sword takes the blade's element's colour (spec §2.2 phase 1: "its colour shows the current
+     * element", and with only the realm's lamp lit the blade alone shows it): frost blue, tide teal, storm yellow, magma
+     * orange, on his steel and on its burning fuller. Every other bone, and the sword outside that realm, as drawn.
+     */
+    @Override
+    public int boneTint(String bone) {
+        Element e = SWORD.equals(bone) ? bladeElement() : null;
+        return e != null ? e.colour : -1;
+    }
+
+    private void syncBlade() {
+        Element e = element();
+        byte b = e == null ? -1 : (byte) e.ordinal();
+        if (entityData.get(BLADE) != b) entityData.set(BLADE, b);
     }
 
     /** His four realm looks (decision E4c): idle, walk and the realm change per realm phase. B3b raises it to 5. */
@@ -1301,7 +1342,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         super.remove(reason);
     }
 
-    /** Health set below the break some other way (a command): the fight ends at the next AI step, before any stage change. */
+    /**
+     * Health set below the break some other way (a command): the fight ends at the next AI step, before any stage change.
+     * Each step ends with the blade's element synced to the clients ({@link #bladeElement}).
+     */
     @Override
     protected void customServerAiStep() {
         if (pastTheBreak() && !isDeadOrDying()) {
@@ -1309,6 +1353,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
             return;
         }
         super.customServerAiStep();
+        syncBlade();
     }
 
     // ---- saving ------------------------------------------------------------------------------

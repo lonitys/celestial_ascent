@@ -1,6 +1,7 @@
 package com.celestialascent.client;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.ascension.AscensionProgress;
@@ -239,6 +240,7 @@ public final class Showcase {
         b1Shots();
         b2aShots();
         b2bShots();
+        b3aShots();
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
@@ -7486,6 +7488,24 @@ public final class Showcase {
                 com.celestialascent.boss.ascension.AscensionItems.splitter(frost, 1))), "jei_b2a_info_splitter", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showInfo(com.celestialascent.boss.ascension.AscensionItems.trophy(
                 frost, com.celestialascent.boss.ascension.AscensionTier.IV))), "jei_b2a_info_trophy", 0, 30, CameraType.FIRST_PERSON));
+        // B3a: the First Ascendant's summon page (the Ascension Altar and a Zenith Sigil, the Ascension Altar among the catalysts
+        // on the left), the same page a second later (its Minions line on the next of his nine echo kinds), and the Zenith
+        // Sigil's info page.
+        STEPS.add(new Step(20, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showSummonsOf(new net.minecraft.world.item.ItemStack(
+                com.celestialascent.ascendant.Ascendant.SPARK_OF_THE_FIRST.get()))), "jei_b3a_summon_open", 0, 30, CameraType.FIRST_PERSON));
+        // The mouse off the page once it is open (opening a screen centres the mouse, over his figure): no tooltip over his drops.
+        STEPS.add(new Step(20, p -> client(() -> b2bMouse(0, 0)), "jei_b3a_summon", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(25, p -> {}, "jei_b3a_summon_next", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(40, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showInfo(new net.minecraft.world.item.ItemStack(
+                com.celestialascent.ascendant.Ascendant.ZENITH_SIGIL.get()))), "jei_b3a_info_sigil", 0, 30, CameraType.FIRST_PERSON));
+        // Its last two paragraphs: the page's text box scrolled down, as the mouse wheel over it does.
+        STEPS.add(new Step(20, p -> client(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.screen == null) return;
+            double x = mc.getWindow().getGuiScaledWidth() / 2.0, y = mc.getWindow().getGuiScaledHeight() * 0.6;
+            b2bMouse(x, y);
+            mc.screen.mouseScrolled(x, y, 0, -100); // to its end
+        }), "jei_b3a_info_sigil_more", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(20, p -> client(() -> {
             Minecraft mc = Minecraft.getInstance();
             mc.setScreen(null);
@@ -8285,6 +8305,714 @@ public final class Showcase {
         } catch (RuntimeException e) {
             com.mojang.logging.LogUtils.getLogger().warn("[Showcase] b2b: the mouse could not be moved", e);
         }
+    }
+
+    // ------------------------------------------------------------------ B3a: the Zenith and the knight
+
+    /** Where the B3a shots put the Ascension Altar on the stage (the B2b altar's spot): the camera stands north of it, facing it. */
+    private static final BlockPos B3A_ALTAR = new BlockPos(0, 200, 2);
+    /** The altar's start runs on TrialTimings.ZENITH: the ticks from the start to the knight on the dais. */
+    private static final int B3A_ARRIVAL = TrialTimings.ZENITH.arrival();
+    /**
+     * From the start to the arrival shot (the bar and the bound sky's line, still at full strength: the action bar holds a
+     * line 60 ticks and fades it over the last 20), late enough for the throne's far chunks to reach the client; and from his
+     * spawn to the intro shot (the card).
+     */
+    private static final int B3A_ARRIVAL_SHOT = 35, B3A_CARD = 50;
+    /** The health each push leaves him at: past the Elements', the Ender and the Stars thresholds (0.85, 0.70, 0.55). */
+    private static final float[] B3A_PUSH = {0.80f, 0.65f, 0.50f};
+    /**
+     * From a push to its card's shot (35, the TRANSITION's middle), and from there to the realm's shot: the TRANSITION ends
+     * 71 ticks after the push, the realm is set up on his next step, its floor spreads for 12 ticks and its echoes rise for
+     * 20, so the realm shot comes some 23 ticks after the setup, before its first signature beat (40 ticks in).
+     */
+    private static final int B3A_CARD_SHOT = 35, B3A_REALM_SHOT = 60;
+    /** From the marked spots' push to their shot: the TRANSITION (71 ticks), the Ender realm's setup, then some 40 ticks of columns. */
+    private static final int B3A_MARKS_SHOT = 110;
+    /** How long a frozen attack shot waits: past the latest impact tick of his attacks plus a shadow's half, so its /tick step is done. */
+    private static final int B3A_FROZEN_WAIT = 70;
+    /**
+     * The ticks from an attack's frame before its blow to its hit frame: the impact, and enough for his clients to show where
+     * the impact moved him (a landing, a slide's start, a blink): the move reaches them with his tracker's next update and
+     * is eased in over a few of their ticks, which are stepped too.
+     */
+    private static final int B3A_HIT_STEPS = 8;
+    /** His four realms' keys, in phase order (zenith.Realm). */
+    private static final String[] B3A_REALMS = {"elements", "ender", "stars", "void"};
+    /** What b3aGrant changed, kept by its first call and given back by b3aGiveBack; null: nothing taken. */
+    private static List<ResourceLocation> b3aKillsBefore;
+    private static Integer b3aTierBefore;
+    /** The mobGriefing rule before the marked spots' shot turned it off ({@link #b3aMarked}); null: not touched. */
+    private static Boolean b3aGriefingBefore;
+    /**
+     * The doMobLoot rule before his death turned it on ({@link #b3aDeath}): the tour's start turns it off for every shot,
+     * and his loot (the Spark in the return's hotbar) is a boss's drop. Null: not touched.
+     */
+    private static Boolean b3aMobLootBefore;
+    /** The blocks the fizzle's shot put on his landing ({@link #b3aFizzle}), taken away after it. */
+    private static final List<BlockPos> b3aPlaced = new ArrayList<>();
+
+    /**
+     * B3a, in the real Zenith through the real start. In English and German: the Ascension Altar on the stage with a Zenith
+     * Sigil in hand; the ascent started as the altar's use starts it (ZenithStart.start); the arrival on the pad with the
+     * Zenith's bar and the bound sky's line; the knight rising on the dais with his card; the items. In English, without
+     * the HUD (the creative camera flies, nothing targets it, so he stands still and every shot forces what he does): each
+     * realm from above the rim across from its gate, its lamp lit on the far side, after its floor's spread, with the echoes
+     * it brought; one of those echoes beside him, tinted; the knight up close with his realm's gem lit; the Elements blade
+     * in its four elements; every attack of his frozen on its impact tick; a Verdict that fizzles; each realm's signature
+     * (the pylon beam, a constellation, the void holes, a shadow); in the Stars realm the sky's stars are dimmed (the client
+     * fades them once he is in it, and the Stars shots come long after the fade); the three realm changes with their cards
+     * (HUD); the break and his death; the return line (HUD); the throne after the fight. In German, after his card, the
+     * marked spots' columns of light (no text in that shot). The arrival logs the dev-world checks a GameTest cannot make:
+     * the Zenith level is loaded, its sky, the starry sky for the weapons and the Stellar set, the sigil paid, the sky bound
+     * on the camera. Every step is named b3a_* or hud_b3a_*, so -PshowcaseOnly="(hud_)?b3a_.*" runs exactly these.
+     */
+    private static void b3aShots() {
+        for (String suffix : new String[]{"", "_de"}) {
+            b3aArrival(suffix);
+            if (suffix.isEmpty()) b3aTour();
+            else b3aMarked();
+            b3aEndRun(suffix);
+            ResourceLocation knight = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "first_ascendant");
+            STEPS.add(new Step(25, p -> client(() -> Minecraft.getInstance().setScreen(new WeaponShowcase.TooltipBoard(List.of(
+                    new net.minecraft.world.item.ItemStack(com.celestialascent.ascendant.Ascendant.ZENITH_SIGIL.get()),
+                    new net.minecraft.world.item.ItemStack(com.celestialascent.ascendant.Ascendant.SPARK_OF_THE_FIRST.get()),
+                    com.celestialascent.boss.ascension.AscensionItems.splitter(knight, 1),
+                    com.celestialascent.boss.ascension.AscensionItems.trophy(knight, AscensionTier.II))))),
+                    "hud_b3a_items" + suffix, 0, 0, CameraType.FIRST_PERSON));
+            STEPS.add(new Step(5, p -> client(() -> Minecraft.getInstance().setScreen(null)), "b3a_items_closed" + suffix, 0, 0,
+                    CameraType.FIRST_PERSON));
+            if (suffix.isEmpty()) b3aTrophies();
+        }
+        STEPS.add(new Step(10, p -> {
+            b3aGiveBack(p);
+            b2aGiveBack(p);
+            client(() -> {
+                Minecraft.getInstance().setScreen(null);
+                Minecraft.getInstance().gameRenderer.setRenderHand(true);
+                if (languageBefore != null) language(languageBefore);
+                languageBefore = null;
+            });
+        }, "b3a_give_back", 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * His trophies placed on the stage (the item draws only the pedestal; the block draws his miniature on it, B2a's
+     * TrophyRenderer): tiers II, III, IV and V from left to right, facing the camera, then the tier V one up close. No HUD.
+     */
+    private static void b3aTrophies() {
+        step(40, "b3a_trophies", 0, 14, CameraType.FIRST_PERSON, p -> {
+            p.server.overworld().setBlock(B3A_ALTAR, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3); // the German ascent's setup puts it back
+            String[][] row = {{"3", "2"}, {"1", "3"}, {"-1", "4"}, {"-3", "5"}};
+            for (String[] t : row) {
+                cmd(p, "setblock " + t[0] + " 200 3 celestialascent:ascension_trophy[facing=north,tier=" + t[1]
+                        + "]{Boss:\"celestialascent:first_ascendant\"}");
+            }
+            cmd(p, "execute in minecraft:overworld run tp @s 0.5 200.5 -0.5 0 14");
+        });
+        step(30, "b3a_trophy_close", 0, 40, CameraType.FIRST_PERSON, p -> cmd(p, "tp @s -2.5 200.2 2 0 40"));
+        step(5, "b3a_trophies_cleanup", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "fill -4 200 3 4 200 3 minecraft:air"));
+    }
+
+    /** The stage, the start, the arrival and the intro card (decisions I, D4, G): one ascent per language. */
+    private static void b3aArrival(String suffix) {
+        // The stage: the Ascension Altar on quartz, the camera north of it facing it, in survival (the sigil is paid) but
+        // unhurtable, a Zenith Sigil in its hand; the Void Sovereign's kill (who may ascend), not the knight's (his full
+        // intro with its card).
+        STEPS.add(new Step(40, p -> {
+            cmd(p, "tick unfreeze");
+            b2aTake(p);
+            p.getInventory().clearContent(); // the English ascent's payout gone (b2aTake kept the player's own inventory at its first call)
+            discardBosses(p);
+            cmd(p, "execute in minecraft:overworld run tp @s 0.5 200 -0.5 0 20");
+            cmd(p, "kill @e[type=!minecraft:player]");
+            cmd(p, "fill -24 200 -12 24 212 24 minecraft:air");
+            cmd(p, "fill -24 199 -12 24 199 24 minecraft:smooth_quartz");
+            cmd(p, "time set 6000");
+            b3aGrant(p);
+            p.server.overworld().setBlock(B3A_ALTAR, com.celestialascent.abyss.Abyss.ASCENSION_ALTAR.get().defaultBlockState(), 3);
+            p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            p.getAbilities().invulnerable = true; // his blows leave the camera be
+            p.onUpdateAbilities();
+            p.getInventory().setItem(p.getInventory().selected,
+                    new net.minecraft.world.item.ItemStack(com.celestialascent.ascendant.Ascendant.ZENITH_SIGIL.get()));
+            p.inventoryMenu.broadcastChanges();
+            client(() -> {
+                Minecraft.getInstance().gameRenderer.setRenderHand(true);
+                if (suffix.equals("_de")) {
+                    if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+                    language("de_de");
+                }
+            });
+        }, "hud_b3a_setup" + suffix, 0, 20, CameraType.FIRST_PERSON));
+        // The start, as the altar's use with a sigil starts it: the camera lands on the pad facing the throne; the Zenith's
+        // bar counts down to the knight ("The First Ascendant · 4 s"), the bound sky's line on the action bar. No hand in
+        // the Zenith's shots (given back at the end). The dev-world checks go to the log.
+        step(B3A_ARRIVAL_SHOT, "hud_b3a_arrival" + suffix, 180, 0, CameraType.FIRST_PERSON, p -> {
+            client(() -> Minecraft.getInstance().gameRenderer.setRenderHand(false));
+            var log = com.mojang.logging.LogUtils.getLogger();
+            ServerLevel zenith = p.server.getLevel(Travel.ZENITH);
+            log.info("[Showcase] b3a: the Zenith is loaded: {}", zenith != null);
+            TrialRun run = com.celestialascent.zenith.ZenithStart.start(p, B3A_ALTAR);
+            if (run == null) {
+                log.warn("[Showcase] b3a: the ascent did not start (the refusal is on the action bar)");
+                return;
+            }
+            log.info("[Showcase] b3a: the ascent started: kind {}, arena {} at {}; the sigil paid: {}", run.kind(), run.arena().kind(),
+                    run.centre(), p.getInventory().countItem(com.celestialascent.ascendant.Ascendant.ZENITH_SIGIL.get()) == 0);
+            if (zenith == null) return;
+            log.info("[Showcase] b3a: the Zenith's sky: effects {}, fixed time {}, sky light {}; starry sky for the weapons {}, the Stellar set {}; the camera in {} at {}",
+                    zenith.dimensionType().effectsLocation(), zenith.dimensionType().fixedTime(), zenith.dimensionType().hasSkyLight(),
+                    com.celestialascent.weapons.WeaponAbilities.starrySky(zenith), com.celestialascent.stars.StellarAbilities.underNightSky(p),
+                    p.level().dimension().location(), p.position());
+        });
+        // He rises from the throne on the dais: his intro, 50 ticks in (the card "FIRST ASCENDANT" over "Fallen Crown of
+        // the Four Realms"); the camera a few steps up the south island. The bound sky checked on the camera (survival).
+        step(B3A_ARRIVAL - B3A_ARRIVAL_SHOT + B3A_CARD, "hud_b3a_intro" + suffix, 180, -2, CameraType.FIRST_PERSON, p -> {
+            b2bLook(p, 0.5, 0, 12.5, 180, -2);
+            var flight = p.getAttribute(net.neoforged.neoforge.common.NeoForgeMod.CREATIVE_FLIGHT);
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3a: the sky bound on the camera: {} (the modifier {}, may fly {})",
+                    com.celestialascent.ascendant.SkyBinding.bound(p),
+                    flight != null && flight.getModifier(com.celestialascent.ascendant.SkyBinding.MODIFIER) != null, p.getAbilities().mayfly);
+        });
+    }
+
+    /** His fight on the throne, in English: the camera creative and flying, so neither he nor his echoes target it. */
+    private static void b3aTour() {
+        // The intro over, the knight on his home (the middle) facing south; his realm's beats and echoes free to come.
+        step(20, "b3a_tour_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            b2aMode(p);
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            if (k.inScene()) k.skipIntro();
+            k.quiet(false);
+            b3aHome(k);
+        });
+        for (int r = 0; r < B3A_REALMS.length; r++) {
+            int realm = r;
+            String key = B3A_REALMS[r];
+            if (r > 0) {
+                // A push past the threshold: his realm torn down, the TRANSITION (70 ticks) with its card, 35 ticks in.
+                step(B3A_CARD_SHOT, "hud_b3a_transition_" + key, 0, 0, CameraType.FIRST_PERSON, p -> {
+                    cmd(p, "tick unfreeze");
+                    b3aClearStands(p);
+                    FirstAscendant k = b3aKnight(p);
+                    if (k == null) return;
+                    k.quiet(false); // the next realm brings its echoes
+                    b3aHome(k);
+                    k.setHealth(k.getMaxHealth() * B3A_PUSH[realm - 1]);
+                    b3aFront(p, k, 7, 2.5);
+                });
+            }
+            // The realm from above the rim across from its gate, inside the run's box, after its floor's spread: its floor,
+            // its lamp lit on the far rim, the echoes it brought. Before his first beam, holes or constellation (40 ticks
+            // in or later); the Stars sky faded by then.
+            step(r == 0 ? 40 : B3A_REALM_SHOT, "b3a_realm_" + key, 0, 50, CameraType.FIRST_PERSON, p -> {
+                cmd(p, "tick unfreeze");
+                b3aRealmView(p, realm);
+            });
+            // Up close at his crown's height: the gem of his realm lit, his realm's idle. His scheduled beats held from here,
+            // so the shots below show only what they force.
+            step(20, "b3a_knight_" + key, 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (realm == FirstAscendant.STARS) client(() -> com.mojang.logging.LogUtils.getLogger().info(
+                        "[Showcase] b3a: the star field in the Stars realm: {} (StarsSky.DIM {})", ZenithSky.factor(),
+                        com.celestialascent.ascendant.StarsSky.DIM));
+                FirstAscendant k = b3aKnight(p);
+                if (k == null) return;
+                k.quiet(true);
+                b3aHome(k);
+                b3aFront(p, k, 4.5, 2.6);
+            });
+            // One of its echoes beside him, held still, up close: its realm's tint, translucent, its glow in that colour.
+            // After his close-up, which leaves him settled facing the camera (a client keeps a still mob's body up to 75
+            // degrees off its head until it settles). The realm's echoes go at its first signature shot.
+            step(8, "b3a_echo_" + key, 0, 0, CameraType.FIRST_PERSON, p -> b3aEcho(p));
+            switch (realm) {
+                case 0 -> b3aBlades();
+                case 1 -> b3aBeam();
+                case 2 -> b3aConstellation();
+                default -> b3aVoid();
+            }
+            for (String id : b3aMoves(realm)) b3aAttack(id);
+            if (realm == 0) b3aFizzle();
+        }
+        b3aDeath();
+    }
+
+    /** The moves of a realm phase: the base kit with the Elements' pair in the first, then each realm's own pair. */
+    private static List<String> b3aMoves(int realm) {
+        return switch (realm) {
+            case 0 -> {
+                List<String> moves = new ArrayList<>(FirstAscendant.BASE_KIT);
+                moves.addAll(com.celestialascent.ascendant.realm.ElementsRealm.ELEMENTS_MOVES);
+                yield moves;
+            }
+            case 1 -> com.celestialascent.ascendant.realm.EnderRealm.ENDER_MOVES;
+            case 2 -> com.celestialascent.ascendant.realm.StarsRealm.STARS_MOVES;
+            default -> com.celestialascent.ascendant.realm.VoidRealm.VOID_MOVES;
+        };
+    }
+
+    /** Realm {@code r} from 34 over the rim across from its gate, looking over the throne to its gate and its lamp. */
+    private static void b3aRealmView(ServerPlayer p, int r) {
+        Direction gate = com.celestialascent.zenith.Realm.byPhase(r).gate();
+        b3aLook(p, 0.5 - 30 * gate.getStepX(), 34, 0.5 - 30 * gate.getStepZ(), gate.toYRot(), 50);
+    }
+
+    /**
+     * One echo of his standing realm beside him (spec §2.2, decision E10), held still (no AI: it goes with the realm's
+     * echoes at the next shot, {@link #b3aSendEchoesOff}) so it stands where it is put, facing the camera: on his left as
+     * the camera sees him, a wraith at its flying height; the camera in front of both.
+     */
+    private static void b3aEcho(ServerPlayer p) {
+        FirstAscendant k = b3aKnight(p);
+        if (k == null) return;
+        k.quiet(true);
+        b3aHome(k);
+        List<net.minecraft.world.entity.LivingEntity> echoes = com.celestialascent.ascendant.Echoes.of(k);
+        com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3a: echoes of realm {}: {}", k.phase(),
+                echoes.stream().map(e -> BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath()).toList());
+        BlockPos c = k.home();
+        double cx = c.getX() + 0.5, cz = c.getZ() + 0.5;
+        double camX = cx + 1.3, camY = c.getY() + 2.2, camZ = cz + 7.0;
+        if (!echoes.isEmpty()) {
+            var e = echoes.getFirst();
+            double x = cx + 2.6, z = cz + 1.2, y = c.getY() + (e instanceof com.celestialascent.abyss.VoidWraith ? 1.5 : 0);
+            float yaw = (float) Math.toDegrees(Math.atan2(-(camX - x), camZ - z));
+            if (e instanceof net.minecraft.world.entity.Mob m) m.setNoAi(true);
+            e.moveTo(x, y, z, yaw, 0);
+            e.setYHeadRot(yaw);
+            e.setYBodyRot(yaw);
+            e.setDeltaMovement(Vec3.ZERO);
+        }
+        b3aLookAt(p, camX, camY, camZ, cx + 1.3, c.getY() + 1.4, cz + 0.6);
+    }
+
+    /**
+     * The Elements realm's blade in each of its four elements (spec §2.2 phase 1): the knight up close at his sword's height,
+     * his realm let go for each shot, so its tick shows the element's colour at his blade.
+     */
+    private static void b3aBlades() {
+        for (com.celestialascent.ascendant.realm.ElementsRealm.Element e : com.celestialascent.ascendant.realm.ElementsRealm.Element.values()) {
+            step(15, "b3a_blade_" + e.name().toLowerCase(java.util.Locale.ROOT), 0, 0, CameraType.FIRST_PERSON, p -> {
+                if (e.ordinal() == 0) b3aSendEchoesOff(p);
+                FirstAscendant k = b3aKnight(p);
+                if (k == null) return;
+                k.quiet(false);
+                k.forceElement(e);
+                b3aHome(k);
+                b3aFront(p, k, 4, 1.6);
+            });
+        }
+    }
+
+    /**
+     * The Ender realm's pylon beam (spec §2.2 phase 2): from the east pylon at a stand in the open, frozen halfway through
+     * its warning (the line), then two ticks after it fires (the beam and its afterglow), seen from behind the stand.
+     */
+    private static void b3aBeam() {
+        step(15, "b3a_ender_beam_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            b3aSendEchoesOff(p);
+            b3aStand(p, 6, 8);
+            b3aAim(p, 4.5, 5, 20.5, 20, 1, 2);
+        });
+        int warning = com.celestialascent.ascendant.realm.EnderRealm.BEAM_WARNING;
+        step(warning + 15, "b3a_ender_beam_warning", 0, 0, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            TrialRun run = b2bRun(p);
+            if (k == null || run == null) return;
+            BlockPos c = run.centre();
+            int[] pylon = com.celestialascent.ascendant.realm.EnderRealm.PYLONS[0];
+            Vec3 from = new Vec3(c.getX() + pylon[0] + 0.5, c.getY(), c.getZ() + pylon[1] + 0.5);
+            Vec3 to = new Vec3(c.getX() + 6.5, c.getY(), c.getZ() + 8.5);
+            k.beam(from, to.subtract(from).normalize());
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + warning / 2);
+        });
+        step(warning + 15, "b3a_ender_beam", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick step " + (warning - warning / 2 + 2)));
+    }
+
+    /**
+     * The Stars realm's constellation (spec §2.2 phase 3): its stars and lines from high above, halfway through its warning,
+     * under the dimmed sky. A later one of the realm (its fifth: draw's n 4), whose lines have chords across its loop
+     * (the first three are bare loops).
+     */
+    private static void b3aConstellation() {
+        int warning = com.celestialascent.ascendant.realm.StarsRealm.CONSTELLATION_WARNING;
+        step(15, "b3a_stars_constellation_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            b3aSendEchoesOff(p);
+            b3aLook(p, 0.5, 44, 22.5, 180, 62);
+        });
+        step(warning / 2 + 15, "b3a_stars_constellation", 180, 62, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            k.constellation(com.celestialascent.ascendant.Constellation.draw(7L, 4), warning);
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + warning / 2);
+        });
+    }
+
+    /**
+     * The Void realm (spec §2.2 phase 4): two holes in the cracked outer ring, frozen 3 ticks after they open; then a
+     * shadow: Verdict on a stand, frozen halfway between its slam and its shadow, the ring's shadow dark where the wave ran.
+     */
+    private static void b3aVoid() {
+        int holeWarning = com.celestialascent.ascendant.realm.VoidRealm.HOLE_WARNING;
+        step(15, "b3a_void_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            b3aSendEchoesOff(p);
+            b3aLook(p, 0.5, 20, 36.5, 180, 40);
+        });
+        step(holeWarning + 20, "b3a_void_holes", 180, 40, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            TrialRun run = b2bRun(p);
+            if (k == null || run == null) return;
+            BlockPos c = run.centre();
+            k.openHoles(List.of(c.offset(-12, 0, 21), c.offset(12, 0, 21))); // in the cracked ring, clear of the south gate
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (holeWarning + 3));
+        });
+        step(15, "b3a_void_shadow_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            b3aHome(k);
+            b3aStand(p, 0, 6);
+            b3aLook(p, 0.5, 18, 22.5, 180, 50);
+        });
+        step(B3A_FROZEN_WAIT, "b3a_void_shadow", 180, 50, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            var stand = b3aTarget(p);
+            if (k == null || stand == null) return;
+            k.setTarget(stand);
+            k.forceAttack("verdict", stand);
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + (k.attack("verdict").impactTick() + 1 + com.celestialascent.ascendant.realm.VoidRealm.SHADOW_DELAY / 2));
+        });
+    }
+
+    /**
+     * One attack of his frozen at its impact (LANE-GUIDE §7: the timing from the boss), at a stand 6 blocks in front of him,
+     * seen from a three-quarter view at a little over a player's eye height, in two frames: on the tick before the blow,
+     * his windup's end with its warnings full (a warning drawn for the windup goes with the impact's tick, so a frame
+     * after it would show none), then {@link #B3A_HIT_STEPS} ticks on, the blow landed ({@code _hit}).
+     */
+    private static void b3aAttack(String id) {
+        // Starfall marks its circles under the players near him who are no creative (StarsRealm.markStarfall), never under
+        // a stand: its target is the camera player itself, in survival and unhurtable, standing 7 before him and facing him,
+        // seen from behind (third person), its circle round its feet.
+        boolean onCamera = id.equals("starfall");
+        CameraType camera = onCamera ? CameraType.THIRD_PERSON_BACK : CameraType.FIRST_PERSON;
+        step(15, "b3a_attack_" + id + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            b2aMode(p); // creative again after the starfall's survival
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            k.quiet(true);
+            b3aHome(k);
+            if (onCamera) {
+                b3aClearStands(p);
+                b3aLook(p, 0.5, 0, 7.5, 180, 22);
+            } else {
+                b3aStand(p, 0, 6);
+                b3aAim(p, -8.5, 3.5, 11.5, 0.5, 1.5, 3);
+            }
+        });
+        step(B3A_FROZEN_WAIT, "b3a_attack_" + id, 0, 0, camera, p -> {
+            FirstAscendant k = b3aKnight(p);
+            net.minecraft.world.entity.LivingEntity target = onCamera ? p : b3aTarget(p);
+            if (k == null || target == null) return;
+            if (onCamera) {
+                p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+                p.getAbilities().invulnerable = true; // his stars leave the camera be
+                p.onUpdateAbilities();
+                b3aLook(p, 0.5, 0, 7.5, 180, 22);
+            }
+            k.setTarget(target);
+            k.forceAttack(id, target);
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + k.attack(id).impactTick());
+        });
+        step(10, "b3a_attack_" + id + "_hit", 0, 0, camera, p -> cmd(p, "tick step " + B3A_HIT_STEPS));
+    }
+
+    /**
+     * A Verdict that fizzles (its landing checked again at the impact): a stand 12 blocks before him, so he leaps the 8 of
+     * his reach towards it; a column of cobblestone put on that landing in the windup, so his body no longer fits there.
+     * Frozen on the tick before the blow (the warning full round the column), then the impact: no slam and no ring hit, he
+     * still stands at home in his gold dust ({@code _hit}).
+     */
+    private static void b3aFizzle() {
+        step(15, "b3a_verdict_fizzle_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            k.quiet(true);
+            b3aHome(k);
+            b3aStand(p, 0, 12);
+            b3aAim(p, -9.5, 4.5, 13.5, 0.5, 1, 5);
+        });
+        step(B3A_FROZEN_WAIT, "b3a_verdict_fizzle", 0, 0, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            var stand = b3aTarget(p);
+            if (k == null || stand == null) return;
+            k.setTarget(stand);
+            k.forceAttack("verdict", stand);
+            Vec3 landing = k.pendingLanding();
+            if (landing != null) {
+                BlockPos at = BlockPos.containing(landing);
+                for (int y = 0; y < 3; y++) {
+                    p.serverLevel().setBlock(at.above(y), net.minecraft.world.level.block.Blocks.COBBLESTONE.defaultBlockState(), 3);
+                    b3aPlaced.add(at.above(y));
+                }
+            }
+            cmd(p, "tick freeze");
+            cmd(p, "tick step " + k.attack("verdict").impactTick());
+        });
+        step(10, "b3a_verdict_fizzle_hit", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick step " + B3A_HIT_STEPS));
+        step(5, "b3a_verdict_fizzle_cleanup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            b3aTakePlaced(p);
+            b3aClearStands(p);
+        });
+    }
+
+    /** The break (decision A): a blow past 40 % ends him with his DEATH scene and his loot; the return; the throne after. */
+    private static void b3aDeath() {
+        step(40, "b3a_death", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            b3aClearStands(p);
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            b3aHome(k);
+            // 7 before him (he faces south), aimed at his feet: he stands above the scene's card, which holds most of it.
+            b3aLookAt(p, k.getX(), k.getY() + 2.2, k.getZ() + 7, k.getX(), k.getY() + 0.3, k.getZ());
+            // As ZenithTestKit.defeat: B1's safety net off for the blow, which the per-hit cap still takes past 40 %, and
+            // whose share (all he had left) is the camera's loot share.
+            k.retune(com.celestialascent.boss.difficulty.BossTuning.legacy().withPerPlayer(0));
+            var mobLoot = p.server.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT);
+            if (b3aMobLootBefore == null) b3aMobLootBefore = mobLoot.get();
+            mobLoot.set(true, p.server); // his payout at the scene's end is a loot drop; given back after it
+            k.setHealth(k.getMaxHealth() * (FirstAscendant.BREAK + 0.02f));
+            k.invulnerableTime = 0;
+            k.hurt(p.damageSources().playerAttack(p), 1e6f);
+        });
+        // Late in his DEATH scene, its card gone: kneeling over his planted blade.
+        step(70, "b3a_death_kneel", 0, 0, CameraType.FIRST_PERSON, p -> {});
+        // After his DEATH scene (140 ticks) and the payout: the Spark in the camera's hotbar, the return on the action bar.
+        step(50, "hud_b3a_return", 180, 0, CameraType.FIRST_PERSON, p -> b3aLook(p, 0.5, 0, 14.5, 180, 0));
+        // The throne after the fight, as before it: the Void realm's cracks gone, every lamp dark, no echo left.
+        step(20, "b3a_zenith_after", 180, 50, CameraType.FIRST_PERSON, p -> {
+            b3aLook(p, 0.5, 34, 30.5, 180, 50);
+            TrialRun run = b2bRun(p);
+            com.mojang.logging.LogUtils.getLogger().info(
+                    "[Showcase] b3a: after the payout: the run {}, the camera active {}, a winner {}, inside {}; Sparks in its inventory {}, owed {}",
+                    run == null ? null : run.phase(), run != null && run.isActive(p.getUUID()), run != null && run.winners().contains(p.getUUID()),
+                    run != null && run.arena().inside(p.position()),
+                    p.getInventory().countItem(com.celestialascent.ascendant.Ascendant.SPARK_OF_THE_FIRST.get()),
+                    com.celestialascent.trial.PendingItems.get(p.server).of(p.getUUID()).size());
+            b3aMobLootBack(p);
+        });
+    }
+
+    /**
+     * Marked spots (spec §2.2 phase 2), in the German ascent after his card (no text in the shot): with mob griefing off
+     * the arena refuses every change, so the Ender realm raises nothing and both pylons fire from marked spots, each shown
+     * by its column of END_ROD light. His intro cut short and a push past the Elements' threshold: the Elements realm is
+     * skipped, the Ender realm set up after the TRANSITION; the east spot seen from the throne's middle ground, its gate
+     * behind it. The rule is given back after the shot.
+     */
+    private static void b3aMarked() {
+        step(20, "b3a_marked_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            b2aMode(p);
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            var rule = p.server.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING);
+            if (b3aGriefingBefore == null) b3aGriefingBefore = rule.get();
+            rule.set(false, p.server);
+            if (k.inScene()) k.skipIntro();
+            b3aHome(k);
+            k.setHealth(k.getMaxHealth() * B3A_PUSH[0]);
+        });
+        step(B3A_MARKS_SHOT, "b3a_ender_marked", 0, 0, CameraType.FIRST_PERSON, p -> b3aAim(p, 16.5, 3, 7.5, 24.5, 2.6, 0.5));
+        // Logged after the shot (a step's action runs at its start): what the shot showed.
+        step(5, "b3a_marked_cleanup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3a: the Ender realm stands: {}; marked spots: {}, {} (the arena allowed: {})",
+                    k != null && k.realmUp() == 1, k != null && k.marked(0), k != null && k.marked(1), k != null && k.arena().allowed());
+            b3aGriefingBack(p);
+        });
+    }
+
+    /** Gives the doMobLoot rule back as {@link #b3aDeath} found it (nothing if it did not touch it). */
+    private static void b3aMobLootBack(ServerPlayer p) {
+        if (b3aMobLootBefore == null) return;
+        p.server.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT).set(b3aMobLootBefore, p.server);
+        b3aMobLootBefore = null;
+    }
+
+    /** Gives the mobGriefing rule back as {@link #b3aMarked} found it (nothing if it did not touch it). */
+    private static void b3aGriefingBack(ServerPlayer p) {
+        if (b3aGriefingBefore == null) return;
+        p.server.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING).set(b3aGriefingBefore, p.server);
+        b3aGriefingBefore = null;
+    }
+
+    /** The ascent ends (the arena swept, his edits restored, its chunks let go, the slot free); the camera back beside the altar. */
+    private static void b3aEndRun(String suffix) {
+        step(40, "b3a_end" + suffix, 0, 20, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            TrialRun run = b2bRun(p);
+            if (run == null) return;
+            TrialFlow.end(p.server, run);
+            TrialFlow.returnToAltar(p, run.altar());
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3a: the ascent ended; the camera in {} at {}, the sky bound: {}",
+                    p.level().dimension().location(), p.position(), com.celestialascent.ascendant.SkyBinding.bound(p));
+        });
+    }
+
+    /** The camera player's run's knight, or null (no run, or not yet on the dais). */
+    private static FirstAscendant b3aKnight(ServerPlayer p) {
+        TrialRun run = b2bRun(p);
+        ServerLevel level = run == null ? null : p.server.getLevel(run.level());
+        return level != null && run.currentBoss(level) instanceof FirstAscendant k ? k : null;
+    }
+
+    /** Puts the knight on his home (the arena's middle), facing south, still. */
+    private static void b3aHome(FirstAscendant k) {
+        BlockPos c = k.home();
+        k.moveTo(c.getX() + 0.5, c.getY(), c.getZ() + 0.5, 0, 0);
+        k.setYHeadRot(0);
+        k.setYBodyRot(0);
+        k.setDeltaMovement(Vec3.ZERO);
+    }
+
+    /** The camera {@code dist} blocks in front of the knight, {@code up} over his feet, looking at his chest. */
+    private static void b3aFront(ServerPlayer p, FirstAscendant k, double dist, double up) {
+        double yaw = Math.toRadians(k.getYRot());
+        double x = k.getX() - Math.sin(yaw) * dist, z = k.getZ() + Math.cos(yaw) * dist;
+        b3aLookAt(p, x, k.getY() + up, z, k.getX(), k.getY() + k.getBbHeight() * 0.7, k.getZ());
+    }
+
+    /** The camera at C + (dx, dy, dz) of its run's arena, looking at C + (tx, ty, tz). */
+    private static void b3aAim(ServerPlayer p, double dx, double dy, double dz, double tx, double ty, double tz) {
+        TrialRun run = b2bRun(p);
+        if (run == null) return;
+        BlockPos c = run.centre();
+        b3aLookAt(p, c.getX() + dx, c.getY() + dy, c.getZ() + dz, c.getX() + tx, c.getY() + ty, c.getZ() + tz);
+    }
+
+    /**
+     * The camera's eye at (x, y, z) of its own level, looking at (tx, ty, tz) (as {@link #look}, in any level, but for the
+     * eye: a teleport puts the feet there, so they go its eye height lower).
+     */
+    private static void b3aLookAt(ServerPlayer p, double x, double y, double z, double tx, double ty, double tz) {
+        double dx = tx - x, dy = ty - y, dz = tz - z;
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
+        p.teleportTo(p.serverLevel(), x, y - p.getEyeHeight(), z, yaw, pitch);
+        p.resetFallDistance();
+        b3aFly(p);
+    }
+
+    /** {@link #b2bLook}, the camera then hovering there ({@link #b3aFly}). */
+    private static void b3aLook(ServerPlayer p, double dx, double dy, double dz, float yaw, float pitch) {
+        b2bLook(p, dx, dy, dz, yaw, pitch);
+        b3aFly(p);
+    }
+
+    /**
+     * A creative camera flies where it was just put (after the teleport, so its client is off the ground): it came into
+     * the Zenith in survival and stood on the floor when it became creative, and a client stops a creative player's flight
+     * on the ground (LocalPlayer.aiStep), so without this it would fall from every shot's spot. Nothing for a camera in
+     * survival (the bound sky's shots).
+     */
+    private static void b3aFly(ServerPlayer p) {
+        if (!p.isCreative()) return;
+        p.getAbilities().mayfly = true;
+        p.getAbilities().flying = true;
+        p.onUpdateAbilities();
+    }
+
+    /**
+     * After a realm's echoes were shown (its view, one beside him, his close-up), they go as they would at his realm's end
+     * ({@link com.celestialascent.ascendant.Echoes#vanish}), so none stands in the warnings of the shots after.
+     */
+    private static void b3aSendEchoesOff(ServerPlayer p) {
+        FirstAscendant k = b3aKnight(p);
+        if (k != null) com.celestialascent.ascendant.Echoes.vanish(k);
+    }
+
+    /** A plain armor stand at C + (dx, 0, dz), facing north (his target); the one before it is removed. */
+    private static void b3aStand(ServerPlayer p, double dx, double dz) {
+        TrialRun run = b2bRun(p);
+        if (run == null) return;
+        b3aClearStands(p);
+        ServerLevel level = p.serverLevel();
+        BlockPos c = run.centre();
+        var stand = net.minecraft.world.entity.EntityType.ARMOR_STAND.create(level);
+        if (stand == null) return;
+        stand.moveTo(c.getX() + dx + 0.5, c.getY(), c.getZ() + dz + 0.5, 180, 0);
+        level.addFreshEntity(stand);
+    }
+
+    /** Every stand {@link #b3aStand} put up removed, and the knight's target with it (no attack of his own on it). */
+    private static void b3aClearStands(ServerPlayer p) {
+        TrialRun run = b2bRun(p);
+        if (run == null) return;
+        for (var old : p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class,
+                new net.minecraft.world.phys.AABB(run.centre()).inflate(40))) old.discard();
+        FirstAscendant k = b3aKnight(p);
+        if (k != null) k.setTarget(null);
+    }
+
+    /** The stand {@link #b3aStand} put up, or null. */
+    private static net.minecraft.world.entity.decoration.ArmorStand b3aTarget(ServerPlayer p) {
+        TrialRun run = b2bRun(p);
+        if (run == null) return null;
+        return p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.decoration.ArmorStand.class,
+                new net.minecraft.world.phys.AABB(run.centre()).inflate(40)).stream().findFirst().orElse(null);
+    }
+
+    /** The blocks the fizzle's shot put down, taken away again (air, as the throne had there). */
+    private static void b3aTakePlaced(ServerPlayer p) {
+        TrialRun run = b2bRun(p);
+        ServerLevel level = run == null ? null : p.server.getLevel(run.level());
+        if (level != null) for (BlockPos at : b3aPlaced) level.setBlock(at, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+        b3aPlaced.clear();
+    }
+
+    /**
+     * For the shots: the Void Sovereign's kill (who may ascend) without the First Ascendant's (his full intro and card), his
+     * highest tier as before the shots. The first call keeps what it changes; every call sets it again (the first ascent's
+     * win records his kill). {@link #b3aGiveBack} gives it back.
+     */
+    private static void b3aGrant(ServerPlayer p) {
+        ResourceLocation sovereign = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "void_sovereign");
+        ResourceLocation knight = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "first_ascendant");
+        if (b3aKillsBefore == null) {
+            b3aKillsBefore = new ArrayList<>(Progress.get(p).kills());
+            b3aTierBefore = AscensionProgress.highest(p, knight);
+        }
+        List<ResourceLocation> kills = new ArrayList<>(b3aKillsBefore);
+        kills.remove(knight);
+        if (!kills.contains(sovereign)) kills.add(sovereign);
+        setKills(p, kills);
+        AscensionProgress.set(p, knight, b3aTierBefore);
+    }
+
+    /** Gives back what {@link #b3aGrant}, {@link #b3aMarked} and {@link #b3aDeath} changed and takes the altar away (nothing if they changed nothing). */
+    private static void b3aGiveBack(ServerPlayer p) {
+        b3aGriefingBack(p);
+        b3aMobLootBack(p);
+        if (b3aKillsBefore == null) return;
+        setKills(p, b3aKillsBefore);
+        AscensionProgress.set(p, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "first_ascendant"), b3aTierBefore);
+        p.server.overworld().setBlock(B3A_ALTAR, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+        b3aKillsBefore = null;
+        b3aTierBefore = null;
     }
 
     // ------------------------------------------------------------------ the Storm Titan (Titans lane)

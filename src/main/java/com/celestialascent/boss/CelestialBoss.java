@@ -2518,6 +2518,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return 1f;
     }
 
+    /**
+     * Client: a colour (0xRRGGBB) that client.BossRenderer multiplies into one of the boss's bones and its children, on the
+     * model's pass and its glow layer's, or -1 for none: the default, every bone as its textures draw it. Read once per
+     * bone and render, from synced state.
+     */
+    public int boneTint(String bone) {
+        return -1;
+    }
+
     private static final List<String> DEFAULT_FLINCH_BONES = List.of("body", "head");
 
     /** The flinch's lean backwards (-1 to 1; forwards when hit from behind), fixed when it starts. */
