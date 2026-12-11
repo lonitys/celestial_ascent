@@ -169,8 +169,8 @@ public interface RealmHost {
     void spreadOverFloor(BlockPos c, double inner, double outer, Consumer<BlockPos> place);
 
     /**
-     * The shadow's line on the action bars near him, once a fight: the first call shows it, every later one nothing (the
-     * fight's state, which the knight keeps, not the Void realm's).
+     * The shadow's line on the action bars near him, once a fight for each player: each call shows it to the players near
+     * who have not seen it yet, and to nobody twice (the fight's state, which the knight keeps, not the Void realm's).
      */
     void hintFirstShadow();
 }

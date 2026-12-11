@@ -380,7 +380,8 @@ public final class VoidRealm extends KnightRealm {
      * attack (decision E5), and phase 4's numbers keep the attack and its shadow within R2. {@code zone} is the pattern's
      * own record as it struck (a cone, a line, a ring), never the running attack's aim, which the next attack overwrites.
      * Shown dark meanwhile: a filling warning that stands until it strikes, the realm's own zone, so a teardown takes it
-     * away and cancels the hit. The fight's first shadow brings the shadow's line ({@link RealmHost#hintFirstShadow}).
+     * away and cancels the hit. A shadow brings the shadow's line to each player near who has not seen it this fight
+     * ({@link RealmHost#hintFirstShadow}): the first shadow to everyone near, a later one only to who missed it.
      */
     public void leaveShadow(Telegraph zone, float damage, boolean hazard) {
         if (!inOwnPhase()) return;

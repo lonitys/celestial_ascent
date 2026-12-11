@@ -8,12 +8,11 @@ import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.realm.ElementsRealm;
 import com.celestialascent.ascendant.realm.VoidRealm;
 import com.celestialascent.boss.BossSummons;
+import com.celestialascent.datagen.LangGen;
+import com.celestialascent.trial.TrialStart;
 import com.celestialascent.zenith.Realm;
-import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.network.chat.contents.TranslatableContents;
-import net.minecraft.network.protocol.game.ClientboundSystemChatPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -44,10 +43,13 @@ public final class AscendantTextTests {
     static final String TEXTS = "b3a_texts";
     private static final int START = AscendantKitTests.START;
     private static final String SHADOW_HINT = "message.celestialascent.hint.void_shadow";
+    /** Four blocks south of him: behind him (he faces north), out of his melee cones. */
+    private static final Vec3 BEHIND = new Vec3(8.5, 2, 16.5);
 
     /** Every key B3a's code builds: the knight's, the Zenith's, the two Codex lines B3a rewrote, the sigil's JEI page. */
     static final List<String> KEYS = List.of(
-            // the knight: his name, his stages, his realm cards, his items, his constellation, his summon
+            // the knight: his name, his stages, his realm cards (reserved: see REALM_CARDS), his items, his constellation,
+            // his summon
             "entity.celestialascent.first_ascendant",
             "boss.celestialascent.first_ascendant.the",
             "boss.celestialascent.first_ascendant.epithet",
@@ -114,15 +116,25 @@ public final class AscendantTextTests {
             // JEI: the Zenith Sigil's page
             "jei.celestialascent.info.zenith_sigil");
 
+    /**
+     * His realm cards, "boss.celestialascent.first_ascendant.realm.&lt;key&gt;" (decision E2): reserved, not read in B3a. The
+     * TRANSITION card and the bar read "stage2" to "stage5" (CelestialBoss.stageName), which carry the same names, and
+     * stage 1 has no card; B3b wires them or drops them. They stay on the list, so their two languages are checked.
+     */
+    private static final String REALM_CARDS = "boss.celestialascent.first_ascendant.realm.";
     /** The one line whose German is its English: the arrival bar's "%s · %s s" (a name and seconds). */
     private static final Set<String> SAME_IN_GERMAN = Set.of("zenith.celestialascent.bar.arrival");
     private static final Pattern ARGUMENT = Pattern.compile("%(\\d+\\$)?[sd]");
 
     /**
-     * Decision J: each of B3a's lines exists in English and German, the German one of its own, both with the same
-     * arguments, the numbers by medium (German: a decimal comma, a space before %); every key of his or the Zenith's in
-     * the file is on the list (a line added later gets these checks too), and the keys his code builds from its own
-     * constants are on it. His echoes, the realms' minions, keep their own names, each in both languages.
+     * Decision J: each of B3a's lines ({@link #KEYS}) exists in English and German, the German one of its own (but the
+     * arrival bar's), both with the same arguments, the numbers by medium (German: a decimal comma, a space before %).
+     * The list misses no line of his: every key in the English file that names him, the Zenith or his items
+     * ("first_ascendant", "zenith", "spark_of_the_first", The Crown's) is on it, and so is every key
+     * LangGen.firstAscendant() writes, his hints among them, whose keys name neither; so a line added to either gets
+     * these checks too. The keys his code builds from its own constants are on it: a blade hint per element, the stage
+     * names 2 to 5, and the realm cards ({@link #REALM_CARDS}: reserved). His echoes, the realms' minions, keep their
+     * own names, each in both languages, the German one of its own.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TEXTS)
     public static void everyLineOfHisIsInBothLanguages(GameTestHelper h) {
@@ -146,8 +158,12 @@ public final class AscendantTextTests {
                 h.assertTrue(KEYS.contains(key), "on the list: " + key);
             }
         }
+        List<String> his = LangGen.firstAscendantKeys();
+        h.assertTrue(his.contains(SHADOW_HINT) && his.contains("message.celestialascent.hint.riposte_stance"), "LangGen.firstAscendant() writes his hints");
+        for (String key : his) h.assertTrue(KEYS.contains(key), "on the list (LangGen.firstAscendant() writes it): " + key);
+        // Reserved, not read in B3a (REALM_CARDS): the stage names stand on the card and the bar.
         for (Realm r : Realm.values()) {
-            h.assertTrue(KEYS.contains("boss.celestialascent.first_ascendant.realm." + r.key()), "the realm card of " + r);
+            h.assertTrue(KEYS.contains(REALM_CARDS + r.key()), "the reserved realm card of " + r);
         }
         for (ElementsRealm.Element el : ElementsRealm.Element.values()) {
             h.assertTrue(KEYS.contains("message.celestialascent.hint.blade_" + el.name().toLowerCase(Locale.ROOT)), "the blade's hint for " + el);
@@ -171,7 +187,8 @@ public final class AscendantTextTests {
 
     /**
      * Decision J: JEI's summon page has the Ascension Altar among its catalysts (the eleventh summoning block), every
-     * summon's block is one of them, and the Zenith Sigil's recipe is there (JEI shows it by itself).
+     * summon's block is one of them; the Zenith Sigil's page quotes the roster's radius ({@link TrialStart#ROSTER_RADIUS})
+     * in both languages, and its recipe is there (JEI shows it by itself).
      */
     @GameTest(template = CoreTests.FLOOR, batch = TEXTS)
     public static void jeiFindsTheZenithAtTheAscensionAltar(GameTestHelper h) {
@@ -183,6 +200,13 @@ public final class AscendantTextTests {
             Item block = s.inputs().get(0).get().getItem();
             h.assertTrue(catalysts.contains(block), "the summon page's block is a catalyst: " + block);
         }
+        // The sigil's page quotes the roster's radius from the code (B2a's numbers-from-code style, GuideTests).
+        int radius = (int) TrialStart.ROSTER_RADIUS;
+        CoreTests.eq(h, (double) radius, TrialStart.ROSTER_RADIUS, "a whole number of blocks");
+        Map<String, String> en = GuideTests.langFile("en_us"), de = GuideTests.langFile("de_de");
+        String page = en.get("jei.celestialascent.info.zenith_sigil"), pageDe = de.get("jei.celestialascent.info.zenith_sigil");
+        h.assertTrue(page.contains("everyone within " + radius + " blocks"), "the sigil's page quotes the roster's radius: " + page);
+        h.assertTrue(pageDe.contains("im Umkreis von " + radius + " Blöcken"), "the German page quotes it too: " + pageDe);
         var recipe = h.getLevel().getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "zenith_sigil"));
         h.assertTrue(recipe.isPresent(), "the Zenith Sigil's recipe (run runData?)");
         h.assertTrue(recipe.get().value().getResultItem(h.getLevel().registryAccess()).is(Ascendant.ZENITH_SIGIL.get()), "it makes a Zenith Sigil");
@@ -190,9 +214,11 @@ public final class AscendantTextTests {
     }
 
     /**
-     * Decision J ("dodge twice"): in the Void realm his first shadow is announced on the action bar, and only the first:
-     * Verdict's shadow brings the line; Crown Strike's after it (it strikes: 11, 11, 16 and 16 again) brings none. He
-     * stands in the floor, as in the Void realm's shadow tests: both moves strike from where he stands.
+     * Decision J ("dodge twice"): in the Void realm the shadow's line comes on the action bar with the first shadow each
+     * player is near for, and only the first: Verdict's shadow brings it to p; Crown Strike's after it (it strikes: 11, 11,
+     * 16 and 16 again) brings p nothing more, but brings it to a player who came after the first shadow, once. He stands
+     * in the floor, as in the Void realm's shadow tests: both moves strike from where he stands. The late player stands
+     * behind him, out of Crown Strike's cones.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TEXTS, timeoutTicks = 320)
     public static void theShadowIsAnnouncedOnce(GameTestHelper h) {
@@ -201,16 +227,19 @@ public final class AscendantTextTests {
         AscendantKitTests.target(h, k, p);
         float[] dealt = TrialArenaMechanicsTests.tracker(h, k, p);
         float[] before = {0};
+        ServerPlayer[] late = {null};
         h.runAfterDelay(START, () -> {
-            CoreTests.eq(h, 0, count(p, SHADOW_HINT), "no shadow yet, no line");
+            CoreTests.eq(h, 0, TrialTestKit.receivedCount(p, SHADOW_HINT, true), "no shadow yet, no line");
             k.forceAttack("verdict", p);
         });
         h.runAfterDelay(START + FirstAscendant.VERDICT_WINDUP + FirstAscendant.VERDICT_ACTIVE + 2,
-                () -> CoreTests.eq(h, 1, count(p, SHADOW_HINT), "his first shadow is announced"));
+                () -> CoreTests.eq(h, 1, TrialTestKit.receivedCount(p, SHADOW_HINT, true), "his first shadow is announced"));
         int crown = START + FirstAscendant.VERDICT_WINDUP + VoidRealm.SHADOW_DELAY + 20;
         h.runAfterDelay(crown, () -> {
             Vec3 at = h.absoluteVec(Vec3.atBottomCenterOf(AscendantKitTests.AT)); // back where he started: Verdict leapt to p
             k.moveTo(at.x, at.y, at.z, 180, 0);
+            late[0] = AscendantKitTests.victim(h, BEHIND); // comes after the first shadow
+            CoreTests.eq(h, 0, TrialTestKit.receivedCount(late[0], SHADOW_HINT, true), "the late player has seen no shadow yet");
             before[0] = dealt[0];
             k.forceAttack("crown_combo", p);
         });
@@ -218,7 +247,8 @@ public final class AscendantTextTests {
         h.runAfterDelay(crown + FirstAscendant.CROWN_WINDUP + 2 * FirstAscendant.STRIKE_EVERY + VoidRealm.SHADOW_DELAY + 5, () -> {
             float strikes = AscendantDamage.CROWN_1_P4 + AscendantDamage.CROWN_2_P4 + 2 * AscendantDamage.CROWN_3_P4;
             AscendantKitTests.near(h, before[0] + strikes, dealt[0], "the three strikes and the last one's shadow: a second shadow fell");
-            CoreTests.eq(h, 1, count(p, SHADOW_HINT), "announced once, not at every shadow");
+            CoreTests.eq(h, 1, TrialTestKit.receivedCount(p, SHADOW_HINT, true), "announced once to p, not at every shadow");
+            CoreTests.eq(h, 1, TrialTestKit.receivedCount(late[0], SHADOW_HINT, true), "announced to the player who came later, with the first shadow they were near for");
             h.succeed();
         });
     }
@@ -230,16 +260,5 @@ public final class AscendantTextTests {
         while (m.find()) out.add(m.group());
         Collections.sort(out);
         return out;
-    }
-
-    /** How many action-bar lines with this key a test player was sent (its connection keeps every packet). */
-    static int count(ServerPlayer p, String key) {
-        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return -1;
-        int n = 0;
-        for (Object o : channel.outboundMessages()) {
-            if (o instanceof ClientboundSystemChatPacket chat && chat.overlay() && chat.content().getContents() instanceof TranslatableContents t
-                    && t.getKey().equals(key)) n++;
-        }
-        return n;
     }
 }

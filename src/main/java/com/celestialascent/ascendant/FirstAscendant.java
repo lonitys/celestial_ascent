@@ -36,6 +36,7 @@ import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -1256,22 +1257,26 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     }
 
     /**
-     * Whether the shadow's line was shown this fight ({@link #hintFirstShadow}): the fight's state, kept on him, not the
+     * The players shown the shadow's line this fight ({@link #hintFirstShadow}): the fight's state, kept on him, not the
      * Void realm's. Not saved: a fight in the Zenith never goes on across a reload (a server stop calls the ascent off, and
      * a knight whose run is gone is discarded), so only a knight summoned outside a run and reloaded in his Void realm
      * shows the line once more.
      */
-    private boolean shadowHinted;
+    private final Set<UUID> shadowShown = new HashSet<>();
 
     /**
-     * The shadow's line (decision J: "dodge twice") on the action bars near him, once a fight: with his first shadow
-     * ({@link VoidRealm#leaveShadow}), never with a later one.
+     * The shadow's line (decision J: "dodge twice") on the action bar of each player near him (as {@link #hint}) who has
+     * not seen it this fight: with his first shadow, and at a later one ({@link VoidRealm#leaveShadow}) only to a player
+     * who was not near for an earlier one (far off on the throne, or come later). So each player sees it once.
      */
     @Override
     public void hintFirstShadow() {
-        if (shadowHinted) return;
-        shadowHinted = true;
-        hint("void_shadow");
+        Component line = null;
+        for (Player p : playersNear(48)) {
+            if (!shadowShown.add(p.getUUID())) continue;
+            if (line == null) line = Component.translatable("message.celestialascent.hint.void_shadow").withColor(stageColor());
+            p.displayClientMessage(line, true);
+        }
     }
 
     /** As the framework's, open to his realms (Starfall's columns). */

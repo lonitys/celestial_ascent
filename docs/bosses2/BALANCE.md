@@ -3783,3 +3783,143 @@ The First Ascendant's typical hit is 22 (provisional row, decision E12): R1 = ev
 3. The places that check "the run's altar still stands" accept either altar block (a Trial Altar or the Ascension Altar): the death stash and the pending returns store only the altar's position, not the run's kind.
 4. His idle and walk loops per realm follow the code's naming, `idle`, `idle_p2`, `idle_p3`, `idle_p4` (and the same for `walk`), plus `phase4`: the 2.0 contract's names are final in `CelestialBoss.fullAnimationNames`, so `idle_p1` cannot replace `idle`.
 5. "Shallow water" in the Elements realm is prismarine, not a fluid: a water source on the open islands would flow over the quarters and off the rim.
+6. A player in the Zenith outside any run (a stale chunk, a command) goes to their respawn point: at a login, and, unless creative, below the rescue's line (the floor − 12) instead of the fall rescue (planner's open question 8). A run's player outside the run's box is not that: the run's own step drops them with the "left the arena" line, back to the Ascension Altar (Task 9 fix).
+7. The temporary end has two hooks: `FirstAscendant.finalDamage` turns the blow that reaches 40 % into his death (its dealer's kill, DEATH scene and loot), and `customServerAiStep` ends him the same way when anything else sets his health below the break (`genericKill`, which passes a scene's invulnerability); `ENDS_AT_BREAK` switches both (open question 10). The blow's dealer gets a loot share even under 5 % of the damage dealt, accepted for B3a only (Task 6 review).
+8. The Stars realm turns the floor to star glass and darkens the sky. The client reads his synced phase (`CelestialBoss.PHASE`), so there is no payload. `ascendant/StarsSky` holds the rule: `approach` fades the stars and nebulae to 15 % over 40 ticks and back, and `takesTheStars` is true for a living knight in the Stars realm. `client/ZenithSky` steps it each client tick, in the Zenith, while such a knight is within 96 blocks. `SkyRenderer.FallenStarsEffects` scales its stars, nebulae and fog by it (the fog to half). Outside the Zenith nothing changes (coordinator's answer 11, overruling open question 11).
+9. The Zenith's refusals come in B2b's order and speak of the ascent, under keys of their own (`zenith.celestialascent.*`, through `RunTerms.textPrefix`): the shared checks up to "already in a run", then the Zenith's own (the Void Sovereign beaten, the tier unlocked, a sigil, the tier's cost), then a free arena, and at the start the template (open questions 12, 13).
+10. The constellation chapter's list names The Crown in B3a, because the constellation ships (open question 16).
+11. A Zenith run's returns and deliveries use the Trial's login and delivery lines (`trial.celestialascent.returned`, `trial.celestialascent.delivered`) (open question 17).
+12. His bar and TRANSITION card read `stage2` to `stage5`: the realms' names, then "Ascended" (decision E2, open question 18). The realm cards `realm.<key>` that decision E2 names are in both lang files, but no code reads them in B3a: stage 1 has no card, and `stage2` to `stage4` carry the same text. `AscendantTextTests` keeps them on its list, marked reserved; B3b wires them or drops them (Task 22 review).
+13. `OneShotCap.limit` reads the share of `BossReference.BASE_HEALTH` for every row, so his provisional row keeps the 16-after-armor rule; Task 6 checked first that every earlier row's health is `BASE_HEALTH`, so the ten bosses' caps do not move (open question 19, coordinator's answer 19).
+14. A participant who dies during his DEATH scene gets nothing at the payout: decision H pays those alive and in the arena then (open question 20).
+15. His arena changes happen only on a Zenith throne (`throne()`: the floor under his home is Zenith Stone, read at each realm's setup). Summoned anywhere else he fights with his kit and signatures and changes no block. The Ender realm's pylons stand in as marked spots on the ground, and the Void realm's holes as void zones; decision 26 has both (open question 21).
+16. The lit gate shows the realm (one lamp per realm phase); the blade's colour shows the element (open question 22). A synced byte (`BLADE`, set each AI step) drives `CelestialBoss.boneTint(bone)`, which is no tint by default; `BossRenderer` multiplies the tint into his sword and its children, on the model's pass and the glow's (Task 23).
+17. The echoes' look (`client/EchoLook`): translucent and tinted, the GeckoLib minions through their renderer's colour and render type, the Void Wraith through a small `VexModel` subclass (open question 23).
+18. The shadow's line ("dodge twice", decision J) comes to each player with the first of his shadows they are near (within 48 blocks). An unsaved set holds the players shown, so a player far off at his first shadow, or one who comes later, still sees it once, and nobody sees it twice (Task 22; per player since Task 24). Only a shadow in the Void phase brings it.
+19. JEI's summoning blocks come from one list, `BossSummons.summoningBlocks()` (the Ascension Altar the eleventh); the Zenith Sigil has an info page like the Ascension Seal's. His summon page names his echoes, his nine kinds in turn (`CelestialBoss.shownMinions()`, by default the one `shownMinion()`).
+20. His crown carries four realm gems (`gem_elements_lit`, `gem_ender_lit`, `gem_stars_lit`, `gem_void_lit`) in the realm colours of `Realm`, and only the active realm's gem shows lit. Decision K's list (frost blue, tide teal, storm yellow, magma orange) named the blade's element colours by mistake. The blade's colour shows the current element in the Elements realm. The crown fits his epithet, "Fallen Crown of the Four Realms" (coordinator's answer 6 to open question 6).
+21. The showcase's shots come from the real Zenith (Task 23, `Showcase.b3aShots()`); the coordinator builds the gallery's section B3a from them, outside the plan (decision M15, coordinator's answer 9).
+
+The coordinator's later decisions, from the reviews (22 to 31):
+
+22. **Hazards and blows** (Task 13 fix; PHASE3.md's rule). Each hit carries its class (`hit` and `land(e, damage, pattern, hazard)`, through `CelestialBoss.strike(e, damage, hazard)`). His hazards (`boss_hazard`: past shields, no knockback, no blade rider) are Starfall, the constellations, Imperial Lance's rings, Fourfold Cascade's circles (each with its own element), the pylon beam and its afterglow, the magma patch, the rift's line and the void holes' edges. Every other hit is a blow: the kit, the Verdict's ring, the wave, the storm jump, the blink cuts, the crescent, Void Grasp's ring slash, the echoes. A blade rider and the counter's push come only with a blow that lands, not with one a shield blocks (Task 11 fix). A shadow repeats its hit's class. PHASE3.md's table has his row.
+23. **The warning is the contract** (Task 10 fix 2, Task 13 and 14 fixes): no hit lands outside a warning that stands on its tick. A Verdict whose landing no longer fits at the impact fizzles: gold dust and a hiss of its own, no hit, no shadow. A lunge needs room to start (`KnightMotion.canWalk`). A warning drawn as an attack starts stands until its hit (`untilHit`). The later waves' warnings (Starfall's, the crescent's way back, Crown Strike's later cones) are drawn in their own colour and stand to their hit. The rift opens holes only within its warning, 2 to 15 blocks out.
+24. **The realm spreads in rings** (Task 11 fix). A realm's floor change (the quarters, the star glass, the cracked ring) spreads from its inner edge to its outer one over 12 ticks (`FirstAscendant.spreadOverFloor`, `REALM_SPREAD_TICKS`): some 2000 edits over 12 ticks, not in one. The teardown is instant, and a ring still to come checks the realm's epoch.
+25. **Fixed tags, only the rods to break** (Task 11 fix, Task 12). His realm floors, the lit lamps and the Ender cover (the pillars and the pylons' bodies) are fixed (`ArenaEdits.fixed`, the tag prefix `fixed/`): only a creative player breaks them. Only the pylons' end rods (break both to silence a pylon) and the holes keep plain tags. None of his blocks changes in place: a tool's change or wax on a boss's edit is refused (`TrialEvents.onToolModify`, `onWax`), and the storm quarter is chiseled tuff bricks.
+26. **Marked spots and void zones** (Task 12 fixes, Task 14). Where the arena refuses a pylon, or off a throne, a marked spot on the ground stands in: a column of light, the pylon's clock and warned beam, nothing to silence, its own hint (`ender_marked`). The Ender realm's upkeep (every 20 ticks) raises a pillar column or a pylon a creature kept down, and arms it; a pylon not yet armed fires as a stand-in. Where the arena refuses a hole, or off a throne, a void zone stands in: the hole's warning, then the fall it stands for (`FallRescue.pay`: a fifth of the maximum health, never the last point), its own hint (`void_marked`).
+27. **The realm save** (Task 12 fix). The standing realm is saved with him (`Realm`: its phase, its clock, and each realm's own state: the Ender realm's rods and marked spots, the Void realm's holes in flight). After a reload it carries on from there (`pendingRealm`), and no new echoes come.
+28. **The rift and the shadow in the Void phase only** (Task 16). The rift's holes and the shadow come only in the Void phase (`VoidRealm.inOwnPhase`). A rift borrowed at tier III in the Stars realm still hits as a move, but opens no floor and leaves no shadow, nor its line.
+29. **Tier III's union** (Task 16). In a realm phase below the Void, he draws his realm's moves, the base kit and the next realm's two moves (`FirstAscendant.phaseFor`, its rule `drawPhase`). The Void phase gets nothing extra, a move with a cooldown floor keeps his phase, and his combos keep his phase. The standing realm's signature, arena and floor rules stay its own. His timings export where each attack clip runs at tier III (`tierThreeStages`), which the art script reads (Task 24).
+30. **Echoes** (Task 15 and its fix). With each realm, 2 or 3 of its own minions arrive (`Echoes.arrive`): not while the realm is held, not after a reload, and none while `fights.bossMinions` is off. At most 3 are alive (tier IV 4), each for 400 ticks, at half health, with no loot and no XP. They vanish with their realm, at his death and at his removal. A Void echo serves him past its first owner check, and echoes are looked for over the whole throne (`Echoes.reach`). Their hits are blows.
+31. **His animation seams** (Tasks 18, 19 and their fixes). GeckoLib blends each Euler angle on its own, so his two-block blade, cut mid-swing, would sweep through the floor or through him. The art script checks every seam as GeckoLib plays the file: the loops into every clip that can start from them, every frame of each attack, of the stagger and of his grounding pulse's clip into each scene that can cut them, the attacks' ends into the loops. Where no first frame clears a cut, the Java side pops instead of blending (`CelestialBoss.cutBlendTicks`, his `CUT_POPS`: 41 seams, exported to his timings with `cutMargin`). It always pops into a loop after an attack that ended early, and at the pulse's end. `BossRenderer` and the armour renderer set stage scales on the model's pass only (`!isReRender`), so the glow pass keeps the gem's kindle and the titan armour's core pulse. What stays unchecked is listed with its numbers in `tools/art/bosses/first_ascendant_anims.py`'s module doc: scenes cut by a scene (a command only), the loops into a skipped realm's scenes, and the bake's seam windows (at most 0.4 ms; 0.1 ms where they show more than 20 degrees).
+
+### What B3a built
+
+- **The run refactor (Tasks 2 to 4):**
+  - `TrialRun.Kind`, `RunArena`, `ArenaKind`, slots counted per arena kind;
+  - `RunTerms` (the rush's and the Zenith's);
+  - run links (`TrialRuns.runOf(CelestialBoss)`, `RunLinked`);
+  - either altar is a run's altar, and the Trial and the Zenith are arena dimensions;
+  - the rush guards.
+
+  B2b's 1673 tests passed after each of these tasks.
+- **The Zenith (Tasks 5, 7 to 9):**
+  - the dimension (as the Trial's: a flat void, a fixed night, the Fallen Stars' sky);
+  - the throne template (`tools/make_zenith_arena.py`) and its blocks (Zenith Stone, Seam Stone, Bricks, the realm lamp);
+  - the start at the Ascension Altar with a Zenith Sigil;
+  - the flow: an arrival of 100 ticks, his intro on the dais, a return of 400 ticks counted on the action bar;
+  - his loot through the give/owe path;
+  - the bound sky and the fall rescue.
+- **The knight (Tasks 6, 10 to 16):**
+  - his row in `BOSSES` (provisional) and the temporary end;
+  - the base kit with the riposte;
+  - the four realms with their arena changes and signatures, the Stars realm's darkened sky (client-side, no payload), and the shadow trail;
+  - the realms in classes of their own (`ascendant/realm/`: `RealmHost`, `KnightRealm` and one class per realm; `ascendant/KnightMotion`), a refactor after Task 14 that changed no behaviour;
+  - the echoes;
+  - tier III's union and tier IV's longer hazards.
+- **His look (Tasks 17 to 19, 23):**
+  - the model and its HD texture, with the plates B3b breaks off, and B3b's wings and halo built and hidden;
+  - his realm shown as the lit gem, the element as the blade's colour;
+  - his loops per realm, the scenes and his twelve attack clips;
+  - every seam checked as GeckoLib plays the file, the cuts that fail popped;
+  - the toolkit's fourth stage, proven byte-identical on every other boss, minion and titan.
+- **Proofs and runs (Tasks 20, 21):** one arena proof per realm on the placed throne, a player answering; five end-to-end runs with his AI on.
+- **Texts and JEI (Task 22), and the showcase in the real Zenith (Task 23).**
+
+### His numbers
+
+| What | Value | Where |
+|---|---|---|
+| Thresholds | 0.85, 0.70, 0.55, 0.40 (the last ends him in B3a) | `CelestialBoss.stagesOf("first_ascendant")` |
+| Realm changes | TRANSITION 70 ticks (30 with scenes off), the card naming the realm | the framework |
+| A realm's floor | spreads from its inner edge to its outer one in 12 ticks; restored at once at the teardown | `FirstAscendant.REALM_SPREAD_TICKS` |
+| Elemental Blade | an element every 240 ticks, frost first: frost (Slowness II, 3 s), tide (thrown back 1.8), storm (half to the nearest other player within 6, never under 11), magma (a 3 × 3 patch, 6 s (tier IV 9 s), 8 a pulse); only on a blow that lands | `ElementsRealm` (`ELEMENT_TICKS`), `AscendantDamage` |
+| Pylon beams | first at 40 ticks, every 160, the two pylons 80 apart; warned 30; 56 long from the pylon; 20 a hit; afterglow 40 ticks (tier IV 60), 8 a pulse | `EnderRealm` (`BEAM_*`), `AscendantDamage` |
+| Constellations | first at 60 ticks, every 300; 6, 7, then 8 stars on the ring 6 to 22, 6 + n lines; warned 60, 5 less each time, never under 40; 22 once | `StarsRealm` (`CONSTELLATION_*`) |
+| The Stars realm's sky | stars and nebulae to 15 % over 40 ticks, the fog to half; back over 40 ticks | `StarsSky`, `client/ZenithSky` |
+| Void holes | first at 40 ticks, every 120; four 3 × 3 holes in the ring 23 to 27; warned 40, open 120 (tier IV 180); their edge 6 a pulse | `VoidRealm` (`HOLES_*`, `HOLE_*`) |
+| Shadow | in the Void phase only; 40 ticks after the hit, the hit's damage and class, part of the attack (R2) | `VoidRealm.SHADOW_DELAY` |
+| Echoes | 2 or 3 a realm, at most 3 alive (tier IV 4), 400 ticks, half health, no loot and no XP | `Echoes`, `echoCap()` |
+| Fall rescue | below the floor − 12; `min(maxHealth / 5, health − 1)` of `zenith_fall`; never twice within 10 ticks | `FallRescue` (`GUARD`) |
+| Loot | the Spark of the First 1, Void Asters 2 to 3, the book chance (0.35); the tier rewards as every boss's | `BossDrops` |
+| The Crown | +4 maximum health | `Constellations` |
+| Spark of the First EMC | 600 000 000 (the sigil's from its recipe) | `Ascendant.init` |
+
+### Tests
+
+151 new GameTests, 1673 → 1824: the plan's 99, and 52 more from the review fixes and from tasks that found more to pin (Task 24 adds none).
+
+| Batch | Tests | Tasks |
+|---|---|---|
+| `b3a_run_save` | 6 | 2 and its fix |
+| `b3a_run_start` | 3 | 3 |
+| `b3a_run_links` | 5 | 4 |
+| `b3a_zenith_world` | 5 | 5 |
+| `b3a_skeleton` | 5 | 6 |
+| `b3a_start` | 9 | 7 and its fix |
+| `b3a_flow` | 7 | 8 and its fix |
+| `b3a_flow_crash` | 1 | 8 (the crash test alone: it aborts every run on the server) |
+| `b3a_sky` | 7 | 9 and its fix |
+| `b3a_kit` | 19 | 10 and its two fixes, 14 |
+| `b3a_elements` | 14 | 11 and its fix, 12 |
+| `b3a_ender` | 14 | 12 and its two fixes, 15 |
+| `b3a_ender_refused` | 2 | 12 fix, 14 fix (arena changes off: a batch of its own) |
+| `b3a_stars` | 6 | 13 and its fix |
+| `b3a_void` | 11 | 14 and its fix, 15 |
+| `b3a_void_refused` | 1 | 14 (arena changes off) |
+| `b3a_echoes` | 9 | 15 and its fix |
+| `b3a_echoes_off` | 1 | 15 (boss minions off) |
+| `b3a_tiers` | 7 | 16, 18 |
+| `b3a_art` | 6 | 17 to 19, 19 fix, 23 |
+| `b3a_proofs` | 5 | 20 |
+| `b3a_e2e` | 5 | 21 |
+| `b3a_texts` | 3 | 22 |
+
+The art toolkit's unit tests (`cd tools/art && python -m unittest animkit.test_attacks animkit.test_euler animkit.test_played animkit.test_rig`): 68.
+
+### Notes for B3b
+
+- **The temporary end:** `FirstAscendant.ENDS_AT_BREAK` and its `finalDamage` and `customServerAiStep` overrides go. `FirstAscendantTests.theBreakEndsTheFight` and `aHealthSetBelowTheBreakEndsHimToo` become the break's tests. The break's killing blow gets a loot share even under 5 % of the damage (decision 7): B3b's real death pays by the usual rule.
+- **The TRANSITION's length is fixed in a private method of `CelestialBoss`** (decision E4g, G2): the break's 140 ticks need a small hook.
+- **`FlyingBoss` is a separate base class** (G6): the ascended form flies on a boss that does not extend it.
+- **No hitbox growth** (G5): the synced scale and `refreshDimensions` are B3b's. His model already carries the plates B3b breaks off (shown, `PLATES` in `first_ascendant.py`) and the wings and the halo (hidden, `FirstAscendant.B3B_BONES`; `AscendantLookTests.gemsShowOnlyTheirRealm`).
+- **The scene payload has no free field** (G10): his lines need a new payload or codec field and a protocol bump.
+- **Stage 5's look:** `lookStages()` is 4 for him (`stageLoop` caps there). B3b raises it to 5 and adds the ascended form's loops and `phase5` to the clip set and the toolkit (`animkit` `contract.py`, `clip.py` `HEAD_FREE`, `validate.py` SPEC), as B3a added the fourth stage. His new scenes add seams the art script does not check yet: a scene cut by a scene (decision 31), which Java never pops (it pops a cut into a scene only from an attack, the stagger or the pulse).
+- **The bound sky ends at stage 5** (`SkyBinding` checks `FirstAscendant.ASCENDED`; `SkyTests` pins it).
+- **The realm cards:** the `realm.<key>` lang lines are never read (decision 12): wire them into the TRANSITION card or drop them.
+- **His texts:** `AscendantTextTests.everyLineOfHisIsInBothLanguages` requires every key `LangGen.firstAscendant()` writes on its list, so a hint or line B3b adds there goes on the list too.
+- **The Great Rush:**
+  - It leaves him out through one filter in `Rush` (`NotYet.IN_GREAT`); `TrialPureTests.rushesAndTheirBosses` pins ten bosses. B3b removes the filter and changes the unlock.
+  - It builds the run's arena list (one `RunArena` per stage).
+  - The Trial's best times have no version field, so dropping the old Great Rush times once needs a small mechanism.
+- **`RageTests`** skips him, because rage below 25 % lies past the temporary end. B3b restores his case.
+- **His `BossReference` row is provisional** (a typical hit of 22, a target of 12 000 ticks for the whole fight): B3b's bench measures it with the finale in.
+- **An unpaid participant's trophy claim** (coordinator's answer 20): a participant who dies during his DEATH scene gets nothing at the payout (decision H, decision 14 above), but the B2a trophy claim taken at the kill is spent for them. B3b releases the claim of every participant who is not paid, so that it is not spent for nothing.
+- **The realms' own state** survives their teardown (the Ender realm's rods to place and marked pylons, the Void realm's holes, the Stars realm's last drawn constellation, which `lastConstellation` hides behind its phase check). It is harmless now, because each realm is set up once in a knight's life and its beats check the epoch. If B3b asks whether a realm stands, add an optional `KnightRealm.tearDown()` and reset them there. `RealmHost` exposes `boss()`; consider splitting it if it grows past some 60 methods (some 50 now).
+- **A borrowed move that changes the arena needs the realm phase gate** (decision 28), as the rift's holes have.
+- **The shadow and the lowered phase-4 numbers drift at stage 5:** `crownDamage` lowers from `VOID` up (`>=`), while the shadow's gate is the Void phase alone (`==`).
+- **`untilHit` is right only from an attack's `onStart`:** a helper on the base class, keyed to the attack's game time, would work from any callback.
+- **`raisedByBoss` reads the bottom of a block's edit stack:** it matters only if B3b stacks blocks on edits.
+- **A creative participant below the rescue's line** is brought back onto the throne by the run's branch of the fall rescue, and pays nothing (a creative player takes no damage): decide whether B3b keeps that.
+- **Balance:** Void Grasp's escape margin is thin (a sprinter outruns it, a walker is drawn in); the Light Crescent borrowed at tier III flies through the Ender pillars and pylons (only the beam respects cover).
+- **Polish:** his 11 sub-frame seam windows (phase4's shows the blade 174 degrees off) could go, for him alone, with two keys at the same time through an export hook (`animkit.clip.tkey` cannot write two strings for one time yet).

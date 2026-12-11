@@ -260,8 +260,9 @@ public final class AscendantTierTests {
      * Tier III's union on a placed throne (decision E4; spec §3.4: signature mechanics and arena changes stay in their own
      * phase). In the Stars realm Rift of the Void is his to draw, and it runs there as a move only: its line still caves in
      * on a player under it (a hazard, 20 at his tier), but no floor opens, neither over the star glass nor on what a hole
-     * could take there (the arrival pad's bricks, the floor beyond the glass's 26 blocks), and no shadow follows it: the
-     * holes and the shadow are the Void realm's own. He stands 12 south of C, so his line runs over the pad to 28 out.
+     * could take there (the arrival pad's bricks, the floor beyond the glass's 26 blocks), and no shadow follows it, nor
+     * the shadow's line: the holes and the shadow are the Void realm's own. He stands 12 south of C, so his line runs over
+     * the pad to 28 out.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TIERS, timeoutTicks = 200)
     public static void theRiftInTheStarsRealmLeavesTheFloorWhole(GameTestHelper h) {
@@ -294,6 +295,8 @@ public final class AscendantTierTests {
                 z -> !z.isRemoved() && z.color() == (VoidRealm.SHADOW_COLOUR & 0xFFFFFF)).isEmpty(), "no shadow's warning outside the Void realm"));
         h.runAfterDelay(impact + VoidRealm.SHADOW_DELAY + 5, () -> {
             AscendantKitTests.near(h, AscendantDamage.RIFT * (float) k.damageFactor(), onP[0], "no shadow struck again outside the Void realm");
+            CoreTests.eq(h, 0, TrialTestKit.receivedCount(p, "message.celestialascent.hint.void_shadow", true),
+                    "no shadow's line outside the Void realm: no shadow comes, and the fight's line is not spent");
             CoreTests.eq(h, List.of(), changed(level, c, before), "the floor still whole");
             h.succeed();
         });

@@ -14,6 +14,7 @@ import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
 import com.celestialascent.trial.TrialStash;
 import com.celestialascent.zenith.Realm;
+import com.celestialascent.zenith.ZenithArena;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -75,15 +76,17 @@ public final class ZenithRunTests {
     }
 
     /**
-     * The throne's floor within 30.5 of C (its island), its top and the two layers under it: every block a realm may
-     * change there (the quarters, the star glass and the lanterns under it, the cracked ring, a hole three layers deep).
+     * The throne's floor within {@link ZenithArena#FLOOR_RADIUS} (30.5) of C (its disc), its top and the layers under it,
+     * {@link ZenithArena#FLOOR_THICK} (3) in all: every block a realm may change there (the quarters, the star glass and
+     * the lanterns under it, the cracked ring, a hole three layers deep).
      */
     private static Map<BlockPos, BlockState> floor(ServerLevel level, BlockPos c) {
         Map<BlockPos, BlockState> out = new HashMap<>();
-        for (int dx = -31; dx <= 31; dx++) {
-            for (int dz = -31; dz <= 31; dz++) {
-                if (dx * dx + dz * dz > 30.5 * 30.5) continue;
-                for (int dy = -3; dy <= -1; dy++) out.put(c.offset(dx, dy, dz), level.getBlockState(c.offset(dx, dy, dz)));
+        int r = (int) Math.ceil(ZenithArena.FLOOR_RADIUS);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                if (dx * dx + dz * dz > ZenithArena.FLOOR_RADIUS * ZenithArena.FLOOR_RADIUS) continue;
+                for (int dy = -ZenithArena.FLOOR_THICK; dy <= -1; dy++) out.put(c.offset(dx, dy, dz), level.getBlockState(c.offset(dx, dy, dz)));
             }
         }
         return out;

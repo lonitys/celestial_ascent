@@ -8,7 +8,9 @@ import com.celestialascent.titans.Titans;
 import net.minecraft.data.PackOutput;
 import net.neoforged.neoforge.common.data.LanguageProvider;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public class LangGen extends LanguageProvider {
@@ -35,6 +37,22 @@ public class LangGen extends LanguageProvider {
             }
         }.addTranslations();
         return out;
+    }
+
+    /**
+     * Every key {@link #firstAscendant()} writes, in its order, collected without writing a file: his texts' test
+     * (AscendantTextTests) requires each on its list, his hints too, whose keys carry neither his id nor the Zenith's.
+     */
+    public static List<String> firstAscendantKeys() {
+        List<String> out = new ArrayList<>();
+        LangGen keys = new LangGen(null) {
+            @Override
+            public void add(String key, String value) {
+                out.add(key);
+            }
+        };
+        keys.firstAscendant();
+        return List.copyOf(out);
     }
 
     @Override

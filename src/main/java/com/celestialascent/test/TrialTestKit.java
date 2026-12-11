@@ -363,11 +363,21 @@ final class TrialTestKit {
 
     /** How many lines (chat or action bar) with this key the player was sent: Bosses2Tests.received, counted. */
     static int receivedCount(ServerPlayer p, String key) {
-        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return 0;
+        return receivedCount(p, key, false);
+    }
+
+    /**
+     * How many lines with this key the player was sent, with {@code overlay} only those on the action bar. A test player's
+     * connection keeps every packet; a player without one fails loudly, so a count of none always means none was sent.
+     */
+    static int receivedCount(ServerPlayer p, String key, boolean overlay) {
+        if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) {
+            throw new IllegalStateException(p.getGameProfile().getName() + " has no test connection: its lines are not kept");
+        }
         int n = 0;
         for (Object o : channel.outboundMessages()) {
-            if (o instanceof ClientboundSystemChatPacket chat && chat.content().getContents() instanceof TranslatableContents t
-                    && t.getKey().equals(key)) n++;
+            if (o instanceof ClientboundSystemChatPacket chat && (!overlay || chat.overlay())
+                    && chat.content().getContents() instanceof TranslatableContents t && t.getKey().equals(key)) n++;
         }
         return n;
     }
