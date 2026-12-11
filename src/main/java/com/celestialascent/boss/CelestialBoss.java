@@ -837,7 +837,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * An attack clip counts as played out when "main" takes over within this many ticks of its end (client; the clip's
      * content ends {@link #attackClipLead()} ticks before the clip, and a normal end arrives about a tick after it), so a
-     * normal end never takes {@link #cutBlendTicks}.
+     * normal end never takes {@link #cutBlendTicks}. Exported to the timings of a boss that pops a cut clip
+     * ({@code cutMargin}, next to {@code cutPops}): its art script checks the frames a normal end blends from by it.
      */
     public static final int CUT_MARGIN = 1;
 

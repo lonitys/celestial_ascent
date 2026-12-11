@@ -207,16 +207,19 @@
   },
   "cutPops": {
     "attack.ascendant_lunge": ["stagger", "phase3", "phase4", "death"],
-    "attack.blink_chain": ["stagger", "phase2", "phase3"],
+    "attack.blink_chain": ["stagger", "phase2", "phase3", "phase4", "death"],
     "attack.crown_combo": ["stagger", "phase2", "phase4", "death"],
-    "attack.elemental_cascade": ["stagger"],
-    "attack.elemental_wave": ["stagger"],
-    "attack.imperial_lance": ["stagger", "phase3"],
+    "attack.elemental_cascade": ["stagger", "phase4"],
+    "attack.elemental_wave": ["stagger", "phase4"],
+    "attack.imperial_lance": ["stagger", "phase3", "phase4", "death"],
     "attack.riposte_stance": ["stagger", "phase4"],
-    "attack.star_crescent": ["stagger", "phase3", "phase4"],
+    "attack.star_crescent": ["stagger", "phase3", "phase4", "death"],
+    "attack.starfall": ["death"],
     "attack.verdict": ["stagger", "phase2", "phase3", "phase4", "death"],
     "attack.void_grasp": ["stagger", "phase4"],
     "attack.void_rift": ["stagger", "phase4"],
+    "phase": ["phase2", "phase4", "death"],
     "stagger": ["phase4"]
-  }
+  },
+  "cutMargin": 1
 }

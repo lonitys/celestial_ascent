@@ -193,23 +193,29 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     }
 
     /**
-     * The scene clips each of his attack clips, and his stagger, pops into when a scene cuts it short
-     * ({@link #cutBlendTicks}): the seams the scenes' first frames do not clear (tools/art/bosses/first_ascendant_anims.py
-     * blends every frame of each cut clip into each scene's first frame as GeckoLib does and refuses any other seam that
-     * takes the blade into the floor or his body). Exported to his timings ({@code cutPops}), which the art script reads.
+     * The scene clips each of his attack clips, his stagger and his grounding pulse's clip ("phase", BossAi's
+     * GROUNDING_PULSE: he has no clip of its own for it) pop into when a scene cuts them short ({@link #cutBlendTicks}):
+     * the seams the scenes' first frames do not clear (tools/art/bosses/first_ascendant_anims.py blends every frame of
+     * each cut clip into each scene's first frame as GeckoLib does and refuses any other seam that takes the blade into
+     * the floor or his body). The scenes include those after a realm skipped: a realm change into a later realm than the
+     * next, or the death in a realm before the last, which a command reaches (it can end the fight in any realm, and
+     * beginPhase jumps realms when enough health goes between two of his steps). Exported to his timings
+     * ({@code cutPops}), which the art script reads.
      */
     public static final Map<String, List<String>> CUT_POPS = Collections.unmodifiableSortedMap(new TreeMap<>(Map.ofEntries(
             Map.entry("attack.crown_combo", List.of("stagger", "phase2", "phase4", "death")),
             Map.entry("attack.ascendant_lunge", List.of("stagger", "phase3", "phase4", "death")),
             Map.entry("attack.verdict", List.of("stagger", "phase2", "phase3", "phase4", "death")),
             Map.entry("attack.riposte_stance", List.of("stagger", "phase4")),
-            Map.entry("attack.elemental_cascade", List.of("stagger")),
-            Map.entry("attack.elemental_wave", List.of("stagger")),
-            Map.entry("attack.blink_chain", List.of("stagger", "phase2", "phase3")),
-            Map.entry("attack.imperial_lance", List.of("stagger", "phase3")),
-            Map.entry("attack.star_crescent", List.of("stagger", "phase3", "phase4")),
+            Map.entry("attack.elemental_cascade", List.of("stagger", "phase4")),
+            Map.entry("attack.elemental_wave", List.of("stagger", "phase4")),
+            Map.entry("attack.blink_chain", List.of("stagger", "phase2", "phase3", "phase4", "death")),
+            Map.entry("attack.imperial_lance", List.of("stagger", "phase3", "phase4", "death")),
+            Map.entry("attack.starfall", List.of("death")),
+            Map.entry("attack.star_crescent", List.of("stagger", "phase3", "phase4", "death")),
             Map.entry("attack.void_grasp", List.of("stagger", "phase4")),
             Map.entry("attack.void_rift", List.of("stagger", "phase4")),
+            Map.entry("phase", List.of("phase2", "phase4", "death")),
             Map.entry("stagger", List.of("phase4")))));
 
     /** {@link #cutBlendTicks}' pop: no blend at all. */
@@ -217,11 +223,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
 
     /**
      * Out of a clip cut short, "main" pops ({@link #CUT_BLEND}) instead of blending: always into the loop after an attack
-     * that ended early (the target lost), and into a scene where his {@link #CUT_POPS} say so. GeckoLib turns each
-     * Euler angle on its own from the frame last shown, and his two-block blade, cut mid-swing, would sweep through the
-     * floor or through him on the way. The trade-off, only in these cases: a pop, and the scene's clip runs up to
-     * {@link #clipLag()} - 1 ticks ahead of the effects the server times to it ({@link #sceneTickOf} counts the full
-     * blend).
+     * that ended early (the target lost) or whose clip outlasts it (his grounding pulse's "phase"), and into a scene where
+     * his {@link #CUT_POPS} say so. GeckoLib turns each Euler angle on its own from the frame last shown, and his
+     * two-block blade, cut mid-swing, would sweep through the floor or through him on the way. The trade-off, only in
+     * these cases: a pop, and the scene's clip runs up to {@link #clipLag()} - 1 ticks ahead of the effects the server
+     * times to it ({@link #sceneTickOf} counts the full blend).
      */
     @Override
     public int cutBlendTicks(String cutClip, AnimState next, String nextClip) {

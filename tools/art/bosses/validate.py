@@ -16,7 +16,8 @@ against its timings instead (animkit.contract): every attack clip as long as its
 scenes, and every attack starting and ending on the base pose of the lowest stage it runs in.
 
 A boss whose entry says "played" also gets its anim script's own checks of the committed file as GeckoLib plays it
-(``played_check``: the First Ascendant's blade against the floor and his body in every clip and every seam between clips).
+(``played_check``: the First Ascendant's blade against the floor and his body in every clip and every seam between clips,
+and the bake's seam windows).
 
 The family's boss minions (MINIONS, both lanes' under one contract) are checked by check_minion: the entry against
 BossMinion's five clips and the minion's Java class (move loop, swing and spawn lengths), the geo as a boss's with the
@@ -393,8 +394,8 @@ def check_boss(name, spec, R):
 def check_played(name, anim, R):
     """A boss whose entry says "played": its anim script's own checks of the file as GeckoLib plays it
     (``<boss>_anims.played_check``, which its export also runs before writing: the First Ascendant's blade against the
-    floor and his body in every clip and every seam between clips, his cloth against the floor) on the committed file,
-    each failure an error."""
+    floor and his body in every clip and every seam between clips, his cloth against the floor, the bake's seam windows)
+    on the committed file, each failure an error."""
     import importlib
     mod = importlib.import_module(f"{name}_anims")
     strict, mod.STRICT = mod.STRICT, False

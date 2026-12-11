@@ -28,7 +28,8 @@ import java.util.Map;
  *       {@link CelestialBoss#clipLag()});</li>
  *   <li>what the boss adds itself ({@link CelestialBoss#exportTimings}): model points the gameplay and a clip share (the
  *       grasp's hand), beats of an attack or a scene clip (several impacts, a throw, the death's cracks), and the scene
- *       clips a clip cut short pops into ({@code cutPops}, written only for a boss that has any).</li>
+ *       clips a clip cut short pops into ({@code cutPops}, written only for a boss that has any, with
+ *       {@link CelestialBoss#CUT_MARGIN} as {@code cutMargin}).</li>
  * </ul>
  * The GameTest {@code TimingsTests.timingsFilesAreCurrent} fails while a checked-in file differs from the live values;
  * {@code ./gradlew runGameTestServer -PwriteTimings} writes them all.
@@ -174,7 +175,10 @@ public final class BossTimings {
         o.add("points", x.pointsJson());
         o.add("beats", x.beatsJson());
         JsonObject pops = x.cutPopsJson();
-        if (pops != null) o.add("cutPops", pops); // only a boss that pops a cut clip (the others' files stay as they were)
+        if (pops != null) { // only a boss that pops a cut clip (the others' files stay as they were)
+            o.add("cutPops", pops);
+            o.addProperty("cutMargin", CelestialBoss.CUT_MARGIN);
+        }
         return o;
     }
 

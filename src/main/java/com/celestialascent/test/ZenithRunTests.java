@@ -48,10 +48,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * B3a Task 21 (decision L): ZENITH runs from start to end with the knight's AI on (ZenithTestKit.liveThroneRun): the
- * whole ascent through his four realms to the break, a death, the lost fight, a stop in the middle of a realm, a logout
- * and the login after it. Every realm here is set up for real (never held quiet), so 2 or 3 echoes come with each
- * (Task 15); no test measures his damage on a player, so their blows decide nothing, and the whole ascent counts them.
+ * ZENITH runs from start to end with the knight's AI on (decision L; ZenithTestKit.liveThroneRun): the whole ascent
+ * through his four realms to the break, a death, the lost fight, a stop in the middle of a realm, a logout and the login
+ * after it. Every realm here is set up for real (never held quiet), so 2 or 3 echoes come with each; no test measures
+ * his damage on a player, so their blows decide nothing, and the whole ascent counts them.
  * Only the whole ascent strikes him (ZenithTestKit.defeat), after asserting that no riposte is open.
  */
 @GameTestHolder(CelestialAscent.MODID)

@@ -36,6 +36,10 @@ What is here:
   minion's death tumble, a plate spun once round in a stage change): each model lists its own, explicitly, ``()`` where
   nothing spins, and nothing else is spared. ``check`` refuses a list with anything but such pairs, a bone the model
   lacks or an animation the file lacks (``check_spins``).
+- ``seam_windows(data, rests)``: the seams of an exported animation file (two neighbouring keys of one rotation on two
+  triples), each with its window (its two keys) and what a frame inside it shows (``window``). A seam is as short as the
+  bake allows, so a frame seldom lands inside it and never two; a model's own checks can bound them (the First
+  Ascendant's: every window narrower than a frame at 144 frames a second).
 
 Tests: ``cd tools/art && python -m unittest animkit.test_euler``.
 """
@@ -638,3 +642,45 @@ def check(data, rests=None, label="animation", spins=(), bones=None):
              f"{path:g} deg for a {direct:g} deg change)" for n, b, t0, t1, raw, best, path, direct in hits]
     assert not hits, f"{label}: {len(hits)} rotation key pair(s) take the long way round:\n" + "\n".join(lines)
     return hits
+
+
+# A seam (``seam_windows``): two neighbouring keys whose triples differ by this much on some axis (degrees) while the
+# bone turns no more than SEAM_SAME between them.
+SEAM_JUMP = 90.0
+SEAM_SAME = 5.0
+
+
+def _pre_post(v):
+    """A rotation key's (pre, post) triples, or None for a key that is no triple."""
+    if isinstance(v, dict):
+        post = v.get("post", v.get("vector", v.get("pre")))
+        pre = v.get("pre", post)
+    else:
+        pre = post = v
+    ok = lambda x: isinstance(x, list) and len(x) == 3 and all(isinstance(c, (int, float)) for c in x)
+    return (np.asarray(pre, dtype=float), np.asarray(post, dtype=float)) if ok(pre) and ok(post) else None
+
+
+def seam_windows(data, rests=None, jump=SEAM_JUMP, same=SEAM_SAME):
+    """The seams of an animation file (its parsed JSON): each pair of neighbouring rotation keys of a bone whose triples
+    differ by ``jump`` degrees or more on some axis while the bone turns less than ``same`` degrees between them, a
+    switch of Euler triple (``settle``'s at a lock pass, its whole turns ``TURN_SEAM`` long, the export's spin wraps; a
+    whole turn on purpose between two keys far apart shows up too, as a wide window). GeckoLib lerps each angle across
+    it, so a frame that lands inside the window shows the bone turned off its path (``window``). rests: {bone: rest
+    rotation} from the geo (bones not in it rest at 0). Returns [(animation, bone, t0, t1, shows)]: the window's keys
+    (seconds) and the most the bone shows turned within it (degrees)."""
+    rests = rests or {}
+    out = []
+    for name, a in data["animations"].items():
+        for bone, chs in a.get("bones", {}).items():
+            ch = chs.get("rotation") if isinstance(chs, dict) else None
+            if not isinstance(ch, dict) or "vector" in ch or "post" in ch:
+                continue
+            rest = np.asarray(rests.get(bone, (0.0, 0.0, 0.0)), dtype=float)
+            ks = sorted(((float(t), _pre_post(v)) for t, v in ch.items()), key=lambda kv: kv[0])
+            ks = [(t, v) for t, v in ks if v is not None]
+            for (t0, (_, v0)), (t1, (v1, _)) in zip(ks, ks[1:]):
+                if np.max(np.abs(v1 - v0)) < jump or angle(rot(rest + v0), rot(rest + v1)) >= same:
+                    continue
+                out.append((name, bone, t0, t1, window(v0, v1, rest)))
+    return out

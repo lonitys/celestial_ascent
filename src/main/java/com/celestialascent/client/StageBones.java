@@ -15,8 +15,8 @@ public final class StageBones {
     }
 
     /**
-     * {@code scale} false leaves the shown parts' scale as it is (a layer's re-render of a boss, client.BossRenderer: it
-     * draws the scale the model's own pass set).
+     * {@code scale} false leaves the shown parts' scale as it is (a layer's re-render, client.BossRenderer and
+     * armor.client.CelestialArmorRenderer: it draws the scale the model's own pass set).
      */
     public static void apply(BakedGeoModel model, int stage, float grow2, float grow3, boolean scale) {
         for (GeoBone b : model.topLevelBones()) visit(b, stage, grow2, grow3, scale);

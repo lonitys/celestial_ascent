@@ -3,6 +3,7 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAnimations;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossClips;
@@ -217,18 +218,24 @@ public final class AscendantLookTests {
     }
 
     /**
-     * Out of a clip cut short, every other boss blends exactly as before (cutBlendTicks answers its normal length for every
-     * state and clip); he pops into the loop after an attack that ended early, and into the scenes his CUT_POPS name for
-     * an attack clip or the stagger, and blends into every other scene at his normal length.
+     * Out of a clip cut short, every other boss blends exactly as before: no class of theirs below CelestialBoss declares
+     * cutBlendTicks (his alone does), and the default answers the normal length (for every state, a sample of clips). He
+     * pops into the loop after an attack that ended early, also on a frame where his state still says ATTACK (the stop
+     * arrives before the state), and after his grounding pulse (its clip "phase" outlasts it), and into the scenes his
+     * CUT_POPS name for an attack clip, the stagger or "phase", and blends into every other scene at his normal length.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ART)
     public static void cutClipsBlendAsBeforeButHis(GameTestHelper h) {
         int others = 0;
+        List<String> overrides = new ArrayList<>();
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
             if (!EntityType.getKey(type).getNamespace().equals(CelestialAscent.MODID)) continue;
             if (!(type.create(h.getLevel()) instanceof CelestialBoss b) || b instanceof FirstAscendant) continue;
             others++;
             String id = EntityType.getKey(type).getPath();
+            for (Class<?> c = b.getClass(); c != CelestialBoss.class; c = c.getSuperclass()) {
+                if (declaresCutBlendTicks(c)) overrides.add(id + ": " + c.getName());
+            }
             List<String> cuts = new ArrayList<>(b.moveset().stream().map(BossAttack::animationName).toList());
             cuts.add("stagger");
             cuts.add(null);
@@ -242,12 +249,17 @@ public final class AscendantLookTests {
             b.discard();
         }
         h.assertTrue(others >= 10, "the ten other bosses checked, was " + others);
+        CoreTests.eq(h, List.of(), overrides, "classes but his that declare cutBlendTicks");
+        h.assertTrue(declaresCutBlendTicks(FirstAscendant.class), "his class declares cutBlendTicks");
         FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
         h.assertTrue(k.mainBlendTicks() != FirstAscendant.CUT_BLEND, "his pop is shorter than his blend");
         List<String> cuts = new ArrayList<>(k.moveset().stream().map(BossAttack::animationName).toList());
+        String pulse = BossAnimations.pick(k.animationChain(BossAi.GROUNDING_PULSE.animationName()), BossClips.read("first_ascendant")::containsKey);
+        CoreTests.eq(h, "phase", pulse, "his grounding pulse plays phase");
+        cuts.add(pulse);
         for (String cut : cuts) {
-            for (CelestialBoss.AnimState loop : List.of(CelestialBoss.AnimState.IDLE, CelestialBoss.AnimState.MOVE)) {
-                CoreTests.eq(h, FirstAscendant.CUT_BLEND, k.cutBlendTicks(cut, loop, "idle_p2"), cut + ": an early end pops into the loop");
+            for (CelestialBoss.AnimState loop : List.of(CelestialBoss.AnimState.IDLE, CelestialBoss.AnimState.MOVE, CelestialBoss.AnimState.ATTACK)) {
+                CoreTests.eq(h, FirstAscendant.CUT_BLEND, k.cutBlendTicks(cut, loop, "idle_p2"), cut + ": an early end pops into the loop (" + loop + ")");
             }
         }
         cuts.add("stagger");
@@ -263,6 +275,16 @@ public final class AscendantLookTests {
         for (String cut : FirstAscendant.CUT_POPS.keySet()) h.assertTrue(cuts.contains(cut), "CUT_POPS names his clip " + cut);
         k.discard();
         h.succeed();
+    }
+
+    /** Whether a class itself declares (overrides) cutBlendTicks. */
+    private static boolean declaresCutBlendTicks(Class<?> c) {
+        try {
+            c.getDeclaredMethod("cutBlendTicks", String.class, CelestialBoss.AnimState.class, String.class);
+            return true;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
     }
 
     /** Converted: his file has every clip of his 2.0 set, the 1.x "phase", and each attack's own clip as long as its attack. */

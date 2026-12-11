@@ -13,7 +13,9 @@
   branch where that turns less, keeps a held solved pose still (on its own triple where a stage pose under it changes
   between its keys), scales a share of it after the choice, and sees what the clip already sums on the channel. Each
   test wins by a margin (10 degrees and more) over what the wrong choice would turn, so a keys() that drops one of
-  these looks fails.
+  these looks fails;
+- ``seam_windows`` finds the seams of a file (whole turns, a branch switch at the lock, over a rest rotation) with what
+  a frame inside each shows, and leaves plain keys, real turns and pre/post steps alone.
 
     cd tools/art && python -m unittest animkit.test_euler -v
 """
@@ -376,6 +378,40 @@ class Keys(unittest.TestCase):
         alone = euler.keys(self.Clip("bare", 1.0), "b", [(0.0, (0, 0, 0)), (0.5, euler.free(solved)), (1.0, (0, 0, 0))])
         self.assertLess(self.path(got, other=other), self.path(alone, other=other) - 10.0)
         self.assertLess(angle(rot(got[1][1]), rot(solved)), 1e-4)
+
+
+class SeamWindows(unittest.TestCase):
+    """``seam_windows`` finds a settle seam of whole turns and one of branches at the lock, with their windows and what
+    a frame inside each shows; plain keys, a real big turn and a pre/post step are no seams."""
+
+    def file(self, keys, rests=None):
+        return euler.seam_windows({"animations": {"clip": {"bones": {"b": {"rotation": keys}}}}}, rests)
+
+    def test_a_whole_turn_seam(self):
+        got = self.file({"0.0": [0, 0, 0], "0.5": [10, 20, 0], "0.5001": [370, 380, 0], "1.0": [380, 400, 0]})
+        self.assertEqual(1, len(got))
+        name, bone, t0, t1, shows = got[0]
+        self.assertEqual(("clip", "b", 0.5, 0.5001), (name, bone, t0, t1))
+        self.assertGreater(shows, 170.0)
+
+    def test_a_branch_seam_at_the_lock_shows_little(self):
+        a = np.array([30.0, 89.0, 10.0])
+        b = euler.branches(a)[1]
+        got = self.file({"0.0": [0, 0, 0], "0.4": list(a), "0.4004": list(b), "1.0": list(b)})
+        self.assertEqual(1, len(got))
+        self.assertLess(got[0][4], euler.INVISIBLE)
+
+    def test_over_a_rest_rotation(self):
+        rest = (10.0, 30.0, 0.0)
+        a = np.array([20.0, 50.0, -40.0])
+        b = euler.branches(a, rest)[1]
+        got = self.file({"0.0": list(a), "0.2": list(b)}, {"b": rest})
+        self.assertEqual(1, len(got))
+        self.assertEqual([], self.file({"0.0": list(a), "0.2": list(b)}))   # without its rest: another rotation, no seam
+
+    def test_plain_keys_a_real_turn_and_a_step_are_no_seams(self):
+        self.assertEqual([], self.file({"0.0": [0, 0, 0], "0.5": [60, 20, 0], "1.0": [0, 175, 0]}))
+        self.assertEqual([], self.file({"0.0": [0, 0, 0], "0.5": {"pre": [0, 0, 0], "post": [360, 0, 0]}, "1.0": [360, 0, 0]}))
 
 
 if __name__ == "__main__":

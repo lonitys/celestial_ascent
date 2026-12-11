@@ -18,29 +18,44 @@ two-handed blow (``hilt``). Every clip is checked as it is made (``finish``): no
 floor at any half tick (``blade_check``), the blade no deeper than a plate's brush into his trunk, head, plates or legs
 (``body_check``). The bake samples finer wherever GeckoLib's per-angle lerp between two keys would turn the blade off
 its path. The written file is checked as GeckoLib plays it, by the export before it writes the file and by validate.py
-on the committed one (``played_check``): every clip at 4 samples a clip tick (``file_check``: the blade against the
-floor and his body, his cloth's corners against the floor) and every seam between clips (``blend_check``).
+on the committed one (``played_check``, on animkit.played's batches): every clip at 4 samples a clip tick
+(``file_check``: the blade against the floor and his body, his cloth's corners against the floor), every seam between
+clips (``blend_check``) and the bake's own seams (``window_check``).
 
 **Blends between clips.** GeckoLib blends from the frame last shown into the next clip's first frame, each Euler angle,
 offset and scale lerped on its own (the same path at any blend length). ``blend_check`` checks, as the file plays: the
 postures' blends (rest and each realm's, each realm's and the next one's); every frame of every loop into the first
-frame of each clip that can start from it; every frame of every attack, and of the stagger, into the first frame of each
-scene that can cut it; the scenes where their own state ends them; each attack's last ``lead`` + ``CUT_MARGIN`` ticks
-into the loops of its realms and into a combo's next link. No blend may take the blade below the floor or deeper than
-BODY_TOL into him, and one between postures or out of a loop or an attack's end may sweep it at most SWEEP_MAX beyond its
-shortest turn. The postures' sword triples (``POSE``) clear all of theirs. A cut lands mid-swing, which no single first
-frame clears from every frame of every attack: the death's and the change into Ender's lift the blade (``DEATH_SWORD``,
-``PHASE_OPEN``), which clears 16 of the 46 cut seams with the realm changes' and the stagger's own first frames. The
-other 30 the Java side pops instead of blending (FirstAscendant.CUT_POPS, CelestialBoss.cutBlendTicks; exported to the
-timings, ``CUT_POPS`` here): every cut into the stagger but Starfall's, and the worst blend of them would have taken the
-blade 14.4 below the floor (Blink Chain into the stagger) and 6.2 into him (the crescent into the stagger). So does an
-attack that ends early into a loop (the target lost), always. What that leaves, not checked here:
+frame of each clip that can start from it (his grounding pulse's ``PULSE`` too); every frame of every attack, of the
+stagger and of ``PULSE`` into the first frame of each scene that can cut it, a realm skipped too; the scenes where their
+own state ends them, into the idle and the walk; each attack's last ``lead`` + ``CUT_MARGIN`` ticks, and a frame at 30
+frames a second before them (``LATE_FRAME``), into the loops of its realms and into a combo's next link. No blend may
+take the blade below the floor or deeper than BODY_TOL into him, and one between postures or out of a loop or an
+attack's end may sweep it at most SWEEP_MAX beyond its shortest turn. The postures' sword triples (``POSE``) clear all
+of theirs. A cut lands mid-swing, which no single first frame clears from every frame of every attack: the death's and
+the change into Ender's lift the blade (``DEATH_SWORD``, ``PHASE_OPEN``), which clears 22 of the 63 cut seams with the
+realm changes' and the stagger's own first frames. The other 41 the Java side pops instead of blending
+(FirstAscendant.CUT_POPS, CelestialBoss.cutBlendTicks; exported to the timings, ``CUT_POPS`` here): every cut into the
+stagger but Starfall's and the pulse's, and the worst blend of them would have taken the blade 14.4 below the floor
+(Blink Chain into the stagger) and 6.2 into him (the crescent into the stagger). So does an attack that ends early into
+a loop (the target lost), always, and the pulse at every end (its clip outlasts it). What that leaves, not checked here:
 
 - a pop, and a scene clip that runs up to 5 ticks ahead of the effects the server times to it, in those cuts only;
-- a client that judges an attack played out when it was cut more than CUT_MARGIN ticks before its end (a stop that
-  arrives late) blends at full length from that frame; only the last ``lead`` + ``CUT_MARGIN`` ticks are checked;
+- a normal end blends from the frame the client shows as "main" takes over, which it judges by its own clock: a stop
+  that arrives late shows a later frame, still in the end window, but below 30 frames a second a client can blend from
+  up to a frame before the window;
 - a scene that ends more than JITTER ticks off the server's tick on a client blends from frames outside its checked
   window;
+- a command can end the fight in any realm or skip a realm (FirstAscendant.beginPhase jumps realms when enough of his
+  health goes between two of his steps, which the per-hit cap keeps out of reach in survival): every cut into those
+  scenes is checked and pops where it fails (Imperial Lance into the death would take the blade 5.46 below the floor),
+  but the loops' blends into the scenes of a realm they skip are not, and some fail: idle_p3 and walk_p3 into the death
+  take the blade 5.8 into his body and sweep it 94 and 97 degrees beyond its shortest turn, idle and walk into the death
+  sweep it 32 and 35;
+- the bake's own seams (a switch of Euler triple between two keys 0.1 to 0.4 ms apart, ``window_check``) show the blade
+  off its path in a frame that lands inside one: up to 174 degrees in phase4 (clip tick 45.56), 130 in Void Grasp, 119 in
+  the riposte, 72 in the Verdict, under 15 elsewhere. Each window is narrower than a frame at 144 frames a second
+  (``window_check`` refuses a wider one), so a play shows one in a single frame at most: at 60 frames a second in 0.6 %
+  of the plays;
 - a trigger that replaces a running attack clip never happens for him (his rules start an attack only when he is free,
   and a combo goes on only at its links' normal ends, which are checked).
 
@@ -61,6 +76,7 @@ from scipy.spatial.transform import Rotation, Slerp
 import geo_preview as gp
 from animkit import attacks
 from animkit import euler
+from animkit import played as pl
 from animkit import rig as rk
 from animkit import timings
 from animkit.clip import Clip, Track, ease
@@ -485,250 +501,63 @@ CLOTH_FLOOR = 0.0
 # most of a circle round him.
 SWEEP_MAX = 30.0
 # The cut seams the Java side pops instead of blending (FirstAscendant.CUT_POPS, the timings' "cutPops"): {cut clip (an
-# attack's, or the stagger): (scene clips)}.
+# attack's, the stagger, the grounding pulse's PULSE): (scene clips)}.
 CUT_POPS = {clip: tuple(scenes) for clip, scenes in TIMINGS.data.get("cutPops", {}).items()}
 # An attack clip within this many ticks of its content's end counts as played out when "main" takes over, which then blends
-# from it at its full length (CelestialBoss.CUT_MARGIN: the client judges by the clip time it shows, so the frames it
-# blends from are the clip's last lead + CUT_MARGIN ticks).
-CUT_MARGIN = 1
+# from it at its full length (CelestialBoss.CUT_MARGIN, the timings' "cutMargin"). The client judges by its own clock (how
+# long "main" stood aside), so the frames it blends from are the clip's last lead + CUT_MARGIN ticks, and up to a render
+# frame before them: GeckoLib starts the clip's own tick on the first frame past its blend, so the clip shows that much
+# less than the time judged. The end windows open LATE_FRAME earlier (ticks: a frame at 30 frames a second).
+CUT_MARGIN = TIMINGS.data["cutMargin"]
+LATE_FRAME = 20 / 30
+# The clip his grounding pulse plays (BossAi.GROUNDING_PULSE, the AI's anti-air answer for a boss with no such move of its
+# own: "attack.grounding_pulse", else "phase", CelestialBoss.animationChain; he has no clip of his own for it). Any of his
+# loops can start it; the stagger, any realm change and the death can cut it at any frame (the clip outlasts the pulse,
+# whose stop can arrive late); its normal end always pops into the loop (cut short of its clip).
+PULSE = "phase"
 # Ticks either way that a scene's end may reach a client off the server's tick (the network): its clip is cut that much
 # earlier or later.
 JITTER = 2
-_CORNERS = {}
-
-
-def _corners(bone):
-    """The corners of a bone's cubes in model space at the bind pose (inflated)."""
-    if bone not in _CORNERS:
-        b = next(x for x in rig().geo["bones"] if x["name"] == bone)
-        pts = []
-        for cube in b.get("cubes", []):
-            o, s = np.asarray(cube["origin"], float), np.asarray(cube["size"], float)
-            inf = float(cube.get("inflate", 0))
-            cm = gp.cube_matrix(np.eye(4), cube)
-            for d in np.ndindex(2, 2, 2):
-                pts.append((cm @ np.r_[o - inf + (s + 2 * inf) * np.array(d), 1.0])[:3])
-        _CORNERS[bone] = np.array(pts)
-    return _CORNERS[bone]
-
-
-def _sword_corners():
-    return _corners("sword")
-
-
-def _rots(e):
-    """geo_preview.rot_b for many triples: (N, 3) Bedrock degrees -> (N, 3, 3)."""
-    rx, ry, rz = (np.radians(e[:, k]) for k in range(3))
-    ca, sa, cb, sb, cc, sc = np.cos(-rz), np.sin(-rz), np.cos(ry), np.sin(ry), np.cos(-rx), np.sin(-rx)
-    return np.stack([np.stack([ca * cb, ca * sb * sc - sa * cc, ca * sb * cc + sa * sc], -1),
-                     np.stack([sa * cb, sa * sb * sc + ca * cc, sa * sb * cc - ca * sc], -1),
-                     np.stack([-sb, cb * sc, cb * cc], -1)], -2)
-
-
-class _Kin:
-    """The checks' kinematics: the model-space frames of the sword, BODY and CLOTH (and their ancestors) for many poses at
-    once, as geo_preview.bone_matrices has them. A batch of n poses is {bone: {channel: (n, 3)}}, a channel it lacks at
-    rest."""
-
-    def __init__(self, geo):
-        self.bones = {b["name"]: b for b in geo["bones"]}
-        self.order = []
-        for n in ("sword",) + BODY + CLOTH:
-            chain = []
-            while n in self.bones and n not in self.order and n not in chain:
-                chain.append(n)
-                n = self.bones[n].get("parent")
-            self.order += [b for b in reversed(chain) if b not in self.order]
-        self.boxes_of = {}
-        for n in ("sword",) + BODY:
-            out = []
-            for cube in self.bones[n].get("cubes", []):
-                cm = gp.cube_matrix(np.eye(4), cube)
-                o, s = np.asarray(cube["origin"], float), np.asarray(cube["size"], float)
-                inf = float(cube.get("inflate", 0))
-                out.append(((cm @ np.r_[o - inf + (s + 2 * inf) / 2, 1.0])[:3], cm[:3, :3].copy(), (s + 2 * inf) / 2))
-            self.boxes_of[n] = out
-
-    def frames(self, pose, n):
-        """{bone: (L (n, 3, 3), t (n, 3))}: each bone's linear part and offset in model space."""
-        out = {}
-        for name in self.order:
-            b, bp = self.bones[name], pose.get(name, {})
-            piv = np.asarray(b.get("pivot", [0, 0, 0]), float)
-            rot = np.asarray(b.get("rotation", [0, 0, 0]), float) + (bp["rotation"] if bp.get("rotation") is not None else 0.0)
-            R = _rots(np.broadcast_to(rot, (n, 3)))
-            if bp.get("scale") is not None:
-                R = R * np.asarray(bp["scale"], float)[:, None, :]
-            pos = bp["position"] if bp.get("position") is not None else 0.0
-            t = pos + piv - R @ piv
-            if b.get("parent") in out:
-                Lp, tp = out[b["parent"]]
-                R, t = Lp @ R, np.einsum("nij,nj->ni", Lp, t) + tp
-            out[name] = (R, np.broadcast_to(t, (n, 3)))
-        return out
-
-    def _boxes(self, F, bones):
-        C, A, H = [], [], []
-        for name in bones:
-            L, t = F[name]
-            for c, a, h in self.boxes_of[name]:
-                ax = L @ a
-                nn = np.maximum(np.linalg.norm(ax, axis=1), 1e-9)
-                C.append(np.einsum("nij,j->ni", L, c) + t)
-                A.append(ax / nn[:, None, :])
-                H.append(h * nn)
-        return np.stack(C, 1), np.stack(A, 1), np.stack(H, 1)
-
-    def measure(self, pose, n, blade=False):
-        """Per pose: the lowest corner of the sword's boxes, the deepest overlap of the sword with BODY (animkit.check's
-        depth), and with ``blade`` the blade's direction."""
-        F = self.frames(pose, n)
-        L, t = F["sword"]
-        low = (np.einsum("nij,kj->nki", L, _sword_corners()) + t[:, None, :])[..., 1].min(1)
-        deep = _deepest(*self._boxes(F, ("sword",)), *self._boxes(F, BODY))
-        if not blade:
-            return low, deep
-        d = L @ BLADE
-        return low, deep, d / np.linalg.norm(d, axis=1)[:, None]
-
-    def cloth_low(self, pose, n):
-        """Per pose and cloth bone: the lowest corner of its planes."""
-        F = self.frames(pose, n)
-        return {b: (np.einsum("nij,kj->nki", F[b][0], _corners(b)) + F[b][1][:, None, :])[..., 1].min(1) for b in CLOTH}
-
-
-def _sat(ca, aa, ha, cb, ab, hb):
-    """animkit.check.depth for pairs of boxes, one pair a row: centres (P, 3), axes (P, 3, 3) as columns, half sizes
-    (P, 3)."""
-    T = cb - ca
-    axes = [aa[:, :, i] for i in range(3)] + [ab[:, :, j] for j in range(3)]
-    axes += [np.cross(aa[:, :, i], ab[:, :, j]) for i in range(3) for j in range(3)]
-    best = np.full(len(T), np.inf)
-    for ax in axes:
-        ln = np.linalg.norm(ax, axis=1)
-        ok = ln > 1e-6
-        u = ax / np.where(ok, ln, 1.0)[:, None]
-        ra = sum(ha[:, i] * np.abs(np.einsum("pk,pk->p", u, aa[:, :, i])) for i in range(3))
-        rb = sum(hb[:, j] * np.abs(np.einsum("pk,pk->p", u, ab[:, :, j])) for j in range(3))
-        best = np.where(ok, np.minimum(best, ra + rb - np.abs(np.einsum("pk,pk->p", T, u))), best)
-    return np.where((ha.min(1) < 0.05) | (hb.min(1) < 0.05), -np.inf, best)
-
-
-def _deepest(ca, aa, ha, cb, ab, hb):
-    """Per pose, the deepest overlap of any box of a with any of b (animkit.check.depth's), worked out for the pairs whose
-    bounding spheres meet; a pose where none meet gets its narrowest gap between spheres, negated (clear either way)."""
-    n = len(ca)
-    gap = (np.linalg.norm(cb[:, None] - ca[:, :, None], axis=-1)
-           - np.linalg.norm(ha, axis=-1)[:, :, None] - np.linalg.norm(hb, axis=-1)[:, None, :])
-    out = -gap.reshape(n, -1).min(1)
-    k, i, j = np.nonzero(gap < 0)
-    if len(k):
-        best = np.full(n, -np.inf)
-        np.maximum.at(best, k, _sat(ca[k, i], aa[k, i], ha[k, i], cb[k, j], ab[k, j], hb[k, j]))
-        out = np.where(np.isfinite(best), best, out)
-    return out
-
-
+# The checks measure many poses at once (animkit.played: GeckoLib's sampling, blends and the bones' frames in batches, held
+# to geo_preview and animkit.check by its tests).
 def _kin():
+    """The kinematics of the sword, BODY and CLOTH (and their ancestors)."""
     if "kin" not in _RIG:
-        _RIG["kin"] = _Kin(rig().geo)
+        _RIG["kin"] = pl.Kin(gp, rig().geo, ("sword",) + BODY + CLOTH)
     return _RIG["kin"]
 
 
-def _stack(poses):
-    """Poses ({bone: {channel: vec}}) as one batch, a channel a pose lacks at rest."""
-    keys = {(bn, ch) for p in poses for bn, chans in p.items() for ch, v in chans.items() if v is not None}
-    out = {}
-    for bn, ch in keys:
-        rest = np.ones(3) if ch == "scale" else np.zeros(3)
-        vals = [p.get(bn, {}).get(ch) for p in poses]
-        out.setdefault(bn, {})[ch] = np.array([rest if v is None else np.asarray(v, float) for v in vals])
-    return out
+def _measure(batch, n, blade=False):
+    """Per pose of a batch of n: the lowest corner of the sword's boxes, its deepest overlap with BODY (animkit.check's
+    depth), and with ``blade`` the blade's direction."""
+    k = _kin()
+    F = k.frames(batch, n)
+    low, deep = k.lowest(F, "sword"), pl.deepest(*k.boxes(F, ("sword",)), *k.boxes(F, BODY))
+    return (low, deep, k.direction(F, "sword", BLADE)) if blade else (low, deep)
+
+
+def _cloth_low(batch, n):
+    """Per pose of a batch of n, the lowest corner of his cloth's planes (CLOTH's bones together)."""
+    k = _kin()
+    F = k.frames(batch, n)
+    return np.min(np.stack([k.lowest(F, b) for b in CLOTH]), 0)
 
 
 def _low_and_deep(poses):
     """The lowest corner of the sword's boxes and its deepest overlap with his body, for each of ``poses``."""
-    return _kin().measure(_stack(poses), len(poses))
+    return _measure(pl.stack(poses), len(poses))
 
 
-class _Played:
-    """A baked clip as GeckoLib plays it (geo_preview.sample_anim, each channel's keys parsed once): ``at(times)`` gives
-    the poses at those clip times (seconds) as a batch."""
-
-    def __init__(self, anim):
-        self.length = float(anim.get("animation_length", 0) or 0)
-        self.loop = anim.get("loop") is True
-        self.ch = {}
-        for bn, chans in anim.get("bones", {}).items():
-            for ch, v in chans.items():
-                if isinstance(v, (list, int, float)) or (isinstance(v, dict) and ("vector" in v or "post" in v)):
-                    x = gp.sample_channel(v, 0.0)
-                    self.ch[(bn, ch)] = (np.zeros(1), x[None], x[None])
-                    continue
-                keys = sorted(((float(k), x) for k, x in v.items()), key=lambda kv: kv[0])
-                self.ch[(bn, ch)] = (np.array([k for k, _ in keys]), np.array([gp._kf_vals(x)[0] for _, x in keys]),
-                                     np.array([gp._kf_vals(x)[1] for _, x in keys]))
-
-    def at(self, times):
-        times = np.asarray(times, float)
-        if self.loop and self.length > 0:
-            times = np.where(times > self.length, times % self.length, times)
-        out = {}
-        for (bn, ch), (ts, pre, post) in self.ch.items():
-            if len(ts) == 1:
-                v = np.repeat(post, len(times), 0)
-            else:
-                i = np.clip(np.searchsorted(ts, times, side="right") - 1, 0, len(ts) - 2)
-                f = np.clip((times - ts[i]) / np.maximum(ts[i + 1] - ts[i], 1e-12), 0.0, 1.0)
-                v = post[i] + (pre[i + 1] - post[i]) * f[:, None]
-                v = np.where((times <= ts[0])[:, None], pre[0], np.where((times >= ts[-1])[:, None], post[-1], v))
-            out.setdefault(bn, {})[ch] = v
-        return out
-
-    def frames(self, per_tick, a=0.0, b=None):
-        """Clip ticks from a to b (default its end), ``per_tick`` a tick, and the poses there."""
-        b = self.length * 20 if b is None else b
-        n = max(1, int(round((b - a) * per_tick)))
-        ticks = a + (b - a) * np.arange(n + 1) / n
-        return ticks, self.at(ticks / 20)
+def _played(anim):
+    """A baked clip as GeckoLib plays it (animkit.played.Played)."""
+    return pl.Played(gp, anim)
 
 
-def _one(batch, k):
-    return {bn: {ch: v[k] for ch, v in chans.items()} for bn, chans in batch.items()}
-
-
-def _blends(PA, m, pb, steps):
-    """GeckoLib's transitions from m poses (a batch) into the pose pb: each Euler angle, offset and scale lerped linearly
-    on its own (AnimationController's TRANSITIONING; the path is the same at any blend length), a channel a pose lacks at
-    rest. A batch of m * (steps + 1) poses, source by source."""
-    keys = {(bn, ch) for bn, chans in PA.items() for ch in chans} | {(bn, ch) for bn, chans in pb.items() for ch in chans}
-    w = np.linspace(0.0, 1.0, steps + 1)[None, :, None]
-    out = {}
-    for bn, ch in keys:
-        rest = np.ones(3) if ch == "scale" else np.zeros(3)
-        va = PA.get(bn, {}).get(ch)
-        va = np.broadcast_to(rest, (m, 3)) if va is None else np.asarray(va, float)
-        vb = pb.get(bn, {}).get(ch)
-        vb = rest if vb is None else np.asarray(vb, float)
-        out.setdefault(bn, {})[ch] = (va[:, None] + (vb - va[:, None]) * w).reshape(-1, 3)
-    return out
-
-
-def _seam(PA, m, pb, steps=20, chunk=300):
-    """Each of m sources (a batch) blended into pb: the lowest corner of the sword's boxes along its blend, the deepest
-    overlap with his body, and how far the blade's path exceeds the direct turn between its ends (degrees)."""
-    lows, deeps, sweeps = [], [], []
-    for s in range(0, m, chunk):
-        e = min(m, s + chunk)
-        B = _blends({bn: {ch: v[s:e] for ch, v in chans.items()} for bn, chans in PA.items()}, e - s, pb, steps)
-        low, deep, d = _kin().measure(B, (e - s) * (steps + 1), blade=True)
-        d = d.reshape(e - s, steps + 1, 3)
-        path = np.degrees(np.arccos(np.clip(np.einsum("mni,mni->mn", d[:, :-1], d[:, 1:]), -1, 1))).sum(1)
-        direct = np.degrees(np.arccos(np.clip(np.einsum("mi,mi->m", d[:, 0], d[:, -1]), -1, 1)))
-        lows.append(low.reshape(e - s, -1).min(1))
-        deeps.append(deep.reshape(e - s, -1).max(1))
-        sweeps.append(path - direct)
-    return np.concatenate(lows), np.concatenate(deeps), np.concatenate(sweeps)
+def _seam(PA, m, pb, steps=20):
+    """Each of m sources (a batch) blended into pb as GeckoLib blends (animkit.played.seam): the lowest corner of the
+    sword's boxes along its blend, the deepest overlap with his body, and how far the blade's path exceeds the direct
+    turn between its ends (degrees)."""
+    return pl.seam(PA, m, pb, lambda B, n: _measure(B, n, blade=True), steps)
 
 
 def _authored(c, step):
@@ -769,7 +598,7 @@ def _blend_check(label, a, b, steps=20):
     """GeckoLib's blend between two poses ({bone: {channel: vec}}): refuses one that takes the blade below the floor or
     into his body at any of ``steps`` points along it, or sweeps it more than SWEEP_MAX beyond its shortest turn.
     Returns (lowest, deepest, sweep)."""
-    low, deep, sweep = (float(x[0]) for x in _seam(_stack([a]), 1, b, steps))
+    low, deep, sweep = (float(x[0]) for x in _seam(pl.stack([a]), 1, b, steps))
     assert not STRICT or (low >= FLOOR - 1e-6 and deep <= BODY_TOL and sweep <= SWEEP_MAX), (
         f"{label}: the blend takes the blade {low:.2f} over the floor, {deep:.2f} into his body, and sweeps it "
         f"{sweep:.0f} degrees beyond its shortest turn")
@@ -805,6 +634,13 @@ def scene_out(r):
     return f"phase{r + 2}" if r < 3 else "death"
 
 
+def scenes_after(r):
+    """Every scene that can end realm phase ``r``: ``scene_out(r)`` and, a realm skipped, every later realm change and the
+    death (a command can end the fight in any realm, and FirstAscendant.beginPhase jumps realms when enough of his health
+    goes between two of his steps)."""
+    return [scene_out(q) for q in range(r, 4)]
+
+
 def _cut_tick(scene, mode, clip_ticks):
     """The clip tick a scene's clip shows on its state's last tick (animkit.timings.clip_tick: the state reaches the
     client a tick late, "main" blends into the clip's first frame, and the clip plays at the scene's speed)."""
@@ -812,60 +648,67 @@ def _cut_tick(scene, mode, clip_ticks):
 
 
 def seams(anims):
-    """Every seam GeckoLib can blend across in the written file (``anims``: name -> baked animation): [(kind, from clip,
-    (from tick, to tick) or None for every tick, into clip, sweep checked)]. The Java side pops the cut seams in
-    ``CUT_POPS`` (CelestialBoss.cutBlendTicks) and every early end of an attack into a loop: those are not here."""
+    """Every seam GeckoLib can blend across in the written file (``anims``: name -> baked animation) but a loop's into the
+    scenes of a realm it skips: [(kind, from clip, (from tick, to tick) or None for every tick, into clip, sweep
+    checked)]. The Java side pops the cut seams in ``CUT_POPS`` (CelestialBoss.cutBlendTicks) and every early end of an
+    attack, and every end of the grounding pulse, into a loop: those are not here."""
     out = []
     attacks = {a.clip: a for a in TIMINGS.attacks if a.clip in anims}
+    first_realm = {n: min(realms_of(a)) for n, a in attacks.items()}
+    first_realm.update({PULSE: 0, "stagger": 0})
+    end = lambda clip: (anims[clip]["animation_length"] * 20 - TIMINGS.lead_attack - CUT_MARGIN - LATE_FRAME,
+                        anims[clip]["animation_length"] * 20)
     for r in range(4):
-        starts = [n for n, a in attacks.items() if r in realms_of(a)]
+        starts = [n for n, a in attacks.items() if r in realms_of(a)] + [PULSE]
         for loop, other in ((IDLE_NAMES[r], WALK_NAMES[r]), (WALK_NAMES[r], IDLE_NAMES[r])):
             for into in starts + ["stagger", scene_out(r), other]:
                 out.append(("loop", loop, None, into, True))
-    for name, a in attacks.items():
-        for into in ["stagger"] + [scene_out(r) for r in realms_of(a)]:
+    for name, r0 in first_realm.items():
+        for into in ([] if name == "stagger" else ["stagger"]) + scenes_after(r0):
             if into not in CUT_POPS.get(name, ()):
                 out.append(("cut", name, None, into, False))
-        L = anims[name]["animation_length"] * 20
+    for name, a in attacks.items():
         for r in realms_of(a):
             for loop in (IDLE_NAMES[r], WALK_NAMES[r]):
-                out.append(("end", name, (L - TIMINGS.lead_attack - CUT_MARGIN, L), loop, True))
-    for r in range(4):
-        if scene_out(r) not in CUT_POPS.get("stagger", ()):
-            out.append(("cut", "stagger", None, scene_out(r), False))
+                out.append(("end", name, end(name), loop, True))
     for q in (1, 2, 3):
         L = anims[f"phase{q + 1}"]["animation_length"] * 20
-        out.append(("end", f"phase{q + 1}", (_cut_tick("transition", "plain", L) - JITTER, L), IDLE_NAMES[q], False))
+        for loop in (IDLE_NAMES[q], WALK_NAMES[q]):
+            out.append(("end", f"phase{q + 1}", (_cut_tick("transition", "plain", L) - JITTER, L), loop, False))
+    # the stagger's to its clip's end: one a cut popped into starts its clip a blend early, so it ends later in the clip
+    L = anims["stagger"]["animation_length"] * 20
     for r in range(4):
-        cut = _cut_tick("stagger", None, anims["stagger"]["animation_length"] * 20)
-        out.append(("end", "stagger", (cut - JITTER, cut + JITTER + 1), IDLE_NAMES[r], False))
+        for loop in (IDLE_NAMES[r], WALK_NAMES[r]):
+            out.append(("end", "stagger", (_cut_tick("stagger", None, L) - JITTER, L), loop, False))
     for mode in ("veteran", "cinematic"):
         cut = _cut_tick("intro", mode, anims["intro"]["animation_length"] * 20)
-        out.append(("end", "intro", (cut - JITTER, cut + JITTER + 1), IDLE_NAMES[0], False))
+        for loop in (IDLE_NAMES[0], WALK_NAMES[0]):
+            out.append(("end", "intro", (cut - JITTER, cut + JITTER + 1), loop, False))
     for combo in TIMINGS.data["combos"]:
         clips = [TIMINGS.attack(i).clip for i in combo["links"]]
         for a, b in zip(clips, clips[1:]):
-            L = anims[a]["animation_length"] * 20
-            out.append(("end", a, (L - TIMINGS.lead_attack - CUT_MARGIN, L), b, True))
+            out.append(("end", a, end(a), b, True))
     return out
 
 
 def blend_check(anims=None, per_tick=4, steps=20):
     """GeckoLib's blends between clips, as it plays them: from the frame last shown into the next clip's first frame, each
     Euler angle, offset and scale lerped linearly on its own (AnimationController's TRANSITIONING: the same path at any
-    blend length, ``_blends``). Refuses a blend that takes the blade below the floor or deeper than BODY_TOL into his
-    body, or sweeps it more than SWEEP_MAX beyond its shortest turn:
+    blend length, animkit.played.blends). Refuses a blend that takes the blade below the floor or deeper than BODY_TOL
+    into his body, or sweeps it more than SWEEP_MAX beyond its shortest turn:
 
     - the postures (``POSTURE_BLENDS``, both ways alike), from POSE: the triple of each sword turn decides the path, so
       each is the one of its rotation's Euler triples that clears them all;
     - with ``anims`` (the written file), every seam of ``seams``, each source clip at ``per_tick`` frames a clip tick:
       every frame of each loop into the first frame of every clip that can start from it (the attacks of its realm, the
-      next realm's it borrows at tier III, the stagger, the realm change or the death, the realm's other loop); every
-      frame of each attack and of the stagger into the first frame of each scene that can cut it (the stagger, and in each
-      realm it runs in the realm change or the death), but the cut seams the Java side pops (``CUT_POPS``); the scenes
-      where their own state ends them, into the idle; each attack's end (its last ``lead`` + ``CUT_MARGIN`` clip ticks)
-      into the loops of every realm it runs in, and into a combo's next link. The sweep is checked where the blend runs
-      its full length between two postures (the loops' seams and the ends); a cut seam lands anywhere mid-swing.
+      next realm's it borrows at tier III, the grounding pulse's ``PULSE``, the stagger, the realm change or the death,
+      the realm's other loop); every frame of each attack, of the stagger and of ``PULSE`` into the first frame of each
+      scene that can cut it (the stagger, and from the first realm it runs in on every realm change and the death, a
+      realm skipped too), but the cut seams the Java side pops (``CUT_POPS``); the scenes where their own state ends
+      them, into the idle and the walk (the stagger's to its clip's end); each attack's end (its last ``lead`` +
+      ``CUT_MARGIN`` clip ticks, and ``LATE_FRAME`` before them) into the loops of every realm it runs in, and into a
+      combo's next link. The sweep is checked where the blend runs its full length between two postures (the loops'
+      seams and the ends); a cut seam lands anywhere mid-swing.
 
     Returns [(kind, from, into, lowest, its tick, deepest, its tick, sweep, its tick, failed)]."""
     rows = []
@@ -876,8 +719,8 @@ def blend_check(anims=None, per_tick=4, steps=20):
                      low < FLOOR - 1e-6 or deep > BODY_TOL or sweep > SWEEP_MAX))
     if anims is None:
         return rows
-    played = {n: _Played(a) for n, a in anims.items()}
-    first = {n: _one(p.at([0.0]), 0) for n, p in played.items()}
+    played = {n: _played(a) for n, a in anims.items()}
+    first = {n: pl.one(p.at([0.0]), 0) for n, p in played.items()}
     for kind, src, window, into, sweep_on in seams(anims):
         ticks, PA = played[src].frames(per_tick, *(window or (0.0,)))
         low, deep, sweep = _seam(PA, len(ticks), first[into], steps)
@@ -907,9 +750,9 @@ def file_check(anims, per_tick=4):
     clip tick, lowest cloth corner, its clip tick)}."""
     out, bad = {}, []
     for name, anim in anims.items():
-        ticks, B = _Played(anim).frames(per_tick)
-        low, deep = _kin().measure(B, len(ticks))
-        cloth = np.min(np.stack(list(_kin().cloth_low(B, len(ticks)).values())), 0)
+        ticks, B = _played(anim).frames(per_tick)
+        low, deep = _measure(B, len(ticks))
+        cloth = _cloth_low(B, len(ticks))
         i, j, k = int(np.argmin(low)), int(np.argmax(deep)), int(np.argmin(cloth))
         out[name] = (float(low[i]), float(ticks[i]), float(deep[j]), float(ticks[j]), float(cloth[k]), float(ticks[k]))
         if low[i] < FLOOR - 1e-6 or deep[j] > BODY_TOL or cloth[k] < CLOTH_FLOOR - 1e-6:
@@ -919,17 +762,43 @@ def file_check(anims, per_tick=4):
     return out
 
 
+# The shortest a render frame lasts (seconds: a frame at 144 frames a second). A seam window narrower than this shows in
+# one frame at most, and only in a play where a frame lands inside it (``window_check``).
+FRAME_MIN = 1 / 144
+
+
+def window_check(anims):
+    """The bake's seams (animkit.euler.seam_windows: a switch of Euler triple between two neighbouring keys of a bone,
+    its whole turns ``TURN_SEAM`` long, a switch of branch at a lock pass): GeckoLib lerps each angle across one, so a
+    frame that lands inside its window shows the bone off its path. Refuses a window as wide as a frame at 144 frames a
+    second or wider (``FRAME_MIN``; clip time, and a scene clip plays at its speed or faster): narrower, a play shows a
+    seam in one frame at most, in the share of plays the window is of a frame. Returns [(clip, bone, t0, t1, what the
+    bone shows turned, what the blade shows turned off its path)] (degrees; the blade's direction in model space against
+    its direction at the window's start)."""
+    out, wide = [], []
+    for name, bone, t0, t1, shows in euler.seam_windows({"animations": anims}, rig().rests()):
+        times = t0 + (t1 - t0) * np.arange(17) / 16
+        d = _measure(_played(anims[name]).at(times), len(times), blade=True)[2]
+        blade_off = float(np.degrees(np.arccos(np.clip(d @ d[0], -1.0, 1.0))).max())
+        out.append((name, bone, t0, t1, shows, blade_off))
+        if t1 - t0 >= FRAME_MIN:
+            wide.append(f"{name} {bone}: a seam {1000 * (t1 - t0):.2f} ms wide at clip tick {20 * t0:.3f}")
+    assert not STRICT or not wide, "seam windows a frame can land in twice: " + "; ".join(wide)
+    return out
+
+
 # The last checks' results (``played_check``), for the model script's report.
 PLAYED = {}
 
 
 def played_check(anims):
     """The written file's own checks, run by the export before it writes the file (bosslib.export_anims) and by
-    validate.py on the committed one: ``file_check`` (every clip as played) and ``blend_check`` (every seam between
-    clips). Refuses a failing file (STRICT); returns {"clips": file_check's, "blends": blend_check's, "failures": what
-    fails, one line each}."""
+    validate.py on the committed one: ``file_check`` (every clip as played), ``blend_check`` (every seam between clips)
+    and ``window_check`` (the bake's seam windows). Refuses a failing file (STRICT); returns {"clips": file_check's,
+    "blends": blend_check's, "windows": window_check's, "failures": what fails, one line each}."""
     PLAYED["clips"] = file_check(anims)
     PLAYED["blends"] = blend_check(anims)
+    PLAYED["windows"] = window_check(anims)
     PLAYED["failures"] = [
         f"{n}: as played, the blade goes {v[0]:.2f} over the floor (clip tick {v[1]:g}) and {v[2]:.2f} into his body (clip "
         f"tick {v[3]:g}), the cloth {v[4]:.2f} over the floor (clip tick {v[5]:g})"
@@ -938,12 +807,15 @@ def played_check(anims):
         f"the {r[0]} seam {r[1]} (clip tick {r[4]:g}) to {r[2]}: the blend takes the blade {r[3]:.2f} over the floor, "
         f"{r[5]:.2f} into his body (clip tick {r[6]:g}), sweeps it {r[7]:.0f} degrees beyond its shortest turn"
         for r in PLAYED["blends"] if r[-1]]
+    PLAYED["failures"] += [f"{w[0]} {w[1]}: a seam window {1000 * (w[3] - w[2]):.2f} ms wide (clip tick {20 * w[2]:.3f})"
+                           for w in PLAYED["windows"] if w[3] - w[2] >= FRAME_MIN]
     return dict(PLAYED)
 
 
 def played_summary(played):
     """``played_check``'s results in a few lines: the worst clip as played (the blade's lowest corner, its deepest into his
-    body, the cloth's lowest corner) and the worst seam of each kind (the lowest, the deepest, the widest sweep)."""
+    body, the cloth's lowest corner), the worst seam of each kind (the lowest, the deepest, the widest sweep), the pops,
+    and the bake's seam windows (the widest, and the one that shows the blade farthest off its path)."""
     clips, rows = played["clips"], played["blends"]
     low = min(clips.items(), key=lambda kv: kv[1][0])
     deep = max(clips.items(), key=lambda kv: kv[1][2])
@@ -959,6 +831,12 @@ def played_summary(played):
                    f"{de[2]}), sweep {sw[7]:.0f} deg over the shortest ({sw[1]} to {sw[2]})")
     pops = sum(len(v) for v in CUT_POPS.values())
     out.append(f"cut seams popped (FirstAscendant.CUT_POPS): {pops}")
+    ws = played.get("windows", [])
+    if ws:
+        w, v = max(ws, key=lambda x: x[3] - x[2]), max(ws, key=lambda x: x[5])
+        out.append(f"seam windows ({len(ws)}): the widest {1000 * (w[3] - w[2]):.2f} ms ({w[0]} {w[1]}); the blade at most "
+                   f"{v[5]:.0f} deg off its path inside one ({v[0]} {v[1]}, clip tick {20 * v[2]:.3f}), which a play at 60 "
+                   f"frames a second shows in a frame {100 * 60 * (v[3] - v[2]):.2f} % of the time")
     return out
 
 
@@ -997,9 +875,11 @@ R0 = (Z, Z)   # an arm at rest (arm, forearm)
 HOME_FIST = At((-12, 24, -6), (-40, 0, 25, -20))
 HOME_BLADE = Aim((-0.88, -0.25, 0.4))
 # The cuts' arcs (the fist's centres, model space): the forehand from high on his right (and its wind-up, forward of the
-# sword arm's pauldron), the backhand rising to his right, the level sweep's (and its draw, the pommel under the
-# pauldron).
+# sword arm's pauldron), the backhand rising to his right, Crown Strike's last cut straight down from overhead, the
+# blade brought down over his right side so the guard clears the crown (the Verdict, Elemental Cascade, Void Rift), the
+# level sweep's (and its draw, the pommel under the pauldron).
 FORE_C, FORE_C_UP, RISE_C = (-3, 31, -2), (-3, 31, -4), (-3, 30, -2)
+OVER_C, SLAM_C = (-6, 32, -2), (-6.5, 31, -2)
 LEVEL_C, LEVEL_C_DRAW = (0, 29, 0), (0, 27, 0)
 
 
@@ -1007,7 +887,9 @@ def anim_crown_combo():
     """Three strikes of the crown combo, at its impacts 14, 24 and 34 (FirstAscendant.STRIKE_EVERY 10), a step forward
     each: a forehand cut from high on his right down across to his left, a backhand rising from there up to his right,
     then straight down from overhead; the torso turns into each. Each cut accelerates into its impact (released two
-    ticks before it) and follows through."""
+    ticks before it) and follows through. The sword arm is home at the rest grip a tick before the clip's end (47), so
+    the frames an end blends from into the Stars posture (``LATE_FRAME`` before the end window) keep the blade out of
+    him."""
     c = attack_clip("crown_combo", 14, 22, 12)
     ATTACKS.beat(c.name, "strikes", (14, 24, 34))
     rots(c, {
@@ -1025,7 +907,7 @@ def anim_crown_combo():
     fore = Plane((0, 0, -1), (0.7, -0.7, 0))     # high on his right down across to his left
     rise = Plane((0, 0, -1), (-0.7, 0.7, 0))     # low on his left up to his right
     over = Plane((0, 0, -1), (0, -1, 0))         # straight down before him
-    fc, rc, oc = FORE_C, RISE_C, (-6, 32, -2)
+    fc, rc, oc = FORE_C, RISE_C, OVER_C
     arm(c, "right", [(0, R0),
                      (10, fore.fist(FORE_C_UP, 10, -120, (-150, 0, 10, -110))),
                      (12, fore.fist(fc, 10, -40, (-120, 0, 10, -40)), "in"),
@@ -1041,13 +923,13 @@ def anim_crown_combo():
                      (37, over.fist(oc, 13, 35, (-65, 0, 0, 0)), "out"),
                      (40, over.fist(oc, 13, 35, (-65, 0, 0, 0))),
                      (42, At((-10, 28, -11), (-60, 0, 20, -10))),
-                     (45, HOME_FIST),
-                     (48, R0)])
+                     (44, HOME_FIST),
+                     (47, R0), (48, R0)])
     blade(c, [(0, BASE), (10, fore.aim(-125)), (12, fore.aim(-40), "in"), (14, fore.aim(30), "lin"),
               (16, fore.aim(52), "out"), (20, rise.aim(-58)), (22, rise.aim(-5), "in"), (24, rise.aim(45), "lin"),
               (26, rise.aim(72), "out"), (30, over.aim(-125)), (32, over.aim(-50), "in"), (34, over.aim(22), "lin"),
               (37, over.aim(32), "out"), (40, over.aim(32)), (42, Aim((-0.55, 0.0, -0.84))),
-              (45, HOME_BLADE), (48, BASE)])
+              (44, HOME_BLADE), (47, BASE), (48, BASE)])
     arm(c, "left", [(0, R0), (10, ((-25, 0, -8), (-25, 0, 0))), (14, ((20, 0, -14), (-30, 0, 0)), "lin"),
                     (20, ((24, 0, -16), (-30, 0, 0))), (24, ((-15, 0, -10), (-25, 0, 0)), "lin"),
                     (30, ((-10, 0, -10), (-20, 0, 0))), (34, ((15, 0, -12), (-35, 0, 0)), "lin"), (40, ((15, 0, -12), (-35, 0, 0))),
@@ -1081,7 +963,8 @@ def anim_ascendant_lunge():
 
 def anim_verdict():
     """The leap and the slam: both hands take the hilt overhead as he crouches (to 10), he rises with the blade cocked
-    behind him (17), and it comes down before him on the impact (22), its point at the floor as the ring goes out."""
+    behind him (17), and it comes down before him on the impact (22), its point at the floor as the ring goes out. The
+    sword arm is home at the rest grip a tick before the clip's end (43), as in Crown Strike."""
     c = attack_clip("verdict", 22, 4, 18)
     rots(c, {
         "torso": [(0, Z), (10, (-6, 0, 0)), (17, (-12, 0, 0)), (20, (0, 0, 0), "in"), (22, (22, 0, 0), "lin"),
@@ -1090,13 +973,14 @@ def anim_verdict():
     })
     legs(c, hip=T((0, Z), (10, (0, -1.9, 0.4)), (17, (0, 1.4, 0)), (20, (0, -0.4, -0.4), "in"), (22, (0, -3.2, -1.0), "lin"),
                   (30, (0, -3.0, -1.0)), (44, Z)))
-    over, oc = Plane((0, 0, -1), (0, -1, 0)), (-6.5, 31, -2)   # over his right side: the guard clears the crown
+    over, oc = Plane((0, 0, -1), (0, -1, 0)), SLAM_C
     arm(c, "right", [(0, R0), (5, At((-11.5, 30, -7.5), (-70, 0, 20, -60))), (10, over.fist(oc, 11, -100, (-170, 0, 0, -60))),
                      (17, over.fist(oc, 12, -108, (-175, 0, 0, -50))), (20, over.fist(oc, 11.4, -30, (-130, 0, 0, -10)), "in"),
                      (22, over.fist(oc, 13, 38, (-70, 0, 0, 0)), "lin"), (30, over.fist(oc, 13, 38, (-70, 0, 0, 0))),
-                     (35, At((-10, 28, -11), (-60, 0, 20, -10))), (40, HOME_FIST), (44, R0)])
+                     (34, At((-10, 28, -11), (-60, 0, 20, -10))), (39, HOME_FIST), (43, R0), (44, R0)])
     blade(c, [(0, BASE), (5, Aim((-0.8, 0.25, 0.55))), (10, over.aim(-140)), (17, over.aim(-155)), (20, over.aim(-60), "in"),
-              (22, over.aim(35), "lin"), (30, over.aim(35)), (35, Aim((-0.6, -0.05, -0.8))), (40, HOME_BLADE), (44, BASE)])
+              (22, over.aim(35), "lin"), (30, over.aim(35)), (34, Aim((-0.6, -0.05, -0.8))), (39, HOME_BLADE), (43, BASE),
+              (44, BASE)])
     hilt(c, [(0, R0), (8, ((-150, 0, -10), (-50, 0, 0))), (32, ((-60, 0, 10), (-20, 0, 0))), (44, R0)], (8, 32),
          (-120, 0, 30, -40))
     return finish(c)
@@ -1139,7 +1023,7 @@ def anim_elemental_cascade():
     })
     legs(c, hip=T((0, Z), (16, (0, 0.6, 0)), (18, (0, 0, -0.2), "in"), (20, (0, -2.6, -0.8), "lin"), (46, (0, -2.4, -0.8)),
                   (58, Z)))
-    over, oc = Plane((0, 0, -1), (0, -1, 0)), (-6.5, 31, -2)   # over his right side: the guard clears the crown
+    over, oc = Plane((0, 0, -1), (0, -1, 0)), SLAM_C
     arm(c, "right", [(0, R0), (8, At((-8, 32, -7), (-90, 0, 10, -60))), (16, over.fist(oc, 11, -95, (-170, 0, 0, -50))),
                      (18, over.fist(oc, 10, -50, (-140, 0, 0, -20)), "in"), (20, At((-2.5, 33.5, -12.5), (-100, 0, 0, -20)), "lin"),
                      (46, At((-2.5, 33, -12.5), (-100, 0, 0, -20))), (49, At((-4, 34, -12), (-110, 0, 0, -30))),
@@ -1370,7 +1254,7 @@ def anim_void_rift():
     })
     legs(c, hip=T((0, Z), (16, (0, 0.8, 0)), (18, (0, 0, -0.2), "in"), (20, (0, -2.0, -0.8), "lin"), (26, (0, -2.0, -0.8)),
                   (40, Z)))
-    over, oc = Plane((0, 0, -1), (0, -1, 0)), (-6.5, 31, -2)
+    over, oc = Plane((0, 0, -1), (0, -1, 0)), SLAM_C
     arm(c, "right", [(0, R0), (8, At((-11.5, 34, -8), (-100, 0, 25, -60))), (12, At((-11, 40, -4.5), (-150, 0, 20, -50))),
                      (16, over.fist(oc, 11.5, -100, (-170, 0, 0, -60))),
                      (18, over.fist(oc, 12, -30, (-130, 0, 0, -10)), "in"), (20, over.fist(oc, 13, 40, (-70, 0, 0, 0)), "lin"),
