@@ -8,6 +8,7 @@ import com.celestialascent.ascendant.realm.ElementsRealm.Element;
 import com.celestialascent.ascendant.realm.EnderRealm;
 import com.celestialascent.boss.ArenaEditData;
 import com.celestialascent.boss.ArenaEdits;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialRuns;
@@ -16,16 +17,22 @@ import com.celestialascent.zenith.Realm;
 import com.celestialascent.zenith.ZenithArena;
 import com.celestialascent.zenith.ZenithBlocks;
 import com.celestialascent.zenith.ZenithLampBlock;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ClientboundLevelParticlesPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.HoneycombItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -42,7 +49,9 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.joml.Vector3f;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -631,5 +640,129 @@ public final class ElementsRealmTests {
         h.assertTrue(south.x < -1.5 && south.z < -0.5 && south.y < 0.3, "facing south: the point west of him, behind him, near the floor: " + south);
         h.assertTrue(west.z < -1.5 && west.x > 0.5 && west.y < 0.3, "facing west: the point north of him, behind him (east): " + west);
         h.succeed();
+    }
+
+    /**
+     * The realm's tick sends the element's dust along his blade, as a player near sees it (the particle packets): every
+     * mote of an element's colour within 3 blocks of him lies on his blade's line, whichever way he faces (at its height
+     * between the root's and the point's, at the blade's distance from his feet there), some two every 5 ticks while he is
+     * free. None while an attack of his runs (a Crown Strike, forced), none while he reels from a stagger, and again once
+     * he is free. The chest puff of old (0.8 before him, 1.8 up) lies on no point of the blade. A look counts as "in the
+     * attack" or "in the stagger" when the two looks before found him so: his realm's tick comes first in his step, before
+     * the attack ends or the stagger begins, and a step's packets may reach the player only at the next look (the server
+     * flushes them as its tick ends). Rooted and on the floor, he stands where his dust is measured from.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS, timeoutTicks = 300)
+    public static void theDustFliesOnlyWhileHeIsFree(GameTestHelper h) {
+        FirstAscendant k = AscendantKitTests.knight(h, new BlockPos(8, 2, 12), 0); // on the floor: in it he would sink
+        // Rooted, so his dust is measured from where he stood as it flew: he would walk after his target.
+        k.getAttribute(Attributes.MOVEMENT_SPEED).addTransientModifier(new AttributeModifier(
+                ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "test_rooted"), -1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        ServerPlayer p = AscendantKitTests.victim(h, new Vec3(8.5, 2, 4.5)); // 7.5 before him: out of his reach, in the dust's
+        AscendantKitTests.target(h, k, p); // a forced attack without a target would end at once
+        EmbeddedChannel channel = (EmbeddedChannel) p.connection.getConnection().channel();
+        int[] step = {-1}, looks = {0}, motes = {0}, waited = {0};
+        boolean[] was = {false, false}; // the last look, and the one before, found him in the attack (step 1) or the stagger (step 2)
+        Vec3[] stood = {null};
+        h.onEachTick(() -> {
+            if (step[0] == 4) return;
+            List<Vec3> seen = dustNear(channel, k);
+            switch (step[0]) {
+                case -1 -> { // his first tick set the realm up, held (no echoes); now its tick runs
+                    if (k.realmUp() != 0) return;
+                    k.quiet(false);
+                    stood[0] = k.position();
+                    step[0] = 0;
+                }
+                case 0, 3 -> {
+                    if (step[0] == 3 && looks[0] == 0) stood[0] = k.position();
+                    h.assertTrue(k.position().distanceTo(stood[0]) < 1e-6, "he stands where he stood: " + h.relativeVec(k.position()));
+                    onTheBlade(h, k, seen, step[0] == 0 ? "free" : "free again");
+                    motes[0] += seen.size();
+                    if (++looks[0] < 20) return;
+                    h.assertTrue(motes[0] >= 6, "the dust flies while he is free, two motes every 5 ticks: " + motes[0] + " in 20 ticks");
+                    if (step[0] == 3) {
+                        step[0] = 4;
+                        h.succeed();
+                        return;
+                    }
+                    k.forceAttack("crown_combo", p);
+                    was[0] = true;
+                    was[1] = false;
+                    looks[0] = 0;
+                    step[0] = 1;
+                }
+                case 1 -> {
+                    if (was[0] && was[1]) h.assertTrue(seen.isEmpty(), "no dust while his Crown Strike runs: " + seen);
+                    boolean now = k.currentAttack() != null;
+                    was[1] = was[0];
+                    was[0] = now;
+                    if (now) {
+                        looks[0]++;
+                        return;
+                    }
+                    h.assertTrue(looks[0] >= FirstAscendant.CROWN_WINDUP, "the Crown Strike ran: " + looks[0] + " looks");
+                    k.addPoise(CelestialBoss.POISE_SHARE * 2);
+                    looks[0] = 0;
+                    step[0] = 2;
+                }
+                case 2 -> {
+                    if (was[0] && was[1]) h.assertTrue(seen.isEmpty(), "no dust while he reels from the stagger: " + seen);
+                    boolean now = k.isStaggered(), over = !now && was[0];
+                    was[1] = was[0];
+                    was[0] = now;
+                    if (now) {
+                        looks[0]++;
+                        return;
+                    }
+                    if (!over) { // his next step staggers him (his realm's tick still free before it)
+                        if (++waited[0] > 5) h.fail("the poise broken did not stagger him");
+                        return;
+                    }
+                    h.assertTrue(looks[0] >= CelestialBoss.STAGGER_TICKS / 2, "the stagger ran: " + looks[0] + " looks");
+                    was[0] = was[1] = false;
+                    looks[0] = 0;
+                    motes[0] = 0;
+                    step[0] = 3;
+                }
+                default -> { }
+            }
+        });
+    }
+
+    /**
+     * The dust of an element's colour the player was sent since the last look, within 3 blocks of the knight (other tests'
+     * knights are farther): where each mote came from. Everything else the player was sent goes.
+     */
+    private static List<Vec3> dustNear(EmbeddedChannel channel, FirstAscendant k) {
+        List<Vec3> out = new ArrayList<>();
+        for (Object o; (o = channel.readOutbound()) != null; ) {
+            if (!(o instanceof ClientboundLevelParticlesPacket packet) || !(packet.getParticle() instanceof DustParticleOptions dust)) continue;
+            if (Math.hypot(packet.getX() - k.getX(), packet.getZ() - k.getZ()) > 3 || Math.abs(packet.getY() - k.getY()) > 3) continue;
+            for (Element el : Element.values()) {
+                Vector3f c = dust.getColor();
+                if (Math.abs(c.x() - ((el.colour >> 16) & 255) / 255f) < 1e-3 && Math.abs(c.y() - ((el.colour >> 8) & 255) / 255f) < 1e-3
+                        && Math.abs(c.z() - (el.colour & 255) / 255f) < 1e-3) {
+                    out.add(new Vec3(packet.getX(), packet.getY(), packet.getZ()));
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * Fails unless every mote lies on his blade's line ({@link ElementsRealm#bladeAt}) for some way he faces: its height over
+     * his feet between the point's and the root's, and its distance from his feet (flat) the blade's at that height.
+     */
+    private static void onTheBlade(GameTestHelper h, FirstAscendant k, List<Vec3> motes, String when) {
+        Vec3 root = ElementsRealm.BLADE_ROOT, point = ElementsRealm.BLADE_POINT;
+        for (Vec3 q : motes) {
+            Vec3 rel = q.subtract(k.position());
+            double f = (root.y - rel.y) / (root.y - point.y);
+            Vec3 b = root.lerp(point, f);
+            boolean on = f >= -1e-3 && f <= 1 + 1e-3 && Math.abs(Math.hypot(rel.x, rel.z) - Math.hypot(b.x, b.z)) <= 1e-3;
+            h.assertTrue(on, when + ": a mote off his blade, at " + rel + " from his feet");
+        }
     }
 }

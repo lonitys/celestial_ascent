@@ -136,14 +136,14 @@ public final class ElementsRealm extends KnightRealm {
     /**
      * The hint at each element's turn, and the element's colour as a sparse dust along his blade ({@link #bladeAt}), so it
      * reads in a fight without hiding him (the blade itself takes the colour, FirstAscendant.boneTint). None while an
-     * attack of his runs: his clip swings the blade where the server cannot follow it.
+     * attack of his runs, nor while he reels from a stagger: their clips swing the blade where the server cannot follow it.
      */
     @Override
     public void tick(@Nullable LivingEntity target) {
         long t = host.realmTicks();
         Element el = elementAt(t);
         if (t % ELEMENT_TICKS == 0) host.hint("blade_" + el.name().toLowerCase(Locale.ROOT));
-        if (t % DUST_EVERY == 0 && host.boss().currentAttack() == null) {
+        if (t % DUST_EVERY == 0 && host.boss().currentAttack() == null && !host.boss().isStaggered()) {
             for (int i = 0; i < DUST_MOTES; i++) {
                 host.dust(bladeAt(host.position(), host.boss().yBodyRot, host.getRandom().nextDouble()), el.colour, 1, DUST_SPREAD);
             }

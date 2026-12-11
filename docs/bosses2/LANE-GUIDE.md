@@ -258,8 +258,8 @@ own cooldown; the combo's starts when it ends.
 | `arena().group(tag, expiresAt).set(pos, state)` | the same for a group of edits |
 | `arena().positions(tag)` | where the tag's edits still stand (read from the saved record: also after a reload) |
 | `arena().expire(tag)` | ends the tag's layers now, as their expiry would |
-| `arena().restore(positions)`, `restoreAll()`, `count()`, `allowed()` | restore early; whether edits can happen at all |
-| `arena().signal(pos, state, tag, expiresAt)` | a signal of the fight on the boss's own arena (B3a: his gate lamp lit): the block there turned into another state of itself, recorded and restored as every edit, but asked of neither switch nor claim, so it stands where `set` is refused. Never for a change of the ground |
+| `arena().restore(positions)`, `restoreAll()`, `count()`, `allowed()` | restore early; whether `set` edits can happen at all (signals stand regardless) |
+| `arena().signal(pos, state, tag, expiresAt)` | a signal of the fight on the boss's own arena (B3a: his gate lamp lit): the block there turned into another state of itself, recorded and restored as every edit, but asked of neither switch nor claim, so it stands where `set` is refused. Never for a change of the ground: the block, its fluid and its collision shape must stay the same, and anything else is refused (a block waterlogged, a trapdoor opened, a slab made double) |
 | `ArenaEdits.NATURAL_GROUND` | tag of natural ground a boss may cover (soil, sand, gravel, stone, snow, nether and end ground) |
 
 Layers stack: when a layer ends, the block becomes the layer under it, or the original once none is left. Timed layers
@@ -992,11 +992,12 @@ the blade's colour read synced entity data). The GameTest server has no mod dime
 The rules he fights by in the Zenith:
 - His home is C. He spawns on the dais and rises from the throne.
 - His realm edits reach the floor's disc. Only the Zenith floor's own blocks change, and the lamps are lit as edits of
-  their own: as signals (`ArenaEdits.signal`, the same block in another state), which light where the arena refuses his
-  other changes (mob griefing off, arena changes off, a claim) and are recorded and restored as every edit.
+  their own: as signals (`ArenaEdits.signal`, the same block in another state, its fluid and collision shape unchanged),
+  which light where the arena refuses his other changes (mob griefing off, arena changes off, a claim) and are recorded
+  and restored as every edit.
 - The Elements realm's dust is sparse and runs along his blade, placed from his rest grip in his body's frame
-  (`ElementsRealm.bladeAt`), never while an attack of his runs: the server plays no clip. **Keep a boss's particles off
-  its face and chest**, where every close-up looks.
+  (`ElementsRealm.bladeAt`), never while an attack of his runs or he reels from a stagger: the server plays no clip.
+  **Keep a boss's particles off its face and chest**, where every close-up looks.
 - No player but a creative one builds in the Zenith. Of the blocks he raises, only the pylons' end rods break; his floors,
   the lit lamps, the pillars and the pylons' bodies are fixed (only a creative player breaks them), and none of his blocks
   changes in place (no tool's change, no wax).

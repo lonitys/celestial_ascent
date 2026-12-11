@@ -158,8 +158,9 @@ public final class ModConfig {
                 .define("cinematicScenes", true);
         ARENA_CHANGES = b.comment("Bosses change the terrain of their arena during the fight (every change is restored afterwards; blocks with",
                         "contents such as chests are never touched). When false, those attacks only mark the ground with warning zones and",
-                        "damage players there, without changing any block. Bosses also change nothing where mob griefing is not allowed",
-                        "(the mobGriefing game rule, or a claim mod protecting the land)")
+                        "damage players there, without changing the terrain. Bosses also change no terrain where mob griefing is not allowed",
+                        "(the mobGriefing game rule, or a claim mod protecting the land). Either way a boss's own arena lamps still light",
+                        "to show the fight (the First Ascendant's realm gates), and go dark again with it")
                 .define("arenaChanges", true);
         BOSS_MINIONS = b.comment("Bosses call minions when they change stage and with some attacks (at most 4 per boss at a time)")
                 .define("bossMinions", true);

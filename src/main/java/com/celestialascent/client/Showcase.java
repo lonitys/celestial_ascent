@@ -8514,8 +8514,9 @@ public final class Showcase {
                 });
                 step(B3A_CARD_SHOT - B3A_PUSH_TICKS, "hud_b3a_transition_" + key, 0, 0, CameraType.FIRST_PERSON, p -> {
                     FirstAscendant k = b3aKnight(p);
-                    com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3a: the push into realm {}: his TRANSITION runs {}, the camera's motion {}",
-                            realm, k != null && k.inScene(), p.getDeltaMovement());
+                    // The camera's distance to him before the reframe (the server's view of a client's motion says nothing).
+                    com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3a: the push into realm {}: his TRANSITION runs {}, the camera {} from him",
+                            realm, k != null && k.inScene(), k != null ? String.format(java.util.Locale.ROOT, "%.1f", p.distanceTo(k)) : "-");
                     p.setDeltaMovement(Vec3.ZERO);
                     p.hurtMarked = true;
                     if (k != null) b3aFront(p, k, 7, 2.5);
@@ -8551,7 +8552,7 @@ public final class Showcase {
                 default -> b3aVoid();
             }
             for (String id : b3aMoves(realm)) b3aAttack(id);
-            if (com.celestialascent.zenith.Realm.byPhase(realm) == com.celestialascent.zenith.Realm.ELEMENTS) b3aFizzle();
+            if (realm == 0) b3aFizzle(); // in the Elements realm (case 0 above)
         }
         b3aDeath();
     }

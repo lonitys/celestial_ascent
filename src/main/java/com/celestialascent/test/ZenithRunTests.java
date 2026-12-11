@@ -7,6 +7,7 @@ import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.SkyBinding;
 import com.celestialascent.ascendant.realm.EnderRealm;
 import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.ascension.AscensionAltar;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.trial.PendingItems;
@@ -17,6 +18,8 @@ import com.celestialascent.trial.TrialRuns;
 import com.celestialascent.trial.TrialStash;
 import com.celestialascent.zenith.Realm;
 import com.celestialascent.zenith.ZenithArena;
+import com.celestialascent.zenith.ZenithBlocks;
+import com.celestialascent.zenith.ZenithLampBlock;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -38,6 +41,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForgeMod;
@@ -484,7 +488,7 @@ public final class ZenithRunTests {
             CoreTests.eq(h, k.getUUID(), back.getUUID(), "the same knight");
             CoreTests.eq(h, 1, back.realmUp(), "the Ender realm stands again");
             h.assertTrue(ArenaProofTests.lit(level, c, Realm.ENDER), "its lamp lit again");
-            CoreTests.eq(h, 1, back.arena().count(), "one edit of his, the lamp: his setup expired the old layer before lighting it");
+            CoreTests.eq(h, 1, back.arena().count(), "one edit of his: the lamp");
             CoreTests.eq(h, FirstAscendant.TAG_LAMPS, back.arena().standingTag(lamp), "under the lamps' tag");
             back.setHealth(back.getMaxHealth() * 0.65f); // on to the Stars realm
         });
@@ -520,6 +524,59 @@ public final class ZenithRunTests {
             data.sweep(level, new ChunkPos(lamp));
             h.assertFalse(ArenaProofTests.lit(level, c, Realm.ELEMENTS), "the safety sweep put the lamp out without him");
             CoreTests.eq(h, 0, data.count(k.getUUID()), "no record of his left");
+            h.succeed();
+        });
+    }
+
+    /**
+     * A signal ({@link ArenaEdits#signal}) changes only how a block looks, never the ground. Where the arena refuses his
+     * changes (mob griefing off, and a claim on the lamp too), the lamp's {@code LIT} goes through, is recorded under its
+     * tag and is restored dark. A stone turned to dirt (another block), a slab waterlogged (another fluid: a water
+     * source) and a trapdoor opened (another collision shape) are refused, as {@code set} is refused there, and each
+     * block stays as it was.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = LAMPS_REFUSED)
+    public static void aSignalChangesOnlyHowABlockLooks(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        TrialTestKit.refuseMobGriefing(level.getServer());
+        FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, 0); // his home there: every block below in reach
+        BlockPos stone = new BlockPos(2, 2, 2), slab = new BlockPos(4, 2, 2), trapdoor = new BlockPos(6, 2, 2), lamp = new BlockPos(10, 2, 2);
+        h.setBlock(stone, Blocks.STONE.defaultBlockState());
+        h.setBlock(slab, Blocks.OAK_SLAB.defaultBlockState());
+        h.setBlock(trapdoor, Blocks.OAK_TRAPDOOR.defaultBlockState());
+        h.setBlock(lamp, ZenithBlocks.ZENITH_LAMP.get().defaultBlockState());
+        h.runAfterDelay(2, () -> {
+            ArenaEdits arena = k.arena();
+            BlockPos atStone = h.absolutePos(stone), atSlab = h.absolutePos(slab), atTrapdoor = h.absolutePos(trapdoor), atLamp = h.absolutePos(lamp);
+            BlockState dirt = Blocks.DIRT.defaultBlockState();
+            h.assertFalse(arena.allowed(), "the arena refuses his changes: mob griefing is off");
+            h.assertFalse(arena.set(atStone, dirt), "set refused: mob griefing is off");
+            h.assertFalse(arena.signal(atStone, dirt, FirstAscendant.TAG_LAMPS, ArenaEditData.FOREVER), "a signal turning stone to dirt: another block");
+            h.assertTrue(level.getBlockState(atStone).is(Blocks.STONE), "the stone stays");
+            BlockState dry = level.getBlockState(atSlab);
+            h.assertFalse(arena.signal(atSlab, dry.setValue(BlockStateProperties.WATERLOGGED, true), FirstAscendant.TAG_LAMPS, ArenaEditData.FOREVER),
+                    "a signal waterlogging a slab: another fluid, a water source");
+            CoreTests.eq(h, dry, level.getBlockState(atSlab), "the slab stays dry");
+            BlockState shut = level.getBlockState(atTrapdoor);
+            h.assertFalse(arena.signal(atTrapdoor, shut.setValue(BlockStateProperties.OPEN, true), FirstAscendant.TAG_LAMPS, ArenaEditData.FOREVER),
+                    "a signal opening a trapdoor: another collision shape");
+            CoreTests.eq(h, shut, level.getBlockState(atTrapdoor), "the trapdoor stays shut");
+            CoreTests.eq(h, 0, arena.count(), "nothing recorded");
+            BlockState dark = level.getBlockState(atLamp), lit = dark.setValue(ZenithLampBlock.LIT, true);
+            boolean signalled;
+            ArenaTests.ClaimGuard.guarded = atLamp; // a claim mod protecting the lamp: a signal asks no claim
+            try {
+                signalled = arena.signal(atLamp, lit, FirstAscendant.TAG_LAMPS, ArenaEditData.FOREVER);
+            } finally {
+                ArenaTests.ClaimGuard.guarded = null;
+            }
+            h.assertTrue(signalled, "a signal lighting the lamp (the same block, fluid and shape), past mob griefing and the claim");
+            CoreTests.eq(h, lit, level.getBlockState(atLamp), "the lamp lit");
+            CoreTests.eq(h, 1, arena.count(), "the lamp recorded");
+            CoreTests.eq(h, FirstAscendant.TAG_LAMPS, arena.standingTag(atLamp), "under its tag");
+            arena.restoreAll();
+            CoreTests.eq(h, dark, level.getBlockState(atLamp), "the lamp restored dark");
+            CoreTests.eq(h, 0, arena.count(), "no edit of his left");
             h.succeed();
         });
     }

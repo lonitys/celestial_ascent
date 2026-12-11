@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -22,6 +23,8 @@ import net.minecraft.world.level.block.piston.PistonBaseBlock;
 import net.minecraft.world.level.block.piston.PistonHeadBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.util.BlockSnapshot;
 import net.neoforged.neoforge.event.EventHooks;
@@ -41,7 +44,8 @@ import java.util.UUID;
  * <ul>
  * <li>Change blocks only through {@link #set}. When it returns false (refused, {@code fights.arenaChanges} off, or mob
  *     griefing not allowed there), fall back to a damage zone shown with a warning zone. A block of the boss's own arena
- *     that only shows the fight's state (a lamp lit) may go through {@link #signal}, which those switches do not refuse.</li>
+ *     that only shows the fight's state (a lamp lit) may go through {@link #signal}, which those switches do not refuse:
+ *     only how a block looks, never the ground (the same block, fluid and collision shape, {@link #sameGround}).</li>
  * <li>Fluids: place water sources only into air. Flowing water that physics spreads from them is not recorded, and it
  *     dries up once the sources are taken back or restored (both wake the fluids around). set refuses water, ice and
  *     frosted ice next to lava, and any opening lava beside or above could pour into. Keep water sources and ice well
@@ -181,8 +185,10 @@ public final class ArenaEdits {
      * end of the DEATH scene, when the boss is removed, by the safety sweep, and from the saved record after a restart.
      * Unlike set it asks neither switch nor claim (arena changes off, mob griefing off, a claim mod): it neither takes a
      * block away nor puts another there, it only shows the fight's state, so it stands where the arena refuses every other
-     * change. Refused, with false, where {@code state} is another block than the one there, and by set's other rules (the
-     * server, the boss still there, reach, a loaded chunk, another boss's position, a block a boss may not change).
+     * change. Refused, with false, where {@code state} would change the ground ({@link #sameGround}: another block than the
+     * one there, another fluid, as a waterlogged block's, or another collision shape, as a trapdoor opened or a slab made
+     * double), and by set's other rules (the server, the boss still there, reach, a loaded chunk, another boss's position,
+     * a block a boss may not change).
      *
      * @return true if the block at {@code pos} is now {@code state}
      */
@@ -192,8 +198,8 @@ public final class ArenaEdits {
     }
 
     /**
-     * {@link #set} and {@link #signal} once their switches are passed: {@code signal} keeps the block what it is (only
-     * its state may change) and asks no claim; everything else is the same.
+     * {@link #set} and {@link #signal} once their switches are passed: {@code signal} keeps the ground what it is (only
+     * how the block looks may change, {@link #sameGround}) and asks no claim; everything else is the same.
      */
     private boolean put(ServerLevel level, BlockPos pos, BlockState state, @org.jetbrains.annotations.Nullable String tag, long expiresAt,
                         boolean signal) {
@@ -205,7 +211,7 @@ public final class ArenaEdits {
         UUID owner = data.owner(key);
         if (owner != null && !owner.equals(id)) return false;
         BlockState now = level.getBlockState(pos);
-        if (signal && !state.is(now.getBlock())) return false;
+        if (signal && !sameGround(level, pos, now, state)) return false;
         ArenaEditData.Edit edit = owner == null ? null : data.edit(id, key);
         if (edit != null && !ArenaEditData.stillTheBoss(now, edit)) {
             data.forget(id, key); // a player built here: their block is the ground now
@@ -223,6 +229,18 @@ public final class ArenaEdits {
         else data.push(id, key, original, layer, level.getGameTime());
         if (ArenaEditData.anyFluid(now, state, original)) ArenaEditData.wakeFluids(level, pos);
         return true;
+    }
+
+    /**
+     * Whether a {@link #signal} may turn {@code now} at {@code pos} into {@code state}: only how the block looks changes. The
+     * same block, the same fluid and the same collision shape, so it neither takes ground away nor puts any there. A lamp
+     * lit is a signal; waterlogging (a water source), a trapdoor opened, a slab made double or another layer of snow
+     * changes the ground, and goes through {@link #set} like every other change.
+     */
+    private static boolean sameGround(BlockGetter level, BlockPos pos, BlockState now, BlockState state) {
+        return state.is(now.getBlock())
+                && state.getFluidState().equals(now.getFluidState())
+                && !Shapes.joinIsNotEmpty(now.getCollisionShape(level, pos), state.getCollisionShape(level, pos), BooleanOp.NOT_SAME);
     }
 
     /**
