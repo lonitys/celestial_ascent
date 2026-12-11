@@ -13,6 +13,7 @@ import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialTimings;
 import com.celestialascent.zenith.ZenithStart;
 import io.netty.channel.embedded.EmbeddedChannel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -66,6 +67,39 @@ final class ZenithTestKit {
         h.onEachTick(() -> {
             FirstAscendant knight = knight(h, run);
             if (knight != null && !knight.isNoAi()) knight.setNoAi(true);
+        });
+        return run;
+    }
+
+    /**
+     * A ZENITH run on the placed throne at test {@code k}'s grid (ZENITH_FAST), held by the test, as it plays: the knight
+     * keeps his AI, so his realms come on his own clock with their signatures and his echoes (each realm set up for real,
+     * never held quiet: 2 or 3 echoes come with it). Once he comes his intro is skipped, and every move of his stays cooled
+     * (AiRuleTests.idle, each tick; his riposte_stance among them, so no riposte opens to refuse a blow): no blow of his
+     * decides a test. His AI runs once before this callback first sees him (the flow spawns him in the server tick's end),
+     * and his intro holds him through that tick. The players are sturdy (100 health), healed each tick while alive and
+     * online, and stand at C + (3, 0, 6.5), C + (-3, 0, 6.5), C + (3, 0, 7.5), ...: on the central island, out of every void
+     * hole's reach. Call it at the test's start (it registers a tick callback).
+     */
+    static TrialRun liveThroneRun(GameTestHelper h, int k, GlobalPos altar, List<ItemStack> paid, ServerPlayer... players) {
+        BlockPos c = TrialTestKit.zenithArena(h, k);
+        TrialRun run = TrialTestKit.zenithRun(h, k, altar, AscensionTier.I, TrialTimings.ZENITH_FAST, paid, players);
+        for (int i = 0; i < players.length; i++) {
+            ServerPlayer p = players[i];
+            TrialArenaMechanicsTests.sturdy(p);
+            p.teleportTo(h.getLevel(), c.getX() + 0.5 + (i % 2 == 0 ? 3 : -3), c.getY(), c.getZ() + 6.5 + i / 2, 180f, 0f);
+            TrialArenaMechanicsTests.stand(p);
+        }
+        boolean[] seen = {false};
+        h.onEachTick(() -> {
+            for (ServerPlayer p : players) if (p.isAlive() && !p.isRemoved()) p.setHealth(p.getMaxHealth());
+            FirstAscendant knight = knight(h, run);
+            if (knight == null || knight.isDeadOrDying()) return;
+            if (!seen[0]) {
+                seen[0] = true;
+                knight.skipIntro();
+            }
+            AiRuleTests.idle(knight);
         });
         return run;
     }

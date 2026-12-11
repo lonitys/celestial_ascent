@@ -260,6 +260,8 @@ final class TrialTestKit {
     static final int K_REALM_VOID = 94;
     /** The arena proofs, one per realm on a placed throne, and a skipped realm on one (Task 20). */
     static final int K_PROOF_STORM = 95, K_PROOF_RODS = 96, K_PROOF_GAPS = 97, K_PROOF_SHADOW = 98, K_PROOF_SKIP = 99;
+    /** The end-to-end ZENITH runs with the knight's AI on (Task 21). */
+    static final int K_E2E_WIN = 100, K_E2E_DEATH = 101, K_E2E_LOST = 102, K_E2E_STOP = 103, K_E2E_LOGOUT = 104;
     /** Task 7's fix: the altar's chosen tier reaches the run, and a tier with splitters pays them (free: no planned task uses 105 and up). */
     static final int K_Z_ALTAR_TIER = 105, K_Z_SPLITTERS = 106;
     /** Task 8's fix: a full inventory is owed the Spark, delivered after the return (107 is free: the planned ids end at 104). */
