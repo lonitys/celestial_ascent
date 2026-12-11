@@ -26,7 +26,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.UUID;
 
 /** B3a: helpers for the Zenith's tests (players who may ascend, sigils, starts held by the test). */
 final class ZenithTestKit {
@@ -73,12 +75,13 @@ final class ZenithTestKit {
 
     /**
      * A ZENITH run on the placed throne at test {@code k}'s grid (ZENITH_FAST), held by the test, as it plays: the knight
-     * keeps his AI, so his realms come on his own clock with their signatures and his echoes (each realm set up for real,
-     * never held quiet: 2 or 3 echoes come with it). Once he comes his intro is skipped, and every move of his stays cooled
-     * (AiRuleTests.idle, each tick; his riposte_stance among them, so no riposte opens to refuse a blow): no blow of his
-     * decides a test. His AI runs once before this callback first sees him (the flow spawns him in the server tick's end),
-     * and his intro holds him through that tick. The players are sturdy (100 health), healed each tick while alive and
-     * online, and stand at C + (3, 0, 6.5), C + (-3, 0, 6.5), C + (3, 0, 7.5), ...: on the central island, out of every void
+     * keeps his AI, so his realms come on his own clock, each set up for real (never held quiet): its arena changes at
+     * once, 2 or 3 echoes with it, its signature beats only once a test waits for them. Once he comes his intro is
+     * skipped, and every move of his stays cooled (AiRuleTests.idle, each tick; his riposte_stance among them, so no
+     * riposte opens to refuse a blow): no blow of his decides a test. His AI runs once before this callback first sees him
+     * (the flow spawns him in the server tick's end), and his intro holds him through that tick. The players are sturdy
+     * (100 health), healed each tick while alive and online (looked up by their ids, so a respawned or logged-in player
+     * too), and stand at C's centre + (3, 0, 6), (-3, 0, 6), (3, 0, 7), ...: on the central island, out of every void
      * hole's reach. Call it at the test's start (it registers a tick callback).
      */
     static TrialRun liveThroneRun(GameTestHelper h, int k, GlobalPos altar, List<ItemStack> paid, ServerPlayer... players) {
@@ -90,9 +93,13 @@ final class ZenithTestKit {
             p.teleportTo(h.getLevel(), c.getX() + 0.5 + (i % 2 == 0 ? 3 : -3), c.getY(), c.getZ() + 6.5 + i / 2, 180f, 0f);
             TrialArenaMechanicsTests.stand(p);
         }
+        List<UUID> ids = Arrays.stream(players).map(ServerPlayer::getUUID).toList();
         boolean[] seen = {false};
         h.onEachTick(() -> {
-            for (ServerPlayer p : players) if (p.isAlive() && !p.isRemoved()) p.setHealth(p.getMaxHealth());
+            for (UUID id : ids) {
+                ServerPlayer p = h.getLevel().getServer().getPlayerList().getPlayer(id);
+                if (p != null && p.isAlive()) p.setHealth(p.getMaxHealth());
+            }
             FirstAscendant knight = knight(h, run);
             if (knight == null || knight.isDeadOrDying()) return;
             if (!seen[0]) {

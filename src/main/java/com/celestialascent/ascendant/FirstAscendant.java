@@ -154,6 +154,17 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         return scaledCap(ECHO_CAP);
     }
 
+    /**
+     * What recipe viewers name at his side: his echoes ({@link Echoes}), every kind each realm brings, realm by realm. He
+     * calls no boss minions, so {@link #shownMinion()} stays null.
+     */
+    @Override
+    public List<EntityType<?>> shownMinions() {
+        List<EntityType<?>> out = new ArrayList<>();
+        for (int realm = 0; realm <= VOID; realm++) out.addAll(Echoes.types(realm));
+        return List.copyOf(out);
+    }
+
     // ---- his look (decisions E4c, E11) ---------------------------------------------------------
 
     /** The lit gems on his crown, one per realm phase (index = stage index): each shows only in its realm. */
@@ -1179,6 +1190,25 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     @Override
     public CelestialBoss boss() {
         return this;
+    }
+
+    /**
+     * Whether the shadow's line was shown this fight ({@link #hintFirstShadow}): the fight's state, kept on him, not the
+     * Void realm's. Not saved: a fight in the Zenith never goes on across a reload (a server stop calls the ascent off, and
+     * a knight whose run is gone is discarded), so only a knight summoned outside a run and reloaded in his Void realm
+     * shows the line once more.
+     */
+    private boolean shadowHinted;
+
+    /**
+     * The shadow's line (decision J: "dodge twice") on the action bars near him, once a fight: with his first shadow
+     * ({@link VoidRealm#leaveShadow}), never with a later one.
+     */
+    @Override
+    public void hintFirstShadow() {
+        if (shadowHinted) return;
+        shadowHinted = true;
+        hint("void_shadow");
     }
 
     /** As the framework's, open to his realms (Starfall's columns). */

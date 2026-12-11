@@ -167,4 +167,10 @@ public interface RealmHost {
     void addRealmHazard(Hazard hazard);
 
     void spreadOverFloor(BlockPos c, double inner, double outer, Consumer<BlockPos> place);
+
+    /**
+     * The shadow's line on the action bars near him, once a fight: the first call shows it, every later one nothing (the
+     * fight's state, which the knight keeps, not the Void realm's).
+     */
+    void hintFirstShadow();
 }

@@ -135,8 +135,13 @@ final class SummonCategory implements IRecipeCategory<BossSummons.Summon> {
         List<FormattedCharSequence> lines = font.split(Component.translatable(s.whereKey()), width);
         List<FormattedCharSequence> fight = new java.util.ArrayList<>();
         if (entity(s.type().get()).orElse(null) instanceof CelestialBoss boss) {
-            EntityType<?> minion = boss.shownMinion();
-            if (minion != null) fight.addAll(font.split(Component.translatable("jei.celestialascent.minions", minion.getDescription()), width));
+            // One kind at a time, a second each, as JEI cycles a slot's ingredients: the First Ascendant's echoes, realm by
+            // realm, share the one line the page has room for.
+            List<EntityType<?>> minions = boss.shownMinions();
+            if (!minions.isEmpty()) {
+                EntityType<?> minion = minions.get((int) (System.currentTimeMillis() / 1000L % minions.size()));
+                fight.addAll(font.split(Component.translatable("jei.celestialascent.minions", minion.getDescription()), width));
+            }
             fight.addAll(font.split(Component.translatable("jei.celestialascent.exhaustion"), width));
         }
         g.pose().pushPose();

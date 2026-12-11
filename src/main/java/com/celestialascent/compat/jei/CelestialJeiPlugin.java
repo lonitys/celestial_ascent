@@ -3,7 +3,6 @@ package com.celestialascent.compat.jei;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.boss.BossSummons;
-import com.celestialascent.boss.SummonAltarBlock;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.CAReg;
@@ -18,7 +17,6 @@ import com.celestialascent.economy.Professions;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.guide.Guide;
 import com.celestialascent.stars.Stars;
-import com.celestialascent.titans.Titans;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
@@ -148,6 +146,8 @@ public final class CelestialJeiPlugin implements IModPlugin {
         }
         info(registration, rushTrophies, "rush_trophy");
         info(registration, List.of(new ItemStack(com.celestialascent.trial.TrialItems.TRIAL_ALTAR.get())), "trial_altar");
+        // B3a: the Zenith Sigil (its recipe shows by itself).
+        info(registration, List.of(new ItemStack(com.celestialascent.ascendant.Ascendant.ZENITH_SIGIL.get())), "zenith_sigil");
         // The Celestial Crystal belongs to the trade city update; look it up so this builds without it.
         Optional<Item> crystal = BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "celestial_crystal"));
         crystal.ifPresent(item -> info(registration, List.of(new ItemStack(item)), "celestial_crystal"));
@@ -160,14 +160,9 @@ public final class CelestialJeiPlugin implements IModPlugin {
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
         stationBlocks().forEach((type, block) -> registration.addRecipeCatalyst(block, StationCategory.type(type)));
-        // The ten summoning blocks (the beacon is the Void Sovereign's) serve the summon page and, as a tier is chosen there, the ascension page.
-        List<net.minecraft.world.level.ItemLike> summoning = new ArrayList<>();
-        for (var altar : Titans.ALTARS.values()) summoning.add(altar.get());
-        summoning.add(Empire.PYLON.get());
-        summoning.add(Empire.THRONE.get());
-        for (Supplier<? extends Block> altar : SummonAltarBlock.ALL) summoning.add(altar.get());
-        summoning.add(com.celestialascent.abyss.Abyss.ABYSSAL_BEACON.get());
-        for (var block : summoning) {
+        // The summoning blocks (BossSummons.summoningBlocks: the beacon is the Void Sovereign's, the Ascension Altar the
+        // First Ascendant's) serve the summon page and, as a tier is chosen there, the ascension page.
+        for (ItemLike block : BossSummons.summoningBlocks()) {
             registration.addRecipeCatalyst(block, SummonCategory.TYPE);
             registration.addRecipeCatalyst(block, AscensionCategory.TYPE);
         }

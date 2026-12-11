@@ -574,7 +574,7 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.abyssal_throne", "The floor crumbles from the edge: get close to it!");
     }
 
-    /** B3a: the First Ascendant. Tasks 9 to 15 and 22 add his fight's lines. */
+    /** B3a: the First Ascendant: his name, stages and realm cards, his items, his summon, the bound sky, his fight's hints. */
     private void firstAscendant() {
         add("entity.celestialascent.first_ascendant", "First Ascendant");
         add("boss.celestialascent.first_ascendant.the", "The First Ascendant");
@@ -604,6 +604,7 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.void_holes", "The outer ring cracks: void holes open where the floor is marked!");
         add("message.celestialascent.hint.void_marked", "The void bursts where the floor is marked: step out of the marked squares!");
         add("message.celestialascent.hint.void_grasp", "He pulls you in: sprint against the pull!");
+        add("message.celestialascent.hint.void_shadow", "Each blow leaves a shadow that strikes again: dodge twice!");
     }
 
     // ---- B1: boss difficulty (the chat line when a boss adapts to the players' gear) ----
@@ -743,7 +744,7 @@ public class LangGen extends LanguageProvider {
         add("jei.celestialascent.info.trial_altar", "Right-click it to start a rush of the Trial: choose a rush you have unlocked and a tier, and everyone within 8 blocks goes along. The player who starts pays 1 Ascension Seal per boss, and from tier III on also the splitters of each boss that a single summon at that tier costs.");
     }
 
-    /** B3a: the Zenith (the First Ascendant's ascent). Its run's lines; Tasks 7 to 9 and 22 add the rest. */
+    /** B3a: the Zenith (the First Ascendant's ascent): its run's lines, its start's refusals, its blocks, its fall, the sigil's page. */
     private void zenith() {
         add("zenith.celestialascent.failed", "The ascent failed (%s): nobody is left on the Zenith, and its costs are spent.");
         add("zenith.celestialascent.aborted", "The ascent (%s) was called off: it could not go on.");
@@ -752,7 +753,7 @@ public class LangGen extends LanguageProvider {
         add("zenith.celestialascent.beacon.left", "You left the ascent.");
         add("zenith.celestialascent.bar.arrival", "%s · %s s");
         add("zenith.celestialascent.return", "Return in %s s");
-        // The start's refusals (Task 7): TrialStart's shared checks under the Zenith's prefix, then its own terms. The
+        // The start's refusals: TrialStart's shared checks under the Zenith's prefix, then its own terms. The
         // switch (refuse.off) never refuses an ascent (decision D6), but every shared key has its text.
         add("zenith.celestialascent.refuse.off", "The ascent is off on this server.");
         add("zenith.celestialascent.refuse.dead_or_spectating", "You cannot ascend while dead or spectating.");
@@ -772,5 +773,6 @@ public class LangGen extends LanguageProvider {
         add("block.celestialascent.zenith_bricks", "Zenith Bricks");
         add("block.celestialascent.zenith_lamp", "Zenith Lamp");
         add("death.attack.celestialascent.zenith_fall", "%1$s fell from the Zenith");
+        add("jei.celestialascent.info.zenith_sigil", "Opens the way to the Zenith. Use it on the Ascension Altar once you have beaten the Void Sovereign: you and everyone within 8 blocks who has beaten it too ascend to a throne of your own to face the First Ascendant.\n\nEach ascent takes one sigil; from tier II on, the tier's cost is paid as well, as for any summon. A lost fight spends it; an ascent called off by a server stop or crash gives it back.\n\nMade from Titan Shards, Stardust, Void Essence, Imperial Plating and a gold ingot.");
     }
 }

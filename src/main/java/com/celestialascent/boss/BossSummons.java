@@ -50,6 +50,21 @@ public final class BossSummons {
         return BossDrops.of(s.type().get()).map(BossDrops.Entry::book).orElse(null);
     }
 
+    /**
+     * The blocks a boss is summoned with (and the Abyssal Beacon, the Void Sovereign's), in ladder order: JEI shows each
+     * as a catalyst of the summon and ascension pages. B3a: the Ascension Altar, the First Ascendant's, is the eleventh.
+     */
+    public static List<ItemLike> summoningBlocks() {
+        List<ItemLike> out = new ArrayList<>();
+        for (Element e : Element.values()) out.add(Titans.ALTARS.get(e).get());
+        out.add(Empire.PYLON.get());
+        out.add(Empire.THRONE.get());
+        SummonAltarBlock.ALL.forEach(altar -> out.add(altar.get()));
+        out.add(Abyss.ABYSSAL_BEACON.get());
+        out.add(Abyss.ASCENSION_ALTAR.get());
+        return List.copyOf(out);
+    }
+
     private static Supplier<ItemStack> stack(Supplier<? extends ItemLike> item, int count) {
         return () -> new ItemStack(item.get(), count);
     }

@@ -23,11 +23,13 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -36,8 +38,11 @@ import net.neoforged.neoforge.common.NeoForgeMod;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -70,13 +75,58 @@ public final class ZenithRunTests {
     }
 
     /**
+     * The throne's floor within 30.5 of C (its island), its top and the two layers under it: every block a realm may
+     * change there (the quarters, the star glass and the lanterns under it, the cracked ring, a hole three layers deep).
+     */
+    private static Map<BlockPos, BlockState> floor(ServerLevel level, BlockPos c) {
+        Map<BlockPos, BlockState> out = new HashMap<>();
+        for (int dx = -31; dx <= 31; dx++) {
+            for (int dz = -31; dz <= 31; dz++) {
+                if (dx * dx + dz * dz > 30.5 * 30.5) continue;
+                for (int dy = -3; dy <= -1; dy++) out.put(c.offset(dx, dy, dz), level.getBlockState(c.offset(dx, dy, dz)));
+            }
+        }
+        return out;
+    }
+
+    /** Every block of a {@link #floor} snapshot as it was. */
+    private static void floorRestored(GameTestHelper h, ServerLevel level, Map<BlockPos, BlockState> before, String what) {
+        for (Map.Entry<BlockPos, BlockState> e : before.entrySet()) {
+            BlockState now = level.getBlockState(e.getKey());
+            if (!now.equals(e.getValue())) h.fail(what + ": " + e.getKey() + " is " + now + ", was " + e.getValue());
+        }
+    }
+
+    /** A block the Ender realm raises on a throne, where it stands. */
+    private record Raised(BlockPos pos, Block block) {}
+
+    /** Every block the Ender realm raises on the throne at C: each pillar's four columns, each pylon's body and its two rods. */
+    private static List<Raised> enderBlocks(BlockPos c) {
+        List<Raised> out = new ArrayList<>();
+        for (int[] s : EnderRealm.PILLARS) {
+            for (int dx = 0; dx < 2; dx++) {
+                for (int dz = 0; dz < 2; dz++) {
+                    for (int y = 0; y < s[2]; y++) out.add(new Raised(c.offset(s[0] + dx, y, s[1] + dz), Blocks.PURPUR_PILLAR));
+                }
+            }
+        }
+        for (int[] py : EnderRealm.PYLONS) {
+            for (int y = 0; y <= EnderRealm.PYLON_HEIGHT + 1; y++) {
+                out.add(new Raised(c.offset(py[0], y, py[1]), y < EnderRealm.PYLON_HEIGHT ? Blocks.PURPUR_BLOCK : Blocks.END_ROD));
+            }
+        }
+        return out;
+    }
+
+    /**
      * The whole ascent: the knight comes, and each realm in turn stands on his own clock (its lamp lit, the one before dark,
      * 2 or 3 echoes come, none of the realm before's left, both players' sky bound); a blow takes him to the next threshold
      * until the Void realm, then, once its cracked ring has spread ({@link FirstAscendant#REALM_SPREAD_TICKS}: the crack
      * checked, 25 out, comes on the spread's fourth tick, and none comes after his death), past the break (the temporary
      * end), no riposte open. His echoes vanish at his death; his DEATH scene, then his loot: a's Spark in the inventory,
      * b's (a full inventory) owed in the arena and handed over beside the altar after the return. Both back beside the
-     * Ascension Altar, the sky released, his last realm's cracks and every lamp restored.
+     * Ascension Altar, the sky released, every block of the throne's floor as it was placed (each realm's changes gone, his
+     * last realm's cracks with him) and every lamp dark.
      */
     @GameTest(template = CoreTests.FLOOR, batch = E2E, timeoutTicks = 1000)
     public static void aWholeAscentToTheBreak(GameTestHelper h) {
@@ -89,7 +139,7 @@ public final class ZenithRunTests {
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_E2E_WIN, altar, List.of(), a, b);
         BlockPos c = run.centre();
         BlockPos crack = c.offset(0, -1, 25);
-        BlockState crackBefore = level.getBlockState(crack);
+        Map<BlockPos, BlockState> placed = floor(level, c); // as the throne was placed, before he comes
         float[] push = {0.80f, 0.65f, 0.50f};
         int[] next = {0};
         boolean[] owed = {false}, struck = {false}, vanished = {false};
@@ -139,15 +189,15 @@ public final class ZenithRunTests {
                 SkyBinding.tick(p);
                 h.assertFalse(skyBound(p), "the sky released");
             }
-            CoreTests.eq(h, crackBefore, level.getBlockState(crack), "the Void realm's cracks went with him");
+            floorRestored(h, level, placed, "every realm's floor restored, the Void realm's cracks gone with him");
             for (Realm r : Realm.values()) h.assertFalse(ArenaProofTests.lit(level, c, r), r + "'s lamp dark again");
         });
     }
 
     /**
-     * A death in the Elements realm (decisions D, G): nothing dropped, every slot and the XP kept with the Ascension Altar,
-     * out of the run while the friend fights on in his realm; the respawn beside the Ascension Altar brings it all back,
-     * and the sky is free.
+     * A death in the Elements realm (decisions D, G): nothing dropped (no stack, no XP orb), every slot and the XP kept
+     * with the Ascension Altar, out of the run; the respawn beside the Ascension Altar brings it all back, and the sky is
+     * free. Two ticks on, the run goes on: the friend in it, the knight in his realm.
      */
     @GameTest(template = CoreTests.FLOOR, batch = E2E, timeoutTicks = 300)
     public static void deathKeepsEverythingAndRespawnsAtTheAltar(GameTestHelper h) {
@@ -157,10 +207,13 @@ public final class ZenithRunTests {
         ServerPlayer friend = ZenithTestKit.worthy(h, new Vec3(6.5, 2, 6.5), 0);
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_E2E_DEATH, altar, List.of(), p, friend);
         boolean[] done = {false};
+        long[] at = {0};
+        BlockPos[] died = {null};
         h.onEachTick(() -> {
             FirstAscendant k = ZenithTestKit.knight(h, run);
             if (done[0] || k == null || k.realmUp() != 0) return;
             done[0] = true;
+            at[0] = level.getGameTime();
             Inventory inv = p.getInventory();
             inv.setItem(0, new ItemStack(Items.DIAMOND_SWORD));
             inv.setItem(39, new ItemStack(Items.DIAMOND_HELMET));
@@ -168,14 +221,14 @@ public final class ZenithRunTests {
             p.totalExperience = 55;
             SkyBinding.tick(p);
             h.assertTrue(skyBound(p), "the sky bound in the fight");
-            BlockPos died = p.blockPosition();
+            died[0] = p.blockPosition();
             p.hurt(p.damageSources().genericKill(), Float.MAX_VALUE);
             h.assertTrue(p.isDeadOrDying(), "p died in the Elements realm");
             h.assertTrue(inv.isEmpty(), "nothing left in the inventory to drop");
-            CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, new AABB(died).inflate(4)).size(), "nothing dropped on the throne");
+            CoreTests.eq(h, 0, level.getEntitiesOfClass(ItemEntity.class, new AABB(died[0]).inflate(4)).size(), "nothing dropped on the throne");
+            CoreTests.eq(h, 0, level.getEntitiesOfClass(ExperienceOrb.class, new AABB(died[0]).inflate(4)).size(), "no XP dropped on the throne");
             CoreTests.eq(h, Optional.of(altar), TrialStash.get(p).altar(), "kept with the Ascension Altar");
             h.assertFalse(run.isActive(p.getUUID()), "out of the run");
-            h.assertTrue(run.isActive(friend.getUUID()) && k.realmUp() == 0, "the friend fights on in his realm");
             ServerPlayer back = level.getServer().getPlayerList().respawn(p, false, Entity.RemovalReason.KILLED);
             h.assertTrue(back.level() == level && back.position().distanceTo(beside(level, altar)) < 0.01,
                     "respawned beside the Ascension Altar: " + back.position());
@@ -184,13 +237,30 @@ public final class ZenithRunTests {
             CoreTests.eq(h, 5, back.experienceLevel, "the XP back");
             SkyBinding.tick(back);
             h.assertFalse(skyBound(back), "the sky free after the respawn");
-            h.succeed();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(done[0] && level.getGameTime() >= at[0] + 2, "two ticks after the death");
+            fightsOn(h, run, friend, "the friend");
+            CoreTests.eq(h, 0, level.getEntitiesOfClass(ExperienceOrb.class, new AABB(died[0]).inflate(4)).size(), "still no XP on the throne");
         });
     }
 
     /**
-     * Everyone dead in the Elements realm (decision D): the ascent fails, the knight is discarded and his realm's floor and
-     * lamp restored, the run is gone, the roster told, the sigil spent, and each dead player's things wait with the altar.
+     * The run goes on after a player left it: still in the store, {@code other} still in it, its knight alive in his
+     * first realm.
+     */
+    private static void fightsOn(GameTestHelper h, TrialRun run, ServerPlayer other, String who) {
+        TrialRun live = TrialRuns.get(h.getLevel().getServer()).byId(run.id());
+        h.assertTrue(live != null, "the run goes on");
+        h.assertTrue(live.isActive(other.getUUID()), who + " is still in it");
+        FirstAscendant k = ZenithTestKit.knight(h, live);
+        h.assertTrue(k != null && k.isAlive() && k.realmUp() == 0, "the knight fights on in his realm");
+    }
+
+    /**
+     * Everyone dead in the Elements realm, its lamp lit (decision D): the ascent fails, the knight is discarded and his
+     * realm's floor (every block of the throne's) and lamp restored, the run is gone, the roster told, the sigil spent, and
+     * each dead player's things wait with the altar.
      * They die once the realm's quarters have spread over the floor ({@link FirstAscendant#REALM_SPREAD_TICKS} from its
      * setup: the south quarter's block, 14 out, changes on the spread's sixth tick).
      */
@@ -205,13 +275,14 @@ public final class ZenithRunTests {
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_E2E_LOST, altar, paid, a, b);
         BlockPos c = run.centre();
         BlockPos south = c.offset(0, -1, 14);
-        BlockState before = level.getBlockState(south);
+        Map<BlockPos, BlockState> placed = floor(level, c); // as the throne was placed, before he comes
         FirstAscendant[] k = {null};
         h.onEachTick(() -> {
             FirstAscendant knight = ZenithTestKit.knight(h, run);
             if (k[0] != null || knight == null || knight.realmUp() != 0 || knight.realmTicks() <= FirstAscendant.REALM_SPREAD_TICKS) return;
             k[0] = knight;
             h.assertTrue(level.getBlockState(south).is(Blocks.PACKED_ICE), "the Elements realm changed the floor");
+            h.assertTrue(ArenaProofTests.lit(level, c, Realm.ELEMENTS), "the Elements lamp lit");
             for (ServerPlayer p : List.of(a, b)) p.hurt(p.damageSources().genericKill(), Float.MAX_VALUE);
         });
         h.succeedWhen(() -> {
@@ -221,16 +292,17 @@ public final class ZenithRunTests {
                 h.assertTrue(Bosses2Tests.received(p, "zenith.celestialascent.failed"), "told the ascent failed");
                 CoreTests.eq(h, Optional.of(altar), TrialStash.get(p).altar(), "their things wait with the altar");
             }
-            CoreTests.eq(h, before, level.getBlockState(south), "his realm's floor restored");
+            floorRestored(h, level, placed, "his realm's floor restored");
             h.assertFalse(ArenaProofTests.lit(level, c, Realm.ELEMENTS), "the Elements lamp dark");
             CoreTests.eq(h, List.of(), PendingItems.get(server).of(a.getUUID()), "the sigil is spent");
         });
     }
 
     /**
-     * A server stop in the Ender realm, its pillars, pylons and rods standing (decision D): the run aborted, the knight gone
-     * and every block of his realm restored, the lamp dark, the sigil owed back, a return to the altar at the next login,
-     * and the sky released.
+     * A server stop in the Ender realm, its pillars, pylons and rods standing and its lamp lit (decision D): the run
+     * aborted, the knight gone and every block of his realms restored (each pillar's four columns, the pylons and their
+     * rods, the throne's floor), the lamp dark, the sigil owed back, a return to the altar at the next login, and the sky
+     * released.
      */
     @GameTest(template = CoreTests.FLOOR, batch = E2E, timeoutTicks = 300)
     public static void aStopMidRealmRestoresTheThroneAndRefunds(GameTestHelper h) {
@@ -241,6 +313,8 @@ public final class ZenithRunTests {
         List<ItemStack> paid = List.of(new ItemStack(Ascendant.ZENITH_SIGIL.get()));
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_E2E_STOP, altar, paid, p);
         BlockPos c = run.centre();
+        Map<BlockPos, BlockState> placed = floor(level, c); // as the throne was placed, before he comes
+        List<Raised> ender = enderBlocks(c);
         FirstAscendant[] k = {null};
         boolean[] stopped = {false};
         h.onEachTick(() -> {
@@ -253,16 +327,9 @@ public final class ZenithRunTests {
             }
             if (k[0] == null || knight.realmUp() != 1 || knight.rods(0).size() < 2 || knight.rods(1).size() < 2) return;
             stopped[0] = true;
-            // Every block the restore below expects gone stands now: the pillars' rows, the pylons' bodies and their rods.
-            for (int[] s : EnderRealm.PILLARS) {
-                for (int y = 0; y < s[2]; y++) h.assertTrue(level.getBlockState(c.offset(s[0], y, s[1])).is(Blocks.PURPUR_PILLAR), "a pillar stands at " + s[0] + "," + s[1] + " row " + y);
-            }
-            for (int[] py : EnderRealm.PYLONS) {
-                for (int y = 0; y <= EnderRealm.PYLON_HEIGHT + 1; y++) {
-                    h.assertTrue(level.getBlockState(c.offset(py[0], y, py[1])).is(y < EnderRealm.PYLON_HEIGHT ? Blocks.PURPUR_BLOCK : Blocks.END_ROD),
-                            "a pylon with its rods stands at " + py[0] + "," + py[1] + " row " + y);
-                }
-            }
+            // Every block the restore below expects gone stands now: each pillar's four columns, the pylons' bodies and rods.
+            for (Raised r : ender) h.assertTrue(level.getBlockState(r.pos()).is(r.block()), r.block() + " stands at C + " + r.pos().subtract(c));
+            h.assertTrue(ArenaProofTests.lit(level, c, Realm.ENDER), "the Ender lamp lit");
             SkyBinding.tick(p);
             h.assertTrue(skyBound(p), "the sky bound in the fight");
             TrialFlow.abortAtStop(server, run);
@@ -270,14 +337,8 @@ public final class ZenithRunTests {
         h.succeedWhen(() -> {
             h.assertTrue(stopped[0] && k[0].isRemoved(), "stopped in the Ender realm: the knight is gone");
             h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the run was aborted");
-            for (int[] s : EnderRealm.PILLARS) {
-                for (int y = 0; y < s[2]; y++) h.assertTrue(level.getBlockState(c.offset(s[0], y, s[1])).isAir(), "pillar gone at " + s[0] + "," + s[1] + " row " + y);
-            }
-            for (int[] py : EnderRealm.PYLONS) {
-                for (int y = 0; y <= EnderRealm.PYLON_HEIGHT + 1; y++) {
-                    h.assertTrue(level.getBlockState(c.offset(py[0], y, py[1])).isAir(), "pylon and rods gone at " + py[0] + "," + py[1] + " row " + y);
-                }
-            }
+            for (Raised r : ender) h.assertTrue(level.getBlockState(r.pos()).isAir(), r.block() + " gone at C + " + r.pos().subtract(c));
+            floorRestored(h, level, placed, "the floor of both his realms restored");
             h.assertFalse(ArenaProofTests.lit(level, c, Realm.ENDER), "the Ender lamp dark");
             h.assertTrue(TrialSaveTests.same(paid, PendingItems.get(server).of(p.getUUID())), "the sigil owed back");
             CoreTests.eq(h, altar, TrialRuns.get(server).pendingReturns().get(p.getUUID()), "a return to the altar at the next login");
@@ -287,9 +348,9 @@ public final class ZenithRunTests {
     }
 
     /**
-     * A logout in the Elements realm and the login after it (decisions D, G): out of the run with a pending return while
-     * the other fights on in his realm; the login puts the player beside the Ascension Altar with the Trial's line, the
-     * inventory back, and no bound sky (the modifier is transient: never saved).
+     * A logout in the Elements realm and the login after it (decisions D, G): out of the run with a pending return; the
+     * login puts the player beside the Ascension Altar with the Trial's line, the inventory back, and no bound sky (the
+     * modifier is transient: never saved). Two ticks on, the run goes on: the other in it, the knight in his realm.
      */
     @GameTest(template = CoreTests.FLOOR, batch = E2E, timeoutTicks = 300)
     public static void logoutAndLoginInside(GameTestHelper h) {
@@ -300,10 +361,12 @@ public final class ZenithRunTests {
         ServerPlayer friend = ZenithTestKit.worthy(h, new Vec3(6.5, 2, 6.5), 0);
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_E2E_LOGOUT, altar, List.of(), p, friend);
         boolean[] done = {false};
+        long[] at = {0};
         h.onEachTick(() -> {
             FirstAscendant k = ZenithTestKit.knight(h, run);
             if (done[0] || k == null || k.realmUp() != 0) return;
             done[0] = true;
+            at[0] = level.getGameTime();
             friend.getInventory().setItem(0, new ItemStack(Items.DIAMOND, 3));
             SkyBinding.tick(friend);
             h.assertTrue(skyBound(friend), "the friend's sky bound in the fight");
@@ -311,14 +374,16 @@ public final class ZenithRunTests {
             server.getPlayerList().remove(friend);
             h.assertFalse(run.isActive(profile.getId()), "out of the run");
             CoreTests.eq(h, altar, TrialRuns.get(server).pendingReturns().get(profile.getId()), "a pending return to the Ascension Altar");
-            h.assertTrue(run.isActive(p.getUUID()) && k.realmUp() == 0, "p fights on in his realm");
             ServerPlayer again = TrialTestKit.login(h, profile);
             h.assertTrue(again.position().distanceTo(beside(level, altar)) < 0.01, "back beside the Ascension Altar: " + again.position());
             h.assertFalse(TrialRuns.get(server).pendingReturns().containsKey(profile.getId()), "the return is done");
             h.assertTrue(Bosses2Tests.received(again, "trial.celestialascent.returned"), "with the return's line");
             CoreTests.eq(h, 3, again.getInventory().countItem(Items.DIAMOND), "the inventory back with the login");
             h.assertFalse(skyBound(again), "a login carries no bound sky");
-            h.succeed();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(done[0] && level.getGameTime() >= at[0] + 2, "two ticks after the logout");
+            fightsOn(h, run, p, "p");
         });
     }
 }

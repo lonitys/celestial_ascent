@@ -181,7 +181,7 @@ public final class StarsRealmTests {
     /**
      * A constellation ignites after its warning: 22 once to a player under two of its lines, nothing to one in a gap. A
      * second one drawn the same way, its realm torn down by a stage change before it ignites, never hits (the realm's
-     * epoch).
+     * epoch). The constellation drawn last is his to read while the Stars realm stands, and none once it is torn down.
      */
     @GameTest(template = CoreTests.FLOOR, batch = STARS, timeoutTicks = 200)
     public static void constellationHitsTheLinesOnce(GameTestHelper h) {
@@ -201,10 +201,14 @@ public final class StarsRealmTests {
             AscendantKitTests.near(h, 0, onGap[0], "in a gap: nothing");
             k.constellation(two, 40); // a second one, over the same player
         });
-        h.runAfterDelay(again + 10, () -> k.setHealth(k.getMaxHealth() * 0.50f)); // stage 4: the Stars realm torn down
+        h.runAfterDelay(again + 10, () -> {
+            CoreTests.eq(h, two, k.lastConstellation(), "the constellation drawn last, while the Stars realm stands");
+            k.setHealth(k.getMaxHealth() * 0.50f); // stage 4: the Stars realm torn down
+        });
         h.runAfterDelay(again + 14, () -> {
             CoreTests.eq(h, 3, k.phase(), "stage 4 began");
             CoreTests.eq(h, -1, k.realmUp(), "the Stars realm is torn down at the TRANSITION's start");
+            CoreTests.eq(h, null, k.lastConstellation(), "no constellation once the Stars realm is torn down");
         });
         h.runAfterDelay(again + 40 + 6, () -> {
             AscendantKitTests.near(h, AscendantDamage.CONSTELLATION, onUnder[0], "the second one never ignites: it went with its realm");

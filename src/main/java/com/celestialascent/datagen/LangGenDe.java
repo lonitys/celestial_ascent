@@ -638,6 +638,7 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.hint.void_holes", "Der äußere Ring bricht: Löcher der Leere öffnen sich, wo der Boden markiert ist!");
         de("message.celestialascent.hint.void_marked", "Die Leere bricht hervor, wo der Boden markiert ist: tritt aus den markierten Feldern!");
         de("message.celestialascent.hint.void_grasp", "Er zieht dich heran: sprinte gegen den Zug an!");
+        de("message.celestialascent.hint.void_shadow", "Jeder Schlag hinterlässt einen Schatten, der erneut zuschlägt: weich zweimal aus!");
     }
 
     // ---- B1: boss difficulty ----
@@ -798,5 +799,6 @@ public class LangGenDe extends LanguageProvider {
         de("block.celestialascent.zenith_bricks", "Zenitziegel");
         de("block.celestialascent.zenith_lamp", "Zenitlampe");
         de("death.attack.celestialascent.zenith_fall", "%1$s stürzte vom Zenit");
+        de("jei.celestialascent.info.zenith_sigil", "Öffnet den Weg zum Zenit. Benutze es am Aufstiegsaltar, sobald du den Leerenherrscher besiegt hast: Du und jeder im Umkreis von 8 Blöcken, der ihn ebenfalls besiegt hat, steigt zu einem eigenen Thron auf, um dem Ersten Aufgestiegenen gegenüberzutreten.\n\nJeder Aufstieg kostet ein Siegel; ab Stufe II kommen die Kosten der Stufe hinzu, wie bei jeder Beschwörung. Ein verlorener Kampf verbraucht es, ein durch einen Serverstopp oder Absturz abgebrochener Aufstieg gibt es zurück.\n\nHergestellt aus Titanensplittern, Sternenstaub, Leerenessenz, Imperialer Panzerplatte und einem Goldbarren.");
     }
 }

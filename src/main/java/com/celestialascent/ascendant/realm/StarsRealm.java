@@ -80,7 +80,7 @@ public final class StarsRealm extends KnightRealm {
     private Line crescent = new Line(Vec3.ZERO, new Vec3(0, 0, 1), CRESCENT_LENGTH, CRESCENT_HALF_WIDTH);
     /** Whom the running Light Crescent struck on its way out, and on its way back: each player once a pass. */
     private Set<UUID> crescentOut = new HashSet<>(), crescentBack = new HashSet<>();
-    /** The constellation drawn last since the realm's setup, or null: what its warning shows. */
+    /** {@link #lastConstellation}'s answer, cleared at each setup. */
     private @Nullable Constellation drawn;
 
     /**

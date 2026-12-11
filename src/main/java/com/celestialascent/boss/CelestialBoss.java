@@ -506,6 +506,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return minionType();
     }
 
+    /**
+     * The creatures recipe viewers name at this boss's side, one after another: its {@link #shownMinion()} alone (none
+     * while it has none). A boss whose company changes in the fight names each kind in the order they come.
+     */
+    public List<EntityType<?>> shownMinions() {
+        EntityType<?> minion = shownMinion();
+        return minion == null ? List.of() : List.of(minion);
+    }
+
     /** {@link #minionType()}, readable from outside the boss (GameTests): the boss minion it calls, or null. */
     public final EntityType<? extends BossMinion> ownMinionType() {
         return minionType();

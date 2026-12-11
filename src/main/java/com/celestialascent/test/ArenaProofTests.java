@@ -197,8 +197,9 @@ public final class ArenaProofTests {
 
     /**
      * The Stars realm (spec §2.2 phase 3): his first constellation is drawn on his own clock (60 ticks in, warned 60). While
-     * it is warned, a steps into a gap between its lines and b onto its innermost star; at the ignition b takes 22 once and
-     * a nothing. Let go on its clock ({@link #letGo}): drawn on tick 61, ignited on tick 121.
+     * it is warned, a steps into a gap between its lines (the first constellation is a bare loop of 6 lines: its gap is
+     * the loop's inside) and b onto its innermost star; at the ignition the star strikes b and the gap spares a. Let go on
+     * its clock ({@link #letGo}): drawn on tick 61, ignited on tick 121.
      */
     @GameTest(template = CoreTests.FLOOR, batch = PROOFS, timeoutTicks = 300)
     public static void theGapsOfAConstellationAreSafe(GameTestHelper h) {
@@ -223,7 +224,7 @@ public final class ArenaProofTests {
         });
         h.runAfterDelay(StarsRealm.CONSTELLATION_FIRST + StarsRealm.CONSTELLATION_WARNING + 10, () -> {
             AscendantKitTests.near(h, 0, onA[0], "a in a gap: nothing");
-            AscendantKitTests.near(h, AscendantDamage.CONSTELLATION, onB[0], "b on a star: 22 once");
+            AscendantKitTests.near(h, AscendantDamage.CONSTELLATION, onB[0], "b on a star: struck (22)");
             h.succeed();
         });
     }

@@ -23,6 +23,7 @@ import com.celestialascent.guide.GuideBook;
 import com.celestialascent.guide.GuideChapters;
 import com.celestialascent.guide.GuideUi;
 import com.celestialascent.guide.NextStep;
+import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.FrostTitan;
 import com.celestialascent.titans.Titans;
 import com.celestialascent.trial.Rush;
@@ -653,7 +654,8 @@ public final class GuideTests {
      * Recipe viewers show the creature that fights at a boss's side, for every boss of the mod: its own boss minion
      * ({@link CelestialBoss#ownMinionType}), or nothing while it has none; the Void Sovereign shows its Void Wraiths
      * instead (it calls no boss minions). A boss with the full 2.0 set has its minion (spec 1.9: a minion per boss): the
-     * Frost Titan its Frost Shardling.
+     * Frost Titan its Frost Shardling. The line names {@link CelestialBoss#shownMinions} one after another: that one minion
+     * for every boss but the First Ascendant, who calls none and names his echoes, every kind of each realm in turn.
      */
     @GameTest(template = CoreTests.FLOOR)
     public static void shownMinionsMatchTheBosses(GameTestHelper h) {
@@ -668,10 +670,16 @@ public final class GuideTests {
                 CoreTests.eq(h, null, own, "the Void Sovereign calls no boss minions");
             } else if (b instanceof com.celestialascent.ascendant.FirstAscendant) {
                 CoreTests.eq(h, null, own, "the First Ascendant calls no boss minions: his echoes are his own (decision E10)");
-                CoreTests.eq(h, null, shown, "and shows none");
+                CoreTests.eq(h, null, shown, "and shows no single one");
+                CoreTests.eq(h, List.of(Titans.FROST_SHARDLING.get(), Titans.BRINE_CRAWLER.get(), Titans.STORM_WISP.get(), Titans.MAGMA_BROOD.get(),
+                                Empire.SHIELD_DRONE.get(), Empire.RIFTLING.get(), Stars.STARLING.get(), Stars.CRYSTAL_WARDEN.get(), Abyss.VOID_WRAITH.get()),
+                        b.shownMinions(), "his echoes in turn, realm by realm (spec 2.2): the titans', the Empire's, the stars', the abyss's");
             } else {
                 CoreTests.eq(h, own, shown, id + " shows its own minion");
                 if (b.fullAnimationSet()) h.assertTrue(own != null, id + " has the full 2.0 set, so its minion too");
+            }
+            if (!(b instanceof com.celestialascent.ascendant.FirstAscendant)) {
+                CoreTests.eq(h, shown == null ? List.of() : List.of(shown), b.shownMinions(), id + " names its one minion in turn, or none");
             }
             if (b instanceof FrostTitan) CoreTests.eq(h, Titans.FROST_SHARDLING.get(), own, "the Frost Titan's Frost Shardling");
             if (b instanceof com.celestialascent.titans.TideTitan) CoreTests.eq(h, Titans.BRINE_CRAWLER.get(), own, "the Tide Titan's Brine Crawler");
@@ -703,10 +711,12 @@ public final class GuideTests {
             for (EntityType<?> type : net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE) {
                 if (!EntityType.getKey(type).getNamespace().equals(CelestialAscent.MODID)) continue;
                 if (!(type.create(h.getLevel()) instanceof CelestialBoss b)) continue;
-                EntityType<?> shown = b.shownMinion();
+                List<EntityType<?>> shown = b.shownMinions(); // every kind the line names in turn (the knight's echoes too)
                 b.discard();
-                String name = shown == null ? null : text.get(shown.getDescriptionId());
-                if (name != null && FontWidths.width(name) > FontWidths.width(longestMinion)) longestMinion = name;
+                for (EntityType<?> minion : shown) {
+                    String name = text.get(minion.getDescriptionId());
+                    if (name != null && FontWidths.width(name) > FontWidths.width(longestMinion)) longestMinion = name;
+                }
             }
             h.assertTrue(!longestMinion.isEmpty(), "a minion name in " + lang);
             String minionLine = text.get("jei.celestialascent.minions").replace("%s", longestMinion);
