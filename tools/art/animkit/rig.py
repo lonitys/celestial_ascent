@@ -360,6 +360,25 @@ def step_arc(t, t0, t1, frm, to, lift):
     return p
 
 
+def step_close(u, vH, lift, swing):
+    """One foot's path over half of a step-and-close walk loop (u from 0 to 1): planted (sliding back at the ground speed,
+    ``vH`` pixels a half loop) but through its ``swing`` (u from, to), in which it lifts ``lift`` and steps to where it
+    lands (the leading foot ahead of the hips, the closing one beside the leading foot); under the hips again at u = 1.
+    Returns (z, y, pitch). The Void Sovereign's processional walk and the First Ascendant's walks."""
+    a, b = swing
+    land = -vH * (1 - b)
+    if u <= a:
+        return vH * u, 0.0, 0.0
+    if u >= b:
+        return land + vH * (u - b), 0.0, 0.0
+    g = (u - a) / (b - a)
+    e = g * g * (3 - 2 * g)
+    z = vH * a + (land - vH * a) * e
+    y = lift * math.sin(math.pi * g) ** 0.8
+    pitch = 14 * math.sin(math.pi * min(1, g * 1.6)) * (1 - g) - 7 * math.sin(math.pi * g) * g
+    return z, y, pitch
+
+
 # ------------------------------------------------------------------------------------------------ arms
 
 

@@ -172,7 +172,11 @@ public final class AscendantLookTests {
         Map<String, Float> clips = BossClips.read("first_ascendant");
         CoreTests.eq(h, "phase4", BossAnimations.pick(k.animationChain(k.transitionClip(k.phase())), clips::containsKey),
                 "his change into the Void realm plays phase4");
-        CoreTests.eq(h, (double) clips.get("phase4"), k.sceneClipTicks(BossScene.TRANSITION), "its length, the scene's clip ticks");
+        // sceneClipTicks resolves through transitionClip(phase()): the name pins it (every candidate, phase2 to phase4 and
+        // phase, is 70 ticks long, so the length alone would pass through any of them).
+        CoreTests.eq(h, "phase4", k.transitionClip(k.phase()), "the clip his change into the Void realm resolves through");
+        CoreTests.eq(h, (double) clips.get(k.transitionClip(k.phase())), k.sceneClipTicks(BossScene.TRANSITION),
+                "its length, the scene's clip ticks");
         CelestialBoss titan = Titans.FROST_TITAN.get().create(h.getLevel());
         CoreTests.eq(h, 3, titan.lookStages(), "every other boss: three looks");
         CoreTests.eq(h, List.of("idle", "idle_p2", "idle_p3", "walk", "walk_p2", "walk_p3", "intro", "phase2", "phase3", "death", "stagger"),
@@ -209,6 +213,55 @@ public final class AscendantLookTests {
         h.assertTrue(others >= 10, "the ten other bosses checked, was " + others);
         k.discard();
         titan.discard();
+        h.succeed();
+    }
+
+    /**
+     * Out of a clip cut short, every other boss blends exactly as before (cutBlendTicks answers its normal length for every
+     * state and clip); he pops into the loop after an attack that ended early, and into the scenes his CUT_POPS name for
+     * an attack clip or the stagger, and blends into every other scene at his normal length.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ART)
+    public static void cutClipsBlendAsBeforeButHis(GameTestHelper h) {
+        int others = 0;
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            if (!EntityType.getKey(type).getNamespace().equals(CelestialAscent.MODID)) continue;
+            if (!(type.create(h.getLevel()) instanceof CelestialBoss b) || b instanceof FirstAscendant) continue;
+            others++;
+            String id = EntityType.getKey(type).getPath();
+            List<String> cuts = new ArrayList<>(b.moveset().stream().map(BossAttack::animationName).toList());
+            cuts.add("stagger");
+            cuts.add(null);
+            for (CelestialBoss.AnimState next : CelestialBoss.AnimState.values()) {
+                for (String cut : cuts) {
+                    for (String into : List.of("idle", "walk", "stagger", "death", "phase2", "phase3", "intro")) {
+                        CoreTests.eq(h, b.mainBlendTicks(), b.cutBlendTicks(cut, next, into), id + ": " + cut + " cut into " + next + " " + into);
+                    }
+                }
+            }
+            b.discard();
+        }
+        h.assertTrue(others >= 10, "the ten other bosses checked, was " + others);
+        FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        h.assertTrue(k.mainBlendTicks() != FirstAscendant.CUT_BLEND, "his pop is shorter than his blend");
+        List<String> cuts = new ArrayList<>(k.moveset().stream().map(BossAttack::animationName).toList());
+        for (String cut : cuts) {
+            for (CelestialBoss.AnimState loop : List.of(CelestialBoss.AnimState.IDLE, CelestialBoss.AnimState.MOVE)) {
+                CoreTests.eq(h, FirstAscendant.CUT_BLEND, k.cutBlendTicks(cut, loop, "idle_p2"), cut + ": an early end pops into the loop");
+            }
+        }
+        cuts.add("stagger");
+        for (String cut : cuts) {
+            List<String> pops = FirstAscendant.CUT_POPS.getOrDefault(cut, List.of());
+            for (String scene : List.of("stagger", "death", "phase2", "phase3", "phase4")) {
+                CelestialBoss.AnimState next = scene.equals("stagger") ? CelestialBoss.AnimState.STAGGER
+                        : scene.equals("death") ? CelestialBoss.AnimState.DEATH : CelestialBoss.AnimState.TRANSITION;
+                CoreTests.eq(h, pops.contains(scene) ? FirstAscendant.CUT_BLEND : k.mainBlendTicks(), k.cutBlendTicks(cut, next, scene),
+                        cut + " cut into " + scene);
+            }
+        }
+        for (String cut : FirstAscendant.CUT_POPS.keySet()) h.assertTrue(cuts.contains(cut), "CUT_POPS names his clip " + cut);
+        k.discard();
         h.succeed();
     }
 

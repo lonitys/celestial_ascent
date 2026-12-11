@@ -179,8 +179,8 @@
     }
   ],
   "points": {
-    "walk_speed": [50.3555947136564, 50.3555947136564, 50.3555947136564],
-    "stage_size": [1.0, 1.0, 1.0]
+    "walk_speed": [50.3555947136564, 50.3555947136564, 50.3555947136564, 50.3555947136564],
+    "stage_size": [1.0, 1.0, 1.0, 1.0]
   },
   "beats": {
     "attack.crown_combo": {
@@ -204,5 +204,19 @@
     "attack.void_grasp": {
       "slash": [52]
     }
+  },
+  "cutPops": {
+    "attack.ascendant_lunge": ["stagger", "phase3", "phase4", "death"],
+    "attack.blink_chain": ["stagger", "phase2", "phase3"],
+    "attack.crown_combo": ["stagger", "phase2", "phase4", "death"],
+    "attack.elemental_cascade": ["stagger"],
+    "attack.elemental_wave": ["stagger"],
+    "attack.imperial_lance": ["stagger", "phase3"],
+    "attack.riposte_stance": ["stagger", "phase4"],
+    "attack.star_crescent": ["stagger", "phase3", "phase4"],
+    "attack.verdict": ["stagger", "phase2", "phase3", "phase4", "death"],
+    "attack.void_grasp": ["stagger", "phase4"],
+    "attack.void_rift": ["stagger", "phase4"],
+    "stagger": ["phase4"]
   }
 }

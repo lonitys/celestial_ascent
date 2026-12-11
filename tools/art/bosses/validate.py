@@ -15,6 +15,9 @@ A boss converted to the 2.0 set (its timings file, tools/art/timings/<boss>.json
 against its timings instead (animkit.contract): every attack clip as long as its attack, the scene clips as long as their
 scenes, and every attack starting and ending on the base pose of the lowest stage it runs in.
 
+A boss whose entry says "played" also gets its anim script's own checks of the committed file as GeckoLib plays it
+(``played_check``: the First Ascendant's blade against the floor and his body in every clip and every seam between clips).
+
 The family's boss minions (MINIONS, both lanes' under one contract) are checked by check_minion: the entry against
 BossMinion's five clips and the minion's Java class (move loop, swing and spawn lengths), the geo as a boss's with the
 minion's cube range, the textures, and every clip's length and loop mode (loop, once or hold).
@@ -50,8 +53,8 @@ SPEC = {
                        "attacks": {"void_cleave": 1.4, "void_meteors": 2.5, "black_hole": 3.0, "abyssal_rend": 2.0,
                                    "wraith_call": 1.5, "collapse": 2.0, "unmaking": 3.0}},
     # B3a: the First Ascendant, converted: checked against his timings, with four realm stages (animkit.contract.stages);
-    # the seconds are his attacks' own.
-    "first_ascendant": {"hitbox": (0.9, 3.0), "move": "walk",
+    # the seconds are his attacks' own. "played": his anim script's played_check runs on the committed file.
+    "first_ascendant": {"hitbox": (0.9, 3.0), "move": "walk", "played": True,
                         "attacks": {"crown_combo": 2.4, "ascendant_lunge": 1.8, "verdict": 2.2, "riposte_stance": 2.5,
                                     "elemental_cascade": 2.9, "elemental_wave": 1.9, "blink_chain": 3.1,
                                     "imperial_lance": 2.8, "starfall": 2.9, "star_crescent": 2.3, "void_grasp": 3.4,
@@ -383,6 +386,26 @@ def check_boss(name, spec, R):
     tm = timings.load(name) if timings.exists(name) else None
     if spec["move"] == "walk" and tm is not None and tm.converted and "walk_speed" in tm.data.get("points", {}):
         check_walks(name, tm, anim["animations"], R)
+    if spec.get("played"):
+        check_played(name, anim, R)
+
+
+def check_played(name, anim, R):
+    """A boss whose entry says "played": its anim script's own checks of the file as GeckoLib plays it
+    (``<boss>_anims.played_check``, which its export also runs before writing: the First Ascendant's blade against the
+    floor and his body in every clip and every seam between clips, his cloth against the floor) on the committed file,
+    each failure an error."""
+    import importlib
+    mod = importlib.import_module(f"{name}_anims")
+    strict, mod.STRICT = mod.STRICT, False
+    try:
+        played = mod.played_check(anim["animations"])
+    finally:
+        mod.STRICT = strict
+    for m in played["failures"]:
+        R.err(f"{name}: {m}")
+    for line in mod.played_summary(played):
+        R.note(f"{name}: {line}")
 
 
 def check_walks(name, tm, anims, R):
@@ -397,7 +420,7 @@ def check_walks(name, tm, anims, R):
     for st, an in enumerate(("walk", "walk_p2", "walk_p3", "walk_p4")[:contract.stages(tm)]):
         if an not in anims:
             continue
-        q = min(st, len(speed) - 1)   # a fourth stage walks at the third's speed and size (the points have three)
+        q = min(st, len(speed) - 1)   # a point with a value per look (the First Ascendant's four), else the last
         try:
             med, worst = anim_check.foot_slide(fam.gp, fam.stage_geo(geo0, min(st, 2) + 1), anims[an],
                                                {"right": "right_foot", "left": "left_foot"}, speed[q], size[q])

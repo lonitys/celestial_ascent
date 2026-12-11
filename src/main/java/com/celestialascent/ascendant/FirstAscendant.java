@@ -60,6 +60,7 @@ import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -146,7 +147,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     /** No stage growth (decision E4h): B3b's ascended form scales him its own way. */
     @Override public float stageSize() { return 1; }
     @Override public float stageScale(float partialTick) { return 1; }
-    @Override protected void exportStageSize(BossTimings.Extras x) { x.point("stage_size", 1.0, 1.0, 1.0); }
+    @Override protected void exportStageSize(BossTimings.Extras x) { x.point("stage_size", new double[]{1.0, 1.0, 1.0, 1.0}); }
 
     /** The most echoes alive at his tier: 3, from tier IV on 4. */
     public int echoCap() {
@@ -180,6 +181,43 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         return 4;
     }
 
+    /**
+     * The scene clips each of his attack clips, and his stagger, pops into when a scene cuts it short
+     * ({@link #cutBlendTicks}): the seams the scenes' first frames do not clear (tools/art/bosses/first_ascendant_anims.py
+     * blends every frame of each cut clip into each scene's first frame as GeckoLib does and refuses any other seam that
+     * takes the blade into the floor or his body). Exported to his timings ({@code cutPops}), which the art script reads.
+     */
+    public static final Map<String, List<String>> CUT_POPS = Collections.unmodifiableSortedMap(new TreeMap<>(Map.ofEntries(
+            Map.entry("attack.crown_combo", List.of("stagger", "phase2", "phase4", "death")),
+            Map.entry("attack.ascendant_lunge", List.of("stagger", "phase3", "phase4", "death")),
+            Map.entry("attack.verdict", List.of("stagger", "phase2", "phase3", "phase4", "death")),
+            Map.entry("attack.riposte_stance", List.of("stagger", "phase4")),
+            Map.entry("attack.elemental_cascade", List.of("stagger")),
+            Map.entry("attack.elemental_wave", List.of("stagger")),
+            Map.entry("attack.blink_chain", List.of("stagger", "phase2", "phase3")),
+            Map.entry("attack.imperial_lance", List.of("stagger", "phase3")),
+            Map.entry("attack.star_crescent", List.of("stagger", "phase3", "phase4")),
+            Map.entry("attack.void_grasp", List.of("stagger", "phase4")),
+            Map.entry("attack.void_rift", List.of("stagger", "phase4")),
+            Map.entry("stagger", List.of("phase4")))));
+
+    /** {@link #cutBlendTicks}' pop: no blend at all. */
+    public static final int CUT_BLEND = 0;
+
+    /**
+     * Out of a clip cut short, "main" pops ({@link #CUT_BLEND}) instead of blending: always into the loop after an attack
+     * that ended early (the target lost), and into a scene where his {@link #CUT_POPS} say so. GeckoLib turns each
+     * Euler angle on its own from the frame last shown, and his two-block blade, cut mid-swing, would sweep through the
+     * floor or through him on the way. The trade-off, only in these cases: a pop, and the scene's clip runs up to
+     * {@link #clipLag()} - 1 ticks ahead of the effects the server times to it ({@link #sceneTickOf} counts the full
+     * blend).
+     */
+    @Override
+    public int cutBlendTicks(String cutClip, AnimState next, String nextClip) {
+        if (next == AnimState.IDLE || next == AnimState.MOVE || next == AnimState.ATTACK) return CUT_BLEND;
+        return CUT_POPS.getOrDefault(cutClip, List.of()).contains(nextClip) ? CUT_BLEND : super.cutBlendTicks(cutClip, next, nextClip);
+    }
+
     /** His full 2.0 set: the four realms' loops, the scenes, an own clip per attack. */
     @Override
     public boolean fullAnimationSet() {
@@ -195,13 +233,14 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     @Override
     protected void exportTimings(BossTimings.Extras x) {
         exportWalk(x);
-        x.beat("attack.crown_combo", "strikes", every(CROWN_WINDUP, STRIKE_EVERY, 3));
+        x.beat("attack.crown_combo", "strikes", every(CROWN_WINDUP, STRIKE_EVERY, STRIKES));
         x.beat("attack.riposte_stance", "counter", RIPOSTE_WINDUP + RIPOSTE_WINDOW - 1);
-        x.beat("attack.blink_chain", "blinks", every(EnderRealm.BLINK_WINDUP, EnderRealm.BLINK_EVERY, 3));
-        x.beat("attack.imperial_lance", "pulses", every(EnderRealm.LANCE_WINDUP, EnderRealm.LANCE_EVERY, 3));
-        x.beat("attack.starfall", "waves", every(StarsRealm.STARFALL_WINDUP, StarsRealm.STARFALL_EVERY, 3));
+        x.beat("attack.blink_chain", "blinks", every(EnderRealm.BLINK_WINDUP, EnderRealm.BLINK_EVERY, EnderRealm.BLINKS));
+        x.beat("attack.imperial_lance", "pulses", every(EnderRealm.LANCE_WINDUP, EnderRealm.LANCE_EVERY, EnderRealm.LANCE_PULSES));
+        x.beat("attack.starfall", "waves", every(StarsRealm.STARFALL_WINDUP, StarsRealm.STARFALL_EVERY, StarsRealm.STARFALL_WAVES));
         x.beat("attack.star_crescent", "catch", StarsRealm.CRESCENT_WINDUP + StarsRealm.CRESCENT_BACK);
         x.beat("attack.void_grasp", "slash", VoidRealm.GRASP_WINDUP + VoidRealm.GRASP_PULL);
+        CUT_POPS.forEach((clip, scenes) -> x.cutPops(clip, scenes.toArray(String[]::new)));
     }
 
     /** {@code n} ticks {@code step} apart from {@code first}. */
@@ -254,8 +293,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     /** His gold: the base kit's warning zones and sparks. */
     public static final int GOLD = 0xF2D58A;
 
-    /** Crown Strike: three cones before him, the first at the impact, then one every STRIKE_EVERY ticks, a step forward each. */
-    public static final int CROWN_WINDUP = 14, CROWN_ACTIVE = 22, CROWN_RECOVERY = 12, STRIKE_EVERY = 10;
+    /** Crown Strike: STRIKES cones before him, the first at the impact, then one every STRIKE_EVERY ticks, a step forward each. */
+    public static final int CROWN_WINDUP = 14, CROWN_ACTIVE = 22, CROWN_RECOVERY = 12, STRIKE_EVERY = 10, STRIKES = 3;
     public static final double CROWN_REACH = 4.5, CROWN_HALF_ANGLE = 60, CROWN_STEP = 0.6;
     /**
      * Ascendant Lunge: up to 12 blocks along its warning line, as far as he walks ({@link KnightMotion#walk}) inside the
@@ -523,7 +562,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
                 .onImpact((b, t, i) -> crownStrike(0))
                 .onTick((b, t, i) -> {
                     int k = i - CROWN_WINDUP;
-                    if (k > 0 && k % STRIKE_EVERY == 0 && k / STRIKE_EVERY <= 2) crownStrike(k / STRIKE_EVERY);
+                    if (k > 0 && k % STRIKE_EVERY == 0 && k / STRIKE_EVERY < STRIKES) crownStrike(k / STRIKE_EVERY);
                     else holdFacing(position().add(aim));
                 }));
 

@@ -193,8 +193,9 @@ def look(geo, realm=None):
 
 
 def validate(geo, anims):
-    """The model's own checks (bosses/validate.py checks the clips against his timings), and his blade in every clip as
-    GeckoLib plays the file (first_ascendant_anims.file_check)."""
+    """The model's own checks (bosses/validate.py checks the clips against his timings and runs his played checks on the
+    committed file), and what the export's played checks found (first_ascendant_anims.played_check, run on the file
+    before it was written: his blade in every clip and every seam between clips as GeckoLib plays them)."""
     g = geo["minecraft:geometry"][0]
     names = {b["name"] for b in g["bones"]}
     missing = [b for b in REQUIRED if b not in names]
@@ -211,10 +212,10 @@ def validate(geo, anims):
         im = Image.open(paths[k])
         assert im.size == (g["description"]["texture_width"] * 2, g["description"]["texture_height"] * 2), (k, im.size)
     import first_ascendant_anims
-    played = first_ascendant_anims.file_check(anims["animations"])
-    low = min(played.items(), key=lambda kv: kv[1][0])
-    deep = max(played.items(), key=lambda kv: kv[1][2])
-    print(f"as played: blade lowest {low[1][0]:.2f} ({low[0]}), deepest {deep[1][2]:.2f} into his body ({deep[0]})")
+    played = first_ascendant_anims.PLAYED
+    assert played, "the export ran no played check"
+    for line in first_ascendant_anims.played_summary(played):
+        print(line)
     print("validate ok:", len(names), "bones;", sorted(anims["animations"].keys()))
 
 

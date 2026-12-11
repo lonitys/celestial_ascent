@@ -96,13 +96,14 @@ public final class EnderRealm extends KnightRealm {
     private static final int MARK_EVERY = 10;
     private static final double MARK_SEEN = 64;
     /**
-     * Blink Chain: three points, a blink every 10 ticks from the impact. Not sooner: a player's damage immunity lasts 10
-     * ticks after a hit and swallows an equal one, so a player where two cuts meet takes both (18 each, decision E5).
+     * Blink Chain: BLINKS (three) points, a blink every 10 ticks from the impact. Not sooner: a player's damage immunity
+     * lasts 10 ticks after a hit and swallows an equal one, so a player where two cuts meet takes both (18 each, decision
+     * E5).
      */
-    public static final int BLINK_WINDUP = 24, BLINK_EVERY = 10, BLINK_ACTIVE = 22, BLINK_RECOVERY = 16;
+    public static final int BLINK_WINDUP = 24, BLINK_EVERY = 10, BLINK_ACTIVE = 22, BLINK_RECOVERY = 16, BLINKS = 3;
     public static final double BLINK_STEP = 6, BLINK_HALF_WIDTH = 1.0;
-    /** Imperial Lance: three rings 3 wide round its spot, one every 12 ticks from the impact. */
-    public static final int LANCE_WINDUP = 18, LANCE_EVERY = 12, LANCE_ACTIVE = 26, LANCE_RECOVERY = 12;
+    /** Imperial Lance: LANCE_PULSES (three) rings 3 wide round its spot, one every 12 ticks from the impact. */
+    public static final int LANCE_WINDUP = 18, LANCE_EVERY = 12, LANCE_ACTIVE = 26, LANCE_RECOVERY = 12, LANCE_PULSES = 3;
     public static final double LANCE_RING = 3;
 
     /**
@@ -119,11 +120,11 @@ public final class EnderRealm extends KnightRealm {
     /** The running move's flat direction, held while it runs. */
     private Vec3 aim = new Vec3(0, 0, 1);
     /** The running Blink Chain's three points, where his body rests at each (a point that did not fit: the one before). */
-    private final Vec3[] blink = new Vec3[3];
+    private final Vec3[] blink = new Vec3[BLINKS];
     /** Its three cuts as their warnings were drawn: from where he stood to the first point, then point to point; null for none. */
-    private final Line[] blinkCuts = new Line[3];
+    private final Line[] blinkCuts = new Line[BLINKS];
     /** The warnings of its cuts (null for none): a chain that breaks off takes those still to come away. */
-    private final WarningZone[] blinkWarnings = new WarningZone[3];
+    private final WarningZone[] blinkWarnings = new WarningZone[BLINKS];
     /** Whether the running Blink Chain has ended early: a point that no longer fit when he got to it. */
     private boolean blinkStopped;
     private Lance lance = new Lance(Vec3.ZERO);
@@ -463,7 +464,7 @@ public final class EnderRealm extends KnightRealm {
                 .onStart((b, t, i) -> {
                     host.freshStrikes();
                     planBlinks(t);
-                    for (int k = 0; k < 3; k++) {
+                    for (int k = 0; k < BLINKS; k++) {
                         blinkWarnings[k] = blinkCuts[k] == null ? null
                                 : host.telegraph(blinkCuts[k].zone(), Realm.ENDER.colour(), untilHit(i, BLINK_WINDUP + k * BLINK_EVERY));
                     }
@@ -471,7 +472,7 @@ public final class EnderRealm extends KnightRealm {
                 .onImpact((b, t, i) -> blinkTo(0))
                 .onTick((b, t, i) -> {
                     int k = i - BLINK_WINDUP;
-                    if (k > 0 && k % BLINK_EVERY == 0 && k / BLINK_EVERY < 3) blinkTo(k / BLINK_EVERY);
+                    if (k > 0 && k % BLINK_EVERY == 0 && k / BLINK_EVERY < BLINKS) blinkTo(k / BLINK_EVERY);
                     else if (k < 0) host.holdFacing(host.position().add(aim));
                 }));
 
@@ -481,13 +482,13 @@ public final class EnderRealm extends KnightRealm {
                 .onStart((b, t, i) -> {
                     host.freshStrikes();
                     lance = new Lance(host.floor(t.position()));
-                    for (int k = 0; k < 3; k++) host.telegraph(lance.ring(k), Realm.ENDER.colour(), untilHit(i, LANCE_WINDUP + k * LANCE_EVERY));
+                    for (int k = 0; k < LANCE_PULSES; k++) host.telegraph(lance.ring(k), Realm.ENDER.colour(), untilHit(i, LANCE_WINDUP + k * LANCE_EVERY));
                 })
                 .onImpact((b, t, i) -> lancePulse(0))
                 .onTick((b, t, i) -> {
                     int k = i - LANCE_WINDUP;
                     if (k >= 0 && k % 4 == 0) for (int y = 0; y < 3; y++) host.particles(ParticleTypes.END_ROD, lance.at().add(0, y, 0), 1, 0);
-                    if (k > 0 && k % LANCE_EVERY == 0 && k / LANCE_EVERY < 3) lancePulse(k / LANCE_EVERY);
+                    if (k > 0 && k % LANCE_EVERY == 0 && k / LANCE_EVERY < LANCE_PULSES) lancePulse(k / LANCE_EVERY);
                 }));
     }
 
@@ -545,7 +546,7 @@ public final class EnderRealm extends KnightRealm {
         double h = host.motion().inLeash(to) ? host.motion().restAt(to, to.y, VERDICT_DEPTH) : Double.NaN;
         if (Double.isNaN(h) || Math.abs(h - host.getY()) > VERDICT_HEIGHT) {
             blinkStopped = true;
-            for (int j = k; j < 3; j++) {
+            for (int j = k; j < BLINKS; j++) {
                 if (blinkWarnings[j] != null && !blinkWarnings[j].isRemoved()) blinkWarnings[j].discard();
             }
             host.dust(host.position().add(0, 1.2, 0), Realm.ENDER.colour(), 12, 0.6); // the chain breaks off: dust, no cut

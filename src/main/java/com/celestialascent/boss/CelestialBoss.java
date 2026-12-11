@@ -813,6 +813,26 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
+     * "main"'s blend ticks out of a clip cut short (client): "main" takes over from the "attack" controller while the clip
+     * {@code cutClip} was still short of its end ({@link #CUT_MARGIN}), for {@code next} (a scene, the stagger, or the loop
+     * after an attack that ended early), or a scene cuts its own "stagger" short; it starts with the clip
+     * {@code nextClip}. GeckoLib blends each Euler angle on its own from the frame last shown, and from a frame mid-swing
+     * that path can sweep a long prop through the floor or the body where the clips' own keys never would; a shorter blend
+     * pops instead. The length holds for that one blend; the next one has {@link #animTransition()} again. Default
+     * {@link #animTransition()}: no boss blends otherwise.
+     */
+    public int cutBlendTicks(String cutClip, AnimState next, String nextClip) {
+        return animTransition();
+    }
+
+    /**
+     * An attack clip counts as played out when "main" takes over within this many ticks of its end (client; the clip's
+     * content ends {@link #attackClipLead()} ticks before the clip, and a normal end arrives about a tick after it), so a
+     * normal end never takes {@link #cutBlendTicks}.
+     */
+    public static final int CUT_MARGIN = 1;
+
+    /**
      * Ticks an attack clip shows behind the server's attack (tools/art: the art scripts place every beat this much
      * earlier, so the impact pose lands on the server's impact tick). The trigger goes out a tick before the attack's
      * tick 0 ({@link #startAttack}) and arrives a tick later, so only the {@link #attackBlend()} is left.
@@ -2587,12 +2607,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * The walk's points for the timings file, for a boss that walks: {@code walk_speed}, its steady walking speed in
-     * stages 1, 2 and 3 (model pixels a second: {@link #walkSpeed} times 16 times 20), and {@code stage_size}, the
-     * render scale of each stage ({@link #stageSize}). The walk clips scale their strides by them, so planted feet stay
+     * each of its looks ({@link #lookStages()}: stages 1, 2 and 3, the First Ascendant's four realms; model pixels a
+     * second: {@link #walkSpeed} times 16 times 20), and {@code stage_size}, the render scale of each stage
+     * ({@link #stageSize}). The walk clips scale their strides by them, so planted feet stay
      * planted at each stage's size and speed (tools/art/animkit/rig.py, {@code stride}).
      */
     protected void exportWalk(BossTimings.Extras x) {
-        x.point("walk_speed", walkSpeed(0) * 320, walkSpeed(1) * 320, walkSpeed(2) * 320);
+        double[] speed = new double[lookStages()];
+        for (int p = 0; p < speed.length; p++) speed[p] = walkSpeed(p) * 320;
+        x.point("walk_speed", speed);
         exportStageSize(x);
     }
 
@@ -4102,7 +4125,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         // Resolved here, on the client, where the model's animations are known (BossAnimations).
         int looks = lookStages();
-        String[] idleName = new String[looks];
+        String[] idleName = new String[looks], moveName = new String[looks], transitionName = new String[looks];
         RawAnimation[] idle = new RawAnimation[looks], move = new RawAnimation[looks], stagger = new RawAnimation[looks],
                 transition = new RawAnimation[looks];
         String stag = anim("stagger");
@@ -4110,11 +4133,16 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             idleName[p] = anim(stageLoop("idle", p));
             idle[p] = idleName[p] == null ? null : RawAnimation.begin().thenLoop(idleName[p]);
             String m = anim(stageLoop(moveAnimation(), p));
+            moveName[p] = m == null ? idleName[p] : m;
             move[p] = m == null ? idle[p] : RawAnimation.begin().thenLoop(m);
             stagger[p] = once(stag, idleName[p]);
         }
-        RawAnimation intro = once(anim("intro"), idleName[0]);
-        for (int p = 1; p < looks; p++) transition[p] = once(anim(transitionClip(p)), idleName[p]);
+        String introName = anim("intro");
+        RawAnimation intro = once(introName, idleName[0]);
+        for (int p = 1; p < looks; p++) {
+            transitionName[p] = anim(transitionClip(p));
+            transition[p] = once(transitionName[p], idleName[p]);
+        }
         String deathName = anim("death");
         RawAnimation death = deathName == null ? null : RawAnimation.begin().thenPlayAndHold(deathName);
         // The baked lengths of the clips a scene may speed up (sceneSpeed): the death, the stage changes.
@@ -4133,9 +4161,28 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         AnimationController<CelestialBoss> main = new AnimationController<>(this, "main", animTransition(), state -> {
             int p = Mth.clamp(phase(), 0, looks - 1);
             AnimState now = animState(state.isMoving());
+            AnimationController<CelestialBoss> self = state.getController();
+            // A blend out of a clip cut short (cutBlendTicks) is done: the next one has the normal length again.
+            if (cutBlending && self.getAnimationState() == AnimationController.State.RUNNING) {
+                self.transitionLength(animTransition());
+                cutBlending = false;
+            }
+            // The clip "main" starts with in this state (for cutBlendTicks).
+            String into = switch (now) {
+                case DEATH -> deathName;
+                case INTRO -> introName != null ? introName : idleName[0];
+                case TRANSITION -> transitionName[Math.max(1, p)] != null ? transitionName[Math.max(1, p)] : idleName[p];
+                case STAGGER -> stag != null ? stag : idleName[p];
+                case MOVE, ATTACK -> state.isMoving() ? moveName[p] : idleName[p];
+                case IDLE -> idleName[p];
+            };
             // Entering a scene or the stagger starts its animation from its first frame, even when the same one played
-            // before and "main" only stood aside meanwhile (a second stagger after an attack).
-            if (now != lastAnimState && now.playsFromStart) state.getController().forceAnimationReset();
+            // before and "main" only stood aside meanwhile (a second stagger after an attack). A scene that cuts the
+            // stagger short (it lasts as long as its clip) blends out of it as long as cutBlendTicks says.
+            if (now != lastAnimState && now.playsFromStart) {
+                state.getController().forceAnimationReset();
+                if (lastAnimState == AnimState.STAGGER && stag != null) cutBlend(self, stag, now, into);
+            }
             lastAnimState = now;
             RawAnimation play = switch (now) {
                 case DEATH -> death;
@@ -4151,9 +4198,26 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 case MOVE -> move[p];
                 case IDLE -> idle[p];
             };
+            // The attack clip "main" stands aside for: from when, and up to when this client played it.
+            RawAnimation clip = attack.getTriggeredAnimation();
+            if (play == null && now == AnimState.ATTACK && clip != null) {
+                if (clip != asideClip) {
+                    asideClip = clip;
+                    asideFrom = state.getAnimationTick();
+                }
+                asideTo = state.getAnimationTick();
+            }
             // Back from standing aside for an attack clip: start the loop afresh, so GeckoLib blends into it from the pose
-            // the clip left (as at every other change) instead of cutting back into the same loop mid-cycle.
-            if (play != null && mainStoodAside) state.getController().forceAnimationReset();
+            // the clip left (as at every other change) instead of cutting back into the same loop mid-cycle. A clip cut
+            // short (CUT_MARGIN) blends as long as cutBlendTicks says, for this blend only.
+            if (play != null && mainStoodAside) {
+                state.getController().forceAnimationReset();
+                if (asideClip != null) {
+                    String cut = asideClip.getAnimationStages().get(0).animationName();
+                    if (asideTo - asideFrom < BossAnimations.length(this, List.of(cut)) - CUT_MARGIN) cutBlend(self, cut, now, into);
+                }
+            }
+            if (play != null) asideClip = null;
             // GeckoLib's stuck state: stopped without an animation (its queue polled empty, client.HeadLookModel's
             // handleAnimations has how), where setting the same loop again never rebuilds the queue and the boss would
             // hold the model's rest pose until its loop changes. Start the loop afresh. Only that state (and the first
@@ -4196,6 +4260,22 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private int clipSpeedPhase = -1;
     /** Whether "main" stood aside for an attack clip on its last frame (client), so its loop restarts when it returns. */
     private boolean mainStoodAside;
+    /**
+     * The attack clip "main" stands aside for, and the animation ticks of the first and the last frame it did so (client):
+     * how far this client played the clip when "main" takes over ({@link #cutBlendTicks}).
+     */
+    private RawAnimation asideClip;
+    private double asideFrom, asideTo;
+    /** Whether "main"'s running blend is a cut clip's ({@link #cutBlendTicks}), its length to be put back after it. */
+    private boolean cutBlending;
+
+    /** "main" takes over from the clip {@code cut} cut short: this one blend as long as {@link #cutBlendTicks} says (client). */
+    private void cutBlend(AnimationController<CelestialBoss> main, String cut, AnimState next, String into) {
+        int ticks = cutBlendTicks(cut, next, into);
+        if (ticks == animTransition()) return;
+        main.transitionLength(ticks);
+        cutBlending = true;
+    }
 
     /** Registers a triggerable animation played once, unless the boss's file has none ({@code animation} null). */
     private static void triggerable(AnimationController<CelestialBoss> controller, String trigger, String animation) {

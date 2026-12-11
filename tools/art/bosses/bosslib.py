@@ -736,6 +736,16 @@ def euler_check(name, data):
     return _euler.check(data, rests, name, spins_of(name), bones)
 
 
+def played_check(name, data):
+    """The model's checks of its animation file as GeckoLib plays it (its data, before it is written): its anim script's
+    ``played_check(animations)`` (a boss with the 2.0 set that has one: the First Ascendant's blade against the floor and
+    his body, in every clip and every seam between clips), which refuses a failing file. Nothing for a model without
+    one."""
+    mod = sys.modules.get(f"{name}_anims")
+    if mod is not None and hasattr(mod, "played_check"):
+        mod.played_check(data["animations"])
+
+
 def export_anims(clips, path, name=None):
     # A converted boss's attack clips must be baked with the lead (animkit.attacks.check; the model by the file's name).
     model = name or os.path.basename(path).split(".")[0]
@@ -746,6 +756,7 @@ def export_anims(clips, path, name=None):
     if name in SPIN_WRAP:
         wrap_spins(data, SPIN_WRAP[name])
     euler_check(model, data)    # before every write: no key pair turns the long way round (the model's SPINS spared)
+    played_check(model, data)   # and the model's own checks of the file as GeckoLib plays it, if it has any
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
         if _converted(model):   # the 2.0 set (IK and tremors bake to many keys): compact, as the titans' (a third the size)

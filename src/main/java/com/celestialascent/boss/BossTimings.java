@@ -27,7 +27,8 @@ import java.util.Map;
  *   <li>the controllers' blends and the leads that follow from them ({@link CelestialBoss#attackClipLead()},
  *       {@link CelestialBoss#clipLag()});</li>
  *   <li>what the boss adds itself ({@link CelestialBoss#exportTimings}): model points the gameplay and a clip share (the
- *       grasp's hand), beats of an attack or a scene clip (several impacts, a throw, the death's cracks).</li>
+ *       grasp's hand), beats of an attack or a scene clip (several impacts, a throw, the death's cracks), and the scene
+ *       clips a clip cut short pops into ({@code cutPops}, written only for a boss that has any).</li>
  * </ul>
  * The GameTest {@code TimingsTests.timingsFilesAreCurrent} fails while a checked-in file differs from the live values;
  * {@code ./gradlew runGameTestServer -PwriteTimings} writes them all.
@@ -45,6 +46,7 @@ public final class BossTimings {
     public static final class Extras {
         private final Map<String, double[]> points = new LinkedHashMap<>();
         private final Map<String, Map<String, int[]>> beats = new LinkedHashMap<>();
+        private final Map<String, String[]> cutPops = new LinkedHashMap<>();
 
         /** A point of the model (model pixels, Bedrock axes) that the gameplay and a clip both use. */
         public Extras point(String name, Vec3 px) {
@@ -57,7 +59,13 @@ public final class BossTimings {
             return this;
         }
 
-        /** The points as written to the file: name to [x, y, z], doubles. */
+        /** A point of several values, one per look of the boss (a walk's speed per stage). */
+        public Extras point(String name, double[] values) {
+            points.put(name, values.clone());
+            return this;
+        }
+
+        /** The points as written to the file: name to [x, y, z] (or a value per look), doubles. */
         public JsonObject pointsJson() {
             JsonObject points = new JsonObject();
             this.points.forEach((name, v) -> {
@@ -87,6 +95,27 @@ public final class BossTimings {
         public Extras beat(String clip, String name, int... ticks) {
             beats.computeIfAbsent(clip, c -> new LinkedHashMap<>()).put(name, ticks.clone());
             return this;
+        }
+
+        /**
+         * The scene clips a clip cut short (an attack's, the stagger) pops into instead of blending
+         * ({@link CelestialBoss#cutBlendTicks}), which the art scripts leave out of their seam check (and check every other).
+         */
+        public Extras cutPops(String clip, String... scenes) {
+            cutPops.put(clip, scenes.clone());
+            return this;
+        }
+
+        /** The cut pops as written to the file: cut clip to scene clips; null when the boss has none. */
+        public JsonObject cutPopsJson() {
+            if (cutPops.isEmpty()) return null;
+            JsonObject o = new JsonObject();
+            cutPops.forEach((clip, scenes) -> {
+                JsonArray a = new JsonArray();
+                for (String s : scenes) a.add(s);
+                o.add(clip, a);
+            });
+            return o;
         }
     }
 
@@ -144,6 +173,8 @@ public final class BossTimings {
         boss.exportTimings(x);
         o.add("points", x.pointsJson());
         o.add("beats", x.beatsJson());
+        JsonObject pops = x.cutPopsJson();
+        if (pops != null) o.add("cutPops", pops); // only a boss that pops a cut clip (the others' files stay as they were)
         return o;
     }
 

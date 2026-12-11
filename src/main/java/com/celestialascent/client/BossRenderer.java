@@ -61,7 +61,13 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
         return stageTextures[Math.min(2, Math.max(0, animatable.phase()))];
     }
 
-    /** Evolution parts (stage2_/stage3_ bones) appear with the stage and grow out when it begins. */
+    /**
+     * Evolution parts (stage2_/stage3_ bones) appear with the stage and grow out when it begins; the boss's toggled parts
+     * show, hide and grow by its state. Both set the bones' scale on the model's own pass only: there GeckoLib's animation
+     * then runs and a clip's scale key wins (the First Ascendant's gems kindling in a scene), and a layer's re-render (the
+     * glow layer: GeoRenderer.reRender skips the animation) draws what that pass left, so both layers show one scale.
+     * Visibility is set on every pass.
+     */
     @Override
     public void preRender(PoseStack poseStack, T animatable, BakedGeoModel model, net.minecraft.client.renderer.MultiBufferSource bufferSource,
                           com.mojang.blaze3d.vertex.VertexConsumer buffer, boolean isReRender, float partialTick, int packedLight, int packedOverlay, int colour) {
@@ -70,14 +76,14 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
         int stage = animatable.phase() + 1;
         float t = animatable.stageGrowth(partialTick);
         float grow2 = animatable.stageBefore() < 1 ? t : 1, grow3 = animatable.stageBefore() < 2 ? t : 1;
-        StageBones.apply(model, stage, grow2, grow3);
+        StageBones.apply(model, stage, grow2, grow3, !isReRender);
         // parts the boss shows and hides by its own state (none for most bosses)
         for (String name : animatable.toggledBones()) {
             float shown = animatable.boneShown(name, partialTick);
             model.getBone(name).ifPresent(b -> {
                 b.setHidden(shown <= 0);
                 b.setChildrenHidden(shown <= 0);
-                if (shown > 0) b.updateScale(shown, shown, shown);
+                if (shown > 0 && !isReRender) b.updateScale(shown, shown, shown);
             });
         }
     }

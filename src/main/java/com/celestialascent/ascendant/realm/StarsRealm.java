@@ -55,8 +55,8 @@ public final class StarsRealm extends KnightRealm {
     public static final int CONSTELLATION_FIRST = 60, CONSTELLATION_EVERY = 300, CONSTELLATION_WARNING = 60, CONSTELLATION_MIN_WARNING = 40;
     /** A constellation's stars ({@link Constellation}) on the ring 6 to 22 from his home, at least 6 apart; its lines 1.5 wide; a star's own circle. */
     public static final double CONSTELLATION_INNER = 6, CONSTELLATION_REACH = 22, STAR_SPACING = 6, CONSTELLATION_HALF_WIDTH = 0.75, STAR_RADIUS = 1.0;
-    /** Starfall: three waves, one every 14 ticks from the impact, a circle following each player. */
-    public static final int STARFALL_WINDUP = 16, STARFALL_EVERY = 14, STARFALL_ACTIVE = 30, STARFALL_RECOVERY = 12;
+    /** Starfall: STARFALL_WAVES (three) waves, one every 14 ticks from the impact, a circle following each player. */
+    public static final int STARFALL_WINDUP = 16, STARFALL_EVERY = 14, STARFALL_ACTIVE = 30, STARFALL_RECOVERY = 12, STARFALL_WAVES = 3;
     /** A wave's circle, the players it follows (within 32 of him), and the column over a circle its stars fall through. */
     public static final double STARFALL_RADIUS = 2.5, STARFALL_REACH = 32, STARFALL_HEIGHT = 24;
     /**
@@ -178,7 +178,7 @@ public final class StarsRealm extends KnightRealm {
                 .onImpact((b, t, i) -> starfallWave())
                 .onTick((b, t, i) -> {
                     int k = i - STARFALL_WINDUP;
-                    if (k > 0 && k % STARFALL_EVERY == 0 && k / STARFALL_EVERY < 3) starfallWave();
+                    if (k > 0 && k % STARFALL_EVERY == 0 && k / STARFALL_EVERY < STARFALL_WAVES) starfallWave();
                 }));
 
         // A crescent of starlight flies out along its warning line and comes back along it, sweeping it both ways. His
@@ -260,6 +260,6 @@ public final class StarsRealm extends KnightRealm {
             host.particles(ParticleTypes.END_ROD, spot.add(0, 3, 0), 10, 0.4);
         }
         host.playSound(SoundEvents.FIREWORK_ROCKET_BLAST, 2f, 0.8f);
-        if (++starfallWaves < 3) markStarfall(false);
+        if (++starfallWaves < STARFALL_WAVES) markStarfall(false);
     }
 }

@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.boss.BossAi;
 import com.celestialascent.boss.BossAnimations;
 import com.celestialascent.boss.BossAttack;
@@ -210,7 +211,7 @@ public final class AnimationTests {
                         "idle_p2", "idle_p3", move + "_p2", move + "_p3", "intro", "phase2", "phase3", "stagger"),
                 missingAnimations(titan, attacks, legacy, true), "strict check of the 1.x set");
         // A boss with a fourth look (the First Ascendant's realms): the strict check asks for its fourth idle, walk and change.
-        CelestialBoss knight = com.celestialascent.ascendant.Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        CelestialBoss knight = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
         CoreTests.eq(h, List.of("idle_p2", "idle_p3", "idle_p4", "walk_p2", "walk_p3", "walk_p4", "intro", "phase2", "phase3", "phase4",
                         "stagger"), missingAnimations(knight, List.of(), Map.of("idle", 60f, "walk", 40f, "death", 140f, "phase", 40f), true),
                 "strict check of a four-look 1.x set");
