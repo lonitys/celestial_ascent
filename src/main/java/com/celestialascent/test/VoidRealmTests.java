@@ -535,7 +535,8 @@ public final class VoidRealmTests {
 
     /**
      * Where the arena refuses his changes (fights.arenaChanges off), the hole patterns still run, as void zones: nothing
-     * cracks, no block changes (no hole, no lamp: his edits are refused, none is recorded), and the void zones' own hint
+     * cracks, no block changes but the Void gate's lamp (no crack, no hole: his edits are refused; the lamp, the throne's
+     * own signal of his realm, is lit all the same, his one edit recorded), and the void zones' own hint
      * goes out, not the holes'. A hole is warned as ever, its warning standing on the tick before it would open; then
      * each player standing on its columns pays what the fall would cost, the fall rescue's zenith_fall and no boss damage:
      * a fifth of 100, and from a player with 3 health 2, never the last point. One beside it takes nothing. In a batch of
@@ -577,8 +578,8 @@ public final class VoidRealmTests {
             for (Map.Entry<BlockPos, BlockState> e : throne.entrySet()) {
                 if (level.getBlockState(e.getKey()) != e.getValue()) changed.add(e.getKey().subtract(c));
             }
-            CoreTests.eq(h, List.of(), changed, "blocks of the throne that changed with arena changes refused");
-            CoreTests.eq(h, 0, k.arena().count(), "no edit of his recorded");
+            CoreTests.eq(h, List.of(ZenithArena.lamp(Realm.VOID)), changed, "blocks of the throne that changed with arena changes refused: the lamp alone");
+            CoreTests.eq(h, 1, k.arena().count(), "one edit of his recorded: the lamp");
             h.succeed();
         });
     }

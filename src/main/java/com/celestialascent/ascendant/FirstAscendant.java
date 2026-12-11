@@ -191,42 +191,54 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         return gem >= 0 && gem == phase() ? 1f : 0f;
     }
 
-    /** His sword's bone: the Elemental Blade's colour is drawn into it (spec §2.2 phase 1). */
+    /** His sword's bone: the hilt (grip, pommel, the guard and its star, the ricasso), in his gold whatever the realm. */
     public static final String SWORD = "sword";
-    /** The blade's element as the clients see it ({@link #bladeElement}): its ordinal, -1 for none. Not saved: set every AI step. */
-    private static final EntityDataAccessor<Byte> BLADE = SynchedEntityData.defineId(FirstAscendant.class, EntityDataSerializers.BYTE);
+    /**
+     * His blade's bone, a child of {@link #SWORD} with no turn of its own: the blade and its burning fuller, which take the
+     * Elemental Blade's colour (spec §2.2 phase 1, {@link #boneTint}).
+     */
+    public static final String BLADE = "blade";
+    /**
+     * The blade's element as the clients see it ({@link #bladeElement}): its ordinal, -1 for none. Not saved: set every AI
+     * step, and to none at his death.
+     */
+    private static final EntityDataAccessor<Byte> BLADE_ELEMENT = SynchedEntityData.defineId(FirstAscendant.class, EntityDataSerializers.BYTE);
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder b) {
         super.defineSynchedData(b);
-        b.define(BLADE, (byte) -1);
+        b.define(BLADE_ELEMENT, (byte) -1);
     }
 
     /**
      * The blade's element as his clients see it: {@link #element()}, synced at the end of each of his AI steps
      * ({@link #customServerAiStep}), so it changes as the element turns and goes with the Elements realm (its teardown at
-     * the next TRANSITION). Null outside the Elements realm.
+     * the next TRANSITION). Null outside the Elements realm, and from his death on ({@link #die}).
      */
     public @Nullable Element bladeElement() {
-        int i = entityData.get(BLADE);
+        int i = entityData.get(BLADE_ELEMENT);
         return i >= 0 && i < Element.values().length ? Element.values()[i] : null;
     }
 
     /**
-     * In the Elements realm his sword takes the blade's element's colour (spec §2.2 phase 1: "its colour shows the current
+     * In the Elements realm his blade takes the blade's element's colour (spec §2.2 phase 1: "its colour shows the current
      * element", and with only the realm's lamp lit the blade alone shows it): frost blue, tide teal, storm yellow, magma
-     * orange, on his steel and on its burning fuller. Every other bone, and the sword outside that realm, as drawn.
+     * orange, on its steel and on its burning fuller ({@link #BLADE}). The hilt ({@link #SWORD}) and every other bone, and
+     * the blade outside that realm, as drawn.
      */
     @Override
     public int boneTint(String bone) {
-        Element e = SWORD.equals(bone) ? bladeElement() : null;
+        Element e = BLADE.equals(bone) ? bladeElement() : null;
         return e != null ? e.colour : -1;
     }
 
     private void syncBlade() {
         Element e = element();
-        byte b = e == null ? -1 : (byte) e.ordinal();
-        if (entityData.get(BLADE) != b) entityData.set(BLADE, b);
+        setBladeElement(e == null ? -1 : (byte) e.ordinal());
+    }
+
+    private void setBladeElement(byte b) {
+        if (entityData.get(BLADE_ELEMENT) != b) entityData.set(BLADE_ELEMENT, b);
     }
 
     /** His four realm looks (decision E4c): idle, walk and the realm change per realm phase. B3b raises it to 5. */
@@ -1112,14 +1124,21 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         if (r != null) r.tick(target);
     }
 
-    /** A realm's gate lamp lit, as an arena edit (decision E8), when the throne's lamp of that realm stands there. */
+    /**
+     * A realm's gate lamp lit, when the throne's lamp of that realm stands there (decision E8): the throne's own signal of
+     * the standing realm, no change of its ground, so it is lit as an arena signal ({@link ArenaEdits#signal}), even where
+     * the arena refuses his other changes (mob griefing off, arena changes off). It is recorded as every edit of his, so
+     * it goes dark as they are restored: at the teardown (its tag expires), at the end of his DEATH scene, when he is
+     * removed (the run's end), and after a reload or a crash from the saved record (his setup expires it before it lights
+     * the lamp again; the safety sweep, or the slot placed anew, for a knight who never comes back).
+     */
     private void lightLamp(Realm realm) {
         BlockPos c = throne();
         if (c == null) return;
         BlockPos at = c.offset(ZenithArena.lamp(realm));
         BlockState s = level().getBlockState(at);
         if (s.is(ZenithBlocks.ZENITH_LAMP.get()) && s.getValue(ZenithLampBlock.REALM) == realm) {
-            arena().set(at, s.setValue(ZenithLampBlock.LIT, true), TAG_LAMPS, ArenaEditData.FOREVER);
+            arena().signal(at, s.setValue(ZenithLampBlock.LIT, true), TAG_LAMPS, ArenaEditData.FOREVER);
         }
     }
 
@@ -1345,13 +1364,18 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     /**
      * His death, in B3a the break (spec §2.3: any echo left vanishes): once it has really come (an event may cancel it), his
      * echoes vanish ({@link Echoes#vanish}). The framework's death has sent his minions off by then, an echo among them
-     * discarded ({@link BossMinion#dieWithBoss}); this takes his Void wraiths.
+     * discarded ({@link BossMinion#dieWithBoss}); this takes his Void wraiths. His blade lets its element go: a dying knight
+     * takes no AI step to sync it ({@link #customServerAiStep}), so one killed in the Elements realm would hold its colour
+     * through his DEATH scene.
      */
     @Override
     public void die(DamageSource src) {
         boolean wasDead = dead;
         super.die(src);
-        if (!level().isClientSide && !wasDead && dead) Echoes.vanish(this);
+        if (!level().isClientSide && !wasDead && dead) {
+            Echoes.vanish(this);
+            setBladeElement((byte) -1);
+        }
     }
 
     /** Removed for good (not unloaded): his echoes go with him at once, as the framework sends his minions off. */

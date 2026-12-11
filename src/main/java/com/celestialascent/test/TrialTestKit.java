@@ -51,6 +51,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
@@ -136,6 +137,29 @@ final class TrialTestKit {
     static void restoreBatchConfig() {
         CONFIG_BEFORE.forEach(ModConfigSpec.BooleanValue::set);
         CONFIG_BEFORE.clear();
+    }
+
+    /**
+     * The game rules a test of a rule batch changed, each with its value from before the batch's first change: taken once
+     * per rule, as {@link #CONFIG_BEFORE} (the batch's tests run side by side). Restored after the batch
+     * ({@link #restoreBatchRules}).
+     */
+    private static final Map<GameRules.Key<GameRules.BooleanValue>, Boolean> RULES_BEFORE = new LinkedHashMap<>();
+
+    /**
+     * Mob griefing off (the server's game rule) for a test of a batch of its own, whose {@code @AfterBatch} calls
+     * {@link #restoreBatchRules}, which runs however its tests ended (a timeout too).
+     */
+    static void refuseMobGriefing(MinecraftServer server) {
+        GameRules.BooleanValue rule = server.getGameRules().getRule(GameRules.RULE_MOBGRIEFING);
+        RULES_BEFORE.putIfAbsent(GameRules.RULE_MOBGRIEFING, rule.get());
+        rule.set(false, server);
+    }
+
+    /** After a rule batch: every game rule its tests changed ({@link #refuseMobGriefing}) back as it was. */
+    static void restoreBatchRules(MinecraftServer server) {
+        RULES_BEFORE.forEach((key, before) -> server.getGameRules().getRule(key).set(before, server));
+        RULES_BEFORE.clear();
     }
 
     /** Takes the player with this UUID out of the player list, whichever instance it is now (a respawn makes a new one). */
@@ -327,6 +351,12 @@ final class TrialTestKit {
      * echo 55 blocks from him, on the far side of the disc, is still his.
      */
     static final int K_ECHO_ACROSS = 128;
+    /**
+     * His gate lamps where the arena refuses his changes (mob griefing off, a batch of their own; 129 to 131 are the next
+     * free ids): lit, then dark at the teardown and at the run's end; lit again after a reload; put out with no knight to
+     * come back (a crash).
+     */
+    static final int K_LAMPS_RUN = 129, K_LAMPS_RELOAD = 130, K_LAMPS_CRASH = 131;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

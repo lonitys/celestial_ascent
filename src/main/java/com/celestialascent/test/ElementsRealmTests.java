@@ -604,4 +604,32 @@ public final class ElementsRealmTests {
             h.succeed();
         });
     }
+
+    /**
+     * The element's dust runs along his blade, off his chest: every point of the blade, from its root to its point, lies at
+     * least 0.7 to his right and lower than his chest, and none comes within 0.9 of his chest star (0.3 ahead of him, 1.94
+     * up), whichever way he faces. Facing south (yaw 0) his right is the west and the point lies behind him, near the
+     * floor (as his rest grip holds it in the game: his sword on the west side); facing west (yaw 90) his right is the
+     * north and the point lies east of him.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS)
+    public static void theDustRunsAlongHisBladeOffHisChest(GameTestHelper h) {
+        Vec3 feet = new Vec3(100.5, 64, -20.5);
+        for (float yaw : new float[]{0, 90, 180, -90, 37}) {
+            double rad = Math.toRadians(yaw);
+            Vec3 right = new Vec3(-Math.cos(rad), 0, -Math.sin(rad)), ahead = new Vec3(-Math.sin(rad), 0, Math.cos(rad));
+            Vec3 chest = feet.add(ahead.scale(0.3)).add(0, 1.94, 0);
+            for (int i = 0; i <= 10; i++) {
+                Vec3 at = ElementsRealm.bladeAt(feet, yaw, i / 10.0);
+                String where = "yaw " + yaw + ", " + i / 10.0 + " of the blade: " + at.subtract(feet);
+                h.assertTrue(at.subtract(feet).dot(right) >= 0.7, "on his right, " + where);
+                h.assertTrue(at.y - feet.y <= 1.1, "below his chest, " + where);
+                h.assertTrue(at.distanceTo(chest) >= 0.9, "off his chest star, " + where);
+            }
+        }
+        Vec3 south = ElementsRealm.bladeAt(feet, 0, 1).subtract(feet), west = ElementsRealm.bladeAt(feet, 90, 1).subtract(feet);
+        h.assertTrue(south.x < -1.5 && south.z < -0.5 && south.y < 0.3, "facing south: the point west of him, behind him, near the floor: " + south);
+        h.assertTrue(west.z < -1.5 && west.x > 0.5 && west.y < 0.3, "facing west: the point north of him, behind him (east): " + west);
+        h.succeed();
+    }
 }

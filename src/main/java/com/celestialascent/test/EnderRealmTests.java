@@ -678,8 +678,9 @@ public final class EnderRealmTests {
     }
 
     /**
-     * Where the arena refuses his changes (fights.arenaChanges off), the pylons become marked spots: no block changes (no
-     * pillar, no pylon, no rod, no lamp: his edits are refused, none is recorded), the realm sets up two marked spots and
+     * Where the arena refuses his changes (fights.arenaChanges off), the pylons become marked spots: no block changes but
+     * the Ender gate's lamp (no pillar, no pylon, no rod: his edits are refused; the lamp, the throne's own signal of his
+     * realm, is lit all the same, his one edit recorded), the realm sets up two marked spots and
      * sends their own hint, not the pylons'; let go at BEAM_FIRST, marked spot 0 warns its beam on the pylons' clock and
      * then hits the player in the open with 20. The refusal is decided at once, not row by row: an armor stand parked on
      * pylon 1's spot, where no row could be tried, does not keep pylon 1 from being a marked spot. In a batch of its own,
@@ -720,8 +721,9 @@ public final class EnderRealmTests {
             for (Map.Entry<BlockPos, BlockState> e : throne.entrySet()) {
                 if (level.getBlockState(e.getKey()) != e.getValue()) changed.add(e.getKey().subtract(c));
             }
-            CoreTests.eq(h, List.of(), changed, "blocks of the throne that changed with arena changes refused");
-            CoreTests.eq(h, 0, k.arena().count(), "no edit of his recorded");
+            CoreTests.eq(h, List.of(ZenithArena.lamp(Realm.ENDER)), changed, "blocks of the throne that changed with arena changes refused: the lamp alone");
+            h.assertTrue(level.getBlockState(c.offset(ZenithArena.lamp(Realm.ENDER))).getValue(ZenithLampBlock.LIT), "the Ender lamp lit");
+            CoreTests.eq(h, 1, k.arena().count(), "one edit of his recorded: the lamp");
             h.succeed();
         });
     }

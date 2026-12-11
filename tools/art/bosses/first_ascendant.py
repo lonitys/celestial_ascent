@@ -2,7 +2,9 @@
 edges over dark steel mail: a crested great helm whose T-shaped visor burns white-gold under a tall gold crown, layered
 pauldrons with standing neck guards, a breastplate whose four-pointed star burns at its heart, couters and poleyns with
 fans, tassets in lames, pointed sabatons, a longsword two blocks from guard to point whose fuller burns with the visor,
-a midnight tabard and a long midnight cape sown with burning stars and torn to ribbons at the hem.
+a midnight tabard and a long midnight cape sown with burning stars and torn to ribbons at the hem. The blade and its
+fuller hang from the sword as a bone of their own (``blade``), which in the Elements realm takes the element's colour
+(FirstAscendant.boneTint); the hilt (grip, pommel, guard and its star, ricasso) stays on ``sword`` and stays gold.
 
 His realm shows in the gem lit on his crown: four bezel sockets on the crown's band, one ``gem_<realm>_lit`` bone in
 each, shown only in its realm's phase (FirstAscendant.toggledBones / boneShown, decision E4c); an empty socket stays
@@ -39,8 +41,10 @@ GEMS = tuple(f"gem_{r}_lit" for r in REALMS)
 PLATES = ("plate_chest", "plate_back", "right_pauldron", "left_pauldron", "right_tasset", "left_tasset")
 HIDDEN = ("b3b_wing_right", "b3b_wing_left", "b3b_halo")
 TOGGLED = GEMS + HIDDEN
+# The sword's blade and its burning fuller (FirstAscendant.BLADE): the bone the Elements realm tints.
+BLADE_BONE = "blade"
 # Every bone the Java side and the clips name (FirstAscendant.toggledBones, AscendantLookTests, first_ascendant_anims).
-REQUIRED = ("root", "body", "torso", "neck", "head", "crown", "tabard", "cape", "cape_low", "sword",
+REQUIRED = ("root", "body", "torso", "neck", "head", "crown", "tabard", "cape", "cape_low", "sword", BLADE_BONE,
             "right_arm", "right_forearm", "right_hand", "left_arm", "left_forearm", "left_hand",
             "right_leg", "right_shin", "right_foot", "left_leg", "left_shin", "left_foot") + GEMS + PLATES + HIDDEN
 LEG_X = 2.6          # the legs' centres
@@ -164,8 +168,12 @@ def build_model():
         sword.box((gx + 4.0 * s, guard - 0.5, gz), (1, 2, 2), "gold")         # its quillons, turned to the blade
     sword.box((gx, guard + 0.4, gz - 1.25), (2, 2, 1), "hilt_star", rot=[0, 0, 45])   # the star at its centre
     sword.box((gx, guard - 1.0, gz), (3, 2, 1), "blade", fuller=False)        # ricasso
-    sword.box((gx, guard - 2.0 - 11.0, gz), (3, 22, 1), "blade")             # blade, its fuller burning
-    sword.box((gx, guard - 24.0 - 4.0, gz), (3, 8, 1), "blade_tip")          # the point, tapering
+    # The blade below the ricasso is a bone of its own (BLADE_BONE), the sword's child with no turn and the sword's pivot,
+    # so it moves exactly as the sword in every pose: only it takes the element's colour (FirstAscendant.boneTint), and the
+    # hilt stays gold. Made right after the sword, its cubes keep their place in the atlas's packing order.
+    blade = m.bone(BLADE_BONE, "sword", GRIP)
+    blade.box((gx, guard - 2.0 - 11.0, gz), (3, 22, 1), "blade")             # blade, its fuller burning
+    blade.box((gx, guard - 24.0 - 4.0, gz), (3, 8, 1), "blade_tip")          # the point, tapering
     # ------------------------------------------------------------------ toggled parts: the gems, B3b's halo and wings
     for realm, x in zip(REALMS, fm.SOCKET_X):
         y = fm.CROWN_Y0 + fm.SOCKET_Y

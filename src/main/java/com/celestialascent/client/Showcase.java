@@ -8327,6 +8327,10 @@ public final class Showcase {
      * 20, so the realm shot comes some 23 ticks after the setup, before its first signature beat (40 ticks in).
      */
     private static final int B3A_CARD_SHOT = 35, B3A_REALM_SHOT = 60;
+    /** From a push to the card's framing: his next AI step's shockwave has thrown the camera by then. */
+    private static final int B3A_PUSH_TICKS = 2;
+    /** From his intro cut short to the hint's shot: the realm is set up and its first hint sent on his next AI step. */
+    private static final int B3A_HINT_SHOT = 15;
     /** From the marked spots' push to their shot: the TRANSITION (71 ticks), the Ender realm's setup, then some 40 ticks of columns. */
     private static final int B3A_MARKS_SHOT = 110;
     /** How long a frozen attack shot waits: past the latest impact tick of his attacks plus a shadow's half, so its /tick step is done. */
@@ -8363,15 +8367,19 @@ public final class Showcase {
      * (the pylon beam, a constellation, the void holes, a shadow); in the Stars realm the sky's stars are dimmed (the client
      * fades them once he is in it, and the Stars shots come long after the fade); the three realm changes with their cards
      * (HUD); the break and his death; the return line (HUD); the throne after the fight. In German, after his card, the
-     * marked spots' columns of light (no text in that shot). The arrival logs the dev-world checks a GameTest cannot make:
-     * the Zenith level is loaded, its sky, the starry sky for the weapons and the Stellar set, the sigil paid, the sky bound
-     * on the camera. Every step is named b3a_* or hud_b3a_*, so -PshowcaseOnly="(hud_)?b3a_.*" runs exactly these.
+     * blade's first hint on a survival camera's HUD, then the marked spots' columns of light (no text in that shot). The
+     * arrival logs the dev-world checks a GameTest cannot make: the Zenith level is loaded, its sky, the starry sky for the
+     * weapons and the Stellar set, the sigil paid, the sky bound on the camera. Every step is named b3a_* or hud_b3a_*, so
+     * -PshowcaseOnly="(hud_)?b3a_.*" runs exactly these.
      */
     private static void b3aShots() {
         for (String suffix : new String[]{"", "_de"}) {
             b3aArrival(suffix);
             if (suffix.isEmpty()) b3aTour();
-            else b3aMarked();
+            else {
+                b3aHint();
+                b3aMarked();
+            }
             b3aEndRun(suffix);
             ResourceLocation knight = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "first_ascendant");
             STEPS.add(new Step(25, p -> client(() -> Minecraft.getInstance().setScreen(new WeaponShowcase.TooltipBoard(List.of(
@@ -8492,8 +8500,10 @@ public final class Showcase {
             int realm = r;
             String key = B3A_REALMS[r];
             if (r > 0) {
-                // A push past the threshold: his realm torn down, the TRANSITION (70 ticks) with its card, 35 ticks in.
-                step(B3A_CARD_SHOT, "hud_b3a_transition_" + key, 0, 0, CameraType.FIRST_PERSON, p -> {
+                // A push past the threshold: his realm torn down, the TRANSITION (70 ticks) with its card, 35 ticks in. The
+                // stage change's shockwave (on his next AI step) throws every player within some 8.5 of him away, a
+                // creative flier too: the camera is framed only after it, 7 before him, its motion stopped.
+                step(B3A_PUSH_TICKS, "b3a_transition_" + key + "_push", 0, 0, CameraType.FIRST_PERSON, p -> {
                     cmd(p, "tick unfreeze");
                     b3aClearStands(p);
                     FirstAscendant k = b3aKnight(p);
@@ -8501,7 +8511,14 @@ public final class Showcase {
                     k.quiet(false); // the next realm brings its echoes
                     b3aHome(k);
                     k.setHealth(k.getMaxHealth() * B3A_PUSH[realm - 1]);
-                    b3aFront(p, k, 7, 2.5);
+                });
+                step(B3A_CARD_SHOT - B3A_PUSH_TICKS, "hud_b3a_transition_" + key, 0, 0, CameraType.FIRST_PERSON, p -> {
+                    FirstAscendant k = b3aKnight(p);
+                    com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3a: the push into realm {}: his TRANSITION runs {}, the camera's motion {}",
+                            realm, k != null && k.inScene(), p.getDeltaMovement());
+                    p.setDeltaMovement(Vec3.ZERO);
+                    p.hurtMarked = true;
+                    if (k != null) b3aFront(p, k, 7, 2.5);
                 });
             }
             // The realm from above the rim across from its gate, inside the run's box, after its floor's spread: its floor,
@@ -8534,7 +8551,7 @@ public final class Showcase {
                 default -> b3aVoid();
             }
             for (String id : b3aMoves(realm)) b3aAttack(id);
-            if (realm == 0) b3aFizzle();
+            if (com.celestialascent.zenith.Realm.byPhase(realm) == com.celestialascent.zenith.Realm.ELEMENTS) b3aFizzle();
         }
         b3aDeath();
     }
@@ -8556,7 +8573,7 @@ public final class Showcase {
     /** Realm {@code r} from 34 over the rim across from its gate, looking over the throne to its gate and its lamp. */
     private static void b3aRealmView(ServerPlayer p, int r) {
         Direction gate = com.celestialascent.zenith.Realm.byPhase(r).gate();
-        b3aLook(p, 0.5 - 30 * gate.getStepX(), 34, 0.5 - 30 * gate.getStepZ(), gate.toYRot(), 50);
+        b3aFeetAt(p, 0.5 - 30 * gate.getStepX(), 34, 0.5 - 30 * gate.getStepZ(), gate.toYRot(), 50);
     }
 
     /**
@@ -8585,7 +8602,7 @@ public final class Showcase {
             e.setYBodyRot(yaw);
             e.setDeltaMovement(Vec3.ZERO);
         }
-        b3aLookAt(p, camX, camY, camZ, cx + 1.3, c.getY() + 1.4, cz + 0.6);
+        b3aEyeAt(p, camX, camY, camZ, cx + 1.3, c.getY() + 1.4, cz + 0.6);
     }
 
     /**
@@ -8643,7 +8660,7 @@ public final class Showcase {
         step(15, "b3a_stars_constellation_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
             b3aSendEchoesOff(p);
-            b3aLook(p, 0.5, 44, 22.5, 180, 62);
+            b3aFeetAt(p, 0.5, 44, 22.5, 180, 62);
         });
         step(warning / 2 + 15, "b3a_stars_constellation", 180, 62, CameraType.FIRST_PERSON, p -> {
             FirstAscendant k = b3aKnight(p);
@@ -8663,7 +8680,7 @@ public final class Showcase {
         step(15, "b3a_void_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
             b3aSendEchoesOff(p);
-            b3aLook(p, 0.5, 20, 36.5, 180, 40);
+            b3aFeetAt(p, 0.5, 20, 36.5, 180, 40);
         });
         step(holeWarning + 20, "b3a_void_holes", 180, 40, CameraType.FIRST_PERSON, p -> {
             FirstAscendant k = b3aKnight(p);
@@ -8680,7 +8697,7 @@ public final class Showcase {
             if (k == null) return;
             b3aHome(k);
             b3aStand(p, 0, 6);
-            b3aLook(p, 0.5, 18, 22.5, 180, 50);
+            b3aFeetAt(p, 0.5, 18, 22.5, 180, 50);
         });
         step(B3A_FROZEN_WAIT, "b3a_void_shadow", 180, 50, CameraType.FIRST_PERSON, p -> {
             FirstAscendant k = b3aKnight(p);
@@ -8714,7 +8731,7 @@ public final class Showcase {
             b3aHome(k);
             if (onCamera) {
                 b3aClearStands(p);
-                b3aLook(p, 0.5, 0, 7.5, 180, 22);
+                b3aFeetAt(p, 0.5, 0, 7.5, 180, 22);
             } else {
                 b3aStand(p, 0, 6);
                 b3aAim(p, -8.5, 3.5, 11.5, 0.5, 1.5, 3);
@@ -8728,7 +8745,7 @@ public final class Showcase {
                 p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
                 p.getAbilities().invulnerable = true; // his stars leave the camera be
                 p.onUpdateAbilities();
-                b3aLook(p, 0.5, 0, 7.5, 180, 22);
+                b3aFeetAt(p, 0.5, 0, 7.5, 180, 22);
             }
             k.setTarget(target);
             k.forceAttack(id, target);
@@ -8788,7 +8805,7 @@ public final class Showcase {
             if (k == null) return;
             b3aHome(k);
             // 7 before him (he faces south), aimed at his feet: he stands above the scene's card, which holds most of it.
-            b3aLookAt(p, k.getX(), k.getY() + 2.2, k.getZ() + 7, k.getX(), k.getY() + 0.3, k.getZ());
+            b3aEyeAt(p, k.getX(), k.getY() + 2.2, k.getZ() + 7, k.getX(), k.getY() + 0.3, k.getZ());
             // As ZenithTestKit.defeat: B1's safety net off for the blow, which the per-hit cap still takes past 40 %, and
             // whose share (all he had left) is the camera's loot share.
             k.retune(com.celestialascent.boss.difficulty.BossTuning.legacy().withPerPlayer(0));
@@ -8802,10 +8819,13 @@ public final class Showcase {
         // Late in his DEATH scene, its card gone: kneeling over his planted blade.
         step(70, "b3a_death_kneel", 0, 0, CameraType.FIRST_PERSON, p -> {});
         // After his DEATH scene (140 ticks) and the payout: the Spark in the camera's hotbar, the return on the action bar.
-        step(50, "hud_b3a_return", 180, 0, CameraType.FIRST_PERSON, p -> b3aLook(p, 0.5, 0, 14.5, 180, 0));
+        // The payout unlocks recipes, whose toast would cover the shot: a step's start clears the toasts, so the shot is a
+        // step of its own after the payout (some 15 ticks after it), long enough for the client to draw its HUD again.
+        step(45, "b3a_return_wait", 180, 0, CameraType.FIRST_PERSON, p -> b3aFeetAt(p, 0.5, 0, 14.5, 180, 0));
+        step(5, "hud_b3a_return", 180, 0, CameraType.FIRST_PERSON, p -> client(() -> Minecraft.getInstance().getToasts().clear()));
         // The throne after the fight, as before it: the Void realm's cracks gone, every lamp dark, no echo left.
         step(20, "b3a_zenith_after", 180, 50, CameraType.FIRST_PERSON, p -> {
-            b3aLook(p, 0.5, 34, 30.5, 180, 50);
+            b3aFeetAt(p, 0.5, 34, 30.5, 180, 50);
             TrialRun run = b2bRun(p);
             com.mojang.logging.LogUtils.getLogger().info(
                     "[Showcase] b3a: after the payout: the run {}, the camera active {}, a winner {}, inside {}; Sparks in its inventory {}, owed {}",
@@ -8818,11 +8838,27 @@ public final class Showcase {
     }
 
     /**
-     * Marked spots (spec §2.2 phase 2), in the German ascent after his card (no text in the shot): with mob griefing off
+     * A hint on the HUD, in the German ascent after his card: hints go to the players near him who are not creative, so
+     * the camera is still the arrival's survival camera (unhurtable). His intro cut short, his next AI step sets the
+     * Elements realm up, and its first tick sends the blade's first hint ("blade_frost") to the action bar in the stage's
+     * colour; the shot a little later, the line at full strength. The camera stays where the intro put it.
+     */
+    private static void b3aHint() {
+        step(B3A_HINT_SHOT, "hud_b3a_hint_de", 180, -2, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            if (k.inScene()) k.skipIntro();
+            b2bLook(p, 0.5, 0, 12.5, 180, -2);
+        });
+    }
+
+    /**
+     * Marked spots (spec §2.2 phase 2), in the German ascent after his hint (no text in the shot): with mob griefing off
      * the arena refuses every change, so the Ender realm raises nothing and both pylons fire from marked spots, each shown
-     * by its column of END_ROD light. His intro cut short and a push past the Elements' threshold: the Elements realm is
-     * skipped, the Ender realm set up after the TRANSITION; the east spot seen from the throne's middle ground, its gate
-     * behind it. The rule is given back after the shot.
+     * by its column of END_ROD light; its gate's lamp, the throne's own signal of his realm, is lit all the same
+     * (ArenaEdits.signal). A push past the Elements' threshold: the Elements realm the hint set up is torn down, the Ender
+     * realm set up after the TRANSITION; the east spot seen from the throne's middle ground, its gate and lamp behind it.
+     * The rule is given back after the shot.
      */
     private static void b3aMarked() {
         step(20, "b3a_marked_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
@@ -8893,7 +8929,7 @@ public final class Showcase {
     private static void b3aFront(ServerPlayer p, FirstAscendant k, double dist, double up) {
         double yaw = Math.toRadians(k.getYRot());
         double x = k.getX() - Math.sin(yaw) * dist, z = k.getZ() + Math.cos(yaw) * dist;
-        b3aLookAt(p, x, k.getY() + up, z, k.getX(), k.getY() + k.getBbHeight() * 0.7, k.getZ());
+        b3aEyeAt(p, x, k.getY() + up, z, k.getX(), k.getY() + k.getBbHeight() * 0.7, k.getZ());
     }
 
     /** The camera at C + (dx, dy, dz) of its run's arena, looking at C + (tx, ty, tz). */
@@ -8901,14 +8937,14 @@ public final class Showcase {
         TrialRun run = b2bRun(p);
         if (run == null) return;
         BlockPos c = run.centre();
-        b3aLookAt(p, c.getX() + dx, c.getY() + dy, c.getZ() + dz, c.getX() + tx, c.getY() + ty, c.getZ() + tz);
+        b3aEyeAt(p, c.getX() + dx, c.getY() + dy, c.getZ() + dz, c.getX() + tx, c.getY() + ty, c.getZ() + tz);
     }
 
     /**
-     * The camera's eye at (x, y, z) of its own level, looking at (tx, ty, tz) (as {@link #look}, in any level, but for the
-     * eye: a teleport puts the feet there, so they go its eye height lower).
+     * The camera's EYE at (x, y, z) of its own level, looking at (tx, ty, tz) (as {@link #look}, in any level, but for the
+     * eye: a teleport puts the feet there, so they go its eye height lower). {@link #b3aFeetAt} places the feet instead.
      */
-    private static void b3aLookAt(ServerPlayer p, double x, double y, double z, double tx, double ty, double tz) {
+    private static void b3aEyeAt(ServerPlayer p, double x, double y, double z, double tx, double ty, double tz) {
         double dx = tx - x, dy = ty - y, dz = tz - z;
         float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
         float pitch = (float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz)));
@@ -8917,8 +8953,11 @@ public final class Showcase {
         b3aFly(p);
     }
 
-    /** {@link #b2bLook}, the camera then hovering there ({@link #b3aFly}). */
-    private static void b3aLook(ServerPlayer p, double dx, double dy, double dz, float yaw, float pitch) {
+    /**
+     * The camera's FEET at C + (dx, dy, dz) of its run's arena, turned to {@code yaw} and {@code pitch} ({@link #b2bLook}),
+     * then hovering there ({@link #b3aFly}). {@link #b3aEyeAt} places the eye instead.
+     */
+    private static void b3aFeetAt(ServerPlayer p, double dx, double dy, double dz, float yaw, float pitch) {
         b2bLook(p, dx, dy, dz, yaw, pitch);
         b3aFly(p);
     }

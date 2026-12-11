@@ -40,7 +40,8 @@ import java.util.UUID;
  * <p>Rules for boss code:
  * <ul>
  * <li>Change blocks only through {@link #set}. When it returns false (refused, {@code fights.arenaChanges} off, or mob
- *     griefing not allowed there), fall back to a damage zone shown with a warning zone.</li>
+ *     griefing not allowed there), fall back to a damage zone shown with a warning zone. A block of the boss's own arena
+ *     that only shows the fight's state (a lamp lit) may go through {@link #signal}, which those switches do not refuse.</li>
  * <li>Fluids: place water sources only into air. Flowing water that physics spreads from them is not recorded, and it
  *     dries up once the sources are taken back or restored (both wake the fluids around). set refuses water, ice and
  *     frosted ice next to lava, and any opening lava beside or above could pour into. Keep water sources and ice well
@@ -170,6 +171,32 @@ public final class ArenaEdits {
     public boolean set(BlockPos pos, BlockState state, @org.jetbrains.annotations.Nullable String tag, long expiresAt) {
         if (!(boss.level() instanceof ServerLevel level) || boss.isRemoved() || !enabled()) return false;
         if (!EventHooks.canEntityGrief(level, boss)) return false;
+        return put(level, pos, state, tag, expiresAt, false);
+    }
+
+    /**
+     * A signal of the fight on the boss's own arena (B3a: the First Ascendant's gate lamp, lit for his standing realm):
+     * the block at {@code pos} turned into {@code state}, another state of the same block, as a layer with a {@code tag}
+     * and an expiry. It is recorded, and restored, as every edit of {@link #set}: at its expiry or {@link #expire}, at the
+     * end of the DEATH scene, when the boss is removed, by the safety sweep, and from the saved record after a restart.
+     * Unlike set it asks neither switch nor claim (arena changes off, mob griefing off, a claim mod): it neither takes a
+     * block away nor puts another there, it only shows the fight's state, so it stands where the arena refuses every other
+     * change. Refused, with false, where {@code state} is another block than the one there, and by set's other rules (the
+     * server, the boss still there, reach, a loaded chunk, another boss's position, a block a boss may not change).
+     *
+     * @return true if the block at {@code pos} is now {@code state}
+     */
+    public boolean signal(BlockPos pos, BlockState state, String tag, long expiresAt) {
+        if (!(boss.level() instanceof ServerLevel level) || boss.isRemoved()) return false;
+        return put(level, pos, state, tag, expiresAt, true);
+    }
+
+    /**
+     * {@link #set} and {@link #signal} once their switches are passed: {@code signal} keeps the block what it is (only
+     * its state may change) and asks no claim; everything else is the same.
+     */
+    private boolean put(ServerLevel level, BlockPos pos, BlockState state, @org.jetbrains.annotations.Nullable String tag, long expiresAt,
+                        boolean signal) {
         if (!placeable(state)) return false;
         if (!withinReach(boss.home(), pos) || !level.isLoaded(pos)) return false;
         ArenaEditData data = ArenaEditData.get(level);
@@ -178,6 +205,7 @@ public final class ArenaEdits {
         UUID owner = data.owner(key);
         if (owner != null && !owner.equals(id)) return false;
         BlockState now = level.getBlockState(pos);
+        if (signal && !state.is(now.getBlock())) return false;
         ArenaEditData.Edit edit = owner == null ? null : data.edit(id, key);
         if (edit != null && !ArenaEditData.stillTheBoss(now, edit)) {
             data.forget(id, key); // a player built here: their block is the ground now
@@ -186,7 +214,7 @@ public final class ArenaEdits {
         if (edit == null && !changeable(level, pos, now)) return false;
         if (now == state) return true;
         if (!keepsGravityBlocksUp(level, pos, state) || lavaWouldReach(level, pos, state)) return false;
-        if (!claimAllows(level, pos, now, state)) return false;
+        if (!signal && !claimAllows(level, pos, now, state)) return false;
         BlockState original = edit == null ? now : edit.original();
         if (!level.setBlock(pos, state, ArenaEditData.FLAGS)) return false;
         ArenaEditData.Layer layer = new ArenaEditData.Layer(state, tag, expiresAt);

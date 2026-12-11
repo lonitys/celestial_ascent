@@ -95,7 +95,7 @@ from animkit import rig as rk
 from animkit import timings
 from animkit.clip import Clip, Track, ease
 from animkit.rig import tk
-from first_ascendant import GRIP, REALMS, REST
+from first_ascendant import BLADE_BONE, GRIP, REALMS, REST
 
 NAME = "first_ascendant"
 TAU = 2 * math.pi
@@ -105,6 +105,10 @@ TIMINGS = timings.load(NAME)
 SIDES = ((-1, "right"), (1, "left"))
 _RIG = {}
 
+# The sword's bones: its hilt (``sword``) and its blade, a child of it with no turn and the sword's pivot (first_ascendant's
+# ``BLADE_BONE``, the bone the Elements realm tints). Every check of the sword measures both, in this order, so it sees
+# the same boxes in the same order as when they were one bone.
+SWORD_BONES = ("sword", BLADE_BONE)
 # anim_check's bone groups (python tools/art/animkit/check.py first_ascendant): the sword is a group of its own.
 CHECK = {
     "groups": {
@@ -113,7 +117,7 @@ CHECK = {
         "l_arm": ("left_arm", "left_forearm", "left_hand"),
         "r_leg": ("right_leg", "right_shin", "right_foot"),
         "l_leg": ("left_leg", "left_shin", "left_foot"),
-        "sword": ("sword",),
+        "sword": SWORD_BONES,
     },
     "pairs": [("r_arm", "trunk"), ("l_arm", "trunk"), ("r_leg", "l_leg"), ("sword", "trunk"), ("sword", "r_leg"),
               ("sword", "l_leg"), ("sword", "l_arm")],
@@ -535,9 +539,9 @@ JITTER = 2
 # The checks measure many poses at once (animkit.played: GeckoLib's sampling, blends and the bones' frames in batches, held
 # to geo_preview and animkit.check by its tests).
 def _kin():
-    """The kinematics of the sword, BODY and CLOTH (and their ancestors)."""
+    """The kinematics of the sword (SWORD_BONES), BODY and CLOTH (and their ancestors)."""
     if "kin" not in _RIG:
-        _RIG["kin"] = pl.Kin(gp, rig().geo, ("sword",) + BODY + CLOTH)
+        _RIG["kin"] = pl.Kin(gp, rig().geo, SWORD_BONES + BODY + CLOTH)
     return _RIG["kin"]
 
 
@@ -546,7 +550,8 @@ def _measure(batch, n, blade=False):
     depth), and with ``blade`` the blade's direction."""
     k = _kin()
     F = k.frames(batch, n)
-    low, deep = k.lowest(F, "sword"), pl.deepest(*k.boxes(F, ("sword",)), *k.boxes(F, BODY))
+    low = np.min(np.stack([k.lowest(F, b) for b in SWORD_BONES]), 0)
+    deep = pl.deepest(*k.boxes(F, SWORD_BONES), *k.boxes(F, BODY))
     return (low, deep, k.direction(F, "sword", BLADE)) if blade else (low, deep)
 
 

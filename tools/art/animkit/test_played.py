@@ -19,8 +19,9 @@ import numpy as np
 
 from animkit import check, family, played as pl
 
-# The First Ascendant's sword and his body (first_ascendant_anims.BODY), and how deep the one may go into the other.
-SWORD = ("sword",)
+# The First Ascendant's sword, its hilt and its blade (first_ascendant_anims.SWORD_BONES), and his body
+# (first_ascendant_anims.BODY), and how deep the one may go into the other.
+SWORD = ("sword", "blade")
 BODY = ("body", "torso", "neck", "head", "crown", "plate_chest", "plate_back", "right_pauldron", "left_pauldron",
         "right_tasset", "left_tasset", "right_leg", "right_shin", "right_foot", "left_leg", "left_shin", "left_foot")
 BODY_TOL = 0.8
@@ -201,12 +202,13 @@ class KinTest(unittest.TestCase):
             poses.append(pl.one(B, int(rng.integers(11))))
         kin = pl.Kin(gp, geo, SWORD + BODY)
         F = kin.frames(pl.stack(poses), len(poses))
-        low, deep = kin.lowest(F, "sword"), pl.deepest(*kin.boxes(F, SWORD), *kin.boxes(F, BODY))
+        low = np.min(np.stack([kin.lowest(F, b) for b in SWORD]), 0)
+        deep = pl.deepest(*kin.boxes(F, SWORD), *kin.boxes(F, BODY))
         worst_low = worst_deep = 0.0
         one_sided = []
         for k, pose in enumerate(poses):
             mats = gp.bone_matrices(geo, pose)
-            worst_low = max(worst_low, abs(low[k] - _ref_lowest(gp, geo, mats, "sword")))
+            worst_low = max(worst_low, abs(low[k] - min(_ref_lowest(gp, geo, mats, b) for b in SWORD)))
             ref = _ref_depth(gp, geo, pose, SWORD, BODY)
             if max(ref, deep[k]) > 0:
                 worst_deep = max(worst_deep, abs(ref - deep[k]))

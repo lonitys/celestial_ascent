@@ -73,19 +73,29 @@ public final class AscendantLookTests {
 
     /**
      * His model: every bone the Java side and the clips name (the gems, the plates B3b breaks off, B3b's wings and halo, the
-     * sword, the cape), the head without a rest turn; an HD texture (an atlas of 128 or more, drawn at twice its size) and
-     * its glowmask.
+     * sword and its blade, the cape), the head without a rest turn; the blade a child of the sword with no turn of its own
+     * and the sword's pivot, so it moves exactly as the sword (only its colour is its own); an HD texture (an atlas of 128
+     * or more, drawn at twice its size) and its glowmask.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ART)
     public static void modelCarriesHisBonesAndTexture(GameTestHelper h) {
         JsonObject g = json(h, ASSETS + "geo/entity/first_ascendant.geo.json").getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject();
         Set<String> bones = new HashSet<>();
+        Map<String, JsonObject> byName = new java.util.HashMap<>();
         for (JsonElement b : g.getAsJsonArray("bones")) {
             JsonObject o = b.getAsJsonObject();
             bones.add(o.get("name").getAsString());
+            byName.put(o.get("name").getAsString(), o);
             if (o.get("name").getAsString().equals("head")) h.assertFalse(o.has("rotation"), "the head has no rest rotation");
         }
-        List<String> want = new ArrayList<>(List.of("root", "body", "torso", "neck", "head", "crown", "sword", "cape", "cape_low",
+        JsonObject blade = byName.get(FirstAscendant.BLADE), sword = byName.get(FirstAscendant.SWORD);
+        h.assertTrue(blade != null && sword != null, "the sword and its blade are bones of his");
+        CoreTests.eq(h, FirstAscendant.SWORD, blade.get("parent").getAsString(), "the blade hangs from the sword");
+        CoreTests.eq(h, sword.get("pivot"), blade.get("pivot"), "the blade turns about the sword's pivot");
+        h.assertFalse(blade.has("rotation"), "the blade has no turn of its own");
+        h.assertTrue(blade.has("cubes") && sword.has("cubes"), "the blade and the hilt both have cubes");
+        List<String> want = new ArrayList<>(List.of("root", "body", "torso", "neck", "head", "crown", FirstAscendant.SWORD,
+                FirstAscendant.BLADE, "cape", "cape_low",
                 "right_arm", "right_forearm", "right_hand", "left_arm", "left_forearm", "left_hand",
                 "right_leg", "right_shin", "right_foot", "left_leg", "left_shin", "left_foot",
                 "plate_chest", "plate_back", "right_pauldron", "left_pauldron", "right_tasset", "left_tasset"));
@@ -156,8 +166,8 @@ public final class AscendantLookTests {
 
     /**
      * The blade's colour shows the element (spec §2.2 phase 1): his AI step syncs the element of the standing Elements realm
-     * to the clients, and his sword, no other bone, takes its colour; the realm torn down at the next TRANSITION takes the
-     * colour with it.
+     * to the clients, and his blade, no other bone (his sword's hilt neither), takes its colour; the realm torn down at the
+     * next TRANSITION takes the colour with it.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ART)
     public static void bladeTakesTheElementsColour(GameTestHelper h) {
@@ -167,8 +177,8 @@ public final class AscendantLookTests {
         for (Element e : Element.values()) {
             seq = seq.thenExecute(() -> k.forceElement(e)).thenIdle(1).thenExecute(() -> {
                 CoreTests.eq(h, e, k.bladeElement(), "the blade's element synced");
-                CoreTests.eq(h, e.colour, k.boneTint(FirstAscendant.SWORD), "the sword in " + e + "'s colour");
-                for (String other : List.of("body", "right_hand", "crown", FirstAscendant.GEMS.getFirst())) {
+                CoreTests.eq(h, e.colour, k.boneTint(FirstAscendant.BLADE), "the blade in " + e + "'s colour");
+                for (String other : List.of(FirstAscendant.SWORD, "body", "right_hand", "crown", FirstAscendant.GEMS.getFirst())) {
                     CoreTests.eq(h, -1, k.boneTint(other), other + " untinted");
                 }
             });
@@ -176,7 +186,29 @@ public final class AscendantLookTests {
         seq.thenExecute(() -> k.setHealth(k.getMaxHealth() * 0.80f)).thenIdle(2).thenExecute(() -> {
             h.assertTrue(k.phase() == 1 && k.inScene(), "the Ender TRANSITION runs");
             h.assertTrue(k.bladeElement() == null, "no element without the Elements realm");
-            CoreTests.eq(h, -1, k.boneTint(FirstAscendant.SWORD), "the sword as drawn again");
+            CoreTests.eq(h, -1, k.boneTint(FirstAscendant.BLADE), "the blade as drawn again");
+        }).thenSucceed();
+    }
+
+    /**
+     * A knight killed in the Elements realm lets his blade's colour go at his death: dying, he takes no AI step that would
+     * sync it, so without that his blade would hold the element through his DEATH scene.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ART)
+    public static void aDyingKnightsBladeLetsItsColourGo(GameTestHelper h) {
+        FirstAscendant k = AscendantKitTests.knight(h, new BlockPos(1, 2, 1), 0);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(k.realmUp() == 0 && k.bladeElement() == Element.FROST,
+                "the Elements realm stands, its blade frost as the clients see it")).thenExecute(() -> {
+            k.forceElement(Element.MAGMA);
+        }).thenIdle(1).thenExecute(() -> {
+            CoreTests.eq(h, Element.MAGMA.colour, k.boneTint(FirstAscendant.BLADE), "the blade in magma's colour");
+            k.kill();
+            h.assertTrue(k.isDeadOrDying(), "he is dying");
+            h.assertTrue(k.bladeElement() == null, "no element on a dying knight's blade");
+            CoreTests.eq(h, -1, k.boneTint(FirstAscendant.BLADE), "the blade as drawn");
+        }).thenIdle(5).thenExecute(() -> {
+            h.assertTrue(k.isDeadOrDying() && k.realmUp() == 0, "his DEATH scene runs, the realm still standing");
+            h.assertTrue(k.bladeElement() == null, "still no element on his blade");
         }).thenSucceed();
     }
 

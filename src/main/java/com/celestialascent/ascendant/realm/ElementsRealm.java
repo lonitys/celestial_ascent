@@ -98,6 +98,17 @@ public final class ElementsRealm extends KnightRealm {
     /** Elemental Wave: a cone of the blade's element. */
     public static final int WAVE_WINDUP = 18, WAVE_ACTIVE = 6, WAVE_RECOVERY = 14;
     public static final double WAVE_HALF_ANGLE = 35, WAVE_REACH = 14;
+    /**
+     * Where his blade hangs while no attack of his runs, in blocks in his body's frame: x to his right, y up from his feet,
+     * z ahead of him (less than 0: behind). From the blade's root by the guard to its point: his rest grip
+     * (first_ascendant.py's REST), which his Elements idle holds to within 0.1 of a block and his walk to within 0.25
+     * (first_ascendant_anims' held_blade). The server plays no clip, so this is its best estimate of the blade.
+     */
+    public static final Vec3 BLADE_ROOT = new Vec3(0.78, 1.05, 0.15), BLADE_POINT = new Vec3(1.96, 0.13, -0.98);
+    /** The element's dust along his blade: every DUST_EVERY ticks, DUST_MOTES single motes at random points of it. */
+    public static final int DUST_EVERY = 5, DUST_MOTES = 2;
+    /** How far a mote of that dust strays from the blade (sendParticles' spread). */
+    public static final double DUST_SPREAD = 0.05;
 
     /** The running move's flat direction, held while it runs. */
     private Vec3 aim = new Vec3(0, 0, 1);
@@ -122,12 +133,33 @@ public final class ElementsRealm extends KnightRealm {
         host.spreadOverFloor(c, 0, ELEMENTS_RADIUS, pos -> g.set(pos, Element.quarter(pos.getX() - c.getX(), pos.getZ() - c.getZ()).floor()));
     }
 
+    /**
+     * The hint at each element's turn, and the element's colour as a sparse dust along his blade ({@link #bladeAt}), so it
+     * reads in a fight without hiding him (the blade itself takes the colour, FirstAscendant.boneTint). None while an
+     * attack of his runs: his clip swings the blade where the server cannot follow it.
+     */
     @Override
     public void tick(@Nullable LivingEntity target) {
         long t = host.realmTicks();
         Element el = elementAt(t);
         if (t % ELEMENT_TICKS == 0) host.hint("blade_" + el.name().toLowerCase(Locale.ROOT));
-        if (t % 5 == 0) host.dust(host.position().add(host.getLookAngle().scale(0.8)).add(0, 1.8, 0), el.colour, 4, 0.25);
+        if (t % DUST_EVERY == 0 && host.boss().currentAttack() == null) {
+            for (int i = 0; i < DUST_MOTES; i++) {
+                host.dust(bladeAt(host.position(), host.boss().yBodyRot, host.getRandom().nextDouble()), el.colour, 1, DUST_SPREAD);
+            }
+        }
+    }
+
+    /**
+     * A point of his blade in the world, {@code f} of the way from its root (0) to its point (1), for a knight standing at
+     * {@code feet} with his body turned to {@code bodyYaw} (degrees, as {@code yBodyRot}: 0 faces south, +z; his right is
+     * then west, -x).
+     */
+    public static Vec3 bladeAt(Vec3 feet, float bodyYaw, double f) {
+        Vec3 b = BLADE_ROOT.lerp(BLADE_POINT, f);
+        double yaw = Math.toRadians(bodyYaw), sin = Math.sin(yaw), cos = Math.cos(yaw);
+        // His right: (-cos, 0, -sin); ahead: (-sin, 0, cos).
+        return feet.add(-cos * b.x - sin * b.z, b.y, -sin * b.x + cos * b.z);
     }
 
     /** The blade's element riding on a blow he landed on {@code e} (spec §2.2): the tide throws away from him. */

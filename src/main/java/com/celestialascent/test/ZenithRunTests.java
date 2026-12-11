@@ -6,7 +6,9 @@ import com.celestialascent.ascendant.Echoes;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.SkyBinding;
 import com.celestialascent.ascendant.realm.EnderRealm;
+import com.celestialascent.boss.ArenaEditData;
 import com.celestialascent.boss.ascension.AscensionAltar;
+import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.TrialAltarBlock;
 import com.celestialascent.trial.TrialFlow;
@@ -18,8 +20,10 @@ import com.celestialascent.zenith.ZenithArena;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -30,6 +34,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -61,6 +66,8 @@ public final class ZenithRunTests {
     private ZenithRunTests() {}
 
     static final String E2E = "b3a_e2e";
+    /** His gate lamps where the arena refuses his changes: mob griefing off, the server's rule, so a batch of their own. */
+    static final String LAMPS_REFUSED = "b3a_lamps_refused";
 
     private static int sparks(ServerPlayer p) {
         return AscensionAltar.count(p, s -> s.is(Ascendant.SPARK_OF_THE_FIRST.get()));
@@ -388,5 +395,138 @@ public final class ZenithRunTests {
             h.assertTrue(done[0] && level.getGameTime() >= at[0] + 2, "two ticks after the logout");
             fightsOn(h, run, p, "p");
         });
+    }
+
+    // ------------------------------------------------------------------ the gate lamps where the arena refuses
+
+    /**
+     * Mob griefing off, so the arena refuses his changes (a live run): the Elements realm changes no block of the floor
+     * and its pylons would stand in as marked spots, but its gate's lamp, the throne's own signal of his realm, is lit all
+     * the same, his one edit, recorded under the lamps' tag. At the stage change the teardown puts it out; after the
+     * TRANSITION the Ender gate's lamp lights (its pylons marked spots: the arena still refuses), and the run's end
+     * ({@link TrialFlow#end}, which discards him) puts that one out, with no edit of his left.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = LAMPS_REFUSED, timeoutTicks = 400)
+    public static void theGateLightsWhereTheArenaRefusesAndGoesDarkWithTheRun(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        TrialTestKit.refuseMobGriefing(server);
+        GlobalPos altar = TrialTestKit.ascensionAltar(h);
+        ServerPlayer p = ZenithTestKit.worthy(h, new Vec3(8.5, 2, 6.5), 0);
+        TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_LAMPS_RUN, altar, List.of(), p);
+        BlockPos c = run.centre();
+        Map<BlockPos, BlockState> placed = floor(level, c); // as the throne was placed, before he comes
+        int[] stage = {0}; // 0: his first realm awaited, 1: its teardown, 2: the Ender realm, 3: the run ended
+        h.onEachTick(() -> {
+            FirstAscendant k = ZenithTestKit.knight(h, run);
+            if (k == null || stage[0] == 3) return;
+            if (stage[0] == 0 && k.realmUp() == 0 && k.realmTicks() > FirstAscendant.REALM_SPREAD_TICKS) {
+                h.assertFalse(k.arena().allowed(), "the arena refuses his changes: mob griefing is off");
+                floorRestored(h, level, placed, "no quarter: the floor as it was placed");
+                h.assertTrue(ArenaProofTests.lit(level, c, Realm.ELEMENTS), "the Elements lamp lit all the same");
+                CoreTests.eq(h, 1, k.arena().count(), "his one edit: the lamp");
+                CoreTests.eq(h, FirstAscendant.TAG_LAMPS, k.arena().standingTag(c.offset(ZenithArena.lamp(Realm.ELEMENTS))), "recorded under the lamps' tag");
+                k.setHealth(k.getMaxHealth() * 0.80f); // on to the Ender realm
+                stage[0] = 1;
+            } else if (stage[0] == 1 && k.realmUp() == -1) {
+                CoreTests.eq(h, 1, k.phase(), "stage 2 began");
+                h.assertFalse(ArenaProofTests.lit(level, c, Realm.ELEMENTS), "the Elements lamp dark at the teardown");
+                CoreTests.eq(h, 0, k.arena().count(), "no edit of his left");
+                stage[0] = 2;
+            } else if (stage[0] == 2 && k.realmUp() == 1) {
+                h.assertTrue(ArenaProofTests.lit(level, c, Realm.ENDER), "the Ender lamp lit");
+                h.assertFalse(ArenaProofTests.lit(level, c, Realm.ELEMENTS), "the Elements lamp still dark");
+                h.assertTrue(k.marked(0) && k.marked(1), "both pylons marked spots: the arena still refuses");
+                CoreTests.eq(h, 1, k.arena().count(), "his one edit: the lamp");
+                TrialFlow.end(server, run);
+                h.assertTrue(k.isRemoved(), "the run's end discarded him");
+                h.assertFalse(ArenaProofTests.lit(level, c, Realm.ENDER), "the Ender lamp dark at the run's end");
+                CoreTests.eq(h, 0, ArenaEditData.get(level).count(k.getUUID()), "no edit of his left");
+                stage[0] = 3;
+            }
+        });
+        h.succeedWhen(() -> CoreTests.eq(h, 3, stage[0], "lit in both realms, dark at the teardown and at the run's end"));
+    }
+
+    /**
+     * Mob griefing off, a reload in the Ender realm (the knight saved and loaded again, as a chunk unload and load do: the
+     * same UUID, his edits kept): while he is away his lamp stays lit and recorded with the level; back, his setup expires
+     * the old layer and lights the lamp again, one edit of his under the lamps' tag. Then a stage change's teardown puts it
+     * out.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = LAMPS_REFUSED, timeoutTicks = 200)
+    public static void theLitGateComesBackWithHimAfterAReload(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        TrialTestKit.refuseMobGriefing(level.getServer());
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_LAMPS_RELOAD);
+        BlockPos lamp = c.offset(ZenithArena.lamp(Realm.ENDER));
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 1);
+        FirstAscendant[] now = {k};
+        h.runAfterDelay(5, () -> { // his first tick set the realm up
+            CoreTests.eq(h, 1, k.realmUp(), "the Ender realm stands");
+            h.assertTrue(ArenaProofTests.lit(level, c, Realm.ENDER), "its lamp lit where the arena refuses");
+            CoreTests.eq(h, 1, k.arena().count(), "his one edit: the lamp");
+            CompoundTag tag = k.saveWithoutId(new CompoundTag());
+            k.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK); // as a chunk unload does: remove() is not called, his edits stay
+            h.assertTrue(ArenaProofTests.lit(level, c, Realm.ENDER), "the lamp stays lit while he is away");
+            CoreTests.eq(h, 1, ArenaEditData.get(level).count(k.getUUID()), "and recorded with the level");
+            FirstAscendant back = Ascendant.FIRST_ASCENDANT.get().create(level);
+            back.load(tag);
+            back.retune(BossTuning.legacy().withPerPlayer(0));
+            back.quiet(true);
+            h.assertTrue(level.addFreshEntity(back), "the knight is loaded again");
+            AiRuleTests.idle(back);
+            TrialTestKit.afterTest(h, back::discard);
+            now[0] = back;
+        });
+        h.runAfterDelay(10, () -> { // his first tick back set the realm up again
+            FirstAscendant back = now[0];
+            CoreTests.eq(h, k.getUUID(), back.getUUID(), "the same knight");
+            CoreTests.eq(h, 1, back.realmUp(), "the Ender realm stands again");
+            h.assertTrue(ArenaProofTests.lit(level, c, Realm.ENDER), "its lamp lit again");
+            CoreTests.eq(h, 1, back.arena().count(), "one edit of his, the lamp: his setup expired the old layer before lighting it");
+            CoreTests.eq(h, FirstAscendant.TAG_LAMPS, back.arena().standingTag(lamp), "under the lamps' tag");
+            back.setHealth(back.getMaxHealth() * 0.65f); // on to the Stars realm
+        });
+        h.runAfterDelay(14, () -> {
+            FirstAscendant back = now[0];
+            CoreTests.eq(h, 2, back.phase(), "stage 3 began");
+            CoreTests.eq(h, -1, back.realmUp(), "the Ender realm torn down");
+            h.assertFalse(ArenaProofTests.lit(level, c, Realm.ENDER), "the Ender lamp dark at the teardown");
+            CoreTests.eq(h, 0, back.arena().count(), "no edit of his left");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Mob griefing off, a crash in the Elements realm: the knight saved with his lamp lit never comes back (unloaded, as a
+     * stop leaves him). His lamp is an edit of his like any other: recorded with the level, so the safety sweep for a boss
+     * gone for good puts it out without him, and no record of his is left.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = LAMPS_REFUSED, timeoutTicks = 100)
+    public static void aKnightWhoNeverComesBackLeavesNoLampLit(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        TrialTestKit.refuseMobGriefing(level.getServer());
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_LAMPS_CRASH);
+        BlockPos lamp = c.offset(ZenithArena.lamp(Realm.ELEMENTS));
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, 0);
+        h.runAfterDelay(5, () -> {
+            CoreTests.eq(h, 0, k.realmUp(), "the Elements realm stands");
+            h.assertTrue(ArenaProofTests.lit(level, c, Realm.ELEMENTS), "its lamp lit where the arena refuses");
+            k.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK); // saved and away: remove() is not called, his edits stay
+            ArenaEditData data = ArenaEditData.get(level);
+            CoreTests.eq(h, 1, data.count(k.getUUID()), "the lamp recorded with the level");
+            data.release(k.getUUID()); // gone for good: his edits go as their chunks load, without the 30 minutes' wait
+            data.sweep(level, new ChunkPos(lamp));
+            h.assertFalse(ArenaProofTests.lit(level, c, Realm.ELEMENTS), "the safety sweep put the lamp out without him");
+            CoreTests.eq(h, 0, data.count(k.getUUID()), "no record of his left");
+            h.succeed();
+        });
+    }
+
+    /** After the lamps' batch, however its tests ended (a timeout too): mob griefing back as it was. */
+    @AfterBatch(batch = LAMPS_REFUSED)
+    public static void restoreMobGriefing(ServerLevel level) {
+        TrialTestKit.restoreBatchRules(level.getServer());
     }
 }
