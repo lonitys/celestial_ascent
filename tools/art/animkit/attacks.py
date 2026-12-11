@@ -19,13 +19,12 @@ What a clip made here is:
   "attack" controller's blend): GeckoLib shows an attack clip that late, so on screen every impact lands on the server's
   impact tick. The anchor is ``OPENING`` ticks before the (first) impact: the last ticks before the impact keep their
   spacing, the opening before them is squeezed.
-* **On its stage's base pose at both ends.** An attack that only runs from a later stage (2 or 3; 4 for the First
-  Ascendant) (the timings' ``stages``) starts and ends on that stage's base pose: ``ends=(t_in, t_out)``, the stage pose
-  fading out by ``t_in`` and back in from ``t_out`` (``stage_weight``). The clip carries ``c.stage`` (0 to 3: the lowest
-  stage it runs in, from 0) and
-  ``c.stage_w`` (the weight, a function of authored seconds); the model's ``stage_base(c)`` adds the stage pose to the
-  bones it owns, and the model's leg IK reads ``c.stage``/``c.stage_w`` for the pelvis, stance and knees. Keep IK solves
-  between ``t_in`` and ``t_out``.
+* **On its stage's base pose at both ends.** An attack that only runs from a later stage (the timings' ``stages``: 2 or
+  3, or 4 for a boss with a fourth stage) starts and ends on that stage's base pose: ``ends=(t_in, t_out)``, the stage
+  pose fading out by ``t_in`` and back in from ``t_out`` (``stage_weight``). The clip carries ``c.stage`` (the lowest
+  stage it runs in, counted from 0) and ``c.stage_w`` (the weight, a function of authored seconds); the model's
+  ``stage_base(c)`` adds the stage pose to the bones it owns, and the model's leg IK reads ``c.stage``/``c.stage_w`` for
+  the pelvis, stance and knees. Keep IK solves between ``t_in`` and ``t_out``.
 
 **The checks.** A clip without the lead would show every impact ``lead`` ticks late, and nothing else would notice (the
 lengths and end poses still pass), so it is checked twice:
@@ -114,8 +113,7 @@ def stage_weight(t_in, t_out, end):
 
 class Attacks:
     """A boss's attack clips: ``clip`` and ``beat`` against its timings (``animkit.timings.Timings``). ``stage_base(c)``
-    adds the model's stage pose for an attack that only runs from a later stage (2 or 3; 4 for the First Ascendant)
-    (None: the boss has no such attack).
+    adds the model's stage pose for an attack that only runs from a later stage (None: the boss has no such attack).
     ``retimes`` maps each clip name to its Retime, for the sheets (their ticks are server ticks)."""
 
     def __init__(self, t, stage_base=None):
@@ -126,8 +124,7 @@ class Attacks:
     def clip(self, attack_id, windup, active, recovery, ends=None):
         """The clip of an attack, written in server ticks for these windows (asserted against Java's), as long as the
         attack, baked ``lead`` ticks earlier, on its stage's base pose at both ends (``ends`` = (t_in, t_out) for an
-        attack that only runs from a later stage (2 or 3; 4 for the First Ascendant); none for a stage-1 attack, which
-        starts and ends at rest)."""
+        attack that only runs from a later stage; none for a stage-1 attack, which starts and ends at rest)."""
         a = self.t.attack(attack_id)
         assert a.windows() == (windup, active, recovery), (
             f"{attack_id}: the clip is authored for {windup}+{active}+{recovery}, Java has "

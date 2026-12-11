@@ -68,6 +68,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static com.celestialascent.ascendant.KnightMotion.flat;
 
@@ -158,7 +159,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     public static final List<String> GEMS = List.of("gem_elements_lit", "gem_ender_lit", "gem_stars_lit", "gem_void_lit");
     /** The bones B3b grows, its wings and its halo: in the model now, never shown in B3a (decision E11). */
     public static final List<String> B3B_BONES = List.of("b3b_wing_right", "b3b_wing_left", "b3b_halo");
-    private static final List<String> TOGGLED = java.util.stream.Stream.concat(GEMS.stream(), B3B_BONES.stream()).toList();
+    private static final List<String> TOGGLED = Stream.concat(GEMS.stream(), B3B_BONES.stream()).toList();
 
     /** His realm look is bone visibility (BossRenderer's toggled bones): the gems and B3b's parts. */
     @Override
@@ -177,6 +178,37 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     @Override
     public int lookStages() {
         return 4;
+    }
+
+    /** His full 2.0 set: the four realms' loops, the scenes, an own clip per attack. */
+    @Override
+    public boolean fullAnimationSet() {
+        return true;
+    }
+
+    /**
+     * His walk's points for the timings file (walk_speed per stage, stage_size), which his walk clips are strided by, and
+     * the beats inside his attacks that his clips are keyed to: each strike, blink, lance pulse and star wave, the
+     * crescent's catch, the grasp's slash and the riposte's counter (tools/art asserts them, so a changed constant fails
+     * the art build instead of drifting off the clip).
+     */
+    @Override
+    protected void exportTimings(BossTimings.Extras x) {
+        exportWalk(x);
+        x.beat("attack.crown_combo", "strikes", every(CROWN_WINDUP, STRIKE_EVERY, 3));
+        x.beat("attack.riposte_stance", "counter", RIPOSTE_WINDUP + RIPOSTE_WINDOW - 1);
+        x.beat("attack.blink_chain", "blinks", every(EnderRealm.BLINK_WINDUP, EnderRealm.BLINK_EVERY, 3));
+        x.beat("attack.imperial_lance", "pulses", every(EnderRealm.LANCE_WINDUP, EnderRealm.LANCE_EVERY, 3));
+        x.beat("attack.starfall", "waves", every(StarsRealm.STARFALL_WINDUP, StarsRealm.STARFALL_EVERY, 3));
+        x.beat("attack.star_crescent", "catch", StarsRealm.CRESCENT_WINDUP + StarsRealm.CRESCENT_BACK);
+        x.beat("attack.void_grasp", "slash", VoidRealm.GRASP_WINDUP + VoidRealm.GRASP_PULL);
+    }
+
+    /** {@code n} ticks {@code step} apart from {@code first}. */
+    private static int[] every(int first, int step, int n) {
+        int[] out = new int[n];
+        for (int k = 0; k < n; k++) out[k] = first + k * step;
+        return out;
     }
 
     // ---- tier III's union (decision E4) --------------------------------------------------------

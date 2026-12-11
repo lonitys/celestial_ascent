@@ -1,12 +1,12 @@
 {
   "boss": "first_ascendant",
-  "fullAnimationSet": false,
+  "fullAnimationSet": true,
   "blend": {
     "main": 5,
-    "attack": 2
+    "attack": 4
   },
   "lead": {
-    "attack": 2,
+    "attack": 4,
     "scene": 6
   },
   "scenes": {
@@ -178,6 +178,31 @@
       "fromStage": 1
     }
   ],
-  "points": {},
-  "beats": {}
+  "points": {
+    "walk_speed": [50.3555947136564, 50.3555947136564, 50.3555947136564],
+    "stage_size": [1.0, 1.0, 1.0]
+  },
+  "beats": {
+    "attack.crown_combo": {
+      "strikes": [14, 24, 34]
+    },
+    "attack.riposte_stance": {
+      "counter": [37]
+    },
+    "attack.blink_chain": {
+      "blinks": [24, 34, 44]
+    },
+    "attack.imperial_lance": {
+      "pulses": [18, 30, 42]
+    },
+    "attack.starfall": {
+      "waves": [16, 30, 44]
+    },
+    "attack.star_crescent": {
+      "catch": [32]
+    },
+    "attack.void_grasp": {
+      "slash": [52]
+    }
+  }
 }

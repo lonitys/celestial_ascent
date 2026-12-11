@@ -1,8 +1,9 @@
 """The attack-clip timing contract (animkit.attacks) holds: a converted boss's attack clip without the lead, or with
 another anchor, fails the export; a clip made with ``Attacks.clip`` passes and carries the lead marker in the file,
 which validate's contract check reads (missing or wrong fails); only ``attack.grounding_pulse`` and the ``_chain`` clip
-of a chain-skipping attack are exempt (a typo fails); unconverted bosses are left alone; and both families'
-``export_anims`` run the check before writing and write the marker.
+of a chain-skipping attack are exempt (a typo fails); unconverted bosses are left alone; both families'
+``export_anims`` run the check before writing and write the marker; and ``contract.stages`` counts a fourth stage only
+where an attack runs in it, its stage change and its idle's base pose with it.
 
     cd tools/art && python -m unittest animkit.test_attacks -v
 """
@@ -134,6 +135,48 @@ class AttackContract(unittest.TestCase):
                     written = json.load(f)["animations"]
                 self.assertEqual(written["attack.slam"][attacks.MARKER], [4, 10], fam.name)
                 self.assertNotIn(attacks.MARKER, written["idle"], fam.name)
+
+
+def _four_stages():
+    """``_timings()`` with one more attack, ``dive`` (8+4+8), that runs only in a fourth stage (a boss whose looks have
+    four stages, as the First Ascendant's realms)."""
+    t = _timings()
+    data = dict(t.data, attacks=t.data["attacks"] + [{"id": "dive", "clip": "attack.dive", "windup": 8, "active": 4,
+                                                      "recovery": 8, "duration": 20, "impact": 8, "stages": [4],
+                                                      "ultimate": False, "chainSkipsWindup": False}])
+    return timings.Timings(data)
+
+
+class StageCount(unittest.TestCase):
+    """``contract.stages``: three stages unless an attack runs in a later one; the scene lengths and base poses follow."""
+
+    def test_three_stages(self):
+        t = _timings()
+        self.assertEqual(contract.stages(t), 3)
+        lengths = contract.expected_lengths(t)
+        self.assertEqual((lengths["phase2"], lengths["phase3"]), (3.5, 3.5))
+        self.assertNotIn("phase4", lengths)
+
+    def test_four_stages(self):
+        t = _four_stages()
+        self.assertEqual(contract.stages(t), 4)
+        lengths = contract.expected_lengths(t)
+        self.assertEqual([lengths[f"phase{p}"] for p in (2, 3, 4)], [3.5, 3.5, 3.5])
+        self.assertEqual(lengths["attack.dive"], 1.0)
+        self.assertEqual(contract.STAGE_IDLE[4], "idle_p4")
+
+    def test_a_fourth_stage_attack_starts_on_idle_p4(self):
+        """The base-pose check takes a stage-4 attack's reference from idle_p4: on it the attack passes; on another pose,
+        or with no idle_p4 at all, it fails."""
+        t = _four_stages()
+        pose = lambda x: {"bones": {"arm": {"rotation": {"0.0": [x, 0, 0], "1.0": [x, 0, 0]}}}}
+        anims = {"idle": pose(0), "idle_p2": pose(0), "idle_p3": pose(0), "idle_p4": pose(30), "attack.dive": pose(30)}
+        dive = [e for e in contract.check(anims, t) if "attack.dive" in e and "base pose" in e]
+        self.assertEqual(dive, [])
+        anims["attack.dive"] = pose(0)
+        self.assertTrue(any("attack.dive" in e and "idle_p4" in e for e in contract.check(anims, t)))
+        del anims["idle_p4"]
+        self.assertTrue(any("no idle_p4" in e for e in contract.check(anims, t)))
 
 
 if __name__ == "__main__":

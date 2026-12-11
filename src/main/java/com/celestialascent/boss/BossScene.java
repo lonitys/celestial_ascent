@@ -10,7 +10,7 @@ public enum BossScene {
     NONE,
     /** The boss has just appeared: "intro", name and epithet. */
     INTRO,
-    /** The boss evolves into its next stage: "phase2" / "phase3", the stage name. */
+    /** The boss evolves into its next stage: "phase2", "phase3", ... (CelestialBoss.transitionClip), the stage name. */
     TRANSITION,
     /** The boss is dying: "death"; the loot appears at the end. */
     DEATH;

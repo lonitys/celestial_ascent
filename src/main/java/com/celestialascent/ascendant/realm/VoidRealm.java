@@ -398,7 +398,8 @@ public final class VoidRealm extends KnightRealm {
     public void registerMoves(List<BossAttack> attacks) {
         // He pulls every player near towards him for 2 seconds, then slashes round him: the pull deals nothing, the slash
         // is his blade's, a blow.
-        attacks.add(BossAttack.of("void_grasp").phases(3, 3).range(0, GRASP_REACH).cooldown(160).weight(10)
+        attacks.add(BossAttack.of("void_grasp").phases(FirstAscendant.VOID, FirstAscendant.VOID)
+                .range(0, GRASP_REACH).cooldown(160).weight(10)
                 .windup(GRASP_WINDUP).active(GRASP_ACTIVE).recovery(GRASP_RECOVERY)
                 .onStart((b, t, i) -> {
                     host.freshStrikes();
@@ -417,7 +418,8 @@ public final class VoidRealm extends KnightRealm {
         // A line of the void runs across the floor from him outward, shown by a warning line: the ground caves in along it,
         // a hazard (the floor's, aimed at no one), and on a throne in the Void realm's phase its floor opens as a line
         // of holes.
-        attacks.add(BossAttack.of("void_rift").phases(3, 3).range(0, RIFT_LENGTH).cooldown(120).weight(10)
+        attacks.add(BossAttack.of("void_rift").phases(FirstAscendant.VOID, FirstAscendant.VOID)
+                .range(0, RIFT_LENGTH).cooldown(120).weight(10)
                 .windup(RIFT_WINDUP).active(RIFT_ACTIVE).recovery(RIFT_RECOVERY)
                 .onStart((b, t, i) -> {
                     host.freshStrikes();

@@ -2,13 +2,13 @@
 validate.py use it for a boss whose timings say ``fullAnimationSet``.
 
 * **Lengths**: every attack clip as long as its attack (Java's AnimationTests needs at least that; the clips are made
-  exactly that long), "intro" the cinematic intro, "phase2"/"phase3" the cinematic stage change (and "phase4" for a boss
-  whose attacks run in a fourth stage, ``stages``: the First Ascendant's realms), "death" the cinematic death, "stagger"
-  the stagger.
-* **Stage poses**: an attack clip starts and ends on the base pose of the lowest stage it runs in (the stage's idle at
-  its first frame: "idle", "idle_p2", "idle_p3", and "idle_p4" for a boss with a fourth stage), so the "attack"
-  controller blends in from that stage's idle and
-  "main" back to it without a posture pop. A stage-3-only attack starts crouched like idle_p3; a stage-1 attack at rest.
+  exactly that long), "intro" the cinematic intro, each stage change ("phase2", "phase3", and "phase4" where an attack
+  runs in a fourth stage, ``stages``: the First Ascendant's realms) the cinematic transition, "death" the cinematic death,
+  "stagger" the stagger.
+* **Stage poses**: an attack clip starts and ends on the base pose of the lowest stage it runs in (that stage's idle at
+  its first frame: "idle", "idle_p2", "idle_p3", "idle_p4"), so the "attack" controller blends in from that stage's idle
+  and "main" back to it without a posture pop. A stage-3-only attack starts crouched like idle_p3; a stage-1 attack at
+  rest.
 * **Leads** (``check_leads``): every attack clip carries the lead marker the export writes (``animkit.attacks.MARKER``,
   ``[lead, anchor]``) with the timings' values, so a clip baked without the lead (exported while the boss was still
   unconverted, or written by hand) fails here; every other ``attack.*`` clip is exempt (``animkit.attacks.exempt``:
@@ -17,6 +17,8 @@ validate.py use it for a boss whose timings say ``fullAnimationSet``.
 from . import attacks
 from .clip import TICK
 
+# Each stage's idle, whose first frame is the stage's base pose ("idle_p4": a boss whose attacks run in a fourth stage,
+# CelestialBoss.lookStages 4).
 STAGE_IDLE = {1: "idle", 2: "idle_p2", 3: "idle_p3", 4: "idle_p4"}
 # How far an attack's first or last frame may be from its stage's base pose, per channel.
 LIMITS = {"rotation": 4.0, "position": 0.6, "scale": 0.05}

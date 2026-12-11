@@ -49,6 +49,13 @@ SPEC = {
     "void_sovereign": {"hitbox": (2.6, 5.4), "move": "walk",
                        "attacks": {"void_cleave": 1.4, "void_meteors": 2.5, "black_hole": 3.0, "abyssal_rend": 2.0,
                                    "wraith_call": 1.5, "collapse": 2.0, "unmaking": 3.0}},
+    # B3a: the First Ascendant, converted: checked against his timings, with four realm stages (animkit.contract.stages);
+    # the seconds are his attacks' own.
+    "first_ascendant": {"hitbox": (0.9, 3.0), "move": "walk",
+                        "attacks": {"crown_combo": 2.4, "ascendant_lunge": 1.8, "verdict": 2.2, "riposte_stance": 2.5,
+                                    "elemental_cascade": 2.9, "elemental_wave": 1.9, "blink_chain": 3.1,
+                                    "imperial_lance": 2.8, "starfall": 2.9, "star_crescent": 2.3, "void_grasp": 3.4,
+                                    "void_rift": 2.0}},
 }
 # Boss minions of this family (boss/BossMinion), one contract for both lanes' minions. Each entry:
 #   "move":  its move loop, the name its Java class's moveAnimation() returns ("walk", or "fly" for a flier);

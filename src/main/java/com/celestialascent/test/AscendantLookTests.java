@@ -3,17 +3,24 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.boss.BossAnimations;
+import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.BossClips;
+import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.titans.Titans;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityType;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -22,7 +29,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+
+import javax.imageio.ImageIO;
 
 /** The First Ascendant's model, his realm look and his clips (decisions E4c, E11). */
 @GameTestHolder(CelestialAscent.MODID)
@@ -86,7 +96,43 @@ public final class AscendantLookTests {
         h.assertTrue(tw >= 128 && th >= 128, "an HD atlas: " + tw + " x " + th);
         CoreTests.eq(h, List.of(2 * tw, 2 * th), pngSize(h, ASSETS + "textures/entity/first_ascendant.png"), "the texture at twice the atlas");
         CoreTests.eq(h, List.of(2 * tw, 2 * th), pngSize(h, ASSETS + "textures/entity/first_ascendant_glowmask.png"), "the glowmask too");
+        CoreTests.eq(h, List.of(), unlitGems(h, g), "gems whose front face does not glow");
         h.succeed();
+    }
+
+    /**
+     * The lit gems whose front face (box UV: the north face at u + depth, v + depth, width by height) has a transparent
+     * pixel in the glowmask (drawn at twice the atlas), as "bone (x, y)": a gem there would show its realm unlit.
+     */
+    private static List<String> unlitGems(GameTestHelper h, JsonObject geo) {
+        BufferedImage glow;
+        try (InputStream in = open(h, ASSETS + "textures/entity/first_ascendant_glowmask.png")) {
+            glow = ImageIO.read(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        int k = glow.getWidth() / geo.getAsJsonObject("description").get("texture_width").getAsInt();
+        List<String> unlit = new ArrayList<>();
+        int gems = 0;
+        for (JsonElement b : geo.getAsJsonArray("bones")) {
+            JsonObject o = b.getAsJsonObject();
+            if (!FirstAscendant.GEMS.contains(o.get("name").getAsString())) continue;
+            for (JsonElement c : o.getAsJsonArray("cubes")) {
+                gems++;
+                JsonObject cube = c.getAsJsonObject();
+                int u = cube.getAsJsonArray("uv").get(0).getAsInt(), v = cube.getAsJsonArray("uv").get(1).getAsInt();
+                int w = (int) Math.floor(cube.getAsJsonArray("size").get(0).getAsFloat() + 1e-6);
+                int ht = (int) Math.floor(cube.getAsJsonArray("size").get(1).getAsFloat() + 1e-6);
+                int d = (int) Math.floor(cube.getAsJsonArray("size").get(2).getAsFloat() + 1e-6);
+                for (int x = k * (u + d); x < k * (u + d + w); x++) {
+                    for (int y = k * (v + d); y < k * (v + d + ht); y++) {
+                        if ((glow.getRGB(x, y) >>> 24) == 0) unlit.add(o.get("name").getAsString() + " (" + x + ", " + y + ")");
+                    }
+                }
+            }
+        }
+        CoreTests.eq(h, FirstAscendant.GEMS.size(), gems, "one gem cube per realm");
+        return unlit;
     }
 
     /** The gem of a realm shows only in that realm's phase (none in stage 5); B3b's wings and halo never show in B3a. */
@@ -122,6 +168,11 @@ public final class AscendantLookTests {
         CoreTests.eq(h, List.of("idle_p4", "idle"), k.animationChain("idle_p4"), "the Void realm's idle falls back to idle");
         CoreTests.eq(h, List.of("walk_p4", "walk"), k.animationChain("walk_p4"), "its walk to walk");
         CoreTests.eq(h, List.of("phase4", "phase"), k.animationChain("phase4"), "its change to phase");
+        // The server's length of his change into the Void realm (the scene's speed is fitted to it): phase4's, his own.
+        Map<String, Float> clips = BossClips.read("first_ascendant");
+        CoreTests.eq(h, "phase4", BossAnimations.pick(k.animationChain(k.transitionClip(k.phase())), clips::containsKey),
+                "his change into the Void realm plays phase4");
+        CoreTests.eq(h, (double) clips.get("phase4"), k.sceneClipTicks(BossScene.TRANSITION), "its length, the scene's clip ticks");
         CelestialBoss titan = Titans.FROST_TITAN.get().create(h.getLevel());
         CoreTests.eq(h, 3, titan.lookStages(), "every other boss: three looks");
         CoreTests.eq(h, List.of("idle", "idle_p2", "idle_p3", "walk", "walk_p2", "walk_p3", "intro", "phase2", "phase3", "death", "stagger"),
@@ -129,8 +180,54 @@ public final class AscendantLookTests {
         CoreTests.eq(h, "idle_p3", titan.stageLoop("idle", 3), "capped at its third look, as phaseVariant");
         CoreTests.eq(h, "phase3", titan.transitionClip(3), "no fourth change for the ten");
         CoreTests.eq(h, List.of("phase4"), titan.animationChain("phase4"), "phase4 is nothing of theirs");
+        // Every other boss of the mod looks its clips up exactly as before his fourth look: three looks, the names of the
+        // three-look phaseVariant, the same fallbacks.
+        int others = 0;
+        for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
+            if (!EntityType.getKey(type).getNamespace().equals(CelestialAscent.MODID)) continue;
+            if (!(type.create(h.getLevel()) instanceof CelestialBoss b) || b instanceof FirstAscendant) continue;
+            others++;
+            String move = b.moveAnimationName(), id = EntityType.getKey(type).getPath();
+            CoreTests.eq(h, 3, b.lookStages(), id + ": three looks");
+            List<String> set = new ArrayList<>();
+            for (int p = 0; p < 3; p++) set.add(CelestialBoss.phaseVariant("idle", p));
+            for (int p = 0; p < 3; p++) set.add(CelestialBoss.phaseVariant(move, p));
+            set.addAll(List.of("intro", "phase2", "phase3", "death", "stagger"));
+            CoreTests.eq(h, set, b.fullAnimationNames(), id + ": its 2.0 set");
+            for (int p = 0; p <= FirstAscendant.ASCENDED; p++) {
+                CoreTests.eq(h, CelestialBoss.phaseVariant("idle", p), b.stageLoop("idle", p), id + ": idle in stage index " + p);
+                CoreTests.eq(h, CelestialBoss.phaseVariant(move, p), b.stageLoop(move, p), id + ": move in stage index " + p);
+                CoreTests.eq(h, "phase" + (Math.min(Math.max(p, 1), 2) + 1), b.transitionClip(p), id + ": change into " + p);
+            }
+            for (String n : List.of("idle_p2", "idle_p3", move + "_p2", move + "_p3", "phase2", "phase3")) {
+                CoreTests.eq(h, List.of(n, n.startsWith("phase") ? "phase" : n.substring(0, n.length() - 3)), b.animationChain(n),
+                        id + ": " + n + "'s fallback");
+            }
+            for (String n : List.of("idle_p4", move + "_p4", "phase4")) CoreTests.eq(h, List.of(n), b.animationChain(n), id + ": no " + n);
+            b.discard();
+        }
+        h.assertTrue(others >= 10, "the ten other bosses checked, was " + others);
         k.discard();
         titan.discard();
+        h.succeed();
+    }
+
+    /** Converted: his file has every clip of his 2.0 set, the 1.x "phase", and each attack's own clip as long as its attack. */
+    @GameTest(template = CoreTests.FLOOR, batch = ART)
+    public static void everyClipOfHisSetIsThere(GameTestHelper h) {
+        FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        h.assertTrue(k.fullAnimationSet(), "converted (the full 2.0 set)");
+        Map<String, Float> clips = BossClips.read("first_ascendant");
+        List<String> missing = new ArrayList<>();
+        for (String n : k.fullAnimationNames()) if (!clips.containsKey(n)) missing.add(n);
+        if (!clips.containsKey("phase")) missing.add("phase");
+        for (BossAttack a : k.moveset()) {
+            Float ticks = clips.get("attack." + a.id);
+            if (ticks == null || Math.round(ticks) != a.duration()) missing.add("attack." + a.id + " (" + ticks + " for " + a.duration() + ")");
+        }
+        CoreTests.eq(h, List.of(), missing, "his clips");
+        CoreTests.eq(h, 12, k.moveset().size(), "his twelve attacks");
+        k.discard();
         h.succeed();
     }
 }

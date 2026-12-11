@@ -209,6 +209,12 @@ public final class AnimationTests {
         CoreTests.eq(h, List.of("attack.probe_ultimate (plays attack.probe_strike)", "attack.probe_strike: 20 < 30 ticks of probe_ultimate",
                         "idle_p2", "idle_p3", move + "_p2", move + "_p3", "intro", "phase2", "phase3", "stagger"),
                 missingAnimations(titan, attacks, legacy, true), "strict check of the 1.x set");
+        // A boss with a fourth look (the First Ascendant's realms): the strict check asks for its fourth idle, walk and change.
+        CelestialBoss knight = com.celestialascent.ascendant.Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        CoreTests.eq(h, List.of("idle_p2", "idle_p3", "idle_p4", "walk_p2", "walk_p3", "walk_p4", "intro", "phase2", "phase3", "phase4",
+                        "stagger"), missingAnimations(knight, List.of(), Map.of("idle", 60f, "walk", 40f, "death", 140f, "phase", 40f), true),
+                "strict check of a four-look 1.x set");
+        knight.discard();
 
         Map<String, Float> shortClips = new HashMap<>(legacy);
         shortClips.put("attack.probe_link", 11f);
@@ -374,6 +380,10 @@ public final class AnimationTests {
         CoreTests.eq(h, "idle", CelestialBoss.phaseVariant("idle", 0), "stage 1 idle");
         CoreTests.eq(h, "idle_p2", CelestialBoss.phaseVariant("idle", 1), "stage 2 idle");
         CoreTests.eq(h, "walk_p3", CelestialBoss.phaseVariant("walk", 2), "stage 3 walk");
+        CoreTests.eq(h, "walk_p3", CelestialBoss.phaseVariant("walk", 4), "past the third look: the third");
+        CoreTests.eq(h, "idle_p3", CelestialBoss.phaseVariant("idle", 3, 3), "three looks: the two-argument form");
+        CoreTests.eq(h, "idle_p4", CelestialBoss.phaseVariant("idle", 3, 4), "a fourth look (the First Ascendant's realms)");
+        CoreTests.eq(h, "walk_p4", CelestialBoss.phaseVariant("walk", 4, 4), "past the fourth look: the fourth");
         CelestialBoss titan = Titans.FROST_TITAN.get().create(h.getLevel());
         CoreTests.eq(h, List.of("idle_p3", "idle"), titan.animationChain("idle_p3"), "stage 3 idle falls back to idle");
         CoreTests.eq(h, List.of("walk_p2", "walk"), titan.animationChain("walk_p2"), "stage 2 walk falls back to walk");

@@ -3962,7 +3962,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         DEATH(true),
         /** The INTRO scene: "intro", then the idle. */
         INTRO(true),
-        /** A stage change's TRANSITION scene: "phase2" or "phase3", then the new stage's idle. */
+        /** A stage change's TRANSITION scene: "phase2", "phase3", ... ({@link #transitionClip}), then the new stage's idle. */
         TRANSITION(true),
         /**
          * An attack runs: the "attack" controller plays it and "main" stands aside, or, while "attack" plays nothing (a
@@ -4004,13 +4004,23 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /** An animation's name in a stage: the plain name in stage 1 (phase 0), "&lt;name&gt;_p2" in stage 2, "&lt;name&gt;_p3" in stage 3. */
     public static String phaseVariant(String name, int phase) {
-        return phase <= 0 ? name : name + "_p" + (Math.min(phase, 2) + 1);
+        return phaseVariant(name, phase, 3);
+    }
+
+    /**
+     * An animation's name in a stage for a boss with {@code looks} looks ({@link #lookStages()}): the plain name in stage 1
+     * (phase 0), "&lt;name&gt;_p&lt;n&gt;" in stage n, the last look's past them. With three looks the two-argument form.
+     */
+    public static String phaseVariant(String name, int phase, int looks) {
+        return phase <= 0 ? name : name + "_p" + (Math.min(phase, looks - 1) + 1);
     }
 
     /**
      * How many stages this boss's looks have (B3a decision E4c): one idle loop, one move loop and (after the first) one stage
      * change per look ({@link #stageLoop}, {@link #transitionClip}). 3 for every boss but the First Ascendant (his four realm
      * phases; B3b raises his to 5). The main controller, the 2.0 set, the fallbacks and the scene clip lengths read it.
+     * It must stay the same for the entity's whole life (the client sizes its controllers' clip arrays from it once) and
+     * be at least 2 (the main controller plays the TRANSITION clip of look index 1 and up).
      */
     public int lookStages() {
         return 3;
@@ -4018,10 +4028,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * A loop's name in a stage: the plain name in stage 1 (phase 0), "&lt;name&gt;_p&lt;n&gt;" in stage n, the last look's past
-     * {@link #lookStages()}. With three looks exactly {@link #phaseVariant}.
+     * {@link #lookStages()} ({@link #phaseVariant(String, int, int)}). With three looks exactly {@link #phaseVariant}.
      */
     public String stageLoop(String name, int phase) {
-        return phase <= 0 ? name : name + "_p" + (Math.min(phase, lookStages() - 1) + 1);
+        return phaseVariant(name, phase, lookStages());
     }
 
     /** The TRANSITION clip into stage index {@code phase} (1 up to lookStages() - 1, clamped): "phase2", "phase3", ... */
