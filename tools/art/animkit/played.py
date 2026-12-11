@@ -24,7 +24,8 @@ rigs and on the First Ascendant's committed file).
 """
 import numpy as np
 
-from .rig import _rots as rots   # geo_preview.rot_b for many triples: (n, 3) Bedrock degrees -> (n, 3, 3)
+from .check import TINY         # a box thinner than this (half size) is scaled away: not there (check.depth's rule)
+from .rig import rots           # geo_preview.rot_b for many triples: (n, 3) Bedrock degrees -> (n, 3, 3)
 
 CHANNELS = ("rotation", "position", "scale")
 
@@ -193,10 +194,6 @@ class Kin:
 
 
 # ------------------------------------------------------------------------------------------------ depth
-
-# A box thinner than this (half size) is scaled away: not there (animkit.check.depth's rule).
-TINY = 0.05
-
 
 def sat(ca, aa, ha, cb, ab, hb):
     """animkit.check.depth for pairs of boxes, one pair a row: centres (P, 3), unit axes as columns (P, 3, 3), half sizes

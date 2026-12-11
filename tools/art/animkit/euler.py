@@ -37,9 +37,10 @@ What is here:
   nothing spins, and nothing else is spared. ``check`` refuses a list with anything but such pairs, a bone the model
   lacks or an animation the file lacks (``check_spins``).
 - ``seam_windows(data, rests)``: the seams of an exported animation file (two neighbouring keys of one rotation on two
-  triples), each with its window (its two keys) and what a frame inside it shows (``window``). A seam is as short as the
-  bake allows, so a frame seldom lands inside it and never two; a model's own checks can bound them (the First
-  Ascendant's: every window narrower than a frame at 144 frames a second).
+  triples, a pre/post key's two halves as GeckoLib 4.9.3 keys them: ``PRE_LEAD`` apart), each with its window and what
+  a frame inside it shows (``window``). A seam is as short as the bake allows, so a frame seldom lands inside it and
+  never two; a model's own checks can bound them (the First Ascendant's: every window at most ``SEAM`` wide, and at
+  most ``TURN_SEAM`` where it shows more than ``SEAM_MAX``).
 
 Tests: ``cd tools/art && python -m unittest animkit.test_euler``.
 """
@@ -650,15 +651,26 @@ SEAM_JUMP = 90.0
 SEAM_SAME = 5.0
 
 
-def _pre_post(v):
-    """A rotation key's (pre, post) triples, or None for a key that is no triple."""
-    if isinstance(v, dict):
-        post = v.get("post", v.get("vector", v.get("pre")))
-        pre = v.get("pre", post)
-    else:
-        pre = post = v
+# GeckoLib 4.9.3 keys a pre/post key's "pre" this long before its time (at it, for a key at 0) and its "post" at its
+# time (BakedAnimationsAdapter.addBedrockKeyframes): between the two it lerps each angle, a ramp, not a step.
+PRE_LEAD = 0.001
+
+
+def _points(t, v):
+    """A rotation key at time t as GeckoLib 4.9.3 keys it: [(time, triple)], a plain triple (or "vector") at t, a
+    pre/post key's "pre" ``PRE_LEAD`` before t (at t, for a key at 0) and its "post" at t; [] for a key that is no
+    triple."""
     ok = lambda x: isinstance(x, list) and len(x) == 3 and all(isinstance(c, (int, float)) for c in x)
-    return (np.asarray(pre, dtype=float), np.asarray(post, dtype=float)) if ok(pre) and ok(post) else None
+    if not isinstance(v, dict):
+        return [(t, np.asarray(v, dtype=float))] if ok(v) else []
+    if "vector" in v:
+        return [(t, np.asarray(v["vector"], dtype=float))] if ok(v["vector"]) else []
+    out = []
+    if ok(v.get("pre")):
+        out.append((t if t == 0.0 else t - PRE_LEAD, np.asarray(v["pre"], dtype=float)))
+    if ok(v.get("post")):
+        out.append((t, np.asarray(v["post"], dtype=float)))
+    return out
 
 
 def seam_windows(data, rests=None, jump=SEAM_JUMP, same=SEAM_SAME):
@@ -666,9 +678,11 @@ def seam_windows(data, rests=None, jump=SEAM_JUMP, same=SEAM_SAME):
     differ by ``jump`` degrees or more on some axis while the bone turns less than ``same`` degrees between them, a
     switch of Euler triple (``settle``'s at a lock pass, its whole turns ``TURN_SEAM`` long, the export's spin wraps; a
     whole turn on purpose between two keys far apart shows up too, as a wide window). GeckoLib lerps each angle across
-    it, so a frame that lands inside the window shows the bone turned off its path (``window``). rests: {bone: rest
-    rotation} from the geo (bones not in it rest at 0). Returns [(animation, bone, t0, t1, shows)]: the window's keys
-    (seconds) and the most the bone shows turned within it (degrees)."""
+    it, so a frame that lands inside the window shows the bone turned off its path (``window``). The keys are GeckoLib
+    4.9.3's (``_points``): a pre/post key is two, ``PRE_LEAD`` apart, so a switch of triple between its halves is a
+    window that wide; two keys at the same time are an instant switch (GeckoLib never shows a keyframe that lasts no
+    time), no window. rests: {bone: rest rotation} from the geo (bones not in it rest at 0). Returns [(animation, bone,
+    t0, t1, shows)]: the window's ends (seconds) and the most the bone shows turned within it (degrees)."""
     rests = rests or {}
     out = []
     for name, a in data["animations"].items():
@@ -677,10 +691,9 @@ def seam_windows(data, rests=None, jump=SEAM_JUMP, same=SEAM_SAME):
             if not isinstance(ch, dict) or "vector" in ch or "post" in ch:
                 continue
             rest = np.asarray(rests.get(bone, (0.0, 0.0, 0.0)), dtype=float)
-            ks = sorted(((float(t), _pre_post(v)) for t, v in ch.items()), key=lambda kv: kv[0])
-            ks = [(t, v) for t, v in ks if v is not None]
-            for (t0, (_, v0)), (t1, (v1, _)) in zip(ks, ks[1:]):
-                if np.max(np.abs(v1 - v0)) < jump or angle(rot(rest + v0), rot(rest + v1)) >= same:
+            ks = sorted((p for t, v in ch.items() for p in _points(float(t), v)), key=lambda kv: kv[0])
+            for (t0, v0), (t1, v1) in zip(ks, ks[1:]):
+                if t1 <= t0 or np.max(np.abs(v1 - v0)) < jump or angle(rot(rest + v0), rot(rest + v1)) >= same:
                     continue
                 out.append((name, bone, t0, t1, window(v0, v1, rest)))
     return out

@@ -72,6 +72,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static com.celestialascent.ascendant.KnightMotion.flat;
@@ -286,7 +287,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
      * His walk's points for the timings file (walk_speed per stage, stage_size), which his walk clips are strided by, and
      * the beats inside his attacks that his clips are keyed to: each strike, blink, lance pulse and star wave, the
      * crescent's catch, the grasp's slash and the riposte's counter (tools/art asserts them, so a changed constant fails
-     * the art build instead of drifting off the clip).
+     * the art build instead of drifting off the clip); his cut pops ({@link #CUT_POPS}), and the stages each attack clip
+     * runs in at tier III ({@link #drawPhase}), which the art script's seams read.
      */
     @Override
     protected void exportTimings(BossTimings.Extras x) {
@@ -299,6 +301,12 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         x.beat("attack.star_crescent", "catch", StarsRealm.CRESCENT_WINDUP + StarsRealm.CRESCENT_BACK);
         x.beat("attack.void_grasp", "slash", VoidRealm.GRASP_WINDUP + VoidRealm.GRASP_PULL);
         CUT_POPS.forEach((clip, scenes) -> x.cutPops(clip, scenes.toArray(String[]::new)));
+        int stages = phaseThresholds().length + 1;
+        for (BossAttack a : attacks) {
+            if (!a.isAnimated()) continue;
+            x.tierThreeStages(a.animationName(), IntStream.range(0, stages)
+                    .filter(p -> a.allowedIn(drawPhase(a, p, true))).map(p -> p + 1).toArray());
+        }
     }
 
     /** {@code n} ticks {@code step} apart from {@code first}. */
@@ -322,8 +330,16 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
      */
     @Override
     public int phaseFor(BossAttack a) {
-        int p = phase();
-        boolean early = activeTier().earlierMoves() && !a.hasCooldownFloor() && p < VOID;
+        return drawPhase(a, phase(), activeTier().earlierMoves());
+    }
+
+    /**
+     * {@link #phaseFor(BossAttack)}'s rule in realm phase {@code p}, with tier III's earlier moves ({@code earlier}) or
+     * without: the stage whose list he draws {@code a} from there. His timings export from it where each attack clip can
+     * run at tier III ({@code tierThreeStages}, {@link #exportTimings}), which the art script's seams read.
+     */
+    public static int drawPhase(BossAttack a, int p, boolean earlier) {
+        boolean early = earlier && !a.hasCooldownFloor() && p < VOID;
         return early && !a.allowedIn(p) && a.allowedIn(p + 1) ? p + 1 : p;
     }
 

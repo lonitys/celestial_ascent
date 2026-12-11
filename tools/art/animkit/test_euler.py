@@ -15,7 +15,8 @@
   test wins by a margin (10 degrees and more) over what the wrong choice would turn, so a keys() that drops one of
   these looks fails;
 - ``seam_windows`` finds the seams of a file (whole turns, a branch switch at the lock, over a rest rotation) with what
-  a frame inside each shows, and leaves plain keys, real turns and pre/post steps alone.
+  a frame inside each shows, a pre/post key's switch as GeckoLib 4.9.3's 1 ms ramp before its time, and leaves plain
+  keys, real turns and an instant switch (a pre/post key at 0) alone.
 
     cd tools/art && python -m unittest animkit.test_euler -v
 """
@@ -382,7 +383,8 @@ class Keys(unittest.TestCase):
 
 class SeamWindows(unittest.TestCase):
     """``seam_windows`` finds a settle seam of whole turns and one of branches at the lock, with their windows and what
-    a frame inside each shows; plain keys, a real big turn and a pre/post step are no seams."""
+    a frame inside each shows, and a whole turn between a pre/post key's halves as the ramp GeckoLib 4.9.3 makes of it
+    (its "pre" ``PRE_LEAD`` before the key); plain keys, a real big turn and an instant switch are no seams."""
 
     def file(self, keys, rests=None):
         return euler.seam_windows({"animations": {"clip": {"bones": {"b": {"rotation": keys}}}}}, rests)
@@ -409,9 +411,19 @@ class SeamWindows(unittest.TestCase):
         self.assertEqual(1, len(got))
         self.assertEqual([], self.file({"0.0": list(a), "0.2": list(b)}))   # without its rest: another rotation, no seam
 
-    def test_plain_keys_a_real_turn_and_a_step_are_no_seams(self):
+    def test_plain_keys_a_real_turn_and_an_instant_switch_are_no_seams(self):
         self.assertEqual([], self.file({"0.0": [0, 0, 0], "0.5": [60, 20, 0], "1.0": [0, 175, 0]}))
-        self.assertEqual([], self.file({"0.0": [0, 0, 0], "0.5": {"pre": [0, 0, 0], "post": [360, 0, 0]}, "1.0": [360, 0, 0]}))
+        # a pre/post key at 0: GeckoLib keys both halves at 0, a keyframe that lasts no time, never shown
+        self.assertEqual([], self.file({"0.0": {"pre": [0, 0, 0], "post": [360, 0, 0]}, "1.0": [360, 0, 0]}))
+
+    def test_a_pre_post_switch_is_a_ramp_before_its_key(self):
+        got = self.file({"0.0": [0, 0, 0], "0.5": {"pre": [10, 0, 0], "post": [370, 0, 0]}, "1.0": [380, 0, 0]})
+        self.assertEqual(1, len(got))
+        name, bone, t0, t1, shows = got[0]
+        self.assertEqual(("clip", "b"), (name, bone))
+        self.assertAlmostEqual(0.5 - euler.PRE_LEAD, t0, places=9)
+        self.assertEqual(0.5, t1)
+        self.assertGreater(shows, 170.0)
 
 
 if __name__ == "__main__":

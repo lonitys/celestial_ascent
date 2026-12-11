@@ -10,10 +10,6 @@ import software.bernie.geckolib.cache.object.GeoBone;
 public final class StageBones {
     private StageBones() {}
 
-    public static void apply(BakedGeoModel model, int stage, float grow2, float grow3) {
-        apply(model, stage, grow2, grow3, true);
-    }
-
     /**
      * {@code scale} false leaves the shown parts' scale as it is (a layer's re-render, client.BossRenderer and
      * armor.client.CelestialArmorRenderer: it draws the scale the model's own pass set).

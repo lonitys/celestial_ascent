@@ -45,6 +45,10 @@ def obbs(gp, geo, pose, bones):
     return np.array(C), np.array(A), np.array(Hh), names
 
 
+# A box thinner than this (half size) is scaled away: not there (``depth``; animkit.played shares it).
+TINY = 0.05
+
+
 def depth(ca, aa, ha, cb, ab, hb):
     """SAT penetration depth (>0 overlapping) for every pair: arrays (Na, Nb)."""
     Na, Nb = len(ca), len(cb)
@@ -56,7 +60,7 @@ def depth(ca, aa, ha, cb, ab, hb):
         cr = np.cross(aa[:, None, :, i], ab[None, :, :, j])
         axes.append(cr)
     best = np.full((Na, Nb), np.inf)
-    tiny = (ha.min(1) < 0.05)[:, None] | (hb.min(1) < 0.05)[None, :]   # scaled away: not there
+    tiny = (ha.min(1) < TINY)[:, None] | (hb.min(1) < TINY)[None, :]   # scaled away: not there
     for L in axes:
         ln = np.linalg.norm(L, axis=-1)
         ok = ln > 1e-6

@@ -29,7 +29,8 @@ import java.util.Map;
  *   <li>what the boss adds itself ({@link CelestialBoss#exportTimings}): model points the gameplay and a clip share (the
  *       grasp's hand), beats of an attack or a scene clip (several impacts, a throw, the death's cracks), and the scene
  *       clips a clip cut short pops into ({@code cutPops}, written only for a boss that has any, with
- *       {@link CelestialBoss#CUT_MARGIN} as {@code cutMargin}).</li>
+ *       {@link CelestialBoss#CUT_MARGIN} as {@code cutMargin} and, where the boss gives them, the stages each attack clip
+ *       runs in at tier III as {@code tierThreeStages}).</li>
  * </ul>
  * The GameTest {@code TimingsTests.timingsFilesAreCurrent} fails while a checked-in file differs from the live values;
  * {@code ./gradlew runGameTestServer -PwriteTimings} writes them all.
@@ -48,6 +49,7 @@ public final class BossTimings {
         private final Map<String, double[]> points = new LinkedHashMap<>();
         private final Map<String, Map<String, int[]>> beats = new LinkedHashMap<>();
         private final Map<String, String[]> cutPops = new LinkedHashMap<>();
+        private final Map<String, int[]> tierThreeStages = new LinkedHashMap<>();
 
         /** A point of the model (model pixels, Bedrock axes) that the gameplay and a clip both use. */
         public Extras point(String name, Vec3 px) {
@@ -118,6 +120,28 @@ public final class BossTimings {
             });
             return o;
         }
+
+        /**
+         * The stages (1 to the boss's last) an attack's clip can run in at tier III, whose earlier moves draw from a later
+         * stage ({@link CelestialBoss#phaseFor(BossAttack)}): the art scripts check its seams in each of them. Written only
+         * next to {@code cutPops}, for a boss whose seams the art scripts check that way.
+         */
+        public Extras tierThreeStages(String clip, int... stages) {
+            tierThreeStages.put(clip, stages.clone());
+            return this;
+        }
+
+        /** The tier-III stages as written to the file: clip to stages, ints; null when the boss gave none. */
+        public JsonObject tierThreeStagesJson() {
+            if (tierThreeStages.isEmpty()) return null;
+            JsonObject o = new JsonObject();
+            tierThreeStages.forEach((clip, stages) -> {
+                JsonArray a = new JsonArray();
+                for (int s : stages) a.add(s);
+                o.add(clip, a);
+            });
+            return o;
+        }
     }
 
     /** The boss's timings as JSON (keys in a fixed order). */
@@ -178,6 +202,8 @@ public final class BossTimings {
         if (pops != null) { // only a boss that pops a cut clip (the others' files stay as they were)
             o.add("cutPops", pops);
             o.addProperty("cutMargin", CelestialBoss.CUT_MARGIN);
+            JsonObject tierThree = x.tierThreeStagesJson();
+            if (tierThree != null) o.add("tierThreeStages", tierThree);
         }
         return o;
     }

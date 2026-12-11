@@ -266,13 +266,13 @@ class Legs:
         def soles(v):
             n = len(next(iter(v.values())))
             pos = v.get((sd["leg"], "position"), np.zeros((n, 3)))
-            R = [_rots(v[ch]) if ch in v else np.broadcast_to(np.eye(3), (n, 3, 3)) for ch in chans]
+            R = [rots(v[ch]) if ch in v else np.broadcast_to(np.eye(3), (n, 3, 3)) for ch in chans]
             p = np.broadcast_to(corners, (n, 4, 3))
             for k in (2, 1, 0):          # foot, then shin, then thigh: p = pivot + R (p - pivot)
                 p = piv[k] + np.einsum("nij,nkj->nki", R[k], p - piv[k])
             p = p + pos[:, None, :]
             if self.HUNG:                # then the body the thighs hang from: its turn about its pivot, its offset
-                Rb = _rots(v[body]) if body in v else np.broadcast_to(np.eye(3), (n, 3, 3))
+                Rb = rots(v[body]) if body in v else np.broadcast_to(np.eye(3), (n, 3, 3))
                 p = body_piv + np.einsum("nij,nkj->nki", Rb, p - body_piv)
                 p = p + v.get((self.body, "position"), np.zeros((n, 3)))[:, None, :]
             return p
@@ -294,8 +294,9 @@ PLANTED_Y = 0.02
 PLANTED_DRIFT = 0.005
 
 
-def _rots(e):
-    """(n, 3) Bedrock Euler degrees to (n, 3, 3) matrices, as geo_preview.rot_b: Rz(-z) Ry(y) Rx(-x)."""
+def rots(e):
+    """(n, 3) Bedrock Euler degrees to (n, 3, 3) matrices, as geo_preview.rot_b: Rz(-z) Ry(y) Rx(-x) (animkit.played
+    batches with it too)."""
     x, y, z = (np.radians(np.asarray(e, float)[:, i]) for i in range(3))
     cx, sx, cy, sy, cz, sz = np.cos(-x), np.sin(-x), np.cos(y), np.sin(y), np.cos(-z), np.sin(-z)
     n = len(x)

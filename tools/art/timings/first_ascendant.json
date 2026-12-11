@@ -221,5 +221,19 @@
     "phase": ["phase2", "phase4", "death"],
     "stagger": ["phase4"]
   },
-  "cutMargin": 1
+  "cutMargin": 1,
+  "tierThreeStages": {
+    "attack.crown_combo": [1, 2, 3, 4],
+    "attack.ascendant_lunge": [1, 2, 3, 4],
+    "attack.verdict": [1, 2, 3, 4],
+    "attack.riposte_stance": [1, 2, 3, 4],
+    "attack.elemental_cascade": [1],
+    "attack.elemental_wave": [1],
+    "attack.blink_chain": [1, 2],
+    "attack.imperial_lance": [1, 2],
+    "attack.starfall": [2, 3],
+    "attack.star_crescent": [2, 3],
+    "attack.void_grasp": [3, 4],
+    "attack.void_rift": [3, 4]
+  }
 }

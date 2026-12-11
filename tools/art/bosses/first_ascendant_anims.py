@@ -42,20 +42,34 @@ a loop (the target lost), always, and the pulse at every end (its clip outlasts 
 - a pop, and a scene clip that runs up to 5 ticks ahead of the effects the server times to it, in those cuts only;
 - a normal end blends from the frame the client shows as "main" takes over, which it judges by its own clock: a stop
   that arrives late shows a later frame, still in the end window, but below 30 frames a second a client can blend from
-  up to a frame before the window;
-- a scene that ends more than JITTER ticks off the server's tick on a client blends from frames outside its checked
-  window;
+  up to a frame before the window (at 20 frames a second the Lunge into idle_p3 and walk_p3 then takes the blade 0.86
+  into his body, 0.06 over BODY_TOL);
+- a scene that ends on a client more than JITTER ticks before the server's tick blends from frames before its checked
+  window (the stagger's and the realm changes' windows run to their clip's end, so a late end stays inside them; the
+  intro's runs JITTER either way of its cut, so a later end misses it too);
 - a command can end the fight in any realm or skip a realm (FirstAscendant.beginPhase jumps realms when enough of his
-  health goes between two of his steps, which the per-hit cap keeps out of reach in survival): every cut into those
-  scenes is checked and pops where it fails (Imperial Lance into the death would take the blade 5.46 below the floor),
-  but the loops' blends into the scenes of a realm they skip are not, and some fail: idle_p3 and walk_p3 into the death
-  take the blade 5.8 into his body and sweep it 94 and 97 degrees beyond its shortest turn, idle and walk into the death
-  sweep it 32 and 35;
+  health goes between two of his steps, which the per-hit cap keeps out of reach in survival): every cut of an attack,
+  the stagger or the pulse into those scenes is checked and pops where it fails (Imperial Lance into the death would
+  take the blade 5.46 below the floor), but the loops' blends into the scenes of a realm they skip are not, and some
+  fail: idle_p3 and walk_p3 into the death take the blade 5.8 into his body and sweep it 94 and 97 degrees beyond its
+  shortest turn, idle and walk into the death sweep it 32 and 35;
+- a scene cut by a scene, which only a command reaches (his health set during a realm change starts the next at once,
+  CelestialBoss.customServerAiStep; a kill past the break ends him in any scene, FirstAscendant.customServerAiStep), is
+  neither checked nor popped (Java pops a cut into a scene only from an attack, the stagger or the pulse), and some
+  fail: phase2 into phase4 takes the blade 5.74 into his body, phase3 into the death 5.75, phase4 into the death 5.73,
+  the intro into phase4 2.21, phase3 into phase4 0.82 (just over BODY_TOL); the intro into phase2, phase3 and the death,
+  phase2 into phase3 and phase2 into the death clear;
 - the bake's own seams (a switch of Euler triple between two keys 0.1 to 0.4 ms apart, ``window_check``) show the blade
   off its path in a frame that lands inside one: up to 174 degrees in phase4 (clip tick 45.56), 130 in Void Grasp, 119 in
-  the riposte, 72 in the Verdict, under 15 elsewhere. Each window is narrower than a frame at 144 frames a second
-  (``window_check`` refuses a wider one), so a play shows one in a single frame at most: at 60 frames a second in 0.6 %
-  of the plays;
+  the riposte, 72 in the Verdict, under 15 elsewhere. ``window_check`` holds each to what the bake makes: at most
+  euler.SEAM (0.4 ms) wide, and at most euler.TURN_SEAM (0.1 ms) where it shows the bone or the blade more than
+  euler.SEAM_MAX (20 degrees) off, as the four above do. So a play shows one in a single frame at most (below 2500
+  frames a second), and each play of those four shows it with a chance of 0.1 ms in a frame: 0.6 % at 60 frames a
+  second, 1.4 % at 144. Per fight that adds up, because the Verdict and the riposte play in every realm and Void Grasp
+  all through the Void realm, each at most once per its cooldown (140, 200 and 160 ticks): over the 12 000 ticks his
+  provisional row targets for a fight (the Void realm a quarter of B3a's), that is at most some 85, 60 and 20 plays, so
+  about one such frame a fight at 60 frames a second and two or three at 144 (fewer in a real fight, where his other
+  moves take their turns), against phase4's once a fight;
 - a trigger that replaces a running attack clip never happens for him (his rules start an attack only when he is free,
   and a combo goes on only at its links' normal ends, which are checked).
 
@@ -622,10 +636,10 @@ WALK_NAMES = ("walk", "walk_p2", "walk_p3", "walk_p4")
 
 
 def realms_of(attack):
-    """The realm phases (stage index 0 to 3) an attack can run in: those it is allowed in (the timings' stages), and at
-    tier III the one before a realm's own moves, which borrows them (FirstAscendant.phaseFor)."""
-    own = [s - 1 for s in attack.stages if s <= 4]
-    return sorted(set(own) | ({own[0] - 1} if len(own) == 1 and own[0] > 0 else set()))
+    """The realm phases (stage index 0 to 3) an attack can run in: those it is allowed in and, at tier III, those whose
+    earlier moves borrow it, as Java decides (FirstAscendant.drawPhase, exported next to the cut pops as the timings'
+    "tierThreeStages": TimingsTests.timingsFilesAreCurrent fails while the file is stale)."""
+    return sorted(s - 1 for s in TIMINGS.data["tierThreeStages"][attack.clip] if s <= 4)
 
 
 def scene_out(r):
@@ -762,28 +776,36 @@ def file_check(anims, per_tick=4):
     return out
 
 
-# The shortest a render frame lasts (seconds: a frame at 144 frames a second). A seam window narrower than this shows in
-# one frame at most, and only in a play where a frame lands inside it (``window_check``).
-FRAME_MIN = 1 / 144
+# Slack (seconds) on a seam window's width for the file's 4-decimal key times (``window_wide``): far under their 0.1 ms.
+WINDOW_SLACK = 1e-6
+
+
+def window_wide(t0, t1, shows, blade_off):
+    """Whether a seam window (clip seconds, what the bone and the blade show turned within it) is wider than the bake
+    makes one (animkit.euler.settle): wider than euler.SEAM, or, showing the bone or the blade more than euler.SEAM_MAX
+    off, wider than euler.TURN_SEAM."""
+    w = t1 - t0
+    return w > euler.SEAM + WINDOW_SLACK or (max(shows, blade_off) > euler.SEAM_MAX and w > euler.TURN_SEAM + WINDOW_SLACK)
 
 
 def window_check(anims):
     """The bake's seams (animkit.euler.seam_windows: a switch of Euler triple between two neighbouring keys of a bone,
     its whole turns ``TURN_SEAM`` long, a switch of branch at a lock pass): GeckoLib lerps each angle across one, so a
-    frame that lands inside its window shows the bone off its path. Refuses a window as wide as a frame at 144 frames a
-    second or wider (``FRAME_MIN``; clip time, and a scene clip plays at its speed or faster): narrower, a play shows a
-    seam in one frame at most, in the share of plays the window is of a frame. Returns [(clip, bone, t0, t1, what the
-    bone shows turned, what the blade shows turned off its path)] (degrees; the blade's direction in model space against
-    its direction at the window's start)."""
+    frame that lands inside its window shows the bone off its path. Refuses a window wider than the bake makes one
+    (``window_wide``: euler.SEAM, or euler.TURN_SEAM for one that shows more than euler.SEAM_MAX; clip time, and a scene
+    clip plays at its speed or faster): a play then shows a seam in one frame at most, in the share of plays the window
+    is of a frame. Returns [(clip, bone, t0, t1, what the bone shows turned, what the blade shows turned off its path)]
+    (degrees; the blade's direction in model space against its direction at the window's start)."""
     out, wide = [], []
     for name, bone, t0, t1, shows in euler.seam_windows({"animations": anims}, rig().rests()):
         times = t0 + (t1 - t0) * np.arange(17) / 16
         d = _measure(_played(anims[name]).at(times), len(times), blade=True)[2]
         blade_off = float(np.degrees(np.arccos(np.clip(d @ d[0], -1.0, 1.0))).max())
         out.append((name, bone, t0, t1, shows, blade_off))
-        if t1 - t0 >= FRAME_MIN:
-            wide.append(f"{name} {bone}: a seam {1000 * (t1 - t0):.2f} ms wide at clip tick {20 * t0:.3f}")
-    assert not STRICT or not wide, "seam windows a frame can land in twice: " + "; ".join(wide)
+        if window_wide(t0, t1, shows, blade_off):
+            wide.append(f"{name} {bone}: a seam {1000 * (t1 - t0):.2f} ms wide at clip tick {20 * t0:.3f}, showing the "
+                        f"bone {shows:.0f} and the blade {blade_off:.0f} degrees off")
+    assert not STRICT or not wide, "seam windows wider than the bake makes them: " + "; ".join(wide)
     return out
 
 
@@ -807,8 +829,9 @@ def played_check(anims):
         f"the {r[0]} seam {r[1]} (clip tick {r[4]:g}) to {r[2]}: the blend takes the blade {r[3]:.2f} over the floor, "
         f"{r[5]:.2f} into his body (clip tick {r[6]:g}), sweeps it {r[7]:.0f} degrees beyond its shortest turn"
         for r in PLAYED["blends"] if r[-1]]
-    PLAYED["failures"] += [f"{w[0]} {w[1]}: a seam window {1000 * (w[3] - w[2]):.2f} ms wide (clip tick {20 * w[2]:.3f})"
-                           for w in PLAYED["windows"] if w[3] - w[2] >= FRAME_MIN]
+    PLAYED["failures"] += [f"{w[0]} {w[1]}: a seam window {1000 * (w[3] - w[2]):.2f} ms wide (clip tick {20 * w[2]:.3f}), "
+                           f"showing the bone {w[4]:.0f} and the blade {w[5]:.0f} degrees off"
+                           for w in PLAYED["windows"] if window_wide(*w[2:6])]
     return dict(PLAYED)
 
 
