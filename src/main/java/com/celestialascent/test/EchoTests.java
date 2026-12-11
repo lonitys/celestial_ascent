@@ -20,6 +20,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
@@ -303,6 +304,47 @@ public final class EchoTests {
                 vanished(h, w, "gone once he was");
                 CoreTests.eq(h, next, w.tickCount, "it left at its next check, its tick " + next + " (a removed entity ticks no more)");
             }
+            h.succeed();
+        });
+    }
+
+    /**
+     * A Void echo stays until its owner or its life sends it off, as his minion echoes do (a boss's minion never despawns
+     * far from players): with the nearest player more than 128 blocks off, where vanilla despawns a monster, the level's
+     * despawn check (Mob.checkDespawn, which the level runs before each tick of a mob) leaves each of his Void echoes, and
+     * still takes a wraith that is no echo (as the Void Sovereign's and the wild ones), as before.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ECHOES, timeoutTicks = 100)
+    public static void aVoidEchoIsNotDespawnedFarFromPlayers(GameTestHelper h) {
+        FirstAscendant k = live(h, 3);
+        ServerLevel level = h.getLevel();
+        h.runAfterDelay(5, () -> {
+            List<VoidWraith> echoes = new ArrayList<>();
+            for (LivingEntity e : Echoes.of(k)) echoes.add((VoidWraith) e);
+            h.assertTrue(echoes.size() >= 2, "2 or 3 Void echoes: " + echoes.size());
+            VoidWraith plain = Abyss.VOID_WRAITH.get().create(level);
+            plain.moveTo(h.absoluteVec(new Vec3(4.5, 3, 4.5)));
+            h.assertTrue(level.addFreshEntity(plain), "a wraith that is no echo");
+            TrialTestKit.afterTest(h, plain::discard);
+            h.assertFalse(plain.isEcho(), "the plain wraith is no echo");
+            // The one player near, moved 200 blocks off: no tick runs before it goes, so no chunk loads round it.
+            ServerPlayer far = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
+            far.setPos(far.getX() + 200, far.getY(), far.getZ());
+            try {
+                List<VoidWraith> all = new ArrayList<>(echoes);
+                all.add(plain);
+                for (VoidWraith w : all) {
+                    var nearest = level.getNearestPlayer(w, -1.0);
+                    h.assertTrue(nearest != null && nearest.distanceTo(w) > 128, "the nearest player more than 128 blocks off: "
+                            + (nearest == null ? "none" : nearest.distanceTo(w)));
+                    w.checkDespawn();
+                }
+            } finally {
+                CoreTests.removePlayers(h, far);
+            }
+            for (VoidWraith w : echoes) h.assertTrue(w.isAlive(), "a Void echo far from every player stays: removed " + w.getRemovalReason());
+            h.assertTrue(plain.isRemoved() && plain.getRemovalReason() == Entity.RemovalReason.DISCARDED,
+                    "a wraith that is no echo still despawns far from every player: removed " + plain.getRemovalReason());
             h.succeed();
         });
     }

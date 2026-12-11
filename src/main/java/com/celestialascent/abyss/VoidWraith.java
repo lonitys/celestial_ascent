@@ -147,9 +147,14 @@ public class VoidWraith extends Vex implements BossKnockback.Ally, EchoCapable {
         return o != null ? o.damageFactor() : BossTuning.forBoss(ownerPath()).damage();
     }
 
+    /**
+     * Despawns far from players as every monster, but never as an echo ({@link #makeEcho}): an echo leaves only when its
+     * life runs out or its owner is gone (its checks), as a boss's minion, which never despawns far from players. The
+     * Void Sovereign's wraiths and the wild ones are as before. In peaceful an echo still goes, like every monster.
+     */
     @Override
     public boolean removeWhenFarAway(double dist) {
-        return true;
+        return !isEcho();
     }
 
     // ---- its Sovereign -------------------------------------------------------------------------

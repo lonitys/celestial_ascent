@@ -3810,7 +3810,7 @@ The coordinator's later decisions, from the reviews (22 to 31):
 27. **The realm save** (Task 12 fix). The standing realm is saved with him (`Realm`: its phase, its clock, and each realm's own state: the Ender realm's rods and marked spots, the Void realm's holes in flight). After a reload it carries on from there (`pendingRealm`), and no new echoes come.
 28. **The rift and the shadow in the Void phase only** (Task 16). The rift's holes and the shadow come only in the Void phase (`VoidRealm.inOwnPhase`). A rift borrowed at tier III in the Stars realm still hits as a move, but opens no floor and leaves no shadow, nor its line.
 29. **Tier III's union** (Task 16). In a realm phase below the Void, he draws his realm's moves, the base kit and the next realm's two moves (`FirstAscendant.phaseFor`, its rule `drawPhase`). The Void phase gets nothing extra, a move with a cooldown floor keeps his phase, and his combos keep his phase. The standing realm's signature, arena and floor rules stay its own. His timings export where each attack clip runs at tier III (`tierThreeStages`), which the art script reads (Task 24).
-30. **Echoes** (Task 15 and its fix). With each realm, 2 or 3 of its own minions arrive (`Echoes.arrive`): not while the realm is held, not after a reload, and none while `fights.bossMinions` is off. At most 3 are alive (tier IV 4), each for 400 ticks, at half health, with no loot and no XP. They vanish with their realm, at his death and at his removal. A Void echo serves him past its first owner check, and echoes are looked for over the whole throne (`Echoes.reach`). Their hits are blows.
+30. **Echoes** (Task 15 and its fix). With each realm, 2 or 3 of its own minions arrive (`Echoes.arrive`): not while the realm is held, not after a reload, and none while `fights.bossMinions` is off. At most 3 are alive (tier IV 4), each for 400 ticks, at half health, with no loot and no XP. They vanish with their realm, at his death and at his removal. A Void echo serves him past its first owner check, and echoes are looked for over the whole throne (`Echoes.reach`). No echo despawns far from players: a minion echo never does (`BossMinion`), and a Void echo not while it is one (`VoidWraith.removeWhenFarAway`; the Void Sovereign's wraiths and the wild ones despawn as before), so an echo leaves only by its life, its realm, his death or removal, or its owner's checks (before the closing: a test of the suite found the despawn taking one). Their hits are blows.
 31. **His animation seams** (Tasks 18, 19 and their fixes). GeckoLib blends each Euler angle on its own, so his two-block blade, cut mid-swing, would sweep through the floor or through him. The art script checks every seam as GeckoLib plays the file: the loops into every clip that can start from them, every frame of each attack, of the stagger and of his grounding pulse's clip into each scene that can cut them, the attacks' ends into the loops. Where no first frame clears a cut, the Java side pops instead of blending (`CelestialBoss.cutBlendTicks`, his `CUT_POPS`: 41 seams, exported to his timings with `cutMargin`). It always pops into a loop after an attack that ended early, and at the pulse's end. `BossRenderer` and the armour renderer set stage scales on the model's pass only (`!isReRender`), so the glow pass keeps the gem's kindle and the titan armour's core pulse. What stays unchecked is listed with its numbers in `tools/art/bosses/first_ascendant_anims.py`'s module doc: scenes cut by a scene (a command only), the loops into a skipped realm's scenes, and the bake's seam windows (at most 0.4 ms; 0.1 ms where they show more than 20 degrees).
 
 ### What B3a built
@@ -3867,7 +3867,7 @@ The coordinator's later decisions, from the reviews (22 to 31):
 
 ### Tests
 
-158 new GameTests, 1673 → 1831: the plan's 99, and 59 more from the review fixes and from tasks that found more to pin (Task 24 adds none; the Task 23 fix 5; the carry-overs before the closing 2).
+159 new GameTests, 1673 → 1832: the plan's 99, and 60 more from the review fixes and from tasks that found more to pin (Task 24 adds none; the Task 23 fix 5; the carry-overs before the closing 2; the wraith echo's despawn fix 1).
 
 | Batch | Tests | Tasks |
 |---|---|---|
@@ -3887,7 +3887,7 @@ The coordinator's later decisions, from the reviews (22 to 31):
 | `b3a_stars` | 6 | 13 and its fix |
 | `b3a_void` | 11 | 14 and its fix, 15 |
 | `b3a_void_refused` | 1 | 14 (arena changes off) |
-| `b3a_echoes` | 9 | 15 and its fix |
+| `b3a_echoes` | 10 | 15 and its fix, the wraith echo's despawn fix |
 | `b3a_echoes_off` | 1 | 15 (boss minions off) |
 | `b3a_tiers` | 7 | 16, 18 |
 | `b3a_art` | 7 | 17 to 19, 19 fix, 23 and its fix |
