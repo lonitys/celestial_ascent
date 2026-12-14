@@ -3812,6 +3812,7 @@ The coordinator's later decisions, from the reviews (22 to 31):
 29. **Tier III's union** (Task 16). In a realm phase below the Void, he draws his realm's moves, the base kit and the next realm's two moves (`FirstAscendant.phaseFor`, its rule `drawPhase`). The Void phase gets nothing extra, a move with a cooldown floor keeps his phase, and his combos keep his phase. The standing realm's signature, arena and floor rules stay its own. His timings export where each attack clip runs at tier III (`tierThreeStages`), which the art script reads (Task 24).
 30. **Echoes** (Task 15 and its fix). With each realm, 2 or 3 of its own minions arrive (`Echoes.arrive`): not while the realm is held, not after a reload, and none while `fights.bossMinions` is off. At most 3 are alive (tier IV 4), each for 400 ticks, at half health, with no loot and no XP. They vanish with their realm, at his death and at his removal. A Void echo serves him past its first owner check, and echoes are looked for over the whole throne (`Echoes.reach`). No echo despawns far from players: a minion echo never does (`BossMinion`), and a Void echo not while it is one (`VoidWraith.removeWhenFarAway`; the Void Sovereign's wraiths and the wild ones despawn as before), so an echo leaves only by its life, its realm, his death or removal, or its owner's checks (before the closing: a test of the suite found the despawn taking one). Their hits are blows.
 31. **His animation seams** (Tasks 18, 19 and their fixes). GeckoLib blends each Euler angle on its own, so his two-block blade, cut mid-swing, would sweep through the floor or through him. The art script checks every seam as GeckoLib plays the file: the loops into every clip that can start from them, every frame of each attack, of the stagger and of his grounding pulse's clip into each scene that can cut them, the attacks' ends into the loops. Where no first frame clears a cut, the Java side pops instead of blending (`CelestialBoss.cutBlendTicks`, his `CUT_POPS`: 41 seams, exported to his timings with `cutMargin`). It always pops into a loop after an attack that ended early, and at the pulse's end. `BossRenderer` and the armour renderer set stage scales on the model's pass only (`!isReRender`), so the glow pass keeps the gem's kindle and the titan armour's core pulse. What stays unchecked is listed with its numbers in `tools/art/bosses/first_ascendant_anims.py`'s module doc: scenes cut by a scene (a command only), the loops into a skipped realm's scenes, and the bake's seam windows (at most 0.4 ms; 0.1 ms where they show more than 20 degrees).
+32. **The pylon beam's reading of the spec** (the final review's M4). Spec §2.2 says a pylon "sweeps a beam across the platform"; the pylons fire a straight ray from the pylon at a player, warned as a line, then a hazard that the pillars block (`EnderRealm.beam`; Task 12). The plan read "sweeps" as "fires across", and PHASE3.md and this file describe it as built. The finale's `four_realm_beam` (B3b) is a real sweep across the islands, not a copy of it.
 
 ### What B3a built
 
@@ -3900,7 +3901,7 @@ The art toolkit's unit tests (`cd tools/art && python -m unittest animkit.test_a
 
 ### Notes for B3b
 
-- **The temporary end:** `FirstAscendant.ENDS_AT_BREAK` and its `finalDamage` and `customServerAiStep` overrides go. `FirstAscendantTests.theBreakEndsTheFight` and `aHealthSetBelowTheBreakEndsHimToo` become the break's tests. The break's killing blow gets a loot share even under 5 % of the damage (decision 7): B3b's real death pays by the usual rule.
+- **The temporary end:** `FirstAscendant.ENDS_AT_BREAK`, its `finalDamage` override and the `pastTheBreak` branch of `customServerAiStep` go; the override itself stays, as it ends every AI step with `syncBlade()` (the blade's element for the clients). `FirstAscendantTests.theBreakEndsTheFight` and `aHealthSetBelowTheBreakEndsHimToo` become the break's tests. The break's killing blow gets a loot share even under 5 % of the damage (decision 7): B3b's real death pays by the usual rule.
 - **The TRANSITION's length is fixed in a private method of `CelestialBoss`** (decision E4g, G2): the break's 140 ticks need a small hook.
 - **`FlyingBoss` is a separate base class** (G6): the ascended form flies on a boss that does not extend it.
 - **No hitbox growth** (G5): the synced scale and `refreshDimensions` are B3b's. His model already carries the plates B3b breaks off (shown, `PLATES` in `first_ascendant.py`) and the wings and the halo (hidden, `FirstAscendant.B3B_BONES`; `AscendantLookTests.gemsShowOnlyTheirRealm`).
@@ -3948,3 +3949,107 @@ Accepted in the reviews, each with its reason:
 - **runData** left the tree clean.
 - **Encodings:** every text file B3a changed (195 files) decodes as strict UTF-8, with no byte order mark and no U+FFFD. No working copy mixes line endings, and no committed blob has a CR.
 - **The preview jar:** `./gradlew jar -Pmod_version=2.0.0-preview12` built `build/libs/celestialascent-2.0.0-preview12.jar` (its `neoforge.mods.toml` says version 2.0.0-preview12), copied to `C:\modwork\ca_feature\preview\` (`gradle.properties` unchanged).
+
+## B3b: the break and the ascended form
+
+Plan: `docs/superpowers/plans/2026-12-14-endgame-b3b-ascended-form.md`. Decisions: `docs/superpowers/plans/2026-12-14-endgame-b3b-decisions.md`. Spec: `docs/superpowers/specs/2026-12-09-endgame-b3-final-boss-design.md` (B3b parts, §4.5).
+
+### Anchors at the start of B3b
+
+Base commit: `99a9f86d` (B3a closed, preview12). Full suite: 1832 tests.
+
+| Symbol | File:line |
+|---|---|
+| FirstAscendant.ENDS_AT_BREAK | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:98` |
+| FirstAscendant.registerAttacks | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:139` |
+| FirstAscendant.stageSize/stageScale | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:153` |
+| FirstAscendant.boneShown | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:189` |
+| FirstAscendant.lookStages | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:246` |
+| FirstAscendant.CUT_POPS | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:260` |
+| FirstAscendant.riposte dust | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:731` |
+| FirstAscendant.passiveTick | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:889` |
+| FirstAscendant.onPhaseChange | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:900` |
+| FirstAscendant.giveLoot | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:1329` |
+| FirstAscendant.pastTheBreak | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:1345` |
+| FirstAscendant.finalDamage | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:1356` |
+| FirstAscendant.customServerAiStep | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:1395` |
+| FirstAscendant.readAdditionalSaveData | `src/main/java/com/celestialascent/ascendant/FirstAscendant.java:1431` |
+| CelestialBoss.TRANSITION_TICKS | `src/main/java/com/celestialascent/boss/CelestialBoss.java:136` |
+| CelestialBoss.sceneLengthFor | `src/main/java/com/celestialascent/boss/CelestialBoss.java:1087` |
+| CelestialBoss.canFlyToTarget | `src/main/java/com/celestialascent/boss/CelestialBoss.java:941` |
+| CelestialBoss.registerGoals | `src/main/java/com/celestialascent/boss/CelestialBoss.java:1051` |
+| CelestialBoss.finishAttack: ultimate stagger | `src/main/java/com/celestialascent/boss/CelestialBoss.java:1763` |
+| CelestialBoss.poiseBroken | `src/main/java/com/celestialascent/boss/CelestialBoss.java:1872` |
+| CelestialBoss.beginPhase | `src/main/java/com/celestialascent/boss/CelestialBoss.java:2158` |
+| CelestialBoss.onSyncedDataUpdated | `src/main/java/com/celestialascent/boss/CelestialBoss.java:2564` |
+| CelestialBoss.stageScale | `src/main/java/com/celestialascent/boss/CelestialBoss.java:2647` |
+| CelestialBoss.dropFromLootTable: trophiesPaid | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3620` |
+| CelestialBoss.giveLoot | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3632` |
+| CelestialBoss.readAdditionalSaveData: scene clamp | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3964` |
+| CelestialBoss.cutBlendTicks | `src/main/java/com/celestialascent/boss/CelestialBoss.java:833` |
+| BossTimings: the transition pair | `src/main/java/com/celestialascent/boss/BossTimings.java:162` |
+| BossRenderer.scaleModelForRender | `src/main/java/com/celestialascent/client/BossRenderer.java:93` |
+| SceneOverlay.card | `src/main/java/com/celestialascent/client/SceneOverlay.java:167` |
+| VoidRealm.inOwnPhase | `src/main/java/com/celestialascent/ascendant/realm/VoidRealm.java:372` |
+| VoidRealm.leaveShadow | `src/main/java/com/celestialascent/ascendant/realm/VoidRealm.java:386` |
+| SkyBinding.bound: his stage | `src/main/java/com/celestialascent/ascendant/SkyBinding.java:64` |
+| ZenithArena.BOX_RADIUS | `src/main/java/com/celestialascent/zenith/ZenithArena.java:54` |
+| ZenithArena.island | `src/main/java/com/celestialascent/zenith/ZenithArena.java:90` |
+| ZenithArena.safeFloor | `src/main/java/com/celestialascent/zenith/ZenithArena.java:247` |
+| FallRescue.tick: the run's branch | `src/main/java/com/celestialascent/zenith/FallRescue.java:54` |
+| TrialRun.arena | `src/main/java/com/celestialascent/trial/TrialRun.java:82` |
+| TrialRun.save | `src/main/java/com/celestialascent/trial/TrialRun.java:339` |
+| TrialRuns.freeSlot | `src/main/java/com/celestialascent/trial/TrialRuns.java:110` |
+| TrialRuns.arenaAt | `src/main/java/com/celestialascent/trial/TrialRuns.java:118` |
+| TrialStart.tryStart | `src/main/java/com/celestialascent/trial/TrialStart.java:90` |
+| TrialFlow PAUSE branch | `src/main/java/com/celestialascent/trial/TrialFlow.java:120` |
+| TrialFlow.end | `src/main/java/com/celestialascent/trial/TrialFlow.java:344` |
+| TrialFlow.syncBar | `src/main/java/com/celestialascent/trial/TrialFlow.java:540` |
+| Rush.NotYet | `src/main/java/com/celestialascent/trial/Rush.java:53` |
+| Rush.unlocked | `src/main/java/com/celestialascent/trial/Rush.java:144` |
+| TrialRecords.load | `src/main/java/com/celestialascent/trial/TrialRecords.java:106` |
+| GuideChapters: the ascendant chapter | `src/main/java/com/celestialascent/guide/GuideChapters.java:667` |
+| NextStep.of | `src/main/java/com/celestialascent/guide/NextStep.java:73` |
+| ZenithTestKit.defeat | `src/main/java/com/celestialascent/test/ZenithTestKit.java:125` |
+| AttackSurvey.lastStage | `src/main/java/com/celestialascent/test/AttackSurvey.java:658` |
+| RageTests: his skip | `src/main/java/com/celestialascent/test/RageTests.java:47` |
+| BenchCompat.chores | `src/main/java/com/celestialascent/test/BenchCompat.java:127` |
+| TrialTestKit: last grid id | `src/main/java/com/celestialascent/test/TrialTestKit.java:359` |
+| Showcase.b3aDeath | `src/main/java/com/celestialascent/client/Showcase.java:8801` |
+| animkit STAGE_IDLE | `tools/art/animkit/contract.py:22` |
+| animkit expected_lengths: phases | `tools/art/animkit/contract.py:42` |
+| animkit HEAD_FREE | `tools/art/animkit/clip.py:130` |
+| validate SPEC first_ascendant | `tools/art/bosses/validate.py:58` |
+
+### The finale's damage table
+
+m = 22 (his row; Task 25 measures it again): R1 = every hit in [11, 44], R2 = an attack's total on one player ≤ 55, 77 for an ultimate (3.5 m), R3 = damage over time ≤ 11 a second. The constants are `ascendant/AscendantDamage.java`, the stage-5 rows in its list `FINALE`; `AscendantDamageTests.theFinaleKeepsR1R2R3` checks every row. "Once" = each player at most once per hit pattern of an attack run. Shadow Echo charges his next three attacks: each leaves a shadow that repeats its last hit pattern 40 ticks later, part of the attack (R2), with that hit's class; an attack that leaves one deals its "shadowed" numbers, lowered where attack plus shadow would pass R2, as phase 4's are.
+
+| Attack / source | Class | Hits on one player | Shadowed hits | Shadow | Worst total | Rule |
+|---|---|---|---|---|---|---|
+| `wing_gale` | blow (and a push) | 24 once | 24 | 24 | 48 | R1, R2 |
+| `crown_dive` | blow | 30 once | 26 | 26 | 52 | R1, R2 |
+| `four_realm_beam` | hazard (a sweep aimed at no player) | 22 once | 22 | 22 | 44 | R1, R2 |
+| `shadow_echo` | none (his next three attacks leave shadows) | none | none | none | 0 | none |
+| `elemental_cascade_giant` | hazard, each circle's element riding on it | 24 once (four circles) | 20 | 20 | 48; a storm jump's player 11 or 12 + 20 + 20 = 51 | R1, R2 |
+| `blink_chain_giant` | blow | 18 per line, each line once | 13 per line | 13 | 54; shadowed 39 + 13 = 52 | R1, R2 |
+| `starfall_giant` | hazard | 17 per wave, three waves, each once | 13 per wave | 13 | 51; shadowed 39 + 13 = 52 | R1, R2 |
+| `void_grasp_giant` | blow (the pull deals nothing) | 28 once | 26 | 26 | 52 | R1, R2 |
+| `final_ascension` (ultimate) | blow, ultimate damage | two waves 12 ticks apart, each 38.5 × intact seals / 4, rounded to a tenth: 38.5, 28.9, 19.3, 9.6, none | none (no shadow) | none | 77 | R1 (the full wave), R2 for an ultimate |
+| magma patch (the cascade giant's magma circle) | hazard | 8 a pulse, every 20 ticks (DotGate) | — | — | 8/s | R3 |
+
+The Last Ascension's waves below 11 (one seal left: 9.6) are the reward for breaking seals, not an attack's hit: R1's floor holds for the full wave. A seal deals no damage. The magma patch is the Elements realm's (6 s, 9 s from tier IV).
+
+### Decisions taken where the spec was silent
+
+The plan's (the coordinator's decisions file holds the rest; Task 29 completes this list with the reviews' decisions):
+
+1. **The temporary end goes** (decision A): `ENDS_AT_BREAK`, the `finalDamage` override and the `pastTheBreak` branch of `customServerAiStep` (the override stays: `syncBlade()`). His real death pays by the usual rule; B3a decision 7's loot share for the blow at the break goes.
+2. **The three framework hooks are public** (decision B1, B5, C): `CelestialBoss.transitionTicks(newPhase, cinematic)`, `poiseLocked()` and `shadowScale(partialTick)` are public, as `cutBlendTicks` is, so the tests in their own package pin the ten other bosses' answers (70/30, false, 1) without a subclass. Their defaults are the framework's constants.
+3. **A stage-5 knight outside the break's scene is the ascended form** (decision D): his flight, his scale and the free sky are set up lazily by his AI step (as the realms are), so a knight loaded straight into stage 5 (the tests, the survey, the bench, a summon with `Phase: 4`) is the giant at once, and on a throne his seams break at once. The break's own scene builds the same state beat by beat.
+4. **The break's beats run from his AI step, keyed to the scene's start** (decision D's table), each once and in order, instead of a `laterUnlessDead` per beat: a scene resumed after a reload finds its start in the synced `SCENE_START` and finishes what is left at once.
+5. **The lift** (decision D, tick 0): 2 blocks above his spot only where his grown box (2.7 × 9) fits there and his spot is neither over a seam nor within 3 of one; otherwise to C + (0, 3, 0). The planner found the throne's back and crown (C + 1 to C + 4 at z −24) inside the grown box over the dais, which the seam rule alone did not exclude.
+6. **His stage-5 attacks are registered without a clip** (`BossAttack.noAnimation()`) until Tasks 18 and 19 give each its own: his set is converted (`fullAnimationSet()`), and the strict animation check (`AnimationTests.animationSetsComplete`) refuses an attack that names a clip the file lacks or plays another's.
+7. **Shadow Echo's charges** (decision G): a charge is taken as a stage-5 attack starts (the ultimate and Shadow Echo take none), and that run deals its shadowed numbers and leaves its shadow; `VoidRealm.leaveShadow`'s gate becomes "the Void realm's phase, or a run that took a charge". The charges are saved (`ShadowCharges`).
+8. **The finale's services** come through `ascendant/finale/FinaleHost`, which extends `RealmHost` (53 methods) with what the finale adds, so `RealmHost` itself stays under 60.
+9. **No ultimate of the ten waits for a weakened player**: decision G's fairness rule (no Last Ascension while a participant is below 25 %) is not one of theirs, so he has none either (the planner's note 12).

@@ -176,13 +176,13 @@ public final class FirstAscendantTests {
     @GameTest(template = CoreTests.FLOOR, batch = SKELETON, timeoutTicks = 60)
     public static void aHealthSetBelowTheBreakEndsHimToo(GameTestHelper h) {
         FirstAscendant k = MoreAddsTests.inStage(h, Ascendant.FIRST_ASCENDANT.get(), 3, new BlockPos(8, 2, 8));
+        TrialTestKit.afterTest(h, k::discard);
         k.setHealth(k.getMaxHealth() * 0.3f);
         k.setNoAi(false);
         h.runAfterDelay(3, () -> {
             h.assertTrue(k.isDeadOrDying(), "his next AI step ends the fight");
             CoreTests.eq(h, BossScene.DEATH, k.scene(), "the DEATH scene, not a TRANSITION");
             CoreTests.eq(h, 3, k.phase(), "never stage 5 (index 4) in B3a");
-            k.discard();
             h.succeed();
         });
     }
@@ -192,6 +192,7 @@ public final class FirstAscendantTests {
     public static void runIdIsSavedAndAStaleKnightIsDiscarded(GameTestHelper h) {
         UUID id = UUID.randomUUID();
         FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        TrialTestKit.afterTest(h, k::discard);
         CoreTests.eq(h, null, k.runId(), "a summoned knight has no run");
         CoreTests.eq(h, null, TrialRuns.runLink(k), "and no link");
         k.setRunId(id);
@@ -200,14 +201,15 @@ public final class FirstAscendantTests {
         h.assertFalse(k.inRush(), "so he keeps his loot and records");
         CompoundTag tag = k.saveWithoutId(new CompoundTag());
         FirstAscendant loaded = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        TrialTestKit.afterTest(h, loaded::discard);
         loaded.load(tag);
         CoreTests.eq(h, id, loaded.runId(), "saved as RunId");
-        k.discard();
-        loaded.discard();
 
         FirstAscendant stale = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        TrialTestKit.afterTest(h, stale::discard);
         stale.setRunId(UUID.randomUUID());
         FirstAscendant free = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        TrialTestKit.afterTest(h, free::discard);
         for (FirstAscendant f : List.of(stale, free)) {
             Vec3 at = h.absoluteVec(new Vec3(f == stale ? 5.5 : 11.5, 2, 8.5));
             f.moveTo(at.x, at.y, at.z, 0, 0);
@@ -217,7 +219,6 @@ public final class FirstAscendantTests {
         h.runAfterDelay(3, () -> {
             h.assertTrue(stale.isRemoved(), "a knight whose run is gone is discarded on join");
             h.assertFalse(free.isRemoved(), "a summoned knight fights anywhere");
-            free.discard();
             h.succeed();
         });
     }

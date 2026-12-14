@@ -682,7 +682,9 @@ public final class AscendantKitTests {
         FirstAscendant k = knight(h, AT, 0);
         ServerPlayer a = victim(h, FRONT);
         ServerPlayer b = victim(h, new Vec3(6.5, 2, 11.5));
-        ServerPlayer far = victim(h, new Vec3(8.5, 2, -10.5));
+        // On a pillar in the floor's corner, 16.5 blocks from him (more than COUNTER_REACH 16): on this test's own floor.
+        build(h, new BlockPos(0, 2, 0), new BlockPos(0, 8, 0));
+        ServerPlayer far = victim(h, new Vec3(0.5, 9, 0.5));
         ServerPlayer thrower = victim(h, new Vec3(14.5, 2, 12.5));
         ServerPlayer bystander = victim(h, new Vec3(10.5, 2, 14.5));
         target(h, k, a);

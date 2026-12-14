@@ -157,11 +157,12 @@ public final class ZenithStartTests {
         AscensionProgress.recordWin(p, ZenithTestKit.KNIGHT, AscensionTier.II);
         p.getInventory().add(new ItemStack(AscensionItems.SEAL.get(), 3));
         TrialRun run;
+        boolean before = ModConfig.ASCENSION_ENABLED.get();
         try {
             ModConfig.ASCENSION_ENABLED.set(false);
             run = ZenithTestKit.start(h, TrialTestKit.K_Z_TIERS_OFF, p, altar, AscensionTier.III);
         } finally {
-            AscensionWiringTests.restoreConfig(h.getLevel());
+            ModConfig.ASCENSION_ENABLED.set(before);
         }
         h.assertTrue(run != null, "the ascent starts");
         CoreTests.eq(h, AscensionTier.I, run.tier(), "tiers off: tier I");

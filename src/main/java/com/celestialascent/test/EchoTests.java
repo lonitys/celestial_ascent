@@ -42,6 +42,11 @@ import java.util.Set;
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class EchoTests {
+    /**
+     * His echoes' batch. No other test of it may make a player: aVoidEchoIsNotDespawnedFarFromPlayers asserts that the
+     * nearest player is more than 128 blocks from each echo (vanilla's despawn range), which a player of a test running
+     * beside it would break. A test that needs a player goes in a batch of its own.
+     */
     static final String ECHOES = "b3a_echoes";
     /** The echoes with boss minions off: a batch of its own, since fights.bossMinions is the server's. */
     static final String ECHOES_OFF = "b3a_echoes_off";
