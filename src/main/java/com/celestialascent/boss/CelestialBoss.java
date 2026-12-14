@@ -1070,7 +1070,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public boolean inTransition() { return scene() == BossScene.TRANSITION; }
     /**
      * The running scene's whole length in ticks, as it started: {@link #INTRO_TICKS} or {@link #INTRO_TICKS_SEEN},
-     * {@link #TRANSITION_TICKS} or {@link #TRANSITION_TICKS_PLAIN}, {@link #DEATH_TICKS} or {@link #DEATH_TICKS_PLAIN};
+     * {@link #transitionTicks} (70 or 30 for most stages), {@link #DEATH_TICKS} or {@link #DEATH_TICKS_PLAIN};
      * 0 outside scenes. Synced, so the client plays a DEATH or TRANSITION clip at the speed that fits it
      * ({@link #sceneSpeed}), though the config ({@code cinematicScenes}, server side) and a minor boss's plain scenes are
      * unknown there and no scene payload reaches a player out of range.
@@ -1089,9 +1089,20 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return switch (s) {
             case NONE -> 0;
             case INTRO -> scenesOn() ? INTRO_TICKS : 0;
-            case TRANSITION -> scenesOn() ? TRANSITION_TICKS : TRANSITION_TICKS_PLAIN;
+            case TRANSITION -> transitionTicks(phase(), scenesOn());
             case DEATH -> scenesOn() ? DEATH_TICKS : DEATH_TICKS_PLAIN;
         };
+    }
+
+    /**
+     * How long the TRANSITION into stage index {@code newPhase} lasts: {@link #TRANSITION_TICKS} with cinematic scenes,
+     * {@link #TRANSITION_TICKS_PLAIN} without. A boss whose change into one stage is a scene of its own overrides it for that
+     * stage (the First Ascendant's break into his ascended form). {@link #beginPhase}, {@link #sceneLengthFor} and the
+     * load's clamp read it, and the timings file writes the lengths of a boss whose stages differ
+     * ({@code transitionByStage}). Public for the tests, as {@link #cutBlendTicks}.
+     */
+    public int transitionTicks(int newPhase, boolean cinematic) {
+        return cinematic ? TRANSITION_TICKS : TRANSITION_TICKS_PLAIN;
     }
 
     /** Ticks the running scene still lasts (DEATH: until removal), or 0. Server only. */
@@ -1866,12 +1877,22 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     }
 
     /**
-     * Whether the poise exceeds {@link #POISE_SHARE} of max health and the last stagger lies far enough back; never in
-     * a scene (the AI step's scene guard comes first anyway).
+     * Whether the poise exceeds {@link #POISE_SHARE} of max health and the last stagger lies far enough back, and not
+     * while {@link #poiseLocked} holds; never in a scene (the AI step's scene guard comes first anyway).
      */
     private boolean poiseBroken() {
-        return !isDeadOrDying() && !inScene() && level().getGameTime() - lastStaggerTime >= STAGGER_LOCKOUT
+        return !isDeadOrDying() && !inScene() && !poiseLocked() && level().getGameTime() - lastStaggerTime >= STAGGER_LOCKOUT
                 && poise() > POISE_SHARE;
+    }
+
+    /**
+     * Whether its poise may not stagger it now: never, by default. A boss whose channelled move must not be staggered away
+     * answers true while that move runs (the First Ascendant's Last Ascension, while it charges and strikes); its poise is
+     * still recorded, and the stagger a completed ultimate brings ({@link #finishAttack}) still comes. Public for the
+     * tests.
+     */
+    public boolean poiseLocked() {
+        return false;
     }
 
     /**
@@ -2158,7 +2179,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private void beginPhase(int newPhase) {
         entityData.set(PHASE, newPhase);
         clearPoise();
-        startScene(BossScene.TRANSITION, scenesOn() ? TRANSITION_TICKS : TRANSITION_TICKS_PLAIN);
+        startScene(BossScene.TRANSITION, transitionTicks(newPhase, scenesOn()));
         playSound(SoundEvents.WITHER_SPAWN, 2.0f, 0.6f + 0.1f * newPhase);
         if (level() instanceof ServerLevel sl) stageBurst(sl);
         shockwave(SHOCKWAVE_RADIUS + getBbWidth() / 2, SHOCKWAVE_KNOCKBACK);
@@ -3960,11 +3981,12 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             s = BossScene.NONE;
             ticks = 0;
         } else {
-            // A crafted tag cannot make it invulnerable for longer than its scene lasts.
-            ticks = Math.min(ticks, s == BossScene.INTRO ? INTRO_TICKS : TRANSITION_TICKS);
+            // A crafted tag cannot make it invulnerable for longer than its scene lasts (the stage's own TRANSITION: the
+            // phase is read below, so the tag's own phase picks it).
+            ticks = Math.min(ticks, s == BossScene.INTRO ? INTRO_TICKS : transitionTicks(tag.getInt("Phase"), true));
         }
         int full = s == BossScene.DEATH ? deathTicks : s == BossScene.NONE ? 0
-                : Mth.clamp(tag.getInt("SceneLength"), ticks, s == BossScene.INTRO ? INTRO_TICKS : TRANSITION_TICKS);
+                : Mth.clamp(tag.getInt("SceneLength"), ticks, s == BossScene.INTRO ? INTRO_TICKS : transitionTicks(tag.getInt("Phase"), true));
         entityData.set(SCENE_LENGTH, full);
         entityData.set(SCENE, (byte) s.ordinal());
         // A resumed scene started as long ago as it has run: the DEATH by deathTime (1 on the tick after it began), the

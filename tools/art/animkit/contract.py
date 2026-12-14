@@ -3,8 +3,9 @@ validate.py use it for a boss whose timings say ``fullAnimationSet``.
 
 * **Lengths**: every attack clip as long as its attack (Java's AnimationTests needs at least that; the clips are made
   exactly that long), "intro" the cinematic intro, each stage change ("phase2", "phase3", and "phase4" where an attack
-  runs in a fourth stage, ``stages``: the First Ascendant's realms) the cinematic transition, "death" the cinematic death,
-  "stagger" the stagger.
+  runs in a fourth stage, ``stages``: the First Ascendant's realms) the cinematic transition (its own length where the
+  timings give one, ``transitionByStage``: the First Ascendant's "phase5"), "death" the cinematic death, "stagger" the
+  stagger.
 * **Stage poses**: an attack clip starts and ends on the base pose of the lowest stage it runs in (that stage's idle at
   its first frame: "idle", "idle_p2", "idle_p3", "idle_p4"), so the "attack" controller blends in from that stage's idle
   and "main" back to it without a posture pop. A stage-3-only attack starts crouched like idle_p3; a stage-1 attack at
@@ -39,7 +40,7 @@ def expected_lengths(t):
             out[a.clip] = max(out.get(a.clip, 0.0), round(a.duration * TICK, 6))
     out["intro"] = round(t.scene("intro", "cinematic") * TICK, 6)
     for p in range(2, stages(t) + 1):
-        out[f"phase{p}"] = round(t.scene("transition", "cinematic") * TICK, 6)
+        out[f"phase{p}"] = round(t.transition(p, "cinematic") * TICK, 6)
     out["death"] = round(t.scene("death", "cinematic") * TICK, 6)
     out["stagger"] = round(t.scene("stagger") * TICK, 6)
     return out

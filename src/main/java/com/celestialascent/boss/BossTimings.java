@@ -23,7 +23,8 @@ import java.util.Map;
  *   <li>every attack: windup, active, recovery, duration, impact tick, the stages it runs in (1 to the boss's last
  *       stage: 3, the First Ascendant's 5), its clip;</li>
  *   <li>the combos and the stage each starts in;</li>
- *   <li>the scene lengths in both modes (cinematic scenes on and off), the stagger and the clips' speed limit;</li>
+ *   <li>the scene lengths in both modes (cinematic scenes on and off), a boss's own stage changes too
+ *       ({@code transitionByStage}), the stagger and the clips' speed limit;</li>
  *   <li>the controllers' blends and the leads that follow from them ({@link CelestialBoss#attackClipLead()},
  *       {@link CelestialBoss#clipLag()});</li>
  *   <li>what the boss adds itself ({@link CelestialBoss#exportTimings}): model points the gameplay and a clip share (the
@@ -160,6 +161,16 @@ public final class BossTimings {
         JsonObject scenes = new JsonObject();
         scenes.add("intro", pair("cinematic", CelestialBoss.INTRO_TICKS, "veteran", CelestialBoss.INTRO_TICKS_SEEN));
         scenes.add("transition", pair("cinematic", CelestialBoss.TRANSITION_TICKS, "plain", CelestialBoss.TRANSITION_TICKS_PLAIN));
+        // A boss whose change into a stage lasts otherwise (CelestialBoss.transitionTicks) writes those stages' lengths,
+        // by stage number (2 up); every other boss writes nothing here, so its file stays as it was.
+        JsonObject byStage = new JsonObject();
+        for (int p = 1; p <= boss.phaseThresholds().length; p++) {
+            int cinematic = boss.transitionTicks(p, true), plain = boss.transitionTicks(p, false);
+            if (cinematic != CelestialBoss.TRANSITION_TICKS || plain != CelestialBoss.TRANSITION_TICKS_PLAIN) {
+                byStage.add(String.valueOf(p + 1), pair("cinematic", cinematic, "plain", plain));
+            }
+        }
+        if (byStage.size() > 0) scenes.add("transitionByStage", byStage);
         scenes.add("death", pair("cinematic", CelestialBoss.DEATH_TICKS, "plain", CelestialBoss.DEATH_TICKS_PLAIN));
         scenes.addProperty("stagger", CelestialBoss.STAGGER_TICKS);
         scenes.addProperty("maxSpeed", CelestialBoss.MAX_SCENE_SPEED);

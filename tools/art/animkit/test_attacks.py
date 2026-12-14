@@ -3,7 +3,8 @@ another anchor, fails the export; a clip made with ``Attacks.clip`` passes and c
 which validate's contract check reads (missing or wrong fails); only ``attack.grounding_pulse`` and the ``_chain`` clip
 of a chain-skipping attack are exempt (a typo fails); unconverted bosses are left alone; both families'
 ``export_anims`` run the check before writing and write the marker; and ``contract.stages`` counts a fourth stage only
-where an attack runs in it, its stage change and its idle's base pose with it.
+where an attack runs in it, its stage change and its idle's base pose with it and a stage change of its own length
+(``transitionByStage``).
 
     cd tools/art && python -m unittest animkit.test_attacks -v
 """
@@ -177,6 +178,21 @@ class StageCount(unittest.TestCase):
         self.assertTrue(any("attack.dive" in e and "idle_p4" in e for e in contract.check(anims, t)))
         del anims["idle_p4"]
         self.assertTrue(any("no idle_p4" in e for e in contract.check(anims, t)))
+
+    def test_a_stage_change_of_its_own_length(self):
+        """``transitionByStage`` (a boss whose change into one stage is a scene of its own: the First Ascendant's break into
+        stage 5) gives that stage change its own length; the others keep the common pair, and a scene's speed and ticks
+        follow the stage asked for."""
+        t = _four_stages()
+        t = timings.Timings(dict(t.data, scenes=dict(t.data["scenes"], transitionByStage={"4": {"cinematic": 140, "plain": 60}})))
+        lengths = contract.expected_lengths(t)
+        self.assertEqual([lengths[f"phase{p}"] for p in (2, 3, 4)], [3.5, 3.5, 7.0])
+        self.assertEqual((t.transition(4, "cinematic"), t.transition(4, "plain")), (140, 60))
+        self.assertEqual((t.transition(3, "cinematic"), t.transition(3, "plain")), (70, 30))
+        self.assertEqual(t.scene_speed("transition", "cinematic", 140, stage=4), 1.0)
+        self.assertEqual(t.scene_speed("transition", "plain", 140, stage=4), 2.0)    # 140 / 60, held at maxSpeed
+        self.assertEqual(t.scene_speed("transition", "cinematic", 140), 2.0)        # no stage: the common 70
+        self.assertEqual(t.scene_tick("transition", "cinematic", 100, 140, stage=4), 106)   # 1 + (5 + 100) / 1
 
 
 if __name__ == "__main__":
