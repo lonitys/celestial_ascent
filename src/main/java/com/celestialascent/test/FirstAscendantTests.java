@@ -134,8 +134,8 @@ public final class FirstAscendantTests {
             DifficultyWiringTests.near(h, 3.0, k.getBbHeight(), 1e-6, "3 high");
             CoreTests.eq(h, 0xF2D58A, k.stageColor(), "his bar, banner and zones in pale gold");
             CoreTests.eq(h, null, k.ownMinionType(), "no boss minions: his echoes are his own (Task 15)");
-            DifficultyWiringTests.near(h, 1, k.stageSize(), 1e-9, "no stage growth (decision E4h)");
-            DifficultyWiringTests.near(h, 1, k.stageScale(0), 1e-9, "no stage growth (decision E4h)");
+            DifficultyWiringTests.near(h, 1, k.stageSize(), 1e-9, "no stage growth (decision E4h): the knight's scale, 1");
+            DifficultyWiringTests.near(h, 1, k.stageScale(0), 1e-9, "no stage growth (decision E4h): the knight's scale, 1");
         } finally {
             k.discard();
         }

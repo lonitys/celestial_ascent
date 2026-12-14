@@ -2672,6 +2672,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return from + (to - from) * t;
     }
 
+    /**
+     * Client: how much larger than its renderer's own the boss's shadow is drawn now (client.BossRenderer). 1 for every
+     * boss: their stage growth leaves the shadow as it is. A boss that grows to another size altogether (the First
+     * Ascendant's giant) follows its scale.
+     */
+    public float shadowScale(float partialTick) {
+        return 1f;
+    }
+
     /** Vanilla caps the max-health attribute at 1024; health beyond that becomes damage resistance. */
     public static final double ATTRIBUTE_CAP = 1024;
 

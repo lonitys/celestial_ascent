@@ -49,9 +49,11 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.BossEvent;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.MoverType;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
@@ -149,10 +151,68 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     /** His echoes are his own ({@link Echoes}): the framework's stage-change minions stay off. */
     @Override protected boolean minionsOnStageChange() { return false; }
 
-    /** No stage growth (decision E4h): B3b's ascended form scales him its own way. */
-    @Override public float stageSize() { return 1; }
-    @Override public float stageScale(float partialTick) { return 1; }
-    @Override protected void exportStageSize(BossTimings.Extras x) { x.point("stage_size", new double[]{1.0, 1.0, 1.0, 1.0}); }
+    /**
+     * The giant's scale (spec §2.3: from about 3 to about 9 blocks): his form's scale in his ascended form. Model, hitbox
+     * and eyes follow it ({@link #formScale}).
+     */
+    public static final float GIANT_SCALE = 3.0f;
+    /**
+     * His form's scale (decision C): his own synced value, not the vanilla scale attribute (spec §4.3: the 1.20.x targets
+     * lack it). 1 for the knight. Saved as {@code Scale}.
+     */
+    private static final EntityDataAccessor<Float> SCALE = SynchedEntityData.defineId(FirstAscendant.class, EntityDataSerializers.FLOAT);
+    /** Client: his form's scale at the end of the last two ticks, to ease his growth between them ({@link #stageScale}). */
+    private float formScaleO = 1, formScaleNow = 1;
+
+    /** His form's scale now: 1 as the knight, up to {@link #GIANT_SCALE} as the giant. */
+    public float formScale() {
+        return entityData.get(SCALE);
+    }
+
+    /**
+     * His form's scale set (server), kept from 1 to {@link #GIANT_SCALE}: his hitbox, eye height and name tag follow at once
+     * ({@link #onSyncedDataUpdated} refreshes his dimensions here and on each client as the value arrives).
+     */
+    public void setFormScale(float scale) {
+        float s = Mth.clamp(scale, 1f, GIANT_SCALE);
+        if (entityData.get(SCALE) != s) entityData.set(SCALE, s);
+    }
+
+    /** The type's dimensions (0.9 x 3) times his form's scale (2.7 x 9 as the giant). */
+    @Override
+    protected EntityDimensions getDefaultDimensions(Pose pose) {
+        EntityDimensions d = super.getDefaultDimensions(pose);
+        return entityData == null ? d : d.scale(formScale());
+    }
+
+    /** His scale changed: his dimensions with it, on the server and on each client. */
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (!SCALE.equals(key)) return;
+        refreshDimensions();
+        if (level().isClientSide && tickCount <= 1) formScaleO = formScaleNow = formScale(); // a giant coming into view: no growth
+    }
+
+    /** His form's scale from the last tick, for {@link #stageScale}; then the framework's tick. */
+    @Override
+    public void tick() {
+        formScaleO = formScaleNow;
+        formScaleNow = formScale();
+        super.tick();
+    }
+
+    /** His model's size: his form's scale (no stage growth of the framework's: decision E4h). */
+    @Override public float stageSize() { return formScale(); }
+
+    /** His drawn scale, eased between his last two ticks (so the break's growth runs smooth at any frame rate). */
+    @Override public float stageScale(float partialTick) { return Mth.lerp(partialTick, formScaleO, formScaleNow); }
+
+    /** His shadow grows with him. */
+    @Override public float shadowScale(float partialTick) { return stageScale(partialTick); }
+
+    /** The model's size per stage for the art scripts: the knight's 1 through the realms, the giant's in his ascended form. */
+    @Override protected void exportStageSize(BossTimings.Extras x) { x.point("stage_size", new double[]{1.0, 1.0, 1.0, 1.0, GIANT_SCALE}); }
 
     /** The most echoes alive at his tier: 3, from tier IV on 4. */
     public int echoCap() {
@@ -208,6 +268,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     protected void defineSynchedData(SynchedEntityData.Builder b) {
         super.defineSynchedData(b);
         b.define(BLADE_ELEMENT, (byte) -1);
+        b.define(SCALE, 1f);
     }
 
     /**
@@ -1414,6 +1475,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         if (runId != null) tag.putUUID("RunId", runId);
+        tag.putFloat("Scale", formScale());
         if (realmUp >= 0) {
             CompoundTag realm = new CompoundTag();
             realm.putInt("Phase", realmUp);
@@ -1431,6 +1493,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         runId = tag.hasUUID("RunId") ? tag.getUUID("RunId") : null;
+        setFormScale(tag.contains("Scale") ? tag.getFloat("Scale") : 1f);
         pendingRealm = tag.contains("Realm", Tag.TAG_COMPOUND) ? tag.getCompound("Realm").copy() : null;
     }
 }

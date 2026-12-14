@@ -25,6 +25,8 @@ import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> {
     /** Texture per stage: &lt;name&gt;.png, &lt;name&gt;_stage2.png, &lt;name&gt;_stage3.png (tools/art/bosses/gen_stages.py). */
     private final ResourceLocation[] stageTextures;
+    /** The shadow's radius the boss was registered with; {@link #render} scales it by {@link CelestialBoss#shadowScale}. */
+    private final float baseShadow;
 
     public BossRenderer(EntityRendererProvider.Context ctx, String name, float shadow) {
         this(ctx, name, shadow, true);
@@ -37,6 +39,7 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
     public BossRenderer(EntityRendererProvider.Context ctx, String name, float shadow, boolean stageTextures) {
         super(ctx, new HeadLookModel<>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, name), CelestialBoss::headLooks));
         this.shadowRadius = shadow;
+        this.baseShadow = shadow;
         addRenderLayer(new AutoGlowingGeoLayer<>(this)); // glow masks follow the stage texture (<texture>_glowmask.png)
         ResourceLocation base = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/" + name + ".png");
         this.stageTextures = stageTextures ? new ResourceLocation[]{base,
@@ -49,6 +52,7 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
     @Override
     public void render(T entity, float entityYaw, float partialTick, PoseStack poseStack, net.minecraft.client.renderer.MultiBufferSource bufferSource,
                        int packedLight) {
+        shadowRadius = baseShadow * entity.shadowScale(partialTick); // read for this entity, after its render
         super.render(entity, entityYaw, partialTick, poseStack, bufferSource, packedLight);
         if (entity.wardShell(partialTick) <= 0) return;
         ResourceLocation model = getGeoModel().getModelResource(entity);
