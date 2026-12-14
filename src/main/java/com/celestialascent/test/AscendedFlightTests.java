@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.finale.FinaleMotion;
 import com.celestialascent.boss.BossAi;
@@ -23,14 +24,16 @@ public final class AscendedFlightTests {
     /**
      * A knight loaded straight into stage 5 is the ascended form at his first AI step (no break ran): no gravity, the
      * giant's scale, the sky free, flying (the AI's flying rule off), saved as such. He does not walk: he drifts to about 5
-     * above his target's floor, 8 blocks from it toward his home, and holds there. The sky open over the test: the giant,
-     * 9 high, hovers above the template's 10.
+     * above his target's floor, 8 blocks from it toward his home, and holds there. Saved and loaded again (his tag without
+     * vanilla's NoGravity), his first AI step sets him up anew: the ascended form, the sky free, no gravity, the giant. The
+     * sky open over the test: the giant, 9 high, hovers above the template's 10.
      */
     @GameTest(template = CoreTests.FLOOR, batch = FLIGHT, timeoutTicks = 200, skyAccess = true)
     public static void aKnightLoadedIntoStageFiveIsTheFlyingGiant(GameTestHelper h) {
         FirstAscendant k = AscendantKitTests.knight(h, new BlockPos(8, 2, 8), FirstAscendant.ASCENDED);
         ServerPlayer p = AscendantKitTests.victim(h, new Vec3(8.5, 2, 13.5));
         AscendantKitTests.target(h, k, p);
+        FirstAscendant[] back = {null};
         h.runAfterDelay(3, () -> {
             h.assertTrue(k.isNoGravity(), "no gravity in his ascended form");
             h.assertTrue(k.flies(), "he flies: the AI's flying rule is off");
@@ -44,6 +47,52 @@ public final class AscendedFlightTests {
             Vec3 spot = h.absoluteVec(new Vec3(8.5, 2 + FinaleMotion.HOVER_HEIGHT, 13.5 - FinaleMotion.HOVER_OFFSET));
             h.assertTrue(k.position().distanceTo(spot) < 0.5, "hovering at " + h.relativeVec(k.position()) + ", not near " + h.relativeVec(spot));
             h.assertTrue(k.getNavigation().isDone(), "no path walked: his chase goal stays off");
+            CompoundTag tag = k.saveWithoutId(new CompoundTag());
+            tag.remove("NoGravity"); // his own setup must take gravity away again
+            k.discard();
+            FirstAscendant b = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+            b.load(tag);
+            h.assertFalse(b.isNoGravity(), "loaded with gravity");
+            h.assertTrue(h.getLevel().addFreshEntity(b), "loaded again");
+            TrialTestKit.afterTest(h, b::discard);
+            AiRuleTests.idle(b);
+            back[0] = b;
+        });
+        h.runAfterDelay(93, () -> {
+            FirstAscendant b = back[0];
+            h.assertTrue(b.finale().ascended() && b.finale().skyFree(), "loaded: his ascended form, the sky free");
+            h.assertTrue(b.isNoGravity(), "loaded: no gravity after his first AI step");
+            DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, b.formScale(), 1e-6, "loaded: the giant");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Off a throne under a roof too low for the giant, his guard never sets him in blocks. The roof is the template's
+     * barrier ceiling at y 11, one block thick (the sky stays closed here on purpose: the ceiling is the case): the giant,
+     * 9 high, fits on the floor (y 2 to 11) but nowhere in his bounds (his feet from his home + 2 up). Standing 4 west of
+     * his home, below his floor, he is out of his bounds: his guard walks from the nearest spot inside them toward his
+     * centre, finds no spot clear and leaves him where he stands, at rest, searching again once a second.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = FLIGHT, timeoutTicks = 100)
+    public static void underALowRoofHisGuardNeverSetsHimInBlocks(GameTestHelper h) {
+        FirstAscendant k = AscendantKitTests.knight(h, new BlockPos(4, 2, 8), FirstAscendant.ASCENDED);
+        k.setHome(h.absolutePos(new BlockPos(8, 2, 8)));
+        Vec3 stood = h.absoluteVec(new Vec3(4.5, 2, 8.5));
+        double roof = h.absolutePos(new BlockPos(0, 11, 0)).getY();
+        h.assertFalse(k.finale().motion().inBounds(k.position()), "below his floor: out of his bounds, so his guard looks");
+        Runnable clear = () -> {
+            h.assertTrue(h.getLevel().noCollision(k), "his body is clear, at " + h.relativeVec(k.position()));
+            h.assertTrue(k.getBoundingBox().maxY <= roof + 1e-6, "not into the roof or the ceiling: his top " + (k.getBoundingBox().maxY - roof) + " from it");
+            h.assertTrue(k.position().distanceTo(stood) < 1e-6, "where he stood: " + h.relativeVec(k.position()));
+            CoreTests.eq(h, Vec3.ZERO, k.getDeltaMovement(), "at rest");
+        };
+        h.runAfterDelay(3, () -> {
+            DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, k.formScale(), 1e-6, "the giant");
+            clear.run();
+        });
+        h.runAfterDelay(3 + 2 * FinaleMotion.SCENE_GUARD_EVERY, () -> { // after two searches more
+            clear.run();
             h.succeed();
         });
     }

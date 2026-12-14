@@ -1084,21 +1084,42 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         move(MoverType.SELF, by);
     }
 
-    /** Whether he flies now: his ascended form (the AI's flying rule is off for him then). For the tests. */
+    /**
+     * Whether he flies now: his ascended form (the AI's flying rule is off for him then). For the tests. Server only: the
+     * ascended state is not synced.
+     */
     public boolean flies() {
         return canFlyToTarget();
     }
 
-    /** In his ascended form he flies after fliers (decision F): the AI's flying rule never grounds them. */
+    /**
+     * In his ascended form he flies after fliers (decision F): the AI's flying rule never grounds them. Server only: the
+     * ascended state is not synced.
+     */
     @Override
     protected boolean canFlyToTarget() {
         return phase() >= ASCENDED && finale.ascended();
     }
 
-    /** In his ascended form he flies by his velocity alone (as FlyingBoss), moved with collision, keeping 0.91 of it. */
+    /**
+     * The hiding rule's answer (the framework's: a blink beside the hidden target), and in flight his guard at once, so he
+     * is back inside his flight's bounds before the same AI step picks a move: a stage-5 move never starts from the
+     * target's feet.
+     */
+    @Override
+    protected boolean onTargetHidden(LivingEntity target) {
+        boolean answered = super.onTargetHidden(target);
+        if (answered && flies()) finale.motion().guard();
+        return answered;
+    }
+
+    /**
+     * In his ascended form he flies by his velocity alone (as FlyingBoss), moved with collision, keeping 0.91 of it; with
+     * no AI (NoAi) he stays still, as vanilla keeps every mob it does not control.
+     */
     @Override
     public void travel(Vec3 input) {
-        if (!canFlyToTarget()) {
+        if (!canFlyToTarget() || !isControlledByLocalInstance()) {
             super.travel(input);
             return;
         }

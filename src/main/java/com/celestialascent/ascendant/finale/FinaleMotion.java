@@ -11,8 +11,9 @@ import org.jetbrains.annotations.Nullable;
 /**
  * His flight in his ascended form (decision F), by his velocity alone (FirstAscendant.travel moves him by it with
  * collision and keeps 0.91 of it, as FlyingBoss). Outside scenes, with no attack running and not staggered, he drifts to
- * his hover spot ({@link #hoverSpot}) facing his target; otherwise he holds. A guard keeps him in his bounds
- * ({@link #guard}): each AI step, once a second in a scene (not while the break's lift moves him, {@link Finale#lifting}).
+ * his hover spot ({@link #hoverSpot}) facing his target; otherwise, and in scenes, he holds. A guard keeps him in his
+ * bounds ({@link #guard}): each AI step, once a second in a scene (not while the break's lift moves him,
+ * {@link Finale#lifting}), and once a second while no clear spot inside them was found.
  */
 public final class FinaleMotion {
     /** His bounds: within 28 (flat) of the centre; his feet from its y + 2 to its y + 24. */
@@ -24,11 +25,16 @@ public final class FinaleMotion {
     public static final double HOVER_HEIGHT = 5, HOVER_OFFSET = 8;
     /** At most this far a tick toward his hover spot; holding, he keeps this share of his speed a tick. */
     public static final double DRIFT = 0.35, HOLD = 0.6;
-    /** In a scene the guard looks once a second. */
+    /** In a scene the guard looks once a second; after a search that found no clear spot, so does every AI step's. */
     public static final int SCENE_GUARD_EVERY = 20;
 
     private final FinaleHost host;
     private final Finale finale;
+    /**
+     * Not saved: the game time before which an AI step's guard does not search again, after a search found no clear spot
+     * (a giant under a roof too low for him would otherwise test dozens of big boxes every step).
+     */
+    private long searchAgainAt;
 
     FinaleMotion(FinaleHost host, Finale finale) {
         this.host = host;
@@ -40,11 +46,13 @@ public final class FinaleMotion {
         CelestialBoss b = host.boss();
         if (b.inScene()) {
             // In a scene the guard looks once a second, but not while the break's lift moves him: it starts on his floor,
-            // below the guard's C.y + 2.
+            // below the guard's C.y + 2. He holds: the break's beats move him by moveSelf and teleports, never by his
+            // velocity, so the hold never fights them.
             if (b.tickCount % SCENE_GUARD_EVERY == 0 && !finale.lifting()) guard();
+            hold();
             return;
         }
-        guard();
+        if (host.level().getGameTime() >= searchAgainAt) guard();
         if (b.isStaggered() || b.currentAttack() != null || target == null || !target.isAlive()) {
             hold();
             return;
@@ -62,7 +70,7 @@ public final class FinaleMotion {
 
     /**
      * Where he hovers for {@code t}: {@link #HOVER_HEIGHT} over its floor ({@link Finale#finaleGround}; over the target
-     * itself if it flies), {@link #HOVER_OFFSET} (flat) from it toward the centre (away from him for a target on the
+     * itself if it flies), {@link #HOVER_OFFSET} (flat) from it toward the centre (toward him for a target on the
      * centre's column), inside his bounds ({@link #clamp}).
      */
     public Vec3 hoverSpot(LivingEntity t) {
@@ -91,21 +99,34 @@ public final class FinaleMotion {
     }
 
     /**
-     * He is put back inside his bounds when he is out of them (decision D: he never falls in stage 5): onto the nearest
-     * spot inside, then a block at a time toward the centre until his body is clear there (a gate's pillar at the rim),
-     * at rest, his fall forgotten.
+     * He is put back inside his bounds when he is out of them (decision D: he never falls in stage 5), never into a block:
+     * the nearest spot inside, then a block at a time toward the centre's C.y + 3 (the whole walk, the rim at his ceiling
+     * included), to the first spot where his body is clear (a gate's pillar at the rim), at rest, his fall forgotten.
+     * Where no spot on the way is clear (a roof too low for him), he stays where he is, at rest, and an AI step's guard
+     * searches again only after {@link #SCENE_GUARD_EVERY} ticks.
      */
     public void guard() {
         Vec3 at = host.position();
         if (inBounds(at)) return;
-        Vec3 to = clamp(at);
         Vec3 c = clamp(Vec3.atBottomCenterOf(finale.centre()).add(0, FLIGHT_FLOOR + 1, 0));
         AABB box = host.getBoundingBox();
-        for (int i = 0; i < (int) FLIGHT_RADIUS && !host.level().noCollision(host.boss(), box.move(to.subtract(at))); i++) {
+        Vec3 to = clamp(at);
+        for (int i = 0, n = (int) Math.ceil(to.distanceTo(c)) + 1; i <= n; i++) {
+            if (host.level().noCollision(host.boss(), box.move(to.subtract(at)))) {
+                host.teleportTo(to.x, to.y, to.z);
+                rest();
+                searchAgainAt = 0;
+                return;
+            }
+            if (to.equals(c)) break;
             Vec3 in = c.subtract(to);
             to = in.length() <= 1 ? c : to.add(in.normalize());
         }
-        host.teleportTo(to.x, to.y, to.z);
+        rest(); // nowhere clear inside his bounds: he stays, at rest
+        searchAgainAt = host.level().getGameTime() + SCENE_GUARD_EVERY;
+    }
+
+    private void rest() {
         host.setDeltaMovement(Vec3.ZERO);
         host.resetFallDistance();
     }
