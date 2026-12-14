@@ -2,6 +2,8 @@ package com.celestialascent.ascendant;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.VoidWraith;
+import com.celestialascent.ascendant.finale.Finale;
+import com.celestialascent.ascendant.finale.FinaleHost;
 import com.celestialascent.ascendant.realm.ElementsRealm;
 import com.celestialascent.ascendant.realm.ElementsRealm.Element;
 import com.celestialascent.ascendant.realm.EnderRealm;
@@ -12,6 +14,7 @@ import com.celestialascent.ascendant.realm.VoidRealm;
 import com.celestialascent.boss.ArenaEditData;
 import com.celestialascent.boss.ArenaEdits;
 import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.BossChaseGoal;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.BossKnockback;
 import com.celestialascent.boss.BossMinion;
@@ -90,7 +93,7 @@ import static com.celestialascent.ascendant.KnightMotion.flat;
  * {@link VoidRealm}); he runs the machinery they share and offers them his services ({@link RealmHost}). His echoes
  * ({@link Echoes}) arrive with each realm and vanish with it.
  */
-public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHost {
+public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHost {
     public static final double BASE_HEALTH = 4000;
     /**
      * B3a's temporary end (decision A): reaching the break kills him instead of starting stage 5's TRANSITION, with the
@@ -135,7 +138,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
 
     /**
      * His base kit (decision E3: phases 1 to 4, indices 0 to 3) and its combo; Tasks 11 to 14 add each realm's two moves.
-     * The framework's constructor calls this before his own fields are initialised: the realms are made here.
+     * The framework's constructor calls this before his own fields are initialised: the realms are made here. His ascended
+     * form's state ({@link Finale}) is made here too.
      */
     @Override
     protected void registerAttacks() {
@@ -144,6 +148,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         ender = new EnderRealm(this);
         stars = new StarsRealm(this);
         voids = new VoidRealm(this);
+        finale = new Finale(this);
         for (KnightRealm r : List.of(elements, ender, stars, voids)) r.registerMoves(attacks);
         combos.add(BossCombo.of(COMBO, "ascendant_lunge", "crown_combo", "verdict").weight(8).cooldown(300).range(6, 24));
     }
@@ -1033,9 +1038,59 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
     private EnderRealm ender;
     private StarsRealm stars;
     private VoidRealm voids;
+    /** His ascended form (stage 5), one for his whole life: made in {@link #registerAttacks}, so it has no initialiser. */
+    private Finale finale;
 
     public int realmUp() {
         return realmUp;
+    }
+
+    @Override
+    public Finale finale() {
+        return finale;
+    }
+
+    @Override
+    public void moveSelf(Vec3 by) {
+        move(MoverType.SELF, by);
+    }
+
+    /** Whether he flies now: his ascended form (the AI's flying rule is off for him then). For the tests. */
+    public boolean flies() {
+        return canFlyToTarget();
+    }
+
+    /** In his ascended form he flies after fliers (decision F): the AI's flying rule never grounds them. */
+    @Override
+    protected boolean canFlyToTarget() {
+        return phase() >= ASCENDED && finale.ascended();
+    }
+
+    /** In his ascended form he flies by his velocity alone (as FlyingBoss), moved with collision, keeping 0.91 of it. */
+    @Override
+    public void travel(Vec3 input) {
+        if (!canFlyToTarget()) {
+            super.travel(input);
+            return;
+        }
+        move(MoverType.SELF, getDeltaMovement());
+        setDeltaMovement(getDeltaMovement().scale(0.91));
+    }
+
+    /**
+     * The framework's goals, but his chase walks only the knight (decision F): in his ascended form he flies
+     * ({@link Finale}). The framework's constructor calls this before his fields exist: the goal reads them when it runs.
+     */
+    @Override
+    protected void registerGoals() {
+        super.registerGoals();
+        goalSelector.removeAllGoals(g -> g instanceof BossChaseGoal);
+        goalSelector.addGoal(2, new BossChaseGoal(this) {
+            @Override
+            public boolean canUse() {
+                return !canFlyToTarget() && super.canUse();
+            }
+        });
     }
 
     /** The realm of realm phase {@code p} (0 to 3), or null for none. */
@@ -1450,7 +1505,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
 
     /**
      * Health set below the break some other way (a command): the fight ends at the next AI step, before any stage change.
-     * Each step ends with the blade's element synced to the clients ({@link #bladeElement}).
+     * In stage 5 his ascended form takes its step after the framework's ({@link Finale#step}). Each step ends with the
+     * blade's element synced to the clients ({@link #bladeElement}).
      */
     @Override
     protected void customServerAiStep() {
@@ -1459,6 +1515,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
             return;
         }
         super.customServerAiStep();
+        finale.step(getTarget());
         syncBlade();
     }
 
@@ -1476,6 +1533,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         super.addAdditionalSaveData(tag);
         if (runId != null) tag.putUUID("RunId", runId);
         tag.putFloat("Scale", formScale());
+        finale.save(tag);
         if (realmUp >= 0) {
             CompoundTag realm = new CompoundTag();
             realm.putInt("Phase", realmUp);
@@ -1494,6 +1552,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, RealmHos
         super.readAdditionalSaveData(tag);
         runId = tag.hasUUID("RunId") ? tag.getUUID("RunId") : null;
         setFormScale(tag.contains("Scale") ? tag.getFloat("Scale") : 1f);
+        finale.load(tag);
         pendingRealm = tag.contains("Realm", Tag.TAG_COMPOUND) ? tag.getCompound("Realm").copy() : null;
     }
 }
