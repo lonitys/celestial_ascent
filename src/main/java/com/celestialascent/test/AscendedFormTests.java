@@ -24,7 +24,9 @@ public final class AscendedFormTests {
      * His scale is his own synced value (not the vanilla attribute): his hitbox and eye height follow it at once, kept
      * between 1 and the giant's 3 (0.9 x 3 to 2.7 x 9); it is saved as Scale and a load grows the box again; his model's
      * size (stageSize) is the scale, and his timings carry the giant's size as their fifth stage_size. Placed in the level,
-     * he ticks, so his drawn scale and his shadow (shadowScale) follow the scale from his next tick.
+     * he ticks, so his drawn scale and his shadow (shadowScale) follow the scale from his next tick, eased between his last
+     * two ticks' scales. A scale that is not finite, set or hand-edited into his save (or saved as no float), is the
+     * knight's 1.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SCALE)
     public static void hisHitboxAndEyesFollowHisScale(GameTestHelper h) {
@@ -44,9 +46,19 @@ public final class AscendedFormTests {
         DifficultyWiringTests.near(h, 9.0, k.getBbHeight(), 1e-5, "and 9 high");
         k.setFormScale(10f);
         DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, k.formScale(), 1e-6, "never past the giant");
+        k.setFormScale(Float.NaN);
+        DifficultyWiringTests.near(h, 1, k.formScale(), 1e-6, "NaN: the knight");
+        k.setFormScale(Float.POSITIVE_INFINITY);
+        DifficultyWiringTests.near(h, 1, k.formScale(), 1e-6, "infinite: the knight");
         k.setFormScale(0.2f);
         DifficultyWiringTests.near(h, 1, k.formScale(), 1e-6, "never under the knight");
+        // From 1 to the giant in one step: his next tick eases between the two (the last tick's 1, this tick's 3).
         k.setFormScale(FirstAscendant.GIANT_SCALE);
+        h.runAfterDelay(1, () -> {
+            DifficultyWiringTests.near(h, 1, k.stageScale(0f), 1e-6, "eased: the last tick's scale at 0");
+            DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, k.stageScale(1f), 1e-6, "eased: this tick's scale at 1");
+            DifficultyWiringTests.near(h, 2, k.stageScale(0.5f), 1e-6, "eased: halfway between them at 0.5");
+        });
         h.runAfterDelay(2, () -> {
             DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, k.stageScale(1f), 1e-6, "his drawn scale follows his scale");
             DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, k.shadowScale(1f), 1e-6, "his shadow follows his scale");
@@ -65,6 +77,16 @@ public final class AscendedFormTests {
         TrialTestKit.afterTest(h, b3a::discard);
         b3a.load(old);
         DifficultyWiringTests.near(h, 1, b3a.formScale(), 1e-6, "a save without Scale is the knight");
+        CompoundTag edited = tag.copy();
+        edited.putFloat("Scale", Float.NaN);
+        FirstAscendant nan = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        TrialTestKit.afterTest(h, nan::discard);
+        nan.load(edited);
+        DifficultyWiringTests.near(h, 1, nan.formScale(), 1e-6, "a hand-edited NaN Scale: the knight");
+        DifficultyWiringTests.near(h, 3.0, nan.getBbHeight(), 1e-5, "and his box the knight's");
+        edited.putInt("Scale", 3);
+        nan.load(edited);
+        DifficultyWiringTests.near(h, 1, nan.formScale(), 1e-6, "a Scale that is no float: the knight");
         JsonArray size = BossTimings.of(k).getAsJsonObject("points").getAsJsonArray("stage_size");
         CoreTests.eq(h, 5, size.size(), "five stage sizes");
         DifficultyWiringTests.near(h, 1, size.get(3).getAsDouble(), 1e-9, "the Void realm's: 1");

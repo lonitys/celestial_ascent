@@ -166,7 +166,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
      * lack it). 1 for the knight. Saved as {@code Scale}.
      */
     private static final EntityDataAccessor<Float> SCALE = SynchedEntityData.defineId(FirstAscendant.class, EntityDataSerializers.FLOAT);
-    /** Client: his form's scale at the end of the last two ticks, to ease his growth between them ({@link #stageScale}). */
+    /**
+     * His form's scale at the end of the last two ticks, kept on both sides by {@link #tick}: a client eases his growth
+     * between them ({@link #stageScale}); the server's copy is the one the tests read.
+     */
     private float formScaleO = 1, formScaleNow = 1;
 
     /** His form's scale now: 1 as the knight, up to {@link #GIANT_SCALE} as the giant. */
@@ -175,11 +178,12 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     }
 
     /**
-     * His form's scale set (server), kept from 1 to {@link #GIANT_SCALE}: his hitbox, eye height and name tag follow at once
+     * His form's scale set (server), kept from 1 to {@link #GIANT_SCALE} (a value that is not finite, NaN or infinite, is
+     * the knight's 1: the clamp would pass NaN through): his hitbox, eye height and name tag follow at once
      * ({@link #onSyncedDataUpdated} refreshes his dimensions here and on each client as the value arrives).
      */
     public void setFormScale(float scale) {
-        float s = Mth.clamp(scale, 1f, GIANT_SCALE);
+        float s = Mth.clamp(Float.isFinite(scale) ? scale : 1f, 1f, GIANT_SCALE);
         if (entityData.get(SCALE) != s) entityData.set(SCALE, s);
     }
 
@@ -1551,7 +1555,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         runId = tag.hasUUID("RunId") ? tag.getUUID("RunId") : null;
-        setFormScale(tag.contains("Scale") ? tag.getFloat("Scale") : 1f);
+        setFormScale(tag.contains("Scale", Tag.TAG_FLOAT) ? tag.getFloat("Scale") : 1f);
         finale.load(tag);
         pendingRealm = tag.contains("Realm", Tag.TAG_COMPOUND) ? tag.getCompound("Realm").copy() : null;
     }
