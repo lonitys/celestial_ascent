@@ -611,6 +611,7 @@ public class LangGen extends LanguageProvider {
         add("constellation.celestialascent.crown", "The Crown");
         add("jei.celestialascent.where.zenith", "Use a Zenith Sigil on the Ascension Altar once you have beaten the Void Sovereign: the ascent leads up to the Zenith's throne.");
         add("message.celestialascent.zenith.sky_bound", "The First Ascendant binds the sky.");
+        add("message.celestialascent.zenith.sky_free", "The sky is free");
         add("message.celestialascent.hint.riposte_stance", "His blade is raised: hold back, every blow is answered!");
         add("message.celestialascent.hint.blade_frost", "His blade turns to frost: its hits slow!");
         add("message.celestialascent.hint.blade_tide", "His blade turns to tide: its hits throw you back!");

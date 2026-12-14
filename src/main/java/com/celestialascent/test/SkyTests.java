@@ -103,8 +103,8 @@ public final class SkyTests {
     }
 
     /**
-     * Leaving the arena, leaving the run, his stage 5 and the fight's end (his death, then the return: spec §2.5) each
-     * release the sky at the next tick; from his death on it stays free at every tick, through the return.
+     * Leaving the arena, leaving the run, his sky freed at the break's beat and the fight's end (his death, then the return:
+     * spec §2.5) each release the sky at the next tick; from his death on it stays free at every tick, through the return.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SKY, timeoutTicks = 400)
     public static void releasedOnEveryWayOut(GameTestHelper h) {
@@ -145,12 +145,16 @@ public final class SkyTests {
             t.putInt("Phase", FirstAscendant.ASCENDED);
             k.load(t);
             SkyBinding.tick(q);
-            h.assertTrue(mayFly(q), "his stage 5 frees the sky (B3b)");
+            h.assertFalse(mayFly(q), "his stage 5 before the break's beat: still bound");
+            t.putBoolean("SkyFree", true);
+            k.load(t);
+            SkyBinding.tick(q);
+            h.assertTrue(mayFly(q), "his stage 5 from the break's beat on frees the sky");
             k.load(realms);
             SkyBinding.tick(q);
             h.assertFalse(mayFly(q), "back in his realms: bound again");
             ZenithTestKit.defeat(k, q);
-            h.assertTrue(k.isDeadOrDying(), "he fell at the break");
+            h.assertTrue(k.isDeadOrDying(), "he fell in his ascended form");
             SkyBinding.tick(q);
             h.assertTrue(mayFly(q), "his death frees the sky at the next tick");
         });

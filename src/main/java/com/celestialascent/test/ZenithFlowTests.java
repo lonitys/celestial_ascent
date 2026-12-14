@@ -97,7 +97,7 @@ public final class ZenithFlowTests {
             if (struck[0] || k == null || k.tickCount < 1) return;
             struck[0] = true;
             ZenithTestKit.defeat(k, a, b, gone);
-            h.assertTrue(k.isDeadOrDying(), "he fell to the blow past the break");
+            h.assertTrue(k.isDeadOrDying(), "he fell in his ascended form");
             h.assertTrue(k.eligiblePlayers().containsAll(List.of(a, b, gone)), "all three hold a loot share");
             // Out of the arena during his death scene: out of the run at the flow's next step, so not paid (decision H).
             gone.teleportTo(level, altar.pos().getX() + 0.5, altar.pos().getY() + 1, altar.pos().getZ() + 0.5, 0, 0);
@@ -155,7 +155,7 @@ public final class ZenithFlowTests {
             if (struck[0] || k == null || k.tickCount < 1) return;
             struck[0] = true;
             ZenithTestKit.defeat(k, p);
-            h.assertTrue(k.isDeadOrDying(), "he fell to the blow past the break");
+            h.assertTrue(k.isDeadOrDying(), "he fell in his ascended form");
         });
         h.succeedWhen(() -> {
             h.assertTrue(returning[0], "the owed Spark was checked while returning");

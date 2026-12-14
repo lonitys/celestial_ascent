@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossCombo;
 import com.celestialascent.boss.CelestialBoss;
@@ -44,10 +45,11 @@ public final class RageTests {
     @GameTest(template = CoreTests.FLOOR, batch = RAGE, timeoutTicks = 100)
     public static void everyBossRagesBelowAQuarterAtTierFive(GameTestHelper h) {
         for (String boss : BossReference.BOSSES) {
-            if (boss.equals("first_ascendant")) continue; // B3a: below 25 % lies past his temporary end at 40 %; B3b restores his case
             EntityType<?> type = EarlierMovesTests.type(boss);
+            // Below a quarter lies in the boss's last stage: the ten's third (index 2), his ascended form (index 4).
+            int stage = boss.equals("first_ascendant") ? FirstAscendant.ASCENDED : 2;
             @SuppressWarnings("unchecked")
-            CelestialBoss b = MoreAddsTests.inStage(h, (EntityType<CelestialBoss>) type, 2, new BlockPos(8, 1, 11));
+            CelestialBoss b = MoreAddsTests.inStage(h, (EntityType<CelestialBoss>) type, stage, new BlockPos(8, 1, 11));
             b.retune(BossTuning.legacy().withPerPlayer(0)); // no safety net to hold the nick back
             b.setAscensionTier(AscensionTier.IV);
             b.setHealth(b.getMaxHealth() * 0.26f);

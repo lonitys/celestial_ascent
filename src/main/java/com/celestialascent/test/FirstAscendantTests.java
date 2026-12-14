@@ -34,7 +34,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
-/** B3a Task 6: the First Ascendant's identity, his stages, the temporary end at 40 %, his run link and The Crown. */
+/** The First Ascendant's identity, his stages, the break at 40 %, his run link and The Crown. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class FirstAscendantTests {
@@ -142,47 +142,45 @@ public final class FirstAscendantTests {
         h.succeed();
     }
 
-    /** B3a's temporary end: a hit that takes him to 40 % or below kills him with the DEATH scene, credited to its dealer. */
+    /**
+     * At 40 % his armour breaks (no longer B3a's end): a blow past it is a hit like any (the 8 % cap; his absorption is
+     * his), and his next AI step begins his break, a TRANSITION of 140 ticks into stage 5, alive.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = SKELETON, timeoutTicks = 60)
-    public static void theBreakEndsTheFight(GameTestHelper h) {
+    public static void theBreakBeginsHisAscendedForm(GameTestHelper h) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 5.5));
+        TrialTestKit.afterTest(h, () -> CoreTests.removePlayers(h, p));
         FirstAscendant k = MoreAddsTests.inStage(h, Ascendant.FIRST_ASCENDANT.get(), 3, new BlockPos(8, 2, 8));
-        try {
-            k.retune(BossTuning.legacy().withPerPlayer(0)); // no safety net to hold the blow back
-            k.setHealth(k.getMaxHealth() * 0.60f);
-            k.invulnerableTime = 0;
-            k.hurt(p.damageSources().playerAttack(p), 1e6f); // the 8 % cap: 60 % to above 50 %
-            h.assertFalse(k.isDeadOrDying(), "a hit that stays above 40 % is a hit");
-            k.setHealth(k.getMaxHealth() * 0.43f);
-            k.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(20); // absorption hearts must not keep him up after the blow
-            k.setAbsorptionAmount(20);
-            DifficultyWiringTests.near(h, 20, k.getAbsorptionAmount(), 1e-6, "20 absorption before the blow");
-            k.invulnerableTime = 0;
-            k.hurt(p.damageSources().playerAttack(p), 1e6f); // the 8 % cap: 43 % to below 40 %
-            h.assertTrue(k.isDeadOrDying(), "a hit past 40 % kills him (B3a's temporary end), his absorption too; health share "
-                    + k.getHealth() / k.getMaxHealth() + ", absorption " + k.getAbsorptionAmount());
-            CoreTests.eq(h, BossScene.DEATH, k.scene(), "with the normal DEATH scene");
-            CoreTests.eq(h, 3, k.phase(), "no stage 5: no TRANSITION began");
-            CoreTests.eq(h, p, k.getKillCredit(), "credited to the player who dealt the blow");
-        } finally {
-            k.discard();
-            CoreTests.removePlayers(h, p);
-        }
-        h.succeed();
+        TrialTestKit.afterTest(h, k::discard);
+        k.retune(BossTuning.legacy().withPerPlayer(0)); // no safety net to hold the blow back
+        k.setHealth(k.getMaxHealth() * 0.43f);
+        k.invulnerableTime = 0;
+        k.hurt(p.damageSources().playerAttack(p), 1e6f); // the 8 % cap: 43 % to below 40 %
+        h.assertFalse(k.isDeadOrDying(), "a blow past 40 % is a hit: health share " + k.getHealth() / k.getMaxHealth());
+        h.assertTrue(k.getHealth() / k.getMaxHealth() < FirstAscendant.BREAK, "below the break");
+        CoreTests.eq(h, 3, k.phase(), "his stage changes at his next AI step");
+        k.setNoAi(false);
+        h.runAfterDelay(3, () -> {
+            CoreTests.eq(h, FirstAscendant.ASCENDED, k.phase(), "stage 5");
+            CoreTests.eq(h, BossScene.TRANSITION, k.scene(), "his break's scene");
+            CoreTests.eq(h, FirstAscendant.BREAK_TICKS, k.sceneLength(), "140 ticks");
+            h.assertFalse(k.isDeadOrDying(), "alive");
+            h.succeed();
+        });
     }
 
-    /** Health set below 40 % some other way (a command) ends the fight at his next AI step, without stage 5. */
+    /** Health set below 40 % some other way (a command): his next AI step begins his break the same way. */
     @GameTest(template = CoreTests.FLOOR, batch = SKELETON, timeoutTicks = 60)
-    public static void aHealthSetBelowTheBreakEndsHimToo(GameTestHelper h) {
+    public static void aHealthSetBelowTheBreakBeginsItToo(GameTestHelper h) {
         FirstAscendant k = MoreAddsTests.inStage(h, Ascendant.FIRST_ASCENDANT.get(), 3, new BlockPos(8, 2, 8));
         TrialTestKit.afterTest(h, k::discard);
         k.setHealth(k.getMaxHealth() * 0.3f);
         k.setNoAi(false);
         h.runAfterDelay(3, () -> {
-            h.assertTrue(k.isDeadOrDying(), "his next AI step ends the fight");
-            CoreTests.eq(h, BossScene.DEATH, k.scene(), "the DEATH scene, not a TRANSITION");
-            CoreTests.eq(h, 3, k.phase(), "never stage 5 (index 4) in B3a");
+            CoreTests.eq(h, FirstAscendant.ASCENDED, k.phase(), "stage 5 (index 4)");
+            CoreTests.eq(h, BossScene.TRANSITION, k.scene(), "the break, not a death");
+            h.assertFalse(k.isDeadOrDying(), "alive");
             h.succeed();
         });
     }

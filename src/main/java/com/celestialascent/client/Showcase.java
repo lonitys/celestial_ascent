@@ -8797,7 +8797,10 @@ public final class Showcase {
         });
     }
 
-    /** The break (decision A): a blow past 40 % ends him with his DEATH scene and his loot; the return; the throne after. */
+    /**
+     * His death in his ascended form (loaded as his break leaves him, as ZenithTestKit.defeat), his DEATH scene and his
+     * loot; the return; the throne after.
+     */
     private static void b3aDeath() {
         step(40, "b3a_death", 0, 0, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
@@ -8807,15 +8810,24 @@ public final class Showcase {
             b3aHome(k);
             // 7 before him (he faces south), aimed at his feet: he stands above the scene's card, which holds most of it.
             b3aEyeAt(p, k.getX(), k.getY() + 2.2, k.getZ() + 7, k.getX(), k.getY() + 0.3, k.getZ());
-            // As ZenithTestKit.defeat: B1's safety net off for the blow, which the per-hit cap still takes past 40 %, and
-            // whose share (all he had left) is the camera's loot share.
+            // As ZenithTestKit.defeat: B1's safety net off for the blow, whose share (all he had left) is the camera's loot
+            // share.
             k.retune(com.celestialascent.boss.difficulty.BossTuning.legacy().withPerPlayer(0));
             var mobLoot = p.server.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT);
             if (b3aMobLootBefore == null) b3aMobLootBefore = mobLoot.get();
             mobLoot.set(true, p.server); // his payout at the scene's end is a loot drop; given back after it
-            k.setHealth(k.getMaxHealth() * (FirstAscendant.BREAK + 0.02f));
-            k.invulnerableTime = 0;
-            k.hurt(p.damageSources().playerAttack(p), 1e6f);
+            // As the break leaves him (ZenithTestKit.ascended), then a blow at 4 %: his death in stage 5.
+            net.minecraft.nbt.CompoundTag t = k.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+            t.putInt("Phase", FirstAscendant.ASCENDED);
+            t.putBoolean("Ascended", true);
+            t.putBoolean("SkyFree", true);
+            t.putFloat("Scale", FirstAscendant.GIANT_SCALE);
+            k.load(t);
+            k.setHealth(k.getMaxHealth() * 0.04f);
+            for (int i = 0; i < 3 && !k.isDeadOrDying(); i++) {
+                k.invulnerableTime = 0;
+                k.hurt(p.damageSources().playerAttack(p), 1e6f);
+            }
         });
         // Late in his DEATH scene, its card gone: kneeling over his planted blade.
         step(70, "b3a_death_kneel", 0, 0, CameraType.FIRST_PERSON, p -> {});

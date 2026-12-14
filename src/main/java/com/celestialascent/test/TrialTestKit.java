@@ -359,6 +359,8 @@ final class TrialTestKit {
     static final int K_LAMPS_RUN = 129, K_LAMPS_RELOAD = 130, K_LAMPS_CRASH = 131;
     /** B3b (132 up): his flight's bounds on a throne of its own. */
     static final int K_FLIGHT_BOUNDS = 132;
+    /** His break on a throne: the lift over C, the rise in place, the sky freed in a run, a reload mid-break, plain scenes. */
+    static final int K_BREAK_LIFT = 133, K_BREAK_RISE = 134, K_BREAK_SKY = 135, K_BREAK_RELOAD = 136, K_BREAK_PLAIN = 137;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

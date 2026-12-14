@@ -20,10 +20,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The bound sky (B3a decision G): one idempotent server check per player and tick. Bound = in an active ZENITH run's
- * arena, neither creative nor spectator, his stage 5 not reached (or he has not come yet), the fight not over (his death
- * and the return free the sky: spec §2.5, "the fight's end"). Bound: a transient
- * {@code -1 ADD_MULTIPLIED_TOTAL} on CREATIVE_FLIGHT (it overrides every set's flight without touching their
- * modifiers), and any flight or glide stopped (GroundedEffect.stopFlight); not bound: the modifier goes. So every way
+ * arena, neither creative nor spectator, his sky not free yet (the break's beat at tick 100, {@code FirstAscendant.skyFree};
+ * or he has not come yet), the fight not over (his death and the return free the sky: spec §2.5, "the fight's end").
+ * Bound: a transient {@code -1 ADD_MULTIPLIED_TOTAL} on CREATIVE_FLIGHT (it overrides every set's flight without touching
+ * their modifiers), and any flight or glide stopped (GroundedEffect.stopFlight); not bound: the modifier goes. So every way
  * out (death, the return, a logout, the run's end) releases at once, and a login never carries it (transient).
  */
 public final class SkyBinding {
@@ -61,7 +61,7 @@ public final class SkyBinding {
         if (!p.level().dimension().equals(run.arena().level()) || !run.arena().inside(p.position())) return false;
         ServerLevel level = p.server.getLevel(run.arena().level());
         CelestialBoss boss = level == null ? null : run.currentBoss(level);
-        return boss == null || (!boss.isDeadOrDying() && boss.phase() < FirstAscendant.ASCENDED);
+        return boss == null || (!boss.isDeadOrDying() && !(boss instanceof FirstAscendant k && k.skyFree()));
     }
 
     private static void tell(ServerPlayer p) {

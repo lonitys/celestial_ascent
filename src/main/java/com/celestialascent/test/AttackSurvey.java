@@ -652,15 +652,11 @@ public final class AttackSurvey {
 
     /**
      * The last stage the survey walks (B3a decision E4h): every stage of the boss, its stage list's length, so a boss with
-     * more than three is surveyed in all of them. The First Ascendant stops before his break while B3a's temporary end
-     * holds: loaded past it he ends the fight at his first AI step. The ten others: 2, as before.
+     * more than three is surveyed in all of them. The First Ascendant's stage 5, his ascended form, too (a knight loaded
+     * into it is the flying giant at his first AI step). The ten others: 2, as before.
      */
     static int lastStage(CelestialBoss boss) {
-        int last = CelestialBoss.stagesOf(boss.bossId().getPath()).length;
-        if (boss instanceof com.celestialascent.ascendant.FirstAscendant && com.celestialascent.ascendant.FirstAscendant.ENDS_AT_BREAK) {
-            last = Math.min(last, com.celestialascent.ascendant.FirstAscendant.ASCENDED - 1);
-        }
-        return last;
+        return CelestialBoss.stagesOf(boss.bossId().getPath()).length;
     }
 
     /** A boss loaded straight into a stage (no stage change, no intro), on the floor at BOSS_AT, facing north. */

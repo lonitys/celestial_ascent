@@ -86,8 +86,9 @@ import static com.celestialascent.ascendant.KnightMotion.flat;
 /**
  * The First Ascendant (B3 spec §2, B3a decisions E and F), the knight of the Zenith and the ladder's eleventh boss. Five
  * stages: the four realm phases, Elements, Ender, Stars and Void ({@code phase()} 0 to 3), and the ascended form (4, B3b).
- * In B3a the fight ends at the break, 40 % ({@link #ENDS_AT_BREAK}). He is linked to his Zenith run by his own saved
- * {@link #runId()} (decision E9), never by rushRun: he keeps his loot and records. Task 10 gave him his base kit, his
+ * At the break, 40 %, his armour breaks: a scene of its own ({@link #BREAK_TICKS}) into his ascended form, the flying giant
+ * ({@link Finale}). He is linked to his Zenith run by his own saved {@link #runId()} (decision E9), never by rushRun: he
+ * keeps his loot and records. Task 10 gave him his base kit, his
  * riposte and his damage-over-time clock (every number in {@link AscendantDamage}); Tasks 11 to 16 give him his realms
  * and his echoes. Each realm is a class of its own ({@link ElementsRealm}, {@link EnderRealm}, {@link StarsRealm},
  * {@link VoidRealm}); he runs the machinery they share and offers them his services ({@link RealmHost}). His echoes
@@ -95,15 +96,14 @@ import static com.celestialascent.ascendant.KnightMotion.flat;
  */
 public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHost {
     public static final double BASE_HEALTH = 4000;
-    /**
-     * B3a's temporary end (decision A): reaching the break kills him instead of starting stage 5's TRANSITION, with the
-     * normal DEATH scene and his full loot, credited to the player who dealt the blow. B3b removes this constant and the two
-     * places that read it ({@link #finalDamage}, {@link #customServerAiStep}) when it builds the armour break.
-     */
-    public static final boolean ENDS_AT_BREAK = true;
     /** The break: the share of his max health where stage 5 begins (his last threshold). */
     public static final float BREAK = 0.40f;
-    /** Stage 5's index, the ascended form (B3b); the bound sky ends there. */
+    /**
+     * His break's scene (spec §2.1): the change into his ascended form is a TRANSITION of 140 ticks, 60 with cinematic
+     * scenes off ({@link #transitionTicks}); his realm changes keep the framework's 70 and 30.
+     */
+    public static final int BREAK_TICKS = 140, BREAK_TICKS_PLAIN = 60;
+    /** Stage 5's index, the ascended form; the bound sky ends in it, at the break's beat ({@link #skyFree}). */
     public static final int ASCENDED = 4;
     /** The Stars realm's stage index (stage 3): the client darkens the Zenith's sky while he is in it ({@link StarsSky}). */
     public static final int STARS = 2;
@@ -135,6 +135,20 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     @Override public double baseMaxHealth() { return BASE_HEALTH; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.YELLOW; }
     @Override protected float[] phaseThresholds() { return THRESHOLDS; }
+
+    /** The break into stage 5 is a scene of its own ({@link #BREAK_TICKS}); the realm changes as every boss's. */
+    @Override
+    public int transitionTicks(int newPhase, boolean cinematic) {
+        return newPhase == ASCENDED ? (cinematic ? BREAK_TICKS : BREAK_TICKS_PLAIN) : super.transitionTicks(newPhase, cinematic);
+    }
+
+    /**
+     * Whether the sky is free of his binding (SkyBinding): from the break's beat on ({@link Finale}, tick 100 of its
+     * scene), or at once for a knight that came into stage 5 past it.
+     */
+    public boolean skyFree() {
+        return phase() >= ASCENDED && finale.skyFree();
+    }
 
     /**
      * His base kit (decision E3: phases 1 to 4, indices 0 to 3) and its combo; Tasks 11 to 14 add each realm's two moves.
@@ -192,6 +206,17 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     protected EntityDimensions getDefaultDimensions(Pose pose) {
         EntityDimensions d = super.getDefaultDimensions(pose);
         return entityData == null ? d : d.scale(formScale());
+    }
+
+    /**
+     * His box grows about its feet: vanilla's nudge after a growth (Entity.refreshDimensions, for a box up to 4 x 4, his
+     * scale to about 1.33) re-centres the box, which in open air sinks him half of each step's growth. His break grows him
+     * only where his grown body fits ({@link Finale#grownFits}), and a load or a knight loaded into stage 5 takes the giant's
+     * size at once (past 4 x 4, where vanilla nudges nothing), so the nudge has nothing to do for him.
+     */
+    @Override
+    public boolean fudgePositionAfterSizeChange(EntityDimensions old) {
+        return false;
     }
 
     /** His scale changed: his dimensions with it, on the server and on each client. */
@@ -1459,34 +1484,12 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         TrialRewards.giveOrOwe(sp, stack);
     }
 
-    // ---- the temporary end (decision A) ------------------------------------------------------
-
-    /** Whether his health is at or below the break while the temporary end holds. */
-    public boolean pastTheBreak() {
-        return ENDS_AT_BREAK && getHealth() / getMaxHealth() <= BREAK + PHASE_EPSILON;
-    }
-
     /**
-     * A hit that would take him to the break or below takes all his health instead (B3a): he dies of that hit, so the
-     * kill, the DEATH scene and the loot are the blow's, and no TRANSITION to stage 5 begins. Absorption comes off the
-     * returned amount after this step, so the blow takes his absorption hearts too: they cannot keep him up until his
-     * next AI step.
-     */
-    @Override
-    public float finalDamage(DamageSource src, float damage) {
-        float lost = super.finalDamage(src, damage);
-        if (ENDS_AT_BREAK && !level().isClientSide && lost > 0 && (getHealth() - lost) / getMaxHealth() <= BREAK + PHASE_EPSILON) {
-            return getHealth() + getAbsorptionAmount();
-        }
-        return lost;
-    }
-
-    /**
-     * His death, in B3a the break (spec §2.3: any echo left vanishes): once it has really come (an event may cancel it), his
-     * echoes vanish ({@link Echoes#vanish}). The framework's death has sent his minions off by then, an echo among them
-     * discarded ({@link BossMinion#dieWithBoss}); this takes his Void wraiths. His blade lets its element go: a dying knight
-     * takes no AI step to sync it ({@link #customServerAiStep}), so one killed in the Elements realm would hold its colour
-     * through his DEATH scene.
+     * His death: once it has really come (an event may cancel it), his echoes vanish ({@link Echoes#vanish}); the echoes
+     * vanished at the break already (its teardown), and this takes any left of a death in a realm. The framework's death
+     * has sent his minions off by then, an echo among them discarded ({@link BossMinion#dieWithBoss}); this takes his Void
+     * wraiths. His blade lets its element go: a dying knight takes no AI step to sync it ({@link #customServerAiStep}), so
+     * one killed in the Elements realm would hold its colour through his DEATH scene.
      */
     @Override
     public void die(DamageSource src) {
@@ -1508,16 +1511,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     }
 
     /**
-     * Health set below the break some other way (a command): the fight ends at the next AI step, before any stage change.
-     * In stage 5 his ascended form takes its step after the framework's ({@link Finale#step}). Each step ends with the
-     * blade's element synced to the clients ({@link #bladeElement}).
+     * The framework's AI step, then in stage 5 his ascended form's ({@link Finale#step}: the break's beats in its scene,
+     * his flight after it); each step ends with the blade's element synced to the clients ({@link #bladeElement}).
      */
     @Override
     protected void customServerAiStep() {
-        if (pastTheBreak() && !isDeadOrDying()) {
-            hurt(damageSources().genericKill(), Float.MAX_VALUE);
-            return;
-        }
         super.customServerAiStep();
         finale.step(getTarget());
         syncBlade();

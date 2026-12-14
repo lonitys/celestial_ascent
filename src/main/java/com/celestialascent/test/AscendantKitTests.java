@@ -194,7 +194,7 @@ public final class AscendantKitTests {
         }
         h.assertTrue(k.attack("ascendant_lunge").isGapCloser(), "the lunge answers ranged play");
         h.assertTrue(k.combo(FirstAscendant.COMBO) != null, "lunge, crown, verdict as a combo");
-        CoreTests.eq(h, 3, AttackSurvey.lastStage(k), "the survey walks his four realm phases (0 to 3), not his break");
+        CoreTests.eq(h, 4, AttackSurvey.lastStage(k), "the survey walks his four realm phases and his ascended form (0 to 4)");
         for (String boss : BossReference.BOSSES) {
             if (boss.equals("first_ascendant")) continue;
             CelestialBoss b = (CelestialBoss) type(boss).create(h.getLevel());

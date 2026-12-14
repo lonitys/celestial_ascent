@@ -62,7 +62,8 @@ import java.util.UUID;
  * through his four realms to the break, a death, the lost fight, a stop in the middle of a realm, a logout and the login
  * after it. Every realm here is set up for real (never held quiet), so 2 or 3 echoes come with each; no test measures
  * his damage on a player, so their blows decide nothing, and the whole ascent counts them.
- * Only the whole ascent strikes him (ZenithTestKit.defeat), after asserting that no riposte is open.
+ * Only the whole ascent's last blows strike him (ZenithTestKit.defeat, in his ascended form), after asserting that no
+ * riposte is open.
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -136,11 +137,11 @@ public final class ZenithRunTests {
      * The whole ascent: the knight comes, and each realm in turn stands on his own clock (its lamp lit, the one before dark,
      * 2 or 3 echoes come, none of the realm before's left, both players' sky bound); a blow takes him to the next threshold
      * until the Void realm, then, once its cracked ring has spread ({@link FirstAscendant#REALM_SPREAD_TICKS}: the crack
-     * checked, 25 out, comes on the spread's fourth tick, and none comes after his death), past the break (the temporary
-     * end), no riposte open. His echoes vanish at his death; his DEATH scene, then his loot: a's Spark in the inventory,
-     * b's (a full inventory) owed in the arena and handed over beside the altar after the return. Both back beside the
-     * Ascension Altar, the sky released, every block of the throne's floor as it was placed (each realm's changes gone, his
-     * last realm's cracks with him) and every lamp dark.
+     * checked, 25 out, comes on the spread's fourth tick, and none comes after his death), then in his ascended form
+     * (ZenithTestKit.defeat), no riposte open. His echoes vanish at his death; his DEATH scene, then his loot: a's Spark in
+     * the inventory, b's (a full inventory) owed in the arena and handed over beside the altar after the return. Both back
+     * beside the Ascension Altar, the sky released, every block of the throne's floor as it was placed (each realm's changes
+     * gone, his last realm's cracks with him) and every lamp dark.
      */
     @GameTest(template = CoreTests.FLOOR, batch = E2E, timeoutTicks = 1000)
     public static void aWholeAscentToTheBreak(GameTestHelper h) {
@@ -171,7 +172,7 @@ public final class ZenithRunTests {
                 struck[0] = true;
                 h.assertTrue(level.getBlockState(crack).is(Blocks.CRACKED_DEEPSLATE_TILES), "the Void realm's ring cracked, not " + level.getBlockState(crack));
                 h.assertFalse(k.riposteOpen(), "no riposte open: it would refuse the blows"); // the cooling holds it back
-                ZenithTestKit.defeat(k, a, b);                                                // past the break: the temporary end
+                ZenithTestKit.defeat(k, a, b);                                                // his loot shares, then his death in stage 5
                 return;
             }
             if (k == null || k.isDeadOrDying() || next[0] > 3 || k.realmUp() != next[0]) return;

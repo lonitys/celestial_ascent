@@ -12,7 +12,7 @@ import org.jetbrains.annotations.Nullable;
  * His flight in his ascended form (decision F), by his velocity alone (FirstAscendant.travel moves him by it with
  * collision and keeps 0.91 of it, as FlyingBoss). Outside scenes, with no attack running and not staggered, he drifts to
  * his hover spot ({@link #hoverSpot}) facing his target; otherwise he holds. A guard keeps him in his bounds
- * ({@link #guard}): each AI step, once a second in a scene.
+ * ({@link #guard}): each AI step, once a second in a scene (not while the break's lift moves him, {@link Finale#lifting}).
  */
 public final class FinaleMotion {
     /** His bounds: within 28 (flat) of the centre; his feet from its y + 2 to its y + 24. */
@@ -39,7 +39,9 @@ public final class FinaleMotion {
     public void tick(@Nullable LivingEntity target) {
         CelestialBoss b = host.boss();
         if (b.inScene()) {
-            if (b.tickCount % SCENE_GUARD_EVERY == 0) guard();
+            // In a scene the guard looks once a second, but not while the break's lift moves him: it starts on his floor,
+            // below the guard's C.y + 2.
+            if (b.tickCount % SCENE_GUARD_EVERY == 0 && !finale.lifting()) guard();
             return;
         }
         guard();

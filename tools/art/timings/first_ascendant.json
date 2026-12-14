@@ -18,6 +18,12 @@
       "cinematic": 70,
       "plain": 30
     },
+    "transitionByStage": {
+      "5": {
+        "cinematic": 140,
+        "plain": 60
+      }
+    },
     "death": {
       "cinematic": 140,
       "plain": 80

@@ -16,6 +16,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
@@ -118,8 +119,9 @@ final class ZenithTestKit {
     /**
      * Each player strikes him until they hold a loot share ({@code bosses.lootShare}), each strike at his full health so
      * that no stage is crossed: a hit takes at most 8 % of his max health before his armor, about 4.6 % after it, so a
-     * player needs two. Then, at just above the break, the first player's blow takes him past it: he dies of it (the
-     * temporary end), and every player is a loot recipient. Raw damage and no safety net first (legacy tuning): the run's
+     * player needs two. Then he is as his break leaves him ({@link #ascended}), and at 4 % of his health the first
+     * player's blow kills him in his ascended form (a second or a third if a blow falls short): every player is a loot
+     * recipient, and his death pays by the usual rule. Raw damage and no safety net first (legacy tuning): the run's
      * knight keeps the Standard preset's net, which would hold back most of these same-tick hits.
      */
     static void defeat(FirstAscendant k, ServerPlayer... players) {
@@ -136,8 +138,26 @@ final class ZenithTestKit {
                         + k.lootShare(p.getUUID()) + " of the " + need + " needed");
             }
         }
-        k.setHealth(k.getMaxHealth() * (FirstAscendant.BREAK + 0.02f));
-        strike(k, players[0]);
+        ascended(k);
+        // A capped blow takes about 4.6 % of his max health through his armor: from 4 % it kills (a second if not).
+        k.setHealth(k.getMaxHealth() * 0.04f);
+        for (int i = 0; i < 3 && !k.isDeadOrDying(); i++) strike(k, players[0]);
+    }
+
+    /**
+     * The knight as his break leaves him, without its 140 ticks: loaded again from his own save, in stage 5 (index 4), his
+     * form complete (Ascended, SkyFree, the giant's Scale). Loaded, not stepped: a knight with his AI off (throneRun) stays
+     * where he is; one whose AI runs flies from his next step. His loot shares stay (they are not saved, and a load keeps
+     * them). A realm standing as he loads stays up (the load does not tear it down, and his passive step keeps running
+     * it): call this on a knight about to die, or on one whose realm is not yet set up.
+     */
+    static void ascended(FirstAscendant k) {
+        CompoundTag t = k.saveWithoutId(new CompoundTag());
+        t.putInt("Phase", FirstAscendant.ASCENDED);
+        t.putBoolean("Ascended", true);
+        t.putBoolean("SkyFree", true);
+        t.putFloat("Scale", FirstAscendant.GIANT_SCALE);
+        k.load(t);
     }
 
     /** One melee blow of the player's, its cooldown gone first. */

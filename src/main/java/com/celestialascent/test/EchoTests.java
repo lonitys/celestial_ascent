@@ -355,8 +355,8 @@ public final class EchoTests {
     }
 
     /**
-     * His death (in B3a the break, spec §2.3: any echo left vanishes): his echoes vanish with it, the minions and the wraiths
-     * alike, without a death. Two knights, one in the Elements realm, one in the Void's.
+     * His death (spec §2.3: any echo left vanishes; the break's teardown sends them off too): his echoes vanish with it,
+     * the minions and the wraiths alike, without a death. Two knights, one in the Elements realm, one in the Void's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ECHOES, timeoutTicks = 100)
     public static void echoesVanishAsHeDies(GameTestHelper h) {
@@ -367,7 +367,7 @@ public final class EchoTests {
                 List<LivingEntity> echoes = Echoes.of(k);
                 h.assertFalse(echoes.isEmpty(), "echoes came in realm " + k.realmUp());
                 before.addAll(echoes);
-                k.setHealth(k.getMaxHealth() * 0.30f); // past the break: his next AI step ends the fight
+                k.kill(); // his death: his echoes go with it
             }
         });
         h.runAfterDelay(8, () -> {

@@ -82,6 +82,7 @@ public final class AscendantTextTests {
             SHADOW_HINT,
             // the bound sky and the fall rescue's damage type
             "message.celestialascent.zenith.sky_bound",
+            "message.celestialascent.zenith.sky_free",
             "death.attack.celestialascent.zenith_fall",
             // the Zenith's blocks
             "block.celestialascent.zenith_stone",
@@ -139,7 +140,7 @@ public final class AscendantTextTests {
     @GameTest(template = CoreTests.FLOOR, batch = TEXTS)
     public static void everyLineOfHisIsInBothLanguages(GameTestHelper h) {
         Map<String, String> en = GuideTests.langFile("en_us"), de = GuideTests.langFile("de_de");
-        CoreTests.eq(h, 57, KEYS.size(), "the list's length");
+        CoreTests.eq(h, 58, KEYS.size(), "the list's length");
         CoreTests.eq(h, KEYS.size(), Set.copyOf(KEYS).size(), "no key twice on the list");
         for (String key : KEYS) {
             String e = en.getOrDefault(key, ""), d = de.getOrDefault(key, "");
