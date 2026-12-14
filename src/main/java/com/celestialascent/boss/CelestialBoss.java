@@ -1083,6 +1083,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * How long a scene of this boss would last if it began now: the running one's {@link #sceneLength()}, else
      * INTRO {@link #INTRO_TICKS} (the veterans' cut is not known before it starts, and does not change the clip's
      * speed), TRANSITION and DEATH by the config and {@link #minorBoss()}. Server side (the config).
+     * For a TRANSITION it answers the change into the current stage ({@link #phase()}): while one runs, that is the
+     * stage it leads into.
      */
     public int sceneLengthFor(BossScene s) {
         if (scene() == s && sceneLength() > 0) return sceneLength();
@@ -3970,6 +3972,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         rushRun = tag.hasUUID("RushRun") ? tag.getUUID("RushRun") : null;
         BossScene s = BossScene.byId(tag.getByte("Scene"));
         int ticks = tag.getInt("SceneTicks");
+        // The longest a resumed TRANSITION may run: the tag's own stage's (the phase is read below, so the tag picks it).
+        int transitionMax = transitionTicks(tag.getInt("Phase"), true);
         if (tag.contains("DeathTicks")) {
             lootPending = tag.getBoolean("DeathLootPending");
             defeatPending = tag.getBoolean("DefeatPending");
@@ -3990,12 +3994,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             s = BossScene.NONE;
             ticks = 0;
         } else {
-            // A crafted tag cannot make it invulnerable for longer than its scene lasts (the stage's own TRANSITION: the
-            // phase is read below, so the tag's own phase picks it).
-            ticks = Math.min(ticks, s == BossScene.INTRO ? INTRO_TICKS : transitionTicks(tag.getInt("Phase"), true));
+            // A crafted tag cannot make it invulnerable for longer than its scene lasts (the stage's own TRANSITION).
+            ticks = Math.min(ticks, s == BossScene.INTRO ? INTRO_TICKS : transitionMax);
         }
         int full = s == BossScene.DEATH ? deathTicks : s == BossScene.NONE ? 0
-                : Mth.clamp(tag.getInt("SceneLength"), ticks, s == BossScene.INTRO ? INTRO_TICKS : transitionTicks(tag.getInt("Phase"), true));
+                : Mth.clamp(tag.getInt("SceneLength"), ticks, s == BossScene.INTRO ? INTRO_TICKS : transitionMax);
         entityData.set(SCENE_LENGTH, full);
         entityData.set(SCENE, (byte) s.ordinal());
         // A resumed scene started as long ago as it has run: the DEATH by deathTime (1 on the tick after it began), the
