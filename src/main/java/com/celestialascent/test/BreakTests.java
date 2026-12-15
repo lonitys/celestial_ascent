@@ -204,7 +204,7 @@ public final class BreakTests {
     /**
      * A knight saved in the middle of his break and loaded again (decision D: only a knight outside a run meets this):
      * the rest of his 140-tick scene (not the 70 a realm change is clamped to), and his first AI step finishes what was
-     * left at once (the giant's scale, the sky free) where he stands.
+     * left at once (the giant's scale, every seam broken, the sky free) where he stands.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BREAK, timeoutTicks = 300)
     public static void aBreakResumedAfterAReloadFinishesAtOnce(GameTestHelper h) {
@@ -236,6 +236,7 @@ public final class BreakTests {
             h.assertTrue(b.sceneTicksLeft() > CelestialBoss.TRANSITION_TICKS, "the rest of his 140, not clamped to 70: " + b.sceneTicksLeft());
             DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, b.formScale(), 1e-6, "grown at once");
             h.assertTrue(b.finale().skyFree(), "the sky free at once");
+            CoreTests.eq(h, com.celestialascent.ascendant.finale.SeamBreak.SEAM_EDITS, b.arena().count(), "every seam at once (none had broken by 50)");
             h.assertTrue(b.position().distanceTo(at[0]) < 0.5, "no lift after a reload: where he was");
             h.assertTrue(level.noCollision(b), "grown clear of every block, at " + h.relativeVec(b.position()));
         });

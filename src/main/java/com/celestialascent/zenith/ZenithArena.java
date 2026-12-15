@@ -117,6 +117,97 @@ public final class ZenithArena {
         return false;
     }
 
+    /** The islands: the central one (0) and the six round it (1 to 6, from the south towards the east). */
+    public static final int ISLANDS = 7;
+
+    /**
+     * Island {@code k}'s centre relative to C's column centre (y 0): C itself, or {@link #OUTER_DISTANCE} out at
+     * 60 (k - 1) degrees from south towards east, as {@link #island} places it.
+     */
+    public static Vec3 islandCentre(int k) {
+        if (k == 0) return Vec3.ZERO;
+        double a = Math.toRadians(60 * (k - 1));
+        return new Vec3(OUTER_DISTANCE * Math.sin(a), 0, OUTER_DISTANCE * Math.cos(a));
+    }
+
+    /** Island {@code k}'s radius: the central one's 9, an outer one's 8. */
+    public static int islandRadius(int k) {
+        return k == 0 ? CENTRAL_RADIUS : OUTER_RADIUS;
+    }
+
+    /**
+     * The island whose disc lies nearest a point (dx, dz from C's column centre): its own island for a point over one, the
+     * nearest disc's edge for a point over a seam or the void (a flier's island). Ties go to the lower index.
+     */
+    public static int islandOf(double dx, double dz) {
+        int best = 0;
+        double bestD = Double.MAX_VALUE;
+        for (int k = 0; k < ISLANDS; k++) {
+            Vec3 c = islandCentre(k);
+            double d = Math.hypot(dx - c.x, dz - c.z) - islandRadius(k);
+            if (d < bestD - 1e-9) {
+                bestD = d;
+                best = k;
+            }
+        }
+        return best;
+    }
+
+    private static List<int[]> edges, seams;
+
+    /**
+     * The island columns next (4-adjacent) to a seam (gates' pillars excluded): where the islands end once the seams are
+     * gone. 312 on the template; listed with x, then z, from -30 up. Pure, from {@link #island}; built once.
+     */
+    public static synchronized List<int[]> islandEdges() {
+        if (edges == null) {
+            List<int[]> out = new ArrayList<>();
+            for (int dx = -HALF; dx <= HALF; dx++) {
+                for (int dz = -HALF; dz <= HALF; dz++) {
+                    if (island(dx, dz) < 0) continue;
+                    if (island(dx + 1, dz) == SEAM || island(dx - 1, dz) == SEAM || island(dx, dz + 1) == SEAM || island(dx, dz - 1) == SEAM) {
+                        out.add(new int[]{dx, dz});
+                    }
+                }
+            }
+            edges = List.copyOf(out);
+        }
+        return edges;
+    }
+
+    /** Island {@code k}'s edge columns ({@link #islandEdges}). */
+    public static List<int[]> islandEdges(int k) {
+        return islandEdges().stream().filter(e -> island(e[0], e[1]) == k).toList();
+    }
+
+    /** The island edge columns by flat distance from column (dx, dz), nearest first (ties in {@link #islandEdges}' order). */
+    public static List<int[]> edgesNearest(int dx, int dz) {
+        List<int[]> out = new ArrayList<>(islandEdges());
+        out.sort(java.util.Comparator.comparingInt(e -> (e[0] - dx) * (e[0] - dx) + (e[1] - dz) * (e[1] - dz)));
+        return out;
+    }
+
+    /** The island edge column nearest column (dx, dz) ({@link #edgesNearest}). */
+    public static int[] nearestIslandEdge(int dx, int dz) {
+        return edgesNearest(dx, dz).get(0);
+    }
+
+    /**
+     * Every {@link #SEAM} column (1406 on the template), from C outward: by distance, then by the angle from south towards
+     * east. The order his break takes them in. Pure; built once.
+     */
+    public static synchronized List<int[]> seamsOutward() {
+        if (seams == null) {
+            List<int[]> out = new ArrayList<>();
+            for (int dx = -HALF; dx <= HALF; dx++) {
+                for (int dz = -HALF; dz <= HALF; dz++) if (island(dx, dz) == SEAM) out.add(new int[]{dx, dz});
+            }
+            out.sort(java.util.Comparator.<int[]>comparingInt(s -> s[0] * s[0] + s[1] * s[1]).thenComparingDouble(s -> Math.atan2(s[0], s[1])));
+            seams = List.copyOf(out);
+        }
+        return seams;
+    }
+
     /** A column's gate-local (tangential, radial) coordinates for the gate on {@code side}. */
     static int[] local(Direction side, int dx, int dz) {
         return switch (side) {

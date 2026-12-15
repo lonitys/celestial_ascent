@@ -24,13 +24,15 @@ import java.util.List;
  * constructor calls before his own fields are initialised: the constructor only stores the host and makes the flight,
  * and nothing here reads the host before his first AI step.
  * <p>A stage-5 knight outside the break's TRANSITION is the ascended form: his first AI step there sets it up
- * ({@link #ascend}: no gravity, the flight's centre fixed) and completes it ({@link #settle}: the giant's scale, the sky
- * free), so a knight loaded straight into stage 5 (a summon, the tests, the survey, the bench) is the flying giant at once.
- * In the break's TRANSITION the same state is built beat by beat ({@link #breakTick}), keyed to the scene's start.
+ * ({@link #ascend}: no gravity, the flight's centre fixed) and completes it ({@link #settle}: the giant's scale, a
+ * throne's islands, the sky free), so a knight loaded straight into stage 5 (a summon, the tests, the survey, the bench)
+ * is the flying giant over the islands at once. In the break's TRANSITION the same state is built beat by beat
+ * ({@link #breakTick}), keyed to the scene's start.
  */
 public final class Finale {
     private final FinaleHost host;
     private final FinaleMotion motion;
+    private final SeamBreak seams;
     /** Saved ({@code Ascended}): his ascended form was set up (the break began, or he came past it). */
     private boolean ascended;
     /**
@@ -67,6 +69,7 @@ public final class Finale {
     public Finale(FinaleHost host) {
         this.host = host;
         this.motion = new FinaleMotion(host, this);
+        this.seams = new SeamBreak(host, this);
     }
 
     public boolean ascended() {
@@ -79,6 +82,11 @@ public final class Finale {
 
     public FinaleMotion motion() {
         return motion;
+    }
+
+    /** The seams' break on a throne. */
+    public SeamBreak seams() {
+        return seams;
     }
 
     /** The flight's centre: the throne's C when he ascended on one (its floor's top at C.y - 1), else his home. */
@@ -121,9 +129,13 @@ public final class Finale {
         host.boss().getNavigation().stop();
     }
 
-    /** His form complete: the giant's scale, the sky free. Idempotent: every AI step outside the break's scene. */
+    /**
+     * His form complete: the giant's scale, the islands (a throne's seams gone), the sky free. Idempotent: every AI step
+     * outside the break's scene.
+     */
     private void settle() {
         if (host.formScale() < FirstAscendant.GIANT_SCALE) host.setFormScale(FirstAscendant.GIANT_SCALE);
+        if (!seams.done()) seams.breakAll();
         skyFree = true;
     }
 
@@ -135,9 +147,10 @@ public final class Finale {
     /**
      * One step of the break's scene, at tick t from its start ({@link CelestialBoss#sceneStart}, which a load resumes).
      * Its first step this life fixes the lift (t 0), or, finding the scene resumed (a reload), finishes at once what was
-     * left ({@link #finishBreak}) and does nothing more. Then each beat on its tick, each once: the lift, the plates, the
-     * growth (a body that would not fit where the lift left him, or that the lift left outside his flight's bounds, goes
-     * to open sky over the centre first: {@link #openSky}), the sky free.
+     * left ({@link #finishBreak}) and does nothing more. Then each beat on its tick, each once: the lift, the plates, on a
+     * throne the players on seams moved and the seams broken ({@link SeamBreak#breakTick}), the growth (a body that would
+     * not fit where the lift left him, or that the lift left outside his flight's bounds, goes to open sky over the centre
+     * first: {@link #openSky}), the sky free.
      */
     private void breakTick() {
         CelestialBoss b = host.boss();
@@ -161,6 +174,7 @@ public final class Finale {
         }
         if (t == beat(PLATES_FROM, length)) host.playSound(SoundEvents.ANVIL_BREAK, 2f, 0.6f); // the plates crack
         if (t >= beat(PLATES_FROM, length) && t <= beat(PLATES_TO, length) && (t - beat(PLATES_FROM, length)) % SHARDS_EVERY == 0) shards();
+        seams.breakTick(t, length);
         if (t >= growFrom && !fitChecked) { // once, also if his AI step skipped the growth's first tick
             fitChecked = true;
             clearForGrowth();
@@ -174,14 +188,16 @@ public final class Finale {
 
     /**
      * A break found resumed (a reload: only a knight outside a run): what was left of it at once, where he is (no lift;
-     * to open sky over the centre first if his grown body would not fit there): the giant's scale, the sky free. The rest
-     * of the scene plays out.
+     * to open sky over the centre first if his grown body would not fit there): the giant's scale, on a throne the players
+     * on seams moved and every seam left broken, the sky free. The rest of the scene plays out.
      */
     private void finishBreak() {
         breakDone = true;
         fitChecked = true;
         clearForGrowth();
         host.setFormScale(FirstAscendant.GIANT_SCALE);
+        seams.movePlayersOnce(); // the players on seams first, as the scene's tick 68 would have
+        seams.breakAll();
         freeTheSky();
     }
 
@@ -310,10 +326,11 @@ public final class Finale {
         return new Vec3(p.x, Double.isNaN(y) ? c.getY() : y, p.z);
     }
 
-    /** {@code Ascended}, {@code SkyFree}. */
+    /** {@code Ascended}, {@code SkyFree}, {@code SeamsBroken}. */
     public void save(CompoundTag tag) {
         tag.putBoolean("Ascended", ascended);
         tag.putBoolean("SkyFree", skyFree);
+        tag.putBoolean("SeamsBroken", seams.done());
     }
 
     /**
@@ -323,6 +340,7 @@ public final class Finale {
     public void load(CompoundTag tag) {
         ascended = tag.getBoolean("Ascended");
         skyFree = tag.getBoolean("SkyFree");
+        seams.load(tag.getBoolean("SeamsBroken"));
         applied = false;
         breakSeen = breakDone = fitChecked = false;
     }
