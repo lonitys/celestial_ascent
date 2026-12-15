@@ -6,6 +6,7 @@ import com.celestialascent.ascendant.finale.AscendedMoves;
 import com.celestialascent.ascendant.finale.Finale;
 import com.celestialascent.ascendant.finale.FinaleEdge;
 import com.celestialascent.ascendant.finale.FinaleHost;
+import com.celestialascent.ascendant.finale.GiantMoves;
 import com.celestialascent.ascendant.realm.ElementsRealm;
 import com.celestialascent.ascendant.realm.ElementsRealm.Element;
 import com.celestialascent.ascendant.realm.EnderRealm;
@@ -189,6 +190,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         for (KnightRealm r : List.of(elements, ender, stars, voids)) r.registerMoves(attacks);
         ascendedMoves = new AscendedMoves(this);
         ascendedMoves.registerMoves(attacks);
+        giantMoves = new GiantMoves(this);
+        giantMoves.registerMoves(attacks);
         combos.add(BossCombo.of(COMBO, "ascendant_lunge", "crown_combo", "verdict").weight(8).cooldown(300).range(6, 24));
         combos.add(BossCombo.of(AscendedMoves.COMBO, "wing_gale", "crown_dive").phase(ASCENDED).weight(8).cooldown(300).range(0, 20));
     }
@@ -1102,6 +1105,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     private Finale finale;
     /** His ascended form's own moves: made in {@link #registerAttacks}, so it has no initialiser. */
     private AscendedMoves ascendedMoves;
+    /** His giant variants of his realms' moves: made in {@link #registerAttacks}, so it has no initialiser. */
+    private GiantMoves giantMoves;
 
     public int realmUp() {
         return realmUp;
@@ -1506,6 +1511,26 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     @Override
     public void leaveShadow(Telegraph zone, float damage, boolean hazard, double up) {
         voids.leaveShadow(zone, damage, hazard, up);
+    }
+
+    @Override
+    public void leaveShadow(List<Telegraph> zones, float damage, boolean hazard, double up) {
+        voids.leaveShadow(zones, damage, hazard, up);
+    }
+
+    @Override
+    public void elementOn(Element el, LivingEntity e, float damage, Vec3 from) {
+        elements.elementOn(el, e, damage, from);
+    }
+
+    /**
+     * The ground under a point for a zone of his: as every boss's in his realms (looked for from his own height); in his
+     * ascended form his form's ground under the point ({@link Finale#finaleGround}, decision C), never from his height in
+     * flight, so what a realm's rider lays in stage 5 (the giant cascade's magma patch) lies on the floor under its victim.
+     */
+    @Override
+    public Vec3 floor(Vec3 p) {
+        return phase() >= ASCENDED ? finale.finaleGround(p) : super.floor(p);
     }
 
     /** As the framework's, open to his realms (Starfall's columns). */

@@ -141,6 +141,15 @@ public final class AscendantDamageTests {
             h.assertTrue(a.shadow() >= low && a.shadow() <= worst, a.id() + ": the shadow repeats one hit, never more");
             h.assertTrue(a.shadowedTotal() + a.shadow() <= r2, a.id() + ": " + a.shadowedTotal() + " + shadow " + a.shadow() + " over R2");
         }
+        // The giant cascade's circles carry their element: the storm's jump (half the hit, never under 11) to a player its
+        // circle missed, then a later circle and its shadow on that player, all within R2.
+        AscendantDamage.FinaleAttack cascade = AscendantDamage.finale("elemental_cascade_giant");
+        if (cascade != null) {
+            float jump = AscendantDamage.stormJump(cascade.hits()[0]), jumpShadowed = AscendantDamage.stormJump(cascade.shadowed()[0]);
+            h.assertTrue(jump >= low && jump + cascade.hits()[0] <= r2, "the cascade's jump and a later circle: " + (jump + cascade.hits()[0]));
+            float worst = jumpShadowed + cascade.shadowed()[0] + cascade.shadow();
+            h.assertTrue(jumpShadowed >= low && worst <= r2, "the shadowed cascade's jump, a later circle and its shadow: " + worst);
+        }
         List<String> stage5 = new ArrayList<>();
         for (BossAttack a : k.moveset()) if (a.minPhase() == FirstAscendant.ASCENDED) stage5.add(a.id);
         CoreTests.eq(h, stage5.size(), AscendantDamage.FINALE.size(), "a row for each stage-5 attack: " + stage5);

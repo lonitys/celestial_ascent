@@ -1,8 +1,12 @@
 package com.celestialascent.ascendant.finale;
 
+import com.celestialascent.ascendant.realm.ElementsRealm;
 import com.celestialascent.ascendant.realm.RealmHost;
 import com.celestialascent.boss.Telegraph;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
+
+import java.util.List;
 
 /**
  * What his ascended form (its state {@link Finale}, its flight {@link FinaleMotion}, its moves) asks of the First
@@ -26,4 +30,13 @@ public interface FinaleHost extends RealmHost {
      * hit's damage and class, reaching {@code up} over it; in stage 5 only for a run that took a Shadow Echo charge.
      */
     void leaveShadow(Telegraph zone, float damage, boolean hazard, double up);
+
+    /** {@link #leaveShadow(Telegraph, float, boolean, double)} of a pattern of several zones, each player once. */
+    void leaveShadow(List<Telegraph> zones, float damage, boolean hazard, double up);
+
+    /**
+     * What element {@code el} does to {@code e}, struck by {@code damage} (the Elements realm's rider, ElementsRealm.elementOn):
+     * frost slows, the tide throws away from {@code from}, the storm jumps to the nearest other player, magma burns.
+     */
+    void elementOn(ElementsRealm.Element el, LivingEntity e, float damage, Vec3 from);
 }

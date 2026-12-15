@@ -223,6 +223,30 @@
       "stages": [5],
       "ultimate": false,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "elemental_cascade_giant",
+      "clip": null,
+      "windup": 24,
+      "active": 32,
+      "recovery": 14,
+      "duration": 70,
+      "impact": 24,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "starfall_giant",
+      "clip": null,
+      "windup": 18,
+      "active": 30,
+      "recovery": 14,
+      "duration": 62,
+      "impact": 18,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
   "combos": [

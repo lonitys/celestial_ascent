@@ -390,21 +390,30 @@ public final class VoidRealm extends KnightRealm {
         leaveShadow(zone, damage, hazard, 0);
     }
 
-    /**
-     * {@link #leaveShadow(Telegraph, float, boolean)}, its strike reaching {@code up} blocks over the zone
-     * ({@link RealmHost#enemiesInColumn}: fliers over a stage-5 pattern); {@code up} 0 is the zone's own reach. In the Void
-     * realm's phase, or in a run of his ascended form that took a Shadow Echo charge ({@link RealmHost#shadowedRun}).
-     */
+    /** {@link #leaveShadow(List, float, boolean, double)} of one zone. */
     public void leaveShadow(Telegraph zone, float damage, boolean hazard, double up) {
-        if (!inOwnPhase() && !host.shadowedRun()) return;
+        leaveShadow(List.of(zone), damage, hazard, up);
+    }
+
+    /**
+     * {@link #leaveShadow(Telegraph, float, boolean)} of a pattern of several zones (a giant starfall's wave): each shown
+     * dark, all striking again 40 ticks later as one pattern, each player once however many cover them, reaching
+     * {@code up} blocks over them ({@link RealmHost#enemiesInColumn}; 0: each zone's own reach). In the Void realm's
+     * phase, or in a run of his ascended form that took a Shadow Echo charge ({@link RealmHost#shadowedRun}).
+     */
+    public void leaveShadow(List<Telegraph> zones, float damage, boolean hazard, double up) {
+        if (zones.isEmpty() || (!inOwnPhase() && !host.shadowedRun())) return;
         host.hintFirstShadow();
-        host.addRealmZone(host.arenaZone(zone, SHADOW_COLOUR, SHADOW_DELAY));
+        for (Telegraph zone : zones) host.addRealmZone(host.arenaZone(zone, SHADOW_COLOUR, SHADOW_DELAY));
         int epoch = host.realmEpoch();
+        List<Telegraph> pattern = List.copyOf(zones);
         host.laterUnlessDead(SHADOW_DELAY, () -> {
             if (epoch != host.realmEpoch()) return;
-            Set<UUID> pattern = new HashSet<>();
-            for (LivingEntity e : up > 0 ? host.enemiesInColumn(zone, up) : host.enemiesIn(zone)) host.hit(e, damage, pattern, hazard);
-            host.particles(ParticleTypes.SQUID_INK, zone.origin().add(0, 0.6, 0), 20, 1.0);
+            Set<UUID> struck = new HashSet<>();
+            for (Telegraph zone : pattern) {
+                for (LivingEntity e : up > 0 ? host.enemiesInColumn(zone, up) : host.enemiesIn(zone)) host.hit(e, damage, struck, hazard);
+                host.particles(ParticleTypes.SQUID_INK, zone.origin().add(0, 0.6, 0), 20, 1.0);
+            }
         });
     }
 

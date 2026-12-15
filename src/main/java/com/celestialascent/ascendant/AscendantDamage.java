@@ -49,6 +49,8 @@ public final class AscendantDamage {
     public static final float GALE = 24f;
     public static final float DIVE = 30f, DIVE_SHADOWED = 26f;
     public static final float REALM_BEAM = 22f;
+    public static final float CASCADE_GIANT = 24f, CASCADE_GIANT_SHADOWED = 20f;
+    public static final float STARFALL_GIANT = 17f, STARFALL_GIANT_SHADOWED = 13f;
 
     /**
      * One attack's numbers: its hits on one player in phases 1 to 3 (each pattern once), its hits in phase 4 (empty: not a
@@ -182,7 +184,11 @@ public final class AscendantDamage {
             new FinaleAttack("crown_dive", new float[]{DIVE}, new float[]{DIVE_SHADOWED}, DIVE_SHADOWED, false),
             // no damage: his next three attacks leave shadows
             new FinaleAttack("shadow_echo", NONE, NONE, 0f, false),
-            new FinaleAttack("four_realm_beam", new float[]{REALM_BEAM}, new float[]{REALM_BEAM}, REALM_BEAM, false));
+            new FinaleAttack("four_realm_beam", new float[]{REALM_BEAM}, new float[]{REALM_BEAM}, REALM_BEAM, false),
+            // each player once over the four circles; a storm circle's jump 12 (11 shadowed), within R2 with a later circle and the shadow
+            new FinaleAttack("elemental_cascade_giant", new float[]{CASCADE_GIANT}, new float[]{CASCADE_GIANT_SHADOWED}, CASCADE_GIANT_SHADOWED, false),
+            new FinaleAttack("starfall_giant", new float[]{STARFALL_GIANT, STARFALL_GIANT, STARFALL_GIANT},
+                    new float[]{STARFALL_GIANT_SHADOWED, STARFALL_GIANT_SHADOWED, STARFALL_GIANT_SHADOWED}, STARFALL_GIANT_SHADOWED, false));
 
     public static @Nullable FinaleAttack finale(String id) {
         for (FinaleAttack a : FINALE) if (a.id().equals(id)) return a;

@@ -171,9 +171,10 @@ public final class ElementsRealm extends KnightRealm {
      * What element {@code el} does to {@code e}, struck by {@code damage}: frost slows, the tide throws back hard away from
      * {@code from} (measured flat; away from him for one standing right on it), the storm jumps on to the nearest other
      * player, magma leaves a burning patch at the feet. The blade's rider throws away from him; a cascade circle's
-     * element, the move's own effect, throws out of its circle.
+     * element, the move's own effect, throws out of its circle. His giant cascade's circles carry their element through
+     * it too (GiantMoves).
      */
-    private void elementOn(Element el, LivingEntity e, float damage, Vec3 from) {
+    public void elementOn(Element el, LivingEntity e, float damage, Vec3 from) {
         switch (el) {
             case FROST -> e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, FROST_TICKS, 1), host.boss());
             case TIDE -> {

@@ -367,6 +367,8 @@ final class TrialTestKit {
     static final int K_SOFT_EDGE = 142, K_RESCUE_NEAR = 143;
     /** His moves on a throne: Crown Dive on a flier's island. */
     static final int K_DIVE_ISLAND = 144;
+    /** The giants on a throne: the island-sized cascade. */
+    static final int K_CASCADE_GIANT = 145;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
