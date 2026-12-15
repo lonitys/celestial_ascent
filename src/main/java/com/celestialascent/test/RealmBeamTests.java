@@ -1,0 +1,116 @@
+package com.celestialascent.test;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.ascendant.AscendantDamage;
+import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.ascendant.finale.AscendedMoves;
+import com.celestialascent.ascendant.realm.VoidRealm;
+import com.celestialascent.boss.WarningZone;
+import com.celestialascent.zenith.Realm;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+
+/**
+ * Four Realm Beam (spec §2.4; decision G): a sweep across the floor and the air, its warning running ahead. Each test
+ * flies the giant over its template with his AI on, so each opens the sky over it (skyAccess): the giant, 9 high, hovers
+ * above the template's ceiling at 11.
+ */
+@GameTestHolder(CelestialAscent.MODID)
+@PrefixGameTestTemplate(false)
+public final class RealmBeamTests {
+    static final String BEAM = "b3b_beam";
+    static final int START = AscendantKitTests.START;
+
+    /**
+     * As AscendantKitTests.standsOnTheHit, for a sweep's warning, which is a moving zone (steady by nature: no fill; the
+     * client draws a band of its newest steps, a newer step taking over from an older one only in that one's last tick,
+     * WarningZone.takesOverFrom): one of {@code colour} over {@code at}, with a tick of its life to go.
+     */
+    static void movingStandsOnTheHit(GameTestHelper h, Vec3 at, int colour, String what) {
+        List<WarningZone> over = h.getLevel().getEntitiesOfClass(WarningZone.class, new AABB(at, at).inflate(24),
+                z -> !z.isRemoved() && z.telegraph().contains(at));
+        for (WarningZone z : over) if (z.isMoving() && z.color() == (colour & 0xFFFFFF) && z.life() - z.age() >= 1) return;
+        h.fail(what + ": no moving #" + Integer.toHexString(colour & 0xFFFFFF) + " warning over " + h.relativeVec(at) + " (" + over.size() + " zones there)");
+    }
+
+    /**
+     * Hovering at (8.5, 7, 4.5), aimed at the target at (8.5, 2, 12.5): the beam's foot runs from (24.5, 12.5) to
+     * (-7.5, 12.5). It strikes the target and a player on its path (22 each, once), and a flier the slanting beam passes
+     * through 3.6 above the floor; a player behind him never. The path's player stands under a standing warning line
+     * before the beam reaches it. The sky open over the test (skyAccess): the giant hovers above the template's ceiling.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BEAM, timeoutTicks = 250, skyAccess = true)
+    public static void theBeamSweepsTheFloorAndTheAir(GameTestHelper h) {
+        ServerPlayer target = AscendantKitTests.victim(h, new Vec3(8.5, 2, 12.5));
+        ServerPlayer onPath = AscendantKitTests.victim(h, new Vec3(4.5, 2, 12.5));
+        ServerPlayer flier = AscendantKitTests.victim(h, new Vec3(13.3, 5.6, 9.3));
+        ServerPlayer behind = AscendantKitTests.victim(h, new Vec3(8.5, 2, 1.5));
+        flier.getAbilities().mayfly = true;
+        flier.getAbilities().flying = true;
+        flier.onUpdateAbilities();
+        FirstAscendant k = AscendedMoveTests.hovering(h, target);
+        float[] onTarget = TrialArenaMechanicsTests.tracker(h, k, target);
+        float[] onPath2 = TrialArenaMechanicsTests.tracker(h, k, onPath);
+        float[] onFlier = TrialArenaMechanicsTests.tracker(h, k, flier);
+        float[] onBehind = TrialArenaMechanicsTests.tracker(h, k, behind);
+        h.runAfterDelay(START, () -> {
+            AiRuleTests.idle(k);
+            k.forceAttack("four_realm_beam", target);
+        });
+        // Sweep tick 21 has run (his attack's tick 0 came on START + 1): the foot at x 7.7, not yet at the path's player
+        // (x 4.5, its box from 4.2); a line drawn ahead covers it.
+        h.runAfterDelay(START + AscendedMoves.BEAM_WINDUP + 22, () -> {
+            AscendantKitTests.near(h, 0, onPath2[0], "not reached yet");
+            movingStandsOnTheHit(h, onPath.position(), Realm.STARS.colour(), "a warning line over the path's player, ahead of the beam");
+        });
+        h.runAfterDelay(START + AscendedMoves.BEAM_WINDUP + AscendedMoves.BEAM_SWEEP + 3, () -> {
+            AscendantKitTests.near(h, AscendantDamage.REALM_BEAM, onTarget[0], "the target, once");
+            AscendantKitTests.near(h, AscendantDamage.REALM_BEAM, onPath2[0], "the path's player, once");
+            AscendantKitTests.near(h, AscendantDamage.REALM_BEAM, onFlier[0], "the flier the beam passed through");
+            AscendantKitTests.near(h, 0, onBehind[0], "nobody behind him");
+            AscendedMoveTests.struckBy(h, onPath, true, "the beam");
+            h.succeed();
+        });
+    }
+
+    /**
+     * After Shadow Echo the beam leaves its last line: a flier over the line's middle, (0.5, 6.5, 8.5), takes the sweep's
+     * 22 (the slanting beam passes through it as the foot nears the path's end) and the shadow's 22 up the line's column
+     * (44, R2). A player standing there would take neither: the beam crosses that column nearly 4 above its head. The sky
+     * open over the test (skyAccess): the giant hovers above the template's ceiling.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BEAM, timeoutTicks = 300, skyAccess = true)
+    public static void aShadowedBeamStrikesItsLastLineAgain(GameTestHelper h) {
+        ServerPlayer target = AscendantKitTests.victim(h, new Vec3(8.5, 2, 12.5));
+        ServerPlayer onLast = AscendantKitTests.victim(h, new Vec3(0.5, 6.5, 8.5)); // over the middle of the line to the foot's end, (-7.5, 12.5)
+        onLast.getAbilities().mayfly = true;
+        onLast.getAbilities().flying = true;
+        onLast.onUpdateAbilities();
+        FirstAscendant k = AscendedMoveTests.hovering(h, target);
+        float[] dealt = TrialArenaMechanicsTests.tracker(h, k, onLast);
+        int beam = START + 34;
+        // Each forced move holds his own picks again first (AiRuleTests.idle): only what the test forces runs.
+        h.runAfterDelay(START, () -> {
+            AiRuleTests.idle(k);
+            k.forceAttack("shadow_echo", target);
+        });
+        h.runAfterDelay(beam, () -> {
+            AiRuleTests.idle(k);
+            k.forceAttack("four_realm_beam", target);
+        });
+        h.runAfterDelay(beam + AscendedMoves.BEAM_WINDUP + AscendedMoves.BEAM_SWEEP + 3, () -> AscendantKitTests.near(h, AscendantDamage.REALM_BEAM, dealt[0], "the sweep, through the air"));
+        // A shadow strikes 40 ticks after its line, from the server tick's end (Scheduler): the tracker sees it a tick
+        // later, so it is read 5 ticks after (ShadowEchoTests waits as long).
+        h.runAfterDelay(beam + AscendedMoves.BEAM_WINDUP + AscendedMoves.BEAM_SWEEP + VoidRealm.SHADOW_DELAY + 5, () -> {
+            AscendantKitTests.near(h, 2 * AscendantDamage.REALM_BEAM, dealt[0], "and its shadow up the last line's column");
+            h.succeed();
+        });
+    }
+}

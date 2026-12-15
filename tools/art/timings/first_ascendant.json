@@ -211,6 +211,18 @@
       "stages": [5],
       "ultimate": false,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "four_realm_beam",
+      "clip": null,
+      "windup": 20,
+      "active": 41,
+      "recovery": 20,
+      "duration": 81,
+      "impact": 20,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
   "combos": [

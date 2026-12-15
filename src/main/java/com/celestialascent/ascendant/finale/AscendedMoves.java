@@ -6,6 +6,9 @@ import com.celestialascent.ascendant.realm.RealmHost;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
+import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2Hits;
+import com.celestialascent.zenith.Realm;
 import com.celestialascent.zenith.ZenithArena;
 import com.celestialascent.zenith.ZenithBlocks;
 import net.minecraft.core.BlockPos;
@@ -15,7 +18,9 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -24,7 +29,8 @@ import static com.celestialascent.ascendant.KnightMotion.flat;
 
 /**
  * His ascended form's own moves (spec §2.4): Wing Gale and Crown Dive, and their combo {@link #COMBO}; Shadow Echo, which
- * charges his next three attacks to leave shadows ({@link Finale#startRun}).
+ * charges his next three attacks to leave shadows ({@link Finale#startRun}); Four Realm Beam, a sweep across the islands
+ * and the air above them, its warning running ahead of it.
  */
 public final class AscendedMoves extends FinaleMoves {
     public AscendedMoves(FinaleHost host) {
@@ -58,6 +64,14 @@ public final class AscendedMoves extends FinaleMoves {
     public static final double DIVE_RADIUS = 6, DIVE_RISE_HEIGHT = 4, DIVE_UP = 6, DIVE_LAND = 1.5;
     /** Shadow Echo: three charges, not cast while one is left. */
     public static final int ECHO_WINDUP = 16, ECHO_ACTIVE = 4, ECHO_RECOVERY = 12, ECHO_CHARGES = 3;
+    /**
+     * Four Realm Beam: its foot runs BEAM_SWEEP ticks along a path 2 x BEAM_HALF_PATH long through his target's spot,
+     * across his aim; each tick's warning line (BEAM_WARN_HALF to each side) is drawn BEAM_LEAD ticks ahead; a body within
+     * BEAM_RADIUS of the beam is struck; the beam leaves his chest at BEAM_CHEST of his height; a quarter of the sweep in
+     * each realm's colour.
+     */
+    public static final int BEAM_WINDUP = 20, BEAM_SWEEP = 40, BEAM_RECOVERY = 20, BEAM_LEAD = 8, BEAM_QUARTER = 10;
+    public static final double BEAM_HALF_PATH = 16, BEAM_RADIUS = 1.0, BEAM_WARN_HALF = 1.5, BEAM_CHEST = 0.7;
 
     /** The running move's flat direction, held while it runs. */
     private Vec3 aim = new Vec3(0, 0, 1);
@@ -70,6 +84,11 @@ public final class AscendedMoves extends FinaleMoves {
     private int diveIsland = -1;
     private Vec3 diveSpot = Vec3.ZERO, diveFrom = Vec3.ZERO, diveHigh = Vec3.ZERO, diveLanding = Vec3.ZERO;
     private boolean diveClamped;
+    /** The running beam: the ground under him, its path's ends, his chest, each sweep tick's warning line, whom it struck. */
+    private Vec3 beamApex = Vec3.ZERO, beamFrom = Vec3.ZERO, beamTo = Vec3.ZERO, beamChest = Vec3.ZERO;
+    private final Telegraph[] beamLines = new Telegraph[BEAM_SWEEP + 1];
+    private Set<UUID> beamHits = new HashSet<>();
+    private Fx2.Handle beamFx = Fx2.Handle.NONE;
 
     @Override
     public void registerMoves(List<BossAttack> attacks) {
@@ -134,6 +153,36 @@ public final class AscendedMoves extends FinaleMoves {
                         host.particles(ParticleTypes.SQUID_INK, at, 3, 0.2);
                     }
                     host.playSound(SoundEvents.WARDEN_SONIC_BOOM, 1.5f, 0.6f);
+                }));
+
+        // A beam in the four realms' colours sweeps across the islands, a warning line running ahead of it: a hazard (it
+        // sweeps a path, aimed at no player), through the air as on the floor.
+        attacks.add(BossAttack.of("four_realm_beam").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
+                .range(0, 48).cooldown(200).weight(9).persists().noAnimation()
+                .windup(BEAM_WINDUP).active(BEAM_SWEEP + 1).recovery(BEAM_RECOVERY)
+                .onStart((b, t, i) -> {
+                    begin();
+                    aim = flat(host.position(), t.position());
+                    beamApex = ground(host.position());
+                    // The path lies level on his target's floor, through its spot: on a throne that is every island's
+                    // floor (C.y); off one the ground 16 blocks aside would tilt it into or above the floor it crosses.
+                    Vec3 spot = ground(t.position()), across = new Vec3(-aim.z, 0, aim.x);
+                    beamFrom = spot.subtract(across.scale(BEAM_HALF_PATH));
+                    beamTo = spot.add(across.scale(BEAM_HALF_PATH));
+                    Arrays.fill(beamLines, null);
+                    beamHits = new HashSet<>();
+                    host.playSound(SoundEvents.BEACON_ACTIVATE, 3f, 0.6f);
+                })
+                .onTick((b, t, i) -> {
+                    int ahead = i - (BEAM_WINDUP - BEAM_LEAD); // the sweep tick whose line is drawn now, BEAM_LEAD ahead
+                    if (ahead >= 0 && ahead <= BEAM_SWEEP) warnBeam(ahead);
+                    int k = i - BEAM_WINDUP;
+                    if (k >= 0 && k <= BEAM_SWEEP) sweep(k);
+                    if (i < BEAM_WINDUP) host.holdFacing(host.position().add(aim));
+                })
+                .onEnd((b, t, i) -> {
+                    beamFx.stop();
+                    beamFx = Fx2.Handle.NONE;
                 }));
     }
 
@@ -238,5 +287,59 @@ public final class AscendedMoves extends FinaleMoves {
         for (int a = 0; a < 360; a += 20) {
             host.particles(stone, diveSpot.add(new Vec3(0, 0, DIVE_RADIUS).yRot((float) Math.toRadians(a))), 3, 0.3);
         }
+    }
+
+    /** Where the beam's foot is at sweep tick k: along its path from one end to the other. */
+    private Vec3 beamAt(int k) {
+        return beamFrom.lerp(beamTo, Math.max(0, Math.min(BEAM_SWEEP, k)) / (double) BEAM_SWEEP);
+    }
+
+    /** Sweep tick k's realm: a quarter of the sweep each, Elements, Ender, Stars, then Void. */
+    static int beamColour(int k) {
+        return Realm.values()[Math.min(3, k / BEAM_QUARTER)].colour();
+    }
+
+    /**
+     * Sweep tick k's warning: the ground line from under him to the foot's spot at k, standing until the tick after its
+     * own (the last line until its own), since the next tick's hit reads this line's column too ({@link #sweep}).
+     */
+    private void warnBeam(int k) {
+        Telegraph line = Telegraph.line(beamApex, beamAt(k), BEAM_WARN_HALF);
+        beamLines[k] = line;
+        host.telegraph(line.moving(), beamColour(k), untilHitAt(BEAM_WINDUP + Math.min(BEAM_SWEEP, k + 1)));
+    }
+
+    /**
+     * Sweep tick k: the drawn beam re-aimed (a new one, in its realm's colour, as each quarter starts; the last quarter's
+     * fades out with the sweep's last tick), then each creature in the column of this tick's warning line or the last
+     * one's whom the beam's segment touched on its way from the foot's last spot to this one
+     * (Fx2Hits.segmentBoxDistanceSq, in steps of a quarter block) takes the beam once, a hazard; at its last tick a
+     * shadowed run leaves that line as a shadow, up to his chest.
+     */
+    private void sweep(int k) {
+        if (k == 0) beamChest = host.position().add(0, host.boss().getBbHeight() * BEAM_CHEST, 0);
+        Vec3 now = beamAt(k), before = beamAt(k - 1);
+        if (k % BEAM_QUARTER == 0 && k < BEAM_SWEEP) {
+            beamFx.stop();
+            beamFx = host.fx(Fx2.beam(beamChest, now, BEAM_RADIUS, BEAM_QUARTER + 2).color(beamColour(k)));
+        } else {
+            beamFx.aim(beamChest, now);
+        }
+        double up = beamChest.y - beamApex.y + 1;
+        Set<LivingEntity> near = new LinkedHashSet<>();
+        for (int j = Math.max(0, k - 1); j <= k; j++) if (beamLines[j] != null) near.addAll(host.enemiesInColumn(beamLines[j], up));
+        int steps = Math.max(1, (int) Math.ceil(before.distanceTo(now) / Fx2Hits.BEAM_SWEEP_STEP));
+        for (LivingEntity e : near) {
+            if (beamHits.contains(e.getUUID())) continue;
+            for (int s = 0; s <= steps; s++) {
+                Vec3 foot = before.lerp(now, s / (double) steps);
+                if (Fx2Hits.segmentBoxDistanceSq(beamChest, foot, e.getBoundingBox()) <= BEAM_RADIUS * BEAM_RADIUS) {
+                    host.hit(e, AscendantDamage.REALM_BEAM, beamHits, true);
+                    break;
+                }
+            }
+        }
+        if (k % 4 == 0) host.particles(ParticleTypes.END_ROD, now.add(0, 0.3, 0), 4, 0.3);
+        if (k == BEAM_SWEEP && beamLines[k] != null) host.leaveShadow(beamLines[k], AscendantDamage.REALM_BEAM, true, up);
     }
 }

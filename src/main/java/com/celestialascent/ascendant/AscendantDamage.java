@@ -48,6 +48,7 @@ public final class AscendantDamage {
     // the ascended form (stage 5); an attack that leaves a shadow (a Shadow Echo charge) deals its shadowed numbers
     public static final float GALE = 24f;
     public static final float DIVE = 30f, DIVE_SHADOWED = 26f;
+    public static final float REALM_BEAM = 22f;
 
     /**
      * One attack's numbers: its hits on one player in phases 1 to 3 (each pattern once), its hits in phase 4 (empty: not a
@@ -180,7 +181,8 @@ public final class AscendantDamage {
             new FinaleAttack("wing_gale", new float[]{GALE}, new float[]{GALE}, GALE, false),
             new FinaleAttack("crown_dive", new float[]{DIVE}, new float[]{DIVE_SHADOWED}, DIVE_SHADOWED, false),
             // no damage: his next three attacks leave shadows
-            new FinaleAttack("shadow_echo", NONE, NONE, 0f, false));
+            new FinaleAttack("shadow_echo", NONE, NONE, 0f, false),
+            new FinaleAttack("four_realm_beam", new float[]{REALM_BEAM}, new float[]{REALM_BEAM}, REALM_BEAM, false));
 
     public static @Nullable FinaleAttack finale(String id) {
         for (FinaleAttack a : FINALE) if (a.id().equals(id)) return a;

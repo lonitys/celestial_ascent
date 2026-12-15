@@ -20,10 +20,24 @@ public abstract class FinaleMoves {
     /** Its moves, added to {@code attacks} in their order. */
     public abstract void registerMoves(List<BossAttack> attacks);
 
-    /** A move of the group starts: its strikes' record afresh, and a Shadow Echo charge taken if one is left. */
+    /** The game time the running move of this group started (its onStart): its attack tick j runs on runStart + 1 + j. */
+    protected long runStart;
+
+    /** A move of the group starts: its strikes' record afresh, a Shadow Echo charge taken if one is left, its start time. */
     protected void begin() {
         host.freshStrikes();
         host.finale().startRun(true);
+        runStart = host.level().getGameTime();
+    }
+
+    /**
+     * The life of a warning drawn now for a hit on attack tick {@code hit} of the running move: the ticks until that tick,
+     * keyed to the move's own start ({@link #runStart}), so it stands, filled, on its hit's tick from any callback, as a
+     * windup's warning does on its impact. From onStart it is FirstAscendant.untilHit(0, hit); from a later tick of the
+     * move, that one counted from it. At least 1.
+     */
+    protected int untilHitAt(int hit) {
+        return (int) Math.max(1, runStart + 1 + hit - host.level().getGameTime());
     }
 
     /** Whether the running move leaves a shadow: it took a charge as it started ({@link Finale#startRun}). */
