@@ -6,6 +6,7 @@ import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.SkyBinding;
 import com.celestialascent.ascendant.finale.Finale;
+import com.celestialascent.ascendant.finale.SeamBreak;
 import com.celestialascent.boss.BossTimings;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.WarningZone;
@@ -41,6 +42,24 @@ public final class BreakTests {
     /** Ticks since the running scene began (0 on the step that began it), or -1 outside his break. */
     static long breakTick(FirstAscendant k) {
         return k.phase() == FirstAscendant.ASCENDED && k.inTransition() ? k.level().getGameTime() - k.sceneStart() : -1;
+    }
+
+    /**
+     * {@code k} saved and loaded again as a chunk's unload and load do (remove() is not called, so his arena edits stand):
+     * his warnings in the throne's box gone with him; the knight loaded from his save added, his moves cooled, discarded
+     * when the test ends.
+     */
+    static FirstAscendant reload(GameTestHelper h, FirstAscendant k, BlockPos c) {
+        ServerLevel level = h.getLevel();
+        CompoundTag tag = k.saveWithoutId(new CompoundTag());
+        k.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        for (WarningZone z : level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c))) z.discard();
+        FirstAscendant b = Ascendant.FIRST_ASCENDANT.get().create(level);
+        b.load(tag);
+        h.assertTrue(level.addFreshEntity(b), "loaded again");
+        TrialTestKit.afterTest(h, b::discard);
+        AiRuleTests.idle(b);
+        return b;
     }
 
     /** The throne's back (three bricks over the seat's north side) and its crown (the gold block on top), relative to C. */
@@ -221,17 +240,9 @@ public final class BreakTests {
             if (back[0] != null) return;
             if (breakTick(k) != 50) return;
             h.assertTrue(k.formScale() > 1 && k.formScale() < 1.5, "10 ticks into his growth: barely grown, " + k.formScale());
-            CompoundTag tag = k.saveWithoutId(new CompoundTag());
-            mid[0] = tag.copy();
+            mid[0] = k.saveWithoutId(new CompoundTag());
             at[0] = k.position();
-            k.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK); // as a chunk unload does: remove() is not called
-            for (WarningZone z : level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c))) z.discard();
-            FirstAscendant b = Ascendant.FIRST_ASCENDANT.get().create(level);
-            b.load(tag);
-            h.assertTrue(level.addFreshEntity(b), "loaded again");
-            TrialTestKit.afterTest(h, b::discard);
-            AiRuleTests.idle(b);
-            back[0] = b;
+            back[0] = reload(h, k, c);
         });
         h.runAfterDelay(3 + 2 + 50 + 3, () -> {
             FirstAscendant b = back[0];
@@ -240,7 +251,7 @@ public final class BreakTests {
             h.assertTrue(b.sceneTicksLeft() > CelestialBoss.TRANSITION_TICKS, "the rest of his 140, not clamped to 70: " + b.sceneTicksLeft());
             DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, b.formScale(), 1e-6, "grown at once");
             h.assertTrue(b.finale().skyFree(), "the sky free at once");
-            CoreTests.eq(h, com.celestialascent.ascendant.finale.SeamBreak.SEAM_EDITS, b.arena().count(), "every seam at once (none had broken by 50)");
+            CoreTests.eq(h, SeamBreak.SEAM_EDITS, b.arena().count(), "every seam at once (none had broken by 50)");
             h.assertTrue(b.position().distanceTo(at[0]) < 0.5, "no lift after a reload: where he was");
             h.assertTrue(level.noCollision(b), "grown clear of every block, at " + h.relativeVec(b.position()));
         });

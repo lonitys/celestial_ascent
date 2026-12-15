@@ -177,7 +177,7 @@ public final class Finale {
             clearForGrowth();
             host.setFormScale(FirstAscendant.GIANT_SCALE);
         }
-        if (!seams.done()) {
+        if (!seams.settled()) {
             seams.movePlayersOnce();
             seams.breakAll();
         }
@@ -379,7 +379,7 @@ public final class Finale {
     public void save(CompoundTag tag) {
         tag.putBoolean("Ascended", ascended);
         tag.putBoolean("SkyFree", skyFree);
-        tag.putBoolean("SeamsBroken", seams.done());
+        tag.putBoolean("SeamsBroken", seams.settled());
     }
 
     /**

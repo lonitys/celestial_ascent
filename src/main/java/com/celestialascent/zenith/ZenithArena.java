@@ -24,6 +24,7 @@ import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -159,20 +160,26 @@ public final class ZenithArena {
         return best;
     }
 
-    private static List<int[]> edges, seams;
+    /**
+     * A floor column relative to C's column (dx east, dz south). Immutable, so the lists built once below are handed out
+     * as they are: no caller can change the geometry for another.
+     */
+    public record Column(int dx, int dz) {}
+
+    private static List<Column> edges, seams;
 
     /**
      * The island columns next (4-adjacent) to a seam (gates' pillars excluded): where the islands end once the seams are
      * gone. 312 on the template; listed with x, then z, from -30 up. Pure, from {@link #island}; built once.
      */
-    public static synchronized List<int[]> islandEdges() {
+    public static synchronized List<Column> islandEdges() {
         if (edges == null) {
-            List<int[]> out = new ArrayList<>();
+            List<Column> out = new ArrayList<>();
             for (int dx = -HALF; dx <= HALF; dx++) {
                 for (int dz = -HALF; dz <= HALF; dz++) {
                     if (island(dx, dz) < 0) continue;
                     if (island(dx + 1, dz) == SEAM || island(dx - 1, dz) == SEAM || island(dx, dz + 1) == SEAM || island(dx, dz - 1) == SEAM) {
-                        out.add(new int[]{dx, dz});
+                        out.add(new Column(dx, dz));
                     }
                 }
             }
@@ -182,33 +189,34 @@ public final class ZenithArena {
     }
 
     /** Island {@code k}'s edge columns ({@link #islandEdges}). */
-    public static List<int[]> islandEdges(int k) {
-        return islandEdges().stream().filter(e -> island(e[0], e[1]) == k).toList();
+    public static List<Column> islandEdges(int k) {
+        return islandEdges().stream().filter(e -> island(e.dx(), e.dz()) == k).toList();
     }
 
     /** The island edge columns by flat distance from column (dx, dz), nearest first (ties in {@link #islandEdges}' order). */
-    public static List<int[]> edgesNearest(int dx, int dz) {
-        List<int[]> out = new ArrayList<>(islandEdges());
-        out.sort(java.util.Comparator.comparingInt(e -> (e[0] - dx) * (e[0] - dx) + (e[1] - dz) * (e[1] - dz)));
+    public static List<Column> edgesNearest(int dx, int dz) {
+        List<Column> out = new ArrayList<>(islandEdges());
+        out.sort(Comparator.comparingInt(e -> (e.dx() - dx) * (e.dx() - dx) + (e.dz() - dz) * (e.dz() - dz)));
         return out;
     }
 
     /** The island edge column nearest column (dx, dz) ({@link #edgesNearest}). */
-    public static int[] nearestIslandEdge(int dx, int dz) {
+    public static Column nearestIslandEdge(int dx, int dz) {
         return edgesNearest(dx, dz).get(0);
     }
 
     /**
-     * Every {@link #SEAM} column (1406 on the template), from C outward: by distance, then by the angle from south towards
-     * east. The order his break takes them in. Pure; built once.
+     * Every {@link #SEAM} column (1406 on the template), from C outward: by distance, then by atan2(dx, dz), so each ring
+     * runs from just west of north through west, south and east back to north. The order his break takes them in. Pure;
+     * built once.
      */
-    public static synchronized List<int[]> seamsOutward() {
+    public static synchronized List<Column> seamsOutward() {
         if (seams == null) {
-            List<int[]> out = new ArrayList<>();
+            List<Column> out = new ArrayList<>();
             for (int dx = -HALF; dx <= HALF; dx++) {
-                for (int dz = -HALF; dz <= HALF; dz++) if (island(dx, dz) == SEAM) out.add(new int[]{dx, dz});
+                for (int dz = -HALF; dz <= HALF; dz++) if (island(dx, dz) == SEAM) out.add(new Column(dx, dz));
             }
-            out.sort(java.util.Comparator.<int[]>comparingInt(s -> s[0] * s[0] + s[1] * s[1]).thenComparingDouble(s -> Math.atan2(s[0], s[1])));
+            out.sort(Comparator.<Column>comparingInt(s -> s.dx() * s.dx() + s.dz() * s.dz()).thenComparingDouble(s -> Math.atan2(s.dx(), s.dz())));
             seams = List.copyOf(out);
         }
         return seams;
