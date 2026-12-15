@@ -73,7 +73,7 @@ public final class GiantMoves extends FinaleMoves {
                 .range(0, 48).cooldown(220).weight(8).persists().noAnimation()
                 .windup(CASCADE_WINDUP).active(CASCADE_ACTIVE).recovery(CASCADE_RECOVERY)
                 .onStart((b, t, i) -> {
-                    begin();
+                    begin(i);
                     cascadeHits = new HashSet<>();
                     placeCascade(t);
                     for (int j = 0; j < 4; j++) {
@@ -93,7 +93,7 @@ public final class GiantMoves extends FinaleMoves {
                 .range(0, 48).cooldown(200).weight(8).persists().noAnimation()
                 .windup(STARFALL_WINDUP).active(STARFALL_ACTIVE).recovery(STARFALL_RECOVERY)
                 .onStart((b, t, i) -> {
-                    begin();
+                    begin(i);
                     starfallWaves = 0;
                     starIslands = starIslands(t);
                     markStarfall(STARFALL_WINDUP);

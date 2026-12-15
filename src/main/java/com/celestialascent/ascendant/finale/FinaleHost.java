@@ -3,6 +3,7 @@ package com.celestialascent.ascendant.finale;
 import com.celestialascent.ascendant.realm.ElementsRealm;
 import com.celestialascent.ascendant.realm.RealmHost;
 import com.celestialascent.boss.Telegraph;
+import com.celestialascent.core.Fx2;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
@@ -24,6 +25,12 @@ public interface FinaleHost extends RealmHost {
 
     /** Moves him by {@code by} with vanilla's collision (MoverType.SELF): a scripted move, never through a block. */
     void moveSelf(Vec3 by);
+
+    /**
+     * A real effect as if it had started {@code elapsed} ticks ago (CelestialBoss.fxStartedAgo): an instant beam stands at
+     * its full reach and width from its first tick, so what is drawn is what hits.
+     */
+    Fx2.Handle fxStartedAgo(Fx2.Spec spec, int elapsed);
 
     /**
      * His shadow (the Void realm's Shadow Trail, VoidRealm.leaveShadow): {@code zone} strikes again 40 ticks later with that

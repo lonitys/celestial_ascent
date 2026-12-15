@@ -66,12 +66,21 @@ public final class AscendedMoves extends FinaleMoves {
     public static final int ECHO_WINDUP = 16, ECHO_ACTIVE = 4, ECHO_RECOVERY = 12, ECHO_CHARGES = 3;
     /**
      * Four Realm Beam: its foot runs BEAM_SWEEP ticks along a path 2 x BEAM_HALF_PATH long through his target's spot,
-     * across his aim; each tick's warning line (BEAM_WARN_HALF to each side) is drawn BEAM_LEAD ticks ahead; a body within
-     * BEAM_RADIUS of the beam is struck; the beam leaves his chest at BEAM_CHEST of his height; a quarter of the sweep in
-     * each realm's colour.
+     * across his aim; each tick's warning line (BEAM_WARN_HALF to each side) is drawn BEAM_LEAD ticks ahead, the path's
+     * opening (the first BEAM_LEAD + 1 lines) as the move starts, so each spot is warned at least BEAM_LEAD ticks and the
+     * sweep's start from the move's first tick; a body within BEAM_RADIUS of the beam is struck; the beam leaves his
+     * chest at BEAM_CHEST of his height; a quarter of the sweep in each realm's colour.
      */
-    public static final int BEAM_WINDUP = 20, BEAM_SWEEP = 40, BEAM_RECOVERY = 20, BEAM_LEAD = 8, BEAM_QUARTER = 10;
+    public static final int BEAM_WINDUP = 20, BEAM_SWEEP = 40, BEAM_RECOVERY = 20, BEAM_LEAD = 14, BEAM_QUARTER = 10;
     public static final double BEAM_HALF_PATH = 16, BEAM_RADIUS = 1.0, BEAM_WARN_HALF = 1.5, BEAM_CHEST = 0.7;
+    /**
+     * The drawn beam ({@link #drawnBeam}): its glow BEAM_GLOW wide, so its hit radius as drawn (its core and half its
+     * glow, Fx2Hits.beamRadius) is the hit's own, BEAM_RADIUS, and the glow reaches no wider than the warning line.
+     * Each quarter's beam is started whole (BEAM_FX_AGO ticks old: shot out to its end and swollen to its width), and
+     * lives 10 ticks longer than the longest quarter's hits, so it thins only after them (it is stopped before).
+     */
+    public static final double BEAM_GLOW = BEAM_RADIUS * 1.5;
+    public static final int BEAM_FX_AGO = 6, BEAM_FX_TICKS = BEAM_FX_AGO + BEAM_QUARTER + 1 + 10;
 
     /** The running move's flat direction, held while it runs. */
     private Vec3 aim = new Vec3(0, 0, 1);
@@ -79,12 +88,15 @@ public final class AscendedMoves extends FinaleMoves {
     private Telegraph gale = Telegraph.circle(Vec3.ZERO, 1);
     /**
      * The running dive: its island (-1 off a throne), its spot and circle, his start, his height and his landing, and
-     * whether his bounds kept that landing from its goal (off a throne, a spot beyond his flight's reach of home).
+     * whether his bounds keep that landing from its spot ({@link #clampedDive}: only off a throne).
      */
     private int diveIsland = -1;
     private Vec3 diveSpot = Vec3.ZERO, diveFrom = Vec3.ZERO, diveHigh = Vec3.ZERO, diveLanding = Vec3.ZERO;
     private boolean diveClamped;
-    /** The running beam: the ground under him, its path's ends, his chest, each sweep tick's warning line, whom it struck. */
+    /**
+     * The running beam: his column on its path's plane (where its warning lines start), its path's ends, his chest, each
+     * sweep tick's warning line, whom it struck.
+     */
     private Vec3 beamApex = Vec3.ZERO, beamFrom = Vec3.ZERO, beamTo = Vec3.ZERO, beamChest = Vec3.ZERO;
     private final Telegraph[] beamLines = new Telegraph[BEAM_SWEEP + 1];
     private Set<UUID> beamHits = new HashSet<>();
@@ -97,7 +109,7 @@ public final class AscendedMoves extends FinaleMoves {
                 .range(0, GALE_START).cooldown(100).weight(12).noAnimation()
                 .windup(GALE_WINDUP).active(GALE_ACTIVE).recovery(GALE_RECOVERY)
                 .onStart((b, t, i) -> {
-                    begin();
+                    begin(i);
                     aim = flat(host.position(), t.position());
                     gale = Telegraph.cone(ground(host.position()), aim, GALE_HALF_ANGLE, GALE_REACH);
                     host.telegraph(gale, FirstAscendant.GOLD);
@@ -112,18 +124,18 @@ public final class AscendedMoves extends FinaleMoves {
         attacks.add(BossAttack.of("crown_dive").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
                 .range(0, 48).cooldown(160).weight(10).noAnimation()
                 .windup(DIVE_WINDUP).active(DIVE_ACTIVE).recovery(DIVE_RECOVERY)
+                // Not picked for a spot his bounds keep him from (only off a throne): he would spend the move on nothing.
+                .when((b, t) -> !clampedDive(diveSpot(t, islandUnder(t))))
                 .onStart((b, t, i) -> {
-                    begin();
+                    begin(i);
                     diveIsland = islandUnder(t);
                     diveSpot = diveSpot(t, diveIsland);
                     diveFrom = host.position();
-                    FinaleMotion motion = host.finale().motion();
-                    diveHigh = motion.clamp(diveFrom.add(0, DIVE_RISE_HEIGHT, 0));
-                    Vec3 goal = diveSpot.add(0, FinaleMotion.FLIGHT_FLOOR, 0);
-                    diveLanding = motion.clamp(goal);
-                    // A goal outside his bounds is never reached (only off a throne: on one every island's spot lies
-                    // within them): the dive fizzles where they stop him, so no circle is drawn for it.
-                    diveClamped = diveLanding.distanceTo(goal) > DIVE_LAND;
+                    diveHigh = host.finale().motion().clamp(diveFrom.add(0, DIVE_RISE_HEIGHT, 0));
+                    diveLanding = diveLandingFor(diveSpot);
+                    // A forced dive or a combo's link may still start at such a spot: it fizzles where his bounds stop
+                    // him, so no circle is drawn for it.
+                    diveClamped = clampedDive(diveSpot);
                     if (!diveClamped) host.telegraph(Telegraph.circle(diveSpot, DIVE_RADIUS), FirstAscendant.GOLD);
                     host.playSound(SoundEvents.PHANTOM_FLAP, 2f, 0.5f);
                 })
@@ -141,8 +153,7 @@ public final class AscendedMoves extends FinaleMoves {
                 .windup(ECHO_WINDUP).active(ECHO_ACTIVE).recovery(ECHO_RECOVERY)
                 .when((b, t) -> host.finale().shadowCharges() == 0)
                 .onStart((b, t, i) -> {
-                    host.freshStrikes();
-                    host.finale().startRun(false);
+                    begin(i, false);
                     host.playSound(SoundEvents.WARDEN_SONIC_CHARGE, 2f, 0.7f);
                 })
                 .onImpact((b, t, i) -> {
@@ -161,21 +172,23 @@ public final class AscendedMoves extends FinaleMoves {
                 .range(0, 48).cooldown(200).weight(9).persists().noAnimation()
                 .windup(BEAM_WINDUP).active(BEAM_SWEEP + 1).recovery(BEAM_RECOVERY)
                 .onStart((b, t, i) -> {
-                    begin();
+                    begin(i);
                     aim = flat(host.position(), t.position());
-                    beamApex = ground(host.position());
                     // The path lies level on his target's floor, through its spot: on a throne that is every island's
                     // floor (C.y); off one the ground 16 blocks aside would tilt it into or above the floor it crosses.
+                    // Its warning lines lie on that plane too, from his column, where a player near the path sees them.
                     Vec3 spot = ground(t.position()), across = new Vec3(-aim.z, 0, aim.x);
+                    beamApex = new Vec3(host.getX(), spot.y, host.getZ());
                     beamFrom = spot.subtract(across.scale(BEAM_HALF_PATH));
                     beamTo = spot.add(across.scale(BEAM_HALF_PATH));
                     Arrays.fill(beamLines, null);
                     beamHits = new HashSet<>();
+                    for (int k = 0; k <= BEAM_LEAD; k++) warnBeam(k); // the path's opening, from the first tick
                     host.playSound(SoundEvents.BEACON_ACTIVATE, 3f, 0.6f);
                 })
                 .onTick((b, t, i) -> {
                     int ahead = i - (BEAM_WINDUP - BEAM_LEAD); // the sweep tick whose line is drawn now, BEAM_LEAD ahead
-                    if (ahead >= 0 && ahead <= BEAM_SWEEP) warnBeam(ahead);
+                    if (ahead > BEAM_LEAD && ahead <= BEAM_SWEEP) warnBeam(ahead);
                     int k = i - BEAM_WINDUP;
                     if (k >= 0 && k <= BEAM_SWEEP) sweep(k);
                     if (i < BEAM_WINDUP) host.holdFacing(host.position().add(aim));
@@ -250,6 +263,26 @@ public final class AscendedMoves extends FinaleMoves {
         return new Vec3(cx + o.x + dx, c.getY(), cz + o.z + dz);
     }
 
+    /** Where his bounds let him come down for a dive onto {@code spot}: FLIGHT_FLOOR above it, brought inside them. */
+    private Vec3 diveLandingFor(Vec3 spot) {
+        return host.finale().motion().clamp(spot.add(0, FinaleMotion.FLIGHT_FLOOR, 0));
+    }
+
+    /**
+     * Whether his bounds keep a dive from {@code spot} ({@link #diveLandingFor} short of its goal, FLIGHT_FLOOR over the
+     * spot): flat, a landing more than {@link #DIVE_LAND} from the goal (a spot beyond his flight's reach of home); up
+     * and down, his flight's floor holding his feet more than {@link #DIVE_UP} over the spot (a spot so far below his
+     * home that his impact, its hits up to DIVE_UP, would strike far below him), or his ceiling holding them more than
+     * DIVE_LAND under the goal (a spot so high above his home that he would come down below its floor). Never on a
+     * throne: every island's spot lies within 26 (flat) of C, on its floor, C.y, so the goal lies inside his bounds.
+     */
+    private boolean clampedDive(Vec3 spot) {
+        Vec3 landing = diveLandingFor(spot), goal = spot.add(0, FinaleMotion.FLIGHT_FLOOR, 0);
+        return Math.hypot(landing.x - goal.x, landing.z - goal.z) > DIVE_LAND
+                || landing.y - spot.y > DIVE_UP
+                || goal.y - landing.y > DIVE_LAND;
+    }
+
     /**
      * The dive's impact: where he reached his landing (within {@link #DIVE_LAND}), each enemy in the circle's column up to
      * {@link #DIVE_UP} above the floor once (a blow), and the island shakes; where a block kept him from it, or his bounds
@@ -300,28 +333,39 @@ public final class AscendedMoves extends FinaleMoves {
     }
 
     /**
-     * Sweep tick k's warning: the ground line from under him to the foot's spot at k, standing until the tick after its
-     * own (the last line until its own), since the next tick's hit reads this line's column too ({@link #sweep}).
+     * Sweep tick k's warning: the line on the path's plane from his column to the foot's spot at k, standing until two
+     * ticks after its own (the last lines until the sweep's last tick): the next tick's hit reads this line's column too
+     * ({@link #sweep}), and on the client a newer line takes over from it only in its last tick
+     * (WarningZone.takesOverFrom), so it is drawn through its own hit tick.
      */
     private void warnBeam(int k) {
         Telegraph line = Telegraph.line(beamApex, beamAt(k), BEAM_WARN_HALF);
         beamLines[k] = line;
-        host.telegraph(line.moving(), beamColour(k), untilHitAt(BEAM_WINDUP + Math.min(BEAM_SWEEP, k + 1)));
+        host.telegraph(line.moving(), beamColour(k), untilHitAt(BEAM_WINDUP + Math.min(BEAM_SWEEP, k + 2)));
     }
 
     /**
-     * Sweep tick k: the drawn beam re-aimed (a new one, in its realm's colour, as each quarter starts; the last quarter's
-     * fades out with the sweep's last tick), then each creature in the column of this tick's warning line or the last
-     * one's whom the beam's segment touched on its way from the foot's last spot to this one
-     * (Fx2Hits.segmentBoxDistanceSq, in steps of a quarter block) takes the beam once, a hazard; at its last tick a
-     * shadowed run leaves that line as a shadow, up to his chest.
+     * The beam as drawn for the quarter from sweep tick k: from his chest to the foot, its glow {@link #BEAM_GLOW}, in the
+     * quarter's realm's colour, {@link #BEAM_FX_TICKS} long, started {@link #BEAM_FX_AGO} ticks ago (whole). Public for
+     * the tests.
+     */
+    public static Fx2.Spec drawnBeam(Vec3 chest, Vec3 foot, int k) {
+        return Fx2.beam(chest, foot, BEAM_GLOW, BEAM_FX_TICKS).color(beamColour(k));
+    }
+
+    /**
+     * Sweep tick k: the drawn beam re-aimed (a new one, whole, in its realm's colour, as each quarter starts:
+     * {@link #drawnBeam}), then each creature in the column of this tick's warning line or the last one's whom the
+     * beam's segment touched on its way from the foot's last spot to this one (Fx2Hits.segmentBoxDistanceSq, in steps of
+     * a quarter block) takes the beam once, a hazard; at its last tick a shadowed run leaves that line as a shadow, up to
+     * his chest, and the drawn beam fades out.
      */
     private void sweep(int k) {
         if (k == 0) beamChest = host.position().add(0, host.boss().getBbHeight() * BEAM_CHEST, 0);
         Vec3 now = beamAt(k), before = beamAt(k - 1);
         if (k % BEAM_QUARTER == 0 && k < BEAM_SWEEP) {
             beamFx.stop();
-            beamFx = host.fx(Fx2.beam(beamChest, now, BEAM_RADIUS, BEAM_QUARTER + 2).color(beamColour(k)));
+            beamFx = host.fxStartedAgo(drawnBeam(beamChest, now, k), BEAM_FX_AGO);
         } else {
             beamFx.aim(beamChest, now);
         }
@@ -341,5 +385,9 @@ public final class AscendedMoves extends FinaleMoves {
         }
         if (k % 4 == 0) host.particles(ParticleTypes.END_ROD, now.add(0, 0.3, 0), 4, 0.3);
         if (k == BEAM_SWEEP && beamLines[k] != null) host.leaveShadow(beamLines[k], AscendantDamage.REALM_BEAM, true, up);
+        if (k == BEAM_SWEEP) {
+            beamFx.stop();
+            beamFx = Fx2.Handle.NONE;
+        }
     }
 }
