@@ -88,11 +88,10 @@ import static com.celestialascent.ascendant.KnightMotion.flat;
  * stages: the four realm phases, Elements, Ender, Stars and Void ({@code phase()} 0 to 3), and the ascended form (4, B3b).
  * At the break, 40 %, his armour breaks: a scene of its own ({@link #BREAK_TICKS}) into his ascended form, the flying giant
  * ({@link Finale}). He is linked to his Zenith run by his own saved {@link #runId()} (decision E9), never by rushRun: he
- * keeps his loot and records. Task 10 gave him his base kit, his
- * riposte and his damage-over-time clock (every number in {@link AscendantDamage}); Tasks 11 to 16 give him his realms
- * and his echoes. Each realm is a class of its own ({@link ElementsRealm}, {@link EnderRealm}, {@link StarsRealm},
- * {@link VoidRealm}); he runs the machinery they share and offers them his services ({@link RealmHost}). His echoes
- * ({@link Echoes}) arrive with each realm and vanish with it.
+ * keeps his loot and records. He fights with his base kit, his riposte and his damage-over-time clock (every number in
+ * {@link AscendantDamage}), and with each realm's two moves. Each realm is a class of its own ({@link ElementsRealm},
+ * {@link EnderRealm}, {@link StarsRealm}, {@link VoidRealm}); he runs the machinery they share and offers them his
+ * services ({@link RealmHost}). His echoes ({@link Echoes}) arrive with each realm and vanish with it.
  */
 public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHost {
     public static final double BASE_HEALTH = 4000;
@@ -143,11 +142,30 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     }
 
     /**
-     * Whether the sky is free of his binding (SkyBinding): from the break's beat on ({@link Finale}, tick 100 of its
-     * scene), or at once for a knight that came into stage 5 past it.
+     * Whether the sky is free of his binding (SkyBinding): in his break's scene from its beat on ({@link Finale}, tick 100
+     * of its scene); in stage 5 outside that scene always, since a stage-5 knight outside his break is the ascended form
+     * (the state his first AI step there completes, Finale's settle), even before that step.
      */
     public boolean skyFree() {
-        return phase() >= ASCENDED && finale.skyFree();
+        return phase() >= ASCENDED && (finale.skyFree() || !inTransition());
+    }
+
+    /**
+     * GameTest and screenshot hook, in the spirit of {@link #skipIntro}: he is as his break leaves him, without its 140
+     * ticks. Loaded again from his own save in stage 5, his form set up and complete (Ascended, SkyFree, the giant's
+     * Scale). Loaded, not stepped: a knight with his AI off stays where he is; one whose AI runs flies from his next step,
+     * which also breaks a throne's seams if they still stand (Finale's settle, idempotent; SeamsBroken is the world's
+     * state, so a load cannot set it). His loot shares stay (they are not saved, and a load keeps them). A realm standing
+     * as he loads stays up (the load does not tear it down, and his passive step keeps running it): call this on a knight
+     * about to die, or on one whose realm is not yet set up.
+     */
+    public void ascendNow() {
+        CompoundTag t = saveWithoutId(new CompoundTag());
+        t.putInt("Phase", ASCENDED);
+        t.putBoolean("Ascended", true);
+        t.putBoolean("SkyFree", true);
+        t.putFloat("Scale", GIANT_SCALE);
+        load(t);
     }
 
     /**

@@ -204,7 +204,9 @@ public final class BreakTests {
     /**
      * A knight saved in the middle of his break and loaded again (decision D: only a knight outside a run meets this):
      * the rest of his 140-tick scene (not the 70 a realm change is clamped to), and his first AI step finishes what was
-     * left at once (the giant's scale, every seam broken, the sky free) where he stands.
+     * left at once (the giant's scale, every seam broken, the sky free) where he stands. The same tag loaded into him once
+     * his break is behind him (a load on a live entity, as /data merge does): the load forgets the break he finished, so
+     * the resumed break again finishes at once.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BREAK, timeoutTicks = 300)
     public static void aBreakResumedAfterAReloadFinishesAtOnce(GameTestHelper h) {
@@ -213,12 +215,14 @@ public final class BreakTests {
         FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, FirstAscendant.VOID);
         FirstAscendant[] back = {null};
         Vec3[] at = {null};
+        CompoundTag[] mid = {null};
         h.runAfterDelay(3, () -> k.setHealth(k.getMaxHealth() * 0.39f));
         h.onEachTick(() -> {
             if (back[0] != null) return;
             if (breakTick(k) != 50) return;
             h.assertTrue(k.formScale() > 1 && k.formScale() < 1.5, "10 ticks into his growth: barely grown, " + k.formScale());
             CompoundTag tag = k.saveWithoutId(new CompoundTag());
+            mid[0] = tag.copy();
             at[0] = k.position();
             k.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK); // as a chunk unload does: remove() is not called
             for (WarningZone z : level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c))) z.discard();
@@ -241,8 +245,17 @@ public final class BreakTests {
             h.assertTrue(level.noCollision(b), "grown clear of every block, at " + h.relativeVec(b.position()));
         });
         h.runAfterDelay(3 + 2 + 140 + 10, () -> {
-            h.assertFalse(back[0].inScene(), "the scene ran out");
-            h.assertTrue(back[0].flies(), "his ascended form");
+            FirstAscendant b = back[0];
+            h.assertFalse(b.inScene(), "the scene ran out");
+            h.assertTrue(b.flies(), "his ascended form");
+            b.load(mid[0].copy());
+            h.assertTrue(b.inTransition() && b.formScale() < 1.5 && !b.finale().skyFree(), "loaded into his break again, barely grown, the sky bound");
+        });
+        h.runAfterDelay(3 + 2 + 140 + 10 + 3, () -> {
+            FirstAscendant b = back[0];
+            h.assertTrue(b.inTransition(), "still in the break loaded into him");
+            DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, b.formScale(), 1e-6, "a break loaded into a live knight past his own: grown at once");
+            h.assertTrue(b.finale().skyFree(), "and the sky free at once");
             h.succeed();
         });
     }

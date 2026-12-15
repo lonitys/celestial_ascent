@@ -16,7 +16,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
@@ -145,19 +144,15 @@ final class ZenithTestKit {
     }
 
     /**
-     * The knight as his break leaves him, without its 140 ticks: loaded again from his own save, in stage 5 (index 4), his
-     * form complete (Ascended, SkyFree, the giant's Scale). Loaded, not stepped: a knight with his AI off (throneRun) stays
-     * where he is; one whose AI runs flies from his next step. His loot shares stay (they are not saved, and a load keeps
-     * them). A realm standing as he loads stays up (the load does not tear it down, and his passive step keeps running
-     * it): call this on a knight about to die, or on one whose realm is not yet set up.
+     * The knight as his break leaves him, without its 140 ticks ({@link FirstAscendant#ascendNow}): loaded again from his
+     * own save, in stage 5 (index 4), his form complete (Ascended, SkyFree, the giant's Scale). Loaded, not stepped: a
+     * knight with his AI off (throneRun) stays where he is; one whose AI runs flies from his next step. His loot shares
+     * stay (they are not saved, and a load keeps them). A realm standing as he loads stays up (the load does not tear it
+     * down, and his passive step keeps running it): call this on a knight about to die, or on one whose realm is not yet
+     * set up.
      */
     static void ascended(FirstAscendant k) {
-        CompoundTag t = k.saveWithoutId(new CompoundTag());
-        t.putInt("Phase", FirstAscendant.ASCENDED);
-        t.putBoolean("Ascended", true);
-        t.putBoolean("SkyFree", true);
-        t.putFloat("Scale", FirstAscendant.GIANT_SCALE);
-        k.load(t);
+        k.ascendNow();
     }
 
     /** One melee blow of the player's, its cooldown gone first. */

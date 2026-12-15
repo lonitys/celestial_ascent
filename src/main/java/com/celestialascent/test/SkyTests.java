@@ -5,6 +5,7 @@ import com.celestialascent.abyss.Abyss;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.SkyBinding;
+import com.celestialascent.boss.BossScene;
 import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialFlow;
 import com.celestialascent.trial.TrialRun;
@@ -143,13 +144,26 @@ public final class SkyTests {
             CompoundTag realms = k.saveWithoutId(new CompoundTag());
             CompoundTag t = realms.copy();
             t.putInt("Phase", FirstAscendant.ASCENDED);
+            // Inside his break's scene, 40 of its 140 ticks run: before the sky's beat (100).
+            t.putByte("Scene", (byte) BossScene.TRANSITION.ordinal());
+            t.putInt("SceneTicks", FirstAscendant.BREAK_TICKS - 40);
+            t.putInt("SceneLength", FirstAscendant.BREAK_TICKS);
             k.load(t);
+            h.assertTrue(k.inTransition(), "loaded inside his break's scene");
             SkyBinding.tick(q);
-            h.assertFalse(mayFly(q), "his stage 5 before the break's beat: still bound");
+            h.assertFalse(mayFly(q), "his break before its sky's beat: still bound");
             t.putBoolean("SkyFree", true);
             k.load(t);
             SkyBinding.tick(q);
-            h.assertTrue(mayFly(q), "his stage 5 from the break's beat on frees the sky");
+            h.assertTrue(mayFly(q), "his break from its sky's beat on frees the sky");
+            CompoundTag past = realms.copy(); // stage 5 outside his break: the ascended form, before his first AI step
+            past.putInt("Phase", FirstAscendant.ASCENDED);
+            past.putByte("Scene", (byte) BossScene.NONE.ordinal());
+            past.putInt("SceneTicks", 0);
+            k.load(past);
+            h.assertFalse(k.inScene() || k.finale().skyFree(), "no scene, his form not yet completed by an AI step");
+            SkyBinding.tick(q);
+            h.assertTrue(mayFly(q), "his stage 5 outside his break frees the sky at once");
             k.load(realms);
             SkyBinding.tick(q);
             h.assertFalse(mayFly(q), "back in his realms: bound again");

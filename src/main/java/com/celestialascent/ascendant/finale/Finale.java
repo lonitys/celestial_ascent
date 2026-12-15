@@ -130,12 +130,20 @@ public final class Finale {
     }
 
     /**
-     * His form complete: the giant's scale, the islands (a throne's seams gone), the sky free. Idempotent: every AI step
+     * His form complete: the giant's scale (where his grown body fits: {@link #clearForGrowth} first, so a knight loaded
+     * or summoned into stage 5 under a roof never grows into it), the islands (a throne's seams gone, the players on them
+     * moved to the nearest island edge first, as the break's tick 68 moves them), the sky free. Idempotent: every AI step
      * outside the break's scene.
      */
     private void settle() {
-        if (host.formScale() < FirstAscendant.GIANT_SCALE) host.setFormScale(FirstAscendant.GIANT_SCALE);
-        if (!seams.done()) seams.breakAll();
+        if (host.formScale() < FirstAscendant.GIANT_SCALE) {
+            clearForGrowth();
+            host.setFormScale(FirstAscendant.GIANT_SCALE);
+        }
+        if (!seams.done()) {
+            seams.movePlayersOnce();
+            seams.breakAll();
+        }
         skyFree = true;
     }
 
@@ -203,13 +211,15 @@ public final class Finale {
 
     /**
      * Before he grows: where his grown body would not fit, or outside his flight's bounds (where his guard would move him
-     * later, his box checked at its size then), he goes to open sky over the centre ({@link #openSky}). His box grows about
-     * its feet, so every size on the way lies inside the grown one, and he holds still through the rest of the scene.
+     * later, his box checked at its size then), he goes to the nearest spot inside his bounds ({@link FinaleMotion#clamp})
+     * if his grown body fits there (he rises in place), else to open sky over the centre ({@link #openSky}). His box grows
+     * about its feet, so every size on the way lies inside the grown one, and he holds still through the rest of the scene.
      */
     private void clearForGrowth() {
         Vec3 at = host.position();
         if (grownFits(at) && motion.inBounds(at)) return;
-        Vec3 to = openSky();
+        Vec3 in = motion.clamp(at);
+        Vec3 to = grownFits(in) ? in : openSky();
         host.teleportTo(to.x, to.y, to.z);
         host.setDeltaMovement(Vec3.ZERO);
     }
@@ -221,14 +231,16 @@ public final class Finale {
     }
 
     /**
-     * The sky free (once): {@link #skyFree}, and the line "The sky is free" on the action bar of every player in the
-     * arena's box (off a throne: near him).
+     * The sky free (once): {@link #skyFree}, his roar, and on a throne the line "The sky is free" on the action bar of every
+     * player in the arena's box. Off a throne nothing was bound, so no line tells it.
      */
     private void freeTheSky() {
         if (skyFree) return;
         skyFree = true;
-        Component line = Component.translatable("message.celestialascent.zenith.sky_free").withColor(CelestialBoss.accentColor("first_ascendant"));
-        for (Player p : playersInArena()) p.displayClientMessage(line, true);
+        if (onThrone()) {
+            Component line = Component.translatable("message.celestialascent.zenith.sky_free").withColor(CelestialBoss.accentColor("first_ascendant"));
+            for (Player p : playersInArena()) p.displayClientMessage(line, true);
+        }
         host.playSound(SoundEvents.ENDER_DRAGON_GROWL, 3f, 0.8f);
     }
 

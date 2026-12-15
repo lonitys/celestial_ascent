@@ -144,7 +144,7 @@ public final class ZenithRunTests {
      * gone, his last realm's cracks with him) and every lamp dark.
      */
     @GameTest(template = CoreTests.FLOOR, batch = E2E, timeoutTicks = 1000)
-    public static void aWholeAscentToTheBreak(GameTestHelper h) {
+    public static void aWholeAscentAndHisDeath(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         MinecraftServer server = level.getServer();
         GlobalPos altar = TrialTestKit.ascensionAltar(h);

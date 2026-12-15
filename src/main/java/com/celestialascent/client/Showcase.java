@@ -8816,13 +8816,8 @@ public final class Showcase {
             var mobLoot = p.server.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT);
             if (b3aMobLootBefore == null) b3aMobLootBefore = mobLoot.get();
             mobLoot.set(true, p.server); // his payout at the scene's end is a loot drop; given back after it
-            // As the break leaves him (ZenithTestKit.ascended), then a blow at 4 %: his death in stage 5.
-            net.minecraft.nbt.CompoundTag t = k.saveWithoutId(new net.minecraft.nbt.CompoundTag());
-            t.putInt("Phase", FirstAscendant.ASCENDED);
-            t.putBoolean("Ascended", true);
-            t.putBoolean("SkyFree", true);
-            t.putFloat("Scale", FirstAscendant.GIANT_SCALE);
-            k.load(t);
+            // As the break leaves him (as ZenithTestKit.ascended does), then a blow at 4 %: his death in stage 5.
+            k.ascendNow();
             k.setHealth(k.getMaxHealth() * 0.04f);
             for (int i = 0; i < 3 && !k.isDeadOrDying(); i++) {
                 k.invulnerableTime = 0;

@@ -87,8 +87,8 @@ public final class SeamBreak {
     }
 
     /**
-     * The players on seams moved now, once this life, where his arena lets him (a break resumed after a reload, before
-     * every seam goes at once): as at the break's tick 68.
+     * The players on seams moved now, once this life, where his arena lets him (a break resumed after a reload, or a knight
+     * that came into stage 5 past it, before every seam goes at once): as at the break's tick 68.
      */
     void movePlayersOnce() {
         if (moved || done || !finale.onThrone() || !host.arena().allowed()) return;

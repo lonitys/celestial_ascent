@@ -14,6 +14,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -163,13 +165,24 @@ public final class IslandTests {
 
     /**
      * A knight that comes into stage 5 past the break (loaded straight in) finds the islands at once: his first AI step
-     * breaks every seam (4218 edits), saved as SeamsBroken.
+     * moves a player standing on a seam to the nearest island edge (as the break's tick 68 would), then breaks every seam
+     * (4218 edits), saved as SeamsBroken. A block low over C stands in his grown body's way: he grows clear of it.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ISLANDS, timeoutTicks = 100)
     public static void aKnightLoadedPastTheBreakFindsTheIslands(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
         BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_SEAMS_LOADED);
+        BlockPos low = c.above(5); // in the giant's body (9 high) over C from his floor (C.y + 2) up
+        level.setBlock(low, Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);
+        TrialTestKit.afterTest(h, () -> level.setBlock(low, Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS));
         FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, FirstAscendant.ASCENDED);
+        ServerPlayer onSeam = AscendantKitTests.victim(h, new Vec3(8.5, 2, 8.5));
+        onSeam.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() + 10.5, 0, 0); // column (0, 10): a seam
         h.runAfterDelay(4, () -> {
+            DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, k.formScale(), 1e-6, "the giant");
+            h.assertTrue(level.noCollision(k), "grown clear of the block over C, at " + k.position().subtract(Vec3.atLowerCornerOf(c)));
+            h.assertTrue(onSeam.position().distanceTo(new Vec3(c.getX() + 0.5, c.getY(), c.getZ() + 9.5)) < 0.01,
+                    "the player on a seam moved to the central island's edge at 9: " + onSeam.position().subtract(Vec3.atLowerCornerOf(c)));
             CoreTests.eq(h, SeamBreak.SEAM_EDITS, k.arena().count(), "every seam at once");
             h.assertTrue(h.getLevel().getBlockState(c.offset(0, -1, 29)).isAir(), "the rim's seam too");
             CompoundTag t = k.saveWithoutId(new CompoundTag());

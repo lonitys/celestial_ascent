@@ -72,11 +72,14 @@ public final class AscendedFlightTests {
      * barrier ceiling at y 11, one block thick (the sky stays closed here on purpose: the ceiling is the case): the giant,
      * 9 high, fits on the floor (y 2 to 11) but nowhere in his bounds (his feet from his home + 2 up). Standing 4 west of
      * his home, below his floor, he is out of his bounds: his guard walks from the nearest spot inside them toward his
-     * centre, finds no spot clear and leaves him where he stands, at rest, searching again once a second.
+     * centre, finds no spot clear and leaves him where he stands, at rest, searching again once a second. He is the giant
+     * already (as a giant saved and loaded is): a knight not yet grown is first taken where his grown body fits by his
+     * growth's own check (Finale), which would find open sky over the roof; the guard is the case here.
      */
     @GameTest(template = CoreTests.FLOOR, batch = FLIGHT, timeoutTicks = 100)
     public static void underALowRoofHisGuardNeverSetsHimInBlocks(GameTestHelper h) {
         FirstAscendant k = AscendantKitTests.knight(h, new BlockPos(4, 2, 8), FirstAscendant.ASCENDED);
+        k.setFormScale(FirstAscendant.GIANT_SCALE);
         k.setHome(h.absolutePos(new BlockPos(8, 2, 8)));
         Vec3 stood = h.absoluteVec(new Vec3(4.5, 2, 8.5));
         double roof = h.absolutePos(new BlockPos(0, 11, 0)).getY();
