@@ -36,7 +36,10 @@ public abstract class FinaleMoves {
         return host.finale().finaleGround(p);
     }
 
-    /** Moves him toward {@code p} with collision (a scripted move: never through a block). */
+    /**
+     * Moves him to {@code p}, the whole way in one move, with collision (a scripted move: never through a block, so a
+     * block on the way stops him short of it). A path is followed by calling it each tick with the next point on it.
+     */
     protected void toward(Vec3 p) {
         host.moveSelf(p.subtract(host.position()));
     }

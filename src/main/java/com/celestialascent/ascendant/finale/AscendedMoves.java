@@ -35,9 +35,13 @@ public final class AscendedMoves extends FinaleMoves {
     /** Wing Gale, then Crown Dive (spec §2.4). */
     public static final String COMBO = "ascended_onslaught";
 
-    /** Wing Gale: a cone of {@link #GALE_HALF_ANGLE} and reach {@link #GALE_REACH} on the ground under him toward his target. */
+    /**
+     * Wing Gale: a cone of {@link #GALE_HALF_ANGLE} and reach {@link #GALE_REACH} on the ground under him toward his target;
+     * started at a target within GALE_START (his hover spot lies about 9.4 off), its cone's reach and a little more, as the
+     * target may close in during the windup.
+     */
     public static final int GALE_WINDUP = 16, GALE_ACTIVE = 4, GALE_RECOVERY = 16;
-    public static final double GALE_REACH = 14, GALE_HALF_ANGLE = 40;
+    public static final double GALE_REACH = 14, GALE_HALF_ANGLE = 40, GALE_START = GALE_REACH + 2;
     /**
      * Its push on a player it lands on, away from him: a flier or glider GALE_PUSH_AIR a tick (it keeps 0.91 of it a tick in
      * the air: some 10 blocks); a grounded one GALE_PUSH_GROUND with a lift of GALE_LIFT (some 10 blocks over a flat floor),
@@ -47,7 +51,8 @@ public final class AscendedMoves extends FinaleMoves {
     /**
      * Crown Dive: he rises {@link #DIVE_RISE_HEIGHT} over its first DIVE_RISE ticks, holds, and plunges in the last
      * DIVE_PLUNGE ticks of its windup; a circle of DIVE_RADIUS, its hits DIVE_UP above the floor; a landing within
-     * DIVE_LAND of its goal strikes, a farther one fizzles. He stays low through its long recovery.
+     * DIVE_LAND of its goal strikes, a farther one fizzles (a block kept him from it, or his bounds did). He stays low
+     * through its long recovery.
      */
     public static final int DIVE_WINDUP = 28, DIVE_RISE = 14, DIVE_PLUNGE = 6, DIVE_ACTIVE = 4, DIVE_RECOVERY = 24;
     public static final double DIVE_RADIUS = 6, DIVE_RISE_HEIGHT = 4, DIVE_UP = 6, DIVE_LAND = 1.5;
@@ -58,15 +63,19 @@ public final class AscendedMoves extends FinaleMoves {
     private Vec3 aim = new Vec3(0, 0, 1);
     /** The running gale's cone, as its warning was drawn. */
     private Telegraph gale = Telegraph.circle(Vec3.ZERO, 1);
-    /** The running dive: its island (-1 off a throne), its spot and circle, his start, his height and his landing. */
+    /**
+     * The running dive: its island (-1 off a throne), its spot and circle, his start, his height and his landing, and
+     * whether his bounds kept that landing from its goal (off a throne, a spot beyond his flight's reach of home).
+     */
     private int diveIsland = -1;
     private Vec3 diveSpot = Vec3.ZERO, diveFrom = Vec3.ZERO, diveHigh = Vec3.ZERO, diveLanding = Vec3.ZERO;
+    private boolean diveClamped;
 
     @Override
     public void registerMoves(List<BossAttack> attacks) {
         // A gale from his wings: a cone toward his target, its column to his head; a blow, and a push away from him.
         attacks.add(BossAttack.of("wing_gale").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
-                .range(0, GALE_REACH + 6).cooldown(100).weight(12).noAnimation()
+                .range(0, GALE_START).cooldown(100).weight(12).noAnimation()
                 .windup(GALE_WINDUP).active(GALE_ACTIVE).recovery(GALE_RECOVERY)
                 .onStart((b, t, i) -> {
                     begin();
@@ -91,8 +100,12 @@ public final class AscendedMoves extends FinaleMoves {
                     diveFrom = host.position();
                     FinaleMotion motion = host.finale().motion();
                     diveHigh = motion.clamp(diveFrom.add(0, DIVE_RISE_HEIGHT, 0));
-                    diveLanding = motion.clamp(diveSpot.add(0, FinaleMotion.FLIGHT_FLOOR, 0));
-                    host.telegraph(Telegraph.circle(diveSpot, DIVE_RADIUS), FirstAscendant.GOLD);
+                    Vec3 goal = diveSpot.add(0, FinaleMotion.FLIGHT_FLOOR, 0);
+                    diveLanding = motion.clamp(goal);
+                    // A goal outside his bounds is never reached (only off a throne: on one every island's spot lies
+                    // within them): the dive fizzles where they stop him, so no circle is drawn for it.
+                    diveClamped = diveLanding.distanceTo(goal) > DIVE_LAND;
+                    if (!diveClamped) host.telegraph(Telegraph.circle(diveSpot, DIVE_RADIUS), FirstAscendant.GOLD);
                     host.playSound(SoundEvents.PHANTOM_FLAP, 2f, 0.5f);
                 })
                 .onTick((b, t, i) -> {
@@ -149,7 +162,9 @@ public final class AscendedMoves extends FinaleMoves {
 
     /**
      * The gale's push on {@code e}, away from {@code from} (flat): a flier its full push in the air; a grounded player its
-     * push and lift, shortened by SafePush until it lands on ground (never off an island over the void).
+     * push and lift, shortened by SafePush until it lands on ground (never off an island over the void). On purpose the
+     * push is the whole throw, the move itself: it replaces the blow's knockback rather than adding to it (so SafePush
+     * judges the velocity the player really leaves with), and it ignores knockback resistance.
      */
     private void galePush(LivingEntity e, Vec3 from) {
         Vec3 away = flat(from, e.position());
@@ -188,10 +203,11 @@ public final class AscendedMoves extends FinaleMoves {
 
     /**
      * The dive's impact: where he reached his landing (within {@link #DIVE_LAND}), each enemy in the circle's column up to
-     * {@link #DIVE_UP} above the floor once (a blow), and the island shakes; where a block kept him from it, it fizzles.
+     * {@link #DIVE_UP} above the floor once (a blow), and the island shakes; where a block kept him from it, or his bounds
+     * kept the landing from its goal ({@link #diveClamped}: no circle, no hit far from where he came down), it fizzles.
      */
     private void diveImpact() {
-        if (host.position().distanceTo(diveLanding) > DIVE_LAND) {
+        if (diveClamped || host.position().distanceTo(diveLanding) > DIVE_LAND) {
             host.dust(host.position().add(0, 1, 0), FirstAscendant.GOLD, 16, 0.8);
             host.playSound(SoundEvents.FIRE_EXTINGUISH, 1f, 0.6f);
             return;

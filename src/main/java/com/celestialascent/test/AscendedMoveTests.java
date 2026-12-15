@@ -77,9 +77,10 @@ public final class AscendedMoveTests {
 
     /**
      * Wing Gale: its cone on the floor under him, warned to the impact; it strikes the grounded target and a flier in its
-     * column (24 each), never one beside it; the flier is pushed away 0.9 a tick, the grounded one away and up, never more
-     * than the gale's push (kept on its island over a gap: the arena proof's). The sky open over the test (skyAccess): the
-     * giant hovers above the template's ceiling.
+     * column (24 each), never one beside it; the flier is pushed away 0.9 a tick, the grounded one thrown by the gale's own
+     * push (at least SafePush's first share of 1.35, never more; a lift of 0.45), not by the blow's knockback (about 0.4
+     * each way): the floor round the template is flat, so SafePush keeps the push whole (it shortens it over a gap: the
+     * arena proof on the islands). The sky open over the test (skyAccess): the giant hovers above the template's ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = MOVES, timeoutTicks = 200, skyAccess = true)
     public static void wingGaleStrikesAndPushes(GameTestHelper h) {
@@ -106,8 +107,10 @@ public final class AscendedMoveTests {
             AscendantKitTests.near(h, 0, onAside[0], "nobody beside the cone");
             struckBy(h, target, false, "the gale");
             h.assertTrue(flier.getDeltaMovement().z > AscendedMoves.GALE_PUSH_AIR - 0.05, "the flier pushed away in full: " + flier.getDeltaMovement());
-            h.assertTrue(target.getDeltaMovement().z > 0 && target.getDeltaMovement().y > 0, "the grounded one pushed away and up: " + target.getDeltaMovement());
-            h.assertTrue(target.getDeltaMovement().z <= AscendedMoves.GALE_PUSH_GROUND + 1e-6, "never more than the gale's push (SafePush shortens it over a gap: the arena proof on the islands)");
+            Vec3 thrown = target.getDeltaMovement();
+            h.assertTrue(thrown.z >= 0.75 * AscendedMoves.GALE_PUSH_GROUND, "the grounded one thrown away by the gale's push, not the blow's knockback: " + thrown);
+            h.assertTrue(Math.abs(thrown.y - AscendedMoves.GALE_LIFT) < 1e-3, "and lifted by the gale's lift: " + thrown);
+            h.assertTrue(thrown.z <= AscendedMoves.GALE_PUSH_GROUND + 1e-6, "never more than the gale's push (SafePush shortens it over a gap: the arena proof on the islands): " + thrown);
             h.succeed();
         });
     }
