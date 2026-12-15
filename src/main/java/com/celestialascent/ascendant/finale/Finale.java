@@ -16,7 +16,10 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * The First Ascendant's ascended form (spec §2.3, §2.4; decisions C, D, F): what his stage 5 keeps and what it does on
@@ -55,6 +58,11 @@ public final class Finale {
     /** The lift: this far above his spot ({@link #liftTarget}), or this far above the centre; a seam within SEAM_NEAR counts. */
     public static final double LIFT = 2, LIFT_HIGH = 3;
     public static final int SEAM_NEAR = 3;
+    /** The soft edge's push back toward C (blocks a tick) and the gap between its lines to one player. */
+    public static final double EDGE_PUSH = 0.8;
+    public static final int EDGE_GAP = 40;
+    /** The last edge line each player was told (not saved: a line again after a reload at worst). */
+    private final Map<UUID, Long> edgeTold = new HashMap<>();
     /** The plates' shards: every this many ticks. */
     static final int SHARDS_EVERY = 5;
 
@@ -106,15 +114,44 @@ public final class Finale {
 
     /**
      * One of his AI steps in stage 5, after the framework's (scenes included); nothing before. The setup once per life;
-     * in the break's scene its beats ({@link #breakTick}), else the form completed ({@link #settle}); then his flight
-     * ({@link FinaleMotion#tick}: the guard alone in a scene).
+     * in the break's scene its beats ({@link #breakTick}), else the form completed ({@link #settle}); the soft edge for
+     * fliers ({@link #edgeTick}); then his flight ({@link FinaleMotion#tick}: the guard alone in a scene).
      */
     public void step(@Nullable LivingEntity target) {
         if (host.phase() < FirstAscendant.ASCENDED) return;
         if (!applied) ascend();
         if (host.boss().inTransition()) breakTick();
         else settle();
+        edgeTick();
         motion.tick(target);
+    }
+
+    /**
+     * The soft edge of his aerial arena (decision E): once his sky is free, on a throne, each player of the arena flying or
+     * gliding more than ZenithArena.SOFT_EDGE (flat) from C is pushed back toward C on each step while out there (its
+     * upward speed kept), and told "The Zenith ends here" at most once every {@link #EDGE_GAP} ticks. Past the box's 46
+     * the run's own rule drops them, as ever. Spectators, players outside the box ({@link #playersInArena}) and players on
+     * the ground (not {@link FinaleMotion#aloft}: on no island out there, the fall rescue has them) are left alone. The
+     * push reaches the player's client: hurtMarked sends the motion to them too.
+     */
+    private void edgeTick() {
+        if (!skyFree || !onThrone()) return;
+        BlockPos c = centre();
+        double cx = c.getX() + 0.5, cz = c.getZ() + 0.5;
+        long now = host.level().getGameTime();
+        Component line = null;
+        for (Player p : playersInArena()) {
+            if (!FinaleMotion.aloft(p)) continue;
+            double dx = p.getX() - cx, dz = p.getZ() - cz, d = Math.hypot(dx, dz);
+            if (d <= ZenithArena.SOFT_EDGE) continue;
+            p.setDeltaMovement(-dx / d * EDGE_PUSH, Math.max(0, p.getDeltaMovement().y), -dz / d * EDGE_PUSH);
+            p.hurtMarked = true;
+            Long last = edgeTold.get(p.getUUID());
+            if (last != null && now - last < EDGE_GAP && now >= last) continue;
+            edgeTold.put(p.getUUID(), now);
+            if (line == null) line = Component.translatable("message.celestialascent.zenith.edge").withColor(CelestialBoss.accentColor("first_ascendant"));
+            p.displayClientMessage(line, true);
+        }
     }
 
     /** His ascended form set up: no gravity, still, the flight's centre fixed. */

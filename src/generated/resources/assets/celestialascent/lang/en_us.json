@@ -886,6 +886,7 @@
   "message.celestialascent.titan_present": "A titan already stirs here",
   "message.celestialascent.village_grew": "The village has grown: a new %s was built!",
   "message.celestialascent.wrong_sigil": "This altar answers to a different element",
+  "message.celestialascent.zenith.edge": "The Zenith ends here",
   "message.celestialascent.zenith.sky_bound": "The First Ascendant binds the sky.",
   "message.celestialascent.zenith.sky_free": "The sky is free",
   "tooltip.celestialascent.ability.area_mining": "Sneak + right-click in the air: 3×3 mining (%s)",

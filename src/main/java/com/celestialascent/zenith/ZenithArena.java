@@ -9,6 +9,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.Vec3i;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.Clearable;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
@@ -50,8 +51,13 @@ public final class ZenithArena {
     public static final Vec3i SIZE = new Vec3i(2 * HALF + 1, FLOOR_THICK + CLEAR + 1, 2 * HALF + 1);
     /** The clear pass before a placement: everything over the disc from C up to C + this goes. */
     public static final int CLEAR_PASS_TOP = 12;
-    /** The arena's box (inside, the sweep, leaving the area): radius 40 round C's column, from the floor - 24 to C + 72. */
-    public static final double BOX_RADIUS = 40;
+    /**
+     * The arena's box (inside, the sweep, leaving the area): radius 46 round C's column (decision E: room for his aerial
+     * finale past the disc's 30.5), from the floor - 24 to C + 72.
+     */
+    public static final double BOX_RADIUS = 46;
+    /** His ascended form's soft edge: a flier more than this (flat) from C is pushed back (FirstAscendant's Finale). */
+    public static final double SOFT_EDGE = 40;
     public static final int BOX_BELOW = 25, TOP = 72;
     /** The fall rescue's line (decision G): a player below C.y - this (the floor - 12) is rescued. Above the box's bottom. */
     public static final int RESCUE_BELOW = 13;
@@ -334,6 +340,7 @@ public final class ZenithArena {
      * the arena has none (it was never placed). Never the top of a block a boss raised into free space (Task 12: the
      * First Ascendant's Ender pillars and pylons, ArenaEditData.raisedByBoss): the rescue lands on the arena's own ground.
      * A floor block a realm reskinned in place (the Elements quarters, the star glass) is still the floor and counts.
+     * The rescue itself lands near the fall ({@link #safeFloorNear}); this is its fallback.
      */
     public static @Nullable Vec3 safeFloor(ServerLevel l, BlockPos centre) {
         ArenaEditData edits = ArenaEditData.get(l);
@@ -352,5 +359,36 @@ public final class ZenithArena {
             }
         }
         return null;
+    }
+
+    /**
+     * The nearest standing spot of the arena to a fall at (x, z) (the final review's M6): a solid top under two blocks of
+     * air, from the floor's top up to six above, in square rings outward from the fall's column (lowest first in each
+     * column), within the disc, never a gate's pillar top; never the top of a block a boss raised (as {@link #safeFloor}),
+     * and never where a player standing there would touch {@code avoid} (the boss's body grown by 1.5). With none,
+     * {@link #safeFloor} from C.
+     */
+    public static @Nullable Vec3 safeFloorNear(ServerLevel l, BlockPos centre, double x, double z, @Nullable AABB avoid) {
+        ArenaEditData edits = ArenaEditData.get(l);
+        int fx = Mth.floor(x), fz = Mth.floor(z);
+        for (int r = 0; r <= 2 * HALF; r++) {
+            for (int dx = -r; dx <= r; dx++) {
+                for (int dz = -r; dz <= r; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                    int cx = fx + dx - centre.getX(), cz = fz + dz - centre.getZ();
+                    if (cx * cx + cz * cz > FLOOR_RADIUS * FLOOR_RADIUS) continue;
+                    if (island(cx, cz) == GATE) continue; // a gate's pillar: a ruin out of the islands' reach once the seams are gone
+                    for (int dy = 0; dy <= 6; dy++) {
+                        BlockPos feet = new BlockPos(fx + dx, centre.getY() + dy, fz + dz), under = feet.below();
+                        if (!l.getBlockState(under).isFaceSturdy(l, under, Direction.UP) || !l.getBlockState(feet).isAir()
+                                || !l.getBlockState(feet.above()).isAir() || edits.raisedByBoss(l, under)) continue;
+                        Vec3 spot = Vec3.atBottomCenterOf(feet);
+                        if (avoid != null && avoid.intersects(new AABB(spot.x - 0.3, spot.y, spot.z - 0.3, spot.x + 0.3, spot.y + 1.8, spot.z + 0.3))) continue;
+                        return spot;
+                    }
+                }
+            }
+        }
+        return safeFloor(l, centre);
     }
 }

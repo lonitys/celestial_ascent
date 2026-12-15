@@ -886,6 +886,7 @@
   "message.celestialascent.titan_present": "Hier regt sich bereits ein Titan",
   "message.celestialascent.village_grew": "Das Dorf ist gewachsen: Ein neues Gebäude (%s) wurde gebaut!",
   "message.celestialascent.wrong_sigil": "Dieser Altar antwortet einem anderen Element",
+  "message.celestialascent.zenith.edge": "Hier endet der Zenit",
   "message.celestialascent.zenith.sky_bound": "Der Erste Aufgestiegene bindet den Himmel.",
   "message.celestialascent.zenith.sky_free": "Der Himmel ist frei",
   "tooltip.celestialascent.ability.area_mining": "Schleichen + Rechtsklick in die Luft: 3×3-Abbau (%s)",

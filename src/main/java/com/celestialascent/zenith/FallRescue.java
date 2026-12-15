@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.Map;
@@ -17,13 +18,13 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * The Zenith's fall rescue (B3a decision G): a player of an active ZENITH run inside its box, below the floor - 12, goes
- * to the arena's nearest safe floor (ZenithArena.safeFloor) and pays {@code min(maxHealth / 5, health - 1)} of
- * {@code zenith_fall}: never a death (and ZenithEvents.neverKills holds that against any amplifier). Not twice within
- * {@link #GUARD} ticks. A player in the Zenith dimension outside any run (a stale chunk, a command), neither creative nor
- * spectator, goes to their respawn point instead (planner's open question 8). A run's player outside its box is not
- * that: the run's own step drops them in the same tick (TrialFlow.dropTheGone: the "left the arena" line, back to the
- * Ascension Altar). It runs in the player's tick, before the run's step (ZenithEvents), far above the void and the armor
- * sets' void rescue. Pets and items are not rescued.
+ * to the arena's safe floor nearest the fall (ZenithArena.safeFloorNear, never in the boss's body) and pays
+ * {@code min(maxHealth / 5, health - 1)} of {@code zenith_fall}: never a death (and ZenithEvents.neverKills holds that
+ * against any amplifier). Not twice within {@link #GUARD} ticks. A player in the Zenith dimension outside any run (a
+ * stale chunk, a command), neither creative nor spectator, goes to their respawn point instead (planner's open question
+ * 8). A run's player outside its box is not that: the run's own step drops them in the same tick (TrialFlow.dropTheGone:
+ * the "left the arena" line, back to the Ascension Altar). It runs in the player's tick, before the run's step
+ * (ZenithEvents), far above the void and the armor sets' void rescue. Pets and items are not rescued.
  */
 public final class FallRescue {
     private FallRescue() {}
@@ -51,7 +52,10 @@ public final class FallRescue {
         if (run != null && run.kind() == TrialRun.Kind.ZENITH && level.dimension().equals(run.arena().level())
                 && run.arena().inside(p.position())) {
             if (p.getY() >= run.centre().getY() - ZenithArena.RESCUE_BELOW) return false;
-            Vec3 to = ZenithArena.safeFloor(level, run.centre());
+            // The nearest safe floor to where they fell (the final review's M6), never in the boss's body grown by 1.5.
+            com.celestialascent.boss.CelestialBoss boss = run.currentBoss(level);
+            AABB avoid = boss == null || !boss.isAlive() ? null : boss.getBoundingBox().inflate(1.5);
+            Vec3 to = ZenithArena.safeFloorNear(level, run.centre(), p.getX(), p.getZ(), avoid);
             if (to == null) return false;
             LAST.put(p.getUUID(), now);
             p.teleportTo(level, to.x, to.y, to.z, p.getYRot(), p.getXRot());

@@ -131,7 +131,7 @@ public final class ZenithWorldTests {
         h.succeed();
     }
 
-    /** Decision C: the arrival spots on the south island facing C, the knight's spawn on the dais, the box from the floor - 24 to C + 72. */
+    /** Decision C: the arrival spots on the south island facing C, the knight's spawn on the dais, the box of radius 46 from the floor - 24 to C + 72. */
     @GameTest(template = CoreTests.FLOOR, batch = WORLD)
     public static void arrivalSpawnAndBox(GameTestHelper h) {
         BlockPos c = new BlockPos(1000, 101, 2000);
@@ -148,8 +148,9 @@ public final class ZenithWorldTests {
         CoreTests.eq(h, 4, ZenithArena.island(0, -21), "the dais lies on the north island");
         h.assertTrue(ZenithArena.inside(c, new Vec3(1000.5, 101 - 25, 2000.5)), "the box reaches the floor (y 100) - 24 (below the rescue line)");
         h.assertFalse(ZenithArena.inside(c, new Vec3(1000.5, 101 - 26, 2000.5)), "not lower");
-        h.assertTrue(ZenithArena.inside(c, new Vec3(1000.5 + 40, 120, 2000.5)), "radius 40");
-        h.assertFalse(ZenithArena.inside(c, new Vec3(1000.5 + 41, 120, 2000.5)), "not wider");
+        h.assertTrue(ZenithArena.inside(c, new Vec3(1000.5 + 46, 120, 2000.5)), "radius 46 (the aerial finale's room)");
+        h.assertFalse(ZenithArena.inside(c, new Vec3(1000.5 + 47, 120, 2000.5)), "not wider");
+        CoreTests.eq(h, 40.0, ZenithArena.SOFT_EDGE, "the soft edge for fliers at 40, inside the box");
         h.assertTrue(ZenithArena.inside(c, new Vec3(1000.5, 101 + 72, 2000.5)) && !ZenithArena.inside(c, new Vec3(1000.5, 101 + 73, 2000.5)), "up to C + 72");
         h.succeed();
     }

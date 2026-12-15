@@ -178,7 +178,7 @@ public final class SkyTests {
         });
     }
 
-    /** Below the floor - 12 a player lands on the central island's floor and pays a fifth of their health. */
+    /** Below the floor - 12 a player lands on the floor right above where they fell (the final review's M6: island 2 there) and pays a fifth of their health. */
     @GameTest(template = CoreTests.FLOOR, batch = SKY, timeoutTicks = 200)
     public static void fallRescueLandsOnTheFloor(GameTestHelper h) {
         ServerLevel level = h.getLevel();
@@ -188,13 +188,17 @@ public final class SkyTests {
         BlockPos c = run.centre();
         p.teleportTo(level, c.getX() + 12.5, c.getY() - 14, c.getZ() + 3.5, 0, 0);
         p.fallDistance = 14;
-        h.succeedWhen(() -> {
-            h.assertTrue(p.tickCount > 60, "past the test player's own 60 unhurtable ticks");
+        boolean[] done = {false};
+        h.onEachTick(() -> {
+            if (done[0] || p.tickCount <= 60) return; // past the test player's own 60 unhurtable ticks
+            done[0] = true; // once: a failed check is reported as it is, not hidden by a retry from the floor
             h.assertTrue(FallRescue.tick(p), "rescued");
             CoreTests.eq(h, (double) c.getY(), p.getY(), "standing on the floor's top");
-            h.assertTrue(Math.hypot(p.getX() - c.getX() - 0.5, p.getZ() - c.getZ() - 0.5) <= ZenithArena.CENTRAL_RADIUS, "on the central island");
+            CoreTests.eq(h, new Vec3(c.getX() + 12.5, c.getY(), c.getZ() + 3.5), p.position(), "right above where they fell");
+            CoreTests.eq(h, 2, ZenithArena.island(12, 3), "on island 2");
             DifficultyWiringTests.near(h, 16, p.getHealth(), 1e-4, "a fifth of 20 health paid");
             CoreTests.eq(h, 0f, p.fallDistance, "no fall damage carried");
+            h.succeed();
         });
     }
 
