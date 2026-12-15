@@ -199,6 +199,18 @@
       "stages": [5],
       "ultimate": false,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "shadow_echo",
+      "clip": null,
+      "windup": 16,
+      "active": 4,
+      "recovery": 12,
+      "duration": 32,
+      "impact": 16,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
   "combos": [

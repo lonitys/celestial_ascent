@@ -1496,6 +1496,17 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         }
     }
 
+    /** A run of his ascended form that took a Shadow Echo charge ({@link Finale#startRun}); never in a realm. */
+    @Override
+    public boolean shadowedRun() {
+        return phase() >= ASCENDED && finale.shadowedRun();
+    }
+
+    @Override
+    public void leaveShadow(Telegraph zone, float damage, boolean hazard, double up) {
+        voids.leaveShadow(zone, damage, hazard, up);
+    }
+
     /** As the framework's, open to his realms (Starfall's columns). */
     @Override
     public List<LivingEntity> enemiesInColumn(Telegraph zone, double up) {

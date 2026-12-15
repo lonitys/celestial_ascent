@@ -178,7 +178,9 @@ public final class AscendantDamage {
     /** The ascended form's attacks (stage 5), in his registration's order. */
     public static final List<FinaleAttack> FINALE = List.of(
             new FinaleAttack("wing_gale", new float[]{GALE}, new float[]{GALE}, GALE, false),
-            new FinaleAttack("crown_dive", new float[]{DIVE}, new float[]{DIVE_SHADOWED}, DIVE_SHADOWED, false));
+            new FinaleAttack("crown_dive", new float[]{DIVE}, new float[]{DIVE_SHADOWED}, DIVE_SHADOWED, false),
+            // no damage: his next three attacks leave shadows
+            new FinaleAttack("shadow_echo", NONE, NONE, 0f, false));
 
     public static @Nullable FinaleAttack finale(String id) {
         for (FinaleAttack a : FINALE) if (a.id().equals(id)) return a;

@@ -1,6 +1,7 @@
 package com.celestialascent.ascendant.finale;
 
 import com.celestialascent.ascendant.realm.RealmHost;
+import com.celestialascent.boss.Telegraph;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -19,4 +20,10 @@ public interface FinaleHost extends RealmHost {
 
     /** Moves him by {@code by} with vanilla's collision (MoverType.SELF): a scripted move, never through a block. */
     void moveSelf(Vec3 by);
+
+    /**
+     * His shadow (the Void realm's Shadow Trail, VoidRealm.leaveShadow): {@code zone} strikes again 40 ticks later with that
+     * hit's damage and class, reaching {@code up} over it; in stage 5 only for a run that took a Shadow Echo charge.
+     */
+    void leaveShadow(Telegraph zone, float damage, boolean hazard, double up);
 }

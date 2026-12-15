@@ -20,6 +20,17 @@ public abstract class FinaleMoves {
     /** Its moves, added to {@code attacks} in their order. */
     public abstract void registerMoves(List<BossAttack> attacks);
 
+    /** A move of the group starts: its strikes' record afresh, and a Shadow Echo charge taken if one is left. */
+    protected void begin() {
+        host.freshStrikes();
+        host.finale().startRun(true);
+    }
+
+    /** Whether the running move leaves a shadow: it took a charge as it started ({@link Finale#startRun}). */
+    protected boolean shadowed() {
+        return host.finale().shadowedRun();
+    }
+
     /** The ground a stage-5 zone lies on under {@code p} ({@link Finale#finaleGround}): never from his height in flight. */
     protected Vec3 ground(Vec3 p) {
         return host.finale().finaleGround(p);

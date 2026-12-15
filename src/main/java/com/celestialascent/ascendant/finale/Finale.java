@@ -90,6 +90,10 @@ public final class Finale {
      * finished what a resume left, and has checked that his grown body fits where the lift left him.
      */
     private boolean breakSeen, breakDone, fitChecked;
+    /** Shadow Echo's charges left (saved: {@code ShadowCharges}): each of his next stage-5 attacks takes one as it starts. */
+    private int shadowCharges;
+    /** Whether the running attack took a charge (not saved: an attack in flight ends at a reload). */
+    private boolean shadowedRun;
 
     public Finale(FinaleHost host) {
         this.host = host;
@@ -107,6 +111,28 @@ public final class Finale {
 
     public FinaleMotion motion() {
         return motion;
+    }
+
+    public int shadowCharges() {
+        return shadowCharges;
+    }
+
+    /** Shadow Echo: {@code n} charges (spec §2.4: his next three attacks each leave a shadow). */
+    public void chargeShadows(int n) {
+        shadowCharges = n;
+    }
+
+    /**
+     * A stage-5 attack starts (every one but Shadow Echo and the ultimate): it takes a charge when one is left, and then
+     * deals its shadowed numbers and leaves its shadow ({@link #shadowedRun}).
+     */
+    public void startRun(boolean takesCharge) {
+        shadowedRun = takesCharge && shadowCharges > 0;
+        if (shadowedRun) shadowCharges--;
+    }
+
+    public boolean shadowedRun() {
+        return shadowedRun;
     }
 
     /** The seams' break on a throne. */
@@ -423,11 +449,12 @@ public final class Finale {
         return new Vec3(p.x, Double.isNaN(y) ? c.getY() : y, p.z);
     }
 
-    /** {@code Ascended}, {@code SkyFree}, {@code SeamsBroken}. */
+    /** {@code Ascended}, {@code SkyFree}, {@code SeamsBroken}, {@code ShadowCharges}. */
     public void save(CompoundTag tag) {
         tag.putBoolean("Ascended", ascended);
         tag.putBoolean("SkyFree", skyFree);
         tag.putBoolean("SeamsBroken", seams.settled());
+        tag.putInt("ShadowCharges", shadowCharges);
     }
 
     /**
@@ -438,6 +465,8 @@ public final class Finale {
         ascended = tag.getBoolean("Ascended");
         skyFree = tag.getBoolean("SkyFree");
         seams.load(tag.getBoolean("SeamsBroken"));
+        shadowCharges = tag.getInt("ShadowCharges");
+        shadowedRun = false;
         applied = false;
         breakSeen = breakDone = fitChecked = false;
     }

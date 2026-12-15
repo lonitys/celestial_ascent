@@ -367,7 +367,9 @@ public final class VoidRealm extends KnightRealm {
     /**
      * Whether he stands in the Void realm's own phase ({@link FirstAscendant#VOID}): the one gate of what the realm adds
      * to a move, its shadow ({@link #leaveShadow}) and the rift's holes ({@link #riftHoles}), so the two never drift
-     * apart. At tier III a Void move may run in the Stars realm (FirstAscendant's phaseFor); there it is a move only.
+     * apart. At tier III a Void move may run in the Stars realm (FirstAscendant's phaseFor); there it is a move only. In
+     * his ascended form a run with a Shadow Echo charge leaves shadows too ({@link #leaveShadow}); the rift's holes stay
+     * this phase's alone.
      */
     private boolean inOwnPhase() {
         return host.phase() == FirstAscendant.VOID;
@@ -381,17 +383,27 @@ public final class VoidRealm extends KnightRealm {
      * own record as it struck (a cone, a line, a ring), never the running attack's aim, which the next attack overwrites.
      * Shown dark meanwhile: a filling warning that stands until it strikes, the realm's own zone, so a teardown takes it
      * away and cancels the hit. A shadow brings the shadow's line to each player near who has not seen it this fight
-     * ({@link RealmHost#hintFirstShadow}): the first shadow to everyone near, a later one only to who missed it.
+     * ({@link RealmHost#hintFirstShadow}): the first shadow to everyone near, a later one only to who missed it. Its gate
+     * and its strike: {@link #leaveShadow(Telegraph, float, boolean, double)} with the zone's own reach.
      */
     public void leaveShadow(Telegraph zone, float damage, boolean hazard) {
-        if (!inOwnPhase()) return;
+        leaveShadow(zone, damage, hazard, 0);
+    }
+
+    /**
+     * {@link #leaveShadow(Telegraph, float, boolean)}, its strike reaching {@code up} blocks over the zone
+     * ({@link RealmHost#enemiesInColumn}: fliers over a stage-5 pattern); {@code up} 0 is the zone's own reach. In the Void
+     * realm's phase, or in a run of his ascended form that took a Shadow Echo charge ({@link RealmHost#shadowedRun}).
+     */
+    public void leaveShadow(Telegraph zone, float damage, boolean hazard, double up) {
+        if (!inOwnPhase() && !host.shadowedRun()) return;
         host.hintFirstShadow();
         host.addRealmZone(host.arenaZone(zone, SHADOW_COLOUR, SHADOW_DELAY));
         int epoch = host.realmEpoch();
         host.laterUnlessDead(SHADOW_DELAY, () -> {
             if (epoch != host.realmEpoch()) return;
             Set<UUID> pattern = new HashSet<>();
-            for (LivingEntity e : host.enemiesIn(zone)) host.hit(e, damage, pattern, hazard);
+            for (LivingEntity e : up > 0 ? host.enemiesInColumn(zone, up) : host.enemiesIn(zone)) host.hit(e, damage, pattern, hazard);
             host.particles(ParticleTypes.SQUID_INK, zone.origin().add(0, 0.6, 0), 20, 1.0);
         });
     }

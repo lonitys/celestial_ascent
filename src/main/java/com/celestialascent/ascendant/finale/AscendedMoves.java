@@ -23,7 +23,8 @@ import java.util.UUID;
 import static com.celestialascent.ascendant.KnightMotion.flat;
 
 /**
- * His ascended form's own moves (spec §2.4): Wing Gale and Crown Dive, and their combo {@link #COMBO}.
+ * His ascended form's own moves (spec §2.4): Wing Gale and Crown Dive, and their combo {@link #COMBO}; Shadow Echo, which
+ * charges his next three attacks to leave shadows ({@link Finale#startRun}).
  */
 public final class AscendedMoves extends FinaleMoves {
     public AscendedMoves(FinaleHost host) {
@@ -50,6 +51,8 @@ public final class AscendedMoves extends FinaleMoves {
      */
     public static final int DIVE_WINDUP = 28, DIVE_RISE = 14, DIVE_PLUNGE = 6, DIVE_ACTIVE = 4, DIVE_RECOVERY = 24;
     public static final double DIVE_RADIUS = 6, DIVE_RISE_HEIGHT = 4, DIVE_UP = 6, DIVE_LAND = 1.5;
+    /** Shadow Echo: three charges, not cast while one is left. */
+    public static final int ECHO_WINDUP = 16, ECHO_ACTIVE = 4, ECHO_RECOVERY = 12, ECHO_CHARGES = 3;
 
     /** The running move's flat direction, held while it runs. */
     private Vec3 aim = new Vec3(0, 0, 1);
@@ -66,7 +69,7 @@ public final class AscendedMoves extends FinaleMoves {
                 .range(0, GALE_REACH + 6).cooldown(100).weight(12).noAnimation()
                 .windup(GALE_WINDUP).active(GALE_ACTIVE).recovery(GALE_RECOVERY)
                 .onStart((b, t, i) -> {
-                    host.freshStrikes();
+                    begin();
                     aim = flat(host.position(), t.position());
                     gale = Telegraph.cone(ground(host.position()), aim, GALE_HALF_ANGLE, GALE_REACH);
                     host.telegraph(gale, FirstAscendant.GOLD);
@@ -82,7 +85,7 @@ public final class AscendedMoves extends FinaleMoves {
                 .range(0, 48).cooldown(160).weight(10).noAnimation()
                 .windup(DIVE_WINDUP).active(DIVE_ACTIVE).recovery(DIVE_RECOVERY)
                 .onStart((b, t, i) -> {
-                    host.freshStrikes();
+                    begin();
                     diveIsland = islandUnder(t);
                     diveSpot = diveSpot(t, diveIsland);
                     diveFrom = host.position();
@@ -99,6 +102,26 @@ public final class AscendedMoves extends FinaleMoves {
                     if (i < DIVE_WINDUP) host.holdFacing(diveSpot);
                 })
                 .onImpact((b, t, i) -> diveImpact()));
+
+        // A self-buff: his next three attacks each leave a shadow that strikes again 40 ticks later (the Void realm's trail).
+        attacks.add(BossAttack.of("shadow_echo").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
+                .range(0, 48).cooldown(500).weight(6).noAnimation()
+                .windup(ECHO_WINDUP).active(ECHO_ACTIVE).recovery(ECHO_RECOVERY)
+                .when((b, t) -> host.finale().shadowCharges() == 0)
+                .onStart((b, t, i) -> {
+                    host.freshStrikes();
+                    host.finale().startRun(false);
+                    host.playSound(SoundEvents.WARDEN_SONIC_CHARGE, 2f, 0.7f);
+                })
+                .onImpact((b, t, i) -> {
+                    host.finale().chargeShadows(ECHO_CHARGES);
+                    double r = host.boss().getBbWidth() / 2 + 0.8;
+                    for (int a = 0; a < 360; a += 30) {
+                        Vec3 at = host.position().add(new Vec3(0, 0, r).yRot((float) Math.toRadians(a))).add(0, host.boss().getBbHeight() * 0.3, 0);
+                        host.particles(ParticleTypes.SQUID_INK, at, 3, 0.2);
+                    }
+                    host.playSound(SoundEvents.WARDEN_SONIC_BOOM, 1.5f, 0.6f);
+                }));
     }
 
     /** The gale: each enemy in the cone's column up to his head once (a blow); each it lands on is pushed away. */
@@ -109,6 +132,7 @@ public final class AscendedMoves extends FinaleMoves {
         for (LivingEntity e : host.enemiesInColumn(cone, up)) {
             if (host.land(e, galeDamage(), pattern, false) == RealmHost.Landing.LANDED) galePush(e, cone.origin());
         }
+        host.leaveShadow(cone, galeDamage(), false, up); // a shadowed run's: its cone again, to his head as it was
         for (int s = 2; s <= (int) GALE_REACH; s += 3) {
             for (int a = -30; a <= 30; a += 15) {
                 Vec3 at = cone.origin().add(aim.yRot((float) Math.toRadians(a)).scale(s)).add(0, 1, 0);
@@ -118,7 +142,7 @@ public final class AscendedMoves extends FinaleMoves {
         host.playSound(SoundEvents.ENDER_DRAGON_FLAP, 3f, 0.8f);
     }
 
-    /** The gale's hit on one player: 24 (the table's). */
+    /** The gale's hit on one player: 24, shadowed or not (its shadow 24 more: 48). */
     private float galeDamage() {
         return AscendantDamage.GALE;
     }
@@ -175,14 +199,15 @@ public final class AscendedMoves extends FinaleMoves {
         Telegraph circle = Telegraph.circle(diveSpot, DIVE_RADIUS);
         Set<UUID> pattern = new HashSet<>();
         for (LivingEntity e : host.enemiesInColumn(circle, DIVE_UP)) host.hit(e, diveDamage(), pattern, false);
+        host.leaveShadow(circle, diveDamage(), false, DIVE_UP);
         shake();
         host.playSound(SoundEvents.GENERIC_EXPLODE.value(), 3f, 0.5f);
         host.playSound(SoundEvents.ANVIL_LAND, 2f, 0.5f);
     }
 
-    /** The dive's hit on one player: 30 (the table's). */
+    /** The dive's hit on one player: 30, or 26 in a run that leaves a shadow (its shadow 26 more: 52, within R2). */
     private float diveDamage() {
-        return AscendantDamage.DIVE;
+        return shadowed() ? AscendantDamage.DIVE_SHADOWED : AscendantDamage.DIVE;
     }
 
     /** The island shakes: stone dust along its edge (on a throne), else round the circle; no block changes. */

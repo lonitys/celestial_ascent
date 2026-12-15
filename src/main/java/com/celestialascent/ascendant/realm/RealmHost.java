@@ -173,4 +173,10 @@ public interface RealmHost {
      * who have not seen it yet, and to nobody twice (the fight's state, which the knight keeps, not the Void realm's).
      */
     void hintFirstShadow();
+
+    /**
+     * Whether the running attack took a Shadow Echo charge as it started (his ascended form): its hit patterns then leave
+     * shadows as the Void realm's do ({@link VoidRealm#leaveShadow}). False in every realm.
+     */
+    boolean shadowedRun();
 }
