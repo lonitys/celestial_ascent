@@ -11,7 +11,9 @@ import com.celestialascent.boss.BossTimings;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.trial.TrialRun;
+import com.celestialascent.zenith.FallRescue;
 import com.celestialascent.zenith.ZenithArena;
+import com.celestialascent.zenith.ZenithBlocks;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -21,6 +23,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -185,13 +188,16 @@ public final class BreakTests {
     /**
      * In a run: the sky stays bound through the break's first 100 ticks and is free from tick 100, with the line "The sky
      * is free" on the action bar of the player in the arena. His break begins on the dais before the throne, where he
-     * spawned: he grows there, his body clear of every block and of the throne's back and crown.
+     * spawned: he grows there, his body clear of every block and of the throne's back and crown. A fall rescue at the
+     * break's tick 80, the rim's seams still standing, lands on an island, never on a seam about to break: under the south
+     * gate's arch (a seam, column (0, 28)) on island 1's edge beside it.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BREAK, timeoutTicks = 400)
     public static void theSkyIsFreeAtItsBeat(GameTestHelper h) {
         GlobalPos altar = TrialTestKit.ascensionAltar(h);
         ServerPlayer p = ZenithTestKit.worthy(h, new Vec3(8.5, 2, 6.5), 0);
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_BREAK_SKY, altar, List.of(), p);
+        BlockPos c = run.centre();
         boolean[] struck = {false}, before = {false};
         h.onEachTick(() -> {
             FirstAscendant k = ZenithTestKit.knight(h, run);
@@ -202,7 +208,15 @@ public final class BreakTests {
                 return;
             }
             long t = breakTick(k);
-            if (t == Finale.SKY_FREE - 2) {
+            if (t == 80) {
+                CoreTests.eq(h, ZenithArena.SEAM, ZenithArena.island(0, 28), "column (0, 28): a seam under the south gate's arch");
+                h.assertTrue(h.getLevel().getBlockState(c.offset(0, -1, 28)).is(ZenithBlocks.ZENITH_SEAM_STONE.get()), "the rim's seam still stands at 80");
+                p.teleportTo(h.getLevel(), c.getX() + 0.5, c.getY() - ZenithArena.RESCUE_BELOW - 1, c.getZ() + 28.5, 0, 0);
+                h.assertTrue(FallRescue.tick(p), "rescued during the break");
+                int dx = Mth.floor(p.getX()) - c.getX(), dz = Mth.floor(p.getZ()) - c.getZ();
+                h.assertTrue(ZenithArena.island(dx, dz) >= 0, "on an island, not on a seam about to break: column (" + dx + ", " + dz + ")");
+                CoreTests.eq(h, new Vec3(c.getX() + 0.5, c.getY(), c.getZ() + 27.5), p.position(), "on island 1's edge beside the fall, the nearest island column");
+            } else if (t == Finale.SKY_FREE - 2) {
                 before[0] = true;
                 h.assertTrue(SkyBinding.bound(p), "still bound before the beat");
                 h.assertFalse(k.skyFree(), "not free yet");

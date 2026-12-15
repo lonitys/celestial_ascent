@@ -146,7 +146,9 @@ final class ZenithTestKit {
     /**
      * The knight as his break leaves him, without its 140 ticks ({@link FirstAscendant#ascendNow}): loaded again from his
      * own save, in stage 5 (index 4), his form complete (Ascended, SkyFree, the giant's Scale). Loaded, not stepped: a
-     * knight with his AI off (throneRun) stays where he is; one whose AI runs flies from his next step. His loot shares
+     * knight with his AI off (throneRun) stays where he is, the giant's scale set without a check that he fits; one whose
+     * AI runs flies from his next step, which moves the players standing on seams to island edges and breaks the seams
+     * (FirstAscendant.ascendNow). His loot shares
      * stay (they are not saved, and a load keeps them). A realm standing as he loads stays up (the load does not tear it
      * down, and his passive step keeps running it): call this on a knight about to die, or on one whose realm is not yet
      * set up.

@@ -2,6 +2,7 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.ascendant.finale.Finale;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.zenith.FallRescue;
 import com.celestialascent.zenith.ZenithArena;
@@ -27,10 +28,12 @@ public final class EdgeTests {
     static final String EDGE_LINE = "message.celestialascent.zenith.edge";
 
     /**
-     * Once his sky is free, a player flying more than 40 blocks (flat) from C is pushed back toward C, and told "The
-     * Zenith ends here" once in 40 ticks however long they stay; one standing (not flying), a spectator and a flier outside
-     * the box are not pushed nor told (only the fight's fliers and gliders), and the run's two stay in it inside the box
-     * of 46: the flier pushed back is neither dropped from the run nor sent to the altar.
+     * Once his sky is free, a player flying more than 40 blocks (flat) from C is pushed back toward C, its speed along the
+     * edge kept, the push sent to its client (hurtMarked), and told "The Zenith ends here" once in 40 ticks however long
+     * they stay; one not flying, a spectator and a flier outside the box are not pushed nor told (only the fight's fliers
+     * and gliders). A flier at 45 racing outward at 1.5 a tick (a rocket's boost) is held on the 42 circle on its next
+     * step, its outward speed turned into the push; one above C + 66 is held down there and told too. The run's four stay
+     * in it inside the box of 46: neither the pushed nor the held are dropped from the run or sent to the altar.
      */
     @GameTest(template = CoreTests.FLOOR, batch = EDGE, timeoutTicks = 300)
     public static void theZenithEndsAtFortyForFliers(GameTestHelper h) {
@@ -38,23 +41,31 @@ public final class EdgeTests {
         GlobalPos altar = TrialTestKit.ascensionAltar(h);
         ServerPlayer flier = ZenithTestKit.worthy(h, new Vec3(8.5, 2, 6.5), 0);
         ServerPlayer walker = ZenithTestKit.worthy(h, new Vec3(6.5, 2, 6.5), 0);
+        ServerPlayer racer = ZenithTestKit.worthy(h, new Vec3(4.5, 2, 6.5), 0);
+        ServerPlayer climber = ZenithTestKit.worthy(h, new Vec3(2.5, 2, 6.5), 0);
         ServerPlayer spectator = TrialTestKit.playerOnFloor(h, new Vec3(10.5, 2, 6.5)); // not in the run
         ServerPlayer outside = TrialTestKit.playerOnFloor(h, new Vec3(12.5, 2, 6.5));   // not in the run
-        TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_SOFT_EDGE, altar, List.of(), flier, walker);
+        TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_SOFT_EDGE, altar, List.of(), flier, walker, racer, climber);
         BlockPos c = run.centre();
-        Vec3 flown = new Vec3(c.getX() + 42.5, c.getY() + 10, c.getZ() + 0.5);
+        Vec3 flown = new Vec3(c.getX() + 42.0, c.getY() + 10, c.getZ() + 0.5); // 41.5 east of C: pushed, not held
+        Vec3 raced = new Vec3(c.getX() + 0.5, c.getY() + 10, c.getZ() + 0.5 - 45); // 45 north, racing outward
+        Vec3 climbed = new Vec3(c.getX() + 0.5 - 10, c.getY() + Finale.CEILING_HOLD + 4, c.getZ() + 0.5); // 4 above the ceiling's hold
+        Vec3 along = new Vec3(0, 0, 0.5); // the flier's speed along the edge (east of C: tangential is z)
         long[] since = {-1};
         h.onEachTick(() -> {
             FirstAscendant k = ZenithTestKit.knight(h, run);
             if (k == null || k.isDeadOrDying()) return;
             if (since[0] < 0) {
                 ZenithTestKit.ascended(k); // his sky free: the edge holds from now
-                flier.getAbilities().mayfly = true;
-                flier.getAbilities().flying = true;
-                flier.onUpdateAbilities();
+                for (ServerPlayer p : List.of(flier, racer, climber)) {
+                    p.getAbilities().mayfly = true;
+                    p.getAbilities().flying = true;
+                    p.onUpdateAbilities();
+                }
                 flier.teleportTo(level, flown.x, flown.y, flown.z, 0, 0);
-                walker.teleportTo(level, c.getX() + 0.5, c.getY() + 10, c.getZ() + 42.5, 0, 0);
-                walker.setOnGround(true); // standing, as the server sees it (test players never tick): not aloft
+                racer.teleportTo(level, raced.x, raced.y, raced.z, 180, 0);
+                climber.teleportTo(level, climbed.x, climbed.y, climbed.z, 0, -90);
+                walker.teleportTo(level, c.getX() + 0.5, c.getY() + 10, c.getZ() + 42.5, 0, 0); // not flying nor gliding: not aloft
                 spectator.setGameMode(GameType.SPECTATOR);
                 spectator.teleportTo(level, c.getX() - 42.5, c.getY() + 10, c.getZ() + 0.5, 0, 0); // 43 out, flying as a spectator
                 outside.getAbilities().mayfly = true;
@@ -62,7 +73,9 @@ public final class EdgeTests {
                 outside.onUpdateAbilities();
                 // 50 out on the diagonal: past the box's 46, though inside the square it is searched in
                 outside.teleportTo(level, c.getX() + 35.5, c.getY() + 10, c.getZ() - 35.5, 0, 0);
-                flier.setDeltaMovement(Vec3.ZERO);
+                flier.setDeltaMovement(along);
+                racer.setDeltaMovement(new Vec3(0, 0, -1.5)); // outward (north) at 1.5 a tick
+                climber.setDeltaMovement(new Vec3(0, 1, 0));
                 walker.setDeltaMovement(Vec3.ZERO);
                 spectator.setDeltaMovement(Vec3.ZERO);
                 outside.setDeltaMovement(Vec3.ZERO);
@@ -70,9 +83,21 @@ public final class EdgeTests {
                 return;
             }
             long t = level.getGameTime() - since[0];
-            if (t == 3) {
+            if (t == 1) { // his next tick
+                double out = Math.hypot(racer.getX() - (c.getX() + 0.5), racer.getZ() - (c.getZ() + 0.5));
+                h.assertTrue(out <= Finale.EDGE_HOLD + 1e-6, "the racer held at or within 42 on the next step: " + out);
+                DifficultyWiringTests.near(h, raced.y, racer.getY(), 1e-9, "on its own height");
+                DifficultyWiringTests.near(h, raced.x, racer.getX(), 1e-9, "on its own radial line");
+                h.assertTrue(racer.getDeltaMovement().z >= Finale.EDGE_PUSH - 1e-9, "its outward speed turned into the push inward: " + racer.getDeltaMovement());
+                DifficultyWiringTests.near(h, c.getY() + Finale.CEILING_HOLD, climber.getY(), 1e-9, "the climber held at C + 66");
+                h.assertTrue(climber.getDeltaMovement().y <= -Finale.EDGE_PUSH + 1e-9, "its climb turned into a push down: " + climber.getDeltaMovement());
+                h.assertTrue(flier.hurtMarked, "the push sent to the flier's client (hurtMarked) on the tick of the push");
+            } else if (t == 3) { // the lines sent at the end of a tick: counted here
                 h.assertTrue(flier.getDeltaMovement().x < -0.5, "the flier pushed back toward C: " + flier.getDeltaMovement());
+                DifficultyWiringTests.near(h, along.z, flier.getDeltaMovement().z, 1e-9, "its speed along the edge kept");
                 CoreTests.eq(h, 1, TrialTestKit.receivedCount(flier, EDGE_LINE, true), "told once");
+                CoreTests.eq(h, 1, TrialTestKit.receivedCount(racer, EDGE_LINE, true), "the racer told");
+                CoreTests.eq(h, 1, TrialTestKit.receivedCount(climber, EDGE_LINE, true), "the climber told");
                 CoreTests.eq(h, Vec3.ZERO, walker.getDeltaMovement(), "one standing, not flying, is not pushed");
                 CoreTests.eq(h, 0, TrialTestKit.receivedCount(walker, EDGE_LINE, true), "nor told");
                 CoreTests.eq(h, Vec3.ZERO, spectator.getDeltaMovement(), "a spectator is not pushed");
@@ -81,9 +106,12 @@ public final class EdgeTests {
                 CoreTests.eq(h, 0, TrialTestKit.receivedCount(outside, EDGE_LINE, true), "nor told, the flier outside");
             } else if (t == 30) {
                 CoreTests.eq(h, 1, TrialTestKit.receivedCount(flier, EDGE_LINE, true), "still once within 40 ticks");
-                h.assertTrue(run.isActive(flier.getUUID()) && run.isActive(walker.getUUID()), "both in the run: inside the box of 46");
+                for (ServerPlayer p : List.of(flier, walker, racer, climber)) {
+                    h.assertTrue(run.isActive(p.getUUID()), p.getGameProfile().getName() + " in the run: inside the box of 46");
+                    h.assertFalse(Bosses2Tests.received(p, "zenith.celestialascent.left_arena"), p.getGameProfile().getName() + " not told it left the arena");
+                }
                 h.assertTrue(flier.position().distanceTo(flown) < 1e-6, "the flier pushed back is where it flew, not sent to the altar: " + flier.position());
-                h.assertFalse(Bosses2Tests.received(flier, "zenith.celestialascent.left_arena"), "nor told it left the arena");
+                h.assertTrue(racer.position().distanceTo(raced.add(0, 0, 45 - Finale.EDGE_HOLD)) < 1e-6, "the racer where it was held, not sent to the altar: " + racer.position());
                 h.succeed();
             }
         });
@@ -91,7 +119,8 @@ public final class EdgeTests {
 
     /**
      * The rescue lands a player near where they fell, never in his body: under the dais, where he stands, the nearest safe
-     * floor outside his box grown by 1.5, a few blocks from the fall. Never on a gate's pillar either: under the east
+     * floor outside his box grown by 1.5, 3 blocks from the fall (nearest by distance, not the first corner of a ring
+     * walked). Never on a gate's pillar either: under the east
      * gate's inner pillar row, on the floor beside it, not on its top (C + 6), which the islands cannot reach once the
      * seams are gone.
      */
@@ -112,7 +141,8 @@ public final class EdgeTests {
             h.assertTrue(FallRescue.tick(p), "rescued");
             AABB body = k.getBoundingBox().inflate(1.5);
             h.assertFalse(body.intersects(p.getBoundingBox()), "not in his body grown by 1.5: " + p.position() + " beside " + k.position());
-            h.assertTrue(Math.hypot(p.getX() - k.getX(), p.getZ() - k.getZ()) < 4.5, "a few blocks from where they fell");
+            double off = Math.hypot(p.getX() - k.getX(), p.getZ() - k.getZ());
+            h.assertTrue(off <= 3 + 1e-6, "the nearest spot outside it, 3 from where they fell (on the dais beside him), not a farther corner: " + off);
             h.assertTrue(ZenithArena.inside(c, p.position()), "on the arena's floor");
             CoreTests.eq(h, ZenithArena.GATE, ZenithArena.island(28, 3), "column (28, 3): the east gate's inner pillar row");
             q.teleportTo(level, c.getX() + 28.5, c.getY() - 14, c.getZ() + 3.5, 0, 0);

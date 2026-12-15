@@ -8,14 +8,18 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.RelativeMovement;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,9 +62,22 @@ public final class Finale {
     /** The lift: this far above his spot ({@link #liftTarget}), or this far above the centre; a seam within SEAM_NEAR counts. */
     public static final double LIFT = 2, LIFT_HIGH = 3;
     public static final int SEAM_NEAR = 3;
-    /** The soft edge's push back toward C (blocks a tick) and the gap between its lines to one player. */
+    /**
+     * The soft edge's push back toward C (blocks a tick): the outward part of a flier's speed past the edge becomes at least
+     * this much inward, each tick out there ({@link #edgeTick}).
+     */
     public static final double EDGE_PUSH = 0.8;
+    /** The ticks between two edge lines ("The Zenith ends here") to one player. */
     public static final int EDGE_GAP = 40;
+    /**
+     * The edge's hold (flat from C): a flier past it is put back onto it on their own radial line, by the server, whatever
+     * their client's speed (a rocket's boost outruns the push), well inside the box's 46 where the run drops a player.
+     */
+    public static final double EDGE_HOLD = 42;
+    /** The ceiling's hold: a flier higher than C + this (6 under the box's top, ZenithArena.TOP) is put back down onto it. */
+    public static final int CEILING_HOLD = ZenithArena.TOP - 6;
+    /** How far past a hold a flier may be before it moves them: what a hold leaves of rounding never holds them again. */
+    static final double HOLD_SLACK = 1e-4;
     /** The last edge line each player was told (not saved: a line again after a reload at worst). */
     private final Map<UUID, Long> edgeTold = new HashMap<>();
     /** The plates' shards: every this many ticks. */
@@ -114,37 +131,59 @@ public final class Finale {
 
     /**
      * One of his AI steps in stage 5, after the framework's (scenes included); nothing before. The setup once per life;
-     * in the break's scene its beats ({@link #breakTick}), else the form completed ({@link #settle}); the soft edge for
-     * fliers ({@link #edgeTick}); then his flight ({@link FinaleMotion#tick}: the guard alone in a scene).
+     * in the break's scene its beats ({@link #breakTick}), else the form completed ({@link #settle}); then his flight
+     * ({@link FinaleMotion#tick}: the guard alone in a scene). The soft edge runs on each of his ticks instead
+     * ({@link #edgeTick}), his DEATH scene included.
      */
     public void step(@Nullable LivingEntity target) {
         if (host.phase() < FirstAscendant.ASCENDED) return;
         if (!applied) ascend();
         if (host.boss().inTransition()) breakTick();
         else settle();
-        edgeTick();
         motion.tick(target);
     }
 
     /**
-     * The soft edge of his aerial arena (decision E): once his sky is free, on a throne, each player of the arena flying or
-     * gliding more than ZenithArena.SOFT_EDGE (flat) from C is pushed back toward C on each step while out there (its
-     * upward speed kept), and told "The Zenith ends here" at most once every {@link #EDGE_GAP} ticks. Past the box's 46
-     * the run's own rule drops them, as ever. Spectators, players outside the box ({@link #playersInArena}) and players on
-     * the ground (not {@link FinaleMotion#aloft}: on no island out there, the fall rescue has them) are left alone. The
-     * push reaches the player's client: hurtMarked sends the motion to them too.
+     * The soft edge of his aerial arena (decision E), on each of his server ticks once his sky is free on a throne: after
+     * his AI step, and through his DEATH scene too, where no AI step runs while the run's drop rule goes on
+     * (FirstAscendant.tick). Each player of the arena flying or gliding ({@link FinaleMotion#aloft}) more than
+     * ZenithArena.SOFT_EDGE (flat) from C is pushed back on every tick out there: the outward part of their speed becomes
+     * {@link #EDGE_PUSH} inward, its tangential and vertical parts kept. Past {@link #EDGE_HOLD} they are held: put back
+     * onto that circle on their own radial line, their height, look and gliding kept, by a teleport the server keeps until
+     * their client takes it, so neither a rocket's boost nor their latency carries them to the box's 46, where the run
+     * drops a player (its step comes at the server tick's end, after his). Above C + {@link #CEILING_HOLD} the same: held
+     * there, the upward part of their speed a push down. Each is told "The Zenith ends here" at most once every
+     * {@link #EDGE_GAP} ticks. Spectators, players outside the box ({@link #playersInArena}) and players on the ground (not
+     * aloft: on no island out there, the fall rescue has them) are left alone. hurtMarked sends the new speed to the
+     * player's client after a hold's position.
      */
-    private void edgeTick() {
-        if (!skyFree || !onThrone()) return;
+    public void edgeTick() {
+        if (host.phase() < FirstAscendant.ASCENDED || !skyFree || !onThrone() || !(host.level() instanceof ServerLevel sl)) return;
         BlockPos c = centre();
-        double cx = c.getX() + 0.5, cz = c.getZ() + 0.5;
-        long now = host.level().getGameTime();
+        double cx = c.getX() + 0.5, cz = c.getZ() + 0.5, ceiling = c.getY() + CEILING_HOLD;
+        long now = sl.getGameTime();
         Component line = null;
         for (Player p : playersInArena()) {
             if (!FinaleMotion.aloft(p)) continue;
             double dx = p.getX() - cx, dz = p.getZ() - cz, d = Math.hypot(dx, dz);
-            if (d <= ZenithArena.SOFT_EDGE) continue;
-            p.setDeltaMovement(-dx / d * EDGE_PUSH, Math.max(0, p.getDeltaMovement().y), -dz / d * EDGE_PUSH);
+            boolean out = d > ZenithArena.SOFT_EDGE, high = p.getY() > ceiling;
+            if (!out && !high) continue;
+            Vec3 v = p.getDeltaMovement();
+            double x = p.getX(), y = p.getY(), z = p.getZ();
+            if (out) {
+                double ux = dx / d, uz = dz / d, radial = v.x * ux + v.z * uz, by = Math.min(radial, -EDGE_PUSH) - radial;
+                v = v.add(ux * by, 0, uz * by);
+                if (d > EDGE_HOLD + HOLD_SLACK) {
+                    x = cx + ux * EDGE_HOLD;
+                    z = cz + uz * EDGE_HOLD;
+                }
+            }
+            if (high) {
+                v = new Vec3(v.x, Math.min(v.y, -EDGE_PUSH), v.z);
+                y = ceiling;
+            }
+            if ((x != p.getX() || y != p.getY() || z != p.getZ()) && p instanceof ServerPlayer sp) hold(sp, x, y, z);
+            p.setDeltaMovement(v);
             p.hurtMarked = true;
             Long last = edgeTold.get(p.getUUID());
             if (last != null && now - last < EDGE_GAP && now >= last) continue;
@@ -152,6 +191,15 @@ public final class Finale {
             if (line == null) line = Component.translatable("message.celestialascent.zenith.edge").withColor(CelestialBoss.accentColor("first_ascendant"));
             p.displayClientMessage(line, true);
         }
+    }
+
+    /**
+     * A flier held at the edge: moved to (x, y, z) on the server and on their client, their look as their client has it
+     * (the rotation relative, by nothing). The server takes no move of theirs until their client confirms the teleport.
+     * The client's speed is reset by the teleport; the speed the edge set reaches it after (hurtMarked).
+     */
+    private static void hold(ServerPlayer sp, double x, double y, double z) {
+        sp.connection.teleport(x, y, z, sp.getYRot(), sp.getXRot(), EnumSet.of(RelativeMovement.Y_ROT, RelativeMovement.X_ROT));
     }
 
     /** His ascended form set up: no gravity, still, the flight's centre fixed. */

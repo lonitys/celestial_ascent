@@ -156,9 +156,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
      * ticks. Loaded again from his own save in stage 5, his form set up and complete (Ascended, SkyFree, the giant's
      * Scale). Loaded, not stepped: a knight with his AI off stays where he is; one whose AI runs flies from his next step,
      * which also breaks a throne's seams if they still stand (Finale's settle, idempotent; SeamsBroken is the world's
-     * state, so a load cannot set it). His loot shares stay (they are not saved, and a load keeps them). A realm standing
-     * as he loads stays up (the load does not tear it down, and his passive step keeps running it): call this on a knight
-     * about to die, or on one whose realm is not yet set up.
+     * state, so a load cannot set it), moving the players who stand on seams to the nearest island edges first, as the
+     * break's tick 68 does. The giant's scale comes with the load, without settle's check that his grown body fits where
+     * he is: his guard moves him if his AI runs; with his AI off he stays as he is. His loot shares stay (they are not
+     * saved, and a load keeps them). A realm standing as he loads stays up (the load does not tear it down, and his
+     * passive step keeps running it): call this on a knight about to die, or on one whose realm is not yet set up.
      */
     public void ascendNow() {
         CompoundTag t = saveWithoutId(new CompoundTag());
@@ -251,12 +253,17 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         if (level().isClientSide && tickCount <= 1) formScaleO = formScaleNow = formScale(); // a giant coming into view: no growth
     }
 
-    /** His form's scale from the last tick, for {@link #stageScale}; then the framework's tick. */
+    /**
+     * His form's scale from the last tick, for {@link #stageScale}; then the framework's tick; then on the server his
+     * aerial arena's soft edge ({@link Finale#edgeTick}: once his sky is free on a throne), once a tick, after his AI step
+     * and also through his DEATH scene, where no AI step runs while the run's drop rule goes on.
+     */
     @Override
     public void tick() {
         formScaleO = formScaleNow;
         formScaleNow = formScale();
         super.tick();
+        if (!level().isClientSide && !isRemoved()) finale.edgeTick();
     }
 
     /** His model's size: his form's scale (no stage growth of the framework's: decision E4h). */

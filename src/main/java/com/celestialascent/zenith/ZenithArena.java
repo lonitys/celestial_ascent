@@ -357,11 +357,8 @@ public final class ZenithArena {
                 for (int dz = -r; dz <= r; dz++) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
                     for (int dy = 0; dy <= 6; dy++) {
-                        BlockPos feet = centre.offset(dx, dy, dz), under = feet.below();
-                        if (l.getBlockState(under).isFaceSturdy(l, under, Direction.UP) && l.getBlockState(feet).isAir()
-                                && l.getBlockState(feet.above()).isAir() && !edits.raisedByBoss(l, under)) {
-                            return Vec3.atBottomCenterOf(feet);
-                        }
+                        BlockPos feet = centre.offset(dx, dy, dz);
+                        if (standable(l, edits, feet)) return Vec3.atBottomCenterOf(feet);
                     }
                 }
             }
@@ -369,34 +366,51 @@ public final class ZenithArena {
         return null;
     }
 
+    /** A standing spot with its feet at {@code feet}: a solid top under two blocks of air, not the top of a block a boss raised. */
+    private static boolean standable(ServerLevel l, ArenaEditData edits, BlockPos feet) {
+        BlockPos under = feet.below();
+        return l.getBlockState(under).isFaceSturdy(l, under, Direction.UP) && l.getBlockState(feet).isAir()
+                && l.getBlockState(feet.above()).isAir() && !edits.raisedByBoss(l, under);
+    }
+
     /**
      * The nearest standing spot of the arena to a fall at (x, z) (the final review's M6): a solid top under two blocks of
-     * air, from the floor's top up to six above, in square rings outward from the fall's column (lowest first in each
-     * column), within the disc, never a gate's pillar top; never the top of a block a boss raised (as {@link #safeFloor}),
-     * and never where a player standing there would touch {@code avoid} (the boss's body grown by 1.5). With none,
-     * {@link #safeFloor} from C.
+     * air ({@link #standable}), from the floor's top up to six above (lowest first in each column), within the disc, never
+     * a gate's pillar top, never the top of a block a boss raised (as {@link #safeFloor}), and never where a player
+     * standing there would touch {@code avoid} (the boss's body grown by 1.5). With {@code skipSeams} never on a seam column
+     * either (the First Ascendant's stage 5 before his seams have settled: a standing seam is about to break). Nearest by
+     * the flat distance between the columns: the square rings round the fall's column are walked outward along their
+     * edges only, and the walk stops at the first ring that cannot hold a nearer column than the best found. Ties go to the
+     * column walked first. With none, {@link #safeFloor} from C.
      */
-    public static @Nullable Vec3 safeFloorNear(ServerLevel l, BlockPos centre, double x, double z, @Nullable AABB avoid) {
+    public static @Nullable Vec3 safeFloorNear(ServerLevel l, BlockPos centre, double x, double z, @Nullable AABB avoid, boolean skipSeams) {
         ArenaEditData edits = ArenaEditData.get(l);
         int fx = Mth.floor(x), fz = Mth.floor(z);
-        for (int r = 0; r <= 2 * HALF; r++) {
+        Vec3 best = null;
+        int bestD2 = Integer.MAX_VALUE;
+        for (int r = 0; r <= 2 * HALF && r * r < bestD2; r++) {
             for (int dx = -r; dx <= r; dx++) {
-                for (int dz = -r; dz <= r; dz++) {
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
+                int step = dx == -r || dx == r ? 1 : 2 * r; // a ring's two sides in full, between them its two ends
+                for (int dz = -r; dz <= r; dz += step) {
+                    int d2 = dx * dx + dz * dz;
+                    if (d2 >= bestD2) continue;
                     int cx = fx + dx - centre.getX(), cz = fz + dz - centre.getZ();
                     if (cx * cx + cz * cz > FLOOR_RADIUS * FLOOR_RADIUS) continue;
-                    if (island(cx, cz) == GATE) continue; // a gate's pillar: a ruin out of the islands' reach once the seams are gone
+                    int column = island(cx, cz);
+                    if (column == GATE) continue; // a gate's pillar: a ruin out of the islands' reach once the seams are gone
+                    if (skipSeams && column == SEAM) continue;
                     for (int dy = 0; dy <= 6; dy++) {
-                        BlockPos feet = new BlockPos(fx + dx, centre.getY() + dy, fz + dz), under = feet.below();
-                        if (!l.getBlockState(under).isFaceSturdy(l, under, Direction.UP) || !l.getBlockState(feet).isAir()
-                                || !l.getBlockState(feet.above()).isAir() || edits.raisedByBoss(l, under)) continue;
+                        BlockPos feet = new BlockPos(fx + dx, centre.getY() + dy, fz + dz);
+                        if (!standable(l, edits, feet)) continue;
                         Vec3 spot = Vec3.atBottomCenterOf(feet);
                         if (avoid != null && avoid.intersects(new AABB(spot.x - 0.3, spot.y, spot.z - 0.3, spot.x + 0.3, spot.y + 1.8, spot.z + 0.3))) continue;
-                        return spot;
+                        best = spot;
+                        bestD2 = d2;
+                        break;
                     }
                 }
             }
         }
-        return safeFloor(l, centre);
+        return best != null ? best : safeFloor(l, centre);
     }
 }

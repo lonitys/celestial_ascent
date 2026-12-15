@@ -5,6 +5,7 @@ import com.celestialascent.abyss.Abyss;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.SkyBinding;
+import com.celestialascent.ascendant.finale.Finale;
 import com.celestialascent.boss.BossScene;
 import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialFlow;
@@ -106,6 +107,8 @@ public final class SkyTests {
     /**
      * Leaving the arena, leaving the run, his sky freed at the break's beat and the fight's end (his death, then the return:
      * spec §2.5) each release the sky at the next tick; from his death on it stays free at every tick, through the return.
+     * His aerial arena's edge holds through his DEATH scene too (no AI step runs in it, while the run's drop rule goes on):
+     * a flier past it then is held on the 42 circle and pushed back.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SKY, timeoutTicks = 400)
     public static void releasedOnEveryWayOut(GameTestHelper h) {
@@ -116,6 +119,7 @@ public final class SkyTests {
         ascendantSet(p);
         ascendantSet(q);
         TrialRun run = ZenithTestKit.throneRun(h, TrialTestKit.K_SKY_RELEASED, altar, List.of(), p, q);
+        BlockPos c = run.centre();
         Vec3 in = p.position();
         SkyBinding.tick(p);
         h.assertFalse(mayFly(p), "bound");
@@ -128,11 +132,19 @@ public final class SkyTests {
         TrialFlow.leave(p, false);
         SkyBinding.tick(p);
         h.assertTrue(mayFly(p), "out of the run: free");
-        boolean[] checked = {false}, returning = {false};
+        boolean[] checked = {false}, returning = {false}, edged = {false};
         h.onEachTick(() -> {
             if (checked[0]) { // from his death on, at every tick: his death scene, the tick he is gone, the return
                 SkyBinding.tick(q);
                 h.assertTrue(mayFly(q), "free after his death (" + run.phase() + (ZenithTestKit.knight(h, run) == null ? ", he is gone)" : ", his death scene)"));
+                if (!edged[0]) { // his death scene's first tick, the flier put 43 out the tick before
+                    edged[0] = true;
+                    FirstAscendant k = ZenithTestKit.knight(h, run);
+                    h.assertTrue(k != null && k.isDeadOrDying(), "in his death scene");
+                    double out = Math.hypot(q.getX() - (c.getX() + 0.5), q.getZ() - (c.getZ() + 0.5));
+                    h.assertTrue(out <= Finale.EDGE_HOLD + 1e-6, "the edge holds through his death: the flier held at 42, not " + out);
+                    h.assertTrue(q.getDeltaMovement().x <= -Finale.EDGE_PUSH + 1e-9, "and pushed back: " + q.getDeltaMovement());
+                }
                 if (run.phase() == TrialRun.Phase.RETURNING) returning[0] = true;
                 return;
             }
@@ -171,6 +183,9 @@ public final class SkyTests {
             h.assertTrue(k.isDeadOrDying(), "he fell in his ascended form");
             SkyBinding.tick(q);
             h.assertTrue(mayFly(q), "his death frees the sky at the next tick");
+            q.getAbilities().flying = true; // the set's flight, his sky free: aloft 43 out, at rest
+            q.teleportTo(level, c.getX() + 43.5, c.getY() + 10, c.getZ() + 0.5, 0, 0);
+            q.setDeltaMovement(Vec3.ZERO);
         });
         h.succeedWhen(() -> {
             h.assertTrue(checked[0], "the knight came");
