@@ -1,0 +1,201 @@
+package com.celestialascent.ascendant.finale;
+
+import com.celestialascent.ascendant.AscendantDamage;
+import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.ascendant.realm.RealmHost;
+import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.SafePush;
+import com.celestialascent.boss.Telegraph;
+import com.celestialascent.zenith.ZenithArena;
+import com.celestialascent.zenith.ZenithBlocks;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+import static com.celestialascent.ascendant.KnightMotion.flat;
+
+/**
+ * His ascended form's own moves (spec §2.4): Wing Gale and Crown Dive, and their combo {@link #COMBO}.
+ */
+public final class AscendedMoves extends FinaleMoves {
+    public AscendedMoves(FinaleHost host) {
+        super(host);
+    }
+
+    public static final List<String> SKY_MOVES = List.of("wing_gale", "crown_dive");
+    /** Wing Gale, then Crown Dive (spec §2.4). */
+    public static final String COMBO = "ascended_onslaught";
+
+    /** Wing Gale: a cone of {@link #GALE_HALF_ANGLE} and reach {@link #GALE_REACH} on the ground under him toward his target. */
+    public static final int GALE_WINDUP = 16, GALE_ACTIVE = 4, GALE_RECOVERY = 16;
+    public static final double GALE_REACH = 14, GALE_HALF_ANGLE = 40;
+    /**
+     * Its push on a player it lands on, away from him: a flier or glider GALE_PUSH_AIR a tick (it keeps 0.91 of it a tick in
+     * the air: some 10 blocks); a grounded one GALE_PUSH_GROUND with a lift of GALE_LIFT (some 10 blocks over a flat floor),
+     * shortened by SafePush to land on ground.
+     */
+    public static final double GALE_PUSH_AIR = 0.9, GALE_PUSH_GROUND = 1.35, GALE_LIFT = 0.45;
+    /**
+     * Crown Dive: he rises {@link #DIVE_RISE_HEIGHT} over its first DIVE_RISE ticks, holds, and plunges in the last
+     * DIVE_PLUNGE ticks of its windup; a circle of DIVE_RADIUS, its hits DIVE_UP above the floor; a landing within
+     * DIVE_LAND of its goal strikes, a farther one fizzles. He stays low through its long recovery.
+     */
+    public static final int DIVE_WINDUP = 28, DIVE_RISE = 14, DIVE_PLUNGE = 6, DIVE_ACTIVE = 4, DIVE_RECOVERY = 24;
+    public static final double DIVE_RADIUS = 6, DIVE_RISE_HEIGHT = 4, DIVE_UP = 6, DIVE_LAND = 1.5;
+
+    /** The running move's flat direction, held while it runs. */
+    private Vec3 aim = new Vec3(0, 0, 1);
+    /** The running gale's cone, as its warning was drawn. */
+    private Telegraph gale = Telegraph.circle(Vec3.ZERO, 1);
+    /** The running dive: its island (-1 off a throne), its spot and circle, his start, his height and his landing. */
+    private int diveIsland = -1;
+    private Vec3 diveSpot = Vec3.ZERO, diveFrom = Vec3.ZERO, diveHigh = Vec3.ZERO, diveLanding = Vec3.ZERO;
+
+    @Override
+    public void registerMoves(List<BossAttack> attacks) {
+        // A gale from his wings: a cone toward his target, its column to his head; a blow, and a push away from him.
+        attacks.add(BossAttack.of("wing_gale").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
+                .range(0, GALE_REACH + 6).cooldown(100).weight(12).noAnimation()
+                .windup(GALE_WINDUP).active(GALE_ACTIVE).recovery(GALE_RECOVERY)
+                .onStart((b, t, i) -> {
+                    host.freshStrikes();
+                    aim = flat(host.position(), t.position());
+                    gale = Telegraph.cone(ground(host.position()), aim, GALE_HALF_ANGLE, GALE_REACH);
+                    host.telegraph(gale, FirstAscendant.GOLD);
+                    host.playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.6f);
+                })
+                .onTick((b, t, i) -> {
+                    if (i < GALE_WINDUP) host.holdFacing(host.position().add(aim));
+                })
+                .onImpact((b, t, i) -> galeStrike()));
+
+        // He picks his target's island, rises, and dives onto it: a large circle on its floor; the island shakes.
+        attacks.add(BossAttack.of("crown_dive").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
+                .range(0, 48).cooldown(160).weight(10).noAnimation()
+                .windup(DIVE_WINDUP).active(DIVE_ACTIVE).recovery(DIVE_RECOVERY)
+                .onStart((b, t, i) -> {
+                    host.freshStrikes();
+                    diveIsland = islandUnder(t);
+                    diveSpot = diveSpot(t, diveIsland);
+                    diveFrom = host.position();
+                    FinaleMotion motion = host.finale().motion();
+                    diveHigh = motion.clamp(diveFrom.add(0, DIVE_RISE_HEIGHT, 0));
+                    diveLanding = motion.clamp(diveSpot.add(0, FinaleMotion.FLIGHT_FLOOR, 0));
+                    host.telegraph(Telegraph.circle(diveSpot, DIVE_RADIUS), FirstAscendant.GOLD);
+                    host.playSound(SoundEvents.PHANTOM_FLAP, 2f, 0.5f);
+                })
+                .onTick((b, t, i) -> {
+                    int plunge = DIVE_WINDUP - DIVE_PLUNGE;
+                    if (i < DIVE_RISE) toward(diveFrom.lerp(diveHigh, Finale.smooth((i + 1) / (double) DIVE_RISE)));
+                    else if (i >= plunge && i < DIVE_WINDUP) toward(diveHigh.lerp(diveLanding, (i - plunge + 1) / (double) DIVE_PLUNGE));
+                    if (i < DIVE_WINDUP) host.holdFacing(diveSpot);
+                })
+                .onImpact((b, t, i) -> diveImpact()));
+    }
+
+    /** The gale: each enemy in the cone's column up to his head once (a blow); each it lands on is pushed away. */
+    private void galeStrike() {
+        Telegraph cone = gale;
+        double up = host.getY() + host.boss().getBbHeight() - cone.origin().y;
+        Set<UUID> pattern = new HashSet<>();
+        for (LivingEntity e : host.enemiesInColumn(cone, up)) {
+            if (host.land(e, galeDamage(), pattern, false) == RealmHost.Landing.LANDED) galePush(e, cone.origin());
+        }
+        for (int s = 2; s <= (int) GALE_REACH; s += 3) {
+            for (int a = -30; a <= 30; a += 15) {
+                Vec3 at = cone.origin().add(aim.yRot((float) Math.toRadians(a)).scale(s)).add(0, 1, 0);
+                host.particles(ParticleTypes.CLOUD, at, 2, 0.3);
+            }
+        }
+        host.playSound(SoundEvents.ENDER_DRAGON_FLAP, 3f, 0.8f);
+    }
+
+    /** The gale's hit on one player: 24 (the table's). */
+    private float galeDamage() {
+        return AscendantDamage.GALE;
+    }
+
+    /**
+     * The gale's push on {@code e}, away from {@code from} (flat): a flier its full push in the air; a grounded player its
+     * push and lift, shortened by SafePush until it lands on ground (never off an island over the void).
+     */
+    private void galePush(LivingEntity e, Vec3 from) {
+        Vec3 away = flat(from, e.position());
+        if (FinaleMotion.aloft(e)) {
+            e.setDeltaMovement(away.x * GALE_PUSH_AIR, Math.max(e.getDeltaMovement().y, 0.1), away.z * GALE_PUSH_AIR);
+        } else {
+            e.setDeltaMovement(SafePush.of(e, new Vec3(away.x * GALE_PUSH_GROUND, GALE_LIFT, away.z * GALE_PUSH_GROUND)));
+        }
+        e.hasImpulse = true;
+        e.hurtMarked = true;
+    }
+
+    /** The island under a target (a flier's too: the island whose disc lies nearest), or -1 off a throne. */
+    private int islandUnder(LivingEntity t) {
+        if (!host.finale().onThrone()) return -1;
+        BlockPos c = host.finale().centre();
+        return ZenithArena.islandOf(t.getX() - (c.getX() + 0.5), t.getZ() - (c.getZ() + 0.5));
+    }
+
+    /**
+     * The dive's spot: on island {@code k}'s floor, the point nearest the target a block inside its edge (the island's
+     * radius less 1); off a throne the ground under the target ({@link #ground}).
+     */
+    private Vec3 diveSpot(LivingEntity t, int k) {
+        if (k < 0) return ground(t.position());
+        BlockPos c = host.finale().centre();
+        double cx = c.getX() + 0.5, cz = c.getZ() + 0.5;
+        Vec3 o = ZenithArena.islandCentre(k);
+        double dx = t.getX() - cx - o.x, dz = t.getZ() - cz - o.z, d = Math.hypot(dx, dz), r = ZenithArena.islandRadius(k) - 1;
+        if (d > r) {
+            dx *= r / d;
+            dz *= r / d;
+        }
+        return new Vec3(cx + o.x + dx, c.getY(), cz + o.z + dz);
+    }
+
+    /**
+     * The dive's impact: where he reached his landing (within {@link #DIVE_LAND}), each enemy in the circle's column up to
+     * {@link #DIVE_UP} above the floor once (a blow), and the island shakes; where a block kept him from it, it fizzles.
+     */
+    private void diveImpact() {
+        if (host.position().distanceTo(diveLanding) > DIVE_LAND) {
+            host.dust(host.position().add(0, 1, 0), FirstAscendant.GOLD, 16, 0.8);
+            host.playSound(SoundEvents.FIRE_EXTINGUISH, 1f, 0.6f);
+            return;
+        }
+        Telegraph circle = Telegraph.circle(diveSpot, DIVE_RADIUS);
+        Set<UUID> pattern = new HashSet<>();
+        for (LivingEntity e : host.enemiesInColumn(circle, DIVE_UP)) host.hit(e, diveDamage(), pattern, false);
+        shake();
+        host.playSound(SoundEvents.GENERIC_EXPLODE.value(), 3f, 0.5f);
+        host.playSound(SoundEvents.ANVIL_LAND, 2f, 0.5f);
+    }
+
+    /** The dive's hit on one player: 30 (the table's). */
+    private float diveDamage() {
+        return AscendantDamage.DIVE;
+    }
+
+    /** The island shakes: stone dust along its edge (on a throne), else round the circle; no block changes. */
+    private void shake() {
+        BlockParticleOption stone = new BlockParticleOption(ParticleTypes.BLOCK, ZenithBlocks.ZENITH_STONE.get().defaultBlockState());
+        if (diveIsland >= 0) {
+            BlockPos c = host.finale().centre();
+            List<ZenithArena.Column> edges = ZenithArena.islandEdges(diveIsland);
+            for (int n = 0; n < edges.size(); n += 2) host.particles(stone, Vec3.atBottomCenterOf(c.offset(edges.get(n).dx(), 0, edges.get(n).dz())), 3, 0.3);
+            return;
+        }
+        for (int a = 0; a < 360; a += 20) {
+            host.particles(stone, diveSpot.add(new Vec3(0, 0, DIVE_RADIUS).yRot((float) Math.toRadians(a))), 3, 0.3);
+        }
+    }
+}

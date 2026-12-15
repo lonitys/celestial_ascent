@@ -11,7 +11,9 @@ import java.util.Objects;
  * [11, 44], R2 55 an attack, R3 11 a second. Damage goes through CelestialBoss.strike, so presets, gear and tiers scale it
  * as every boss's. AscendantDamageTests checks every row. "Once" = each player at most once per hit pattern of one attack
  * run; the shadow (the Void realm, phase index 3) repeats the attack's last hit pattern 40 ticks later with that hit's
- * damage and counts as part of the attack, so phase 4's hits are lowered where attack plus shadow would pass R2.
+ * damage and counts as part of the attack, so phase 4's hits are lowered where attack plus shadow would pass R2. His
+ * ascended form's numbers are the list {@link #FINALE}: each attack's hits, and the lower ones it deals when it leaves a
+ * shadow (Shadow Echo's charge), so attack and shadow keep R2 as phase 4's do.
  */
 public final class AscendantDamage {
     private AscendantDamage() {}
@@ -43,6 +45,9 @@ public final class AscendantDamage {
     public static final float CONSTELLATION = 22f, STARFALL = 17f, CRESCENT = 20f;
     // the Void realm
     public static final float GRASP = 26f, RIFT = 20f, HOLE_EDGE = 6f;
+    // the ascended form (stage 5); an attack that leaves a shadow (a Shadow Echo charge) deals its shadowed numbers
+    public static final float GALE = 24f;
+    public static final float DIVE = 30f, DIVE_SHADOWED = 26f;
 
     /**
      * One attack's numbers: its hits on one player in phases 1 to 3 (each pattern once), its hits in phase 4 (empty: not a
@@ -96,6 +101,57 @@ public final class AscendantDamage {
         }
     }
 
+    /**
+     * One stage-5 attack's numbers (BALANCE B3b): its hits on one player (each pattern once), its hits when it leaves a
+     * shadow (a Shadow Echo charge: empty for an attack that never does), the shadow's hit (0: none), and whether it is an
+     * ultimate (R2 then 3.5 m). Immutable as {@link Attack}.
+     */
+    public record FinaleAttack(String id, float[] hits, float[] shadowed, float shadow, boolean ultimate) {
+        public FinaleAttack {
+            hits = hits.clone();
+            shadowed = shadowed.clone();
+        }
+
+        @Override
+        public float[] hits() {
+            return hits.clone();
+        }
+
+        @Override
+        public float[] shadowed() {
+            return shadowed.clone();
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof FinaleAttack a && id.equals(a.id) && Arrays.equals(hits, a.hits) && Arrays.equals(shadowed, a.shadowed)
+                    && Float.compare(shadow, a.shadow) == 0 && ultimate == a.ultimate;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(id, Arrays.hashCode(hits), Arrays.hashCode(shadowed), shadow, ultimate);
+        }
+
+        @Override
+        public String toString() {
+            return "FinaleAttack[" + id + ", hits=" + Arrays.toString(hits) + ", shadowed=" + Arrays.toString(shadowed) + ", shadow=" + shadow
+                    + (ultimate ? ", ultimate" : "") + "]";
+        }
+
+        public float total() {
+            float t = 0;
+            for (float x : hits) t += x;
+            return t;
+        }
+
+        public float shadowedTotal() {
+            float t = 0;
+            for (float x : shadowed) t += x;
+            return t;
+        }
+    }
+
     private static final float[] NONE = {};
 
     public static final List<Attack> ATTACKS = List.of(
@@ -116,6 +172,16 @@ public final class AscendantDamage {
 
     public static @Nullable Attack row(String id) {
         for (Attack a : ATTACKS) if (a.id().equals(id)) return a;
+        return null;
+    }
+
+    /** The ascended form's attacks (stage 5), in his registration's order. */
+    public static final List<FinaleAttack> FINALE = List.of(
+            new FinaleAttack("wing_gale", new float[]{GALE}, new float[]{GALE}, GALE, false),
+            new FinaleAttack("crown_dive", new float[]{DIVE}, new float[]{DIVE_SHADOWED}, DIVE_SHADOWED, false));
+
+    public static @Nullable FinaleAttack finale(String id) {
+        for (FinaleAttack a : FINALE) if (a.id().equals(id)) return a;
         return null;
     }
 

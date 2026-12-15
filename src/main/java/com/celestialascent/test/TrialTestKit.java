@@ -365,6 +365,8 @@ final class TrialTestKit {
     static final int K_SEAMS = 138, K_SEAM_PLAYERS = 139, K_SEAMS_REFUSED = 140, K_SEAMS_LOADED = 141;
     /** The aerial arena: the soft edge for fliers, a rescue beside his body. */
     static final int K_SOFT_EDGE = 142, K_RESCUE_NEAR = 143;
+    /** His moves on a throne: Crown Dive on a flier's island. */
+    static final int K_DIVE_ISLAND = 144;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

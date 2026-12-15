@@ -11,7 +11,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** B3a decision E5: the First Ascendant's damage table, checked from its constants. */
@@ -19,6 +21,7 @@ import java.util.Set;
 @PrefixGameTestTemplate(false)
 public final class AscendantDamageTests {
     static final String KIT = "b3a_kit";
+    static final String MOVES = "b3b_moves";
 
     private static float ceilTo(double v, double step) { return (float) (Math.ceil(v / step - 1e-9) * step); }
     private static float floorTo(double v, double step) { return (float) (Math.floor(v / step + 1e-9) * step); }
@@ -88,12 +91,59 @@ public final class AscendantDamageTests {
         h.succeed();
     }
 
-    /** Every attack he has has its row, and every row is an attack of his. */
+    /** Every attack he has has its row (the knight's or the finale's), and every row is an attack of his. */
     @GameTest(template = CoreTests.FLOOR, batch = KIT)
     public static void everyAttackOfHisHasARow(GameTestHelper h) {
         FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
-        for (BossAttack a : k.moveset()) h.assertTrue(AscendantDamage.row(a.id) != null, a.id + " has no row in AscendantDamage");
+        for (BossAttack a : k.moveset()) {
+            h.assertTrue(AscendantDamage.row(a.id) != null || AscendantDamage.finale(a.id) != null, a.id + " has no row in AscendantDamage");
+        }
         for (AscendantDamage.Attack row : AscendantDamage.ATTACKS) h.assertTrue(k.attack(row.id()) != null, row.id() + " is a row but no attack of his");
+        for (AscendantDamage.FinaleAttack row : AscendantDamage.FINALE) h.assertTrue(k.attack(row.id()) != null, row.id() + " is a row but no attack of his");
+        k.discard();
+        h.succeed();
+    }
+
+    /**
+     * The ascended form's table (BALANCE B3b): one row per stage-5 attack of his, each allowed only in stage 5; every hit
+     * in R1; an attack's total within R2 (an ultimate's within 3.5 m); an attack that leaves a shadow keeps its shadowed
+     * hits in R1 and, with its shadow (one of them, never more), within R2; Shadow Echo deals nothing.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = MOVES)
+    public static void theFinaleKeepsR1R2R3(GameTestHelper h) {
+        double m = BossReference.row("first_ascendant").typicalHit();
+        float low = ceilTo(0.5 * m, 0.5), high = floorTo(2 * m, 0.5), r2 = (float) (2.5 * m), ultimate = (float) (3.5 * m);
+        FirstAscendant k = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
+        Set<String> ids = new HashSet<>();
+        for (AscendantDamage.FinaleAttack a : AscendantDamage.FINALE) {
+            h.assertTrue(ids.add(a.id()), "one row per attack: " + a.id());
+            BossAttack attack = k.attack(a.id());
+            h.assertTrue(attack != null, a.id() + " is his");
+            for (int p = 0; p <= FirstAscendant.ASCENDED; p++) CoreTests.eq(h, p == FirstAscendant.ASCENDED, attack.allowedIn(p), a.id() + " in stage index " + p);
+            CoreTests.eq(h, a.ultimate(), attack.isUltimate(), a.id() + ": an ultimate as its row says");
+            if (a.hits().length == 0) {
+                CoreTests.eq(h, "shadow_echo", a.id(), "only Shadow Echo deals nothing");
+                CoreTests.eq(h, 0, a.shadowed().length, a.id() + ": no shadowed hits");
+                continue;
+            }
+            for (float x : a.hits()) h.assertTrue(x >= low && x <= high, a.id() + ": hit " + x + " outside R1");
+            h.assertTrue(a.total() <= (a.ultimate() ? ultimate : r2), a.id() + ": " + a.total() + " over R2");
+            if (a.shadowed().length == 0) {
+                CoreTests.eq(h, 0f, a.shadow(), a.id() + ": no shadow without shadowed hits");
+                continue;
+            }
+            CoreTests.eq(h, a.hits().length, a.shadowed().length, a.id() + ": one shadowed number per hit");
+            float worst = 0;
+            for (float x : a.shadowed()) {
+                h.assertTrue(x >= low && x <= high, a.id() + ": shadowed hit " + x + " outside R1");
+                worst = Math.max(worst, x);
+            }
+            h.assertTrue(a.shadow() >= low && a.shadow() <= worst, a.id() + ": the shadow repeats one hit, never more");
+            h.assertTrue(a.shadowedTotal() + a.shadow() <= r2, a.id() + ": " + a.shadowedTotal() + " + shadow " + a.shadow() + " over R2");
+        }
+        List<String> stage5 = new ArrayList<>();
+        for (BossAttack a : k.moveset()) if (a.minPhase() == FirstAscendant.ASCENDED) stage5.add(a.id);
+        CoreTests.eq(h, stage5.size(), AscendantDamage.FINALE.size(), "a row for each stage-5 attack: " + stage5);
         k.discard();
         h.succeed();
     }

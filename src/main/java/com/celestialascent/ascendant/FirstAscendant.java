@@ -2,6 +2,7 @@ package com.celestialascent.ascendant;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.VoidWraith;
+import com.celestialascent.ascendant.finale.AscendedMoves;
 import com.celestialascent.ascendant.finale.Finale;
 import com.celestialascent.ascendant.finale.FinaleHost;
 import com.celestialascent.ascendant.realm.ElementsRealm;
@@ -171,7 +172,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     /**
      * His base kit (decision E3: phases 1 to 4, indices 0 to 3) and its combo; Tasks 11 to 14 add each realm's two moves.
      * The framework's constructor calls this before his own fields are initialised: the realms are made here. His ascended
-     * form's state ({@link Finale}) is made here too.
+     * form's state ({@link Finale}) is made here too. Then his ascended form's moves (stage 5, decision G) and its combo,
+     * after the knight's.
      */
     @Override
     protected void registerAttacks() {
@@ -182,7 +184,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         voids = new VoidRealm(this);
         finale = new Finale(this);
         for (KnightRealm r : List.of(elements, ender, stars, voids)) r.registerMoves(attacks);
+        ascendedMoves = new AscendedMoves(this);
+        ascendedMoves.registerMoves(attacks);
         combos.add(BossCombo.of(COMBO, "ascendant_lunge", "crown_combo", "verdict").weight(8).cooldown(300).range(6, 24));
+        combos.add(BossCombo.of(AscendedMoves.COMBO, "wing_gale", "crown_dive").phase(ASCENDED).weight(8).cooldown(300).range(0, 20));
     }
 
     /** His echoes are his own ({@link Echoes}): the framework's stage-change minions stay off. */
@@ -1087,6 +1092,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     private VoidRealm voids;
     /** His ascended form (stage 5), one for his whole life: made in {@link #registerAttacks}, so it has no initialiser. */
     private Finale finale;
+    /** His ascended form's own moves: made in {@link #registerAttacks}, so it has no initialiser. */
+    private AscendedMoves ascendedMoves;
 
     public int realmUp() {
         return realmUp;

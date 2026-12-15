@@ -175,6 +175,30 @@
       "stages": [4],
       "ultimate": false,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "wing_gale",
+      "clip": null,
+      "windup": 16,
+      "active": 4,
+      "recovery": 16,
+      "duration": 36,
+      "impact": 16,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "crown_dive",
+      "clip": null,
+      "windup": 28,
+      "active": 4,
+      "recovery": 24,
+      "duration": 56,
+      "impact": 28,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
   "combos": [
@@ -182,6 +206,11 @@
       "id": "ascendant_onslaught",
       "links": ["ascendant_lunge", "crown_combo", "verdict"],
       "fromStage": 1
+    },
+    {
+      "id": "ascended_onslaught",
+      "links": ["wing_gale", "crown_dive"],
+      "fromStage": 5
     }
   ],
   "points": {
