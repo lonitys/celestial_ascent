@@ -5,7 +5,7 @@ import com.celestialascent.abyss.Abyss;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.SkyBinding;
-import com.celestialascent.ascendant.finale.Finale;
+import com.celestialascent.ascendant.finale.FinaleEdge;
 import com.celestialascent.boss.BossScene;
 import com.celestialascent.trial.TrialArena;
 import com.celestialascent.trial.TrialFlow;
@@ -142,8 +142,8 @@ public final class SkyTests {
                     FirstAscendant k = ZenithTestKit.knight(h, run);
                     h.assertTrue(k != null && k.isDeadOrDying(), "in his death scene");
                     double out = Math.hypot(q.getX() - (c.getX() + 0.5), q.getZ() - (c.getZ() + 0.5));
-                    h.assertTrue(out <= Finale.EDGE_HOLD + 1e-6, "the edge holds through his death: the flier held at 42, not " + out);
-                    h.assertTrue(q.getDeltaMovement().x <= -Finale.EDGE_PUSH + 1e-9, "and pushed back: " + q.getDeltaMovement());
+                    h.assertTrue(out <= FinaleEdge.EDGE_HOLD + 1e-6, "the edge holds through his death: the flier held at 42, not " + out);
+                    h.assertTrue(q.getDeltaMovement().x <= -FinaleEdge.EDGE_PUSH + 1e-9, "and pushed back: " + q.getDeltaMovement());
                 }
                 if (run.phase() == TrialRun.Phase.RETURNING) returning[0] = true;
                 return;

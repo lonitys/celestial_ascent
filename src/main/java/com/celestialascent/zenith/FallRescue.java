@@ -23,11 +23,12 @@ import java.util.concurrent.ConcurrentHashMap;
  * The Zenith's fall rescue (B3a decision G): a player of an active ZENITH run inside its box, below the floor - 12, goes
  * to the arena's safe floor nearest the fall (ZenithArena.safeFloorNear, never in the boss's body, never on a seam about
  * to break) and pays {@code min(maxHealth / 5, health - 1)} of {@code zenith_fall}: never a death (and
- * ZenithEvents.neverKills holds that against any amplifier). Not twice within {@link #GUARD} ticks. A player in the Zenith dimension outside any run (a
- * stale chunk, a command), neither creative nor spectator, goes to their respawn point instead (planner's open question
- * 8). A run's player outside its box is not that: the run's own step drops them in the same tick (TrialFlow.dropTheGone:
- * the "left the arena" line, back to the Ascension Altar). It runs in the player's tick, before the run's step
- * (ZenithEvents), far above the void and the armor sets' void rescue. Pets and items are not rescued.
+ * ZenithEvents.neverKills holds that against any amplifier). Not twice within {@link #GUARD} ticks. A player in the
+ * Zenith dimension outside any run (a stale chunk, a command), neither creative nor spectator, goes to their respawn
+ * point instead (planner's open question 8). A run's player outside its box is not that: the run's own step drops them
+ * in the same tick (TrialFlow.dropTheGone: the "left the arena" line, back to the Ascension Altar). It runs in the
+ * player's tick, before the run's step (ZenithEvents), far above the void and the armor sets' void rescue. Pets and
+ * items are not rescued.
  */
 public final class FallRescue {
     private FallRescue() {}

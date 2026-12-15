@@ -83,8 +83,9 @@ public final class RealmBeamTests {
     /**
      * After Shadow Echo the beam leaves its last line: a flier over the line's middle, (0.5, 6.5, 8.5), takes the sweep's
      * 22 (the slanting beam passes through it as the foot nears the path's end) and the shadow's 22 up the line's column
-     * (44, R2). A player standing there would take neither: the beam crosses that column nearly 4 above its head. The sky
-     * open over the test (skyAccess): the giant hovers above the template's ceiling.
+     * (44, R2), inside its dark warning standing on its hit tick, a hazard as the beam is. A player standing there would
+     * take neither: the beam crosses that column nearly 4 above its head. The sky open over the test (skyAccess): the
+     * giant hovers above the template's ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BEAM, timeoutTicks = 300, skyAccess = true)
     public static void aShadowedBeamStrikesItsLastLineAgain(GameTestHelper h) {
@@ -108,8 +109,11 @@ public final class RealmBeamTests {
         h.runAfterDelay(beam + AscendedMoves.BEAM_WINDUP + AscendedMoves.BEAM_SWEEP + 3, () -> AscendantKitTests.near(h, AscendantDamage.REALM_BEAM, dealt[0], "the sweep, through the air"));
         // A shadow strikes 40 ticks after its line, from the server tick's end (Scheduler): the tracker sees it a tick
         // later, so it is read 5 ticks after (ShadowEchoTests waits as long).
+        h.runAfterDelay(beam + AscendedMoves.BEAM_WINDUP + AscendedMoves.BEAM_SWEEP + VoidRealm.SHADOW_DELAY, () -> AscendantKitTests.standsOnTheHit(h,
+                new Vec3(onLast.getX(), target.getY(), onLast.getZ()), VoidRealm.SHADOW_COLOUR, "the beam's shadow under the flier"));
         h.runAfterDelay(beam + AscendedMoves.BEAM_WINDUP + AscendedMoves.BEAM_SWEEP + VoidRealm.SHADOW_DELAY + 5, () -> {
             AscendantKitTests.near(h, 2 * AscendantDamage.REALM_BEAM, dealt[0], "and its shadow up the last line's column");
+            AscendedMoveTests.struckBy(h, onLast, true, "the beam's shadow");
             h.succeed();
         });
     }

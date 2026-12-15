@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.VoidWraith;
 import com.celestialascent.ascendant.finale.AscendedMoves;
 import com.celestialascent.ascendant.finale.Finale;
+import com.celestialascent.ascendant.finale.FinaleEdge;
 import com.celestialascent.ascendant.finale.FinaleHost;
 import com.celestialascent.ascendant.realm.ElementsRealm;
 import com.celestialascent.ascendant.realm.ElementsRealm.Element;
@@ -255,7 +256,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
 
     /**
      * His form's scale from the last tick, for {@link #stageScale}; then the framework's tick; then on the server his
-     * aerial arena's soft edge ({@link Finale#edgeTick}: once his sky is free on a throne), once a tick, after his AI step
+     * aerial arena's soft edge ({@link FinaleEdge#tick}: once his sky is free on a throne), once a tick, after his AI step
      * and also through his DEATH scene, where no AI step runs while the run's drop rule goes on.
      */
     @Override
@@ -263,7 +264,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         formScaleO = formScaleNow;
         formScaleNow = formScale();
         super.tick();
-        if (!level().isClientSide && !isRemoved()) finale.edgeTick();
+        if (!level().isClientSide && !isRemoved()) finale.edge().tick();
     }
 
     /** His model's size: his form's scale (no stage growth of the framework's: decision E4h). */
