@@ -279,8 +279,12 @@ def main():
         print(preview_sheet(shown, rgba, glow, idle, [("front", 0, -6), ("3/4", 35, -12), ("3/4 left", -40, -8)],
                             f"{NAME} idle @ 0.00s", os.path.join(tl.PREVIEW, f"{NAME}_pose_idle.png")))
         asc = look(geo, ascended=True)    # stage 5: the plates gone, the wings and the halo grown
-        print(preview_sheet(asc, rgba, glow, None, fx.REST_VIEWS, f"{NAME} ascended (stage 5, unscaled)",
+        hover = gp.sample_anim(anims["animations"]["idle_p5"], 0.0)
+        print(preview_sheet(asc, rgba, glow, hover, fx.REST_VIEWS, f"{NAME} ascended, idle_p5 @ 0.00s (unscaled)",
                             os.path.join(tl.PREVIEW, f"{NAME}_ascended.png")))
+        fly = gp.sample_anim(anims["animations"]["walk_p5"], 0.4)
+        print(preview_sheet(asc, rgba, glow, fly, [("front", 0, -6), ("3/4", 35, -12), ("side", 90, -4)],
+                            f"{NAME} walk_p5 (flight) @ 0.40s", os.path.join(tl.PREVIEW, f"{NAME}_pose_fly.png")))
 
 
 if __name__ == "__main__":

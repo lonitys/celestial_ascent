@@ -210,11 +210,13 @@ public final class AnimationTests {
         CoreTests.eq(h, List.of("attack.probe_ultimate (plays attack.probe_strike)", "attack.probe_strike: 20 < 30 ticks of probe_ultimate",
                         "idle_p2", "idle_p3", move + "_p2", move + "_p3", "intro", "phase2", "phase3", "stagger"),
                 missingAnimations(titan, attacks, legacy, true), "strict check of the 1.x set");
-        // A boss with a fourth look (the First Ascendant's realms): the strict check asks for its fourth idle, walk and change.
+        // A boss with a fourth and a fifth look (the First Ascendant's realms and his ascended form): the strict check asks for
+        // its fourth and fifth idle, walk and change.
         CelestialBoss knight = Ascendant.FIRST_ASCENDANT.get().create(h.getLevel());
-        CoreTests.eq(h, List.of("idle_p2", "idle_p3", "idle_p4", "walk_p2", "walk_p3", "walk_p4", "intro", "phase2", "phase3", "phase4",
-                        "stagger"), missingAnimations(knight, List.of(), Map.of("idle", 60f, "walk", 40f, "death", 140f, "phase", 40f), true),
-                "strict check of a four-look 1.x set");
+        CoreTests.eq(h, List.of("idle_p2", "idle_p3", "idle_p4", "idle_p5", "walk_p2", "walk_p3", "walk_p4", "walk_p5", "intro", "phase2",
+                        "phase3", "phase4", "phase5", "stagger"),
+                missingAnimations(knight, List.of(), Map.of("idle", 60f, "walk", 40f, "death", 140f, "phase", 40f), true),
+                "strict check of a five-look 1.x set");
         knight.discard();
 
         Map<String, Float> shortClips = new HashMap<>(legacy);

@@ -223,19 +223,24 @@ public final class AscendantLookTests {
     }
 
     /**
-     * His four realm looks (decision E4c): a loop per realm, "phase4" for the change into the Void realm, his 2.0 set with
-     * them, the fallbacks; every other boss keeps three looks and its set exactly as before.
+     * His four realm looks and his ascended form's (decision E4c; B3b decision H): a loop per look, "phase4" for the
+     * change into the Void realm and "phase5" for his break, his 2.0 set with them, the fallbacks; every other boss keeps
+     * three looks and its set exactly as before.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ART)
     public static void realmLoopsAndTransitions(GameTestHelper h) {
         FirstAscendant k = (FirstAscendant) EarlierMovesTests.loaded(h, Ascendant.FIRST_ASCENDANT.get(), 3, AscensionTier.I);
-        CoreTests.eq(h, 4, k.lookStages(), "four realm looks");
-        CoreTests.eq(h, List.of("idle", "idle_p2", "idle_p3", "idle_p4", "idle_p4"), List.of(k.stageLoop("idle", 0), k.stageLoop("idle", 1),
-                k.stageLoop("idle", 2), k.stageLoop("idle", 3), k.stageLoop("idle", 4)), "his idle per realm; stage 5 capped (B3b raises it)");
-        CoreTests.eq(h, List.of("phase2", "phase3", "phase4"), List.of(k.transitionClip(1), k.transitionClip(2), k.transitionClip(3)),
-                "his realm changes");
-        CoreTests.eq(h, List.of("idle", "idle_p2", "idle_p3", "idle_p4", "walk", "walk_p2", "walk_p3", "walk_p4", "intro", "phase2",
-                "phase3", "phase4", "death", "stagger"), k.fullAnimationNames(), "his 2.0 set");
+        CoreTests.eq(h, 5, k.lookStages(), "four realm looks and his ascended form's");
+        CoreTests.eq(h, List.of("idle", "idle_p2", "idle_p3", "idle_p4", "idle_p5", "idle_p5"), List.of(k.stageLoop("idle", 0),
+                k.stageLoop("idle", 1), k.stageLoop("idle", 2), k.stageLoop("idle", 3), k.stageLoop("idle", 4), k.stageLoop("idle", 5)),
+                "his idle per look, capped at the fifth");
+        CoreTests.eq(h, List.of("phase2", "phase3", "phase4", "phase5"), List.of(k.transitionClip(1), k.transitionClip(2),
+                k.transitionClip(3), k.transitionClip(4)), "his realm changes and his break");
+        CoreTests.eq(h, List.of("idle", "idle_p2", "idle_p3", "idle_p4", "idle_p5", "walk", "walk_p2", "walk_p3", "walk_p4", "walk_p5",
+                "intro", "phase2", "phase3", "phase4", "phase5", "death", "stagger"), k.fullAnimationNames(), "his 2.0 set");
+        CoreTests.eq(h, List.of("idle_p5", "idle"), k.animationChain("idle_p5"), "his ascended idle falls back to idle");
+        CoreTests.eq(h, List.of("walk_p5", "walk"), k.animationChain("walk_p5"), "his flight to walk");
+        CoreTests.eq(h, List.of("phase5", "phase"), k.animationChain("phase5"), "his break to phase");
         CoreTests.eq(h, List.of("idle_p4", "idle"), k.animationChain("idle_p4"), "the Void realm's idle falls back to idle");
         CoreTests.eq(h, List.of("walk_p4", "walk"), k.animationChain("walk_p4"), "its walk to walk");
         CoreTests.eq(h, List.of("phase4", "phase"), k.animationChain("phase4"), "its change to phase");
@@ -248,6 +253,12 @@ public final class AscendantLookTests {
         CoreTests.eq(h, "phase4", k.transitionClip(k.phase()), "the clip his change into the Void realm resolves through");
         CoreTests.eq(h, (double) clips.get(k.transitionClip(k.phase())), k.sceneClipTicks(BossScene.TRANSITION),
                 "its length, the scene's clip ticks");
+        // His break plays phase5, 140 ticks long (the scene's own length, transitionByStage), at speed 1 in its cinematic scene.
+        FirstAscendant k5 = (FirstAscendant) EarlierMovesTests.loaded(h, Ascendant.FIRST_ASCENDANT.get(), FirstAscendant.ASCENDED, AscensionTier.I);
+        CoreTests.eq(h, "phase5", k5.transitionClip(k5.phase()), "his break resolves through phase5");
+        CoreTests.eq(h, (double) clips.get("phase5"), k5.sceneClipTicks(BossScene.TRANSITION), "its length, the break's clip ticks");
+        CoreTests.eq(h, 140.0, (double) clips.get("phase5"), "140 ticks");
+        k5.discard();
         CelestialBoss titan = Titans.FROST_TITAN.get().create(h.getLevel());
         CoreTests.eq(h, 3, titan.lookStages(), "every other boss: three looks");
         CoreTests.eq(h, List.of("idle", "idle_p2", "idle_p3", "walk", "walk_p2", "walk_p3", "intro", "phase2", "phase3", "death", "stagger"),
@@ -278,7 +289,7 @@ public final class AscendantLookTests {
                 CoreTests.eq(h, List.of(n, n.startsWith("phase") ? "phase" : n.substring(0, n.length() - 3)), b.animationChain(n),
                         id + ": " + n + "'s fallback");
             }
-            for (String n : List.of("idle_p4", move + "_p4", "phase4")) CoreTests.eq(h, List.of(n), b.animationChain(n), id + ": no " + n);
+            for (String n : List.of("idle_p4", move + "_p4", "phase4", "idle_p5", move + "_p5", "phase5")) CoreTests.eq(h, List.of(n), b.animationChain(n), id + ": no " + n);
             b.discard();
         }
         h.assertTrue(others >= 10, "the ten other bosses checked, was " + others);
@@ -335,7 +346,7 @@ public final class AscendantLookTests {
         cuts.add("stagger");
         for (String cut : cuts) {
             List<String> pops = FirstAscendant.CUT_POPS.getOrDefault(cut, List.of());
-            for (String scene : List.of("stagger", "death", "phase2", "phase3", "phase4")) {
+            for (String scene : List.of("stagger", "death", "phase2", "phase3", "phase4", "phase5")) {
                 CelestialBoss.AnimState next = scene.equals("stagger") ? CelestialBoss.AnimState.STAGGER
                         : scene.equals("death") ? CelestialBoss.AnimState.DEATH : CelestialBoss.AnimState.TRANSITION;
                 CoreTests.eq(h, pops.contains(scene) ? FirstAscendant.CUT_BLEND : k.mainBlendTicks(), k.cutBlendTicks(cut, next, scene),

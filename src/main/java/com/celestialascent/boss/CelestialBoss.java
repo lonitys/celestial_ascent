@@ -4101,8 +4101,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * How many stages this boss's looks have (B3a decision E4c): one idle loop, one move loop and (after the first) one stage
-     * change per look ({@link #stageLoop}, {@link #transitionClip}). 3 for every boss but the First Ascendant (his four realm
-     * phases; B3b raises his to 5). The main controller, the 2.0 set, the fallbacks and the scene clip lengths read it.
+     * change per look ({@link #stageLoop}, {@link #transitionClip}). 3 for every boss but the First Ascendant (5: his four
+     * realm phases and his ascended form). The main controller, the 2.0 set, the fallbacks and the scene clip lengths read it.
      * It must stay the same for the entity's whole life (the client sizes its controllers' clip arrays from it once) and
      * be at least 2 (the main controller plays the TRANSITION clip of look index 1 and up).
      */

@@ -32,8 +32,8 @@ frames a second before them (``LATE_FRAME``), into the loops of its realms and i
 take the blade below the floor or deeper than BODY_TOL into him, and one between postures or out of a loop or an
 attack's end may sweep it at most SWEEP_MAX beyond its shortest turn. The postures' sword triples (``POSE``) clear all
 of theirs. A cut lands mid-swing, which no single first frame clears from every frame of every attack: the death's and
-the change into Ender's lift the blade (``DEATH_SWORD``, ``PHASE_OPEN``), which clears 22 of the 63 cut seams with the
-realm changes' and the stagger's own first frames. The other 41 the Java side pops instead of blending
+the change into Ender's lift the blade (``DEATH_SWORD``, ``PHASE_OPEN``), which clears 26 of the 77 cut seams with the
+realm changes', the break's and the stagger's own first frames. The other 51 the Java side pops instead of blending
 (FirstAscendant.CUT_POPS, CelestialBoss.cutBlendTicks; exported to the timings, ``CUT_POPS`` here): every cut into the
 stagger but Starfall's and the pulse's, and the worst blend of them would have taken the blade 14.4 below the floor
 (Blink Chain into the stagger) and 6.2 into him (the crescent into the stagger). So does an attack that ends early into
@@ -72,6 +72,14 @@ a loop (the target lost), always, and the pulse at every end (its clip outlasts 
   moves take their turns), against phase4's once a fight;
 - a trigger that replaces a running attack clip never happens for him (his rules start an attack only when he is free,
   and a combo goes on only at its links' normal ends, which are checked).
+
+**His ascended form** (B3b; stage index 4). He flies: ``POSE[4]`` is the Void realm's guard without its crouch (its upper
+body exactly ``POSE[3]``'s, so his loops blend into the stagger, the pulse and the death as idle_p4's do), his feet hang
+(``HOVER_FEET``, carried with his pelvis, ``hover_feet``) in every clip of stage 5, and those clips are checked as a
+flier's (``airborne``, ``floor_until``): no floor under him, so neither the blade nor his cloth is held above the model's
+floor there, while the blade's depth in his body and a blend's sweep are checked as everywhere. The break (``phase5``,
+140 ticks) leaves the floor with the lift and is floor-checked to ``GROUND_UNTIL``; a seam is floor-checked where its
+source frame stands on the floor. The death is a flier's too, from the first frame the realms' deaths had.
 
 **A posture per realm.** Four realm phases (decision E4c; his stage index 0 to 3): Elements stands at rest, Ender holds
 the blade in a forward guard, Stars carries it high with the chest lifted, Void sinks low and wide with the blade out
@@ -158,18 +166,18 @@ def unit(*v):
 
 Z = (0, 0, 0)
 
-# The realm postures (stage index 0 to 3). hip, body: the pelvis's offset and lean (through the legs); torso, neck, arm,
-# fore (the sword arm; the left one mirrored, at half), sword: rotations on top of the rest; knee: the knees out. Over his
-# rest grip (the blade low, sloping back past his right foot): Ender's fist before his belly, the blade pointing forward
-# and up at his foe; Stars' fist high by his right shoulder, the blade standing up behind it; Void's fist out to his right,
-# the blade pointing out, level and a little forward. GeckoLib blends from one posture to another by turning each Euler
-# angle on its own (``POSTURE_BLENDS``: rest and each realm's, a realm's and the next one's; and from every frame of a
-# realm's loops into the clips that start from it), so the triple of each sword turn decides the blade's path. Each is one
-# whose blends keep the blade above the floor and out of his body and sweep it at most SWEEP_MAX beyond its shortest turn
-# (``blend_check``), with the blade rolled about its own length to find one: Ender's flats face his right and up, its
-# edges up and down (Ender and Stars on the other Euler branch from the rest grip's, so the change into Ender turns the
-# blade in his fist to the lock on the way, ``lock_aim``); Stars' flats face his sides, the edges front and back; Void's
-# face back and up, the edges up and forward.
+# The realm postures (stage index 0 to 3) and his ascended guard (4). hip, body: the pelvis's offset and lean (through
+# the legs); torso, neck, arm, fore (the sword arm; the left one mirrored, at half), sword: rotations on top of the
+# rest; knee: the knees out. Over his rest grip (the blade low, sloping back past his right foot): Ender's fist before
+# his belly, the blade pointing forward and up at his foe; Stars' fist high by his right shoulder, the blade standing up
+# behind it; Void's fist out to his right, the blade pointing out, level and a little forward. GeckoLib blends from one
+# posture to another by turning each Euler angle on its own (``POSTURE_BLENDS``: rest and each realm's, a realm's and
+# the next one's; and from every frame of a realm's loops into the clips that start from it), so the triple of each
+# sword turn decides the blade's path. Each is one whose blends keep the blade above the floor and out of his body and
+# sweep it at most SWEEP_MAX beyond its shortest turn (``blend_check``), with the blade rolled about its own length to
+# find one: Ender's flats face his right and up, its edges up and down (Ender and Stars on the other Euler branch from
+# the rest grip's, so the change into Ender turns the blade in his fist to the lock on the way, ``lock_aim``); Stars'
+# flats face his sides, the edges front and back; Void's face back and up, the edges up and forward.
 POSE = {
     0: dict(hip=(0, 0, 0), body=(0, 0, 0), torso=(0, 0, 0), neck=(0, 0, 0), arm=(0, 0, 0), fore=(0, 0, 0), sword=(0, 0, 0),
             knee=0.0),
@@ -179,6 +187,9 @@ POSE = {
             sword=(-4.8, -234.2, -24.1), knee=1.0),
     3: dict(hip=(0, -1.8, 0.3), body=(4, 0, 0), torso=(6, 0, 0), neck=(-6, 0, 0), arm=(28, 0, 29), fore=(-62, 0, 0),
             sword=(-11.1, -56.9, -61.8), knee=5.0),
+    # his ascended guard: the Void realm's upper body, held in the air without its crouch
+    4: dict(hip=(0, 0, 0), body=(4, 0, 0), torso=(6, 0, 0), neck=(-6, 0, 0), arm=(28, 0, 29), fore=(-62, 0, 0),
+            sword=(-11.1, -56.9, -61.8), knee=0.0),
 }
 
 
@@ -226,6 +237,30 @@ def legs(c, hip=None, body_rot=None, feet=None, knee_out=None, planted=None):
                               lambda t: np.asarray(body0(t), float) + add(t, "body"), feet,
                               lambda t: knee0(t) + sum(POSE[p]["knee"] * w(t) for p, w in poses()),
                               continuous=True, planted=planted)
+
+
+# His feet in the air (stage 5): drawn up and back, the knees bent a little, the toes pointed (ankle offsets from where
+# the feet stand, model units: +y up, +z behind him; the foot's turn, its x tipping the toes down), the right a little
+# higher. A clip of stage 5 hangs them from its first frame (``hover_feet``), so every one of them starts and ends on
+# idle_p5's.
+HOVER_FEET = {"right": ((0.0, 2.4, 2.2), (30.0, 0.0, 0.0)), "left": ((0.0, 1.2, 1.0), (22.0, 0.0, 0.0))}
+
+
+def hover_feet(w=None, follow=None):
+    """``legs``' feet for a flier: HOVER_FEET weighted by w(t) (authored seconds; None: in full), carried with the pelvis
+    by follow(t) (its offset, the same weight: nothing holds his feet in the air, they hang from him)."""
+    w = w or (lambda t: 1.0)
+    follow = follow or (lambda t: (0.0, 0.0, 0.0))
+
+    def f(t):
+        k, d = w(t), np.asarray(follow(t), float)
+        return {nm: (tuple((np.asarray(off, float) + d) * k), tuple(float(e) * k for e in eul))
+                for nm, (off, eul) in HOVER_FEET.items()}
+    return f
+
+
+# His wings (``b3b_wing_*``, shown in stage 5) are keyed for the right one, ``M`` mirroring the left: a positive y swings
+# a wing back behind him, a negative one forward; a positive z raises its tip, a negative one lowers it.
 
 
 def rots(c, keys):
@@ -518,6 +553,29 @@ CLOTH_FLOOR = 0.0
 # turns each Euler angle on its own, and a sword triple whose blends clear the floor can still whip the two-block blade
 # most of a circle round him.
 SWEEP_MAX = 30.0
+# Stage 5: he flies (B3b decision H). The clips that play only in the air have no floor under him (``airborne``): his
+# stage-5 loops, the death (he dies in his ascended form) and every attack clip that runs only in stage 5. The break
+# leaves the floor with its lift: floor-checked to clip tick GROUND_UNTIL.
+AIRBORNE_LOOPS = ("idle_p5", "walk_p5")
+GROUND_UNTIL = {"phase5": 10}
+
+
+def airborne(name):
+    """Whether clip ``name`` plays only in the air: his stage-5 loops, the death, an attack clip of stage 5 only."""
+    if name in AIRBORNE_LOOPS or name == "death":
+        return True
+    a = TIMINGS.attack_for_clip(name)
+    return a is not None and a.min_stage == 5
+
+
+def floor_until(name):
+    """The clip ticks of ``name`` that have the floor under him (from 0): all of a clip played on the ground, none of an
+    airborne one, the break's to GROUND_UNTIL."""
+    if name in GROUND_UNTIL:
+        return GROUND_UNTIL[name]
+    return 0.0 if airborne(name) else math.inf
+
+
 # The cut seams the Java side pops instead of blending (FirstAscendant.CUT_POPS, the timings' "cutPops"): {cut clip (an
 # attack's, the stagger, the grounding pulse's PULSE): (scene clips)}.
 CUT_POPS = {clip: tuple(scenes) for clip, scenes in TIMINGS.data.get("cutPops", {}).items()}
@@ -593,6 +651,7 @@ def _authored(c, step):
 def blade_check(c, step=0.5):
     """Refuses a clip whose blade goes below the floor at any sample (every ``step`` ticks of its authored length)."""
     ticks, low, _ = _authored(c, step)
+    low = np.where(np.asarray(ticks) < floor_until(c.name), low, np.inf)   # a flier's ticks: no floor under him
     i = int(np.argmin(low))
     worst = (float(low[i]), ticks[i])
     if STRICT:
@@ -635,35 +694,37 @@ def posture(p):
 # The postures GeckoLib blends between, one Euler angle at a time: rest (the Elements posture) and each realm's (a base-kit
 # attack, the stagger and the death start and end at rest), and each realm's and the next one's (at tier III his loops
 # carry his realm's posture while the next realm's moves, which he borrows, start and end on theirs).
-POSTURE_BLENDS = ((0, 1), (0, 2), (0, 3), (1, 2), (2, 3))
-IDLE_NAMES = ("idle", "idle_p2", "idle_p3", "idle_p4")
-WALK_NAMES = ("walk", "walk_p2", "walk_p3", "walk_p4")
+POSTURE_BLENDS = ((0, 1), (0, 2), (0, 3), (1, 2), (2, 3), (0, 4), (3, 4))
+IDLE_NAMES = ("idle", "idle_p2", "idle_p3", "idle_p4", "idle_p5")
+WALK_NAMES = ("walk", "walk_p2", "walk_p3", "walk_p4", "walk_p5")
 
 
 def realms_of(attack):
-    """The realm phases (stage index 0 to 3) an attack can run in: those it is allowed in and, at tier III, those whose
-    earlier moves borrow it, as Java decides (FirstAscendant.drawPhase, exported next to the cut pops as the timings'
-    "tierThreeStages": TimingsTests.timingsFilesAreCurrent fails while the file is stale)."""
-    return sorted(s - 1 for s in TIMINGS.data["tierThreeStages"][attack.clip] if s <= 4)
+    """The stage indexes (0 to 4: the realm phases and his ascended form) an attack can run in: those it is allowed in
+    and, at tier III, those whose earlier moves borrow it, as Java decides (FirstAscendant.drawPhase, exported next to
+    the cut pops as the timings' "tierThreeStages": TimingsTests.timingsFilesAreCurrent fails while the file is stale)."""
+    return sorted(s - 1 for s in TIMINGS.data["tierThreeStages"][attack.clip] if s <= 5)
 
 
 def scene_out(r):
-    """The scene that ends realm phase ``r``: the realm change into the next (``phase2`` to ``phase4``), or in the last
-    realm the death (B3a's temporary end)."""
-    return f"phase{r + 2}" if r < 3 else "death"
+    """The scene that ends stage index ``r``: the realm change into the next (``phase2`` to ``phase4``), from the Void
+    realm his break (``phase5``), in his ascended form the death."""
+    return f"phase{r + 2}" if r < 4 else "death"
 
 
 def scenes_after(r):
-    """Every scene that can end realm phase ``r``: ``scene_out(r)`` and, a realm skipped, every later realm change and the
-    death (a command can end the fight in any realm, and FirstAscendant.beginPhase jumps realms when enough of his health
+    """Every scene that can end stage index ``r``: ``scene_out(r)`` and, a stage skipped, every later stage change and
+    the death (a command can end the fight anywhere, and FirstAscendant.beginPhase jumps stages when enough of his health
     goes between two of his steps)."""
-    return [scene_out(q) for q in range(r, 4)]
+    return [scene_out(q) for q in range(r, 5)]
 
 
-def _cut_tick(scene, mode, clip_ticks):
+def _cut_tick(scene, mode, clip_ticks, stage=None):
     """The clip tick a scene's clip shows on its state's last tick (animkit.timings.clip_tick: the state reaches the
-    client a tick late, "main" blends into the clip's first frame, and the clip plays at the scene's speed)."""
-    return TIMINGS.clip_tick(scene, mode, TIMINGS.scene(scene, mode), clip_ticks)
+    client a tick late, "main" blends into the clip's first frame, and the clip plays at the scene's speed). ``stage``:
+    the stage a transition goes into (his break is a scene of its own length, ``transitionByStage``)."""
+    length = TIMINGS.transition(stage, mode) if scene == "transition" and stage is not None else TIMINGS.scene(scene, mode)
+    return TIMINGS.clip_tick(scene, mode, length, clip_ticks, stage=stage)
 
 
 def seams(anims):
@@ -677,7 +738,7 @@ def seams(anims):
     first_realm.update({PULSE: 0, "stagger": 0})
     end = lambda clip: (anims[clip]["animation_length"] * 20 - TIMINGS.lead_attack - CUT_MARGIN - LATE_FRAME,
                         anims[clip]["animation_length"] * 20)
-    for r in range(4):
+    for r in range(5):
         starts = [n for n, a in attacks.items() if r in realms_of(a)] + [PULSE]
         for loop, other in ((IDLE_NAMES[r], WALK_NAMES[r]), (WALK_NAMES[r], IDLE_NAMES[r])):
             for into in starts + ["stagger", scene_out(r), other]:
@@ -690,13 +751,13 @@ def seams(anims):
         for r in realms_of(a):
             for loop in (IDLE_NAMES[r], WALK_NAMES[r]):
                 out.append(("end", name, end(name), loop, True))
-    for q in (1, 2, 3):
+    for q in (1, 2, 3, 4):
         L = anims[f"phase{q + 1}"]["animation_length"] * 20
         for loop in (IDLE_NAMES[q], WALK_NAMES[q]):
-            out.append(("end", f"phase{q + 1}", (_cut_tick("transition", "plain", L) - JITTER, L), loop, False))
+            out.append(("end", f"phase{q + 1}", (_cut_tick("transition", "plain", L, q + 1) - JITTER, L), loop, False))
     # the stagger's to its clip's end: one a cut popped into starts its clip a blend early, so it ends later in the clip
     L = anims["stagger"]["animation_length"] * 20
-    for r in range(4):
+    for r in range(5):
         for loop in (IDLE_NAMES[r], WALK_NAMES[r]):
             out.append(("end", "stagger", (_cut_tick("stagger", None, L) - JITTER, L), loop, False))
     for mode in ("veteran", "cinematic"):
@@ -744,6 +805,7 @@ def blend_check(anims=None, per_tick=4, steps=20):
     for kind, src, window, into, sweep_on in seams(anims):
         ticks, PA = played[src].frames(per_tick, *(window or (0.0,)))
         low, deep, sweep = _seam(PA, len(ticks), first[into], steps)
+        low = np.where(np.asarray(ticks) < floor_until(src), low, np.inf)   # from a flier's frame: no floor under him
         i, j, k = int(np.argmin(low)), int(np.argmax(deep)), int(np.argmax(sweep))
         sw = float(sweep[k]) if sweep_on else 0.0
         bad = low[i] < FLOOR - 1e-6 or deep[j] > BODY_TOL or sw > SWEEP_MAX
@@ -773,6 +835,8 @@ def file_check(anims, per_tick=4):
         ticks, B = _played(anim).frames(per_tick)
         low, deep = _measure(B, len(ticks))
         cloth = _cloth_low(B, len(ticks))
+        ground = np.asarray(ticks) < floor_until(name)   # a flier's frames: no floor under him
+        low, cloth = np.where(ground, low, np.inf), np.where(ground, cloth, np.inf)
         i, j, k = int(np.argmin(low)), int(np.argmax(deep)), int(np.argmin(cloth))
         out[name] = (float(low[i]), float(ticks[i]), float(deep[j]), float(ticks[j]), float(cloth[k]), float(ticks[k]))
         if low[i] < FLOOR - 1e-6 or deep[j] > BODY_TOL or cloth[k] < CLOTH_FLOOR - 1e-6:
@@ -1302,9 +1366,9 @@ ATTACK_CLIPS = (anim_crown_combo, anim_ascendant_lunge, anim_verdict, anim_ripos
 
 # ------------------------------------------------------------------------------------------------ loops
 
-IDLE_SECONDS = (4.0, 3.6, 3.2, 2.8)
-# Each realm's walk cycle (whole ticks): two steps, short enough for his legs at his ground speed.
-WALK_SECONDS = (0.6, 0.6, 0.65, 0.6)
+IDLE_SECONDS = (4.0, 3.6, 3.2, 2.8, 3.0)
+# Each realm's walk cycle (whole ticks): two steps, short enough for his legs at his ground speed; his flight's one beat.
+WALK_SECONDS = (0.6, 0.6, 0.65, 0.6, 1.6)
 LEAD_SWING, CLOSE_SWING = (0.0, 0.4), (0.5, 0.9)
 
 
@@ -1390,6 +1454,48 @@ def anim_walk_p(p):
     c.f("cape_low", "rotation", lambda t: (3 * (math.cos(2 * TAU * t / L - 1.4) - math.cos(-1.4)), 0, 0))
     if p == 0:
         held_blade(c, lambda k: 1.3 * sink(tk(k)), L / 0.05)
+    return finish(c)
+
+
+def anim_idle_hover():
+    """His ascended idle (stage 5): he hovers in his guard (``POSE[4]``), rising a unit and sinking again on a slow breath,
+    his wings beating slowly with it, the cape stirring, his feet hanging (``hover_feet``, carried with him). Every channel
+    is 0 at both ends on top of the posture and the hanging feet."""
+    L = IDLE_SECONDS[4]
+    c = Clip(IDLE_NAMES[4], L, loop=True)
+    posed(c, 4)
+    w = lambda t, h=1, ph=0.0: math.sin(TAU * h * t / L + ph) - math.sin(ph)
+    breath = lambda t: (1 - math.cos(TAU * t / L)) / 2
+    rise = lambda t: (0.0, 1.0 * breath(t), 0.0)
+    legs(c, hip=rise, body_rot=lambda t: (0.8 * breath(t), 0.6 * w(t, 1, 0.5), 0), feet=hover_feet(follow=rise))
+    c.f("torso", "rotation", lambda t: (-1.2 * w(t), 0.8 * w(t, 1, 1.3), 0))
+    c.f("neck", "rotation", lambda t: (-1.0 * w(t, 1, 0.5), 1.5 * w(t, 1, 2.0), 0))
+    for s, nm in SIDES:
+        c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((1.5 * w(t, 1, 0.6 + 0.4 * s), 0, 1.0 * breath(t)), s))
+        c.f(f"b3b_wing_{nm}", "rotation", lambda t, s=s: M((0, 0, 14 * breath(t)), s))
+    c.f("cape", "rotation", lambda t: (2.0 * w(t, 1, 0.3), 0, 0.8 * w(t, 1, 1.1)))
+    c.f("cape_low", "rotation", lambda t: (2.0 * w(t, 1, 1.2), 0, 0))
+    return finish(c)
+
+
+def anim_fly():
+    """His flight (stage 5's move loop, which the framework names walk_p5): one full wing beat a loop (the wings swept
+    down and a little forward as he rises a unit, back up as he settles), the trunk lifting with each stroke, the cape
+    streaming and snapping, his feet hanging, the guard held. Every channel is 0 at both ends on top of the posture and
+    the hanging feet."""
+    L = WALK_SECONDS[4]
+    c = Clip(WALK_NAMES[4], L, loop=True)
+    posed(c, 4)
+    beat = lambda t: math.sin(TAU * t / L)
+    lift = lambda t: (1 - math.cos(TAU * t / L)) / 2
+    rise = lambda t: (0.0, 0.8 * lift(t), 0.0)
+    legs(c, hip=rise, body_rot=lambda t: (1.0 * lift(t), 0, 0), feet=hover_feet(follow=rise))
+    c.f("torso", "rotation", lambda t: (2.0 * lift(t), 1.5 * beat(t), 0))
+    c.f("neck", "rotation", lambda t: (-1.5 * lift(t), 0, 0))
+    for s, nm in SIDES:
+        c.f(f"b3b_wing_{nm}", "rotation", lambda t, s=s: M((0, -6 * beat(t), -28 * lift(t)), s))
+    c.f("cape", "rotation", lambda t: (6.0 * lift(t), 0, 1.5 * beat(t)))
+    c.f("cape_low", "rotation", lambda t: (4.0 * lift(t), 0, 0))
     return finish(c)
 
 
@@ -1490,6 +1596,43 @@ def _phase_mid(p):
     return {1: (-0.1, 0.8, -0.6), 2: (-0.2, 0.95, 0.25), 3: (-0.75, 0.6, -0.25)}[p]
 
 
+def anim_phase_break():
+    """His break (140 ticks: the timings' own transition into stage 5, ``transitionByStage``; Java's beats in
+    ascendant/finale/Finale: the lift to 36, his plates gone 10 to 40, his growth 40 to 100, the sky free at 100). From
+    the Void realm's crouch he gathers (8) and surges up, chest and head thrown back, the fist and the blade raised to the
+    sky (16) as his plates shatter; his feet leave the floor with the lift (10 to 30) and hang; he holds the blade to the
+    sky while he grows and his wings swing out from behind him (40 to 100), his head lifting; as the sky is freed (100)
+    he sweeps the blade down and out into his ascended guard by 108 and hovers there to the end. The plain 60-tick break
+    plays the clip at speed 2 and shows it to about tick 113, past the sweep, before "main" blends into idle_p5."""
+    c = Clip("phase5", tk(TIMINGS.transition(5, "cinematic")))
+    w = ramp(8, 30)
+    posed(c, 3, lambda t: 1 - w(t))
+    posed(c, 4, w)
+    rots(c, {
+        "torso": [(0, Z), (8, (6, 0, 0)), (16, (-14, 0, 0), "snap"), (40, (-10, 0, 0)), (70, (-12, 0, 0)), (100, (-10, 0, 0)),
+                  (108, Z), (140, Z)],
+        "neck": [(0, Z), (8, (4, 0, 0)), (16, (-6, 0, 0), "snap"), (100, (-5, 0, 0)), (108, Z), (140, Z)],
+        "head": [(0, Z), (8, (6, 0, 0)), (16, (-16, 0, 0), "snap"), (70, (-22, 0, 0)), (100, (-12, 0, 0)), (110, Z), (140, Z)],
+    })
+    hip = T((0, Z), (8, (0, -1.4, 0.3)), (16, (0, 0.4, 0), "snap"), (40, Z), (140, Z))
+    legs(c, hip=hip, body_rot=T((0, Z), (8, (3, 0, 0)), (16, (-3, 0, 0), "snap"), (40, Z), (140, Z)),
+         feet=hover_feet(ramp(10, 30), follow=hip))
+    sky = Aim((0, 1, -0.04), (0, 0, -1))
+    arm(c, "right", [(0, R0), (8, At((-9, 34, -10.5), (-90, 0, 0, -90))), (12, At((-8, 43, -4), (-160, 0, 10, -40))),
+                     (16, At((-7.5, 47, -2), (-175, 0, 10, -10)), "snap"), (56, At((-7.5, 46.6, -2), (-173, 0, 10, -12))),
+                     (96, At((-7.5, 46.4, -2), (-172, 0, 10, -14))), (102, At((-8, 40, -6), (-140, 0, 10, -60))), (108, R0),
+                     (140, R0)])
+    blade(c, [(0, BASE), (8, Aim((-0.5, 0.6, -0.62))), (12, Aim((-0.08, 0.96, -0.25), (0, 0, -1))), (16, sky, "snap"),
+              (96, sky), (102, Aim(_phase_mid(3))), (108, BASE), (140, BASE)])
+    arm(c, "left", [(0, R0), (8, ((-30, 0, -10), (-40, 0, 0))), (16, ((-20, 0, -50), (-10, 0, 0)), "snap"),
+                    (96, ((-20, 0, -46), (-10, 0, 0))), (108, R0), (140, R0)])
+    unfurl = ramp(40, 100)
+    for s, nm in SIDES:   # folded back behind him while they grow in (the renderer scales them), spread by the sky's freeing
+        c.f(f"b3b_wing_{nm}", "rotation", lambda t, s=s: M((0, 50 * (1 - unfurl(t)), -20 * (1 - unfurl(t))), s))
+    rots(c, {"cape": [(0, Z), (16, (10, 0, 0), "snap"), (40, (6, 0, 0)), (108, Z), (140, Z)]})
+    return finish(c)
+
+
 def anim_stagger():
     """The stagger (50 ticks): rocked back by the break (4), the blade flung out wide to his right and the left arm thrown
     back; he sways (14), folds forward over his knees for breath (24), straightens (32) and has the blade at his rest grip
@@ -1523,47 +1666,40 @@ DEATH_SWORD = (87.7, -167.7, -110.8)
 
 
 def anim_death():
-    """The death (140 ticks, held): from the blade lifted (``DEATH_SWORD``) he is rocked back by the blow (4), the blade
-    flung wide; he staggers forward over it (14) and plants it point down before him (24); the left foot steps forward
-    and he sinks onto his right knee, leaning on the planted blade, his sword hand on its hilt (to 60); his left hand
-    comes to rest on his raised knee (66) and he bows his head over the hilt (to 96). His realm's gem gutters out (110 to
-    126) and he is still."""
+    """The death (140 ticks, held), in the air: he dies in his ascended form. From the blade lifted (``DEATH_SWORD``, the
+    legs at rest: the first frame the realms' deaths had, so every cut into it blends as before) he is rocked back by the
+    blow (4), the blade flung wide, his feet leaving the floor (hanging by 14); he doubles forward over the blade (14) and
+    lets it fall point down before him (24), the fist slack on its grip; his body sags and curls forward (to 60), his left
+    arm hangs, his wings droop and fold behind him (40 to 90), and he bows his head (to 96). The gems gutter out (110 to
+    126: only a death in a realm, by a command, shows one) and he hangs still. A flier's clip (``airborne``): a command's
+    kill in a realm plays it on the ground, the blade then through the floor (a known limit)."""
     c = Clip("death", tk(TIMINGS.scene("death", "cinematic")), loop="hold")
-    rig()   # _RIG["legs"] is read below (pivoted), before legs() would set it up
     rots(c, {
-        "torso": [(0, Z), (4, (-12, 10, 0), "snap"), (14, (16, -4, 0)), (24, (10, 0, 0)), (60, (12, 0, 0)), (96, (13, 0, 0)),
-                  (140, (14, 0, 0))],
+        "torso": [(0, Z), (4, (-12, 10, 0), "snap"), (14, (16, -4, 0)), (24, (10, 0, 0)), (60, (18, 0, 0)), (96, (20, 0, 0)),
+                  (140, (21, 0, 0))],
         "neck": [(0, Z), (4, (-6, 0, 0), "snap"), (14, (6, 0, 0)), (24, (2, 0, 0)), (66, (2, 0, 0)), (96, (8, -4, 0)),
                  (140, (9, -4, 0))],
         "head": [(0, Z), (4, (-10, 0, 0), "snap"), (14, (8, 0, 0)), (24, Z), (66, (-4, 0, 0)), (96, (12, 0, 0)),
                  (140, (13, 0, 0))],
     })
-
-    def feet(t):
-        k = t / 0.05
-        left = rk.step_arc(k, 26, 36, (0, 0, 0), (0.4, 0, -7.0), 2.2)
-        sink = ease("io", min(1.0, max(0.0, (k - 36) / 24)))
-        return {"left": (tuple(left), (0, 0, 0)), "right": ((0.0, 2.4 * sink, 8.0 * sink), (45 * sink, 0, 0))}
-    legs(c, hip=T((0, Z), (4, (0, -1.0, 1.6), "snap"), (14, (0, -2.6, 0.2)), (24, (0, -3.0, 0)), (36, (0, -3.4, -0.6)),
-                  (60, (0, -7.4, 0.6)), (140, (0, -7.6, 0.6))),
-         body_rot=T((0, Z), (4, (-4, 6, 0), "snap"), (14, (6, -2, 0)), (24, (4, 0, 0)), (60, (2, 0, 0)), (140, (3, 0, 0))),
-         feet=_RIG["legs"].pivoted(feet), knee_out=lambda t: 3.0 * ramp(36, 60)(t))
-    # the planted blade stays where it is as he sinks: the fist solved on its grip every few ticks
-    planted = At((-5.5, 33.6, -13.0), (-90, 0, 0, -60))
+    hip = T((0, Z), (4, (0, -1.0, 1.6), "snap"), (14, (0, -1.6, 0.2)), (24, (0, -1.8, 0)), (60, (0, -2.4, 0.4)),
+            (140, (0, -2.4, 0.4)))
+    legs(c, hip=hip, body_rot=T((0, Z), (4, (-4, 6, 0), "snap"), (14, (6, -2, 0)), (24, (4, 0, 0)), (60, (8, 0, 0)),
+                                (140, (8, 0, 0))),
+         feet=hover_feet(ramp(0, 14), follow=hip))
+    slack = At((-6.0, 27.0, -12.0), (-60, 0, 10, -40))
     arm(c, "right", [(0, DEATH_FIST), (4, At((-14.5, 30, 0), (-30, 0, 60, -20)), "snap"), (14, HOME_FIST),
-                     (19, At((-10.5, 28.5, -10.5), (-60, 0, 25, -40)))]
-        + [(k, planted) for k in range(24, 63, 3)] + [(k, planted) for k in (70, 80, 90, 100, 140)])
-    plant = Aim((0.02, -0.93, -0.36), (0, 0, -1))
+                     (19, At((-10.5, 28.5, -10.5), (-60, 0, 25, -40))), (24, At((-6.0, 30.0, -12.0), (-80, 0, 0, -50))),
+                     (60, slack), (140, slack)])
+    hang = Aim((0.0, -0.85, -0.53), (0, 0, -1))
     blade(c, [(0, DEATH_SWORD), (4, Aim((-0.92, 0.3, 0.25)), "snap"), (14, HOME_BLADE), (19, Aim((-0.7, -0.35, -0.62))),
-              (24, plant), (140, plant)])
+              (24, Aim((0.02, -0.93, -0.36), (0, 0, -1))), (60, hang), (140, hang)])
     arm(c, "left", [(0, R0), (4, ((30, 0, -40), (-10, 0, 0)), "snap"), (14, ((-50, 0, 20), (-60, 0, 0))),
-                    (40, ((-50, 0, 20), (-60, 0, 0))), (54, At((5, 20, -7), (-40, 0, -10, -40))),
-                    (66, At((3.6, 14.6, -8.2), (-20, 0, -10, -60))), (140, At((3.6, 14.4, -8.2), (-20, 0, -10, -60)))])
-    # as he kneels, the cape spreads back behind him and the tabard falls forward over his raised knee: their hems on
-    # the floor, not through it
-    rots(c, {"cape": [(0, Z), (14, (4, 0, 0)), (36, (6, 0, 0)), (60, (22, 0, 0)), (140, (22, 0, 0))],
-             "cape_low": [(0, Z), (36, Z), (60, (15, 0, 0)), (140, (15, 0, 0))],
-             "tabard": [(0, Z), (36, Z), (60, (-38, 0, 0)), (140, (-38, 0, 0))]})
+                    (40, ((-50, 0, 20), (-60, 0, 0))), (60, ((-10, 0, -8), (-20, 0, 0))), (140, ((-6, 0, -6), (-16, 0, 0)))])
+    rots(c, {"cape": [(0, Z), (14, (4, 0, 0)), (60, (8, 0, 0)), (140, (8, 0, 0))],
+             "tabard": [(0, Z), (36, Z), (60, (-10, 0, 0)), (140, (-10, 0, 0))]})
+    for s, nm in SIDES:   # drooping and folding behind him
+        rots(c, {f"b3b_wing_{nm}": [(0, Z), (40, Z), (90, M((0, 40, -30), s)), (140, M((0, 40, -30), s))]})
     for realm in REALMS:
         c.scl(f"gem_{realm}_lit", K((0, (1.0, 1.0, 1.0)), (110, (1.0, 1.0, 1.0)), (114, (1.2, 1.2, 1.2)),
                                     (126, (0.0, 0.0, 0.0), "in"), (140, (0.0, 0.0, 0.0))))
@@ -1587,11 +1723,13 @@ def anim_phase_legacy():
 
 
 def clips():
-    """The 2.0 set: the four realms' loops, the scenes, the 1.x "phase", and the twelve attacks made to his timings (the
-    realm postures' blends from rest checked first)."""
+    """The 2.0 set: the four realms' loops and his ascended form's (the hover and the flight), the scenes (the break and
+    the death in the air with them), the 1.x "phase", and the attacks made to his timings (the postures' blends from rest
+    checked first)."""
     blend_check()
     intro = anim_intro()
     scene_blend_check(intro)
-    return ([anim_idle_p(p) for p in range(4)] + [anim_walk_p(p) for p in range(4)]
-            + [intro] + [anim_phase_p(p) for p in (1, 2, 3)] + [anim_death(), anim_stagger(), anim_phase_legacy()]
+    return ([anim_idle_p(p) for p in range(4)] + [anim_idle_hover()] + [anim_walk_p(p) for p in range(4)] + [anim_fly()]
+            + [intro] + [anim_phase_p(p) for p in (1, 2, 3)] + [anim_phase_break()]
+            + [anim_death(), anim_stagger(), anim_phase_legacy()]
             + [f() for f in ATTACK_CLIPS])

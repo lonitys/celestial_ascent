@@ -431,10 +431,13 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         if (entityData.get(BLADE_ELEMENT) != b) entityData.set(BLADE_ELEMENT, b);
     }
 
-    /** His four realm looks (decision E4c): idle, walk and the realm change per realm phase. B3b raises it to 5. */
+    /**
+     * His four realm looks and his ascended form's (decision E4c; B3b decision H): idle, move and the stage change per
+     * look, "idle_p5", "walk_p5" (his flight) and his break "phase5" in stage 5.
+     */
     @Override
     public int lookStages() {
-        return 4;
+        return 5;
     }
 
     /**
@@ -443,24 +446,24 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
      * the seams the scenes' first frames do not clear (tools/art/bosses/first_ascendant_anims.py blends every frame of
      * each cut clip into each scene's first frame as GeckoLib does and refuses any other seam that takes the blade into
      * the floor or his body). The scenes include those after a realm skipped: a realm change into a later realm than the
-     * next, or the death in a realm before the last, which a command reaches (it can end the fight in any realm, and
-     * beginPhase jumps realms when enough health goes between two of his steps). Exported to his timings
-     * ({@code cutPops}), which the art script reads.
+     * next, his break ("phase5") or the death from a realm before the last, which a command reaches (it can end the
+     * fight in any realm, and beginPhase jumps realms when enough health goes between two of his steps). Exported to his
+     * timings ({@code cutPops}), which the art script reads.
      */
     public static final Map<String, List<String>> CUT_POPS = Collections.unmodifiableSortedMap(new TreeMap<>(Map.ofEntries(
-            Map.entry("attack.crown_combo", List.of("stagger", "phase2", "phase4", "death")),
+            Map.entry("attack.crown_combo", List.of("stagger", "phase2", "phase4", "phase5", "death")),
             Map.entry("attack.ascendant_lunge", List.of("stagger", "phase3", "phase4", "death")),
-            Map.entry("attack.verdict", List.of("stagger", "phase2", "phase3", "phase4", "death")),
-            Map.entry("attack.riposte_stance", List.of("stagger", "phase4")),
+            Map.entry("attack.verdict", List.of("stagger", "phase2", "phase3", "phase4", "phase5", "death")),
+            Map.entry("attack.riposte_stance", List.of("stagger", "phase4", "phase5")),
             Map.entry("attack.elemental_cascade", List.of("stagger", "phase4")),
-            Map.entry("attack.elemental_wave", List.of("stagger", "phase4")),
-            Map.entry("attack.blink_chain", List.of("stagger", "phase2", "phase3", "phase4", "death")),
-            Map.entry("attack.imperial_lance", List.of("stagger", "phase3", "phase4", "death")),
-            Map.entry("attack.starfall", List.of("death")),
-            Map.entry("attack.star_crescent", List.of("stagger", "phase3", "phase4", "death")),
-            Map.entry("attack.void_grasp", List.of("stagger", "phase4")),
+            Map.entry("attack.elemental_wave", List.of("stagger", "phase4", "phase5")),
+            Map.entry("attack.blink_chain", List.of("stagger", "phase2", "phase3", "phase4", "phase5", "death")),
+            Map.entry("attack.imperial_lance", List.of("stagger", "phase3", "phase4", "phase5", "death")),
+            Map.entry("attack.starfall", List.of("phase5", "death")),
+            Map.entry("attack.star_crescent", List.of("stagger", "phase3", "phase4", "phase5", "death")),
+            Map.entry("attack.void_grasp", List.of("stagger", "phase4", "phase5")),
             Map.entry("attack.void_rift", List.of("stagger", "phase4")),
-            Map.entry("phase", List.of("phase2", "phase4", "death")),
+            Map.entry("phase", List.of("phase2", "phase4", "phase5", "death")),
             Map.entry("stagger", List.of("phase4")))));
 
     /** {@link #cutBlendTicks}' pop: no blend at all. */
