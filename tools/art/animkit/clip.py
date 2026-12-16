@@ -127,7 +127,7 @@ class Clip:
     # Clips that play while GeckoLib's look turns the "head" bone (client.HeadLookModel sets the head's x and y
     # rotation every frame, after the animations) cannot rotate the head about x or y: only scene and stagger clips,
     # during which the look is off, and a minion's spawn and death may. Key such motion on the neck (the head's parent).
-    HEAD_FREE = ("intro", "phase2", "phase3", "phase4", "death", "stagger", "spawn")
+    HEAD_FREE = ("intro", "phase2", "phase3", "phase4", "phase5", "death", "stagger", "spawn")
     # Samples every authored key time too, so snaps and events (a release frame) stay exact.
     SAMPLE_KEYS = True
     TOL = {"rotation": 0.35, "position": 0.04, "scale": 0.006}

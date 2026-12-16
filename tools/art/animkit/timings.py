@@ -43,6 +43,8 @@ class Timings:
         self.data = data
         self.boss = data["boss"]
         self.converted = data["fullAnimationSet"]
+        # How many looks the boss has (CelestialBoss.lookStages), where its timings say (only where it is not 3), else None.
+        self.look_stages = data.get("lookStages")
         self.blend_main, self.blend_attack = data["blend"]["main"], data["blend"]["attack"]
         self.lead_attack, self.lead_scene = data["lead"]["attack"], data["lead"]["scene"]
         self.attacks = [Attack(a) for a in data["attacks"]]

@@ -1,6 +1,7 @@
 {
   "boss": "first_ascendant",
   "fullAnimationSet": true,
+  "lookStages": 4,
   "blend": {
     "main": 5,
     "attack": 4

@@ -8,9 +8,10 @@ fuller hang from the sword as a bone of their own (``blade``), which in the Elem
 
 His realm shows in the gem lit on his crown: four bezel sockets on the crown's band, one ``gem_<realm>_lit`` bone in
 each, shown only in its realm's phase (FirstAscendant.toggledBones / boneShown, decision E4c); an empty socket stays
-dark. The plates B3b breaks off (``PLATES``) are part of him now, and the wings and the halo B3b grows (``HIDDEN``) are
-built and always hidden in B3a (decision E11); they and the gems cast no ambient occlusion, so the texture is right
-whichever of them shows. One texture for every stage (decision E4c: gen_stages.py has no entry for him).
+dark. His plates (``PLATES``) show in his four realms and shrink away in his break; the wings and the halo (``HIDDEN``)
+grow in over it and show in stage 5 (B3b decision H); the riposte's glow (``RIPOSTE``, a sheath of white light over the
+blade) shows only in its window (final review M2). All of them and the gems cast no ambient occlusion, so the texture is
+right whichever of them shows. One texture for every stage (decision E4c: gen_stages.py has no entry for him).
 
 **The rest pose** (``REST``, the bones' rest rotations; every clip keys on top of it): the sword arm hangs a little
 forward and out with the forearm bent, the fist before his right hip; the sword (authored point down, its flats to the
@@ -40,13 +41,16 @@ REALMS = fm.REALM_ORDER
 GEMS = tuple(f"gem_{r}_lit" for r in REALMS)
 PLATES = ("plate_chest", "plate_back", "right_pauldron", "left_pauldron", "right_tasset", "left_tasset")
 HIDDEN = ("b3b_wing_right", "b3b_wing_left", "b3b_halo")
-TOGGLED = GEMS + HIDDEN
+# The riposte's tell (FirstAscendant.BLADE_GLOW): the blade's child, shown only while his riposte window is open.
+RIPOSTE = ("blade_glow",)
+TOGGLED = GEMS + PLATES + HIDDEN + RIPOSTE
 # The sword's blade and its burning fuller (FirstAscendant.BLADE): the bone the Elements realm tints.
 BLADE_BONE = "blade"
 # Every bone the Java side and the clips name (FirstAscendant.toggledBones, AscendantLookTests, first_ascendant_anims).
 REQUIRED = ("root", "body", "torso", "neck", "head", "crown", "tabard", "cape", "cape_low", "sword", BLADE_BONE,
             "right_arm", "right_forearm", "right_hand", "left_arm", "left_forearm", "left_hand",
-            "right_leg", "right_shin", "right_foot", "left_leg", "left_shin", "left_foot") + GEMS + PLATES + HIDDEN
+            "right_leg", "right_shin", "right_foot", "left_leg", "left_shin", "left_foot",
+            *GEMS, *PLATES, *HIDDEN, *RIPOSTE)
 LEG_X = 2.6          # the legs' centres
 ARM_X = 6.9          # the arms' centres in the bind pose
 CAPE_Z = 4.5         # where the cape hangs from, behind the backplate
@@ -144,11 +148,13 @@ def build_model():
         arm.box((x, 29.5, 0.2), (4, 3, 4), "lame", inflate=0.3, lame=1)       # rerebrace
         arm.box((x - 1.4 * s, 31.4, -2.5), (2, 2, 1), "clasp", rot=[0, 20 * s, 0])   # besagew before the armpit
         pd = m.bone(f"{nm}_pauldron", f"{nm}_arm", (x, 34.5, 0.2))
-        pd.box((7.4 * s, 34.8, 0.2), (7, 3, 8), "pauldron", rot=[0, 0, 16 * s], lace=True)
-        pd.box((9.4 * s, 32.4, 0.2), (5, 2, 8), "pauldron", rot=[0, 0, 30 * s])
-        pd.box((10.3 * s, 30.4, 0.2), (3, 2, 7), "pauldron", rot=[0, 0, 44 * s])
-        pd.box((7.0 * s, 36.7, 0.2), (3, 1, 7), "gold", rot=[0, 0, 16 * s])  # its raised comb
-        pd.box((5.9 * s, 37.4, 0.2), (1, 3, 7), "haute", rot=[0, 0, 6 * s], side=s)   # the standing neck guard
+        # the pauldron casts no shadow: the arm and the gorget under it show once the break takes it
+        pd.box((7.4 * s, 34.8, 0.2), (7, 3, 8), "pauldron", rot=[0, 0, 16 * s], lace=True, no_ao=True)
+        pd.box((9.4 * s, 32.4, 0.2), (5, 2, 8), "pauldron", rot=[0, 0, 30 * s], no_ao=True)
+        pd.box((10.3 * s, 30.4, 0.2), (3, 2, 7), "pauldron", rot=[0, 0, 44 * s], no_ao=True)
+        pd.box((7.0 * s, 36.7, 0.2), (3, 1, 7), "gold", rot=[0, 0, 16 * s], no_ao=True)  # its raised comb
+        pd.box((5.9 * s, 37.4, 0.2), (1, 3, 7), "haute", rot=[0, 0, 6 * s], side=s,
+               no_ao=True)                                                    # the standing neck guard
         fore = m.bone(f"{nm}_forearm", f"{nm}_arm", (x, 27, 0.2), rotation=REST[f"{nm}_forearm"])
         fore.boxb(x, 20.5, 0.2, 4, 6, 4, "vambrace", inflate=0.15)            # vambrace
         fore.box((x, 26.4, 2.0), (3, 3, 2), "poleyn", inflate=0.12)           # couter (elbow cop)
@@ -174,7 +180,7 @@ def build_model():
     blade = m.bone(BLADE_BONE, "sword", GRIP)
     blade.box((gx, guard - 2.0 - 11.0, gz), (3, 22, 1), "blade")             # blade, its fuller burning
     blade.box((gx, guard - 24.0 - 4.0, gz), (3, 8, 1), "blade_tip")          # the point, tapering
-    # ------------------------------------------------------------------ toggled parts: the gems, B3b's halo and wings
+    # ------------------------------------------------------------------ toggled parts: the gems, B3b's halo and wings, the riposte's glow
     for realm, x in zip(REALMS, fm.SOCKET_X):
         y = fm.CROWN_Y0 + fm.SOCKET_Y
         g = m.bone(f"gem_{realm}_lit", "crown", (x, y, -4.3))
@@ -186,14 +192,18 @@ def build_model():
         w = m.bone(f"b3b_wing_{nm}", "torso", root)
         w.plane_from(root, 18, 14, "wing", rot=tl.axis_angle([0, 1, 0], -28 * s), anchor_st=(0.0 if s > 0 else 1.0, 0.15),
                      side=s, no_ao=True)
+    glow = m.bone(RIPOSTE[0], BLADE_BONE, GRIP)                               # the riposte's sheath of light
+    glow.box((gx, guard - 2.0 - 11.0, gz), (3, 22, 1), "blade_glow", inflate=0.3, no_ao=True)
+    glow.box((gx, guard - 24.0 - 4.0, gz), (3, 8, 1), "blade_glow_tip", inflate=0.3, no_ao=True)
     return m
 
 
-def look(geo, realm=None):
-    """The model as the game shows it in a realm phase (FirstAscendant.boneShown): only ``realm``'s gem lit (None: every
-    socket dark, as in stage 5) and B3b's parts hidden."""
+def look(geo, realm=None, ascended=False):
+    """The model as the game shows it (FirstAscendant.boneShown): in a realm phase only ``realm``'s gem lit (None: every
+    socket dark) and his plates on; ``ascended``: stage 5 after the break, the plates gone, the wings and the halo
+    grown, no gem. The riposte's glow hidden in both."""
     g = copy.deepcopy(geo)
-    shown = {f"gem_{realm}_lit"} if realm else set()
+    shown = set(HIDDEN) if ascended else ({f"gem_{realm}_lit"} if realm else set()) | set(PLATES)
     for b in g["minecraft:geometry"][0]["bones"]:
         if b["name"] in TOGGLED and b["name"] not in shown:
             b.pop("cubes", None)
@@ -268,6 +278,9 @@ def main():
         idle = gp.sample_anim(anims["animations"]["idle"], 0.0)
         print(preview_sheet(shown, rgba, glow, idle, [("front", 0, -6), ("3/4", 35, -12), ("3/4 left", -40, -8)],
                             f"{NAME} idle @ 0.00s", os.path.join(tl.PREVIEW, f"{NAME}_pose_idle.png")))
+        asc = look(geo, ascended=True)    # stage 5: the plates gone, the wings and the halo grown
+        print(preview_sheet(asc, rgba, glow, None, fx.REST_VIEWS, f"{NAME} ascended (stage 5, unscaled)",
+                            os.path.join(tl.PREVIEW, f"{NAME}_ascended.png")))
 
 
 if __name__ == "__main__":

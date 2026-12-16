@@ -706,7 +706,8 @@ def seams(anims):
     for combo in TIMINGS.data["combos"]:
         clips = [TIMINGS.attack(i).clip for i in combo["links"]]
         for a, b in zip(clips, clips[1:]):
-            out.append(("end", a, end(a), b, True))
+            if a in anims and b in anims:   # a link that plays no clip (noAnimation) has no seam
+                out.append(("end", a, end(a), b, True))
     return out
 
 

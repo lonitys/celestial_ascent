@@ -22,6 +22,7 @@ import java.util.Map;
  * <ul>
  *   <li>every attack: windup, active, recovery, duration, impact tick, the stages it runs in (1 to the boss's last
  *       stage: 3, the First Ascendant's 5), its clip;</li>
+ *   <li>how many looks the boss has where they are not three ({@code lookStages});</li>
  *   <li>the combos and the stage each starts in;</li>
  *   <li>the scene lengths in both modes (cinematic scenes on and off), a boss's own stage changes too
  *       ({@code transitionByStage}), the stagger and the clips' speed limit;</li>
@@ -150,6 +151,9 @@ public final class BossTimings {
         JsonObject o = new JsonObject();
         o.addProperty("boss", EntityType.getKey(boss.getType()).getPath());
         o.addProperty("fullAnimationSet", boss.fullAnimationSet());
+        // A boss whose looks have other than three stages (CelestialBoss.lookStages: the First Ascendant's realms and his
+        // ascended form) writes how many; every other boss writes nothing here, so its file stays as it was.
+        if (boss.lookStages() != 3) o.addProperty("lookStages", boss.lookStages());
         JsonObject blend = new JsonObject();
         blend.addProperty("main", boss.mainBlendTicks());
         blend.addProperty("attack", boss.attackBlendTicks());

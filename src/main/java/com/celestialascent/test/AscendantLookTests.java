@@ -101,6 +101,8 @@ public final class AscendantLookTests {
                 "plate_chest", "plate_back", "right_pauldron", "left_pauldron", "right_tasset", "left_tasset"));
         want.addAll(FirstAscendant.GEMS);
         want.addAll(FirstAscendant.B3B_BONES);
+        want.addAll(FirstAscendant.PLATES);
+        want.add(FirstAscendant.BLADE_GLOW);
         List<String> missing = new ArrayList<>();
         for (String b : want) if (!bones.contains(b)) missing.add(b);
         CoreTests.eq(h, List.of(), missing, "bones his model lacks");
@@ -148,17 +150,25 @@ public final class AscendantLookTests {
         return unlit;
     }
 
-    /** The gem of a realm shows only in that realm's phase (none in stage 5); B3b's wings and halo never show in B3a. */
+    /**
+     * The gem of a realm shows only in that realm's phase (none in stage 5); his plates show in the four realms and are
+     * gone in stage 5, B3b's wings and halo show only there (the break between them: AscendedLookTests); the riposte's
+     * glow only in its window.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = ART)
     public static void gemsShowOnlyTheirRealm(GameTestHelper h) {
         for (int p = 0; p <= FirstAscendant.ASCENDED; p++) {
             FirstAscendant k = (FirstAscendant) EarlierMovesTests.loaded(h, Ascendant.FIRST_ASCENDANT.get(), p, AscensionTier.I);
-            h.assertTrue(k.toggledBones().containsAll(FirstAscendant.GEMS) && k.toggledBones().containsAll(FirstAscendant.B3B_BONES),
-                    "the gems and B3b's bones are toggled");
+            h.assertTrue(k.toggledBones().containsAll(FirstAscendant.GEMS) && k.toggledBones().containsAll(FirstAscendant.B3B_BONES)
+                    && k.toggledBones().containsAll(FirstAscendant.PLATES) && k.toggledBones().contains(FirstAscendant.BLADE_GLOW),
+                    "the gems, his plates, B3b's bones and the riposte's glow are toggled");
+            boolean ascended = p == FirstAscendant.ASCENDED;
             for (int g = 0; g < FirstAscendant.GEMS.size(); g++) {
                 CoreTests.eq(h, g == p ? 1f : 0f, k.boneShown(FirstAscendant.GEMS.get(g), 0f), FirstAscendant.GEMS.get(g) + " in phase " + p);
             }
-            for (String b : FirstAscendant.B3B_BONES) CoreTests.eq(h, 0f, k.boneShown(b, 0f), b + " hidden in phase " + p);
+            for (String b : FirstAscendant.PLATES) CoreTests.eq(h, ascended ? 0f : 1f, k.boneShown(b, 0f), b + " in phase " + p);
+            for (String b : FirstAscendant.B3B_BONES) CoreTests.eq(h, ascended ? 1f : 0f, k.boneShown(b, 0f), b + " in phase " + p);
+            CoreTests.eq(h, 0f, k.boneShown(FirstAscendant.BLADE_GLOW, 0f), "no riposte, no glow, in phase " + p);
             k.discard();
         }
         h.succeed();

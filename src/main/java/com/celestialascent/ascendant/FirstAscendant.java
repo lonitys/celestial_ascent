@@ -307,21 +307,67 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
 
     /** The lit gems on his crown, one per realm phase (index = stage index): each shows only in its realm. */
     public static final List<String> GEMS = List.of("gem_elements_lit", "gem_ender_lit", "gem_stars_lit", "gem_void_lit");
-    /** The bones B3b grows, its wings and its halo: in the model now, never shown in B3a (decision E11). */
+    /** The bones B3b grows, its wings and its halo: shown in stage 5, grown in over his break ({@link #formShown}). */
     public static final List<String> B3B_BONES = List.of("b3b_wing_right", "b3b_wing_left", "b3b_halo");
-    private static final List<String> TOGGLED = Stream.concat(GEMS.stream(), B3B_BONES.stream()).toList();
+    /** His plates, which his break shatters: shown in his four realms, shrinking away over the break, gone in stage 5. */
+    public static final List<String> PLATES = List.of("plate_chest", "plate_back", "right_pauldron", "left_pauldron",
+            "right_tasset", "left_tasset");
+    /**
+     * The riposte's tell (final review M2): a sheath of white light over his blade, a child of {@link #BLADE}, shown only
+     * while his riposte window is open ({@link #riposteGlows}).
+     */
+    public static final String BLADE_GLOW = "blade_glow";
+    private static final List<String> TOGGLED = Stream.of(GEMS, PLATES, B3B_BONES, List.of(BLADE_GLOW)).flatMap(List::stream).toList();
+    /** How fast his halo turns in its plane, degrees per tick: a turn in 12 seconds. */
+    public static final float HALO_SPIN = 1.5f;
 
-    /** His realm look is bone visibility (BossRenderer's toggled bones): the gems and B3b's parts. */
+    /** His look is bone visibility (BossRenderer's toggled bones): the gems, his plates, B3b's parts, the riposte's glow. */
     @Override
     public List<String> toggledBones() {
         return TOGGLED;
     }
 
-    /** A gem in its realm's phase: shown; every other toggled bone: hidden (stage 5 lights none, B3b decides it). */
+    /**
+     * A gem in its realm's phase: shown, else hidden (stage 5 lights none). His plates, wings and halo by his break's
+     * progress ({@link #formShown}, {@link #breakProgress}); the riposte's glow while its window is open. From synced
+     * state only, so every client draws what the server's beats do.
+     */
     @Override
     public float boneShown(String bone, float partialTick) {
         int gem = GEMS.indexOf(bone);
-        return gem >= 0 && gem == phase() ? 1f : 0f;
+        if (gem >= 0) return gem == phase() ? 1f : 0f;
+        if (BLADE_GLOW.equals(bone)) return riposteGlows() ? 1f : 0f;
+        return formShown(bone, breakProgress(partialTick));
+    }
+
+    /**
+     * How far one of his plates (else his wings and halo) shows at {@code progress} cinematic ticks into his break
+     * ({@link #breakProgress}: -1 before it, {@link #BREAK_TICKS} after): the plates whole until the plates' beat
+     * (Finale.PLATES_FROM, when their shards fly), gone by its end (PLATES_TO); the wings and the halo from nothing at the
+     * growth's start (GROW_FROM) to whole at its end (GROW_TO), eased as his scale grows.
+     */
+    public static float formShown(String bone, double progress) {
+        if (PLATES.contains(bone)) return (float) (1 - Finale.eased(progress, Finale.PLATES_FROM, Finale.PLATES_TO));
+        return (float) Finale.eased(progress, Finale.GROW_FROM, Finale.GROW_TO);
+    }
+
+    /**
+     * Where his break stands, in cinematic ticks: -1 before stage 5; in the break's scene its time, scaled to the
+     * cinematic {@link #BREAK_TICKS} (a plain 60-tick scene runs it 7/3 as fast); after it (or dying in stage 5)
+     * {@link #BREAK_TICKS}. From the synced stage, scene, start and length (the client's game time follows the server's).
+     */
+    public double breakProgress(float partialTick) {
+        if (phase() < ASCENDED) return -1;
+        int length = sceneLength();
+        if (!inTransition() || length <= 0) return BREAK_TICKS;
+        double t = level().getGameTime() - sceneStart() + partialTick;
+        return Mth.clamp(t * BREAK_TICKS / length, 0, BREAK_TICKS);
+    }
+
+    /** His halo turns slowly in its own plane (about its z: the plane faces front); no clip keys it. */
+    @Override
+    public List<SpinningBone> spinningBones() {
+        return List.of(new SpinningBone("b3b_halo", HALO_SPIN, net.minecraft.core.Direction.Axis.Z));
     }
 
     /** His sword's bone: the hilt (grip, pommel, the guard and its star, the ricasso), in his gold whatever the realm. */
@@ -332,10 +378,15 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
      */
     public static final String BLADE = "blade";
     /**
-     * The blade's element as the clients see it ({@link #bladeElement}): its ordinal, -1 for none. Not saved: set every AI
-     * step, and to none at his death.
+     * The blade's element as the clients see it ({@link #bladeElement}): its ordinal, -1 for none, {@link #RIPOSTE_GLOW}
+     * while his riposte window is open. Not saved: set every AI step, and to none at his death.
      */
     private static final EntityDataAccessor<Byte> BLADE_ELEMENT = SynchedEntityData.defineId(FirstAscendant.class, EntityDataSerializers.BYTE);
+    /**
+     * The value of {@link #BLADE_ELEMENT} kept for the riposte's window (one past the elements): his blade glows
+     * ({@link #BLADE_GLOW}) and carries no element's colour over it.
+     */
+    private static final byte RIPOSTE_GLOW = (byte) Element.values().length;
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder b) {
@@ -354,6 +405,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         return i >= 0 && i < Element.values().length ? Element.values()[i] : null;
     }
 
+    /** His riposte window is open, as his clients see it: his blade glows white ({@link #BLADE_GLOW}). */
+    public boolean riposteGlows() {
+        return entityData.get(BLADE_ELEMENT) == RIPOSTE_GLOW;
+    }
+
     /**
      * In the Elements realm his blade takes the blade's element's colour (spec §2.2 phase 1: "its colour shows the current
      * element", and with only the realm's lamp lit the blade alone shows it): frost blue, tide teal, storm yellow, magma
@@ -368,7 +424,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
 
     private void syncBlade() {
         Element e = element();
-        setBladeElement(e == null ? -1 : (byte) e.ordinal());
+        setBladeElement(riposteOpen ? RIPOSTE_GLOW : e == null ? -1 : (byte) e.ordinal());
     }
 
     private void setBladeElement(byte b) {
@@ -863,7 +919,6 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
                 })
                 .onImpact((b, t, i) -> riposteOpen = true)
                 .onTick((b, t, i) -> {
-                    if (riposteOpen) dust(position().add(0, 2.2, 0), 0xFFFFFF, 3, 0.2);
                     if (i == RIPOSTE_WINDUP + RIPOSTE_WINDOW - 1) counter();
                 })
                 .onEnd((b, t, i) -> {

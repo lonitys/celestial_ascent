@@ -53,13 +53,15 @@ SPEC = {
     "void_sovereign": {"hitbox": (2.6, 5.4), "move": "walk",
                        "attacks": {"void_cleave": 1.4, "void_meteors": 2.5, "black_hole": 3.0, "abyssal_rend": 2.0,
                                    "wraith_call": 1.5, "collapse": 2.0, "unmaking": 3.0}},
-    # B3a: the First Ascendant, converted: checked against his timings, with four realm stages (animkit.contract.stages);
+    # B3a/B3b: the First Ascendant, converted: checked against his timings, with his looks' stages (animkit.contract.stages);
     # the seconds are his attacks' own. "played": his anim script's played_check runs on the committed file.
     "first_ascendant": {"hitbox": (0.9, 3.0), "move": "walk", "played": True,
                         "attacks": {"crown_combo": 2.4, "ascendant_lunge": 1.8, "verdict": 2.2, "riposte_stance": 2.5,
                                     "elemental_cascade": 2.9, "elemental_wave": 1.9, "blink_chain": 3.1,
                                     "imperial_lance": 2.8, "starfall": 2.9, "star_crescent": 2.3, "void_grasp": 3.4,
-                                    "void_rift": 2.0}},
+                                    "void_rift": 2.0, "wing_gale": 1.8, "crown_dive": 2.8, "shadow_echo": 1.6,
+                                    "four_realm_beam": 4.05, "elemental_cascade_giant": 3.5, "starfall_giant": 3.1,
+                                    "blink_chain_giant": 3.1, "void_grasp_giant": 4.6, "final_ascension": 11.2}},
 }
 # Boss minions of this family (boss/BossMinion), one contract for both lanes' minions. Each entry:
 #   "move":  its move loop, the name its Java class's moveAnimation() returns ("walk", or "fly" for a flier);
@@ -418,6 +420,7 @@ def check_walks(name, tm, anims, R):
     fam = family.load("bosses")
     speed, size = tm.point("walk_speed"), tm.point("stage_size")
     geo0 = fam.gp.load_geo(os.path.join(ASSETS, "geo", "entity", f"{name}.geo.json"))
+    # Four walks at most: the First Ascendant's fifth move loop (walk_p5) is his flight, with no feet to plant.
     for st, an in enumerate(("walk", "walk_p2", "walk_p3", "walk_p4")[:contract.stages(tm)]):
         if an not in anims:
             continue

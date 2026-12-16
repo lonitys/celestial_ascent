@@ -733,6 +733,20 @@ def pommel(ctx):
     return sramp(GOLD, v + dither(ctx, 0.05)), 255, no_glow(ctx)
 
 
+def blade_glow(ctx, tip=False):
+    """The riposte's tell (FirstAscendant.BLADE_GLOW: shown only while his riposte window is open): a sheath of white
+    light a little over the blade, brightest down its middle, every texel lit. ``tip``: over the point, cut to its taper
+    as blade_tip (its narrow sides and ends open); the blade's sheath has its ends open."""
+    flats = ctx.face in ("north", "south")
+    if ctx.face in ("up", "down") or (tip and not flats):
+        return np.zeros((ctx.N, 3)), 0, no_glow(ctx)
+    x = (ctx.s - 0.5) * 2
+    inside = np.abs(x) <= np.clip(1 - ctx.t, 0, 1) + 1.1 / ctx.tw if tip else np.ones(ctx.N, dtype=bool)
+    core = 1 - np.abs(x) if flats else np.full(ctx.N, 0.5)
+    rgb = STAR_WHITE[None, :] * (0.86 + 0.14 * core)[:, None]
+    return np.clip(rgb, 0, 255), np.where(inside, 255, 0), inside
+
+
 # =============================================================================== B3b's parts (hidden in B3a)
 
 def wing(ctx):
@@ -815,6 +829,8 @@ SHADERS = {
     "grip": grip,
     "crossguard": crossguard,
     "pommel": pommel,
+    "blade_glow": lambda c: blade_glow(c),
+    "blade_glow_tip": lambda c: blade_glow(c, tip=True),
     "wing": wing,
     "halo": halo,
     "gem_elements": gem(REALM["elements"]),

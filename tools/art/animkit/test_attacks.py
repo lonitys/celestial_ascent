@@ -1,10 +1,10 @@
 """The attack-clip timing contract (animkit.attacks) holds: a converted boss's attack clip without the lead, or with
 another anchor, fails the export; a clip made with ``Attacks.clip`` passes and carries the lead marker in the file,
 which validate's contract check reads (missing or wrong fails); only ``attack.grounding_pulse`` and the ``_chain`` clip
-of a chain-skipping attack are exempt (a typo fails); unconverted bosses are left alone; both families'
-``export_anims`` run the check before writing and write the marker; and ``contract.stages`` counts a fourth stage only
-where an attack runs in it, its stage change and its idle's base pose with it and a stage change of its own length
-(``transitionByStage``).
+of a chain-skipping attack are exempt (a typo fails); unconverted bosses are left alone; both families' ``export_anims``
+run the check before writing and write the marker; and ``contract.stages`` counts the stages a boss's timings give
+(``lookStages``), else a fourth only where an attack runs in it, its stage changes and its idles' base poses with them,
+and a stage change of its own length (``transitionByStage``).
 
     cd tools/art && python -m unittest animkit.test_attacks -v
 """
@@ -193,6 +193,26 @@ class StageCount(unittest.TestCase):
         self.assertEqual(t.scene_speed("transition", "plain", 140, stage=4), 2.0)    # 140 / 60, held at maxSpeed
         self.assertEqual(t.scene_speed("transition", "cinematic", 140), 2.0)        # no stage: the common 70
         self.assertEqual(t.scene_tick("transition", "cinematic", 100, 140, stage=4), 106)   # 1 + (5 + 100) / 1
+
+    def test_look_stages_from_the_timings(self):
+        """``lookStages`` (CelestialBoss.lookStages, written only where it is not 3: the First Ascendant's) sets the stage
+        count, so a stage-5 attack of a boss whose looks still have four asks for no "phase5"; raised to 5, phase5 has the
+        break's own length (``transitionByStage``), idle_p5 is stage 5's base pose and phase5 a scene (the head free).
+        Without ``lookStages`` the last stage an attack runs in counts, as before."""
+        t = _four_stages()
+        gale = {"id": "gale", "clip": None, "windup": 8, "active": 4, "recovery": 8, "duration": 20, "impact": 8,
+                "stages": [5], "ultimate": False, "chainSkipsWindup": False}
+        five = dict(t.data, attacks=t.data["attacks"] + [gale],
+                    scenes=dict(t.data["scenes"], transitionByStage={"5": {"cinematic": 140, "plain": 60}}))
+        t4 = timings.Timings(dict(five, lookStages=4))
+        self.assertEqual(contract.stages(t4), 4)
+        self.assertNotIn("phase5", contract.expected_lengths(t4))
+        t5 = timings.Timings(dict(five, lookStages=5))
+        self.assertEqual(contract.stages(t5), 5)
+        self.assertEqual(contract.expected_lengths(t5)["phase5"], 7.0)
+        self.assertEqual(contract.stages(timings.Timings(five)), 5)
+        self.assertEqual(contract.STAGE_IDLE[5], "idle_p5")
+        self.assertIn("phase5", Clip.HEAD_FREE)
 
 
 if __name__ == "__main__":

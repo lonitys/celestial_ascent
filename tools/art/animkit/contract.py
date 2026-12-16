@@ -2,12 +2,12 @@
 validate.py use it for a boss whose timings say ``fullAnimationSet``.
 
 * **Lengths**: every attack clip as long as its attack (Java's AnimationTests needs at least that; the clips are made
-  exactly that long), "intro" the cinematic intro, each stage change ("phase2", "phase3", and "phase4" where an attack
-  runs in a fourth stage, ``stages``: the First Ascendant's realms) the cinematic transition (its own length where the
-  timings give one, ``transitionByStage``: the First Ascendant's "phase5"), "death" the cinematic death, "stagger" the
-  stagger.
+  exactly that long), "intro" the cinematic intro, each stage change ("phase2", "phase3", and "phase4", "phase5" where
+  the boss's looks have more stages, ``stages``: the First Ascendant's realms and his ascended form) the cinematic
+  transition (its own length where the timings give one, ``transitionByStage``: the First Ascendant's "phase5"),
+  "death" the cinematic death, "stagger" the stagger.
 * **Stage poses**: an attack clip starts and ends on the base pose of the lowest stage it runs in (that stage's idle at
-  its first frame: "idle", "idle_p2", "idle_p3", "idle_p4"), so the "attack" controller blends in from that stage's idle
+  its first frame: "idle", "idle_p2", ... "idle_p5"), so the "attack" controller blends in from that stage's idle
   and "main" back to it without a posture pop. A stage-3-only attack starts crouched like idle_p3; a stage-1 attack at
   rest.
 * **Leads** (``check_leads``): every attack clip carries the lead marker the export writes (``animkit.attacks.MARKER``,
@@ -18,17 +18,21 @@ validate.py use it for a boss whose timings say ``fullAnimationSet``.
 from . import attacks
 from .clip import TICK
 
-# Each stage's idle, whose first frame is the stage's base pose ("idle_p4": a boss whose attacks run in a fourth stage,
-# CelestialBoss.lookStages 4).
-STAGE_IDLE = {1: "idle", 2: "idle_p2", 3: "idle_p3", 4: "idle_p4"}
+# Each stage's idle, whose first frame is the stage's base pose ("idle_p4", "idle_p5": the First Ascendant's fourth realm
+# and his ascended form, CelestialBoss.lookStages).
+STAGE_IDLE = {1: "idle", 2: "idle_p2", 3: "idle_p3", 4: "idle_p4", 5: "idle_p5"}
 # How far an attack's first or last frame may be from its stage's base pose, per channel.
 LIMITS = {"rotation": 4.0, "position": 0.6, "scale": 0.05}
 REST = {"rotation": 0.0, "position": 0.0, "scale": 1.0}
 
 
 def stages(t):
-    """How many stages a boss's looks have: 3, or the last stage any of its attacks runs in when that is later (the First
-    Ascendant's four realm phases, B3a decision E4c). Every other boss: 3, so its checks are as they were."""
+    """How many stages a boss's looks have: what its timings say (``lookStages``, CelestialBoss.lookStages, written only
+    where it is not 3: the First Ascendant's realms and his ascended form), else 3, or the last stage any of its attacks
+    runs in when that is later (a timings file from before ``lookStages``). Every other boss: 3, so its checks are as
+    they were."""
+    if t.look_stages is not None:
+        return t.look_stages
     return max([3] + [s for a in t.attacks for s in a.stages])
 
 

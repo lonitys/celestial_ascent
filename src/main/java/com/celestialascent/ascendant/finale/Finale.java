@@ -305,6 +305,14 @@ public final class Finale {
     }
 
     /**
+     * {@link #smooth} over a beat of the break, in cinematic ticks: 0 up to {@code from}, 1 from {@code to} on, eased
+     * between. His look reads it (FirstAscendant.formShown) on the beats his growth uses.
+     */
+    public static double eased(double tick, int from, int to) {
+        return smooth((tick - from) / (to - from));
+    }
+
+    /**
      * The sky free (once): {@link #skyFree}, his roar, and on a throne the line "The sky is free" on the action bar of every
      * player in the arena's box. Off a throne nothing was bound, so no line tells it.
      */
