@@ -42,7 +42,7 @@ public final class SealTests {
     /**
      * A seal takes a player's blow and a player's arrow; it refuses his blow (its own knight's), another boss's, a boss
      * minion's and another seal's, and his zones never pick it (his ally). It is no minion; its type is never saved nor
-     * summoned, no portal takes it, and its health at tier I, solo, is 30. The template keeps its ceiling: his AI is off
+     * summoned, no portal takes it, and its health at tier I, solo, is 26. The template keeps its ceiling: his AI is off
      * from before his first tick, so he neither grows nor flies.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SEALS, timeoutTicks = 120)
@@ -53,7 +53,7 @@ public final class SealTests {
         RealmSeal s = seal(h, k, 0, new Vec3(8.5, 5, 9.5));
         RealmSeal other = seal(h, k, 1, new Vec3(12.5, 5, 9.5));
         h.runAfterDelay(2, () -> {
-            DifficultyWiringTests.near(h, RealmSeal.BASE_HEALTH, s.getMaxHealth(), 1e-4, "30 at tier I, solo");
+            DifficultyWiringTests.near(h, RealmSeal.SEAL_BASE, s.getMaxHealth(), 1e-4, "26 at tier I, solo");
             CoreTests.eq(h, Realm.ELEMENTS, s.realm(), "seal 0: the Elements");
             h.assertTrue(k.isAlly(s), "his ally: his zones pass it by");
             h.assertFalse(k.isEnemy(s), "no enemy of his");
@@ -73,10 +73,10 @@ public final class SealTests {
             s.invulnerableTime = 0;
             h.assertFalse(s.hurt(shard.damageSources().mobAttack(shard), 10f), "a boss minion's blow refused");
             shard.discard();
-            DifficultyWiringTests.near(h, 30, s.getHealth(), 1e-4, "untouched");
+            DifficultyWiringTests.near(h, 26, s.getHealth(), 1e-4, "untouched");
             s.invulnerableTime = 0;
             h.assertTrue(s.hurt(p.damageSources().playerAttack(p), 10f), "a player's blow lands");
-            DifficultyWiringTests.near(h, 20, s.getHealth(), 1e-4, "10 off");
+            DifficultyWiringTests.near(h, 16, s.getHealth(), 1e-4, "10 off");
             // An arrow of the player's, shot at it from 3 blocks.
             ServerLevel level = h.getLevel();
             Arrow arrow = new Arrow(level, p, new ItemStack(Items.ARROW), null);
@@ -88,7 +88,7 @@ public final class SealTests {
             level.addFreshEntity(arrow);
         });
         h.runAfterDelay(12, () -> {
-            h.assertTrue(s.getHealth() < 20 - 1e-3, "the arrow struck it: " + s.getHealth());
+            h.assertTrue(s.getHealth() < 16 - 1e-3, "the arrow struck it: " + s.getHealth());
             h.succeed();
         });
     }
@@ -125,39 +125,55 @@ public final class SealTests {
     }
 
     /**
-     * The seals' health scales as his own health does, from 30 solo at tier I, Standard (decision G): with his tier's
-     * health, his preset's (Relaxed: 0.7 of Standard's), his group's factor and his gear scaling's health multiplier. His
+     * The seals' health is 26 solo at tier I, Standard ({@link RealmSeal#SEAL_BASE}), times his group's factor, his tier's
+     * health and his preset's own (Relaxed: 0.7 of Standard's), and nothing else (decision G): the hardest case, one
+     * player at tier V on Finale, is 58.5; neither the config's health multipliers (a global healthMultiplier of 3, his
+     * own section's health of 2) nor his gear scaling (an armed player far beyond his reference gear) change it. His
      * group's factor is pinned with health per player on (0.5): every player his rescale counts adds half, a player of a
-     * test beside this one among them if near enough. His preset and his gear scaling are set as the bench sets them, by
-     * his retune (the GameTest hook that stands in for the server's config, which the batch's tests share), and the kit's
-     * tuning is put back after each. The sky open over the test (skyAccess): his AI is on, and the giant flies above the
-     * template's ceiling.
+     * test beside this one among them if near enough. Every difficulty value comes through his retune (the GameTest hook
+     * that stands in for the server's config, which the batch's tests share): the preset by BossTuning.forPreset, the
+     * global multiplier and his section by BossTuning.resolve's Globals and Overrides, as the config's would be resolved,
+     * so no config value is touched; the kit's tuning is put back after each. The sky open over the test (skyAccess): his
+     * AI is on, and the giant flies above the template's ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SEALS, skyAccess = true)
     public static void theSealsHealthScalesWithHim(GameTestHelper h) {
         FirstAscendant k = AscendantKitTests.knight(h, new BlockPos(8, 2, 8), FirstAscendant.ASCENDED);
-        DifficultyWiringTests.near(h, 30, RealmSeal.healthFor(k), 1e-3, "30 at tier I, solo, Standard");
+        DifficultyWiringTests.near(h, 26, RealmSeal.healthFor(k), 1e-3, "26 at tier I, solo, Standard");
         k.setAscensionTier(AscensionTier.III);
         float standard = RealmSeal.healthFor(k);
-        DifficultyWiringTests.near(h, 30 * AscensionTier.III.health(), standard, 1e-3, "tier III's health multiplier");
-        DifficultyWiringTests.near(h, 30 * (k.getMaxHealth() / k.healBase()) * k.activeTier().health(), standard, 1e-3, "his group's factor too");
+        DifficultyWiringTests.near(h, 26 * AscensionTier.III.health(), standard, 1e-3, "tier III's health multiplier");
         k.retune(BossTuning.forPreset(Preset.RELAXED).withPerPlayer(0)); // Relaxed as the config gives it, his tier on top
         DifficultyWiringTests.near(h, 0.7 * standard, RealmSeal.healthFor(k), 1e-3, "Relaxed: 0.7 of the Standard seal's health");
+        // The config's health multipliers: a global healthMultiplier of 3, then his own section's health of 2.
+        k.retune(BossTuning.resolve(Preset.STANDARD, new BossTuning.Globals(3.0, 1.0, 0, true), BossTuning.Overrides.NONE)
+                .withGearScaling(0).withMinFightShare(0));
+        DifficultyWiringTests.near(h, 3 * AscensionTier.III.health(), k.tuning().health(), 1e-6, "his tuning carries the global x3");
+        DifficultyWiringTests.near(h, standard, RealmSeal.healthFor(k), 1e-3, "a global healthMultiplier changes nothing");
+        k.retune(BossTuning.resolve(Preset.STANDARD, BossTuning.Globals.DEFAULT, new BossTuning.Overrides(2.0, -1, -1, 0, 0, -1))
+                .withPerPlayer(0));
+        DifficultyWiringTests.near(h, 2 * AscensionTier.III.health(), k.tuning().health(), 1e-6, "his tuning carries his section's x2");
+        DifficultyWiringTests.near(h, standard, RealmSeal.healthFor(k), 1e-3, "his own section's health changes nothing");
+        // The hardest case: one player, tier V (x1.8), Finale (x1.25).
+        k.setAscensionTier(AscensionTier.V);
+        k.retune(BossTuning.forPreset(Preset.FINALE).withPerPlayer(0));
+        DifficultyWiringTests.near(h, 58.5, RealmSeal.healthFor(k), 1e-3, "tier V on Finale, solo: 58.5, three hits of 20 a seal");
+        k.setAscensionTier(AscensionTier.III);
         k.retune(BossTuning.legacy().withPerPlayer(0)); // the kit's tuning again
-        DifficultyWiringTests.near(h, standard, RealmSeal.healthFor(k), 1e-3, "Standard again");
+        DifficultyWiringTests.near(h, standard, RealmSeal.healthFor(k), 1e-3, "Standard at tier III again");
         ServerPlayer armed = AscendantKitTests.victim(h, new Vec3(4.5, 2, 8.5));
         AscendantKitTests.victim(h, new Vec3(12.5, 2, 8.5));
         k.retune(BossTuning.legacy().withPerPlayer(0.5)); // rescales at once: the players near him counted
         int n = k.participants().size();
         h.assertTrue(n >= 2, "both players counted: " + n);
-        DifficultyWiringTests.near(h, 30 * (1 + 0.5 * (n - 1)) * AscensionTier.III.health(), RealmSeal.healthFor(k), 1e-3,
+        DifficultyWiringTests.near(h, 26 * (1 + 0.5 * (n - 1)) * AscensionTier.III.health(), RealmSeal.healthFor(k), 1e-3,
                 "his group's factor: half again for each player past the first");
         // His gear scaling: one of them armed far beyond the gear he expects (a tenth of his reference gear).
         DifficultyWiringTests.ascendant(h, armed, false);
         k.retune(BossTuning.legacy().withPerPlayer(0).withGearScaling(1).withReferenceGear(0.1));
         double gear = k.gearMultipliers().health();
         h.assertTrue(gear > 1.05, "his gear scaling raises his health: x" + gear);
-        DifficultyWiringTests.near(h, 30 * AscensionTier.III.health() * gear, RealmSeal.healthFor(k), 1e-3, "his gear scaling's health multiplier too");
+        DifficultyWiringTests.near(h, standard, RealmSeal.healthFor(k), 1e-3, "his gear scaling changes nothing");
         k.retune(BossTuning.legacy().withPerPlayer(0)); // the kit's tuning again
         h.succeed();
     }

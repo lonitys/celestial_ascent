@@ -3,6 +3,7 @@ package com.celestialascent.ascendant.finale;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.zenith.Realm;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -43,8 +44,12 @@ import java.util.UUID;
  * (decision L).
  */
 public class RealmSeal extends LivingEntity {
-    /** Its health at tier I, solo, Standard (decision G); {@link #healthFor} scales it as his own health is scaled. */
-    public static final float BASE_HEALTH = 30f;
+    /**
+     * Its health at tier I, solo, Standard (decision G); {@link #healthFor} scales it by his group, his tier and his
+     * preset only. 26: the hardest case (one player, tier V at x1.8, Finale at x1.25) is 58.5, three of his reference
+     * gear's hits (20) a seal, twelve for the four within the charge.
+     */
+    public static final float SEAL_BASE = 26f;
     /** How far it is drawn, times the client's entity-distance setting: the whole arena, even at that setting's least. */
     private static final double RENDER_DISTANCE = 128;
     /** Its orbit: ORBIT_RADIUS (flat) round its knight, its middle at ORBIT_CHEST of his height, ORBIT_SPEED degrees a tick. */
@@ -61,19 +66,24 @@ public class RealmSeal extends LivingEntity {
     }
 
     public static AttributeSupplier.Builder attributes() {
-        return LivingEntity.createLivingAttributes().add(Attributes.MAX_HEALTH, BASE_HEALTH).add(Attributes.KNOCKBACK_RESISTANCE, 1.0);
+        return LivingEntity.createLivingAttributes().add(Attributes.MAX_HEALTH, SEAL_BASE).add(Attributes.KNOCKBACK_RESISTANCE, 1.0);
     }
 
     /**
-     * A seal's health for {@code knight} now (decision G): {@link #BASE_HEALTH} at tier I, solo, Standard, scaled as his
-     * own health is (CelestialBoss's scaling update), so a seal is as hard to break as he is to fight: his group's
-     * factor (his max health over the max health without the per-player bonus, {@link CelestialBoss#healBase()}), his
-     * tuning's health ({@link CelestialBoss#tuning()}: the preset, the global option, his own section, then his
-     * Ascension tier on top) and his gear scaling's health multiplier. Server side.
+     * A seal's health for {@code knight} now (decision G): {@link #SEAL_BASE} times his group's factor (his max health
+     * over the max health without the per-player bonus, {@link CelestialBoss#healBase()}), his Ascension tier's health
+     * ({@link CelestialBoss#activeTier()}) and his preset's own health ({@link Preset#health}), and nothing else.
+     * <p>
+     * The seals are a skill check inside the charge's fixed window, not a share of his fight, so his gear scaling and the
+     * config's health multipliers stay out. His gear scaling measures a player's offense against him: Celestial Bane
+     * counts there, but a seal is no boss (not in {@code #celestialascent:bosses}), so Bane adds nothing to a hit on it,
+     * and a Bane player's seals would outgrow what they can deal within the charge. The global {@code healthMultiplier}
+     * and his own section's health stretch his fight; on a seal they would make the four unbreakable in the window (an
+     * admin's "bosses x3"). Server side.
      */
     public static float healthFor(CelestialBoss knight) {
         double group = knight.healBase() > 0 ? knight.getMaxHealth() / knight.healBase() : 1;
-        return (float) (BASE_HEALTH * group * knight.tuning().health() * knight.gearMultipliers().health());
+        return (float) (SEAL_BASE * group * knight.activeTier().health() * knight.tuning().preset().health);
     }
 
     @Override

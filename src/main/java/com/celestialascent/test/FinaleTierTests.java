@@ -1,7 +1,6 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
-import com.celestialascent.ascendant.Echoes;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.ascension.AscensionProgress;
@@ -61,8 +60,9 @@ public final class FinaleTierTests {
     }
 
     /**
-     * Tier III leaves the finale as it is: in stage 5 he draws only his stage-5 moves. At tier IV no echo comes in his
-     * ascended form, and the cascade giant's magma patch lasts 9 s (x1.5).
+     * Tier III leaves the finale as it is: in stage 5 he draws only his stage-5 moves (the stage-4/5 boundary itself is
+     * AscendantTierTests.theVoidRealmGetsNothingExtraAndCombosStay's). At tier IV his ascended form sets up no realm (so
+     * no echo comes), and the cascade giant's magma patch lasts 9 s (x1.5).
      */
     @GameTest(template = CoreTests.FLOOR, batch = TIERS, timeoutTicks = 150)
     public static void theFinaleAtTiersThreeAndFour(GameTestHelper h) {
@@ -76,7 +76,7 @@ public final class FinaleTierTests {
         k.setAscensionTier(AscensionTier.IV);
         CoreTests.eq(h, 180, k.magmaTicks(), "the magma patch: 9 s at tier IV");
         h.runAfterDelay(100, () -> {
-            CoreTests.eq(h, List.of(), Echoes.of(k), "no echo in his ascended form");
+            CoreTests.eq(h, -1, k.realmUp(), "no realm in his ascended form");
             h.succeed();
         });
     }

@@ -38,14 +38,15 @@ public final class GiantMoveTests {
     static final int START = AscendantKitTests.START;
 
     /**
-     * On a throne, the target on island 1, a block toward C and a quarter toward island 2 off its centre: the four circles
-     * cover island 1 (frost, at the impact), then the central island, island 2 and island 6 (each 19 from island 1's
-     * centre, so in the order of their distance from the target), each its island's radius and half a block more, so a
-     * player on an island's outermost half-block ring stands inside its circle. The target takes 24 and frost's slowness, a player on island 2 24 at the third circle (storm) under its
-     * standing warning; the storm does not jump on from them to a player 5.5 away across the gap on island 3, who stands
-     * in no circle still warned; a player on island 4, beyond the four, nothing; a flier 4 over island 1, above the
-     * circle's reach, nothing. A player on island 6 takes the last circle's 24, and magma's burning patch lies on the floor
-     * at their feet though he hovers 20 above it then (as over a flying target): never looked for from his height.
+     * On a throne, the target on island 1, a block toward C and a quarter toward island 2 off its centre: the four
+     * circles cover island 1 (frost, at the impact), then the central island, island 2 and island 6 (each 19 from
+     * island 1's centre, so in the order of their distance from the target), each its island's radius and half a block
+     * more, so a player on an island's outermost half-block ring stands inside its circle. The target takes 24 and
+     * frost's slowness, a player on island 2 24 at the third circle (storm) under its standing warning; the storm does
+     * not jump on from them to a player 5.5 away across the gap on island 3, who stands in no circle still warned; a
+     * player on island 4, beyond the four, nothing; a flier 4 over island 1, above the circle's reach, nothing. A
+     * player on island 6 takes the last circle's 24, and magma's burning patch lies on the floor at their feet though
+     * he hovers 20 above it then (as over a flying target): never looked for from his height.
      * <p>Then the giant Starfall on the same target: its islands are 1, 0 and 2 (the target's and the two beside it). Each
      * wave marks a circle under each player there (the target, the player on island 2, the flier through the air) and two
      * at random inside each of those islands, and each of the three takes every wave. The players on islands 3, 4 and 6
@@ -238,14 +239,14 @@ public final class GiantMoveTests {
     }
 
     /**
-     * On a throne, the target on island 1, a block toward C and a quarter toward island 2 off its centre (so the central
-     * island lies nearer them than island 2, and island 2 nearer than island 6): he blinks over its spot, over the central
-     * island, then over island 2, each cutting the line from where he was. He is set on his hover spot for the target (8
-     * from it toward C, 5 up) the tick before the attack, where his flight would bring him, so the first line runs from
-     * over the seam inside island 1. A player
-     * under a line takes 18 once a line (the target, where the first two meet, twice: 36, within R2); one on island 4,
-     * under none, nothing; a flier 8 over the second line takes it (each cut's column reaches up his body, 15 over the
-     * floor here), one 16 over it, above that, nothing; he ends over island 2's centre, 5 above its floor.
+     * On a throne, the target on island 1, a block toward C and a quarter toward island 2 off its centre (so the
+     * central island lies nearer them than island 2, and island 2 nearer than island 6): he blinks over its spot, over
+     * the central island, then over island 2, each cutting the line from where he was. He is set on his hover spot for
+     * the target (8 from it toward C, 5 up) the tick before the attack, where his flight would bring him, so the first
+     * line runs from over the seam inside island 1. A player under a line takes 18 once a line (the target, where the
+     * first two meet, twice: 36, within R2); one on island 4, under none, nothing; a flier 8 over the second line takes
+     * it (each cut's column reaches up his body, 15 over the floor here), one 16 over it, above that, nothing; he ends
+     * over island 2's centre, 5 above its floor.
      * <p>Then the giant grasp, begun as he hovers over the seam between islands 2 and 3: its centre is not that seam but
      * island 2's floor nearest it, a block inside its edge (its ring drawn there), and its pull runs toward it across the
      * seam for a player standing on the central island's rim (column (8, 4) from C), who already drifts that way at the

@@ -1641,8 +1641,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
      * active in the run, alive and inside the arena at the payout. Their loot is never dropped (the inventory, else owed); the
      * XP orbs, and the plain loot drop when no participant qualifies, still land at the drop spot as for any boss, and
      * {@code TrialFlow.end} discards what is left. Summoned outside a run: as every boss. It answers whether it handed the
-     * stack over: a refused participant's trophy claim is given back (CelestialBoss.releaseUnpaidTrophies), not spent for
-     * nothing.
+     * stack over: a refused participant online has their trophy claim given back (CelestialBoss.releaseUnpaidTrophies),
+     * not spent for nothing; one offline at his payout keeps it spent (B2a's known limit, BALANCE.md).
      */
     @Override
     protected boolean giveLoot(ServerLevel sl, UUID id, @Nullable ServerPlayer sp, boolean here, ItemStack stack) {
