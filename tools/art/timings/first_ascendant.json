@@ -247,6 +247,30 @@
       "stages": [5],
       "ultimate": false,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "blink_chain_giant",
+      "clip": null,
+      "windup": 20,
+      "active": 24,
+      "recovery": 18,
+      "duration": 62,
+      "impact": 20,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "void_grasp_giant",
+      "clip": null,
+      "windup": 14,
+      "active": 62,
+      "recovery": 16,
+      "duration": 92,
+      "impact": 14,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
     }
   ],
   "combos": [

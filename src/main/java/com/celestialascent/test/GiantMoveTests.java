@@ -5,8 +5,10 @@ import com.celestialascent.ascendant.AscendantDamage;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.finale.GiantMoves;
 import com.celestialascent.ascendant.realm.ElementsRealm.Element;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.zenith.Realm;
+import com.celestialascent.zenith.ZenithArena;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -113,6 +115,111 @@ public final class GiantMoveTests {
             AscendantKitTests.near(h, 3 * AscendantDamage.STARFALL_GIANT, onTarget[0], "three waves on the target");
             AscendantKitTests.near(h, 3 * AscendantDamage.STARFALL_GIANT, onFlier[0], "and on the flier, through the air");
             AscendedMoveTests.struckBy(h, target, true, "the starfall");
+            h.succeed();
+        });
+    }
+
+    /**
+     * On a throne, the target on island 1: he blinks over its spot, over the central island, then over island 2, each
+     * cutting the line from where he was. A player under a line takes 18 once a line (the target, where the first two
+     * meet, twice: 36, within R2); one on island 4, under none, nothing; he ends over island 2's centre, 5 above its floor.
+     * The giant flies over the throne at a far origin, not over the template, so the template keeps its ceiling.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = GIANTS, timeoutTicks = 250)
+    public static void theGiantBlinksFromIslandToIsland(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_BLINK_GIANT);
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, FirstAscendant.ASCENDED);
+        ServerPlayer target = AscendantKitTests.victim(h, new Vec3(8.5, 2, 8.5));
+        ServerPlayer onSecond = AscendantKitTests.victim(h, new Vec3(9.5, 2, 8.5));
+        ServerPlayer onThird = AscendantKitTests.victim(h, new Vec3(10.5, 2, 8.5));
+        ServerPlayer aside = AscendantKitTests.victim(h, new Vec3(11.5, 2, 8.5));
+        AscendantKitTests.target(h, k, target);
+        float[] onTarget = TrialArenaMechanicsTests.tracker(h, k, target);
+        float[] on2 = TrialArenaMechanicsTests.tracker(h, k, onSecond);
+        float[] on3 = TrialArenaMechanicsTests.tracker(h, k, onThird);
+        float[] onAside = TrialArenaMechanicsTests.tracker(h, k, aside);
+        Vec3 islandTwo = Vec3.atBottomCenterOf(c).add(ZenithArena.islandCentre(2));
+        h.runAfterDelay(3, () -> {
+            target.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() + 19.5, 0, 0);     // island 1's centre
+            onSecond.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() + 6.5, 0, 0);    // the central island, under the line from island 1 to C
+            Vec3 mid = Vec3.atBottomCenterOf(c).lerp(islandTwo, 0.5);                       // under the line from C to island 2
+            onThird.teleportTo(level, mid.x, mid.y, mid.z, 0, 0);
+            aside.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() - 17.5, 0, 0);      // island 4
+        });
+        int first = START + 1 + GiantMoves.BLINK_WINDUP; // his attack's tick 0 comes on START + 1: the first blink's tick
+        h.runAfterDelay(START, () -> k.forceAttack("blink_chain_giant", target));
+        h.runAfterDelay(first + GiantMoves.BLINK_EVERY - 1, () -> AscendantKitTests.standsOnTheHit(h, onSecond.position(), Realm.ENDER.colour(), "the second line, over the central island"));
+        h.runAfterDelay(first + 2 * GiantMoves.BLINK_EVERY + 2, () -> {
+            AscendantKitTests.near(h, 2 * AscendantDamage.BLINK_GIANT, onTarget[0], "the first line ends at the target's spot, where the second begins: two lines, each once");
+            AscendantKitTests.near(h, AscendantDamage.BLINK_GIANT, on2[0], "the second line");
+            AscendantKitTests.near(h, AscendantDamage.BLINK_GIANT, on3[0], "the third line");
+            AscendantKitTests.near(h, 0, onAside[0], "nobody under no line");
+            AscendedMoveTests.struckBy(h, onThird, false, "the blink's cut");
+            h.assertTrue(k.position().distanceTo(islandTwo.add(0, 5, 0)) < 0.01, "over island 2's centre at the end: " + k.position().subtract(Vec3.atLowerCornerOf(c)));
+            h.succeed();
+        });
+    }
+
+    /**
+     * The giant grasp's pull on a player on stone (decision G: a fair margin; LANE-GUIDE trap 10): a pull a tick settles at
+     * {@code p f / (1 - f)}, and on land that lies between a walk's push and a sprint's (about 0.1127), so over its 60
+     * ticks a walker heading out loses some 0.9 of a block to it and a sprinter gains as much; a flier is drawn toward his
+     * body, with a vertical part, and its pull settles at 0.9 of its own sprinting flight (below it). Pure: no knight is
+     * made, so the template keeps its ceiling.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = GIANTS)
+    public static void theGiantGraspIsFair(GameTestHelper h) {
+        ServerPlayer p = AscendantKitTests.victim(h, new Vec3(8.5, 2, 12.5));
+        p.setOnGround(true);
+        Vec3 body = h.absoluteVec(new Vec3(8.5, 11.5, 4.5)), ground = h.absoluteVec(new Vec3(8.5, 2, 4.5));
+        double pull = GiantMoves.graspPull(p, body, ground).length();
+        double settled = pull * SafePush.LAND_FRICTION / (1 - SafePush.LAND_FRICTION), ticks = GiantMoves.GRASP_PULL;
+        double walk = SafePush.ownPush(p, false), sprint = SafePush.ownPush(p, true);
+        h.assertTrue(walk < settled && settled < sprint, "the pull settles at " + settled + ", between a walk's " + walk + " and a sprint's " + sprint);
+        h.assertTrue(Math.abs(settled - 0.1127) < 5e-4, "on land the pull settles at about 0.1127: " + settled);
+        h.assertTrue((settled - walk) * ticks >= 0.8, "a walker heading out is drawn some " + (settled - walk) * ticks + " in");
+        h.assertTrue((sprint - settled) * ticks >= 0.8, "a sprinter gets some " + (sprint - settled) * ticks + " out");
+        ServerPlayer flier = AscendantKitTests.victim(h, new Vec3(14.5, 6, 4.5));
+        flier.getAbilities().mayfly = true;
+        flier.getAbilities().flying = true;
+        flier.onUpdateAbilities();
+        flier.setOnGround(false); // in the air (victim stands every player on the ground)
+        Vec3 v = GiantMoves.graspPull(flier, body, ground);
+        h.assertTrue(v.x < 0 && Math.abs(v.y) > 1e-3, "the flier drawn toward his body, with a vertical part: " + v);
+        double air = SafePush.pullFriction(flier), flown = v.length() * air / (1 - air), flight = SafePush.ownPush(flier, true);
+        h.assertTrue(flown < flight, "the flier's pull settles at " + flown + ", below its own sprinting flight " + flight);
+        h.assertTrue(Math.abs(flown - SafePush.PULL_SHARE * flight) < 1e-4, "at 0.9 of its own sprinting flight: " + flown + " of " + flight);
+        h.succeed();
+    }
+
+    /**
+     * The giant grasp's slash: a player 5 from him and a flier beside his body take 28; one 11 away nothing. The sky open
+     * over the test (skyAccess): the giant hovers above the template's ceiling.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = GIANTS, timeoutTicks = 250, skyAccess = true)
+    public static void theGiantGraspSlashesUpHisBody(GameTestHelper h) {
+        ServerPlayer target = AscendantKitTests.victim(h, new Vec3(8.5, 2, 12.5));
+        ServerPlayer inside = AscendantKitTests.victim(h, new Vec3(8.5, 2, 9.5));
+        ServerPlayer flier = AscendantKitTests.victim(h, new Vec3(10.5, 9, 4.5));
+        ServerPlayer far = AscendantKitTests.victim(h, new Vec3(8.5, 2, 15.5));
+        flier.getAbilities().mayfly = true;
+        flier.getAbilities().flying = true;
+        flier.onUpdateAbilities();
+        flier.setOnGround(false);
+        FirstAscendant k = AscendedMoveTests.hovering(h, target);
+        float[] onInside = TrialArenaMechanicsTests.tracker(h, k, inside);
+        float[] onFlier = TrialArenaMechanicsTests.tracker(h, k, flier);
+        float[] onFar = TrialArenaMechanicsTests.tracker(h, k, far);
+        int slash = START + 1 + GiantMoves.GRASP_WINDUP + GiantMoves.GRASP_PULL; // his attack's tick 0 comes on START + 1: the slash's tick
+        h.runAfterDelay(START, () -> k.forceAttack("void_grasp_giant", target));
+        h.runAfterDelay(START + 1 + GiantMoves.GRASP_WINDUP + 1, () -> h.assertTrue(flier.getDeltaMovement().x < 0, "the flier pulled toward him: " + flier.getDeltaMovement()));
+        h.runAfterDelay(slash - 1, () -> AscendantKitTests.standsOnTheHit(h, inside.position(), Realm.VOID.colour(), "the slash's circle"));
+        h.runAfterDelay(slash + 2, () -> {
+            AscendantKitTests.near(h, AscendantDamage.GRASP_GIANT, onInside[0], "5 from him");
+            AscendantKitTests.near(h, AscendantDamage.GRASP_GIANT, onFlier[0], "the flier beside his body");
+            AscendantKitTests.near(h, 0, onFar[0], "11 away: outside the circle");
+            AscendedMoveTests.struckBy(h, inside, false, "the grasp's slash");
             h.succeed();
         });
     }

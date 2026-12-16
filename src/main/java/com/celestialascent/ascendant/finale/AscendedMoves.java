@@ -247,20 +247,11 @@ public final class AscendedMoves extends FinaleMoves {
     }
 
     /**
-     * The dive's spot: on island {@code k}'s floor, the point nearest the target a block inside its edge (the island's
-     * radius less 1); off a throne the ground under the target ({@link #ground}).
+     * The dive's spot: on island {@code k}'s floor, the point nearest the target a block inside its edge
+     * ({@link Finale#islandSpot}); off a throne the ground under the target ({@link #ground}).
      */
     private Vec3 diveSpot(LivingEntity t, int k) {
-        if (k < 0) return ground(t.position());
-        BlockPos c = host.finale().centre();
-        double cx = c.getX() + 0.5, cz = c.getZ() + 0.5;
-        Vec3 o = ZenithArena.islandCentre(k);
-        double dx = t.getX() - cx - o.x, dz = t.getZ() - cz - o.z, d = Math.hypot(dx, dz), r = ZenithArena.islandRadius(k) - 1;
-        if (d > r) {
-            dx *= r / d;
-            dz *= r / d;
-        }
-        return new Vec3(cx + o.x + dx, c.getY(), cz + o.z + dz);
+        return k < 0 ? ground(t.position()) : host.finale().islandSpot(k, t.position());
     }
 
     /** Where his bounds let him come down for a dive onto {@code spot}: FLIGHT_FLOOR above it, brought inside them. */

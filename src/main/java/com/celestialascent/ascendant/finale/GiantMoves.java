@@ -5,13 +5,16 @@ import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.realm.ElementsRealm.Element;
 import com.celestialascent.ascendant.realm.RealmHost;
 import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
+import com.celestialascent.boss.WarningZone;
 import com.celestialascent.zenith.Realm;
 import com.celestialascent.zenith.ZenithArena;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
@@ -25,8 +28,9 @@ import java.util.UUID;
 import static com.celestialascent.ascendant.KnightMotion.flat;
 
 /**
- * His giant variants of his realms' moves (spec §2.4): each its own attack, made for the islands and the giant (decision
- * G). On a throne they read the islands' geometry (ZenithArena); off one, positions round his target (decision F).
+ * His giant variants of his realms' moves (spec §2.4): Fourfold Cascade, Starfall, Blink Chain and Void Grasp, each its
+ * own attack, made for the islands and the giant (decision G). On a throne they read the islands' geometry
+ * (ZenithArena); off one, positions round his target (decision F).
  */
 public final class GiantMoves extends FinaleMoves {
     public GiantMoves(FinaleHost host) {
@@ -46,6 +50,23 @@ public final class GiantMoves extends FinaleMoves {
      */
     public static final int STARFALL_WINDUP = 18, STARFALL_EVERY = 14, STARFALL_ACTIVE = 30, STARFALL_RECOVERY = 14, STARFALL_WAVES = 3, STARFALL_SCATTER = 2;
     public static final double STARFALL_RADIUS = 3, STARFALL_HEIGHT = 24, STARFALL_REACH = 40;
+    /**
+     * Blink Chain, giant: BLINKS blinks, one every BLINK_EVERY ticks from the impact, to points at his hover height over
+     * the target's island (its spot nearest the target) and the two islands nearest it (off a throne: over the target and
+     * BLINK_SPREAD to either side of it, across his aim), each cutting the warned ground line from where he was (BLINK_HALF
+     * to each side), up his body.
+     */
+    public static final int BLINK_WINDUP = 20, BLINK_EVERY = 10, BLINK_ACTIVE = 24, BLINK_RECOVERY = 18, BLINKS = 3;
+    public static final double BLINK_HALF = 1.5, BLINK_SPREAD = 10;
+    /**
+     * Void Grasp, giant: GRASP_PULL ticks of pull from the impact on every enemy within GRASP_REACH of his body, then the
+     * slash, a circle of GRASP_RADIUS on the floor under him, up his body. The pull a tick ({@link #graspPull}) is the
+     * sprintable pull of GRASP_LAND_PULL ({@link SafePush#sprintablePull}): on most ground it settles at 0.1127, between a
+     * walk's push (0.098) and a sprint's (0.127); a flier's settles at 0.9 of its own sprinting flight; a glider is not
+     * pulled.
+     */
+    public static final int GRASP_WINDUP = 14, GRASP_PULL = 60, GRASP_ACTIVE = 62, GRASP_RECOVERY = 16;
+    public static final double GRASP_REACH = 20, GRASP_RADIUS = 9, GRASP_LAND_PULL = 0.0937;
 
     /** The running cascade's four circles (centre, radius) and whom it struck (each player once over all four). */
     private final Vec3[] cascade = new Vec3[4];
@@ -55,6 +76,17 @@ public final class GiantMoves extends FinaleMoves {
     private List<Integer> starIslands = List.of();
     private final List<Vec3> starfallSpots = new ArrayList<>();
     private int starfallWaves;
+    /**
+     * The running blink chain: his start and its three points, its three cuts and their warnings, how far up each cut's
+     * column reaches (his body as it passes), and whether the chain has broken off.
+     */
+    private final Vec3[] blinkTo = new Vec3[BLINKS + 1];
+    private final Telegraph[] blinkCuts = new Telegraph[BLINKS];
+    private final WarningZone[] blinkWarnings = new WarningZone[BLINKS];
+    private final double[] blinkUp = new double[BLINKS];
+    private boolean blinkStopped;
+    /** The running grasp's centre: the floor under him as it began. */
+    private Vec3 grasp = Vec3.ZERO;
 
     /** The {@code n} islands nearest island {@code k} by their centres (k left out), nearest first, ties to the lower index. */
     public static List<Integer> nearestIslands(int k, int n) {
@@ -102,6 +134,45 @@ public final class GiantMoves extends FinaleMoves {
                 .onTick((b, t, i) -> {
                     int k = i - STARFALL_WINDUP;
                     if (k > 0 && k % STARFALL_EVERY == 0 && k / STARFALL_EVERY < STARFALL_WAVES) starfallWave();
+                }));
+
+        // Three blinks from island to island, each cutting a warned line along his way: his body passing, a blow.
+        attacks.add(BossAttack.of("blink_chain_giant").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
+                .range(0, 48).cooldown(200).weight(8).noAnimation()
+                .windup(BLINK_WINDUP).active(BLINK_ACTIVE).recovery(BLINK_RECOVERY)
+                .onStart((b, t, i) -> {
+                    begin(i);
+                    placeBlinks(t);
+                    blinkStopped = false;
+                    double height = host.boss().getBbHeight();
+                    for (int k = 0; k < BLINKS; k++) {
+                        blinkCuts[k] = Telegraph.line(ground(blinkTo[k]), ground(blinkTo[k + 1]), BLINK_HALF);
+                        blinkUp[k] = Math.max(blinkTo[k].y, blinkTo[k + 1].y) - blinkCuts[k].origin().y + height + 1;
+                        blinkWarnings[k] = host.telegraph(blinkCuts[k], Realm.ENDER.colour(), untilHitAt(BLINK_WINDUP + k * BLINK_EVERY));
+                    }
+                })
+                .onImpact((b, t, i) -> blink(0))
+                .onTick((b, t, i) -> {
+                    int k = i - BLINK_WINDUP;
+                    if (k > 0 && k % BLINK_EVERY == 0 && k / BLINK_EVERY < BLINKS) blink(k / BLINK_EVERY);
+                }));
+
+        // He pulls every player near toward him, fliers too, for 3 seconds, then slashes round him, up his body.
+        attacks.add(BossAttack.of("void_grasp_giant").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
+                .range(0, GRASP_REACH).cooldown(240).weight(8).noAnimation()
+                .windup(GRASP_WINDUP).active(GRASP_ACTIVE).recovery(GRASP_RECOVERY)
+                .onStart((b, t, i) -> {
+                    begin(i);
+                    grasp = ground(host.position());
+                    host.telegraph(Telegraph.ring(grasp, GRASP_REACH - 0.4, GRASP_REACH), Realm.VOID.colour());
+                    host.hint("void_grasp");
+                })
+                // The slash's circle stands, filling, over the 3 s of the pull until the slash.
+                .onImpact((b, t, i) -> host.telegraph(graspCircle(), Realm.VOID.colour(), untilHitAt(GRASP_WINDUP + GRASP_PULL)))
+                .onTick((b, t, i) -> {
+                    int k = i - GRASP_WINDUP;
+                    if (k >= 0 && k < GRASP_PULL) graspPullTick();
+                    else if (k == GRASP_PULL) graspSlash();
                 }));
     }
 
@@ -205,5 +276,108 @@ public final class GiantMoves extends FinaleMoves {
         host.playSound(SoundEvents.FIREWORK_ROCKET_BLAST, 3f, 0.7f);
         if (++starfallWaves < STARFALL_WAVES) markStarfall(STARFALL_WINDUP + starfallWaves * STARFALL_EVERY);
         else host.leaveShadow(wave, damage, true, STARFALL_HEIGHT);
+    }
+
+    /**
+     * The chain's points, at his hover height ({@link FinaleMotion#HOVER_HEIGHT}) inside his bounds: over the target's
+     * island (its spot nearest the target, {@link Finale#islandSpot}) and the two islands nearest it, over their centres;
+     * off a throne over the target and {@link #BLINK_SPREAD} to either side of it, across his aim.
+     */
+    private void placeBlinks(LivingEntity t) {
+        FinaleMotion m = host.finale().motion();
+        blinkTo[0] = host.position();
+        int k0 = islandOf(t);
+        if (k0 >= 0) {
+            List<Integer> next = nearestIslands(k0, 2);
+            blinkTo[1] = m.clamp(host.finale().islandSpot(k0, t.position()).add(0, FinaleMotion.HOVER_HEIGHT, 0));
+            blinkTo[2] = m.clamp(islandFloor(next.get(0)).add(0, FinaleMotion.HOVER_HEIGHT, 0));
+            blinkTo[3] = m.clamp(islandFloor(next.get(1)).add(0, FinaleMotion.HOVER_HEIGHT, 0));
+            return;
+        }
+        Vec3 at = ground(t.position()), aim = flat(host.position(), t.position()), across = new Vec3(-aim.z, 0, aim.x);
+        blinkTo[1] = m.clamp(at.add(0, FinaleMotion.HOVER_HEIGHT, 0));
+        blinkTo[2] = m.clamp(at.add(across.scale(BLINK_SPREAD)).add(0, FinaleMotion.HOVER_HEIGHT, 0));
+        blinkTo[3] = m.clamp(at.subtract(across.scale(BLINK_SPREAD)).add(0, FinaleMotion.HOVER_HEIGHT, 0));
+    }
+
+    /**
+     * Blink k (announced: CelestialBoss.teleportTo): where his body fits at the next point he appears there and cuts the
+     * line from where he was, each enemy in its column up his body once (a blow); the last line is the shadow a charged
+     * run leaves. Where it does not fit (a block put there since the warning, a pillar off a throne), the chain breaks off
+     * where he is: no blink and no cut, this one or any after it (each would cut a line from a point he never reached),
+     * and the warnings of the cuts that will not come are taken away.
+     */
+    private void blink(int k) {
+        if (blinkStopped) return;
+        Vec3 to = blinkTo[k + 1];
+        if (!host.level().noCollision(host.boss(), host.getBoundingBox().move(to.subtract(host.position())))) {
+            blinkStopped = true;
+            for (int j = k; j < BLINKS; j++) {
+                if (blinkWarnings[j] != null && !blinkWarnings[j].isRemoved()) blinkWarnings[j].discard();
+            }
+            host.dust(host.position().add(0, host.boss().getBbHeight() / 2, 0), Realm.ENDER.colour(), 20, 1.0);
+            host.playSound(SoundEvents.FIRE_EXTINGUISH, 1f, 0.6f);
+            return;
+        }
+        host.particles(ParticleTypes.REVERSE_PORTAL, host.position().add(0, host.boss().getBbHeight() / 2, 0), 30, 1.0);
+        host.teleportTo(to.x, to.y, to.z);
+        host.setDeltaMovement(Vec3.ZERO);
+        float damage = shadowed() ? AscendantDamage.BLINK_GIANT_SHADOWED : AscendantDamage.BLINK_GIANT;
+        Set<UUID> pattern = new HashSet<>();
+        for (LivingEntity e : host.enemiesInColumn(blinkCuts[k], blinkUp[k])) host.hit(e, damage, pattern, false);
+        host.playSound(SoundEvents.ENDERMAN_TELEPORT, 2f, 0.6f);
+        if (k == BLINKS - 1) host.leaveShadow(blinkCuts[k], damage, false, blinkUp[k]);
+    }
+
+    private Telegraph graspCircle() {
+        return Telegraph.circle(grasp, GRASP_RADIUS);
+    }
+
+    /** One tick of the giant grasp's pull on every player and mob within its reach of his body ({@link #graspPull}). */
+    private void graspPullTick() {
+        Vec3 body = host.position().add(0, host.boss().getBbHeight() / 2, 0);
+        for (LivingEntity e : host.enemiesIn(body, GRASP_REACH)) {
+            if (!(e instanceof Player) && !(e instanceof Mob)) continue;
+            Vec3 v = graspPull(e, body, grasp);
+            if (v.lengthSqr() < 1e-10) continue;
+            e.push(v.x, v.y, v.z);
+            e.hurtMarked = true;
+        }
+    }
+
+    /**
+     * The giant grasp's pull on {@code e} this tick (decision G: a sprinter escapes, a walker does not): the sprintable
+     * pull of {@link #GRASP_LAND_PULL} ({@link SafePush#sprintablePull}, LANE-GUIDE trap 10: a pull a tick settles at
+     * {@code p f / (1 - f)} with the victim's friction; on most ground at 0.1127, between a walk's push and a sprint's;
+     * never past 0.9 of the victim's own sprinting push where it is, so on ice, in water, in a jump a sprinter still gets
+     * away). A flier: toward his {@code body}, up or down too (its sprinting flight gets away, its plain flight does not).
+     * On the ground: toward {@code ground} (the floor under him), made safe ({@link SafePush#of}: never off solid ground).
+     * None for a glider or a passenger (its vehicle is pulled), nor within 1.5 of the centre. Public for the tests.
+     */
+    public static Vec3 graspPull(LivingEntity e, Vec3 body, Vec3 ground) {
+        double s = SafePush.sprintablePull(e, GRASP_LAND_PULL);
+        if (s <= 0) return Vec3.ZERO;
+        if (FinaleMotion.aloft(e)) {
+            Vec3 to = body.subtract(e.position().add(0, e.getBbHeight() / 2, 0));
+            return to.lengthSqr() < 1.5 * 1.5 ? Vec3.ZERO : to.normalize().scale(s);
+        }
+        Vec3 to = new Vec3(ground.x - e.getX(), 0, ground.z - e.getZ());
+        if (to.lengthSqr() < 1.5 * 1.5) return Vec3.ZERO;
+        Vec3 v = SafePush.of(e, to.normalize().scale(s));
+        return new Vec3(v.x, 0, v.z);
+    }
+
+    /** The slash round the grasp's centre, up his body (28 once, a blow), and the shadow a charged run leaves. */
+    private void graspSlash() {
+        Telegraph circle = graspCircle();
+        double up = host.getY() - grasp.y + host.boss().getBbHeight();
+        float damage = shadowed() ? AscendantDamage.GRASP_GIANT_SHADOWED : AscendantDamage.GRASP_GIANT;
+        Set<UUID> pattern = new HashSet<>();
+        for (LivingEntity e : host.enemiesInColumn(circle, up)) host.hit(e, damage, pattern, false);
+        host.leaveShadow(circle, damage, false, up);
+        for (int a = 0; a < 360; a += 12) {
+            host.dust(grasp.add(new Vec3(0, 0, GRASP_RADIUS).yRot((float) Math.toRadians(a))).add(0, 1, 0), Realm.VOID.colour(), 2, 0.1);
+        }
+        host.playSound(SoundEvents.WARDEN_ATTACK_IMPACT, 3f, 0.5f);
     }
 }

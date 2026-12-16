@@ -379,6 +379,22 @@ public final class Finale {
         return new Vec3(p.x, Double.isNaN(y) ? c.getY() : y, p.z);
     }
 
+    /**
+     * The point of island {@code k}'s floor (C.y) nearest {@code p}, a block inside its edge (its radius less 1): where a
+     * move lands or blinks for a creature on (or over) that island.
+     */
+    public Vec3 islandSpot(int k, Vec3 p) {
+        BlockPos c = centre();
+        double cx = c.getX() + 0.5, cz = c.getZ() + 0.5;
+        Vec3 o = ZenithArena.islandCentre(k);
+        double dx = p.x - cx - o.x, dz = p.z - cz - o.z, d = Math.hypot(dx, dz), r = ZenithArena.islandRadius(k) - 1;
+        if (d > r) {
+            dx *= r / d;
+            dz *= r / d;
+        }
+        return new Vec3(cx + o.x + dx, c.getY(), cz + o.z + dz);
+    }
+
     /** {@code Ascended}, {@code SkyFree}, {@code SeamsBroken}, {@code ShadowCharges}. */
     public void save(CompoundTag tag) {
         tag.putBoolean("Ascended", ascended);
