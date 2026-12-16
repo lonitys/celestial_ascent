@@ -253,6 +253,10 @@ public final class SafePushTests {
      * velocity vanilla's {@code knockback} gives an identical pig, its own velocity untouched; a direction of next to
      * nothing becomes a random one, the full strength away; a knockback resistance of 1 leaves the velocity as it is.
      * Near the platform's edge a player knocked toward the void gets a shorter knockback that lands on the platform.
+     * {@link SafePush#keptOnGround} judges where a grounded player's drift comes to rest ({@code v / (1 - f)} ahead), not
+     * one tick ahead: 0.35 from the edge on smooth stone (f 0.546), 0.2 a tick toward it would carry 0.44 and off, so it
+     * is cut to 3/4 (0.15: 0.33 ahead), though one tick of it (0.2) would still stand on the platform; 0.1 a tick (0.22
+     * ahead) stays whole.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 40, batch = BATCH, skyAccess = true)
     public static void knockbackIsVanillasMadeSafe(GameTestHelper h) {
@@ -283,6 +287,14 @@ public final class SafePushTests {
                     Vec3 lands = flight(p.position(), k, top(h), 0.08, false, first);
                     h.assertTrue(onPlatform(h, lands), "it lands on the platform (first tick " + first + "), at " + h.relativeVec(lands));
                 }
+                p.moveTo(h.absoluteVec(new Vec3(6.65, TOP, 5.5)));   // 0.35 from the platform's +x edge (x 7)
+                p.setOnGround(true);
+                h.assertTrue(onPlatform(h, p.position().add(0.2, 0, 0)), "one tick of the drift still stands on the platform");
+                Vec3 kept = SafePush.keptOnGround(p, new Vec3(0.2, 0, 0));
+                h.assertTrue(Math.abs(kept.x - 0.15) < 1e-9 && kept.y == 0 && kept.z == 0,
+                        "a drift that would carry off is cut to 3/4 of it, where it comes to rest on the platform: " + kept);
+                h.assertTrue(SafePush.keptOnGround(p, new Vec3(0.1, 0, 0)).equals(new Vec3(0.1, 0, 0)),
+                        "a drift that comes to rest on the platform stays whole");
             } finally {
                 clear(h, p, 0, 12, 3, 9);
             }

@@ -767,8 +767,9 @@ def seams(anims):
     for combo in TIMINGS.data["combos"]:
         clips = [TIMINGS.attack(i).clip for i in combo["links"]]
         for a, b in zip(clips, clips[1:]):
-            if a in anims and b in anims:   # a link that plays no clip (noAnimation) has no seam
-                out.append(("end", a, end(a), b, True))
+            if a is None or b is None:   # a link that plays no clip (noAnimation) has no seam
+                continue
+            out.append(("end", a, end(a), b, True))
     return out
 
 
@@ -1670,9 +1671,9 @@ def anim_death():
     legs at rest: the first frame the realms' deaths had, so every cut into it blends as before) he is rocked back by the
     blow (4), the blade flung wide, his feet leaving the floor (hanging by 14); he doubles forward over the blade (14) and
     lets it fall point down before him (24), the fist slack on its grip; his body sags and curls forward (to 60), his left
-    arm hangs, his wings droop and fold behind him (40 to 90), and he bows his head (to 96). The gems gutter out (110 to
-    126: only a death in a realm, by a command, shows one) and he hangs still. A flier's clip (``airborne``): a command's
-    kill in a realm plays it on the ground, the blade then through the floor (a known limit)."""
+    arm hangs, his wings droop, folding down over his back (40 to 90), and he bows his head (to 96). The gems gutter out
+    (110 to 126: only a death in a realm, by a command, shows one) and he hangs still. A flier's clip (``airborne``): a
+    command's kill in a realm plays it on the ground, the blade then through the floor (a known limit)."""
     c = Clip("death", tk(TIMINGS.scene("death", "cinematic")), loop="hold")
     rots(c, {
         "torso": [(0, Z), (4, (-12, 10, 0), "snap"), (14, (16, -4, 0)), (24, (10, 0, 0)), (60, (18, 0, 0)), (96, (20, 0, 0)),
@@ -1698,8 +1699,8 @@ def anim_death():
                     (40, ((-50, 0, 20), (-60, 0, 0))), (60, ((-10, 0, -8), (-20, 0, 0))), (140, ((-6, 0, -6), (-16, 0, 0)))])
     rots(c, {"cape": [(0, Z), (14, (4, 0, 0)), (60, (8, 0, 0)), (140, (8, 0, 0))],
              "tabard": [(0, Z), (36, Z), (60, (-10, 0, 0)), (140, (-10, 0, 0))]})
-    for s, nm in SIDES:   # drooping and folding behind him
-        rots(c, {f"b3b_wing_{nm}": [(0, Z), (40, Z), (90, M((0, 40, -30), s)), (140, M((0, 40, -30), s))]})
+    for s, nm in SIDES:   # drooping: the tips lowered past level, the feathers folding down over his back behind the cape
+        rots(c, {f"b3b_wing_{nm}": [(0, Z), (40, Z), (90, M((0, 0, -90), s)), (140, M((0, 0, -90), s))]})
     for realm in REALMS:
         c.scl(f"gem_{realm}_lit", K((0, (1.0, 1.0, 1.0)), (110, (1.0, 1.0, 1.0)), (114, (1.2, 1.2, 1.2)),
                                     (126, (0.0, 0.0, 0.0), "in"), (140, (0.0, 0.0, 0.0))))

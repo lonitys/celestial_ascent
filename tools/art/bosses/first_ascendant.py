@@ -8,10 +8,13 @@ fuller hang from the sword as a bone of their own (``blade``), which in the Elem
 
 His realm shows in the gem lit on his crown: four bezel sockets on the crown's band, one ``gem_<realm>_lit`` bone in
 each, shown only in its realm's phase (FirstAscendant.toggledBones / boneShown, decision E4c); an empty socket stays
-dark. His plates (``PLATES``) show in his four realms and shrink away in his break; the wings and the halo (``HIDDEN``)
-grow in over it and show in stage 5 (B3b decision H); the riposte's glow (``RIPOSTE``, a sheath of white light over the
-blade) shows only in its window (final review M2). All of them and the gems cast no ambient occlusion, so the texture is
-right whichever of them shows. One texture for every stage (decision E4c: gen_stages.py has no entry for him).
+dark. His plates (``PLATES``) show in his four realms and shrink away in his break; his ascended form's parts
+(``ASCENDED_PARTS``: the wings and the halo) grow in over it and show in stage 5 (B3b decision H): two tiers of feathers
+on each wing, the primaries raised high in a V to the height of his crown, the secondaries nearly level behind them, and
+a nimbus framing the crown. The riposte's glow (``RIPOSTE``, a sheath of white light over the blade) shows only in its
+window (final review M2), every visible texel of it glow-masked (``validate``), so it burns full-bright. All of them and
+the gems cast no ambient occlusion, so the texture is right whichever of them shows. One texture for every stage
+(decision E4c: gen_stages.py has no entry for him).
 
 **The rest pose** (``REST``, the bones' rest rotations; every clip keys on top of it): the sword arm hangs a little
 forward and out with the forearm bent, the fist before his right hip; the sword (authored point down, its flats to the
@@ -40,17 +43,18 @@ HITBOX = (0.9, 3.0)
 REALMS = fm.REALM_ORDER
 GEMS = tuple(f"gem_{r}_lit" for r in REALMS)
 PLATES = ("plate_chest", "plate_back", "right_pauldron", "left_pauldron", "right_tasset", "left_tasset")
-HIDDEN = ("b3b_wing_right", "b3b_wing_left", "b3b_halo")
+# His ascended form's parts (B3b): shown in stage 5, grown in over his break (FirstAscendant.B3B_BONES).
+ASCENDED_PARTS = ("b3b_wing_right", "b3b_wing_left", "b3b_halo")
 # The riposte's tell (FirstAscendant.BLADE_GLOW): the blade's child, shown only while his riposte window is open.
 RIPOSTE = ("blade_glow",)
-TOGGLED = GEMS + PLATES + HIDDEN + RIPOSTE
+TOGGLED = GEMS + PLATES + ASCENDED_PARTS + RIPOSTE
 # The sword's blade and its burning fuller (FirstAscendant.BLADE): the bone the Elements realm tints.
 BLADE_BONE = "blade"
 # Every bone the Java side and the clips name (FirstAscendant.toggledBones, AscendantLookTests, first_ascendant_anims).
 REQUIRED = ("root", "body", "torso", "neck", "head", "crown", "tabard", "cape", "cape_low", "sword", BLADE_BONE,
             "right_arm", "right_forearm", "right_hand", "left_arm", "left_forearm", "left_hand",
             "right_leg", "right_shin", "right_foot", "left_leg", "left_shin", "left_foot",
-            *GEMS, *PLATES, *HIDDEN, *RIPOSTE)
+            *GEMS, *PLATES, *ASCENDED_PARTS, *RIPOSTE)
 LEG_X = 2.6          # the legs' centres
 ARM_X = 6.9          # the arms' centres in the bind pose
 CAPE_Z = 4.5         # where the cape hangs from, behind the backplate
@@ -185,13 +189,20 @@ def build_model():
         y = fm.CROWN_Y0 + fm.SOCKET_Y
         g = m.bone(f"gem_{realm}_lit", "crown", (x, y, -4.3))
         g.box((x, y, -4.45), (2, 2, 1), f"gem_{realm}", inflate=-0.18, no_ao=True)  # lit in its realm only
-    halo = m.bone("b3b_halo", "head", (0, 42, 5.5))
-    halo.plane((0, 42, 5.5), 16, 16, "halo", no_ao=True)
+    # a nimbus framing the crown, behind the helm; its pivot its centre, so the renderer's spin stays in its plane
+    halo = m.bone("b3b_halo", "head", (0, 47, 6.5))
+    halo.plane((0, 47, 6.5), 22, 22, "halo", no_ao=True)
     for s, nm in sides():
-        root = (2.2 * s, 32.5, CAPE_Z + 0.2)
+        root = (2.2 * s, 32.5, CAPE_Z + 0.2)                                    # the shoulder blades: the clips turn about it
+        st = 0.0 if s > 0 else 1.0
         w = m.bone(f"b3b_wing_{nm}", "torso", root)
-        w.plane_from(root, 18, 14, "wing", rot=tl.axis_angle([0, 1, 0], -28 * s), anchor_st=(0.0 if s > 0 else 1.0, 0.15),
-                     side=s, no_ao=True)
+        # the primaries: raised 45 degrees and swept back 24, their tips at the height of his crown
+        w.plane_from(root, 21, 12, "wing", rot=tl.axis_angle([0, 1, 0], -24 * s) @ tl.axis_angle([0, 0, 1], 45 * s),
+                     anchor_st=(st, 0.12), side=s, no_ao=True)
+        # the secondaries: under them, nearly level and swept back further (behind the primaries everywhere)
+        w.plane_from((2.6 * s, 30.5, CAPE_Z + 0.7), 18, 13, "wing",
+                     rot=tl.axis_angle([0, 1, 0], -34 * s) @ tl.axis_angle([0, 0, 1], 8 * s),
+                     anchor_st=(st, 0.05), side=s, no_ao=True)
     glow = m.bone(RIPOSTE[0], BLADE_BONE, GRIP)                               # the riposte's sheath of light
     glow.box((gx, guard - 2.0 - 11.0, gz), (3, 22, 1), "blade_glow", inflate=0.3, no_ao=True)
     glow.box((gx, guard - 24.0 - 4.0, gz), (3, 8, 1), "blade_glow_tip", inflate=0.3, no_ao=True)
@@ -203,7 +214,7 @@ def look(geo, realm=None, ascended=False):
     socket dark) and his plates on; ``ascended``: stage 5 after the break, the plates gone, the wings and the halo
     grown, no gem. The riposte's glow hidden in both."""
     g = copy.deepcopy(geo)
-    shown = set(HIDDEN) if ascended else ({f"gem_{realm}_lit"} if realm else set()) | set(PLATES)
+    shown = set(ASCENDED_PARTS) if ascended else ({f"gem_{realm}_lit"} if realm else set()) | set(PLATES)
     for b in g["minecraft:geometry"][0]["bones"]:
         if b["name"] in TOGGLED and b["name"] not in shown:
             b.pop("cubes", None)
@@ -229,12 +240,39 @@ def validate(geo, anims):
     for k in ("tex", "glow"):
         im = Image.open(paths[k])
         assert im.size == (g["description"]["texture_width"] * 2, g["description"]["texture_height"] * 2), (k, im.size)
+    seen, unlit = glow_unlit(g, np.asarray(Image.open(paths["tex"]).convert("RGBA")),
+                             np.asarray(Image.open(paths["glow"]).convert("RGBA")))
+    assert seen > 0 and not unlit, (f"the riposte's glow ({RIPOSTE[0]}): {seen} visible texels, {len(unlit)} not glow-masked "
+                                    f"(it would not burn full-bright): {unlit[:8]}")
+    print(f"riposte glow: {seen} visible texels, every one glow-masked")
     import first_ascendant_anims
     played = first_ascendant_anims.PLAYED
     assert played, "the export ran no played check"
     for line in first_ascendant_anims.played_summary(played):
         print(line)
     print("validate ok:", len(names), "bones;", sorted(anims["animations"].keys()))
+
+
+def glow_unlit(g, rgba, glow, bones=RIPOSTE):
+    """The riposte's glow burns full-bright through the glow layer (BossRenderer's AutoGlowingGeoLayer draws every
+    glow-masked texel lit), so every texel of its cubes that shows must be glow-masked. For each cube of ``bones`` in the
+    geometry ``g``: its box-UV rect (``k`` (u .. u + 2d + 2w) by ``k`` (v .. v + d + h), the texture drawn at k times the
+    atlas), every texel with base alpha > 0 counted as visible, unlit where the glowmask's alpha is 0. Returns (visible,
+    [(bone, x, y) unlit])."""
+    k = rgba.shape[0] // g["description"]["texture_height"]
+    seen, unlit = 0, []
+    for b in g["bones"]:
+        if b["name"] not in bones:
+            continue
+        for c in b.get("cubes", []):
+            w, h, d = (int(round(x)) for x in c["size"])
+            u, v = c["uv"]
+            rows, cols = slice(k * v, k * (v + d + h)), slice(k * u, k * (u + 2 * d + 2 * w))
+            shows = rgba[rows, cols, 3] > 0
+            dark = shows & (glow[rows, cols, 3] == 0)
+            seen += int(shows.sum())
+            unlit += [(b["name"], int(x) + k * u, int(y) + k * v) for y, x in zip(*np.nonzero(dark))]
+    return seen, unlit
 
 
 def preview_sheet(geo, rgba, glow, pose, views, title, path, hitbox=None, cols=3, px_height=430):

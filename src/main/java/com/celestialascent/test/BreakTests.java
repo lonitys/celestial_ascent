@@ -237,7 +237,8 @@ public final class BreakTests {
     /**
      * A knight saved in the middle of his break and loaded again (decision D: only a knight outside a run meets this):
      * the rest of his 140-tick scene (not the 70 a realm change is clamped to), and his first AI step finishes what was
-     * left at once (the giant's scale, every seam broken, the sky free) where he stands. The same tag loaded into him once
+     * left at once (the giant's scale, every seam broken, the sky free) where he stands, and his look follows his size,
+     * not the scene still running: his plates gone, his wings and halo whole. The same tag loaded into him once
      * his break is behind him (a load on a live entity, as /data merge does): the load forgets the break he finished, so
      * the resumed break again finishes at once.
      */
@@ -264,6 +265,9 @@ public final class BreakTests {
             h.assertTrue(b.inTransition() && b.phase() == FirstAscendant.ASCENDED, "still in his break");
             h.assertTrue(b.sceneTicksLeft() > CelestialBoss.TRANSITION_TICKS, "the rest of his 140, not clamped to 70: " + b.sceneTicksLeft());
             DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, b.formScale(), 1e-6, "grown at once");
+            h.assertTrue(b.breakProgress(0f) < Finale.GROW_TO, "the scene short of the growth's end: " + b.breakProgress(0f));
+            for (String bone : FirstAscendant.PLATES) CoreTests.eq(h, 0f, b.boneShown(bone, 0f), bone + " gone with his size");
+            for (String bone : FirstAscendant.B3B_BONES) CoreTests.eq(h, 1f, b.boneShown(bone, 0f), bone + " whole with his size");
             h.assertTrue(b.finale().skyFree(), "the sky free at once");
             CoreTests.eq(h, SeamBreak.SEAM_EDITS, b.arena().count(), "every seam at once (none had broken by 50)");
             h.assertTrue(b.position().distanceTo(at[0]) < 0.5, "no lift after a reload: where he was");

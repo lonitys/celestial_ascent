@@ -303,7 +303,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         return List.copyOf(out);
     }
 
-    // ---- his look (decisions E4c, E11) ---------------------------------------------------------
+    // ---- his look (decision E4c; B3b decision H) -----------------------------------------------
 
     /** The lit gems on his crown, one per realm phase (index = stage index): each shows only in its realm. */
     public static final List<String> GEMS = List.of("gem_elements_lit", "gem_ender_lit", "gem_stars_lit", "gem_void_lit");
@@ -329,15 +329,18 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
 
     /**
      * A gem in its realm's phase: shown, else hidden (stage 5 lights none). His plates, wings and halo by his break's
-     * progress ({@link #formShown}, {@link #breakProgress}); the riposte's glow while its window is open. From synced
-     * state only, so every client draws what the server's beats do.
+     * progress ({@link #formShown}, {@link #breakProgress}), or whole once he is the giant: a break resumed after a reload
+     * finishes at once (his scale with it) while its scene runs on, and his look follows his size, not the scene (in a
+     * live break his scale reaches {@link #GIANT_SCALE} at the growth's end, where the look is whole anyway). The riposte's
+     * glow while its window is open. From synced state only, so every client draws what the server's beats do.
      */
     @Override
     public float boneShown(String bone, float partialTick) {
         int gem = GEMS.indexOf(bone);
         if (gem >= 0) return gem == phase() ? 1f : 0f;
         if (BLADE_GLOW.equals(bone)) return riposteGlows() ? 1f : 0f;
-        return formShown(bone, breakProgress(partialTick));
+        boolean grown = phase() >= ASCENDED && formScale() >= GIANT_SCALE;
+        return formShown(bone, grown ? BREAK_TICKS : breakProgress(partialTick));
     }
 
     /**
@@ -364,10 +367,13 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         return Mth.clamp(t * BREAK_TICKS / length, 0, BREAK_TICKS);
     }
 
-    /** His halo turns slowly in its own plane (about its z: the plane faces front); no clip keys it. */
+    /** His halo, turning slowly in its own plane (about its z: the plane faces front); no clip keys it. */
+    private static final List<SpinningBone> SPINNING = List.of(new SpinningBone("b3b_halo", HALO_SPIN, net.minecraft.core.Direction.Axis.Z));
+
+    /** His halo turns slowly in its own plane ({@link #SPINNING}). */
     @Override
     public List<SpinningBone> spinningBones() {
-        return List.of(new SpinningBone("b3b_halo", HALO_SPIN, net.minecraft.core.Direction.Axis.Z));
+        return SPINNING;
     }
 
     /** His sword's bone: the hilt (grip, pommel, the guard and its star, the ricasso), in his gold whatever the realm. */
@@ -398,7 +404,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     /**
      * The blade's element as his clients see it: {@link #element()}, synced at the end of each of his AI steps
      * ({@link #customServerAiStep}), so it changes as the element turns and goes with the Elements realm (its teardown at
-     * the next TRANSITION). Null outside the Elements realm, and from his death on ({@link #die}).
+     * the next TRANSITION). Null outside the Elements realm, from his death on ({@link #die}), and while his riposte
+     * window is open (the blade glows white instead, {@link #riposteGlows}).
      */
     public @Nullable Element bladeElement() {
         int i = entityData.get(BLADE_ELEMENT);

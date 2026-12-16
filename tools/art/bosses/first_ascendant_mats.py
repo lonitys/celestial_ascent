@@ -747,7 +747,7 @@ def blade_glow(ctx, tip=False):
     return np.clip(rgb, 0, 255), np.where(inside, 255, 0), inside
 
 
-# =============================================================================== B3b's parts (hidden in B3a)
+# =============================================================================== his ascended form's parts (B3b)
 
 def wing(ctx):
     """B3b's wings: pale feathers of light, each row tinted from white-gold into a realm's colour at its tip; the tips

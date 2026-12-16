@@ -37,7 +37,7 @@ import java.util.Set;
 
 import javax.imageio.ImageIO;
 
-/** The First Ascendant's model, his realm look and his clips (decisions E4c, E11). */
+/** The First Ascendant's model, his realm look and his clips (decision E4c; B3b decision H). */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class AscendantLookTests {
@@ -75,7 +75,8 @@ public final class AscendantLookTests {
      * His model: every bone the Java side and the clips name (the gems, the plates B3b breaks off, B3b's wings and halo, the
      * sword and its blade, the cape), the head without a rest turn; the blade a child of the sword with no turn of its own
      * and the sword's pivot, so it moves exactly as the sword (only its colour is its own); an HD texture (an atlas of 128
-     * or more, drawn at twice its size) and its glowmask.
+     * or more, drawn at twice its size) and its glowmask, which masks every lit gem's front face and every texel the
+     * riposte's glow shows (BossRenderer's glow layer then draws it full-bright).
      */
     @GameTest(template = CoreTests.FLOOR, batch = ART)
     public static void modelCarriesHisBonesAndTexture(GameTestHelper h) {
@@ -112,7 +113,49 @@ public final class AscendantLookTests {
         CoreTests.eq(h, List.of(2 * tw, 2 * th), pngSize(h, ASSETS + "textures/entity/first_ascendant.png"), "the texture at twice the atlas");
         CoreTests.eq(h, List.of(2 * tw, 2 * th), pngSize(h, ASSETS + "textures/entity/first_ascendant_glowmask.png"), "the glowmask too");
         CoreTests.eq(h, List.of(), unlitGems(h, g), "gems whose front face does not glow");
+        int[] glow = unlitGlow(h, g);
+        h.assertTrue(glow[0] > 0, "the riposte's glow shows texels");
+        CoreTests.eq(h, 0, glow[1], "texels of the riposte's glow (of " + glow[0] + " shown) the glowmask leaves unlit");
         h.succeed();
+    }
+
+    private static BufferedImage png(GameTestHelper h, String path) {
+        try (InputStream in = open(h, path)) {
+            return ImageIO.read(in);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    /**
+     * The riposte's glow ({@link FirstAscendant#BLADE_GLOW}) on the texture: of every cube's box-UV rect (k (u .. u + 2d +
+     * 2w) by k (v .. v + d + h), drawn at k times the atlas) the texels the texture shows (alpha > 0), and how many of them
+     * the glowmask leaves transparent: those would be lit by the world, not full-bright. {shown, unlit}.
+     */
+    private static int[] unlitGlow(GameTestHelper h, JsonObject geo) {
+        BufferedImage tex = png(h, ASSETS + "textures/entity/first_ascendant.png");
+        BufferedImage glow = png(h, ASSETS + "textures/entity/first_ascendant_glowmask.png");
+        int k = tex.getWidth() / geo.getAsJsonObject("description").get("texture_width").getAsInt();
+        int shown = 0, unlit = 0;
+        for (JsonElement b : geo.getAsJsonArray("bones")) {
+            JsonObject o = b.getAsJsonObject();
+            if (!FirstAscendant.BLADE_GLOW.equals(o.get("name").getAsString())) continue;
+            for (JsonElement c : o.getAsJsonArray("cubes")) {
+                JsonObject cube = c.getAsJsonObject();
+                int u = cube.getAsJsonArray("uv").get(0).getAsInt(), v = cube.getAsJsonArray("uv").get(1).getAsInt();
+                int w = Math.round(cube.getAsJsonArray("size").get(0).getAsFloat());
+                int ht = Math.round(cube.getAsJsonArray("size").get(1).getAsFloat());
+                int d = Math.round(cube.getAsJsonArray("size").get(2).getAsFloat());
+                for (int x = k * u; x < k * (u + 2 * d + 2 * w); x++) {
+                    for (int y = k * v; y < k * (v + d + ht); y++) {
+                        if ((tex.getRGB(x, y) >>> 24) == 0) continue;
+                        shown++;
+                        if ((glow.getRGB(x, y) >>> 24) == 0) unlit++;
+                    }
+                }
+            }
+        }
+        return new int[]{shown, unlit};
     }
 
     /**
@@ -120,12 +163,7 @@ public final class AscendantLookTests {
      * pixel in the glowmask (drawn at twice the atlas), as "bone (x, y)": a gem there would show its realm unlit.
      */
     private static List<String> unlitGems(GameTestHelper h, JsonObject geo) {
-        BufferedImage glow;
-        try (InputStream in = open(h, ASSETS + "textures/entity/first_ascendant_glowmask.png")) {
-            glow = ImageIO.read(in);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        BufferedImage glow = png(h, ASSETS + "textures/entity/first_ascendant_glowmask.png");
         int k = glow.getWidth() / geo.getAsJsonObject("description").get("texture_width").getAsInt();
         List<String> unlit = new ArrayList<>();
         int gems = 0;
