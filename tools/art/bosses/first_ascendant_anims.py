@@ -76,10 +76,12 @@ a loop (the target lost), always, and the pulse at every end (its clip outlasts 
 **His ascended form** (B3b; stage index 4). He flies: ``POSE[4]`` is the Void realm's guard without its crouch (its upper
 body exactly ``POSE[3]``'s, so his loops blend into the stagger, the pulse and the death as idle_p4's do), his feet hang
 (``HOVER_FEET``, carried with his pelvis, ``hover_feet``) in every clip of stage 5, and those clips are checked as a
-flier's (``airborne``, ``floor_until``): no floor under him, so neither the blade nor his cloth is held above the model's
-floor there, while the blade's depth in his body and a blend's sweep are checked as everywhere. The break (``phase5``,
-140 ticks) leaves the floor with the lift and is floor-checked to ``GROUND_UNTIL``; a seam is floor-checked where its
-source frame stands on the floor. The death is a flier's too, from the first frame the realms' deaths had.
+flier's (``airborne``, ``floor_until``, ``floors``): the floor under him is not the model's but an island's, at least
+``FinaleMotion.FLIGHT_FLOOR`` blocks below his feet (``FLOOR_AIR``, his timings' "flight_floor" at the giant's scale:
+Crown Dive lands that low), and neither the blade nor his cloth may go through it; the blade's depth in his body and a
+blend's sweep are checked as everywhere. The break (``phase5``, 140 ticks) leaves the floor with the lift and is
+checked against the model's floor to ``GROUND_UNTIL``; a seam is checked against the floor under its source frame. The
+death is a flier's too, his feet hanging from its first frame.
 
 **A posture per realm.** Four realm phases (decision E4c; his stage index 0 to 3): Elements stands at rest, Ender holds
 the blade in a forward guard, Stars carries it high with the chest lifted, Void sinks low and wide with the blade out
@@ -553,11 +555,18 @@ CLOTH_FLOOR = 0.0
 # turns each Euler angle on its own, and a sword triple whose blends clear the floor can still whip the two-block blade
 # most of a circle round him.
 SWEEP_MAX = 30.0
-# Stage 5: he flies (B3b decision H). The clips that play only in the air have no floor under him (``airborne``): his
-# stage-5 loops, the death (he dies in his ascended form) and every attack clip that runs only in stage 5. The break
-# leaves the floor with its lift: floor-checked to clip tick GROUND_UNTIL.
+# Stage 5: he flies (B3b decision H). The clips that play only in the air (``airborne``: his stage-5 loops, the death,
+# he dies in his ascended form, and every attack clip that runs only in stage 5) have no floor under his feet, but an
+# island's below them: his flight's bounds hold his feet FinaleMotion.FLIGHT_FLOOR blocks over the islands at the least
+# (the timings' "flight_floor"), and Crown Dive lands him exactly that high. At the giant's scale (the timings'
+# "stage_size" of stage 5) that is FLOOR_AIR model pixels below the model's floor, which neither his blade nor his cloth
+# may go through. The break leaves the floor with its lift: checked against the model's floor to clip tick GROUND_UNTIL
+# (it clears it at every tick: the entry exempts nothing that would fail, and keeps a refinement of the frames the lift
+# has barely raised him in honest), against FLOOR_AIR after.
 AIRBORNE_LOOPS = ("idle_p5", "walk_p5")
 GROUND_UNTIL = {"phase5": 10}
+FLOOR_AIR = -TIMINGS.point("flight_floor")[0] * 16 / TIMINGS.point("stage_size")[4]
+CLOTH_FLOOR_AIR = FLOOR_AIR
 
 
 def airborne(name):
@@ -569,11 +578,19 @@ def airborne(name):
 
 
 def floor_until(name):
-    """The clip ticks of ``name`` that have the floor under him (from 0): all of a clip played on the ground, none of an
-    airborne one, the break's to GROUND_UNTIL."""
+    """The clip ticks of ``name`` that have the model's floor under him (from 0): all of a clip played on the ground,
+    none of an airborne one, the break's to GROUND_UNTIL."""
     if name in GROUND_UNTIL:
         return GROUND_UNTIL[name]
     return 0.0 if airborne(name) else math.inf
+
+
+def floors(name, ticks, cloth=False):
+    """Per clip tick of ``name`` (``ticks``), the height the blade's lowest corner (``cloth``: his cloth's) must keep:
+    the model's floor (FLOOR, CLOTH_FLOOR) while he stands on it (``floor_until``), a flier's (FLOOR_AIR,
+    CLOTH_FLOOR_AIR) after."""
+    ground = np.asarray(ticks, float) < floor_until(name)
+    return np.where(ground, CLOTH_FLOOR if cloth else FLOOR, CLOTH_FLOOR_AIR if cloth else FLOOR_AIR)
 
 
 # The cut seams the Java side pops instead of blending (FirstAscendant.CUT_POPS, the timings' "cutPops"): {cut clip (an
@@ -649,13 +666,14 @@ def _authored(c, step):
 
 
 def blade_check(c, step=0.5):
-    """Refuses a clip whose blade goes below the floor at any sample (every ``step`` ticks of its authored length)."""
+    """Refuses a clip whose blade goes below the floor under him (``floors``: the model's, or a flier's) at any sample
+    (every ``step`` ticks of its authored length). Keeps the worst as the height over that floor."""
     ticks, low, _ = _authored(c, step)
-    low = np.where(np.asarray(ticks) < floor_until(c.name), low, np.inf)   # a flier's ticks: no floor under him
+    low = np.asarray(low) - floors(c.name, ticks)
     i = int(np.argmin(low))
     worst = (float(low[i]), ticks[i])
     if STRICT:
-        assert worst[0] >= FLOOR - 1e-6, f"{c.name}: the blade goes {-worst[0]:.2f} into the floor at tick {worst[1]:g}"
+        assert worst[0] >= -1e-6, f"{c.name}: the blade goes {-worst[0]:.2f} into the floor at tick {worst[1]:g}"
     c.blade_low = worst
     return worst
 
@@ -776,8 +794,8 @@ def seams(anims):
 def blend_check(anims=None, per_tick=4, steps=20):
     """GeckoLib's blends between clips, as it plays them: from the frame last shown into the next clip's first frame, each
     Euler angle, offset and scale lerped linearly on its own (AnimationController's TRANSITIONING: the same path at any
-    blend length, animkit.played.blends). Refuses a blend that takes the blade below the floor or deeper than BODY_TOL
-    into his body, or sweeps it more than SWEEP_MAX beyond its shortest turn:
+    blend length, animkit.played.blends). Refuses a blend that takes the blade below the floor (under its source frame,
+    ``floors``) or deeper than BODY_TOL into his body, or sweeps it more than SWEEP_MAX beyond its shortest turn:
 
     - the postures (``POSTURE_BLENDS``, both ways alike), from POSE: the triple of each sword turn decides the path, so
       each is the one of its rotation's Euler triples that clears them all;
@@ -792,7 +810,7 @@ def blend_check(anims=None, per_tick=4, steps=20):
       combo's next link. The sweep is checked where the blend runs its full length between two postures (the loops'
       seams and the ends); a cut seam lands anywhere mid-swing.
 
-    Returns [(kind, from, into, lowest, its tick, deepest, its tick, sweep, its tick, failed)]."""
+    Returns [(kind, from, into, lowest over its floor, its tick, deepest, its tick, sweep, its tick, failed)]."""
     rows = []
     for p, q in POSTURE_BLENDS:
         label = f"POSE[{p}] to POSE[{q}]"
@@ -806,10 +824,10 @@ def blend_check(anims=None, per_tick=4, steps=20):
     for kind, src, window, into, sweep_on in seams(anims):
         ticks, PA = played[src].frames(per_tick, *(window or (0.0,)))
         low, deep, sweep = _seam(PA, len(ticks), first[into], steps)
-        low = np.where(np.asarray(ticks) < floor_until(src), low, np.inf)   # from a flier's frame: no floor under him
+        low = low - floors(src, ticks)   # over the floor under the source frame: the model's, or a flier's
         i, j, k = int(np.argmin(low)), int(np.argmax(deep)), int(np.argmax(sweep))
         sw = float(sweep[k]) if sweep_on else 0.0
-        bad = low[i] < FLOOR - 1e-6 or deep[j] > BODY_TOL or sw > SWEEP_MAX
+        bad = low[i] < -1e-6 or deep[j] > BODY_TOL or sw > SWEEP_MAX
         rows.append((kind, src, into, float(low[i]), float(ticks[i]), float(deep[j]), float(ticks[j]), sw,
                      float(ticks[k]), bool(bad)))
     bad = [r for r in rows if r[-1]]
@@ -828,19 +846,19 @@ def scene_blend_check(intro):
 def file_check(anims, per_tick=4):
     """The clips as GeckoLib plays them: every clip of the written file (``anims``: name -> baked animation, lead and
     finer samples in it) sampled ``per_tick`` times a clip tick, each Euler angle lerped between its keys as GeckoLib does
-    (geo_preview.sample_anim). Refuses a clip whose blade goes below the floor or deeper than ``BODY_TOL`` into his body
-    anywhere, or one of whose cloth corners goes below CLOTH_FLOOR; returns {name: (lowest, its clip tick, deepest, its
-    clip tick, lowest cloth corner, its clip tick)}."""
+    (geo_preview.sample_anim). Refuses a clip whose blade goes below the floor under him (``floors``: the model's, or a
+    flier's) or deeper than ``BODY_TOL`` into his body anywhere, or one of whose cloth corners goes below its floor;
+    returns {name: (lowest over its floor, its clip tick, deepest, its clip tick, lowest cloth corner over its floor,
+    its clip tick)}."""
     out, bad = {}, []
     for name, anim in anims.items():
         ticks, B = _played(anim).frames(per_tick)
         low, deep = _measure(B, len(ticks))
         cloth = _cloth_low(B, len(ticks))
-        ground = np.asarray(ticks) < floor_until(name)   # a flier's frames: no floor under him
-        low, cloth = np.where(ground, low, np.inf), np.where(ground, cloth, np.inf)
+        low, cloth = low - floors(name, ticks), cloth - floors(name, ticks, cloth=True)
         i, j, k = int(np.argmin(low)), int(np.argmax(deep)), int(np.argmin(cloth))
         out[name] = (float(low[i]), float(ticks[i]), float(deep[j]), float(ticks[j]), float(cloth[k]), float(ticks[k]))
-        if low[i] < FLOOR - 1e-6 or deep[j] > BODY_TOL or cloth[k] < CLOTH_FLOOR - 1e-6:
+        if low[i] < -1e-6 or deep[j] > BODY_TOL or cloth[k] < -1e-6:
             bad.append(f"{name}: lowest {low[i]:.2f} (clip tick {ticks[i]:g}), {deep[j]:.2f} into his body (clip tick "
                        f"{ticks[j]:g}), cloth {cloth[k]:.2f} (clip tick {ticks[k]:g})")
     assert not STRICT or not bad, "as GeckoLib plays the file, the blade goes into the floor or his body: " + "; ".join(bad)
@@ -895,7 +913,7 @@ def played_check(anims):
     PLAYED["failures"] = [
         f"{n}: as played, the blade goes {v[0]:.2f} over the floor (clip tick {v[1]:g}) and {v[2]:.2f} into his body (clip "
         f"tick {v[3]:g}), the cloth {v[4]:.2f} over the floor (clip tick {v[5]:g})"
-        for n, v in PLAYED["clips"].items() if v[0] < FLOOR - 1e-6 or v[2] > BODY_TOL or v[4] < CLOTH_FLOOR - 1e-6]
+        for n, v in PLAYED["clips"].items() if v[0] < -1e-6 or v[2] > BODY_TOL or v[4] < -1e-6]
     PLAYED["failures"] += [
         f"the {r[0]} seam {r[1]} (clip tick {r[4]:g}) to {r[2]}: the blend takes the blade {r[3]:.2f} over the floor, "
         f"{r[5]:.2f} into his body (clip tick {r[6]:g}), sweeps it {r[7]:.0f} degrees beyond its shortest turn"
@@ -907,9 +925,10 @@ def played_check(anims):
 
 
 def played_summary(played):
-    """``played_check``'s results in a few lines: the worst clip as played (the blade's lowest corner, its deepest into his
-    body, the cloth's lowest corner), the worst seam of each kind (the lowest, the deepest, the widest sweep), the pops,
-    and the bake's seam windows (the widest, and the one that shows the blade farthest off its path)."""
+    """``played_check``'s results in a few lines: the worst clip as played (the blade's lowest corner and the cloth's,
+    each over the floor under him, ``floors``; the blade's deepest into his body), the worst seam of each kind (the
+    lowest, the deepest, the widest sweep), the pops, and the bake's seam windows (the widest, and the one that shows
+    the blade farthest off its path)."""
     clips, rows = played["clips"], played["blends"]
     low = min(clips.items(), key=lambda kv: kv[1][0])
     deep = max(clips.items(), key=lambda kv: kv[1][2])
@@ -1459,21 +1478,23 @@ def anim_walk_p(p):
 
 
 def anim_idle_hover():
-    """His ascended idle (stage 5): he hovers in his guard (``POSE[4]``), rising a unit and sinking again on a slow breath,
-    his wings beating slowly with it, the cape stirring, his feet hanging (``hover_feet``, carried with him). Every channel
-    is 0 at both ends on top of the posture and the hanging feet."""
+    """His ascended idle (stage 5): he hovers in his guard (``POSE[4]``), rising and sinking again on a slow breath (2.5
+    units: half a block at the giant's size), his wings beating slowly with it as the flight's do, pressed down as he
+    rises and a little behind his rise, the cape stirring, his feet hanging (``hover_feet``, carried with him). Every
+    channel is 0 at both ends on top of the posture and the hanging feet."""
     L = IDLE_SECONDS[4]
     c = Clip(IDLE_NAMES[4], L, loop=True)
     posed(c, 4)
     w = lambda t, h=1, ph=0.0: math.sin(TAU * h * t / L + ph) - math.sin(ph)
     breath = lambda t: (1 - math.cos(TAU * t / L)) / 2
-    rise = lambda t: (0.0, 1.0 * breath(t), 0.0)
+    stroke = lambda t: breath(t) - 0.25 * math.sin(TAU * t / L)   # the breath, some 4 ticks late
+    rise = lambda t: (0.0, 2.5 * breath(t), 0.0)
     legs(c, hip=rise, body_rot=lambda t: (0.8 * breath(t), 0.6 * w(t, 1, 0.5), 0), feet=hover_feet(follow=rise))
     c.f("torso", "rotation", lambda t: (-1.2 * w(t), 0.8 * w(t, 1, 1.3), 0))
     c.f("neck", "rotation", lambda t: (-1.0 * w(t, 1, 0.5), 1.5 * w(t, 1, 2.0), 0))
     for s, nm in SIDES:
         c.f(f"{nm}_arm", "rotation", lambda t, s=s: M((1.5 * w(t, 1, 0.6 + 0.4 * s), 0, 1.0 * breath(t)), s))
-        c.f(f"b3b_wing_{nm}", "rotation", lambda t, s=s: M((0, 0, 14 * breath(t)), s))
+        c.f(f"b3b_wing_{nm}", "rotation", lambda t, s=s: M((0, 0, -14 * stroke(t)), s))
     c.f("cape", "rotation", lambda t: (2.0 * w(t, 1, 0.3), 0, 0.8 * w(t, 1, 1.1)))
     c.f("cape_low", "rotation", lambda t: (2.0 * w(t, 1, 1.2), 0, 0))
     return finish(c)
@@ -1481,7 +1502,8 @@ def anim_idle_hover():
 
 def anim_fly():
     """His flight (stage 5's move loop, which the framework names walk_p5): one full wing beat a loop (the wings swept
-    down and a little forward as he rises a unit, back up as he settles), the trunk lifting with each stroke, the cape
+    down and a little forward as he rises 2.2 units, some 0.4 blocks at the giant's size, back up as he settles), the
+    trunk lifting with each stroke, the cape
     streaming and snapping, his feet hanging, the guard held. Every channel is 0 at both ends on top of the posture and
     the hanging feet."""
     L = WALK_SECONDS[4]
@@ -1489,7 +1511,7 @@ def anim_fly():
     posed(c, 4)
     beat = lambda t: math.sin(TAU * t / L)
     lift = lambda t: (1 - math.cos(TAU * t / L)) / 2
-    rise = lambda t: (0.0, 0.8 * lift(t), 0.0)
+    rise = lambda t: (0.0, 2.2 * lift(t), 0.0)
     legs(c, hip=rise, body_rot=lambda t: (1.0 * lift(t), 0, 0), feet=hover_feet(follow=rise))
     c.f("torso", "rotation", lambda t: (2.0 * lift(t), 1.5 * beat(t), 0))
     c.f("neck", "rotation", lambda t: (-1.5 * lift(t), 0, 0))
@@ -1597,40 +1619,52 @@ def _phase_mid(p):
     return {1: (-0.1, 0.8, -0.6), 2: (-0.2, 0.95, 0.25), 3: (-0.75, 0.6, -0.25)}[p]
 
 
+# Java's beats of his break (ascendant/finale/Finale: the plates crack at 10 and their shards fly to 40, the lift ends
+# at 36, he grows from 40 to 100, the sky is free at 100), as the clip ticks the cinematic break shows on them
+# (TIMINGS.clip_tick: the clip's lag, 6 ticks earlier). The plain break (60 ticks, its beats at 3/7 of these) plays the
+# clip at speed 2 (capped), so there the clip shows them later: the surge a tick or two, the lift's end and the growth's
+# start some 3, the sky's freeing some 8.
+BREAK_BEATS = {beat: TIMINGS.clip_tick("transition", "cinematic", tick, 140, stage=5)
+               for beat, tick in (("plates", 10), ("lift", 36), ("grow", 40), ("sky", 100))}
+
+
 def anim_phase_break():
-    """His break (140 ticks: the timings' own transition into stage 5, ``transitionByStage``; Java's beats in
-    ascendant/finale/Finale: the lift to 36, his plates gone 10 to 40, his growth 40 to 100, the sky free at 100). From
-    the Void realm's crouch he gathers (8) and surges up, chest and head thrown back, the fist and the blade raised to the
-    sky (16) as his plates shatter; his feet leave the floor with the lift (10 to 30) and hang; he holds the blade to the
-    sky while he grows and his wings swing out from behind him (40 to 100), his head lifting; as the sky is freed (100)
-    he sweeps the blade down and out into his ascended guard by 108 and hovers there to the end. The plain 60-tick break
-    plays the clip at speed 2 and shows it to about tick 113, past the sweep, before "main" blends into idle_p5."""
+    """His break (140 ticks: the timings' own transition into stage 5, ``transitionByStage``), keyed to Java's beats as
+    the cinematic break shows them (``BREAK_BEATS``). From the Void realm's crouch he gathers (2) and surges up, chest
+    and head thrown back, the fist and the blade raised to the sky (6) as his plates crack (``plates``, 4); his feet
+    leave the floor with the lift from the first frame and hang by 20, ahead of its end (``lift``, 30); he holds the
+    blade to the sky while he grows and his wings swing out from behind him (``grow`` to ``sky``, 34 to 94), his head
+    lifting; as the sky is freed (``sky``, 94) he sweeps the blade down and out into his ascended guard by 106 and
+    hovers there to the end. The plain 60-tick break shows the clip to about tick 113, past the sweep, before "main"
+    blends into idle_p5."""
     c = Clip("phase5", tk(TIMINGS.transition(5, "cinematic")))
-    w = ramp(8, 30)
+    lift, grow, sky_t = BREAK_BEATS["lift"], BREAK_BEATS["grow"], BREAK_BEATS["sky"]
+    w = ramp(2, lift)
     posed(c, 3, lambda t: 1 - w(t))
     posed(c, 4, w)
     rots(c, {
-        "torso": [(0, Z), (8, (6, 0, 0)), (16, (-14, 0, 0), "snap"), (40, (-10, 0, 0)), (70, (-12, 0, 0)), (100, (-10, 0, 0)),
-                  (108, Z), (140, Z)],
-        "neck": [(0, Z), (8, (4, 0, 0)), (16, (-6, 0, 0), "snap"), (100, (-5, 0, 0)), (108, Z), (140, Z)],
-        "head": [(0, Z), (8, (6, 0, 0)), (16, (-16, 0, 0), "snap"), (70, (-22, 0, 0)), (100, (-12, 0, 0)), (110, Z), (140, Z)],
+        "torso": [(0, Z), (2, (6, 0, 0)), (6, (-14, 0, 0), "snap"), (grow, (-10, 0, 0)), (64, (-12, 0, 0)),
+                  (sky_t + 4, (-10, 0, 0)), (sky_t + 12, Z), (140, Z)],
+        "neck": [(0, Z), (2, (4, 0, 0)), (6, (-6, 0, 0), "snap"), (sky_t + 4, (-5, 0, 0)), (sky_t + 12, Z), (140, Z)],
+        "head": [(0, Z), (2, (6, 0, 0)), (6, (-16, 0, 0), "snap"), (64, (-22, 0, 0)), (sky_t + 4, (-12, 0, 0)),
+                 (sky_t + 14, Z), (140, Z)],
     })
-    hip = T((0, Z), (8, (0, -1.4, 0.3)), (16, (0, 0.4, 0), "snap"), (40, Z), (140, Z))
-    legs(c, hip=hip, body_rot=T((0, Z), (8, (3, 0, 0)), (16, (-3, 0, 0), "snap"), (40, Z), (140, Z)),
-         feet=hover_feet(ramp(10, 30), follow=hip))
+    hip = T((0, Z), (2, (0, -1.4, 0.3)), (6, (0, 0.4, 0), "snap"), (lift, Z), (140, Z))
+    legs(c, hip=hip, body_rot=T((0, Z), (2, (3, 0, 0)), (6, (-3, 0, 0), "snap"), (lift, Z), (140, Z)),
+         feet=hover_feet(ramp(0, 20), follow=hip))
     sky = Aim((0, 1, -0.04), (0, 0, -1))
-    arm(c, "right", [(0, R0), (8, At((-9, 34, -10.5), (-90, 0, 0, -90))), (12, At((-8, 43, -4), (-160, 0, 10, -40))),
-                     (16, At((-7.5, 47, -2), (-175, 0, 10, -10)), "snap"), (56, At((-7.5, 46.6, -2), (-173, 0, 10, -12))),
-                     (96, At((-7.5, 46.4, -2), (-172, 0, 10, -14))), (102, At((-8, 40, -6), (-140, 0, 10, -60))), (108, R0),
-                     (140, R0)])
-    blade(c, [(0, BASE), (8, Aim((-0.5, 0.6, -0.62))), (12, Aim((-0.08, 0.96, -0.25), (0, 0, -1))), (16, sky, "snap"),
-              (96, sky), (102, Aim(_phase_mid(3))), (108, BASE), (140, BASE)])
-    arm(c, "left", [(0, R0), (8, ((-30, 0, -10), (-40, 0, 0))), (16, ((-20, 0, -50), (-10, 0, 0)), "snap"),
-                    (96, ((-20, 0, -46), (-10, 0, 0))), (108, R0), (140, R0)])
-    unfurl = ramp(40, 100)
+    arm(c, "right", [(0, R0), (2, At((-9, 34, -10.5), (-90, 0, 0, -90))), (4, At((-8, 43, -4), (-160, 0, 10, -40))),
+                     (6, At((-7.5, 47, -2), (-175, 0, 10, -10)), "snap"),
+                     (50, At((-7.5, 46.6, -2), (-173, 0, 10, -12))), (sky_t, At((-7.5, 46.4, -2), (-172, 0, 10, -14))),
+                     (sky_t + 6, At((-8, 40, -6), (-140, 0, 10, -60))), (sky_t + 12, R0), (140, R0)])
+    blade(c, [(0, BASE), (2, Aim((-0.5, 0.6, -0.62))), (4, Aim((-0.08, 0.96, -0.25), (0, 0, -1))), (6, sky, "snap"),
+              (sky_t, sky), (sky_t + 6, Aim(_phase_mid(3))), (sky_t + 12, BASE), (140, BASE)])
+    arm(c, "left", [(0, R0), (2, ((-30, 0, -10), (-40, 0, 0))), (6, ((-20, 0, -50), (-10, 0, 0)), "snap"),
+                    (sky_t, ((-20, 0, -46), (-10, 0, 0))), (sky_t + 12, R0), (140, R0)])
+    unfurl = ramp(grow, sky_t)
     for s, nm in SIDES:   # folded back behind him while they grow in (the renderer scales them), spread by the sky's freeing
         c.f(f"b3b_wing_{nm}", "rotation", lambda t, s=s: M((0, 50 * (1 - unfurl(t)), -20 * (1 - unfurl(t))), s))
-    rots(c, {"cape": [(0, Z), (16, (10, 0, 0), "snap"), (40, (6, 0, 0)), (108, Z), (140, Z)]})
+    rots(c, {"cape": [(0, Z), (6, (10, 0, 0), "snap"), (grow, (6, 0, 0)), (sky_t + 12, Z), (140, Z)]})
     return finish(c)
 
 
@@ -1667,13 +1701,14 @@ DEATH_SWORD = (87.7, -167.7, -110.8)
 
 
 def anim_death():
-    """The death (140 ticks, held), in the air: he dies in his ascended form. From the blade lifted (``DEATH_SWORD``, the
-    legs at rest: the first frame the realms' deaths had, so every cut into it blends as before) he is rocked back by the
-    blow (4), the blade flung wide, his feet leaving the floor (hanging by 14); he doubles forward over the blade (14) and
-    lets it fall point down before him (24), the fist slack on its grip; his body sags and curls forward (to 60), his left
-    arm hangs, his wings droop, folding down over his back (40 to 90), and he bows his head (to 96). The gems gutter out
-    (110 to 126: only a death in a realm, by a command, shows one) and he hangs still. A flier's clip (``airborne``): a
-    command's kill in a realm plays it on the ground, the blade then through the floor (a known limit)."""
+    """The death (140 ticks, held), in the air: he dies in his ascended form. From the blade lifted (``DEATH_SWORD``:
+    the first frame the realms' deaths had, so every cut into it blends from the blade as before) and his feet hanging
+    as they hang in every clip of stage 5 (his legs never straighten on the way in) he is rocked back by the blow (4),
+    the blade flung wide; he doubles forward over the blade (14) and lets it fall point down before him (24), the fist
+    slack on its grip; his body sags and curls forward (to 60), his left arm hangs, his wings droop, folding down over
+    his back (40 to 90), and he bows his head (to 96). The gems gutter out (110 to 126: only a death in a realm, by a
+    command, shows one) and he hangs still. A flier's clip (``airborne``): a command's kill in a realm plays it on the
+    ground, the blade then through the floor (a known limit)."""
     c = Clip("death", tk(TIMINGS.scene("death", "cinematic")), loop="hold")
     rots(c, {
         "torso": [(0, Z), (4, (-12, 10, 0), "snap"), (14, (16, -4, 0)), (24, (10, 0, 0)), (60, (18, 0, 0)), (96, (20, 0, 0)),
@@ -1687,7 +1722,7 @@ def anim_death():
             (140, (0, -2.4, 0.4)))
     legs(c, hip=hip, body_rot=T((0, Z), (4, (-4, 6, 0), "snap"), (14, (6, -2, 0)), (24, (4, 0, 0)), (60, (8, 0, 0)),
                                 (140, (8, 0, 0))),
-         feet=hover_feet(ramp(0, 14), follow=hip))
+         feet=hover_feet(follow=hip))
     slack = At((-6.0, 27.0, -12.0), (-60, 0, 10, -40))
     arm(c, "right", [(0, DEATH_FIST), (4, At((-14.5, 30, 0), (-30, 0, 60, -20)), "snap"), (14, HOME_FIST),
                      (19, At((-10.5, 28.5, -10.5), (-60, 0, 25, -40))), (24, At((-6.0, 30.0, -12.0), (-80, 0, 0, -50))),

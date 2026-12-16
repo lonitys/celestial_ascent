@@ -100,9 +100,9 @@ import java.util.UUID;
  * <p>Until a boss is converted its file has the 1.x set: "idle", the move loop, "death", "phase" and its attacks. Each
  * missing 2.0 name then falls back along its chain, defined in one place ({@link #animationChain}): "idle_p2" and
  * "idle_p3" to "idle", the move's "_p2" and "_p3" to the move, "intro" to "idle", and "phase2", "phase3" and "stagger"
- * to "phase". A boss whose looks have a fourth stage ({@link #lookStages()}: the First Ascendant's realm phases) adds
- * "idle_p4", the move's "_p4" and "phase4", which fall back the same way. The animation GameTest checks every boss's file
- * against this contract.
+ * to "phase". A boss with more looks ({@link #lookStages()}: the First Ascendant's five, his four realm phases and his
+ * ascended form) adds "idle_p4" and "idle_p5", the move's "_p4" and "_p5", and "phase4" and "phase5", which fall back
+ * the same way. The animation GameTest checks every boss's file against this contract.
  *
  * <p>Who plays what, by priority ({@link #animState}, from synced state, so a player who arrives late sees it too):
  * a scene (DEATH, INTRO, TRANSITION) on the "main" controller; else an attack, triggered by the server on the
@@ -2650,10 +2650,10 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
 
     /**
      * The walk's points for the timings file, for a boss that walks: {@code walk_speed}, its steady walking speed in
-     * each of its looks ({@link #lookStages()}: stages 1, 2 and 3, the First Ascendant's four realms; model pixels a
-     * second: {@link #walkSpeed} times 16 times 20), and {@code stage_size}, the render scale of each stage
-     * ({@link #stageSize}). The walk clips scale their strides by them, so planted feet stay
-     * planted at each stage's size and speed (tools/art/animkit/rig.py, {@code stride}).
+     * each of its looks ({@link #lookStages()}: stages 1, 2 and 3; the First Ascendant's four realms and his ascended
+     * form; model pixels a second: {@link #walkSpeed} times 16 times 20), and {@code stage_size}, the render scale of
+     * each stage ({@link #stageSize}). The walk clips scale their strides by them, so planted feet stay planted at each
+     * stage's size and speed (tools/art/animkit/rig.py, {@code stride}).
      */
     protected void exportWalk(BossTimings.Extras x) {
         double[] speed = new double[lookStages()];

@@ -6,6 +6,7 @@ import com.celestialascent.ascendant.finale.AscendedMoves;
 import com.celestialascent.ascendant.finale.Finale;
 import com.celestialascent.ascendant.finale.FinaleEdge;
 import com.celestialascent.ascendant.finale.FinaleHost;
+import com.celestialascent.ascendant.finale.FinaleMotion;
 import com.celestialascent.ascendant.finale.GiantMoves;
 import com.celestialascent.ascendant.finale.LastAscension;
 import com.celestialascent.ascendant.finale.RealmSeal;
@@ -490,22 +491,25 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         return CUT_POPS.getOrDefault(cutClip, List.of()).contains(nextClip) ? CUT_BLEND : super.cutBlendTicks(cutClip, next, nextClip);
     }
 
-    /** His full 2.0 set: the four realms' loops, the scenes, an own clip per attack. */
+    /** His full 2.0 set: the loops of his four realms and of his ascended form, the scenes, an own clip per attack. */
     @Override
     public boolean fullAnimationSet() {
         return true;
     }
 
     /**
-     * His walk's points for the timings file (walk_speed per stage, stage_size), which his walk clips are strided by, and
-     * the beats inside his attacks that his clips are keyed to: each strike, blink, lance pulse and star wave, the
-     * crescent's catch, the grasp's slash and the riposte's counter (tools/art asserts them, so a changed constant fails
-     * the art build instead of drifting off the clip); his cut pops ({@link #CUT_POPS}), and the stages each attack clip
-     * runs in at tier III ({@link #drawPhase}), which the art script's seams read.
+     * His walk's points for the timings file (walk_speed per stage, stage_size), which his walk clips are strided by;
+     * the flight's floor ({@code flight_floor}: {@link FinaleMotion#FLIGHT_FLOOR}, the least his feet stay over the
+     * islands in stage 5, which his stage-5 clips keep the blade and his cloth above); the beats inside his attacks
+     * that his clips are keyed to: each strike, blink, lance pulse and star wave, the crescent's catch, the grasp's
+     * slash and the riposte's counter (tools/art asserts them, so a changed constant fails the art build instead of
+     * drifting off the clip); his cut pops ({@link #CUT_POPS}), and the stages each attack clip runs in at tier III
+     * ({@link #drawPhase}), which the art script's seams read.
      */
     @Override
     protected void exportTimings(BossTimings.Extras x) {
         exportWalk(x);
+        x.point("flight_floor", new double[]{FinaleMotion.FLIGHT_FLOOR});
         x.beat("attack.crown_combo", "strikes", every(CROWN_WINDUP, STRIKE_EVERY, STRIKES));
         x.beat("attack.riposte_stance", "counter", RIPOSTE_WINDUP + RIPOSTE_WINDOW - 1);
         x.beat("attack.blink_chain", "blinks", every(EnderRealm.BLINK_WINDUP, EnderRealm.BLINK_EVERY, EnderRealm.BLINKS));

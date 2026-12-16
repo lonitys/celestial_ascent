@@ -304,8 +304,8 @@ public final class AscendantLookTests {
         CoreTests.eq(h, "idle_p3", titan.stageLoop("idle", 3), "capped at its third look, as phaseVariant");
         CoreTests.eq(h, "phase3", titan.transitionClip(3), "no fourth change for the ten");
         CoreTests.eq(h, List.of("phase4"), titan.animationChain("phase4"), "phase4 is nothing of theirs");
-        // Every other boss of the mod looks its clips up exactly as before his fourth look: three looks, the names of the
-        // three-look phaseVariant, the same fallbacks.
+        // Every other boss of the mod looks its clips up exactly as before his fourth and fifth looks: three looks, the
+        // names of the three-look phaseVariant, the same fallbacks.
         int others = 0;
         for (EntityType<?> type : BuiltInRegistries.ENTITY_TYPE) {
             if (!EntityType.getKey(type).getNamespace().equals(CelestialAscent.MODID)) continue;
