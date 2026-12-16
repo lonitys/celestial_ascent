@@ -7,6 +7,7 @@ import com.celestialascent.ascendant.finale.Finale;
 import com.celestialascent.ascendant.finale.FinaleEdge;
 import com.celestialascent.ascendant.finale.FinaleHost;
 import com.celestialascent.ascendant.finale.GiantMoves;
+import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.ascendant.realm.ElementsRealm;
 import com.celestialascent.ascendant.realm.ElementsRealm.Element;
 import com.celestialascent.ascendant.realm.EnderRealm;
@@ -494,11 +495,22 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
 
     /**
      * His Void echoes (wraiths, no boss minions: {@link Echoes}) are his allies too, as his minions are (decision E4f):
-     * their blows on him and his on them are refused.
+     * their blows on him and his on them are refused. So are his realm seals: his zones and blasts never strike them.
      */
     @Override
     public boolean isAlly(Entity e) {
-        return super.isAlly(e) || (e instanceof VoidWraith w && getUUID().equals(w.sovereignId()));
+        return super.isAlly(e) || (e instanceof VoidWraith w && getUUID().equals(w.sovereignId()))
+                || (e instanceof RealmSeal s && getUUID().equals(s.ownerId()));
+    }
+
+    /**
+     * A realm seal's health now (decision G): {@link RealmSeal#BASE_HEALTH} at tier I, solo, Standard, times his group's
+     * health factor (his max health over the max health without the per-player bonus, {@link #healBase()}) and his tier's
+     * health multiplier.
+     */
+    public float sealHealth() {
+        double group = healBase() > 0 ? getMaxHealth() / healBase() : 1;
+        return (float) (RealmSeal.BASE_HEALTH * group * activeTier().health());
     }
 
     // ---- the base kit (Task 10, decisions E3, E5, E6) -----------------------------------------
@@ -1579,8 +1591,9 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
      * His death: once it has really come (an event may cancel it), his echoes vanish ({@link Echoes#vanish}); the echoes
      * vanished at the break already (its teardown), and this takes any left of a death in a realm. The framework's death
      * has sent his minions off by then, an echo among them discarded ({@link BossMinion#dieWithBoss}); this takes his Void
-     * wraiths. His blade lets its element go: a dying knight takes no AI step to sync it ({@link #customServerAiStep}), so
-     * one killed in the Elements realm would hold its colour through his DEATH scene.
+     * wraiths. He lets his realm seals go (each is discarded on its next tick). His blade lets its element go: a dying
+     * knight takes no AI step to sync it ({@link #customServerAiStep}), so one killed in the Elements realm would hold its
+     * colour through his DEATH scene.
      */
     @Override
     public void die(DamageSource src) {
@@ -1588,15 +1601,20 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         super.die(src);
         if (!level().isClientSide && !wasDead && dead) {
             Echoes.vanish(this);
+            finale.letSealsGo();
             setBladeElement((byte) -1);
         }
     }
 
-    /** Removed for good (not unloaded): his echoes go with him at once, as the framework sends his minions off. */
+    /**
+     * Removed for good (not unloaded): his echoes go with him at once, as the framework sends his minions off, and he lets
+     * his realm seals go (each is discarded on its next tick).
+     */
     @Override
     public void remove(RemovalReason reason) {
         if (!level().isClientSide && reason != RemovalReason.UNLOADED_TO_CHUNK && reason != RemovalReason.UNLOADED_WITH_PLAYER) {
             Echoes.vanish(this);
+            finale.letSealsGo();
         }
         super.remove(reason);
     }

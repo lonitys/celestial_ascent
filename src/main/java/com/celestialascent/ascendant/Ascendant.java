@@ -1,6 +1,7 @@
 package com.celestialascent.ascendant;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.compat.Emc;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.Content;
@@ -34,10 +35,15 @@ public final class Ascendant {
     public static final DeferredHolder<EntityType<?>, EntityType<FirstAscendant>> FIRST_ASCENDANT = CAReg.ENTITIES.register("first_ascendant",
             () -> EntityType.Builder.of(FirstAscendant::new, MobCategory.MONSTER).sized(0.9f, 3.0f).fireImmune().clientTrackingRange(12)
                     .build("first_ascendant"));
+    /** A realm seal of his Last Ascension (spec §2.4): orbits him as he charges; players break it. Never saved. */
+    public static final DeferredHolder<EntityType<?>, EntityType<RealmSeal>> REALM_SEAL = CAReg.ENTITIES.register("realm_seal",
+            () -> EntityType.Builder.<RealmSeal>of(RealmSeal::new, MobCategory.MISC).sized(1.0f, 1.0f).fireImmune()
+                    .clientTrackingRange(12).updateInterval(1).build("realm_seal"));
 
     @SubscribeEvent
     public static void attributes(EntityAttributeCreationEvent e) {
         e.put(FIRST_ASCENDANT.get(), FirstAscendant.attributes().build());
+        e.put(REALM_SEAL.get(), RealmSeal.attributes().build());
     }
 
     /** Loads the registry entries (from the mod's constructor) and sets the Spark's EMC above the Trial Star's (decision F). */

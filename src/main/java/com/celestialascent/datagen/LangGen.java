@@ -613,6 +613,7 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.zenith.sky_bound", "The First Ascendant binds the sky.");
         add("message.celestialascent.zenith.sky_free", "The sky is free");
         add("message.celestialascent.zenith.edge", "The Zenith ends here");
+        add("entity.celestialascent.realm_seal", "Realm Seal");
         add("message.celestialascent.hint.riposte_stance", "His blade is raised: hold back, every blow is answered!");
         add("message.celestialascent.hint.blade_frost", "His blade turns to frost: its hits slow!");
         add("message.celestialascent.hint.blade_tide", "His blade turns to tide: its hits throw you back!");

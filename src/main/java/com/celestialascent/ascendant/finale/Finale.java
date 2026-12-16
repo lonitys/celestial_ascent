@@ -16,7 +16,9 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 /**
  * The First Ascendant's ascended form (spec §2.3, §2.4; decisions C, D, F): what his stage 5 keeps and what it does on
@@ -75,6 +77,8 @@ public final class Finale {
     private boolean shadowedRun;
     /** The soft edge of his aerial arena, its holds and its lines. */
     private final FinaleEdge edge;
+    /** The seals he raised and keeps (not saved: the Last Ascension's, which ends at a reload). */
+    private final List<UUID> seals = new ArrayList<>();
 
     public Finale(FinaleHost host) {
         this.host = host;
@@ -125,6 +129,24 @@ public final class Finale {
     /** The soft edge of his aerial arena (FirstAscendant.tick runs it on each of his server ticks). */
     public FinaleEdge edge() {
         return edge;
+    }
+
+    public void keepSeal(UUID seal) {
+        if (!seals.contains(seal)) seals.add(seal);
+    }
+
+    public boolean keepsSeal(UUID seal) {
+        return seals.contains(seal);
+    }
+
+    /** He keeps no seal any more: each is discarded on its next tick (RealmSeal.tick). */
+    public void letSealsGo() {
+        seals.clear();
+    }
+
+    /** The seals he keeps (a copy). */
+    public List<UUID> seals() {
+        return List.copyOf(seals);
     }
 
     /** The flight's centre: the throne's C when he ascended on one (its floor's top at C.y - 1), else his home. */
