@@ -3360,8 +3360,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      *   <li>the boss destroyed during the scene, before the payout ({@link #remove} while {@link #lootPending} is set:
      *       discarded, killed by a command, an entity clearer); not on a chunk unload or a change of dimension (no
      *       {@code shouldDestroy}), as such a boss resumes its scene where it is loaded again and pays then;</li>
-     *   <li>the payout itself ({@link #finishDeath}), for every claim it dropped no trophy for ({@link #trophiesPaid}): with
-     *       {@code doMobLoot} off vanilla skips the loot table, and the trophy with it.</li>
+     *   <li>the payout itself ({@link #finishDeath}), for every claim it dropped no trophy for ({@link #trophiesPaid}), or
+     *       handed none over (a recipient {@link #giveLoot} refused: the First Ascendant's payout to one gone from his
+     *       arena): with {@code doMobLoot} off vanilla skips the loot table, and the trophy with it.</li>
      * </ul>
      * A recipient offline then keeps the claim (a known limit, BALANCE.md).
      */
@@ -3649,8 +3650,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             if (minorBoss || lootRecipients == null) continue;
             AscensionTier paid = deathTier != null ? deathTier : activeTier(); // the tier it died at; the fallback is an old save
             for (ItemStack stack : AscensionRewards.forWin(bossId(), paid, ascensionTrophies.contains(id))) {
-                if (stack.is(AscensionItems.TROPHY_ITEM.get())) trophiesPaid.add(id); // its claim is kept (releaseUnpaidTrophies)
-                giveLoot(sl, id, sp, here, stack);
+                boolean trophy = stack.is(AscensionItems.TROPHY_ITEM.get());
+                // Its claim is kept only when the trophy was handed over; a refused one is given back (releaseUnpaidTrophies).
+                if (giveLoot(sl, id, sp, here, stack) && trophy) trophiesPaid.add(id);
             }
         }
     }
@@ -3660,10 +3662,13 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * ({@link #giveOwned}), else at the drop spot, owned by them, as every boss has always done. The First Ascendant
      * overrides it in a Zenith run: each participant's loot goes through the Trial's give/owe path, never dropped (the XP
      * orbs, and the plain loot drop when no participant qualifies, still land at the drop spot, as for any boss).
+     * Returns whether it handed the stack over (always, here): an override that refuses a recipient answers false, so that
+     * recipient's trophy claim is given back ({@link #releaseUnpaidTrophies}).
      */
-    protected void giveLoot(ServerLevel sl, UUID id, @org.jetbrains.annotations.Nullable ServerPlayer sp, boolean here, ItemStack stack) {
+    protected boolean giveLoot(ServerLevel sl, UUID id, @org.jetbrains.annotations.Nullable ServerPlayer sp, boolean here, ItemStack stack) {
         if (here) giveOwned(sl, sp, stack);
         else hold(dropOwned(sl, id, dropSpot.pos(), stack), dropSpot).lifespan = OWNED_AT_BOSS_LIFESPAN;
+        return true;
     }
 
     /** Drops let go deeper than this (blocks) above their ground count as having none ({@link #landingGround}). */

@@ -373,6 +373,8 @@ final class TrialTestKit {
     static final int K_BLINK_GIANT = 146;
     /** The Last Ascension on thrones of their own (its blast fills the box): seals and waves, the stagger, its cleanup, the push. */
     static final int K_ULT_SEALS = 147, K_ULT_STAGGER = 148, K_ULT_CLEANUP = 149, K_ULT_PUSH = 150;
+    /** Tiers and rewards: a refused participant's trophy claim; the finale at tiers III and IV. */
+    static final int K_TROPHY_RELEASE = 151, K_TIERS_FINALE = 152;
     /** The giants on a throne: Blink Chain broken off at a point taken after its warning, and one planned short. */
     static final int K_BLINK_BREAK = 163;
 
