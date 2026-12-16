@@ -5,9 +5,11 @@ import com.celestialascent.ascendant.realm.RealmHost;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.core.Fx2;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * What his ascended form (its state {@link Finale}, its flight {@link FinaleMotion}, its moves) asks of the First
@@ -43,7 +45,9 @@ public interface FinaleHost extends RealmHost {
 
     /**
      * What element {@code el} does to {@code e}, struck by {@code damage} (the Elements realm's rider, ElementsRealm.elementOn):
-     * frost slows, the tide throws away from {@code from}, the storm jumps to the nearest other player, magma burns.
+     * frost slows, the tide throws away from {@code from}, the storm jumps to the nearest other player that {@code jumpTo}
+     * accepts, magma burns. The caller's attack must have made a fresh record as it started ({@link RealmHost#freshStrikes},
+     * as {@link FinaleMoves#begin} does), or the last attack's spent jump suppresses this one's.
      */
-    void elementOn(ElementsRealm.Element el, LivingEntity e, float damage, Vec3 from);
+    void elementOn(ElementsRealm.Element el, LivingEntity e, float damage, Vec3 from, Predicate<? super Player> jumpTo);
 }

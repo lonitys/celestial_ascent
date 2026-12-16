@@ -118,8 +118,8 @@ public final class FinaleEdge {
      * its players.
      */
     private List<Player> strayRunners(ServerLevel sl, BlockPos c) {
-        UUID link = TrialRuns.runLink(host.boss());
-        TrialRun run = link != null ? TrialRuns.get(sl.getServer()).byId(link) : null;
+        if (TrialRuns.runLink(host.boss()) == null) return List.of(); // off a run: the store is not looked up
+        TrialRun run = TrialRuns.get(sl.getServer()).runOf(host.boss());
         if (run == null) return List.of();
         List<Player> out = new ArrayList<>();
         for (UUID id : run.active()) {

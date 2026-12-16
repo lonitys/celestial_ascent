@@ -13,12 +13,14 @@ import com.celestialascent.zenith.ZenithArena;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -30,7 +32,13 @@ import static com.celestialascent.ascendant.KnightMotion.flat;
 /**
  * His giant variants of his realms' moves (spec §2.4): Fourfold Cascade, Starfall, Blink Chain and Void Grasp, each its
  * own attack, made for the islands and the giant (decision G). On a throne they read the islands' geometry
- * (ZenithArena); off one, positions round his target (decision F).
+ * (ZenithArena); off one, positions round his target (decision F). The islands a move takes beside its target's are
+ * {@link #islandsBeside}: for a target on the central island those nearest the target's own spot, so no side of the
+ * islands is always spared.
+ * <p>Every hit lands inside a warning that stands on its tick, the cascade's storm jump too: it jumps only to a player
+ * standing in one of the cascade's circles whose warning still stands (the storm's own or the magma's after it). At
+ * the giant's scale the next island lies 3 blocks off, within the storm's reach of 6, and B3a's free jump would strike
+ * a player there under no warning; B3a's own cascade keeps it.
  */
 public final class GiantMoves extends FinaleMoves {
     public GiantMoves(FinaleHost host) {
@@ -38,21 +46,26 @@ public final class GiantMoves extends FinaleMoves {
     }
 
     /**
-     * Fourfold Cascade, giant: four circles of an island's size (the target's island and the three nearest it; off a
-     * throne the target and three spots OUTER_DISTANCE round it, OUTER_RADIUS each), frost, tide, storm, magma, one every
-     * CASCADE_EVERY ticks from the impact.
+     * Fourfold Cascade, giant: CASCADE_CIRCLES circles, one per element (frost, tide, storm, magma), one every
+     * CASCADE_EVERY ticks from the impact, each an island's size: the target's island and the three beside it
+     * ({@link #islandsBeside}), each circle its island's radius and CASCADE_RIM more (an island's outermost blocks
+     * reach half a block past its radius, a column counting by its centre, so the warning covers all of its top); off a
+     * throne the target and three spots OUTER_DISTANCE round it, OUTER_RADIUS each.
      */
-    public static final int CASCADE_WINDUP = 24, CASCADE_EVERY = 10, CASCADE_ACTIVE = 32, CASCADE_RECOVERY = 14;
+    public static final int CASCADE_WINDUP = 24, CASCADE_EVERY = 10, CASCADE_ACTIVE = 32, CASCADE_RECOVERY = 14, CASCADE_CIRCLES = 4;
+    public static final double CASCADE_RIM = 0.5;
     /**
      * Starfall, giant: STARFALL_WAVES waves, one every STARFALL_EVERY ticks from the impact; a circle of STARFALL_RADIUS
-     * under each enemy player within STARFALL_REACH over the target's island or the two nearest it (off a throne: every
-     * one), STARFALL_SCATTER more at random on each of those islands; its stars fall through STARFALL_HEIGHT of air.
+     * under each enemy player its stars can reach: on a throne each in the arena over the target's island or the two
+     * beside it ({@link #islandsBeside}), STARFALL_SCATTER more at random on each of those islands; off a throne each
+     * within STARFALL_REACH of him. Its stars fall through STARFALL_HEIGHT of air: a flier higher over the floor gets no
+     * circle, as none could strike them.
      */
     public static final int STARFALL_WINDUP = 18, STARFALL_EVERY = 14, STARFALL_ACTIVE = 30, STARFALL_RECOVERY = 14, STARFALL_WAVES = 3, STARFALL_SCATTER = 2;
     public static final double STARFALL_RADIUS = 3, STARFALL_HEIGHT = 24, STARFALL_REACH = 40;
     /**
      * Blink Chain, giant: BLINKS blinks, one every BLINK_EVERY ticks from the impact, to points at his hover height over
-     * the target's island (its spot nearest the target) and the two islands nearest it (off a throne: over the target and
+     * the target's island (its spot nearest the target) and the two islands beside it (off a throne: over the target and
      * BLINK_SPREAD to either side of it, across his aim), each cutting the warned ground line from where he was (BLINK_HALF
      * to each side), up his body.
      */
@@ -68,9 +81,9 @@ public final class GiantMoves extends FinaleMoves {
     public static final int GRASP_WINDUP = 14, GRASP_PULL = 60, GRASP_ACTIVE = 62, GRASP_RECOVERY = 16;
     public static final double GRASP_REACH = 20, GRASP_RADIUS = 9, GRASP_LAND_PULL = 0.0937;
 
-    /** The running cascade's four circles (centre, radius) and whom it struck (each player once over all four). */
-    private final Vec3[] cascade = new Vec3[4];
-    private final double[] cascadeRadius = new double[4];
+    /** The running cascade's circles (centre, radius) and whom it struck (each player once over all of them). */
+    private final Vec3[] cascade = new Vec3[CASCADE_CIRCLES];
+    private final double[] cascadeRadius = new double[CASCADE_CIRCLES];
     private Set<UUID> cascadeHits = new HashSet<>();
     /** The running starfall: its islands (none off a throne), its next wave's spots and the waves it has struck. */
     private List<Integer> starIslands = List.of();
@@ -97,6 +110,22 @@ public final class GiantMoves extends FinaleMoves {
         return List.copyOf(others.subList(0, Math.min(n, others.size())));
     }
 
+    /**
+     * The {@code n} islands a giant move takes beside island {@code k}, its target's, for a target at (dx, dz) from C's
+     * column centre: an outer island's nearest ({@link #nearestIslands}); the central island's the outer islands nearest
+     * the target's own spot, ties (all six lie OUTER_DISTANCE from C) broken at random by {@code random}, so neither a
+     * target at C nor one anywhere on the central island leaves the same islands always spared. Nearest first.
+     */
+    public static List<Integer> islandsBeside(int k, int n, double dx, double dz, RandomSource random) {
+        if (k != 0) return nearestIslands(k, n);
+        List<Integer> outer = new ArrayList<>();
+        for (int j = 1; j < ZenithArena.ISLANDS; j++) outer.add(j);
+        for (int i = outer.size() - 1; i > 0; i--) Collections.swap(outer, i, random.nextInt(i + 1));
+        // A stable sort: ties keep the shuffled order.
+        outer.sort(Comparator.comparingLong(j -> Math.round(Math.hypot(dx - ZenithArena.islandCentre(j).x, dz - ZenithArena.islandCentre(j).z) * 1000)));
+        return List.copyOf(outer.subList(0, Math.min(n, outer.size())));
+    }
+
     @Override
     public void registerMoves(List<BossAttack> attacks) {
         // Four island-sized circles strike one after another, one per element, each with its rider: what erupts from the
@@ -108,7 +137,7 @@ public final class GiantMoves extends FinaleMoves {
                     begin(i);
                     cascadeHits = new HashSet<>();
                     placeCascade(t);
-                    for (int j = 0; j < 4; j++) {
+                    for (int j = 0; j < CASCADE_CIRCLES; j++) {
                         host.telegraph(Telegraph.circle(cascade[j], cascadeRadius[j]), Element.values()[j].colour, untilHitAt(CASCADE_WINDUP + j * CASCADE_EVERY));
                     }
                     host.playSound(SoundEvents.EVOKER_PREPARE_SUMMON, 2f, 0.7f);
@@ -116,7 +145,7 @@ public final class GiantMoves extends FinaleMoves {
                 .onImpact((b, t, i) -> cascadeCircle(0))
                 .onTick((b, t, i) -> {
                     int k = i - CASCADE_WINDUP;
-                    if (k > 0 && k % CASCADE_EVERY == 0 && k / CASCADE_EVERY < 4) cascadeCircle(k / CASCADE_EVERY);
+                    if (k > 0 && k % CASCADE_EVERY == 0 && k / CASCADE_EVERY < CASCADE_CIRCLES) cascadeCircle(k / CASCADE_EVERY);
                 }));
 
         // Stars fall into circles over his target's island and its neighbours, one following each player there, three
@@ -176,76 +205,81 @@ public final class GiantMoves extends FinaleMoves {
                 }));
     }
 
-    /** The island under a creature on a throne (its disc's nearest for one over air), -1 off one. */
-    private int islandOf(LivingEntity e) {
-        if (!host.finale().onThrone()) return -1;
+    /** {@link #islandsBeside} island {@code k0} for target {@code t}, ties broken by his random source. */
+    private List<Integer> beside(int k0, int n, LivingEntity t) {
         BlockPos c = host.finale().centre();
-        return ZenithArena.islandOf(e.getX() - (c.getX() + 0.5), e.getZ() - (c.getZ() + 0.5));
+        return islandsBeside(k0, n, t.getX() - (c.getX() + 0.5), t.getZ() - (c.getZ() + 0.5), host.getRandom());
     }
 
-    /** Island k's centre on the throne's floor (C.y). */
-    private Vec3 islandFloor(int k) {
-        BlockPos c = host.finale().centre();
-        Vec3 o = ZenithArena.islandCentre(k);
-        return new Vec3(c.getX() + 0.5 + o.x, c.getY(), c.getZ() + 0.5 + o.z);
-    }
-
-    /** The cascade's four circles: the target's island and the three nearest it; off a throne round the target. */
+    /** The cascade's circles: the target's island and the three beside it, past each island's rim; off a throne round the target. */
     private void placeCascade(LivingEntity t) {
         int k0 = islandOf(t);
         if (k0 >= 0) {
             List<Integer> islands = new ArrayList<>(List.of(k0));
-            islands.addAll(nearestIslands(k0, 3));
-            for (int j = 0; j < 4; j++) {
+            islands.addAll(beside(k0, CASCADE_CIRCLES - 1, t));
+            for (int j = 0; j < CASCADE_CIRCLES; j++) {
                 cascade[j] = islandFloor(islands.get(j));
-                cascadeRadius[j] = ZenithArena.islandRadius(islands.get(j));
+                cascadeRadius[j] = ZenithArena.islandRadius(islands.get(j)) + CASCADE_RIM;
             }
             return;
         }
         Vec3 at = ground(t.position()), aim = flat(host.position(), t.position());
         cascade[0] = at;
         cascadeRadius[0] = ZenithArena.OUTER_RADIUS;
-        for (int j = 1; j < 4; j++) {
+        for (int j = 1; j < CASCADE_CIRCLES; j++) {
             cascade[j] = ground(at.add(aim.yRot((float) Math.toRadians(90 * j)).scale(ZenithArena.OUTER_DISTANCE)));
             cascadeRadius[j] = ZenithArena.OUTER_RADIUS;
         }
     }
 
     /**
-     * Cascade circle j: its element erupts from the floor (a hazard), each player once over the four, the element riding
-     * on each hit that lands (out of the circle for the tide); the last circle is the shadow a charged run leaves.
+     * Cascade circle j: its element erupts from the floor (a hazard), each player once over all the circles, the element
+     * riding on each hit that lands (out of the circle for the tide; the storm's jump only into a circle still warned:
+     * {@link #inWarnedCircle}); the last circle is the shadow a charged run leaves.
      */
     private void cascadeCircle(int j) {
         Element el = Element.values()[j];
         Telegraph circle = Telegraph.circle(cascade[j], cascadeRadius[j]);
         float damage = shadowed() ? AscendantDamage.CASCADE_GIANT_SHADOWED : AscendantDamage.CASCADE_GIANT;
         for (LivingEntity e : host.enemiesIn(circle)) {
-            if (host.land(e, damage, cascadeHits, true) == RealmHost.Landing.LANDED) host.elementOn(el, e, damage, cascade[j]);
+            if (host.land(e, damage, cascadeHits, true) == RealmHost.Landing.LANDED) host.elementOn(el, e, damage, cascade[j], p -> inWarnedCircle(p, j));
         }
         host.dust(cascade[j].add(0, 0.3, 0), el.colour, 40, cascadeRadius[j] * 0.5);
         host.playSound(SoundEvents.GENERIC_EXPLODE.value(), 2f, 1.2f);
-        if (j == 3) host.leaveShadow(circle, damage, true, 0);
+        if (j == CASCADE_CIRCLES - 1) host.leaveShadow(circle, damage, true, 0);
     }
 
-    /** The starfall's islands: the target's and the two nearest it; none off a throne (then every player near is followed). */
+    /**
+     * Whether {@code p} stands in a cascade circle whose warning still stands on circle {@code j}'s tick: circle j's own
+     * (it stands on its hit) or a later one's (each stands to its own hit); an earlier circle's has gone.
+     */
+    private boolean inWarnedCircle(Player p, int j) {
+        for (int i = j; i < CASCADE_CIRCLES; i++) if (Telegraph.circle(cascade[i], cascadeRadius[i]).contains(p.position())) return true;
+        return false;
+    }
+
+    /** The starfall's islands: the target's and the two beside it; none off a throne (then every player near is followed). */
     private List<Integer> starIslands(LivingEntity t) {
         int k0 = islandOf(t);
         if (k0 < 0) return List.of();
         List<Integer> out = new ArrayList<>(List.of(k0));
-        out.addAll(nearestIslands(k0, 2));
+        out.addAll(beside(k0, 2, t));
         return List.copyOf(out);
     }
 
     /**
      * The next wave's circles, their warning standing to its fall on attack tick {@code hit}: one under each enemy player
-     * near (over the starfall's islands, on a throne), and on a throne a few at random on each of those islands.
+     * its stars can reach ({@link #starsReach}): on a throne each in the arena over the starfall's islands, however far
+     * from him, and a few at random on each of those islands; off a throne each within STARFALL_REACH of him.
      */
     private void markStarfall(int hit) {
         starfallSpots.clear();
-        for (Player p : host.playersNear(STARFALL_REACH)) {
+        List<Player> players = host.finale().onThrone() ? host.finale().playersInArena() : host.playersNear(STARFALL_REACH);
+        for (Player p : players) {
             if (!host.isEnemy(p)) continue;
             if (!starIslands.isEmpty() && !starIslands.contains(islandOf(p))) continue;
-            starfallSpots.add(ground(p.position()));
+            Vec3 under = ground(p.position());
+            if (starsReach(p, under)) starfallSpots.add(under);
         }
         for (int k : starIslands) {
             Vec3 o = islandFloor(k);
@@ -256,6 +290,16 @@ public final class GiantMoves extends FinaleMoves {
             }
         }
         for (Vec3 s : starfallSpots) host.telegraph(Telegraph.circle(s, STARFALL_RADIUS), Realm.STARS.colour(), untilHitAt(hit));
+    }
+
+    /**
+     * Whether the stars falling into a circle on {@code under} can reach {@code p} there: the column a wave strikes
+     * (CelestialBoss.enemiesInColumn), from Telegraph.HEIGHT_RANGE under the floor to STARFALL_HEIGHT over it. A flier
+     * above it gets no circle, a warning that could never strike (flying that high is a fair dodge).
+     */
+    private static boolean starsReach(Player p, Vec3 under) {
+        double dy = p.getY() - under.y;
+        return dy >= -Telegraph.HEIGHT_RANGE && dy < STARFALL_HEIGHT;
     }
 
     /**
@@ -280,15 +324,15 @@ public final class GiantMoves extends FinaleMoves {
 
     /**
      * The chain's points, at his hover height ({@link FinaleMotion#HOVER_HEIGHT}) inside his bounds: over the target's
-     * island (its spot nearest the target, {@link Finale#islandSpot}) and the two islands nearest it, over their centres;
-     * off a throne over the target and {@link #BLINK_SPREAD} to either side of it, across his aim.
+     * island (its spot nearest the target, {@link Finale#islandSpot}) and the two islands beside it ({@link #islandsBeside}),
+     * over their centres; off a throne over the target and {@link #BLINK_SPREAD} to either side of it, across his aim.
      */
     private void placeBlinks(LivingEntity t) {
         FinaleMotion m = host.finale().motion();
         blinkTo[0] = host.position();
         int k0 = islandOf(t);
         if (k0 >= 0) {
-            List<Integer> next = nearestIslands(k0, 2);
+            List<Integer> next = beside(k0, 2, t);
             blinkTo[1] = m.clamp(host.finale().islandSpot(k0, t.position()).add(0, FinaleMotion.HOVER_HEIGHT, 0));
             blinkTo[2] = m.clamp(islandFloor(next.get(0)).add(0, FinaleMotion.HOVER_HEIGHT, 0));
             blinkTo[3] = m.clamp(islandFloor(next.get(1)).add(0, FinaleMotion.HOVER_HEIGHT, 0));

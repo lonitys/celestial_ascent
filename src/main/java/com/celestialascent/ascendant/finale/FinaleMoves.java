@@ -1,6 +1,9 @@
 package com.celestialascent.ascendant.finale;
 
 import com.celestialascent.boss.BossAttack;
+import com.celestialascent.zenith.ZenithArena;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.List;
@@ -62,6 +65,21 @@ public abstract class FinaleMoves {
     /** The ground a stage-5 zone lies on under {@code p} ({@link Finale#finaleGround}): never from his height in flight. */
     protected Vec3 ground(Vec3 p) {
         return host.finale().finaleGround(p);
+    }
+
+    /**
+     * The island under {@code e} on a throne (ZenithArena.islandOf: the island whose disc lies nearest, so a flier's over
+     * the gaps too), or -1 off one.
+     */
+    protected int islandOf(LivingEntity e) {
+        if (!host.finale().onThrone()) return -1;
+        BlockPos c = host.finale().centre();
+        return ZenithArena.islandOf(e.getX() - (c.getX() + 0.5), e.getZ() - (c.getZ() + 0.5));
+    }
+
+    /** Island {@code k}'s centre on the throne's floor (C.y). */
+    protected Vec3 islandFloor(int k) {
+        return Vec3.atBottomCenterOf(host.finale().centre()).add(ZenithArena.islandCentre(k));
     }
 
     /**

@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.UUID;
 
 import static com.celestialascent.ascendant.FirstAscendant.GOLD;
@@ -173,8 +174,19 @@ public final class ElementsRealm extends KnightRealm {
      * player, magma leaves a burning patch at the feet. The blade's rider throws away from him; a cascade circle's
      * element, the move's own effect, throws out of its circle. His giant cascade's circles carry their element through
      * it too (GiantMoves).
+     * <p>The storm's jump is once an attack and never to a player the attack has struck, read from the running attack's
+     * record ({@link RealmHost#strikes}): the caller's attack must have made a fresh record as it started
+     * ({@link RealmHost#freshStrikes}), or the last attack's spent jump suppresses this one's.
      */
     public void elementOn(Element el, LivingEntity e, float damage, Vec3 from) {
+        elementOn(el, e, damage, from, p -> true);
+    }
+
+    /**
+     * {@link #elementOn(Element, LivingEntity, float, Vec3)}, the storm jumping only to a player {@code jumpTo} accepts
+     * (his giant cascade's: one standing in a circle whose warning still stands).
+     */
+    public void elementOn(Element el, LivingEntity e, float damage, Vec3 from, Predicate<? super Player> jumpTo) {
         switch (el) {
             case FROST -> e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, FROST_TICKS, 1), host.boss());
             case TIDE -> {
@@ -185,19 +197,22 @@ public final class ElementsRealm extends KnightRealm {
                 }
                 BossKnockback.knockback(e, TIDE_KNOCKBACK, dx, dz);
             }
-            case STORM -> stormJump(e, damage);
+            case STORM -> stormJump(e, damage, jumpTo);
             case MAGMA -> magmaPatch(e.position());
         }
     }
 
-    /** Storm (spec §2.2): once an attack, to the nearest other player within 6 the attack has not hit, at half (never under 11). */
-    private void stormJump(LivingEntity from, float damage) {
+    /**
+     * Storm (spec §2.2): once an attack, to the nearest other player within 6 the attack has not hit (and {@code jumpTo}
+     * accepts), at half (never under 11).
+     */
+    private void stormJump(LivingEntity from, float damage, Predicate<? super Player> jumpTo) {
         Strikes strikes = host.strikes();
         if (strikes.jumped) return;
         Player next = null;
         double best = STORM_REACH * STORM_REACH;
         for (Player p : host.level().players()) {
-            if (p == from || !host.isEnemy(p) || strikes.struck.contains(p.getUUID())) continue;
+            if (p == from || !host.isEnemy(p) || strikes.struck.contains(p.getUUID()) || !jumpTo.test(p)) continue;
             double d = p.distanceToSqr(from);
             if (d <= best) {
                 best = d;

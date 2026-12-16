@@ -81,6 +81,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
@@ -1519,8 +1520,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     }
 
     @Override
-    public void elementOn(Element el, LivingEntity e, float damage, Vec3 from) {
-        elements.elementOn(el, e, damage, from);
+    public void elementOn(Element el, LivingEntity e, float damage, Vec3 from, Predicate<? super Player> jumpTo) {
+        elements.elementOn(el, e, damage, from, jumpTo);
     }
 
     /**

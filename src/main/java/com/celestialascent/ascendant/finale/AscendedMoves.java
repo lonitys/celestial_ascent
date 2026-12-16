@@ -125,10 +125,10 @@ public final class AscendedMoves extends FinaleMoves {
                 .range(0, 48).cooldown(160).weight(10).noAnimation()
                 .windup(DIVE_WINDUP).active(DIVE_ACTIVE).recovery(DIVE_RECOVERY)
                 // Not picked for a spot his bounds keep him from (only off a throne): he would spend the move on nothing.
-                .when((b, t) -> !clampedDive(diveSpot(t, islandUnder(t))))
+                .when((b, t) -> !clampedDive(diveSpot(t, islandOf(t))))
                 .onStart((b, t, i) -> {
                     begin(i);
-                    diveIsland = islandUnder(t);
+                    diveIsland = islandOf(t);
                     diveSpot = diveSpot(t, diveIsland);
                     diveFrom = host.position();
                     diveHigh = host.finale().motion().clamp(diveFrom.add(0, DIVE_RISE_HEIGHT, 0));
@@ -237,13 +237,6 @@ public final class AscendedMoves extends FinaleMoves {
         }
         e.hasImpulse = true;
         e.hurtMarked = true;
-    }
-
-    /** The island under a target (a flier's too: the island whose disc lies nearest), or -1 off a throne. */
-    private int islandUnder(LivingEntity t) {
-        if (!host.finale().onThrone()) return -1;
-        BlockPos c = host.finale().centre();
-        return ZenithArena.islandOf(t.getX() - (c.getX() + 0.5), t.getZ() - (c.getZ() + 0.5));
     }
 
     /**
