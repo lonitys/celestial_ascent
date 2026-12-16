@@ -32,12 +32,13 @@ frames a second before them (``LATE_FRAME``), into the loops of its realms and i
 take the blade below the floor or deeper than BODY_TOL into him, and one between postures or out of a loop or an
 attack's end may sweep it at most SWEEP_MAX beyond its shortest turn. The postures' sword triples (``POSE``) clear all
 of theirs. A cut lands mid-swing, which no single first frame clears from every frame of every attack: the death's and
-the change into Ender's lift the blade (``DEATH_SWORD``, ``PHASE_OPEN``), which clears 26 of the 77 cut seams with the
-realm changes', the break's and the stagger's own first frames. The other 51 the Java side pops instead of blending
+the change into Ender's lift the blade (``DEATH_SWORD``, ``PHASE_OPEN``), which clears 32 of the 87 cut seams with the
+realm changes', the break's and the stagger's own first frames. The other 55 the Java side pops instead of blending
 (FirstAscendant.CUT_POPS, CelestialBoss.cutBlendTicks; exported to the timings, ``CUT_POPS`` here): every cut into the
-stagger but Starfall's and the pulse's, and the worst blend of them would have taken the blade 14.4 below the floor
-(Blink Chain into the stagger) and 6.2 into him (the crescent into the stagger). So does an attack that ends early into
-a loop (the target lost), always, and the pulse at every end (its clip outlasts it). What that leaves, not checked here:
+stagger but Starfall's, the pulse's, Wing Gale's and Shadow Echo's, and the worst blend of them would have taken the
+blade 14.4 below the floor (Blink Chain into the stagger) and 6.2 into him (the crescent into the stagger). So does an
+attack that ends early into a loop (the target lost), always, and the pulse at every end (its clip outlasts it). What
+that leaves, not checked here:
 
 - a pop, and a scene clip that runs up to 5 ticks ahead of the effects the server times to it, in those cuts only;
 - a normal end blends from the frame the client shows as "main" takes over, which it judges by its own clock: a stop
@@ -224,6 +225,13 @@ def pose_part(c, key, t, side=-1):
 def stage_base(c):
     """A realm-only attack's posture, weighted by its stage weight (animkit.attacks)."""
     posed(c, c.stage, c.stage_w)
+
+
+def hold_guard(c):
+    """A stage-5 attack keeps his ascended guard under its own keys: the stage pose's fade (``stage_base``, by the clip's
+    ``ends``) filled back in, so ``POSE[4]`` stays whole through the clip and the keys (``R0``, ``BASE``: the guard) ride
+    on it. Its first and last frames are then idle_p5's (with ``hover_feet``)."""
+    posed(c, 4, lambda t: 1 - c.stage_w(t))
 
 
 def legs(c, hip=None, body_rot=None, feet=None, knee_out=None, planted=None):
@@ -1384,6 +1392,142 @@ ATTACK_CLIPS = (anim_crown_combo, anim_ascendant_lunge, anim_verdict, anim_ripos
                 anim_void_grasp, anim_void_rift)
 
 
+# ------------------------------------------------------------------------------------------------ his ascended moves
+
+# The sky over him: the blade held straight up from a fist raised high on his right (the realm changes' surge).
+SKY = Aim((0, 1, -0.04), (0, 0, -1))
+SKY_FIST = At((-9, 46.4, -2), (-172, 0, 10, -14))
+
+
+def anim_wing_gale():
+    """Wing Gale: he draws his wings up and back and leans back into them (to 14), then beats them forward together on
+    the impact (16), the gale leaving them, his chest driven forward and his left arm thrown out; the wings sweep back to
+    rest by 32. The guard held through it."""
+    c = attack_clip("wing_gale", 16, 4, 16, ends=(4, 32))
+    hold_guard(c)
+    rots(c, {
+        "torso": [(0, Z), (12, (-8, 0, 0)), (14, (-9, 0, 0), "in"), (16, (8, 0, 0), "lin"), (20, (8, 0, 0)), (32, Z), (36, Z)],
+        "neck": [(0, Z), (12, (4, 0, 0)), (16, (-6, 0, 0), "lin"), (20, (-6, 0, 0)), (32, Z), (36, Z)],
+    })
+    hip = T((0, Z), (14, (0, 0.6, 0.6)), (16, (0, -0.4, -0.8), "lin"), (20, (0, -0.4, -0.8)), (32, Z), (36, Z))
+    legs(c, hip=hip, feet=hover_feet(follow=hip))
+    for s, nm in SIDES:   # drawn up and back (y back, z up), then beaten forward and down, out to his flanks
+        rots(c, {f"b3b_wing_{nm}": [(0, Z), (12, M((0, 40, 30), s)), (14, M((0, 44, 34), s), "in"),
+                                    (16, M((0, -15, -25), s), "lin"), (20, M((0, -15, -25), s)), (32, Z), (36, Z)]})
+    arm(c, "left", [(0, R0), (14, ((-20, 0, -30), (-20, 0, 0))), (16, ((-60, 0, -10), (-30, 0, 0)), "lin"),
+                    (24, ((-60, 0, -10), (-30, 0, 0))), (34, R0), (36, R0)])
+    return finish(c)
+
+
+def anim_crown_dive():
+    """Crown Dive: as he rises (to 14) the blade goes up overhead, held there (to 22); the plunge (22, Java's beat) swings
+    it over and down before him, point first, on the impact (28) as he drives down onto the island, the knees tucked;
+    he stays low through the recovery and has his guard back by 52."""
+    c = attack_clip("crown_dive", 28, 4, 24, ends=(4, 52))
+    ATTACKS.beat(c.name, "plunge", (22,))
+    hold_guard(c)
+    rots(c, {
+        "torso": [(0, Z), (14, (-10, 0, 0)), (22, (-12, 0, 0)), (26, (6, 0, 0), "in"), (28, (12, 0, 0), "lin"),
+                  (34, (12, 0, 0)), (52, Z), (56, Z)],
+        "neck": [(0, Z), (14, (-4, 0, 0)), (22, (-4, 0, 0)), (28, (-14, 0, 0), "lin"), (34, (-14, 0, 0)), (52, Z), (56, Z)],
+    })
+    hip = T((0, Z), (28, (0, -1.5, -0.6), "lin"), (34, (0, -1.5, -0.6)), (52, Z), (56, Z))
+    legs(c, hip=hip, feet=hover_feet(follow=hip))
+    down = Aim((0.0, -0.75, -0.66), (1, 0, 0))
+    arm(c, "right", [(0, R0), (8, At((-10.5, 38.5, -3), (-150, 0, 20, -60))), (14, SKY_FIST), (22, SKY_FIST),
+                     (26, At((-5, 35, -13), (-110, 0, 0, -20)), "in"), (28, At((-5, 29, -14), (-80, 0, 0, 0)), "lin"),
+                     (34, At((-5, 29, -14), (-80, 0, 0, 0))), (44, At((-11, 28, -10), (-60, 0, 20, -20))), (52, R0),
+                     (56, R0)])
+    blade(c, [(0, BASE), (8, Aim((-0.55, 0.83, 0.1))), (14, SKY), (22, SKY), (26, Aim((0, -0.3, -0.95)), "in"),
+              (28, down, "lin"), (34, down), (44, Aim((-0.75, -0.25, -0.6))), (52, BASE), (56, BASE)])
+    arm(c, "left", [(0, R0), (14, ((-20, 0, -50), (-10, 0, 0))), (22, ((-20, 0, -50), (-10, 0, 0))),
+                    (28, ((30, 0, -30), (-20, 0, 0)), "lin"), (34, ((30, 0, -30), (-20, 0, 0))), (52, R0), (56, R0)])
+    return finish(c)
+
+
+def anim_shadow_echo():
+    """Shadow Echo: his left hand rises before him, open (10 to 14), as the Void's power gathers on it, and is clenched and
+    drawn to his chest on the impact (16): his next moves leave shadows. The guard held through it."""
+    c = attack_clip("shadow_echo", 16, 4, 12, ends=(4, 28))
+    hold_guard(c)
+    rots(c, {
+        "torso": [(0, Z), (10, (-4, 8, 0)), (14, (-5, 10, 0), "in"), (16, (6, -4, 0), "lin"), (20, (6, -4, 0)), (30, Z), (32, Z)],
+        "neck": [(0, Z), (10, (6, 10, 0)), (16, (-4, 0, 0), "lin"), (22, Z), (32, Z)],
+    })
+    hip = T((0, Z), (16, (0, -0.4, 0), "lin"), (30, Z), (32, Z))
+    legs(c, hip=hip, feet=hover_feet(follow=hip))
+    arm(c, "left", [(0, R0), (10, ((-110, 0, -20), (-30, 0, 0))), (14, ((-118, 0, -24), (-36, 0, 0)), "in"),
+                    (16, ((-50, 0, 20), (-110, 0, 0)), "lin"), (22, ((-50, 0, 20), (-110, 0, 0))), (30, R0), (32, R0)])
+    return finish(c)
+
+
+def anim_four_realm_beam():
+    """Four Realm Beam: he draws the blade back by his right shoulder (10) and levels it forward and down from his chest by
+    the windup's end (20); through the sweep (20 to 61) the blade follows the beam's foot from his right across to his
+    left at an even pace (Java's quarters at 20, 30, 40, 50: a realm's colour each), his wings spread wide and his trunk
+    turning with it; then the guard back by 76."""
+    c = attack_clip("four_realm_beam", 20, 41, 20, ends=(4, 76))
+    ATTACKS.beat(c.name, "quarters", (20, 30, 40, 50))
+    hold_guard(c)
+    rots(c, {
+        "torso": [(0, Z), (10, (-4, 14, 0)), (20, (4, 16, 0)), (61, (4, -16, 0), "lin"), (68, (2, -8, 0)), (76, Z), (81, Z)],
+        "neck": [(0, Z), (20, (2, -8, 0)), (61, (2, 8, 0), "lin"), (76, Z), (81, Z)],
+    })
+    hip = T((0, Z), (20, (0, -0.3, 0)), (61, (0, -0.3, 0)), (76, Z), (81, Z))
+    legs(c, hip=hip, feet=hover_feet(follow=hip))
+    right, mid, left = Aim((-0.55, -0.4, -0.73)), Aim((0.0, -0.45, -0.89)), Aim((0.55, -0.4, -0.73))
+    arm(c, "right", [(0, R0), (10, At((-12, 33, -4), (-120, 0, 30, -90))), (20, At((-3, 30, -14), (-80, 0, 10, -30))),
+                     (40, At((-1.5, 29.5, -14.5), (-80, 0, -5, -25)), "lin"), (61, At((0, 29, -14), (-80, 0, -20, -20)), "lin"),
+                     (68, At((-8, 28, -10), (-60, 0, 15, -20))), (76, R0), (81, R0)])
+    blade(c, [(0, BASE), (10, Aim((-0.9, 0.3, 0.3))), (20, right), (40, mid, "lin"), (61, left, "lin"),
+              (68, Aim((-0.6, -0.3, -0.74))), (76, BASE), (81, BASE)])
+    arm(c, "left", [(0, R0), (10, ((20, 0, -30), (-20, 0, 0))), (61, ((20, 0, -30), (-20, 0, 0))), (76, R0), (81, R0)])
+    for s, nm in SIDES:   # spread wide: raised, a little forward out of their sweep (clear of his left arm, drawn back)
+        rots(c, {f"b3b_wing_{nm}": [(0, Z), (16, M((0, -4, 18), s)), (61, M((0, -4, 18), s)), (72, Z), (81, Z)]})
+    return finish(c)
+
+
+def anim_final_ascension():
+    """The Last Ascension: rising to the zenith (to 20) he spreads his arms, the blade raised to the sky, his wings
+    spread full and his head thrown back; he holds it through the charge (20 to 176), a slow tremor running through him;
+    he gathers in (176) and flings his arms wide on each wave (180, 192: Java's beats), the second the wider; then he
+    lowers the blade into his guard by 218 (Java staggers him as the move ends)."""
+    c = attack_clip("final_ascension", 180, 14, 30, ends=(4, 218))
+    ATTACKS.beat(c.name, "waves", (180, 192))
+    hold_guard(c)
+    rots(c, {
+        "torso": [(0, Z), (20, (-12, 0, 0)), (60, (-13, 2, 0)), (100, (-12, -2, 0)), (140, (-13, 2, 0)), (172, (-12, 0, 0)),
+                  (176, (6, 0, 0), "in"), (180, (-14, 0, 0), "snap"), (188, (2, 0, 0)), (192, (-16, 0, 0), "snap"),
+                  (200, (-6, 0, 0)), (218, Z), (224, Z)],
+        "neck": [(0, Z), (20, (-16, 0, 0)), (172, (-16, 0, 0)), (176, (6, 0, 0), "in"), (180, (-16, 0, 0), "snap"),
+                 (192, (-18, 0, 0), "snap"), (210, (-6, 0, 0)), (218, Z), (224, Z)],
+    })
+    hip = T((0, Z), (20, (0, 0.6, 0)), (176, (0, -0.6, 0), "in"), (180, (0, 0.8, 0), "snap"), (192, (0, 1.0, 0), "snap"),
+            (218, Z), (224, Z))
+    legs(c, hip=hip, feet=hover_feet(follow=hip))
+    gather = At((-9, 35, -7), (-100, 0, 0, -80))
+    arm(c, "right", [(0, R0), (8, At((-11, 38.5, -4), (-150, 0, 20, -60))), (20, SKY_FIST), (176, SKY_FIST), (178, gather, "in"),
+                     (180, SKY_FIST, "snap"), (188, At((-9, 44, -3), (-165, 0, 10, -20))), (192, SKY_FIST, "snap"),
+                     (204, At((-8, 40, -6), (-140, 0, 10, -60))), (212, At((-11, 30, -9), (-60, 0, 20, -20))), (218, R0),
+                     (224, R0)])
+    blade(c, [(0, BASE), (8, Aim((-0.62, 0.78, 0.0))), (20, SKY), (176, SKY), (178, Aim((-0.35, 0.85, -0.4))), (180, SKY, "snap"),
+              (188, Aim((-0.2, 0.96, -0.2))), (192, SKY, "snap"), (204, Aim(_phase_mid(3))), (212, Aim((-0.7, -0.2, -0.68))),
+              (218, BASE), (224, BASE)])
+    wide, wider = ((-20, 0, -50), (-10, 0, 0)), ((-24, 0, -64), (-6, 0, 0))
+    arm(c, "left", [(0, R0), (20, wide), (176, wide), (178, ((-60, 0, -10), (-60, 0, 0)), "in"), (180, wide, "snap"),
+                    (188, wide), (192, wider, "snap"), (204, wide), (218, R0), (224, R0)])
+    # his wings spread full, fanned forward out of their sweep and raised (clear of his head thrown back), drawn back in
+    # (176), flung wide on each wave
+    for s, nm in SIDES:
+        rots(c, {f"b3b_wing_{nm}": [(0, Z), (20, M((0, -10, 14), s)), (176, M((0, -10, 14), s)),
+                                    (178, M((0, 10, -6), s), "in"), (180, M((0, -16, 14), s), "snap"),
+                                    (192, M((0, -20, 14), s), "snap"), (210, Z), (224, Z)]})
+    return finish(c)
+
+
+FINALE_CLIPS = (anim_wing_gale, anim_crown_dive, anim_shadow_echo, anim_four_realm_beam, anim_final_ascension)
+
+
 # ------------------------------------------------------------------------------------------------ loops
 
 IDLE_SECONDS = (4.0, 3.6, 3.2, 2.8, 3.0)
@@ -1760,12 +1904,12 @@ def anim_phase_legacy():
 
 def clips():
     """The 2.0 set: the four realms' loops and his ascended form's (the hover and the flight), the scenes (the break and
-    the death in the air with them), the 1.x "phase", and the attacks made to his timings (the postures' blends from rest
-    checked first)."""
+    the death in the air with them), the 1.x "phase", and the attacks made to his timings, his ascended moves with them
+    (the postures' blends from rest checked first)."""
     blend_check()
     intro = anim_intro()
     scene_blend_check(intro)
     return ([anim_idle_p(p) for p in range(4)] + [anim_idle_hover()] + [anim_walk_p(p) for p in range(4)] + [anim_fly()]
             + [intro] + [anim_phase_p(p) for p in (1, 2, 3)] + [anim_phase_break()]
             + [anim_death(), anim_stagger(), anim_phase_legacy()]
-            + [f() for f in ATTACK_CLIPS])
+            + [f() for f in ATTACK_CLIPS] + [f() for f in FINALE_CLIPS])

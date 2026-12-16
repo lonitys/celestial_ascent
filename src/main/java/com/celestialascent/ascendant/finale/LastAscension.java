@@ -57,7 +57,7 @@ public final class LastAscension extends FinaleMoves {
         // shield blocks it), his ultimate's damage: 3.5 m in two waves with every seal intact, a quarter less for each one
         // broken.
         attacks.add(BossAttack.of(ID).phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
-                .ultimate().persists().range(0, 64).cooldown(COOLDOWN).weight(10).noAnimation()
+                .ultimate().persists().range(0, 64).cooldown(COOLDOWN).weight(10)
                 .windup(WINDUP).active(ACTIVE).recovery(RECOVERY)
                 .when((b, t) -> host.finale().ascendedTicks() >= NOT_BEFORE)
                 .onStart((b, t, i) -> {

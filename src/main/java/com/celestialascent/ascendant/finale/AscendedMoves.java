@@ -106,7 +106,7 @@ public final class AscendedMoves extends FinaleMoves {
     public void registerMoves(List<BossAttack> attacks) {
         // A gale from his wings: a cone toward his target, its column to his head; a blow, and a push away from him.
         attacks.add(BossAttack.of("wing_gale").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
-                .range(0, GALE_START).cooldown(100).weight(12).noAnimation()
+                .range(0, GALE_START).cooldown(100).weight(12)
                 .windup(GALE_WINDUP).active(GALE_ACTIVE).recovery(GALE_RECOVERY)
                 .onStart((b, t, i) -> {
                     begin(i);
@@ -122,7 +122,7 @@ public final class AscendedMoves extends FinaleMoves {
 
         // He picks his target's island, rises, and dives onto it: a large circle on its floor; the island shakes.
         attacks.add(BossAttack.of("crown_dive").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
-                .range(0, 48).cooldown(160).weight(10).noAnimation()
+                .range(0, 48).cooldown(160).weight(10)
                 .windup(DIVE_WINDUP).active(DIVE_ACTIVE).recovery(DIVE_RECOVERY)
                 // Not picked for a spot his bounds keep him from (only off a throne): he would spend the move on nothing.
                 .when((b, t) -> !clampedDive(diveSpot(t, islandOf(t))))
@@ -149,7 +149,7 @@ public final class AscendedMoves extends FinaleMoves {
 
         // A self-buff: his next three attacks each leave a shadow that strikes again 40 ticks later (the Void realm's trail).
         attacks.add(BossAttack.of("shadow_echo").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
-                .range(0, 48).cooldown(500).weight(6).noAnimation()
+                .range(0, 48).cooldown(500).weight(6)
                 .windup(ECHO_WINDUP).active(ECHO_ACTIVE).recovery(ECHO_RECOVERY)
                 .when((b, t) -> host.finale().shadowCharges() == 0)
                 .onStart((b, t, i) -> {
@@ -169,7 +169,7 @@ public final class AscendedMoves extends FinaleMoves {
         // A beam in the four realms' colours sweeps across the islands, a warning line running ahead of it: a hazard (it
         // sweeps a path, aimed at no player), through the air as on the floor.
         attacks.add(BossAttack.of("four_realm_beam").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
-                .range(0, 48).cooldown(200).weight(9).persists().noAnimation()
+                .range(0, 48).cooldown(200).weight(9).persists()
                 .windup(BEAM_WINDUP).active(BEAM_SWEEP + 1).recovery(BEAM_RECOVERY)
                 .onStart((b, t, i) -> {
                     begin(i);

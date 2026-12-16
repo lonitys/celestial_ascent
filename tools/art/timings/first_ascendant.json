@@ -179,7 +179,7 @@
     },
     {
       "id": "wing_gale",
-      "clip": null,
+      "clip": "attack.wing_gale",
       "windup": 16,
       "active": 4,
       "recovery": 16,
@@ -191,7 +191,7 @@
     },
     {
       "id": "crown_dive",
-      "clip": null,
+      "clip": "attack.crown_dive",
       "windup": 28,
       "active": 4,
       "recovery": 24,
@@ -203,7 +203,7 @@
     },
     {
       "id": "shadow_echo",
-      "clip": null,
+      "clip": "attack.shadow_echo",
       "windup": 16,
       "active": 4,
       "recovery": 12,
@@ -215,7 +215,7 @@
     },
     {
       "id": "four_realm_beam",
-      "clip": null,
+      "clip": "attack.four_realm_beam",
       "windup": 20,
       "active": 41,
       "recovery": 20,
@@ -275,7 +275,7 @@
     },
     {
       "id": "final_ascension",
-      "clip": null,
+      "clip": "attack.final_ascension",
       "windup": 180,
       "active": 14,
       "recovery": 30,
@@ -324,14 +324,26 @@
     },
     "attack.void_grasp": {
       "slash": [52]
+    },
+    "attack.crown_dive": {
+      "plunge": [22]
+    },
+    "attack.four_realm_beam": {
+      "quarters": [20, 30, 40, 50]
+    },
+    "attack.final_ascension": {
+      "waves": [180, 192]
     }
   },
   "cutPops": {
     "attack.ascendant_lunge": ["stagger", "phase3", "phase4", "death"],
     "attack.blink_chain": ["stagger", "phase2", "phase3", "phase4", "phase5", "death"],
     "attack.crown_combo": ["stagger", "phase2", "phase4", "phase5", "death"],
+    "attack.crown_dive": ["stagger"],
     "attack.elemental_cascade": ["stagger", "phase4"],
     "attack.elemental_wave": ["stagger", "phase4", "phase5"],
+    "attack.final_ascension": ["stagger", "death"],
+    "attack.four_realm_beam": ["stagger"],
     "attack.imperial_lance": ["stagger", "phase3", "phase4", "phase5", "death"],
     "attack.riposte_stance": ["stagger", "phase4", "phase5"],
     "attack.star_crescent": ["stagger", "phase3", "phase4", "phase5", "death"],
@@ -355,6 +367,11 @@
     "attack.starfall": [2, 3],
     "attack.star_crescent": [2, 3],
     "attack.void_grasp": [3, 4],
-    "attack.void_rift": [3, 4]
+    "attack.void_rift": [3, 4],
+    "attack.wing_gale": [5],
+    "attack.crown_dive": [5],
+    "attack.shadow_echo": [5],
+    "attack.four_realm_beam": [5],
+    "attack.final_ascension": [5]
   }
 }

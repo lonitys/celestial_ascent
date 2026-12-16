@@ -427,7 +427,7 @@ public final class AscendantLookTests {
             if (ticks == null || Math.round(ticks) != a.duration()) missing.add("attack." + a.id + " (" + ticks + " for " + a.duration() + ")");
         }
         CoreTests.eq(h, List.of(), missing, "his clips");
-        CoreTests.eq(h, 12, k.moveset().size() - unanimated, "his twelve animated attacks, each with its own clip");
+        CoreTests.eq(h, 17, k.moveset().size() - unanimated, "his seventeen animated attacks, each with its own clip");
         k.discard();
         h.succeed();
     }
