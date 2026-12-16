@@ -128,7 +128,7 @@ public final class GiantMoves extends FinaleMoves {
         // Four island-sized circles strike one after another, one per element, each with its rider: what erupts from the
         // floor, a hazard (a flier above the island is out of its reach).
         attacks.add(BossAttack.of("elemental_cascade_giant").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
-                .range(0, 48).cooldown(220).weight(8).persists().noAnimation()
+                .range(0, 48).cooldown(220).weight(8).persists()
                 .windup(CASCADE_WINDUP).active(CASCADE_ACTIVE).recovery(CASCADE_RECOVERY)
                 .onStart((b, t, i) -> {
                     begin(i);
@@ -148,7 +148,7 @@ public final class GiantMoves extends FinaleMoves {
         // Stars fall into circles over his target's island and its neighbours, one following each player there, three
         // waves: what falls from the sky, a hazard, through the air as onto the floor.
         attacks.add(BossAttack.of("starfall_giant").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
-                .range(0, 48).cooldown(200).weight(8).persists().noAnimation()
+                .range(0, 48).cooldown(200).weight(8).persists()
                 .windup(STARFALL_WINDUP).active(STARFALL_ACTIVE).recovery(STARFALL_RECOVERY)
                 .onStart((b, t, i) -> {
                     begin(i);
@@ -166,7 +166,7 @@ public final class GiantMoves extends FinaleMoves {
         // chain where his body fits at none of its points: the chain runs only up to the first point it does not fit at,
         // so the first decides.
         attacks.add(BossAttack.of("blink_chain_giant").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
-                .range(0, 48).cooldown(200).weight(8).noAnimation()
+                .range(0, 48).cooldown(200).weight(8)
                 .windup(BLINK_WINDUP).active(BLINK_ACTIVE).recovery(BLINK_RECOVERY)
                 .when((b, t) -> bodyFitsAt(firstBlink(t)))
                 .onStart((b, t, i) -> {
@@ -193,7 +193,7 @@ public final class GiantMoves extends FinaleMoves {
 
         // He pulls every player near toward him, fliers too, for 3 seconds, then slashes round him, up his body.
         attacks.add(BossAttack.of("void_grasp_giant").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
-                .range(0, GRASP_REACH).cooldown(240).weight(8).noAnimation()
+                .range(0, GRASP_REACH).cooldown(240).weight(8)
                 .windup(GRASP_WINDUP).active(GRASP_ACTIVE).recovery(GRASP_RECOVERY)
                 .onStart((b, t, i) -> {
                     begin(i);

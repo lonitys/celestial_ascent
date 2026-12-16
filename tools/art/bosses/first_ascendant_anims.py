@@ -32,13 +32,14 @@ frames a second before them (``LATE_FRAME``), into the loops of its realms and i
 take the blade below the floor or deeper than BODY_TOL into him, and one between postures or out of a loop or an
 attack's end may sweep it at most SWEEP_MAX beyond its shortest turn. The postures' sword triples (``POSE``) clear all
 of theirs. A cut lands mid-swing, which no single first frame clears from every frame of every attack: the death's and
-the change into Ender's lift the blade (``DEATH_SWORD``, ``PHASE_OPEN``), which clears 32 of the 87 cut seams with the
-realm changes', the break's and the stagger's own first frames. The other 55 the Java side pops instead of blending
+the change into Ender's lift the blade (``DEATH_SWORD``, ``PHASE_OPEN``), which clears 35 of the 95 cut seams with the
+realm changes', the break's and the stagger's own first frames. The other 60 the Java side pops instead of blending
 (FirstAscendant.CUT_POPS, CelestialBoss.cutBlendTicks; exported to the timings, ``CUT_POPS`` here): every cut into the
 stagger but Starfall's, the pulse's, Wing Gale's and Shadow Echo's, and the worst blend of them would have taken the
-blade 14.4 below the floor (Blink Chain into the stagger) and 6.2 into him (the crescent into the stagger). So does an
-attack that ends early into a loop (the target lost), always, and the pulse at every end (its clip outlasts it). What
-that leaves, not checked here:
+blade 14.4 below the floor (Blink Chain into the stagger) and 6.2 into him (the crescent into the stagger). His break's
+cuts and his ascended moves' cuts into the stagger and the death pop where the check refuses them. So does an attack
+that ends early into a loop (the target lost), always, and the pulse at every end (its clip outlasts it). What that
+leaves, not checked here:
 
 - a pop, and a scene clip that runs up to 5 ticks ahead of the effects the server times to it, in those cuts only;
 - a normal end blends from the frame the client shows as "main" takes over, which it judges by its own clock: a stop
@@ -1528,6 +1529,174 @@ def anim_final_ascension():
 FINALE_CLIPS = (anim_wing_gale, anim_crown_dive, anim_shadow_echo, anim_four_realm_beam, anim_final_ascension)
 
 
+def anim_elemental_cascade_giant():
+    """Fourfold Cascade, giant: the blade raised overhead in both hands as his wings draw back (16), then driven down
+    before him, point first, on the first circle (24, Java's beats: one every 10) as they beat forward and down; held
+    there while the four circles cascade over the islands, his trunk and his wings pulsing down with each (34, 44, 54);
+    pulled up and back into his guard by 66."""
+    c = attack_clip("elemental_cascade_giant", 24, 32, 14, ends=(4, 66))
+    circles = ATTACKS.beat(c.name, "circles", (24, 34, 44, 54))
+    hold_guard(c)
+    torso = [(0, Z), (16, (-10, 0, 0)), (20, (0, 0, 0), "in"), (24, (10, 0, 0), "lin")]
+    hip = [(0, Z), (16, (0, 0.6, 0)), (20, (0, 0, -0.2), "in"), (24, (0, -1.6, -0.6), "lin")]
+    for at in circles[1:]:
+        torso += [(at - 3, (8, 0, 0)), (at, (12, 0, 0), "out")]
+        hip += [(at - 3, (0, -1.2, -0.6)), (at, (0, -1.7, -0.6), "out")]
+    rots(c, {"torso": torso + [(58, (8, 0, 0)), (66, Z), (70, Z)],
+             "neck": [(0, Z), (16, (8, 0, 0)), (24, (-14, 0, 0), "lin"), (56, (-12, 0, 0)), (66, Z), (70, Z)]})
+    hip_t = T(*(hip + [(58, (0, -1.2, -0.6)), (66, Z), (70, Z)]))
+    legs(c, hip=hip_t, feet=hover_feet(follow=hip_t))
+    over, oc = Plane((0, 0, -1), (0, -1, 0)), SLAM_C
+    down = Aim((0.0, -0.75, -0.66), (1, 0, 0))
+    arm(c, "right", [(0, R0), (8, At((-11, 37, -7), (-150, 0, 20, -60))), (16, over.fist(oc, 11.5, -105, (-170, 0, 0, -50))),
+                     (20, At((-6.5, 36, -13.5), (-120, 0, 0, -20)), "in"),
+                     (24, At((-5, 29, -14), (-85, 0, 0, 0)), "lin"), (56, At((-5, 29, -14), (-85, 0, 0, 0))),
+                     (60, At((-11, 29, -10), (-60, 0, 20, -20))), (66, R0), (70, R0)])
+    blade(c, [(0, BASE), (8, Aim((-0.5, 0.8, -0.3))), (16, over.aim(-110)), (20, Aim((0, -0.3, -0.95)), "in"), (24, down, "lin"),
+              (56, down), (60, Aim((-0.75, -0.25, -0.6))), (66, BASE), (70, BASE)])
+    hilt(c, [(0, R0), (10, ((-150, 0, -10), (-50, 0, 0))), (56, ((-90, 0, 20), (-30, 0, 0))), (66, R0), (70, R0)], (12, 56),
+         (-110, 0, 30, -40))
+    # his wings drawn back with the blade (y back), beaten forward and down on the drive (z down), pulsing with each
+    # circle
+    wing = [(0, Z), (16, (0, 12, 0)), (20, (0, 8, 0), "in"), (24, (0, -6, -10), "lin")]
+    for at in circles[1:]:
+        wing += [(at - 3, (0, -2, -4)), (at, (0, -6, -10), "out")]
+    wing += [(58, (0, -2, -4)), (66, Z), (70, Z)]
+    for s, nm in SIDES:
+        rots(c, {f"b3b_wing_{nm}": [(k[0], M(k[1], s)) + tuple(k[2:]) for k in wing]})
+    return finish(c)
+
+
+def anim_starfall_giant():
+    """Starfall, giant: the blade raised to the sky from 10 through the whole fall; on each wave (18, 32, 46, Java's beats)
+    it is pumped skyward as he arches and his wings beat forward, and his open left hand sweeps down toward the marked
+    islands (to his left, before him, to his right), his right wing drawn back as the last turns him to his right; the
+    guard back by 58."""
+    c = attack_clip("starfall_giant", 18, 30, 14, ends=(4, 58))
+    waves = ATTACKS.beat(c.name, "waves", (18, 32, 46))
+    hold_guard(c)
+    pump = At((-10, 48, -2), (-178, 0, 12, -4))
+    high = At((-10.5, 45, -1.5), (-170, 0, 15, -20))
+    right, blades = [(0, R0), (10, high)], [(0, BASE), (10, SKY)]
+    torso, hip = [(0, Z), (10, (-6, 0, 0))], [(0, Z), (10, (0, 0.4, 0))]
+    raised = ((-150, 0, -30), (-20, 0, 0))
+    left = [(0, R0), (10, raised)]
+    for at, (reach, yaw) in zip(waves, ((((-40, 0, -50), (-10, 0, 0)), 14), (((-70, 0, -10), (-10, 0, 0)), 0),
+                                        (((-60, 0, 20), (-20, 0, 0)), -14))):
+        right += [(at - 3, high), (at, pump, "out"), (at + 6, high)]
+        blades += [(at - 3, SKY), (at, SKY, "out"), (at + 6, SKY)]
+        torso += [(at - 3, (2, 0, 0)), (at, (-14, 0, 0), "out"), (at + 6, (6, yaw, 0), "out"), (at + 10, (0, yaw * 0.4, 0))]
+        hip += [(at - 3, (0, -0.6, 0)), (at, (0, 0.6, 0), "out"), (at + 6, (0, -0.4, 0)), (at + 10, (0, 0, 0))]
+        left += [(at - 3, raised), (at + 6, reach, "out"), (at + 10, raised)]
+    rots(c, {"torso": torso + [(58, Z), (62, Z)], "neck": [(0, Z), (10, (6, 0, 0)), (50, (6, 0, 0)), (58, Z), (62, Z)]})
+    hip_t = T(*(hip + [(58, Z), (62, Z)]))
+    legs(c, hip=hip_t, feet=hover_feet(follow=hip_t))
+    arm(c, "right", right + [(54, At((-11, 39, -6), (-140, 0, 10, -60))), (58, R0), (62, R0)])
+    blade(c, blades + [(54, Aim(_phase_mid(3))), (58, BASE), (62, BASE)])
+    arm(c, "left", left + [(58, R0), (62, R0)])
+    # his wings beaten forward on each pump (y forward, z a little up); the right one drawn back instead as the last
+    # call turns him to his right (clear of the sword arm)
+    wing = [(0, Z)]
+    for at in waves:
+        wing += [(at - 3, Z), (at, (0, -12, 4), "out"), (at + 6, Z)]
+    turn = [(waves[2] + 4, (0, 12, -4)), (54, (0, 12, -4))]
+    for s, nm in SIDES:
+        keys = (wing[:-1] + turn if s < 0 else wing) + [(58, Z), (62, Z)]
+        rots(c, {f"b3b_wing_{nm}": [(k[0], M(k[1], s)) + tuple(k[2:]) for k in keys]})
+    return finish(c)
+
+
+def anim_blink_chain_giant():
+    """Blink Chain, giant: B3a's Blink Chain four ticks earlier (its blinks at 20, 30, 40, Java's beats): from a low draw
+    past his right hip a level dash-cut across to his left, a rising cut from there up to his right, then down from high
+    on his right across to his left; from his ascended guard, his feet hanging, his wings swept back and lowered
+    through the chain, and back to it by 58."""
+    c = attack_clip("blink_chain_giant", 20, 24, 18, ends=(6, 58))
+    ATTACKS.beat(c.name, "blinks", (20, 30, 40))
+    hold_guard(c)
+    rots(c, {
+        "torso": [(0, Z), (6, (6, 24, 0)), (16, (10, 30, 0)), (18, (10, 12, 0), "in"), (20, (12, -22, 0), "lin"),
+                  (22, (12, -26, 0), "out"), (27, (10, -26, 0)), (28, (6, -10, 0), "in"), (30, (-2, 12, 0), "lin"),
+                  (32, (-4, 18, 0), "out"), (37, (-4, 22, 0)), (38, (0, 8, 0), "in"), (40, (8, -14, 0), "lin"),
+                  (43, (9, -20, 0), "out"), (46, (9, -20, 0)), (58, Z), (62, Z)],
+        "neck": [(0, Z), (6, (-6, -8, 0)), (16, (-8, -14, 0)), (20, (-10, 12, 0), "lin"), (27, (-6, 14, 0)),
+                 (30, (0, -6, 0), "lin"), (37, (2, -10, 0)), (40, (-6, 6, 0), "lin"), (46, (-6, 10, 0)), (58, Z), (62, Z)],
+    })
+    hip = T((0, Z), (6, (0, -0.6, 0.2)), (16, (0, -1.0, 0.6)), (20, (0, -1.2, -0.8), "lin"), (27, (0, -0.8, -0.4)),
+            (30, (0, -0.6, -0.8), "lin"), (37, (0, -0.4, -0.2)), (40, (0, -1.0, -1.0), "lin"), (46, (0, -1.0, -1.0)), (58, Z),
+            (62, Z))
+    legs(c, hip=hip, feet=hover_feet(follow=hip))
+    hz, hc = Plane((0, -0.15, -1), (1, 0, 0)), (0, 28, -1.5)
+    hc_draw = (0, 26.5, -1.5)
+    rise, rc = Plane((0, 0, -1), (-0.7, 0.7, 0)), (-3, 30, -4.5)   # the cuts' arcs a little before B3a's (no crouch)
+    fore, fc = Plane((0, 0, -1), (0.7, -0.7, 0)), (-3, 31, -5)
+    arm(c, "right", [(0, R0), (3, At((-12, 26, -6), (-40, 0, 30, -40))), (6, At((-10.5, 24.5, 3.5), (20, 0, 25, -40))),
+                     (16, At((-10, 23.5, 4.5), (25, 0, 25, -40))), (18, hz.fist(hc_draw, 13, -80, (-80, 0, 30, -10)), "in"),
+                     (19, hz.fist(hc, 13.5, -32, (-85, 0, 10, 0)), "lin"), (20, hz.fist(hc, 13, 15, (-85, 0, -20, 0)), "lin"),
+                     (22, At((5, 25, -10.5), (-70, 0, -50, -10)), "out"),
+                     (27, rise.fist(rc, 12.5, -58, (-50, 0, -45, 0))), (28, rise.fist(rc, 10, -5, (-80, 0, -10, 0)), "in"),
+                     (30, rise.fist(rc, 10, 45, (-120, 0, 15, -10)), "lin"), (32, rise.fist(rc, 10, 68, (-135, 0, 20, -20)), "out"),
+                     (37, fore.fist((-3.5, 31, -7), 10, -120, (-150, 0, 10, -110))), (38, fore.fist(fc, 10, -40, (-120, 0, 10, -40)), "in"),
+                     (40, fore.fist(fc, 13.5, 30, (-70, 0, -40, 0)), "lin"), (43, fore.fist(fc, 13.5, 46, (-55, 0, -45, 0)), "out"),
+                     (46, fore.fist(fc, 13.5, 46, (-55, 0, -45, 0))), (52, At((-11.5, 28, -11), (-60, 0, 20, -20))), (58, R0),
+                     (62, R0)])
+    blade(c, [(0, BASE), (3, Aim((-0.95, 0.2, -0.2))), (6, hz.aim(-150)), (16, hz.aim(-155)), (18, hz.aim(-95), "in"),
+              (19, hz.aim(-40), "lin"), (20, hz.aim(15), "lin"), (22, hz.aim(62), "out"), (27, rise.aim(-58)), (28, rise.aim(-5), "in"),
+              (30, rise.aim(45), "lin"), (32, rise.aim(72), "out"), (37, fore.aim(-125)), (38, fore.aim(-40), "in"),
+              (40, fore.aim(30), "lin"), (43, fore.aim(48), "out"), (46, fore.aim(48)), (52, Aim((-0.6, -0.3, -0.74))),
+              (58, BASE), (62, BASE)])
+    arm(c, "left", [(0, R0), (6, ((-20, 0, -10), (-30, 0, 0))), (20, ((30, 0, -20), (-20, 0, 0)), "lin"),
+                    (27, ((24, 0, -16), (-30, 0, 0))), (30, ((-15, 0, -10), (-25, 0, 0)), "lin"), (37, ((-25, 0, -8), (-25, 0, 0))),
+                    (40, ((20, 0, -14), (-30, 0, 0)), "lin"), (46, ((20, 0, -14), (-30, 0, 0))), (58, R0), (62, R0)])
+    for s, nm in SIDES:   # swept back and lowered for the blinks (y back, z down), clear of the draw
+        rots(c, {f"b3b_wing_{nm}": [(0, Z), (6, M((0, 10, -16), s)), (46, M((0, 10, -16), s)), (58, Z), (62, Z)]})
+    return finish(c)
+
+
+def anim_void_grasp_giant():
+    """Void Grasp, giant: the left arm swings up and across before him, the hand open, its palm to his foes, and reaches
+    on the impact (14); the hand closes (16) and hauls through the whole pull, drawn down and back to his left hip as the
+    body coils and the blade is drawn back level past his right side (to 72); then the ring slash round him (74, Java's
+    beat). His wings draw back out of his arms' way, the left far back as that arm swings out, the right with the blade
+    drawn past his side, and ease out on the slash; the guard back by 88."""
+    c = attack_clip("void_grasp_giant", 14, 62, 16, ends=(6, 88))
+    ATTACKS.beat(c.name, "slash", (74,))
+    hold_guard(c)
+    rots(c, {
+        "torso": [(0, Z), (12, (4, 26, 0)), (14, (6, 28, 0), "out"), (70, (6, 32, 0)), (72, (6, 14, 0), "in"),
+                  (74, (8, -20, 0), "lin"), (77, (8, -30, 0), "out"), (80, (8, -30, 0)), (88, Z), (92, Z)],
+        "neck": [(0, Z), (14, (-6, -16, 0)), (70, (-6, -22, 0)), (74, (-8, 10, 0), "lin"), (80, (-8, 14, 0)), (88, Z), (92, Z)],
+    })
+    hip = T((0, Z), (14, (0, -0.4, 0.2)), (70, (0, -0.8, 0.6)), (74, (0, -1.0, -0.4), "lin"), (80, (0, -1.0, -0.4)), (88, Z),
+            (92, Z))
+    legs(c, hip=hip, feet=hover_feet(follow=hip))
+    hz, hc = Plane((0, -0.05, -1), (1, 0, 0)), (0, 28, -1.5)   # the ring slash's arc (no crouch: clear of his chest)
+    arm(c, "right", [(0, R0), (12, At((-10.5, 24.5, 4), (20, 0, 25, -40))), (70, At((-10, 23.5, 5.5), (25, 0, 25, -40))),
+                     (72, hz.fist(hc, 13.5, -85, (-80, 0, 30, -10)), "in"), (74, hz.fist(hc, 13.5, 5, (-85, 0, -20, 0)), "lin"),
+                     (77, At((5, 25, -10.5), (-70, 0, -50, -10)), "out"), (80, At((5, 25, -10.5), (-70, 0, -50, -10))),
+                     (84, At((-11, 28, -11), (-60, 0, 20, -20))), (88, R0), (92, R0)])
+    blade(c, [(0, BASE), (12, hz.aim(-158)), (70, hz.aim(-168)), (72, hz.aim(-100), "in"), (74, hz.aim(10), "lin"),
+              (77, hz.aim(62), "out"), (80, hz.aim(62)), (84, Aim((-0.6, -0.3, -0.74))), (88, BASE), (92, BASE)])
+    arm(c, "left", [(0, R0), (8, At((16, 35.5, -4), (-80, 0, -70, -10))), (12, At((7, 38.5, -13), (-120, 0, 0, -10))),
+                    (14, At((2, 39, -15.5), (-130, 0, 25, -5)), "out"), (18, At((3, 37.5, -14.5), (-125, 0, 20, -20))),
+                    (44, At((8, 32.5, -10), (-80, 0, 0, -60))), (70, At((9.5, 28.5, -6.5), (-40, 0, 0, -80))),
+                    (74, ((30, 0, -20), (-20, 0, 0)), "lin"), (80, ((30, 0, -20), (-20, 0, 0))), (88, R0), (92, R0)])
+    c.rot("left_hand", K((0, Z), (8, (-30, 0, 0)), (12, (-60, 0, 0)), (14, (-65, 0, 0), "out"), (15, (-60, 0, 0)),
+                        (17, (10, 0, 0), "snap"), (22, Z), (92, Z)))
+    # his wings drawn back out of his arms' way (y back): the left far back and lowered as the arm swings out and up,
+    # easing in as it reaches across, raised a little over the haul to his hip (z up); the right back and lowered with
+    # the blade drawn past his side; both eased out on the ring slash
+    rots(c, {"b3b_wing_left": [(0, Z), (8, M((0, 35, -10), 1)), (14, M((0, 10, -4), 1), "out"), (44, M((0, 0, 6), 1)),
+                               (70, M((0, 0, 12), 1)), (74, M((0, 4, 4), 1), "lin"), (80, M((0, 4, 4), 1)), (88, Z),
+                               (92, Z)],
+             "b3b_wing_right": [(0, Z), (8, M((0, 10, -14), -1)), (70, M((0, 10, -14), -1)),
+                                (74, M((0, 6, 8), -1), "lin"), (80, M((0, 6, 8), -1)), (88, Z), (92, Z)]})
+    return finish(c)
+
+
+GIANT_CLIPS = (anim_elemental_cascade_giant, anim_starfall_giant, anim_blink_chain_giant, anim_void_grasp_giant)
+
+
 # ------------------------------------------------------------------------------------------------ loops
 
 IDLE_SECONDS = (4.0, 3.6, 3.2, 2.8, 3.0)
@@ -1912,4 +2081,4 @@ def clips():
     return ([anim_idle_p(p) for p in range(4)] + [anim_idle_hover()] + [anim_walk_p(p) for p in range(4)] + [anim_fly()]
             + [intro] + [anim_phase_p(p) for p in (1, 2, 3)] + [anim_phase_break()]
             + [anim_death(), anim_stagger(), anim_phase_legacy()]
-            + [f() for f in ATTACK_CLIPS] + [f() for f in FINALE_CLIPS])
+            + [f() for f in ATTACK_CLIPS] + [f() for f in FINALE_CLIPS] + [f() for f in GIANT_CLIPS])

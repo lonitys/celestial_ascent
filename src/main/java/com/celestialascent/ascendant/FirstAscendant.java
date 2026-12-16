@@ -474,6 +474,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
             Map.entry("attack.crown_dive", List.of("stagger")),
             Map.entry("attack.four_realm_beam", List.of("stagger")),
             Map.entry("attack.final_ascension", List.of("stagger", "death")),
+            Map.entry("attack.elemental_cascade_giant", List.of("stagger", "death")),
+            Map.entry("attack.starfall_giant", List.of("stagger")),
+            Map.entry("attack.blink_chain_giant", List.of("stagger")),
+            Map.entry("attack.void_grasp_giant", List.of("stagger")),
             Map.entry("phase", List.of("phase2", "phase4", "phase5", "death")),
             Map.entry("stagger", List.of("phase4")))));
 
@@ -505,10 +509,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
      * the flight's floor ({@code flight_floor}: {@link FinaleMotion#FLIGHT_FLOOR}, the least his feet stay over the
      * islands in stage 5, which his stage-5 clips keep the blade and his cloth above); the beats inside his attacks
      * that his clips are keyed to: each strike, blink, lance pulse and star wave, the crescent's catch, the grasp's
-     * slash, the riposte's counter, the dive's plunge, the beam's quarters and the Last Ascension's waves (tools/art
-     * asserts them, so a changed constant fails the art build instead of drifting off the clip); his cut pops
-     * ({@link #CUT_POPS}), and the stages each attack clip runs in at tier III ({@link #drawPhase}), which the art
-     * script's seams read.
+     * slash, the riposte's counter, the dive's plunge, the beam's quarters, the Last Ascension's waves and the giants'
+     * circles, waves, blinks and slash (tools/art asserts them, so a changed constant fails the art build instead of
+     * drifting off the clip); his cut pops ({@link #CUT_POPS}), and the stages each attack clip runs in at tier III
+     * ({@link #drawPhase}), which the art script's seams read.
      */
     @Override
     protected void exportTimings(BossTimings.Extras x) {
@@ -524,6 +528,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         x.beat("attack.crown_dive", "plunge", AscendedMoves.DIVE_WINDUP - AscendedMoves.DIVE_PLUNGE);
         x.beat("attack.four_realm_beam", "quarters", every(AscendedMoves.BEAM_WINDUP, AscendedMoves.BEAM_QUARTER, 4));
         x.beat("attack.final_ascension", "waves", LastAscension.WINDUP, LastAscension.WINDUP + LastAscension.WAVE_GAP);
+        x.beat("attack.elemental_cascade_giant", "circles", every(GiantMoves.CASCADE_WINDUP, GiantMoves.CASCADE_EVERY, GiantMoves.CASCADE_CIRCLES));
+        x.beat("attack.starfall_giant", "waves", every(GiantMoves.STARFALL_WINDUP, GiantMoves.STARFALL_EVERY, GiantMoves.STARFALL_WAVES));
+        x.beat("attack.blink_chain_giant", "blinks", every(GiantMoves.BLINK_WINDUP, GiantMoves.BLINK_EVERY, GiantMoves.BLINKS));
+        x.beat("attack.void_grasp_giant", "slash", GiantMoves.GRASP_WINDUP + GiantMoves.GRASP_PULL);
         CUT_POPS.forEach((clip, scenes) -> x.cutPops(clip, scenes.toArray(String[]::new)));
         int stages = phaseThresholds().length + 1;
         for (BossAttack a : attacks) {

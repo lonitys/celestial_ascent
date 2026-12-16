@@ -227,7 +227,7 @@
     },
     {
       "id": "elemental_cascade_giant",
-      "clip": null,
+      "clip": "attack.elemental_cascade_giant",
       "windup": 24,
       "active": 32,
       "recovery": 14,
@@ -239,7 +239,7 @@
     },
     {
       "id": "starfall_giant",
-      "clip": null,
+      "clip": "attack.starfall_giant",
       "windup": 18,
       "active": 30,
       "recovery": 14,
@@ -251,7 +251,7 @@
     },
     {
       "id": "blink_chain_giant",
-      "clip": null,
+      "clip": "attack.blink_chain_giant",
       "windup": 20,
       "active": 24,
       "recovery": 18,
@@ -263,7 +263,7 @@
     },
     {
       "id": "void_grasp_giant",
-      "clip": null,
+      "clip": "attack.void_grasp_giant",
       "windup": 14,
       "active": 62,
       "recovery": 16,
@@ -333,14 +333,28 @@
     },
     "attack.final_ascension": {
       "waves": [180, 192]
+    },
+    "attack.elemental_cascade_giant": {
+      "circles": [24, 34, 44, 54]
+    },
+    "attack.starfall_giant": {
+      "waves": [18, 32, 46]
+    },
+    "attack.blink_chain_giant": {
+      "blinks": [20, 30, 40]
+    },
+    "attack.void_grasp_giant": {
+      "slash": [74]
     }
   },
   "cutPops": {
     "attack.ascendant_lunge": ["stagger", "phase3", "phase4", "death"],
     "attack.blink_chain": ["stagger", "phase2", "phase3", "phase4", "phase5", "death"],
+    "attack.blink_chain_giant": ["stagger"],
     "attack.crown_combo": ["stagger", "phase2", "phase4", "phase5", "death"],
     "attack.crown_dive": ["stagger"],
     "attack.elemental_cascade": ["stagger", "phase4"],
+    "attack.elemental_cascade_giant": ["stagger", "death"],
     "attack.elemental_wave": ["stagger", "phase4", "phase5"],
     "attack.final_ascension": ["stagger", "death"],
     "attack.four_realm_beam": ["stagger"],
@@ -348,8 +362,10 @@
     "attack.riposte_stance": ["stagger", "phase4", "phase5"],
     "attack.star_crescent": ["stagger", "phase3", "phase4", "phase5", "death"],
     "attack.starfall": ["phase5", "death"],
+    "attack.starfall_giant": ["stagger"],
     "attack.verdict": ["stagger", "phase2", "phase3", "phase4", "phase5", "death"],
     "attack.void_grasp": ["stagger", "phase4", "phase5"],
+    "attack.void_grasp_giant": ["stagger"],
     "attack.void_rift": ["stagger", "phase4"],
     "phase": ["phase2", "phase4", "phase5", "death"],
     "stagger": ["phase4"]
@@ -372,6 +388,10 @@
     "attack.crown_dive": [5],
     "attack.shadow_echo": [5],
     "attack.four_realm_beam": [5],
+    "attack.elemental_cascade_giant": [5],
+    "attack.starfall_giant": [5],
+    "attack.blink_chain_giant": [5],
+    "attack.void_grasp_giant": [5],
     "attack.final_ascension": [5]
   }
 }
