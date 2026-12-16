@@ -11,7 +11,7 @@ each, shown only in its realm's phase (FirstAscendant.toggledBones / boneShown, 
 dark. His plates (``PLATES``) show in his four realms and shrink away in his break; his ascended form's parts
 (``ASCENDED_PARTS``: the wings and the halo) grow in over it and show in stage 5 (B3b decision H): two tiers of feathers
 on each wing, the primaries raised high in a V to the height of his crown, the secondaries nearly level behind them, and
-a nimbus framing the crown. The riposte's glow (``RIPOSTE``, a sheath of white light over the blade) shows only in its
+a nimbus framing the crown; every clip that shows the wings keeps them out of his body (``wing_check``). The riposte's glow (``RIPOSTE``, a sheath of white light over the blade) shows only in its
 window (final review M2), every visible texel of it glow-masked (``validate``), so it burns full-bright. All of them and
 the gems cast no ambient occlusion, so the texture is right whichever of them shows. One texture for every stage
 (decision E4c: gen_stages.py has no entry for him).
@@ -245,6 +245,8 @@ def validate(geo, anims):
     assert seen > 0 and not unlit, (f"the riposte's glow ({RIPOSTE[0]}): {seen} visible texels, {len(unlit)} not glow-masked "
                                     f"(it would not burn full-bright): {unlit[:8]}")
     print(f"riposte glow: {seen} visible texels, every one glow-masked")
+    for line in wing_check(geo, anims["animations"], np.asarray(Image.open(paths["tex"]).convert("RGBA"))):
+        print(line)
     import first_ascendant_anims
     played = first_ascendant_anims.PLAYED
     assert played, "the export ran no played check"
@@ -273,6 +275,208 @@ def glow_unlit(g, rgba, glow, bones=RIPOSTE):
             seen += int(shows.sum())
             unlit += [(b["name"], int(x) + k * u, int(y) + k * v) for y, x in zip(*np.nonzero(dark))]
     return seen, unlit
+
+
+# His wings against his body (B3b). The blade's checks (first_ascendant_anims) do not see them, so his build checks them,
+# in every clip that can play with them shown (``winged``), as the file plays (geo_preview's sampling) at every
+# WING_STEP clip ticks, both wings, at every opaque feather texel (its centre, corners and edge midpoints), in the
+# torso's frame:
+# - refused: a feather more than WING_TOL (rounding) inside his head (helm and crown), arms (each arm, forearm and fist),
+#   legs (thighs, shins and feet) or tabard (a plane, counted WING_SHEET thick), or inside his trunk (hips, torso, the
+#   cape's clasps, gorget) in front of the back of his mail (BACK_Z); behind it, under the cape and unseen, up to
+#   WING_BACK_TOL. The plates are gone in stage 5 (``look``);
+# - refused: a wing reaching across his centre line in front of the back of his mail: the wings may cross each other
+#   behind his back, nowhere else;
+# - reported, not refused: feathers in front of the cape's middle panels (between the cape and his back: its keys
+#   swing it back past the feathers near the shoulder blades), and feathers through the halo's ring (within WING_HALO
+#   of its plane, on its opaque texels; the renderer spins it in that plane).
+# GeckoLib's blends between clips are not sampled: they lerp the wing bones between two poses the check has seen.
+WING_PARTS = {"head": ("head", "crown"),
+              "arms": ("right_arm", "right_forearm", "right_hand", "left_arm", "left_forearm", "left_hand"),
+              "legs": ("right_leg", "right_shin", "right_foot", "left_leg", "left_shin", "left_foot"),
+              "tabard": ("tabard",), "trunk": ("body", "torso", "neck")}
+WING_TOL = 0.1
+WING_BACK_TOL = 0.3
+BACK_Z = 3.2             # the back of his mail (the torso's chest box), in the torso's frame
+WING_SHEET = 0.5
+WING_HALO = 0.25
+WING_CAPE_NOTE = 0.5     # a clip's cape is reported where its feathers come this far in front of it
+WING_STEP = 0.5
+
+
+def winged(name):
+    """Whether clip ``name`` can play with his wings shown: his stage-5 loops, his break (they grow in over it), the death
+    and the stagger (both his ascended form's too), and every attack clip that runs in stage 5 (its timings' stages)."""
+    import first_ascendant_anims as an
+    if name in an.AIRBORNE_LOOPS or name in ("phase5", "death", "stagger"):
+        return True
+    a = an.TIMINGS.attack_for_clip(name)
+    return a is not None and 4 in an.realms_of(a)
+
+
+def feathers(g, rgba, bone, patch=6):
+    """A wing bone's feathers in its bind space: every opaque texel of its planes' faces (the texture drawn at ``rgba``'s
+    size, k texels a unit), at its centre, its corners and its edges' midpoints, each point once; sorted into patches of
+    ``patch`` texels square, which the checks cull by their bounds. Returns (points (n, 3), the patches' starts and the
+    end)."""
+    k = rgba.shape[0] // g["th"]
+    pts, keys = [], []
+    for f, c in enumerate(next(b for b in g["bones"] if b["name"] == bone).get("cubes", [])):
+        for _, pw, _, (u, v, w, h), _ in gp.cube_faces(c, gp.cube_matrix(np.eye(4), c)):
+            nx, ny = int(round(abs(w) * k)), int(round(abs(h) * k))
+            if nx < 1 or ny < 1:
+                continue
+            i, j = np.meshgrid(np.arange(nx), np.arange(ny))
+            tx = np.clip(np.floor(u * k + (i + 0.5) * np.sign(w)).astype(int), 0, rgba.shape[1] - 1)
+            ty = np.clip(np.floor(v * k + (j + 0.5) * np.sign(h)).astype(int), 0, rgba.shape[0] - 1)
+            i, j = i[rgba[ty, tx, 3] > 0], j[rgba[ty, tx, 3] > 0]
+            half = np.unique(np.concatenate([np.c_[2 * i + a, 2 * j + b] for a in range(3) for b in range(3)]), axis=0)
+            s, t = half[:, 0] / (2.0 * nx), half[:, 1] / (2.0 * ny)
+            pts.append(((1 - s) * (1 - t))[:, None] * pw[0] + (s * (1 - t))[:, None] * pw[1] + (s * t)[:, None] * pw[2]
+                       + ((1 - s) * t)[:, None] * pw[3])
+            keys.append((f * 1000 + np.minimum(half[:, 0] // (2 * patch), 31) * 32 + np.minimum(half[:, 1] // (2 * patch), 31)))
+    P, key = np.vstack(pts), np.concatenate(keys)
+    order = np.argsort(key, kind="stable")
+    starts = np.flatnonzero(np.r_[True, np.diff(key[order]) != 0])
+    return P[order], np.r_[starts, len(P)]
+
+
+def _boxes(g, names, sheet=0.0):
+    """The cubes of bones ``names`` as (bone, cube, lo, hi) in the cube's frame (inflate included; a plane's missing
+    thickness ``sheet``, centred on it)."""
+    out = []
+    for b in g["bones"]:
+        if b["name"] in names:
+            for c in b.get("cubes", []):
+                inf = float(c.get("inflate", 0.0))
+                size = np.asarray(c["size"], float)
+                pad = np.where(size == 0, sheet / 2, 0.0) + inf
+                lo = np.asarray(c["origin"], float) - pad
+                out.append((b["name"], c, lo, lo + size + 2 * pad))
+    return out
+
+
+def _local(m, P):
+    """Points P (model space) in the frame of the matrix m."""
+    inv = np.linalg.inv(m)
+    return P @ inv[:3, :3].T + inv[:3, 3]
+
+
+def _inside(mats, boxes, P, patches):
+    """Per point of P (model space, sorted into ``patches``), how deep it lies inside the deepest of ``boxes`` (0
+    outside): each box against the points of the patches whose bounds meet its own."""
+    plo = np.minimum.reduceat(P, patches[:-1])
+    phi = np.maximum.reduceat(P, patches[:-1])
+    deep = np.zeros(len(P))
+    for bn, c, lo, hi in boxes:
+        m = gp.cube_matrix(mats[bn], c)
+        corners = np.array([[x, y, z] for x in (lo[0], hi[0]) for y in (lo[1], hi[1]) for z in (lo[2], hi[2])])
+        w = corners @ m[:3, :3].T + m[:3, 3]
+        meet = np.flatnonzero(((plo <= w.max(0)) & (phi >= w.min(0))).all(1))
+        if not len(meet):
+            continue
+        idx = np.concatenate([np.arange(patches[i], patches[i + 1]) for i in meet])
+        q = _local(m, P[idx])
+        deep[idx] = np.maximum(deep[idx], np.minimum(q - lo, hi - q).min(1))
+    return deep
+
+
+def wing_pose(g, parts, wings, pose):
+    """One pose: per wing (``wings``: [(side, bone, (its feathers, their patches))]), the deepest feather in each of
+    WING_PARTS' groups (the trunk's split at BACK_Z: "trunk" in front of it, "back" behind), the torso-frame z nearest
+    his front at which it reaches across his centre line (None: it does not), how far its feathers come in front of the
+    cape's middle panels, and whether any lies on the halo's ring."""
+    mats = gp.bone_matrices(g, pose)
+    out = {}
+    for side, bone, (L, patches) in wings:
+        m = mats[bone]
+        P = L @ m[:3, :3].T + m[:3, 3]
+        Q = _local(mats["torso"], P)
+        r = {}
+        for grp, boxes in parts["body"].items():
+            d = _inside(mats, boxes, P, patches)
+            if grp == "trunk":
+                front = Q[:, 2] < BACK_Z
+                r["trunk"], r["back"] = float(d[front].max(initial=0.0)), float(d[~front].max(initial=0.0))
+            else:
+                r[grp] = float(d.max())
+        across = (Q[:, 0] > 0) if side == "right" else (Q[:, 0] < 0)
+        r["cross"] = float(Q[across, 2].min()) if across.any() else None
+        r["cape"] = 0.0
+        for bn, c, lo, hi in parts["cape"]:
+            q = _local(gp.cube_matrix(mats[bn], c), P)
+            ahead = lo[2] - q[:, 2]             # in front of the panel: toward his back (its -z side)
+            over = (q[:, 0] > lo[0]) & (q[:, 0] < hi[0]) & (q[:, 1] > lo[1]) & (q[:, 1] < hi[1]) & (ahead > 0) & (ahead < 8)
+            r["cape"] = max(r["cape"], float(ahead[over].max(initial=0.0)))
+        (bn, c, lo, hi), (u, v, w, h), k, rgba = parts["halo"]
+        q = _local(gp.cube_matrix(mats[bn], c), P)
+        on = (np.abs(q[:, 2] - lo[2]) < WING_HALO) & (q[:, 0] > lo[0]) & (q[:, 0] < hi[0]) & (q[:, 1] > lo[1]) & (q[:, 1] < hi[1])
+        tx = np.floor((u + (q[on, 0] - lo[0]) / (hi[0] - lo[0]) * w) * k).astype(int)
+        ty = np.floor((v + (hi[1] - q[on, 1]) / (hi[1] - lo[1]) * h) * k).astype(int)
+        r["halo"] = bool((rgba[np.clip(ty, 0, rgba.shape[0] - 1), np.clip(tx, 0, rgba.shape[1] - 1), 3] > 0).any())
+        out[side] = r
+    return out
+
+
+def wing_check(geo, anims, rgba):
+    """His wings against his body in every clip that shows them (``winged``), every WING_STEP clip ticks, both wings, as
+    the file ``anims`` plays: refuses a feather more than WING_TOL inside his head, arms, legs or tabard or inside his
+    trunk in front of the back of his mail (BACK_Z), more than WING_BACK_TOL inside it behind, and a wing across his
+    centre line in front of his back. Returns the report's lines: the worst of each, and what is reported (the clips
+    whose feathers come WING_CAPE_NOTE or more in front of the cape, those whose feathers pass the halo's ring)."""
+    g = gp.load_geo(look(geo, ascended=True))
+    halo = _boxes(g, ("b3b_halo",))[0]
+    parts = {"body": {grp: _boxes(g, bs, WING_SHEET if grp == "tabard" else 0.0) for grp, bs in WING_PARTS.items()},
+             "cape": [b for b in _boxes(g, ("cape", "cape_low"))
+                      if not any(b[1].get("rotation") or (0,))],   # the middle panels (the side ones turned round him)
+             "halo": (halo, gp.face_uv_rects(halo[1])["north"], rgba.shape[0] // g["th"], rgba)}
+    wings = [(nm, f"b3b_wing_{nm}", feathers(g, rgba, f"b3b_wing_{nm}")) for _, nm in sides()]
+    names = sorted(n for n in anims if winged(n))
+    limits = dict({grp: WING_TOL for grp in WING_PARTS}, back=WING_BACK_TOL)
+    where = dict({grp: f"his {grp}" for grp in WING_PARTS}, trunk="his trunk in front of his back",
+                 back="his trunk behind his back")
+    bad, worst, cross, capes, rings = {}, {grp: (0.0, "none") for grp in limits}, (None, None), [], []
+
+    def refuse(key, value, tick, worse):
+        """Keeps each failure (clip, side, what) once: its first and last clip tick and its worst value."""
+        first, _, v, at = bad.get(key, (tick, tick, value, tick))
+        bad[key] = (first, tick, value, tick) if worse(value, v) else (first, tick, v, at)
+    for name in names:
+        a = anims[name]
+        ticks = np.arange(0.0, float(a["animation_length"]) * 20 + 1e-9, WING_STEP)
+        cape, ring = 0.0, 0
+        for tick in ticks:
+            pose = wing_pose(g, parts, wings, gp.sample_anim(a, tick / 20.0))
+            ring += any(r["halo"] for r in pose.values())
+            for side, r in pose.items():
+                at = f"{name} {side}, clip tick {tick:g}"
+                for grp, lim in limits.items():
+                    if r[grp] > lim:
+                        refuse((name, side, f"a feather {{v:.3f}} inside {where[grp]}"), r[grp], tick, lambda x, y: x > y)
+                    if r[grp] > worst[grp][0]:
+                        worst[grp] = (r[grp], at)
+                if r["cross"] is not None:
+                    if r["cross"] < BACK_Z:
+                        refuse((name, side, "across his centre line in front of his back (torso-frame z {v:.2f})"),
+                               r["cross"], tick, lambda x, y: x < y)
+                    if cross[0] is None or r["cross"] < cross[0]:
+                        cross = (r["cross"], at)
+                cape = max(cape, r["cape"])
+        if cape >= WING_CAPE_NOTE:
+            capes.append(f"{name} {cape:.2f}")
+        if ring:
+            rings.append(f"{name} {ring} of {len(ticks)}")
+    assert not bad, (f"his wings go into his body (at most {WING_TOL} inside his head, arms, legs, tabard or trunk in "
+                     f"front of his back, {WING_BACK_TOL} inside his trunk behind it, across his centre line only behind "
+                     f"his back): " + "; ".join(
+                         f"{n} {side}: {what.format(v=v)} (clip ticks {t0:g} to {t1:g}, the worst at {at:g})"
+                         for (n, side, what), (t0, t1, v, at) in bad.items()))
+    return [f"wings: {len(names)} clips that show them, every {WING_STEP:g} tick, both wings, every feather texel: "
+            + "; ".join(f"{where[grp]} {v:.2f} ({at})" for grp, (v, at) in worst.items())
+            + "; across his centre line only behind his back ("
+            + (f"torso-frame z >= {cross[0]:.2f}, {cross[1]})" if cross[0] is not None else "never)"),
+            "wings in front of his cape, reported (its keys swing it back past the feathers): " + (", ".join(capes) or "none"),
+            "wings through the halo's ring, reported (half ticks): " + (", ".join(rings) or "none")]
 
 
 def preview_sheet(geo, rgba, glow, pose, views, title, path, hitbox=None, cols=3, px_height=430):

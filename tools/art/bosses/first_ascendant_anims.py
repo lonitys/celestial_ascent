@@ -1516,12 +1516,12 @@ def anim_final_ascension():
     wide, wider = ((-20, 0, -50), (-10, 0, 0)), ((-24, 0, -64), (-6, 0, 0))
     arm(c, "left", [(0, R0), (20, wide), (176, wide), (178, ((-60, 0, -10), (-60, 0, 0)), "in"), (180, wide, "snap"),
                     (188, wide), (192, wider, "snap"), (204, wide), (218, R0), (224, R0)])
-    # his wings spread full, fanned forward out of their sweep and raised (clear of his head thrown back), drawn back in
-    # (176), flung wide on each wave
+    # his wings spread full, fanned forward out of their sweep and raised (clear of his head thrown back and of his
+    # raised fist), drawn back in (176), flung wide on each wave (the second's tips lower, clear of his head)
     for s, nm in SIDES:
-        rots(c, {f"b3b_wing_{nm}": [(0, Z), (20, M((0, -10, 14), s)), (176, M((0, -10, 14), s)),
+        rots(c, {f"b3b_wing_{nm}": [(0, Z), (20, M((0, -8, 14), s)), (176, M((0, -8, 14), s)),
                                     (178, M((0, 10, -6), s), "in"), (180, M((0, -16, 14), s), "snap"),
-                                    (192, M((0, -20, 14), s), "snap"), (210, Z), (224, Z)]})
+                                    (192, M((0, -20, 10), s), "snap"), (210, Z), (224, Z)]})
     return finish(c)
 
 
