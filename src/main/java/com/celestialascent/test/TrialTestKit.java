@@ -371,6 +371,8 @@ final class TrialTestKit {
     static final int K_CASCADE_GIANT = 145;
     /** The giants on a throne: Blink Chain from island to island. */
     static final int K_BLINK_GIANT = 146;
+    /** The Last Ascension on thrones of their own (its blast fills the box): seals and waves, the stagger, its cleanup, the push. */
+    static final int K_ULT_SEALS = 147, K_ULT_STAGGER = 148, K_ULT_CLEANUP = 149, K_ULT_PUSH = 150;
     /** The giants on a throne: Blink Chain broken off at a point taken after its warning, and one planned short. */
     static final int K_BLINK_BREAK = 163;
 

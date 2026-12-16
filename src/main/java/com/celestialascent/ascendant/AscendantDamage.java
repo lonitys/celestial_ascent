@@ -53,6 +53,14 @@ public final class AscendantDamage {
     public static final float STARFALL_GIANT = 17f, STARFALL_GIANT_SHADOWED = 13f;
     public static final float BLINK_GIANT = 18f, BLINK_GIANT_SHADOWED = 13f;
     public static final float GRASP_GIANT = 28f, GRASP_GIANT_SHADOWED = 26f;
+    /** The Last Ascension's wave with every seal intact (spec §3.2: the ultimate's 3.5 m in two waves). */
+    public static final float BLAST = 38.5f;
+
+    /** A wave with {@code intact} seals of four left: 38.5 x intact / 4, rounded to a tenth (decision G); none with none. */
+    public static float blast(int intact) {
+        int n = Math.max(0, Math.min(4, intact));
+        return Math.round(BLAST * n / 4f * 10f) / 10f;
+    }
 
     /**
      * One attack's numbers: its hits on one player in phases 1 to 3 (each pattern once), its hits in phase 4 (empty: not a
@@ -194,7 +202,9 @@ public final class AscendantDamage {
             new FinaleAttack("blink_chain_giant", new float[]{BLINK_GIANT, BLINK_GIANT, BLINK_GIANT},
                     new float[]{BLINK_GIANT_SHADOWED, BLINK_GIANT_SHADOWED, BLINK_GIANT_SHADOWED}, BLINK_GIANT_SHADOWED, false),
             // the pull deals nothing: the slash
-            new FinaleAttack("void_grasp_giant", new float[]{GRASP_GIANT}, new float[]{GRASP_GIANT_SHADOWED}, GRASP_GIANT_SHADOWED, false));
+            new FinaleAttack("void_grasp_giant", new float[]{GRASP_GIANT}, new float[]{GRASP_GIANT_SHADOWED}, GRASP_GIANT_SHADOWED, false),
+            // two waves; each broken seal takes a quarter off (blast); its scaled waves below R1's floor are the reward
+            new FinaleAttack("final_ascension", new float[]{BLAST, BLAST}, NONE, 0f, true));
 
     public static @Nullable FinaleAttack finale(String id) {
         for (FinaleAttack a : FINALE) if (a.id().equals(id)) return a;

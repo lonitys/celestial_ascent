@@ -47,6 +47,8 @@ public final class Finale {
     /** The flight's centre, fixed as he ascends: the throne's C, else his home. */
     private BlockPos centre = BlockPos.ZERO;
     private boolean onThrone;
+    /** The game time his ascended form was set up in this life ({@link #ascend}; not saved: a load sets it up again). */
+    private long ascendedSince;
 
     /**
      * The break's beats (spec §2.3; decision D), in ticks from its scene's start at the cinematic 140: the lift to 36, his
@@ -93,6 +95,14 @@ public final class Finale {
 
     public boolean skyFree() {
         return skyFree;
+    }
+
+    /**
+     * Ticks since his ascended form was set up in this life (the break's start, or his first AI step in stage 5 after a
+     * load or a summon); 0 before it. The Last Ascension waits for 400 of them.
+     */
+    public long ascendedTicks() {
+        return applied ? host.level().getGameTime() - ascendedSince : 0;
     }
 
     public FinaleMotion motion() {
@@ -186,6 +196,7 @@ public final class Finale {
         onThrone = host.throne() != null;
         applied = true;
         ascended = true;
+        ascendedSince = host.level().getGameTime();
         host.boss().setNoGravity(true);
         host.setDeltaMovement(Vec3.ZERO);
         host.resetFallDistance();

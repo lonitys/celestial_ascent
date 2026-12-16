@@ -271,6 +271,18 @@
       "stages": [5],
       "ultimate": false,
       "chainSkipsWindup": false
+    },
+    {
+      "id": "final_ascension",
+      "clip": null,
+      "windup": 180,
+      "active": 14,
+      "recovery": 30,
+      "duration": 224,
+      "impact": 180,
+      "stages": [5],
+      "ultimate": true,
+      "chainSkipsWindup": false
     }
   ],
   "combos": [

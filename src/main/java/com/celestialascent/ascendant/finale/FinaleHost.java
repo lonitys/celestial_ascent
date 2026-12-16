@@ -50,4 +50,7 @@ public interface FinaleHost extends RealmHost {
      * as {@link FinaleMoves#begin} does), or the last attack's spent jump suppresses this one's.
      */
     void elementOn(ElementsRealm.Element el, LivingEntity e, float damage, Vec3 from, Predicate<? super Player> jumpTo);
+
+    /** Runs {@code r} as his ultimate's damage (CelestialBoss.asUltimate): Steadfast and the one-shot cap see it. */
+    void ultimateHit(Runnable r);
 }

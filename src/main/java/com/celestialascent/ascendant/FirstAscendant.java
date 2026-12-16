@@ -7,6 +7,7 @@ import com.celestialascent.ascendant.finale.Finale;
 import com.celestialascent.ascendant.finale.FinaleEdge;
 import com.celestialascent.ascendant.finale.FinaleHost;
 import com.celestialascent.ascendant.finale.GiantMoves;
+import com.celestialascent.ascendant.finale.LastAscension;
 import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.ascendant.realm.ElementsRealm;
 import com.celestialascent.ascendant.realm.ElementsRealm.Element;
@@ -178,8 +179,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     /**
      * His base kit (decision E3: phases 1 to 4, indices 0 to 3) and its combo; Tasks 11 to 14 add each realm's two moves.
      * The framework's constructor calls this before his own fields are initialised: the realms are made here. His ascended
-     * form's state ({@link Finale}) is made here too. Then his ascended form's moves (stage 5, decision G) and its combo,
-     * after the knight's.
+     * form's state ({@link Finale}) is made here too. Then his ascended form's moves (stage 5, decision G), his ultimate
+     * last of them ({@link LastAscension}), and its combo, after the knight's.
      */
     @Override
     protected void registerAttacks() {
@@ -194,6 +195,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         ascendedMoves.registerMoves(attacks);
         giantMoves = new GiantMoves(this);
         giantMoves.registerMoves(attacks);
+        lastAscension = new LastAscension(this);
+        lastAscension.registerMoves(attacks);
         combos.add(BossCombo.of(COMBO, "ascendant_lunge", "crown_combo", "verdict").weight(8).cooldown(300).range(6, 24));
         combos.add(BossCombo.of(AscendedMoves.COMBO, "wing_gale", "crown_dive").phase(ASCENDED).weight(8).cooldown(300).range(0, 20));
     }
@@ -1120,6 +1123,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     private AscendedMoves ascendedMoves;
     /** His giant variants of his realms' moves: made in {@link #registerAttacks}, so it has no initialiser. */
     private GiantMoves giantMoves;
+    /** His ultimate, the Last Ascension: made in {@link #registerAttacks}, so it has no initialiser. */
+    private LastAscension lastAscension;
 
     public int realmUp() {
         return realmUp;
@@ -1534,6 +1539,25 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     @Override
     public void elementOn(Element el, LivingEntity e, float damage, Vec3 from, Predicate<? super Player> jumpTo) {
         elements.elementOn(el, e, damage, from, jumpTo);
+    }
+
+    @Override
+    public void ultimateHit(Runnable r) {
+        asUltimate(r);
+    }
+
+    /**
+     * His poise cannot stagger the Last Ascension away while it charges and strikes (decision B5): a group cannot cut the
+     * charge short by damage, the seals are its answer. Its poise is still recorded. Its recovery is unlocked, as every
+     * boss's is: poise broken by then staggers him as the lock lifts, which ends the attack, so no second stagger comes at
+     * its end. Otherwise the framework's stagger comes when it completes. Either stagger starts the lockout afresh
+     * (CelestialBoss.STAGGER_LOCKOUT, 400 ticks, far longer than the poise's window of 60), so the poise the charge took
+     * cannot stagger him a second time after it.
+     */
+    @Override
+    public boolean poiseLocked() {
+        BossAttack a = currentAttack();
+        return a != null && a.id.equals(LastAscension.ID) && !inRecovery();
     }
 
     /**
