@@ -3,9 +3,11 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.ascendant.AscendantDamage;
 import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.ascendant.finale.FinaleMotion;
 import com.celestialascent.ascendant.finale.GiantMoves;
 import com.celestialascent.ascendant.realm.ElementsRealm.Element;
 import com.celestialascent.boss.SafePush;
+import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.zenith.Realm;
 import com.celestialascent.zenith.ZenithArena;
@@ -16,11 +18,13 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -219,9 +223,19 @@ public final class GiantMoveTests {
 
     /**
      * On a throne, the target on island 1: he blinks over its spot, over the central island, then over island 2, each
-     * cutting the line from where he was. A player under a line takes 18 once a line (the target, where the first two
-     * meet, twice: 36, within R2); one on island 4, under none, nothing; he ends over island 2's centre, 5 above its floor.
-     * The giant flies over the throne at a far origin, not over the template, so the template keeps its ceiling.
+     * cutting the line from where he was. He is set on his hover spot for the target (8 from it toward C, 5 up) the tick
+     * before the attack, where his flight would bring him, so the first line runs from over island 1's inner edge. A player
+     * under a line takes 18 once a line (the target, where the first two meet, twice: 36, within R2); one on island 4,
+     * under none, nothing; a flier 8 over the second line takes it (each cut's column reaches up his body, 15 over the
+     * floor here), one 16 over it, above that, nothing; he ends over island 2's centre, 5 above its floor.
+     * <p>Then the giant grasp, begun as he hovers over the seam between islands 2 and 3: its centre is not that seam but
+     * island 2's floor nearest it, a block inside its edge (its ring drawn there), and its pull runs toward it across the
+     * seam for a player standing on the central island's rim (column (8, 4) from C), who already drifts that way at the
+     * pull's settled 0.1127. The test plays their client through the whole pull, as LANE-GUIDE trap 10 models
+     * it (mock players never move): each tick the speed the server set keeps 0.546 of itself and moves them, and the server
+     * judges where they stood three ticks before (a round trip of 150 ms). They are drawn up to the island's edge and stay
+     * on it: the floor under their box all along.
+     * <p>The giant flies over the throne at a far origin, not over the template, so the template keeps its ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = GIANTS, timeoutTicks = 250)
     public static void theGiantBlinksFromIslandToIsland(GameTestHelper h) {
@@ -232,29 +246,176 @@ public final class GiantMoveTests {
         ServerPlayer onSecond = AscendantKitTests.victim(h, new Vec3(9.5, 2, 8.5));
         ServerPlayer onThird = AscendantKitTests.victim(h, new Vec3(10.5, 2, 8.5));
         ServerPlayer aside = AscendantKitTests.victim(h, new Vec3(11.5, 2, 8.5));
+        ServerPlayer low = AscendantKitTests.victim(h, new Vec3(12.5, 2, 8.5));
+        ServerPlayer high = AscendantKitTests.victim(h, new Vec3(13.5, 2, 8.5));
+        ServerPlayer edge = AscendantKitTests.victim(h, new Vec3(14.5, 2, 8.5));
+        for (ServerPlayer p : List.of(low, high)) {
+            p.getAbilities().mayfly = true;
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        }
         AscendantKitTests.target(h, k, target);
         float[] onTarget = TrialArenaMechanicsTests.tracker(h, k, target);
         float[] on2 = TrialArenaMechanicsTests.tracker(h, k, onSecond);
         float[] on3 = TrialArenaMechanicsTests.tracker(h, k, onThird);
         float[] onAside = TrialArenaMechanicsTests.tracker(h, k, aside);
-        Vec3 islandTwo = Vec3.atBottomCenterOf(c).add(ZenithArena.islandCentre(2));
+        float[] onLow = TrialArenaMechanicsTests.tracker(h, k, low);
+        float[] onHigh = TrialArenaMechanicsTests.tracker(h, k, high);
+        Vec3 floor = Vec3.atBottomCenterOf(c), islandTwo = floor.add(ZenithArena.islandCentre(2));
         h.runAfterDelay(3, () -> {
             target.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() + 19.5, 0, 0);     // island 1's centre
             onSecond.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() + 6.5, 0, 0);    // the central island, under the line from island 1 to C
-            Vec3 mid = Vec3.atBottomCenterOf(c).lerp(islandTwo, 0.5);                       // under the line from C to island 2
+            Vec3 mid = floor.lerp(islandTwo, 0.5);                                          // under the line from C to island 2
             onThird.teleportTo(level, mid.x, mid.y, mid.z, 0, 0);
             aside.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() - 17.5, 0, 0);      // island 4
+            low.teleportTo(level, c.getX() + 0.5, c.getY() + 8, c.getZ() + 6.5, 0, 0);     // 8 over the second line
+            high.teleportTo(level, c.getX() + 0.5, c.getY() + 16, c.getZ() + 6.5, 0, 0);   // 16 over it, above its column
+            edge.teleportTo(level, c.getX() + 3.5, c.getY(), c.getZ() - 17.5, 0, 0);       // island 4, until the grasp
+        });
+        h.runAfterDelay(START - 1, () -> {
+            Vec3 at = k.finale().motion().hoverSpot(target);
+            k.teleportTo(at.x, at.y, at.z);
         });
         int first = START + 1 + GiantMoves.BLINK_WINDUP; // his attack's tick 0 comes on START + 1: the first blink's tick
         h.runAfterDelay(START, () -> k.forceAttack("blink_chain_giant", target));
         h.runAfterDelay(first + GiantMoves.BLINK_EVERY - 1, () -> AscendantKitTests.standsOnTheHit(h, onSecond.position(), Realm.ENDER.colour(), "the second line, over the central island"));
+        long[] graspAt = {-1};
         h.runAfterDelay(first + 2 * GiantMoves.BLINK_EVERY + 2, () -> {
             AscendantKitTests.near(h, 2 * AscendantDamage.BLINK_GIANT, onTarget[0], "the first line ends at the target's spot, where the second begins: two lines, each once");
             AscendantKitTests.near(h, AscendantDamage.BLINK_GIANT, on2[0], "the second line");
             AscendantKitTests.near(h, AscendantDamage.BLINK_GIANT, on3[0], "the third line");
             AscendantKitTests.near(h, 0, onAside[0], "nobody under no line");
+            AscendantKitTests.near(h, AscendantDamage.BLINK_GIANT, onLow[0], "a flier 8 over the second line: its column reaches up his body");
+            AscendantKitTests.near(h, 0, onHigh[0], "a flier 16 over the second line, above its column's 15");
             AscendedMoveTests.struckBy(h, onThird, false, "the blink's cut");
             h.assertTrue(k.position().distanceTo(islandTwo.add(0, 5, 0)) < 0.01, "over island 2's centre at the end: " + k.position().subtract(Vec3.atLowerCornerOf(c)));
+            Vec3 over = floor.add(ZenithArena.islandCentre(2).x, FinaleMotion.HOVER_HEIGHT, 0.5); // over the seam between islands 2 and 3
+            k.teleportTo(over.x, over.y, over.z);
+            graspAt[0] = h.getTick();
+            k.forceAttack("void_grasp_giant", target);
+        });
+        // The grasp's ticks counted from the forcing one: its attack tick j comes on the test's tick j + 1, its pull on j 14 to 73.
+        int lag = 3, setUp = GiantMoves.GRASP_WINDUP, last = GiantMoves.GRASP_WINDUP + GiantMoves.GRASP_PULL;
+        double f = SafePush.LAND_FRICTION, settled = GiantMoves.GRASP_LAND_PULL * f / (1 - f);
+        Vec3 rim = floor.add(8, 0, 4); // column (8, 4): the central island's, beside the seams (9, 4) and (8, 5)
+        Vec3 centre = islandTwo.add(0, 0, -(ZenithArena.OUTER_RADIUS - 1)); // island 2's floor nearest the seam under him
+        List<Vec3> client = new ArrayList<>();
+        h.onEachTick(() -> {
+            if (graspAt[0] < 0) return;
+            long t = h.getTick() - graspAt[0];
+            if (t < setUp || t > last + 1) return;
+            if (t == setUp) {
+                CoreTests.eq(h, "void_grasp_giant", k.currentAttack() == null ? null : k.currentAttack().id, "the grasp runs");
+                List<WarningZone> ring = level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c),
+                        z -> !z.isRemoved() && z.shape() == Telegraph.Shape.RING && z.color() == (Realm.VOID.colour() & 0xFFFFFF));
+                CoreTests.eq(h, 1, ring.size(), "the grasp's ring");
+                Vec3 o = ring.get(0).telegraph().origin();
+                h.assertTrue(Math.hypot(o.x - centre.x, o.z - centre.z) < 0.01, "its centre on island 2's floor nearest the seam under him, not over the seam: "
+                        + o.subtract(floor) + " from C, he over " + k.position().subtract(floor));
+                Vec3 out = new Vec3(centre.x - rim.x, 0, centre.z - rim.z).normalize();
+                client.add(rim);
+                edge.setPos(rim.x, rim.y, rim.z);
+                edge.setOnGround(true);
+                edge.setDeltaMovement(out.scale(settled)); // drifting toward the seam, as the pull's earlier ticks left them
+                return;
+            }
+            if (t == last + 1) {
+                Vec3 end = client.get(client.size() - 1).subtract(floor);
+                h.assertTrue(end.x > 8.4, "drawn up to the island's edge (the drift alone would stop at 8.1): " + end);
+                return;
+            }
+            Vec3 v = edge.getDeltaMovement(), u = new Vec3(v.x * f, 0, v.z * f); // the drag of its tick, which a mock never takes
+            edge.setDeltaMovement(u);
+            Vec3 now = client.get(client.size() - 1).add(u); // the client moves by what it was sent
+            client.add(now);
+            Vec3 judged = client.get(Math.max(0, client.size() - 1 - lag)); // the server sees it a round trip late
+            edge.setPos(judged.x, judged.y, judged.z);
+            if (!onTheFloor(level, c, now)) h.fail("pulled off the island at the grasp's tick " + t + ", at " + now.subtract(floor) + " from C");
+        });
+        h.runAfterDelay(first + 2 * GiantMoves.BLINK_EVERY + 2 + last + 3, h::succeed);
+    }
+
+    /** Whether a player's box at {@code at} (its feet, 0.6 wide) stands over the throne's floor: a floor block under one of its corners. */
+    private static boolean onTheFloor(ServerLevel level, BlockPos c, Vec3 at) {
+        for (double dx : new double[]{-0.3, 0.3}) {
+            for (double dz : new double[]{-0.3, 0.3}) {
+                if (FirstAscendant.zenithFloor(level.getBlockState(BlockPos.containing(at.x + dx, c.getY() - 1, at.z + dz)))) return true;
+            }
+        }
+        return false;
+    }
+
+    /** The blink chain's line warnings (filling, in the Ender realm's colour) standing in the throne's box now. */
+    private static int lineWarnings(GameTestHelper h, BlockPos c) {
+        return h.getLevel().getEntitiesOfClass(WarningZone.class, ZenithArena.box(c),
+                z -> !z.isRemoved() && !z.isSteady() && z.shape() == Telegraph.Shape.LINE && z.color() == (Realm.ENDER.colour() & 0xFFFFFF)).size();
+    }
+
+    /**
+     * On a throne, the target on island 1, his chain over island 1, the central island and island 2 (as
+     * {@link #theGiantBlinksFromIslandToIsland}): all three points fit and all three cuts are warned. A block is then put
+     * in his body's way at the second point, over C, after its warning. He blinks over island 1 and cuts the first line
+     * (the target takes it, under its standing warning); then the chain breaks off there: no blink to the second point and
+     * no cut from that point on (a player under the second line and one under the third take nothing), the warnings of
+     * both cuts taken away as it breaks, he stays over island 1, his body clear.
+     * <p>Then a chain planned with the second point free again and the third already taken: only the cuts to the points he
+     * can reach are warned (two) and made (the target 36, where they meet; the player under the second line 18); the third
+     * is neither drawn nor made.
+     * <p>The giant flies over the throne at a far origin, not over the template, so the template keeps its ceiling.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = GIANTS, timeoutTicks = 250)
+    public static void theGiantBlinkBreaksOffAtAPointTakenAfterItsWarning(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_BLINK_BREAK);
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, FirstAscendant.ASCENDED);
+        ServerPlayer target = AscendantKitTests.victim(h, new Vec3(8.5, 2, 8.5));
+        ServerPlayer onSecond = AscendantKitTests.victim(h, new Vec3(9.5, 2, 8.5));
+        ServerPlayer onThird = AscendantKitTests.victim(h, new Vec3(10.5, 2, 8.5));
+        AscendantKitTests.target(h, k, target);
+        float[] onTarget = TrialArenaMechanicsTests.tracker(h, k, target);
+        float[] on2 = TrialArenaMechanicsTests.tracker(h, k, onSecond);
+        float[] on3 = TrialArenaMechanicsTests.tracker(h, k, onThird);
+        Vec3 floor = Vec3.atBottomCenterOf(c), islandOne = floor.add(ZenithArena.islandCentre(1)), islandTwo = floor.add(ZenithArena.islandCentre(2));
+        // in his body at the second point (over C) and at the third (over island 2): 5 to 14 over the floor there
+        BlockPos second = BlockPos.containing(floor.add(0, FinaleMotion.HOVER_HEIGHT + 3, 0));
+        BlockPos third = BlockPos.containing(islandTwo.add(0, FinaleMotion.HOVER_HEIGHT + 3, 0));
+        h.runAfterDelay(3, () -> {
+            target.teleportTo(level, islandOne.x, islandOne.y, islandOne.z, 0, 0);       // island 1's centre
+            onSecond.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() + 6.5, 0, 0);    // under the second line, island 1 to C
+            Vec3 mid = floor.lerp(islandTwo, 0.5);                                          // under the third, C to island 2
+            onThird.teleportTo(level, mid.x, mid.y, mid.z, 0, 0);
+        });
+        h.runAfterDelay(START - 1, () -> {
+            Vec3 at = k.finale().motion().hoverSpot(target);
+            k.teleportTo(at.x, at.y, at.z);
+        });
+        int first = START + 1 + GiantMoves.BLINK_WINDUP; // his attack's tick 0 comes on START + 1: the first blink's tick
+        h.runAfterDelay(START, () -> k.forceAttack("blink_chain_giant", target));
+        h.runAfterDelay(START + 3, () -> {
+            CoreTests.eq(h, 3, lineWarnings(h, c), "all three cuts warned");
+            level.setBlockAndUpdate(second, Blocks.STONE.defaultBlockState()); // then the second point is taken
+        });
+        h.runAfterDelay(first - 1, () -> AscendantKitTests.standsOnTheHit(h, target.position(), Realm.ENDER.colour(), "the first line, the one cut"));
+        h.runAfterDelay(first + GiantMoves.BLINK_EVERY, () -> CoreTests.eq(h, 0, lineWarnings(h, c), "the chain broke off: the warnings of the cuts that will not come are gone"));
+        int again = first + 2 * GiantMoves.BLINK_EVERY + 2;
+        h.runAfterDelay(again, () -> {
+            AscendantKitTests.near(h, AscendantDamage.BLINK_GIANT, onTarget[0], "the first line, the one cut");
+            AscendantKitTests.near(h, 0, on2[0], "no blink to the point taken: no second line");
+            AscendantKitTests.near(h, 0, on3[0], "nor the third, from it");
+            h.assertTrue(k.position().distanceTo(islandOne.add(0, FinaleMotion.HOVER_HEIGHT, 0)) < 0.01, "he stays over island 1: " + k.position().subtract(floor));
+            AscendantKitTests.clearBody(h, k, "over island 1");
+            level.setBlockAndUpdate(second, Blocks.AIR.defaultBlockState());
+            level.setBlockAndUpdate(third, Blocks.STONE.defaultBlockState()); // taken before the next chain is planned
+            Vec3 at = k.finale().motion().hoverSpot(target); // from his hover spot again, as the first
+            k.teleportTo(at.x, at.y, at.z);
+            k.forceAttack("blink_chain_giant", target);
+        });
+        h.runAfterDelay(again + 3, () -> CoreTests.eq(h, 2, lineWarnings(h, c), "planned short: only the cuts to the points he can reach are warned"));
+        h.runAfterDelay(again + 1 + GiantMoves.BLINK_WINDUP + 2 * GiantMoves.BLINK_EVERY + 2, () -> {
+            AscendantKitTests.near(h, AscendantDamage.BLINK_GIANT + 2 * AscendantDamage.BLINK_GIANT, onTarget[0], "the two planned lines meet at the target");
+            AscendantKitTests.near(h, AscendantDamage.BLINK_GIANT, on2[0], "the second line, planned and made");
+            AscendantKitTests.near(h, 0, on3[0], "the third, to the point taken, neither drawn nor made");
+            h.assertTrue(k.position().distanceTo(floor.add(0, FinaleMotion.HOVER_HEIGHT, 0)) < 0.01, "he ends over C, the last point he could reach: " + k.position().subtract(floor));
             h.succeed();
         });
     }
@@ -292,8 +453,14 @@ public final class GiantMoveTests {
     }
 
     /**
-     * The giant grasp's slash: a player 5 from him and a flier beside his body take 28; one 11 away nothing. The sky open
-     * over the test (skyAccess): the giant hovers above the template's ceiling.
+     * The giant grasp's slash: a player 5 from him and a flier beside his body take 28; one 11 away nothing. Its pull draws
+     * the flier toward his body and the player 11 away along the floor toward its centre (across only). The sky open over
+     * the test (skyAccess): the giant hovers above the template's ceiling.
+     * <p>Off a throne its pull reaches every player standing within 20 of its centre and every flier within 20 of his
+     * body, the players of the other tests of its batch beside it too, from START + 15 to START + 74 (attack ticks 14 to
+     * 73): harmless while no test there reads a push or a velocity of a player near it in that window (the starfall's
+     * test reads damage only, the throne tests stand far off); a test added to the batch that does must take a batch of
+     * its own.
      */
     @GameTest(template = CoreTests.FLOOR, batch = GIANTS, timeoutTicks = 250, skyAccess = true)
     public static void theGiantGraspSlashesUpHisBody(GameTestHelper h) {
@@ -311,7 +478,11 @@ public final class GiantMoveTests {
         float[] onFar = TrialArenaMechanicsTests.tracker(h, k, far);
         int slash = START + 1 + GiantMoves.GRASP_WINDUP + GiantMoves.GRASP_PULL; // his attack's tick 0 comes on START + 1: the slash's tick
         h.runAfterDelay(START, () -> k.forceAttack("void_grasp_giant", target));
-        h.runAfterDelay(START + 1 + GiantMoves.GRASP_WINDUP + 1, () -> h.assertTrue(flier.getDeltaMovement().x < 0, "the flier pulled toward him: " + flier.getDeltaMovement()));
+        h.runAfterDelay(START + 1 + GiantMoves.GRASP_WINDUP + 1, () -> {
+            h.assertTrue(flier.getDeltaMovement().x < 0, "the flier pulled toward him: " + flier.getDeltaMovement());
+            Vec3 v = far.getDeltaMovement();
+            h.assertTrue(v.z < 0 && Math.abs(v.x) < 1e-9 && v.y == 0, "the player 11 away pulled along the floor toward the centre: " + v);
+        });
         h.runAfterDelay(slash - 1, () -> AscendantKitTests.standsOnTheHit(h, inside.position(), Realm.VOID.colour(), "the slash's circle"));
         h.runAfterDelay(slash + 2, () -> {
             AscendantKitTests.near(h, AscendantDamage.GRASP_GIANT, onInside[0], "5 from him");

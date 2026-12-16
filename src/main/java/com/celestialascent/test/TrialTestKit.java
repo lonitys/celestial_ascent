@@ -371,6 +371,8 @@ final class TrialTestKit {
     static final int K_CASCADE_GIANT = 145;
     /** The giants on a throne: Blink Chain from island to island. */
     static final int K_BLINK_GIANT = 146;
+    /** The giants on a throne: Blink Chain broken off at a point taken after its warning, and one planned short. */
+    static final int K_BLINK_BREAK = 163;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

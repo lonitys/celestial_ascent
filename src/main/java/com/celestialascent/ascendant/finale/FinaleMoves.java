@@ -72,9 +72,14 @@ public abstract class FinaleMoves {
      * the gaps too), or -1 off one.
      */
     protected int islandOf(LivingEntity e) {
+        return islandAt(e.position());
+    }
+
+    /** {@link #islandOf} for a point: the island whose disc lies nearest {@code p} on a throne, or -1 off one. */
+    protected int islandAt(Vec3 p) {
         if (!host.finale().onThrone()) return -1;
         BlockPos c = host.finale().centre();
-        return ZenithArena.islandOf(e.getX() - (c.getX() + 0.5), e.getZ() - (c.getZ() + 0.5));
+        return ZenithArena.islandOf(p.x - (c.getX() + 0.5), p.z - (c.getZ() + 0.5));
     }
 
     /** Island {@code k}'s centre on the throne's floor (C.y). */
