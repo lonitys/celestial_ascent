@@ -37,9 +37,10 @@ public final class GiantMoveTests {
     static final int START = AscendantKitTests.START;
 
     /**
-     * On a throne, the target on island 1: the four circles cover island 1 (frost, at the impact), then the central island,
-     * island 2 and island 6 (each 19 from island 1's centre, ties to the lower index), each its island's radius and half a
-     * block more. The target takes 24 and frost's slowness, a player on island 2 24 at the third circle (storm) under its
+     * On a throne, the target on island 1, a block toward C and a quarter toward island 2 off its centre: the four circles
+     * cover island 1 (frost, at the impact), then the central island, island 2 and island 6 (each 19 from island 1's
+     * centre, so in the order of their distance from the target), each its island's radius and half a block more, so a
+     * player on an island's outermost half-block ring stands inside its circle. The target takes 24 and frost's slowness, a player on island 2 24 at the third circle (storm) under its
      * standing warning; the storm does not jump on from them to a player 5.5 away across the gap on island 3, who stands
      * in no circle still warned; a player on island 4, beyond the four, nothing; a flier 4 over island 1, above the
      * circle's reach, nothing. A player on island 6 takes the last circle's 24, and magma's burning patch lies on the floor
@@ -48,15 +49,20 @@ public final class GiantMoveTests {
      * wave marks a circle under each player there (the target, the player on island 2, the flier through the air) and two
      * at random inside each of those islands, and each of the three takes every wave. The players on islands 3, 4 and 6
      * get no circle and take nothing, nor does a flier 30 over island 2, above the stars' 24: no circle under them either.
-     * <p>Beside the central island the islands follow the target's own spot, ties at random. The giant flies over the
-     * throne at a far origin, not over the template, so the template keeps its ceiling.
+     * <p>Beside any island the islands nearest it follow the target's own spot, exact ties at random: beside island 1 the
+     * central island and its two neighbours, all 19 away, the one toward island 6 taken for a target on that side. The
+     * giant flies over the throne at a far origin, not over the template, so the template keeps its ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = GIANTS, timeoutTicks = 250)
     public static void theCascadeCoversFourIslands(GameTestHelper h) {
-        CoreTests.eq(h, List.of(0, 2, 6), GiantMoves.nearestIslands(1, 3), "island 1's three nearest: all 19 away");
-        CoreTests.eq(h, List.of(1, 2, 3), GiantMoves.nearestIslands(0, 3), "the central island's by their centres alone: six at 19, the lowest three");
         RandomSource random = RandomSource.create(13);
-        CoreTests.eq(h, List.of(0, 2, 6), GiantMoves.islandsBeside(1, 3, 0, 19, random), "beside an outer island: its nearest");
+        CoreTests.eq(h, Set.of(0, 2, 6), Set.copyOf(GiantMoves.islandsBeside(1, 3, 0, 19, random)), "beside an outer island: its three nearest, all 19 away");
+        CoreTests.eq(h, List.of(6, 0), GiantMoves.islandsBeside(1, 2, -3, 19, random), "a target on island 1 toward island 6's side: island 6 first");
+        CoreTests.eq(h, List.of(2, 0), GiantMoves.islandsBeside(1, 2, 3, 19, random), "toward island 2's side: island 2 first");
+        CoreTests.eq(h, List.of(0, 2, 6), GiantMoves.islandsBeside(1, 3, 0.25, 18, random), "the target this test puts on island 1, at (0.25, 18) from C: the nearer first");
+        Set<List<Integer>> pairs = new HashSet<>();
+        for (int n = 0; n < 40; n++) pairs.add(GiantMoves.islandsBeside(1, 2, 0, 19, random));
+        h.assertTrue(pairs.size() > 1, "a target at island 1's centre: its three tie, broken at random: " + pairs);
         List<Integer> south = GiantMoves.islandsBeside(0, 3, 0, 5, random), north = GiantMoves.islandsBeside(0, 3, 0, -5, random);
         CoreTests.eq(h, Set.of(1, 2, 6), Set.copyOf(south), "beside the central island, for a target on its south half: island 1 and its neighbours");
         CoreTests.eq(h, 1, south.get(0), "island 1 first, the nearest");
@@ -92,7 +98,7 @@ public final class GiantMoveTests {
         Vec3 three = floor.add(16.45, 0, -2.5); // island 3, 7 from its centre: 5.5 from the player on island 2, across the gap
         Vec3 six = floor.add(-16.45, 0, 9.5);   // island 6's centre
         h.runAfterDelay(3, () -> {
-            target.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() + 19.5, 0, 0);
+            target.teleportTo(level, c.getX() + 0.75, c.getY(), c.getZ() + 18.5, 0, 0); // (0.25, 18) from C: nearer C than island 2, island 2 than 6
             onTwo.teleportTo(level, two.x, two.y, two.z, 0, 0);
             onFour.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() - 17.5, 0, 0);
             flier.teleportTo(level, c.getX() + 3.5, c.getY() + 4, c.getZ() + 19.5, 0, 0);
@@ -101,6 +107,15 @@ public final class GiantMoveTests {
             high.teleportTo(level, floor.x + 16.45, c.getY() + 30, floor.z + 9.5, 0, 0); // over island 2's centre
         });
         h.runAfterDelay(START, () -> k.forceAttack("elemental_cascade_giant", target));
+        // The central island's circle (the second, tide's): column (9, 0) is that island's outermost, its far side 9.5 from
+        // C, so a player on that column's outer half stands in the circle (CASCADE_RIM).
+        h.runAfterDelay(START + 2, () -> {
+            CoreTests.eq(h, 0, ZenithArena.island(9, 0), "column (9, 0) is the central island's");
+            List<WarningZone> central = level.getEntitiesOfClass(WarningZone.class, ZenithArena.box(c), z -> !z.isRemoved()
+                    && z.shape() == Telegraph.Shape.CIRCLE && Math.hypot(z.telegraph().origin().x - floor.x, z.telegraph().origin().z - floor.z) < 1e-3);
+            CoreTests.eq(h, 1, central.size(), "the central island's circle");
+            h.assertTrue(central.get(0).telegraph().contains(floor.add(9.45, 0, 0)), "a player on its outermost half-block ring stands in it");
+        });
         // Forced at START, his attack's tick 0 comes on START + 1: circle j strikes on START + 1 + CASCADE_WINDUP + j x 10.
         h.runAfterDelay(START + GiantMoves.CASCADE_WINDUP + 2 * GiantMoves.CASCADE_EVERY,
                 () -> AscendantKitTests.standsOnTheHit(h, onTwo.position(), Element.STORM.colour, "island 2's circle, in storm's colour"));
@@ -222,9 +237,11 @@ public final class GiantMoveTests {
     }
 
     /**
-     * On a throne, the target on island 1: he blinks over its spot, over the central island, then over island 2, each
-     * cutting the line from where he was. He is set on his hover spot for the target (8 from it toward C, 5 up) the tick
-     * before the attack, where his flight would bring him, so the first line runs from over island 1's inner edge. A player
+     * On a throne, the target on island 1, a block toward C and a quarter toward island 2 off its centre (so the central
+     * island lies nearer them than island 2, and island 2 nearer than island 6): he blinks over its spot, over the central
+     * island, then over island 2, each cutting the line from where he was. He is set on his hover spot for the target (8
+     * from it toward C, 5 up) the tick before the attack, where his flight would bring him, so the first line runs from
+     * over the seam inside island 1. A player
      * under a line takes 18 once a line (the target, where the first two meet, twice: 36, within R2); one on island 4,
      * under none, nothing; a flier 8 over the second line takes it (each cut's column reaches up his body, 15 over the
      * floor here), one 16 over it, above that, nothing; he ends over island 2's centre, 5 above its floor.
@@ -263,7 +280,7 @@ public final class GiantMoveTests {
         float[] onHigh = TrialArenaMechanicsTests.tracker(h, k, high);
         Vec3 floor = Vec3.atBottomCenterOf(c), islandTwo = floor.add(ZenithArena.islandCentre(2));
         h.runAfterDelay(3, () -> {
-            target.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() + 19.5, 0, 0);     // island 1's centre
+            target.teleportTo(level, c.getX() + 0.75, c.getY(), c.getZ() + 18.5, 0, 0);    // island 1, (0.25, 18) from C
             onSecond.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() + 6.5, 0, 0);    // the central island, under the line from island 1 to C
             Vec3 mid = floor.lerp(islandTwo, 0.5);                                          // under the line from C to island 2
             onThird.teleportTo(level, mid.x, mid.y, mid.z, 0, 0);
@@ -352,8 +369,8 @@ public final class GiantMoveTests {
     }
 
     /**
-     * On a throne, the target on island 1, his chain over island 1, the central island and island 2 (as
-     * {@link #theGiantBlinksFromIslandToIsland}): all three points fit and all three cuts are warned. A block is then put
+     * On a throne, the target on island 1 where {@link #theGiantBlinksFromIslandToIsland} puts them, his chain over
+     * island 1, the central island and island 2 (as there): all three points fit and all three cuts are warned. A block is then put
      * in his body's way at the second point, over C, after its warning. He blinks over island 1 and cuts the first line
      * (the target takes it, under its standing warning); then the chain breaks off there: no blink to the second point and
      * no cut from that point on (a player under the second line and one under the third take nothing), the warnings of
@@ -375,12 +392,12 @@ public final class GiantMoveTests {
         float[] onTarget = TrialArenaMechanicsTests.tracker(h, k, target);
         float[] on2 = TrialArenaMechanicsTests.tracker(h, k, onSecond);
         float[] on3 = TrialArenaMechanicsTests.tracker(h, k, onThird);
-        Vec3 floor = Vec3.atBottomCenterOf(c), islandOne = floor.add(ZenithArena.islandCentre(1)), islandTwo = floor.add(ZenithArena.islandCentre(2));
+        Vec3 floor = Vec3.atBottomCenterOf(c), onIslandOne = floor.add(0.25, 0, 18), islandTwo = floor.add(ZenithArena.islandCentre(2));
         // in his body at the second point (over C) and at the third (over island 2): 5 to 14 over the floor there
         BlockPos second = BlockPos.containing(floor.add(0, FinaleMotion.HOVER_HEIGHT + 3, 0));
         BlockPos third = BlockPos.containing(islandTwo.add(0, FinaleMotion.HOVER_HEIGHT + 3, 0));
         h.runAfterDelay(3, () -> {
-            target.teleportTo(level, islandOne.x, islandOne.y, islandOne.z, 0, 0);       // island 1's centre
+            target.teleportTo(level, onIslandOne.x, onIslandOne.y, onIslandOne.z, 0, 0); // island 1, (0.25, 18) from C
             onSecond.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() + 6.5, 0, 0);    // under the second line, island 1 to C
             Vec3 mid = floor.lerp(islandTwo, 0.5);                                          // under the third, C to island 2
             onThird.teleportTo(level, mid.x, mid.y, mid.z, 0, 0);
@@ -402,7 +419,7 @@ public final class GiantMoveTests {
             AscendantKitTests.near(h, AscendantDamage.BLINK_GIANT, onTarget[0], "the first line, the one cut");
             AscendantKitTests.near(h, 0, on2[0], "no blink to the point taken: no second line");
             AscendantKitTests.near(h, 0, on3[0], "nor the third, from it");
-            h.assertTrue(k.position().distanceTo(islandOne.add(0, FinaleMotion.HOVER_HEIGHT, 0)) < 0.01, "he stays over island 1: " + k.position().subtract(floor));
+            h.assertTrue(k.position().distanceTo(onIslandOne.add(0, FinaleMotion.HOVER_HEIGHT, 0)) < 0.01, "he stays over island 1: " + k.position().subtract(floor));
             AscendantKitTests.clearBody(h, k, "over island 1");
             level.setBlockAndUpdate(second, Blocks.AIR.defaultBlockState());
             level.setBlockAndUpdate(third, Blocks.STONE.defaultBlockState()); // taken before the next chain is planned

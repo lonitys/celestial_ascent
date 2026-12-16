@@ -6,6 +6,7 @@ import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.zenith.Realm;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -29,7 +30,7 @@ public final class SealTests {
     /** A seal of the knight's realm {@code index}, kept by him, at {@code rel} until its first tick places it on its orbit. */
     static RealmSeal seal(GameTestHelper h, FirstAscendant k, int index, Vec3 rel) {
         RealmSeal s = Ascendant.REALM_SEAL.get().create(h.getLevel());
-        s.setUp(k, index, k.sealHealth());
+        s.setUp(k, index, RealmSeal.healthFor(k));
         Vec3 at = h.absoluteVec(rel);
         s.moveTo(at.x, at.y, at.z, 0, 0);
         k.finale().keepSeal(s.getUUID());
@@ -39,9 +40,10 @@ public final class SealTests {
     }
 
     /**
-     * A seal takes a player's blow and a player's arrow; it refuses his blow (its own knight's), another boss's and another
-     * seal's, and his zones never pick it (his ally). It is no minion, never saved, and its health at tier I, solo, is 30.
-     * The template keeps its ceiling: his AI is off from before his first tick, so he neither grows nor flies.
+     * A seal takes a player's blow and a player's arrow; it refuses his blow (its own knight's), another boss's, a boss
+     * minion's and another seal's, and his zones never pick it (his ally). It is no minion; its type is never saved nor
+     * summoned, no portal takes it, and its health at tier I, solo, is 30. The template keeps its ceiling: his AI is off
+     * from before his first tick, so he neither grows nor flies.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SEALS, timeoutTicks = 120)
     public static void aSealTakesAPlayersBlowsAndArrowsButNotHis(GameTestHelper h) {
@@ -55,7 +57,9 @@ public final class SealTests {
             CoreTests.eq(h, Realm.ELEMENTS, s.realm(), "seal 0: the Elements");
             h.assertTrue(k.isAlly(s), "his ally: his zones pass it by");
             h.assertFalse(k.isEnemy(s), "no enemy of his");
-            h.assertFalse(s.shouldBeSaved(), "never saved");
+            h.assertFalse(s.getType().canSerialize(), "never saved: its type is noSave, so a chunk's unload takes it away");
+            h.assertFalse(s.getType().canSummon(), "never summoned");
+            h.assertFalse(s.canChangeDimensions(h.getLevel(), h.getLevel()), "no portal takes it");
             h.assertFalse(((Entity) s) instanceof net.minecraft.world.entity.Mob, "no mob, no minion");
             s.invulnerableTime = 0;
             h.assertFalse(s.hurt(k.damageSources().mobAttack(k), 10f), "his blow refused");
@@ -65,6 +69,10 @@ public final class SealTests {
             s.invulnerableTime = 0;
             h.assertFalse(s.hurt(titan.damageSources().mobAttack(titan), 10f), "another boss's blow refused");
             titan.discard();
+            com.celestialascent.boss.BossMinion shard = com.celestialascent.titans.Titans.FROST_SHARDLING.get().create(h.getLevel());
+            s.invulnerableTime = 0;
+            h.assertFalse(s.hurt(shard.damageSources().mobAttack(shard), 10f), "a boss minion's blow refused");
+            shard.discard();
             DifficultyWiringTests.near(h, 30, s.getHealth(), 1e-4, "untouched");
             s.invulnerableTime = 0;
             h.assertTrue(s.hurt(p.damageSources().playerAttack(p), 10f), "a player's blow lands");
@@ -87,8 +95,9 @@ public final class SealTests {
 
     /**
      * Kept by his knight, a seal orbits him 6 blocks out at his chest's height; given up (he keeps it no more) it is
-     * discarded at its next tick, with no death and nothing dropped. The sky open over the test (skyAccess): with his AI
-     * on, the giant grows and flies above the template's ceiling.
+     * discarded at its next tick, with no death and nothing dropped. A seal he keeps goes the same way when he is removed
+     * (discarded, not killed). The sky open over the test (skyAccess): with his AI on, the giant grows and flies above the
+     * template's ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SEALS, timeoutTicks = 120, skyAccess = true)
     public static void aSealOrbitsHimAndGoesWhenHeLetsGo(GameTestHelper h) {
@@ -101,33 +110,55 @@ public final class SealTests {
             DifficultyWiringTests.near(h, chest, s.getY(), 0.05, "at his chest's height");
             k.finale().letSealsGo();
         });
+        RealmSeal[] kept = new RealmSeal[1];
         h.runAfterDelay(12, () -> {
             h.assertTrue(s.isRemoved(), "discarded once he lets it go");
             CoreTests.eq(h, Entity.RemovalReason.DISCARDED, s.getRemovalReason(), "discarded, not killed");
+            kept[0] = seal(h, k, 3, new Vec3(8.5, 5, 2.5));
+            k.discard(); // he is removed, not killed
+        });
+        h.runAfterDelay(14, () -> {
+            h.assertTrue(kept[0].isRemoved(), "the seal he kept goes once he is removed");
+            CoreTests.eq(h, Entity.RemovalReason.DISCARDED, kept[0].getRemovalReason(), "discarded with him, not killed");
             h.succeed();
         });
     }
 
     /**
-     * The seals' health scales with his group health and his tier's health, from 30 solo at tier I (decision G). His group's
-     * factor is pinned with health per player on (0.5): every player his rescale counts adds half, a player of a test
-     * beside this one among them if near enough. The sky open over the test (skyAccess): his AI is on, and the giant flies
-     * above the template's ceiling.
+     * The seals' health scales as his own health does, from 30 solo at tier I, Standard (decision G): with his tier's
+     * health, his preset's (Relaxed: 0.7 of Standard's), his group's factor and his gear scaling's health multiplier. His
+     * group's factor is pinned with health per player on (0.5): every player his rescale counts adds half, a player of a
+     * test beside this one among them if near enough. His preset and his gear scaling are set as the bench sets them, by
+     * his retune (the GameTest hook that stands in for the server's config, which the batch's tests share), and the kit's
+     * tuning is put back after each. The sky open over the test (skyAccess): his AI is on, and the giant flies above the
+     * template's ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SEALS, skyAccess = true)
     public static void theSealsHealthScalesWithHim(GameTestHelper h) {
         FirstAscendant k = AscendantKitTests.knight(h, new BlockPos(8, 2, 8), FirstAscendant.ASCENDED);
-        DifficultyWiringTests.near(h, 30, k.sealHealth(), 1e-3, "30 at tier I, solo");
+        DifficultyWiringTests.near(h, 30, RealmSeal.healthFor(k), 1e-3, "30 at tier I, solo, Standard");
         k.setAscensionTier(AscensionTier.III);
-        DifficultyWiringTests.near(h, 30 * AscensionTier.III.health(), k.sealHealth(), 1e-3, "tier III's health multiplier");
-        DifficultyWiringTests.near(h, 30 * (k.getMaxHealth() / k.healBase()) * k.activeTier().health(), k.sealHealth(), 1e-3, "his group's factor too");
-        AscendantKitTests.victim(h, new Vec3(4.5, 2, 8.5));
+        float standard = RealmSeal.healthFor(k);
+        DifficultyWiringTests.near(h, 30 * AscensionTier.III.health(), standard, 1e-3, "tier III's health multiplier");
+        DifficultyWiringTests.near(h, 30 * (k.getMaxHealth() / k.healBase()) * k.activeTier().health(), standard, 1e-3, "his group's factor too");
+        k.retune(BossTuning.forPreset(Preset.RELAXED).withPerPlayer(0)); // Relaxed as the config gives it, his tier on top
+        DifficultyWiringTests.near(h, 0.7 * standard, RealmSeal.healthFor(k), 1e-3, "Relaxed: 0.7 of the Standard seal's health");
+        k.retune(BossTuning.legacy().withPerPlayer(0)); // the kit's tuning again
+        DifficultyWiringTests.near(h, standard, RealmSeal.healthFor(k), 1e-3, "Standard again");
+        ServerPlayer armed = AscendantKitTests.victim(h, new Vec3(4.5, 2, 8.5));
         AscendantKitTests.victim(h, new Vec3(12.5, 2, 8.5));
         k.retune(BossTuning.legacy().withPerPlayer(0.5)); // rescales at once: the players near him counted
         int n = k.participants().size();
         h.assertTrue(n >= 2, "both players counted: " + n);
-        DifficultyWiringTests.near(h, 30 * (1 + 0.5 * (n - 1)) * AscensionTier.III.health(), k.sealHealth(), 1e-3,
+        DifficultyWiringTests.near(h, 30 * (1 + 0.5 * (n - 1)) * AscensionTier.III.health(), RealmSeal.healthFor(k), 1e-3,
                 "his group's factor: half again for each player past the first");
+        // His gear scaling: one of them armed far beyond the gear he expects (a tenth of his reference gear).
+        DifficultyWiringTests.ascendant(h, armed, false);
+        k.retune(BossTuning.legacy().withPerPlayer(0).withGearScaling(1).withReferenceGear(0.1));
+        double gear = k.gearMultipliers().health();
+        h.assertTrue(gear > 1.05, "his gear scaling raises his health: x" + gear);
+        DifficultyWiringTests.near(h, 30 * AscensionTier.III.health() * gear, RealmSeal.healthFor(k), 1e-3, "his gear scaling's health multiplier too");
+        k.retune(BossTuning.legacy().withPerPlayer(0)); // the kit's tuning again
         h.succeed();
     }
 }

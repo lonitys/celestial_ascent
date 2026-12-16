@@ -506,16 +506,6 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
                 || (e instanceof RealmSeal s && getUUID().equals(s.ownerId()));
     }
 
-    /**
-     * A realm seal's health now (decision G): {@link RealmSeal#BASE_HEALTH} at tier I, solo, Standard, times his group's
-     * health factor (his max health over the max health without the per-player bonus, {@link #healBase()}) and his tier's
-     * health multiplier.
-     */
-    public float sealHealth() {
-        double group = healBase() > 0 ? getMaxHealth() / healBase() : 1;
-        return (float) (RealmSeal.BASE_HEALTH * group * activeTier().health());
-    }
-
     // ---- the base kit (Task 10, decisions E3, E5, E6) -----------------------------------------
 
     /** The four attacks of every realm phase. */

@@ -81,11 +81,11 @@ public final class LastAscension extends FinaleMoves {
                 .onEnd((b, t, i) -> host.finale().letSealsGo())); // however it ends: a stagger, a scene, his death
     }
 
-    /** Four seals round him, one per realm, each with his seal health ({@code FirstAscendant.sealHealth}), kept by him. */
+    /** Four seals round him, one per realm, each with a seal's health for him ({@link RealmSeal#healthFor}), kept by him. */
     private void raiseSeals() {
         if (!(host.level() instanceof ServerLevel sl) || !(host.boss() instanceof FirstAscendant k)) return;
         host.finale().letSealsGo();
-        float health = k.sealHealth();
+        float health = RealmSeal.healthFor(k);
         for (int j = 0; j < SEALS; j++) {
             RealmSeal s = Ascendant.REALM_SEAL.get().create(sl);
             if (s == null) continue;

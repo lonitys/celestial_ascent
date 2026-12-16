@@ -34,8 +34,8 @@ import static com.celestialascent.ascendant.KnightMotion.flat;
  * His giant variants of his realms' moves (spec §2.4): Fourfold Cascade, Starfall, Blink Chain and Void Grasp, each its
  * own attack, made for the islands and the giant (decision G). On a throne they read the islands' geometry
  * (ZenithArena); off one, positions round his target (decision F). The islands a move takes beside its target's are
- * {@link #islandsBeside}: for a target on the central island those nearest the target's own spot, so no side of the
- * islands is always spared.
+ * {@link #islandsBeside}: those nearest its island, ties (an outer island's three at 19, the central island's six)
+ * broken by the target's own spot and exact ties at random, so no side of the islands is always spared.
  * <p>Every hit lands inside a warning that stands on its tick, the cascade's storm jump too: it jumps only to a player
  * standing in one of the cascade's circles whose warning still stands (the storm's own or the magma's after it). At
  * the giant's scale the next island lies 3 blocks off, within the storm's reach of 6, and B3a's free jump would strike
@@ -108,29 +108,22 @@ public final class GiantMoves extends FinaleMoves {
     /** The running grasp's centre ({@link #graspCentre}), fixed as it began. */
     private Vec3 grasp = Vec3.ZERO;
 
-    /** The {@code n} islands nearest island {@code k} by their centres (k left out), nearest first, ties to the lower index. */
-    public static List<Integer> nearestIslands(int k, int n) {
+    /**
+     * The {@code n} islands a giant move takes beside island {@code k}, its target's, for a target at (dx, dz) from C's
+     * column centre: the islands nearest island k by their centres, ties broken by the target's own spot (the nearer
+     * first), exact ties at random by {@code random}. An outer island has three at OUTER_DISTANCE (the central one and
+     * its two neighbours), the central island six; so wherever the target stands on any island, no island beside it is
+     * always spared. Nearest first.
+     */
+    public static List<Integer> islandsBeside(int k, int n, double dx, double dz, RandomSource random) {
         Vec3 o = ZenithArena.islandCentre(k);
         List<Integer> others = new ArrayList<>();
         for (int j = 0; j < ZenithArena.ISLANDS; j++) if (j != k) others.add(j);
-        others.sort(Comparator.<Integer>comparingLong(j -> Math.round(ZenithArena.islandCentre(j).distanceTo(o) * 1000)).thenComparingInt(j -> j));
+        for (int i = others.size() - 1; i > 0; i--) Collections.swap(others, i, random.nextInt(i + 1));
+        // A stable sort, each distance to a thousandth: exact ties keep the shuffled order.
+        others.sort(Comparator.<Integer>comparingLong(j -> Math.round(ZenithArena.islandCentre(j).distanceTo(o) * 1000))
+                .thenComparingLong(j -> Math.round(Math.hypot(dx - ZenithArena.islandCentre(j).x, dz - ZenithArena.islandCentre(j).z) * 1000)));
         return List.copyOf(others.subList(0, Math.min(n, others.size())));
-    }
-
-    /**
-     * The {@code n} islands a giant move takes beside island {@code k}, its target's, for a target at (dx, dz) from C's
-     * column centre: an outer island's nearest ({@link #nearestIslands}); the central island's the outer islands nearest
-     * the target's own spot, ties (all six lie OUTER_DISTANCE from C) broken at random by {@code random}, so neither a
-     * target at C nor one anywhere on the central island leaves the same islands always spared. Nearest first.
-     */
-    public static List<Integer> islandsBeside(int k, int n, double dx, double dz, RandomSource random) {
-        if (k != 0) return nearestIslands(k, n);
-        List<Integer> outer = new ArrayList<>();
-        for (int j = 1; j < ZenithArena.ISLANDS; j++) outer.add(j);
-        for (int i = outer.size() - 1; i > 0; i--) Collections.swap(outer, i, random.nextInt(i + 1));
-        // A stable sort: ties keep the shuffled order.
-        outer.sort(Comparator.comparingLong(j -> Math.round(Math.hypot(dx - ZenithArena.islandCentre(j).x, dz - ZenithArena.islandCentre(j).z) * 1000)));
-        return List.copyOf(outer.subList(0, Math.min(n, outer.size())));
     }
 
     @Override
@@ -213,7 +206,7 @@ public final class GiantMoves extends FinaleMoves {
                 }));
     }
 
-    /** {@link #islandsBeside} island {@code k0} for target {@code t}, ties broken by his random source. */
+    /** {@link #islandsBeside} island {@code k0} for target {@code t}, exact ties broken by his random source. */
     private List<Integer> beside(int k0, int n, LivingEntity t) {
         BlockPos c = host.finale().centre();
         return islandsBeside(k0, n, t.getX() - (c.getX() + 0.5), t.getZ() - (c.getZ() + 0.5), host.getRandom());

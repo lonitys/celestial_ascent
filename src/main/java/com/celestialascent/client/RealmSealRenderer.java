@@ -17,8 +17,8 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * A realm seal, drawn as its realm's lit gate lamp (the Zenith's own block, ZenithLampBlock), full bright, turning slowly
- * about its middle and tilted, so it reads as a seal of that realm against the night sky; a broken one shrinks away over
- * its death's 20 ticks.
+ * about its middle and tilted, so it reads as a seal of that realm against the night sky; a struck one flashes red, and a
+ * broken one shrinks away (red) over its death's 20 ticks.
  */
 public class RealmSealRenderer extends EntityRenderer<RealmSeal> {
     public RealmSealRenderer(EntityRendererProvider.Context context) {
@@ -38,7 +38,9 @@ public class RealmSealRenderer extends EntityRenderer<RealmSeal> {
         pose.mulPose(Axis.ZP.rotationDegrees(25f));
         pose.scale(size, size, size);
         pose.translate(-0.5, -0.5, -0.5);
-        Minecraft.getInstance().getBlockRenderer().renderSingleBlock(lamp, pose, buffer, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+        // struck (or breaking), it flashes red as every creature does (LivingEntityRenderer's overlay)
+        int overlay = OverlayTexture.pack(OverlayTexture.u(0f), OverlayTexture.v(seal.hurtTime > 0 || seal.deathTime > 0));
+        Minecraft.getInstance().getBlockRenderer().renderSingleBlock(lamp, pose, buffer, LightTexture.FULL_BRIGHT, overlay);
         pose.popPose();
         super.render(seal, entityYaw, partialTick, pose, buffer, light);
     }
