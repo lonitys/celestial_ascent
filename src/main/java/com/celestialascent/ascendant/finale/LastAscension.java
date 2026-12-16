@@ -23,10 +23,11 @@ import static com.celestialascent.ascendant.KnightMotion.flat;
 
 /**
  * The Last Ascension, his ultimate (spec §2.4; decisions G, B5): he rises to the zenith and charges, four realm seals
- * orbiting him ({@link RealmSeal}), then a blast in two waves over the whole arena, scaled by the seals left intact. His
- * poise cannot stagger it away while it charges and strikes (FirstAscendant.poiseLocked); the framework staggers him when
- * it completes, as after every ultimate. It takes no Shadow Echo charge and leaves no shadow. Paced by its cooldown and
- * by his ascended form's age ({@link Finale#ascendedTicks}), as no ultimate of the ten waits for a weakened player.
+ * orbiting him ({@link RealmSeal}), then a blast in two waves over the whole arena, scaled by the seals left intact. The
+ * waves are a hazard, aimed at no one: no shield answers them, the seals do. His poise cannot stagger it away at any
+ * point of it (FirstAscendant.poiseLocked); the framework staggers him when it completes, as after every ultimate. It
+ * takes no Shadow Echo charge and leaves no shadow. Paced by its cooldown and by his ascended form's age
+ * ({@link Finale#ascendedTicks}), as no ultimate of the ten waits for a weakened player.
  */
 public final class LastAscension extends FinaleMoves {
     public LastAscension(FinaleHost host) {
@@ -52,8 +53,9 @@ public final class LastAscension extends FinaleMoves {
 
     @Override
     public void registerMoves(List<BossAttack> attacks) {
-        // He rises to the zenith and charges, his four seals orbiting him; then a blast over the whole arena, a blow, his
-        // ultimate's damage: 3.5 m in two waves with every seal intact, a quarter less for each one broken.
+        // He rises to the zenith and charges, his four seals orbiting him; then a blast over the whole arena, a hazard (no
+        // shield blocks it), his ultimate's damage: 3.5 m in two waves with every seal intact, a quarter less for each one
+        // broken.
         attacks.add(BossAttack.of(ID).phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
                 .ultimate().persists().range(0, 64).cooldown(COOLDOWN).weight(10).noAnimation()
                 .windup(WINDUP).active(ACTIVE).recovery(RECOVERY)
@@ -107,14 +109,16 @@ public final class LastAscension extends FinaleMoves {
 
     /**
      * One wave: every enemy in the arena's box (a throne's; off one, its radius round his home, its depth and height),
-     * fliers included, once: {@link AscendantDamage#blast} of the seals alive, his ultimate's damage (a blow); with none
-     * alive, no damage, a push away from him (in full for a flier, made safe on the ground).
+     * fliers included, once: {@link AscendantDamage#blast} of the seals alive, his ultimate's damage, as a hazard (a blast
+     * over the whole arena, aimed at no one: no shield blocks it and it knocks nobody back; its source is still he, so
+     * Steadfast and the one-shot cap apply as to every hit of his); with none alive, no damage, a push away from him (in
+     * full for a flier, made safe on the ground).
      */
     private void wave() {
         float damage = AscendantDamage.blast(sealsIntact());
         Set<UUID> pattern = new HashSet<>();
         for (LivingEntity e : inArena()) {
-            if (damage > 0) host.ultimateHit(() -> host.hit(e, damage, pattern, false));
+            if (damage > 0) host.ultimateHit(() -> host.hit(e, damage, pattern, true));
             else push(e);
         }
         Vec3 chest = host.position().add(0, host.boss().getBbHeight() / 2, 0);

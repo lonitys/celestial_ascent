@@ -13,7 +13,6 @@ import com.celestialascent.zenith.ZenithArena;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -83,8 +82,6 @@ public final class GiantMoves extends FinaleMoves {
      */
     public static final int GRASP_WINDUP = 14, GRASP_PULL = 60, GRASP_ACTIVE = 62, GRASP_RECOVERY = 16;
     public static final double GRASP_REACH = 20, GRASP_RADIUS = 9, GRASP_LAND_PULL = 0.0937;
-    /** The shares of a grounded victim's velocity the grasp tries in turn, the whole first ({@link #keptOnGround}). */
-    private static final double[] KEPT_SHARES = {1, 0.75, 0.5, 0.3, 0.15};
 
     /** The running cascade's circles (centre, radius) and whom it struck (each player once over all of them). */
     private final Vec3[] cascade = new Vec3[CASCADE_CIRCLES];
@@ -165,13 +162,20 @@ public final class GiantMoves extends FinaleMoves {
                     if (k > 0 && k % STARFALL_EVERY == 0 && k / STARFALL_EVERY < STARFALL_WAVES) starfallWave();
                 }));
 
-        // Three blinks from island to island, each cutting a warned line along his way: his body passing, a blow.
+        // Three blinks from island to island, each cutting a warned line along his way: his body passing, a blow. No
+        // chain where his body fits at none of its points: the chain runs only up to the first point it does not fit at,
+        // so the first decides.
         attacks.add(BossAttack.of("blink_chain_giant").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
                 .range(0, 48).cooldown(200).weight(8).noAnimation()
                 .windup(BLINK_WINDUP).active(BLINK_ACTIVE).recovery(BLINK_RECOVERY)
+                .when((b, t) -> bodyFitsAt(firstBlink(t)))
                 .onStart((b, t, i) -> {
+                    placeBlinks(t); // planned before a Shadow Echo charge is taken
+                    if (blinkPlanned == 0) { // started past its check (forced): nothing to warn or cut, no charge, no idling
+                        b.abortAttack();
+                        return;
+                    }
                     begin(i);
-                    placeBlinks(t);
                     blinkStopped = false;
                     double height = host.boss().getBbHeight();
                     for (int k = 0; k < BLINKS; k++) {
@@ -329,25 +333,35 @@ public final class GiantMoves extends FinaleMoves {
      * over their centres; off a throne over the target and {@link #BLINK_SPREAD} to either side of it, across his aim.
      * As the knight's chain is planned, the chain runs only to the points his body fits at now: it is shortened at the
      * first that does not (a pillar off a throne, a block built on a throne), and only the cuts to the points before it
-     * are warned and made ({@link #blinkPlanned}).
+     * are warned and made ({@link #blinkPlanned}). The first point is {@link #firstBlink}'s.
      */
     private void placeBlinks(LivingEntity t) {
         FinaleMotion m = host.finale().motion();
         blinkTo[0] = host.position();
+        blinkTo[1] = firstBlink(t);
         int k0 = islandOf(t);
         if (k0 >= 0) {
             List<Integer> next = beside(k0, 2, t);
-            blinkTo[1] = m.clamp(host.finale().islandSpot(k0, t.position()).add(0, FinaleMotion.HOVER_HEIGHT, 0));
             blinkTo[2] = m.clamp(islandFloor(next.get(0)).add(0, FinaleMotion.HOVER_HEIGHT, 0));
             blinkTo[3] = m.clamp(islandFloor(next.get(1)).add(0, FinaleMotion.HOVER_HEIGHT, 0));
         } else {
             Vec3 at = ground(t.position()), aim = flat(host.position(), t.position()), across = new Vec3(-aim.z, 0, aim.x);
-            blinkTo[1] = m.clamp(at.add(0, FinaleMotion.HOVER_HEIGHT, 0));
             blinkTo[2] = m.clamp(at.add(across.scale(BLINK_SPREAD)).add(0, FinaleMotion.HOVER_HEIGHT, 0));
             blinkTo[3] = m.clamp(at.subtract(across.scale(BLINK_SPREAD)).add(0, FinaleMotion.HOVER_HEIGHT, 0));
         }
         blinkPlanned = 0;
         while (blinkPlanned < BLINKS && bodyFitsAt(blinkTo[blinkPlanned + 1])) blinkPlanned++;
+    }
+
+    /**
+     * The chain's first point for target {@code t}, at his hover height inside his bounds: on a throne over the target's
+     * island, its spot nearest the target ({@link Finale#islandSpot}); off one over the target. Its own, with no chance
+     * in it, so the attack's check and its plan agree on it.
+     */
+    private Vec3 firstBlink(LivingEntity t) {
+        int k0 = islandOf(t);
+        Vec3 floor = k0 >= 0 ? host.finale().islandSpot(k0, t.position()) : ground(t.position());
+        return host.finale().motion().clamp(floor.add(0, FinaleMotion.HOVER_HEIGHT, 0));
     }
 
     /** Whether his body, as it is now, fits with its feet at {@code to}: nothing that collides in its box there. */
@@ -403,7 +417,7 @@ public final class GiantMoves extends FinaleMoves {
      * One tick of the giant grasp's pull ({@link #graspPull}) on every player and mob it reaches: standing, within
      * {@link #GRASP_REACH} (flat) of its centre, in its ring's zone over the floor (the drawn ring is the exact reach on the
      * floor, however high he hovers); flying, within {@link #GRASP_REACH} of his body. A flier is pushed. A grounded one's
-     * whole velocity with the pull is kept on its ground ({@link #keptOnGround}) and set.
+     * whole velocity with the pull is kept on its ground ({@link SafePush#keptOnGround}) and set.
      */
     private void graspPullTick() {
         Vec3 body = host.position().add(0, host.boss().getBbHeight() / 2, 0);
@@ -417,30 +431,12 @@ public final class GiantMoves extends FinaleMoves {
             if (FinaleMotion.aloft(e)) {
                 e.push(v.x, v.y, v.z);
             } else {
-                Vec3 u = e.getDeltaMovement(), kept = keptOnGround(e, new Vec3(u.x + v.x, 0, u.z + v.z));
+                Vec3 u = e.getDeltaMovement(), kept = SafePush.keptOnGround(e, new Vec3(u.x + v.x, 0, u.z + v.z));
                 e.setDeltaMovement(kept.x, u.y, kept.z);
                 e.hasImpulse = true;
             }
             e.hurtMarked = true;
         }
-    }
-
-    /**
-     * A grounded victim's whole velocity across, its own drift and this tick's pull ({@code v}), kept on its ground
-     * (LANE-GUIDE trap 10 and its rule for a push after a hit: judge the velocity the push lands on, not the push alone):
-     * {@code v} itself where the drift comes to rest on safe ground ({@link SafePush#safeGround}), judged {@code v / (1 - f)}
-     * ahead with its friction f ({@link SafePush#pullFriction}; the drag lets it carry no farther), else the first of 3/4,
-     * 1/2, 0.3 and 0.15 of it that does, else none. A pull judged one tick of itself ahead slides a player standing at an
-     * island's edge off it once the server judges where their client stood two ticks ago (a round trip of 100 ms), riding
-     * the drift the pull has built; judged so, they stay on their island with a round trip of three ticks (150 ms).
-     */
-    private static Vec3 keptOnGround(LivingEntity e, Vec3 v) {
-        double f = Mth.clamp(SafePush.pullFriction(e), SafePush.MIN_PULL_FRICTION, SafePush.MAX_PULL_FRICTION);
-        for (double s : KEPT_SHARES) {
-            Vec3 w = v.scale(s);
-            if (SafePush.safeGround(e.level(), e.getX() + w.x / (1 - f), e.getZ() + w.z / (1 - f), e.getY())) return w;
-        }
-        return Vec3.ZERO;
     }
 
     /**
@@ -453,8 +449,8 @@ public final class GiantMoves extends FinaleMoves {
      * of its vertical speed a tick, so the pull's vertical part settles at 1.5 times itself, at most 0.013 a tick, under a
      * tenth of a flier's own climb or dive (0.15). On the ground: toward {@code ground} (the grasp's centre, on an island's
      * floor), this tick's pull made safe ({@link SafePush#of}); the pull's tick then keeps the victim's whole velocity on
-     * its ground ({@link #keptOnGround}), so it never draws a standing player off solid ground. None for a glider or a
-     * passenger (its vehicle is pulled), nor within 1.5 of the centre. Public for the tests.
+     * its ground ({@link SafePush#keptOnGround}), so it never draws a standing player off solid ground. None for a glider
+     * or a passenger (its vehicle is pulled), nor within 1.5 of the centre. Public for the tests.
      */
     public static Vec3 graspPull(LivingEntity e, Vec3 body, Vec3 ground) {
         double s = SafePush.sprintablePull(e, GRASP_LAND_PULL);

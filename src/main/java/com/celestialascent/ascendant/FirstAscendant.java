@@ -1537,17 +1537,17 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     }
 
     /**
-     * His poise cannot stagger the Last Ascension away while it charges and strikes (decision B5): a group cannot cut the
-     * charge short by damage, the seals are its answer. Its poise is still recorded. Its recovery is unlocked, as every
-     * boss's is: poise broken by then staggers him as the lock lifts, which ends the attack, so no second stagger comes at
-     * its end. Otherwise the framework's stagger comes when it completes. Either stagger starts the lockout afresh
-     * (CelestialBoss.STAGGER_LOCKOUT, 400 ticks, far longer than the poise's window of 60), so the poise the charge took
-     * cannot stagger him a second time after it.
+     * His poise cannot stagger the Last Ascension away at any point of it, its recovery included (decision B5): a group
+     * cannot cut the charge short by damage, the seals are its answer. Its poise is still recorded. The one stagger is
+     * the framework's, when it completes (after every ultimate), so it always comes at its end, and a group that presses
+     * him harder never shortens the opening it gives (its recovery, then the stagger). That stagger starts the lockout
+     * afresh (CelestialBoss.STAGGER_LOCKOUT, 400 ticks, far longer than the poise's window of 60), so the poise the attack
+     * took cannot stagger him a second time after it.
      */
     @Override
     public boolean poiseLocked() {
         BossAttack a = currentAttack();
-        return a != null && a.id.equals(LastAscension.ID) && !inRecovery();
+        return a != null && a.id.equals(LastAscension.ID);
     }
 
     /**

@@ -405,6 +405,25 @@ public final class SafePush {
     }
 
     /**
+     * {@code v}, the whole velocity across a grounded {@code e} will carry (its own drift with this tick's pull or push),
+     * kept on its ground (LANE-GUIDE trap 10 and its rule for a push after a hit: judge the velocity the push lands on,
+     * not the push alone): {@code v} itself where the drift comes to rest on safe ground ({@link #safeGround}), judged
+     * {@code v / (1 - f)} ahead with its friction f ({@link #pullFriction}, kept within {@link #MIN_PULL_FRICTION} and
+     * {@link #MAX_PULL_FRICTION}; the drag lets it carry no farther), else the first of the shares {@link #of} tries
+     * (3/4, 1/2, 0.3, 0.15) that does, else none. A pull judged one tick of itself ahead slides a player standing at an
+     * edge off it once the server judges where their client stood two ticks ago (a round trip of 100 ms), riding the
+     * drift the pull has built; judged so, they stay on their ground with a round trip of three ticks (150 ms).
+     */
+    public static Vec3 keptOnGround(LivingEntity e, Vec3 v) {
+        double f = Mth.clamp(pullFriction(e), MIN_PULL_FRICTION, MAX_PULL_FRICTION);
+        for (double s : SCALES) {
+            Vec3 w = v.scale(s);
+            if (safeGround(e.level(), e.getX() + w.x / (1 - f), e.getZ() + w.z / (1 - f), e.getY())) return w;
+        }
+        return Vec3.ZERO;
+    }
+
+    /**
      * How much {@code victim} adds to its own speed a tick walking forward where it is now (vanilla's travel, with the
      * input's 0.98 for a full forward key): on the ground its walk's speed times 0.216 / its block's friction cubed
      * (0.098 for a player on most blocks, about a fifth of it on ice), 0.02 in water (Depth Strider brings it toward its

@@ -203,7 +203,8 @@ public final class AscendantDamage {
                     new float[]{BLINK_GIANT_SHADOWED, BLINK_GIANT_SHADOWED, BLINK_GIANT_SHADOWED}, BLINK_GIANT_SHADOWED, false),
             // the pull deals nothing: the slash
             new FinaleAttack("void_grasp_giant", new float[]{GRASP_GIANT}, new float[]{GRASP_GIANT_SHADOWED}, GRASP_GIANT_SHADOWED, false),
-            // two waves; each broken seal takes a quarter off (blast); its scaled waves below R1's floor are the reward
+            // two waves, a hazard (aimed at no one: no shield answers them, the seals do); each broken seal takes a
+            // quarter off (blast); its scaled waves below R1's floor are the reward
             new FinaleAttack("final_ascension", new float[]{BLAST, BLAST}, NONE, 0f, true));
 
     public static @Nullable FinaleAttack finale(String id) {

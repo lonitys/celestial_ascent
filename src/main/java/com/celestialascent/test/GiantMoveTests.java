@@ -6,6 +6,7 @@ import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.finale.FinaleMotion;
 import com.celestialascent.ascendant.finale.GiantMoves;
 import com.celestialascent.ascendant.realm.ElementsRealm.Element;
+import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
@@ -378,6 +379,9 @@ public final class GiantMoveTests {
      * <p>Then a chain planned with the second point free again and the third already taken: only the cuts to the points he
      * can reach are warned (two) and made (the target 36, where they meet; the player under the second line 18); the third
      * is neither drawn nor made.
+     * <p>Last, with his body's place at the first point taken (the chain's first point: no point of it he could reach),
+     * no chain starts: its check refuses it, and one forced past the check ends at once, nothing warned, no Shadow Echo
+     * charge taken.
      * <p>The giant flies over the throne at a far origin, not over the template, so the template keeps its ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = GIANTS, timeoutTicks = 250)
@@ -433,6 +437,25 @@ public final class GiantMoveTests {
             AscendantKitTests.near(h, AscendantDamage.BLINK_GIANT, on2[0], "the second line, planned and made");
             AscendantKitTests.near(h, 0, on3[0], "the third, to the point taken, neither drawn nor made");
             h.assertTrue(k.position().distanceTo(floor.add(0, FinaleMotion.HOVER_HEIGHT, 0)) < 0.01, "he ends over C, the last point he could reach: " + k.position().subtract(floor));
+        });
+        // in his body at the first point (over the target's spot on island 1)
+        BlockPos firstPoint = BlockPos.containing(onIslandOne.add(0, FinaleMotion.HOVER_HEIGHT + 3, 0));
+        int over = again + 1 + GiantMoves.BLINK_WINDUP + GiantMoves.BLINK_ACTIVE + GiantMoves.BLINK_RECOVERY + 2;
+        h.runAfterDelay(over, () -> {
+            BossAttack chain = k.attack("blink_chain_giant");
+            h.assertTrue(k.currentAttack() == null, "the second chain is over");
+            level.setBlockAndUpdate(third, Blocks.AIR.defaultBlockState());
+            k.setCooldown(chain, 0);
+            h.assertTrue(k.canStart(chain, target), "a chain whose first point he fits at may start");
+            level.setBlockAndUpdate(firstPoint, Blocks.STONE.defaultBlockState());
+            h.assertFalse(k.canStart(chain, target), "no chain where his body fits at none of its points");
+            k.finale().chargeShadows(1);
+            k.forceAttack(chain, target); // past its check
+            h.assertTrue(k.currentAttack() == null, "forced past its check, it ends at once: no idling");
+            CoreTests.eq(h, 1, k.finale().shadowCharges(), "no Shadow Echo charge taken");
+            CoreTests.eq(h, 0, lineWarnings(h, c), "nothing warned");
+            k.setCooldown(chain, 100_000);
+            level.setBlockAndUpdate(firstPoint, Blocks.AIR.defaultBlockState());
             h.succeed();
         });
     }

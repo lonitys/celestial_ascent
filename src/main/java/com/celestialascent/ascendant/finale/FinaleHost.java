@@ -51,6 +51,9 @@ public interface FinaleHost extends RealmHost {
      */
     void elementOn(ElementsRealm.Element el, LivingEntity e, float damage, Vec3 from, Predicate<? super Player> jumpTo);
 
-    /** Runs {@code r} as his ultimate's damage (CelestialBoss.asUltimate): Steadfast and the one-shot cap see it. */
+    /**
+     * Runs {@code r} as his ultimate's damage (CelestialBoss.asUltimate): Steadfast sees it as ultimate damage; the
+     * one-shot cap applies as to every hit of his.
+     */
     void ultimateHit(Runnable r);
 }

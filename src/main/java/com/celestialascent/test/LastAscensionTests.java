@@ -8,6 +8,7 @@ import com.celestialascent.ascendant.finale.LastAscension;
 import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.weapons.Consumables;
 import com.celestialascent.zenith.ZenithArena;
 import net.minecraft.core.BlockPos;
@@ -70,14 +71,15 @@ public final class LastAscensionTests {
 
     /**
      * He rises to the zenith (C + 20) and raises four seals, each 6 out from him; two broken in the charge, each wave
-     * strikes a player on an island and a flier 19.3 (38.5 x 2 / 4, to a tenth): 38.6 in all, a blow, as his ultimate's
-     * damage (a player under Steadfast takes 40 % less); a player beyond the box's 46 (in its square's corner, so only the
-     * round test leaves it out) nothing. Each wave stands under its warning, the arena's circle. The player in the corner
-     * waits out its spawn immunity (60 ticks) on the test floor first: out there, beyond the throne's forced chunks, it
-     * never ticks, and would stay immune.
-     * <p>His poise is locked through the strike too: what it takes there (half his health, put on the tick before the
-     * second wave) staggers him only as the lock lifts, at once, on the first tick of the recovery; that stagger ends the
-     * attack, so its end brings no second one.
+     * strikes a player on an island and a flier 19.3 (38.5 x 2 / 4, to a tenth): 38.6 in all, a hazard (aimed at no one),
+     * as his ultimate's damage (a player under Steadfast takes 40 % less); a player with a shield raised toward him, which
+     * would block a blow of his, takes it all the same: the seals answer it, not a shield. A player beyond the box's 46
+     * (in its square's corner, so only the round test leaves it out) takes nothing. Each wave stands under its warning,
+     * the arena's circle. The player in the corner waits out its spawn immunity (60 ticks) on the test floor first: out
+     * there, beyond the throne's forced chunks, it never ticks, and would stay immune.
+     * <p>His poise is locked through the whole attack, its recovery too: what it takes in the strike (half his health,
+     * put on the tick before the second wave) brings no stagger of its own; the one stagger comes as it completes (the
+     * framework's, after an ultimate), so pressing him harder never shortens the opening it gives.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ULTIMATE, timeoutTicks = 400)
     public static void theBlastScalesWithTheSealsLeft(GameTestHelper h) {
@@ -85,6 +87,7 @@ public final class LastAscensionTests {
         FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, FirstAscendant.ASCENDED);
         ServerPlayer ground = at(h, c, 3, 0, 19);
         ServerPlayer steady = at(h, c, -3, 0, 19);
+        ServerPlayer shielded = at(h, c, 0, 0, 23);
         ServerPlayer flier = at(h, c, -10, 12, 0);
         ServerPlayer outside = AscendantKitTests.victim(h, new Vec3(8.5, 2, 8.5)); // to the box's corner at START
         flier.getAbilities().mayfly = true;
@@ -94,6 +97,7 @@ public final class LastAscensionTests {
         AscendantKitTests.target(h, k, ground);
         float[] onGround = TrialArenaMechanicsTests.tracker(h, k, ground);
         float[] onSteady = TrialArenaMechanicsTests.tracker(h, k, steady);
+        float[] onShielded = TrialArenaMechanicsTests.tracker(h, k, shielded);
         float[] onFlier = TrialArenaMechanicsTests.tracker(h, k, flier);
         float[] onOutside = TrialArenaMechanicsTests.tracker(h, k, outside);
         List<Long> staggers = staggerStarts(h, k);
@@ -117,11 +121,14 @@ public final class LastAscensionTests {
             h.assertTrue(k.enemiesIn(ZenithArena.box(c)).contains(outside), "the player in the corner stands in the box's square, his enemy: "
                     + outside.position().subtract(Vec3.atLowerCornerOf(c)));
             h.assertFalse(ZenithArena.inside(c, outside.position()), "but outside its round reach");
+            Bosses2Tests.raiseShield(h, shielded, k); // toward him at the zenith, where the waves come from
+            h.assertTrue(shielded.isDamageSourceBlocked(k.damageSources().mobAttack(k)), "the shield faces him: it would block a blow of his");
         });
         h.runAfterDelay(FIRST, () -> AscendantKitTests.standsOnTheHit(h, ground.position(), FirstAscendant.GOLD, "the arena-wide warning, to the first wave"));
         h.runAfterDelay(FIRST + 2, () -> {
             AscendantKitTests.near(h, AscendantDamage.blast(2), onGround[0], "the first wave, two seals left");
             AscendantKitTests.near(h, AscendantDamage.blast(2), onFlier[0], "the flier too");
+            AscendantKitTests.near(h, AscendantDamage.blast(2), onShielded[0], "a raised shield does not answer it");
         });
         h.runAfterDelay(SECOND, () -> {
             AscendantKitTests.standsOnTheHit(h, ground.position(), FirstAscendant.GOLD, "the warning, to the second wave");
@@ -132,19 +139,25 @@ public final class LastAscensionTests {
             AscendantKitTests.near(h, 2 * AscendantDamage.blast(2), onFlier[0], "both on the flier");
             AscendantKitTests.near(h, 0, onOutside[0], "nothing beyond the box");
             AscendantKitTests.near(h, 2 * AscendantDamage.blast(2) * (1 - Consumables.STEADFAST_REDUCTION), onSteady[0], "his ultimate's damage: Steadfast takes 40 % off");
-            AscendedMoveTests.struckBy(h, ground, false, "the blast");
+            AscendantKitTests.near(h, 2 * AscendantDamage.blast(2), onShielded[0], "both waves through the raised shield");
+            h.assertTrue(shielded.isBlocking(), "the shield still raised");
+            AscendedMoveTests.struckBy(h, ground, true, "the blast");
+            AscendedMoveTests.struckBy(h, shielded, true, "the blast through the shield");
             CoreTests.eq(h, List.of(), staggers, "no stagger while the lock holds");
         });
+        h.runAfterDelay(START + 1 + LastAscension.WINDUP + LastAscension.ACTIVE + 2, () -> {
+            h.assertTrue(k.poiseLocked(), "locked in its recovery too");
+            CoreTests.eq(h, List.of(), staggers, "the poise broken in the strike brings no stagger in the recovery");
+        });
         h.runAfterDelay(START + DURATION + 2, () -> {
-            long recovery = forced[0] + 1 + LastAscension.WINDUP + LastAscension.ACTIVE; // the recovery's first tick
-            CoreTests.eq(h, List.of(recovery), staggers, "one stagger, as the lock lifted with the recovery; none at the end it cut short");
-            h.assertTrue(k.currentAttack() == null, "the stagger ended the attack");
+            CoreTests.eq(h, List.of(forced[0] + DURATION), staggers, "one stagger, as it completed, on its last tick");
+            h.assertTrue(k.currentAttack() == null, "it completed");
             h.succeed();
         });
     }
 
     /**
-     * His poise cannot stagger the charge away (it stays locked while it charges and strikes); once it completes the framework
+     * His poise cannot stagger the charge away (it stays locked through the whole attack); once it completes the framework
      * staggers him (an ultimate's rule), the lock is off, and its four seals are gone with him alive (its end lets them go).
      * That stagger starts the lockout afresh (CelestialBoss.STAGGER_LOCKOUT): the poise the charge took (half his health,
      * long out of the poise's window of 60 ticks by then) and half his health again every 50 ticks after the stagger bring
@@ -184,6 +197,7 @@ public final class LastAscensionTests {
             h.assertFalse(k.isStaggered(), "no stagger in the charge");
             CoreTests.eq(h, LastAscension.ID, k.currentAttack() == null ? null : k.currentAttack().id, "the charge goes on");
         });
+        h.runAfterDelay(START + 1 + LastAscension.WINDUP + LastAscension.ACTIVE + 2, () -> h.assertTrue(k.poiseLocked(), "locked in its recovery too"));
         int end = START + DURATION, lockout = CelestialBoss.STAGGER_LOCKOUT;
         h.runAfterDelay(end + 2, () -> {
             h.assertTrue(k.isStaggered(), "staggered once it completed");
@@ -235,19 +249,24 @@ public final class LastAscensionTests {
     }
 
     /**
-     * With every seal broken, each wave deals nothing: it only pushes away from him, a flier in full. The flier is 8 from
-     * C, inside the soft edge's 40, so the push read is the wave's alone.
+     * With every seal broken, each wave deals nothing: it only pushes away from him, a flier in full, a grounded player
+     * made safe. The flier is 8 from C, inside the soft edge's 40, so the push read is the wave's alone. The grounded
+     * player stands on island 1's outer edge (26.5 south of C, the void 1.5 beyond), with him over C: the wave's whole
+     * push would throw them off into the void, so it is shortened until it lands on the island, its lift kept. Both are
+     * still before the second wave (test players do not move by themselves), and it pushes them again the same way.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ULTIMATE, timeoutTicks = 400)
     public static void noSealLeftOnlyPushes(GameTestHelper h) {
         BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_ULT_PUSH);
         FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, FirstAscendant.ASCENDED);
         ServerPlayer flier = at(h, c, 0, 14, 8);
+        ServerPlayer edge = at(h, c, 0, 0, 26);
         flier.getAbilities().mayfly = true;
         flier.getAbilities().flying = true;
         flier.onUpdateAbilities();
         AscendantKitTests.target(h, k, flier);
         float[] onFlier = TrialArenaMechanicsTests.tracker(h, k, flier);
+        float[] onEdge = TrialArenaMechanicsTests.tracker(h, k, edge);
         h.runAfterDelay(START, () -> k.forceAttack(LastAscension.ID, flier));
         h.runAfterDelay(START + LastAscension.RISE + 2, () -> {
             List<RealmSeal> seals = seals(h, k);
@@ -256,11 +275,29 @@ public final class LastAscensionTests {
                 s.invulnerableTime = 0;
                 s.hurt(flier.damageSources().playerAttack(flier), 1000f);
             }
+            Vec3 whole = new Vec3(0, LastAscension.LIFT, LastAscension.PUSH_GROUND);
+            h.assertFalse(SafePush.landsOnGround(edge, whole), "the wave's whole push would throw the player at the edge off island 1");
         });
-        h.runAfterDelay(FIRST + 1, () -> {
-            AscendantKitTests.near(h, 0, onFlier[0], "no seal left: no damage");
-            h.assertTrue(flier.getDeltaMovement().z > LastAscension.PUSH_AIR - 0.05, "pushed away from him (south): " + flier.getDeltaMovement());
-            h.succeed();
-        });
+        for (int wave = 0; wave < 2; wave++) {
+            String which = wave == 0 ? "the first wave" : "the second wave";
+            int before = wave == 0 ? FIRST : SECOND;
+            h.runAfterDelay(before, () -> {
+                flier.setDeltaMovement(Vec3.ZERO);
+                edge.setDeltaMovement(Vec3.ZERO);
+            });
+            h.runAfterDelay(before + 1, () -> {
+                AscendantKitTests.near(h, 0, onFlier[0], which + ", no seal left: no damage");
+                AscendantKitTests.near(h, 0, onEdge[0], which + ", no damage on the ground either");
+                h.assertTrue(flier.getDeltaMovement().z > LastAscension.PUSH_AIR - 0.05, which + ": the flier pushed away from him (south): " + flier.getDeltaMovement());
+                Vec3 v = edge.getDeltaMovement(), away = edge.position().subtract(k.position());
+                double across = Math.hypot(v.x, v.z);
+                h.assertTrue(across > 0 && v.x * away.x + v.z * away.z > 0.99 * across * Math.hypot(away.x, away.z),
+                        which + ": the grounded player pushed away from him: " + v);
+                h.assertTrue(across < LastAscension.PUSH_GROUND - 1e-6, which + ": shortened, not the whole push: " + v);
+                DifficultyWiringTests.near(h, LastAscension.LIFT, v.y, 1e-6, which + ": its lift kept");
+                h.assertTrue(SafePush.landsOnGround(edge, v), which + ": the push lands on the island: " + v);
+            });
+        }
+        h.runAfterDelay(SECOND + 2, h::succeed);
     }
 }

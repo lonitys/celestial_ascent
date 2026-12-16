@@ -630,7 +630,7 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.zenith.sky_free", "Der Himmel ist frei");
         de("message.celestialascent.zenith.edge", "Hier endet der Zenit");
         de("entity.celestialascent.realm_seal", "Reichssiegel");
-        de("message.celestialascent.hint.seals", "Brecht die Siegel!");
+        de("message.celestialascent.hint.seals", "Brich die Siegel!");
         de("message.celestialascent.hint.riposte_stance", "Seine Klinge ist erhoben: halt dich zurück, jeder Schlag wird beantwortet!");
         de("message.celestialascent.hint.blade_frost", "Seine Klinge wird zu Frost: ihre Treffer verlangsamen!");
         de("message.celestialascent.hint.blade_tide", "Seine Klinge wird zur Flut: ihre Treffer werfen dich zurück!");
