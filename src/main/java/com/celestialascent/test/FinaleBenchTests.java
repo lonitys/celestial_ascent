@@ -14,6 +14,8 @@ import com.celestialascent.boss.difficulty.Preset;
 import com.mojang.logging.LogUtils;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestInfo;
+import net.minecraft.gametest.framework.GameTestTicker;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -25,9 +27,11 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /** His finale on the fight bench and the survey (decision M). */
@@ -56,6 +60,12 @@ public final class FinaleBenchTests {
     @GameTest(template = CoreTests.FLOOR, batch = BENCH, timeoutTicks = 400, skyAccess = true)
     public static void theBenchSwingsAtTheSeals(GameTestHelper h) {
         Runnable untick = EnderColossusTests.tickArea(h, 2);
+        // Let go however the test ends, unless its batch has ended with it: the runner's listener on the batch's last test
+        // runs before this one, lets every forced chunk go and places the next batch, whose structures may force these.
+        List<GameTestInfo> batch = List.copyOf(GameTestTicker.SINGLETON.testInfos);
+        TrialTestKit.afterTest(h, () -> {
+            if (!batch.stream().allMatch(GameTestInfo::isDone)) untick.run();
+        });
         FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, FirstAscendant.ASCENDED);
         ServerPlayer p = BossBench.player(h, h.absoluteVec(AscendantKitTests.FRONT));
         TrialTestKit.afterTest(h, () -> {
@@ -119,7 +129,6 @@ public final class FinaleBenchTests {
                     + c.lastHit + ", the cadence alone " + (c.hits - 1) * interval);
             CoreTests.eq(h, his[0], k.getHealth(), "no swing at him while the seals stood");
             h.assertTrue(back[0] > 0 && back[0] - c.raise > c.allBroken, "the swings go back to him once the four are broken: " + back[0]);
-            untick.run(); // on a failure the runner lets every forced chunk go as the batch ends
             h.succeed();
         });
     }
@@ -128,9 +137,10 @@ public final class FinaleBenchTests {
      * The bench's ring stands its RING beyond his half width, the knight's and the giant's (three times as wide). The
      * survey's jobs for him (its own list, AttackSurvey.jobs): his 21 attacks, the knight's 12 and his ascended form's 9
      * (coordinator's answer A3), each once in its lowest stage, the ascended form's in stage 5 (index 4). His bench tests
-     * (his fights, tier fights and surveys) have sky access, for the giant in flight; every other boss's is built exactly
-     * as before (BenchCompat.benchTest). Only his fights have targets besides him (his seals, BenchCompat.side): every
-     * other boss's fight swings at it alone, as before.
+     * (his fights, tier fights and surveys) have sky access, for the giant in flight (BenchCompat.SKY_ACCESS, the set the
+     * factory reads); every other boss's is built exactly as before (BenchCompat.benchTest), and every test keeps its
+     * timeout (BossBench.timeout of its runs for a fight, AttackSurvey.TIMEOUT for a survey). Only his fights have
+     * targets besides him (his seals, BenchCompat.side): every other boss's fight swings at it alone, as before.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BENCH)
     public static void theRingFollowsTheGiant(GameTestHelper h) {
@@ -145,16 +155,44 @@ public final class FinaleBenchTests {
         k.setFormScale(FirstAscendant.GIANT_SCALE);
         DifficultyWiringTests.near(h, 0.9 * FirstAscendant.GIANT_SCALE / 2 + BossBench.RING, BossBench.ring(k), 1e-4, "the giant's ring");
         k.discard();
+        // Every bench test by name: its boss and its timeout (a fight's and a tier fight's BossBench.timeout of its runs,
+        // a survey's AttackSurvey.TIMEOUT, the tier V survey's twice that).
+        Map<String, String> bossOf = new HashMap<>();
+        Map<String, Integer> timeoutOf = new HashMap<>();
+        for (String id : BossReference.BOSSES) {
+            int fight = BossBench.timeout(BossBench.runs(id));
+            for (String preset : BenchCompat.presets()) {
+                for (int players : new int[]{1, 4}) {
+                    String name = BossBench.BATCH_PREFIX + "fight_" + id + "_" + preset + "_" + players;
+                    bossOf.put(name, id);
+                    timeoutOf.put(name, fight);
+                }
+            }
+            bossOf.put(BossBench.BATCH_PREFIX + "survey_" + id, id);
+            timeoutOf.put(BossBench.BATCH_PREFIX + "survey_" + id, AttackSurvey.TIMEOUT);
+            for (AscensionTier tier : AscensionBenchTests.TIERS) {
+                bossOf.put(BossBench.BATCH_PREFIX + "tier_" + id + "_" + tier.number, id);
+                timeoutOf.put(BossBench.BATCH_PREFIX + "tier_" + id + "_" + tier.number, fight);
+            }
+            bossOf.put(BossBench.BATCH_PREFIX + "survey_tier5_" + id, id);
+            timeoutOf.put(BossBench.BATCH_PREFIX + "survey_tier5_" + id, AttackSurvey.TIMEOUT * 2);
+        }
+        CoreTests.eq(h, Set.of("first_ascendant"), BenchCompat.SKY_ACCESS, "sky access for his bench tests only");
         List<TestFunction> bench = new ArrayList<>(BenchTests.fights());
         bench.addAll(AttackSurvey.surveys());
         bench.addAll(AscensionBenchTests.tierBench());
+        CoreTests.eq(h, bossOf.size(), bench.size(), "every bench test known by name");
         int his = 0;
         for (TestFunction t : bench) {
-            boolean him = t.testName().contains("first_ascendant");
+            String id = bossOf.get(t.testName());
+            h.assertTrue(id != null, "a bench test of a boss of the ladder: " + t.testName());
+            boolean him = BenchCompat.SKY_ACCESS.contains(id); // the set the factory reads (BenchCompat.benchTest)
             if (him) his++;
-            TestFunction plain = new TestFunction(t.batchName(), t.testName(), t.structureName(), t.maxTicks(), t.setupTicks(),
+            int timeout = timeoutOf.get(t.testName());
+            CoreTests.eq(h, timeout, t.maxTicks(), t.testName() + ": its timeout as before");
+            TestFunction plain = new TestFunction(t.batchName(), t.testName(), t.structureName(), timeout, t.setupTicks(),
                     t.required(), t.function());
-            TestFunction sky = new TestFunction(t.batchName(), t.testName(), t.structureName(), Rotation.NONE, t.maxTicks(),
+            TestFunction sky = new TestFunction(t.batchName(), t.testName(), t.structureName(), Rotation.NONE, timeout,
                     t.setupTicks(), t.required(), false, 1, 1, true, t.function());
             CoreTests.eq(h, him, t.skyAccess(), t.testName() + (him ? ": sky access for his finale" : ": no sky access, as before"));
             CoreTests.eq(h, him ? sky : plain, t, t.testName() + ": otherwise built as before (rotation, attempts and the rest)");

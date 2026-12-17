@@ -154,6 +154,8 @@ public final class BenchSeals implements BenchCompat.Side {
 
     /** Attacker {@code i}'s tick at the seals: its seal (kept, or the nearest), a travel tick while out of reach, a hit once ready. */
     private void step(int i, List<RealmSeal> seals, int tick, int[] ready, int interval) {
+        // His seals age only in a ticking chunk: their orbit and their hurt immunity run in their own tick. They orbit 6
+        // blocks round him, past the floor's edge; BossBench.Arena forces the chunks round the floor, so they tick there.
         ServerPlayer p = attackers.get(i);
         RealmSeal seal = null;
         for (RealmSeal s : seals) if (s.getUUID().equals(on[i])) seal = s;
