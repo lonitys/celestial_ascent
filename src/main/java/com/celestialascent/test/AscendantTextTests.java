@@ -48,8 +48,7 @@ public final class AscendantTextTests {
 
     /** Every key B3a's code builds: the knight's, the Zenith's, the two Codex lines B3a rewrote, the sigil's JEI page. */
     static final List<String> KEYS = List.of(
-            // the knight: his name, his stages, his realm cards (reserved: see REALM_CARDS), his items, his constellation,
-            // his summon
+            // the knight: his name, his stages, his lines (SceneLines), his items, his constellation, his summon
             "entity.celestialascent.first_ascendant",
             "boss.celestialascent.first_ascendant.the",
             "boss.celestialascent.first_ascendant.epithet",
@@ -57,10 +56,12 @@ public final class AscendantTextTests {
             "boss.celestialascent.first_ascendant.stage3",
             "boss.celestialascent.first_ascendant.stage4",
             "boss.celestialascent.first_ascendant.stage5",
-            "boss.celestialascent.first_ascendant.realm.elements",
-            "boss.celestialascent.first_ascendant.realm.ender",
-            "boss.celestialascent.first_ascendant.realm.stars",
-            "boss.celestialascent.first_ascendant.realm.void",
+            "boss.celestialascent.first_ascendant.line.1",
+            "boss.celestialascent.first_ascendant.line.2",
+            "boss.celestialascent.first_ascendant.line.3",
+            "boss.celestialascent.first_ascendant.line.4",
+            "boss.celestialascent.first_ascendant.line.5",
+            "boss.celestialascent.first_ascendant.line.6",
             "item.celestialascent.zenith_sigil",
             "item.celestialascent.spark_of_the_first",
             "tooltip.celestialascent.spark_of_the_first",
@@ -86,6 +87,7 @@ public final class AscendantTextTests {
             "message.celestialascent.zenith.edge",
             "entity.celestialascent.realm_seal",
             "message.celestialascent.hint.seals",
+            "message.celestialascent.hint.ascended",
             "death.attack.celestialascent.zenith_fall",
             // the Zenith's blocks
             "block.celestialascent.zenith_stone",
@@ -120,12 +122,6 @@ public final class AscendantTextTests {
             // JEI: the Zenith Sigil's page
             "jei.celestialascent.info.zenith_sigil");
 
-    /**
-     * His realm cards, "boss.celestialascent.first_ascendant.realm.&lt;key&gt;" (decision E2): reserved, not read in B3a. The
-     * TRANSITION card and the bar read "stage2" to "stage5" (CelestialBoss.stageName), which carry the same names, and
-     * stage 1 has no card; B3b wires them or drops them. They stay on the list, so their two languages are checked.
-     */
-    private static final String REALM_CARDS = "boss.celestialascent.first_ascendant.realm.";
     /** The one line whose German is its English: the arrival bar's "%s · %s s" (a name and seconds). */
     private static final Set<String> SAME_IN_GERMAN = Set.of("zenith.celestialascent.bar.arrival");
     private static final Pattern ARGUMENT = Pattern.compile("%(\\d+\\$)?[sd]");
@@ -137,13 +133,13 @@ public final class AscendantTextTests {
      * ("first_ascendant", "zenith", "spark_of_the_first", The Crown's) is on it, and so is every key
      * LangGen.firstAscendant() writes, his hints among them, whose keys name neither; so a line added to either gets
      * these checks too. The keys his code builds from its own constants are on it: a blade hint per element, the stage
-     * names 2 to 5, and the realm cards ({@link #REALM_CARDS}: reserved). His echoes, the realms' minions, keep their
+     * names 2 to 5, and his six lines (SceneLines); the realm cards are gone. His echoes, the realms' minions, keep their
      * own names, each in both languages, the German one of its own.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TEXTS)
     public static void everyLineOfHisIsInBothLanguages(GameTestHelper h) {
         Map<String, String> en = GuideTests.langFile("en_us"), de = GuideTests.langFile("de_de");
-        CoreTests.eq(h, 61, KEYS.size(), "the list's length");
+        CoreTests.eq(h, 64, KEYS.size(), "the list's length");
         CoreTests.eq(h, KEYS.size(), Set.copyOf(KEYS).size(), "no key twice on the list");
         for (String key : KEYS) {
             String e = en.getOrDefault(key, ""), d = de.getOrDefault(key, "");
@@ -165,9 +161,10 @@ public final class AscendantTextTests {
         List<String> his = LangGen.firstAscendantKeys();
         h.assertTrue(his.contains(SHADOW_HINT) && his.contains("message.celestialascent.hint.riposte_stance"), "LangGen.firstAscendant() writes his hints");
         for (String key : his) h.assertTrue(KEYS.contains(key), "on the list (LangGen.firstAscendant() writes it): " + key);
-        // Reserved, not read in B3a (REALM_CARDS): the stage names stand on the card and the bar.
+        // His lines (SceneLines): each scene's on the list; the realm cards are gone (the stage names stand on the card).
+        for (int n = 1; n <= 6; n++) h.assertTrue(KEYS.contains("boss.celestialascent.first_ascendant.line." + n), "his line " + n);
         for (Realm r : Realm.values()) {
-            h.assertTrue(KEYS.contains(REALM_CARDS + r.key()), "the reserved realm card of " + r);
+            h.assertFalse(en.containsKey("boss.celestialascent.first_ascendant.realm." + r.key()), "no realm card for " + r);
         }
         for (ElementsRealm.Element el : ElementsRealm.Element.values()) {
             h.assertTrue(KEYS.contains("message.celestialascent.hint.blade_" + el.name().toLowerCase(Locale.ROOT)), "the blade's hint for " + el);

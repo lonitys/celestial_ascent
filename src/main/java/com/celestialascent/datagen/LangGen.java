@@ -592,7 +592,7 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.abyssal_throne", "The floor crumbles from the edge: get close to it!");
     }
 
-    /** B3a: the First Ascendant: his name, stages and realm cards, his items, his summon, the bound sky, his fight's hints. */
+    /** B3a: the First Ascendant: his name, stages and lines, his items, his summon, the bound sky, his fight's hints. */
     private void firstAscendant() {
         add("entity.celestialascent.first_ascendant", "First Ascendant");
         add("boss.celestialascent.first_ascendant.the", "The First Ascendant");
@@ -601,10 +601,13 @@ public class LangGen extends LanguageProvider {
         add("boss.celestialascent.first_ascendant.stage3", "Realm of the Stars");
         add("boss.celestialascent.first_ascendant.stage4", "Realm of the Void");
         add("boss.celestialascent.first_ascendant.stage5", "Ascended");
-        add("boss.celestialascent.first_ascendant.realm.elements", "Realm of the Elements");
-        add("boss.celestialascent.first_ascendant.realm.ender", "Realm of the Ender");
-        add("boss.celestialascent.first_ascendant.realm.stars", "Realm of the Stars");
-        add("boss.celestialascent.first_ascendant.realm.void", "Realm of the Void");
+        // his lines under the scene card (SceneLines): the intro, the changes into Ender, Stars and Void, his break, his death
+        add("boss.celestialascent.first_ascendant.line.1", "Another who would ascend. I was the first. I will be the last.");
+        add("boss.celestialascent.first_ascendant.line.2", "An empire knelt before me. So will you.");
+        add("boss.celestialascent.first_ascendant.line.3", "I tore the stars from the sky. Watch them fall for me.");
+        add("boss.celestialascent.first_ascendant.line.4", "The void did not swallow me. I swallowed it.");
+        add("boss.celestialascent.first_ascendant.line.5", "Enough! Behold what ascension truly means!");
+        add("boss.celestialascent.first_ascendant.line.6", "The crown... is heavy. Bear it better than I did.");
         add("item.celestialascent.zenith_sigil", "Zenith Sigil");
         add("item.celestialascent.spark_of_the_first", "Spark of the First");
         add("tooltip.celestialascent.spark_of_the_first", "Used for stage V of your gear once Evolution 2.0 arrives.");
@@ -627,6 +630,7 @@ public class LangGen extends LanguageProvider {
         add("message.celestialascent.hint.void_marked", "The void bursts where the floor is marked: step out of the marked squares!");
         add("message.celestialascent.hint.void_grasp", "He pulls you in: sprint against the pull!");
         add("message.celestialascent.hint.void_shadow", "Each blow leaves a shadow that strikes again: dodge twice!");
+        add("message.celestialascent.hint.ascended", "Take to the sky, or leap between the islands!");
     }
 
     // ---- B1: boss difficulty (the chat line when a boss adapts to the players' gear) ----

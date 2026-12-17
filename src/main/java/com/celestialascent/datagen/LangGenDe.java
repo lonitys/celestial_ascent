@@ -617,10 +617,12 @@ public class LangGenDe extends LanguageProvider {
         de("boss.celestialascent.first_ascendant.stage3", "Reich der Sterne");
         de("boss.celestialascent.first_ascendant.stage4", "Reich der Leere");
         de("boss.celestialascent.first_ascendant.stage5", "Aufgestiegen");
-        de("boss.celestialascent.first_ascendant.realm.elements", "Reich der Elemente");
-        de("boss.celestialascent.first_ascendant.realm.ender", "Reich der Ender");
-        de("boss.celestialascent.first_ascendant.realm.stars", "Reich der Sterne");
-        de("boss.celestialascent.first_ascendant.realm.void", "Reich der Leere");
+        de("boss.celestialascent.first_ascendant.line.1", "Noch einer, der aufsteigen will. Ich war der Erste. Ich werde der Letzte sein.");
+        de("boss.celestialascent.first_ascendant.line.2", "Ein Imperium kniete vor mir. Knie auch du.");
+        de("boss.celestialascent.first_ascendant.line.3", "Ich habe die Sterne vom Himmel gerissen. Sieh, wie sie für mich fallen.");
+        de("boss.celestialascent.first_ascendant.line.4", "Die Leere hat mich nicht verschlungen. Ich habe sie verschlungen.");
+        de("boss.celestialascent.first_ascendant.line.5", "Genug! Sieh, was Aufstieg wirklich bedeutet!");
+        de("boss.celestialascent.first_ascendant.line.6", "Die Krone … ist schwer. Trag sie besser als ich.");
         de("item.celestialascent.zenith_sigil", "Zenitsiegel");
         de("item.celestialascent.spark_of_the_first", "Funke des Ersten");
         de("tooltip.celestialascent.spark_of_the_first", "Für Stufe V deiner Ausrüstung, sobald Evolution 2.0 kommt.");
@@ -643,6 +645,7 @@ public class LangGenDe extends LanguageProvider {
         de("message.celestialascent.hint.void_marked", "Die Leere bricht hervor, wo der Boden markiert ist: tritt aus den markierten Feldern!");
         de("message.celestialascent.hint.void_grasp", "Er zieht dich heran: sprinte gegen den Zug an!");
         de("message.celestialascent.hint.void_shadow", "Jeder Schlag hinterlässt einen Schatten, der erneut zuschlägt: weich zweimal aus!");
+        de("message.celestialascent.hint.ascended", "Steig in die Lüfte oder spring von Insel zu Insel!");
     }
 
     // ---- B1: boss difficulty ----

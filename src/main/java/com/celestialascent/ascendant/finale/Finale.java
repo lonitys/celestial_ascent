@@ -69,6 +69,8 @@ public final class Finale {
      * finished what a resume left, and has checked that his grown body fits where the lift left him.
      */
     private boolean breakSeen, breakDone, fitChecked;
+    /** Not saved: the hint after his break has been given in this life ({@link #step}). */
+    private boolean hinted;
     /** Shadow Echo's charges left (saved: {@code ShadowCharges}): each of his next stage-5 attacks takes one as it starts. */
     private int shadowCharges;
     /**
@@ -177,7 +179,8 @@ public final class Finale {
     /**
      * One of his AI steps in stage 5, after the framework's (scenes included); nothing before. With no attack running, no
      * Shadow Echo charge is held for one ({@link #shadowedRun}). The setup once per life; in the break's scene its beats
-     * ({@link #breakTick}), else the form completed ({@link #settle}); then his flight ({@link FinaleMotion#tick}: the
+     * ({@link #breakTick}), else the form completed ({@link #settle}); once the scene of a break this life went through is
+     * over, the players near him told how to reach him ({@link #hinted}); then his flight ({@link FinaleMotion#tick}: the
      * guard alone in a scene). The soft edge runs on each of his ticks instead ({@link FinaleEdge#tick}), his DEATH scene
      * included.
      */
@@ -187,6 +190,11 @@ public final class Finale {
         if (!applied) ascend();
         if (host.boss().inTransition()) breakTick();
         else settle();
+        // After the break this life went through, once its scene is over: how to reach him (not after a load into stage 5).
+        if (breakSeen && !hinted && !host.boss().inScene()) {
+            hinted = true;
+            host.hint("ascended");
+        }
         motion.tick(target);
     }
 

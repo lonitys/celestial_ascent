@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.BossScenePayload;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.SceneLines;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.DeltaTracker;
@@ -15,6 +16,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.api.distmarker.Dist;
@@ -25,12 +27,14 @@ import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
  * A boss scene on screen ({@link BossScenePayload}): letterbox bars that slide in and out, and a title card in the
  * stage banner's style (BossBarOverlay): the boss's name with its epithet (INTRO), the new stage (TRANSITION) or
- * "Defeated" (DEATH), in the boss's accent colour between gold lines. The camera stays the player's own; the bars lie
+ * "Defeated" (DEATH), in the boss's accent colour between gold lines. A boss that speaks (SceneLines) has its line in
+ * italics under the card, wrapped at the band's width. The camera stays the player's own; the bars lie
  * under the HUD, so the boss bar, hotbar and hearts stay visible on them.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
@@ -196,23 +200,31 @@ public final class SceneOverlay {
             }
         }
         main = main.copy().withStyle(ChatFormatting.BOLD);
+        // The boss's spoken line for this scene, if it has one (SceneLines): a fourth row under the card.
+        String lineKey = SceneLines.key(boss, scene, stage);
+        Component line = lineKey == null ? null : Component.translatable(lineKey).withStyle(ChatFormatting.ITALIC);
         Component above0 = above, main0 = main, below0 = below;
 
         RenderSystem.enableBlend();
-        g.drawManaged(() -> drawCard(g, above0, main0, below0, a, ease));
+        g.drawManaged(() -> drawCard(g, above0, main0, below0, line, a, ease));
         RenderSystem.disableBlend();
     }
 
-    /** The card's lines at alpha {@code a}, risen into place by {@code ease} (0 to 1). */
-    private static void drawCard(GuiGraphics g, Component above, Component main, Component below, float a, float ease) {
+    /**
+     * The card's lines at alpha {@code a}, risen into place by {@code ease} (0 to 1); {@code line}, the boss's spoken line
+     * (or null), in rows under them, wrapped at the band's width ({@link SceneLines#wrapWidth}), the band grown for them.
+     */
+    private static void drawCard(GuiGraphics g, Component above, Component main, Component below, Component line, float a, float ease) {
         Font font = Minecraft.getInstance().font;
         int w = g.guiWidth(), h = g.guiHeight(), cx = w / 2;
         int color = CelestialBoss.accentColor(boss.getPath()) & 0xFFFFFF;
-        int bandBottom = below == null ? 20 : 38; // below the centre line
+        int half = Math.min(cx, 190);
+        List<FormattedCharSequence> rows = line == null ? List.of() : font.split(line, SceneLines.wrapWidth(half));
+        int bandBottom = (below == null ? 20 : 38) + (rows.isEmpty() ? 0 : 2 + rows.size() * SceneLines.ROW); // below the centre line
         // In the lower third, risen into place, and always clear of the HUD at the bottom.
         int cy = Math.min(Math.round(h * CARD_Y + (1 - ease) * 10), h - HUD_CLEARANCE - bandBottom);
 
-        BossBarOverlay.band(g, cx, cy - 28, cy + bandBottom, Math.min(cx, 190), a);
+        BossBarOverlay.band(g, cx, cy - 28, cy + bandBottom, half, a);
         int ta = Math.max(4, (int) (a * 255)) << 24;
 
         // The main line, large and spaced, between gold lines that grow out of it.
@@ -233,6 +245,7 @@ public final class SceneOverlay {
         if (above != null) {
             g.drawString(font, above, cx - font.width(above) / 2, Math.round(cy - 4 * scale) - 13, ta | 0xB8B8B8, true);
         }
+        float rowY = cy + 4 * scale + 6; // under the main line; under the third row where there is one
         if (below != null) {
             float s = Math.min(2, w * 0.9f / Math.max(1, font.width(below)));
             g.pose().pushPose();
@@ -240,6 +253,11 @@ public final class SceneOverlay {
             g.pose().scale(s, s, 1);
             g.drawString(font, below, -font.width(below) / 2, 0, ta | 0xF4F4F4, true);
             g.pose().popPose();
+            rowY = cy + 4 * scale + 4 + 9 * s + 6;
+        }
+        for (FormattedCharSequence row : rows) {
+            g.drawString(font, row, cx - font.width(row) / 2, Math.round(rowY), ta | 0xD8D2C0, true);
+            rowY += SceneLines.ROW;
         }
     }
 
