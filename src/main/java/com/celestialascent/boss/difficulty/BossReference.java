@@ -51,7 +51,7 @@ public final class BossReference {
 
     /**
      * The bosses in ladder order (the config's per-boss sections follow it): the ten of 2.0's ladder, then B3's final boss,
-     * the First Ascendant, with his own (provisional) row.
+     * the First Ascendant, with his own row, measured as theirs (the attack survey and the fight bench).
      */
     public static final List<String> BOSSES = List.of("frost_titan", "tide_titan", "storm_titan", "magma_titan",
             "sentinel_construct", "ender_colossus", "astral_seraph", "nebula_leviathan", "sun_herald", "void_sovereign",

@@ -71,7 +71,7 @@ public final class LastAscensionTests {
 
     /**
      * He rises to the zenith (C + 20) and raises four seals, each 6 out from him; two broken in the charge, each wave
-     * strikes a player on an island and a flier 19.3 (38.5 x 2 / 4, to a tenth): 38.6 in all, a hazard (aimed at no one),
+     * strikes a player on an island and a flier 21 (42 x 2 / 4): 42 in all, a hazard (aimed at no one),
      * as his ultimate's damage (a player under Steadfast takes 40 % less); a player with a shield raised toward him, which
      * would block a blow of his, takes it all the same: the seals answer it, not a shield. A player beyond the box's 46
      * (in its square's corner, so only the round test leaves it out) takes nothing. Each wave stands under its warning,

@@ -53,10 +53,13 @@ public final class AscendantDamage {
     public static final float STARFALL_GIANT = 17f, STARFALL_GIANT_SHADOWED = 13f;
     public static final float BLINK_GIANT = 18f, BLINK_GIANT_SHADOWED = 13f;
     public static final float GRASP_GIANT = 28f, GRASP_GIANT_SHADOWED = 26f;
-    /** The Last Ascension's wave with every seal intact (spec §3.2: the ultimate's 3.5 m in two waves). */
-    public static final float BLAST = 38.5f;
+    /**
+     * The Last Ascension's wave with every seal intact: half of an ultimate's limit (spec §2.4, §3.2: R2's 3.5 m), so its
+     * two waves reach that limit, 42 a wave at m = 24.
+     */
+    public static final float BLAST = 3.5f * TYPICAL / 2;
 
-    /** A wave with {@code intact} seals of four left: 38.5 x intact / 4, rounded to a tenth (decision G); none with none. */
+    /** A wave with {@code intact} seals of four left: BLAST x intact / 4, rounded to a tenth (decision G); none with none. */
     public static float blast(int intact) {
         int n = Math.max(0, Math.min(4, intact));
         return Math.round(BLAST * n / 4f * 10f) / 10f;

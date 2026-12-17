@@ -47,8 +47,28 @@ public final class BenchTests {
      * The band of a Standard fight at 4 players against the same boss's Standard solo fight, both medians from the same
      * run (the user's decision of 2026-12-04, spec amendment): the group's health is x1.6 at +20 % per extra player and
      * its damage about x1.2 (the boss's hurt immunity), so about 1.33; the band leaves room for adds, shields and heals.
+     * A boss whose model has another centre is held to the same band scaled to it ({@link #groupScale}).
      */
     static final double GROUP_LOW = 1.10, GROUP_HIGH = 1.50;
+
+    /**
+     * The band's scale per boss, 1 for every boss not named. The flat band models a solo attacker swinging a sword
+     * (attack speed 1.6: a full-damage swing every 12 ticks for a player; 13 on the bench's strict count of full
+     * strength, {@link BossBench#fullStrengthTicks}, as the sword's modifier, the float -2.4F, leaves the attribute just
+     * under 1.6) and a group held to vanilla's cap on the boss, one full hit per 10 ticks (its hurt immunity): the group
+     * gains x1.2 to x1.3 in hits, against x1.6 in health. The First Ascendant's reference set swings at the cap already:
+     * the Ascendant set's +25 % attack speed (1.6 to 2.0) gives one attacker a full hit every 10 ticks, so a group gains
+     * no hits on him and his model's centre is x1.6. His band is the flat band scaled by 1.2, a player's 12 ticks over
+     * the cap's 10 (x1.32 to x1.80): a melee group in that set takes relatively longer against him than against the
+     * others. BossReferenceTests.referenceRowsMatchTheRealItems pins the premise: each row's cadence on the bench (13
+     * ticks for the ten, 10 for him), and a scaled band exactly for a row at the cap.
+     */
+    static final Map<String, Double> GROUP_SCALE = Map.of("first_ascendant", 1.2);
+
+    /** The 4-player band's scale for {@code boss} ({@link #GROUP_SCALE}; 1 for a boss it does not name). */
+    static double groupScale(String boss) {
+        return GROUP_SCALE.getOrDefault(boss, 1.0);
+    }
     public static final String LOG_GROUP = "[BenchGroup]";
 
     /**
@@ -66,12 +86,13 @@ public final class BenchTests {
      * Logs the median; every fight must have ended. Under Standard on 2.0: the solo median must stay within 10 % of the
      * boss's target length in {@link BossReference} (measured there by plan Task 21) and within ±20 % of its 1.1.0
      * baseline (spec §4); the 4-player median must lie within {@link #GROUP_LOW} to {@link #GROUP_HIGH} times the solo
-     * median of the same run. The pair's two tests run in batches of their own, in the runner's order, so the second of
-     * them to finish checks the ratio (a run without the other, a subset, logs it as unchecked). The 4-player fights are
-     * no longer held to 1.1.0's: their health changed on purpose (the user's decision of 2026-12-04); their ratio to
-     * 1.1.0 is logged for information. Relaxed and Finale are reported, not pinned. Every check runs and a failure names
-     * every one that missed: the ratio to 1.1.0 is what the balance tasks read, so a missed target must not hide it. Each
-     * fight's own line is logged as it ends (BossBench); {@link #LOG_GROUP} lines give each pair's ratio.
+     * median of the same run, both edges times the boss's {@link #groupScale}. The pair's two tests run in batches of
+     * their own, in the runner's order, so the second of them to finish checks the ratio (a run without the other, a
+     * subset, logs it as unchecked). The 4-player fights are no longer held to 1.1.0's: their health changed on purpose
+     * (the user's decision of 2026-12-04); their ratio to 1.1.0 is logged for information. Relaxed and Finale are
+     * reported, not pinned. Every check runs and a failure names every one that missed: the ratio to 1.1.0 is what the
+     * balance tasks read, so a missed target must not hide it. Each fight's own line is logged as it ends (BossBench);
+     * {@link #LOG_GROUP} lines give each pair's ratio.
      */
     static void check(GameTestHelper h, BossBench.Median r) {
         org.slf4j.Logger log = com.mojang.logging.LogUtils.getLogger();
@@ -110,7 +131,7 @@ public final class BenchTests {
                 log.info("{} boss={} standard: 4p/solo not checked yet, the other fight of the pair has not ended in this run",
                         LOG_GROUP, r.boss());
             } else {
-                String miss = groupProblem(group, solo);
+                String miss = groupProblem(r.boss(), group, solo);
                 if (miss != null) problems.add(miss);
             }
         }
@@ -121,24 +142,44 @@ public final class BenchTests {
         h.succeed();
     }
 
-    /** The 4-player band's verdict on a pair of medians: null inside (the edges count as inside), else the problem. */
-    static String groupProblem(int group, int solo) {
-        double ratio = (double) group / solo;
-        if (ratio >= GROUP_LOW && ratio <= GROUP_HIGH) return null;
+    /**
+     * The 4-player band's verdict on a pair of {@code boss}'s medians: null inside (the edges count as inside), else the
+     * problem. The ratio over the boss's {@link #groupScale} is held to the flat band, so a boss at scale 1 is checked
+     * exactly as the flat band has it.
+     */
+    static String groupProblem(String boss, int group, int solo) {
+        double ratio = (double) group / solo, scale = groupScale(boss), model = ratio / scale;
+        if (model >= GROUP_LOW && model <= GROUP_HIGH) return null;
         return String.format(Locale.ROOT, "4 players %d against solo %d fight ticks in this run (x%.2f, outside x%.2f to x%.2f)",
-                group, solo, ratio, GROUP_LOW, GROUP_HIGH);
+                group, solo, ratio, GROUP_LOW * scale, GROUP_HIGH * scale);
     }
 
-    /** The bench's arithmetic: vanilla's full-strength gap (12 ticks at speed 1.6, not 13), the median, the 4-player band. */
+    /**
+     * The bench's arithmetic: vanilla's full-strength gap (12 ticks at speed 1.6, not 13), the median, the 4-player band:
+     * flat for the ten bosses of the ladder, x1.2 for the First Ascendant (his set at the cap, {@link #GROUP_SCALE}).
+     */
     @GameTest(template = CoreTests.FLOOR, batch = "b1_pure")
     public static void benchArithmetic(GameTestHelper h) {
-        h.assertTrue(groupProblem(1330, 1000) == null, "x1.33, the model's ratio, is inside");
-        h.assertTrue(groupProblem(1100, 1000) == null && groupProblem(1500, 1000) == null, "the edges are inside");
-        h.assertTrue(groupProblem(1099, 1000) != null, "x1.099 is outside");
-        h.assertTrue(groupProblem(1501, 1000) != null, "x1.501 is outside");
-        h.assertTrue(groupProblem(1663, 861) != null, "x1.93, the Frost Titan's at the old +50 % per extra player, is outside");
+        for (String boss : BossReference.BOSSES) {
+            if (boss.equals("first_ascendant")) continue;
+            CoreTests.eq(h, 1.0, groupScale(boss), boss + ": the flat band");
+            h.assertTrue(groupProblem(boss, 1330, 1000) == null, boss + ": x1.33, the model's ratio, is inside");
+            h.assertTrue(groupProblem(boss, 1100, 1000) == null && groupProblem(boss, 1500, 1000) == null, boss + ": the edges are inside");
+            h.assertTrue(groupProblem(boss, 1099, 1000) != null, boss + ": x1.099 is outside");
+            h.assertTrue(groupProblem(boss, 1501, 1000) != null, boss + ": x1.501 is outside");
+        }
+        h.assertTrue(groupProblem("frost_titan", 1663, 861) != null, "x1.93, the Frost Titan's at the old +50 % per extra player, is outside");
+        String him = "first_ascendant";
+        CoreTests.eq(h, 1.2, groupScale(him), "his band: the flat band x1.2");
+        h.assertTrue(groupProblem(him, 1600, 1000) == null, "x1.6, his model's ratio, is inside");
+        h.assertTrue(groupProblem(him, 18317, 11888) == null, "x1.541, his measured Standard ratio, is inside");
+        h.assertTrue(groupProblem(him, 1320, 1000) == null && groupProblem(him, 1800, 1000) == null, "his edges, x1.32 and x1.80, are inside");
+        h.assertTrue(groupProblem(him, 1319, 1000) != null, "x1.319 is outside his band");
+        h.assertTrue(groupProblem(him, 1801, 1000) != null, "x1.801 is outside his band");
+        h.assertTrue(groupProblem("void_sovereign", 18317, 11888) != null, "x1.541 is outside the flat band");
         CoreTests.eq(h, 12, BossBench.fullStrengthTicks(1.6), "a sword (1.6): (12 + 0.5) / 12.5 is full strength");
         CoreTests.eq(h, 12, BossBench.fullStrengthTicks(4.0 - 2.4), "the sword's speed as its attribute computes it");
+        CoreTests.eq(h, 13, BossBench.fullStrengthTicks(4.0 + (double) -2.4F), "a sword's real modifier, the float -2.4F: just under 1.6, 13");
         CoreTests.eq(h, 20, BossBench.fullStrengthTicks(1.0), "speed 1.0");
         CoreTests.eq(h, 5, BossBench.fullStrengthTicks(4.0), "speed 4.0 (the fist): 4.5 / 5 is not full yet");
         CoreTests.eq(h, 5, BossBench.median(new int[]{9, 1, 5, 3, 7}), "median of five");

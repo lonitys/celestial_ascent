@@ -35,11 +35,12 @@ import java.util.UUID;
  * nearest no other attacker is on, else the nearest), keeping to it until it breaks. It swings a full-strength hit
  * through the real damage path as soon as its weapon allows ({@code ready}, the bench's {@code interval}: 10 ticks with
  * his reference set) and the seal's hurt immunity lets a full hit land (as BossBench.IMMUNE_ABOVE has it for him).
- * Between seals it flies straight at the seal's box at creative flight's steady speed ({@link #flightSpeed}: 0.544
- * blocks a tick, no sprint), and swings once its eyes are within its interaction range (3 blocks) of the box. Each flier
- * starts where the bench's ring stood its attacker as the seals came, and moves on its own: the bench teleports the
- * attacker itself with him (the reach bias), not its flier. A tick that begins with the flier out of reach of its seal
- * is a travel tick.
+ * Between seals it flies straight at the seal's box at creative flight's steady speeds, across and up as a player flies,
+ * each on its own: across at {@link #flightSpeed} (0.544 blocks a tick, no sprint), up or down at most
+ * {@link #climbSpeed} (0.375); it swings once its eyes are within its interaction range of the box (5 blocks: a
+ * player's 3 and the Ascendant set's 2). Each flier starts where the bench's ring stood its attacker as the seals came,
+ * and moves on its own: the bench teleports the attacker itself with him (the reach bias), not its flier. A tick that
+ * begins with the flier out of reach of its seal is a travel tick.
  * <p>
  * Those ticks are fight ticks (he can be hurt): the time a group spends on the seals is part of his fight, and the swings
  * it costs are not swung at him. Off his charge the attackers swing at him as at every boss.
@@ -65,6 +66,8 @@ public final class BenchSeals implements BenchCompat.Side {
         int hits, travel, broken, firstHit = -1, lastHit = -1, allBroken = -1, intact = -1;
         /** The shortest gap between two hits of the same attacker (none yet: max). */
         int minGap = Integer.MAX_VALUE;
+        /** The longest step of a flier in one tick, across and up or down. */
+        double maxAcross, maxClimb;
         double blast;
         final Map<UUID, Integer> hitsBySeal = new HashMap<>();
 
@@ -76,8 +79,9 @@ public final class BenchSeals implements BenchCompat.Side {
 
         String line(String head) {
             return String.format(Locale.ROOT, "%s %s charge=%d health=%.1f hits=%d travel=%d firstHit=%d lastHit=%d broken=%d allBroken=%d"
-                    + " intact=%d blast=%.1f window=%d charge=%d", LOG, head, number, health, hits, travel, firstHit, lastHit, broken,
-                    allBroken, intact, blast, LastAscension.WINDUP, LastAscension.CHARGE);
+                    + " intact=%d blast=%.1f maxAcross=%.3f maxClimb=%.3f window=%d chargeTicks=%d", LOG, head, number, health, hits,
+                    travel, firstHit, lastHit, broken, allBroken, intact, blast, maxAcross, maxClimb, LastAscension.WINDUP,
+                    LastAscension.CHARGE);
         }
     }
 
@@ -109,6 +113,18 @@ public final class BenchSeals implements BenchCompat.Side {
     /** Creative flight's steady speed for this player, blocks a tick (its push of flying speed x 0.98 against the air's 0.91). */
     static double flightSpeed(ServerPlayer p) {
         return p.getAbilities().getFlyingSpeed() * 0.98 / (1 - SafePush.AIR_DRAG);
+    }
+
+    /** What a creative flier keeps of its vertical motion each tick (Player.travel). */
+    static final double FLIGHT_VERTICAL_DRAG = 0.6;
+
+    /**
+     * Creative flight's steady climb (and sink) for this player, blocks a tick: jump (or sneak) adds flying speed x 3 to
+     * its vertical motion each tick (LocalPlayer.aiStep), which keeps {@link #FLIGHT_VERTICAL_DRAG} of it: 0.375 at the
+     * default flying speed.
+     */
+    static double climbSpeed(ServerPlayer p) {
+        return p.getAbilities().getFlyingSpeed() * 3.0 / (1 - FLIGHT_VERTICAL_DRAG);
     }
 
     /** The Last Ascensions met so far, the running one last. */
@@ -168,8 +184,11 @@ public final class BenchSeals implements BenchCompat.Side {
         AABB box = seal.getBoundingBox();
         if (box.distanceToSqr(eye) > reach * reach) current.travel++;
         Vec3 to = closest(box, eye).subtract(eye);
-        double d = to.length();
-        if (d > 1e-6) flier[i] = flier[i].add(to.scale(Math.min(flightSpeed(p), d) / d));
+        double flat = Math.sqrt(to.x * to.x + to.z * to.z), across = Math.min(flightSpeed(p), flat), climb = climbSpeed(p);
+        double up = Math.clamp(to.y, -climb, climb), scale = flat > 1e-6 ? across / flat : 0;
+        flier[i] = flier[i].add(to.x * scale, up, to.z * scale);
+        current.maxAcross = Math.max(current.maxAcross, flat > 1e-6 ? across : 0);
+        current.maxClimb = Math.max(current.maxClimb, Math.abs(up));
         eye = flier[i].add(0, p.getEyeHeight(), 0);
         if (box.distanceToSqr(eye) > reach * reach || tick < ready[i] || seal.invulnerableTime > BossBench.IMMUNE_ABOVE) return;
         hit(seal, p);

@@ -52,10 +52,11 @@ public final class FinaleBenchTests {
      * reference gear, tier V and Finale, so 58.5 a seal (RealmSeal.healthFor: 26 x 1.8 x 1.25, solo), three of its 20s
      * each. The attacker stands on the bench's ring round him every tick, as on the bench. While the seals stand its swings
      * go to them, none to him: a full-strength hit at its weapon's cadence (10 ticks), never two closer; each seal takes the
-     * hits its health needs; the flight between them is counted. Once the four are broken its swings go back to him. With
-     * sky access: he rises 20 blocks above his home for the charge, through the template's barrier ceiling (11 up)
-     * otherwise. The chunks round the floor tick, as the bench's ground does (BossBench.Arena): his seals orbit 6 blocks
-     * round him, past the template's edge, and a seal in a chunk that does not tick stands still there.
+     * hits its health needs; the flight between them is counted, at creative flight's speeds (0.544 a tick across, 0.375
+     * up or down, as a player flies). Once the four are broken its swings go back to him. With sky access: he rises 20
+     * blocks above his home for the charge, through the template's barrier ceiling (11 up) otherwise. The chunks round
+     * the floor tick, as the bench's ground does (BossBench.Arena): his seals orbit 6 blocks round him, past the
+     * template's edge, and a seal in a chunk that does not tick stands still there.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BENCH, timeoutTicks = 400, skyAccess = true)
     public static void theBenchSwingsAtTheSeals(GameTestHelper h) {
@@ -125,6 +126,11 @@ public final class FinaleBenchTests {
             h.assertTrue(c.blast == 0, "no blast damage on the attacker: " + c.blast);
             h.assertTrue(c.minGap >= interval, "never two hits of the attacker within its cadence: " + c.minGap);
             h.assertTrue(c.travel > 0, "the flight to and between the seals is counted: " + c.travel);
+            DifficultyWiringTests.near(h, 0.375, BenchSeals.climbSpeed(p), 1e-6, "creative flight's climb: 0.15 a tick against its 0.6 drag");
+            DifficultyWiringTests.near(h, 0.544, BenchSeals.flightSpeed(p), 1e-3, "creative flight across: 0.05 x 0.98 against the air's 0.91");
+            h.assertTrue(c.maxClimb <= BenchSeals.climbSpeed(p) + 1e-9 && c.maxClimb > 0.99 * BenchSeals.climbSpeed(p),
+                    "the flier climbs after the rising seals at creative flight's climb, never faster: " + c.maxClimb);
+            h.assertTrue(c.maxAcross <= BenchSeals.flightSpeed(p) + 1e-9, "and flies across at its speed, never faster: " + c.maxAcross);
             h.assertTrue(c.lastHit > (c.hits - 1) * interval, "the flight costs time beyond the weapon's cadence: the last hit at "
                     + c.lastHit + ", the cadence alone " + (c.hits - 1) * interval);
             CoreTests.eq(h, his[0], k.getHealth(), "no swing at him while the seals stood");

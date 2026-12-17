@@ -149,9 +149,10 @@ public final class AscendantDamageTests {
         h.assertTrue(jump >= low && jump + cascade.hits()[0] <= r2, "the cascade's jump and a later circle: " + (jump + cascade.hits()[0]));
         float worstJump = jumpShadowed + cascade.shadowed()[0] + cascade.shadow();
         h.assertTrue(jumpShadowed >= low && worstJump <= r2, "the shadowed cascade's jump, a later circle and its shadow: " + worstJump);
-        // The Last Ascension: each of its two waves 38.5 x the seals intact / 4, rounded to a tenth (decision G); the full
-        // wave in R1, both within R2 for an ultimate (3.5 m); none at all with no seal left.
-        CoreTests.eq(h, List.of(0f, 9.6f, 19.3f, 28.9f, 38.5f),
+        // The Last Ascension: each of its two waves the full wave x the seals intact / 4, rounded to a tenth (decision G);
+        // the full wave half of an ultimate's R2 (3.5 m, spec §3.2), so both reach it, in R1 each; none with no seal left.
+        CoreTests.eq(h, ultimate / 2, AscendantDamage.BLAST, "the full wave: half of an ultimate's R2 at his typical hit");
+        CoreTests.eq(h, List.of(0f, 10.5f, 21f, 31.5f, 42f),
                 List.of(AscendantDamage.blast(0), AscendantDamage.blast(1), AscendantDamage.blast(2), AscendantDamage.blast(3), AscendantDamage.blast(4)),
                 "the waves by the seals left");
         h.assertTrue(AscendantDamage.blast(4) <= high && 2 * AscendantDamage.blast(4) <= ultimate, "the full blast: R1 a wave, R2 both");

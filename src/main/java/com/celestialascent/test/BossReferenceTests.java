@@ -49,7 +49,10 @@ public final class BossReferenceTests {
 
     /**
      * Each row's numbers, computed from its items on a player (the computed value is the truth when they differ), and a
-     * player in exactly the row's gear scores 1.0 against it: offense, and defense against the row's typical hit.
+     * player in exactly the row's gear scores 1.0 against it: offense, and defense against the row's typical hit. Each
+     * row's full-strength cadence on the bench is its group band's premise (BenchTests.GROUP_SCALE): a sword's 13 ticks
+     * for the ten bosses of the ladder, 10 (vanilla's cap on a boss) for the First Ascendant's set, and only a row at
+     * the cap has a scaled band.
      */
     @GameTest(template = CoreTests.FLOOR, batch = GearScoreTests.ITEMS)
     public static void referenceRowsMatchTheRealItems(GameTestHelper h) {
@@ -57,6 +60,13 @@ public final class BossReferenceTests {
         for (BossReference.Row row : BossReference.ROWS) {
             ServerPlayer p = h.makeMockServerPlayerInLevel();
             BenchGear.equip(p, row);
+            int cadence = BossBench.fullStrengthTicks(p.getAttributeValue(Attributes.ATTACK_SPEED));
+            int premise = row.boss().equals("first_ascendant") ? 10 : 13;
+            if (cadence != premise) problems.add(row.boss() + " cadence: " + cadence + " ticks, the bench's group band assumes " + premise);
+            if ((cadence <= BossBench.IMMUNE_ABOVE) != (BenchTests.groupScale(row.boss()) != 1.0)) {
+                problems.add(row.boss() + " group band: scale " + BenchTests.groupScale(row.boss()) + " at a cadence of " + cadence
+                        + " ticks (a scaled band exactly for a row at the cap of " + BossBench.IMMUNE_ABOVE + ")");
+            }
             CelestialBoss boss = create(h, row.boss());
             check(problems, row.boss() + " offense", row.offense(), GearScore.offense(p, boss));
             check(problems, row.boss() + " armor", row.armorPoints(), GearScore.armor(p));
