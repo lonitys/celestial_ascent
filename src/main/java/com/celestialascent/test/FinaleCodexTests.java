@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.ascendant.AscendantDamage;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.finale.AscendedMoves;
 import com.celestialascent.ascendant.finale.FinaleMotion;
@@ -19,6 +20,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /** The Codex chapter "The First Ascendant" (spec §3.7; decision J). */
@@ -32,8 +34,8 @@ public final class FinaleCodexTests {
      * Between the Abyss and the Ascendant armour; its titles; every string in both generated language files, up to date,
      * the German its own, German numbers; the numbers the code's: who goes (the roster's radius), the realms' thresholds and
      * the break's, the seven islands, his growth, Shadow Echo's charges, the Last Ascension's height, charge and seals'
-     * orbit, the rescue's line; "four realms, then his ascended form" and never "four phases"; the next step after the
-     * armour points at it.
+     * orbit (each a whole number, so the text cannot round one), the rescue's line; "four realms, then his ascended form"
+     * and never "four phases"; no riptide (the Zenith has neither water nor rain); the next step after the armour points at it.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CODEX)
     public static void finaleChapter(GameTestHelper h) {
@@ -69,6 +71,7 @@ public final class FinaleCodexTests {
             allDe.append(d).append('\n');
         }
         String te = allEn.toString(), td = allDe.toString();
+        h.assertTrue(TrialStart.ROSTER_RADIUS == Math.rint(TrialStart.ROSTER_RADIUS), "the roster's radius a whole number of blocks");
         int radius = (int) TrialStart.ROSTER_RADIUS;
         h.assertTrue(te.contains("within " + radius + " blocks") && td.contains("im Umkreis von " + radius + " Blöcken"), "who goes: the roster's radius");
         float[] t = CelestialBoss.stagesOf("first_ascendant");
@@ -84,14 +87,21 @@ public final class FinaleCodexTests {
         CoreTests.eq(h, 3, AscendedMoves.ECHO_CHARGES, "Shadow Echo's three charges");
         h.assertTrue(te.contains("his next three moves leave shadows") && td.contains("seine nächsten drei Angriffe Schatten"), "Shadow Echo's charges");
         h.assertTrue(te.contains(FinaleMotion.ZENITH_HEIGHT + " blocks above the central island") && td.contains(FinaleMotion.ZENITH_HEIGHT + " Blöcke über die mittlere Insel"), "the zenith's height");
+        CoreTests.eq(h, 0, LastAscension.CHARGE % 20, "the charge a whole number of seconds");
         h.assertTrue(te.contains("for " + LastAscension.CHARGE / 20 + " seconds") && td.contains(LastAscension.CHARGE / 20 + " Sekunden lang"), "the charge");
         CoreTests.eq(h, 4, LastAscension.SEALS, "four seals");
+        h.assertTrue(RealmSeal.ORBIT_RADIUS == Math.rint(RealmSeal.ORBIT_RADIUS), "the seals' orbit a whole number of blocks");
         h.assertTrue(te.contains("four realm seals circle him " + (int) RealmSeal.ORBIT_RADIUS + " blocks out")
                 && td.contains("vier Reichssiegel ihn in " + (int) RealmSeal.ORBIT_RADIUS + " Blöcken Abstand umkreisen"), "the seals' orbit");
         int below = ZenithArena.RESCUE_BELOW - 1;
         h.assertTrue(te.contains("more than " + below + " blocks below the floor") && td.contains("mehr als " + below + " Blöcke unter den Boden"), "the rescue's line");
         h.assertTrue(te.contains("four realms, then his ascended form") && td.contains("vier Reiche, dann seine aufgestiegene Gestalt"), "his fight's shape");
         h.assertFalse(te.contains("four phases") || td.contains("vier Phasen"), "never four phases");
+        CoreTests.eq(h, 0f, AscendantDamage.blast(0), "all four seals broken: the blast only throws back");
+        h.assertTrue(te.contains("with all four broken it only throws you back") && td.contains("wirft sie dich nur zurück"), "the blast with every seal broken");
+        // The Zenith has no water and no rain (no precipitation, no realm places water, buckets refused): riptide never works there.
+        h.assertFalse(te.toLowerCase(Locale.ROOT).contains("riptide") || td.matches("(?s).*\\bSog\\b.*"), "no riptide in the Zenith");
+        h.assertFalse(te.contains("armour"), "the mod's English spelling: armor");
         CoreTests.eq(h, ID, NextStep.FINALE.chapter, "the next step after the armour: his chapter");
         CoreTests.eq(h, "zenith", NextStep.FINALE.anchor, "at its top");
         h.succeed();

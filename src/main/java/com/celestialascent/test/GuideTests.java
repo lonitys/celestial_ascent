@@ -85,6 +85,10 @@ public final class GuideTests {
     public static void nextStepFollowsTheLadder(GameTestHelper h) {
         List<ResourceLocation> kills = new ArrayList<>();
         CoreTests.eq(h, NextStep.TITANS, NextStep.of(kills, false), "fresh player");
+        // The armor (traded, or made in creative) and his kill skip no step of the ladder before them.
+        CoreTests.eq(h, NextStep.TITANS, NextStep.of(List.of(), true), "the armor alone skips nothing");
+        CoreTests.eq(h, NextStep.TITANS, NextStep.of(List.of(NextStep.FIRST_ASCENDANT_ID), false), "his kill alone skips nothing");
+        CoreTests.eq(h, NextStep.TITANS, NextStep.of(List.of(NextStep.FIRST_ASCENDANT_ID), true), "his kill and the armor alone skip nothing");
         kills.addAll(NextStep.TITAN_IDS.subList(0, 3));
         CoreTests.eq(h, NextStep.TITANS, NextStep.of(kills, false), "three titans are not enough");
         kills.add(NextStep.TITAN_IDS.get(3));
@@ -99,6 +103,7 @@ public final class GuideTests {
         CoreTests.eq(h, NextStep.HERALD, NextStep.of(kills, false), "both celestials");
         kills.add(NextStep.HERALD_ID);
         CoreTests.eq(h, NextStep.SOVEREIGN, NextStep.of(kills, false), "herald");
+        CoreTests.eq(h, NextStep.SOVEREIGN, NextStep.of(kills, true), "the armor worn before the Sovereign's kill: still the Sovereign");
         kills.add(NextStep.SOVEREIGN_ID);
         CoreTests.eq(h, NextStep.ASCEND, NextStep.of(kills, false), "every boss up to the Sovereign");
         CoreTests.eq(h, NextStep.FINALE, NextStep.of(kills, true), "wearing Ascendant armor: the First Ascendant");
