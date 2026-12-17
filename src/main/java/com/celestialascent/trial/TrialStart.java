@@ -92,6 +92,21 @@ public final class TrialStart {
         return tryStart(starter, altar, arena, new RushTerms(rush), tier, grid, timings);
     }
 
+    /** A rush's start with its last act's Zenith given (the tests: their own level and grid). */
+    public static @Nullable TrialRun tryStart(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, Rush rush, AscensionTier tier,
+                                              TrialArena.Grid grid, TrialTimings timings, @Nullable ServerLevel zenith, TrialArena.Grid zenithGrid) {
+        return tryStart(starter, altar, arena, new RushTerms(rush), tier, grid, timings, zenith, zenithGrid);
+    }
+
+    /**
+     * {@link #tryStart(ServerPlayer, GlobalPos, ServerLevel, RunTerms, AscensionTier, TrialArena.Grid, TrialTimings, ServerLevel, TrialArena.Grid)}
+     * with the server's Zenith for a last act.
+     */
+    public static @Nullable TrialRun tryStart(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, RunTerms terms, AscensionTier tier,
+                                              TrialArena.Grid grid, TrialTimings timings) {
+        return tryStart(starter, altar, arena, terms, tier, grid, timings, starter.server.getLevel(Travel.ZENITH), TrialArena.Grid.DEFAULT);
+    }
+
     /**
      * Starts a run, or shows the refusal on the starter's action bar and returns null with nothing taken. The arena of the
      * terms' kind goes at the lowest free slot of that kind on {@code grid} in {@code arena}; the starter pays (what was
@@ -106,15 +121,27 @@ public final class TrialStart {
      * Should no player of the roster be in the arena after the teleports (every one failed, or was cancelled), the run is
      * aborted at once (TrialFlow.abortNow: the refund handed to the starter, the roster told) and the start returns null
      * (final fix: the next step would have failed it, its costs spent).
+     * <p>
+     * A rush that holds the First Ascendant (the Great Rush, B3b decision K) also reserves the lowest free Zenith slot on
+     * {@code zenithGrid} in {@code zenith} and places that arena now, for its last act: no Zenith, no free slot or a
+     * template that will not place refuses it, before anything is paid, with the Zenith's own lines. It is forced only
+     * from the move on (TrialFlow.moveOn); until then it waits, placed.
      */
     public static @Nullable TrialRun tryStart(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, RunTerms terms, AscensionTier tier,
-                                              TrialArena.Grid grid, TrialTimings timings) {
+                                              TrialArena.Grid grid, TrialTimings timings, @Nullable ServerLevel zenith, TrialArena.Grid zenithGrid) {
         // Terms whose kind and rush disagree would take the price and then fail in TrialRun's constructor: refused first (B3a Task 7).
         if ((terms.kind() == TrialRun.Kind.RUSH) != (terms.rush() != null)) throw new IllegalStateException("terms disagree: " + terms.kind());
         TrialRuns runs = TrialRuns.get(starter.server);
         Component no = refusal(starter, altar, arena, terms, tier);
+        boolean lastAct = terms.rush() != null && terms.rush().bosses().contains(TrialRun.ZENITH_BOSS);
+        if (no == null && lastAct && zenith == null) no = Component.translatable("zenith.celestialascent.refuse.dimension"); // the Zenith's own line
+        if (no == null && lastAct && runs.freeSlot(ArenaKind.ZENITH) < 0) no = Component.translatable("zenith.celestialascent.refuse.full"); // every throne in use
         int slot = no == null ? runs.freeSlot(terms.arenaKind()) : -1;
         if (no == null && !terms.arenaKind().place(arena, grid.centre(slot))) no = Component.translatable(terms.textPrefix() + "refuse.arena");
+        int zslot = no == null && lastAct ? runs.freeSlot(ArenaKind.ZENITH) : -1;
+        if (no == null && lastAct && !ArenaKind.ZENITH.place(zenith, zenithGrid.centre(zslot))) {
+            no = Component.translatable("zenith.celestialascent.refuse.arena"); // the throne would not build
+        }
         if (no != null) {
             refuse(starter, no);
             return null;
@@ -124,8 +151,9 @@ public final class TrialStart {
         List<ServerPlayer> going = whoGoes(starter, altar, terms, leftOut);
         List<ItemStack> paid = terms.pay(starter, tier);
         List<UUID> roster = going.stream().map(Entity::getUUID).toList();
+        RunArena next = lastAct ? new RunArena(ArenaKind.ZENITH, zenith.dimension(), zslot, zenithGrid.centre(zslot)) : null;
         TrialRun run = new TrialRun(UUID.randomUUID(), altar, where, terms.kind(), terms.rush(), tier, timings, starter.getUUID(), paid, roster,
-                arena.getGameTime() + timings.arrival());
+                arena.getGameTime() + timings.arrival(), next);
         // Before the teleport: a change of level into the run's own is no leaving (TrialEvents). The refusal's check of this
         // altar ran in this very tick, so the store never says no here (no test can reach this branch: nothing runs between
         // that check and this add); if it does, the run already there stays and what was just paid goes back.

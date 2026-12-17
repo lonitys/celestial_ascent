@@ -38,9 +38,9 @@ import java.util.function.Predicate;
 /**
  * One run of the Trial (B2b spec §3, decisions D5 to D8, J): who went (the roster) and who is still in (the active set),
  * its kind (a rush, or B3a's ascent to the Zenith) and rush, tier and timings, where its arena is (one {@link RunArena}:
- * kind, level, slot, centre) and which altar it came from (its key and where
- * its players go back), what the starter paid (refunded if a stop aborts it), and where the flow is: the boss index, the
- * phase and its deadline, the first boss's spawn tick, the current boss and its death tick, a win's time. Saved in
+ * kind, level, slot, centre; the Great Rush also holds the Zenith arena of its last act, {@link #next}) and which altar it
+ * came from (its key and where its players go back), what the starter paid (refunded if a stop aborts it), and where the
+ * flow is: the boss index, the phase and its deadline, the first boss's spawn tick, the current boss and its death tick, a win's time. Saved in
  * {@link TrialRuns}; the boss bar, the beacon's first uses and the refusals of a boss's spawn are not saved. Every
  * change of a run marks its {@link TrialRuns} dirty by itself ({@link #onChange}), so a stop or a crash never restores a
  * stale phase, boss index or active set.
@@ -79,7 +79,10 @@ public final class TrialRun {
 
     private final UUID id;
     private final GlobalPos altar;
-    private final RunArena arena;
+    /** The arena the run fights in now (B3b: the Great Rush's last act moves it into the Zenith, {@link #nextArena}). */
+    private RunArena arena;
+    /** The arena of the run's last act, reserved and placed at the start (the Great Rush's Zenith), or null. */
+    private @Nullable RunArena next;
     private final Kind kind;
     /** The rush of a RUSH run; null for a ZENITH run (every reader checks the kind first). */
     private final @Nullable Rush rush;
@@ -112,12 +115,19 @@ public final class TrialRun {
     /** Called after every change of this run: TrialRuns marks itself dirty while it holds the run; nothing otherwise. */
     private Runnable onChange = NO_CHANGE_HOOK;
 
+    /** A run of one arena (B3a's constructor). */
     public TrialRun(UUID id, GlobalPos altar, RunArena arena, Kind kind, @Nullable Rush rush, AscensionTier tier, TrialTimings timings,
                     UUID starter, List<ItemStack> paid, Collection<UUID> roster, long arrivalEnds) {
+        this(id, altar, arena, kind, rush, tier, timings, starter, paid, roster, arrivalEnds, null);
+    }
+
+    public TrialRun(UUID id, GlobalPos altar, RunArena arena, Kind kind, @Nullable Rush rush, AscensionTier tier, TrialTimings timings,
+                    UUID starter, List<ItemStack> paid, Collection<UUID> roster, long arrivalEnds, @Nullable RunArena next) {
         if ((kind == Kind.RUSH) != (rush != null)) throw new IllegalArgumentException("a " + kind + " run with rush " + rush);
         this.id = id;
         this.altar = altar;
         this.arena = arena;
+        this.next = next;
         this.kind = kind;
         this.rush = rush;
         this.tier = tier;
@@ -139,6 +149,14 @@ public final class TrialRun {
     public UUID id() { return id; }
     public GlobalPos altar() { return altar; }
     public RunArena arena() { return arena; }
+
+    /** The last act's arena while it waits (the Great Rush's Zenith before the move), or null. */
+    public @Nullable RunArena next() { return next; }
+
+    /** Every arena the run holds: the current, then the next (TrialRuns' slots and no-building rule, TrialFlow.end). */
+    public List<RunArena> arenas() {
+        return next == null ? List.of(arena) : List.of(arena, next);
+    }
     public Kind kind() { return kind; }
     public ResourceKey<Level> level() { return arena.level(); }
     public int slot() { return arena.slot(); }
@@ -288,6 +306,30 @@ public final class TrialRun {
         changed();
     }
 
+    /**
+     * The move into the last act's arena (B3b decision K): the next boss up and the next arena the current one, in one
+     * step and before any player moves (a change of level into the run's own is no leaving, TrialEvents). Returns the
+     * arena left (for the caller to clear), or null when the run holds no next one.
+     */
+    public @Nullable RunArena nextArena() {
+        if (next == null) return null;
+        RunArena left = arena;
+        bossIndex = Math.min(bossIndex + 1, bosses().size() - 1);
+        arena = next;
+        next = null;
+        changed();
+        return left;
+    }
+
+    /** ARRIVING again until {@code until} (the last act): no boss yet, and the last boss's death behind it (a new act). */
+    public void arriving(long until) {
+        phase = Phase.ARRIVING;
+        bossId = null;
+        deathTick = -1;
+        deadline = until;
+        changed();
+    }
+
     /** The last boss died: the time, and RETURNING until {@code until}. */
     public void won(long ticks, long until) {
         phase = Phase.RETURNING;
@@ -341,6 +383,11 @@ public final class TrialRun {
         t.putUUID("Id", id);
         t.put("Altar", writePos(altar));
         arena.save(t);
+        if (next != null) { // only a run that holds one: every other run's tag as before
+            CompoundTag n = new CompoundTag();
+            next.save(n);
+            t.put("Next", n);
+        }
         t.putString("Kind", kind.name());
         if (rush != null) t.putString("Rush", rush.key());
         t.putInt("Tier", tier.number);
@@ -362,7 +409,8 @@ public final class TrialRun {
 
     /**
      * A saved run, or null when its ids, altar, arena (kind, level, slot, centre: RunArena.load) or kind cannot be read, or
-     * a RUSH run's rush cannot. Its active set keeps only players on its roster.
+     * a RUSH run's rush cannot. Its active set keeps only players on its roster. A {@code Next} that cannot be read loads as
+     * none: the run's last boss is then fought where it stands.
      */
     public static @Nullable TrialRun load(CompoundTag t, HolderLookup.Provider registries) {
         if (!t.hasUUID("Id") || !t.hasUUID("Starter")) return null;
@@ -380,7 +428,7 @@ public final class TrialRun {
         TrialRun run = new TrialRun(t.getUUID("Id"), altar, arena, kind, rush, AscensionTier.of(t.getInt("Tier")),
                 TrialTimings.of(t.getIntArray("Timings")), t.getUUID("Starter"),
                 PendingItems.readStacks(t.getList("Paid", Tag.TAG_COMPOUND), registries), readUuids(t.getList("Roster", Tag.TAG_INT_ARRAY)),
-                t.getLong("Deadline"));
+                t.getLong("Deadline"), t.contains("Next", Tag.TAG_COMPOUND) ? RunArena.load(t.getCompound("Next")) : null);
         run.active.clear();
         run.active.addAll(readUuids(t.getList("Active", Tag.TAG_INT_ARRAY)));
         run.active.retainAll(run.roster); // no one is in a run without having gone

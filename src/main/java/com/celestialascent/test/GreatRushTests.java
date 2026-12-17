@@ -2,20 +2,29 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.trial.ArenaKind;
 import com.celestialascent.trial.Rush;
+import com.celestialascent.trial.RunArena;
 import com.celestialascent.trial.TrialRecords;
+import com.celestialascent.trial.TrialRun;
+import com.celestialascent.trial.TrialTimings;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
-/** The Great Rush with him (spec §3.6; decision K): its condition, its best times dropped once. */
+/** The Great Rush with him (spec §3.6; decision K): its condition, its best times dropped once, the move into its last act. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class GreatRushTests {
@@ -74,6 +83,49 @@ public final class GreatRushTests {
         CoreTests.eq(h, "Win the other three rushes and defeat the First Ascendant.", en.get(key), "the English condition");
         CoreTests.eq(h, "Gewinne die anderen drei Anstürme und besiege den Ersten Aufgestiegenen.", de.get(key), "the German condition");
         CoreTests.eq(h, 11, Rush.GREAT.seals(), "a seal per boss: eleven");
+        h.succeed();
+    }
+
+    /**
+     * The move's own steps (decision K): a Great Rush holds its colosseum and its Zenith (both saved: the flat keys the
+     * current one's, Next the other, loaded back; a save without Next loads without one); at the Void Sovereign's pause the
+     * next boss up and the Zenith current in one step, the colosseum handed back; then ARRIVING again, the last death
+     * cleared; no second move; saved after it, the flat keys are the Zenith's and Next is gone.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = RUSH)
+    public static void theMoveSwapsTheArenaFirst(GameTestHelper h) {
+        var registries = h.getLevel().registryAccess();
+        RunArena colosseum = new RunArena(ArenaKind.COLOSSEUM, Level.OVERWORLD, 3, new BlockPos(100, 101, 0));
+        RunArena zenith = new RunArena(ArenaKind.ZENITH, Level.OVERWORLD, 5, new BlockPos(0, 101, 2048));
+        TrialRun run = new TrialRun(UUID.randomUUID(), GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO), colosseum, TrialRun.Kind.RUSH, Rush.GREAT,
+                AscensionTier.I, TrialTimings.FAST, UUID.randomUUID(), List.of(), List.of(), 0, zenith);
+        CoreTests.eq(h, List.of(colosseum, zenith), run.arenas(), "both arenas held, the current first");
+        CompoundTag before = run.save(registries);
+        CoreTests.eq(h, colosseum.slot(), before.getInt("Slot"), "the flat keys: the current arena's");
+        h.assertTrue(before.contains("Next", Tag.TAG_COMPOUND), "the next arena under Next");
+        TrialRun loaded = TrialRun.load(before, registries);
+        h.assertTrue(loaded != null && colosseum.equals(loaded.arena()) && zenith.equals(loaded.next()), "both loaded back");
+        CompoundTag older = before.copy();
+        older.remove("Next");
+        TrialRun old = TrialRun.load(older, registries);
+        h.assertTrue(old != null && old.next() == null && colosseum.equals(old.arena()), "a save without Next: no next arena");
+        for (int i = 0; i < 9; i++) run.nextBoss();
+        CoreTests.eq(h, 9, run.bossIndex(), "the Void Sovereign's index");
+        run.died(500);
+        RunArena left = run.nextArena();
+        CoreTests.eq(h, colosseum, left, "the colosseum handed back");
+        CoreTests.eq(h, zenith, run.arena(), "the Zenith current");
+        h.assertTrue(run.next() == null, "nothing next");
+        CoreTests.eq(h, TrialRun.ZENITH_BOSS, run.bossType(), "his index");
+        run.arriving(1234);
+        CoreTests.eq(h, TrialRun.Phase.ARRIVING, run.phase(), "arriving again");
+        CoreTests.eq(h, 1234L, run.deadline(), "until the arrival's end");
+        CoreTests.eq(h, -1L, run.deathTick(), "the last death behind it");
+        h.assertTrue(run.nextArena() == null, "no second move");
+        CompoundTag after = run.save(registries);
+        h.assertFalse(after.contains("Next"), "no Next after the move");
+        CoreTests.eq(h, zenith.slot(), after.getInt("Slot"), "the flat keys: the Zenith's");
+        CoreTests.eq(h, ArenaKind.ZENITH.key(), after.getString("Arena"), "its kind");
         h.succeed();
     }
 }

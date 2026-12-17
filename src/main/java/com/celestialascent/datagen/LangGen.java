@@ -736,6 +736,7 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.refuse.dead_or_spectating", "You cannot start the Trial while dead or spectating.");
         add("trial.celestialascent.time", "%s:%s.%s");
         add("trial.celestialascent.bar.first", "First: %s · %s s");
+        add("trial.celestialascent.bar.zenith", "The Zenith: %s · %s s");
         add("trial.celestialascent.bar.next", "Next: %s · %s s");
         add("trial.celestialascent.bar.return", "Return in %s s");
         add("trial.celestialascent.won", "Trial won: %s at %s in %s.");

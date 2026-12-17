@@ -744,6 +744,7 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.refuse.dead_or_spectating", "Tot oder als Zuschauer kannst du keine Prüfung beginnen.");
         de("trial.celestialascent.time", "%s:%s,%s");
         de("trial.celestialascent.bar.first", "Zuerst: %s · %s s");
+        de("trial.celestialascent.bar.zenith", "Der Zenit: %s · %s s");
         de("trial.celestialascent.bar.next", "Als Nächstes: %s · %s s");
         de("trial.celestialascent.bar.return", "Rückkehr in %s s");
         de("trial.celestialascent.won", "Prüfung gewonnen: %s auf %s in %s.");

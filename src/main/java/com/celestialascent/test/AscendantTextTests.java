@@ -115,6 +115,7 @@ public final class AscendantTextTests {
             "zenith.celestialascent.refuse.sigil",
             "zenith.celestialascent.refuse.missing",
             "zenith.celestialascent.bar.arrival",
+            "trial.celestialascent.bar.zenith",
             "zenith.celestialascent.return",
             // the Codex: the Ascension Altar's tip (his summoning block now) and the constellations' list (The Crown's line)
             "guide.celestialascent.ascension_tiers.choose.altar",
@@ -139,7 +140,7 @@ public final class AscendantTextTests {
     @GameTest(template = CoreTests.FLOOR, batch = TEXTS)
     public static void everyLineOfHisIsInBothLanguages(GameTestHelper h) {
         Map<String, String> en = GuideTests.langFile("en_us"), de = GuideTests.langFile("de_de");
-        CoreTests.eq(h, 64, KEYS.size(), "the list's length");
+        CoreTests.eq(h, 65, KEYS.size(), "the list's length");
         CoreTests.eq(h, KEYS.size(), Set.copyOf(KEYS).size(), "no key twice on the list");
         for (String key : KEYS) {
             String e = en.getOrDefault(key, ""), d = de.getOrDefault(key, "");

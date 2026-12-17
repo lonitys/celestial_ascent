@@ -375,6 +375,8 @@ final class TrialTestKit {
     static final int K_ULT_SEALS = 147, K_ULT_STAGGER = 148, K_ULT_CLEANUP = 149, K_ULT_PUSH = 150;
     /** Tiers and rewards: a refused participant's trophy claim; the finale at tiers III and IV. */
     static final int K_TROPHY_RELEASE = 151, K_TIERS_FINALE = 152;
+    /** The Great Rush's last act: its colosseum and its Zenith on grids of their own; a run that holds its Zenith slot. */
+    static final int K_GREAT_COLOSSEUM = 153, K_GREAT_ZENITH = 154, K_GREAT_HELD = 155, K_GREAT_HELD_ZENITH = 156;
     /** The giants on a throne: Blink Chain broken off at a point taken after its warning, and one planned short. */
     static final int K_BLINK_BREAK = 163;
     /** The hint after his break on a throne, reaching a far island (164 is the next free id; 153 to 162 stay the plan's). */
@@ -608,6 +610,17 @@ final class TrialTestKit {
     }
 
     /**
+     * A Great Rush's start in the test level (B3b decision K): its colosseum on test {@code k}'s grid, its last act's Zenith
+     * arena on test {@code kz}'s (one level holds both kinds here, so each needs a grid of its own), FAST timings; held as
+     * {@link #start}'s.
+     */
+    static @Nullable TrialRun startGreat(GameTestHelper h, ServerPlayer starter, GlobalPos altar, AscensionTier tier, int k, int kz) {
+        TrialRun run = TrialStart.tryStart(starter, altar, h.getLevel(), Rush.GREAT, tier, grid(k), TrialTimings.FAST, h.getLevel(), grid(kz));
+        if (run != null) held(h, run);
+        return run;
+    }
+
+    /**
      * A run a test started: its chunks ticking, its ground held, and the run taken away when the test ends (every kind of
      * arena: its own box, B3a).
      */
@@ -618,8 +631,9 @@ final class TrialTestKit {
         } else {
             CoreTests.untilTheyTick(h.getLevel(), c.getX() >> 4, c.getZ() >> 4, 2); // the colosseum's forced chunks
         }
-        FailedTestCleanup.holdGround(h, run.arena().box());
-        afterTest(h, () -> endRun(h, run));
+        List<RunArena> all = run.arenas(); // the Great Rush's reserved Zenith too: its own grid, cleared at the end
+        for (RunArena a : all) FailedTestCleanup.holdGround(h, a.box());
+        afterTest(h, () -> endRun(h, run, all));
     }
 
     /**
@@ -655,11 +669,17 @@ final class TrialTestKit {
         });
     }
 
+    /** {@link #endRun(GameTestHelper, TrialRun, List)} with the arenas the run holds now. */
+    static void endRun(GameTestHelper h, TrialRun run) {
+        endRun(h, run, run.arenas());
+    }
+
     /**
      * A test's run taken away: its boss and bar gone, the run removed, its arena cleared, its players' pending returns and
      * items dropped. The bar of this very instance goes too when the store holds another (the crash test reloads the runs).
+     * Every arena in {@code arenas} is cleared (a Great Rush's colosseum stays placed after its move).
      */
-    static void endRun(GameTestHelper h, TrialRun run) {
+    static void endRun(GameTestHelper h, TrialRun run, List<RunArena> arenas) {
         MinecraftServer server = h.getLevel().getServer();
         TrialRuns runs = TrialRuns.get(server);
         run.bar().removeAllPlayers();
@@ -670,7 +690,7 @@ final class TrialTestKit {
             held.bar().removeAllPlayers();
             runs.remove(held);
         }
-        clearArena(h.getLevel(), run.arena());
+        for (RunArena a : arenas) clearArena(h.getLevel(), a);
         for (UUID id : run.roster()) {
             runs.takePendingReturn(id);
             PendingItems.get(server).take(id);

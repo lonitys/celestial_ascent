@@ -17,9 +17,10 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * A run's arena (B3a decision D2): its kind, the level it stands in, its slot on that kind's grid and its centre C. B3a
- * gives each run exactly one; B3b's Great Rush will hold one per stage. Saved flat in the run's tag ({@link #save}), so a
- * B2b save's loose {@code Level}/{@code Slot}/{@code Centre} load into one ({@link #load}).
+ * A run's arena (B3a decision D2): its kind, the level it stands in, its slot on that kind's grid and its centre C. A run
+ * fights in one at a time; the Great Rush also holds its last act's Zenith arena from its start (TrialRun.next). Saved
+ * flat in the run's tag ({@link #save}), so a B2b save's loose {@code Level}/{@code Slot}/{@code Centre} load into one
+ * ({@link #load}); the waiting one under its own {@code Next} compound.
  */
 public record RunArena(ArenaKind kind, ResourceKey<Level> level, int slot, BlockPos centre) {
     public RunArena {

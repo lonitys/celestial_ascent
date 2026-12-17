@@ -36,10 +36,11 @@ import java.util.UUID;
  * <p>
  * The phases: ARRIVING until its deadline, then (the arena cleared of what a crashed run left, {@link #clearLeftovers}) the
  * first boss; FIGHT until the boss's removal after its death (its death scene plays); then PAUSE until its deadline and
- * the next boss, or after the last boss the win (or, with no winner online, the failure: coordinator amendment 5) and
- * RETURNING until its deadline, then everyone still in the arena back to the altar. Each step first drops the active
- * players who are gone (offline, in another level, dead, a spectator, out of the arena's box: that one, still in the
- * level, back to the altar); with nobody left the run fails, unless the last boss already died (decision F: its winners
+ * the next boss (before the Great Rush's last, ARRIVING again in its Zenith arena: {@link #moveOn}), or after the last
+ * boss the win (or, with no winner online, the failure: coordinator amendment 5) and RETURNING until its deadline, then
+ * everyone still in the arena back to the altar. Each step first drops the active players who are gone (offline, in
+ * another level, dead, a spectator, out of the arena's box: that one, still in the level, back to the altar); with nobody
+ * left the run fails, unless the last boss already died (decision F: its winners
  * are held, so the run is won at its removal) or it was won (it ends).
  * <p>
  * No run waits for good: a boss gone without a death comes again after {@link #MISSING_TICKS}, one whose spawn is refused
@@ -119,8 +120,12 @@ public final class TrialFlow {
             case FIGHT -> fight(server, level, run, now);
             case PAUSE -> {
                 if (now >= run.deadline()) {
-                    run.nextBoss();
-                    spawnBoss(level, run, now);
+                    if (run.next() != null && run.bossIndex() + 1 == run.bosses().size() - 1) {
+                        moveOn(server, level, run, now); // the Great Rush's last act: into the Zenith
+                    } else {
+                        run.nextBoss();
+                        spawnBoss(level, run, now);
+                    }
                 }
             }
             case RETURNING -> {
@@ -132,6 +137,53 @@ public final class TrialFlow {
             }
         }
         if (runs.byId(run.id()) != null) syncBar(server, run, now);
+    }
+
+    /**
+     * The Great Rush's last act (B3b spec §4.2, decision K): at the pause's end before its last boss the run moves into the
+     * Zenith arena it reserved and placed at the start. Who is active and in the colosseum is noted first; then the next
+     * boss up and the arena swapped ({@link TrialRun#nextArena}) and the run ARRIVING again ({@link TrialRun#arriving}), all
+     * before a player moves, so their change of level goes into the run's own (TrialEvents.onChangedDimension); the Zenith
+     * arena's chunks kept loaded; each of them to its arrival spot (guarded, as at the start); one whose move failed (a
+     * teleport that threw, or that another mod refused) is still in the colosseum, which is let go now: out of the run,
+     * told so and back to the altar, as one who left the arena; then the colosseum swept, its drops discarded and its
+     * chunks let go. The beacon, the clock (pauses included), death and the respawn at the altar carry on. Nobody reaching
+     * the Zenith: the next step's rule (nobody active) fails the run. A Zenith level that is gone aborts the run before the
+     * swap, so its end still holds both arenas.
+     */
+    static void moveOn(MinecraftServer server, ServerLevel from, TrialRun run, long now) {
+        List<ServerPlayer> moving = new ArrayList<>();
+        for (ServerPlayer p : online(server, run.active())) if (inArena(server, from, run, p.getUUID())) moving.add(p);
+        // No Zenith to go to (its level gone): the run cannot go on. Checked before the swap, so the abort's end still holds
+        // both arenas: both are swept and let go.
+        RunArena next = run.next();
+        ServerLevel to = next == null ? null : server.getLevel(next.level());
+        if (to == null) {
+            abortNow(server, run);
+            return;
+        }
+        RunArena left = run.nextArena();
+        run.arriving(now + run.timings().arrival());
+        run.arena().force(to, true);
+        for (int i = 0; i < moving.size(); i++) {
+            ServerPlayer p = moving.get(i);
+            try {
+                Travel.teleport(p, to, run.arena().arrival(i), run.arena().arrivalYaw(i), 0f);
+            } catch (RuntimeException e) {
+                LOGGER.error("Trial run {}: the move of {} into the Zenith failed; the others go on", run.id(), p.getGameProfile().getName(), e);
+            }
+        }
+        for (ServerPlayer p : moving) {
+            if (!run.isActive(p.getUUID()) || inArena(server, to, run, p.getUUID())) continue; // moved, or out already
+            run.leave(p.getUUID()); // out first: their return is no second leaving
+            if (p.isAlive() && !p.isSpectator()) {
+                p.sendSystemMessage(runLine(run, "left_arena").withStyle(ChatFormatting.RED));
+                returnSafely(p, run.altar());
+            }
+        }
+        left.sweep(from);
+        left.discardDrops(from);
+        left.force(from, false);
     }
 
     /**
@@ -339,16 +391,20 @@ public final class TrialFlow {
     /**
      * Ends a run: its boss discarded (its edits restored), the arena swept and its items and XP orbs discarded (its players
      * have gone home, or leave with a stop: nothing is saved with its released chunks for the next run at the slot,
-     * coordinator amendment 4), its chunks let go, its bar gone, its slot freed.
+     * coordinator amendment 4), its chunks let go (every arena it holds), its bar gone, its slot freed.
      */
     public static void end(MinecraftServer server, TrialRun run) {
         ServerLevel level = server.getLevel(run.level());
         if (level != null) {
             CelestialBoss boss = run.currentBoss(level);
             if (boss != null && !boss.isRemoved()) boss.discard();
-            run.arena().sweep(level);
-            run.arena().discardDrops(level);
-            run.arena().force(level, false);
+        }
+        for (RunArena a : run.arenas()) { // a Great Rush's waiting Zenith too
+            ServerLevel l = server.getLevel(a.level());
+            if (l == null) continue;
+            a.sweep(l);
+            a.discardDrops(l);
+            a.force(l, false);
         }
         run.bar().removeAllPlayers();
         TrialRuns.get(server).remove(run);
@@ -534,8 +590,9 @@ public final class TrialFlow {
     }
 
     /**
-     * The run's bar for its active players: the first boss, the next one, the return, counting down; hidden in a fight; a
-     * ZENITH run's only while arriving, its return counted down on the action bar once a second.
+     * The run's bar for its active players: the first boss (in a rush's Zenith arena, its last act: "The Zenith: <boss>"),
+     * the next one, the return, counting down; hidden in a fight; a ZENITH run's only while arriving, its return counted
+     * down on the action bar once a second.
      */
     static void syncBar(MinecraftServer server, TrialRun run, long now) {
         ServerBossEvent bar = run.bar();
@@ -558,7 +615,8 @@ public final class TrialFlow {
             return;
         }
         switch (run.phase()) {
-            case ARRIVING -> show(bar, Component.translatable("trial.celestialascent.bar.first", bossName(run.bossType()), seconds), left, run.timings().arrival());
+            case ARRIVING -> show(bar, Component.translatable(run.arena().kind() == ArenaKind.ZENITH ? "trial.celestialascent.bar.zenith"
+                    : "trial.celestialascent.bar.first", bossName(run.bossType()), seconds), left, run.timings().arrival());
             case PAUSE -> {
                 ResourceLocation next = run.nextBossType();
                 show(bar, Component.translatable("trial.celestialascent.bar.next", bossName(next != null ? next : run.bossType()), seconds), left,

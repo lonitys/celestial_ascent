@@ -104,20 +104,27 @@ public final class TrialRuns extends SavedData {
     /**
      * The lowest slot of this arena kind no run holds, or -1 when all {@link #SLOTS} are taken (B3a decision D2: each kind
      * has its own grid in its own dimension, so a Zenith run never blocks a colosseum). It reserves nothing: a slot is
-     * taken only by {@link #add}ing the run that holds it, so call {@code add} before the next {@code freeSlot} (TrialStart
-     * does both in one tick).
+     * taken only by {@link #add}ing the run that holds it (every arena it holds: a Great Rush's Zenith from its start), so
+     * call {@code add} before the next {@code freeSlot} (TrialStart does both in one tick).
      */
     public int freeSlot(ArenaKind kind) {
         Set<Integer> used = new HashSet<>();
-        for (TrialRun r : runs.values()) if (r.arena().kind() == kind) used.add(r.slot());
+        for (TrialRun r : runs.values()) {
+            for (RunArena a : r.arenas()) if (a.kind() == kind) used.add(a.slot()); // a Great Rush's waiting Zenith too
+        }
         for (int i = 0; i < SLOTS; i++) if (!used.contains(i)) return i;
         return -1;
     }
 
-    /** Whether a position lies in a running arena of that level (its arena's box, RunArena.inside): the no-building rule (decision D9). */
+    /**
+     * Whether a position lies in a running arena of that level (the box of any arena a run holds, RunArena.inside: a Great
+     * Rush's waiting Zenith too): the no-building rule (decision D9).
+     */
     public boolean arenaAt(Level level, BlockPos pos) {
         Vec3 at = Vec3.atCenterOf(pos);
-        for (TrialRun r : runs.values()) if (r.level().equals(level.dimension()) && r.arena().inside(at)) return true;
+        for (TrialRun r : runs.values()) {
+            for (RunArena a : r.arenas()) if (a.level().equals(level.dimension()) && a.inside(at)) return true;
+        }
         return false;
     }
 

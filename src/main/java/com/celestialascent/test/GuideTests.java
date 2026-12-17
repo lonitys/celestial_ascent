@@ -907,6 +907,8 @@ public final class GuideTests {
         h.assertTrue(rushesDe.contains("sobald du jeden seiner Bosse einmal besiegt hast")
                 && rushesDe.contains("sobald du die anderen drei Anstürme auf beliebiger Stufe gewonnen und den Ersten Aufgestiegenen einmal besiegt hast"),
                 "the German unlocks: " + rushesDe);
+        h.assertTrue(rushes.contains("Its last act is in the Zenith") && rushesDe.contains("Sein letzter Akt spielt im Zenit"),
+                "the last act's place: " + rushes);
         // The unlocks and the cap as the text states them, on a player (Rush.unlocked, Rush.cap): each boss of a region
         // killed once opens its rush and no other; the three region rushes won, at any tiers, and his kill open the Great Rush; the cap is
         // the lowest tier unlocked among the rush's bosses.
