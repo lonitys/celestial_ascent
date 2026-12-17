@@ -43,9 +43,10 @@ public final class RealmBeamTests {
     }
 
     /**
-     * Hovering at (8.5, 7, 4.5), aimed at the target at (8.5, 2, 12.5): the beam's foot runs from (24.5, 12.5) to
-     * (-7.5, 12.5). It strikes the target and a player on its path (22 each, once), and a flier the slanting beam passes
-     * through 3.6 above the floor; a player behind him never, nor one just beyond the path's middle, (8.5, 2, 13.6),
+     * Hovering at (8.5, 7, 4.5), aimed at the target at (8.5, 2, 12.5): the beam's foot runs from his right, (-7.5, 12.5),
+     * to his left, (24.5, 12.5), as his blade sweeps. It strikes the target and a player on its path (22 each, once), and a
+     * flier the slanting beam passes through 3.6 above the floor; a player behind him never, nor one just beyond the
+     * path's middle, (8.5, 2, 13.6),
      * whom the foot passes within the beam's reach (0.8 from its box) but whom no warning line covers (each ends on the
      * path): the hit reads only the columns of the lines drawn. The path's player stands under a standing warning line
      * before the beam reaches it. The beam as drawn is the hit: whole and at the hit's radius from each quarter's first
@@ -61,8 +62,8 @@ public final class RealmBeamTests {
         }
         h.assertTrue(AscendedMoves.BEAM_GLOW <= AscendedMoves.BEAM_WARN_HALF, "the drawn glow no wider than the warning line");
         ServerPlayer target = AscendantKitTests.victim(h, new Vec3(8.5, 2, 12.5));
-        ServerPlayer onPath = AscendantKitTests.victim(h, new Vec3(4.5, 2, 12.5));
-        ServerPlayer flier = AscendantKitTests.victim(h, new Vec3(13.3, 5.6, 9.3));
+        ServerPlayer onPath = AscendantKitTests.victim(h, new Vec3(12.5, 2, 12.5));
+        ServerPlayer flier = AscendantKitTests.victim(h, new Vec3(3.7, 5.6, 9.3));
         ServerPlayer behind = AscendantKitTests.victim(h, new Vec3(8.5, 2, 1.5));
         ServerPlayer beyond = AscendantKitTests.victim(h, new Vec3(8.5, 2, 13.6));
         flier.getAbilities().mayfly = true;
@@ -78,8 +79,8 @@ public final class RealmBeamTests {
             AiRuleTests.idle(k);
             k.forceAttack("four_realm_beam", target);
         });
-        // Sweep tick 21 has run (his attack's tick 0 came on START + 1): the foot at x 7.7, not yet at the path's player
-        // (x 4.5, its box from 4.2); a line drawn ahead covers it.
+        // Sweep tick 21 has run (his attack's tick 0 came on START + 1): the foot at x 9.3, not yet at the path's player
+        // (x 12.5, its box from 12.2); a line drawn ahead covers it.
         h.runAfterDelay(START + AscendedMoves.BEAM_WINDUP + 22, () -> {
             AscendantKitTests.near(h, 0, onPath2[0], "not reached yet");
             movingStandsOnTheHit(h, onPath.position(), Realm.STARS.colour(), "a warning line over the path's player, ahead of the beam");
@@ -96,20 +97,21 @@ public final class RealmBeamTests {
     }
 
     /**
-     * After Shadow Echo the beam leaves its last line: a flier over the line's middle, (0.5, 6.5, 8.5), takes the sweep's
-     * 22 (the slanting beam passes through it as the foot nears the path's end) and the shadow's 22 up the line's column
-     * (44, R2), inside its dark warning standing on its hit tick, a hazard as the beam is. A player standing under it
-     * takes only the shadow's 22: the sweep crosses that column nearly 4 above its head, and the shadow strikes the whole
-     * column from the floor up. The sky open over the test (skyAccess): the giant hovers above the template's ceiling.
+     * After Shadow Echo the beam leaves its last line: a flier over that line three eighths of the way from his column to
+     * the foot's end (24.5, 12.5), at (14.5, 8.2, 7.5), takes the sweep's 22 (the slanting beam passes through it as the
+     * foot nears the path's end) and the shadow's 22 up the line's column (44, R2), inside its dark warning standing on its
+     * hit tick, a hazard as the beam is. A player standing under it takes only the shadow's 22: the sweep crosses that
+     * column some 5 above its head, and the shadow strikes the whole column from the floor up. The sky open over the test
+     * (skyAccess): the giant hovers above the template's ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BEAM, timeoutTicks = 300, skyAccess = true)
     public static void aShadowedBeamStrikesItsLastLineAgain(GameTestHelper h) {
         ServerPlayer target = AscendantKitTests.victim(h, new Vec3(8.5, 2, 12.5));
-        ServerPlayer onLast = AscendantKitTests.victim(h, new Vec3(0.5, 6.5, 8.5)); // over the middle of the line to the foot's end, (-7.5, 12.5)
+        ServerPlayer onLast = AscendantKitTests.victim(h, new Vec3(14.5, 8.2, 7.5)); // over the line to the foot's end, (24.5, 12.5)
         onLast.getAbilities().mayfly = true;
         onLast.getAbilities().flying = true;
         onLast.onUpdateAbilities();
-        ServerPlayer under = AscendantKitTests.victim(h, new Vec3(0.5, 2, 8.5)); // standing under the flier
+        ServerPlayer under = AscendantKitTests.victim(h, new Vec3(14.5, 2, 7.5)); // standing under the flier
         FirstAscendant k = AscendedMoveTests.hovering(h, target);
         float[] dealt = TrialArenaMechanicsTests.tracker(h, k, onLast);
         float[] onUnder = TrialArenaMechanicsTests.tracker(h, k, under);

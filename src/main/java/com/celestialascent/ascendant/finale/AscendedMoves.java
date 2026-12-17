@@ -66,7 +66,8 @@ public final class AscendedMoves extends FinaleMoves {
     public static final int ECHO_WINDUP = 16, ECHO_ACTIVE = 4, ECHO_RECOVERY = 12, ECHO_CHARGES = 3;
     /**
      * Four Realm Beam: its foot runs BEAM_SWEEP ticks along a path 2 x BEAM_HALF_PATH long through his target's spot,
-     * across his aim; each tick's warning line (BEAM_WARN_HALF to each side) is drawn BEAM_LEAD ticks ahead, the path's
+     * across his aim from his right to his left, as his blade sweeps it (the clip's forehand,
+     * tools/art/bosses/first_ascendant_anims.py anim_four_realm_beam); each tick's warning line (BEAM_WARN_HALF to each side) is drawn BEAM_LEAD ticks ahead, the path's
      * opening (the first BEAM_LEAD + 1 lines) as the move starts, so each spot is warned at least BEAM_LEAD ticks and the
      * sweep's start from the move's first tick; a body within BEAM_RADIUS of the beam is struck; the beam leaves his
      * chest at BEAM_CHEST of his height; a quarter of the sweep in each realm's colour.
@@ -177,10 +178,12 @@ public final class AscendedMoves extends FinaleMoves {
                     // The path lies level on his target's floor, through its spot: on a throne that is every island's
                     // floor (C.y); off one the ground 16 blocks aside would tilt it into or above the floor it crosses.
                     // Its warning lines lie on that plane too, from his column, where a player near the path sees them.
-                    Vec3 spot = ground(t.position()), across = new Vec3(-aim.z, 0, aim.x);
+                    // It runs from his right (across his aim: facing south, +z, his right is west) to his left, with the
+                    // blade's forehand sweep.
+                    Vec3 spot = ground(t.position()), right = new Vec3(-aim.z, 0, aim.x);
                     beamApex = new Vec3(host.getX(), spot.y, host.getZ());
-                    beamFrom = spot.subtract(across.scale(BEAM_HALF_PATH));
-                    beamTo = spot.add(across.scale(BEAM_HALF_PATH));
+                    beamFrom = spot.add(right.scale(BEAM_HALF_PATH));
+                    beamTo = spot.subtract(right.scale(BEAM_HALF_PATH));
                     Arrays.fill(beamLines, null);
                     beamHits = new HashSet<>();
                     for (int k = 0; k <= BEAM_LEAD; k++) warnBeam(k); // the path's opening, from the first tick
@@ -306,7 +309,7 @@ public final class AscendedMoves extends FinaleMoves {
         }
     }
 
-    /** Where the beam's foot is at sweep tick k: along its path from one end to the other. */
+    /** Where the beam's foot is at sweep tick k: along its path from his right end to his left. */
     private Vec3 beamAt(int k) {
         return beamFrom.lerp(beamTo, Math.max(0, Math.min(BEAM_SWEEP, k)) / (double) BEAM_SWEEP);
     }

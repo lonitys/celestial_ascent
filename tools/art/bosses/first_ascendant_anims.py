@@ -20,7 +20,8 @@ floor at any half tick (``blade_check``), the blade no deeper than a plate's bru
 its path. The written file is checked as GeckoLib plays it, by the export before it writes the file and by validate.py
 on the committed one (``played_check``, on animkit.played's batches): every clip at 4 samples a clip tick
 (``file_check``: the blade against the floor and his body, his cloth's corners against the floor), every seam between
-clips (``blend_check``) and the bake's own seams (``window_check``).
+clips (``blend_check``), the bake's own seams (``window_check``) and his wings against his body in every clip that shows
+them (``wing_check``: first_ascendant.wing_check).
 
 **Blends between clips.** GeckoLib blends from the frame last shown into the next clip's first frame, each Euler angle,
 offset and scale lerped on its own (the same path at any blend length). ``blend_check`` checks, as the file plays: the
@@ -32,14 +33,14 @@ frames a second before them (``LATE_FRAME``), into the loops of its realms and i
 take the blade below the floor or deeper than BODY_TOL into him, and one between postures or out of a loop or an
 attack's end may sweep it at most SWEEP_MAX beyond its shortest turn. The postures' sword triples (``POSE``) clear all
 of theirs. A cut lands mid-swing, which no single first frame clears from every frame of every attack: the death's and
-the change into Ender's lift the blade (``DEATH_SWORD``, ``PHASE_OPEN``), which clears 35 of the 95 cut seams with the
-realm changes', the break's and the stagger's own first frames. The other 60 the Java side pops instead of blending
+the change into Ender's lift the blade (``DEATH_SWORD``, ``PHASE_OPEN``), which clears 36 of the 95 cut seams with the
+realm changes', the break's and the stagger's own first frames. The other 59 the Java side pops instead of blending
 (FirstAscendant.CUT_POPS, CelestialBoss.cutBlendTicks; exported to the timings, ``CUT_POPS`` here): every cut into the
-stagger but Starfall's, the pulse's, Wing Gale's and Shadow Echo's, and the worst blend of them would have taken the
-blade 14.4 below the floor (Blink Chain into the stagger) and 6.2 into him (the crescent into the stagger). His break's
-cuts and his ascended moves' cuts into the stagger and the death pop where the check refuses them. So does an attack
-that ends early into a loop (the target lost), always, and the pulse at every end (its clip outlasts it). What that
-leaves, not checked here:
+stagger but Starfall's, the pulse's, Wing Gale's, Crown Dive's and Shadow Echo's, and the worst blend of them would
+have taken the blade 14.4 below the floor (Blink Chain into the stagger) and 6.2 into him (the crescent into the
+stagger). His break's cuts and his ascended moves' cuts into the stagger and the death pop where the check refuses
+them. So does an attack that ends early into a loop (the target lost), always, and the pulse at every end (its clip
+outlasts it). What that leaves, not checked here:
 
 - a pop, and a scene clip that runs up to 5 ticks ahead of the effects the server times to it, in those cuts only;
 - a normal end blends from the frame the client shows as "main" takes over, which it judges by its own clock: a stop
@@ -911,11 +912,26 @@ def window_check(anims):
 PLAYED = {}
 
 
+def wing_check(anims):
+    """His wings against his body in the file ``anims`` (first_ascendant.wing_check), with the model's geometry and
+    texture as written: his build writes both before the animation file, and validate.py reads the committed ones, so a
+    hand edit of the committed file is caught too. Returns the check's report lines; refuses a failing file."""
+    import json
+    from PIL import Image
+    import bosslib
+    import first_ascendant
+    paths = bosslib.asset_paths(NAME)
+    with open(paths["geo"], encoding="utf-8") as f:
+        geo = json.load(f)
+    return first_ascendant.wing_check(geo, anims, np.asarray(Image.open(paths["tex"]).convert("RGBA")))
+
+
 def played_check(anims):
     """The written file's own checks, run by the export before it writes the file (bosslib.export_anims) and by
-    validate.py on the committed one: ``file_check`` (every clip as played), ``blend_check`` (every seam between clips)
-    and ``window_check`` (the bake's seam windows). Refuses a failing file (STRICT); returns {"clips": file_check's,
-    "blends": blend_check's, "windows": window_check's, "failures": what fails, one line each}."""
+    validate.py on the committed one: ``file_check`` (every clip as played), ``blend_check`` (every seam between clips),
+    ``window_check`` (the bake's seam windows) and ``wing_check`` (his wings against his body). Refuses a failing file
+    (STRICT); returns {"clips": file_check's, "blends": blend_check's, "windows": window_check's, "wings": wing_check's
+    report, "failures": what fails, one line each (the wings' in one)}."""
     PLAYED["clips"] = file_check(anims)
     PLAYED["blends"] = blend_check(anims)
     PLAYED["windows"] = window_check(anims)
@@ -930,14 +946,21 @@ def played_check(anims):
     PLAYED["failures"] += [f"{w[0]} {w[1]}: a seam window {1000 * (w[3] - w[2]):.2f} ms wide (clip tick {20 * w[2]:.3f}), "
                            f"showing the bone {w[4]:.0f} and the blade {w[5]:.0f} degrees off"
                            for w in PLAYED["windows"] if window_wide(*w[2:6])]
+    try:
+        PLAYED["wings"] = wing_check(anims)
+    except AssertionError as e:
+        if STRICT:
+            raise
+        PLAYED["wings"] = []
+        PLAYED["failures"].append(str(e))
     return dict(PLAYED)
 
 
 def played_summary(played):
     """``played_check``'s results in a few lines: the worst clip as played (the blade's lowest corner and the cloth's,
     each over the floor under him, ``floors``; the blade's deepest into his body), the worst seam of each kind (the
-    lowest, the deepest, the widest sweep), the pops, and the bake's seam windows (the widest, and the one that shows
-    the blade farthest off its path)."""
+    lowest, the deepest, the widest sweep), the pops, the bake's seam windows (the widest, and the one that shows the
+    blade farthest off its path), and the wings' report (``wing_check``)."""
     clips, rows = played["clips"], played["blends"]
     low = min(clips.items(), key=lambda kv: kv[1][0])
     deep = max(clips.items(), key=lambda kv: kv[1][2])
@@ -959,7 +982,7 @@ def played_summary(played):
         out.append(f"seam windows ({len(ws)}): the widest {1000 * (w[3] - w[2]):.2f} ms ({w[0]} {w[1]}); the blade at most "
                    f"{v[5]:.0f} deg off its path inside one ({v[0]} {v[1]}, clip tick {20 * v[2]:.3f}), which a play at 60 "
                    f"frames a second shows in a frame {100 * 60 * (v[3] - v[2]):.2f} % of the time")
-    return out
+    return out + list(played.get("wings", []))
 
 
 # Whether the checks refuse a clip (a preview tool turns them off to see what it shows).
@@ -1421,10 +1444,13 @@ def anim_wing_gale():
 
 
 def anim_crown_dive():
-    """Crown Dive: as he rises (to 14) the blade goes up overhead, held there (to 22); the plunge (22, Java's beat) swings
-    it over and down before him, point first, on the impact (28) as he drives down onto the island, the knees tucked;
-    he stays low through the recovery and has his guard back by 52."""
+    """Crown Dive: as he rises (to 14, Java's beat) the blade goes up overhead, its flats to the front, held there (to
+    22); the plunge (22, Java's beat) swings it over and down before him, point first and edge leading, on the impact
+    (28) as he drives down onto the island, his feet hanging from his lowered hips; he stays low through the recovery
+    and has his guard back by 52. The fist and the blade on the way up (8) and at the plunge's start (26) keep GeckoLib's
+    blend into the stagger above the flier's floor, so a stagger cutting the dive blends (no pop)."""
     c = attack_clip("crown_dive", 28, 4, 24, ends=(4, 52))
+    ATTACKS.beat(c.name, "rise", (14,))
     ATTACKS.beat(c.name, "plunge", (22,))
     hold_guard(c)
     rots(c, {
@@ -1435,20 +1461,23 @@ def anim_crown_dive():
     hip = T((0, Z), (28, (0, -1.5, -0.6), "lin"), (34, (0, -1.5, -0.6)), (52, Z), (56, Z))
     legs(c, hip=hip, feet=hover_feet(follow=hip))
     down = Aim((0.0, -0.75, -0.66), (1, 0, 0))
-    arm(c, "right", [(0, R0), (8, At((-10.5, 38.5, -3), (-150, 0, 20, -60))), (14, SKY_FIST), (22, SKY_FIST),
+    arm(c, "right", [(0, R0), (8, At((-9, 42.5, -5), (-150, 0, 20, -60))), (14, SKY_FIST), (22, SKY_FIST),
                      (26, At((-5, 35, -13), (-110, 0, 0, -20)), "in"), (28, At((-5, 29, -14), (-80, 0, 0, 0)), "lin"),
                      (34, At((-5, 29, -14), (-80, 0, 0, 0))), (44, At((-11, 28, -10), (-60, 0, 20, -20))), (52, R0),
                      (56, R0)])
-    blade(c, [(0, BASE), (8, Aim((-0.55, 0.83, 0.1))), (14, SKY), (22, SKY), (26, Aim((0, -0.3, -0.95)), "in"),
-              (28, down, "lin"), (34, down), (44, Aim((-0.75, -0.25, -0.6))), (52, BASE), (56, BASE)])
+    blade(c, [(0, BASE), (8, Aim((-0.55, 0.83, 0.1), (0, 0, -1))), (14, SKY), (22, SKY),
+              (26, Aim((0, -0.3, -0.95), (1, 0, 0)), "in"), (28, down, "lin"), (34, down), (44, Aim((-0.75, -0.25, -0.6))),
+              (52, BASE), (56, BASE)])
     arm(c, "left", [(0, R0), (14, ((-20, 0, -50), (-10, 0, 0))), (22, ((-20, 0, -50), (-10, 0, 0))),
                     (28, ((30, 0, -30), (-20, 0, 0)), "lin"), (34, ((30, 0, -30), (-20, 0, 0))), (52, R0), (56, R0)])
     return finish(c)
 
 
 def anim_shadow_echo():
-    """Shadow Echo: his left hand rises before him, open (10 to 14), as the Void's power gathers on it, and is clenched and
-    drawn to his chest on the impact (16): his next moves leave shadows. The guard held through it."""
+    """Shadow Echo: his left hand rises before him at his shoulder's height, open, held well out in front (10 to 14) as
+    the Void's power gathers on it, and is clenched and drawn down to his chest on the impact (16): his next moves leave
+    shadows. The guard held through it. The hand stays clear of his helm all the way (at least a pixel: the blade's
+    checks do not see his own hands)."""
     c = attack_clip("shadow_echo", 16, 4, 12, ends=(4, 28))
     hold_guard(c)
     rots(c, {
@@ -1457,16 +1486,19 @@ def anim_shadow_echo():
     })
     hip = T((0, Z), (16, (0, -0.4, 0), "lin"), (30, Z), (32, Z))
     legs(c, hip=hip, feet=hover_feet(follow=hip))
-    arm(c, "left", [(0, R0), (10, ((-110, 0, -20), (-30, 0, 0))), (14, ((-118, 0, -24), (-36, 0, 0)), "in"),
-                    (16, ((-50, 0, 20), (-110, 0, 0)), "lin"), (22, ((-50, 0, 20), (-110, 0, 0))), (30, R0), (32, R0)])
+    up, held = At((3.5, 34.5, -14), (-80, 0, 10, -30)), At((3, 36.5, -15), (-90, 0, 10, -30))
+    chest = At((5, 30.5, -7.5), (-40, 0, 10, -100))
+    arm(c, "left", [(0, R0), (10, up), (14, held, "in"), (16, chest, "lin"), (22, chest), (30, R0), (32, R0)])
     return finish(c)
 
 
 def anim_four_realm_beam():
-    """Four Realm Beam: he draws the blade back by his right shoulder (10) and levels it forward and down from his chest by
-    the windup's end (20); through the sweep (20 to 61) the blade follows the beam's foot from his right across to his
-    left at an even pace (Java's quarters at 20, 30, 40, 50: a realm's colour each), his wings spread wide and his trunk
-    turning with it; then the guard back by 76."""
+    """Four Realm Beam: he draws the blade back by his right shoulder (10) and points it forward and down from his chest by
+    the windup's end (20); through the sweep (20 to 61) the blade lies along the beam, pointing at its foot, from his
+    right across to his left at an even pace, as Java runs the foot (AscendedMoves: from his right to his left; Java's
+    quarters at 20, 30, 40, 50: a realm's colour each), his wings spread wide and his trunk turning with it; then the
+    guard back by 76. From his hover (5 up, 8 out) the beam leaves his chest dipping some 32 degrees at the sweep's ends
+    (some 63 degrees out to his side) and 55 at its middle: the blade's aims."""
     c = attack_clip("four_realm_beam", 20, 41, 20, ends=(4, 76))
     ATTACKS.beat(c.name, "quarters", (20, 30, 40, 50))
     hold_guard(c)
@@ -1476,7 +1508,7 @@ def anim_four_realm_beam():
     })
     hip = T((0, Z), (20, (0, -0.3, 0)), (61, (0, -0.3, 0)), (76, Z), (81, Z))
     legs(c, hip=hip, feet=hover_feet(follow=hip))
-    right, mid, left = Aim((-0.55, -0.4, -0.73)), Aim((0.0, -0.45, -0.89)), Aim((0.55, -0.4, -0.73))
+    right, mid, left = Aim((-0.76, -0.53, -0.38)), Aim((0.0, -0.82, -0.57)), Aim((0.76, -0.53, -0.38))
     arm(c, "right", [(0, R0), (10, At((-12, 33, -4), (-120, 0, 30, -90))), (20, At((-3, 30, -14), (-80, 0, 10, -30))),
                      (40, At((-1.5, 29.5, -14.5), (-80, 0, -5, -25)), "lin"), (61, At((0, 29, -14), (-80, 0, -20, -20)), "lin"),
                      (68, At((-8, 28, -10), (-60, 0, 15, -20))), (76, R0), (81, R0)])
@@ -1489,40 +1521,52 @@ def anim_four_realm_beam():
 
 
 def anim_final_ascension():
-    """The Last Ascension: rising to the zenith (to 20) he spreads his arms, the blade raised to the sky, his wings
-    spread full and his head thrown back; he holds it through the charge (20 to 176), a slow tremor running through him;
-    he gathers in (176) and flings his arms wide on each wave (180, 192: Java's beats), the second the wider; then he
-    lowers the blade into his guard by 218 (Java staggers him as the move ends)."""
+    """The Last Ascension: rising to the zenith (to 20, Java's beat) he raises and spreads both arms, the blade carrying
+    on his sword arm's line to the sky and his left hand raised open on the other side, his wings spread full and his
+    head thrown back: gathering the sky, a pose of its own (Crown Dive's windup holds the blade straight up from one
+    fist); he holds it through the charge (20 to 176), a slow tremor running through him. On each wave (180, 192: Java's
+    beats) he draws in (2 ticks before) and bursts: the blade thrust straight up from his arm at full stretch, his left
+    arm flung out level, his wings flared level and forward out of their raised V, his chest thrown back as he recoils
+    up and back; the second wave the bigger. Then he lowers the blade into his guard by 218 (Java staggers him as the
+    move ends)."""
     c = attack_clip("final_ascension", 180, 14, 30, ends=(4, 218))
-    ATTACKS.beat(c.name, "waves", (180, 192))
+    rise = ATTACKS.beat(c.name, "rise", (20,))[0]
+    w1, w2 = ATTACKS.beat(c.name, "waves", (180, 192))
     hold_guard(c)
+    # through each draw the trunk stays back (the blade drawn in before his helm)
     rots(c, {
-        "torso": [(0, Z), (20, (-12, 0, 0)), (60, (-13, 2, 0)), (100, (-12, -2, 0)), (140, (-13, 2, 0)), (172, (-12, 0, 0)),
-                  (176, (6, 0, 0), "in"), (180, (-14, 0, 0), "snap"), (188, (2, 0, 0)), (192, (-16, 0, 0), "snap"),
-                  (200, (-6, 0, 0)), (218, Z), (224, Z)],
-        "neck": [(0, Z), (20, (-16, 0, 0)), (172, (-16, 0, 0)), (176, (6, 0, 0), "in"), (180, (-16, 0, 0), "snap"),
-                 (192, (-18, 0, 0), "snap"), (210, (-6, 0, 0)), (218, Z), (224, Z)],
+        "torso": [(0, Z), (rise, (-12, 0, 0)), (60, (-13, 2, 0)), (100, (-12, -2, 0)), (140, (-13, 2, 0)), (w1 - 4, (-12, 0, 0)),
+                  (w1 - 2, (-4, 0, 0), "in"), (w1, (-18, 0, 0), "snap"), (w1 + 6, (-8, 0, 0)), (w2 - 2, (-4, 0, 0), "in"),
+                  (w2, (-22, 0, 0), "snap"), (w2 + 8, (-10, 0, 0)), (218, Z), (224, Z)],
+        "neck": [(0, Z), (rise, (-16, 0, 0)), (w1 - 4, (-16, 0, 0)), (w1 - 2, (-6, 0, 0), "in"), (w1, (-14, 0, 0), "snap"),
+                 (w1 + 6, (-10, 0, 0)), (w2 - 2, (-6, 0, 0), "in"), (w2, (-16, 0, 0), "snap"), (210, (-6, 0, 0)), (218, Z),
+                 (224, Z)],
     })
-    hip = T((0, Z), (20, (0, 0.6, 0)), (176, (0, -0.6, 0), "in"), (180, (0, 0.8, 0), "snap"), (192, (0, 1.0, 0), "snap"),
+    hip = T((0, Z), (rise, (0, 0.6, 0)), (w1 - 4, (0, 0.6, 0)), (w1 - 2, (0, -0.6, 0), "in"), (w1, (0, 1.0, 0.8), "snap"),
+            (w1 + 6, (0, 0.6, 0.3)), (w2 - 2, (0, -0.6, 0), "in"), (w2, (0, 1.2, 1.0), "snap"), (w2 + 8, (0, 0.6, 0.3)),
             (218, Z), (224, Z))
     legs(c, hip=hip, feet=hover_feet(follow=hip))
-    gather = At((-9, 35, -7), (-100, 0, 0, -80))
-    arm(c, "right", [(0, R0), (8, At((-11, 38.5, -4), (-150, 0, 20, -60))), (20, SKY_FIST), (176, SKY_FIST), (178, gather, "in"),
-                     (180, SKY_FIST, "snap"), (188, At((-9, 44, -3), (-165, 0, 10, -20))), (192, SKY_FIST, "snap"),
-                     (204, At((-8, 40, -6), (-140, 0, 10, -60))), (212, At((-11, 30, -9), (-60, 0, 20, -20))), (218, R0),
-                     (224, R0)])
-    blade(c, [(0, BASE), (8, Aim((-0.62, 0.78, 0.0))), (20, SKY), (176, SKY), (178, Aim((-0.35, 0.85, -0.4))), (180, SKY, "snap"),
-              (188, Aim((-0.2, 0.96, -0.2))), (192, SKY, "snap"), (204, Aim(_phase_mid(3))), (212, Aim((-0.7, -0.2, -0.68))),
-              (218, BASE), (224, BASE)])
-    wide, wider = ((-20, 0, -50), (-10, 0, 0)), ((-24, 0, -64), (-6, 0, 0))
-    arm(c, "left", [(0, R0), (20, wide), (176, wide), (178, ((-60, 0, -10), (-60, 0, 0)), "in"), (180, wide, "snap"),
-                    (188, wide), (192, wider, "snap"), (204, wide), (218, R0), (224, R0)])
+    spread, spread_blade = At((-15, 44, -3), (-160, 0, 60, -10)), Aim((-0.62, 0.78, -0.05))
+    gather, gather_blade = At((-9, 35, -7), (-100, 0, 0, -80)), Aim((-0.35, 0.85, -0.4))
+    thrust = At((-7, 48.5, -2.5), (-178, 0, 10, -4))
+    arm(c, "right", [(0, R0), (8, At((-11, 38.5, -4), (-150, 0, 20, -60))), (rise, spread), (w1 - 4, spread),
+                     (w1 - 2, gather, "in"), (w1, thrust, "snap"), (w1 + 6, At((-12, 43, -4), (-160, 0, 40, -20))),
+                     (w2 - 2, gather, "in"), (w2, thrust, "snap"), (204, At((-8, 40, -6), (-140, 0, 10, -60))),
+                     (212, At((-11, 30, -9), (-60, 0, 20, -20))), (218, R0), (224, R0)])
+    blade(c, [(0, BASE), (8, Aim((-0.62, 0.78, 0.0))), (rise, spread_blade), (w1 - 4, spread_blade), (w1 - 2, gather_blade, "in"),
+              (w1, SKY, "snap"), (w1 + 6, Aim((-0.45, 0.88, -0.1))), (w2 - 2, gather_blade, "in"), (w2, SKY, "snap"),
+              (204, Aim(_phase_mid(3))), (212, Aim((-0.7, -0.2, -0.68))), (218, BASE), (224, BASE)])
+    raised, drawn = At((15, 44, -3), (-160, 0, -60, -10)), ((-60, 0, -10), (-60, 0, 0))
+    arm(c, "left", [(0, R0), (rise, raised), (w1 - 4, raised), (w1 - 2, drawn, "in"), (w1, ((-20, 0, -80), (-4, 0, 0)), "snap"),
+                    (w1 + 6, ((-20, 0, -110), (-10, 0, 0))), (w2 - 2, drawn, "in"), (w2, ((-20, 0, -100), (-4, 0, 0)), "snap"),
+                    (204, ((-20, 0, -50), (-10, 0, 0))), (218, R0), (224, R0)])
     # his wings spread full, fanned forward out of their sweep and raised (clear of his head thrown back and of his
-    # raised fist), drawn back in (176), flung wide on each wave (the second's tips lower, clear of his head)
+    # raised fists), drawn back in before each wave, flared level and forward on it (clear of his left arm flung out)
+    hold = (0, -8, 14)
     for s, nm in SIDES:
-        rots(c, {f"b3b_wing_{nm}": [(0, Z), (20, M((0, -8, 14), s)), (176, M((0, -8, 14), s)),
-                                    (178, M((0, 10, -6), s), "in"), (180, M((0, -16, 14), s), "snap"),
-                                    (192, M((0, -20, 10), s), "snap"), (210, Z), (224, Z)]})
+        rots(c, {f"b3b_wing_{nm}": [(0, Z), (rise, M(hold, s)), (w1 - 4, M(hold, s)), (w1 - 2, M((0, 10, -6), s), "in"),
+                                    (w1, M((0, -18, 0), s), "snap"), (w1 + 6, M(hold, s)), (w2 - 2, M((0, 10, -6), s), "in"),
+                                    (w2, M((0, -22, 4), s), "snap"), (w2 + 8, M(hold, s)), (210, Z), (224, Z)]})
     return finish(c)
 
 
@@ -1816,9 +1860,8 @@ def anim_idle_hover():
 def anim_fly():
     """His flight (stage 5's move loop, which the framework names walk_p5): one full wing beat a loop (the wings swept
     down and a little forward as he rises 2.2 units, some 0.4 blocks at the giant's size, back up as he settles), the
-    trunk lifting with each stroke, the cape
-    streaming and snapping, his feet hanging, the guard held. Every channel is 0 at both ends on top of the posture and
-    the hanging feet."""
+    trunk lifting with each stroke, the cape streaming and snapping, his feet hanging, the guard held. Every channel is
+    0 at both ends on top of the posture and the hanging feet."""
     L = WALK_SECONDS[4]
     c = Clip(WALK_NAMES[4], L, loop=True)
     posed(c, 4)
@@ -1932,13 +1975,14 @@ def _phase_mid(p):
     return {1: (-0.1, 0.8, -0.6), 2: (-0.2, 0.95, 0.25), 3: (-0.75, 0.6, -0.25)}[p]
 
 
-# Java's beats of his break (ascendant/finale/Finale: the plates crack at 10 and their shards fly to 40, the lift ends
-# at 36, he grows from 40 to 100, the sky is free at 100), as the clip ticks the cinematic break shows on them
-# (TIMINGS.clip_tick: the clip's lag, 6 ticks earlier). The plain break (60 ticks, its beats at 3/7 of these) plays the
-# clip at speed 2 (capped), so there the clip shows them later: the surge a tick or two, the lift's end and the growth's
-# start some 3, the sky's freeing some 8.
-BREAK_BEATS = {beat: TIMINGS.clip_tick("transition", "cinematic", tick, 140, stage=5)
-               for beat, tick in (("plates", 10), ("lift", 36), ("grow", 40), ("sky", 100))}
+# Java's beats of his break (ascendant/finale/Finale, exported to his timings as "phase5"'s beats in ticks of the
+# cinematic scene: the plates crack at 10 and their shards fly to 40, the lift ends at 36, he grows from 40 to 100, the
+# sky is free at 100), as the clip ticks the cinematic break shows on them (TIMINGS.clip_tick: the clip's lag, 6 ticks
+# earlier). The plain break (60 ticks, its beats at 3/7 of these) plays the clip at speed 2 (capped), so there the clip
+# shows them later: the surge a tick or two, the lift's end and the growth's start some 3, the sky's freeing some 8.
+BREAK_BEATS = {beat: TIMINGS.clip_tick("transition", "cinematic", TIMINGS.beat("phase5", beat)[0],
+                                       TIMINGS.transition(5, "cinematic"), stage=5)
+               for beat in ("plates", "lift", "grow", "sky")}
 
 
 def anim_phase_break():
@@ -2047,8 +2091,13 @@ def anim_death():
                     (40, ((-50, 0, 20), (-60, 0, 0))), (60, ((-10, 0, -8), (-20, 0, 0))), (140, ((-6, 0, -6), (-16, 0, 0)))])
     rots(c, {"cape": [(0, Z), (14, (4, 0, 0)), (60, (8, 0, 0)), (140, (8, 0, 0))],
              "tabard": [(0, Z), (36, Z), (60, (-10, 0, 0)), (140, (-10, 0, 0))]})
-    for s, nm in SIDES:   # drooping: the tips lowered past level, the feathers folding down over his back behind the cape
-        rots(c, {f"b3b_wing_{nm}": [(0, Z), (40, Z), (90, M((0, 0, -90), s)), (140, M((0, 0, -90), s))]})
+    # drooping: the tips lowered past level, the feathers folding down over his back behind the cape (40 to 90); tilted
+    # with the cape's swing as he doubles over (14 to 90) and set back a little as they fold, clear of his back
+    tilt = T((0, Z), (14, (4, 0, 0)), (50, (7, 0, 0)), (90, Z), (140, Z))
+    droop = T((0, Z), (40, Z), (90, (0, 0, -90)), (140, (0, 0, -90)))
+    for s, nm in SIDES:
+        c.f(f"b3b_wing_{nm}", "rotation", lambda t, s=s: np.asarray(M(np.add(tilt(t), droop(t)), s), float))
+        c.pos(f"b3b_wing_{nm}", K((0, Z), (40, Z), (70, (0, 0, 0.4)), (140, (0, 0, 0.4))))
     for realm in REALMS:
         c.scl(f"gem_{realm}_lit", K((0, (1.0, 1.0, 1.0)), (110, (1.0, 1.0, 1.0)), (114, (1.2, 1.2, 1.2)),
                                     (126, (0.0, 0.0, 0.0), "in"), (140, (0.0, 0.0, 0.0))))

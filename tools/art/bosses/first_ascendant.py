@@ -224,7 +224,8 @@ def look(geo, realm=None, ascended=False):
 def validate(geo, anims):
     """The model's own checks (bosses/validate.py checks the clips against his timings and runs his played checks on the
     committed file), and what the export's played checks found (first_ascendant_anims.played_check, run on the file
-    before it was written: his blade in every clip and every seam between clips as GeckoLib plays them)."""
+    before it was written: his blade in every clip and every seam between clips as GeckoLib plays them, and his wings
+    against his body, ``wing_check``)."""
     g = geo["minecraft:geometry"][0]
     names = {b["name"] for b in g["bones"]}
     missing = [b for b in REQUIRED if b not in names]
@@ -245,8 +246,6 @@ def validate(geo, anims):
     assert seen > 0 and not unlit, (f"the riposte's glow ({RIPOSTE[0]}): {seen} visible texels, {len(unlit)} not glow-masked "
                                     f"(it would not burn full-bright): {unlit[:8]}")
     print(f"riposte glow: {seen} visible texels, every one glow-masked")
-    for line in wing_check(geo, anims["animations"], np.asarray(Image.open(paths["tex"]).convert("RGBA"))):
-        print(line)
     import first_ascendant_anims
     played = first_ascendant_anims.PLAYED
     assert played, "the export ran no played check"
@@ -277,10 +276,11 @@ def glow_unlit(g, rgba, glow, bones=RIPOSTE):
     return seen, unlit
 
 
-# His wings against his body (B3b). The blade's checks (first_ascendant_anims) do not see them, so his build checks them,
-# in every clip that can play with them shown (``winged``), as the file plays (geo_preview's sampling) at every
-# WING_STEP clip ticks, both wings, at every opaque feather texel (its centre, corners and edge midpoints), in the
-# torso's frame:
+# His wings against his body (B3b). The blade's checks do not see them, so his anim script's played checks run this one
+# too (first_ascendant_anims.played_check: in his build before the file is written, and in bosses/validate.py on the
+# committed file), in every clip that can play with them shown (``winged``), as the file plays (geo_preview's sampling)
+# at every WING_STEP clip ticks, both wings, at every opaque feather texel (its centre, corners and edge midpoints), in
+# the torso's frame:
 # - refused: a feather more than WING_TOL (rounding) inside his head (helm and crown), arms (each arm, forearm and fist),
 #   legs (thighs, shins and feet) or tabard (a plane, counted WING_SHEET thick), or inside his trunk (hips, torso, the
 #   cape's clasps, gorget) in front of the back of his mail (BACK_Z); behind it, under the cape and unseen, up to

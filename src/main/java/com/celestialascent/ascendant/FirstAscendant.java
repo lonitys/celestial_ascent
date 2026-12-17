@@ -471,7 +471,6 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
             Map.entry("attack.star_crescent", List.of("stagger", "phase3", "phase4", "phase5", "death")),
             Map.entry("attack.void_grasp", List.of("stagger", "phase4", "phase5")),
             Map.entry("attack.void_rift", List.of("stagger", "phase4")),
-            Map.entry("attack.crown_dive", List.of("stagger")),
             Map.entry("attack.four_realm_beam", List.of("stagger")),
             Map.entry("attack.final_ascension", List.of("stagger", "death")),
             Map.entry("attack.elemental_cascade_giant", List.of("stagger", "death")),
@@ -509,10 +508,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
      * the flight's floor ({@code flight_floor}: {@link FinaleMotion#FLIGHT_FLOOR}, the least his feet stay over the
      * islands in stage 5, which his stage-5 clips keep the blade and his cloth above); the beats inside his attacks
      * that his clips are keyed to: each strike, blink, lance pulse and star wave, the crescent's catch, the grasp's
-     * slash, the riposte's counter, the dive's plunge, the beam's quarters, the Last Ascension's waves and the giants'
-     * circles, waves, blinks and slash (tools/art asserts them, so a changed constant fails the art build instead of
-     * drifting off the clip); his cut pops ({@link #CUT_POPS}), and the stages each attack clip runs in at tier III
-     * ({@link #drawPhase}), which the art script's seams read.
+     * slash, the riposte's counter, the dive's rise and plunge, the beam's quarters, the Last Ascension's rise and waves
+     * and the giants' circles, waves, blinks and slash (tools/art asserts them, so a changed constant fails the art build
+     * instead of drifting off the clip); his break's beats ({@link Finale}'s, in ticks of its cinematic scene, not of its
+     * clip: the art script keys "phase5" to the clip ticks the scene shows them on); his cut pops ({@link #CUT_POPS}),
+     * and the stages each attack clip runs in at tier III ({@link #drawPhase}), which the art script's seams read.
      */
     @Override
     protected void exportTimings(BossTimings.Extras x) {
@@ -525,13 +525,21 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         x.beat("attack.starfall", "waves", every(StarsRealm.STARFALL_WINDUP, StarsRealm.STARFALL_EVERY, StarsRealm.STARFALL_WAVES));
         x.beat("attack.star_crescent", "catch", StarsRealm.CRESCENT_WINDUP + StarsRealm.CRESCENT_BACK);
         x.beat("attack.void_grasp", "slash", VoidRealm.GRASP_WINDUP + VoidRealm.GRASP_PULL);
+        x.beat("attack.crown_dive", "rise", AscendedMoves.DIVE_RISE);
         x.beat("attack.crown_dive", "plunge", AscendedMoves.DIVE_WINDUP - AscendedMoves.DIVE_PLUNGE);
-        x.beat("attack.four_realm_beam", "quarters", every(AscendedMoves.BEAM_WINDUP, AscendedMoves.BEAM_QUARTER, 4));
+        x.beat("attack.four_realm_beam", "quarters", every(AscendedMoves.BEAM_WINDUP, AscendedMoves.BEAM_QUARTER,
+                AscendedMoves.BEAM_SWEEP / AscendedMoves.BEAM_QUARTER));
+        x.beat("attack.final_ascension", "rise", LastAscension.RISE);
         x.beat("attack.final_ascension", "waves", LastAscension.WINDUP, LastAscension.WINDUP + LastAscension.WAVE_GAP);
         x.beat("attack.elemental_cascade_giant", "circles", every(GiantMoves.CASCADE_WINDUP, GiantMoves.CASCADE_EVERY, GiantMoves.CASCADE_CIRCLES));
         x.beat("attack.starfall_giant", "waves", every(GiantMoves.STARFALL_WINDUP, GiantMoves.STARFALL_EVERY, GiantMoves.STARFALL_WAVES));
         x.beat("attack.blink_chain_giant", "blinks", every(GiantMoves.BLINK_WINDUP, GiantMoves.BLINK_EVERY, GiantMoves.BLINKS));
         x.beat("attack.void_grasp_giant", "slash", GiantMoves.GRASP_WINDUP + GiantMoves.GRASP_PULL);
+        // his break's beats in ticks of its cinematic scene (from its start), which the art script turns into clip ticks
+        x.beat("phase5", "plates", Finale.PLATES_FROM);
+        x.beat("phase5", "lift", Finale.LIFT_END);
+        x.beat("phase5", "grow", Finale.GROW_FROM);
+        x.beat("phase5", "sky", Finale.SKY_FREE);
         CUT_POPS.forEach((clip, scenes) -> x.cutPops(clip, scenes.toArray(String[]::new)));
         int stages = phaseThresholds().length + 1;
         for (BossAttack a : attacks) {
