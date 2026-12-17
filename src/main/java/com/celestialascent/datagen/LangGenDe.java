@@ -756,6 +756,7 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.beacon.left", "Du hast die Prüfung verlassen.");
         de("trial.celestialascent.aborted", "Die Prüfung (%s) wurde abgebrochen: Sie konnte nicht weitergehen.");
         de("trial.celestialascent.left_arena", "Du hast die Arena verlassen: Du bist aus der Prüfung ausgeschieden.");
+        de("trial.celestialascent.move_failed", "Der Weg in den Zenit ist gescheitert; du bist zurück am Altar.");
         de("block.celestialascent.rush_trophy", "Ansturm-Trophäe");
         de("block.celestialascent.rush_trophy.named", "%s · %s");
         de("trial.celestialascent.rush.titans.trophy", "Trophäe des Titanen-Ansturms");
@@ -808,6 +809,6 @@ public class LangGenDe extends LanguageProvider {
         de("block.celestialascent.zenith_bricks", "Zenitziegel");
         de("block.celestialascent.zenith_lamp", "Zenitlampe");
         de("death.attack.celestialascent.zenith_fall", "%1$s stürzte vom Zenit");
-        de("jei.celestialascent.info.zenith_sigil", "Öffnet den Weg zum Zenit. Benutze es am Aufstiegsaltar, sobald du den Leerenherrscher besiegt hast: Du und jeder im Umkreis von 8 Blöcken, der ihn ebenfalls besiegt hat, steigt zu einem eigenen Thron auf, um dem Ersten Aufgestiegenen gegenüberzutreten.\n\nJeder Aufstieg kostet ein Siegel; ab Stufe II kommen die Kosten der Stufe hinzu, wie bei jeder Beschwörung. Ein verlorener Kampf verbraucht es, ein durch einen Serverstopp oder Absturz abgebrochener Aufstieg gibt es zurück.\n\nHergestellt aus Titanensplittern, Sternenstaub, Leerenessenz, Imperialer Panzerplatte und einem Goldbarren.");
+        de("jei.celestialascent.info.zenith_sigil", "Öffnet den Weg zum Zenit. Benutze es am Aufstiegsaltar, sobald du den Leerenherrscher besiegt hast: Du und jeder im Umkreis von 8 Blöcken, der ihn ebenfalls besiegt hat, steigt zu einem eigenen Thron auf, um dem Ersten Aufgestiegenen gegenüberzutreten.\n\nJeder Aufstieg kostet ein Zenitsiegel; ab Stufe II kommen die Kosten der Stufe hinzu, wie bei jeder Beschwörung. Ein verlorener Kampf verbraucht es, ein durch einen Serverstopp oder Absturz abgebrochener Aufstieg gibt es zurück.\n\nHergestellt aus Titanensplittern, Sternenstaub, Leerenessenz, Imperialer Panzerplatte und einem Goldbarren.");
     }
 }

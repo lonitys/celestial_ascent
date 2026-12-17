@@ -100,7 +100,11 @@ public final class FinaleCodexTests {
         CoreTests.eq(h, 0f, AscendantDamage.blast(0), "all four seals broken: the blast only throws back");
         h.assertTrue(te.contains("with all four broken it only throws you back") && td.contains("wirft sie dich nur zurück"), "the blast with every seal broken");
         // The Zenith has no water and no rain (no precipitation, no realm places water, buckets refused): riptide never works there.
-        h.assertFalse(te.toLowerCase(Locale.ROOT).contains("riptide") || td.matches("(?s).*\\bSog\\b.*"), "no riptide in the Zenith");
+        // In German only the bound sky's paragraph is held to it: elsewhere "Sog" may name his pull, as the mod's hints do.
+        String sky = keys.stream().filter(k -> k.endsWith(".sky.text")).findFirst().orElse(null);
+        h.assertTrue(sky != null, "the bound sky's paragraph");
+        h.assertFalse(te.toLowerCase(Locale.ROOT).contains("riptide"), "no riptide in the Zenith");
+        h.assertFalse(de.get(sky).matches("(?s).*\\bSog\\b.*"), "no riptide (Sog, the enchantment) in the bound sky's paragraph: " + de.get(sky));
         h.assertFalse(te.contains("armour"), "the mod's English spelling: armor");
         CoreTests.eq(h, ID, NextStep.FINALE.chapter, "the next step after the armour: his chapter");
         CoreTests.eq(h, "zenith", NextStep.FINALE.anchor, "at its top");

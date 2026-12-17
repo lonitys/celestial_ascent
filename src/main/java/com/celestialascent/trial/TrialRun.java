@@ -40,10 +40,10 @@ import java.util.function.Predicate;
  * its kind (a rush, or B3a's ascent to the Zenith) and rush, tier and timings, where its arena is (one {@link RunArena}:
  * kind, level, slot, centre; the Great Rush also holds the Zenith arena of its last act, {@link #next}) and which altar it
  * came from (its key and where its players go back), what the starter paid (refunded if a stop aborts it), and where the
- * flow is: the boss index, the phase and its deadline, the first boss's spawn tick, the current boss and its death tick, a win's time. Saved in
- * {@link TrialRuns}; the boss bar, the beacon's first uses and the refusals of a boss's spawn are not saved. Every
- * change of a run marks its {@link TrialRuns} dirty by itself ({@link #onChange}), so a stop or a crash never restores a
- * stale phase, boss index or active set.
+ * flow is: the boss index, the phase and its deadline, the first boss's spawn tick, the current boss and its death tick,
+ * a win's time. Saved in {@link TrialRuns}; the boss bar, the beacon's first uses and the refusals of a boss's spawn are
+ * not saved. Every change of a run marks its {@link TrialRuns} dirty by itself ({@link #onChange}), so a stop or a crash
+ * never restores a stale phase, boss index or active set.
  */
 public final class TrialRun {
     /** Decision D7: arriving, a boss fought (its death scene included), the pause before the next, returning after a win. */
@@ -410,7 +410,8 @@ public final class TrialRun {
     /**
      * A saved run, or null when its ids, altar, arena (kind, level, slot, centre: RunArena.load) or kind cannot be read, or
      * a RUSH run's rush cannot. Its active set keeps only players on its roster. A {@code Next} that cannot be read loads as
-     * none: the run's last boss is then fought where it stands.
+     * none; its throne was never forced, so it needs no release. Every loaded run is aborted at the server's start
+     * (TrialEvents.started, TrialFlow.abortAll), so what is loaded here only feeds that abort and its end.
      */
     public static @Nullable TrialRun load(CompoundTag t, HolderLookup.Provider registries) {
         if (!t.hasUUID("Id") || !t.hasUUID("Starter")) return null;

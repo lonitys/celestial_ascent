@@ -17,6 +17,9 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.ThrownTrident;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.portal.DimensionTransition;
 import net.minecraft.world.phys.Vec3;
@@ -40,8 +43,8 @@ import java.util.UUID;
  * boss the win (or, with no winner online, the failure: coordinator amendment 5) and RETURNING until its deadline, then
  * everyone still in the arena back to the altar. Each step first drops the active players who are gone (offline, in
  * another level, dead, a spectator, out of the arena's box: that one, still in the level, back to the altar); with nobody
- * left the run fails, unless the last boss already died (decision F: its winners
- * are held, so the run is won at its removal) or it was won (it ends).
+ * left the run fails, unless the last boss already died (decision F: its winners are held, so the run is won at its
+ * removal) or it was won (it ends).
  * <p>
  * No run waits for good: a boss gone without a death comes again after {@link #MISSING_TICKS}, one whose spawn is refused
  * {@link #MAX_SPAWN_REFUSALS} times in a row aborts the run, a corpse is taken away after {@link #DEATH_WAIT}, and with
@@ -143,13 +146,19 @@ public final class TrialFlow {
      * The Great Rush's last act (B3b spec §4.2, decision K): at the pause's end before its last boss the run moves into the
      * Zenith arena it reserved and placed at the start. Who is active and in the colosseum is noted first; then the next
      * boss up and the arena swapped ({@link TrialRun#nextArena}) and the run ARRIVING again ({@link TrialRun#arriving}), all
-     * before a player moves, so their change of level goes into the run's own (TrialEvents.onChangedDimension); the Zenith
-     * arena's chunks kept loaded; each of them to its arrival spot (guarded, as at the start); one whose move failed (a
-     * teleport that threw, or that another mod refused) is still in the colosseum, which is let go now: out of the run,
-     * told so and back to the altar, as one who left the arena; then the colosseum swept, its drops discarded and its
-     * chunks let go. The beacon, the clock (pauses included), death and the respawn at the altar carry on. Nobody reaching
-     * the Zenith: the next step's rule (nobody active) fails the run. A Zenith level that is gone aborts the run before the
-     * swap, so its end still holds both arenas.
+     * before a player moves, so their change of level goes into the run's own (TrialEvents.onChangedDimension); the
+     * players' own things in the colosseum handed to them as owed items ({@link #owePlayersThings}); the Zenith arena's
+     * chunks kept loaded; each of them to its arrival spot (guarded, as at the start). One whose move failed (a teleport
+     * that threw, or that another mod refused: both logged) is still in the colosseum, which is let go now: out of the run
+     * and back to the altar, told so by a line of its own; then the colosseum swept and its drops discarded. Its chunks are
+     * let go however the move ends, an exception in it too. The beacon, the clock (pauses included), death and the
+     * respawn at the altar carry on.
+     * <p>
+     * Nobody reaching the Zenith is a technical failure, never the players' play: the flow drops the gone before the
+     * pause's end, so every mover was active and in the colosseum, and every move threw or was refused. The run is then
+     * called off with its refund ({@link #abortNow}), as the start does when nobody reaches its arena; its players are
+     * back at the altar already, and the abort's line is the one they get. A Zenith level that is gone aborts the run
+     * before the swap, so its end still holds both arenas.
      */
     static void moveOn(MinecraftServer server, ServerLevel from, TrialRun run, long now) {
         List<ServerPlayer> moving = new ArrayList<>();
@@ -163,27 +172,70 @@ public final class TrialFlow {
             return;
         }
         RunArena left = run.nextArena();
-        run.arriving(now + run.timings().arrival());
-        run.arena().force(to, true);
-        for (int i = 0; i < moving.size(); i++) {
-            ServerPlayer p = moving.get(i);
-            try {
-                Travel.teleport(p, to, run.arena().arrival(i), run.arena().arrivalYaw(i), 0f);
-            } catch (RuntimeException e) {
-                LOGGER.error("Trial run {}: the move of {} into the Zenith failed; the others go on", run.id(), p.getGameProfile().getName(), e);
+        try {
+            run.arriving(now + run.timings().arrival());
+            owePlayersThings(server, from, left, run.roster()); // before anyone moves: their owners are looked up in this level
+            run.arena().force(to, true);
+            List<UUID> threw = new ArrayList<>();
+            for (int i = 0; i < moving.size(); i++) {
+                ServerPlayer p = moving.get(i);
+                try {
+                    Travel.teleport(p, to, run.arena().arrival(i), run.arena().arrivalYaw(i), 0f);
+                } catch (RuntimeException e) {
+                    threw.add(p.getUUID());
+                    LOGGER.error("Trial run {}: the move of {} into the Zenith failed; the others go on", run.id(), p.getGameProfile().getName(), e);
+                }
+            }
+            boolean anyoneThere = false;
+            for (ServerPlayer p : moving) anyoneThere |= run.isActive(p.getUUID()) && inArena(server, to, run, p.getUUID());
+            for (ServerPlayer p : moving) {
+                if (!run.isActive(p.getUUID()) || inArena(server, to, run, p.getUUID())) continue; // moved, or out already
+                if (!threw.contains(p.getUUID())) {
+                    LOGGER.warn("Trial run {}: the move of {} into the Zenith was refused (another mod's listener); back to the altar",
+                            run.id(), p.getGameProfile().getName());
+                }
+                run.leave(p.getUUID()); // out first: their return is no second leaving
+                if (p.isAlive() && !p.isSpectator()) {
+                    // With nobody there the run is called off below, and its line says so: no second line.
+                    if (anyoneThere) p.sendSystemMessage(runLine(run, "move_failed").withStyle(ChatFormatting.RED));
+                    returnSafely(p, run.altar());
+                }
+            }
+            left.sweep(from);
+            left.discardDrops(from);
+        } finally {
+            left.force(from, false); // the colosseum is the run's no more: whatever threw above, its chunks never stay forced
+        }
+        if (run.active().isEmpty()) { // every move refused or thrown: not the players' play (as the start's own abort)
+            LOGGER.warn("Trial run {}: nobody reached the Zenith, called off with its refund", run.id());
+            abortNow(server, run);
+        }
+    }
+
+    /**
+     * Hands the run's players their own things in an arena the run leaves behind as items owed to them
+     * ({@link PendingItems}): the stacks one of them threw (ItemEntity.getOwner) and the tridents one of them threw that
+     * may be picked up (Projectile.getOwner, pickup ALLOWED), each taken from the level. What is owed is handed over once
+     * its player is out of every arena ({@link #deliverOwed}: the return to the altar, a respawn, a login). Asked before
+     * anyone moves: both owners are looked up in the thing's own level. Mobs, the bosses' leftovers and every other drop
+     * are left to the sweep.
+     */
+    private static void owePlayersThings(MinecraftServer server, ServerLevel level, RunArena arena, Collection<UUID> roster) {
+        PendingItems owed = PendingItems.get(server);
+        for (Entity e : level.getEntities((Entity) null, arena.box(), e -> e instanceof ItemEntity || e instanceof ThrownTrident)) {
+            if (e.isRemoved()) continue;
+            if (e instanceof ItemEntity item) {
+                Entity owner = item.getOwner();
+                if (owner == null || !roster.contains(owner.getUUID()) || item.getItem().isEmpty()) continue;
+                owed.add(owner.getUUID(), List.of(item.getItem().copy()));
+                item.discard();
+            } else if (e instanceof ThrownTrident t && t.pickup == AbstractArrow.Pickup.ALLOWED) {
+                Entity owner = t.getOwner();
+                if (owner == null || !roster.contains(owner.getUUID())) continue;
+                owed.add(owner.getUUID(), List.of(t.getPickupItemStackOrigin().copy()));
+                t.discard();
             }
         }
-        for (ServerPlayer p : moving) {
-            if (!run.isActive(p.getUUID()) || inArena(server, to, run, p.getUUID())) continue; // moved, or out already
-            run.leave(p.getUUID()); // out first: their return is no second leaving
-            if (p.isAlive() && !p.isSpectator()) {
-                p.sendSystemMessage(runLine(run, "left_arena").withStyle(ChatFormatting.RED));
-                returnSafely(p, run.altar());
-            }
-        }
-        left.sweep(from);
-        left.discardDrops(from);
-        left.force(from, false);
     }
 
     /**

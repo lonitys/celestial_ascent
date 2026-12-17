@@ -1010,6 +1010,7 @@
   "trial.celestialascent.menu.off": "The Trial is off on this server.",
   "trial.celestialascent.menu.running": "A Trial is running at this altar.",
   "trial.celestialascent.menu.start": "Start the Trial",
+  "trial.celestialascent.move_failed": "The way into the Zenith failed; you are back at the altar.",
   "trial.celestialascent.record": "A new best time on this server: place %s of %s.",
   "trial.celestialascent.refuse.arena": "The Trial's arena could not be built.",
   "trial.celestialascent.refuse.away": "You are not at this altar: start the Trial from beside it.",

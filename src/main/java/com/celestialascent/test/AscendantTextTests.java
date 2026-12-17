@@ -210,6 +210,7 @@ public final class AscendantTextTests {
         String page = en.get("jei.celestialascent.info.zenith_sigil"), pageDe = de.get("jei.celestialascent.info.zenith_sigil");
         h.assertTrue(page.contains("everyone within " + radius + " blocks"), "the sigil's page quotes the roster's radius: " + page);
         h.assertTrue(pageDe.contains("im Umkreis von " + radius + " Blöcken"), "the German page quotes it too: " + pageDe);
+        h.assertTrue(pageDe.contains("kostet ein Zenitsiegel"), "the German page names the sigil by its item's name: " + pageDe);
         var recipe = h.getLevel().getRecipeManager().byKey(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "zenith_sigil"));
         h.assertTrue(recipe.isPresent(), "the Zenith Sigil's recipe (run runData?)");
         h.assertTrue(recipe.get().value().getResultItem(h.getLevel().registryAccess()).is(Ascendant.ZENITH_SIGIL.get()), "it makes a Zenith Sigil");
