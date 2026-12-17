@@ -234,7 +234,7 @@ public final class AttackSurvey {
         List<TestFunction> out = new ArrayList<>();
         for (String boss : BossReference.BOSSES) {
             String name = BossBench.BATCH_PREFIX + "survey_" + boss;
-            out.add(new TestFunction(name, name, CelestialAscent.MODID + ":" + CoreTests.FLOOR, TIMEOUT, 0, true, h -> run(h, boss)));
+            out.add(BenchCompat.benchTest(name, boss, TIMEOUT, h -> run(h, boss))); // his with sky access: his finale flies
         }
         return out;
     }
@@ -451,7 +451,7 @@ public final class AttackSurvey {
     }
 
     /** One job: a stage's ambient hazards (attack null) or one run of an attack in its lowest stage, each on a fresh boss. */
-    private record Job(int stage, String attack) {}
+    record Job(int stage, String attack) {}
 
     /** The survey running for each victim, by UUID (server thread): what its damage events go to ({@link Hits}). */
     private static final Map<UUID, Survey> RUNNING = new HashMap<>();
@@ -640,14 +640,24 @@ public final class AttackSurvey {
             h.fail(s.bossId + ": the capped hit took " + s.cappedShare + " of its health (landed " + hit + ", net held "
                     + first.netHeld() + "): expected more than 0, at most the 8 % cap");
         }
+        s.jobs.addAll(jobs(first));
+        first.discard();
+    }
+
+    /**
+     * The survey's jobs for a boss, in their order: stage by stage from 0 to {@link #lastStage}, its ambient hazards, then
+     * each attack whose lowest stage it is, {@link #RUNS} times (FinaleBenchTests reads his).
+     */
+    static List<Job> jobs(CelestialBoss first) {
+        List<Job> out = new ArrayList<>();
         for (int stage = 0; stage <= lastStage(first); stage++) {
-            s.jobs.add(new Job(stage, null));
+            out.add(new Job(stage, null));
             for (BossAttack a : first.moveset()) {
                 if (a.minPhase() != stage) continue; // each in its lowest stage
-                for (int k = 0; k < RUNS; k++) s.jobs.add(new Job(stage, a.id));
+                for (int k = 0; k < RUNS; k++) out.add(new Job(stage, a.id));
             }
         }
-        first.discard();
+        return out;
     }
 
     /**

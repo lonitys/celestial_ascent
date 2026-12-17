@@ -18,8 +18,9 @@ import java.util.Map;
 
 /**
  * The fight bench's runs (B1 spec §4): every boss, every preset BenchCompat knows, 1 and 4 players, one test per batch
- * ({@link BossBench#runs} fights in it, the median counts). {@link #check} holds the Standard solo fights to their target
- * and to 1.1.0, and the Standard 4-player fights to their solo fights of the same run.
+ * ({@link BossBench#runs} fights in it, the median counts; each built by {@link BenchCompat#benchTest}, the First
+ * Ascendant's with sky access). {@link #check} holds the Standard solo fights to their target and to 1.1.0, and the
+ * Standard 4-player fights to their solo fights of the same run.
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -34,7 +35,7 @@ public final class BenchTests {
                 for (int players : new int[]{1, 4}) {
                     String name = BossBench.BATCH_PREFIX + "fight_" + boss + "_" + preset + "_" + players;
                     int runs = BossBench.runs(boss);
-                    out.add(new TestFunction(name, name, CelestialAscent.MODID + ":" + CoreTests.FLOOR, BossBench.timeout(runs), 0, true,
+                    out.add(BenchCompat.benchTest(name, boss, BossBench.timeout(runs),
                             h -> BossBench.fights(h, boss, preset, players, runs, m -> check(h, m))));
                 }
             }

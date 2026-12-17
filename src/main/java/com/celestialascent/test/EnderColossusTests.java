@@ -154,7 +154,7 @@ public final class EnderColossusTests {
      * ticks (crystals on pillars 10 blocks out): the GameTest grid starts anywhere, so a chunk beside a test's floor may be
      * loaded without ticking, and an entity there never acts. Returns what puts them back.
      */
-    private static Runnable tickArea(GameTestHelper h, int radius) {
+    static Runnable tickArea(GameTestHelper h, int radius) {
         ServerLevel level = h.getLevel();
         net.minecraft.world.level.ChunkPos mid = new net.minecraft.world.level.ChunkPos(h.absolutePos(new BlockPos(8, 1, 8)));
         // Its ground while it runs, too: what stands there stays this test's (FailedTestCleanup).

@@ -150,6 +150,12 @@ public final class BossBench {
     static final BlockPos AT = new BlockPos(8, 2, 8);
     /** How much farther than its half width from the boss's feet the attackers stand (its chase stops at 2.5). */
     static final double RING = 2.0;
+
+    /** Where the attackers stand from the boss's feet: {@link #RING} beyond its half width now (a growing boss: its ring grows). */
+    static double ring(CelestialBoss boss) {
+        return boss.getBbWidth() / 2 + RING;
+    }
+
     /**
      * Absorption the attackers get back every tick (the attribute's top), so no hit kills them. Absorption, not max health:
      * the gear score counts max health, and an attacker with more of it than the reference would raise the boss's damage.
@@ -564,7 +570,7 @@ public final class BossBench {
         private void place() {
             double tx = spawn.x - boss.getX(), tz = spawn.z - boss.getZ();
             if (tx * tx + tz * tz >= 1) facing = Math.atan2(tz, tx);
-            double r = boss.getBbWidth() / 2 + RING;
+            double r = ring(boss);
             for (int i = 0; i < attackers.size(); i++) {
                 double a = facing + Math.PI * 2 * i / attackers.size();
                 ServerPlayer p = attackers.get(i);

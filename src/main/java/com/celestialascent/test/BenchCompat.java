@@ -1,9 +1,12 @@
 package com.celestialascent.test;
 
+import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.VoidSovereign;
 import com.celestialascent.abyss.VoidWraith;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.ArmorStages;
+import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionTier;
@@ -15,11 +18,13 @@ import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.stars.AstralSeraph;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
@@ -28,6 +33,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -101,8 +108,29 @@ final class BenchCompat {
         BenchGear.applyEquipment(p);
     }
 
+    /**
+     * Whether the bench may hit the boss now: not in a scene, not dying. Bias (B3b decision M): the bench hits without a
+     * reach check, so through the First Ascendant's Last Ascension (he charges 20 blocks above the central island) it
+     * lands what its ring can swing, as a group of fliers would; a group on the islands reaches him there only with bows,
+     * so its real fight runs somewhat longer. His break is a scene: no fight tick.
+     */
     static boolean canBeHurt(CelestialBoss boss) {
         return !boss.inScene() && !boss.isDeadOrDying();
+    }
+
+    /** The bosses whose bench tests have sky access ({@link #benchTest}). */
+    static final Set<String> SKY_ACCESS = Set.of("first_ascendant");
+
+    /**
+     * A bench test of one boss (a fight, a tier fight or a survey) on the bench's floor. The First Ascendant's has sky
+     * access: his finale is the 9-block giant in flight, hovering above his target and rising 20 blocks for the Last
+     * Ascension, and the template's barrier ceiling (11 up) would hold him. Every other boss's is built exactly as before,
+     * without it.
+     */
+    static TestFunction benchTest(String name, String bossId, int timeoutTicks, Consumer<GameTestHelper> run) {
+        String floor = CelestialAscent.MODID + ":" + CoreTests.FLOOR;
+        if (!SKY_ACCESS.contains(bossId)) return new TestFunction(name, name, floor, timeoutTicks, 0, true, run);
+        return new TestFunction(name, name, floor, Rotation.NONE, timeoutTicks, 0, true, false, 1, 1, true, run);
     }
 
     /** The fight's ground beyond the floor: a failed neighbour's cleanup leaves it alone, the bench's own failure sweeps it. */
@@ -122,7 +150,8 @@ final class BenchCompat {
      * What a group deals with in a real fight, {@link BossBench#REACTION} ticks after it appears: the boss's minions die
      * (the Sentinel's shield drones and the Colossus's Riftlings among them), and so do the Void Sovereign's wraiths, the
      * Ender Colossus's healing crystals shatter, the Astral Seraph's pillar crystals (its ward) and choir crystals (they
-     * heal it) break. The Colossus's guards are adds the attackers leave alone (they hit the boss only).
+     * heal it) break. The First Ascendant's realm seals break too (his Last Ascension's blast then only throws back). The
+     * Colossus's guards are adds the attackers leave alone (they hit the boss only).
      */
     static void chores(CelestialBoss boss, int tick) {
         ServerLevel level = (ServerLevel) boss.level();
@@ -141,6 +170,11 @@ final class BenchCompat {
             }
             breakCrystals(level, s.getStringUUID() + "/pillar/", pillars, tick);
             breakCrystals(level, s.getStringUUID() + "/choir/", s.choirCrystals(), tick);
+        }
+        if (boss instanceof FirstAscendant k) { // the Last Ascension's seals: broken as a group would, flying up or shooting
+            for (UUID id : k.finale().seals()) {
+                if (level.getEntity(id) instanceof RealmSeal s && s.isAlive() && s.tickCount >= BossBench.REACTION) s.kill();
+            }
         }
     }
 

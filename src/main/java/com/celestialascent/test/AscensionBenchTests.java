@@ -72,12 +72,11 @@ public final class AscensionBenchTests {
             int runs = BossBench.runs(boss);
             for (AscensionTier tier : TIERS) {
                 String name = BossBench.BATCH_PREFIX + "tier_" + boss + "_" + tier.number;
-                out.add(new TestFunction(name, name, CelestialAscent.MODID + ":" + CoreTests.FLOOR, BossBench.timeout(runs), 0, true,
+                out.add(BenchCompat.benchTest(name, boss, BossBench.timeout(runs),
                         h -> BossBench.fights(h, boss, BenchCompat.tierPreset(tier), 1, runs, m -> check(h, m, tier))));
             }
             String survey = BossBench.BATCH_PREFIX + "survey_tier5_" + boss;
-            out.add(new TestFunction(survey, survey, CelestialAscent.MODID + ":" + CoreTests.FLOOR, AttackSurvey.TIMEOUT * 2, 0, true,
-                    h -> AttackSurvey.run(h, boss, true)));
+            out.add(BenchCompat.benchTest(survey, boss, AttackSurvey.TIMEOUT * 2, h -> AttackSurvey.run(h, boss, true)));
         }
         return out;
     }
