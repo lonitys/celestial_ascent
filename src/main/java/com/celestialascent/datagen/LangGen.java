@@ -734,6 +734,7 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.refuse.full", "Every arena of the Trial is in use.");
         add("trial.celestialascent.refuse.arena", "The Trial's arena could not be built.");
         add("trial.celestialascent.refuse.dead_or_spectating", "You cannot start the Trial while dead or spectating.");
+        add("trial.celestialascent.refuse.left_out", "Only those who defeated the First Ascendant may face him in the Great Rush.");
         add("trial.celestialascent.time", "%s:%s.%s");
         add("trial.celestialascent.bar.first", "First: %s · %s s");
         add("trial.celestialascent.bar.zenith", "The Zenith: %s · %s s");

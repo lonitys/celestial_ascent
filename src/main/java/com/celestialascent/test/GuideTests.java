@@ -950,6 +950,10 @@ public final class GuideTests {
         CoreTests.eq(h, (double) radius, TrialStart.ROSTER_RADIUS, "a whole number of blocks");
         h.assertTrue(altar.contains("within " + radius + " blocks") && altarDe.contains("Umkreis von " + radius + " Blöcken"), "the roster's radius: " + altar);
         h.assertTrue(altarDe.contains("jeder im Umkreis von " + radius + " Blöcken kommt mit"), "the German radius without a second \"um den Altar\": " + altarDe);
+        // The Great Rush's roster (Rush.mayGo, GreatRushTests.nobodyMeetsHimFirstInARush): only those who defeated him go.
+        h.assertTrue(altar.contains("on the Great Rush only those who have defeated the First Ascendant go along, and anyone else nearby stays behind and is told why")
+                && altarDe.contains("beim Großen Ansturm kommt nur mit, wer den Ersten Aufgestiegenen besiegt hat, und wer sonst in der Nähe ist, bleibt zurück und erfährt, warum"),
+                "the Great Rush's roster: " + altar);
         for (Rush r : Rush.values()) CoreTests.eq(h, r.bosses().size(), r.seals(), r + ": a seal per boss");
         h.assertTrue(altar.contains("1 Ascension Seal per boss") && altarDe.contains("1 Aufstiegssiegel je Boss"), "a seal per boss");
         for (AscensionTier t : AscensionTier.values()) CoreTests.eq(h, t.splitters(), Rush.STARS.splittersPerBoss(t), "a single summon's splitters at " + t.roman());

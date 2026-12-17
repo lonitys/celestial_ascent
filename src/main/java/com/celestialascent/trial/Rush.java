@@ -27,8 +27,8 @@ import java.util.function.Supplier;
 /**
  * The Trial's rushes (B2b spec §3, decision D1): three by region and the Great Rush of every boss. A rush's bosses are
  * the ladder ({@link BossReference#BOSSES}) filtered by membership, so they come in ladder order; the Great Rush takes
- * every boss, the First Ascendant last (his act in the Zenith, TrialFlow). The cost and reward math here is pure (decisions D4 and F): what a run costs
- * and pays, the same on the server and in the altar's screen.
+ * every boss, the First Ascendant last (his act in the Zenith, TrialFlow.moveOn). The cost and reward math here is pure
+ * (decisions D4 and F): what a run costs and pays, the same on the server and in the altar's screen.
  * <p>
  * The order matters: the rush trophy's item model picks its emblem by {@link #ordinal()} (the item property
  * celestialascent:rush, client.TrialClient, and the overrides ItemModelGen writes from it); the altar menu's Start
@@ -137,7 +137,8 @@ public enum Rush implements StringRepresentable {
 
     /**
      * Whether {@code p} may start this rush (decision D2): every one of its bosses killed once; the Great Rush: the other
-     * three won, any tier, and the First Ascendant killed once, so nobody meets him first in a rush (B3b spec §3.6).
+     * three won, any tier, and the First Ascendant killed once. Who goes along with the starter is {@link #mayGo}'s: on the
+     * Great Rush only those who killed him too, so nobody meets him first in a rush (B3b spec §3.6).
      */
     public boolean unlocked(Player p) {
         if (this == GREAT) {
@@ -146,6 +147,15 @@ public enum Rush implements StringRepresentable {
         }
         for (ResourceLocation boss : bosses) if (!Progress.has(p, boss)) return false;
         return true;
+    }
+
+    /**
+     * Whether {@code p}, near the altar as a run starts, may go along (RushTerms.mayGo): on the Great Rush only one who has
+     * killed the First Ascendant once, so nobody meets him first in a rush (B3b spec §3.6); on the three regional rushes
+     * anyone, whether or not they have unlocked it (B2b's roster rule).
+     */
+    public boolean mayGo(Player p) {
+        return this != GREAT || Progress.has(p, FIRST_ASCENDANT);
     }
 
     /** The highest tier {@code p} may start it at (decision D3): the lowest tier unlocked among its bosses; I with tiers off. */

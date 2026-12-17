@@ -619,8 +619,8 @@ public class LangGenDe extends LanguageProvider {
         de("boss.celestialascent.first_ascendant.stage5", "Aufgestiegen");
         de("boss.celestialascent.first_ascendant.line.1", "Noch einer, der aufsteigen will. Ich war der Erste. Ich werde der Letzte sein.");
         de("boss.celestialascent.first_ascendant.line.2", "Ein Imperium kniete vor mir. Knie auch du.");
-        de("boss.celestialascent.first_ascendant.line.3", "Ich habe die Sterne vom Himmel gerissen. Sieh, wie sie für mich fallen.");
-        de("boss.celestialascent.first_ascendant.line.4", "Die Leere hat mich nicht verschlungen. Ich habe sie verschlungen.");
+        de("boss.celestialascent.first_ascendant.line.3", "Ich habe die Sterne vom Himmel gerissen. Sieh, wie sie für mich fallen.");
+        de("boss.celestialascent.first_ascendant.line.4", "Die Leere hat mich nicht verschlungen. Ich habe sie verschlungen.");
         de("boss.celestialascent.first_ascendant.line.5", "Genug! Sieh, was Aufstieg wirklich bedeutet!");
         de("boss.celestialascent.first_ascendant.line.6", "Die Krone … ist schwer. Trag sie besser als ich.");
         de("item.celestialascent.zenith_sigil", "Zenitsiegel");
@@ -742,6 +742,7 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.refuse.full", "Alle Arenen der Prüfung sind belegt.");
         de("trial.celestialascent.refuse.arena", "Die Arena der Prüfung konnte nicht gebaut werden.");
         de("trial.celestialascent.refuse.dead_or_spectating", "Tot oder als Zuschauer kannst du keine Prüfung beginnen.");
+        de("trial.celestialascent.refuse.left_out", "Nur wer den Ersten Aufgestiegenen besiegt hat, darf sich ihm im Großen Ansturm stellen.");
         de("trial.celestialascent.time", "%s:%s,%s");
         de("trial.celestialascent.bar.first", "Zuerst: %s · %s s");
         de("trial.celestialascent.bar.zenith", "Der Zenit: %s · %s s");

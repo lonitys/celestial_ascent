@@ -44,7 +44,7 @@ public final class GreatRushRunTests {
     static final String RUN = "b3b_rush_run";
 
     /** A player who may start the Great Rush: every boss killed, him too, the three regional rushes won, its seals. */
-    private static ServerPlayer ready(GameTestHelper h, String name) {
+    static ServerPlayer ready(GameTestHelper h, String name) {
         ServerPlayer p = TrialTestKit.namedPlayerOnFloor(h, name, new Vec3(8.5, 2, 5.5));
         for (Rush r : List.of(Rush.TITANS, Rush.EMPIRE_ABYSS, Rush.STARS)) {
             TrialTestKit.unlock(p, r, 0);

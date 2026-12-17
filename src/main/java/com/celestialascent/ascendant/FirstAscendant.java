@@ -94,11 +94,13 @@ import static com.celestialascent.ascendant.KnightMotion.flat;
  * The First Ascendant (B3 spec §2, B3a decisions E and F), the knight of the Zenith and the ladder's eleventh boss. Five
  * stages: the four realm phases, Elements, Ender, Stars and Void ({@code phase()} 0 to 3), and the ascended form (4, B3b).
  * At the break, 40 %, his armour breaks: a scene of its own ({@link #BREAK_TICKS}) into his ascended form, the flying giant
- * ({@link Finale}). He is linked to his Zenith run by his own saved {@link #runId()} (decision E9), never by rushRun: he
- * keeps his loot and records. He fights with his base kit, his riposte and his damage-over-time clock (every number in
- * {@link AscendantDamage}), and with each realm's two moves. Each realm is a class of its own ({@link ElementsRealm},
- * {@link EnderRealm}, {@link StarsRealm}, {@link VoidRealm}); he runs the machinery they share and offers them his
- * services ({@link RealmHost}). His echoes ({@link Echoes}) arrive with each realm and vanish with it.
+ * ({@link Finale}). In a Zenith run he is linked by his own saved {@link #runId()} (decision E9), not by rushRun: he keeps
+ * his loot and records. In the Great Rush's last act he is a rush boss, linked by rushRun (TrialFlow.spawnBoss): no loot
+ * or records of his own, the rush records its win at its end. He fights with his base kit, his riposte and his
+ * damage-over-time clock (every number in {@link AscendantDamage}), and with each realm's two moves. Each realm is a class
+ * of its own ({@link ElementsRealm}, {@link EnderRealm}, {@link StarsRealm}, {@link VoidRealm}); he runs the machinery
+ * they share and offers them his services ({@link RealmHost}). His echoes ({@link Echoes}) arrive with each realm and
+ * vanish with it.
  */
 public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHost {
     public static final double BASE_HEALTH = 4000;
