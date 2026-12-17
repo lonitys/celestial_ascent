@@ -1,6 +1,7 @@
 package com.celestialascent.guide;
 
 import com.celestialascent.abyss.Abyss;
+import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.economy.CoinTier;
 import com.celestialascent.economy.Economy;
 import com.celestialascent.empire.Empire;
@@ -661,6 +662,60 @@ public final class GuideChapters {
                             "Full set: %s dashes you forward, you are immune to wither and darkness, get +2 hearts and +10%% speed, and the void can't kill you.",
                             "Volles Set: %s lässt dich nach vorne sprinten, du bist immun gegen Ausdörrung und Dunkelheit, bekommst +2 Herzen und +10 %% Tempo, und die Leere kann dich nicht töten.",
                             ABILITY)
+                    .build(),
+
+            // ------------------------------------------------------------------ the First Ascendant (B3b)
+            // Decision J: "ascendant_finale", as "ascendant" is the armor's chapter and a key naming the Zenith would fall
+            // under AscendantTextTests' list. Numbers from the code: the roster's radius (TrialStart), the thresholds
+            // (CelestialBoss.stagesOf), the islands (ZenithArena.ISLANDS), his growth (FirstAscendant.GIANT_SCALE), Shadow
+            // Echo's charges (AscendedMoves.ECHO_CHARGES), the Last Ascension (FinaleMotion.ZENITH_HEIGHT, LastAscension,
+            // RealmSeal), the rescue line (ZenithArena.RESCUE_BELOW). FinaleCodexTests.finaleChapter checks them. German: the
+            // realms by his stage names, "Reichssiegel" by the seal's name, "erschöpft" and "Ultimate-Angriff" as Boss Fights has them.
+            chapter("ascendant_finale", Ascendant.ZENITH_SIGIL, "The First Ascendant", "Der Erste Aufgestiegene")
+                    .anchor("zenith")
+                    .p("intro",
+                            "Before the Empire, before the stars fell, one knight climbed past the sky and took the four realms as his crown: the First Ascendant. He waits on the Zenith's throne for whoever would follow him, the last boss of the ladder: four realms, then his ascended form.",
+                            "Vor dem Imperium, bevor die Sterne fielen, stieg ein Ritter über den Himmel hinaus und nahm die vier Reiche als seine Krone: der Erste Aufgestiegene. Er wartet auf dem Thron des Zenits auf jeden, der ihm folgen will, der letzte Boss der Leiter: vier Reiche, dann seine aufgestiegene Gestalt.")
+                    .h("ascent", "The ascent", "Der Aufstieg")
+                    .p("ascent.text",
+                            "Craft a %s and use it on the %s once you have defeated the Void Sovereign. You and every player within 8 blocks of the altar who has beaten the Sovereign too ascend to a throne of your own; anyone else nearby stays behind and is told why. Each ascent takes one sigil, and from tier II on also the tier's cost, as for any summon (sneak and right-click the altar to choose the tier). A right-click without the sigil opens the altar as before.",
+                            "Stell ein %s her und benutze es am %s, sobald du den Leerenherrscher besiegt hast. Du und jeder Spieler im Umkreis von 8 Blöcken um den Altar, der den Herrscher ebenfalls besiegt hat, steigt zu einem eigenen Thron auf; wer sonst in der Nähe ist, bleibt zurück und erfährt, warum. Jeder Aufstieg kostet ein Siegel und ab Stufe II zusätzlich die Kosten der Stufe, wie jede Beschwörung (Schleichen und Rechtsklick am Altar wählt die Stufe). Ein Rechtsklick ohne Siegel öffnet den Altar wie bisher.",
+                            i(Ascendant.ZENITH_SIGIL), i(Abyss.ASCENSION_ALTAR))
+                    .craft("zenith_sigil")
+                    .tip("ascent.death",
+                            "As in the Trial, nothing is lost if you die: you keep everything and respawn beside the altar, out of this fight. If nobody is left on the Zenith, the fight is lost and its costs are spent. To give up, use the Return Beacon at the arena's south edge twice.",
+                            "Wie in der Prüfung geht nichts verloren, wenn du stirbst: Du behältst alles und erscheinst wieder neben dem Altar, aus diesem Kampf ausgeschieden. Ist niemand mehr auf dem Zenit, ist der Kampf verloren, und seine Kosten sind verbraucht. Um aufzugeben, benutze das Rückkehrfeuer am Südrand der Arena zweimal.")
+                    .h("sky", "The bound sky", "Der gebundene Himmel")
+                    .p("sky.text",
+                            "The Zenith is a broken throne platform of seven islands over the void, where nobody can build. Until his armour breaks he binds the sky: creative flight and elytra do not work there, but ender pearls, the Ender Blink and riptide do.",
+                            "Der Zenit ist eine zerbrochene Thronplattform aus sieben Inseln über der Leere, auf der niemand bauen kann. Bis seine Rüstung bricht, bindet er den Himmel: Kreativflug und Elytren wirken dort nicht, Enderperlen, der Enderblink und Sog schon.")
+                    .h("realms", "Four realms", "Vier Reiche")
+                    .p("realms.text",
+                            "He calls a realm at a time and changes it at 85, 70 and 55%% of his health.\n\nRealm of the Elements: his blade turns frost, tide, storm or magma; watch its colour (frost slows, tide throws you back, storm jumps between players, so spread out; magma leaves burning ground).\n\nRealm of the Ender: pylons rise and fire across the platform; hide behind the pillars, and break both end rods of a pylon to silence it.\n\nRealm of the Stars: he draws constellations on the floor; stand in the gaps between their lines.\n\nRealm of the Void: the outer ring cracks into void holes where the floor is marked, he pulls you in (sprint against it), and every blow leaves a shadow that strikes again: dodge twice.",
+                            "Er ruft ein Reich nach dem anderen und wechselt es bei 85, 70 und 55 %% seiner Lebenspunkte.\n\nReich der Elemente: Seine Klinge wird zu Frost, Flut, Sturm oder Magma; achte auf ihre Farbe (Frost verlangsamt, Flut wirft dich zurück, Sturm springt zwischen Spielern über, also halt Abstand; Magma hinterlässt brennenden Boden).\n\nReich der Ender: Pylonen erheben sich und feuern über die Plattform; geh hinter den Säulen in Deckung und zerbrich beide Endstäbe eines Pylons, um ihn zum Schweigen zu bringen.\n\nReich der Sterne: Er zeichnet Sternbilder auf den Boden; stell dich in die Lücken zwischen ihren Linien.\n\nReich der Leere: Der äußere Ring bricht zu Löchern der Leere auf, wo der Boden markiert ist, er zieht dich heran (sprinte dagegen an), und jeder Schlag hinterlässt einen Schatten, der erneut zuschlägt: weich zweimal aus.")
+                    .tip("realms.riposte",
+                            "In every realm: when his blade glows white, hold back. Every blow struck at him then is answered.",
+                            "In jedem Reich: Wenn seine Klinge weiß leuchtet, halt dich zurück. Jeder Schlag gegen ihn wird dann beantwortet.")
+                    .h("break", "The break", "Der Bruch")
+                    .p("break.text",
+                            "At 40%% of his health his armour shatters: he rises, grows to three times his size and takes to the air in his ascended form. The seams between the seven islands break away (a player standing on one is moved to the nearest island's edge), and the sky is free: fly if you can, or leap between the islands, none farther than a jump from the next. Flying out past the Zenith's edge pushes you back, and no flier gets far beyond it or too high above the islands.",
+                            "Bei 40 %% seiner Lebenspunkte zerbricht seine Rüstung: Er steigt auf, wächst auf das Dreifache seiner Größe und erhebt sich in seiner aufgestiegenen Gestalt in die Luft. Die Nähte zwischen den sieben Inseln brechen weg (wer auf einer steht, wird an den Rand der nächsten Insel versetzt), und der Himmel ist frei: Flieg, wenn du kannst, oder spring zwischen den Inseln, keine weiter als einen Sprung von der nächsten entfernt. Wer über den Rand des Zenits hinausfliegt, wird zurückgedrängt, und weit darüber hinaus oder zu hoch über die Inseln kommt niemand.")
+                    .p("break.moves",
+                            "Aloft he beats a gale from his wings that throws you far back, dives onto your island in a wide circle (leap to another), sweeps a beam in the four realms' colours across the islands behind a warning line, and casts each realm's move on the islands' scale. After his Shadow Echo his next three moves leave shadows.",
+                            "In der Luft schlägt er mit seinen Flügeln einen Sturm, der dich weit zurückwirft, stürzt sich in einem weiten Kreis auf deine Insel (spring auf eine andere), fegt einen Strahl in den Farben der vier Reiche hinter einer Warnlinie über die Inseln und wirkt die Kraft jedes Reichs in der Größe der Inseln. Nach seinem Schattenecho hinterlassen seine nächsten drei Angriffe Schatten.")
+                    .h("ultimate", "The Last Ascension", "Der Letzte Aufstieg")
+                    .p("ultimate.text",
+                            "His ultimate: he rises 20 blocks above the central island and charges for 8 seconds while four realm seals circle him 6 blocks out. Break them: they take blows (fly up to them) and arrows or other projectiles. Then a blast strikes everyone in the arena, twice in a row, and no shield stops it: each broken seal makes it a quarter weaker, and with all four broken it only throws you back. Afterwards he is exhausted, as after any ultimate.",
+                            "Sein Ultimate-Angriff: Er steigt 20 Blöcke über die mittlere Insel und lädt sich 8 Sekunden lang auf, während vier Reichssiegel ihn in 6 Blöcken Abstand umkreisen. Zerbrich sie: Sie nehmen Schläge (flieg zu ihnen hinauf) und Pfeile oder andere Geschosse. Dann trifft eine Druckwelle jeden in der Arena, zweimal hintereinander, und kein Schild hält sie auf: Jedes zerbrochene Siegel schwächt sie um ein Viertel, und sind alle vier zerbrochen, wirft sie dich nur zurück. Danach ist er erschöpft, wie nach jedem Ultimate-Angriff.")
+                    .h("rescue", "Falling", "Fallen")
+                    .p("rescue.text",
+                            "Fall more than 12 blocks below the floor and the Zenith brings you back onto the nearest safe floor near where you fell. It costs a fifth of your maximum health, but never your last point. Fliers who sink that far below the islands are rescued the same way.",
+                            "Fällst du mehr als 12 Blöcke unter den Boden, bringt dich der Zenit auf den nächsten sicheren Boden nahe der Stelle zurück, an der du gefallen bist. Das kostet ein Fünftel deiner maximalen Lebenspunkte, aber nie deinen letzten. Wer fliegend so weit unter die Inseln sinkt, wird genauso gerettet.")
+                    .h("loot", "Loot", "Beute")
+                    .p("loot.text",
+                            "Each player who fought him gets the %s, which your gear's stage V will need once Evolution 2.0 arrives, and coins. His Ascension tiers open with his first kill.",
+                            "Beute für jeden, der gegen ihn gekämpft hat: der %s, den die Entwicklungsstufe V deiner Ausrüstung brauchen wird, sobald Evolution 2.0 kommt, und Münzen. Seine Aufstiegsstufen öffnen sich mit deinem ersten Sieg über ihn.",
+                            i(Ascendant.SPARK_OF_THE_FIRST))
                     .build(),
 
             // ------------------------------------------------------------------ ascendant

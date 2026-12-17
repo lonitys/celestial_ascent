@@ -39,6 +39,10 @@ public enum NextStep {
             "Forge Ascendant armor", "Schmiede die Aufgestiegene Rüstung",
             "Combine your Void armor with Primordial Cores and Star Cores at the Ascension Altar.",
             "Verbinde deine Leerenrüstung am Aufstiegsaltar mit Urkernen und Sternkernen."),
+    FINALE("ascendant_finale", "zenith",
+            "Face the First Ascendant", "Stell dich dem Ersten Aufgestiegenen",
+            "Use a Zenith Sigil on the Ascension Altar and ascend to the Zenith's throne, where he waits.",
+            "Benutze ein Zenitsiegel am Aufstiegsaltar und steig zum Thron des Zenits auf, wo er wartet."),
     DONE("constellations", null,
             "You have ascended", "Du bist aufgestiegen",
             "Every constellation shines for you. Fight the bosses again with friends or build a trading empire.",
@@ -68,8 +72,9 @@ public enum NextStep {
     public static final List<ResourceLocation> CELESTIAL_IDS = List.of(mod("astral_seraph"), mod("nebula_leviathan"));
     public static final ResourceLocation HERALD_ID = mod("sun_herald");
     public static final ResourceLocation SOVEREIGN_ID = mod("void_sovereign");
+    public static final ResourceLocation FIRST_ASCENDANT_ID = mod("first_ascendant");
 
-    /** The first unfinished step in ladder order. */
+    /** The first unfinished step in ladder order: the bosses, the Ascendant armour (its flight frees the sky in his finale), then him. */
     public static NextStep of(Collection<ResourceLocation> kills, boolean wearingAscendant) {
         if (!kills.containsAll(TITAN_IDS)) return TITANS;
         if (!kills.contains(DRAGON_ID)) return DRAGON;
@@ -77,6 +82,7 @@ public enum NextStep {
         if (!kills.containsAll(CELESTIAL_IDS)) return CELESTIALS;
         if (!kills.contains(HERALD_ID)) return HERALD;
         if (!kills.contains(SOVEREIGN_ID)) return SOVEREIGN;
-        return wearingAscendant ? DONE : ASCEND;
+        if (!wearingAscendant) return ASCEND;
+        return kills.contains(FIRST_ASCENDANT_ID) ? DONE : FINALE;
     }
 }

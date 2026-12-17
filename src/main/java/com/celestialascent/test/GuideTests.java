@@ -100,8 +100,11 @@ public final class GuideTests {
         kills.add(NextStep.HERALD_ID);
         CoreTests.eq(h, NextStep.SOVEREIGN, NextStep.of(kills, false), "herald");
         kills.add(NextStep.SOVEREIGN_ID);
-        CoreTests.eq(h, NextStep.ASCEND, NextStep.of(kills, false), "every boss");
-        CoreTests.eq(h, NextStep.DONE, NextStep.of(kills, true), "wearing Ascendant armor");
+        CoreTests.eq(h, NextStep.ASCEND, NextStep.of(kills, false), "every boss up to the Sovereign");
+        CoreTests.eq(h, NextStep.FINALE, NextStep.of(kills, true), "wearing Ascendant armor: the First Ascendant");
+        kills.add(NextStep.FIRST_ASCENDANT_ID);
+        CoreTests.eq(h, NextStep.ASCEND, NextStep.of(kills, false), "his kill without the armor: forge it");
+        CoreTests.eq(h, NextStep.DONE, NextStep.of(kills, true), "his kill and the armor: every constellation shines");
 
         for (NextStep step : NextStep.values()) {
             GuideBook.Chapter c = GuideChapters.byId(step.chapter);
