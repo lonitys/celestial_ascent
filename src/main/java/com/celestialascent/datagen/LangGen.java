@@ -602,7 +602,8 @@ public class LangGen extends LanguageProvider {
         add("boss.celestialascent.first_ascendant.stage4", "Realm of the Void");
         add("boss.celestialascent.first_ascendant.stage5", "Ascended");
         // his lines under the scene card (SceneLines): the intro, the changes into Ender, Stars and Void, his break, his death
-        add("boss.celestialascent.first_ascendant.line.1", "Another who would ascend. I was the first. I will be the last.");
+        // "the" and "last." kept together (a no-break space): "last." never stands alone on its row of the card
+        add("boss.celestialascent.first_ascendant.line.1", "Another who would ascend. I was the first. I will be the\u00A0last.");
         add("boss.celestialascent.first_ascendant.line.2", "An empire knelt before me. So will you.");
         add("boss.celestialascent.first_ascendant.line.3", "I tore the stars from the sky. Watch them fall for me.");
         add("boss.celestialascent.first_ascendant.line.4", "The void did not swallow me. I swallowed it.");

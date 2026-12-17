@@ -11,8 +11,9 @@ import java.util.Map;
  * for a TRANSITION the stage index it goes into) with its line's number. The client picks the line from what the scene's
  * payload carries (the boss, the scene, the stage), so neither the payload nor the protocol changes. Only the First
  * Ascendant speaks: his intro (the veterans' and a rush's short one too), his three realm changes, his break, his death.
- * client.SceneOverlay draws it as a fourth row under the card, wrapped at {@link #wrapWidth}; a scene never lasts longer
- * for it. Common code: the texts' tests read the table and measure every line at {@link #MIN_WRAP}.
+ * client.SceneOverlay draws it as a fourth row under the card, wrapped at {@link #wrapWidth} of the band's reach
+ * ({@link #half}, the overlay's own); a scene never lasts longer for it. Common code: the texts' tests read the table and
+ * measure every line at {@link #MIN_WRAP}.
  */
 public final class SceneLines {
     private SceneLines() {}
@@ -44,11 +45,21 @@ public final class SceneLines {
     /** A line takes at most this many rows on the narrowest card (its texts' test holds every line to it). */
     public static final int MAX_ROWS = 2;
 
+    /** The card's band reaches at most this far to each side of the screen's centre. */
+    public static final int MAX_HALF = 190;
+    /** The narrowest GUI there is: vanilla caps the GUI scale so the GUI stays at least 320 wide. */
+    public static final int MIN_GUI_WIDTH = 320;
+
+    /** How far the card's band reaches to each side on a GUI {@code guiWidth} wide: half of it, at most MAX_HALF. */
+    public static int half(int guiWidth) {
+        return Math.min(guiWidth / 2, MAX_HALF);
+    }
+
     /** The width a line wraps at under a card whose band reaches {@code half} to each side: the band less its padding. */
     public static int wrapWidth(int half) {
         return 2 * half - 24;
     }
 
-    /** The narrowest card's wrap: a GUI 320 wide, its band 160 to each side. */
-    public static final int MIN_WRAP = wrapWidth(160);
+    /** The narrowest card's wrap: on the narrowest GUI, its band as the overlay draws it ({@link #half}). */
+    public static final int MIN_WRAP = wrapWidth(half(MIN_GUI_WIDTH));
 }

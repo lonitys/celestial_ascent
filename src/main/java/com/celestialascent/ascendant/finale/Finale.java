@@ -71,6 +71,16 @@ public final class Finale {
     private boolean breakSeen, breakDone, fitChecked;
     /** Not saved: the hint after his break has been given in this life ({@link #step}). */
     private boolean hinted;
+    /**
+     * Not saved: the game time the line "The sky is free" went out in this life ({@link #freeTheSky}); none yet: the
+     * hint need not wait for it.
+     */
+    private long skyLineAt = Long.MIN_VALUE;
+    /**
+     * The hint after his break comes at least this many ticks after the line "The sky is free", so it never cuts that
+     * line off the action bar: in the cinematic break at the scene's end, in the plain one 40 ticks after its beat.
+     */
+    public static final int HINT_AFTER_SKY = 40;
     /** Shadow Echo's charges left (saved: {@code ShadowCharges}): each of his next stage-5 attacks takes one as it starts. */
     private int shadowCharges;
     /**
@@ -179,10 +189,10 @@ public final class Finale {
     /**
      * One of his AI steps in stage 5, after the framework's (scenes included); nothing before. With no attack running, no
      * Shadow Echo charge is held for one ({@link #shadowedRun}). The setup once per life; in the break's scene its beats
-     * ({@link #breakTick}), else the form completed ({@link #settle}); once the scene of a break this life went through is
-     * over, the players near him told how to reach him ({@link #hinted}); then his flight ({@link FinaleMotion#tick}: the
-     * guard alone in a scene). The soft edge runs on each of his ticks instead ({@link FinaleEdge#tick}), his DEATH scene
-     * included.
+     * ({@link #breakTick}), else the form completed ({@link #settle}); on a throne, once the scene of a break this life
+     * went through is over and the sky line has stood {@link #HINT_AFTER_SKY} ticks, the arena's players told how to reach
+     * him ({@link #hinted}); then his flight ({@link FinaleMotion#tick}: the guard alone in a scene). The soft edge runs on
+     * each of his ticks instead ({@link FinaleEdge#tick}), his DEATH scene included.
      */
     public void step(@Nullable LivingEntity target) {
         if (host.phase() < FirstAscendant.ASCENDED) return;
@@ -190,12 +200,22 @@ public final class Finale {
         if (!applied) ascend();
         if (host.boss().inTransition()) breakTick();
         else settle();
-        // After the break this life went through, once its scene is over: how to reach him (not after a load into stage 5).
-        if (breakSeen && !hinted && !host.boss().inScene()) {
+        // After the break this life went through, on a throne (off one there are no islands to leap between), once its
+        // scene is over and the sky line has stood its time: how to reach him (not after a load into stage 5).
+        if (breakSeen && !hinted && onThrone() && !host.boss().inScene() && host.level().getGameTime() >= skyLineAt + HINT_AFTER_SKY) {
             hinted = true;
-            host.hint("ascended");
+            hintAscended();
         }
         motion.tick(target);
+    }
+
+    /**
+     * How to reach him ("fly, or leap between the islands") on the action bar of every player the sky line reaches
+     * ({@link #playersInArena}: the whole box, the far islands too), in his stage's colour as his other hints.
+     */
+    private void hintAscended() {
+        Component hint = Component.translatable("message.celestialascent.hint.ascended").withColor(host.boss().stageColor());
+        for (Player p : playersInArena()) p.displayClientMessage(hint, true);
     }
 
     /** His ascended form set up: no gravity, still, the flight's centre fixed. */
@@ -322,7 +342,7 @@ public final class Finale {
 
     /**
      * The sky free (once): {@link #skyFree}, his roar, and on a throne the line "The sky is free" on the action bar of every
-     * player in the arena's box. Off a throne nothing was bound, so no line tells it.
+     * player in the arena's box ({@link #skyLineAt}). Off a throne nothing was bound, so no line tells it.
      */
     private void freeTheSky() {
         if (skyFree) return;
@@ -330,6 +350,7 @@ public final class Finale {
         if (onThrone()) {
             Component line = Component.translatable("message.celestialascent.zenith.sky_free").withColor(CelestialBoss.accentColor("first_ascendant"));
             for (Player p : playersInArena()) p.displayClientMessage(line, true);
+            skyLineAt = host.level().getGameTime();
         }
         host.playSound(SoundEvents.ENDER_DRAGON_GROWL, 3f, 0.8f);
     }

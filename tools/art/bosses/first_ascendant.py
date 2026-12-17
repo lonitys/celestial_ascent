@@ -483,6 +483,53 @@ def wing_check(geo, anims, rgba):
             "wings through the halo's ring, reported (half ticks): " + (", ".join(rings) or "none")]
 
 
+# Shadow Echo's open left hand rises before his face and is drawn down to his chest past his helm, which the blade's
+# checks do not see: the hand and its forearm (HAND) keep HAND_CLEAR clear of his head and crown (HELM) all the way.
+HAND_CLIP = "attack.shadow_echo"
+HAND = ("left_hand", "left_forearm")
+HELM = ("head", "crown")
+HAND_CLEAR = 0.5
+
+
+def _obbs(mats, boxes):
+    """``_boxes``' cubes posed by the bone matrices ``mats``, as oriented boxes in model space (animkit.played's layout):
+    centres (k, 3), unit axes as columns (k, 3, 3), half sizes (k, 3)."""
+    C, A, H = [], [], []
+    for bn, c, lo, hi in boxes:
+        m = gp.cube_matrix(mats[bn], c)
+        L = m[:3, :3]
+        n = np.linalg.norm(L, axis=0)
+        C.append(L @ ((lo + hi) / 2) + m[:3, 3])
+        A.append(L / n)
+        H.append((hi - lo) / 2 * n)
+    return np.array(C), np.array(A), np.array(H)
+
+
+def hand_check(geo, anims):
+    """Shadow Echo's left hand against his helm in the file ``anims`` (HAND_CLIP), posed as ``wing_check`` poses the
+    model, every WING_STEP clip tick: each cube of the hand and its forearm against each of the head's and the crown's,
+    their gap along the axis that parts them most (the separating axis test, animkit.played.sat: never more than their
+    true distance) at least HAND_CLEAR. Refuses a hand that comes nearer; returns the report's line (none for a file
+    without the clip)."""
+    from animkit import played as pl
+    if HAND_CLIP not in anims:
+        return []
+    g = gp.load_geo(look(geo, ascended=True))
+    hand, helm = _boxes(g, HAND), _boxes(g, HELM)
+    i, j = (k.ravel() for k in np.meshgrid(np.arange(len(hand)), np.arange(len(helm)), indexing="ij"))
+    a = anims[HAND_CLIP]
+    gap, at = np.inf, 0.0
+    for tick in np.arange(0.0, float(a["animation_length"]) * 20 + 1e-9, WING_STEP):
+        mats = gp.bone_matrices(g, gp.sample_anim(a, tick / 20.0))
+        (ca, aa, ha), (cb, ab, hb) = _obbs(mats, hand), _obbs(mats, helm)
+        d = -float(pl.sat(ca[i], aa[i], ha[i], cb[j], ab[j], hb[j]).max())
+        if d < gap:
+            gap, at = d, float(tick)
+    near = f"goes {-gap:.2f} into his helm" if gap < 0 else f"comes within {gap:.2f} of his helm"
+    assert gap >= HAND_CLEAR, f"{HAND_CLIP}: his left hand {near} (clip tick {at:g}; at least {HAND_CLEAR} clear)"
+    return [f"{HAND_CLIP}: his left hand clears his helm by at least {gap:.2f} (clip tick {at:g}; at least {HAND_CLEAR})"]
+
+
 def preview_sheet(geo, rgba, glow, pose, views, title, path, hitbox=None, cols=3, px_height=430):
     """bossfx.preview_rest's and preview_pose's sheets, framed round the whole model (his blade reaches far past his
     right side, past their frame round the middle)."""

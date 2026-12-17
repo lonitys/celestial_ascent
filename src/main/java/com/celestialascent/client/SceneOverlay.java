@@ -218,7 +218,7 @@ public final class SceneOverlay {
         Font font = Minecraft.getInstance().font;
         int w = g.guiWidth(), h = g.guiHeight(), cx = w / 2;
         int color = CelestialBoss.accentColor(boss.getPath()) & 0xFFFFFF;
-        int half = Math.min(cx, 190);
+        int half = SceneLines.half(w); // the band's reach to each side: half the GUI, at most SceneLines.MAX_HALF
         List<FormattedCharSequence> rows = line == null ? List.of() : font.split(line, SceneLines.wrapWidth(half));
         int bandBottom = (below == null ? 20 : 38) + (rows.isEmpty() ? 0 : 2 + rows.size() * SceneLines.ROW); // below the centre line
         // In the lower third, risen into place, and always clear of the HUD at the bottom.

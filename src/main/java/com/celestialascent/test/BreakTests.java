@@ -289,22 +289,40 @@ public final class BreakTests {
         });
     }
 
-    /** With cinematic scenes off his break takes 60 ticks, every beat scaled by 60 / 140: the sky free at 43, not 42. */
+    /**
+     * With cinematic scenes off his break takes 60 ticks, every beat scaled by 60 / 140: the sky free at 43, not 42. The
+     * hint after it waits for the sky line to have stood its time (Finale.HINT_AFTER_SKY), not for the scene's end at 60:
+     * at 83, once, to the player on island 1.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = BREAK_PLAIN, timeoutTicks = 200)
     public static void thePlainBreakTakesSixty(GameTestHelper h) {
         TrialTestKit.configForBatch(ModConfig.CINEMATIC_SCENES, false);
         BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_BREAK_PLAIN);
         FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, FirstAscendant.VOID);
+        ServerPlayer p = AscendantKitTests.victim(h, AscendantKitTests.FRONT);
+        p.teleportTo(h.getLevel(), c.getX() + 0.5, c.getY(), c.getZ() + 20.5, 0, 0);
         int sky = Finale.beat(Finale.SKY_FREE, 60);
         CoreTests.eq(h, 43, sky, "100 x 60 / 140, rounded");
+        long[] start = {-1};
         h.runAfterDelay(3, () -> k.setHealth(k.getMaxHealth() * 0.39f));
         h.onEachTick(() -> {
             long t = breakTick(k);
+            if (t >= 0) start[0] = k.sceneStart();
             if (t == 1) CoreTests.eq(h, 60, k.sceneLength(), "a 60-tick scene");
             if (t == sky - 1) h.assertFalse(k.finale().skyFree(), "not free at 42");
             if (t == sky) {
                 h.assertTrue(k.finale().skyFree(), "free at 43");
                 DifficultyWiringTests.near(h, FirstAscendant.GIANT_SCALE, k.formScale(), 1e-6, "grown by then (100 scaled: 43)");
+            }
+            // on the action bar a tick after its beat: a test player's packets go out at the tick's end
+            if (t == sky + 1) h.assertTrue(ZenithTestKit.receivedOnActionBar(p, "message.celestialascent.zenith.sky_free"), "the sky line at 43");
+            long since = start[0] < 0 ? -1 : h.getLevel().getGameTime() - start[0];
+            if (since == sky + Finale.HINT_AFTER_SKY - 1) {
+                h.assertFalse(k.inScene(), "the scene over at 60");
+                CoreTests.eq(h, 0, TrialTestKit.receivedCount(p, SceneLineTests.ASCENDED_HINT, true), "no hint before the sky line has stood its time");
+            }
+            if (since == sky + Finale.HINT_AFTER_SKY + 1) {
+                CoreTests.eq(h, 1, TrialTestKit.receivedCount(p, SceneLineTests.ASCENDED_HINT, true), "the hint 40 after the sky line");
                 h.succeed();
             }
         });

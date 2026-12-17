@@ -2,13 +2,17 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.ascendant.FirstAscendant;
+import com.celestialascent.ascendant.finale.Finale;
 import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.SceneLines;
 import com.celestialascent.boss.difficulty.BossReference;
+import com.celestialascent.zenith.ZenithArena;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -57,13 +61,16 @@ public final class SceneLineTests {
     }
 
     /**
-     * Every line, in both languages, takes at most MAX_ROWS rows at the narrowest card (a GUI 320 wide), measured with the
-     * default font's own widths as Font.split wraps (FontWidths): the band grows by those rows and never more.
+     * Every line, in both languages, takes at most MAX_ROWS rows at the narrowest card (a GUI 320 wide, its band as the
+     * overlay draws it: SceneLines.half), measured with the default font's own widths as Font.split wraps (FontWidths):
+     * the band grows by those rows and never more.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TEXTS)
     public static void hisLinesFitTheCard(GameTestHelper h) {
-        CoreTests.eq(h, 2 * 160 - 24, SceneLines.MIN_WRAP, "the narrowest card: half 160 a side, less the padding");
-        CoreTests.eq(h, SceneLines.MIN_WRAP, SceneLines.wrapWidth(160), "the overlay's wrap there");
+        CoreTests.eq(h, 160, SceneLines.half(SceneLines.MIN_GUI_WIDTH), "the narrowest card: the overlay's band 160 to each side");
+        CoreTests.eq(h, 190, SceneLines.half(1920), "the band's reach capped on a wide GUI");
+        CoreTests.eq(h, SceneLines.wrapWidth(SceneLines.half(SceneLines.MIN_GUI_WIDTH)), SceneLines.MIN_WRAP, "the overlay's wrap there");
+        CoreTests.eq(h, 2 * 160 - 24, SceneLines.MIN_WRAP, "half 160 a side, less the padding");
         Map<String, String> en = GuideTests.langFile("en_us"), de = GuideTests.langFile("de_de");
         for (int n = 1; n <= 6; n++) {
             for (Map<String, String> lang : java.util.List.of(en, de)) {
@@ -76,30 +83,59 @@ public final class SceneLineTests {
     }
 
     /**
-     * After his break the players near him are told how to reach him, once: not during the break's scene, on its end;
-     * not again later. With sky access: he lifts and grows to the giant (9 blocks) over the template, whose barrier
-     * ceiling (11 up) would not leave room for him.
+     * After his break on a throne everyone the sky line reaches is told how to reach him, once: not during the break's
+     * scene, never sooner than {@link Finale#HINT_AFTER_SKY} ticks after the line "The sky is free" (here, cinematic, the
+     * scene's end), not again later; a player on a far island more than 48 blocks from him too (he is moved to the
+     * centre's far side once grown, where he could be after it). Off a throne there are no islands to leap between: a
+     * knight who breaks on the test's floor tells the player before him nothing. With sky access: that knight lifts and
+     * grows to the giant (9 blocks) over the template, whose barrier ceiling (11 up) would not leave room for him.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TEXTS, timeoutTicks = 300, skyAccess = true)
     public static void theAscendedHintFollowsTheBreak(GameTestHelper h) {
-        FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, FirstAscendant.VOID);
-        ServerPlayer p = AscendantKitTests.victim(h, AscendantKitTests.FRONT);
-        AscendantKitTests.target(h, k, p);
-        long[] ended = {-1};
+        FirstAscendant off = AscendantKitTests.knight(h, AscendantKitTests.AT, FirstAscendant.VOID);
+        ServerPlayer near = AscendantKitTests.victim(h, AscendantKitTests.FRONT);
+        AscendantKitTests.target(h, off, near);
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_HINT_ISLANDS);
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, FirstAscendant.VOID);
+        ServerPlayer far = AscendantKitTests.victim(h, new Vec3(2.5, 2, 2.5));
+        CoreTests.eq(h, 2, ZenithArena.island(24, 9), "column (24, 9): island 2's far side");
+        far.teleportTo(h.getLevel(), c.getX() + 24.5, c.getY(), c.getZ() + 9.5, 0, 0);
+        long[] ended = {-1}, skyAt = {-1}, hintAt = {-1};
         boolean[] began = {false};
-        h.runAfterDelay(3, () -> k.setHealth(k.getMaxHealth() * 0.39f));
+        h.runAfterDelay(3, () -> {
+            off.setHealth(off.getMaxHealth() * 0.39f);
+            k.setHealth(k.getMaxHealth() * 0.39f);
+        });
         h.onEachTick(() -> {
-            if (BreakTests.breakTick(k) >= 0) {
+            long now = h.getLevel().getGameTime();
+            if (skyAt[0] < 0 && ZenithTestKit.receivedOnActionBar(far, "message.celestialascent.zenith.sky_free")) skyAt[0] = now;
+            int hints = TrialTestKit.receivedCount(far, ASCENDED_HINT, true);
+            if (hints > 0 && hintAt[0] < 0) {
+                hintAt[0] = now;
+                h.assertTrue(skyAt[0] >= 0 && now - skyAt[0] >= Finale.HINT_AFTER_SKY,
+                        "the hint no sooner than " + Finale.HINT_AFTER_SKY + " ticks after the sky line: " + (skyAt[0] < 0 ? "none" : now - skyAt[0]));
+                // the hint step leaves him where he was, at most a drift of his flight since (0.35)
+                h.assertFalse(k.getBoundingBox().inflate(48).intersects(far.getBoundingBox()), "the far player more than 48 from him");
+            }
+            long t = BreakTests.breakTick(k);
+            if (t == Finale.SKY_FREE + 20) {
+                // grown and the sky free: to the centre's far side, inside his flight's bounds (27 flat from C, 12 up)
+                k.teleportTo(c.getX() + 0.5 - 27, c.getY() + 12, c.getZ() + 0.5);
+            }
+            if (t >= 0) {
                 began[0] = true;
-                CoreTests.eq(h, 0, TrialTestKit.receivedCount(p, ASCENDED_HINT, true), "no hint during the break");
+                CoreTests.eq(h, 0, hints, "no hint during the break");
             } else if (began[0] && ended[0] < 0) {
                 ended[0] = h.getTick();
             }
             if (ended[0] >= 0 && h.getTick() == ended[0] + 5) {
-                CoreTests.eq(h, 1, TrialTestKit.receivedCount(p, ASCENDED_HINT, true), "the hint after the break");
+                h.assertTrue(skyAt[0] >= 0, "the sky line reached the far island");
+                CoreTests.eq(h, 1, hints, "the hint after the break, on the far island too");
             }
             if (ended[0] >= 0 && h.getTick() == ended[0] + 60) {
-                CoreTests.eq(h, 1, TrialTestKit.receivedCount(p, ASCENDED_HINT, true), "once");
+                CoreTests.eq(h, 1, hints, "once");
+                h.assertTrue(off.finale().ascended() && !off.inScene(), "the knight off a throne past his break");
+                CoreTests.eq(h, 0, TrialTestKit.receivedCount(near, ASCENDED_HINT, true), "no hint off a throne: no islands");
                 h.succeed();
             }
         });

@@ -46,12 +46,11 @@ public final class RealmBeamTests {
      * Hovering at (8.5, 7, 4.5), aimed at the target at (8.5, 2, 12.5): the beam's foot runs from his right, (-7.5, 12.5),
      * to his left, (24.5, 12.5), as his blade sweeps. It strikes the target and a player on its path (22 each, once), and a
      * flier the slanting beam passes through 3.6 above the floor; a player behind him never, nor one just beyond the
-     * path's middle, (8.5, 2, 13.6),
-     * whom the foot passes within the beam's reach (0.8 from its box) but whom no warning line covers (each ends on the
-     * path): the hit reads only the columns of the lines drawn. The path's player stands under a standing warning line
-     * before the beam reaches it. The beam as drawn is the hit: whole and at the hit's radius from each quarter's first
-     * tick to its last, its glow no wider than the warning line. The sky open over the test (skyAccess): the giant hovers
-     * above the template's ceiling.
+     * path's middle, (8.5, 2, 13.6), whom the foot passes within the beam's reach (0.8 from its box) but whom no warning
+     * line covers (each ends on the path): the hit reads only the columns of the lines drawn. The path's player stands
+     * under a standing warning line before the beam reaches it. The beam as drawn is the hit: whole and at the hit's
+     * radius from each quarter's first tick to its last, its glow no wider than the warning line. The sky open over the
+     * test (skyAccess): the giant hovers above the template's ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BEAM, timeoutTicks = 250, skyAccess = true)
     public static void theBeamSweepsTheFloorAndTheAir(GameTestHelper h) {

@@ -20,8 +20,9 @@ floor at any half tick (``blade_check``), the blade no deeper than a plate's bru
 its path. The written file is checked as GeckoLib plays it, by the export before it writes the file and by validate.py
 on the committed one (``played_check``, on animkit.played's batches): every clip at 4 samples a clip tick
 (``file_check``: the blade against the floor and his body, his cloth's corners against the floor), every seam between
-clips (``blend_check``), the bake's own seams (``window_check``) and his wings against his body in every clip that shows
-them (``wing_check``: first_ascendant.wing_check).
+clips (``blend_check``), the bake's own seams (``window_check``), his wings against his body in every clip that shows
+them (``wing_check``: first_ascendant.wing_check) and Shadow Echo's left hand against his helm (``hand_check``:
+first_ascendant.hand_check).
 
 **Blends between clips.** GeckoLib blends from the frame last shown into the next clip's first frame, each Euler angle,
 offset and scale lerped on its own (the same path at any blend length). ``blend_check`` checks, as the file plays: the
@@ -924,12 +925,24 @@ def wing_check(anims):
     return first_ascendant.wing_check(geo, anims, np.asarray(Image.open(paths["tex"]).convert("RGBA")))
 
 
+def hand_check(anims):
+    """Shadow Echo's left hand against his helm in the file ``anims`` (first_ascendant.hand_check), with the model's
+    geometry as written, as ``wing_check`` reads it. Returns the check's report line; refuses a hand that comes nearer."""
+    import json
+    import bosslib
+    import first_ascendant
+    with open(bosslib.asset_paths(NAME)["geo"], encoding="utf-8") as f:
+        geo = json.load(f)
+    return first_ascendant.hand_check(geo, anims)
+
+
 def played_check(anims):
     """The written file's own checks, run by the export before it writes the file (bosslib.export_anims) and by
     validate.py on the committed one: ``file_check`` (every clip as played), ``blend_check`` (every seam between clips),
-    ``window_check`` (the bake's seam windows) and ``wing_check`` (his wings against his body). Refuses a failing file
-    (STRICT); returns {"clips": file_check's, "blends": blend_check's, "windows": window_check's, "wings": wing_check's
-    report, "failures": what fails, one line each (the wings' in one)}."""
+    ``window_check`` (the bake's seam windows), ``wing_check`` (his wings against his body) and ``hand_check`` (Shadow
+    Echo's left hand against his helm). Refuses a failing file (STRICT); returns {"clips": file_check's, "blends":
+    blend_check's, "windows": window_check's, "wings": wing_check's report, "hand": hand_check's, "failures": what fails,
+    one line each (the wings' in one)}."""
     PLAYED["clips"] = file_check(anims)
     PLAYED["blends"] = blend_check(anims)
     PLAYED["windows"] = window_check(anims)
@@ -951,6 +964,13 @@ def played_check(anims):
             raise
         PLAYED["wings"] = []
         PLAYED["failures"].append(str(e))
+    try:
+        PLAYED["hand"] = hand_check(anims)
+    except AssertionError as e:
+        if STRICT:
+            raise
+        PLAYED["hand"] = []
+        PLAYED["failures"].append(str(e))
     return dict(PLAYED)
 
 
@@ -958,7 +978,7 @@ def played_summary(played):
     """``played_check``'s results in a few lines: the worst clip as played (the blade's lowest corner and the cloth's,
     each over the floor under him, ``floors``; the blade's deepest into his body), the worst seam of each kind (the
     lowest, the deepest, the widest sweep), the pops, the bake's seam windows (the widest, and the one that shows the
-    blade farthest off its path), and the wings' report (``wing_check``)."""
+    blade farthest off its path), the wings' report (``wing_check``) and the echo's hand (``hand_check``)."""
     clips, rows = played["clips"], played["blends"]
     low = min(clips.items(), key=lambda kv: kv[1][0])
     deep = max(clips.items(), key=lambda kv: kv[1][2])
@@ -980,7 +1000,7 @@ def played_summary(played):
         out.append(f"seam windows ({len(ws)}): the widest {1000 * (w[3] - w[2]):.2f} ms ({w[0]} {w[1]}); the blade at most "
                    f"{v[5]:.0f} deg off its path inside one ({v[0]} {v[1]}, clip tick {20 * v[2]:.3f}), which a play at 60 "
                    f"frames a second shows in a frame {100 * 60 * (v[3] - v[2]):.2f} % of the time")
-    return out + list(played.get("wings", []))
+    return out + list(played.get("wings", [])) + list(played.get("hand", []))
 
 
 # Whether the checks refuse a clip (a preview tool turns them off to see what it shows).
@@ -1474,8 +1494,8 @@ def anim_crown_dive():
 def anim_shadow_echo():
     """Shadow Echo: his left hand rises before him at his shoulder's height, open, held well out in front (10 to 14) as
     the Void's power gathers on it, and is clenched and drawn down to his chest on the impact (16): his next moves leave
-    shadows. The guard held through it. The hand stays clear of his helm all the way (at least a pixel: the blade's
-    checks do not see his own hands)."""
+    shadows. The guard held through it. The hand stays clear of his helm all the way, by about a pixel (``hand_check``
+    refuses less than half of one: the blade's checks do not see his own hands)."""
     c = attack_clip("shadow_echo", 16, 4, 12, ends=(4, 28))
     hold_guard(c)
     rots(c, {
@@ -1996,7 +2016,9 @@ def anim_phase_break():
     hovers there to the end. The plain 60-tick break shows the clip to about tick 113, past the sweep, before "main"
     blends into idle_p5."""
     c = Clip("phase5", tk(TIMINGS.transition(5, "cinematic")))
-    lift, grow, sky_t = BREAK_BEATS["lift"], BREAK_BEATS["grow"], BREAK_BEATS["sky"]
+    plates, lift, grow, sky_t = BREAK_BEATS["plates"], BREAK_BEATS["lift"], BREAK_BEATS["grow"], BREAK_BEATS["sky"]
+    # the arm and the blade halfway up the surge as the plates crack: between the gather (2) and the throw (6)
+    assert 2 < plates < 6, f"the plates crack at clip tick {plates:g} (Finale.PLATES_FROM), outside the surge (2 to 6)"
     w = ramp(2, lift)
     posed(c, 3, lambda t: 1 - w(t))
     posed(c, 4, w)
@@ -2011,11 +2033,11 @@ def anim_phase_break():
     legs(c, hip=hip, body_rot=T((0, Z), (2, (3, 0, 0)), (6, (-3, 0, 0), "snap"), (lift, Z), (140, Z)),
          feet=hover_feet(ramp(0, 20), follow=hip))
     sky = Aim((0, 1, -0.04), (0, 0, -1))
-    arm(c, "right", [(0, R0), (2, At((-9, 34, -10.5), (-90, 0, 0, -90))), (4, At((-8, 43, -4), (-160, 0, 10, -40))),
+    arm(c, "right", [(0, R0), (2, At((-9, 34, -10.5), (-90, 0, 0, -90))), (plates, At((-8, 43, -4), (-160, 0, 10, -40))),
                      (6, At((-7.5, 47, -2), (-175, 0, 10, -10)), "snap"),
                      (50, At((-7.5, 46.6, -2), (-173, 0, 10, -12))), (sky_t, At((-7.5, 46.4, -2), (-172, 0, 10, -14))),
                      (sky_t + 6, At((-8, 40, -6), (-140, 0, 10, -60))), (sky_t + 12, R0), (140, R0)])
-    blade(c, [(0, BASE), (2, Aim((-0.5, 0.6, -0.62))), (4, Aim((-0.08, 0.96, -0.25), (0, 0, -1))), (6, sky, "snap"),
+    blade(c, [(0, BASE), (2, Aim((-0.5, 0.6, -0.62))), (plates, Aim((-0.08, 0.96, -0.25), (0, 0, -1))), (6, sky, "snap"),
               (sky_t, sky), (sky_t + 6, Aim(_phase_mid(3))), (sky_t + 12, BASE), (140, BASE)])
     arm(c, "left", [(0, R0), (2, ((-30, 0, -10), (-40, 0, 0))), (6, ((-20, 0, -50), (-10, 0, 0)), "snap"),
                     (sky_t, ((-20, 0, -46), (-10, 0, 0))), (sky_t + 12, R0), (140, R0)])

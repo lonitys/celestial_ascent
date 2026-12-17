@@ -67,10 +67,11 @@ public final class AscendedMoves extends FinaleMoves {
     /**
      * Four Realm Beam: its foot runs BEAM_SWEEP ticks along a path 2 x BEAM_HALF_PATH long through his target's spot,
      * across his aim from his right to his left, as his blade sweeps it (the clip's forehand,
-     * tools/art/bosses/first_ascendant_anims.py anim_four_realm_beam); each tick's warning line (BEAM_WARN_HALF to each side) is drawn BEAM_LEAD ticks ahead, the path's
-     * opening (the first BEAM_LEAD + 1 lines) as the move starts, so each spot is warned at least BEAM_LEAD ticks and the
-     * sweep's start from the move's first tick; a body within BEAM_RADIUS of the beam is struck; the beam leaves his
-     * chest at BEAM_CHEST of his height; a quarter of the sweep in each realm's colour.
+     * tools/art/bosses/first_ascendant_anims.py anim_four_realm_beam); each tick's warning line (BEAM_WARN_HALF to each
+     * side) is drawn BEAM_LEAD ticks ahead, the path's opening (the first BEAM_LEAD + 1 lines) as the move starts, so each
+     * spot is warned at least BEAM_LEAD ticks and the sweep's start from the move's first tick; a body within BEAM_RADIUS
+     * of the beam is struck; the beam leaves his chest at BEAM_CHEST of his height; a quarter of the sweep in each realm's
+     * colour.
      */
     public static final int BEAM_WINDUP = 20, BEAM_SWEEP = 40, BEAM_RECOVERY = 20, BEAM_LEAD = 14, BEAM_QUARTER = 10;
     public static final double BEAM_HALF_PATH = 16, BEAM_RADIUS = 1.0, BEAM_WARN_HALF = 1.5, BEAM_CHEST = 0.7;

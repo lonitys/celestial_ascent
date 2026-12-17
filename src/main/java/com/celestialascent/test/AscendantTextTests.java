@@ -165,6 +165,7 @@ public final class AscendantTextTests {
         for (int n = 1; n <= 6; n++) h.assertTrue(KEYS.contains("boss.celestialascent.first_ascendant.line." + n), "his line " + n);
         for (Realm r : Realm.values()) {
             h.assertFalse(en.containsKey("boss.celestialascent.first_ascendant.realm." + r.key()), "no realm card for " + r);
+            h.assertFalse(de.containsKey("boss.celestialascent.first_ascendant.realm." + r.key()), "no German realm card for " + r);
         }
         for (ElementsRealm.Element el : ElementsRealm.Element.values()) {
             h.assertTrue(KEYS.contains("message.celestialascent.hint.blade_" + el.name().toLowerCase(Locale.ROOT)), "the blade's hint for " + el);

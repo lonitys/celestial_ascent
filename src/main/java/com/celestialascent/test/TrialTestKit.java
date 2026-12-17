@@ -377,6 +377,8 @@ final class TrialTestKit {
     static final int K_TROPHY_RELEASE = 151, K_TIERS_FINALE = 152;
     /** The giants on a throne: Blink Chain broken off at a point taken after its warning, and one planned short. */
     static final int K_BLINK_BREAK = 163;
+    /** The hint after his break on a throne, reaching a far island (164 is the next free id; 153 to 162 stay the plan's). */
+    static final int K_HINT_ISLANDS = 164;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
