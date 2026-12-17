@@ -6,7 +6,6 @@ import com.celestialascent.abyss.VoidWraith;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.ascendant.FirstAscendant;
-import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionTier;
@@ -33,7 +32,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -42,7 +40,8 @@ import java.util.regex.Pattern;
  * The 2.0 side of the fight bench: the intro skipped, a preset through {@code retune}, scenes as the time the boss can't be
  * hurt, the chores a group does in a real fight, and what the bench reads of B1 (the safety net, staggers, the gear
  * scaling). Everything {@link BossBench}, {@link BenchGear}, {@link BenchTests} and {@code BossReference} need that 1.1.0
- * lacks or has otherwise is here: Task 22 swaps this file for the 1.1.0 one in the old code, the rest compiles there as it is.
+ * lacks or has otherwise is here: Task 22 swaps this file for the 1.1.0 one in the old code, the rest compiles there as it is
+ * (its copy answers {@link #side} with null: no boss of 1.1.0 has targets besides itself).
  */
 final class BenchCompat {
     private BenchCompat() {}
@@ -109,13 +108,43 @@ final class BenchCompat {
     }
 
     /**
-     * Whether the bench may hit the boss now: not in a scene, not dying. Bias (B3b decision M): the bench hits without a
-     * reach check, so through the First Ascendant's Last Ascension (he charges 20 blocks above the central island) it
-     * lands what its ring can swing, as a group of fliers would; a group on the islands reaches him there only with bows,
-     * so its real fight runs somewhat longer. His break is a scene: no fight tick.
+     * Whether the bench may hit the boss now: not in a scene, not dying. The First Ascendant's break is a scene: no fight
+     * tick. His Last Ascension brings two biases (B3b decision M), both toward a shorter fight than a real group's; its
+     * charge of 160 ticks and blast of 14 come once every 900-tick cooldown, the first at 400 ascended ticks, so about 19 %
+     * of his ascended time:
+     * <ul>
+     * <li><b>Reach.</b> The bench hits without a reach check, and its ring stands at his height (BossBench's
+     * {@code place}): through the charge, 20 blocks above the central island, it lands what its ring can swing, as a
+     * group of fliers would; a group on the islands reaches him there only with bows.</li>
+     * <li><b>The seals.</b> While his seals stand, the attackers' swings go to them, not to him ({@link #side},
+     * BenchSeals): a full-strength hit as soon as the weapon allows (10 ticks with his reference set) and the flight
+     * between them, straight and at creative flight's speed. Those ticks are fight ticks, as a group spends them. A real
+     * group, which misses, turns and climbs slower than it flies, takes longer at them.</li>
+     * </ul>
      */
     static boolean canBeHurt(CelestialBoss boss) {
         return !boss.inScene() && !boss.isDeadOrDying();
+    }
+
+    /**
+     * What a fight's attackers swing at before the boss ({@code BossBench.Fight.swing}): the First Ascendant's realm seals
+     * while they stand and count ({@link BenchSeals}). Null for every other boss, whose fights swing at it alone, exactly
+     * as before.
+     */
+    static Side side(CelestialBoss boss, List<ServerPlayer> attackers, String preset, int run) {
+        return boss instanceof FirstAscendant k ? new BenchSeals(k, attackers, preset, run) : null;
+    }
+
+    /** A fight's targets besides its boss ({@link #side}). */
+    interface Side {
+        /**
+         * This tick's swings: {@code tick} the fight's bench tick, {@code ready} each attacker's next swing tick (a swing
+         * sets it to {@code tick + interval}). True if they went to the side's targets, so none goes to the boss this tick.
+         */
+        boolean swing(int tick, int[] ready, int interval);
+
+        /** The fight is over, or its test is: what was measured is logged, once. */
+        void done();
     }
 
     /** The bosses whose bench tests have sky access ({@link #benchTest}). */
@@ -150,8 +179,8 @@ final class BenchCompat {
      * What a group deals with in a real fight, {@link BossBench#REACTION} ticks after it appears: the boss's minions die
      * (the Sentinel's shield drones and the Colossus's Riftlings among them), and so do the Void Sovereign's wraiths, the
      * Ender Colossus's healing crystals shatter, the Astral Seraph's pillar crystals (its ward) and choir crystals (they
-     * heal it) break. The First Ascendant's realm seals break too (his Last Ascension's blast then only throws back). The
-     * Colossus's guards are adds the attackers leave alone (they hit the boss only).
+     * heal it) break. The Colossus's guards are adds the attackers leave alone (they hit the boss only). The First
+     * Ascendant's realm seals are no chore: the attackers' own swings break them ({@link #side}).
      */
     static void chores(CelestialBoss boss, int tick) {
         ServerLevel level = (ServerLevel) boss.level();
@@ -170,11 +199,6 @@ final class BenchCompat {
             }
             breakCrystals(level, s.getStringUUID() + "/pillar/", pillars, tick);
             breakCrystals(level, s.getStringUUID() + "/choir/", s.choirCrystals(), tick);
-        }
-        if (boss instanceof FirstAscendant k) { // the Last Ascension's seals: broken as a group would, flying up or shooting
-            for (UUID id : k.finale().seals()) {
-                if (level.getEntity(id) instanceof RealmSeal s && s.isAlive() && s.tickCount >= BossBench.REACTION) s.kill();
-            }
         }
     }
 

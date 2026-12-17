@@ -103,7 +103,8 @@ import static com.celestialascent.ascendant.KnightMotion.flat;
  * vanish with it.
  */
 public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHost {
-    public static final double BASE_HEALTH = 4000;
+    /** His base health. Set by the B3b bench: a solo Standard fight at reference gear about 12,000 hurtable ticks. */
+    public static final double BASE_HEALTH = 4200;
     /** The break: the share of his max health where stage 5 begins (his last threshold). */
     public static final float BREAK = 0.40f;
     /**

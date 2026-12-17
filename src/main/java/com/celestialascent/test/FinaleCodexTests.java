@@ -34,8 +34,10 @@ public final class FinaleCodexTests {
      * Between the Abyss and the Ascendant armour; its titles; every string in both generated language files, up to date,
      * the German its own, German numbers; the numbers the code's: who goes (the roster's radius), the realms' thresholds and
      * the break's, the seven islands, his growth, Shadow Echo's charges, the Last Ascension's height, charge and seals'
-     * orbit (each a whole number, so the text cannot round one), the rescue's line; "four realms, then his ascended form"
-     * and never "four phases"; no riptide (the Zenith has neither water nor rain); the next step after the armour points at it.
+     * orbit (each a whole number, so the text cannot round one), the rescue's line, his health (the bench's, in each
+     * language's form: a thousands comma in English, a thousands dot in German) and its shares; "four realms, then his
+     * ascended form" and never "four phases"; no riptide (the Zenith has neither water nor rain); the next step after the
+     * armour points at it.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CODEX)
     public static void finaleChapter(GameTestHelper h) {
@@ -64,7 +66,7 @@ public final class FinaleCodexTests {
             CoreTests.eq(h, strings.get(key)[1], d, "de_de is up to date for " + key);
             // "Evolution 2.0" is a version's name, not a number (the Spark's use): left out of the number check.
             String dn = d.replace("Evolution 2.0", "");
-            h.assertFalse(dn.matches("(?s).*\\d\\.\\d.*"), "no decimal point in German: " + d);
+            h.assertFalse(dn.matches("(?s).*\\d\\.\\d{1,2}(?!\\d).*"), "no decimal point in German (a thousands dot is German): " + d);
             h.assertFalse(d.matches("(?s).*\\d%.*"), "a space before the percent sign in German: " + d);
             h.assertFalse(e.matches("(?s).*\\d %.*"), "no space before the percent sign in English: " + e);
             allEn.append(e).append('\n');
@@ -108,6 +110,15 @@ public final class FinaleCodexTests {
         h.assertFalse(te.contains("armour"), "the mod's English spelling: armor");
         CoreTests.eq(h, ID, NextStep.FINALE.chapter, "the next step after the armour: his chapter");
         CoreTests.eq(h, "zenith", NextStep.FINALE.anchor, "at its top");
+        long health = Math.round(FirstAscendant.BASE_HEALTH);
+        String hEn = java.text.NumberFormat.getIntegerInstance(Locale.ENGLISH).format(health);
+        String hDe = java.text.NumberFormat.getIntegerInstance(Locale.GERMAN).format(health);
+        h.assertTrue(te.contains("He has " + hEn + " health") && td.contains("Er hat " + hDe + " Lebenspunkte"), "his health: " + hEn + " / " + hDe);
+        float[] th = CelestialBoss.stagesOf("first_ascendant");
+        CoreTests.eq(h, 15, Math.round((th[0] - th[1]) * 100), "15 % a realm (its first change at 85 %, the next at 70 %)");
+        // The Codex strings are kept as written, "%%" for a percent sign (en_us.json holds them so).
+        h.assertTrue(te.contains("15%% of it for each of his four realms, the last " + Math.round(th[3] * 100) + "%%"), "the shares");
+        h.assertTrue(td.contains("15 %% davon für jedes seiner vier Reiche, die letzten " + Math.round(th[3] * 100) + " %%"), "the shares in German");
         h.succeed();
     }
 }

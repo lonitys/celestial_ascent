@@ -72,7 +72,10 @@ import java.util.function.Consumer;
  * minion's Weakness would cut their damage for good). Their max health stays a player's: the gear score reads it.
  * <p>
  * <b>Chores</b> ({@link BenchCompat#chores}): what a group breaks or kills in a real fight, done by a helper
- * {@link #REACTION} ticks after it appears, without costing the attackers time.
+ * {@link #REACTION} ticks after it appears, without costing the attackers time. What a group must break with its own
+ * swings in a fixed window, the First Ascendant's realm seals, is no chore: while they stand, the attackers' swings go
+ * to them instead of the boss ({@link BenchCompat#side}, BenchSeals: the weapon's cadence and the flight between them),
+ * in ticks that count as fight ticks. Every other boss has no such targets.
  * <p>
  * <b>Runs.</b> A test fights {@link #runs} times in a row (5, 49 for bosses with random heals), each with a fresh boss
  * and fresh attackers on swept ground ({@link Arena}), and the median fight length counts ({@link Median}): random
@@ -494,6 +497,8 @@ public final class BossBench {
         /** The ring's turn: the angle from the boss toward its spawn (kept while the boss stands on it). */
         private double facing;
         private double maxDrift;
+        /** The fight's targets besides the boss (BenchCompat.side), or null: its swings go to them first. */
+        private BenchCompat.Side side;
 
         Fight(GameTestHelper h, Arena arena, String bossId, String preset, int players, int run, Consumer<Result> done) {
             this.h = h;
@@ -531,6 +536,7 @@ public final class BossBench {
             BenchCompat.prepare(boss, preset);
             interval = fullStrengthTicks(attackers.get(0).getAttributeValue(Attributes.ATTACK_SPEED));
             ready = new int[players];
+            side = BenchCompat.side(boss, attackers, preset, run);
             later(h, 1, this::step);
         }
 
@@ -579,8 +585,12 @@ public final class BossBench {
             }
         }
 
-        /** One full-strength hit if the boss's immunity allows one: the next ready attacker in turn swings. */
+        /**
+         * One full-strength hit if the boss's immunity allows one: the next ready attacker in turn swings. While the fight's
+         * side targets stand ({@link BenchCompat#side}), the swings go to them instead, none to the boss.
+         */
         private void swing() {
+            if (side != null && side.swing(total, ready, interval)) return;
             if (boss.invulnerableTime > IMMUNE_ABOVE) return;
             for (int k = 0; k < attackers.size(); k++) {
                 int i = (turn + k) % attackers.size();
@@ -610,6 +620,7 @@ public final class BossBench {
             if (arena.current == this) arena.current = null;
             if (boss == null) return; // it failed before its boss stood
             HEALED.remove(boss.getUUID());
+            if (side != null) side.done();
             BenchCompat.done(boss);
             if (!boss.isRemoved()) boss.discard();
             var list = h.getLevel().getServer().getPlayerList();

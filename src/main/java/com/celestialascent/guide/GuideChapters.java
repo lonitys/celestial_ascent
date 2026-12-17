@@ -669,13 +669,17 @@ public final class GuideChapters {
             // under AscendantTextTests' list. Numbers from the code: the roster's radius (TrialStart), the thresholds
             // (CelestialBoss.stagesOf), the islands (ZenithArena.ISLANDS), his growth (FirstAscendant.GIANT_SCALE), Shadow
             // Echo's charges (AscendedMoves.ECHO_CHARGES), the Last Ascension (FinaleMotion.ZENITH_HEIGHT, LastAscension,
-            // RealmSeal), the rescue line (ZenithArena.RESCUE_BELOW). FinaleCodexTests.finaleChapter checks them. German: the
+            // RealmSeal), the rescue line (ZenithArena.RESCUE_BELOW), his health (FirstAscendant.BASE_HEALTH, set by the bench).
+            // FinaleCodexTests.finaleChapter checks them. German: the
             // realms by his stage names, "Reichssiegel" by the seal's name, "erschöpft" and "Ultimate-Angriff" as Boss Fights has them.
             chapter("ascendant_finale", Ascendant.ZENITH_SIGIL, "The First Ascendant", "Der Erste Aufgestiegene")
                     .anchor("zenith")
                     .p("intro",
                             "Before the Empire, before the stars fell, one knight climbed past the sky and took the four realms as his crown: the First Ascendant. He waits on the Zenith's throne for whoever would follow him, the last boss of the ladder: four realms, then his ascended form.",
                             "Vor dem Imperium, bevor die Sterne fielen, stieg ein Ritter über den Himmel hinaus und nahm die vier Reiche als seine Krone: der Erste Aufgestiegene. Als letzter Boss der Leiter wartet er auf dem Thron des Zenits auf jeden, der ihm folgen will: vier Reiche, dann seine aufgestiegene Gestalt.")
+                    .tip("health",
+                            "He has 4,200 health: 15%% of it for each of his four realms, the last 40%% for his ascended form.",
+                            "Er hat 4.200 Lebenspunkte: 15 %% davon für jedes seiner vier Reiche, die letzten 40 %% für seine aufgestiegene Gestalt.")
                     .h("ascent", "The ascent", "Der Weg zum Zenit")
                     .p("ascent.text",
                             "Craft a %s and use it on the %s once you have defeated the Void Sovereign. You and every player within 8 blocks of the altar who has beaten the Sovereign too ascend to a throne of your own; anyone else nearby stays behind and is told why. Each ascent takes one sigil, and from tier II on also the tier's cost, as for any summon (sneak and right-click the altar to choose the tier). A right-click without the sigil opens the altar as before.",

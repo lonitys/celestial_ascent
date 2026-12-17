@@ -94,9 +94,9 @@ public final class GreatRushMoveTests {
     /**
      * One move fails: the friend is out of the run, back at the altar and told so once by the move's own line; the run
      * goes on with the starter in the Zenith, its chunks forced and the colosseum's let go. The colosseum is swept (the
-     * pig goes), but the players' own things there are theirs still (review I2): the starter's thrown stack is owed to
-     * them (in the Zenith, an arena, it waits for their return), the friend's trident is in the friend's hands (handed
-     * over at their return), and a stack nobody threw is gone.
+     * pig goes), but the players' own things there are theirs still, as at every pause: the starter's thrown stack is
+     * owed to them (in the Zenith, an arena, it waits for their return), the friend's trident is in the friend's hands
+     * (handed over at their return), and a stack nobody threw is gone.
      */
     @GameTest(template = CoreTests.FLOOR, batch = MOVE, timeoutTicks = 200)
     public static void aFailedMoveSendsThatPlayerHome(GameTestHelper h) {
@@ -142,9 +142,9 @@ public final class GreatRushMoveTests {
     }
 
     /**
-     * Every move fails: nobody reached the Zenith, a technical failure, so the run is called off with its refund (review
-     * I1): the starter back at the altar with the Great Rush's seals, told the abort's line and no other, both arenas let
-     * go and the run gone.
+     * Every move fails: nobody reached the Zenith, a technical failure and not the players' play, so the run is called off
+     * with its refund: the starter back at the altar with the Great Rush's seals, told the abort's line and no other, both
+     * arenas let go and the run gone.
      */
     @GameTest(template = CoreTests.FLOOR, batch = MOVE, timeoutTicks = 200)
     public static void everyMoveFailedCallsTheRunOff(GameTestHelper h) {

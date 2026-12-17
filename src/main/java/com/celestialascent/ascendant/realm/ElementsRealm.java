@@ -204,7 +204,7 @@ public final class ElementsRealm extends KnightRealm {
 
     /**
      * Storm (spec §2.2): once an attack, to the nearest other player within 6 the attack has not hit (and {@code jumpTo}
-     * accepts), at half (never under 11).
+     * accepts), at half (never under 12, R1's floor).
      */
     private void stormJump(LivingEntity from, float damage, Predicate<? super Player> jumpTo) {
         Strikes strikes = host.strikes();

@@ -151,9 +151,10 @@ public final class BossReference {
                             piece(IMPERIAL, "boots", null)),
                     20.8, 26, 20, BASE_HEALTH, 15.0, 4800),
             ref("void_sovereign", weapons(STELLAR, null), 5, armor(STELLAR), 22.4, 28, 20, BASE_HEALTH, 19.0, 9200),
-            // B3a: provisional (decision E12): the Ascendant set and Stellar weapons, typical hit 22, target 12 000 ticks.
-            // B3b measures it. Offense: (11 + 6 set + 3) x 1.6 x 1.25 set; the set's +20 health; armor 6 + 9 + 12 + 6, capped at 30.
-            ref("first_ascendant", weapons(STELLAR, null), 5, armor(ASCENDANT), 40.0, 30, 20, BASE_HEALTH + 20, 22.0, 12000));
+            // B3b: measured (decision M): the Ascendant set and Stellar weapons, typical hit 24.0 (the survey), target the Standard
+            // solo median with his health set for about 12 000 hurtable ticks (BALANCE B3b). Offense: (11 + 6 set + 3) x 1.6 x 1.25
+            // set; the set's +20 health; armor 6 + 9 + 12 + 6, capped at 30.
+            ref("first_ascendant", weapons(STELLAR, null), 5, armor(ASCENDANT), 40.0, 30, 20, BASE_HEALTH + 20, 24.0, 12040));
 
     /** The row of a boss by its id path, or null: a boss without a row gets no gear scaling and no safety net. */
     public static Row row(String boss) {

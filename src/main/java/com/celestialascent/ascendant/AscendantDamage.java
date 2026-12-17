@@ -7,8 +7,8 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Every damage number of the First Ascendant (B3a decision E5): tier-I constants at his typical hit m = 22, so R1 is
- * [11, 44], R2 55 an attack, R3 11 a second. Damage goes through CelestialBoss.strike, so presets, gear and tiers scale it
+ * Every damage number of the First Ascendant (B3a decision E5): tier-I constants at his typical hit m = 24, so R1 is
+ * [12, 48], R2 60 an attack, R3 12 a second. Damage goes through CelestialBoss.strike, so presets, gear and tiers scale it
  * as every boss's. AscendantDamageTests checks every row. "Once" = each player at most once per hit pattern of one attack
  * run; the shadow (the Void realm, phase index 3) repeats the attack's last hit pattern 40 ticks later with that hit's
  * damage and counts as part of the attack, so phase 4's hits are lowered where attack plus shadow would pass R2. His
@@ -18,19 +18,19 @@ import java.util.Objects;
 public final class AscendantDamage {
     private AscendantDamage() {}
 
-    /** m: his provisional typical hit (BossReference's row; B3b measures it). */
-    public static final float TYPICAL = 22f;
+    /** m: his typical hit, the attack survey's median of his single hits (BossReference's row, B3b decision M). */
+    public static final float TYPICAL = 24f;
     /** The one damage-over-time clock (decision E4e): at most one pulse a victim every this many ticks. */
     public static final int DOT_GATE = 20;
 
     // the base kit (phases 1 to 4)
     public static final float CROWN_1 = 14f, CROWN_2 = 14f, CROWN_3 = 18f;
-    public static final float CROWN_1_P4 = 11f, CROWN_2_P4 = 11f, CROWN_3_P4 = 16f;
+    public static final float CROWN_1_P4 = 12f, CROWN_2_P4 = 12f, CROWN_3_P4 = 16f;
     public static final float LUNGE = 24f;
     public static final float VERDICT_SLAM = 30f, VERDICT_RING = 22f;
     public static final float RIPOSTE = 36f;
     // the Elements realm
-    public static final float STORM_MIN = 11f;
+    public static final float STORM_MIN = 12f;
     public static final float MAGMA_PULSE = 8f;
     public static final float CASCADE = 24f, WAVE = 26f;
     // the Ender realm
@@ -212,7 +212,7 @@ public final class AscendantDamage {
         return null;
     }
 
-    /** The storm blade's jump (spec §2.2): half the hit, to 0.5 down, never under R1's 11. */
+    /** The storm blade's jump (spec §2.2): half the hit, to 0.5 down, never under R1's 12. */
     public static float stormJump(float hit) {
         return Math.max(STORM_MIN, (float) Math.floor(hit) / 2f);
     }

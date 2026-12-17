@@ -33,8 +33,8 @@ public final class AscendantDamageTests {
     }
 
     /**
-     * Every hit in R1 [11, 44], every attack in R2 (55), phase 4's lowered hits plus the shadow in R2, every damage over
-     * time in R3 (11 a second), the storm jump never under 11 and never pushing an attack past R2, the beam with its
+     * Every hit in R1 [12, 48], every attack in R2 (60), phase 4's lowered hits plus the shadow in R2, every damage over
+     * time in R3 (12 a second), the storm jump never under 12 and never pushing an attack past R2, the beam with its
      * afterglow (tier IV's longer one too) in R2.
      */
     @GameTest(template = CoreTests.FLOOR, batch = KIT)
@@ -42,8 +42,8 @@ public final class AscendantDamageTests {
         double m = BossReference.row("first_ascendant").typicalHit();
         CoreTests.eq(h, (double) AscendantDamage.TYPICAL, m, "the table's m is his row's typical hit");
         float low = ceilTo(0.5 * m, 0.5), high = floorTo(2 * m, 0.5), r2 = (float) (2.5 * m), r3 = (float) (0.5 * m);
-        CoreTests.eq(h, 11f, low, "R1's low end at m 22");
-        CoreTests.eq(h, 44f, high, "R1's high end at m 22");
+        CoreTests.eq(h, 12f, low, "R1's low end at m 24");
+        CoreTests.eq(h, 48f, high, "R1's high end at m 24");
         Set<String> ids = new HashSet<>();
         for (AscendantDamage.Attack a : AscendantDamage.ATTACKS) {
             h.assertTrue(ids.add(a.id()), "one row per attack: " + a.id());
@@ -79,9 +79,9 @@ public final class AscendantDamageTests {
             float beam = AscendantDamage.BEAM + AscendantDamage.AFTERGLOW * (glow / AscendantDamage.DOT_GATE);
             h.assertTrue(beam <= r2, "beam and afterglow over " + glow + " ticks: " + beam + " over R2");
         }
-        CoreTests.eq(h, 11f, AscendantDamage.stormJump(14), "half of 14 is under 11: 11");
+        CoreTests.eq(h, 12f, AscendantDamage.stormJump(14), "half of 14 is under 12: 12");
         CoreTests.eq(h, 15f, AscendantDamage.stormJump(30), "half of 30");
-        CoreTests.eq(h, 11.5f, AscendantDamage.stormJump(23), "half of 23 to 0.5 down");
+        CoreTests.eq(h, 12.5f, AscendantDamage.stormJump(25), "half of 25 to 0.5 down");
         // The table cannot be changed through a row: hits() and phase4() hand out copies.
         AscendantDamage.Attack crown = AscendantDamage.row("crown_combo");
         crown.hits()[0] = 99f;
@@ -141,7 +141,7 @@ public final class AscendantDamageTests {
             h.assertTrue(a.shadow() >= low && a.shadow() <= worst, a.id() + ": the shadow repeats one hit, never more");
             h.assertTrue(a.shadowedTotal() + a.shadow() <= r2, a.id() + ": " + a.shadowedTotal() + " + shadow " + a.shadow() + " over R2");
         }
-        // The giant cascade's circles carry their element: the storm's jump (half the hit, never under 11) to a player its
+        // The giant cascade's circles carry their element: the storm's jump (half the hit, never under 12) to a player its
         // circle missed, then a later circle and its shadow on that player, all within R2.
         AscendantDamage.FinaleAttack cascade = AscendantDamage.finale("elemental_cascade_giant");
         h.assertTrue(cascade != null, "the giant cascade's row");

@@ -4023,7 +4023,7 @@ Base commit: `99a9f86d` (B3a closed, preview12). Full suite: 1832 tests.
 
 ### The finale's damage table
 
-m = 22 (his row; Task 25 measures it again): R1 = every hit in [11, 44], R2 = an attack's total on one player ≤ 55, 77 for an ultimate (3.5 m), R3 = damage over time ≤ 11 a second. The constants are `ascendant/AscendantDamage.java`, the stage-5 rows in its list `FINALE`; `AscendantDamageTests.theFinaleKeepsR1R2R3` checks every row. "Once" = each player at most once per hit pattern of an attack run. Shadow Echo charges his next three attacks: each leaves a shadow that repeats its last hit pattern 40 ticks later, part of the attack (R2), with that hit's class; an attack that leaves one deals its "shadowed" numbers, lowered where attack plus shadow would pass R2, as phase 4's are.
+m = 22 (his row as B3a left it; Task 25 measured 24, and every row below keeps R1 to R3 at 24 too: "Bench (B3b Task 25)"): R1 = every hit in [11, 44], R2 = an attack's total on one player ≤ 55, 77 for an ultimate (3.5 m), R3 = damage over time ≤ 11 a second. The constants are `ascendant/AscendantDamage.java`, the stage-5 rows in its list `FINALE`; `AscendantDamageTests.theFinaleKeepsR1R2R3` checks every row. "Once" = each player at most once per hit pattern of an attack run. Shadow Echo charges his next three attacks: each leaves a shadow that repeats its last hit pattern 40 ticks later, part of the attack (R2), with that hit's class; an attack that leaves one deals its "shadowed" numbers, lowered where attack plus shadow would pass R2, as phase 4's are.
 
 | Attack / source | Class | Hits on one player | Shadowed hits | Shadow | Worst total | Rule |
 |---|---|---|---|---|---|---|
@@ -4053,3 +4053,168 @@ The plan's (the coordinator's decisions file holds the rest; Task 29 completes t
 7. **Shadow Echo's charges** (decision G): a charge is taken as a stage-5 attack starts (the ultimate and Shadow Echo take none), and that run deals its shadowed numbers and leaves its shadow; `VoidRealm.leaveShadow`'s gate becomes "the Void realm's phase, or a run that took a charge". The charges are saved (`ShadowCharges`).
 8. **The finale's services** come through `ascendant/finale/FinaleHost`, which extends `RealmHost` (53 methods) with what the finale adds, so `RealmHost` itself stays under 60.
 9. **No ultimate of the ten waits for a weakened player**: decision G's fairness rule (no Last Ascension while a participant is below 25 %) is not one of theirs, so he has none either (the planner's note 12).
+
+### Bench (B3b Task 25)
+
+Run on `68b13e85` (the Task 23 fix) with this task's numbers, one full `^bench_` run (`./gradlew runGameTestServer
+-Pbench -PtestOnly='^bench_'`); the survey and the tier V survey as their own runs.
+
+**Survey.** Typical hit 24.0 (B3a's provisional 22): his row and `AscendantDamage.TYPICAL` follow it (decision M), so
+R1 is [12, 48], R2 60 an attack (84 for an ultimate) and R3 12 a second from here on. The plan expected a higher m to
+change no row, as every limit grows with it; R1's floor grows too, and two of the knight's numbers fell under it. Each
+was scaled by m / 22 (24 / 22), as the plan scales a row for a lower m, and lands on 12.0:
+- `CROWN_1_P4` and `CROWN_2_P4`, the Crown Combo's first two hits in the Void realm: 11 → 12 (its third, 16, and the
+  shadow stay; 12 + 12 + 16 and its shadow of 16 make 56, within 60).
+- `STORM_MIN`, the storm blade's jump floor ("never under R1's floor"): 11 → 12.
+
+No row of the finale's table changed, and no total passed R2. Per attack and stage (stage 1 to 5: the four realms and
+his ascended form; max hit, hits, max DPS and DoT as the survey's row gives them, `t25/survey.log`):
+
+| Attack | Stage | Max hit | Hits | Max DPS | DoT |
+|---|---|---|---|---|---|
+| ambient (no attack) | 1 | 0.0 | 0 | 0.0 | 0.0 |
+| `crown_combo` | 1 | 18.0 | 3 | 32.0 | 0.0 |
+| `ascendant_lunge` | 1 | 24.0 | 1 | 19.0 | 0.0 |
+| `verdict` | 1 | 30.0 | 1 | 30.0 | 0.0 |
+| `riposte_stance` | 1 | 0.0 | 0 | 0.0 | 0.0 |
+| `elemental_cascade` | 1 | 24.0 | 1 | 24.0 | 0.0 |
+| `elemental_wave` | 1 | 26.0 | 1 | 26.0 | 0.0 |
+| ambient (no attack) | 2 | 0.0 | 0 | 0.0 | 0.0 |
+| `blink_chain` | 2 | 18.0 | 2 | 36.0 | 0.0 |
+| `imperial_lance` | 2 | 16.0 | 1 | 12.0 | 0.0 |
+| ambient (no attack) | 3 | 0.0 | 0 | 0.0 | 0.0 |
+| `starfall` | 3 | 17.0 | 3 | 34.0 | 0.0 |
+| `star_crescent` | 3 | 20.0 | 2 | 35.0 | 0.0 |
+| ambient (no attack) | 4 | 0.0 | 0 | 0.0 | 0.0 |
+| `void_grasp` | 4 | 26.0 | 2 | 26.0 | 26.0 |
+| `void_rift` | 4 | 20.0 | 2 | 20.0 | 20.0 |
+| ambient (no attack) | 5 | 0.0 | 0 | 0.0 | 0.0 |
+| `wing_gale` | 5 | 24.0 | 1 | 24.0 | 0.0 |
+| `crown_dive` | 5 | 30.0 | 1 | 30.0 | 0.0 |
+| `shadow_echo` | 5 | 0.0 | 0 | 0.0 | 0.0 |
+| `four_realm_beam` | 5 | 22.0 | 1 | 22.0 | 0.0 |
+| `elemental_cascade_giant` | 5 | 24.0 | 1 | 24.0 | 0.0 |
+| `starfall_giant` | 5 | 17.0 | 3 | 34.0 | 0.0 |
+| `blink_chain_giant` | 5 | 18.0 | 2 | 36.0 | 0.0 |
+| `void_grasp_giant` | 5 | 28.0 | 1 | 28.0 | 0.0 |
+| `final_ascension` | 5 | 38.5 | 2 | 77.0 | 0.0 |
+
+- Every stage-5 attack lands but `shadow_echo` (it deals none); `final_ascension`'s victim stood in both waves with
+  every seal intact (the survey breaks none): 38.5 twice.
+- *DoT* is the survey's `dot`, what lands after the attack's own hits: the Void realm's shadow, 40 ticks later, part of
+  the attack (R2), not a damage over time. *Ambient* rows are a realm's own hazards with no attack running.
+- No row passes R1 to R3 at m = 24. A second survey run (`t25/survey_b.log`, Step 2's) passed the pin at 24.0 with the
+  same stage-5 rows. The knight's rows differed by what his realms' hazards landed meanwhile: there the Stars realm's
+  constellation (22) struck inside the starfall's window, so that row read 22 and a worst total of 68 (starfall and
+  constellation together, not one attack).
+
+**Health.** 4200 (4000 before): at 4000 the Standard solo median was 11329 hurtable ticks (`t25/standard_1_a.log`), so
+H = round(4000 × 12000 / 11329 / 100) × 100 = 4200; at 4200 it was 12042 (`t25/standard_1_b.log`, within 600 of 12000,
+so no third run), and the target is set to 12040 (`round(12042 / 20) × 20`). In the full run his Standard solo median
+is 11888, −1.3 % off the target (B1's pin: 10 %). The finale's 40 % (after the break) took a share of the fight's
+hurtable ticks that is not split by the bench (its `[Bench]` line counts the whole fight).
+
+**Fights.**
+
+| Preset | Players | Fight ticks (median) | Min–max | Total ticks | Most adds | netHeld | Staggers | Healed | 4p / solo |
+|---|---|---|---|---|---|---|---|---|---|
+| Relaxed | 1 | 8240 | 8067–8527 | 8590 | 3 | 0.0000 | 2 | 0.0000 |  |
+| Relaxed | 4 | 11634 | 11348–11719 | 11984 | 3 | 0.0000 | 3 | 0.0000 | x1.412 |
+| Standard | 1 | 11888 | 11706–12042 | 12238 | 3 | 0.0000 | 4 | 0.0000 |  |
+| Standard | 4 | 18317 | 18102–19208 | 18667 | 3 | 0.0000 | 5 | 0.0000 | x1.541 |
+| Finale | 1 | 15390 | 14837–15483 | 15740 | 3 | 0.0000 | 5 | 0.0000 |  |
+| Finale | 4 | 25300 | 25022–25745 | 25650 | 3 | 0.0000 | 8 | 0.0000 | x1.644 |
+
+- **The 4-player band is missed at Standard: x1.541 against x1.10 to x1.50.** Reported, not fixed (planner's note
+  19): his health was not changed, and group health is B1's preset rule, the same for every boss. The cause is his
+  reference set: its x1.25 attack speed (1.6 to 2.0) gives a solo attacker a full-strength hit every 10 ticks, which is
+  already the boss's hurt-immunity cap. A group therefore lands no more hits a second than one player, while its boss
+  has x1.6 the health (+20 % per extra player). The band's model (BenchTests.GROUP_LOW to GROUP_HIGH: about x1.33)
+  assumes a solo attacker at 12 ticks, whose group gains x1.2 from the cap. The group's seals cost it less (below), which
+  brings the ratio under x1.6. The test `bench_fight_first_ascendant_standard_1` (the second of the pair to end in this
+  run) fails on it; every other bench test passed. Relaxed (x1.412) and Finale (x1.644) are reported, not pinned.
+
+**The seals on the bench** (`BenchSeals`, from the fights' `[BenchSeals]` lines). While his Last Ascension's seals stand
+(until its last wave), the attackers' swings go to them, not to him: one full-strength hit through the real damage path
+as soon as the weapon allows (10 ticks with his reference set) and the seal's hurt immunity lets a full hit land, each
+attacker on a seal of its own (the nearest no other is on), flying straight to the next at creative flight's steady
+speed (0.544 blocks a tick, no sprint) and swinging once its eyes are within 3 blocks of the seal's box. Those ticks
+are fight ticks. *Seal health* is `RealmSeal.healthFor` (26 × group × tier × preset). *Broken* is of those raised;
+*last break* the ticks from the seals' raise (the attack's start: 20 of rise, then the 160 of the charge; the first
+wave at 180) to the fourth break, mean and most; *travel* the ticks the fliers spent out of reach, summed over them;
+*on the seals* the fight ticks whose swings went to the seals; *blast* what the attackers took of the waves (after
+armor, before absorption), summed over the preset's five fights.
+
+| Fights | Players | Seal health | Charges | Broken | Hits a charge | Last break (mean, most) | Travel a charge | On the seals a charge | Blast |
+|---|---|---|---|---|---|---|---|---|---|
+| Relaxed | 1 | 18.2 | 10 | 40 of 40 | 4 | 51, 53 | 36 | 52 | 0.0 |
+| Relaxed | 4 | 26.4 | 15 | 60 of 60 | 8 | 35, 42 | 108 | 36 | 0.0 |
+| Standard | 1 | 26.0 | 17 | 68 of 68 | 8 | 90, 100 | 31 | 91 | 0.0 |
+| Standard | 4 | 41.6 | 24 | 96 of 96 | 12 | 46, 56 | 111 | 47 | 0.0 |
+| Finale | 1 | 32.5 | 23 | 92 of 92 | 8 | 90, 98 | 30 | 91 | 0.0 |
+| Finale | 4 | 56.9 | 40 | 160 of 160 | 12 | 46, 56 | 114 | 47 | 0.0 |
+| Standard, tier II | 1 | 31.2 | 19 | 76 of 76 | 8 | 90, 101 | 30 | 91 | 0.0 |
+| Standard, tier III | 1 | 36.4 | 20 | 80 of 80 | 8 | 89, 91 | 31 | 90 | 0.0 |
+| Standard, tier IV | 1 | 41.6 | 22 | 88 of 88 | 8 | 90, 101 | 31 | 91 | 0.0 |
+| Standard, tier V | 1 | 46.8 | 27 | 108 of 108 | 12 | 130, 140 | 30 | 131 | 0.0 |
+
+- **Every seal of every Last Ascension broke before its first wave**, at every preset, solo and at 4 players: the blast
+  never found one intact and only threw back. The bench player took no blast damage.
+- **The hardest case** (one player, tier V, Finale, the reference gear; the coordinator's amendment): 58.5 a seal (26
+  × 1.8 × 1.25), three of the gear's 20s each, 12 hits. Measured by `FinaleBenchTests.theBenchSwingsAtTheSeals` (the
+  attacker on the bench's ring round him, then BenchSeals):
+  - *hits:* 12, three a seal (60 against 58.5);
+  - *swing ticks:* the weapon's cadence alone puts the 12 hits 110 ticks apart, first to last (120 with the last
+    swing's own cooldown);
+  - *travel ticks:* 25, out of reach while he rose (the seals rise with him, faster than a flier climbs) and between
+    seals; 15 of them delay a hit beyond the cadence, the rest fall inside a cooldown;
+  - *total:* the first hit at once (tick 0 of the attack), the fourth seal broken at tick 125: inside the 160-tick
+    charge with 35 to spare, 55 ticks before the first wave (tick 180). The seal factors are unchanged.
+- **Their share of the fight.** The seals took 91 of a charge's fight ticks solo at Standard (8 hits, 31 travel
+  ticks), 47 at 4 players (12 hits on seals of 41.6, four fliers): 2.6 % of the solo fight's hurtable ticks (3.4
+  charges a fight) and 1.2 % of the group's (4.8).
+
+**Tiers.** Standard, solo, `[BenchTier]` (B2a's `STRETCH`: a tier's fight may grow no more than x1.15 its health):
+
+| Tier | Gear stage | Median | x tier I | Health | Stretch | Goal (x1.5 at V) |
+|---|---|---|---|---|---|---|
+| II | 2 | 13745 | 1.142 | x1.20 | 0.951 | – |
+| III | 3 | 15300 | 1.271 | x1.40 | 0.908 | – |
+| IV | 3 | 17287 | 1.436 | x1.60 | 0.897 | – |
+| V | 3 | 19955 | 1.657 | x1.80 | 0.921 | missed, recorded |
+
+- All four pass `STRETCH`; the largest stretch is tier II's, 0.951. Tier I is his target, 12040; this run's own
+  Standard solo is 11888.
+- Tier V's goal (x1.5 with realistic gear) is missed and recorded, x1.657, as it is for nine of the ten in B2a's runs:
+  it is checked only once a stage V exists (sub-project C).
+- His seals grow with the tier (46.8 at tier V; stage III gear hits for 22, so three hits a seal there): their last
+  break came at 140 ticks from the raise at most, inside the charge.
+
+**Tier V survey.** cap 107.41, max hit 107.41, over: none (`t25/survey_tier5.log`; the full run's agrees).
+
+**Bias.** Two biases of his bench, both toward a shorter fight than a real group's, and both from his Last Ascension:
+its charge of 160 ticks and active part of 14 come once every 900-tick cooldown, the first at 400 ascended ticks, so
+about 19 % of his ascended time.
+- *Reach.* The bench hits without a reach check, and its ring stands at his height (`BossBench`'s `place` puts the
+  attackers at `boss.getY()`): through the charge, 20 blocks above the central island, it lands what its ring swings,
+  as fliers would (`BenchCompat.canBeHurt`). A group on the islands reaches him there only with bows.
+- *Seals.* The swings go to the seals at the reference cadence, with the flight between them, as above: the bench no
+  longer breaks them for free after its reaction time (Task 24's chore), so the charge costs the bench what it costs a
+  group of perfect fliers. A real group misses, turns and climbs slower than it flies, so it takes longer.
+- Off a throne (the bench floor) the finale has no islands and no seams (decision F), so the crown dive and the giants
+  pick spots by position.
+
+**The other ten bosses.** Their bench is built and fought as before, by construction:
+- `FinaleBenchTests.theRingFollowsTheGiant` pins every other boss's `TestFunction` (fights, tier fights, surveys) equal
+  to the old construction (no sky access, the same rotation, attempts and the rest);
+- the seal path runs only behind `boss instanceof FirstAscendant` (`BenchCompat.side` is null for every other boss, and
+  `BossBench.Fight.swing` then swings as before), and the chores lost only his branch.
+
+Their medians in this run are not the proof: a deterministic boss (the Frost Titan) repeats to the tick, which says
+nothing of the bosses with chores and random heals, whose fights vary with the run's order ("Bench model",
+"Repeatability").
+Against B2a's closing bench, the last full run ("Closing runs"), all ten Standard solo medians are the same, and
+eight of the ten at 4 players; the Storm Titan's 4-player 1043 → 1033 and the Void Sovereign's 11333 → 11343 moved by
+a step of their fights, as their 4-player fights have moved before. Every other bench test passed: B1's pins (the
+Standard solo targets, ±20 % of 1.1.0, the 4-player band), the 44 tier fights' `STRETCH`, the 11 surveys' typical
+hits and the 11 tier V surveys' caps (131 of the 132 tests; 20 minutes).

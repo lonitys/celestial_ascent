@@ -329,7 +329,7 @@ public final class ElementsRealmTests {
     }
 
     /**
-     * Storm: the hit jumps once per attack to the nearest other player within 6 blocks at half damage (never under 11),
+     * Storm: the hit jumps once per attack to the nearest other player within 6 blocks at half damage (never under 12),
      * never to one the attack already hit; a farther player gets nothing. A later hit of the same attack does not jump
      * again, even with a player it has not hit beside its victim (d, 2 blocks from c).
      */

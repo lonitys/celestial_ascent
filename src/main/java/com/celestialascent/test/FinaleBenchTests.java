@@ -6,12 +6,21 @@ import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.finale.LastAscension;
 import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.difficulty.BossReference;
+import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.boss.difficulty.Preset;
+import com.mojang.logging.LogUtils;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.block.Rotation;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -35,30 +44,81 @@ public final class FinaleBenchTests {
     }
 
     /**
-     * The bench's chores break his seals as players would: not before REACTION ticks of theirs, then all four; he is
-     * hurtable through the charge (the bench hits him then: the bias note). With sky access: he rises 20 blocks above his
-     * home for the charge, through the template's barrier ceiling (11 up) otherwise. The chunks round the floor tick, as
-     * the bench's ground does (BossBench.Arena): his seals orbit 6 blocks round him, past the template's edge, and a seal
-     * in a chunk that does not tick stands still there and never ages.
+     * The bench breaks his seals with its attackers' own swings (BenchSeals), at the hardest case: one attacker with his
+     * reference gear, tier V and Finale, so 58.5 a seal (RealmSeal.healthFor: 26 x 1.8 x 1.25, solo), three of its 20s
+     * each. The attacker stands on the bench's ring round him every tick, as on the bench. While the seals stand its swings
+     * go to them, none to him: a full-strength hit at its weapon's cadence (10 ticks), never two closer; each seal takes the
+     * hits its health needs; the flight between them is counted. Once the four are broken its swings go back to him. With
+     * sky access: he rises 20 blocks above his home for the charge, through the template's barrier ceiling (11 up)
+     * otherwise. The chunks round the floor tick, as the bench's ground does (BossBench.Arena): his seals orbit 6 blocks
+     * round him, past the template's edge, and a seal in a chunk that does not tick stands still there.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BENCH, timeoutTicks = 400, skyAccess = true)
-    public static void theBenchBreaksTheSeals(GameTestHelper h) {
+    public static void theBenchSwingsAtTheSeals(GameTestHelper h) {
         Runnable untick = EnderColossusTests.tickArea(h, 2);
         FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, FirstAscendant.ASCENDED);
-        ServerPlayer p = AscendantKitTests.victim(h, AscendantKitTests.FRONT);
-        AscendantKitTests.target(h, k, p);
-        int start = AscendantKitTests.START, up = start + LastAscension.RISE + 5;
-        h.runAfterDelay(start, () -> k.forceAttack(LastAscension.ID, p));
-        h.runAfterDelay(up, () -> {
-            CoreTests.eq(h, LastAscension.SEALS, seals(h, k).size(), "four seals up");
-            h.assertTrue(BenchCompat.canBeHurt(k), "hurtable while he charges");
-            BenchCompat.chores(k, 0);
-            CoreTests.eq(h, LastAscension.SEALS, seals(h, k).size(), "not before the reaction time");
+        ServerPlayer p = BossBench.player(h, h.absoluteVec(AscendantKitTests.FRONT));
+        TrialTestKit.afterTest(h, () -> {
+            var list = h.getLevel().getServer().getPlayerList();
+            if (list.getPlayer(p.getUUID()) == p) list.remove(p);
         });
-        h.runAfterDelay(up + BossBench.REACTION + 2, () -> {
-            h.assertTrue(k.isAttacking(), "still charging (the blast comes at " + LastAscension.WINDUP + ")");
-            BenchCompat.chores(k, 0);
-            CoreTests.eq(h, 0, seals(h, k).size(), "broken after the reaction time, as players would");
+        p.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(BossBench.SOAK);
+        BenchGear.equip(p, BossReference.row("first_ascendant"));
+        BossBench.restore(p);
+        AscendantKitTests.target(h, k, p);
+        k.setAscensionTier(AscensionTier.V);
+        k.retune(BossTuning.forPreset(Preset.FINALE));
+        int interval = BossBench.fullStrengthTicks(p.getAttributeValue(Attributes.ATTACK_SPEED));
+        BenchSeals seals = (BenchSeals) BenchCompat.side(k, List.of(p), "finale_t5", 1);
+        TrialTestKit.afterTest(h, seals::done);
+        int[] ready = new int[1], tick = {0}, back = {-1};
+        boolean[] on = {false};
+        float[] his = new float[1], perHit = new float[1];
+        h.runAfterDelay(AscendantKitTests.START, () -> {
+            CoreTests.eq(h, 10, interval, "his reference set's cadence: a full-strength hit every 10 ticks");
+            DifficultyWiringTests.near(h, 58.5, RealmSeal.healthFor(k), 1e-4, "the hardest case: 26 x 1.8 (tier V) x 1.25 (Finale), solo");
+            his[0] = k.getHealth();
+            k.forceAttack(LastAscension.ID, p);
+            on[0] = true;
+        });
+        h.onEachTick(() -> {
+            if (!on[0]) return;
+            double r = BossBench.ring(k); // the bench's ring (its place), north of him
+            p.teleportTo(k.getX(), k.getY(), k.getZ() - r);
+            p.setDeltaMovement(Vec3.ZERO);
+            BossBench.restore(p);
+            List<RealmSeal> up = seals(h, k);
+            if (perHit[0] == 0 && !up.isEmpty()) { // the reference hit on a seal: attack damage and its enchantments
+                DamageSource src = p.damageSources().playerAttack(p);
+                perHit[0] = EnchantmentHelper.modifyDamage(p.serverLevel(), p.getMainHandItem(), up.get(0), src,
+                        (float) p.getAttributeValue(Attributes.ATTACK_DAMAGE));
+            }
+            tick[0]++;
+            boolean atSeals = seals.swing(tick[0], ready, interval);
+            if (!atSeals && back[0] < 0 && !seals.charges().isEmpty()) back[0] = tick[0];
+        });
+        h.runAfterDelay(AscendantKitTests.START + LastAscension.WINDUP + 4, () -> {
+            CoreTests.eq(h, 1, seals.charges().size(), "one Last Ascension");
+            BenchSeals.Charge c = seals.charges().get(0);
+            LogUtils.getLogger().info(c.line("boss=first_ascendant preset=finale tier=V players=1 (the hardest case, theBenchSwingsAtTheSeals)"));
+            DifficultyWiringTests.near(h, 20, perHit[0], 1e-4, "his reference gear's hit on a seal: 11 + 6 (the set) + 3 (Sharpness V)");
+            DifficultyWiringTests.near(h, 58.5, c.health, 1e-4, "its seals' health");
+            int needed = (int) Math.ceil(c.health / perHit[0]);
+            CoreTests.eq(h, 3, needed, "three reference hits a seal");
+            CoreTests.eq(h, LastAscension.SEALS, c.hitsBySeal.size(), "every seal struck: " + c.hitsBySeal.values());
+            for (int n : c.hitsBySeal.values()) CoreTests.eq(h, needed, n, "a seal takes the hits its health needs");
+            CoreTests.eq(h, LastAscension.SEALS * needed, c.hits, "twelve hits in all");
+            CoreTests.eq(h, LastAscension.SEALS, c.broken, "all four broken");
+            h.assertTrue(c.allBroken >= 0 && c.allBroken <= LastAscension.CHARGE,
+                    "the hardest case fits: all four broken within the charge's " + LastAscension.CHARGE + " ticks, at " + c.allBroken);
+            CoreTests.eq(h, 0, c.intact, "none intact as the charge ended: the blast only threw back");
+            h.assertTrue(c.blast == 0, "no blast damage on the attacker: " + c.blast);
+            h.assertTrue(c.minGap >= interval, "never two hits of the attacker within its cadence: " + c.minGap);
+            h.assertTrue(c.travel > 0, "the flight to and between the seals is counted: " + c.travel);
+            h.assertTrue(c.lastHit > (c.hits - 1) * interval, "the flight costs time beyond the weapon's cadence: the last hit at "
+                    + c.lastHit + ", the cadence alone " + (c.hits - 1) * interval);
+            CoreTests.eq(h, his[0], k.getHealth(), "no swing at him while the seals stood");
+            h.assertTrue(back[0] > 0 && back[0] - c.raise > c.allBroken, "the swings go back to him once the four are broken: " + back[0]);
             untick.run(); // on a failure the runner lets every forced chunk go as the batch ends
             h.succeed();
         });
@@ -69,7 +129,8 @@ public final class FinaleBenchTests {
      * survey's jobs for him (its own list, AttackSurvey.jobs): his 21 attacks, the knight's 12 and his ascended form's 9
      * (coordinator's answer A3), each once in its lowest stage, the ascended form's in stage 5 (index 4). His bench tests
      * (his fights, tier fights and surveys) have sky access, for the giant in flight; every other boss's is built exactly
-     * as before (BenchCompat.benchTest).
+     * as before (BenchCompat.benchTest). Only his fights have targets besides him (his seals, BenchCompat.side): every
+     * other boss's fight swings at it alone, as before.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BENCH)
     public static void theRingFollowsTheGiant(GameTestHelper h) {
@@ -100,6 +161,13 @@ public final class FinaleBenchTests {
         }
         CoreTests.eq(h, BenchCompat.presets().size() * 2 + 1 + AscensionBenchTests.TIERS.size() + 1, his,
                 "his bench tests: 6 fights (3 presets, 1 and 4 players), a survey, 4 tier fights, a tier V survey");
+        for (String id : BossReference.BOSSES) {
+            CelestialBoss boss = BossReferenceTests.create(h, id);
+            BenchCompat.Side side = BenchCompat.side(boss, List.of(), "standard", 1);
+            CoreTests.eq(h, id.equals("first_ascendant"), side instanceof BenchSeals, id + ": targets besides the boss only for his seals");
+            if (side != null) side.done();
+            boss.discard();
+        }
         h.succeed();
     }
 }

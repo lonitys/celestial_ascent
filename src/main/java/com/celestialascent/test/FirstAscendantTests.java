@@ -50,7 +50,7 @@ public final class FirstAscendantTests {
         return Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, cos))));
     }
 
-    /** He is the ladder's last boss with his provisional row, his drops, his summon, his tag, his colour and The Crown; the Great Rush ends with him. */
+    /** He is the ladder's last boss with his measured row, his drops, his summon, his tag, his colour and The Crown; the Great Rush ends with him. */
     @GameTest(template = CoreTests.FLOOR, batch = SKELETON)
     public static void heJoinsTheLadder(GameTestHelper h) {
         List<String> ladder = BossReference.BOSSES;
@@ -58,8 +58,8 @@ public final class FirstAscendantTests {
         CoreTests.eq(h, ladder.size() - 2, ladder.indexOf("void_sovereign"), "right after the Void Sovereign");
         BossReference.Row row = BossReference.row("first_ascendant");
         h.assertTrue(row != null, "his reference row");
-        DifficultyWiringTests.near(h, 22, row.typicalHit(), 1e-9, "typical hit 22 (decision E5)");
-        CoreTests.eq(h, 12000, row.targetTicks(), "target length 12 000 ticks, provisional (decision E12)");
+        DifficultyWiringTests.near(h, 24, row.typicalHit(), 1e-9, "typical hit 24, the survey's (B3b decision M)");
+        CoreTests.eq(h, 12040, row.targetTicks(), "target length 12 040 ticks, the bench's Standard solo median (B3b decision M)");
         CoreTests.eq(h, "celestialascent:ascendant_chestplate", row.armor().get(1).id(), "the Ascendant set");
         CoreTests.eq(h, "celestialascent:stellar_sword", row.weapons().get(0).id(), "Stellar weapons");
 
@@ -130,8 +130,8 @@ public final class FirstAscendantTests {
         FirstAscendant k = (FirstAscendant) h.spawn(Ascendant.FIRST_ASCENDANT.get(), new BlockPos(8, 2, 8));
         try {
             k.setNoAi(true);
-            DifficultyWiringTests.near(h, 4000, k.getAttributeBaseValue(Attributes.MAX_HEALTH), 1e-9, "base health 4000");
-            DifficultyWiringTests.near(h, 4000, k.baseMaxHealth(), 1e-9, "base health 4000");
+            DifficultyWiringTests.near(h, 4200, k.getAttributeBaseValue(Attributes.MAX_HEALTH), 1e-9, "base health 4200");
+            DifficultyWiringTests.near(h, 4200, k.baseMaxHealth(), 1e-9, "base health 4200");
             DifficultyWiringTests.near(h, 0.9, k.getBbWidth(), 1e-6, "0.9 wide");
             DifficultyWiringTests.near(h, 3.0, k.getBbHeight(), 1e-6, "3 high");
             CoreTests.eq(h, 0xF2D58A, k.stageColor(), "his bar, banner and zones in pale gold");
