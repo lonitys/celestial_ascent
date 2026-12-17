@@ -83,8 +83,13 @@ final class ZenithTestKit {
      * hole's reach. Call it at the test's start (it registers a tick callback).
      */
     static TrialRun liveThroneRun(GameTestHelper h, int k, GlobalPos altar, List<ItemStack> paid, ServerPlayer... players) {
+        return liveThroneRun(h, k, altar, AscensionTier.I, paid, players);
+    }
+
+    /** {@link #liveThroneRun} at an Ascension tier of the test's choosing (the players' unlock is the test's). */
+    static TrialRun liveThroneRun(GameTestHelper h, int k, GlobalPos altar, AscensionTier tier, List<ItemStack> paid, ServerPlayer... players) {
         BlockPos c = TrialTestKit.zenithArena(h, k);
-        TrialRun run = TrialTestKit.zenithRun(h, k, altar, AscensionTier.I, TrialTimings.ZENITH_FAST, paid, players);
+        TrialRun run = TrialTestKit.zenithRun(h, k, altar, tier, TrialTimings.ZENITH_FAST, paid, players);
         for (int i = 0; i < players.length; i++) {
             ServerPlayer p = players[i];
             TrialArenaMechanicsTests.sturdy(p);
@@ -116,14 +121,37 @@ final class ZenithTestKit {
     }
 
     /**
-     * Each player strikes him until they hold a loot share ({@code bosses.lootShare}), each strike at his full health so
-     * that no stage is crossed: a hit takes at most 8 % of his max health before his armor, about 4.6 % after it, so a
-     * player needs two. Then he is as his break leaves him ({@link #ascended}), and at 4 % of his health the first
-     * player's blow kills him in his ascended form (a second or a third if a blow falls short): every player is a loot
-     * recipient, and his death pays by the usual rule. Raw damage and no safety net first (legacy tuning): the run's
-     * knight keeps the Standard preset's net, which would hold back most of these same-tick hits.
+     * His death as a fight past the break brings it, without its 140 ticks: each player's loot share by blows at his full
+     * health ({@link #shares}), then loaded as the break leaves him ({@link #ascended}), then the first player's blow at
+     * 4 % of his health kills him in his ascended form (a capped blow takes about 4.6 % of his max health through his
+     * armor: a second or a third if one falls short). Every player is a loot recipient, and his death pays by the usual
+     * rule.
      */
     static void defeat(FirstAscendant k, ServerPlayer... players) {
+        shares(k, players);
+        ascended(k);
+        k.setHealth(k.getMaxHealth() * 0.04f);
+        for (int i = 0; i < 3 && !k.isDeadOrDying(); i++) strike(k, players[0]);
+    }
+
+    /**
+     * His death from where he is, for a knight already in his ascended form (his real break behind him): each player's loot
+     * share ({@link #shares}), then the first player's blow at 4 % of his health (a second or a third if one falls short).
+     * No load: his form, his flight and the islands stay as the break made them.
+     */
+    static void finish(FirstAscendant k, ServerPlayer... players) {
+        shares(k, players);
+        k.setHealth(k.getMaxHealth() * 0.04f);
+        for (int i = 0; i < 3 && !k.isDeadOrDying(); i++) strike(k, players[0]);
+    }
+
+    /**
+     * Each player strikes him until they hold a loot share ({@code bosses.lootShare}), at most 10 strikes each, each at his
+     * full health so that no stage is crossed (in stage 5 he stays there): a hit takes at most 8 % of his max health
+     * before his armor, about 4.6 % after it, so a player needs two. Raw damage and no safety net first (legacy tuning):
+     * the run's knight keeps the Standard preset's net, which would hold back most of these same-tick hits.
+     */
+    private static void shares(FirstAscendant k, ServerPlayer... players) {
         k.retune(BossTuning.legacy().withPerPlayer(0));
         k.skipIntro();
         double need = ModConfig.BOSS_LOOT_SHARE.get();
@@ -137,10 +165,6 @@ final class ZenithTestKit {
                         + k.lootShare(p.getUUID()) + " of the " + need + " needed");
             }
         }
-        ascended(k);
-        // A capped blow takes about 4.6 % of his max health through his armor: from 4 % it kills (a second if not).
-        k.setHealth(k.getMaxHealth() * 0.04f);
-        for (int i = 0; i < 3 && !k.isDeadOrDying(); i++) strike(k, players[0]);
     }
 
     /**

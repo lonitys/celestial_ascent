@@ -379,6 +379,8 @@ final class TrialTestKit {
     static final int K_GREAT_COLOSSEUM = 153, K_GREAT_ZENITH = 154, K_GREAT_HELD = 155, K_GREAT_HELD_ZENITH = 156;
     /** His finale's arena proofs (decision N): the seals, the gale on a flier and on the ground, the dive. */
     static final int K_PROOF_SEALS = 157, K_PROOF_GALE_AIR = 158, K_PROOF_GALE_GROUND = 159, K_PROOF_DIVE = 160;
+    /** Whole Zenith runs through his real break: cinematic, and with the scenes off. */
+    static final int K_E2E_BREAK = 161, K_E2E_PLAIN = 162;
     /** The giants on a throne: Blink Chain broken off at a point taken after its warning, and one planned short. */
     static final int K_BLINK_BREAK = 163;
     /** The hint after his break on a throne, reaching a far island (164 is the next free id; 153 to 162 stay the plan's). */
