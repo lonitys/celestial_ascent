@@ -76,7 +76,7 @@ public final class AscensionBenchTests {
                         h -> BossBench.fights(h, boss, BenchCompat.tierPreset(tier), 1, runs, m -> check(h, m, tier))));
             }
             String survey = BossBench.BATCH_PREFIX + "survey_tier5_" + boss;
-            out.add(BenchCompat.benchTest(survey, boss, AttackSurvey.TIMEOUT * 2, h -> AttackSurvey.run(h, boss, true)));
+            out.add(BenchCompat.benchTest(survey, boss, AttackSurvey.TIER5_TIMEOUT, h -> AttackSurvey.run(h, boss, true)));
         }
         return out;
     }

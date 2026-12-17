@@ -35,6 +35,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.GameTestInfo;
 import net.minecraft.gametest.framework.GameTestListener;
 import net.minecraft.gametest.framework.GameTestRunner;
+import net.minecraft.gametest.framework.GameTestTicker;
 import net.minecraft.network.Connection;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.contents.TranslatableContents;
@@ -108,6 +109,21 @@ final class TrialTestKit {
                     LOGGER.warn("B2b cleanup after {} failed", test.getTestName(), e);
                 }
             }
+        });
+    }
+
+    /**
+     * Lets go of the chunks a test forced ({@code untick}, as EnderColossusTests.tickArea returns it) however the test
+     * ends, unless its batch has ended with it. The runner's own listener, added to every test of a batch as the batch
+     * starts and so called before any of {@link #afterTest}'s, lets every forced chunk go when the batch's last test is
+     * done and at once places the next batch, whose structures force their own chunks; a release after that could let go
+     * of chunks a test of the next batch needs. A test that is not its batch's last lets go of its own chunks only (the
+     * ones it forced itself).
+     */
+    static void untickWhileBatchRuns(GameTestHelper h, Runnable untick) {
+        List<GameTestInfo> batch = List.copyOf(GameTestTicker.SINGLETON.testInfos);
+        afterTest(h, () -> {
+            if (!batch.stream().allMatch(GameTestInfo::isDone)) untick.run();
         });
     }
 

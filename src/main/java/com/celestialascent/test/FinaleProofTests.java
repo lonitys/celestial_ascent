@@ -26,6 +26,9 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -51,6 +54,8 @@ public final class FinaleProofTests {
     static final int EDGE_LAG = 16;
     /** The round trip of the client the grasp proof plays (ticks: 150 ms), as the grasp's whole-velocity check is made for. */
     static final int GRASP_LAG = 3;
+    /** The seals proof's sword blows: one each 13 ticks, past the 12.5 a diamond sword takes to its full attack strength. */
+    static final int SWING = 13;
 
     /** A point {@code (dx, dy, dz)} from the throne's C, its floor at dy 0. */
     private static Vec3 at(BlockPos c, double dx, double dy, double dz) {
@@ -126,7 +131,8 @@ public final class FinaleProofTests {
 
     /**
      * The seals answered (decision N): through the Last Ascension's charge a flier flies up to the first seal and strikes
-     * it to pieces with sword blows (12 each, their immunity let go); an archer on the central island shoots the second
+     * it to pieces with a diamond sword's blows (Player.attack, at full strength, each landing in full through the seal's
+     * hurt immunity); an archer on the central island shoots the second
      * down (arrows loosed from 2.5 blocks off, each its owner's). Both die, each to its player. The two waves then strike
      * every player in the arena at the share of the two seals left (AscendantDamage.blast(2) each), a hazard: the archer
      * on the floor and the flier up at the seals alike.
@@ -138,6 +144,7 @@ public final class FinaleProofTests {
         FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, FirstAscendant.ASCENDED);
         ServerPlayer archer = player(h, at(c, 3, 0, 3));
         ServerPlayer flier = flier(h, at(c, -3, 6, -3));
+        flier.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
         AscendantKitTests.target(h, k, archer);
         float[] onArcher = TrialArenaMechanicsTests.tracker(h, k, archer);
         float[] onFlier = TrialArenaMechanicsTests.tracker(h, k, flier);
@@ -149,17 +156,29 @@ public final class FinaleProofTests {
             pair[0] = up.get(0);
             pair[1] = up.get(1);
         });
-        // The flier: up to the first seal, a blow every 4 ticks until it breaks.
-        for (int t = START + LastAscension.RISE + 10; t < START + LastAscension.RISE + 60; t += 4) {
-            h.runAfterDelay(t, () -> {
-                RealmSeal s = pair[0];
-                if (s == null || !s.isAlive()) return;
-                Vec3 next = s.position().add(1.5, 0, 0);
-                flier.teleportTo(level, next.x, next.y, next.z, flier.getYRot(), flier.getXRot());
-                s.invulnerableTime = 0;
-                s.hurt(flier.damageSources().playerAttack(flier), 12);
-            });
-        }
+        // The flier: up beside the first seal, a sword blow every SWING ticks until it breaks, through Player.attack (the
+        // melee path the server runs for a client's attack), its seal's hurt immunity left alone. The server ticks a real
+        // player every tick (doTick), a test player never: the sword's attack damage comes with its first tick (an item
+        // newly in hand also starts its attack strength over), and its strength builds over the SWING ticks to each blow.
+        // Each blow takes the sword's full damage off the seal (the last what was left).
+        int firstSwing = START + LastAscension.RISE + 10;
+        List<Float> blows = new ArrayList<>();
+        h.onEachTick(() -> {
+            long t = h.getTick();
+            RealmSeal s = pair[0];
+            if (t < firstSwing - SWING || (t > firstSwing && (s == null || !s.isAlive()))) return;
+            flier.doTick();
+            if (t < firstSwing || (t - firstSwing) % SWING != 0 || s == null || !s.isAlive()) return;
+            Vec3 next = s.position().add(1.5, 0, 0);
+            flier.teleportTo(level, next.x, next.y, next.z, 90f, 0f); // east of it, facing west
+            h.assertTrue(flier.canInteractWithEntity(s, 0), "the seal within the flier's reach");
+            h.assertTrue(flier.getAttackStrengthScale(0.5f) >= 1f, "a full-strength blow: " + flier.getAttackStrengthScale(0.5f));
+            float damage = (float) flier.getAttributeValue(Attributes.ATTACK_DAMAGE), before = s.getHealth();
+            h.assertTrue(damage > 1, "the sword in hand: " + damage);
+            flier.attack(s);
+            AscendantKitTests.near(h, Math.min(damage, before), before - s.getHealth(), "blow " + (blows.size() + 1) + " landed in full");
+            blows.add(before - s.getHealth());
+        });
         // The archer: an arrow at the second seal every 11 ticks (past a hit's 10 ticks of immunity: each lands) until it breaks.
         for (int t = START + LastAscension.RISE + 10; t < START + LastAscension.RISE + 90; t += 11) {
             h.runAfterDelay(t, () -> {
@@ -181,7 +200,8 @@ public final class FinaleProofTests {
             }
         });
         h.runAfterDelay(START + LastAscension.WINDUP - 2, () -> {
-            h.assertTrue(killedBy[0] != null && killedBy[0].getEntity() == flier, "the first seal broken by the flier's blows: " + killedBy[0]);
+            h.assertTrue(killedBy[0] != null && killedBy[0].getEntity() == flier && killedBy[0].getDirectEntity() == flier
+                    && killedBy[0].is(DamageTypes.PLAYER_ATTACK), "the first seal broken by the flier's blows: " + killedBy[0] + " after " + blows);
             h.assertTrue(killedBy[1] != null && killedBy[1].getEntity() == archer && killedBy[1].getDirectEntity() instanceof Arrow,
                     "the second shot down by the archer's arrows: " + killedBy[1]);
             CoreTests.eq(h, 2, seals(h, k).size(), "two seals left");
@@ -429,7 +449,8 @@ public final class FinaleProofTests {
 
     /**
      * Crown Dive dodged (decision N): the player stands on the south island (island 1); the dive's circle stands on that
-     * island's floor, nearest the player; during the windup the player leaps to the central island; the impact finds no one.
+     * island's floor, nearest the player; during the windup the player leaps to the central island; the impact strikes a
+     * second player who stayed on island 1, inside the circle, once (so the dive does strike), and not the leaper.
      * <p>Its check (the dive is not picked for a spot his bounds keep him from): on the throne it accepts every island's
      * spots (its middle, a block inside its edge, just over its edge), on the floor and 10 over it. Off a throne (a knight
      * on the test's floor, his AI off, his flight's centre his home) it accepts a target on his home's floor and 3 below
@@ -445,6 +466,9 @@ public final class FinaleProofTests {
         ServerPlayer p = player(h, south);
         AscendantKitTests.target(h, k, p);
         float[] on = TrialArenaMechanicsTests.tracker(h, k, p);
+        // The control: a player who stays on island 1, 2 east of the leaper's spot (inside the circle, off the leap's line).
+        ServerPlayer stays = player(h, at(c, 2, 0, 19));
+        float[] onStays = TrialArenaMechanicsTests.tracker(h, k, stays);
         ServerPlayer probe = AscendantKitTests.victim(h, new Vec3(2.5, 2, 2.5));
         ServerPlayer target = AscendantKitTests.victim(h, new Vec3(8.5, 2, 12.5));
         FirstAscendant offThrone = AscendantKitTests.standing(h, new BlockPos(8, 2, 8), FirstAscendant.ASCENDED);
@@ -493,10 +517,14 @@ public final class FinaleProofTests {
             Vec3 leap = at(c, 0, 0, 4);
             p.teleportTo(level, leap.x, leap.y, leap.z, p.getYRot(), p.getXRot()); // the leap, onto the central island
         });
-        h.runAfterDelay(START + AscendedMoves.DIVE_WINDUP,
-                () -> AscendantKitTests.standsOnTheHit(h, spot[0], FirstAscendant.GOLD, "the circle on island 1, where the player stood"));
+        h.runAfterDelay(START + AscendedMoves.DIVE_WINDUP, () -> {
+            AscendantKitTests.standsOnTheHit(h, spot[0], FirstAscendant.GOLD, "the circle on island 1, where the player stood");
+            AscendantKitTests.standsOnTheHit(h, stays.position(), FirstAscendant.GOLD, "the circle under the player who stays");
+        });
         h.runAfterDelay(START + AscendedMoves.DIVE_WINDUP + AscendedMoves.DIVE_ACTIVE + 2, () -> {
-            AscendantKitTests.near(h, 0, on[0], "no hit: the circle struck an empty island");
+            AscendantKitTests.near(h, AscendantDamage.DIVE, onStays[0], "the dive struck: the player who stayed on island 1 took it");
+            CoreTests.eq(h, 1, (int) onStays[1], "struck once");
+            AscendantKitTests.near(h, 0, on[0], "no hit on the leaper: the dive struck island 1, not the island it leapt to");
             CoreTests.eq(h, 0, ZenithArena.islandOf(p.getX() - (c.getX() + 0.5), p.getZ() - (c.getZ() + 0.5)), "on the central island");
             h.succeed();
         });

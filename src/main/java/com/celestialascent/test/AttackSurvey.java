@@ -190,6 +190,8 @@ public final class AttackSurvey {
      * attacks that never reach a victim standing still) with room to spare.
      */
     static final int TIMEOUT = 80_000;
+    /** The tier V survey's timeout ({@code bench_survey_tier5_<boss>}, AscensionBenchTests): twice {@link #TIMEOUT}. */
+    static final int TIER5_TIMEOUT = TIMEOUT * 2;
 
     /**
      * Why an attack reads 0 here though it hurts players ("boss/attack": the {@code note=} of its row): the survey's victim

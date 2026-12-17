@@ -14,8 +14,6 @@ import com.celestialascent.boss.difficulty.Preset;
 import com.mojang.logging.LogUtils;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.gametest.framework.GameTestInfo;
-import net.minecraft.gametest.framework.GameTestTicker;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
@@ -60,13 +58,7 @@ public final class FinaleBenchTests {
      */
     @GameTest(template = CoreTests.FLOOR, batch = BENCH, timeoutTicks = 400, skyAccess = true)
     public static void theBenchSwingsAtTheSeals(GameTestHelper h) {
-        Runnable untick = EnderColossusTests.tickArea(h, 2);
-        // Let go however the test ends, unless its batch has ended with it: the runner's listener on the batch's last test
-        // runs before this one, lets every forced chunk go and places the next batch, whose structures may force these.
-        List<GameTestInfo> batch = List.copyOf(GameTestTicker.SINGLETON.testInfos);
-        TrialTestKit.afterTest(h, () -> {
-            if (!batch.stream().allMatch(GameTestInfo::isDone)) untick.run();
-        });
+        TrialTestKit.untickWhileBatchRuns(h, EnderColossusTests.tickArea(h, 2));
         FirstAscendant k = AscendantKitTests.knight(h, AscendantKitTests.AT, FirstAscendant.ASCENDED);
         ServerPlayer p = BossBench.player(h, h.absoluteVec(AscendantKitTests.FRONT));
         TrialTestKit.afterTest(h, () -> {
@@ -162,7 +154,7 @@ public final class FinaleBenchTests {
         DifficultyWiringTests.near(h, 0.9 * FirstAscendant.GIANT_SCALE / 2 + BossBench.RING, BossBench.ring(k), 1e-4, "the giant's ring");
         k.discard();
         // Every bench test by name: its boss and its timeout (a fight's and a tier fight's BossBench.timeout of its runs,
-        // a survey's AttackSurvey.TIMEOUT, the tier V survey's twice that).
+        // a survey's AttackSurvey.TIMEOUT, the tier V survey's AttackSurvey.TIER5_TIMEOUT).
         Map<String, String> bossOf = new HashMap<>();
         Map<String, Integer> timeoutOf = new HashMap<>();
         for (String id : BossReference.BOSSES) {
@@ -181,7 +173,7 @@ public final class FinaleBenchTests {
                 timeoutOf.put(BossBench.BATCH_PREFIX + "tier_" + id + "_" + tier.number, fight);
             }
             bossOf.put(BossBench.BATCH_PREFIX + "survey_tier5_" + id, id);
-            timeoutOf.put(BossBench.BATCH_PREFIX + "survey_tier5_" + id, AttackSurvey.TIMEOUT * 2);
+            timeoutOf.put(BossBench.BATCH_PREFIX + "survey_tier5_" + id, AttackSurvey.TIER5_TIMEOUT);
         }
         CoreTests.eq(h, Set.of("first_ascendant"), BenchCompat.SKY_ACCESS, "sky access for his bench tests only");
         List<TestFunction> bench = new ArrayList<>(BenchTests.fights());
