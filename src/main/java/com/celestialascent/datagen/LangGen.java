@@ -711,7 +711,7 @@ public class LangGen extends LanguageProvider {
         add("trial.celestialascent.rush.titans.condition", "Defeat all four Elemental Titans once.");
         add("trial.celestialascent.rush.empire_abyss.condition", "Defeat the Sentinel Construct, the Ender Colossus and the Void Sovereign once.");
         add("trial.celestialascent.rush.stars.condition", "Defeat the Astral Seraph, the Nebula Leviathan and the Sun Herald once.");
-        add("trial.celestialascent.rush.great.condition", "Win the other three rushes, at any tier.");
+        add("trial.celestialascent.rush.great.condition", "Win the other three rushes and defeat the First Ascendant.");
         add("trial.celestialascent.cost.seal", "1 Ascension Seal");
         add("trial.celestialascent.cost.seals", "%s Ascension Seals");
         add("trial.celestialascent.cost.boss_splitter", "1 %s splitter");

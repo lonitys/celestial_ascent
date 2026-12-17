@@ -877,7 +877,8 @@ public final class GuideTests {
         }
         String p = GuideBook.PREFIX + "trial.";
 
-        // The rushes: each region rush's bosses in ladder order after its name, the Great Rush all ten from first to last.
+        // The rushes: each region rush's bosses in ladder order after its name, the Great Rush all eleven from first to last and
+        // his kill in its unlock.
         String rushes = en.get(p + "rushes.text"), rushesDe = de.get(p + "rushes.text");
         for (Rush r : List.of(Rush.TITANS, Rush.EMPIRE_ABYSS, Rush.STARS)) {
             List<String> names = r.bosses().stream().map(b -> en.get("entity." + b.getNamespace() + "." + b.getPath())).toList();
@@ -886,18 +887,23 @@ public final class GuideTests {
             namesInOrder(h, rushesDe, de.get("trial.celestialascent.rush." + r.key()) + ": ", namesDe);
         }
         List<ResourceLocation> all = Rush.GREAT.bosses();
-        CoreTests.eq(h, 10, all.size(), "the Great Rush: all ten bosses");
+        CoreTests.eq(h, 11, all.size(), "the Great Rush: all eleven bosses");
+        ResourceLocation last = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "first_ascendant");
+        CoreTests.eq(h, last, all.get(all.size() - 1), "the Great Rush ends with the First Ascendant");
         java.util.function.BiFunction<Map<String, String>, ResourceLocation, String> name = (lang, b) -> lang.get("entity." + b.getNamespace() + "." + b.getPath());
-        h.assertTrue(rushes.contains(en.get("trial.celestialascent.rush.great") + ": all ten in turn, from the " + name.apply(en, all.get(0)) + " to the "
-                + name.apply(en, all.get(all.size() - 1))), "the Great Rush's bosses: " + rushes);
-        h.assertTrue(rushesDe.contains(de.get("trial.celestialascent.rush.great") + ": alle zehn nacheinander, vom " + name.apply(de, all.get(0)) + " bis zum "
-                + name.apply(de, all.get(all.size() - 1))), "the German Great Rush's bosses: " + rushesDe);
-        h.assertTrue(rushes.contains("once you have defeated each of its bosses once") && rushes.contains("once you have won the other three rushes at any tier"),
+        h.assertTrue(rushes.contains(en.get("trial.celestialascent.rush.great") + ": all eleven in turn, from the " + name.apply(en, all.get(0)) + " to the "
+                + name.apply(en, last)), "the Great Rush's bosses: " + rushes);
+        // German: the last boss in the dative ("bis zum Ersten Aufgestiegenen"), not his name's nominative ("Erster Aufgestiegener").
+        h.assertTrue(rushesDe.contains(de.get("trial.celestialascent.rush.great") + ": alle elf nacheinander, vom " + name.apply(de, all.get(0))
+                + " bis zum Ersten Aufgestiegenen"), "the German Great Rush's bosses: " + rushesDe);
+        h.assertTrue(rushes.contains("once you have defeated each of its bosses once")
+                && rushes.contains("once you have won the other three rushes at any tier and defeated the First Ascendant once"),
                 "the unlocks (Rush.unlocked): " + rushes);
-        h.assertTrue(rushesDe.contains("sobald du jeden seiner Bosse einmal besiegt hast") && rushesDe.contains("sobald du die anderen drei Anstürme auf beliebiger Stufe gewonnen hast"),
+        h.assertTrue(rushesDe.contains("sobald du jeden seiner Bosse einmal besiegt hast")
+                && rushesDe.contains("sobald du die anderen drei Anstürme auf beliebiger Stufe gewonnen und den Ersten Aufgestiegenen einmal besiegt hast"),
                 "the German unlocks: " + rushesDe);
         // The unlocks and the cap as the text states them, on a player (Rush.unlocked, Rush.cap): each boss of a region
-        // killed once opens its rush and no other; the three region rushes won, at any tiers, open the Great Rush; the cap is
+        // killed once opens its rush and no other; the three region rushes won, at any tiers, and his kill open the Great Rush; the cap is
         // the lowest tier unlocked among the rush's bosses.
         ServerPlayer reader = TrialTestKit.playerOnFloor(h, new net.minecraft.world.phys.Vec3(8.5, 2, 8.5));
         TrialTestKit.unlock(reader, Rush.TITANS, 0);
@@ -907,7 +913,9 @@ public final class GuideTests {
         com.celestialascent.trial.TrialProgress.recordWin(reader, Rush.EMPIRE_ABYSS, AscensionTier.III);
         h.assertFalse(Rush.GREAT.unlocked(reader), "two region rushes won");
         com.celestialascent.trial.TrialProgress.recordWin(reader, Rush.STARS, AscensionTier.V);
-        h.assertTrue(Rush.GREAT.unlocked(reader), "the three region rushes won, at any tiers, open the Great Rush");
+        h.assertFalse(Rush.GREAT.unlocked(reader), "the three region rushes won, but not him");
+        com.celestialascent.progress.Progress.recordKill(reader, last);
+        h.assertTrue(Rush.GREAT.unlocked(reader), "the three region rushes won, at any tiers, and his kill open the Great Rush");
         List<ResourceLocation> titans = Rush.TITANS.bosses();
         for (ResourceLocation b : titans) com.celestialascent.boss.ascension.AscensionProgress.set(reader, b, 3);
         com.celestialascent.boss.ascension.AscensionProgress.set(reader, titans.get(0), 4);

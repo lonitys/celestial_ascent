@@ -66,7 +66,7 @@ public final class TrialPlayerTests {
         return out;
     }
 
-    /** Decision D2: a regional rush opens with every one of its bosses killed once; the Great Rush with the other three won. */
+    /** Decision D2: a regional rush opens with every one of its bosses killed once; the Great Rush with the other three won and his kill. */
     @GameTest(template = CoreTests.FLOOR, batch = UNLOCK)
     public static void rushesOpenWithTheirKillsAndWins(GameTestHelper h) {
         ServerPlayer p = TrialTestKit.playerOnFloor(h, new Vec3(8.5, 2, 8.5));
@@ -84,7 +84,9 @@ public final class TrialPlayerTests {
         TrialProgress.recordWin(p, Rush.EMPIRE_ABYSS, AscensionTier.V);
         h.assertFalse(Rush.GREAT.unlocked(p), "two rushes won");
         TrialProgress.recordWin(p, Rush.STARS, AscensionTier.II);
-        h.assertTrue(Rush.GREAT.unlocked(p), "the three rushes won, at any tier");
+        h.assertFalse(Rush.GREAT.unlocked(p), "the three rushes won, but not him");
+        Progress.recordKill(p, id("first_ascendant"));
+        h.assertTrue(Rush.GREAT.unlocked(p), "the three rushes won, at any tier, and his kill");
         h.succeed();
     }
 

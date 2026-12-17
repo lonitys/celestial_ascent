@@ -50,7 +50,7 @@ public final class FirstAscendantTests {
         return Math.toDegrees(Math.acos(Math.max(-1, Math.min(1, cos))));
     }
 
-    /** He is the ladder's last boss with his provisional row, his drops, his summon, his tag, his colour and The Crown; the Great Rush leaves him out in B3a. */
+    /** He is the ladder's last boss with his provisional row, his drops, his summon, his tag, his colour and The Crown; the Great Rush ends with him. */
     @GameTest(template = CoreTests.FLOOR, batch = SKELETON)
     public static void heJoinsTheLadder(GameTestHelper h) {
         List<String> ladder = BossReference.BOSSES;
@@ -82,7 +82,9 @@ public final class FirstAscendantTests {
         CoreTests.eq(h, 0xF2D58A, CelestialBoss.accentColor("first_ascendant"), "pale gold (decision E4d)");
         CoreTests.eq(h, 0x963CFF, CelestialBoss.accentColor("void_sovereign"), "the ten keep their colours");
         CoreTests.eq(h, 0x7FE6F5, CelestialBoss.accentColor("frost_titan"), "the ten keep their colours");
-        h.assertFalse(Rush.GREAT.bosses().contains(ID), "the Great Rush leaves him out in B3a (B3b builds his act)");
+        CoreTests.eq(h, ID, Rush.GREAT.bosses().get(Rush.GREAT.bosses().size() - 1), "the Great Rush's last boss: him");
+        h.assertFalse(Rush.TITANS.bosses().contains(ID) || Rush.EMPIRE_ABYSS.bosses().contains(ID) || Rush.STARS.bosses().contains(ID),
+                "in no regional rush");
 
         Constellations.Entry crown = Constellations.ALL.stream().filter(c -> c.boss().equals(ID)).findFirst().orElseThrow();
         CoreTests.eq(h, "crown", crown.key(), "The Crown");

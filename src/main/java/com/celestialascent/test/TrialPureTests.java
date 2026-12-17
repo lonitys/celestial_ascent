@@ -49,9 +49,9 @@ public final class TrialPureTests {
         CoreTests.eq(h, ids("frost_titan", "tide_titan", "storm_titan", "magma_titan"), Rush.TITANS.bosses(), "the Titans in ladder order");
         CoreTests.eq(h, ids("sentinel_construct", "ender_colossus", "void_sovereign"), Rush.EMPIRE_ABYSS.bosses(), "Empire & Abyss in ladder order");
         CoreTests.eq(h, ids("astral_seraph", "nebula_leviathan", "sun_herald"), Rush.STARS.bosses(), "the Stars in ladder order");
-        CoreTests.eq(h, BossReference.BOSSES.stream().filter(id -> !id.equals("first_ascendant")).map(TrialPureTests::id).toList(), Rush.GREAT.bosses(),
-                "the Great Rush: the whole ladder but the First Ascendant (B3a; B3b adds his act)");
-        CoreTests.eq(h, id("void_sovereign"), Rush.GREAT.bosses().get(Rush.GREAT.bosses().size() - 1), "the Great Rush ends with the Void Sovereign");
+        CoreTests.eq(h, BossReference.BOSSES.stream().map(TrialPureTests::id).toList(), Rush.GREAT.bosses(), "the Great Rush: the whole ladder");
+        CoreTests.eq(h, 11, Rush.GREAT.bosses().size(), "eleven bosses");
+        CoreTests.eq(h, id("first_ascendant"), Rush.GREAT.bosses().get(Rush.GREAT.bosses().size() - 1), "the Great Rush ends with the First Ascendant");
         Set<ResourceLocation> regional = new HashSet<>();
         int sum = 0;
         for (Rush r : List.of(Rush.TITANS, Rush.EMPIRE_ABYSS, Rush.STARS)) {

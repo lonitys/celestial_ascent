@@ -26,6 +26,11 @@ public final class TrialRecords extends SavedData {
     public static final String NAME = "celestialascent_trial_records";
     /** Times kept per rush and tier. */
     public static final int KEEP = 5;
+    /**
+     * The save's version: 2 since the Great Rush holds the First Ascendant (B3b). A save below it holds Great Rush times of
+     * ten bosses (previews 10 to 12), which {@link #load} drops once; the next save writes 2.
+     */
+    public static final int VERSION = 2;
     private static final Factory<TrialRecords> FACTORY = new Factory<>(TrialRecords::new, TrialRecords::load, null);
 
     /** One time: ticks from the first boss's spawn to the last boss's death, and the winners' names. */
@@ -98,6 +103,7 @@ public final class TrialRecords extends SavedData {
             t.put("Entries", entries);
             lists.add(t);
         });
+        tag.putInt("Version", VERSION);
         tag.put("Best", lists);
         return tag;
     }
@@ -105,9 +111,14 @@ public final class TrialRecords extends SavedData {
     /** Public for the reload tests (ArenaEditData's pattern). */
     public static TrialRecords load(CompoundTag tag, HolderLookup.Provider registries) {
         TrialRecords r = new TrialRecords();
+        boolean before = tag.getInt("Version") < VERSION; // a Great Rush of ten: its times go
         for (Tag t : tag.getList("Best", Tag.TAG_COMPOUND)) {
             CompoundTag c = (CompoundTag) t;
             if (!c.contains("Key", Tag.TAG_STRING)) continue; // a list for no rush and tier
+            if (before && c.getString("Key").startsWith(Rush.GREAT.key() + "/")) {
+                r.setDirty(); // dropped once: the next save writes the version
+                continue;
+            }
             List<Entry> list = new ArrayList<>();
             for (Tag e : c.getList("Entries", Tag.TAG_COMPOUND)) {
                 CompoundTag et = (CompoundTag) e;
