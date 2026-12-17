@@ -11,10 +11,11 @@ each, shown only in its realm's phase (FirstAscendant.toggledBones / boneShown, 
 dark. His plates (``PLATES``) show in his four realms and shrink away in his break; his ascended form's parts
 (``ASCENDED_PARTS``: the wings and the halo) grow in over it and show in stage 5 (B3b decision H): two tiers of feathers
 on each wing, the primaries raised high in a V to the height of his crown, the secondaries nearly level behind them, and
-a nimbus framing the crown; every clip that shows the wings keeps them out of his body (``wing_check``). The riposte's glow (``RIPOSTE``, a sheath of white light over the blade) shows only in its
-window (final review M2), every visible texel of it glow-masked (``validate``), so it burns full-bright. All of them and
-the gems cast no ambient occlusion, so the texture is right whichever of them shows. One texture for every stage
-(decision E4c: gen_stages.py has no entry for him).
+a nimbus framing the crown; every clip that shows the wings keeps them out of his body (``wing_check``). The riposte's
+glow (``RIPOSTE``, a sheath of white light over the blade) shows only in its window (final review M2), every visible
+texel of it glow-masked (``validate``), so it burns full-bright. All of them and the gems cast no ambient occlusion, so
+the texture is right whichever of them shows. One texture for every stage (decision E4c: gen_stages.py has no entry for
+him).
 
 **The rest pose** (``REST``, the bones' rest rotations; every clip keys on top of it): the sword arm hangs a little
 forward and out with the forearm bent, the fist before his right hip; the sword (authored point down, its flats to the
@@ -290,7 +291,10 @@ def glow_unlit(g, rgba, glow, bones=RIPOSTE):
 # - reported, not refused: feathers in front of the cape's middle panels (between the cape and his back: its keys
 #   swing it back past the feathers near the shoulder blades), and feathers through the halo's ring (within WING_HALO
 #   of its plane, on its opaque texels; the renderer spins it in that plane).
-# GeckoLib's blends between clips are not sampled: they lerp the wing bones between two poses the check has seen.
+# GeckoLib's blends between clips are not sampled here. They lerp his trunk, arms and head as well as the wings, so a
+# mid-blend pose is not one the check has seen; measured outside the build on every seam that leaves or enters a winged
+# clip without a pop (each source frame a tick apart, at a quarter, half and three quarters of the blend: 6120 poses),
+# the worst is 0.013 behind his back (Wing Gale cut into the stagger or the death).
 WING_PARTS = {"head": ("head", "crown"),
               "arms": ("right_arm", "right_forearm", "right_hand", "left_arm", "left_forearm", "left_hand"),
               "legs": ("right_leg", "right_shin", "right_foot", "left_leg", "left_shin", "left_foot"),

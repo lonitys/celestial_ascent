@@ -474,7 +474,6 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
             Map.entry("attack.four_realm_beam", List.of("stagger")),
             Map.entry("attack.final_ascension", List.of("stagger", "death")),
             Map.entry("attack.elemental_cascade_giant", List.of("stagger", "death")),
-            Map.entry("attack.starfall_giant", List.of("stagger")),
             Map.entry("attack.blink_chain_giant", List.of("stagger")),
             Map.entry("attack.void_grasp_giant", List.of("stagger")),
             Map.entry("phase", List.of("phase2", "phase4", "phase5", "death")),

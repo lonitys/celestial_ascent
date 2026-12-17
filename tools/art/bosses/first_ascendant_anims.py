@@ -33,14 +33,14 @@ frames a second before them (``LATE_FRAME``), into the loops of its realms and i
 take the blade below the floor or deeper than BODY_TOL into him, and one between postures or out of a loop or an
 attack's end may sweep it at most SWEEP_MAX beyond its shortest turn. The postures' sword triples (``POSE``) clear all
 of theirs. A cut lands mid-swing, which no single first frame clears from every frame of every attack: the death's and
-the change into Ender's lift the blade (``DEATH_SWORD``, ``PHASE_OPEN``), which clears 36 of the 95 cut seams with the
-realm changes', the break's and the stagger's own first frames. The other 59 the Java side pops instead of blending
+the change into Ender's lift the blade (``DEATH_SWORD``, ``PHASE_OPEN``), which clears 37 of the 95 cut seams with the
+realm changes', the break's and the stagger's own first frames. The other 58 the Java side pops instead of blending
 (FirstAscendant.CUT_POPS, CelestialBoss.cutBlendTicks; exported to the timings, ``CUT_POPS`` here): every cut into the
-stagger but Starfall's, the pulse's, Wing Gale's, Crown Dive's and Shadow Echo's, and the worst blend of them would
-have taken the blade 14.4 below the floor (Blink Chain into the stagger) and 6.2 into him (the crescent into the
-stagger). His break's cuts and his ascended moves' cuts into the stagger and the death pop where the check refuses
-them. So does an attack that ends early into a loop (the target lost), always, and the pulse at every end (its clip
-outlasts it). What that leaves, not checked here:
+stagger but the knight's Starfall's and the giant's, the pulse's, Wing Gale's, Crown Dive's and Shadow Echo's, and the
+worst blend of them would have taken the blade 14.4 below the floor (Blink Chain into the stagger) and 6.2 into him
+(the crescent into the stagger). His break's cuts and his ascended moves' cuts into the stagger and the death pop where
+the check refuses them. So does an attack that ends early into a loop (the target lost), always, and the pulse at every
+end (its clip outlasts it). What that leaves, not checked here:
 
 - a pop, and a scene clip that runs up to 5 ticks ahead of the effects the server times to it, in those cuts only;
 - a normal end blends from the frame the client shows as "main" takes over, which it judges by its own clock: a stop
@@ -795,8 +795,6 @@ def seams(anims):
     for combo in TIMINGS.data["combos"]:
         clips = [TIMINGS.attack(i).clip for i in combo["links"]]
         for a, b in zip(clips, clips[1:]):
-            if a is None or b is None:   # a link that plays no clip (noAnimation) has no seam
-                continue
             out.append(("end", a, end(a), b, True))
     return out
 
@@ -1614,8 +1612,9 @@ def anim_elemental_cascade_giant():
 def anim_starfall_giant():
     """Starfall, giant: the blade raised to the sky from 10 through the whole fall; on each wave (18, 32, 46, Java's beats)
     it is pumped skyward as he arches and his wings beat forward, and his open left hand sweeps down toward the marked
-    islands (to his left, before him, to his right), his right wing drawn back as the last turns him to his right; the
-    guard back by 58."""
+    islands, to his left, before him, then to his right (B3a's Starfall's calls), his trunk turning against each: on the
+    last it turns to his left, his right wing drawn back clear of the sword arm. The guard back by 58, the fist high
+    before him on the way down (54), so a stagger cutting the fall blends (no pop)."""
     c = attack_clip("starfall_giant", 18, 30, 14, ends=(4, 58))
     waves = ATTACKS.beat(c.name, "waves", (18, 32, 46))
     hold_guard(c)
@@ -1625,21 +1624,23 @@ def anim_starfall_giant():
     torso, hip = [(0, Z), (10, (-6, 0, 0))], [(0, Z), (10, (0, 0.4, 0))]
     raised = ((-150, 0, -30), (-20, 0, 0))
     left = [(0, R0), (10, raised)]
-    for at, (reach, yaw) in zip(waves, ((((-40, 0, -50), (-10, 0, 0)), 14), (((-70, 0, -10), (-10, 0, 0)), 0),
-                                        (((-60, 0, 20), (-20, 0, 0)), -14))):
+    # the left hand's three calls: B3a's Starfall's spots raised 3 for his guard (to his left, before him, to his right),
+    # his trunk turning against each
+    calls = (((12, 26, -10), 14), ((5, 26, -13), 0), ((-2, 27, -11), -14))
+    for at, (spot, yaw) in zip(waves, calls):
         right += [(at - 3, high), (at, pump, "out"), (at + 6, high)]
         blades += [(at - 3, SKY), (at, SKY, "out"), (at + 6, SKY)]
         torso += [(at - 3, (2, 0, 0)), (at, (-14, 0, 0), "out"), (at + 6, (6, yaw, 0), "out"), (at + 10, (0, yaw * 0.4, 0))]
         hip += [(at - 3, (0, -0.6, 0)), (at, (0, 0.6, 0), "out"), (at + 6, (0, -0.4, 0)), (at + 10, (0, 0, 0))]
-        left += [(at - 3, raised), (at + 6, reach, "out"), (at + 10, raised)]
+        left += [(at - 3, raised), (at + 6, At(spot, (-50, 0, -20, -5)), "out"), (at + 10, raised)]
     rots(c, {"torso": torso + [(58, Z), (62, Z)], "neck": [(0, Z), (10, (6, 0, 0)), (50, (6, 0, 0)), (58, Z), (62, Z)]})
     hip_t = T(*(hip + [(58, Z), (62, Z)]))
     legs(c, hip=hip_t, feet=hover_feet(follow=hip_t))
-    arm(c, "right", right + [(54, At((-11, 39, -6), (-140, 0, 10, -60))), (58, R0), (62, R0)])
+    arm(c, "right", right + [(54, At((-10, 43, -10), (-140, 0, 10, -60))), (58, R0), (62, R0)])
     blade(c, blades + [(54, Aim(_phase_mid(3))), (58, BASE), (62, BASE)])
     arm(c, "left", left + [(58, R0), (62, R0)])
-    # his wings beaten forward on each pump (y forward, z a little up); the right one drawn back instead as the last
-    # call turns him to his right (clear of the sword arm)
+    # his wings beaten forward on each pump (y forward, z a little up); the right one drawn back instead as his trunk
+    # turns to his left on the last call (clear of the sword arm)
     wing = [(0, Z)]
     for at in waves:
         wing += [(at - 3, Z), (at, (0, -12, 4), "out"), (at + 6, Z)]

@@ -369,7 +369,6 @@
     "attack.riposte_stance": ["stagger", "phase4", "phase5"],
     "attack.star_crescent": ["stagger", "phase3", "phase4", "phase5", "death"],
     "attack.starfall": ["phase5", "death"],
-    "attack.starfall_giant": ["stagger"],
     "attack.verdict": ["stagger", "phase2", "phase3", "phase4", "phase5", "death"],
     "attack.void_grasp": ["stagger", "phase4", "phase5"],
     "attack.void_grasp_giant": ["stagger"],
