@@ -58,9 +58,9 @@ import java.util.UUID;
 
 /**
  * The attack survey (B1 spec §4: "the victim stands in every attack's area"; recorded: "the damage each attack deals, and
- * the damage over time per second (stacked hazards included)"), plan Task 20. One test per boss, each in its own bench
- * batch ({@code bench_survey_<boss>}, run only with {@code -Pbench}), on 2.0 only: Task 22 copies the fight bench into
- * 1.1.0, not this.
+ * the damage over time per second (stacked hazards included)"). One test per boss, each in its own bench
+ * batch ({@code bench_survey_<boss>}, run only with {@code -Pbench}), on 2.0 only: the fight bench's copy in
+ * 1.1.0 leaves this out.
  * <p>
  * <b>The victim</b> is a survival test player in no armor, so a row reads an attack's raw damage, as
  * {@link BossReference}'s typical hit is meant (the gear score puts it through the armor formula), with 1024 max health
@@ -119,10 +119,10 @@ import java.util.UUID;
  * <b>The capped hit</b> ({@code cappedShare}): what one player hit far above the 8 % cap really takes from a fresh boss
  * through the real {@code hurt} path (its armor, its own cuts), as a share of its effective max health, at legacy tuning
  * with one participant (the gear multipliers x1, no safety net, no ward, checked). The armor formula weighs a hit by its
- * size, so the share depends on the boss's max health: this is Standard's, one player. Task 23 decides the poise share
- * with it.
+ * size, so the share depends on the boss's max health: this is Standard's, one player. The poise share (BALANCE.md) is
+ * set with it.
  * <p>
- * <b>Log</b> (Task 21 reads it), one line per stage's ambient, one per attack and one per boss:
+ * <b>Log</b> (the reference rows are read from it), one line per stage's ambient, one per attack and one per boss:
  * <pre>
  * [Survey] boss=&lt;id&gt; stage=&lt;0-3&gt; hazard=ambient maxHit= total= avg= dps= hits= adds= addsHit= ticks= [also=] [note=]
  * [Survey] boss=&lt;id&gt; stage=&lt;0-3&gt; attack=&lt;id&gt; maxHit= total= worst= dps= after= dot= hits= adds= addsHit= length= last= ticks=
@@ -621,7 +621,7 @@ public final class AttackSurvey {
     /**
      * The capped hit on a fresh boss in its first stage (and its moveset, for the jobs): one player hit far above the 8 %
      * cap through the real hurt path, with the gear multipliers at x1 and no safety net (legacy tuning), and no ward up:
-     * neither the projectile ward nor the Astral Seraph's pillars (its 0.7 is Task 23's own factor).
+     * neither the projectile ward nor the Astral Seraph's pillars (the pillars' 0.7 is a factor of their own).
      */
     private static void cappedHit(GameTestHelper h, Survey s) {
         CelestialBoss first = spawnInStage(h, s.type, 0);
@@ -900,7 +900,7 @@ public final class AttackSurvey {
 
     /**
      * The boss's summary line, then the pin: the survey fails when its typical hit is more than 0.5 off the one in
-     * {@link BossReference} (set from this survey by plan Task 21; the gear score's defense reads it). The tier V survey
+     * {@link BossReference} (set from this survey; the gear score's defense reads it). The tier V survey
      * (B2a) checks the one-shot cap instead ({@link #capProblems}).
      */
     private static void finish(GameTestHelper h, Survey s) {
@@ -937,7 +937,7 @@ public final class AttackSurvey {
         }
         double pinned = BossReference.row(s.bossId).typicalHit();
         if (Math.abs(typical - pinned) > 0.5) {
-            h.fail(s.bossId + ": typical hit " + typical + ", BossReference says " + pinned + " (plan Task 21)");
+            h.fail(s.bossId + ": typical hit " + typical + ", BossReference says " + pinned + " (measure again and update BossReference)");
             return;
         }
         h.succeed();

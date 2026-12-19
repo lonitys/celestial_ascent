@@ -273,11 +273,11 @@ public final class TrialFlow {
     }
 
     /**
-     * The arrival's end, before the first boss (Task 17 fix): what a crashed run left at the slot goes. After a crash the
+     * The arrival's end, before the first boss: what a crashed run left at the slot goes. After a crash the
      * runs are aborted at the start, before the arena's entities have loaded, so that run's end swept nothing, and its
      * items, XP orbs and minions came back with its chunks. By now the run's chunks have been force-loaded for the whole
      * arrival and their entities are in: every entity but a player is swept, and the items and XP orbs are discarded, but
-     * for what belongs to the run's own players (Task 19 fix): the stacks they threw (one handed to a friend while
+     * for what belongs to the run's own players: the stacks they threw (one handed to a friend while
      * arriving), their projectiles (a trident thrown, an ender pearl in flight in the arrival's last tick) and the animals
      * they own (a tamed pet); and, as at the pause, every trident a player may pick up, vehicle, armor stand and hanging
      * entity (TrialArena.sweep given the roster: a crashed run's one stays until this run's end).
@@ -350,7 +350,7 @@ public final class TrialFlow {
         }
         run.fighting(boss.getUUID(), now); // before it joins: the join check (TrialEvents) knows it
         if (level.addFreshEntity(boss)) {
-            run.spawned(now); // the clock starts at the first boss's own spawn, not at a refused one (Task 17 fix)
+            run.spawned(now); // the clock starts at the first boss's own spawn, not at a refused one
             return;
         }
         int refusals = run.spawnRefused();
@@ -380,7 +380,7 @@ public final class TrialFlow {
      * wins), the best times (D16), the lines. The winners are the players held at the last boss's death and online now:
      * one who died during its death scene too (all of it owed, TrialRewards.give); one who logged out meanwhile gets
      * nothing. A winner already out of the arena (who gave up by the beacon, or died and respawned at the altar, during
-     * the death scene) gets what did not fit at once (Task 19 fix). A ZENITH run (B3a decision D1) pays no Trial rewards
+     * the death scene) gets what did not fit at once. A ZENITH run (B3a decision D1) pays no Trial rewards
      * and keeps no best times, and sends no rush line: it only goes to RETURNING with the arena swept and the winners'
      * leftovers delivered, as his loot was handed out at his death.
      */
@@ -420,7 +420,7 @@ public final class TrialFlow {
     }
 
     /**
-     * After a winner's pay, what is owed to them handed over ({@link #deliverOwed}, Task 19 fix): at once to a winner
+     * After a winner's pay, what is owed to them handed over ({@link #deliverOwed}): at once to a winner
      * already out of the arena, who would otherwise wait for their next login, respawn or return; kept owed for one still
      * in it, until the return. An exception (another mod's listener on the drop at their feet) is logged, as in
      * {@link #paySafely}.
@@ -520,8 +520,8 @@ public final class TrialFlow {
      * player, whose respawn does it) once they are out of every arena: a player whose return failed, still in an arena
      * dimension (the Trial's or the Zenith's: Travel.arenaDimension) or a running arena, keeps it owed for their next
      * return, respawn or login, as its rest would be dropped
-     * where the run's end sweeps (the once-only trophy and star with it). Every delivery of owed items goes through here
-     * (Task 19 fix): the returns, the respawn point, the login (TrialEvents.welcome), a win's payout, an abort's refund.
+     * where the run's end sweeps (the once-only trophy and star with it). Every delivery of owed items goes through here:
+     * the returns, the respawn point, the login (TrialEvents.welcome), a win's payout, an abort's refund.
      */
     static void deliverOwed(ServerPlayer p) {
         if (Travel.arenaDimension(p.level().dimension()) || TrialRuns.get(p.server).arenaAt(p.level(), p.blockPosition())) return;
@@ -619,7 +619,7 @@ public final class TrialFlow {
 
     /**
      * The Return Beacon (decision D14): a first use asks again; a real second use within the timings' window takes the
-     * player out and back to the altar (TrialRun.confirmGiveUp: the repeats of a held use key are none, Task 17 fix);
+     * player out and back to the altar (TrialRun.confirmGiveUp: the repeats of a held use key are none);
      * after a win one use does. The run fails only when nobody is left (the flow's next step). A player in an arena
      * dimension (the Trial's or the Zenith's) in no run goes to their respawn point.
      */

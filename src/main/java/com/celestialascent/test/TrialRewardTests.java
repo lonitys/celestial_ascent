@@ -134,7 +134,7 @@ public final class TrialRewardTests {
     }
 
     /**
-     * Task 18 fix: the creative tab (and JEI with it) shows all 20 rush trophies, Titans to Great, tiers I to V each, right
+     * The creative tab (and JEI with it) shows all 20 rush trophies, Titans to Great, tiers I to V each, right
      * after the plain one (the splitters' way: CAReg.TAB_EXTRAS); built as a client builds the tab, so no stack comes twice.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TROPHY)
@@ -161,7 +161,7 @@ public final class TrialRewardTests {
     }
 
     /**
-     * Task 18 fix: the rush trophy's resources are all there. Its generated blockstate has a variant for every facing, rush
+     * The rush trophy's resources are all there. Its generated blockstate has a variant for every facing, rush
      * and tier (4 x 4 x 5 = 80), each naming its rush's model; that model, the item model's parent and overrides, and every
      * model of the mod they name as a parent exist, and so does every texture of the mod those models name. Read from the
      * classpath (the server's resource manager holds data, not assets), as the Trial Stone's blockstate test does.
@@ -593,7 +593,7 @@ public final class TrialRewardTests {
     }
 
     /**
-     * Task 19 fix: a winner already out of the arena at the payout (they gave up by the beacon during the last boss's death
+     * A winner already out of the arena at the payout (they gave up by the beacon during the last boss's death
      * scene, so they stand at the altar) gets what did not fit at once, not at a later login: with a full inventory the
      * trophy, the star and the coins land at their feet by the altar right after the payout, nothing stays owed and nothing
      * lies in the arena. A winner still in the arena keeps the overflow owed (it would land where the run's end sweeps)
@@ -718,7 +718,7 @@ public final class TrialRewardTests {
     }
 
     /**
-     * Task 19 fix, as the Task 21 fix has it: a payment cut short (the inventory throws as the first coin stack goes in)
+     * A payment cut short (the inventory throws as the first coin stack goes in)
      * owes what was not given (the coin stack's rest and every stack after it), so the stacks held and owed are one win's
      * rewards, nothing lost and nothing twice. The first win's claim is spent, its trophy and star being held by then, so
      * the next win at that rush and tier pays no second trophy or star; and the win is recorded all the same (the rush's
@@ -762,7 +762,7 @@ public final class TrialRewardTests {
     }
 
     /**
-     * Task 21 fix: the inventory throws at the trophy itself. What a throwing inventory did not take is owed, and so is
+     * The inventory throws at the trophy itself. What a throwing inventory did not take is owed, and so is
      * every stack after it: the trophy and the star are owed (nothing held), so the claim is spent with them (left unset,
      * the next win would pay a second trophy and star on top of the owed ones). The splitters and coins are owed too, the
      * win is recorded all the same (the rush's progress, each boss's win and kill), and the exception goes on.
@@ -805,7 +805,7 @@ public final class TrialRewardTests {
     }
 
     /**
-     * Task 23 fix 2: the inventory throws at the trophy, and the claim run after it throws as well (a broken mod's hook; a
+     * The inventory throws at the trophy, and the claim run after it throws as well (a broken mod's hook; a
      * player's attachment write cannot be made to throw, so the test hands giveAll a claim that does). The inventory's
      * exception is the one that goes on, the claim's added to it as suppressed (not the other way round, which would hide
      * the cause); the owing ran before the claim, so the trophy, the star and the coins are all owed.

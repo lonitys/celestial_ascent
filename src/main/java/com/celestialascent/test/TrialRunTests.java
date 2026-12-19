@@ -111,7 +111,7 @@ public final class TrialRunTests {
 
     /**
      * Decision D4 and D6: every refusal names why and takes nothing (the starter's seals stay as they were); one run per
-     * altar; one run per player; a starter in another level than the altar's is refused (Task 14 fix). Every start goes
+     * altar; one run per player; a starter in another level than the altar's is refused. Every start goes
      * through the kit's (final fix), so one that started after all is ended when the test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_start_refusals", timeoutTicks = 100)
@@ -278,7 +278,7 @@ public final class TrialRunTests {
     };
 
     /**
-     * Task 14 fix: a teleport that throws for one player (a broken listener on their dismount: the teleport takes them off
+     * A teleport that throws for one player (a broken listener on their dismount: the teleport takes them off
      * their pig first) stops neither the others' teleports nor the run, which stays registered with what was paid.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_start_guarded", timeoutTicks = 100)
@@ -356,7 +356,7 @@ public final class TrialRunTests {
     }
 
     /**
-     * Task 16 fix: a return that throws for one player as the flow drops them from the arena's box (a broken listener on
+     * A return that throws for one player as the flow drops them from the arena's box (a broken listener on
      * their dismount: the teleport takes them off their pig first) crashes neither the server's tick nor the others'
      * return: logged, that player out of the run all the same, the other one back at the altar, the run going on.
      */
@@ -575,8 +575,8 @@ public final class TrialRunTests {
 
     /**
      * Decision D13: nobody left in the arena while bosses remain: the run fails, its boss goes, the costs are spent, the
-     * roster is told. The player who stepped out of the arena's box in its level is brought back to the altar (Task 15:
-     * in the trial dimension, out of the box is the void).
+     * roster is told. The player who stepped out of the arena's box in its level is brought back to the altar (in the
+     * trial dimension, out of the box is the void).
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_flow_failure", timeoutTicks = 200)
     public static void runFailsWhenNobodyIsLeft(GameTestHelper h) {

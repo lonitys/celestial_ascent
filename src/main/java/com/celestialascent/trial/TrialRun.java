@@ -69,8 +69,8 @@ public final class TrialRun {
     }
 
     /**
-     * The fewest ticks between a use of the beacon and the use before it for that use to count as a second one (Task 17
-     * fix): the client repeats a block's use every 4 ticks while the use key is held, so a press of a fifth of a second
+     * The fewest ticks between a use of the beacon and the use before it for that use to count as a second one:
+     * the client repeats a block's use every 4 ticks while the use key is held, so a press of a fifth of a second
      * would otherwise be both uses, and the player out before reading "use again".
      */
     public static final int MIN_GAP = 10;
@@ -261,7 +261,7 @@ public final class TrialRun {
     }
 
     /**
-     * A boss joined (its spawn went through): the clock starts with the first (decision D8; Task 17 fix: the first boss's
+     * A boss joined (its spawn went through): the clock starts with the first (decision D8; the first boss's
      * refused spawns add nothing to the time), and the refusals count from zero again.
      */
     public void spawned(long now) {
@@ -347,7 +347,7 @@ public final class TrialRun {
     }
 
     /**
-     * A use of the beacon (decision D14, Task 17 fix). One within {@link #MIN_GAP} of the player's use before is a
+     * A use of the beacon (decision D14). One within {@link #MIN_GAP} of the player's use before is a
      * {@link GiveUp#REPEAT}: the client repeats the use every 4 ticks while the key is held, so it is no second use; it
      * keeps the window's start and only moves the latest use on, so a key held for any time gives up nothing. A use at
      * least {@link #MIN_GAP} after the one before (the key let go between) and within the timings' window from the first

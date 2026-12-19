@@ -46,8 +46,8 @@ import java.util.UUID;
 public class RealmSeal extends LivingEntity {
     /**
      * Its health at tier I, solo, Standard (decision G); {@link #healthFor} scales it by his group, his tier and his
-     * preset only. 26: the hardest case (one player, tier V at x1.8, Finale at x1.25) is 58.5, three of his reference
-     * gear's hits (20) a seal, twelve for the four within the charge.
+     * preset only. 26: the hardest case (one player, tier V at the default config's x1.8, Finale at x1.25) is 58.5,
+     * three of his reference gear's hits (20) a seal, twelve for the four within the charge.
      */
     public static final float SEAL_BASE = 26f;
     /** How far it is drawn, times the client's entity-distance setting: the whole arena, even at that setting's least. */

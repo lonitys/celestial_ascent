@@ -30,7 +30,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Boss animations (boss overhaul, Task 9): every boss's and minion's animation file has what its controllers play (the
+ * Boss animations (boss overhaul): every boss's and minion's animation file has what its controllers play (the
  * contract in {@link CelestialBoss}'s and {@link BossMinion}'s class docs), the main controller's priorities follow the
  * synced state (no animation outlives its scene or stagger), and the client's hurt flinch keeps its cooldown.
  */

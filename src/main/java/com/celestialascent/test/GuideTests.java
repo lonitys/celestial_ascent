@@ -992,7 +992,7 @@ public final class GuideTests {
         CoreTests.eq(h, 10, TrialRun.MIN_GAP, "the gap the text calls half a second");
         int window = TrialTimings.DEFAULT.giveUpWindow() / 20;
         h.assertTrue(beacon.contains("at the arena's south edge") && beaconDe.contains("am Südrand der Arena"), "the beacon's place: " + beacon);
-        // The gap from the latest use (TrialRun.confirmGiveUp, Task 17 fix), the window from the first (final fix: the text said "after the first" for both).
+        // The gap from the latest use (TrialRun.confirmGiveUp), the window from the first (final fix: the text said "after the first" for both).
         h.assertTrue(beacon.contains("at least half a second after the last click and at most " + window + " seconds after the first"),
                 "the beacon's gap and window: " + beacon);
         h.assertTrue(beaconDe.contains("frühestens eine halbe Sekunde nach dem letzten Klick und spätestens " + window + " Sekunden nach dem ersten"),

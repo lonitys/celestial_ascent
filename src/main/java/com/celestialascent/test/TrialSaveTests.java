@@ -364,7 +364,7 @@ public final class TrialSaveTests {
         CoreTests.eq(h, TrialRun.Phase.ARRIVING, run.phase(), "a new run arrives");
         CoreTests.eq(h, Set.of(a, b), run.active(), "every rostered player starts active");
         run.fighting(boss, 1005);
-        run.spawned(1005); // its join went through: the clock starts (Task 17 fix: not at fighting, which a refused join also calls)
+        run.spawned(1005); // its join went through: the clock starts (not at fighting, which a refused join also calls)
         run.seen(1290);
         run.died(1300);
         run.pausing(1610);
@@ -445,7 +445,7 @@ public final class TrialSaveTests {
     }
 
     /**
-     * Task 5 fix: every change of a run marks its TrialRuns dirty by itself (a forgotten setDirty in the flow would let a
+     * Every change of a run marks its TrialRuns dirty by itself (a forgotten setDirty in the flow would let a
      * stop or crash restore a stale phase, boss index or active set), for a run added and a run loaded; a removed run
      * marks nothing.
      */
@@ -477,7 +477,7 @@ public final class TrialSaveTests {
         h.succeed();
     }
 
-    /** Task 5 fix: add never overwrites the run at an altar (false, nothing added, the refused run not wired); another altar adds. */
+    /** TrialRuns.add never overwrites the run at an altar (false, nothing added, the refused run not wired); another altar adds. */
     @GameTest(template = CoreTests.FLOOR, batch = SAVES)
     public static void addNeverOverwritesARun(GameTestHelper h) {
         TrialRuns runs = new TrialRuns();
@@ -498,7 +498,7 @@ public final class TrialSaveTests {
         h.succeed();
     }
 
-    /** Task 5 fix: freeSlot is the lowest slot no run holds (a middle gap first) and reserves nothing; -1 with every slot taken. */
+    /** TrialRuns.freeSlot is the lowest slot no run holds (a middle gap first) and reserves nothing; -1 with every slot taken. */
     @GameTest(template = CoreTests.FLOOR, batch = SAVES)
     public static void freeSlotFillsGapsFirstAndRunsOut(GameTestHelper h) {
         TrialRuns runs = new TrialRuns();
@@ -515,7 +515,7 @@ public final class TrialSaveTests {
     }
 
     /**
-     * Task 5 fix: a saved run with a slot off the grid or without a level is dropped; an active player not on the roster
+     * A saved run with a slot off the grid or without a level is dropped; an active player not on the roster
      * is dropped; of two runs saved at one altar the first is kept.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SAVES)

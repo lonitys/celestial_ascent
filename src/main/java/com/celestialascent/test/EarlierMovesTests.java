@@ -214,7 +214,7 @@ public final class EarlierMovesTests {
     }
 
     /**
-     * Task 7's rule on a real boss's lists, the Frost Titan's slam ({@code phases(0, 1)}) and its stage-3 form slam_triple
+     * Tier III's earlier moves on a real boss's lists, the Frost Titan's slam ({@code phases(0, 1)}) and its stage-3 form slam_triple
      * ({@code phase(2)}): in its stage 2 (index 1) at tier III the slam drops and slam_triple comes; at tier I the other way
      * round; in its stage 1 (index 0) at tier III it still slams (one stage early, not two).
      */

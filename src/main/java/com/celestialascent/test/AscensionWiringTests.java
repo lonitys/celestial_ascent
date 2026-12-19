@@ -65,7 +65,7 @@ public final class AscensionWiringTests {
     }
 
     /**
-     * A tier reaches the boss's cached tuning at once (B2a Task 5 amendment): set before it joins the level (its summoning
+     * A tier reaches the boss's cached tuning at once: set before it joins the level (its summoning
      * block) or loaded with it, the next read already carries it, though a read at tier I came first, so no hit of its
      * first {@link CelestialBoss#SCALING_EVERY} ticks is dealt at tier I. Its first AI step then gives it the tier's health.
      */
@@ -187,7 +187,7 @@ public final class AscensionWiringTests {
         h.succeed();
     }
 
-    // ------------------------------------------------------------------ the Ender Colossus's guards (Task 23 fix)
+    // ------------------------------------------------------------------ the Ender Colossus's guards
 
     /** The guards' tests: the Colossus's AI runs its real stage change, so a batch of their own. */
     static final String GUARDS = "b2a_tier_guards";
@@ -195,7 +195,7 @@ public final class AscensionWiringTests {
     private static final float GUARD_BLOW = 4;
 
     /**
-     * A tier IV Colossus's guards hit at its tier (the coordinator's decision on Task 23): each guard its real stage change
+     * A tier IV Colossus's guards hit at its tier (B2a): each guard its real stage change
      * calls hits tier I's blow x1.75 (tier IV's damage), keeps tier I's health and its own tier I (not saved, no numeral
      * on its bar), and is capped by the Sentinel's row. A guard whose Colossus is not loaded (its record read back with a
      * Colossus that resolves to nothing) hits at tier I.

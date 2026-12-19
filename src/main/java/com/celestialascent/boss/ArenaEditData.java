@@ -236,7 +236,7 @@ public final class ArenaEditData extends SavedData {
      * one placed, as {@link #standingTag} reads it) and the position's original had no collision (air, or a cover such as
      * grass or a snow layer). A block a boss changed in place is not (a floor block reskinned: its original was the
      * floor). B3a's fall rescue lands on a reskinned floor, never on a pillar or a pylon the First Ascendant raised
-     * (ZenithArena.safeFloor, Task 12). Read from the record, so it answers while the boss is unloaded; false in an
+     * (ZenithArena.safeFloor). Read from the record, so it answers while the boss is unloaded; false in an
      * unloaded chunk.
      */
     public boolean raisedByBoss(ServerLevel level, BlockPos pos) {

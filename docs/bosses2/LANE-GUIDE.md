@@ -962,24 +962,25 @@ Spec: `docs/superpowers/specs/2026-12-09-endgame-b3-final-boss-design.md` (B3a p
 `docs/bosses2/BALANCE.md`, "B3a: the Zenith and the knight". A Zenith Sigil used on the Ascension Altar sends the
 starter, and everyone within 8 blocks who has beaten the Void Sovereign, to a throne arena of their own in
 `celestialascent:zenith`: a second kind of the Trial's runs. The First Ascendant fights there through four realm phases
-and, until B3b, dies at 40 % with his full loot. No custom payload, protocol unchanged (the Stars realm's dark sky and
-the blade's colour read synced entity data). The GameTest server has no mod dimension, so every Zenith call takes a
-`ServerLevel`, and the tests place the throne in the test overworld at far origins.
+and, since B3b, breaks at 40 % into his ascended form, the flying giant of the finale (§3.16). No custom payload,
+protocol unchanged (the Stars realm's dark sky and the blade's colour read synced entity data). The GameTest server has
+no mod dimension, so every Zenith call takes a `ServerLevel`, and the tests place the throne in the test overworld at
+far origins.
 
 | Call | Meaning |
 |---|---|
-| `TrialRun.Kind` (`RUSH`, `ZENITH`), `run.arena()`: `RunArena(kind, level, slot, centre)`, `ArenaKind` (`COLOSSEUM`, `ZENITH`) | A run's kind and its one arena; B3b turns that into one arena per stage for the Great Rush. The arena kind holds the template, box, arrival, boss spawn and placement, and `run.level()`, `slot()` and `centre()` read the arena. Saved flat in the run's tag: B2b's `Level`, `Slot` and `Centre`, plus `Arena` and `Kind`. A tag without them is a B2b colosseum rush. **New code reads a run's geometry through `run.arena()`, never through the colosseum's constants** |
+| `TrialRun.Kind` (`RUSH`, `ZENITH`), `run.arena()`: `RunArena(kind, level, slot, centre)`, `ArenaKind` (`COLOSSEUM`, `ZENITH`) | A run's kind and its one arena; B3b adds a second arena, reserved at the start, for the Great Rush's last act in the Zenith (`next`, §3.16). The arena kind holds the template, box, arrival, boss spawn and placement, and `run.level()`, `slot()` and `centre()` read the arena. Saved flat in the run's tag: B2b's `Level`, `Slot` and `Centre`, plus `Arena` and `Kind`. A tag without them is a B2b colosseum rush. **New code reads a run's geometry through `run.arena()`, never through the colosseum's constants** |
 | `RunTerms` (`RushTerms`, `zenith/ZenithTerms`), `TrialStart.tryStart(starter, altar, arena, terms, tier, grid, timings)` | What a kind of run asks of its start: its switch, its refusals (texts under `textPrefix()`: `trial.celestialascent.` or `zenith.celestialascent.`), who may go and who is told why not, and the payment, kept for a refund. The B2b signatures delegate with `RushTerms`. The Zenith has no switch: `ascension.trialEnabled` does not gate it |
 | `TrialRuns.freeSlot(ArenaKind)`, `runOf(CelestialBoss)`, `runLink(boss)`, `RunLinked` | Slots are counted per arena kind. A boss's run is found by its rush link (`rushRun`) or by its own (`RunLinked.runId`, the knight's: he has no rush flag, so his loot and records stay). **Every place that asks which run a boss belongs to asks `runOf`** |
 | `TrialFlow.runAltar(state)`, `Travel.ZENITH`, `Travel.arenaDimension(key)` | Either altar is a run's altar (for the stash and the respawn). The Trial and the Zenith are arena dimensions: no building, a player in no run goes to their respawn point, owed items wait |
-| `ZenithArena` (`place`, `island`, `box`, `inside`, `arrival`, `bossSpawn`, `lamp(realm)`, `safeFloor`, the constants), `ZenithBlocks`, `Realm` | The throne arena: a disc of radius 30.5 with seven islands planned on seams, four realm gates with lamps, the dais and the throne to the north, the pad and the beacon to the south. One template (`structure/zenith/throne.nbt`, written by `tools/make_zenith_arena.py`, whose constants mirror these) is placed fresh at every start on the Trial's grid in the Zenith. The box is radius 40, from the floor − 24 to C + 72 |
+| `ZenithArena` (`place`, `island`, `box`, `inside`, `arrival`, `bossSpawn`, `lamp(realm)`, `safeFloor`, the constants), `ZenithBlocks`, `Realm` | The throne arena: a disc of radius 30.5 with seven islands planned on seams, four realm gates with lamps, the dais and the throne to the north, the pad and the beacon to the south. One template (`structure/zenith/throne.nbt`, written by `tools/make_zenith_arena.py`, whose constants mirror these) is placed fresh at every start on the Trial's grid in the Zenith. The box is radius 46 (40 in B3a: B3b widened it for his aerial finale, whose soft edge pushes fliers back past 40 and holds them at 42, §3.16), from the floor − 24 to C + 72 |
 | `ZenithStart.start(player, altarPos)` (the tests' seam `startAtAltar`), `AscensionAltarBlock` | The start: the altar used with a sigil in the main hand. Sneak + use cycles his tier (the altar is a B2a summoning block now); any other use opens the station |
-| `ascendant/SkyBinding` (`tick`, `bound`, `forget`, `MODIFIER`), `zenith/FallRescue` (`tick`, `pay`, `GUARD`), `ZenithEvents` | The bound sky: a transient −1 `ADD_MULTIPLIED_TOTAL` on `CREATIVE_FLIGHT`, flight set down, glides stopped, its line at most every 40 ticks; never for creative or spectator players, and gone at stage 5 and once the fight is over (his death, the return). The fall rescue: below the floor − 12, a run's player goes to the nearest safe floor and takes `min(max / 5, health − 1)` of `zenith_fall` (`pay`, never the last point), never twice within `GUARD`; a player in no run goes to their respawn point instead (unless creative). Mock players never tick: tests call both by hand |
+| `ascendant/SkyBinding` (`tick`, `bound`, `forget`, `MODIFIER`), `zenith/FallRescue` (`tick`, `pay`, `GUARD`), `ZenithEvents` | The bound sky: a transient −1 `ADD_MULTIPLIED_TOTAL` on `CREATIVE_FLIGHT`, flight set down, glides stopped, its line at most every 40 ticks; never for creative or spectator players, and gone once his break frees the sky (its beat, tick 100 of 140; at once for a knight loaded past it) and once the fight is over (his death, the return). The fall rescue: below the floor − 12, a run's player goes to the nearest safe floor to the fall (`safeFloorNear`: never in his body, never on a gate's pillar, never on a seam about to break) and takes `min(max / 5, health − 1)` of `zenith_fall` (`pay`, never the last point), never twice within `GUARD`; a player in no run goes to their respawn point instead (unless creative). Mock players never tick: tests call both by hand |
 | `CelestialBoss.giveLoot(level, id, player, here, stack)`, `TrialRewards.giveOrOwe` | The loot payout's one hook. By default the loot goes to the feet, as always. The knight in a run hands it through the Trial's give/owe path, only to a participant who is alive and in the arena |
-| `CelestialBoss.stagesOf`, `lookStages()`, `stageLoop(base, phase)`, `transitionClip` | The bar's notches and gems come from a boss's own thresholds. `lookStages()` is how many looks a boss has (3; his is 4), and `stageLoop` names the loop a stage plays (`idle`, `idle_p2`, ...). The defaults are unchanged for the ten |
-| `CelestialBoss.toggledBones()`, `boneShown(bone, partialTick)`, `boneTint(bone)` | Client hooks `BossRenderer` reads from synced state: the bones a boss shows or hides by its state (his realm gems; B3b's wings and halo, hidden) and a colour multiplied into a bone and its children (his blade's element, from the synced `BLADE_ELEMENT` byte, cleared at his death, on his `blade` bone: `FirstAscendant.BLADE`, a child of `sword` with no turn and the sword's pivot, so the hilt stays gold and no pose changes). The defaults toggle nothing and tint nothing. **To tint part of a bone, give that part a child bone of its own with no turn at the parent's pivot**, and make every check of the art script measure both bones |
+| `CelestialBoss.stagesOf`, `lookStages()`, `stageLoop(base, phase)`, `transitionClip` | The bar's notches and gems come from a boss's own thresholds. `lookStages()` is how many looks a boss has (3; his is 5 since B3b), and `stageLoop` names the loop a stage plays (`idle`, `idle_p2`, ...). The defaults are unchanged for the ten |
+| `CelestialBoss.toggledBones()`, `boneShown(bone, partialTick)`, `boneTint(bone)` | Client hooks `BossRenderer` reads from synced state: the bones a boss shows or hides by its state (his realm gems; since B3b his plates, wings and halo by his break, and the riposte's `blade_glow`: §3.16) and a colour multiplied into a bone and its children (his blade's element, from the synced `BLADE_ELEMENT` byte, cleared at his death, on his `blade` bone: `FirstAscendant.BLADE`, a child of `sword` with no turn and the sword's pivot, so the hilt stays gold and no pose changes). The defaults toggle nothing and tint nothing. **To tint part of a bone, give that part a child bone of its own with no turn at the parent's pivot**, and make every check of the art script measure both bones |
 | `CelestialBoss.cutBlendTicks(cutClip, next, nextClip)`, `CUT_MARGIN`; `BossTimings.Extras.cutPops`, `tierThreeStages` | How long "main" blends out of a clip cut short: the default blends as before; his pops (0 ticks) into a loop after an attack that ended early and into the scenes his `CUT_POPS` name, the seams no first frame clears. Exported to his timings with `cutMargin` (written only for a boss with pops) and his tier-III stages (written only for a boss that gives them): `tools/art/bosses/first_ascendant_anims.py` reads them, and `TimingsTests.timingsFilesAreCurrent` fails while the file is stale. Stage scales are set on the model's pass only (`!isReRender`), so a glow layer's re-render keeps them |
-| `FirstAscendant.ENDS_AT_BREAK`, `finalDamage`, `customServerAiStep` | The temporary end: the blow that reaches 40 % kills him (the DEATH scene and the loot are its dealer's), and a health set below the break does too. B3b removes the constant, the `finalDamage` override and `customServerAiStep`'s `pastTheBreak` branch (the override stays: it ends each AI step with `syncBlade()`); `theBreakEndsTheFight` and `aHealthSetBelowTheBreakEndsHimToo` pin them |
+| `FirstAscendant.transitionTicks`, `customServerAiStep` (B3a's `ENDS_AT_BREAK` and `finalDamage` override are gone) | B3a's temporary end (the blow that reached 40 % killed him) went in B3b: at 40 % his break begins, a TRANSITION of 140 ticks (60 with scenes off) into his ascended form, and his real death pays by the usual rule (§3.16). The `customServerAiStep` override stays: it ends each AI step with `syncBlade()`. B3a's `theBreakEndsTheFight` and `aHealthSetBelowTheBreakEndsHimToo` became `theBreakBeginsHisAscendedForm` and `aHealthSetBelowTheBreakBeginsItToo` |
 | `FirstAscendant`'s realm machinery: `realmUp()`, `realmLog()`, `throne()`, `realmEpoch()`, `realmClock(t)`, `quiet(bool)`, `spreadOverFloor`; `ascendant/realm/`: `RealmHost`, `KnightRealm` (`registerMoves`, `setUp(saved)`, `tick`, `save`), `ElementsRealm`, `EnderRealm`, `StarsRealm`, `VoidRealm`; `ascendant/KnightMotion` | A realm is set up lazily in `passiveTick` (the first AI tick outside a scene in a realm phase) and torn down at the next stage change: every realm tag expires, its zones and lingering hazards go, its echoes vanish, and `realmEpoch` kills its scheduled beats. Its floor change spreads in rings over `REALM_SPREAD_TICKS` (12); the teardown is instant. Arena changes happen only on a Zenith throne (`throne()`); where the arena refuses a pylon or a hole, or off a throne, a marked spot or a void zone stands in. The standing realm is saved with him (`Realm`: its phase, its clock, each realm's own state) and carries on after a reload. `quiet` holds his scheduled beats and his echoes, for tests. **A realm reaches the boss only through `RealmHost`; new realm state goes in its realm class, shared machinery on `FirstAscendant`** |
 | `FirstAscendant.hit`, `land(e, damage, pattern, hazard)` (`RealmHost.Landing`: `MISSED`, `BLOCKED`, `LANDED`), `untilHit`, `CelestialBoss.strike(e, damage, hazard)` | Each hit's class, a hazard or a blow (PHASE3.md's rule; his row is there), and each player once per hit pattern of an attack run. A blade rider and the counter's push come only with a blow that lands. **The warning is the contract**: a hit lands only inside a warning that stands on its tick (`untilHit` holds a warning drawn as an attack starts until its hit; a Verdict whose landing no longer fits fizzles) |
 | `FirstAscendant.phaseFor(BossAttack)`, `drawPhase(a, p, earlier)` | Tier III's union: below the Void phase he draws his realm's moves, the base kit and the next realm's two (a floored move and his combos keep his phase). **Every selection of his goes through `phaseFor`**. The rift's holes and the shadow come only in the Void phase, behind `VoidRealm`'s own gate (`inOwnPhase`, private: each realm keeps its own): **a borrowed move that changes the arena needs such a gate in its realm** |
@@ -1006,6 +1007,55 @@ The rules he fights by in the Zenith:
 - B1's group health counts the players in the arena.
 - Every realm's mechanic is proven on the placed throne by `ArenaProofTests` (`b3a_proofs`), and a whole ascent by
   `ZenithRunTests` (`b3a_e2e`).
+
+### 3.16 The finale (B3b: `ascendant/finale/`)
+
+Spec: `docs/superpowers/specs/2026-12-09-endgame-b3-final-boss-design.md` (B3b parts, §4.5); decisions:
+`docs/superpowers/plans/2026-12-14-endgame-b3b-decisions.md` (its "Corrections after planning" bind); numbers and the
+decisions the plan and the reviews took: `docs/bosses2/BALANCE.md`, "B3b: the break and the ascended form". At 40 % his
+armour breaks: a TRANSITION of 140 ticks (60 with scenes off) in which he rises, grows to the giant (scale 3) and, on a
+throne, the seams between the seven islands break away and the sky is freed. Then he flies, with nine moves of his own,
+until his death in the air. No payload or protocol change.
+
+| Piece | What it gives |
+|---|---|
+| `CelestialBoss.transitionTicks(newPhase, cinematic)` | a stage change's own length (his break 140/60); the timings write `transitionByStage` |
+| `CelestialBoss.poiseLocked()` | true while poise must not stagger him: his whole Last Ascension; the framework's stagger after an ultimate still comes at its end |
+| `CelestialBoss.shadowScale(pt)` | the renderer's shadow factor (his scale; 1 for the ten) |
+| `CelestialBoss.giveLoot(...)` (a boolean now), `releaseUnpaidTrophies` | whether the payout handed over; an unpaid participant's trophy claim released (players online only) |
+| `FirstAscendant.formScale()`, `setFormScale(f)`, `GIANT_SCALE` (3), `fudgePositionAfterSizeChange` (false) | the synced scale (1 to 3, saved as `Scale`), his box and eyes with it, growing about its feet: vanilla's nudge is off, his fit checks replace it |
+| `FirstAscendant.travel`, `canFlyToTarget`, `onTargetHidden`, `floor(p)` | his flight by velocity alone (0.91 kept a tick; with NoAi he stays still, as vanilla keeps such a mob); the hiding rule's answer runs his guard at once; **in stage 5 `floor(p)` is `Finale.finaleGround(p)`**, so a realm rider's patch lies under its victim, not under him |
+| `FinaleHost` (extends `RealmHost`) | `finale()`, `formScale()`, `setFormScale()`, `moveSelf()`, `fxStartedAgo(spec, elapsed)`, `leaveShadow(...)` (a zone or a pattern of them), `elementOn(...)` (with the storm jump's predicate), `ultimateHit(r)` |
+| `Finale` | the break's beats (`beat(tick, length)`, `LIFT_END`, `PLATES_*`, `GROW_*`, `SKY_FREE`), the lift (`liftTarget`, `openSky`, `grownFits`), `finaleGround(p)`, `centre()`, `onThrone()`, `islandSpot(k, p)`, `seams()`, `edge()`, `playersInArena()`, Shadow Echo's charges (`chargeShadows`, `startRun`, `shadowedRun`), `ascendedTicks()`, the seals (`keepSeal`, `letSealsGo`) |
+| `FinaleMotion` | flight bounds (radius 28, feet from C + 2 to C + 24), the hover (5 up, 8 toward C, a drift of 0.35 a tick), the guard (a clear spot only; once a second in scenes and after a search that failed), `aloft(e)`, `clamp`, `inBounds` |
+| `FinaleEdge` (`EDGE_PUSH` 0.8, `EDGE_HOLD` 42, `CEILING_HOLD` C + 66, `RUN_REACH` 16, `EDGE_GAP` 40) | the soft edge on each of his ticks, his DEATH scene too: an aloft player's outward speed past 40 made inward, held at 42 and under C + 66 (a teleport where their box fits, the motion resent), the line every 40 ticks |
+| `SeamBreak` (`TAG` `finale/seams`, `SEAM_COLUMNS` 1406, `SEAM_EDITS` 4218, `MOVE_PLAYERS` 68, `SEAMS_FROM` to `SEAMS_TO` 70 to 100) | the seams in rings, Seam Stone only; the players on seams moved at 68; `settled()`, and for a resume `movePlayersOnce`, `breakAll` |
+| `FinaleMoves` | a move group's base: `begin(fromTick)` (and `begin(fromTick, takesCharge)`), `shadowed()`, `ground(p)`, `islandOf(e)`, `islandAt(p)`, `islandFloor(k)`, `toward(p)`, `untilHitAt(hit)` |
+| `AscendedMoves`, `GiantMoves`, `LastAscension`, `RealmSeal` | the nine moves (`wing_gale`, `crown_dive`, `shadow_echo`, `four_realm_beam`, `elemental_cascade_giant`, `starfall_giant`, `blink_chain_giant`, `void_grasp_giant`, `final_ascension`) and the combo `ascended_onslaught`; `AscendedMoves.beamLine` and `GiantMoves.blinkCut` (a line from two points too close becomes a short line along the move); `GiantMoves.islandsBeside`; `RealmSeal.healthFor` (26 × group × tier × preset) |
+| `ZenithArena` | `ISLANDS` (7), `islandCentre(k)`, `islandRadius(k)`, `islandOf(dx, dz)`, `islandEdges`, `edgesNearest`, `nearestIslandEdge`, `seamsOutward`, `safeFloorNear(l, c, x, z, avoid, skipSeams)`, `BOX_RADIUS` 46, `SOFT_EDGE` 40 |
+| `SafePush.keptOnGround(e, v)` | a velocity kept on the victim's ground as a whole (the giant grasp's tick: a lagging client never slides into a seam) |
+| `SceneLines` | the lines by boss path, scene and stage; `key(boss, scene, stage, length)`: no intro line in an intro shorter than `INTRO_TICKS`; `wrapWidth`, `MIN_WRAP`, `MAX_ROWS`, `MAX_HALF` |
+| `TrialRun.next()`, `arenas()`, `nextArena()`, `arriving(until)`; `TrialFlow.moveOn`; `Rush.mayGo` | a run's last act in another arena (the Great Rush's Zenith, reserved and placed at the start, forced from the move on); the move (the players' things owed first, a failed move back to the altar, nobody arriving an abort with its refund); in the Great Rush only his slayers go along |
+| `NextStep.FINALE` | the step after the Ascendant armour, before `DONE` |
+| The tests' helpers | `ZenithTestKit.finish` (his death from his real break), `defeat` (loaded past it), `throneFloor`, `floorRestored`; `BreakTests.breakTick`, `reload`; `AscendantKitTests.knightOnThrone`, `clearBody`, `standsOnTheHit`; `TrialTestKit.untickWhileBatchRuns`; far-origin grids 132 to 172 |
+
+Hard rules of the finale:
+- a zone in stage 5 lies on `Finale.finaleGround` (never `floor(position())`, which looks from his height in flight);
+  `FirstAscendant.floor(p)` answers it in stage 5;
+- a warning drawn as an attack starts stands to its hit with `untilHitAt(hit)` (any callback) or `untilHit` (from
+  `onStart`), and every hit lands inside a warning that stands on its tick;
+- a moving warning is steady (`isSteady`): tests check it with a moving zone's own check, not `standsOnTheHit`;
+- every hit has its class (hazard or blow) and its row in `AscendantDamage.FINALE`;
+- a stage-5 attack starts through `begin(i)`: it takes a Shadow Echo charge where one is left (the ultimate passes
+  `false`), and a charged run deals its shadowed numbers and leaves its shadow;
+- **a line from two points can have no length** (his column over his target, a blink to where he is): `Fx.warn`
+  refuses it and throws in development, so build such a line with a minimum and a direction to fall back on
+  (`beamLine`, `blinkCut`);
+- a pull's centre lies on an island, and its tick keeps the victim's velocity on its ground (`keptOnGround`); a flier's
+  pull and push are 3D, a glider is not pulled;
+- a new stage-5 clip starts and ends on `idle_p5` (`hold_guard`, `hover_feet`), its inner beats read from Java
+  (`ATTACKS.beat`), checked as a flier's (an island at least `FLIGHT_FLOOR` under his feet);
+- a stage-5 test on the FLOOR template needs `skyAccess = true` (§8); one on a far-origin throne needs nothing.
 
 ---
 
@@ -1505,6 +1555,27 @@ before you judge a shot. Back up the shots you report.
 - A boss with AI turns to the camera player (its look goals) and, as an attack starts, its body to its head within a
   tick: a stage idle seen head-on can read as the rest pose (the Tide Titan's crouch did). Judge it by the
   `[AnimCheck]` lines, and freeze shots that compare frames at one angle (the Tide's `tideFaceStand`).
+
+**The finale (B3b)**
+- **A giant under the template's ceiling** (Tasks 4 and 5): vanilla GameTest puts a barrier ceiling over a test's
+  template (relative y 11 for `CoreTests.FLOOR`) unless the test has `skyAccess = true`. The ascended knight is 9 blocks
+  tall and hovers 5 over his target, so a stage-5 test on a template needs `skyAccess = true`, with a javadoc saying why.
+  Tests on far-origin thrones (`TrialTestKit.zenithArena`) are outside the template and need nothing.
+- **A throne's forced chunks end at C ± 31** (`TrialTestKit.zenithArena` forces exactly the template's chunks, C on a
+  chunk's corner): a knight that must keep acting stays within 31 (flat, on each axis) of C, as the chunk beyond only
+  loads. A test player put straight outside them never ticks, so its spawn immunity (60 ticks) never runs out and an
+  assertion that it takes nothing passes for nothing: let it wait out its immunity on the test floor first, then move it.
+- **A line sent to a test player is read a tick later**: a test that checks the action bar on the tick of the line's
+  beat finds nothing yet (`FinaleRunTests` reads "The sky is free" a tick after its beat).
+- **`Fx.warn` throws on a zone it refuses, in development** (GameTests run there): a line or cone shorter than
+  `Telegraph.MIN_LENGTH` (0.1) among them. Lines from two points that can coincide (the beam's foot under him, a blink to
+  where he already is) need a guard: `AscendedMoves.beamLine` and `GiantMoves.blinkCut` make such a line a short one along
+  the move's direction (Task 28 and its fix, both found by the showcase).
+- **The scene's letterbox and card draw in no-HUD shots too** (Task 28): frame the boss above the card, which covers the
+  lower third (at GUI scale 4 on 1080p the boss's middle).
+- **`-PwriteTimings` rewrites all eleven `tools/art/timings/*.json` with LF**, while their working copies are CRLF:
+  afterwards restore every timings file whose content did not change (`git checkout -- <file>`; `git diff --quiet` tells)
+  and convert the changed ones back to CRLF.
 
 ---
 

@@ -198,7 +198,7 @@ public final class AscendantDamage {
             // no damage: his next three attacks leave shadows
             new FinaleAttack("shadow_echo", NONE, NONE, 0f, false),
             new FinaleAttack("four_realm_beam", new float[]{REALM_BEAM}, new float[]{REALM_BEAM}, REALM_BEAM, false),
-            // each player once over the four circles; a storm circle's jump 12 (11 shadowed), within R2 with a later circle and the shadow
+            // each player once over the four circles; a storm circle's jump 12, shadowed too (R1's floor), within R2 with a later circle and the shadow
             new FinaleAttack("elemental_cascade_giant", new float[]{CASCADE_GIANT}, new float[]{CASCADE_GIANT_SHADOWED}, CASCADE_GIANT_SHADOWED, false),
             new FinaleAttack("starfall_giant", new float[]{STARFALL_GIANT, STARFALL_GIANT, STARFALL_GIANT},
                     new float[]{STARFALL_GIANT_SHADOWED, STARFALL_GIANT_SHADOWED, STARFALL_GIANT_SHADOWED}, STARFALL_GIANT_SHADOWED, false),

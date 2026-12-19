@@ -112,7 +112,7 @@ public final class TrialWorldTests {
     }
 
     /**
-     * The Void set's void rescue keeps to the level of its footing (Task 8 fix; it predates B2b): a footing noted in one level
+     * The Void set's void rescue keeps to the level of its footing (it predates B2b): a footing noted in one level
      * is never the way back in another, where it lies over that level's void. Footing in the test's overworld, then below the
      * Nether's rescue height: no rescue there (no footing of its own, and the shared spawn is the overworld's). A footing in
      * the Nether brings the wearer back there; back in the overworld with only that one, the overworld's own spawn as before.
@@ -228,8 +228,8 @@ public final class TrialWorldTests {
     }
 
     /**
-     * Task 9 fix: no spot beside the altar with a fluid in it (a player respawned into water or lava). Water in front of it,
-     * lava to its right: its left; water at head height there as well: behind it. Task 11 fix: water under the front spot
+     * No spot beside the altar with a fluid in it (a player respawned into water or lava). Water in front of it,
+     * lava to its right: its left; water at head height there as well: behind it. Water under the front spot
      * (not in it) is no ground to stand on: its right.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
@@ -258,7 +258,7 @@ public final class TrialWorldTests {
     }
 
     /**
-     * Task 9 fix: the floor's trial stone comes in four turns (vanilla's random variant list: one model at y 0, 90, 180 and
+     * The floor's trial stone comes in four turns (vanilla's random variant list: one model at y 0, 90, 180 and
      * 270), so its tiling does not repeat visibly; the bricks keep their courses (one variant). Read from the generated
      * blockstate on the classpath (the server's resource manager holds data, not assets).
      */
@@ -361,9 +361,9 @@ public final class TrialWorldTests {
         Vec3 pad = TrialArena.arrival(c, 0);
         CoreTests.eq(h, new Vec3(c.getX() + 0.5, c.getY(), c.getZ() + 30.5), pad, "the first arrival spot on the pad");
         h.assertTrue(level.getBlockState(BlockPos.containing(pad).below()).is(TrialItems.TRIAL_BRICKS.get()), "the pad's bricks");
-        // Task 10 fix: the arrival arcs. Every spot of any roster size (each distinct spot, then the shared ones after them) is
+        // The arrival arcs. Every spot of any roster size (each distinct spot, then the shared ones after them) is
         // free and on the floor, never in the beacon, the wall or a pillar; at least 26 from C, where the first boss spawns;
-        // south of C within 75 degrees of the axis; its player faces C (Task 12 fix 2, TrialArena.arrivalYaw). The distinct spots
+        // south of C within 75 degrees of the axis; its player faces C (TrialArena.arrivalYaw). The distinct spots
         // stand apart, so up to that many players stand alone. Every bad spot is collected, and the test fails once with them all.
         int spots = TrialArena.ARRIVAL_SPOTS;
         h.assertTrue(spots >= 120, "room for a large roster: " + spots + " spots");
@@ -390,7 +390,7 @@ public final class TrialWorldTests {
             }
         }
         CoreTests.eq(h, List.of(), bad, "the arrival spots (free on the floor, 26 or more from C, south within 75 degrees, facing C, apart)");
-        // Task 12 fix 2: the pad's player, the farthest east and the farthest west face C within a degree (not all north).
+        // The pad's player, the farthest east and the farthest west face C within a degree (not all north).
         int east = 0, west = 0;
         for (int i = 0; i < distinct.size(); i++) {
             if (distinct.get(i).x > distinct.get(east).x) east = i;
@@ -428,7 +428,7 @@ public final class TrialWorldTests {
         // Coordinator answer 11: a stray block and a water source left over the floor are gone after the next placement.
         level.setBlock(c.offset(5, 1, 5), Blocks.STONE.defaultBlockState(), Block.UPDATE_CLIENTS);  // the floor + 2
         level.setBlock(c.offset(-5, 0, 5), Blocks.WATER.defaultBlockState(), Block.UPDATE_CLIENTS); // the floor + 1, a source
-        // Task 10 fix: a chest with an item in it goes without spilling it into the arena. The clear pass keeps to radius 40.5
+        // A chest with an item in it goes without spilling it into the arena. The clear pass keeps to radius 40.5
         // (the wall's ring stays as it was, a block on its inner ring over its top as well: the template writes no air) and to
         // C + 12 (a block one over that stays).
         BlockPos chest = c.offset(7, 0, -7), onWall = c.offset(41, 9, 0), high = c.offset(3, TrialArena.CLEAR_PASS_TOP + 1, 3);
@@ -463,7 +463,7 @@ public final class TrialWorldTests {
     }
 
     /**
-     * Task 12 fix: placing a slot forgets the stale arena-edit records in its box ({@link ArenaEditData#forgetIn}). A boss
+     * Placing a slot forgets the stale arena-edit records in its box ({@link ArenaEditData#forgetIn}). A boss
      * made but never added stands in for a crashed run's (its records saved, the boss never back, so never restored): it
      * froze the floor's top and put a block over it, inside the template's box, and one over the barriers' top, outside
      * it. After the next placement its records in the box are gone (none of any boss is left there), the one outside

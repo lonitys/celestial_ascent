@@ -62,7 +62,7 @@ public final class TrialArena {
     public static final BlockPos BEACON = new BlockPos(0, 0, 36);
     public static final int ARRIVAL_Z = 30;
     /**
-     * The arrival arcs south of C (Task 10 fix), their radii in the order they fill: the pad's, then 3 outside it, then 3
+     * The arrival arcs south of C, their radii in the order they fill: the pad's, then 3 outside it, then 3
      * inside it. A spot every {@link #ARRIVAL_STEP} blocks along an arc, at most {@link #ARRIVAL_HALF_ANGLE} degrees either
      * side of the south axis, none within {@link #ARRIVAL_CLEARANCE} of the beacon or a pillar.
      */
@@ -92,7 +92,7 @@ public final class TrialArena {
 
     /**
      * Places the colosseum with its centre at {@code centre}: every covered chunk loaded first; then the arena-edit records
-     * in its {@link #footprint} forgotten (Task 12 fix, {@link ArenaEditData#forgetIn}: a slot is placed only for a new run,
+     * in its {@link #footprint} forgotten ({@link ArenaEditData#forgetIn}: a slot is placed only for a new run,
      * so a record there is a crashed run's, and would refuse the new boss those positions); then the clear pass (what a run
      * left over the floor), then the template, which puts the pillars and the beacon back; false without its template.
      */
@@ -116,8 +116,8 @@ public final class TrialArena {
     /**
      * The clear pass (coordinator answer 11): every non-air block and every fluid within {@link #FLOOR_RADIUS} of C's column,
      * from C (the floor's top + 1) up to C + {@link #CLEAR_PASS_TOP}, set to air without drops: a block or water a run left
-     * behind (an edit no removal restored) never stays for the next run. A block entity's contents are cleared first (Task 10
-     * fix), so a container spills nothing into the arena.
+     * behind (an edit no removal restored) never stays for the next run. A block entity's contents are cleared first,
+     * so a container spills nothing into the arena.
      */
     static void clear(ServerLevel level, BlockPos c) {
         BlockState air = Blocks.AIR.defaultBlockState();
@@ -148,7 +148,7 @@ public final class TrialArena {
     /**
      * Force-loads the covered chunks for a run's life ({@code on}), or lets them go. Forced chunks are a set, not a counter:
      * forcing twice or letting go twice is harmless, and one release lets a chunk go whoever else forced it. The run manager
-     * forces them at a run's start and lets them go at its end (Tasks 14 to 17).
+     * forces them at a run's start and lets them go at its end.
      */
     public static void force(ServerLevel level, BlockPos centre, boolean on) {
         for (ChunkPos c : chunks(centre)) level.setChunkForced(c.x, c.z, on);
@@ -170,7 +170,7 @@ public final class TrialArena {
     public static final int ARRIVAL_SPOTS = ARRIVALS.size();
 
     /**
-     * The {@code index}th arriving player's spot (Task 10 fix): on arcs south of C, never nearer C than 27, where the first
+     * The {@code index}th arriving player's spot: on arcs south of C, never nearer C than 27, where the first
      * boss spawns. The first on the pad, 30 south of C; then along the pad's arc, a spot every 1.5 blocks, alternately east
      * and west of the axis up to 75 degrees from it; then the arc of radius 33, then that of 27 ({@link #ARRIVAL_RINGS}).
      * Spots within 1.5 of the beacon or a pillar are left out (the floor's lamps are flush with it, walkable floor). Past
@@ -184,7 +184,7 @@ public final class TrialArena {
     }
 
     /**
-     * The yaw the {@code index}th arriving player faces (Task 12 fix 2): from their {@link #arrival} spot towards C, so
+     * The yaw the {@code index}th arriving player faces: from their {@link #arrival} spot towards C, so
      * the players on the arcs face the centre, where the first boss comes, not all north. Minecraft's yaw: 0 faces south
      * (+z), 90 west, 180 north; the pad's spot, due south of C, faces 180.
      */
@@ -252,7 +252,7 @@ public final class TrialArena {
     /**
      * {@link #sweep} while a run's players are in the arena, given its roster: what belongs to the players stays. Their
      * projectiles (Projectile.getOwner, one of them in the level: an arrow, an ender pearl in flight) and the animals they
-     * own (OwnableEntity: a tamed pet), Task 19 fix; and (final fix) every trident a player may pick up (pickup not
+     * own (OwnableEntity: a tamed pet); and every trident a player may pick up (pickup not
      * DISALLOWED: a player's trident whoever owns it now, its thrower logged out or dead, a warded boss's reflection),
      * vehicles (boats, minecarts with what they carry), armor stands and hanging entities (item frames, paintings). Bosses,
      * minions, the bosses' projectiles (a Tide Titan's trident, which no player may pick up), warning zones and effects go.

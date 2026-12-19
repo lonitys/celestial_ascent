@@ -58,7 +58,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 
-/** The one-shot cap (B2a spec §1): the math here; every boss's hits in the boss part below (Task 6). */
+/** The one-shot cap (B2a spec §1): the math here; every boss's hits in the boss part below. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class OneShotCapTests {

@@ -1079,7 +1079,7 @@ public class SentinelConstruct extends CelestialBoss {
     /**
      * The damage that breaks self_repair off, as a share of its max health (the unit of {@link #repairTaken()}):
      * {@link #REPAIR_BREAK} of its health without the per-player bonus ({@link CelestialBoss#healBase()}). B1 balance
-     * (Task 28b, BALANCE.md): the counterplay counts the same health as the repair. On max health a group would have to
+     * (BALANCE.md): the counterplay counts the same health as the repair. On max health a group would have to
      * deal x(1 + perPlayer x (n - 1)) the solo damage within the channel, while its damage grows only about x1.2 (the
      * boss's hurt immunity). With one player it is {@link #REPAIR_BREAK}. Server side.
      */
@@ -1375,7 +1375,7 @@ public class SentinelConstruct extends CelestialBoss {
     /**
      * Its hits' multiplier: its own ({@link CelestialBoss#damageFactor}: the sentinel_construct section's tuning at its own
      * tier, I for a guard, and as a minor boss no gear scaling), times, as a guard, its Colossus's tier's damage
-     * ({@link com.celestialascent.boss.ascension.AscensionTier#damage}; B2a, the coordinator's decision on Task 23). A guard
+     * ({@link com.celestialascent.boss.ascension.AscensionTier#damage}; B2a). A guard
      * is an add: like a minion ({@link BossMinion#damageFactor}) it hits at its boss's tier, and like every add it takes
      * neither the tier's health nor its reinforcements. The tier is read from the Colossus at each hit and never kept on the
      * guard: its own tier stays I, so it records no win, pays nothing and shows no numeral on its bar. Its Colossus not

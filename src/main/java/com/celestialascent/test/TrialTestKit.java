@@ -239,41 +239,41 @@ final class TrialTestKit {
             K_SERAPH = 8, K_LEVIATHAN = 9, K_HERALD = 10, K_STALE = 11;
     /** The run tests' own grids (after the arena tests' 0 to 11). */
     static final int K_START_ROSTER = 12, K_START_REFUSALS = 13, K_START_TIER3 = 14, K_START_CREATIVE = 15;
-    /** The Herald's supernova in the arena (Task 13 fix): out of the run tests' range, so their ids stay as planned plus one. */
+    /** The Herald's supernova in the arena: out of the run tests' range. */
     static final int K_HERALD_NOVA = 40;
-    /** The flow's grids (Task 15): the plan's 15 to 17 plus one, as Task 14's are (the stale-boss test took 11). */
+    /** The flow's grids. */
     static final int K_FLOW_SEQUENCE = 16, K_FLOW_FAILURE = 17, K_FLOW_MISSING = 18;
-    /** The flow's guards (Task 15, out of the planned range): the win held through the last death scene, a corpse that never goes, a death undone. */
+    /** The flow's guards: the win held through the last death scene, a corpse that never goes, a death undone. */
     static final int K_FLOW_WON_EMPTY = 41, K_FLOW_CORPSE = 42, K_FLOW_UNDONE = 43;
-    /** The start's missing tests (Task 14 fix, out of the planned range): the switch off, every slot full, the roster's exclusions, a failed teleport. */
+    /** The start's guards: the switch off, every slot full, the roster's exclusions, a failed teleport. */
     static final int K_START_OFF = 44, K_START_FULL = 45, K_START_EXCLUDED = 46, K_START_GUARDED = 47;
-    /** The rules' grids (Task 16): the plan's 18 to 22 plus one, as Task 14's and 15's are. */
+    /** The rules' grids. */
     static final int K_DEATH = 19, K_DEATH_GONE = 20, K_LOGOUT = 21, K_LEVEL = 22, K_BUILD = 23;
-    /** The rules' guards (Task 16, out of the planned range): a death another listener cancels, keepInventory on, a re-login on the death screen, an anchor spawn. */
+    /** The rules' guards: a death another listener cancels, keepInventory on, a re-login on the death screen, an anchor spawn. */
     static final int K_DEATH_CANCELLED = 48, K_DEATH_KEEP_RULE = 49, K_DEATH_RELOG = 50, K_DEATH_ANCHOR = 51;
-    /** The stop, the crash, the beacon and the switch (Task 17): the plan's 23 to 27 plus one, as Task 14's to 16's are. */
+    /** The stop, the crash, the beacon and the switch. */
     static final int K_STOP = 24, K_CRASH = 25, K_BEACON = 26, K_BEACON_WON = 27, K_CONFIG = 28;
-    /** Task 17's guards (out of the planned range): a won run stopped while returning, the drops gone at a run's end, a boss refused at its spawn. */
+    /** The stop's and the end's guards: a won run stopped while returning, the drops gone at a run's end, a boss refused at its spawn. */
     static final int K_STOP_WON = 52, K_END_DROPS = 53, K_SPAWN_REFUSED = 54;
     /**
-     * The Task 16 fix's guards: another mod's death drops, a logout with the inventory open, a logout whose altar is gone, an
+     * The rules' further guards: another mod's death drops, a logout with the inventory open, a logout whose altar is gone, an
      * anchor spawn with the altar gone, an undone death then a logout, a return that throws.
      */
     static final int K_DEATH_DROPS = 55, K_LOGOUT_OPEN = 56, K_LOGOUT_ALTAR_GONE = 57, K_DEATH_ANCHOR_GONE = 58, K_DEATH_UNDONE_LOGOUT = 59,
             K_FLOW_GUARDED_RETURN = 60;
-    /** The Task 17 fix's guards: a boss refused, then spawned (the clock, the count reset), the leftovers cleared at the arrival, the current boss loaded again. */
+    /** The spawn's and the arrival's guards: a boss refused, then spawned (the clock, the count reset), the leftovers cleared at the arrival, the current boss loaded again. */
     static final int K_SPAWN_RESET = 61, K_ARRIVAL_CLEARS = 62, K_BOSS_RELOAD = 63;
-    /** What a win pays (Task 19): the plan's 28, 29 and 31 plus one, as Task 14's to 17's are. */
+    /** What a win pays. */
     static final int K_WIN_FIRST = 29, K_WIN_REPEAT = 30, K_WIN_FULL = 32;
-    /** Task 19's guards (its amendment): players gone in the tick the last boss dies, a win with no winner, a winner dead at the payout. */
+    /** The payout's guards: players gone in the tick the last boss dies, a win with no winner, a winner dead at the payout. */
     static final int K_WIN_SAME_TICK = 65, K_WIN_NOBODY = 66, K_WIN_DEAD = 67, K_WIN_LOGGED_OUT = 68;
-    /** The Task 18 fix's guard: a logout with another menu open (a crafting table's grid). */
+    /** A logout with another menu open (a crafting table's grid). */
     static final int K_LOGOUT_MENU = 70;
-    /** The altar's menu (Task 20): the plan's 30 plus one, as Task 14's to 19's are. */
+    /** The altar's menu. */
     static final int K_MENU = 31;
-    /** Task 20's guard (its amendment): a spectator, a dead starter, one who walked away. */
+    /** The menu's refusals: a spectator, a dead starter, one who walked away. */
     static final int K_MENU_REFUSE = 71;
-    /** The Task 19 fix's guards: a winner outside the arena at the payout, items owed to a player a login leaves in an arena, a won run stopped then logged into. */
+    /** The payout's further guards: a winner outside the arena at the payout, items owed to a player a login leaves in an arena, a won run stopped then logged into. */
     static final int K_WIN_OUTSIDE = 72, K_OWED_IN_ARENA = 73, K_STOP_WON_LOGIN = 74;
     /**
      * The final fix's: the bosses' own blocks broken in a running arena, a pause sparing the players' things, a logout with
@@ -286,40 +286,40 @@ final class TrialTestKit {
      */
     static final int K_RUSH_TERMS = 33, K_ZENITH_WIN_GUARD = 34, K_ZENITH_TEMPLATE = 35;
     static final int K_Z_REFUSALS = 36, K_Z_ROSTER = 37, K_Z_PAYMENT = 38, K_Z_TIERS_OFF = 39;
-    /** The Zenith run's flow and his loot (Task 8). */
+    /** The Zenith run's flow and his loot. */
     static final int K_Z_ARRIVAL = 64, K_Z_WIN = 69, K_Z_LOST = 81, K_Z_STALE = 82, K_Z_STOP = 83, K_Z_CRASH = 84, K_Z_LOGOUT = 85;
-    /** The bound sky and the fall rescue (Task 9). */
+    /** The bound sky and the fall rescue. */
     static final int K_SKY_BOUND = 86, K_SKY_RELEASED = 87, K_RESCUE = 88, K_RESCUE_NEVER_KILLS = 89, K_RESCUE_STAYS = 90;
-    /** The Elements realm on a placed throne (Task 11). */
+    /** The Elements realm on a placed throne. */
     static final int K_REALM_ELEMENTS = 91;
-    /** The Ender realm on a placed throne (Task 12). */
+    /** The Ender realm on a placed throne. */
     static final int K_REALM_ENDER = 92;
-    /** The Stars realm on a placed throne (Task 13). */
+    /** The Stars realm on a placed throne. */
     static final int K_REALM_STARS = 93;
     /** The Void realm on a placed throne. */
     static final int K_REALM_VOID = 94;
-    /** The arena proofs, one per realm on a placed throne, and a skipped realm on one (Task 20). */
+    /** The arena proofs, one per realm on a placed throne, and a skipped realm on one. */
     static final int K_PROOF_STORM = 95, K_PROOF_RODS = 96, K_PROOF_GAPS = 97, K_PROOF_SHADOW = 98, K_PROOF_SKIP = 99;
-    /** The end-to-end ZENITH runs with the knight's AI on (Task 21). */
+    /** The end-to-end ZENITH runs with the knight's AI on. */
     static final int K_E2E_WIN = 100, K_E2E_DEATH = 101, K_E2E_LOST = 102, K_E2E_STOP = 103, K_E2E_LOGOUT = 104;
-    /** Task 7's fix: the altar's chosen tier reaches the run, and a tier with splitters pays them (free: no planned task uses 105 and up). */
+    /** The altar's chosen tier reaches the run, and a tier with splitters pays them. */
     static final int K_Z_ALTAR_TIER = 105, K_Z_SPLITTERS = 106;
-    /** Task 8's fix: a full inventory is owed the Spark, delivered after the return (107 is free: the planned ids end at 104). */
+    /** A full inventory is owed the Spark, delivered after the return. */
     static final int K_Z_FULL_INVENTORY = 107;
-    /** Task 9's fix: a run's player below the line outside the box is the run's, not the no-run fallback's (108 is the next free id). */
+    /** A run's player below the line outside the box is the run's, not the no-run fallback's (108 is the next free id). */
     static final int K_RESCUE_FALLBACK = 108;
     /**
-     * Task 11's fix: the Elements realm spreading in rings and stopped by a stage change halfway, and the realm's fixed floor
+     * The Elements realm spreading in rings and stopped by a stage change halfway, and the realm's fixed floor
      * and lamp in a running Zenith arena (109 and 110 are the next free ids; 92 to 104 stay the plan's).
      */
     static final int K_REALM_SPREAD = 109, K_REALM_FIXED = 110;
     /**
-     * Task 12's amendment: his lunge and his Verdict never end inside an Ender pillar, and a ring spread that starts away
+     * His lunge and his Verdict never end inside an Ender pillar, and a ring spread that starts away
      * from C rises from its inner edge (111 and 112 are the next free ids; 93 to 104 stay the plan's).
      */
     static final int K_REALM_PILLAR_MOVES = 111, K_REALM_RING_SPREAD = 112;
     /**
-     * Task 13: Starfall's test on a throne of its own, since its stars fall on every player within 32 of him, and in the
+     * Starfall's test on a throne of its own, since its stars fall on every player within 32 of him, and in the
      * test area that reaches a neighbouring test's players (113 is the next free id; 94 to 104 stay the plan's).
      */
     static final int K_REALM_STARFALL = 113;
@@ -422,9 +422,9 @@ final class TrialTestKit {
 
     /**
      * Adds a rush boss (its rushRun set) to the level as the flow's own spawn does: its run holds it as its current boss as
-     * it joins, so it is no stale rush boss (Task 17, TrialEvents.onJoin, which discards those). The holding run, a cheap
+     * it joins, so it is no stale rush boss (TrialEvents.onJoin, which discards those). The holding run, a cheap
      * one in {@link #NOWHERE} with the boss's run id and nobody on its roster, is in the store only while the boss joins
-     * (taken out in the same tick), so no step of the flow ever sees it. Asserted to be added (Task 17 fix): a boss that
+     * (taken out in the same tick), so no step of the flow ever sees it. Asserted to be added: a boss that
      * joined without it would be discarded as stale, and the test would check a boss that is gone.
      */
     static void addHeld(GameTestHelper h, CelestialBoss boss) {
@@ -503,7 +503,7 @@ final class TrialTestKit {
     /**
      * The colosseum at slot 0 of test {@code k}'s grid, force-loaded and ticking entities, held as the test's ground and
      * taken away when the test ends. Returns its centre C. Its floor's top is checked to be Trial Stone under C and 8 and
-     * 16 out on the four axes (Task 11 fix), where the bosses edit it: the Frost and Magma tests ask that their freeze and
+     * 16 out on the four axes, where the bosses edit it: the Frost and Magma tests ask that their freeze and
      * cracks act on Trial Stone, so a template with another floor fails here, at the start, not on that other block.
      */
     static BlockPos arena(GameTestHelper h, int k) {
@@ -534,7 +534,7 @@ final class TrialTestKit {
         ServerLevel level = h.getLevel();
         h.assertTrue(ZenithArena.place(level, c), "the throne's template placed");
         ZenithArena.force(level, c, true);
-        untilTheyTick(level, ZenithArena.chunks(c)); // exactly the forced chunks (Task 3)
+        untilTheyTick(level, ZenithArena.chunks(c)); // exactly the forced chunks
         FailedTestCleanup.holdGround(h, ZenithArena.box(c));
         RunArena arena = new RunArena(ArenaKind.ZENITH, level.dimension(), 0, c);
         afterTest(h, () -> clearArena(level, arena));

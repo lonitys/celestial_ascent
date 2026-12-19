@@ -100,7 +100,7 @@ public class TrialAltarMenu extends CAMenu {
         }
 
         /**
-         * The extra data back (the client's menu). Every count is checked as it is read (Task 20 fix): every rush, every
+         * The extra data back (the client's menu). Every count is checked as it is read: every rush, every
          * tier per rush, at most {@link TrialRecords#KEEP} best times per tier and {@link #MAX_NAMES} names per time, none
          * negative; a corrupt buffer fails here with a {@link DecoderException}, not later on a missing index.
          */

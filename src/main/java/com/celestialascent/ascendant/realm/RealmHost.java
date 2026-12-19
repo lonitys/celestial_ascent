@@ -31,7 +31,7 @@ import java.util.function.Consumer;
  * the third the realm machinery every realm shares; FirstAscendant documents each of his.
  */
 public interface RealmHost {
-    /** One attack run: who any of its hits landed on, and whether its storm jump (Task 11) was spent. */
+    /** One attack run: who any of its hits landed on, and whether its storm jump was spent. */
     final class Strikes {
         public final Set<UUID> struck = new HashSet<>();
         public boolean jumped;

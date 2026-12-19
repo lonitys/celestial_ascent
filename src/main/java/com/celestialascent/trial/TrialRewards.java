@@ -26,7 +26,7 @@ public final class TrialRewards {
      * Pays and records one winner's win (TrialFlow.win, once per win); true if it was their first win of this rush and
      * tier. The items in turn (each held or owed, {@link #giveAll}); the first win's claim is spent as soon as its trophy
      * and star are held or owed, so a payment cut short later on (another mod's inventory throwing at a splitter or coin
-     * stack) cannot pay them a second time at the next win (Task 21 fix), and whatever was not given is owed. The
+     * stack) cannot pay them a second time at the next win, and whatever was not given is owed. The
      * progress is recorded in any case, also when the payment was cut short (the rush's own, then each boss's win and
      * kill); the exception goes on after it.
      */

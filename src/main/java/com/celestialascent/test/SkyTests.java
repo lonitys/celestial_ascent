@@ -43,7 +43,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
 
-/** B3a Task 9 (decision G): the bound sky and the fall rescue. */
+/** B3a (decision G): the bound sky and the fall rescue. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class SkyTests {

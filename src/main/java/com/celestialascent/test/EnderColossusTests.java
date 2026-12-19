@@ -894,7 +894,7 @@ public final class EnderColossusTests {
     }
 
     /**
-     * Healing crystals with 4 players round the Colossus (B1 Task 28b): each standing crystal mends
+     * Healing crystals with 4 players round the Colossus: each standing crystal mends
      * {@link EnderColossus#CRYSTAL_HEAL} of its health without the per-player bonus a second ({@link CelestialBoss#healBase()},
      * its max health / (1 + perPlayer x 3)), not that share of its max health. In a batch of its own: its players count for
      * its health.

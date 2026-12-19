@@ -353,7 +353,7 @@ public final class TrialEvents {
      * A login (public: tests call it as the login does): a pending return puts the player at its altar (or their respawn
      * point if it is gone), with a line saying where; a player in an arena dimension (the Trial's or the Zenith's) without a
      * run (a crash) goes to their respawn point; what is owed to them is delivered (decision D15) once they are out of every
-     * arena (TrialFlow.deliverOwed, Task 19 fix: a return that left them in one keeps it owed). A player who logs in dead
+     * arena (TrialFlow.deliverOwed: a return that left them in one keeps it owed). A player who logs in dead
      * waits: their respawn runs this ({@link #onRespawn}).
      */
     public static void welcome(ServerPlayer p) {
@@ -400,7 +400,7 @@ public final class TrialEvents {
      * nothing (ArenaLoot) and the edits are restored after the fight. Final fix: decision D9 had refused them too. A
      * fixed edit (ArenaEdits.fixed: the First Ascendant's realm floors and gate lamps, his Ender pillars and pylon bodies,
      * no target of his fight; his end rods are plain) is refused to every player but a creative one, in any level
-     * ({@link #fixedEdit}, B3a Task 11 fix, Task 12).
+     * ({@link #fixedEdit}).
      */
     @SubscribeEvent
     public static void onBreak(BlockEvent.BreakEvent e) {
@@ -426,7 +426,7 @@ public final class TrialEvents {
     /**
      * Whether a boss's block stands at {@code pos} (ArenaEditData.isBossPlaced: a recorded edit, still the block the boss
      * put there) and {@code who} is no creative player (null: a machine's use counts as a player's). Such a block is never
-     * changed in place (B3a Task 11 fix), in any level, a running arena or not: the restore after the fight puts the
+     * changed in place, in any level, a running arena or not: the restore after the fight puts the
      * original back only over the boss's own block or a free place (ArenaEditData.stillTheBoss) and takes anything else for
      * a player's build, which stays while the original drops as an item. An axe's scraped or stripped block, a shovel's
      * path, a hoe's farmland or a waxed block would stay so for good, and leak the original (oxidized copper in the
@@ -436,7 +436,7 @@ public final class TrialEvents {
      * posts no NeoForge event, so no guard can see it. Hence the rule: no boss places a block that a tool or wax can change in place
      * (no weathering copper, nothing strippable, scrapable, tillable or waxable). ElementsRealmTests.noQuarterBlockChangesInPlace
      * holds the First Ascendant's realm floors to it, EnderRealmTests.enderMovesAndPlacesOnlyInTheirRealm his pillars,
-     * pylons and end rods (Task 12).
+     * pylons and end rods.
      */
     static boolean editGuarded(@Nullable Player who, LevelAccessor level, BlockPos pos, BlockState state) {
         if (who != null && who.isCreative() || !(level instanceof ServerLevel sl)) return false;

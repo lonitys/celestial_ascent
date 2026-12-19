@@ -67,12 +67,12 @@ public final class BalanceTests {
         return BossReference.row(boss).typicalHit();
     }
 
-    /** Bosses whose two capped hits stay under the poise share (only when the rule of Task 23 fell back); else empty. */
+    /** Bosses whose two capped hits stay under the poise share (only where the poise rule fell back); else empty. */
     static final List<String> THREE_HITS = List.of();
 
     /**
      * Poise (spec §4): one capped hit never staggers a boss on its own; two do, the shielded Seraph's too. Logs each
-     * boss's poise after one and after two capped hits ({@code [Balance] poise}; BALANCE.md, Task 23).
+     * boss's poise after one and after two capped hits ({@code [Balance] poise}; BALANCE.md).
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_poise", timeoutTicks = 100)
     public static void oneCappedHitNoLongerStaggers(GameTestHelper h) {
@@ -121,7 +121,7 @@ public final class BalanceTests {
     /**
      * Magma (spec §4): a glob is a single hit within R1 (half to twice the typical hit), so the molten rain keeps its
      * volleys and lands on a player at most {@link MagmaTitan#RAIN_HITS} times instead; the rain and a lava pool each
-     * deal at most 2.5 typical hits to a player who stands still (R2). BALANCE.md, Task 25.
+     * deal at most 2.5 typical hits to a player who stands still (R2). BALANCE.md.
      */
     @GameTest(template = CoreTests.FLOOR, batch = PURE)
     public static void magmaRainAndPoolStayInTheirBudget(GameTestHelper h) {
@@ -139,7 +139,7 @@ public final class BalanceTests {
         h.succeed();
     }
 
-    // ------------------------------------------------------------------ Tide: the tsunami's jump (Task 26)
+    // ------------------------------------------------------------------ Tide: the tsunami's jump
 
     /** One held jump's feet heights per tick, vanilla's arc, the landing tick (0) last. */
     static List<Double> jumpArc() {
@@ -155,7 +155,7 @@ public final class BalanceTests {
 
     /**
      * Tide (spec §4): a player holding jump clears the tsunami's crest at every phase, as a swimmer holding swim does.
-     * The crest's pass over a player is at least 3 roll steps anywhere in its zone (BALANCE.md, Task 26), and the whole
+     * The crest's pass over a player is at least 3 roll steps anywhere in its zone (BALANCE.md), and the whole
      * pass decides, so every 3 consecutive ticks of the arc must hold a tick that clears.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b1_balance_tide")
@@ -163,7 +163,7 @@ public final class BalanceTests {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
         double floor = p.getY();
         List<Double> arc = jumpArc();
-        int period = arc.size(), pass = 3; // the crest's shortest pass, measured (Task 26)
+        int period = arc.size(), pass = 3; // the crest's shortest pass, measured
         boolean[] clears = new boolean[period];
         for (int t = 0; t < period; t++) {
             p.setPos(p.getX(), floor + arc.get(t), p.getZ());
@@ -352,7 +352,7 @@ public final class BalanceTests {
         tsunamiOver(h, 26.3, riders);
     }
 
-    // ------------------------------------------------------------------ Herald: single hits (Task 27)
+    // ------------------------------------------------------------------ Herald: single hits
 
     /** Herald (spec §4): its single hits lie within half and twice its typical hit (R1). */
     @GameTest(template = CoreTests.FLOOR, batch = PURE)
@@ -673,12 +673,12 @@ public final class BalanceTests {
         });
     }
 
-    // ------------------------------------------------------------------ Void Sovereign: the throne band and the Unmaking (Task 31)
+    // ------------------------------------------------------------------ Void Sovereign: the throne band and the Unmaking
 
     /**
      * Void Sovereign (spec §4): all its damage over time within R3 (half its typical hit a second): a pulse of the throne
      * band or the black hole's core is the rule's value, and at most one of them hurts a victim a second
-     * ({@link VoidSovereign#DOT_GATE}), so with Wither II's 1 a second the sum stays within R3. BALANCE.md, Task 31.
+     * ({@link VoidSovereign#DOT_GATE}), so with Wither II's 1 a second the sum stays within R3. BALANCE.md.
      */
     @GameTest(template = CoreTests.FLOOR, batch = PURE)
     public static void sovereignDamageOverTimeInBudget(GameTestHelper h) {
@@ -696,7 +696,7 @@ public final class BalanceTests {
     /**
      * Void Sovereign (spec §4): a blast of the Unmaking a single hit within R1, and one cast's blasts on a player who
      * stands still within the ultimate's R2 (3.5 typical hits), whole blasts only: {@link VoidSovereign#UNMAKING_HITS} of
-     * them. BALANCE.md, Task 31.
+     * them. BALANCE.md.
      */
     @GameTest(template = CoreTests.FLOOR, batch = PURE)
     public static void sovereignUnmakingInBudget(GameTestHelper h) {

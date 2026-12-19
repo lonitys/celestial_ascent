@@ -295,7 +295,7 @@ public final class SentinelConstructTests {
     /**
      * self_repair at half health, undisturbed: about a tenth of its health without the per-player bonus back
      * ({@link CelestialBoss#healBase()}); its mending beams shine through the channel and go as it ends (the plates go
-     * back then). In a batch of its own: the other tests' players would count for its health (B1 Task 28b).
+     * back then). In a batch of its own: the other tests' players would count for its health.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "sentinel_repair")
     public static void selfRepairRuns(GameTestHelper h) {
@@ -348,7 +348,7 @@ public final class SentinelConstructTests {
     }
 
     /**
-     * self_repair with 4 players round the Construct (B1 Task 28b): it heals {@link SentinelConstruct#REPAIR_SHARE} of its
+     * self_repair with 4 players round the Construct: it heals {@link SentinelConstruct#REPAIR_SHARE} of its
      * health without the per-player bonus ({@link CelestialBoss#healBase()}), not of its max health. In a batch of its own:
      * its players count for its health.
      */
@@ -767,7 +767,7 @@ public final class SentinelConstructTests {
     }
 
     /**
-     * self_repair broken with 4 players round the Construct (B1 Task 28b): the counterplay counts the same health as the
+     * self_repair broken with 4 players round the Construct: the counterplay counts the same health as the
      * repair, {@link SentinelConstruct#REPAIR_BREAK} of its health without the per-player bonus
      * ({@link SentinelConstruct#repairBreakShare()}), not of its max health. With the poise locked out as above, half a
      * point under that share leaves the repair going and a point more breaks it off (far under REPAIR_BREAK of its max

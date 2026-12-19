@@ -51,7 +51,7 @@ import java.util.function.Consumer;
 
 /**
  * The fight bench (B1 spec §4): one boss fight measured the same way every time, on 2.0 and (copied into a temporary
- * worktree, plan Task 22) on 1.1.0. What differs between the versions is in {@link BenchCompat}; this file, {@link BenchGear},
+ * worktree) on 1.1.0. What differs between the versions is in {@link BenchCompat}; this file, {@link BenchGear},
  * {@link BenchTests} and {@link BossReference} use only what both have.
  * <p>
  * <b>The model.</b> The attackers are survival test players with the boss's reference gear ({@link BossReference}). Each
@@ -84,14 +84,14 @@ import java.util.function.Consumer;
  * and fresh attackers on swept ground ({@link Arena}), and the median fight length counts ({@link Median}): random
  * repairs, drones and crystals make single fights vary by up to a third.
  * <p>
- * <b>Seeded</b> (plan Task 21): each fight has a seed ({@link #seed}); the boss's own random gets it, every other
+ * <b>Seeded</b>: each fight has a seed ({@link #seed}); the boss's own random gets it, every other
  * entity made in the level during the fight gets one derived from it in the order they are made ({@link #constructed}),
  * every fight starts on the same phase of the game clock ({@link #PHASE}) and the sun stands still at noon
  * ({@link #DAY_TIME}). A rerun after the same tests repeats nearly every fight to the tick (the Herald's and the Void
  * Sovereign's move by a few ticks). After other tests, the Standard solo fights of six bosses still repeat to the tick
  * and the Astral Seraph's all but one; the Sun Herald's, the Void Sovereign's and the Ender Colossus's vary by up to
  * 26, 39 and 2869 ticks a fight, their medians by 0.55 % at most; other presets vary too (the Colossus at 4 players
- * under Relaxed by up to 3390 ticks a fight). What still varies is not known. Plan Task 33 found the entities' UUIDs
+ * under Relaxed by up to 3390 ticks a fight). What still varies is not known. The balance pass found the entities' UUIDs
  * are not it (seeded, the Void Sovereign's and the Colossus's 4-player fights still varied), nor the boss's own random
  * (two same-seed fights draw the same until an event lands a tick later in one), and what ran before in the same
  * server matters (BALANCE.md, "After the balance pass"). So the numbers that count come from one full bench run, and a
@@ -126,7 +126,7 @@ public final class BossBench {
      * Bosses that need more fights: their heals come at random (the Sentinel Construct's self-repair, the Astral
      * Seraph's choir, the Ender Colossus's crystals), so their fights fall into clusters by how many heals came. 49
      * fights (each seeded, {@link #seed}) are a sample representative enough that the median is the game's, and steady
-     * for the ±20 % comparison with 1.1.0 (plan Task 21).
+     * for the ±20 % comparison with 1.1.0.
      */
     public static final Map<String, Integer> RUNS_BY_BOSS = Map.of("sentinel_construct", 49, "astral_seraph", 49,
             "ender_colossus", 49);
@@ -176,7 +176,7 @@ public final class BossBench {
     static final int IMMUNE_ABOVE = 10;
 
     /**
-     * The 1.1.0 baseline (plan Task 22): median fight ticks at reference gear by "boss_players", measured at 56f46e07
+     * The 1.1.0 baseline: median fight ticks at reference gear by "boss_players", measured at 56f46e07
      * (BALANCE.md, "1.1.0 baseline"). A Standard solo median of the 2.0 bench must land within ±20 % of its entry (spec
      * §4, BenchTests.check). The 4-player entries are kept for information only: since the user's decision of 2026-12-04
      * a boss gets +20 % health per extra player under Standard, not 1.1.0's +50 %, so a 4-player fight is held to its own

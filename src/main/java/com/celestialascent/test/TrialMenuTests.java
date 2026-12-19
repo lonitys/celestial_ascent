@@ -156,7 +156,7 @@ public final class TrialMenuTests {
     }
 
     /**
-     * Task 20 fix: Data.read checks every count before it reads on: the rushes are every rush, the tiers per rush every
+     * Data.read checks every count before it reads on: the rushes are every rush, the tiers per rush every
      * tier, the best times per tier at most {@link TrialRecords#KEEP}, the names per time at most
      * {@link TrialAltarMenu.Data#MAX_NAMES} (none negative), so a corrupt buffer fails there, as a DecoderException, and not
      * later on a missing index. Data.write never writes more names than read takes.
@@ -196,8 +196,8 @@ public final class TrialMenuTests {
 
     /**
      * clickMenuButton (decision G): out-of-range ids, a locked rush, a tier above the cap, a missing cost, the Trial
-     * switched off (Task 20 fix) refused on the action bar with the menu kept and nothing paid; a valid one starts and
-     * closes the menu; then another player's Start at the same altar is refused, a run being there (Task 20 fix).
+     * switched off refused on the action bar with the menu kept and nothing paid; a valid one starts and
+     * closes the menu; then another player's Start at the same altar is refused, a run being there.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CLICK, timeoutTicks = 100)
     public static void startButtonIsCheckedAgain(GameTestHelper h) {
@@ -327,8 +327,8 @@ public final class TrialMenuTests {
     /**
      * Every text of the altar's screen fits its place in English and German (the default font, {@link FontWidths}): every
      * line the screen draws, its widest case each (the Great Rush's tier V cost, each rush's first-win line, the Great
-     * Rush's tier V win, a 13-letter winner); and the screen's places themselves stack inside the texture's insets. Task 21
-     * fix: the cost, first-win, each-win and best-time lines are composed by the same helpers the screen uses
+     * Rush's tier V win, a 13-letter winner); and the screen's places themselves stack inside the texture's insets. The
+     * cost, first-win, each-win and best-time lines are composed by the same helpers the screen uses
      * ({@link TrialAltarLayout#costLine} and the others); a best time's names end with "…" where they would run past the
      * column (a 16-letter name, a 5-way tie of long names), and so does any line the screen has to cut.
      */
@@ -351,7 +351,7 @@ public final class TrialMenuTests {
                         : String.format(Locale.ROOT, text.get("ascension.celestialascent.tier_line"), t.roman(), text.get(t.nameKey()));
                 h.assertTrue(FontWidths.width(line) <= TrialAltarLayout.tierTextWidth(), lang + " \"" + line + "\" fits between the arrows");
             }
-            // The cost, the first win's and each win's lines as the screen composes them (TrialAltarLayout's helpers, Task 21 fix).
+            // The cost, the first win's and each win's lines as the screen composes them (TrialAltarLayout's helpers).
             TrialAltarLayout.Texts texts = (key, args) -> String.format(Locale.ROOT, text.get(key), args);
             String cost = TrialAltarLayout.costLine(texts, Rush.GREAT, AscensionTier.V);
             h.assertTrue(cost.contains(String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each_splitters"), AscensionTier.V.splitters())),
@@ -403,7 +403,7 @@ public final class TrialMenuTests {
             String start = text.get("trial.celestialascent.menu.start");
             h.assertTrue(FontWidths.width(start) <= TrialAltarLayout.START_W - 8, lang + " the Start button's text: " + start);
         }
-        // The screen's overflow mark (Task 21 fix): a text too long for its room ends with "…" inside it; one that fits stays whole.
+        // The screen's overflow mark: a text too long for its room ends with "…" inside it; one that fits stays whole.
         String sentence = "The quick brown fox jumps over the lazy dog, again and again";
         String cut = TrialAltarLayout.fit(sentence, 100, FontWidths::width);
         h.assertTrue(cut.endsWith(TrialAltarLayout.ELLIPSIS) && FontWidths.width(cut) <= 100 && FontWidths.width(cut) > 100 - 2 * FontWidths.width("W"),

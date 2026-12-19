@@ -29,10 +29,10 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * B3a Task 20 (decision L): one arena proof per realm on the placed throne, each with a player answering the mechanic,
+ * B3a (decision L): one arena proof per realm on the placed throne, each with a player answering the mechanic,
  * and a skipped realm leaving nothing behind (decision E4b). No proof has a player strike him, so his riposte never
  * refuses a blow here; every knight's realm is held through its setup ({@link AscendantKitTests#knightOnThrone}), so no
- * echoes come (Task 15), and the two proofs that need his realm's own clock let it go just after the setup
+ * echoes come, and the two proofs that need his realm's own clock let it go just after the setup
  * ({@link #letGo}).
  */
 @GameTestHolder(CelestialAscent.MODID)
@@ -48,7 +48,7 @@ public final class ArenaProofTests {
      */
     private static final int LET_GO = 3;
 
-    // ------------------------------------------------------------------ helpers (Task 21 uses lit)
+    // ------------------------------------------------------------------ helpers (ZenithRunTests uses lit)
 
     /** The floor point at (dx, dz) from the middle of C's block. */
     static Vec3 at(BlockPos c, double dx, double dz) {

@@ -120,7 +120,7 @@ Section letters continue the B3a decisions' style; numbers in **bold** are bindi
 - **Fliers below the rescue line are rescued and pay**, gliding or flying alike. Below the islands is the void, and fliers fight above it. This goes in "Known limits" and the Codex.
 - **The box widens for the aerial fight:**
   - `ZenithArena.BOX_RADIUS` 40 → **46**; the top stays C + 72; `ZenithWorldTests` updated.
-  - **A soft edge in stage 5:** a participant flying or gliding more than **40** blocks (flat) from C gets a push back toward C and the action-bar line "The Zenith ends here" / "Hier endet der Zenit", at most once every 40 ticks. Past 46 the run's drop rule applies as today.
+  - **A soft edge in stage 5:** a participant flying or gliding more than **40** blocks (flat) from C gets a push back toward C and the action-bar line "The Zenith ends here" / "Hier endet der Zenit", at most once every 40 ticks. Past 46 the run's drop rule applies as today (a hold at 42 keeps fliers from it: see "Corrections after planning").
 
 ## F. Flight and his AI in stage 5
 
@@ -186,18 +186,18 @@ Section letters continue the B3a decisions' style; numbers in **bold** are bindi
     - the escape margin is fair: a sprinter escapes and a walker does not, decided by the bench;
     - B3a note: the knight's Grasp margin is thin; the giant's must not repeat that.
 - **The Last Ascension (`final_ascension`, ultimate):**
-  - **Movement:** he rises to the zenith over 20 ticks, then charges for **160** ticks (`.persists()`, poise locked: section B5), drawn from `onStart` as an arena-wide warning in his colour that fills to the blast.
+  - **Movement:** he rises to the zenith over 20 ticks, then charges for **160** ticks (`.persists()`, poise locked: section B5; over the whole attack since the Task 14 fix, see "Corrections after planning"), drawn from `onStart` as an arena-wide warning in his colour that fills to the blast.
   - **The seals:** four `RealmSeal` entities (one per realm, coloured) orbit him at **6** blocks around his chest height:
     - a `LivingEntity` that is not a Mob and not a `BossMinion`; pickable; no gravity;
-    - health **30** at tier I, solo, Standard, scaled by his group-health factor and the tier's health multiplier;
+    - health **30** at tier I, solo, Standard, scaled by his group-health factor and the tier's health multiplier (now 26 × group × tier × preset: see "Corrections after planning");
     - they refuse boss, minion, ally and seal damage; on his `isAlly`;
     - not saved (an interrupted ultimate leaves none: they are discarded at its end, his death, his removal, and by their own owner check);
     - hint `hint.seals` ("Break the seals!") at the charge's start.
   - **The blast** at the charge's end hits every participant in the box, fliers included:
-    - **two waves 12 ticks apart**, each **38.5** × (intact seals / 4) rounded to a tenth;
-    - each wave ≤ 44 (R1); both together ≤ 77 = 3.5 × 22 (R2);
+    - **two waves 12 ticks apart**, each **38.5** × (intact seals / 4) rounded to a tenth (now **42**, 3.5 × m / 2 at m = 24: see "Corrections after planning");
+    - each wave ≤ 44 (R1); both together ≤ 77 = 3.5 × 22 (R2) (now each wave ≤ 48 and both 84 = 3.5 × 24, at m = 24);
     - with no seal intact, only a push away from him.
-    - It is a blow, dealt as ultimate damage (`asUltimate`), so Steadfast and the one-shot cap apply.
+    - It is a blow, dealt as ultimate damage (`asUltimate`), so Steadfast and the one-shot cap apply (now a hazard, still ultimate damage: see "Corrections after planning").
   - **Afterwards:** he is staggered (framework).
   - **When:** cooldown **900** ticks, not before **400** ticks into stage 5, and not while a participant is below 25 % health (B1 fairness) if that rule exists for other ultimates. The planner checks how the ten pace theirs and matches.
 
@@ -398,3 +398,17 @@ The plan, `docs/superpowers/plans/2026-12-14-endgame-b3b-ascended-form.md`, carr
 - **I (M2, the riposte).** His blade lights through a toggled, full-bright `blade_glow` bone. The reserved `BLADE_ELEMENT` value is the sync. A white tint multiplies and cannot glow (A2).
 - **J (the next step).** `NextStep.FINALE` comes after `ASCEND`, then `DONE` (A5).
 - **K (the Great Rush).** The altar's condition line is shortened in both languages, and the Codex keeps the whole rule (A6). A Great Rush refused for its last act tells the Zenith's own lines (A10).
+
+The coordinator's decisions during execution (Tasks 4 to 28), binding as the answers above:
+
+- **G (the seals' health; the Task 13 and 15 fixes).** `RealmSeal.healthFor` is `SEAL_BASE` 26 × his group's factor × his tier's health × his preset's health, nothing else. No gear scaling: Celestial Bane counts in it but does not reach a seal (no boss), so a Bane player's seals would outgrow what they can deal within the charge. No config multipliers: an admin's "bosses ×3" would make the seals unbreakable within the 160-tick window. The hardest case (one player, tier V at the default config's ×1.8, Finale at ×1.25) is 58.5, three hits of his reference gear a seal.
+- **G (the blast; the Task 14 and 25 fixes).** The Last Ascension's waves are a hazard, aimed at no one, not a blow: a raised shield cancelled them as a blow, and only the seals are meant to answer them. They stay ultimate damage (`asUltimate`: Steadfast, the one-shot cap). A full wave is half of an ultimate's R2 limit (`AscendantDamage.BLAST` = 3.5 × `TYPICAL` / 2): 42 a wave and 84 for both at m = 24, not 38.5 and 77 (this file's numbers for m = 22, above).
+- **B5 and G (the poise lock; the Task 14 fix).** His poise cannot stagger the Last Ascension away at any point of it (`poiseLocked` while it is his current attack: its rise, charge, waves and recovery), not only through its windup and active ticks. The framework staggers him once as it completes, as after every ultimate.
+- **H (the wings; the coordinator's choice on the Task 16 review, I3).** The wings are the reviewer's proposal (b): two planes a wing on the same bones and pivots (the primaries raised 45° and swept back 24°, the secondaries nearly level and swept back 34°), a V silhouette with the tips at the crown's height, and a halo set higher, framing the crown. 111 cubes of the 140 budget; the atlas stays 128 × 128 and his trophy keeps its size.
+- **M (his group band; the coordinator's decision on the Task 25 review).** His 4-player band is the flat band ×1.2 (×1.32 to ×1.80), an amendment to this decision and to spec §3.3. His reference set (the full Ascendant set, +25 % attack speed) puts one attacker at the boss's hurt-immunity cap, a full hit every 10 ticks, so a group gains no hits on him. The scale is the real-play cadence's: a player's sword every 12 ticks against the ten bosses, the cap's 10 against him. `BossReferenceTests.referenceRowsMatchTheRealItems` pins the premise, and `BenchTests.benchArithmetic` the edges.
+- **K (who goes along; the coordinator's decision on the Task 22 review).** In the Great Rush only players who have defeated him may go along (`Rush.mayGo`; spec §3.6: nobody meets him first in a rush); the others are told why (`trial.celestialascent.refuse.left_out`). The other rushes keep B2b's rule.
+- **K (a failed move; the Task 23 fix).** If nobody reaches the Zenith at the move (every player's move failed, or the Zenith is gone), the run aborts with its refund: a technical failure, not a lost run. A player whose own move fails goes back to the altar with a line of its own (`trial.celestialascent.move_failed`).
+- **K, step 4 (the players' things; the Task 23 fix).** The players' own things in the colosseum (the stacks they threw, their tridents) are handed back to them as owed items at the move, before the teleports, instead of going with the colosseum's sweep.
+- **E (the edge's hold; the Task 7 and 9 fixes).** The push replaces only the outward part of a flier's speed (0.8 inward). Past 42 (flat) the server holds a flier on that circle, and above C + 66 under it, by a teleport made where their box fits, the motion sent again after it: a rocket's boost or a client's latency would otherwise carry them to the box's 46, where the run drops them. His run's fliers are held up to 16 past the box too, and the edge runs through his DEATH scene. The edge lives in `ascendant/finale/FinaleEdge`.
+- **I (the ascended hint; the Task 20 fix).** `hint.ascended` comes only on a throne (off one there are no islands to leap between), to every player of the arena, at least 40 ticks after the line "The sky is free" (`Finale.HINT_AFTER_SKY`).
+- **I (the intro's line; the coordinator's decision after the showcase, the Task 28 fix).** His intro line shows only in the full cinematic intro (`CelestialBoss.INTRO_TICKS`): the veterans' and a rush's 40-tick intro would show a line of a dozen words at a readable strength for under a second. His other five lines are unchanged.

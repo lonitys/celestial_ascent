@@ -247,7 +247,7 @@ public class AstralSeraph extends FlyingBoss {
     }
 
     @Override public ResourceLocation bossId() { return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "astral_seraph"); }
-    /** 1200 until the balance pass: its Standard fight within ±20 % of 1.1.0's (BALANCE.md, plan Task 33). */
+    /** 1200 until the balance pass: its Standard fight within ±20 % of 1.1.0's (BALANCE.md). */
     @Override public double baseMaxHealth() { return 1550; }
     @Override protected BossEvent.BossBarColor barColor() { return BossEvent.BossBarColor.WHITE; }
     @Override protected String moveAnimation() { return "fly"; }

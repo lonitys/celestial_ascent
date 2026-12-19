@@ -36,7 +36,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.List;
 import java.util.UUID;
 
-/** B3a Task 8 (decisions D4, H): a ZENITH run from arrival to return, its failure, stop, crash and logout, and his loot. */
+/** B3a (decisions D4, H): a ZENITH run from arrival to return, its failure, stop, crash and logout, and his loot. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class ZenithFlowTests {

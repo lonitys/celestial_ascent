@@ -179,7 +179,7 @@ public final class TrialRuleTests {
     }
 
     /**
-     * Task 19 fix: every delivery of owed items goes through TrialFlow.deliverOwed, the login's too. A login whose return
+     * Every delivery of owed items goes through TrialFlow.deliverOwed, the login's too. A login whose return
      * leaves the player in a running arena's box (the altar gone, the respawn point the return falls back on in there; in
      * the trial dimension: a change of level another mod refused) keeps the items owed, as there what did not fit would
      * land where the run's end sweeps. Once the player is out, the next login hands them over.
@@ -241,7 +241,7 @@ public final class TrialRuleTests {
         h.succeed();
     }
 
-    /** Task 16 fix: a logout's return with the altar gone puts the player at their respawn point, and its line says so. */
+    /** A logout's return with the altar gone puts the player at their respawn point, and its line says so. */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_leave_altar_gone", timeoutTicks = 100)
     public static void logoutWithTheAltarGoneReturnsToTheRespawnPoint(GameTestHelper h) {
         ServerLevel level = h.getLevel();
@@ -263,7 +263,7 @@ public final class TrialRuleTests {
     }
 
     /**
-     * Task 16 fix: a run's player who logs out with the inventory open (a stack on the cursor, more in the crafting grid)
+     * A run's player who logs out with the inventory open (a stack on the cursor, more in the crafting grid)
      * loses nothing: before the save it goes into the inventory, and what finds no room there into the stash, so the menu
      * closed at the removal drops nothing in the arena; after the login it is all back (the stash's part at the next tick).
      */
@@ -301,7 +301,7 @@ public final class TrialRuleTests {
     }
 
     /**
-     * Task 18 fix: a run's player who logs out with another menu open (here a crafting table's: a stack on its cursor, more
+     * A run's player who logs out with another menu open (here a crafting table's: a stack on its cursor, more
      * in its grid) loses nothing. Vanilla's close drops a disconnecting player's cursor and grid where they stand (it puts
      * them back only for a connected player): the Trial closes the menu before the save and keeps those stacks (into the
      * inventory, what finds no room into the stash), so nothing lands in the arena; after the login it is all back.
@@ -655,7 +655,7 @@ public final class TrialRuleTests {
     }
 
     /**
-     * Task 16 fix, the anchor's negative case: with the altar gone the respawn is the anchor's, as in vanilla, and so is its
+     * The anchor's negative case: with the altar gone the respawn is the anchor's, as in vanilla, and so is its
      * cost: the charge is spent (nothing is given back for a respawn the altar did not replace).
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_death_anchor_gone", timeoutTicks = 100)
@@ -694,7 +694,7 @@ public final class TrialRuleTests {
     };
 
     /**
-     * Task 16 fix: the drops another mod adds to a death in a run (an accessory mod's slots) go into the stash with the
+     * The drops another mod adds to a death in a run (an accessory mod's slots) go into the stash with the
      * rest: nothing lies on the arena's floor, and the respawn gives them back. A death outside a run drops them as usual.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_death_drops", timeoutTicks = 100)
@@ -738,7 +738,7 @@ public final class TrialRuleTests {
     };
 
     /**
-     * Task 16 fix: a restore that throws midway (here a toss listener, as a stack with no room is dropped) loses nothing and
+     * A restore that throws midway (here a toss listener, as a stack with no room is dropped) loses nothing and
      * gives nothing twice: the player holds what was placed, the stash exactly the rest (and the XP); a later restore gives
      * the rest, once.
      */
@@ -805,7 +805,7 @@ public final class TrialRuleTests {
     }
 
     /**
-     * Task 18 fix: a restore that threw waits {@code RESTORE_RETRY_TICKS} before the rescue tries again, a countdown of
+     * A restore that threw waits {@code RESTORE_RETRY_TICKS} before the rescue tries again, a countdown of
      * ticks rather than a deadline on the server's tick count (which starts near 0 again when a world is loaded anew); the
      * server's stop and start forget every wait (the next world starts clean) and a logout forgets the player's: so after a
      * restart or a re-login the rest comes back at once, not a whole previous session later.
@@ -858,7 +858,7 @@ public final class TrialRuleTests {
     }
 
     /**
-     * Task 16 fix: a death in a run undone after the Trial took the stash, then a logout before the next tick (before the
+     * A death in a run undone after the Trial took the stash, then a logout before the next tick (before the
      * rescue): the stash is saved with the player and comes back after the login, with the player sent to the altar.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_death_undone_logout", timeoutTicks = 100)
@@ -989,7 +989,7 @@ public final class TrialRuleTests {
     }
 
     /**
-     * Decision D14 and the Task 17 fix: the beacon's first use asks again; a use confirms only as a real second use, at
+     * Decision D14: the beacon's first use asks again; a use confirms only as a real second use, at
      * least TrialRun.MIN_GAP ticks after the use before it (the client repeats a held use key every 4 ticks) and within the
      * window from the first; a use after the window asks again. Uses 4 and 8 ticks apart, and the key held for 40 ticks
      * (a use every 4), leave the player in, asked once; uses 12 ticks apart take the player out, home; the run goes on. The
@@ -1136,7 +1136,7 @@ public final class TrialRuleTests {
     }
 
     /**
-     * Task 19 fix, a regression guard: a stop while a won run returns, the next start, and its winners log in again (the
+     * A regression guard: a stop while a won run returns, the next start, and its winners log in again (the
      * real login): each holds the win's rewards once (what did not fit at the win, owed then, handed over at the login,
      * once), nothing is refunded, both are back at the altar, and the best times list the win once.
      */
@@ -1224,8 +1224,8 @@ public final class TrialRuleTests {
     }
 
     /**
-     * A run whose level is gone (a datapack removed it) cannot go on: the flow aborts it as a stop does (Task 15 ended it
-     * without the refund), its starter's costs owed back and every player still in it, offline, given the return.
+     * A run whose level is gone (a datapack removed it) cannot go on: the flow aborts it as a stop does,
+     * its starter's costs owed back and every player still in it, offline, given the return.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_abort_level_gone", timeoutTicks = 60)
     public static void runInALevelGoneIsAbortedWithItsRefund(GameTestHelper h) {
@@ -1309,7 +1309,7 @@ public final class TrialRuleTests {
     };
 
     /**
-     * Task 17 fix: a refused spawn starts no clock (the run's time starts at the first boss's successful spawn), and a
+     * A refused spawn starts no clock (the run's time starts at the first boss's successful spawn), and a
      * boss that joins resets the refusals: four refusals of the first boss, its spawn, four of the second, its spawn, and
      * the run goes on (without the reset the second boss's first refusal would be the fifth in a row and call it off).
      */
@@ -1353,7 +1353,7 @@ public final class TrialRuleTests {
     }
 
     /**
-     * Task 17 fix: what a crashed run left at a slot (an item, an XP orb, a mob: after a crash the start found the arena's
+     * What a crashed run left at a slot (an item, an XP orb, a mob: after a crash the start found the arena's
      * entities not yet loaded, so its end's sweep found nothing) is gone when the next run's first boss comes there: the
      * arrival's end sweeps the arena and discards its drops. A stack the run's own player threw while arriving stays.
      */
@@ -1380,7 +1380,7 @@ public final class TrialRuleTests {
         h.assertTrue(!item.isRemoved() && !orb.isRemoved() && !mob.isRemoved(), "what was left is there as the run arrives");
         ItemEntity thrown = p.drop(new ItemStack(Items.EMERALD), true); // as the drop key does: the player its thrower
         h.assertTrue(thrown != null && TrialArena.inside(run.centre(), thrown.position()), "the run's player threw a stack in the arena");
-        // Task 19 fix: the run's own projectiles and pets stay as well; another's go.
+        // The run's own projectiles and pets stay as well; another's go.
         Arrow shot = new Arrow(level, p, new ItemStack(Items.ARROW), null); // the run's player shot it while arriving
         shot.moveTo(c.getX() + 3.5, c.getY() + 0.5, c.getZ() + 8.5);
         Arrow stray = new Arrow(EntityType.ARROW, level); // nobody's
@@ -1409,7 +1409,7 @@ public final class TrialRuleTests {
     }
 
     /**
-     * Task 17 fix: the run's own boss unloaded with its chunk and loaded again (the same UUID) is no stale rush boss: the
+     * The run's own boss unloaded with its chunk and loaded again (the same UUID) is no stale rush boss: the
      * join check finds its run holding it, so it fights on.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_boss_reload", timeoutTicks = 100)

@@ -36,7 +36,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** B3a Task 10: the First Ascendant's base kit, his riposte and his damage-over-time clock (decisions E3, E4e, E6). */
+/** B3a: the First Ascendant's base kit, his riposte and his damage-over-time clock (decisions E3, E4e, E6). */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class AscendantKitTests {
@@ -52,7 +52,7 @@ public final class AscendantKitTests {
     /** The first tick a survival test player can be hurt, with a margin. */
     static final int START = 65;
 
-    // ------------------------------------------------------------------ helpers (Tasks 11 to 16 use them too)
+    // ------------------------------------------------------------------ helpers (the realms' and the finale's tests use them too)
 
     /**
      * A knight loaded straight into {@code phase} (no stage change, no intro) at {@code at}, home there, facing north, raw
@@ -256,7 +256,7 @@ public final class AscendantKitTests {
     }
 
     /**
-     * Crown Strike's blocked step (Task 10 fix 2): a 3-high pillar right before him, in the way of his 0.6 steps. He never
+     * Crown Strike's blocked step: a 3-high pillar right before him, in the way of his 0.6 steps. He never
      * steps; every cone his warnings draw has its apex where he stands, and the hits are the drawn cones': a player inside
      * them, beside the pillar, takes all three strikes, and his target 5 out (beyond the drawn reach of 4.5, inside a cone
      * a step further on) takes nothing.
@@ -298,7 +298,7 @@ public final class AscendantKitTests {
     }
 
     /**
-     * Crown Strike's rim check (Task 10 fix 2): at the edge of a 4-high platform, facing out over it, his steps never take
+     * Crown Strike's rim check: at the edge of a 4-high platform, facing out over it, his steps never take
      * him off. He may stand out over the edge as far as his box still rests on the platform (as vanilla holds him), never
      * farther: his feet stay on the platform's top all through the attack, his body clear.
      */
@@ -422,7 +422,7 @@ public final class AscendantKitTests {
     }
 
     /**
-     * The warning is Verdict's contract (Task 10 fix 2, the coordinator's decision): a block put where his body would
+     * The warning is Verdict's contract (the coordinator's decision): a block put where his body would
      * land, during the windup, after the warning was drawn there. At the impact the landing no longer fits: he stays where
      * he stands and the slam fizzles, dust and sound only. Nobody is hit: not the target on the drawn spot, nor a player
      * beside him (within a slam's reach of him, and inside the drawn ring).
@@ -455,7 +455,7 @@ public final class AscendantKitTests {
     /**
      * Ascendant Lunge from a 1-block dais (as every fight starts on the throne's): he steps down onto the floor and slides
      * his full 12 blocks along the warning line, the slide itself carrying him, and ends on the floor with his body clear;
-     * a player 8 blocks out on the line takes 24 once, as he passes. Only the way swept so far is hit (Task 10 fix 2): a
+     * a player 8 blocks out on the line takes 24 once, as he passes. Only the way swept so far is hit: a
      * player 11 blocks out is still unhit after his first active tick, and is hit only once he has swept to them. The
      * line's warning stands through the slide: on the tick before that player is hit (the slide's last) a filling gold line
      * still stands over them.
@@ -509,7 +509,7 @@ public final class AscendantKitTests {
     }
 
     /**
-     * The live re-walk (Task 10 fix 2): a 3-high wall raised across his clear 12-block line during the windup, after the
+     * The live re-walk: a 3-high wall raised across his clear 12-block line during the windup, after the
      * warning showed all 12. The warning stays the 12 it showed; his slide, walked again each tick, stops before the wall
      * with his body clear, and the player behind it takes nothing: nothing past where he got is hit.
      */
@@ -539,7 +539,7 @@ public final class AscendantKitTests {
     }
 
     /**
-     * The live re-walk over ground that goes (Task 10 fix 2; the Void realm's holes rely on it, Task 14): his lunge along
+     * The live re-walk over ground that goes (the Void realm's holes rely on it): his lunge along
      * a 3-high causeway, a 3-wide trench cut across it during the windup, after the warning showed all 12. Walked again
      * each tick, his slide stops at the trench's edge, his centre still over the causeway, his feet on its top and his
      * body clear; the player across the trench takes nothing. (A slide that only moved him would carry him on: vanilla's
@@ -572,7 +572,7 @@ public final class AscendantKitTests {
     }
 
     /**
-     * An exact 3-block gap is room (Task 10 fix 2): under a ceiling exactly his 3 blocks over the floor, over him and his
+     * An exact 3-block gap is room: under a ceiling exactly his 3 blocks over the floor, over him and his
      * whole line, he may lunge (as vanilla lets him stand there): its condition lets it start, his line is the full 12
      * blocks, and he slides them with his body clear.
      */
@@ -601,7 +601,7 @@ public final class AscendantKitTests {
     }
 
     /**
-     * No lunge without room (Task 10 fix 2): a 3-high wall a block before him, his target beyond it. The lunge, and the
+     * No lunge without room: a 3-high wall a block before him, his target beyond it. The lunge, and the
      * combo it leads, cannot start; his AI, free to pick with only those two off cooldown, never starts it (he holds his
      * place meanwhile). Once the wall goes, the lunge may start, and his AI starts it.
      */

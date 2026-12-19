@@ -59,7 +59,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
-/** B3a Task 11: the Elements realm (spec §2.2 phase 1; decisions E7, E8), and its fix. */
+/** B3a: the Elements realm (spec §2.2 phase 1; decisions E7, E8). */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class ElementsRealmTests {
@@ -102,7 +102,7 @@ public final class ElementsRealmTests {
             h.assertTrue(lit(level, c, Realm.ELEMENTS), "the Elements lamp is lit");
             h.assertTrue(level.getBlockState(c.below()).is(Blocks.PACKED_ICE), "C's own floor block is frost's quarter now");
             CoreTests.eq(h, c, k.throne(), "the throne holds for the whole realm, C's floor block reskinned");
-            // Task 12: the fall rescue skips only blocks he raised; a reskinned floor block is still the arena's floor.
+            // The fall rescue skips only blocks he raised; a reskinned floor block is still the arena's floor.
             CoreTests.eq(h, Vec3.atBottomCenterOf(c), ZenithArena.safeFloor(level, c), "the rescue still lands on C, its floor reskinned");
             k.setHealth(k.getMaxHealth() * 0.80f);
         });
@@ -124,7 +124,7 @@ public final class ElementsRealmTests {
     }
 
     /**
-     * Task 11 fix: the realm rises in rings. At the tick the realm is set up the rings round C stand and the edge does not;
+     * The realm rises in rings. At the tick the realm is set up the rings round C stand and the edge does not;
      * half way through the spread the inner rings stand, the outer not yet. A stage change then tears the realm down at
      * once: the rings placed so far are restored, the rest never comes, and no edit of his is left behind.
      */
@@ -160,7 +160,7 @@ public final class ElementsRealmTests {
     }
 
     /**
-     * The Task 11 fix review's carry-over (Task 12): a ring spread that starts away from C (Task 14's cracked ring, 20 to 26
+     * A ring spread that starts away from C (the Void realm's cracked ring, 20 to 26
      * out) rises from its inner edge over the whole REALM_SPREAD_TICKS. Its inner ring (20) is handed over at once, in the
      * call itself, and no other ring then; its outer edge (26) exactly REALM_SPREAD_TICKS later. On a throne in the Ender
      * realm, which leaves the floor its own; the spread here only hands the blocks to the test, which changes none.
@@ -207,7 +207,7 @@ public final class ElementsRealmTests {
     }
 
     /**
-     * Pure (Task 11 fix): no quarter block changes in place, so the restore at the realm's end always finds the block it put
+     * Pure: no quarter block changes in place, so the restore at the realm's end always finds the block it put
      * there. None is weathering copper, none has a waxed form (vanilla's list and NeoForge's data map), and no tool's item
      * ability (an axe, a shovel, a hoe, shears, flint and steel, a brush) turns it into another block.
      */
@@ -220,7 +220,7 @@ public final class ElementsRealmTests {
     /**
      * A block a boss places never changes in place (TrialEvents.editGuarded's rule): {@code s} is no weathering copper, has
      * no waxed form (vanilla's list and NeoForge's data map), and no tool's item ability (an axe, a shovel, a hoe, shears,
-     * flint and steel, a brush) turns it into another block. Task 12's Ender blocks are held to it too.
+     * flint and steel, a brush) turns it into another block. The Ender realm's blocks are held to it too.
      */
     static void assertNoChangeInPlace(GameTestHelper h, BlockState s, String what) {
         BlockPos at = h.absolutePos(new BlockPos(8, 1, 8));
@@ -267,7 +267,7 @@ public final class ElementsRealmTests {
     }
 
     /**
-     * Task 11 fix: a shield stops the riders with the hit (spec §2.2: every hit he lands carries the element, and a blocked
+     * A shield stops the riders with the hit (spec §2.2: every hit he lands carries the element, and a blocked
      * one has not landed). A player blocking with a raised shield, hit once in each element, still counts as struck for
      * the hit's pattern (CelestialBoss.strike), but is not slowed, not thrown (no push marked for their screen, nothing past
      * vanilla's push on a blocked hit, where the tide throws 1.8), the storm jumps from them to no teammate in reach, and no
@@ -366,7 +366,7 @@ public final class ElementsRealmTests {
     }
 
     /**
-     * Task 11 fix: the storm's reach is 6 blocks. With the only other player 7 blocks off, a storm hit jumps nowhere; moved
+     * The storm's reach is 6 blocks. With the only other player 7 blocks off, a storm hit jumps nowhere; moved
      * to 6 blocks off, the next attack's storm hit jumps to them.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS, timeoutTicks = 200)
@@ -498,7 +498,7 @@ public final class ElementsRealmTests {
     }
 
     /**
-     * Task 11 fix: the blade's hint comes with its element's change (decision E7, every 240 ticks), once the test lets his
+     * The blade's hint comes with its element's change (decision E7, every 240 ticks), once the test lets his
      * realm go. Held (the kit's knights, FirstAscendant.quiet) no hint comes and the clock stands still, the blade frost;
      * let go 3 ticks before the change to tide, the hint for tide reaches a player near on the action bar at the change,
      * and not before.
@@ -529,7 +529,7 @@ public final class ElementsRealmTests {
     }
 
     /**
-     * Task 11 fix (the framework, TrialEvents): a boss's block is never changed in place by a player who is not creative.
+     * The framework (TrialEvents): a boss's block is never changed in place by a player who is not creative.
      * Through the real use (ServerPlayerGameMode.useItemOn) an axe leaves his oxidized copper edit as it is, while it
      * scrapes the same block the test put down; honeycomb leaves the edit unwaxed and is kept, while it waxes the other.
      * The tool's event is refused when only asked (simulated) too; for a creative player it is not.
@@ -578,9 +578,9 @@ public final class ElementsRealmTests {
     }
 
     /**
-     * Task 11 fix: the realm's floor and its lit lamp are fixed edits (ArenaEdits.fixed). In a running Zenith arena a
+     * The realm's floor and its lit lamp are fixed edits (ArenaEdits.fixed). In a running Zenith arena a
      * survival player breaks neither (no target of the fight), nor the arena's own floor beyond the quarters (the
-     * no-building rule); a block of his with a rod's tag (Task 12's end rods, made by hand here) is let through, as
+     * no-building rule); a block of his with a rod's tag (the Ender realm's end rods, made by hand here) is let through, as
      * decision D9's final fix lets a player break the bosses' rods and crystals. A creative player may break the floor.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ELEMENTS, timeoutTicks = 200)

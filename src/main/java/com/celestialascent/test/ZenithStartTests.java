@@ -35,7 +35,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.List;
 import java.util.Map;
 
-/** B3a Task 7 (decision I): the start of an ascent at the Ascension Altar. */
+/** B3a (decision I): the start of an ascent at the Ascension Altar. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class ZenithStartTests {
@@ -183,7 +183,7 @@ public final class ZenithStartTests {
         CoreTests.eq(h, null, t.rush(), "no rush");
         CoreTests.eq(h, ArenaKind.ZENITH, t.arenaKind(), "the throne");
         CoreTests.eq(h, "zenith.celestialascent.", t.textPrefix(), "its own texts");
-        // TrialStart.refusal builds <prefix>refuse.<why> for the shared checks too (Task 7 amendment): each key, the shared
+        // TrialStart.refusal builds <prefix>refuse.<why> for the shared checks too: each key, the shared
         // checks' and the Zenith's own, is in both languages.
         Map<String, String> en = GuideTests.langFile("en_us"), de = GuideTests.langFile("de_de");
         for (String why : List.of("off", "dead_or_spectating", "dimension", "away", "running", "in_run", "full", "arena",

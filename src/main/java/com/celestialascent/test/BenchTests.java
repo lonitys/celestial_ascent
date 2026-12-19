@@ -88,7 +88,7 @@ public final class BenchTests {
 
     /**
      * Logs the median; every fight must have ended. Under Standard on 2.0: the solo median must stay within 10 % of the
-     * boss's target length in {@link BossReference} (measured there by plan Task 21) and within ±20 % of its 1.1.0
+     * boss's target length in {@link BossReference} (measured there by the bench) and within ±20 % of its 1.1.0
      * baseline (spec §4); the 4-player median must lie within {@link #GROUP_LOW} to {@link #GROUP_HIGH} times the solo
      * median of the same run, both edges times the boss's {@link #groupScale}. The pair's two tests run in batches of
      * their own, in the runner's order, so the second of them to finish checks the ratio (a run without the other, a
@@ -118,7 +118,7 @@ public final class BenchTests {
             BossReference.Row row = BossReference.row(r.boss());
             if (r.players() == 1 && Math.abs(r.fightTicks() - row.targetTicks()) > 0.1 * row.targetTicks()) {
                 problems.add(r.fightTicks() + " fight ticks, its target length is " + row.targetTicks()
-                        + " (more than 10 % off: measure again and update BossReference, plan Task 21)");
+                        + " (more than 10 % off: measure again and update BossReference)");
             }
             Integer base = BossBench.BASELINE_110.get(r.boss() + "_" + r.players());
             if (base != null) {

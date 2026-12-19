@@ -147,7 +147,7 @@ public final class TrialArenaMechanicsTests {
     }
 
     /**
-     * A test player standing still on the ground (NebulaLeviathanTests.stand without its heal, as Task 7's ring test: a
+     * A test player standing still on the ground (NebulaLeviathanTests.stand without its heal, as the Leviathan's ring test does: a
      * tick's callbacks run in no fixed order, and a heal before the {@link #tracker}'s would erase the hit it counts; the
      * tracker heals the player itself).
      */
@@ -163,7 +163,7 @@ public final class TrialArenaMechanicsTests {
     }
 
     /**
-     * The tallest structure a boss raises on the floor (Task 12 fix 2): the Sentinel's pylons, the Colossus's and the Seraph's
+     * The tallest structure a boss raises on the floor: the Sentinel's pylons, the Colossus's and the Seraph's
      * pillars, the Frost Titan's walls. The {@link #snapshot} reaches one block over it.
      */
     static final int TALLEST = Math.max(Math.max(SentinelConstruct.PYLON_HEIGHT, EnderColossus.PILLAR_HEIGHT),
@@ -195,7 +195,7 @@ public final class TrialArenaMechanicsTests {
     }
 
     /**
-     * A boss's columns stand on the Trial Stone floor (Task 12 fix 2), not just in number: each of {@code blocks} is its row's
+     * A boss's columns stand on the Trial Stone floor, not just in number: each of {@code blocks} is its row's
      * block ({@code row}, the row counted from C.y); every column's foot is C.y (the floor's top + 1) with Trial Stone under
      * it, and its {@code height} blocks reach C.y + height - 1. Fails once with every bad block or column; returns the
      * columns' count.
@@ -262,7 +262,7 @@ public final class TrialArenaMechanicsTests {
         });
         clock.at(wallAt, () -> boss.forceAttack(wall, p));
         clock.at(wallAt + wall.duration() + 3, () -> AiRuleTests.idle(boss)); // its end set its own cooldown
-        // Three walls of about 43 blocks each (129 in a run, Task 11): at least 90, so one wall alone (a partial regression) fails.
+        // Three walls of about 43 blocks each (129 in a run): at least 90, so one wall alone (a partial regression) fails.
         clock.at(impact + 8, () -> h.assertTrue(boss.arena().positions(FrostTitan.FROST).size() >= 90,
                 "three glacier walls rose: " + boss.arena().positions(FrostTitan.FROST).size() + " frost blocks"));
         clock.at(impact + 12, () -> {
@@ -271,7 +271,7 @@ public final class TrialArenaMechanicsTests {
         });
     }
 
-    /** Tide Titan: its tide floods the floor as water and reef edits (the test overworld's plains: A4's warm biome is Task 8's JSON test); all restored. */
+    /** Tide Titan: its tide floods the floor as water and reef edits (the test overworld's plains: A4's warm biome has a JSON test of its own); all restored. */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_tide", timeoutTicks = 300)
     public static void tideTitanInTheArena(GameTestHelper h) {
         BlockPos c = TrialTestKit.arena(h, TrialTestKit.K_TIDE);
@@ -353,7 +353,7 @@ public final class TrialArenaMechanicsTests {
         clock.at(START, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
         clock.at(START + CelestialBoss.TRANSITION_TICKS + 4, () -> {
             List<BlockPos> cracks = boss.arena().positions(MagmaTitan.CRACKS);
-            long stage = cracks.stream().filter(q -> !q.equals(own)).count(); // the stage's alone (Task 11 fix)
+            long stage = cracks.stream().filter(q -> !q.equals(own)).count(); // the stage's alone
             h.assertTrue(stage >= MagmaTitan.CRACK_LINES * 3, "the stage change's magma cracks through the floor, the test's own left out: " + stage);
             for (BlockPos q : cracks) {
                 h.assertTrue(level.getBlockState(q).is(Blocks.MAGMA_BLOCK) && level.getBlockState(q.above()).isAir(), "magma with air over it at " + q);
@@ -461,14 +461,14 @@ public final class TrialArenaMechanicsTests {
         BossClock clock = BossClock.of(h, boss);
         pin(h, boss, inner);
         AiRuleTests.idle(boss);
-        holdInPlace(h, () -> boss); // Task 12 fix 2: it stays at C, so its throne is centred on C exactly
+        holdInPlace(h, () -> boss); // it stays at C, so its throne is centred on C exactly
         BossAttack collapse = boss.attack("collapse"), throne = boss.attack("abyssal_throne");
         int impact = START + 1 + collapse.impactTick();
         clock.at(START, () -> {
             boss.setNoAi(false);
             boss.forceAttack(collapse, inner);
         });
-        // Task 12 fix 2: idle again after the impact, after the collapse's end (which sets its own cooldown, shorter than the
+        // Idle again after the impact, after the collapse's end (which sets its own cooldown, shorter than the
         // hold) and at its return, so no second collapse comes before the throne is forced.
         clock.at(START + collapse.duration() + 3, () -> AiRuleTests.idle(boss));
         clock.at(impact + 1, () -> {
@@ -534,7 +534,7 @@ public final class TrialArenaMechanicsTests {
 
     /**
      * Nebula Leviathan: no rim in the colosseum (the floor's edge is 40 out, past its rim scan); its rifts open on the ring
-     * of the floor (Task 7), with the ring's own hint, and strike a player standing in one once the stage change is over;
+     * of the floor, with the ring's own hint, and strike a player standing in one once the stage change is over;
      * no block changes.
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b2b_arena_leviathan", timeoutTicks = 300)
@@ -653,7 +653,7 @@ public final class TrialArenaMechanicsTests {
     static final int NOVA_AT = 65;
 
     /**
-     * Sun Herald's supernova in the colosseum (decision A3, Task 13 fix): the cover pillars exist for it. Forced at C in stage
+     * Sun Herald's supernova in the colosseum (decision A3): the cover pillars exist for it. Forced at C in stage
      * 3 (loaded straight into it: no stage change, so no sun fire), the boss otherwise idle, held in place and without
      * minions, with one player hidden behind cover pillar 0 and one in the open at the same distance (27 out, between pillars
      * 7 and 0): the burst spares the hidden player and burns the open one. Each player is tracked for the boss's damage only.

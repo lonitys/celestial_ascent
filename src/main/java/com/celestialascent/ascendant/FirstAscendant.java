@@ -181,7 +181,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     }
 
     /**
-     * His base kit (decision E3: phases 1 to 4, indices 0 to 3) and its combo; Tasks 11 to 14 add each realm's two moves.
+     * His base kit (decision E3: phases 1 to 4, indices 0 to 3) and its combo; each realm's class adds that realm's two moves.
      * The framework's constructor calls this before his own fields are initialised: the realms are made here. His ascended
      * form's state ({@link Finale}) is made here too. Then his ascended form's moves (stage 5, decision G), his ultimate
      * last of them ({@link LastAscension}), and its combo, after the knight's.
@@ -601,7 +601,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
                 || (e instanceof RealmSeal s && getUUID().equals(s.ownerId()));
     }
 
-    // ---- the base kit (Task 10, decisions E3, E5, E6) -----------------------------------------
+    // ---- the base kit (decisions E3, E5, E6) -----------------------------------------
 
     /** The four attacks of every realm phase. */
     public static final List<String> BASE_KIT = List.of("crown_combo", "ascendant_lunge", "verdict", "riposte_stance");
@@ -650,7 +650,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
 
     /**
      * An Ascendant Lunge's line as its warning was drawn: the grounded start, the flat direction, the length he can go and
-     * the half width (the lunge's {@link #LUNGE_HALF_WIDTH}); Blink Chain's cuts are lines too (Task 12, {@link #between}).
+     * the half width (the lunge's {@link #LUNGE_HALF_WIDTH}); Blink Chain's cuts are lines too ({@link #between}).
      * Its hits come from it, and a pattern can be replayed from it (the Void realm's shadow, {@link VoidRealm#leaveShadow}).
      */
     public record Line(Vec3 from, Vec3 dir, double length, double halfWidth) {
@@ -1130,7 +1130,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         tearDownRealm();
     }
 
-    // ---- the realms (Tasks 11 to 14, decisions E4b, E7, E8) ------------------------------------
+    // ---- the realms (decisions E4b, E7, E8) ------------------------------------
 
     /**
      * Arena-edit tags of the realms: every teardown expires all of them. The floor reskins (the Elements quarters, the
@@ -1144,7 +1144,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     public static final String TAG_ELEMENTS = ArenaEdits.fixed("realm_elements"), TAG_PILLARS = ArenaEdits.fixed("realm_pillars"),
             TAG_STARS = ArenaEdits.fixed("realm_stars"), TAG_CRACKS = ArenaEdits.fixed("realm_cracks"), TAG_HOLES = "realm_holes",
             TAG_LAMPS = ArenaEdits.fixed("realm_lamps");
-    /** The two Ender pylons' columns and their end rods (Task 12). */
+    /** The two Ender pylons' columns and their end rods. */
     public static final int PYLON_COUNT = 2;
 
     /** Pylon k's body, its purpur column: fixed, as the pillars ({@link #TAG_PILLARS}). */
@@ -1186,8 +1186,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     /** The standing realm's lingering zones (patches, afterglows, hole edges), discarded at its teardown. */
     private final List<Hazard> realmHazards = new ArrayList<>();
     /**
-     * The standing realm's own warnings, owned by no attack (a pylon's beam line, Task 12; a constellation's lines and
-     * stars, Task 13; a void hole's square and a shadow): discarded at its teardown, as the hit they warn of never comes
+     * The standing realm's own warnings, owned by no attack (a pylon's beam line; a constellation's lines and
+     * stars; a void hole's square and a shadow): discarded at its teardown, as the hit they warn of never comes
      * then (the realm's epoch), so no warning outlives its realm.
      */
     private final List<WarningZone> realmZones = new ArrayList<>();
@@ -1472,7 +1472,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
 
     /**
      * A realm's floor change spreading outward ring by ring, the way the Frost Titan's freeze spreads (SpreadingRings),
-     * for every realm that reskins the floor (the Elements quarters; Task 13's star glass; Task 14's cracked ring): the
+     * for every realm that reskins the floor (the Elements quarters, the Stars realm's star glass, the Void realm's cracked ring): the
      * Zenith floor's top blocks from {@code inner} to {@code outer} of C ({@link #floorTop}), grouped by their whole-block
      * flat distance r from C, each handed to {@code place} {@code (r - floor(inner)) * REALM_SPREAD_TICKS / (ceil(outer) -
      * floor(inner))} ticks after the setup (its innermost ring at once), so the change runs outward from its inner edge at
@@ -1660,7 +1660,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         return super.enemiesInColumn(zone, up);
     }
 
-    /** Coloured dust (0xRRGGBB) for the players near, the look of his hits until Task 19's clips carry them. */
+    /** Coloured dust (0xRRGGBB) for the players near. */
     public void dust(Vec3 at, int colour, int count, double spread) {
         Vector3f c = new Vector3f(((colour >> 16) & 255) / 255f, ((colour >> 8) & 255) / 255f, (colour & 255) / 255f);
         particles(new DustParticleOptions(c, 1.6f), at, count, spread);

@@ -34,7 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** B3a Task 13: the Stars realm (spec §2.2 phase 3; decisions E7, E8), and its amendment. */
+/** B3a: the Stars realm (spec §2.2 phase 3; decisions E7, E8). */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class StarsRealmTests {

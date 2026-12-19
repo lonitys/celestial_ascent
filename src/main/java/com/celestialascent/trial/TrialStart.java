@@ -129,7 +129,7 @@ public final class TrialStart {
      */
     public static @Nullable TrialRun tryStart(ServerPlayer starter, GlobalPos altar, @Nullable ServerLevel arena, RunTerms terms, AscensionTier tier,
                                               TrialArena.Grid grid, TrialTimings timings, @Nullable ServerLevel zenith, TrialArena.Grid zenithGrid) {
-        // Terms whose kind and rush disagree would take the price and then fail in TrialRun's constructor: refused first (B3a Task 7).
+        // Terms whose kind and rush disagree would take the price and then fail in TrialRun's constructor: refused first.
         if ((terms.kind() == TrialRun.Kind.RUSH) != (terms.rush() != null)) throw new IllegalStateException("terms disagree: " + terms.kind());
         TrialRuns runs = TrialRuns.get(starter.server);
         Component no = refusal(starter, altar, arena, terms, tier);

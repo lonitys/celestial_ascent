@@ -61,7 +61,7 @@ final class ZenithTestKit {
 
     /**
      * A ZENITH run on the placed throne at test {@code k}'s grid (ZENITH_FAST), the players on the pad, held by the test. The
-     * knight, once he comes, has no AI: the tests drive him, and from Task 10 on his attacks would hit the test players once
+     * knight, once he comes, has no AI: the tests drive him, and his attacks would hit the test players once
      * their own 60 unhurtable ticks are over. He is spawned by the flow's own tick and gets {@code noAi} from this callback,
      * so his AI runs once before it (the spawn path is production code); the intro holds him through that tick, and the
      * kit's tests that give him attacks must account for it. Call it at the test's start (it registers a tick callback).

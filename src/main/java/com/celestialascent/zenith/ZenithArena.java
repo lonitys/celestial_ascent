@@ -345,7 +345,7 @@ public final class ZenithArena {
     /**
      * The nearest standing spot of the arena (decision G): a solid top under two blocks of air, from the floor's top up to
      * six above, searched outward from C in square rings (the central island first), lowest first in each column; null if
-     * the arena has none (it was never placed). Never the top of a block a boss raised into free space (Task 12: the
+     * the arena has none (it was never placed). Never the top of a block a boss raised into free space (the
      * First Ascendant's Ender pillars and pylons, ArenaEditData.raisedByBoss): the rescue lands on the arena's own ground.
      * A floor block a realm reskinned in place (the Elements quarters, the star glass) is still the floor and counts.
      * The rescue itself lands near the fall ({@link #safeFloorNear}); this is its fallback.

@@ -43,8 +43,8 @@ import java.util.List;
  * the gear itself gives: armor floored and capped at 30, toughness capped at 20 (the attributes' ranges: the Stellar
  * set's 4 x 6 counts as 20), and a full armor set's bonuses (ArmorSets), which no reference set has for the score yet
  * (Titan: none; Imperial: reach; Stellar: none); a row wearing the Void set would have 24 health. Elements change no
- * number. Pure data with no registry access (Element is a plain enum, the same in 1.1.0): the 1.1.0 bench copy (plan
- * Task 22) compiles it unchanged.
+ * number. Pure data with no registry access (Element is a plain enum, the same in 1.1.0): the 1.1.0 bench copy compiles
+ * it unchanged.
  */
 public final class BossReference {
     private BossReference() {}
@@ -75,7 +75,7 @@ public final class BossReference {
      * @param toughness        the armor toughness, at most 20 (GearScore.toughness)
      * @param protectionPoints the enchantment protection points (4 per Protection IV piece)
      * @param maxHealth        max health in this gear: {@link #BASE_HEALTH} plus a full set's health bonus
-     * @param typicalHit       the median of the boss's single hits at damage x1 (the attack survey, plan Task 21)
+     * @param typicalHit       the median of the boss's single hits at damage x1 (the attack survey)
      * @param targetTicks      its Standard fight length at reference gear, in ticks it can be hurt (the fight bench)
      */
     public record Row(String boss, List<Gear> weapons, int sharpness, List<Gear> armor, int protection, double offense,
@@ -131,7 +131,7 @@ public final class BossReference {
      * (9 + 3) x 1.6, Imperial (10 + 3) x 1.6, Stellar (11 + 3) x 1.6. Armor and toughness: netherite 3 + 8 + 6 + 3 and
      * 4 x 3 (a Titan chestplate: 9 and 4 in place of 8 and 3), Titan 4 + 9 + 7 + 4 and 4 x 4, Imperial 4 + 10 + 8 + 4
      * and 4 x 5 (Stellar leggings: 8 and 6 in place of 8 and 5, toughness still capped at 20), Stellar 5 + 10 + 8 + 5
-     * and 4 x 6 capped at 20. Every row measured again after the balance pass (plan Task 33, one full bench run).
+     * and 4 x 6 capped at 20. Every row measured again after the balance pass (one full bench run).
      */
     public static final List<Row> ROWS = List.of(
             ref("frost_titan", weapons(NETHERITE, null), 4, armor(NETHERITE), 16.8, 20, 12, BASE_HEALTH, 10.0, 860),

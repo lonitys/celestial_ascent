@@ -19,7 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * A Magma Titan's own magma is no vanilla hot floor (B1 Task 24): {@code MagmaBlock.stepOn}'s damage (1 a hit, about 2
+ * A Magma Titan's own magma is no vanilla hot floor: {@code MagmaBlock.stepOn}'s damage (1 a hit, about 2
  * a second through the hurt immunity) to a creature on one of its magma edits ({@link #isTitanMagma}: a
  * {@link MagmaTitan#CRACKS}, {@link MagmaTitan#STREAMS} or {@link MagmaTitan#FIST_CRACKS} edit; the arena record
  * decides, any Magma Titan's) is refused, and the step is kept ({@link #lastStep}). Its titan's burn clock burns it

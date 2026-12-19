@@ -1900,7 +1900,7 @@ public final class NebulaLeviathanTests {
     }
 
     /**
-     * B2b (Task 7 fix): a ray stops at a step or a gap, so the ring never lands on ground beyond one (a neighbouring floor,
+     * B2b: a ray stops at a step or a gap, so the ring never lands on ground beyond one (a neighbouring floor,
      * a wall's top). On the ring test's island one stretch's ray meets a step 2 blocks up from 10 blocks out (beyond the
      * tolerance of {@link NebulaLeviathan#RIFT_RING_STEP}), another's a gap 2 blocks wide 10 and 11 blocks out with the
      * island going on behind it: neither stretch gets a spot, every other one gets one, on the island's top. Its own

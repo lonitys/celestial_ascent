@@ -34,7 +34,7 @@ import java.util.UUID;
 
 /**
  * What players see of a tier (B2a spec §1): the bar's numeral after the name and the star, the payloads' fields, the
- * texts; and what an operator sees ({@code /celestialascent boss info}'s tier line, Task 12 amendment).
+ * texts; and what an operator sees ({@code /celestialascent boss info}'s tier line).
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)

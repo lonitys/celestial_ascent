@@ -552,7 +552,7 @@ public final class MagmaTitanTests {
     }
 
     /**
-     * Its own magma burns on the burn clock, not as vanilla's hot floor (B1 Task 24): on one of its crack edits a player
+     * Its own magma burns on the burn clock, not as vanilla's hot floor: on one of its crack edits a player
      * is refused vanilla's {@code hot_floor} damage ({@code MagmaBlock.stepOn}, called as vanilla calls it) and takes
      * {@link MagmaTitan#CRACK_FALLBACK_DAMAGE} on every pulse instead. Natural magma keeps vanilla's hot floor, and the
      * clock does not burn there. Vanilla's ways across stay: a sneaking player, one with Frost Walker, one with Fire
@@ -646,7 +646,7 @@ public final class MagmaTitanTests {
     }
 
     /**
-     * Its magma burns whoever stepped on it since the last pulse (B1 Task 24 review: a sprinter crossing a crack line, a
+     * Its magma burns whoever stepped on it since the last pulse (a sprinter crossing a crack line, a
      * jumper touching down between two pulses). Vanilla's {@code MagmaBlock.stepOn} is called on its crack for a player
      * 5 ticks after a pulse, and for another on a pulse's own game time (after the level's tick, as a player's movement
      * comes); both stand on the stone beside it at the next pulse. Each takes one crack burn on that next pulse and
@@ -834,7 +834,7 @@ public final class MagmaTitanTests {
     }
 
     /**
-     * Every burn at once stays under {@link MagmaTitan#BURN_CAP} (B1 Task 24, rule R3): a player standing on its crack,
+     * Every burn at once stays under {@link MagmaTitan#BURN_CAP} (rule R3): a player standing on its crack,
      * in a lava stream, in its heat and in a lava pool takes ONE hit a pulse, the sum of the four
      * ({@link MagmaTitan#STREAM_DAMAGE} + {@link MagmaTitan#AURA_DAMAGE} + {@link MagmaTitan#POOL_DAMAGE} +
      * {@link MagmaTitan#CRACK_FALLBACK_DAMAGE}, 11) cut to the cap; before and after the pool the other three, cut alike.
@@ -1440,8 +1440,8 @@ public final class MagmaTitanTests {
      * shell health left, a hit of 48 (the 8 % cap of 600) costs the titan 2.5 + 43 = 45.5 (here measured against the same
      * hit on the bare titan, in case the cap is scaled). Legacy tuning, without B1's safety net: within one window the
      * titan loses the bare 8 % hit 24 ticks earlier and about 7.1 % while the shell is worn down (half of the 85 the shell
-     * takes), 15.1 %, already more than the Magma Titan's 13.6 % per 100 ticks (100 / 736: 40 % of its target length 1840,
-     * plan Task 33), so the net would hold the breaking hit back; even without the bare hit, the wear and the breaking
+     * takes), 15.1 %, already more than the Magma Titan's 13.6 % per 100 ticks (100 / 736: 40 % of its target length 1840),
+     * so the net would hold the breaking hit back; even without the bare hit, the wear and the breaking
      * hit (7.6 %) would pass it (14.7 %).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = "magma_shell_break")

@@ -40,7 +40,7 @@ import java.util.regex.Pattern;
  * The 2.0 side of the fight bench: the intro skipped, a preset through {@code retune}, scenes as the time the boss can't be
  * hurt, the chores a group does in a real fight, and what the bench reads of B1 (the safety net, staggers, the gear
  * scaling). Everything {@link BossBench}, {@link BenchGear}, {@link BenchTests} and {@code BossReference} need that 1.1.0
- * lacks or has otherwise is here: Task 22 swaps this file for the 1.1.0 one in the old code, the rest compiles there as it is
+ * lacks or has otherwise is here: the bench's 1.1.0 copy swaps this file for its own in the old code, the rest compiles there as it is
  * (its copy answers {@link #side} with null: no boss of 1.1.0 has targets besides itself).
  */
 final class BenchCompat {

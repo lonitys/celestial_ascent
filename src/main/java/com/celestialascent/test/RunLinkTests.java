@@ -91,8 +91,8 @@ public final class RunLinkTests {
 
     /**
      * A ZENITH run won through the flow pays no Trial rewards and sends no rush line; what it paid stays spent; after its
-     * return time its player stands beside the Ascension Altar. (Until Task 6 registers the First Ascendant he is "a boss
-     * no longer registered", counted as beaten at once; from Task 6 on he spawns and the kit kills him as he comes.)
+     * return time its player stands beside the Ascension Altar. (The kit kills
+     * the First Ascendant as he comes.)
      */
     @GameTest(template = CoreTests.FLOOR, batch = LINKS, timeoutTicks = 300)
     public static void aZenithRunWinsWithoutTrialRewards(GameTestHelper h) {

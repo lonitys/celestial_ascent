@@ -217,7 +217,7 @@ public class VoidSovereign extends CelestialBoss {
     // ---- unmaking ----
     /** unmaking: its blast's circle and damage; how many blinks, how often, and when it appears and blasts in each. */
     public static final double UNMAKING_RADIUS = 5;
-    /** A blast, a single hit: within half and twice its typical hit (B1, rule R1; docs/bosses2/BALANCE.md, Task 31). */
+    /** A blast, a single hit: within half and twice its typical hit (B1, rule R1; docs/bosses2/BALANCE.md). */
     public static final float UNMAKING_DAMAGE = 22;
     public static final int UNMAKING_BLINKS = 4, UNMAKING_EVERY = 18, UNMAKING_APPEAR = 6, UNMAKING_BLAST = 14;
     private static final int UNMAKING_WINDUP = 20;
@@ -253,7 +253,7 @@ public class VoidSovereign extends CelestialBoss {
      * B1 balance, rule R3: everything it deals one player over time (the throne band, the black hole's core, and Wither
      * II's 1 a second from its meteors and cleave), together at most half its typical hit a second. A pulse is
      * min(8, floorTo(0.5 x 19 - 1, 0.5)) = 8, and its damage over time hurts a victim at most once every
-     * {@link #DOT_GATE} ticks: 8 + 1 = 9 a second (docs/bosses2/BALANCE.md, Task 31).
+     * {@link #DOT_GATE} ticks: 8 + 1 = 9 a second (docs/bosses2/BALANCE.md).
      */
     public static final float THRONE_DAMAGE = 8;
     private static final int THRONE_WINDUP = 30;
@@ -1326,7 +1326,7 @@ public class VoidSovereign extends CelestialBoss {
 
     /**
      * From tier IV on, a throne's respite (from its end to the earliest start of the next) is tier I's at the same pace
-     * (B2a, Task 10 fix), in tier V's rage at the rage's pace. Its cooldown is written as its attack ends and runs down
+     * (B2a), in tier V's rage at the rage's pace. Its cooldown is written as its attack ends and runs down
      * while the throne runs: at tier I a throne's end leaves 378 of it under Standard (198 under Finale), the 811 ticks of
      * tier IV's throne 108 (under Finale none, and only {@code .when(!throneRunning())} would hold the next). So on the
      * tick the throne ends ({@link #throneTick}: from {@link #passiveTick}, before the AI picks an attack on the same

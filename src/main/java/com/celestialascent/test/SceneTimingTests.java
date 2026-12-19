@@ -24,7 +24,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
- * Scene clips fit the scene (Task 12a): the running scene's whole length is synced for every scene kind and mode, a
+ * Scene clips fit the scene: the running scene's whole length is synced for every scene kind and mode, a
  * DEATH or TRANSITION clip plays faster in a shorter scene ({@link CelestialBoss#sceneSpeed}), and what the server does
  * in step with a clip's beat lands on it in every mode ({@link CelestialBoss#sceneTickOf}): the Frost Titan's death
  * still shatters in the plain 80-tick death. The clip lags come from the blends, not from numbers kept by hand.

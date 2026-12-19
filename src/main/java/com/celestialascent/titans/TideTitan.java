@@ -166,7 +166,7 @@ public class TideTitan extends TitanBoss {
     // ---- waves in the tide ----
     /**
      * Ticks a wave keeps trying a victim whose hit its damage cooldown swallowed (vanilla's 10): the crest passes a
-     * standing player in a few ticks (the tsunami's in 3 to 5, BALANCE.md Task 26), so it also tries the stretch it
+     * standing player in a few ticks (the tsunami's in 3 to 5, BALANCE.md), so it also tries the stretch it
      * rolled over in the last this many ticks.
      */
     public static final int RETRY_TICKS = 10;

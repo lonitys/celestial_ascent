@@ -342,7 +342,7 @@ public final class LongerHazardsTests {
     }
 
     /**
-     * From tier IV the throne's respite is tier I's at the same pace (Task 10 fix): under Standard the cooldown left as a
+     * From tier IV the throne's respite is tier I's at the same pace: under Standard the cooldown left as a
      * throne of 811 ticks ends (the 108 its own cooldown leaves: 900 - (811 - 19)) is raised to 378 on that tick.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HAZARDS, setupTicks = RESPITE_SETUP, timeoutTicks = 200)
@@ -366,7 +366,7 @@ public final class LongerHazardsTests {
     }
 
     /**
-     * In tier V's rage the respite follows the rage's pace (Task 11): under Finale the throne's cooldown as its attack ends
+     * In tier V's rage the respite follows the rage's pace: under Finale the throne's cooldown as its attack ends
      * is 576 (900 x 0.8 x 0.8, the throne a threat), gone before a throne of 811 ticks ends; on that tick it is raised to
      * tier I's respite at that pace, 576 - 522 = 54. The Sovereign is loaded in its rage (its health full: the rage stays
      * once begun).

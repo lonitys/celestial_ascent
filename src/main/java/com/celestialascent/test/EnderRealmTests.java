@@ -40,7 +40,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** B3a Task 12: the Ender realm (spec §2.2 phase 2; decisions E7, E8), and its amendment. */
+/** B3a: the Ender realm (spec §2.2 phase 2; decisions E7, E8). */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class EnderRealmTests {
@@ -339,7 +339,7 @@ public final class EnderRealmTests {
     }
 
     /**
-     * The amendment (Task 10's moves are collision-safe since its fixes): his movement never ends inside a pillar. On a
+     * His base kit's moves are collision-safe: his movement never ends inside a pillar. On a
      * placed throne, his lunge east from C, its line across the 2 x 2 pillar 11 out, ends short of it and he stops before
      * its face, his body clear, the player behind it unhit. His Verdict on a player right at another pillar's face (where
      * his body would reach into the pillar) lands him beside that player, his body clear of the pillar (the slam lands: no
