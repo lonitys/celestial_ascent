@@ -4339,10 +4339,11 @@ The coordinator's decisions on the task reviews, the fixes and the amendments, w
 - **Proofs and runs (Tasks 26, 27):** four arena proofs on the placed throne (the seals to blows and arrows, the gale on a flier and on the ground with the grasp, the dodged dive) and two whole Zenith runs through his real break (cinematic at tier II, plain at tier I).
 - **The showcase (Task 28):** his finale in the real Zenith, in both languages (the coordinator builds the gallery's section from its shots); it found the zero-length beam warning, fixed there.
 - **The final fix (after the final integration review):** no flier out of his reach, held under his crown (decision 45) or under the islands (decision 46); the players' pets after them into the Zenith (decision 47); the Great Rush through his real break, tested end to end (`GreatRushRunTests.theGreatRushCrossesHisBreak`, its own batch `b3b_rush_break`).
+- **Final fix 2 (after the final fix's review and the closing's first round):** the deep columns' warning drawn over the gaps (decision 46); on a throne the gale's and the grasp's columns up to at least C + 32, so no flier perches over a low giant (decision 45); and the Trial tests' arena cleanup, which missed an arena its batch's end had let go (`TrialTestKit.clearArena`, `FailedTestCleanup`: a test-kit fix, no gameplay change).
 
 ### Tests
 
-The new batches, 75 tests (the plan's 64, and 11 more from the reviews' fixes, the showcase and the final fix), the suite 1832 → 1907:
+80 new tests (the plan's 64, and 16 more from the reviews' fixes, the showcase and the two final fixes), the suite 1832 → 1912. The new batches hold 78 of them:
 
 | Batch | Tests | Tasks |
 |---|---|---|
@@ -4353,7 +4354,7 @@ The new batches, 75 tests (the plan's 64, and 11 more from the reviews' fixes, t
 | `b3b_break_plain` | 1 | 5 (scenes off: a batch of its own) |
 | `b3b_islands` | 4 | 6 |
 | `b3b_break_refused` | 1 | 6 (arena changes refused) |
-| `b3b_edge` | 3 | 7, the final fix |
+| `b3b_edge` | 6 | 7, the final fix, final fix 2 |
 | `b3b_moves` | 6 | 8 |
 | `b3b_shadow` | 3 | 9 |
 | `b3b_beam` | 3 | 10, 28 |
@@ -4374,7 +4375,9 @@ The new batches, 75 tests (the plan's 64, and 11 more from the reviews' fixes, t
 | `b3b_e2e` | 1 | 27 |
 | `b3b_e2e_plain` | 1 | 27 (scenes off) |
 
-The 11 beyond the plan: the low roof (the Task 4 fix), the blink's break-off (the Task 12 fix), nobody meeting him first in a rush (the Task 22 fix), the move's three failures (the Task 23 fix), the beam straight down (Task 28), the blink from its first point (the Task 28 fix), and from the final fix his reach over his crown and under the islands, the Great Rush through his real break and the pets at the move. Far-origin grids 132 to 177 (163 to 177 by the fixes). The art toolkit's unit tests (`cd tools/art && python -m unittest animkit.test_attacks animkit.test_euler animkit.test_played animkit.test_rig`): 70.
+The table's 78 and two tests of final fix 2's test-kit fix in older batches make the 80: `TrialRunTests.theCleanupSweepsAnArenaItsBatchLetGo` in `b2b_cleanup_untracked` (a batch of its own) and `FailedTestCleanupTests.staleThingsDropInsideATestsGround` in `test_cleanup`, its class's batch. Three of B3a's tests were rewritten for the break, not added: `FirstAscendantTests.theBreakEndsTheFight` and `aHealthSetBelowTheBreakEndsHimToo` became `theBreakBeginsHisAscendedForm` and `aHealthSetBelowTheBreakBeginsItToo`, and `ZenithRunTests.aWholeAscentToTheBreak` became `aWholeAscentAndHisDeath`.
+
+The 16 beyond the plan: the low roof (the Task 4 fix), the blink's break-off (the Task 12 fix), nobody meeting him first in a rush (the Task 22 fix), the move's three failures (the Task 23 fix), the beam straight down (Task 28), the blink from its first point (the Task 28 fix), from the final fix his reach over his crown and under the islands, the Great Rush through his real break and the pets at the move, and from final fix 2 the flag over the gaps synced, only his deep columns drawn over the gaps, no perch over a low giant, the cleanup of an arena its batch let go, and an earlier run's things dropped in a test's ground. Far-origin grids 132 to 180 (163 to 180 by the fixes). The art toolkit's unit tests (`cd tools/art && python -m unittest animkit.test_attacks animkit.test_euler animkit.test_played animkit.test_rig`): 70.
 
 ### Notes for C, D and E
 
