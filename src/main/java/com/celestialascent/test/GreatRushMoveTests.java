@@ -21,8 +21,10 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ThrownTrident;
@@ -44,8 +46,9 @@ import java.util.function.Consumer;
 
 /**
  * The Great Rush's move into the Zenith when it fails (B3b spec §4.2, decision K): one player's move, every move, the
- * Zenith's level gone. A move is made to fail in the one test level as another mod's broken listener would: the player
- * rides a pig in the colosseum, and the dismount that every teleport starts with throws once.
+ * Zenith's level gone; and the players' pets at the move. A move is made to fail in the one test level as another mod's
+ * broken listener would: the player rides a pig in the colosseum, and the dismount that every teleport starts with
+ * throws once.
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -139,6 +142,60 @@ public final class GreatRushMoveTests {
             CoreTests.eq(h, 0, p.getInventory().countItem(Items.DIRT) + friend.getInventory().countItem(Items.DIRT), "a stack nobody threw is gone");
             PendingItems.get(level.getServer()).take(p.getUUID()); // the test's player goes: nothing kept for it
         });
+    }
+
+    /**
+     * The players' pets at the move. As B2b keeps them while a run goes on (its sweeps at the arrival's end, at each pause
+     * and at the win spare the roster's tamed animals), the starter's wolf, sitting in the colosseum, follows its owner
+     * into the Zenith: the same wolf, beside them on the arrival's spots, still theirs and still sitting, and it stays
+     * there through the arrival's clearing. The friend's wolf goes with the colosseum's sweep: its owner's move failed,
+     * out of the run and back at the altar, as at a run's end. So does a wolf of nobody in the run.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = MOVE, timeoutTicks = 200)
+    public static void aPetFollowsItsOwnerIntoTheZenith(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = GreatRushRunTests.ready(h, "move-pet");
+        ServerPlayer friend = TrialTestKit.playerOnFloor(h, new Vec3(10.5, 2, 8.5));
+        Progress.recordKill(friend, TrialRun.ZENITH_BOSS); // the Great Rush takes only those who have beaten him
+        TrialRun run = TrialTestKit.startGreat(h, p, altar, AscensionTier.I, TrialTestKit.K_MOVE_PET, TrialTestKit.K_MOVE_PET_ZENITH);
+        h.assertTrue(run != null && run.roster().size() == 2, "both went");
+        RunArena colosseum = run.arena(), zenith = run.next();
+        Wolf own = wolf(h, p.getUUID(), p.position().add(1.5, 0, 0));
+        Wolf friends = wolf(h, friend.getUUID(), friend.position().add(1.5, 0, 0));
+        Wolf strangers = wolf(h, UUID.randomUUID(), p.position().add(-1.5, 0, 0));
+        for (Wolf w : List.of(own, friends, strangers)) h.assertTrue(colosseum.inside(w.position()), "each wolf in the colosseum");
+        UUID ownId = own.getUUID();
+        onAPig(h, friend);
+        toTheMove(h, run);
+        h.succeedWhen(() -> {
+            h.assertTrue(run.arena().kind() == ArenaKind.ZENITH && run.phase() == TrialRun.Phase.FIGHT, "moved, the arrival over");
+            h.assertTrue(zenith.inside(p.position()), "the starter in the Zenith: " + p.position());
+            Entity pet = level.getEntity(ownId);
+            h.assertTrue(pet instanceof Wolf w && w.isAlive() && p.getUUID().equals(w.getOwnerUUID()) && w.isOrderedToSit(),
+                    "the starter's wolf alive, still theirs and sitting: " + pet);
+            h.assertTrue(zenith.inside(pet.position()) && pet.position().distanceTo(p.position()) < 1.5,
+                    "in the Zenith beside its owner: " + pet.position() + ", its owner at " + p.position());
+            h.assertFalse(run.isActive(friend.getUUID()), "the friend out of the run");
+            h.assertTrue(friends.isRemoved(), "the friend's wolf swept with the colosseum");
+            h.assertTrue(strangers.isRemoved(), "a wolf of nobody in the run swept");
+        });
+    }
+
+    /**
+     * A tamed wolf of {@code owner} at {@code at}, ordered to sit: only the move takes it along (in one level a pet that
+     * walks would follow its owner by itself). Discarded when the test ends.
+     */
+    private static Wolf wolf(GameTestHelper h, UUID owner, Vec3 at) {
+        Wolf w = EntityType.WOLF.create(h.getLevel());
+        w.moveTo(at.x, at.y, at.z);
+        w.setTame(true, false);
+        w.setOwnerUUID(owner);
+        w.setOrderedToSit(true);
+        w.setInSittingPose(true);
+        h.assertTrue(h.getLevel().addFreshEntity(w), "the wolf added");
+        TrialTestKit.afterTest(h, w::discard);
+        return w;
     }
 
     /**

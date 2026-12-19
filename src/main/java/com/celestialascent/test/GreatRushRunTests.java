@@ -1,15 +1,23 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.SkyBinding;
+import com.celestialascent.ascendant.finale.Finale;
+import com.celestialascent.ascendant.finale.SeamBreak;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionAltar;
+import com.celestialascent.boss.ascension.AscensionProgress;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.difficulty.BossTuning;
+import com.celestialascent.economy.Coins;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.ArenaKind;
 import com.celestialascent.trial.Rush;
 import com.celestialascent.trial.RunArena;
+import com.celestialascent.trial.TrialAltarBlock;
 import com.celestialascent.trial.TrialFlow;
+import com.celestialascent.trial.TrialItems;
 import com.celestialascent.trial.TrialProgress;
 import com.celestialascent.trial.TrialRecords;
 import com.celestialascent.trial.TrialRun;
@@ -26,15 +34,18 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** The Great Rush's last act in the Zenith (spec §3.6, §4.2, §4.4; decision K). */
@@ -42,6 +53,8 @@ import java.util.UUID;
 @PrefixGameTestTemplate(false)
 public final class GreatRushRunTests {
     static final String RUN = "b3b_rush_run";
+    /** The Great Rush through his real break: a batch of its own (its run alone is some 600 ticks). */
+    static final String BREAK = "b3b_rush_break";
 
     /** A player who may start the Great Rush: every boss killed, him too, the three regional rushes won, its seals. */
     static ServerPlayer ready(GameTestHelper h, String name) {
@@ -122,6 +135,109 @@ public final class GreatRushRunTests {
             h.assertTrue(arrived[0], "the last act arrived in the Zenith");
             CoreTests.eq(h, 1, TrialTestKit.receivedCount(p, "trial.celestialascent.won"), "one win's line");
             CoreTests.eq(h, 1, TrialRecords.get(level.getServer()).best(Rush.GREAT, AscensionTier.I).size(), "one best time");
+        });
+    }
+
+    /**
+     * The Great Rush through his real break (spec §3.6, §4.4), FAST timings. The ten are killed as they come in the
+     * colosseum; the last act arrives in the Zenith, the sky bound there. He fights as a rush boss, his intro skipped and
+     * his moves cooled, the player sturdy and healed each tick: no blow of his decides the test. Once his first realm
+     * stands, his health is pushed past 40 %: the real break runs its 140 ticks, the sky still bound at its tick 99 and
+     * free after its beat at 100, every seam an edit of his by then; after it he flies, the giant (scale 3). The player's
+     * blow kills him, and at his removal the rush is won and paid as every rush is: one win's line and one best time, the
+     * Great Rush won at tier I and its first win's claim spent, its trophy, its Trial Star and its coins in the player's
+     * inventory, his tier I win and kill recorded with the other ten's. Then the player is back beside the altar, the run
+     * gone, both arenas released (no run holds them, their chunks let go), and the throne's floor as it was placed, the
+     * seams back.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BREAK, timeoutTicks = 1400)
+    public static void theGreatRushCrossesHisBreak(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        MinecraftServer server = level.getServer();
+        TrialRuns runs = TrialRuns.get(server);
+        TrialTestKit.clearBestTimes(h, Rush.GREAT, AscensionTier.I);
+        TrialTestKit.afterTest(h, () -> CoreTests.clearWeather(level)); // should a Storm Titan's stage change start a storm
+        GlobalPos altar = TrialTestKit.altar(h);
+        ServerPlayer p = ready(h, "great-break");
+        TrialArenaMechanicsTests.sturdy(p);
+        CoreTests.eq(h, 0, AscensionProgress.get(p).entry(TrialRun.ZENITH_BOSS).highest(), "no win of his recorded before the rush");
+        TrialRun run = TrialTestKit.startGreat(h, p, altar, AscensionTier.I, TrialTestKit.K_GREAT_BREAK, TrialTestKit.K_GREAT_BREAK_ZENITH);
+        h.assertTrue(run != null, "started");
+        RunArena colosseum = run.arena(), zenith = run.next();
+        BlockPos c = zenith.centre();
+        Map<BlockPos, BlockState> placed = ZenithTestKit.throneFloor(level, c); // placed at the start, before he comes
+        boolean[] arrived = {false}, pushed = {false}, killed = {false};
+        boolean[] seen = new boolean[5];
+        h.onEachTick(() -> {
+            if (p.isAlive()) p.setHealth(p.getMaxHealth());
+            if (!arrived[0] && run.arena().kind() == ArenaKind.ZENITH && run.phase() == TrialRun.Phase.ARRIVING) {
+                arrived[0] = true;
+                TrialTestKit.untilTheyTick(level, ZenithArena.chunks(c)); // forced from the move on: he never spawns into a chunk that does not tick
+                h.assertTrue(zenith.inside(p.position()) && !colosseum.inside(p.position()), "the last act in the Zenith: " + p.position());
+                h.assertTrue(SkyBinding.bound(p), "the sky bound in the last act");
+            }
+            if (run.phase() != TrialRun.Phase.FIGHT) return;
+            CelestialBoss b = run.currentBoss(level);
+            if (b == null || !b.isAlive() || b.tickCount < 1) return;
+            if (!(b instanceof FirstAscendant k)) {
+                b.hurt(b.damageSources().genericKill(), Float.MAX_VALUE);
+                b.discard();
+                return;
+            }
+            if (!seen[0]) {
+                seen[0] = true;
+                h.assertTrue(zenith.inside(k.position()) && k.inRush(), "he fights in the Zenith, as a rush boss");
+                k.skipIntro();
+            }
+            AiRuleTests.idle(k); // his own picks held, every tick: no blow of his decides the test
+            long t = BreakTests.breakTick(k);
+            if (!pushed[0]) {
+                if (k.realmUp() != 0 || k.inScene()) return; // his first realm up
+                pushed[0] = true;
+                k.setHealth(k.getMaxHealth() * 0.39f); // past 40 %: his next step begins the break
+            } else if (t == 1) {
+                seen[1] = true;
+                CoreTests.eq(h, FirstAscendant.BREAK_TICKS, k.sceneLength(), "the real break: 140 ticks");
+            } else if (t == Finale.SKY_FREE - 1) {
+                seen[2] = true;
+                h.assertFalse(k.finale().skyFree(), "the sky still bound before its beat");
+                h.assertTrue(SkyBinding.bound(p), "the player's sky still bound before its beat");
+            } else if (t == Finale.SKY_FREE + 1) {
+                seen[3] = true;
+                h.assertTrue(level.getBlockState(c.offset(0, -1, 10)).isAir(), "the seams gone by the sky's beat");
+                CoreTests.eq(h, SeamBreak.SEAM_EDITS, k.arena().positions(SeamBreak.TAG).size(), "every seam an edit of his under " + SeamBreak.TAG);
+                h.assertTrue(k.finale().skyFree() && !SkyBinding.bound(p), "the sky free");
+                h.assertTrue(ZenithTestKit.receivedOnActionBar(p, "message.celestialascent.zenith.sky_free"), "the line on the action bar");
+            } else if (t < 0 && seen[3] && !killed[0] && !k.inScene()) {
+                seen[4] = true;
+                killed[0] = true;
+                h.assertTrue(k.flies() && Math.abs(k.formScale() - FirstAscendant.GIANT_SCALE) < 1e-6, "after it he flies, the giant: scale " + k.formScale());
+                h.assertFalse(k.riposteOpen(), "no riposte open: it would refuse the blow");
+                k.retune(BossTuning.legacy().withPerPlayer(0)); // raw damage, no safety net (ZenithTestKit.shares)
+                ZenithTestKit.kill(k, p);
+                h.assertTrue(k.isDeadOrDying(), "killed by the player's blow");
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(arrived[0], "the last act arrived in the Zenith");
+            for (int i = 0; i < seen.length; i++) h.assertTrue(seen[i], "beat " + i + " seen");
+            h.assertTrue(runs.byId(run.id()) == null, "the run ended after the return");
+            CoreTests.eq(h, 1, TrialTestKit.receivedCount(p, "trial.celestialascent.won"), "one win's line");
+            CoreTests.eq(h, 1, TrialRecords.get(server).best(Rush.GREAT, AscensionTier.I).size(), "one best time");
+            CoreTests.eq(h, AscensionTier.I.number, TrialProgress.highest(p, Rush.GREAT), "the Great Rush won at tier I");
+            h.assertTrue(TrialProgress.firstWon(p, Rush.GREAT, AscensionTier.I), "its first win's claim spent");
+            CoreTests.eq(h, 1, TrialRewardTests.trophies(p, Rush.GREAT, AscensionTier.I), "its trophy");
+            CoreTests.eq(h, 1, p.getInventory().countItem(TrialItems.TRIAL_STAR.get()), "its Trial Star");
+            CoreTests.eq(h, Rush.GREAT.coins(), Coins.countInventory(p), "its coins");
+            for (ResourceLocation boss : Rush.GREAT.bosses()) {
+                h.assertTrue(Progress.has(p, boss) && AscensionProgress.get(p).entry(boss).highest() >= AscensionTier.I.number,
+                        boss + ": its tier I win and kill recorded");
+            }
+            h.assertTrue(p.position().distanceTo(TrialAltarBlock.standBeside(level, altar.pos())) < 0.01, "back beside the altar: " + p.position());
+            for (RunArena a : List.of(colosseum, zenith)) {
+                h.assertFalse(runs.arenaAt(level, a.centre()) || forced(level, a.centre()), a.kind() + " released");
+            }
+            ZenithTestKit.floorRestored(h, level, placed, "the throne's floor as placed, the seams back");
         });
     }
 

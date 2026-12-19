@@ -1,6 +1,7 @@
 package com.celestialascent.ascendant.finale;
 
 import com.celestialascent.boss.BossAttack;
+import com.celestialascent.boss.Telegraph;
 import com.celestialascent.zenith.ZenithArena;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.LivingEntity;
@@ -65,6 +66,18 @@ public abstract class FinaleMoves {
     /** The ground a stage-5 zone lies on under {@code p} ({@link Finale#finaleGround}): never from his height in flight. */
     protected Vec3 ground(Vec3 p) {
         return host.finale().finaleGround(p);
+    }
+
+    /**
+     * How far under its zone the column of a move that answers fliers reaches (the gale's, the giant grasp's slash, and
+     * their shadows): on a throne down to the fall rescue's line, ZenithArena.RESCUE_BELOW under the floor (C.y, where
+     * every stage-5 zone lies there), so a flier in the gaps under the islands, above that line, is struck as one over
+     * them is; off a throne the zone's usual reach below, Telegraph.HEIGHT_RANGE: the ground there is solid, no island
+     * over the void. The zone and its warning are the same as ever: a column is read by its outline, so the warning drawn
+     * on the floor stands over the whole column.
+     */
+    protected double columnDepth() {
+        return host.finale().onThrone() ? ZenithArena.RESCUE_BELOW : Telegraph.HEIGHT_RANGE;
     }
 
     /**

@@ -150,9 +150,10 @@ final class ZenithTestKit {
 
     /**
      * The killing blow: {@code by}'s blow at 4 % of his health (a capped blow takes about 4.6 % of his max health through
-     * his armor), a second or a third if one falls short.
+     * his armor), a second or a third if one falls short. Under his tuning as it stands: a run's knight keeps the Standard
+     * preset's safety net, so a test retunes him first ({@link #shares} does).
      */
-    private static void kill(FirstAscendant k, ServerPlayer by) {
+    static void kill(FirstAscendant k, ServerPlayer by) {
         k.setHealth(k.getMaxHealth() * 0.04f);
         for (int i = 0; i < 3 && !k.isDeadOrDying(); i++) strike(k, by);
     }

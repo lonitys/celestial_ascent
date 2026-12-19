@@ -402,6 +402,15 @@ public final class VoidRealm extends KnightRealm {
      * phase, or in a run of his ascended form that took a Shadow Echo charge ({@link RealmHost#shadowedRun}).
      */
     public void leaveShadow(List<Telegraph> zones, float damage, boolean hazard, double up) {
+        leaveShadow(zones, damage, hazard, Telegraph.HEIGHT_RANGE, up);
+    }
+
+    /**
+     * {@link #leaveShadow(List, float, boolean, double)}, its column ({@code up} over 0) reaching {@code down} under each
+     * zone instead of the zone's usual reach below (Telegraph.HEIGHT_RANGE): the shadow of a hit whose own column went
+     * deeper (his ascended form's over the gaps under the islands) strikes that column again.
+     */
+    public void leaveShadow(List<Telegraph> zones, float damage, boolean hazard, double down, double up) {
         if (zones.isEmpty() || (!inOwnPhase() && !host.shadowedRun())) return;
         host.hintFirstShadow();
         for (Telegraph zone : zones) host.addRealmZone(host.arenaZone(zone, SHADOW_COLOUR, SHADOW_DELAY));
@@ -411,7 +420,7 @@ public final class VoidRealm extends KnightRealm {
             if (epoch != host.realmEpoch()) return;
             Set<UUID> struck = new HashSet<>();
             for (Telegraph zone : pattern) {
-                for (LivingEntity e : up > 0 ? host.enemiesInColumn(zone, up) : host.enemiesIn(zone)) host.hit(e, damage, struck, hazard);
+                for (LivingEntity e : up > 0 ? host.enemiesInColumn(zone, down, up) : host.enemiesIn(zone)) host.hit(e, damage, struck, hazard);
                 host.particles(ParticleTypes.SQUID_INK, zone.origin().add(0, 0.6, 0), 20, 1.0);
             }
         });

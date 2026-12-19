@@ -111,7 +111,8 @@ public final class AscendedMoves extends FinaleMoves {
 
     @Override
     public void registerMoves(List<BossAttack> attacks) {
-        // A gale from his wings: a cone toward his target, its column to his head; a blow, and a push away from him.
+        // A gale from his wings: a cone toward his target, its column to his head (and under the islands); a blow, and a
+        // push away from him.
         attacks.add(BossAttack.of("wing_gale").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
                 .range(0, GALE_START).cooldown(100).weight(12)
                 .windup(GALE_WINDUP).active(GALE_ACTIVE).recovery(GALE_RECOVERY)
@@ -208,15 +209,18 @@ public final class AscendedMoves extends FinaleMoves {
                 }));
     }
 
-    /** The gale: each enemy in the cone's column up to his head once (a blow); each it lands on is pushed away. */
+    /**
+     * The gale: each enemy in the cone's column once (a blow), from {@link #columnDepth} under the floor (on a throne the
+     * rescue's line: the gaps under the islands too) up to his head; each it lands on is pushed away.
+     */
     private void galeStrike() {
         Telegraph cone = gale;
-        double up = host.getY() + host.boss().getBbHeight() - cone.origin().y;
+        double up = host.getY() + host.boss().getBbHeight() - cone.origin().y, down = columnDepth();
         Set<UUID> pattern = new HashSet<>();
-        for (LivingEntity e : host.enemiesInColumn(cone, up)) {
+        for (LivingEntity e : host.enemiesInColumn(cone, down, up)) {
             if (host.land(e, galeDamage(), pattern, false) == RealmHost.Landing.LANDED) galePush(e, cone.origin());
         }
-        host.leaveShadow(cone, galeDamage(), false, up); // a shadowed run's: its cone again, to his head as it was
+        host.leaveShadow(cone, galeDamage(), false, down, up); // a shadowed run's: its cone's column again, as it was
         for (int s = 2; s <= (int) GALE_REACH; s += 3) {
             for (int a = -30; a <= 30; a += 15) {
                 Vec3 at = cone.origin().add(aim.yRot((float) Math.toRadians(a)).scale(s)).add(0, 1, 0);

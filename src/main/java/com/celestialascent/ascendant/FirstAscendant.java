@@ -585,7 +585,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
         return early && !a.allowedIn(p) && a.allowedIn(p + 1) ? p + 1 : p;
     }
 
-    /** His combos are the base kit's (phases 1 to 4): always his phase, at every tier. */
+    /** His combos (the base kit's in his realms, the ascended onslaught in stage 5): always his phase, at every tier. */
     @Override
     public int phaseFor(BossCombo c) {
         return phase();
@@ -1621,6 +1621,11 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     }
 
     @Override
+    public void leaveShadow(Telegraph zone, float damage, boolean hazard, double down, double up) {
+        voids.leaveShadow(List.of(zone), damage, hazard, down, up);
+    }
+
+    @Override
     public void elementOn(Element el, LivingEntity e, float damage, Vec3 from, Predicate<? super Player> jumpTo) {
         elements.elementOn(el, e, damage, from, jumpTo);
     }
@@ -1658,6 +1663,12 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     @Override
     public List<LivingEntity> enemiesInColumn(Telegraph zone, double up) {
         return super.enemiesInColumn(zone, up);
+    }
+
+    /** As the framework's, open to his moves: a column that reaches under the islands (FinaleMoves.columnDepth). */
+    @Override
+    public List<LivingEntity> enemiesInColumn(Telegraph zone, double down, double up) {
+        return super.enemiesInColumn(zone, down, up);
     }
 
     /** Coloured dust (0xRRGGBB) for the players near. */

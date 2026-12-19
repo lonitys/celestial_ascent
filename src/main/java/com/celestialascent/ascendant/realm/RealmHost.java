@@ -105,6 +105,9 @@ public interface RealmHost {
 
     List<LivingEntity> enemiesInColumn(Telegraph zone, double up);
 
+    /** {@link #enemiesInColumn(Telegraph, double)} from {@code down} under the zone, not its usual reach (Telegraph.HEIGHT_RANGE). */
+    List<LivingEntity> enemiesInColumn(Telegraph zone, double down, double up);
+
     boolean isEnemy(LivingEntity e);
 
     List<Player> playersNear(double radius);

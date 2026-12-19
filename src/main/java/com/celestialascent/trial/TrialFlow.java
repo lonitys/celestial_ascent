@@ -17,6 +17,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ThrownTrident;
@@ -28,7 +29,11 @@ import org.slf4j.Logger;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -154,6 +159,13 @@ public final class TrialFlow {
      * let go however the move ends, an exception in it too. The beacon, the clock (pauses included), death and the
      * respawn at the altar carry on.
      * <p>
+     * The players' pets go with them ({@link #petsIn}, {@link #follow}). No teleport into an arena takes a pet along
+     * (the start's, a player's own), but a pet can be in one: a parrot on a player's shoulder travels with them and comes
+     * down there, and the flow's sweeps while a run goes on spare the roster's tamed animals (the arrival's clearing, the
+     * pauses, the win: TrialArena.sweep given the roster). So at the move each tamed animal in the colosseum whose owner
+     * reached the Zenith follows them to their arrival spot, before the colosseum is swept; the pets of a player whose move
+     * failed go with the sweep, as every pet in an arena does at a run's end.
+     * <p>
      * Nobody reaching the Zenith is a technical failure, never the players' play: the flow drops the gone before the
      * pause's end, so every mover was active and in the colosseum, and every move threw or was refused. The run is then
      * called off with its refund ({@link #abortNow}), as the start does when nobody reaches its arena; its players are
@@ -175,6 +187,7 @@ public final class TrialFlow {
         try {
             run.arriving(now + run.timings().arrival());
             owePlayersThings(server, from, left, run.roster()); // before anyone moves: their owners are looked up in this level
+            Map<UUID, List<Entity>> pets = petsIn(from, left, moving); // as their things: before anyone moves
             run.arena().force(to, true);
             List<UUID> threw = new ArrayList<>();
             for (int i = 0; i < moving.size(); i++) {
@@ -185,6 +198,11 @@ public final class TrialFlow {
                     threw.add(p.getUUID());
                     LOGGER.error("Trial run {}: the move of {} into the Zenith failed; the others go on", run.id(), p.getGameProfile().getName(), e);
                 }
+            }
+            for (int i = 0; i < moving.size(); i++) { // each pet after its owner, where its owner arrived
+                ServerPlayer p = moving.get(i);
+                if (!run.isActive(p.getUUID()) || !inArena(server, to, run, p.getUUID())) continue;
+                for (Entity pet : pets.getOrDefault(p.getUUID(), List.of())) follow(run, p, pet, to, run.arena().arrival(i), run.arena().arrivalYaw(i));
             }
             boolean anyoneThere = false;
             for (ServerPlayer p : moving) anyoneThere |= run.isActive(p.getUUID()) && inArena(server, to, run, p.getUUID());
@@ -209,6 +227,33 @@ public final class TrialFlow {
         if (run.active().isEmpty()) { // every move refused or thrown: not the players' play (as the start's own abort)
             LOGGER.warn("Trial run {}: nobody reached the Zenith, called off with its refund", run.id());
             abortNow(server, run);
+        }
+    }
+
+    /**
+     * The tamed animals in {@code arena}'s box (OwnableEntity, as the sweeps that spare a roster's pets read them) whose
+     * owner is one of {@code players}, by owner: the pets that follow them at the move ({@link #moveOn}).
+     */
+    private static Map<UUID, List<Entity>> petsIn(ServerLevel level, RunArena arena, List<ServerPlayer> players) {
+        Set<UUID> owners = new HashSet<>();
+        for (ServerPlayer p : players) owners.add(p.getUUID());
+        Map<UUID, List<Entity>> out = new HashMap<>();
+        for (Entity e : level.getEntities((Entity) null, arena.box(), e -> e instanceof OwnableEntity o && owners.contains(o.getOwnerUUID()))) {
+            if (e.isAlive()) out.computeIfAbsent(((OwnableEntity) e).getOwnerUUID(), id -> new ArrayList<>()).add(e); // a dying one stays
+        }
+        return out;
+    }
+
+    /**
+     * A pet after its owner into the Zenith: to their arrival spot, facing as they do. A teleport that throws (another
+     * mod's listener) is logged, and one refused leaves the pet where it was: either way it stays in the colosseum and goes
+     * with its sweep, and the move goes on.
+     */
+    private static void follow(TrialRun run, ServerPlayer owner, Entity pet, ServerLevel to, Vec3 at, float yaw) {
+        try {
+            Travel.teleport(pet, to, at, yaw, 0f);
+        } catch (RuntimeException e) {
+            LOGGER.error("Trial run {}: {}'s pet {} did not follow them into the Zenith", run.id(), owner.getGameProfile().getName(), pet, e);
         }
     }
 

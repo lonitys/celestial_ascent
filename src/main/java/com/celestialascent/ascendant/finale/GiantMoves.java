@@ -79,7 +79,8 @@ public final class GiantMoves extends FinaleMoves {
     public static final double BLINK_LINE_MIN = 0.5;
     /**
      * Void Grasp, giant: GRASP_PULL ticks of pull from the impact, then the slash, a circle of GRASP_RADIUS round its
-     * centre, up his body. Its centre is the floor under him as it begins, on a throne on the nearest island
+     * centre, up his body (and on a throne down to the rescue's line, {@link #graspSlash}). Its centre is the floor under
+     * him as it begins, on a throne on the nearest island
      * ({@link #graspCentre}). The pull takes every enemy standing within GRASP_REACH (flat) of the centre, the drawn
      * ring's reach, and every flier within GRASP_REACH of his body. The pull a tick ({@link #graspPull}) is the
      * sprintable pull of GRASP_LAND_PULL ({@link SafePush#sprintablePull}): on most ground it settles at 0.1127, between a
@@ -489,14 +490,17 @@ public final class GiantMoves extends FinaleMoves {
         return new Vec3(v.x, 0, v.z);
     }
 
-    /** The slash round the grasp's centre (its circle), up his body (28 once, a blow), and the shadow a charged run leaves. */
+    /**
+     * The slash round the grasp's centre (its circle), from {@link #columnDepth} under the floor (on a throne the rescue's
+     * line: the gaps under the islands too) up his body (28 once, a blow), and the shadow a charged run leaves.
+     */
     private void graspSlash() {
         Telegraph circle = graspCircle();
-        double up = host.getY() - grasp.y + host.boss().getBbHeight();
+        double up = host.getY() - grasp.y + host.boss().getBbHeight(), down = columnDepth();
         float damage = shadowed() ? AscendantDamage.GRASP_GIANT_SHADOWED : AscendantDamage.GRASP_GIANT;
         Set<UUID> pattern = new HashSet<>();
-        for (LivingEntity e : host.enemiesInColumn(circle, up)) host.hit(e, damage, pattern, false);
-        host.leaveShadow(circle, damage, false, up);
+        for (LivingEntity e : host.enemiesInColumn(circle, down, up)) host.hit(e, damage, pattern, false);
+        host.leaveShadow(circle, damage, false, down, up);
         for (int a = 0; a < 360; a += 12) {
             host.dust(grasp.add(new Vec3(0, 0, GRASP_RADIUS).yRot((float) Math.toRadians(a))).add(0, 1, 0), Realm.VOID.colour(), 2, 0.1);
         }

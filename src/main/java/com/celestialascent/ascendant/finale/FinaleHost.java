@@ -44,6 +44,12 @@ public interface FinaleHost extends RealmHost {
     void leaveShadow(List<Telegraph> zones, float damage, boolean hazard, double up);
 
     /**
+     * {@link #leaveShadow(Telegraph, float, boolean, double)} reaching {@code down} under the zone too, as its hit's column
+     * did ({@link FinaleMoves#columnDepth}): the shadow strikes the column its hit struck.
+     */
+    void leaveShadow(Telegraph zone, float damage, boolean hazard, double down, double up);
+
+    /**
      * What element {@code el} does to {@code e}, struck by {@code damage} (the Elements realm's rider, ElementsRealm.elementOn):
      * frost slows, the tide throws away from {@code from}, the storm jumps to the nearest other player that {@code jumpTo}
      * accepts, magma burns. The caller's attack must have made a fresh record as it started ({@link RealmHost#freshStrikes},

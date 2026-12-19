@@ -399,7 +399,7 @@ final class TrialTestKit {
     static final int K_E2E_BREAK = 161, K_E2E_PLAIN = 162;
     /** The giants on a throne: Blink Chain broken off at a point taken after its warning, and one planned short. */
     static final int K_BLINK_BREAK = 163;
-    /** The hint after his break on a throne, reaching a far island (164 is the next free id; 153 to 162 stay the plan's). */
+    /** The hint after his break on a throne, reaching a far island. */
     static final int K_HINT_ISLANDS = 164;
     /** The Great Rush's roster: its colosseum and its Zenith (165 and 166, the next free ids). */
     static final int K_GREAT_ROSTER = 165, K_GREAT_ROSTER_ZENITH = 166;
@@ -407,6 +407,12 @@ final class TrialTestKit {
     static final int K_MOVE_ONE = 167, K_MOVE_ONE_ZENITH = 168, K_MOVE_ALL = 169, K_MOVE_ALL_ZENITH = 170, K_MOVE_GONE = 171;
     /** The giant's Blink Chain begun where its first point is: its first cut of no length warned as a short line (172, the next free id). */
     static final int K_BLINK_IN_PLACE = 172;
+    /** His reach in the aerial arena: a flier held under his crown and one under the islands, struck by the gale and the grasp. */
+    static final int K_EDGE_REACH = 173;
+    /** The Great Rush through his real break: its colosseum and its Zenith. */
+    static final int K_GREAT_BREAK = 174, K_GREAT_BREAK_ZENITH = 175;
+    /** The Great Rush's move into the Zenith with the players' pets: its colosseum and its Zenith. */
+    static final int K_MOVE_PET = 176, K_MOVE_PET_ZENITH = 177;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

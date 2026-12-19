@@ -712,10 +712,19 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * reaches only {@link Telegraph#REACH_UP} over its ground.
      */
     protected List<LivingEntity> enemiesInColumn(Telegraph zone, double up) {
+        return enemiesInColumn(zone, Telegraph.HEIGHT_RANGE, up);
+    }
+
+    /**
+     * {@link #enemiesInColumn(Telegraph, double)} reaching {@code down} blocks under the zone instead of its usual reach
+     * below ({@link Telegraph#HEIGHT_RANGE}): a column that goes deeper, where the ground under the zone is no ground (the
+     * First Ascendant's islands over the void).
+     */
+    protected List<LivingEntity> enemiesInColumn(Telegraph zone, double down, double up) {
         double[] b = zone.bounds();
         Vec3 o = zone.origin();
-        List<LivingEntity> out = enemiesIn(new AABB(b[0], o.y - Telegraph.HEIGHT_RANGE, b[1], b[2], o.y + up, b[3]));
-        out.removeIf(e -> e.getY() < o.y - Telegraph.HEIGHT_RANGE || !zone.contains(new Vec3(e.getX(), o.y, e.getZ())));
+        List<LivingEntity> out = enemiesIn(new AABB(b[0], o.y - down, b[1], b[2], o.y + up, b[3]));
+        out.removeIf(e -> e.getY() < o.y - down || !zone.contains(new Vec3(e.getX(), o.y, e.getZ())));
         return out;
     }
 
