@@ -564,6 +564,52 @@ public final class TrialRunTests {
         });
     }
 
+    /**
+     * Final fix 2: the kit's cleanup of an arena (TrialTestKit.clearArena) sweeps what lies in it even once its chunks are
+     * no longer tracked. When a test is its batch's last, the runner's own listener, called before the kit's, lets every
+     * forced chunk go and places the next batch, whose ground it loads at once: by the time the kit's cleanup runs, the
+     * arena's chunks have dropped below entity tracking, and a sweep that sees only tracked chunks missed the things left
+     * there (the item frame pauseSparesThePlayersThings hangs, spared at the pause). The chunk then saved them, and the
+     * next run at that slot loaded them again: an earlier run's frame on the pillar kept that test's own from hanging.
+     * Here, as the runner does it: a colosseum with an item frame on its pillar and an armor stand, its chunks let go
+     * and a far chunk forced (the next batch's ground), the frame then hidden from the level's lookups but still in its
+     * chunk; the cleanup discards both, clears the template and lets the chunks go.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = "b2b_cleanup_untracked", timeoutTicks = 100)
+    public static void theCleanupSweepsAnArenaItsBatchLetGo(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos c = TrialTestKit.grid(TrialTestKit.K_CLEANUP_UNTRACKED).centre(0);
+        h.assertTrue(TrialArena.place(level, c), "the colosseum placed");
+        TrialArena.force(level, c, true);
+        CoreTests.untilTheyTick(level, c.getX() >> 4, c.getZ() >> 4, 2);
+        BlockPos pillar = c.offset(TrialArena.pillars().get(0));
+        ItemFrame frame = new ItemFrame(level, pillar.offset(-2, 1, 0), Direction.WEST);
+        ArmorStand stand = new ArmorStand(level, c.getX() + 0.5, c.getY(), c.getZ() + 6.5);
+        for (Entity e : List.of(frame, stand)) h.assertTrue(level.addFreshEntity(e), "added: " + e);
+        ChunkPos next = new ChunkPos(c.getX() >> 4, (c.getZ() - 65_536) >> 4); // far from every grid (their z from 20000 up)
+        TrialTestKit.afterTest(h, () -> { // should the test fail midway: the instances themselves, then the arena
+            frame.discard();
+            stand.discard();
+            level.setChunkForced(next.x, next.z, false);
+            TrialTestKit.clearArena(level, c);
+        });
+        // A few ticks on, the place's own temporary chunk tickets gone, as the runner does it when a batch's last test is
+        // done: the arena's forced chunks let go, then the next batch's ground loaded, which applies the chunk tickets.
+        h.runAfterDelay(5, () -> {
+            TrialArena.force(level, c, false);
+            level.setChunkForced(next.x, next.z, true);
+            h.assertTrue(level.getEntities((Entity) null, TrialArena.box(c), e -> e == frame).isEmpty(),
+                    "the arena's chunks no longer tracked: the frame hidden from the level's lookups");
+            h.assertFalse(frame.isRemoved(), "yet still in its chunk, which would save it");
+            TrialTestKit.clearArena(level, c);
+            CoreTests.eq(h, Entity.RemovalReason.DISCARDED, frame.getRemovalReason(), "the frame discarded by the cleanup");
+            CoreTests.eq(h, Entity.RemovalReason.DISCARDED, stand.getRemovalReason(), "the armor stand discarded by the cleanup");
+            h.assertTrue(level.getBlockState(pillar).isAir(), "the template's box cleared");
+            h.assertFalse(level.getForcedChunks().contains(ChunkPos.asLong(c.getX() >> 4, c.getZ() >> 4)), "its chunks let go");
+            h.succeed();
+        });
+    }
+
     /** The game times the bosses of a listed run joined the level, in order, by run ({@link #NOTE_JOIN}). */
     private static final Map<UUID, List<Long>> JOINS = new ConcurrentHashMap<>();
     /** Notes a listed run's boss joining (a join no listener cancelled; not a guard). One instance, so the bus can unregister it. */

@@ -413,6 +413,8 @@ final class TrialTestKit {
     static final int K_GREAT_BREAK = 174, K_GREAT_BREAK_ZENITH = 175;
     /** The Great Rush's move into the Zenith with the players' pets: its colosseum and its Zenith. */
     static final int K_MOVE_PET = 176, K_MOVE_PET_ZENITH = 177;
+    /** The kit's cleanup of an arena whose chunks its batch's end already let go. */
+    static final int K_CLEANUP_UNTRACKED = 178;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
@@ -554,8 +556,20 @@ final class TrialTestKit {
         clearArena(level, new RunArena(ArenaKind.COLOSSEUM, level.dimension(), 0, c));
     }
 
-    /** Takes any kind of arena away (B3a): every entity in its box but players, every block of its template's box, its chunks let go. */
+    /**
+     * Takes any kind of arena away (B3a): every entity in its box but players, every block of its template's box, its
+     * chunks let go. Its chunks are forced again first, so the sweep sees what lies there: when the test is its batch's
+     * last, the runner's own listener, called before the kit's ({@link #untickWhileBatchRuns}), has let every forced chunk
+     * go and placed the next batch, whose ground it loads at once; the arena's chunks have then dropped below entity
+     * tracking, the level's entity lookups no longer see them, and what the test left there (a thing the pause spared, as
+     * pauseSparesThePlayersThings' item frame) would be saved with its chunk and loaded into the next run at that slot.
+     * Forcing them puts their tickets back, and their promotion to tracking is the main thread's next chunk task, so the
+     * cleanup runs those first ({@link #untilArenaTicks}); the entities are still in their chunks then (the runner lets
+     * them go in the same tick, and the level unloads its chunks' entities on its own tick only).
+     */
     static void clearArena(ServerLevel level, RunArena arena) {
+        arena.force(level, true);
+        untilArenaTicks(level, arena);
         arena.sweep(level);
         for (ItemEntity e : level.getEntitiesOfClass(ItemEntity.class, arena.box())) e.discard();
         for (ExperienceOrb o : level.getEntitiesOfClass(ExperienceOrb.class, arena.box())) o.discard();
@@ -666,6 +680,15 @@ final class TrialTestKit {
         List<RunArena> all = run.arenas(); // the Great Rush's reserved Zenith too: its own grid, cleared at the end
         for (RunArena a : all) FailedTestCleanup.holdGround(h, a.box());
         afterTest(h, () -> endRun(h, run, all));
+    }
+
+    /**
+     * Waits (at most 10 s) until the chunks an arena forces tick its entities, as {@link #held} does for a run's arena:
+     * a throne's exact set ({@code ZenithArena.chunks}), a colosseum's 6 x 6 ({@code TrialArena.chunks}).
+     */
+    static void untilArenaTicks(ServerLevel level, RunArena arena) {
+        BlockPos c = arena.centre();
+        untilTheyTick(level, arena.kind() == ArenaKind.ZENITH ? ZenithArena.chunks(c) : TrialArena.chunks(c));
     }
 
     /**

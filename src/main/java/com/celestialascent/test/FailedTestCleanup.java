@@ -113,7 +113,10 @@ public final class FailedTestCleanup {
 
     /** Areas tests hold as their ground while they run ({@link #holdGround}), by test. Server thread only. */
     private static final Map<GameTestInfo, List<AABB>> HELD = new IdentityHashMap<>();
-    /** UUIDs of this mod's mobs that joined a level fresh (not loaded from disk) this server session. Server thread only. */
+    /**
+     * UUIDs of the entities a chunk can save (no player) that joined a level fresh (not loaded from disk) this server
+     * session. Server thread only.
+     */
     private static final Set<UUID> FRESH = new HashSet<>();
 
     /**
@@ -136,19 +139,25 @@ public final class FailedTestCleanup {
      * GameTest server a mob of this mod that loads from disk is dropped as it loads (its join cancelled, so it is not
      * saved again) unless it is one of this session's own (it joined fresh this session: a test's mob that a chunk unload
      * saved) and loads in the ground of a test still running ({@link #dropsOnLoad}). A mob of an earlier run is dropped
-     * wherever it loads, also inside a new test's bounds (where it would fight that test). The cheap checks come first:
-     * most joins are fresh, or no mob of this mod.
+     * wherever it loads, also inside a new test's bounds (where it would fight that test).
+     * <p>Anything else a chunk saves (an item frame, a boat, an armor stand, a vanilla mob) that an earlier run left comes
+     * back the same way, and the Trial tests' far grids lie at the same places every run: an earlier run's item frame on
+     * the colosseum's pillar loaded with its slot and kept TrialRunTests.pauseSparesThePlayersThings' own frame from
+     * hanging there. So such a thing loading from disk inside the ground of a test still running is dropped too, unless
+     * it joined fresh this session (a test's own, saved by a chunk unload and loaded again). Elsewhere it is left alone:
+     * no test runs there for it to come into. The cheap checks come first: most joins are fresh, or nothing a chunk saves.
      */
     @SubscribeEvent
     public static void dropLeftovers(net.neoforged.neoforge.event.entity.EntityJoinLevelEvent e) {
         if (e.getLevel().isClientSide() || !GameTestHooks.isGametestServer() || !(e.getLevel() instanceof ServerLevel level)) return;
         Entity ent = e.getEntity();
-        if (!(ent instanceof net.minecraft.world.entity.Mob) || !isOurs(ent)) return;
+        if (ent instanceof Player || !ent.getType().canSerialize()) return; // never saved with a chunk: never a leftover
         if (!e.loadedFromDisk()) {
             FRESH.add(ent.getUUID());
             return;
         }
         boolean fresh = FRESH.contains(ent.getUUID());
+        if (fresh && !(ent instanceof net.minecraft.world.entity.Mob && isOurs(ent))) return; // this session's thing: kept anywhere
         if (!dropsOnLoad(ent, true, fresh, runningGround(level))) return;
         e.setCanceled(true);
         LOGGER.info("Dropped a leftover {} loaded from disk at {} ({})", EntityType.getKey(ent.getType()), ent.position(),
@@ -158,13 +167,15 @@ public final class FailedTestCleanup {
     /**
      * Whether an entity joining the level is a leftover to drop: a mob of this mod ({@link #isOurs}: a boss, a minion, a
      * guard) loaded from disk that did not join fresh this session ({@code fresh}: an earlier run's), or that loads
-     * outside every {@code running} test's ground.
+     * outside every {@code running} test's ground; anything else but a player loaded from disk that did not join fresh
+     * this session and loads inside a {@code running} test's ground (an earlier run's thing coming into that test).
      */
     static boolean dropsOnLoad(Entity e, boolean loadedFromDisk, boolean fresh, List<AABB> running) {
-        if (!loadedFromDisk || !(e instanceof net.minecraft.world.entity.Mob) || !isOurs(e)) return false;
-        if (!fresh) return true;
+        if (!loadedFromDisk || e instanceof Player) return false;
         Vec3 at = e.position();
-        return running.stream().noneMatch(g -> g.contains(at));
+        boolean inRunning = running.stream().anyMatch(g -> g.contains(at));
+        if (e instanceof net.minecraft.world.entity.Mob && isOurs(e)) return !fresh || !inRunning;
+        return !fresh && inRunning;
     }
 
     /**

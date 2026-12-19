@@ -219,6 +219,43 @@ public final class FailedTestCleanupTests {
     }
 
     /**
+     * Not only mobs: anything else a chunk saves (an item frame, a boat) that loads from disk inside the ground of a test
+     * still running and never joined fresh this session is an earlier run's leftover, and is dropped as it loads (its
+     * join cancelled, so the chunk saves it no more). The GameTest world is kept between runs and the Trial tests' far
+     * grids lie at the same places every run, so a thing left in a slot came back into the next test there: an earlier
+     * run's item frame on the colosseum's pillar kept TrialRunTests.pauseSparesThePlayersThings' own from hanging. This
+     * session's own (it joined fresh) loading again there is kept, and so is an earlier run's thing far from every test's
+     * ground (no test there for it to come into); a player is never dropped.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 20, batch = BATCH)
+    public static void staleThingsDropInsideATestsGround(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos wall = h.absolutePos(new BlockPos(4, 2, 4));
+        net.minecraft.world.entity.decoration.ItemFrame staleFrame =
+                new net.minecraft.world.entity.decoration.ItemFrame(level, wall, net.minecraft.core.Direction.NORTH); // never joined: an earlier run's
+        h.assertTrue(NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(staleFrame, level, true)).isCanceled(),
+                "an earlier run's item frame loading inside this test's bounds is dropped");
+        Entity staleBoat = EntityType.BOAT.create(level);
+        Vec3 inside = h.absoluteVec(new Vec3(8.5, 2, 4.5));
+        staleBoat.moveTo(inside.x, inside.y, inside.z, 0, 0);
+        h.assertTrue(NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(staleBoat, level, true)).isCanceled(),
+                "an earlier run's boat loading inside this test's bounds is dropped");
+        Entity own = h.spawn(EntityType.BOAT, new Vec3(10.5, 2, 10.5)); // joined fresh
+        CompoundTag saved = own.saveWithoutId(new CompoundTag());
+        Entity again = EntityType.BOAT.create(level);
+        again.load(saved); // the same UUID
+        h.assertFalse(NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(again, level, true)).isCanceled(),
+                "this session's boat loading again inside its test is kept");
+        Vec3 far = farFromEveryTest(level, h.absoluteVec(new Vec3(8.5, 2, 8.5)).add(600, 0, 0));
+        staleBoat.moveTo(far.x, far.y, far.z, 0, 0);
+        h.assertFalse(NeoForge.EVENT_BUS.post(new EntityJoinLevelEvent(staleBoat, level, true)).isCanceled(),
+                "an earlier run's boat far from every test's ground is kept: no test there");
+        h.assertFalse(FailedTestCleanup.dropsOnLoad(staleFrame, false, false, List.of(h.getBounds())), "a fresh frame: kept");
+        own.discard();
+        h.succeed();
+    }
+
+    /**
      * A held area far from the grid keeps the mob a chunk unload saved there (the island tests, forced chunks, the ruins
      * far away): a boss stood 600 blocks off in a held chunk, the chunk let go so it unloads (the boss saved with it),
      * then loaded again; the same boss comes back from disk. A held area is let go as its test is done: a nested test
