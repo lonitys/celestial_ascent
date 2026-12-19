@@ -55,11 +55,14 @@ import java.util.function.Consumer;
  * {@link BenchTests} and {@link BossReference} use only what both have.
  * <p>
  * <b>The model.</b> The attackers are survival test players with the boss's reference gear ({@link BossReference}). Each
- * swings at full strength as soon as vanilla allows it ({@link #fullStrengthTicks}: 12 ticks at attack speed 1.6), and a
+ * swings at full strength as soon as vanilla allows it ({@link #fullStrengthTicks}: 12 ticks at an attack speed of
+ * exactly 1.6; 13 for a real sword, whose float modifier -2.4F leaves the attribute just under 1.6, so its swing at 12
+ * ticks falls a ten-millionth short of full strength, which the bench counts strictly and real play does not notice), and a
  * swing lands whenever the boss's hurt immunity allows a full hit (its {@code invulnerableTime} at 10 or below, as
  * {@code LivingEntity.hurt} has it): of the attackers ready then, the next in turn swings (round-robin), one hit a tick.
- * So one attacker is bound by its weapon (a hit every 12 ticks), a group by the boss's immunity (a hit every 10 ticks, 2
- * a second, the gear score's cap), and nobody swings into the immunity for nothing. Hits go through the real damage
+ * So one attacker is bound by its weapon (a sword's hit every 13 ticks on the bench, every 12 in real play), a group by
+ * the boss's immunity (a hit every 10 ticks, 2 a second, the gear score's cap), and nobody swings into the immunity for
+ * nothing. Hits go through the real damage
  * path ({@code boss.hurt} with a player attack, for the attack damage plus the enchantment damage, as Player.attack) and
  * only while the boss can be hurt (ideal uptime: no walking, no dodging, scenes and transitions left out). Critical hits
  * and sweeps are left out. The bias is the same in both versions.
@@ -270,7 +273,9 @@ public final class BossBench {
      * Vanilla's shortest gap between two full-strength swings at this attack speed: the attack strength ticker counts the
      * player's ticks from its last swing (Player.tick), and Player.attack hits at full strength once
      * {@code getAttackStrengthScale(0.5f)} reaches 1, i.e. once {@code (ticks + 0.5) / (20 / speed)} does, in floats as
-     * vanilla computes it: 12 ticks at 1.6.
+     * vanilla computes it: 12 ticks at exactly 1.6, the cadence of real play; 13 for a vanilla sword, whose float
+     * modifier (-2.4F) leaves the attribute at 1.5999999, so 12.5 ticks fall a ten-millionth short of 1 (the bench's
+     * strict count; a player's swing at 12 deals practically a full hit).
      */
     static int fullStrengthTicks(double attackSpeed) {
         float delay = (float) (1.0 / attackSpeed * 20.0);

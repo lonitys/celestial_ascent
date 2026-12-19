@@ -11,6 +11,7 @@ import com.celestialascent.core.ModConfig;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialTimings;
+import com.celestialascent.zenith.ZenithArena;
 import com.celestialascent.zenith.ZenithStart;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -19,13 +20,17 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** B3a: helpers for the Zenith's tests (players who may ascend, sigils, starts held by the test). */
@@ -122,27 +127,34 @@ final class ZenithTestKit {
 
     /**
      * His death as a fight past the break brings it, without its 140 ticks: each player's loot share by blows at his full
-     * health ({@link #shares}), then loaded as the break leaves him ({@link #ascended}), then the first player's blow at
-     * 4 % of his health kills him in his ascended form (a capped blow takes about 4.6 % of his max health through his
-     * armor: a second or a third if one falls short). Every player is a loot recipient, and his death pays by the usual
-     * rule.
+     * health ({@link #shares}), then loaded as the break leaves him ({@link #ascended}), then the killing blow
+     * ({@link #kill}) in his ascended form. Every player is a loot recipient, and his death pays by the usual rule.
      */
     static void defeat(FirstAscendant k, ServerPlayer... players) {
         shares(k, players);
         ascended(k);
-        k.setHealth(k.getMaxHealth() * 0.04f);
-        for (int i = 0; i < 3 && !k.isDeadOrDying(); i++) strike(k, players[0]);
+        kill(k, players[0]);
     }
 
     /**
      * His death from where he is, for a knight already in his ascended form (his real break behind him): each player's loot
-     * share ({@link #shares}), then the first player's blow at 4 % of his health (a second or a third if one falls short).
-     * No load: his form, his flight and the islands stay as the break made them.
+     * share ({@link #shares}), then the first player's killing blow ({@link #kill}). No load: his form, his flight and the
+     * islands stay as the break made them. The shares retune the live knight to legacy tuning mid-run, so his death comes
+     * under it, not under the run's: the Standard preset's safety net, its gear scaling and the per-player scaling are
+     * not exercised here.
      */
     static void finish(FirstAscendant k, ServerPlayer... players) {
         shares(k, players);
+        kill(k, players[0]);
+    }
+
+    /**
+     * The killing blow: {@code by}'s blow at 4 % of his health (a capped blow takes about 4.6 % of his max health through
+     * his armor), a second or a third if one falls short.
+     */
+    private static void kill(FirstAscendant k, ServerPlayer by) {
         k.setHealth(k.getMaxHealth() * 0.04f);
-        for (int i = 0; i < 3 && !k.isDeadOrDying(); i++) strike(k, players[0]);
+        for (int i = 0; i < 3 && !k.isDeadOrDying(); i++) strike(k, by);
     }
 
     /**
@@ -179,6 +191,31 @@ final class ZenithTestKit {
      */
     static void ascended(FirstAscendant k) {
         k.ascendNow();
+    }
+
+    /**
+     * The throne's floor within {@link ZenithArena#FLOOR_RADIUS} (30.5) of C (its disc), its top and the layers under it,
+     * {@link ZenithArena#FLOOR_THICK} (3) in all: every block a realm or the break's seams may change there (the quarters,
+     * the star glass and the lanterns under it, the cracked ring, a hole three layers deep, the seams).
+     */
+    static Map<BlockPos, BlockState> throneFloor(ServerLevel level, BlockPos c) {
+        Map<BlockPos, BlockState> out = new HashMap<>();
+        int r = (int) Math.ceil(ZenithArena.FLOOR_RADIUS);
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                if (dx * dx + dz * dz > ZenithArena.FLOOR_RADIUS * ZenithArena.FLOOR_RADIUS) continue;
+                for (int dy = -ZenithArena.FLOOR_THICK; dy <= -1; dy++) out.put(c.offset(dx, dy, dz), level.getBlockState(c.offset(dx, dy, dz)));
+            }
+        }
+        return out;
+    }
+
+    /** Every block of a {@link #throneFloor} snapshot as it was; else the test fails with {@code what} and the first block changed. */
+    static void floorRestored(GameTestHelper h, ServerLevel level, Map<BlockPos, BlockState> before, String what) {
+        for (Map.Entry<BlockPos, BlockState> e : before.entrySet()) {
+            BlockState now = level.getBlockState(e.getKey());
+            if (!now.equals(e.getValue())) h.fail(what + ": " + e.getKey() + " is " + now + ", was " + e.getValue());
+        }
     }
 
     /** One melee blow of the player's, its cooldown gone first. */

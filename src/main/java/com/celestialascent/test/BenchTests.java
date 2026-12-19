@@ -9,6 +9,7 @@ import net.minecraft.gametest.framework.TestFunction;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -53,15 +54,18 @@ public final class BenchTests {
 
     /**
      * The band's scale per boss, 1 for every boss not named. The flat band models a solo attacker swinging a sword
-     * (attack speed 1.6: a full-damage swing every 12 ticks for a player; 13 on the bench's strict count of full
+     * (attack speed 1.6: a full-damage swing every 12 ticks in real play; 13 on the bench's strict count of full
      * strength, {@link BossBench#fullStrengthTicks}, as the sword's modifier, the float -2.4F, leaves the attribute just
      * under 1.6) and a group held to vanilla's cap on the boss, one full hit per 10 ticks (its hurt immunity): the group
-     * gains x1.2 to x1.3 in hits, against x1.6 in health. The First Ascendant's reference set swings at the cap already:
-     * the Ascendant set's +25 % attack speed (1.6 to 2.0) gives one attacker a full hit every 10 ticks, so a group gains
-     * no hits on him and his model's centre is x1.6. His band is the flat band scaled by 1.2, a player's 12 ticks over
-     * the cap's 10 (x1.32 to x1.80): a melee group in that set takes relatively longer against him than against the
-     * others. BossReferenceTests.referenceRowsMatchTheRealItems pins the premise: each row's cadence on the bench (13
-     * ticks for the ten, 10 for him), and a scaled band exactly for a row at the cap.
+     * gains x1.2 in hits in real play (x1.3 on the bench's count), against x1.6 in health. The First Ascendant's reference
+     * set swings at the cap already: the Ascendant set's +25 % attack speed (1.6 to 2.0) gives one attacker a full hit
+     * every 10 ticks, so a group gains no hits on him and his model's centre is x1.6. His band is the flat band scaled by
+     * the real-play cadences, a player's 12 ticks against the ten bosses over the cap's 10 against him: 1.2 (x1.32 to
+     * x1.80). The bench's strict 13 would make it 1.3; the band models real play, so it is 1.2 (his measured Standard
+     * ratios, x1.541 and x1.556, lie inside either), and no other check decides it: Relaxed and Finale are logged, not
+     * pinned. A melee group in that set takes relatively longer against him than against the others.
+     * BossReferenceTests.referenceRowsMatchTheRealItems pins the premise: each row's cadence on the bench (13 ticks for
+     * the ten, 10 for him), and a scaled band exactly for a row at the cap.
      */
     static final Map<String, Double> GROUP_SCALE = Map.of("first_ascendant", 1.2);
 
@@ -144,19 +148,24 @@ public final class BenchTests {
 
     /**
      * The 4-player band's verdict on a pair of {@code boss}'s medians: null inside (the edges count as inside), else the
-     * problem. The ratio over the boss's {@link #groupScale} is held to the flat band, so a boss at scale 1 is checked
-     * exactly as the flat band has it.
+     * problem. The band's edges are the flat band's times the boss's {@link #groupScale}, the very numbers the problem
+     * names, taken as the decimals they are written as (1.5 x 1.2 is 1.80, where the doubles' product is
+     * 1.7999999999999998), and the medians are held to them without a division: a ratio exactly on an edge is inside, by
+     * no rounding of the arithmetic.
      */
     static String groupProblem(String boss, int group, int solo) {
-        double ratio = (double) group / solo, scale = groupScale(boss), model = ratio / scale;
-        if (model >= GROUP_LOW && model <= GROUP_HIGH) return null;
+        BigDecimal scale = BigDecimal.valueOf(groupScale(boss));
+        BigDecimal low = BigDecimal.valueOf(GROUP_LOW).multiply(scale), high = BigDecimal.valueOf(GROUP_HIGH).multiply(scale);
+        BigDecimal g = BigDecimal.valueOf(group), s = BigDecimal.valueOf(solo);
+        if (g.compareTo(low.multiply(s)) >= 0 && g.compareTo(high.multiply(s)) <= 0) return null;
         return String.format(Locale.ROOT, "4 players %d against solo %d fight ticks in this run (x%.2f, outside x%.2f to x%.2f)",
-                group, solo, ratio, GROUP_LOW * scale, GROUP_HIGH * scale);
+                group, solo, (double) group / solo, low.doubleValue(), high.doubleValue());
     }
 
     /**
-     * The bench's arithmetic: vanilla's full-strength gap (12 ticks at speed 1.6, not 13), the median, the 4-player band:
-     * flat for the ten bosses of the ladder, x1.2 for the First Ascendant (his set at the cap, {@link #GROUP_SCALE}).
+     * The bench's arithmetic: vanilla's full-strength gap (12 ticks at exactly 1.6, the cadence of real play; 13 for a
+     * vanilla sword's float modifier, the bench's strict count), the median, the 4-player band, its edges exact: flat
+     * for the ten bosses of the ladder, x1.2 for the First Ascendant (his set at the cap, {@link #GROUP_SCALE}).
      */
     @GameTest(template = CoreTests.FLOOR, batch = "b1_pure")
     public static void benchArithmetic(GameTestHelper h) {
@@ -178,7 +187,7 @@ public final class BenchTests {
         h.assertTrue(groupProblem(him, 1801, 1000) != null, "x1.801 is outside his band");
         h.assertTrue(groupProblem("void_sovereign", 18317, 11888) != null, "x1.541 is outside the flat band");
         CoreTests.eq(h, 12, BossBench.fullStrengthTicks(1.6), "a sword (1.6): (12 + 0.5) / 12.5 is full strength");
-        CoreTests.eq(h, 12, BossBench.fullStrengthTicks(4.0 - 2.4), "the sword's speed as its attribute computes it");
+        CoreTests.eq(h, 12, BossBench.fullStrengthTicks(4.0 - 2.4), "with a double -2.4, exactly 1.6: 12, the cadence of real play");
         CoreTests.eq(h, 13, BossBench.fullStrengthTicks(4.0 + (double) -2.4F), "a sword's real modifier, the float -2.4F: just under 1.6, 13");
         CoreTests.eq(h, 20, BossBench.fullStrengthTicks(1.0), "speed 1.0");
         CoreTests.eq(h, 5, BossBench.fullStrengthTicks(4.0), "speed 4.0 (the fist): 4.5 / 5 is not full yet");

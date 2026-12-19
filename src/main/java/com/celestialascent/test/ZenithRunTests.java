@@ -49,7 +49,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -85,31 +84,6 @@ public final class ZenithRunTests {
 
     private static Vec3 beside(ServerLevel level, GlobalPos altar) {
         return TrialAltarBlock.standBeside(level, altar.pos());
-    }
-
-    /**
-     * The throne's floor within {@link ZenithArena#FLOOR_RADIUS} (30.5) of C (its disc), its top and the layers under it,
-     * {@link ZenithArena#FLOOR_THICK} (3) in all: every block a realm may change there (the quarters, the star glass and
-     * the lanterns under it, the cracked ring, a hole three layers deep).
-     */
-    private static Map<BlockPos, BlockState> floor(ServerLevel level, BlockPos c) {
-        Map<BlockPos, BlockState> out = new HashMap<>();
-        int r = (int) Math.ceil(ZenithArena.FLOOR_RADIUS);
-        for (int dx = -r; dx <= r; dx++) {
-            for (int dz = -r; dz <= r; dz++) {
-                if (dx * dx + dz * dz > ZenithArena.FLOOR_RADIUS * ZenithArena.FLOOR_RADIUS) continue;
-                for (int dy = -ZenithArena.FLOOR_THICK; dy <= -1; dy++) out.put(c.offset(dx, dy, dz), level.getBlockState(c.offset(dx, dy, dz)));
-            }
-        }
-        return out;
-    }
-
-    /** Every block of a {@link #floor} snapshot as it was. */
-    private static void floorRestored(GameTestHelper h, ServerLevel level, Map<BlockPos, BlockState> before, String what) {
-        for (Map.Entry<BlockPos, BlockState> e : before.entrySet()) {
-            BlockState now = level.getBlockState(e.getKey());
-            if (!now.equals(e.getValue())) h.fail(what + ": " + e.getKey() + " is " + now + ", was " + e.getValue());
-        }
     }
 
     /** A block the Ender realm raises on a throne, where it stands. */
@@ -154,7 +128,7 @@ public final class ZenithRunTests {
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_E2E_WIN, altar, List.of(), a, b);
         BlockPos c = run.centre();
         BlockPos crack = c.offset(0, -1, 25);
-        Map<BlockPos, BlockState> placed = floor(level, c); // as the throne was placed, before he comes
+        Map<BlockPos, BlockState> placed = ZenithTestKit.throneFloor(level, c); // as the throne was placed, before he comes
         float[] push = {0.80f, 0.65f, 0.50f};
         int[] next = {0};
         boolean[] owed = {false}, struck = {false}, vanished = {false};
@@ -204,7 +178,7 @@ public final class ZenithRunTests {
                 SkyBinding.tick(p);
                 h.assertFalse(skyBound(p), "the sky released");
             }
-            floorRestored(h, level, placed, "every realm's floor restored, the Void realm's cracks gone with him");
+            ZenithTestKit.floorRestored(h, level, placed, "every realm's floor restored, the Void realm's cracks gone with him");
             for (Realm r : Realm.values()) h.assertFalse(ArenaProofTests.lit(level, c, r), r + "'s lamp dark again");
         });
     }
@@ -290,7 +264,7 @@ public final class ZenithRunTests {
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_E2E_LOST, altar, paid, a, b);
         BlockPos c = run.centre();
         BlockPos south = c.offset(0, -1, 14);
-        Map<BlockPos, BlockState> placed = floor(level, c); // as the throne was placed, before he comes
+        Map<BlockPos, BlockState> placed = ZenithTestKit.throneFloor(level, c); // as the throne was placed, before he comes
         FirstAscendant[] k = {null};
         h.onEachTick(() -> {
             FirstAscendant knight = ZenithTestKit.knight(h, run);
@@ -307,7 +281,7 @@ public final class ZenithRunTests {
                 h.assertTrue(Bosses2Tests.received(p, "zenith.celestialascent.failed"), "told the ascent failed");
                 CoreTests.eq(h, Optional.of(altar), TrialStash.get(p).altar(), "their things wait with the altar");
             }
-            floorRestored(h, level, placed, "his realm's floor restored");
+            ZenithTestKit.floorRestored(h, level, placed, "his realm's floor restored");
             h.assertFalse(ArenaProofTests.lit(level, c, Realm.ELEMENTS), "the Elements lamp dark");
             CoreTests.eq(h, List.of(), PendingItems.get(server).of(a.getUUID()), "the sigil is spent");
         });
@@ -328,7 +302,7 @@ public final class ZenithRunTests {
         List<ItemStack> paid = List.of(new ItemStack(Ascendant.ZENITH_SIGIL.get()));
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_E2E_STOP, altar, paid, p);
         BlockPos c = run.centre();
-        Map<BlockPos, BlockState> placed = floor(level, c); // as the throne was placed, before he comes
+        Map<BlockPos, BlockState> placed = ZenithTestKit.throneFloor(level, c); // as the throne was placed, before he comes
         List<Raised> ender = enderBlocks(c);
         FirstAscendant[] k = {null};
         boolean[] stopped = {false};
@@ -353,7 +327,7 @@ public final class ZenithRunTests {
             h.assertTrue(stopped[0] && k[0].isRemoved(), "stopped in the Ender realm: the knight is gone");
             h.assertTrue(TrialRuns.get(server).byId(run.id()) == null, "the run was aborted");
             for (Raised r : ender) h.assertTrue(level.getBlockState(r.pos()).isAir(), r.block() + " gone at C + " + r.pos().subtract(c));
-            floorRestored(h, level, placed, "the floor of both his realms restored");
+            ZenithTestKit.floorRestored(h, level, placed, "the floor of both his realms restored");
             h.assertFalse(ArenaProofTests.lit(level, c, Realm.ENDER), "the Ender lamp dark");
             h.assertTrue(TrialSaveTests.same(paid, PendingItems.get(server).of(p.getUUID())), "the sigil owed back");
             CoreTests.eq(h, altar, TrialRuns.get(server).pendingReturns().get(p.getUUID()), "a return to the altar at the next login");
@@ -420,14 +394,14 @@ public final class ZenithRunTests {
         ServerPlayer p = ZenithTestKit.worthy(h, new Vec3(8.5, 2, 6.5), 0);
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_LAMPS_RUN, altar, List.of(), p);
         BlockPos c = run.centre();
-        Map<BlockPos, BlockState> placed = floor(level, c); // as the throne was placed, before he comes
+        Map<BlockPos, BlockState> placed = ZenithTestKit.throneFloor(level, c); // as the throne was placed, before he comes
         int[] stage = {0}; // 0: his first realm awaited, 1: its teardown, 2: the Ender realm, 3: the run ended
         h.onEachTick(() -> {
             FirstAscendant k = ZenithTestKit.knight(h, run);
             if (k == null || stage[0] == 3) return;
             if (stage[0] == 0 && k.realmUp() == 0 && k.realmTicks() > FirstAscendant.REALM_SPREAD_TICKS) {
                 h.assertFalse(k.arena().allowed(), "the arena refuses his changes: mob griefing is off");
-                floorRestored(h, level, placed, "no quarter: the floor as it was placed");
+                ZenithTestKit.floorRestored(h, level, placed, "no quarter: the floor as it was placed");
                 h.assertTrue(ArenaProofTests.lit(level, c, Realm.ELEMENTS), "the Elements lamp lit all the same");
                 CoreTests.eq(h, 1, k.arena().count(), "his one edit: the lamp");
                 CoreTests.eq(h, FirstAscendant.TAG_LAMPS, k.arena().standingTag(c.offset(ZenithArena.lamp(Realm.ELEMENTS))), "recorded under the lamps' tag");

@@ -37,7 +37,6 @@ import net.neoforged.neoforge.common.NeoForgeMod;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -93,28 +92,12 @@ public final class FinaleRunTests {
         return p.serverLevel().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(4)).stream().map(ItemEntity::getItem).toList();
     }
 
-    /** The throne's floor (its disc, the 3 layers under C): every block the break's seams and the realms change. */
-    private static Map<BlockPos, BlockState> floor(ServerLevel level, BlockPos c) {
-        Map<BlockPos, BlockState> out = new HashMap<>();
-        int r = (int) Math.ceil(ZenithArena.FLOOR_RADIUS);
-        for (int dx = -r; dx <= r; dx++) {
-            for (int dz = -r; dz <= r; dz++) {
-                if (dx * dx + dz * dz > ZenithArena.FLOOR_RADIUS * ZenithArena.FLOOR_RADIUS) continue;
-                for (int dy = -ZenithArena.FLOOR_THICK; dy <= -1; dy++) out.put(c.offset(dx, dy, dz), level.getBlockState(c.offset(dx, dy, dz)));
-            }
-        }
-        return out;
-    }
-
     /**
-     * The throne as it was placed after the run: every block of its {@link #floor} as it was (the seams back with the
-     * rest), no edit of his left under the seams' tag, none at all.
+     * The throne as it was placed after the run: every block of its floor as it was ({@link ZenithTestKit#throneFloor}:
+     * the seams back with the rest), no edit of his left under the seams' tag, none at all.
      */
     private static void throneRestored(GameTestHelper h, ServerLevel level, Map<BlockPos, BlockState> placed, UUID knight) {
-        for (Map.Entry<BlockPos, BlockState> e : placed.entrySet()) {
-            BlockState now = level.getBlockState(e.getKey());
-            if (!now.equals(e.getValue())) h.fail("the floor restored: " + e.getKey() + " is " + now + ", was " + e.getValue());
-        }
+        ZenithTestKit.floorRestored(h, level, placed, "the floor restored");
         ArenaEditData data = ArenaEditData.get(level);
         CoreTests.eq(h, List.of(), data.positions(level, knight, SeamBreak.TAG), "no edit of his left under " + SeamBreak.TAG);
         CoreTests.eq(h, 0, data.count(knight), "no edit of his left at all");
@@ -135,6 +118,22 @@ public final class FinaleRunTests {
             k.setHealth(k.getMaxHealth() * push[next[0]++]);
         });
         return next;
+    }
+
+    /** {@code p} put on the seam south of the central island, column (0, 10) from C, on the floor's level. */
+    private static void ontoTheSeam(GameTestHelper h, BlockPos c, ServerPlayer p) {
+        p.teleportTo(h.getLevel(), c.getX() + 0.5, c.getY(), c.getZ() + 10.5, 180f, 0f);
+        CoreTests.eq(h, ZenithArena.SEAM, ZenithArena.island(0, 10), "on a seam");
+    }
+
+    /** {@code p}, put {@link #ontoTheSeam}, stands on the central island's edge now, on its floor (the break moved them). */
+    private static void movedOffTheSeam(GameTestHelper h, BlockPos c, ServerPlayer p, String who) {
+        // the player's own column, not the nearest island (ZenithArena.islandOf gives the central one for the seam at (0, 10) too)
+        int dx = Mth.floor(p.getX()) - c.getX(), dz = Mth.floor(p.getZ()) - c.getZ();
+        CoreTests.eq(h, 0, ZenithArena.island(dx, dz), who + " moved onto the central island: column (" + dx + ", " + dz + ")");
+        int inner = ZenithArena.CENTRAL_RADIUS - 1;
+        h.assertTrue(dx * dx + dz * dz > inner * inner, "onto its edge: column (" + dx + ", " + dz + ")");
+        DifficultyWiringTests.near(h, c.getY(), p.getY(), 1e-6, who + " stands on its floor");
     }
 
     /** The Void realm's echoes stood as the break came (2 or 3), and every one is gone from the level now. */
@@ -166,7 +165,7 @@ public final class FinaleRunTests {
         for (int i = 0; i < 36; i++) b.getInventory().setItem(i, new ItemStack(Items.DIRT, 64)); // no room: b's loot is owed
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_E2E_BREAK, altar, AscensionTier.II, List.of(), a, b);
         BlockPos c = run.centre();
-        Map<BlockPos, BlockState> placed = floor(level, c); // as the throne was placed, before he comes
+        Map<BlockPos, BlockState> placed = ZenithTestKit.throneFloor(level, c); // as the throne was placed, before he comes
         Set<UUID> voidEchoes = new HashSet<>();
         int[] drive = driveToTheBreak(h, run, voidEchoes);
         boolean[] seen = new boolean[5];
@@ -191,17 +190,12 @@ public final class FinaleRunTests {
             long t = BreakTests.breakTick(k);
             if (t == 1) {
                 seen[0] = true;
+                CoreTests.eq(h, FirstAscendant.BREAK_TICKS, k.sceneLength(), "a 140-tick break");
                 echoesGone(h, k, voidEchoes);
-                b.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() + 10.5, 180f, 0f); // on the seam south of the central island
-                CoreTests.eq(h, ZenithArena.SEAM, ZenithArena.island(0, 10), "b stands on a seam");
-            } else if (t == 70) {
+                ontoTheSeam(h, c, b);
+            } else if (t == SeamBreak.MOVE_PLAYERS + 2) {
                 seen[1] = true;
-                // b's own column, not the nearest island (ZenithArena.islandOf gives the central one for the seam at (0, 10) too)
-                int bx = Mth.floor(b.getX()) - c.getX(), bz = Mth.floor(b.getZ()) - c.getZ();
-                CoreTests.eq(h, 0, ZenithArena.island(bx, bz), "b moved onto the central island: column (" + bx + ", " + bz + ")");
-                int inner = ZenithArena.CENTRAL_RADIUS - 1;
-                h.assertTrue(bx * bx + bz * bz > inner * inner, "onto its edge: column (" + bx + ", " + bz + ")");
-                DifficultyWiringTests.near(h, c.getY(), b.getY(), 1e-6, "b stands on its floor");
+                movedOffTheSeam(h, c, b, "b");
             } else if (t == Finale.SKY_FREE - 1) {
                 seen[2] = true;
                 for (ServerPlayer p : List.of(a, b)) {
@@ -256,10 +250,11 @@ public final class FinaleRunTests {
     }
 
     /**
-     * Cinematic scenes off, in a live run at tier I: his break takes 60 ticks, the Void realm's echoes gone as it begins,
-     * the sky free at its scaled beat (43, not before), every seam broken by then; then his death from there and a's
-     * payout, once: one Spark, his kill and tier I won recorded (no trophy at tier I). The throne's floor as placed after
-     * the run, no edit of his left.
+     * Cinematic scenes off, in a live run at tier I: his break takes 60 ticks, the Void realm's echoes gone as it begins;
+     * a, put on the seam south of the central island on its first tick, stands on the central island's edge two ticks
+     * after the scaled move (29); the sky free at its scaled beat (43, not before: a's sky bound at 42, free at 43, the
+     * line on a's action bar by 44), every seam broken by then; then his death from there and a's payout, once: one Spark, his
+     * kill and tier I won recorded (no trophy at tier I). The throne's floor as placed after the run, no edit of his left.
      */
     @GameTest(template = CoreTests.FLOOR, batch = E2E_PLAIN, timeoutTicks = 1000)
     public static void aPlainBreakInARun(GameTestHelper h) {
@@ -270,11 +265,14 @@ public final class FinaleRunTests {
         ServerPlayer a = ZenithTestKit.worthy(h, new Vec3(8.5, 2, 6.5), 0);
         TrialRun run = ZenithTestKit.liveThroneRun(h, TrialTestKit.K_E2E_PLAIN, altar, List.of(), a);
         BlockPos c = run.centre();
-        Map<BlockPos, BlockState> placed = floor(level, c);
+        Map<BlockPos, BlockState> placed = ZenithTestKit.throneFloor(level, c);
         Set<UUID> voidEchoes = new HashSet<>();
         int[] drive = driveToTheBreak(h, run, voidEchoes);
         int sky = Finale.beat(Finale.SKY_FREE, FirstAscendant.BREAK_TICKS_PLAIN);
-        boolean[] seen = new boolean[3];
+        int moved = Finale.beat(SeamBreak.MOVE_PLAYERS, FirstAscendant.BREAK_TICKS_PLAIN) + 2;
+        CoreTests.eq(h, 43, sky, "the sky's beat at 43 of 60");
+        CoreTests.eq(h, 31, moved, "the move at 29 of 60, seen two ticks after");
+        boolean[] seen = new boolean[6];
         UUID[] knight = {null};
         h.onEachTick(() -> {
             FirstAscendant k = ZenithTestKit.knight(h, run);
@@ -285,14 +283,26 @@ public final class FinaleRunTests {
                 seen[0] = true;
                 CoreTests.eq(h, FirstAscendant.BREAK_TICKS_PLAIN, k.sceneLength(), "a 60-tick break");
                 echoesGone(h, k, voidEchoes);
-            } else if (t == sky - 1) {
-                h.assertFalse(k.finale().skyFree(), "the sky still bound at " + (sky - 1));
-            } else if (t == sky) {
+                ontoTheSeam(h, c, a);
+            } else if (t == moved) {
                 seen[1] = true;
+                movedOffTheSeam(h, c, a, "a");
+            } else if (t == sky - 1) {
+                seen[2] = true;
+                h.assertFalse(k.finale().skyFree(), "the sky still bound at " + (sky - 1));
+                SkyBinding.tick(a);
+                h.assertTrue(skyBound(a), "a's sky still bound at " + (sky - 1));
+            } else if (t == sky) {
+                seen[3] = true;
                 h.assertTrue(k.finale().skyFree(), "the sky free at " + sky);
                 CoreTests.eq(h, SeamBreak.SEAM_EDITS, k.arena().positions(SeamBreak.TAG).size(), "every seam broken by then");
-            } else if (t < 0 && drive[0] == 4 && seen[1] && !seen[2] && !k.inScene()) {
-                seen[2] = true;
+                SkyBinding.tick(a);
+                h.assertFalse(skyBound(a), "a's sky free at " + sky);
+            } else if (t == sky + 1) {
+                seen[4] = true; // the line read a tick after the beat, as the cinematic test reads it (its connection holds it by then)
+                h.assertTrue(ZenithTestKit.receivedOnActionBar(a, "message.celestialascent.zenith.sky_free"), "the line on a's action bar");
+            } else if (t < 0 && drive[0] == 4 && seen[4] && !seen[5] && !k.inScene()) {
+                seen[5] = true;
                 ZenithTestKit.finish(k, a);
             }
         });
