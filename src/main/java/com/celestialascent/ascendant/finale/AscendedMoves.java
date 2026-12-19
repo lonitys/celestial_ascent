@@ -343,11 +343,12 @@ public final class AscendedMoves extends FinaleMoves {
     /**
      * A sweep tick's warning line ({@link #warnBeam}): from his column {@code apex} to the {@code foot}, BEAM_WARN_HALF to
      * each side; with the foot within {@link #BEAM_LINE_MIN} (flat) of his column, along the path's direction
-     * {@code path} through the foot instead, BEAM_WARN_HALF to each side of it. Public for the tests.
+     * {@code path} through the foot instead, BEAM_WARN_HALF to each side of it (facing south should the path have no flat
+     * length, so the line never has none). Public for the tests.
      */
     public static Telegraph beamLine(Vec3 apex, Vec3 foot, Vec3 path) {
         if (Math.hypot(foot.x - apex.x, foot.z - apex.z) >= BEAM_LINE_MIN) return Telegraph.line(apex, foot, BEAM_WARN_HALF);
-        Vec3 along = new Vec3(path.x, 0, path.z).normalize().scale(BEAM_WARN_HALF);
+        Vec3 along = flat(Vec3.ZERO, path).scale(BEAM_WARN_HALF);
         return Telegraph.line(foot.subtract(along), foot.add(along), BEAM_WARN_HALF);
     }
 

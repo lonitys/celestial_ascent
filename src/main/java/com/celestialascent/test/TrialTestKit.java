@@ -405,6 +405,8 @@ final class TrialTestKit {
     static final int K_GREAT_ROSTER = 165, K_GREAT_ROSTER_ZENITH = 166;
     /** The Great Rush's move into the Zenith when it fails: one move, every move (colosseum and Zenith each), the Zenith gone. */
     static final int K_MOVE_ONE = 167, K_MOVE_ONE_ZENITH = 168, K_MOVE_ALL = 169, K_MOVE_ALL_ZENITH = 170, K_MOVE_GONE = 171;
+    /** The giant's Blink Chain begun where its first point is: its first cut of no length warned as a short line (172, the next free id). */
+    static final int K_BLINK_IN_PLACE = 172;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

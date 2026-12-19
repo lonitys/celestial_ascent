@@ -72,6 +72,12 @@ public final class GiantMoves extends FinaleMoves {
     public static final int BLINK_WINDUP = 20, BLINK_EVERY = 10, BLINK_ACTIVE = 24, BLINK_RECOVERY = 18, BLINKS = 3;
     public static final double BLINK_HALF = 1.5, BLINK_SPREAD = 10;
     /**
+     * A cut's line runs from point to point only while they lie at least this far apart (flat), well above the shortest
+     * line a warning zone takes (0.1); nearer (a blink to where he already is: the chain begun over its first point), it
+     * runs along the chain through the point ({@link #blinkCut}).
+     */
+    public static final double BLINK_LINE_MIN = 0.5;
+    /**
      * Void Grasp, giant: GRASP_PULL ticks of pull from the impact, then the slash, a circle of GRASP_RADIUS round its
      * centre, up his body. Its centre is the floor under him as it begins, on a throne on the nearest island
      * ({@link #graspCentre}). The pull takes every enemy standing within GRASP_REACH (flat) of the centre, the drawn
@@ -179,7 +185,7 @@ public final class GiantMoves extends FinaleMoves {
                     blinkStopped = false;
                     double height = host.boss().getBbHeight();
                     for (int k = 0; k < BLINKS; k++) {
-                        blinkCuts[k] = Telegraph.line(ground(blinkTo[k]), ground(blinkTo[k + 1]), BLINK_HALF);
+                        blinkCuts[k] = blinkCut(ground(blinkTo[k]), ground(blinkTo[k + 1]), blinkAlong(k));
                         blinkUp[k] = Math.max(blinkTo[k].y, blinkTo[k + 1].y) - blinkCuts[k].origin().y + height + 1;
                         // only the cuts to the points he can reach are warned
                         blinkWarnings[k] = k < blinkPlanned ? host.telegraph(blinkCuts[k], Realm.ENDER.colour(), untilHitAt(BLINK_WINDUP + k * BLINK_EVERY)) : null;
@@ -362,6 +368,24 @@ public final class GiantMoves extends FinaleMoves {
         int k0 = islandOf(t);
         Vec3 floor = k0 >= 0 ? host.finale().islandSpot(k0, t.position()) : ground(t.position());
         return host.finale().motion().clamp(floor.add(0, FinaleMotion.HOVER_HEIGHT, 0));
+    }
+
+    /**
+     * A cut's line, warned and struck alike: from {@code from} to {@code to}, BLINK_HALF to each side; with {@code to}
+     * within {@link #BLINK_LINE_MIN} (flat) of {@code from} (a blink to where he already is), a line along {@code along}
+     * through {@code to} instead, BLINK_HALF to each side of it, so his body appearing there is warned as every cut is
+     * (facing south where {@code along} has no flat length). Public for the tests.
+     */
+    public static Telegraph blinkCut(Vec3 from, Vec3 to, Vec3 along) {
+        if (Math.hypot(to.x - from.x, to.z - from.z) >= BLINK_LINE_MIN) return Telegraph.line(from, to, BLINK_HALF);
+        Vec3 d = flat(Vec3.ZERO, along).scale(BLINK_HALF);
+        return Telegraph.line(to.subtract(d), to.add(d), BLINK_HALF);
+    }
+
+    /** Cut k's direction where it has none of its own ({@link #blinkCut}): the chain's next leg, for its last cut the one before. */
+    private Vec3 blinkAlong(int k) {
+        if (k + 2 <= BLINKS) return blinkTo[k + 2].subtract(blinkTo[k + 1]);
+        return k > 0 ? blinkTo[k].subtract(blinkTo[k - 1]) : Vec3.ZERO;
     }
 
     /** Whether his body, as it is now, fits with its feet at {@code to}: nothing that collides in its box there. */

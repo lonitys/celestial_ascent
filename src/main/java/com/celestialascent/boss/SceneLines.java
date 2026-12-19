@@ -9,8 +9,9 @@ import java.util.Map;
 /**
  * The lines a boss speaks under its scene card (spec §2.6; B3b decision I), in one place: by boss path, each scene (and
  * for a TRANSITION the stage index it goes into) with its line's number. The client picks the line from what the scene's
- * payload carries (the boss, the scene, the stage), so neither the payload nor the protocol changes. Only the First
- * Ascendant speaks: his intro (the veterans' and a rush's short one too), his three realm changes, his break, his death.
+ * payload carries (the boss, the scene, the stage) and the scene's synced length, so neither the payload nor the
+ * protocol changes. Only the First Ascendant speaks: his full intro (not the veterans' or a rush's short one, too short
+ * to read a line in: {@link #key(ResourceLocation, BossScene, int, int)}), his three realm changes, his break, his death.
  * client.SceneOverlay draws it as a fourth row under the card, wrapped at {@link #wrapWidth} of the band's reach
  * ({@link #half}, the overlay's own); a scene never lasts longer for it. Common code: the texts' tests read the table and
  * measure every line at {@link #MIN_WRAP}.
@@ -29,6 +30,17 @@ public final class SceneLines {
             new Cue(BossScene.TRANSITION, 3, 4),
             new Cue(BossScene.TRANSITION, 4, 5),
             new Cue(BossScene.DEATH, -1, 6)));
+
+    /**
+     * The key of the line {@code boss} speaks in a scene {@code length} ticks long, as it started (the boss's synced
+     * scene length): as {@link #key(ResourceLocation, BossScene, int)}, but none in an intro shorter than the full one
+     * ({@link CelestialBoss#INTRO_TICKS}): the veterans' and a rush's short intros ({@link CelestialBoss#INTRO_TICKS_SEEN})
+     * would show a line of a dozen words at a readable strength for under a second.
+     */
+    public static @Nullable String key(ResourceLocation boss, BossScene scene, int stage, int length) {
+        if (scene == BossScene.INTRO && length < CelestialBoss.INTRO_TICKS) return null;
+        return key(boss, scene, stage);
+    }
 
     /** The key of the line {@code boss} speaks in {@code scene} at {@code stage}, or null: "boss.&lt;ns&gt;.&lt;path&gt;.line.&lt;n&gt;". */
     public static @Nullable String key(ResourceLocation boss, BossScene scene, int stage) {

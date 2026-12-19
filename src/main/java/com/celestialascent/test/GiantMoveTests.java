@@ -462,6 +462,64 @@ public final class GiantMoveTests {
     }
 
     /**
+     * On a throne, the target on island 1 where {@link #theGiantBlinksFromIslandToIsland} puts them, he hovers exactly at
+     * the chain's first point as it begins (over the target's spot, 5 up), so its first cut, from where he is to that
+     * point, has no length (a warning zone refuses a line shorter than 0.1). That cut's warning is a short line along the
+     * chain's next leg through the point (BLINK_HALF to each side of it), so the blow there stands warned through its hit
+     * tick: all three cuts are warned, his first blink keeps him where he was, and the target under him takes the first
+     * cut and the second, which begins at their spot: 36, each once. He is held at the point until the attack begins (his
+     * flight would take him toward his hover spot, 8 toward C), in the forcing callback too. The cut's line itself
+     * ({@link GiantMoves#blinkCut}): a valid zone covering the point and the chain beside it, no wider than a cut; one with
+     * no direction to take still valid; points farther apart cut from point to point as before.
+     * <p>The giant flies over the throne at a far origin, not over the template, so the template keeps its ceiling.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = GIANTS, timeoutTicks = 250)
+    public static void theGiantBlinkFromItsFirstPointWarnsUnderHim(GameTestHelper h) {
+        Vec3 p0 = new Vec3(0.5, 0, 0.5), leg = new Vec3(-20, 0, 0);
+        Telegraph inPlace = GiantMoves.blinkCut(p0, p0, leg);
+        CoreTests.eq(h, null, inPlace.problem(GiantMoves.BLINK_WINDUP + 1), "a cut of no length: a valid warning zone");
+        for (double dx : new double[]{-1.4, 0, 1.4}) {
+            h.assertTrue(inPlace.contains(p0.add(dx, 0, 0)), "it covers the point and the chain beside it: " + dx + " in " + inPlace);
+        }
+        h.assertFalse(inPlace.contains(p0.add(0, 0, 1.6)), "no wider than a cut: " + inPlace);
+        CoreTests.eq(h, null, GiantMoves.blinkCut(p0, p0, Vec3.ZERO).problem(GiantMoves.BLINK_WINDUP + 1), "with no direction to take, still valid");
+        Telegraph apart = GiantMoves.blinkCut(p0, p0.add(0, 0, 8), leg);
+        h.assertTrue(apart.origin().distanceTo(p0) < 1e-9 && Math.abs(apart.length() - 8) < 1e-5, "farther apart, from point to point: " + apart);
+        ServerLevel level = h.getLevel();
+        BlockPos c = TrialTestKit.zenithArena(h, TrialTestKit.K_BLINK_IN_PLACE);
+        FirstAscendant k = AscendantKitTests.knightOnThrone(h, c, FirstAscendant.ASCENDED);
+        ServerPlayer target = AscendantKitTests.victim(h, new Vec3(8.5, 2, 8.5));
+        AscendantKitTests.target(h, k, target);
+        float[] onTarget = TrialArenaMechanicsTests.tracker(h, k, target);
+        Vec3 floor = Vec3.atBottomCenterOf(c), onIslandOne = floor.add(0.25, 0, 18), point = onIslandOne.add(0, FinaleMotion.HOVER_HEIGHT, 0);
+        h.runAfterDelay(3, () -> target.teleportTo(level, onIslandOne.x, onIslandOne.y, onIslandOne.z, 0, 0)); // island 1, (0.25, 18) from C
+        Runnable hold = () -> {
+            k.teleportTo(point.x, point.y, point.z);
+            k.setDeltaMovement(Vec3.ZERO);
+        };
+        h.onEachTick(() -> {
+            if (h.getTick() >= START - 2 && h.getTick() <= START) hold.run();
+        });
+        int first = START + 1 + GiantMoves.BLINK_WINDUP; // his attack's tick 0 comes on START + 1: the first blink's tick
+        h.runAfterDelay(START, () -> {
+            AiRuleTests.idle(k);
+            hold.run();
+            k.forceAttack("blink_chain_giant", target);
+        });
+        h.runAfterDelay(START + 3, () -> {
+            CoreTests.eq(h, "blink_chain_giant", k.currentAttack() == null ? null : k.currentAttack().id, "the chain runs");
+            CoreTests.eq(h, 3, lineWarnings(h, c), "all three cuts warned, the first too");
+        });
+        h.runAfterDelay(first - 1, () -> AscendantKitTests.standsOnTheHit(h, target.position(), Realm.ENDER.colour(), "the first cut, under him"));
+        h.runAfterDelay(first + 1, () -> h.assertTrue(k.position().distanceTo(point) < 1e-6,
+                "the first point is where he hovered: a cut of no length, " + k.position().subtract(point)));
+        h.runAfterDelay(first + GiantMoves.BLINK_EVERY + 2, () -> {
+            AscendantKitTests.near(h, 2 * AscendantDamage.BLINK_GIANT, onTarget[0], "the first cut and the second, which begins at the target's spot: each once");
+            h.succeed();
+        });
+    }
+
+    /**
      * The giant grasp's pull on a player on stone (decision G: a fair margin; LANE-GUIDE trap 10): a pull a tick settles at
      * {@code p f / (1 - f)}, and on land that lies between a walk's push and a sprint's (about 0.1127), so over its 60
      * ticks a walker heading out loses some 0.9 of a block to it and a sprinter gains as much; a flier is drawn toward his

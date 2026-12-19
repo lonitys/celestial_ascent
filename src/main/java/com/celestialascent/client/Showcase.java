@@ -8432,7 +8432,7 @@ public final class Showcase {
     private static final int B3B_CHANGE = 80;
     /** How long a frozen ascended move waits: past his moves' latest impact tick but the Last Ascension's (the dive's 28). */
     private static final int B3B_FROZEN_WAIT = 45;
-    /** His nine ascended moves, the Last Ascension last (its own shots). */
+    /** Eight of his nine ascended moves: the ninth, the Last Ascension, comes last with shots of its own. */
     private static final String[] B3B_MOVES = {"wing_gale", "crown_dive", "four_realm_beam", "shadow_echo", "elemental_cascade_giant",
             "starfall_giant", "blink_chain_giant", "void_grasp_giant"};
     /**

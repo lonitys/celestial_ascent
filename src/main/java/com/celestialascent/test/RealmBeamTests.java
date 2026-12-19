@@ -100,11 +100,11 @@ public final class RealmBeamTests {
     /**
      * Straight above his target as the beam starts (as a dive leaves him over the player it struck): the path crosses his
      * own column at its middle, where a line from his column to the foot would have no length (a warning zone refuses
-     * it). That sweep tick's warning is a line along the path through the foot (BEAM_WARN_HALF to each side of it), so
-     * the beam straight down onto his target stands warned there through the middle's hit tick, and the target is struck
-     * once. He is held there all along (his flight would take him to his hover spot, 8 toward his home), in the forcing
-     * callback too (a tick's callbacks run in no fixed order). The sky open over the test (skyAccess): the giant hovers
-     * above the template's ceiling.
+     * it). That sweep tick's warning is a line along the path through the foot (BEAM_WARN_HALF to each side of it; one
+     * of some length even for a path of none), so the beam straight down onto his target stands warned there through the
+     * middle's hit tick, and the target is struck once. He is held there all along (his flight would take him to his
+     * hover spot, 8 toward his home), in the forcing callback too (a tick's callbacks run in no fixed order). The sky open
+     * over the test (skyAccess): the giant hovers above the template's ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BEAM, timeoutTicks = 200, skyAccess = true)
     public static void theBeamFromStraightAboveWarnsUnderHim(GameTestHelper h) {
@@ -115,6 +115,7 @@ public final class RealmBeamTests {
             h.assertTrue(under.contains(apex.add(dx, 0, 0)), "the line under him covers the foot and the path beside it: " + dx + " in " + under);
         }
         h.assertFalse(under.contains(apex.add(0, 0, 1.6)), "no wider than the path's line: " + under);
+        CoreTests.eq(h, null, AscendedMoves.beamLine(apex, apex, Vec3.ZERO).problem(AscendedMoves.BEAM_LEAD + 2), "a path of no length still gives a line");
         Telegraph out = AscendedMoves.beamLine(apex, apex.add(0, 0, 8), path);
         h.assertTrue(out.origin().distanceTo(apex) < 1e-9 && Math.abs(out.length() - 8) < 1e-5, "farther out, from his column to the foot: " + out);
         ServerPlayer target = AscendantKitTests.victim(h, new Vec3(8.5, 2, 12.5));

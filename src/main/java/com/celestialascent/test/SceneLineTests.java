@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.ascendant.finale.Finale;
 import com.celestialascent.boss.BossScene;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.SceneLines;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.zenith.ZenithArena;
@@ -31,9 +32,11 @@ public final class SceneLineTests {
     }
 
     /**
-     * The table: his intro line 1 (whatever the stage: the veterans' and a rush's short intros too), the change into
-     * Ender, Stars, Void and his break lines 2 to 5, his death line 6, nothing else (no line for a TRANSITION into stage
-     * index 0 or past his fifth, none outside a scene); no other boss speaks. Each of his six in both languages.
+     * The table: his intro line 1 (whatever the stage), the change into Ender, Stars, Void and his break lines 2 to 5,
+     * his death line 6, nothing else (no line for a TRANSITION into stage index 0 or past his fifth, none outside a
+     * scene); no other boss speaks. By the scene's length as it started: line 1 in the full intro only, none in the
+     * veterans' or a rush's short one (too short to read it in); his other lines whatever their scene's length. Each of
+     * his six in both languages.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TEXTS)
     public static void hisLinesByScene(GameTestHelper h) {
@@ -46,11 +49,20 @@ public final class SceneLineTests {
         h.assertTrue(SceneLines.key(HIM, BossScene.TRANSITION, 0) == null, "no change into stage index 0");
         h.assertTrue(SceneLines.key(HIM, BossScene.TRANSITION, 5) == null, "no stage past his fifth");
         h.assertTrue(SceneLines.key(HIM, BossScene.NONE, 0) == null, "no line outside a scene");
+        CoreTests.eq(h, line(1), SceneLines.key(HIM, BossScene.INTRO, 0, CelestialBoss.INTRO_TICKS), "the full intro picks line 1");
+        h.assertTrue(SceneLines.key(HIM, BossScene.INTRO, 0, CelestialBoss.INTRO_TICKS_SEEN) == null, "a short intro (the veterans', a rush's) picks none");
+        h.assertTrue(SceneLines.key(HIM, BossScene.INTRO, 0, CelestialBoss.INTRO_TICKS - 1) == null, "nor one a tick short of the full one");
+        CoreTests.eq(h, line(2), SceneLines.key(HIM, BossScene.TRANSITION, 1, 30), "a plain change into Ender keeps its line");
+        CoreTests.eq(h, line(5), SceneLines.key(HIM, BossScene.TRANSITION, FirstAscendant.ASCENDED, FirstAscendant.BREAK_TICKS_PLAIN), "the plain break keeps its line");
+        CoreTests.eq(h, line(6), SceneLines.key(HIM, BossScene.DEATH, FirstAscendant.ASCENDED, 1), "the death keeps its line, whatever its length");
         for (String id : BossReference.BOSSES) {
             if (id.equals("first_ascendant")) continue;
             ResourceLocation other = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, id);
             for (BossScene s : BossScene.values()) {
-                for (int stage = 0; stage <= 4; stage++) h.assertTrue(SceneLines.key(other, s, stage) == null, id + " speaks no line");
+                for (int stage = 0; stage <= 4; stage++) {
+                    h.assertTrue(SceneLines.key(other, s, stage) == null, id + " speaks no line");
+                    h.assertTrue(SceneLines.key(other, s, stage, CelestialBoss.INTRO_TICKS) == null, id + " speaks no line, in a full intro neither");
+                }
             }
         }
         Map<String, String> en = GuideTests.langFile("en_us"), de = GuideTests.langFile("de_de");

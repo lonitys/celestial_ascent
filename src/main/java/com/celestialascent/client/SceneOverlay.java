@@ -56,6 +56,11 @@ public final class SceneOverlay {
     private static BossScene scene = BossScene.NONE;
     private static ResourceLocation boss;
     private static int entity = -1, stage, length;
+    /**
+     * The scene's whole length as it started: the boss's synced one once its data shows the scene (it may arrive a tick
+     * after the payload), the payload's time left until then. The intro's line is shown only in a full intro (SceneLines).
+     */
+    private static int wholeLength;
     /** The boss's Ascension tier (1 to 5): the intro card names it from II on (B2a). */
     private static int tier = 1;
     /** Client ticks the scene has been on screen, counted here (paused with the game), so server time jumps do not matter. */
@@ -80,6 +85,7 @@ public final class SceneOverlay {
         entity = m.entity();
         stage = m.stage();
         length = m.length();
+        wholeLength = m.length();
         tier = m.tier();
         ticks = 0;
         bossShowedScene = false;
@@ -119,8 +125,10 @@ public final class SceneOverlay {
         if (scene != BossScene.DEATH && shown == null && length - ticks > SLIDE) length = ticks + SLIDE;
         // The boss's own scene is over (its synced state went back to NONE) before the counted end: slide out now too.
         if (shown instanceof CelestialBoss b) {
-            if (b.inScene()) bossShowedScene = true;
-            else if (bossShowedScene && length - ticks > SLIDE) length = ticks + SLIDE;
+            if (b.inScene()) {
+                bossShowedScene = true;
+                wholeLength = b.sceneLength();
+            } else if (bossShowedScene && length - ticks > SLIDE) length = ticks + SLIDE;
         }
     }
 
@@ -201,7 +209,7 @@ public final class SceneOverlay {
         }
         main = main.copy().withStyle(ChatFormatting.BOLD);
         // The boss's spoken line for this scene, if it has one (SceneLines): a fourth row under the card.
-        String lineKey = SceneLines.key(boss, scene, stage);
+        String lineKey = SceneLines.key(boss, scene, stage, wholeLength);
         Component line = lineKey == null ? null : Component.translatable(lineKey).withStyle(ChatFormatting.ITALIC);
         Component above0 = above, main0 = main, below0 = below;
 
