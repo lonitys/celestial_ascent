@@ -423,8 +423,9 @@ public final class GiantMoves extends FinaleMoves {
         if (k == blinkPlanned - 1) host.leaveShadow(blinkCuts[k], damage, false, blinkUp[k]);
     }
 
+    /** The slash's circle round the grasp's centre, as its column shows it ({@link #column}: on a throne over the gaps too). */
     private Telegraph graspCircle() {
-        return Telegraph.circle(grasp, GRASP_RADIUS);
+        return column(Telegraph.circle(grasp, GRASP_RADIUS));
     }
 
     /**
@@ -492,11 +493,12 @@ public final class GiantMoves extends FinaleMoves {
 
     /**
      * The slash round the grasp's centre (its circle), from {@link #columnDepth} under the floor (on a throne the rescue's
-     * line: the gaps under the islands too) up his body (28 once, a blow), and the shadow a charged run leaves.
+     * line: the gaps under the islands too, its circle drawn over them) up his body (on a throne at least
+     * C + {@link #COLUMN_TOP}, {@link #columnUp}) (28 once, a blow), and the shadow a charged run leaves.
      */
     private void graspSlash() {
         Telegraph circle = graspCircle();
-        double up = host.getY() - grasp.y + host.boss().getBbHeight(), down = columnDepth();
+        double up = columnUp(circle, host.getY() - grasp.y + host.boss().getBbHeight()), down = columnDepth();
         float damage = shadowed() ? AscendantDamage.GRASP_GIANT_SHADOWED : AscendantDamage.GRASP_GIANT;
         Set<UUID> pattern = new HashSet<>();
         for (LivingEntity e : host.enemiesInColumn(circle, down, up)) host.hit(e, damage, pattern, false);

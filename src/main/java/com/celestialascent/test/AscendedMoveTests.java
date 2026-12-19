@@ -7,6 +7,7 @@ import com.celestialascent.ascendant.finale.AscendedMoves;
 import com.celestialascent.ascendant.finale.FinaleMotion;
 import com.celestialascent.boss.BossHazardDamage;
 import com.celestialascent.boss.BossTimings;
+import com.celestialascent.boss.WarningZone;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -80,7 +81,9 @@ public final class AscendedMoveTests {
      * column (24 each), never one beside it; the flier is pushed away 0.9 a tick, the grounded one thrown by the gale's own
      * push (at least SafePush's first share of 1.35, never more; a lift of 0.45), not by the blow's knockback (about 0.4
      * each way): the floor round the template is flat, so SafePush keeps the push whole (it shortens it over a gap: the
-     * arena proof on the islands). The sky open over the test (skyAccess): the giant hovers above the template's ceiling.
+     * arena proof on the islands). Off a throne its cone is not drawn over the gaps (Telegraph.throughGaps): its column
+     * reaches the usual 3 under the floor, the ground there solid. The sky open over the test (skyAccess): the giant
+     * hovers above the template's ceiling.
      */
     @GameTest(template = CoreTests.FLOOR, batch = MOVES, timeoutTicks = 200, skyAccess = true)
     public static void wingGaleStrikesAndPushes(GameTestHelper h) {
@@ -98,8 +101,9 @@ public final class AscendedMoveTests {
         int hit = START + 1 + AscendedMoves.GALE_WINDUP;
         h.runAfterDelay(START, () -> k.forceAttack("wing_gale", target));
         h.runAfterDelay(hit - 1, () -> {
-            AscendantKitTests.standsOnTheHit(h, target.position(), GOLD, "the cone over the target");
+            WarningZone cone = AscendantKitTests.standsOnTheHit(h, target.position(), GOLD, "the cone over the target");
             AscendantKitTests.standsOnTheHit(h, new Vec3(flier.getX(), target.getY(), flier.getZ()), GOLD, "the cone under the flier");
+            h.assertFalse(cone.isThroughGaps(), "off a throne the cone is not drawn over the gaps: its column reaches the usual 3 under it");
         });
         h.runAfterDelay(hit + 1, () -> {
             AscendantKitTests.near(h, AscendantDamage.GALE, onTarget[0], "the target");

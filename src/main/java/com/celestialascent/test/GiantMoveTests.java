@@ -553,8 +553,9 @@ public final class GiantMoveTests {
 
     /**
      * The giant grasp's slash: a player 5 from him and a flier beside his body take 28; one 11 away nothing. Its pull draws
-     * the flier toward his body and the player 11 away along the floor toward its centre (across only). The sky open over
-     * the test (skyAccess): the giant hovers above the template's ceiling.
+     * the flier toward his body and the player 11 away along the floor toward its centre (across only). Off a throne its
+     * circle is not drawn over the gaps (Telegraph.throughGaps): its column reaches the usual 3 under the floor. The sky
+     * open over the test (skyAccess): the giant hovers above the template's ceiling.
      * <p>Off a throne its pull reaches every player standing within 20 of its centre and every flier within 20 of his
      * body, the players of the other tests of its batch beside it too, from START + 15 to START + 74 (attack ticks 14 to
      * 73): harmless while no test there reads a push or a velocity of a player near it in that window (the starfall's
@@ -582,7 +583,8 @@ public final class GiantMoveTests {
             Vec3 v = far.getDeltaMovement();
             h.assertTrue(v.z < 0 && Math.abs(v.x) < 1e-9 && v.y == 0, "the player 11 away pulled along the floor toward the centre: " + v);
         });
-        h.runAfterDelay(slash - 1, () -> AscendantKitTests.standsOnTheHit(h, inside.position(), Realm.VOID.colour(), "the slash's circle"));
+        h.runAfterDelay(slash - 1, () -> h.assertFalse(AscendantKitTests.standsOnTheHit(h, inside.position(), Realm.VOID.colour(), "the slash's circle")
+                .isThroughGaps(), "off a throne the slash's circle is not drawn over the gaps: its column reaches the usual 3 under it"));
         h.runAfterDelay(slash + 2, () -> {
             AscendantKitTests.near(h, AscendantDamage.GRASP_GIANT, onInside[0], "5 from him");
             AscendantKitTests.near(h, AscendantDamage.GRASP_GIANT, onFlier[0], "the flier beside his body");

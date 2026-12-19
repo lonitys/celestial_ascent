@@ -159,17 +159,33 @@ public final class AscendantKitTests {
      * Called on the tick before one of his hits: fails unless a warning of his over {@code at} holds to that hit, a filling
      * zone in {@code colour} (not a steady channel, which has no fill or pulse and fades out over its last ticks) with at
      * least one tick of its life to go. It still stands, filled and pulsing, as his next tick deals the hit: he ticks
-     * before the zones he spawned, and a zone's own tick takes it away only at the end of its life.
+     * before the zones he spawned, and a zone's own tick takes it away only at the end of its life. Returns that zone.
      */
-    static void standsOnTheHit(GameTestHelper h, Vec3 at, int colour, String what) {
+    static WarningZone standsOnTheHit(GameTestHelper h, Vec3 at, int colour, String what) {
         List<WarningZone> over = h.getLevel().getEntitiesOfClass(WarningZone.class, new AABB(at, at).inflate(24),
                 z -> !z.isRemoved() && z.telegraph().contains(at));
-        for (WarningZone z : over) if (!z.isSteady() && z.color() == (colour & 0xFFFFFF) && z.life() - z.age() >= 1) return;
+        for (WarningZone z : over) if (!z.isSteady() && z.color() == (colour & 0xFFFFFF) && z.life() - z.age() >= 1) return z;
         StringBuilder seen = new StringBuilder();
         for (WarningZone z : over) {
             seen.append(String.format(" [%s %s #%06X age %d of %d]", z.shape(), z.isSteady() ? "steady" : "filling", z.color(), z.age(), z.life()));
         }
         h.fail(String.format("%s: no filling #%06X warning over %s; there:%s", what, colour & 0xFFFFFF, h.relativeVec(at), seen.length() == 0 ? " none" : seen));
+        return null; // not reached: fail throws
+    }
+
+    /**
+     * Every warning zone that joins the test's level inside {@code box} from now until the test ends, in the order they
+     * came (a listener of the test's own, taken off the bus when the test ends, however it ends).
+     */
+    static List<WarningZone> zonesMadeIn(GameTestHelper h, AABB box) {
+        List<WarningZone> made = new java.util.concurrent.CopyOnWriteArrayList<>();
+        java.util.function.Consumer<net.neoforged.neoforge.event.entity.EntityJoinLevelEvent> note = e -> {
+            if (e.getLevel() == h.getLevel() && e.getEntity() instanceof WarningZone z && box.contains(z.position())) made.add(z);
+        };
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, false,
+                net.neoforged.neoforge.event.entity.EntityJoinLevelEvent.class, note);
+        TrialTestKit.afterTest(h, () -> net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(note));
+        return made;
     }
 
     /** The registered boss type of a ladder id. */

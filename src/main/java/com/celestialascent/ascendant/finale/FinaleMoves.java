@@ -73,11 +73,37 @@ public abstract class FinaleMoves {
      * their shadows): on a throne down to the fall rescue's line, ZenithArena.RESCUE_BELOW under the floor (C.y, where
      * every stage-5 zone lies there), so a flier in the gaps under the islands, above that line, is struck as one over
      * them is; off a throne the zone's usual reach below, Telegraph.HEIGHT_RANGE: the ground there is solid, no island
-     * over the void. The zone and its warning are the same as ever: a column is read by its outline, so the warning drawn
-     * on the floor stands over the whole column.
+     * over the void. Its zone is the same outline on the floor, drawn over the gaps too ({@link #column}): laid on the
+     * islands' tops, which hide it from under them, and flat at the floor's height over every gap, so a flier in a seam's
+     * gap or under an island's edge sees it from below.
      */
     protected double columnDepth() {
         return host.finale().onThrone() ? ZenithArena.RESCUE_BELOW : Telegraph.HEIGHT_RANGE;
+    }
+
+    /**
+     * The zone of such a column as it is warned and struck: drawn over the gaps too (Telegraph.throughGaps) where its
+     * column reaches deeper than the zone's usual reach ({@link #columnDepth}: on a throne), so the warning stands over
+     * the gaps under which it strikes; off a throne, where the ground under it is solid, {@code zone} as it is. Its area
+     * and hit test are the same either way, and its shadow, drawn from it, is drawn over the gaps as it is.
+     */
+    protected Telegraph column(Telegraph zone) {
+        return columnDepth() > Telegraph.HEIGHT_RANGE ? zone.throughGaps() : zone;
+    }
+
+    /**
+     * The least height over C of such a column's top on a throne: the edge's ceiling hold in his ascended form
+     * (FinaleEdge.ASCENDED_CEILING_HOLD, C + 30) and 2 more, a flier's whole height held there. So while he hovers low
+     * over a grounded target, a flier he does not target cannot perch over his crown out of the column's reach.
+     */
+    public static final int COLUMN_TOP = FinaleEdge.ASCENDED_CEILING_HOLD + 2;
+
+    /**
+     * How far over {@code zone}'s origin such a column reaches: {@code up} (to his head, or up his body), on a throne at
+     * least to C + {@link #COLUMN_TOP}; off a throne {@code up} as it is.
+     */
+    protected double columnUp(Telegraph zone, double up) {
+        return host.finale().onThrone() ? Math.max(up, host.finale().centre().getY() + COLUMN_TOP - zone.origin().y) : up;
     }
 
     /**

@@ -9,6 +9,7 @@ import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.SafePush;
+import com.celestialascent.boss.WarningZone;
 import com.celestialascent.weapons.Consumables;
 import com.celestialascent.zenith.ZenithArena;
 import net.minecraft.core.BlockPos;
@@ -79,7 +80,8 @@ public final class LastAscensionTests {
      * there, beyond the throne's forced chunks, it never ticks, and would stay immune.
      * <p>His poise is locked through the whole attack, its recovery too: what it takes in the strike (half his health,
      * put on the tick before the second wave) brings no stagger of its own; the one stagger comes as it completes (the
-     * framework's, after an ultimate), so pressing him harder never shortens the opening it gives.
+     * framework's, after an ultimate), so pressing him harder never shortens the opening it gives. None of its warnings is
+     * drawn over the gaps (Telegraph.throughGaps: only his deep columns', the gale's and the slash's, are).
      */
     @GameTest(template = CoreTests.FLOOR, batch = ULTIMATE, timeoutTicks = 400)
     public static void theBlastScalesWithTheSealsLeft(GameTestHelper h) {
@@ -101,6 +103,7 @@ public final class LastAscensionTests {
         float[] onFlier = TrialArenaMechanicsTests.tracker(h, k, flier);
         float[] onOutside = TrialArenaMechanicsTests.tracker(h, k, outside);
         List<Long> staggers = staggerStarts(h, k);
+        List<WarningZone> made = AscendantKitTests.zonesMadeIn(h, ZenithArena.box(c));
         long[] forced = {-1};
         h.runAfterDelay(START, () -> {
             // 56 flat from C: outside the round box, inside its square
@@ -152,6 +155,8 @@ public final class LastAscensionTests {
         h.runAfterDelay(START + DURATION + 2, () -> {
             CoreTests.eq(h, List.of(forced[0] + DURATION), staggers, "one stagger, as it completed, on its last tick");
             h.assertTrue(k.currentAttack() == null, "it completed");
+            h.assertFalse(made.isEmpty(), "its warnings were made");
+            CoreTests.eq(h, List.of(), EdgeTests.drawn(made, true), "none of its " + made.size() + " warnings drawn over the gaps");
             h.succeed();
         });
     }

@@ -111,15 +111,15 @@ public final class AscendedMoves extends FinaleMoves {
 
     @Override
     public void registerMoves(List<BossAttack> attacks) {
-        // A gale from his wings: a cone toward his target, its column to his head (and under the islands); a blow, and a
-        // push away from him.
+        // A gale from his wings: a cone toward his target, its column to his head (on a throne under the islands too, its
+        // cone drawn over their gaps, and up to the ceiling's hold); a blow, and a push away from him.
         attacks.add(BossAttack.of("wing_gale").phases(FirstAscendant.ASCENDED, FirstAscendant.ASCENDED)
                 .range(0, GALE_START).cooldown(100).weight(12)
                 .windup(GALE_WINDUP).active(GALE_ACTIVE).recovery(GALE_RECOVERY)
                 .onStart((b, t, i) -> {
                     begin(i);
                     aim = flat(host.position(), t.position());
-                    gale = Telegraph.cone(ground(host.position()), aim, GALE_HALF_ANGLE, GALE_REACH);
+                    gale = column(Telegraph.cone(ground(host.position()), aim, GALE_HALF_ANGLE, GALE_REACH));
                     host.telegraph(gale, FirstAscendant.GOLD);
                     host.playSound(SoundEvents.ENDER_DRAGON_FLAP, 2f, 0.6f);
                 })
@@ -211,11 +211,12 @@ public final class AscendedMoves extends FinaleMoves {
 
     /**
      * The gale: each enemy in the cone's column once (a blow), from {@link #columnDepth} under the floor (on a throne the
-     * rescue's line: the gaps under the islands too) up to his head; each it lands on is pushed away.
+     * rescue's line: the gaps under the islands too, its cone drawn over them) up to his head (on a throne at least
+     * C + {@link #COLUMN_TOP}, {@link #columnUp}); each it lands on is pushed away.
      */
     private void galeStrike() {
         Telegraph cone = gale;
-        double up = host.getY() + host.boss().getBbHeight() - cone.origin().y, down = columnDepth();
+        double up = columnUp(cone, host.getY() + host.boss().getBbHeight() - cone.origin().y), down = columnDepth();
         Set<UUID> pattern = new HashSet<>();
         for (LivingEntity e : host.enemiesInColumn(cone, down, up)) {
             if (host.land(e, galeDamage(), pattern, false) == RealmHost.Landing.LANDED) galePush(e, cone.origin());

@@ -2343,7 +2343,7 @@ public final class Bosses2Tests {
     }
 
     /** A fresh zone with the entity data a client gets when it starts tracking {@code zone}. */
-    private static WarningZone synced(ServerLevel level, WarningZone zone) {
+    static WarningZone synced(ServerLevel level, WarningZone zone) {
         WarningZone copy = new WarningZone(com.celestialascent.core.CAReg.WARNING_ZONE.get(), level);
         List<net.minecraft.network.syncher.SynchedEntityData.DataValue<?>> values = zone.getEntityData().getNonDefaultValues();
         if (values != null) copy.getEntityData().assignValues(values);

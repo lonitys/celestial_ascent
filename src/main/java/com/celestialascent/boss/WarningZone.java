@@ -48,6 +48,8 @@ public class WarningZone extends Entity {
     private static final EntityDataAccessor<Boolean> DATA_STEADY = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_MOVING = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Integer> DATA_BORN = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.INT);
+    /** Drawn over the gaps too ({@link #isThroughGaps}). Defined last, so the ids before it stay as they were. */
+    private static final EntityDataAccessor<Boolean> DATA_THROUGH_GAPS = SynchedEntityData.defineId(WarningZone.class, EntityDataSerializers.BOOLEAN);
     /** How far (blocks) the next step of a sweep may lie from a moving zone, horizontally and vertically, to take over. */
     private static final double HANDOVER_DISTANCE = 8, HANDOVER_HEIGHT = 4;
 
@@ -94,6 +96,7 @@ public class WarningZone extends Entity {
         entityData.set(DATA_STEADY, t.isSteady());
         entityData.set(DATA_MOVING, t.isMoving());
         entityData.set(DATA_BORN, (int) level.getGameTime());
+        entityData.set(DATA_THROUGH_GAPS, t.isThroughGaps());
     }
 
     @Override
@@ -107,6 +110,7 @@ public class WarningZone extends Entity {
         builder.define(DATA_STEADY, false);
         builder.define(DATA_MOVING, false);
         builder.define(DATA_BORN, 0);
+        builder.define(DATA_THROUGH_GAPS, false);
     }
 
     public Shape shape() {
@@ -134,6 +138,12 @@ public class WarningZone extends Entity {
     public boolean isMoving() { return entityData.get(DATA_MOVING); }
     /** The server's game time it was made on (its low 32 bits; compare by subtracting), the same on the client. */
     public int born() { return entityData.get(DATA_BORN); }
+    /**
+     * Drawn over the gaps in the ground too ({@link Telegraph#throughGaps()}): a big zone's columns with no ground within
+     * its reach below are drawn flat at its own height (client/WarningZoneRenderer), so it is seen from under them. Synced
+     * with the rest of its data; false for every zone made without it.
+     */
+    public boolean isThroughGaps() { return entityData.get(DATA_THROUGH_GAPS); }
 
     /**
      * Whether this zone takes over from {@code older} as the next step of its sweep: both moving, the same shape and
@@ -167,7 +177,7 @@ public class WarningZone extends Entity {
 
     /** The area this zone shows, at its position. */
     public Telegraph telegraph() {
-        return new Telegraph(shape(), position(), yaw(), size(), length(), isSteady(), isMoving());
+        return new Telegraph(shape(), position(), yaw(), size(), length(), isSteady(), isMoving(), isThroughGaps());
     }
 
     /** How full the zone is, from 0 when spawned to 1 on its last tick, smooth between ticks (steady zones: 1). */

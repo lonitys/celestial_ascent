@@ -45,12 +45,18 @@ public final class Telegraph {
     private final boolean steady;
     /** A steady zone drawn without fades (implies steady). */
     private final boolean moving;
+    /** Drawn over the gaps in the ground too ({@link #throughGaps()}). */
+    private final boolean throughGaps;
 
     Telegraph(Shape shape, Vec3 origin, float yaw, float size, float length, boolean steady) {
         this(shape, origin, yaw, size, length, steady, false);
     }
 
     Telegraph(Shape shape, Vec3 origin, float yaw, float size, float length, boolean steady, boolean moving) {
+        this(shape, origin, yaw, size, length, steady, moving, false);
+    }
+
+    Telegraph(Shape shape, Vec3 origin, float yaw, float size, float length, boolean steady, boolean moving, boolean throughGaps) {
         this.shape = shape;
         this.origin = origin;
         this.yaw = yaw;
@@ -58,6 +64,7 @@ public final class Telegraph {
         this.length = length;
         this.steady = steady || moving;
         this.moving = moving;
+        this.throughGaps = throughGaps;
     }
 
     /** A disc of radius {@code radius} around {@code center}. */
@@ -94,7 +101,7 @@ public final class Telegraph {
      * Called on a moving telegraph it makes a plain steady one (the last of steady() and moving() wins).
      */
     public Telegraph steady() {
-        return new Telegraph(shape, origin, yaw, size, length, true, false);
+        return new Telegraph(shape, origin, yaw, size, length, true, false, throughGaps);
     }
 
     /**
@@ -109,32 +116,44 @@ public final class Telegraph {
      * between them; not more: the extra ticks show both. Called on a steady telegraph it makes it moving (the last wins).
      */
     public Telegraph moving() {
-        return new Telegraph(shape, origin, yaw, size, length, true, true);
+        return new Telegraph(shape, origin, yaw, size, length, true, true, throughGaps);
+    }
+
+    /**
+     * The same area drawn over the gaps in the ground too: where a column of the zone has no ground within its reach
+     * below ({@link #HEIGHT_RANGE}; a gap between floating islands), the client draws that part flat at the zone's own
+     * height instead of leaving it out, so a player in the gap or under the ground's edge sees the warning from below
+     * (WarningZone#isThroughGaps). For the zone of a hit whose column reaches deeper than the zone's usual reach (the
+     * First Ascendant's over his islands). Its area, its hit test and every other way it is drawn stay as they are.
+     */
+    public Telegraph throughGaps() {
+        return new Telegraph(shape, origin, yaw, size, length, steady, moving, true);
     }
 
     /**
      * The area within about {@code reach} blocks of this one (what a burst of it hits), same steadiness (moving too): a
      * circle or a square grows by reach, a ring by reach on both sides, a cone reaches farther. A line grows by reach on
      * each side but only by half of it past its ends, so its corners stay near the reach (about 1.1 times it) instead of
-     * 1.4 times: a rectangle stands in for the round-ended shape, slightly short at the very ends.
+     * 1.4 times: a rectangle stands in for the round-ended shape, slightly short at the very ends. Drawn over the gaps
+     * if this one is.
      */
     public Telegraph grown(double reach) {
         float r = (float) reach;
         return switch (shape) {
-            case CIRCLE, SQUARE -> new Telegraph(shape, origin, yaw, size + r, length, steady, moving);
-            case RING -> new Telegraph(shape, origin, yaw, size + r, Math.max(0, length - r), steady, moving);
-            case CONE -> new Telegraph(shape, origin, yaw, size, length + r, steady, moving);
+            case CIRCLE, SQUARE -> new Telegraph(shape, origin, yaw, size + r, length, steady, moving, throughGaps);
+            case RING -> new Telegraph(shape, origin, yaw, size + r, Math.max(0, length - r), steady, moving, throughGaps);
+            case CONE -> new Telegraph(shape, origin, yaw, size, length + r, steady, moving, throughGaps);
             case LINE -> {
                 double a = Math.toRadians(Float.isNaN(yaw) ? 0 : yaw);
                 Vec3 back = new Vec3(Math.sin(a), 0, -Math.cos(a)).scale(r / 2); // yaw 0 faces +z, as an entity's
-                yield new Telegraph(shape, origin.add(back), yaw, size + r, length + r, steady, moving);
+                yield new Telegraph(shape, origin.add(back), yaw, size + r, length + r, steady, moving, throughGaps);
             }
         };
     }
 
     /** The same shape turned to {@code yawDeg} (CelestialBoss#telegraph uses the boss's facing for a missing direction). */
     public Telegraph facing(float yawDeg) {
-        return new Telegraph(shape, origin, yawDeg, size, length, steady, moving);
+        return new Telegraph(shape, origin, yawDeg, size, length, steady, moving, throughGaps);
     }
 
     /** Yaw in degrees of a direction's horizontal part, like an entity's (0 = +z, -90 = +x); NaN if it has none. */
@@ -151,6 +170,8 @@ public final class Telegraph {
     public boolean isSteady() { return steady; }
     /** One step of a sweep ({@link #moving()}): steady, at full strength from its first tick to its last. */
     public boolean isMoving() { return moving; }
+    /** Drawn over the gaps in the ground too ({@link #throughGaps()}). */
+    public boolean isThroughGaps() { return throughGaps; }
 
     /** A line or cone that was given no horizontal direction: it cannot be drawn or hit-tested as meant. */
     public boolean needsDirection() {
@@ -291,12 +312,12 @@ public final class Telegraph {
             case RING -> len = Mth.clamp(len, 0, Math.max(0, sz - MIN_RING_WIDTH));
             default -> {}
         }
-        return new Telegraph(shape, origin, yaw, sz, len, steady, moving);
+        return new Telegraph(shape, origin, yaw, sz, len, steady, moving, throughGaps);
     }
 
     @Override
     public String toString() {
-        return shape + (moving ? " (moving)" : steady ? " (steady)" : "") + " at " + origin + " yaw " + yaw + " size " + size
-                + " length " + length;
+        return shape + (moving ? " (moving)" : steady ? " (steady)" : "") + (throughGaps ? " (through gaps)" : "") + " at " + origin
+                + " yaw " + yaw + " size " + size + " length " + length;
     }
 }

@@ -37,8 +37,12 @@ import net.minecraft.util.Mth;
  * crisp edge. A zone reaching past {@value #CARPET_REACH} blocks over uneven ground is laid like a carpet: every
  * piece is cut along the block columns and drawn flat on its column's surface ({@link ZoneGround}), with a riser up
  * each step of at most {@value #MAX_RISER} block so the zone folds over the edge; deeper drops (crater walls,
- * pillars) stay open. Exact on blocky terrain, no slopes or shards. Over flat ground it is drawn in one piece.
- * Full bright and translucent; the layer constants are mirrored in gen_warning.py's preview.
+ * pillars) stay open. Exact on blocky terrain, no slopes or shards. Over flat ground it is drawn in one piece. A zone
+ * drawn over the gaps (WarningZone#isThroughGaps: a column that strikes deeper than the zone's usual reach below) lays
+ * its columns without ground (a gap between islands, a pit, a wall) flat at its own height instead of leaving them
+ * open, so it stands over the gap too and a player under it sees it from below; every other zone is drawn as ever.
+ * Full bright and translucent, both faces drawn (no culling); the layer constants are mirrored in gen_warning.py's
+ * preview.
  */
 public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/warning_zone.png");
@@ -220,6 +224,8 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         PoseStack.Pose pose;
         /** Uneven ground to lay the zone on, or null to draw it flat. */
         ZoneGround ground;
+        /** The zone is drawn over the gaps: a column without ground lies at the zone's own height ({@link #top}). */
+        boolean throughGaps;
         double zoneX, zoneZ;
         float cos, sin, appear, rimAlpha, detail;
         /** Which layers to emit: base and fill, and the lines (crest and rim); both unless a real effect covers the zone. */
@@ -244,6 +250,7 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
             this.vc = vc;
             this.pose = pose;
             this.ground = ground;
+            this.throughGaps = zone.isThroughGaps();
             this.zoneX = zone.getX();
             this.zoneZ = zone.getZ();
             float yaw = zone.yaw() * Mth.DEG_TO_RAD;
@@ -538,11 +545,11 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
             float minX = Math.min(Math.min(qx[0], qx[1]), Math.min(qx[2], qx[3])), maxX = Math.max(Math.max(qx[0], qx[1]), Math.max(qx[2], qx[3]));
             float minZ = Math.min(Math.min(qz[0], qz[1]), Math.min(qz[2], qz[3])), maxZ = Math.max(Math.max(qz[0], qz[1]), Math.max(qz[2], qz[3]));
             int x0 = Mth.floor(zoneX + minX), x1 = Mth.floor(zoneX + maxX), z0 = Mth.floor(zoneZ + minZ), z1 = Mth.floor(zoneZ + maxZ);
-            float h0 = ground.top(x0, z0);
+            float h0 = top(x0, z0);
             boolean same = true;
             for (int bz = z0; bz <= z1 && same; bz++) {
                 for (int bx = x0; bx <= x1; bx++) {
-                    if (Float.compare(ground.top(bx, bz), h0) != 0) {
+                    if (Float.compare(top(bx, bz), h0) != 0) {
                         same = false;
                         break;
                     }
@@ -566,7 +573,7 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
         /** One piece of the carpet: flat on its column's surface, with risers where it meets a slightly higher column. */
         @Override
         public void piece(float[][] poly, int m, int bx, int bz, float west, float east, float north, float south) {
-            float h = ground.top(bx, bz);
+            float h = top(bx, bz);
             if (Float.isNaN(h)) return; // a wall or a pit too deep: nothing drawn on it
             float[] px = poly[0], pz = poly[1], pu = poly[2], pa = poly[3], c = pieceColor;
             float v = pieceV;
@@ -591,16 +598,16 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
                 int j = i + 1 == n ? 0 : i + 1;
                 float x = Float.NaN, z = Float.NaN, up;
                 if (on(px[i], east) && on(px[j], east)) {
-                    up = ground.top(bx + 1, bz) - h;
+                    up = top(bx + 1, bz) - h;
                     x = east - RISER_INSET;
                 } else if (on(px[i], west) && on(px[j], west)) {
-                    up = ground.top(bx - 1, bz) - h;
+                    up = top(bx - 1, bz) - h;
                     x = west + RISER_INSET;
                 } else if (on(pz[i], south) && on(pz[j], south)) {
-                    up = ground.top(bx, bz + 1) - h;
+                    up = top(bx, bz + 1) - h;
                     z = south - RISER_INSET;
                 } else if (on(pz[i], north) && on(pz[j], north)) {
-                    up = ground.top(bx, bz - 1) - h;
+                    up = top(bx, bz - 1) - h;
                     z = north + RISER_INSET;
                 } else {
                     continue;
@@ -617,6 +624,17 @@ public class WarningZoneRenderer extends EntityRenderer<WarningZone> {
 
         private static boolean on(float value, float edge) {
             return Math.abs(value - edge) < 1e-4f;
+        }
+
+        /**
+         * The height a column's piece of the carpet lies at, relative to the zone: its ground's ({@link ZoneGround#top}),
+         * or, for a zone drawn over the gaps, the zone's own height (0) where the ground has none (NaN: a gap, a pit too
+         * deep, a wall, off the grid), so that part is drawn flat over the gap instead of left out. Seen from below too:
+         * the render type draws both faces. Any other zone gets its ground's answer unchanged.
+         */
+        private float top(int bx, int bz) {
+            float h = ground.top(bx, bz);
+            return throughGaps && Float.isNaN(h) ? 0 : h;
         }
 
         private void vertex(float x, float y, float z, float[] c, float a, float u, float v) {
