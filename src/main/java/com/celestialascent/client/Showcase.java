@@ -241,6 +241,7 @@ public final class Showcase {
         b2aShots();
         b2bShots();
         b3aShots();
+        b3bShots();
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
@@ -8094,8 +8095,8 @@ public final class Showcase {
             // The menu with the Great Rush locked: the mouse over its greyed button shows what opens it; the Titans are
             // chosen (the first rush open).
             step(20, "hud_b2b_menu_locked" + suffix, 0, 20, CameraType.FIRST_PERSON, p -> client(Showcase::b2bHoverLocked));
-            // Every rush open (the regional rushes' wins granted, the menu opened again: its data is a snapshot): the Titans
-            // chosen, tier I, its cost and rewards, the three best times. The mouse off the panel: no button hovered.
+            // Every rush open (the regional rushes' wins and his kill granted, the menu opened again: its data is a snapshot):
+            // the Titans chosen, tier I, its cost and rewards, the three best times. The mouse off the panel: no button hovered.
             step(30, "hud_b2b_menu" + suffix, 0, 20, CameraType.FIRST_PERSON, p -> {
                 client(() -> b2bMouse(0, 0));
                 if (b2bKillsBefore == null) return;
@@ -8230,9 +8231,9 @@ public final class Showcase {
 
     /**
      * For the shots: the three regional rushes' kills (they open), tier III unlocked at the four titans (the run's tier),
-     * three best times of the Titans at tier I in place of the server's (the menu's list), and the regional rushes' wins
-     * if {@code wins} (the Great Rush opens), else none (it stays locked). The first call keeps what it changes;
-     * {@link #b2bGiveBack} gives it back.
+     * three best times of the Titans at tier I in place of the server's (the menu's list), and if {@code wins} the regional
+     * rushes' wins with the First Ascendant's kill, which the Great Rush asks for too (it opens), else no wins (it stays
+     * locked). The first call keeps what it changes; {@link #b2bGiveBack} gives it back.
      */
     private static void b2bGrant(ServerPlayer p, boolean wins) {
         TrialRecords records = TrialRecords.get(p.server);
@@ -8248,6 +8249,7 @@ public final class Showcase {
         for (Rush r : B2B_REGIONAL) {
             for (ResourceLocation boss : r.bosses()) if (!kills.contains(boss)) kills.add(boss);
         }
+        if (wins && !kills.contains(TrialRun.ZENITH_BOSS)) kills.add(TrialRun.ZENITH_BOSS);
         setKills(p, kills);
         for (ResourceLocation boss : Rush.TITANS.bosses()) AscensionProgress.set(p, boss, Math.max(2, b2bTiersBefore.get(boss)));
         for (Rush r : B2B_REGIONAL) TrialProgress.set(p, r, wins ? Math.max(1, b2bTrialBefore.get(r)) : 0);
@@ -8374,13 +8376,13 @@ public final class Showcase {
      */
     private static void b3aShots() {
         for (String suffix : new String[]{"", "_de"}) {
-            b3aArrival(suffix);
+            b3aArrival("b3a", suffix);
             if (suffix.isEmpty()) b3aTour();
             else {
                 b3aHint();
                 b3aMarked();
             }
-            b3aEndRun(suffix);
+            b3aEndRun("b3a", suffix);
             ResourceLocation knight = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "first_ascendant");
             STEPS.add(new Step(25, p -> client(() -> Minecraft.getInstance().setScreen(new WeaponShowcase.TooltipBoard(List.of(
                     new net.minecraft.world.item.ItemStack(com.celestialascent.ascendant.Ascendant.ZENITH_SIGIL.get()),
@@ -8422,8 +8424,406 @@ public final class Showcase {
         step(5, "b3a_trophies_cleanup", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "fill -4 200 3 4 200 3 minecraft:air"));
     }
 
-    /** The stage, the start, the arrival and the intro card (decisions I, D4, G): one ascent per language. */
-    private static void b3aArrival(String suffix) {
+    // ------------------------------------------------------------------ B3b: the break and the ascended form
+
+    /** From the push past 40 % to the break's shots (cinematic: 140 ticks): the plates, its card, the wings, the sky's line, the giant. */
+    private static final int B3B_PLATES = 20, B3B_CARD = 35, B3B_WINGS = 70, B3B_SKY = 103, B3B_AFTER = 150;
+    /** A realm change's scene (70 ticks) and a little: the next push waits for it. */
+    private static final int B3B_CHANGE = 80;
+    /** How long a frozen ascended move waits: past his moves' latest impact tick but the Last Ascension's (the dive's 28). */
+    private static final int B3B_FROZEN_WAIT = 45;
+    /** His nine ascended moves, the Last Ascension last (its own shots). */
+    private static final String[] B3B_MOVES = {"wing_gale", "crown_dive", "four_realm_beam", "shadow_echo", "elemental_cascade_giant",
+            "starfall_giant", "blink_chain_giant", "void_grasp_giant"};
+    /**
+     * Crown Dive's frame in its windup, the ticks stepped to it: his attack's tick 18, the blade held up overhead between
+     * his rise (to 14) and his plunge (from 22), the pose the Last Ascension's bursts are told apart from.
+     */
+    private static final int B3B_DIVE_HOLD = com.celestialascent.ascendant.finale.AscendedMoves.DIVE_RISE + 5;
+    /**
+     * The Last Ascension's frames: its seals 60 ticks into the charge (the ticks stepped to it), the tick before its first
+     * wave (the circle full), then B3B_BURST_STEPS on: the wave's burst (his pose snaps to it on the wave's tick).
+     */
+    private static final int B3B_SEALS_AT = com.celestialascent.ascendant.finale.LastAscension.RISE + 60, B3B_BURST_STEPS = 3;
+    /** The Great Rush's run for the camera: arrivals of 100 ticks, pauses of 40 (the last one's bar is shot before the move). */
+    private static final TrialTimings B3B_RUSH = new TrialTimings(100, 40, 200, 100);
+    /** Into the last pause for its bar's shot ("Next: First Ascendant · 2 s"); into the Zenith's arrival for its bar's ("· 3 s"). */
+    private static final int B3B_PAUSE_SHOT = 20, B3B_ZENITH_SHOT = 50;
+    /**
+     * The ticks of his veterans' intro in the rush (CelestialBoss.INTRO_TICKS_SEEN, 40) shot: its card fades in to tick 15,
+     * holds to about 23 and fades out to about 33 (SceneOverlay.card).
+     */
+    private static final int[] B3B_RUSH_INTRO = {10, 19, 28};
+    /** From the death's blow to the shot of him in the air: his DEATH scene's card faded out (at 130), the scene (140) not over. */
+    private static final int B3B_DEATH_AIR = 133;
+    /** A 1080p window at GUI scale 4 has a GUI of 480 x 270; so has a window of 1440 x 810 at its own scale, 3. */
+    private static final int B3B_GUI4_WIDTH = 1440, B3B_GUI4_HEIGHT = 810;
+    /** The window's size before {@link #b3bGuiScale4} changed it; null: not changed. */
+    private static int[] b3bWindowBefore;
+
+    /**
+     * B3b, in the real Zenith through the real start (B3a's arrival and end, under b3b names). In English and German, with
+     * the HUD: his intro card with line 1 under it, the change into the Ender realm with line 2, his break's card with
+     * line 5, the sky's line on the action bar as the break frees it, his death's card with line 6; in German his intro
+     * card also as a 1080p window at GUI scale 4 lays it out (its line in two rows). In both, without the HUD: the break at
+     * its beats; in English then the islands from above, the giant up close, each ascended move frozen on its impact tick
+     * (Crown Dive also in its windup), the Last Ascension's seals, its first wave and the wave's burst; his death in the
+     * air. Then, in English, his Codex chapter, and the Great Rush's last act: its bar before the move and after it in the
+     * Zenith, his veterans' intro there with line 1. The camera is the arrival's survival camera up to the break (and in
+     * the German death), hovering where a shot puts it ({@link #b3bHover}). Every step is named b3b_* or hud_b3b_*, so
+     * -PshowcaseOnly="(hud_)?b3b_.*" runs exactly these.
+     */
+    private static void b3bShots() {
+        for (String suffix : new String[]{"", "_de"}) {
+            b3aArrival("b3b", suffix);
+            if (!suffix.isEmpty()) b3bGuiScale4(suffix);
+            b3bToTheBreak(suffix);
+            b3bBreak(suffix);
+            if (suffix.isEmpty()) b3bTour();
+            b3bDeath(suffix);
+            b3aEndRun("b3b", suffix);
+            step(5, "b3b_hover_off" + suffix, 0, 0, CameraType.FIRST_PERSON, p -> b3bHover(p, false));
+        }
+        // English again for the chapter and the rush (the German ascent's setup switched the language; the reload pauses the tour).
+        step(10, "b3b_english", 0, 0, CameraType.FIRST_PERSON, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }));
+        codex("b3b_codex_finale", null, "ascendant_finale", null);
+        b3bGreatRush();
+        STEPS.add(new Step(10, p -> {
+            b3bHover(p, false);
+            b2bGiveBack(p);
+            b3aGiveBack(p);
+            b2aGiveBack(p);
+            client(() -> {
+                Minecraft.getInstance().setScreen(null);
+                Minecraft.getInstance().gameRenderer.setRenderHand(true);
+                if (languageBefore != null) language(languageBefore);
+                languageBefore = null;
+            });
+        }, "b3b_give_back", 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * His intro card in the German ascent as a 1080p window at GUI scale 4 lays it out (decision I: its line in two rows
+     * there, the card mid-screen): the window put at 1440 x 810, whose GUI at its own scale is that GUI, 480 x 270, the
+     * same layout in fewer pixels; shot 20 ticks after the intro's (its card still full), then the window put back.
+     */
+    private static void b3bGuiScale4(String suffix) {
+        step(20, "hud_b3b_intro_gui4" + suffix, 180, -2, CameraType.FIRST_PERSON, p -> client(() -> {
+            var w = Minecraft.getInstance().getWindow();
+            if (b3bWindowBefore == null) b3bWindowBefore = new int[]{w.getScreenWidth(), w.getScreenHeight()};
+            w.setWindowed(B3B_GUI4_WIDTH, B3B_GUI4_HEIGHT);
+        }));
+        // Logged as the shot is taken (a step's action runs at its start, after the shot before it): what it showed.
+        step(10, "b3b_gui4_back" + suffix, 0, 0, CameraType.FIRST_PERSON, p -> client(() -> {
+            var w = Minecraft.getInstance().getWindow();
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3b: the 1080p GUI at scale 4: the window {} x {}, its GUI {} x {} at scale {}",
+                    w.getWidth(), w.getHeight(), w.getGuiScaledWidth(), w.getGuiScaledHeight(), w.getGuiScale());
+            if (b3bWindowBefore != null) w.setWindowed(b3bWindowBefore[0], b3bWindowBefore[1]);
+            b3bWindowBefore = null;
+        }));
+    }
+
+    /**
+     * Through the realms to the Void: the change into the Ender realm shot with its card and line 2 (HUD, 35 ticks in, as
+     * B3a's realm cards), 7 before him after its shockwave; then, once that scene is over (80 after the push), the pushes
+     * into the Stars and the Void realm, each after the scene before it. A step's action runs as it begins; its shot is
+     * taken when its wait is over.
+     */
+    private static void b3bToTheBreak(String suffix) {
+        step(B3A_PUSH_TICKS, "b3b_change_push" + suffix, 180, -2, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            if (k.inScene()) k.skipIntro();
+            b3aHome(k);
+            k.setHealth(k.getMaxHealth() * B3A_PUSH[0]);
+        });
+        step(B3A_CARD_SHOT - B3A_PUSH_TICKS, "hud_b3b_change" + suffix, 0, 0, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            if (k != null) b3bFront(p, k, 7, 2.5);
+        });
+        // The Ender scene runs out; the camera on its feet through the realms (his blows would carry a hovering one far).
+        step(B3B_CHANGE - B3A_CARD_SHOT, "b3b_change_wait" + suffix, 0, 0, CameraType.FIRST_PERSON, p -> b3bHover(p, false));
+        for (int r = 1; r <= 2; r++) {
+            int push = r;
+            step(B3B_CHANGE, "b3b_push_" + B3A_REALMS[r + 1] + suffix, 0, 0, CameraType.FIRST_PERSON, p -> {
+                FirstAscendant k = b3aKnight(p);
+                if (k == null) return;
+                b3aHome(k);
+                k.setHealth(k.getMaxHealth() * B3A_PUSH[push]);
+            });
+        }
+    }
+
+    /**
+     * His break, cinematic (140 ticks), seen from the south island: a blow past 40 % once the Void realm's scene is over
+     * (the push before it waited 80), the Void realm's hint taken off the camera's action bar; the plates bursting (20),
+     * the card with line 5 (35, HUD), the wings and the halo half grown as he is (70), the sky's line on the action bar
+     * (103, HUD: the camera is a survival player in the run), the giant flying after it (150). The scene's letterbox and
+     * card are drawn in every shot of it, with the HUD or not, its card over the middle of the screen: for the plates, the
+     * card and the wings the camera hovers low on the floor, looking a little under him, so he stands above the card; the
+     * wings from behind him, as they grow folded back behind him.
+     */
+    private static void b3bBreak(String suffix) {
+        step(1, "b3b_break_push" + suffix, 180, 0, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            b3aHome(k);
+            b3bAim(p, 0.5, 3, 16.5, 0.5, 6, 0.5);
+            p.displayClientMessage(net.minecraft.network.chat.Component.empty(), true);
+            k.setHealth(k.getMaxHealth() * (FirstAscendant.BREAK - 0.01f));
+        });
+        step(B3B_PLATES - 1, "b3b_break_plates" + suffix, 180, 0, CameraType.FIRST_PERSON, p -> b3bAim(p, 0.5, 1.7, 12.5, 0.5, 0.45, 0.5));
+        step(B3B_CARD - B3B_PLATES, "hud_b3b_break" + suffix, 180, 0, CameraType.FIRST_PERSON, p -> b3bAim(p, 0.5, 1.7, 14.5, 0.5, 1.1, 0.5));
+        // From behind him, a little to his right (he faces south): the wings grow folded back behind him, and the halo, a
+        // plane facing his front, shows its back (from his side it would stand edge-on).
+        step(B3B_WINGS - B3B_CARD, "b3b_break_wings" + suffix, 180, 0, CameraType.FIRST_PERSON, p -> b3bAim(p, 8.5, 1.7, -19.5, 0.5, 0.85, 0.5));
+        step(B3B_SKY - B3B_WINGS, "hud_b3b_sky" + suffix, 180, 0, CameraType.FIRST_PERSON, p -> b3bAim(p, 0.5, 6, 22.5, 0.5, 12, 0.5));
+        step(B3B_AFTER - B3B_SKY, "b3b_break_after" + suffix, 180, 0, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3b: after the break: stage {}, flies {}, scale {}, the sky free {}, the sky bound on the camera {}",
+                    k == null ? -1 : k.phase(), k != null && k.flies(), k == null ? 0 : k.formScale(), k != null && k.skyFree(),
+                    com.celestialascent.ascendant.SkyBinding.bound(p));
+            if (k != null) b3bFront(p, k, 18, 8);
+        });
+    }
+
+    /** In English, the camera creative and flying: the islands, the giant up close, his moves, the Last Ascension. */
+    private static void b3bTour() {
+        step(20, "b3b_islands", 0, 90, CameraType.FIRST_PERSON, p -> {
+            b2aMode(p);
+            b3bHover(p, false); // a creative camera flies
+            b3aAim(p, 0.5, 64, 0.6, 0.5, 0, 0.5); // straight down over C: the seven islands, the seams gone
+        });
+        // Over C facing the camera, shot soon after (with no target his head looks round, his halo with it).
+        step(10, "b3b_giant", 0, 0, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            k.setTarget(null);
+            b3bHome(k);
+            b3aFront(p, k, 16, 6);
+        });
+        for (String id : B3B_MOVES) b3bAttack(id);
+        b3bUltimate();
+    }
+
+    /**
+     * One ascended move frozen on its impact tick: a stand on the central island 8 south of C as its target, he over C at
+     * his hover height ({@link #b3bHome}; the move before may have left him anywhere, the dive right over the stand), the
+     * camera south-west of it and high enough to frame the giant above it and the warning zone on the floor; then the hit.
+     * Crown Dive also in its windup ({@link #B3B_DIVE_HOLD}), before that.
+     */
+    private static void b3bAttack(String id) {
+        step(15, "b3b_attack_" + id + "_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            b3aClearStands(p);
+            FirstAscendant k = b3aKnight(p);
+            if (k != null) b3bHome(k); // as his flight keeps him for a target 8 south of C, never over it
+            b3aStand(p, 0, 8);
+            b3aAim(p, -18.5, 12, 26.5, 0.5, 4, 6.5);
+        });
+        boolean windup = id.equals("crown_dive");
+        if (windup) step(B3B_FROZEN_WAIT, "b3b_attack_" + id + "_windup", 0, 0, CameraType.FIRST_PERSON, p -> b3bForce(p, id, B3B_DIVE_HOLD));
+        step(B3B_FROZEN_WAIT, "b3b_attack_" + id, 0, 0, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            if (windup) cmd(p, "tick step " + (k.attack(id).impactTick() - B3B_DIVE_HOLD));
+            else b3bForce(p, id, k.attack(id).impactTick());
+        });
+        step(10, "b3b_attack_" + id + "_hit", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick step " + B3A_HIT_STEPS));
+    }
+
+    /** Forces his attack {@code id} on the stand ({@link #b3aTarget}), the game frozen, and steps {@code steps} ticks of it. */
+    private static void b3bForce(ServerPlayer p, String id, int steps) {
+        FirstAscendant k = b3aKnight(p);
+        net.minecraft.world.entity.LivingEntity target = b3aTarget(p);
+        if (k == null || target == null) return;
+        k.setTarget(target);
+        k.forceAttack(id, target);
+        cmd(p, "tick freeze");
+        cmd(p, "tick step " + steps);
+    }
+
+    /**
+     * The Last Ascension, frozen: he rises over C and charges; 60 ticks into the charge his four seals circle him (the
+     * camera south of C, some 11 under his chest, looking up); the tick before its first wave, its gold circle round the arena full; the
+     * wave's burst {@link #B3B_BURST_STEPS} ticks on.
+     */
+    private static void b3bUltimate() {
+        step(15, "b3b_ultimate_setup", 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            b3aClearStands(p);
+            b3aStand(p, 0, 8);
+            b3aAim(p, 0.5, 14, 14.5, 0.5, 25, 0.5); // under his zenith's height, looking up at his chest and the seals' orbit
+        });
+        step(B3B_SEALS_AT + 20, "b3b_ultimate_seals", 0, -60, CameraType.FIRST_PERSON,
+                p -> b3bForce(p, com.celestialascent.ascendant.finale.LastAscension.ID, B3B_SEALS_AT));
+        int toWave = com.celestialascent.ascendant.finale.LastAscension.WINDUP - B3B_SEALS_AT;
+        step(toWave + 20, "b3b_ultimate_wave", 0, -30, CameraType.FIRST_PERSON, p -> {
+            FirstAscendant k = b3aKnight(p);
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3b: the Last Ascension: running {}, seals {}",
+                    k != null && k.isAttacking(), k == null ? 0 : k.finale().seals().size());
+            b3aAim(p, -16.5, 6, 24.5, 0.5, 14, 0.5);
+            cmd(p, "tick step " + toWave);
+        });
+        step(10, "b3b_ultimate_wave_hit", 0, -30, CameraType.FIRST_PERSON, p -> cmd(p, "tick step " + B3B_BURST_STEPS));
+        step(30, "b3b_ultimate_after", 0, 0, CameraType.FIRST_PERSON, p -> cmd(p, "tick unfreeze"));
+    }
+
+    /**
+     * His death in the air: the camera's share (B1's net off for the blow, as B3a's death), a blow at 4 %; the camera
+     * before him at his feet's height, looking a little under them ({@link #b3bBelow}), so he hangs above the scene's
+     * card; its card with line 6 (HUD); then, the card faded (by 130 of the scene's 140), him hanging still in the air;
+     * the throne after it.
+     */
+    private static void b3bDeath(String suffix) {
+        step(40, "b3b_death_push" + suffix, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            b3aClearStands(p);
+            FirstAscendant k = b3aKnight(p);
+            if (k == null) return;
+            b3bBelow(p, k, 24);
+            k.retune(com.celestialascent.boss.difficulty.BossTuning.legacy().withPerPlayer(0));
+            var mobLoot = p.server.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DOMOBLOOT);
+            if (b3aMobLootBefore == null) b3aMobLootBefore = mobLoot.get();
+            mobLoot.set(true, p.server);
+            k.setHealth(k.getMaxHealth() * 0.04f); // a capped blow takes about 4.6 % through his armor
+            for (int i = 0; i < 3 && !k.isDeadOrDying(); i++) {
+                k.invulnerableTime = 0;
+                k.hurt(p.damageSources().playerAttack(p), 1e6f);
+            }
+        });
+        step(B3A_CARD_SHOT, "hud_b3b_death" + suffix, 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(B3B_DEATH_AIR - 40 - B3A_CARD_SHOT, "b3b_death_air" + suffix, 0, 0, CameraType.FIRST_PERSON, p -> {});
+        step(60, "b3b_zenith_after" + suffix, 180, 50, CameraType.FIRST_PERSON, p -> {
+            b3aFeetAt(p, 0.5, 34, 30.5, 180, 50); // the islands joined again: the seams restored with him
+            b3bHover(p, true);
+            b3aMobLootBack(p);
+        });
+    }
+
+    /**
+     * The Great Rush's last act (decision K): a Great Rush started for the camera at a Trial Altar on the stage (every rush
+     * open: b2bGrant with the regional wins and his kill; its seals given), its arrivals of 100 ticks and pauses of 40;
+     * each of its ten colosseum bosses noted dead and taken away as it comes, as B2b's pause shot does (no death scene;
+     * each step takes the boss that came during the step before: eleven steps for ten bosses); the last pause's bar in the
+     * colosseum before the move ("Next: First Ascendant · 2 s", HUD); after it the run moves into a Zenith arena: its
+     * arrival about 50 ticks in (HUD: the bar "The Zenith: First Ascendant · 3 s", across the change of dimension); then
+     * his veterans' intro there (a rush boss's) with line 1 under its card, as it fades in, at full strength and as it
+     * fades out (HUD); the run ended after it.
+     */
+    private static void b3bGreatRush() {
+        step(40, "hud_b3b_rush_setup", 0, 20, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "tick unfreeze");
+            client(() -> Minecraft.getInstance().setScreen(null)); // the chapter's
+            discardBosses(p);
+            cmd(p, "execute in minecraft:overworld run tp @s 0.5 200 -0.5 0 20");
+            b2bGrant(p, true);
+            p.getInventory().add(new net.minecraft.world.item.ItemStack(com.celestialascent.boss.ascension.AscensionItems.SEAL.get(), Rush.GREAT.seals()));
+            p.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+            p.getAbilities().invulnerable = true;
+            p.onUpdateAbilities();
+            p.server.overworld().setBlock(B3A_ALTAR, TrialItems.TRIAL_ALTAR.get().defaultBlockState(), 3);
+            TrialRun run = TrialStart.tryStart(p, GlobalPos.of(net.minecraft.world.level.Level.OVERWORLD, B3A_ALTAR),
+                    p.server.getLevel(Travel.TRIAL), Rush.GREAT, AscensionTier.I, TrialArena.Grid.DEFAULT, B3B_RUSH);
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3b: the Great Rush started: {}, its Zenith {}", run != null,
+                    run == null ? null : run.next());
+        });
+        for (int i = 0; i < 10; i++) {
+            step(i == 0 ? B3B_RUSH.arrival() + 10 : B3B_RUSH.pause() + 10, "b3b_rush_boss_" + i, 0, 0, CameraType.FIRST_PERSON, Showcase::b3bRushTake);
+        }
+        // The Void Sovereign, the colosseum's last, taken; the pause's bar before the move, in the colosseum.
+        step(B3B_PAUSE_SHOT, "hud_b3b_rush_before_move", 180, 0, CameraType.FIRST_PERSON, Showcase::b3bRushTake);
+        step(B3B_RUSH.pause() + 1 - B3B_PAUSE_SHOT + B3B_ZENITH_SHOT, "hud_b3b_rush_zenith", 180, 0, CameraType.FIRST_PERSON,
+                p -> b3bRushLog(p, "the last pause"));
+        int[] at = B3B_RUSH_INTRO;
+        String[] names = {"hud_b3b_rush_intro_in", "hud_b3b_rush_intro", "hud_b3b_rush_intro_out"};
+        for (int j = 0; j < at.length; j++) {
+            // His intro begins on his first step, the tick after the arrival's end.
+            int wait = j == 0 ? B3B_RUSH.arrival() - B3B_ZENITH_SHOT + 1 + at[0] : at[j] - at[j - 1];
+            boolean first = j == 0;
+            step(wait, names[j], 180, 0, CameraType.FIRST_PERSON, p -> {
+                if (first) b3bRushLog(p, "the last act");
+            });
+        }
+        step(20, "b3b_rush_end", 0, 0, CameraType.FIRST_PERSON, p -> {
+            TrialRun run = b2bRun(p);
+            if (run == null) return;
+            TrialFlow.end(p.server, run);
+            TrialFlow.returnToAltar(p, run.altar());
+            p.server.overworld().setBlock(B3A_ALTAR, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
+        });
+    }
+
+    /** The camera's rush: its boss now, if one stands, noted dead as its death event would note it and taken away. */
+    private static void b3bRushTake(ServerPlayer p) {
+        TrialRun run = b2bRun(p);
+        ServerLevel level = run == null ? null : p.server.getLevel(run.level());
+        CelestialBoss b = level == null ? null : run.currentBoss(level);
+        if (b == null || b.isRemoved()) return;
+        TrialFlow.onBossDeath(b);
+        b.discard();
+    }
+
+    /** The camera's rush as its shot before showed it ({@code what}): its arena, phase and next boss, its bar, the camera's level. */
+    private static void b3bRushLog(ServerPlayer p, String what) {
+        TrialRun run = b2bRun(p);
+        com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3b: {}: arena {}, phase {}, next boss {}, the bar \"{}\" shown {} to the camera {}; the camera in {}",
+                what, run == null ? null : run.arena().kind(), run == null ? null : run.phase(),
+                run == null ? null : run.phase() == TrialRun.Phase.PAUSE ? run.nextBossType() : run.bossType(),
+                run == null ? null : run.bar().getName().getString(), run != null && run.bar().isVisible(),
+                run != null && run.bar().getPlayers().contains(p), p.level().dimension().location());
+    }
+
+    /** {@link #b3aAim}, the camera hovering there ({@link #b3bHover}). */
+    private static void b3bAim(ServerPlayer p, double dx, double dy, double dz, double tx, double ty, double tz) {
+        b3aAim(p, dx, dy, dz, tx, ty, tz);
+        b3bHover(p, true);
+    }
+
+    /**
+     * The camera {@code dist} before him at his feet's height, looking at the point 2 under his feet, hovering there
+     * ({@link #b3bHover}): the giant (some 10 high with his halo) stands in the screen's upper half, above a scene's card.
+     */
+    private static void b3bBelow(ServerPlayer p, FirstAscendant k, double dist) {
+        double yaw = Math.toRadians(k.getYRot());
+        b3aEyeAt(p, k.getX() - Math.sin(yaw) * dist, k.getY(), k.getZ() + Math.cos(yaw) * dist, k.getX(), k.getY() - 2, k.getZ());
+        b3bHover(p, true);
+    }
+
+    /** Puts the giant over his home (C) at his hover height, facing south, still. */
+    private static void b3bHome(FirstAscendant k) {
+        BlockPos c = k.home();
+        k.moveTo(c.getX() + 0.5, c.getY() + com.celestialascent.ascendant.finale.FinaleMotion.HOVER_HEIGHT, c.getZ() + 0.5, 0, 0);
+        k.setYHeadRot(0);
+        k.setYBodyRot(0);
+        k.setDeltaMovement(Vec3.ZERO);
+    }
+
+    /** {@link #b3aFront}, the camera hovering there ({@link #b3bHover}). */
+    private static void b3bFront(ServerPlayer p, FirstAscendant k, double dist, double up) {
+        b3aFront(p, k, dist, up);
+        b3bHover(p, true);
+    }
+
+    /**
+     * The camera hovers where a shot put it ({@code on}): no gravity, its motion stopped. A survival camera (his ascent's,
+     * bound to the ground, unhurtable) would fall from every spot above the floor before its shot; the flag reaches its
+     * client with the player's data, and the integrated server allows flight. Off again after each ascent.
+     */
+    private static void b3bHover(ServerPlayer p, boolean on) {
+        p.setNoGravity(on);
+        p.setDeltaMovement(Vec3.ZERO);
+        p.hurtMarked = true;
+    }
+
+    /**
+     * The stage, the start, the arrival and the intro card (decisions I, D4, G): one ascent per language. {@code prefix}:
+     * the shots' and the log's name (b3a, b3b).
+     */
+    private static void b3aArrival(String prefix, String suffix) {
         // The stage: the Ascension Altar on quartz, the camera north of it facing it, in survival (the sigil is paid) but
         // unhurtable, a Zenith Sigil in its hand; the Void Sovereign's kill (who may ascend), not the knight's (his full
         // intro with its card).
@@ -8452,34 +8852,34 @@ public final class Showcase {
                     language("de_de");
                 }
             });
-        }, "hud_b3a_setup" + suffix, 0, 20, CameraType.FIRST_PERSON));
+        }, "hud_" + prefix + "_setup" + suffix, 0, 20, CameraType.FIRST_PERSON));
         // The start, as the altar's use with a sigil starts it: the camera lands on the pad facing the throne; the Zenith's
         // bar counts down to the knight ("The First Ascendant · 4 s"), the bound sky's line on the action bar. No hand in
         // the Zenith's shots (given back at the end). The dev-world checks go to the log.
-        step(B3A_ARRIVAL_SHOT, "hud_b3a_arrival" + suffix, 180, 0, CameraType.FIRST_PERSON, p -> {
+        step(B3A_ARRIVAL_SHOT, "hud_" + prefix + "_arrival" + suffix, 180, 0, CameraType.FIRST_PERSON, p -> {
             client(() -> Minecraft.getInstance().gameRenderer.setRenderHand(false));
             var log = com.mojang.logging.LogUtils.getLogger();
             ServerLevel zenith = p.server.getLevel(Travel.ZENITH);
-            log.info("[Showcase] b3a: the Zenith is loaded: {}", zenith != null);
+            log.info("[Showcase] " + prefix + ": the Zenith is loaded: {}", zenith != null);
             TrialRun run = com.celestialascent.zenith.ZenithStart.start(p, B3A_ALTAR);
             if (run == null) {
-                log.warn("[Showcase] b3a: the ascent did not start (the refusal is on the action bar)");
+                log.warn("[Showcase] " + prefix + ": the ascent did not start (the refusal is on the action bar)");
                 return;
             }
-            log.info("[Showcase] b3a: the ascent started: kind {}, arena {} at {}; the sigil paid: {}", run.kind(), run.arena().kind(),
+            log.info("[Showcase] " + prefix + ": the ascent started: kind {}, arena {} at {}; the sigil paid: {}", run.kind(), run.arena().kind(),
                     run.centre(), p.getInventory().countItem(com.celestialascent.ascendant.Ascendant.ZENITH_SIGIL.get()) == 0);
             if (zenith == null) return;
-            log.info("[Showcase] b3a: the Zenith's sky: effects {}, fixed time {}, sky light {}; starry sky for the weapons {}, the Stellar set {}; the camera in {} at {}",
+            log.info("[Showcase] " + prefix + ": the Zenith's sky: effects {}, fixed time {}, sky light {}; starry sky for the weapons {}, the Stellar set {}; the camera in {} at {}",
                     zenith.dimensionType().effectsLocation(), zenith.dimensionType().fixedTime(), zenith.dimensionType().hasSkyLight(),
                     com.celestialascent.weapons.WeaponAbilities.starrySky(zenith), com.celestialascent.stars.StellarAbilities.underNightSky(p),
                     p.level().dimension().location(), p.position());
         });
         // He rises from the throne on the dais: his intro, 50 ticks in (the card "FIRST ASCENDANT" over "Fallen Crown of
         // the Four Realms"); the camera a few steps up the south island. The bound sky checked on the camera (survival).
-        step(B3A_ARRIVAL - B3A_ARRIVAL_SHOT + B3A_CARD, "hud_b3a_intro" + suffix, 180, -2, CameraType.FIRST_PERSON, p -> {
+        step(B3A_ARRIVAL - B3A_ARRIVAL_SHOT + B3A_CARD, "hud_" + prefix + "_intro" + suffix, 180, -2, CameraType.FIRST_PERSON, p -> {
             b2bLook(p, 0.5, 0, 12.5, 180, -2);
             var flight = p.getAttribute(net.neoforged.neoforge.common.NeoForgeMod.CREATIVE_FLIGHT);
-            com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3a: the sky bound on the camera: {} (the modifier {}, may fly {})",
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] " + prefix + ": the sky bound on the camera: {} (the modifier {}, may fly {})",
                     com.celestialascent.ascendant.SkyBinding.bound(p),
                     flight != null && flight.getModifier(com.celestialascent.ascendant.SkyBinding.MODIFIER) != null, p.getAbilities().mayfly);
         });
@@ -8904,15 +9304,18 @@ public final class Showcase {
         b3aGriefingBefore = null;
     }
 
-    /** The ascent ends (the arena swept, his edits restored, its chunks let go, the slot free); the camera back beside the altar. */
-    private static void b3aEndRun(String suffix) {
-        step(40, "b3a_end" + suffix, 0, 20, CameraType.FIRST_PERSON, p -> {
+    /**
+     * The ascent ends (the arena swept, his edits restored, its chunks let go, the slot free); the camera back beside the
+     * altar. {@code prefix}: the shot's and the log's name (b3a, b3b).
+     */
+    private static void b3aEndRun(String prefix, String suffix) {
+        step(40, prefix + "_end" + suffix, 0, 20, CameraType.FIRST_PERSON, p -> {
             cmd(p, "tick unfreeze");
             TrialRun run = b2bRun(p);
             if (run == null) return;
             TrialFlow.end(p.server, run);
             TrialFlow.returnToAltar(p, run.altar());
-            com.mojang.logging.LogUtils.getLogger().info("[Showcase] b3a: the ascent ended; the camera in {} at {}, the sky bound: {}",
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] " + prefix + ": the ascent ended; the camera in {} at {}, the sky bound: {}",
                     p.level().dimension().location(), p.position(), com.celestialascent.ascendant.SkyBinding.bound(p));
         });
     }

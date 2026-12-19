@@ -76,6 +76,11 @@ public final class AscendedMoves extends FinaleMoves {
     public static final int BEAM_WINDUP = 20, BEAM_SWEEP = 40, BEAM_RECOVERY = 20, BEAM_LEAD = 14, BEAM_QUARTER = 10;
     public static final double BEAM_HALF_PATH = 16, BEAM_RADIUS = 1.0, BEAM_WARN_HALF = 1.5, BEAM_CHEST = 0.7;
     /**
+     * A sweep tick's warning line runs from his column to the foot only while they lie at least this far apart (flat), well
+     * above the shortest line a warning zone takes (0.1); nearer, it runs along the path through the foot ({@link #warnBeam}).
+     */
+    public static final double BEAM_LINE_MIN = 0.5;
+    /**
      * The drawn beam ({@link #drawnBeam}): its glow BEAM_GLOW wide, so its hit radius as drawn (its core and half its
      * glow, Fx2Hits.beamRadius) is the hit's own, BEAM_RADIUS, and the glow reaches no wider than the warning line.
      * Each quarter's beam is started whole (BEAM_FX_AGO ticks old: shot out to its end and swollen to its width), and
@@ -324,12 +329,26 @@ public final class AscendedMoves extends FinaleMoves {
      * Sweep tick k's warning: the line on the path's plane from his column to the foot's spot at k, standing until two
      * ticks after its own (the last lines until the sweep's last tick): the next tick's hit reads this line's column too
      * ({@link #sweep}), and on the client a newer line takes over from it only in its last tick
-     * (WarningZone.takesOverFrom), so it is drawn through its own hit tick.
+     * (WarningZone.takesOverFrom), so it is drawn through its own hit tick. A foot within {@link #BEAM_LINE_MIN} (flat) of
+     * his column (the beam straight down: his target right under him as the move started, as a dive leaves him) has no
+     * line from his column worth the name, so its warning is a line along the path through the foot, BEAM_WARN_HALF to
+     * each side of it.
      */
     private void warnBeam(int k) {
-        Telegraph line = Telegraph.line(beamApex, beamAt(k), BEAM_WARN_HALF);
+        Telegraph line = beamLine(beamApex, beamAt(k), beamTo.subtract(beamFrom));
         beamLines[k] = line;
         host.telegraph(line.moving(), beamColour(k), untilHitAt(BEAM_WINDUP + Math.min(BEAM_SWEEP, k + 2)));
+    }
+
+    /**
+     * A sweep tick's warning line ({@link #warnBeam}): from his column {@code apex} to the {@code foot}, BEAM_WARN_HALF to
+     * each side; with the foot within {@link #BEAM_LINE_MIN} (flat) of his column, along the path's direction
+     * {@code path} through the foot instead, BEAM_WARN_HALF to each side of it. Public for the tests.
+     */
+    public static Telegraph beamLine(Vec3 apex, Vec3 foot, Vec3 path) {
+        if (Math.hypot(foot.x - apex.x, foot.z - apex.z) >= BEAM_LINE_MIN) return Telegraph.line(apex, foot, BEAM_WARN_HALF);
+        Vec3 along = new Vec3(path.x, 0, path.z).normalize().scale(BEAM_WARN_HALF);
+        return Telegraph.line(foot.subtract(along), foot.add(along), BEAM_WARN_HALF);
     }
 
     /**
