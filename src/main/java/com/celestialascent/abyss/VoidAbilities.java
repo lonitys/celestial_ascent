@@ -10,7 +10,9 @@ import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.Travel;
+import com.celestialascent.evolution.StageValues;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
@@ -19,9 +21,11 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
@@ -33,7 +37,9 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -52,12 +58,21 @@ public class VoidAbilities implements ArmorAbility {
 
     /** The dash's cooldown at a set stage: a fifth less a stage, rounded, at least {@link #DASH_FLOOR} (80, 64, 51, 41, 33). */
     public static int dashCooldown(int setStage) {
-        return com.celestialascent.evolution.StageValues.recast(DASH_COOLDOWN, DASH_FLOOR, setStage);
+        return StageValues.recast(DASH_COOLDOWN, DASH_FLOOR, setStage);
     }
 
-    /** Void Rift (set stage IV): its life (ticks), reach and pull a tick. */
+    /** Void Rift (set stage IV): its life (ticks), reach and pull a tick on land. */
     public static final int RIFT_TICKS = 40;
     public static final double RIFT_RADIUS = 5, RIFT_PULL = 0.15;
+    /** A monster this near the rift's spot (blocks, across) is not pulled: it is there. */
+    public static final double RIFT_DEAD_ZONE = 0.6;
+    /**
+     * The most speed across, toward its rift, the pull builds (blocks a tick): its own pull and about a zombie's walk on
+     * land (0.12). A monster already that fast toward the rift (sliding, or running there itself) is not pulled faster.
+     */
+    public static final double RIFT_MAX_SPEED = RIFT_PULL + 0.12;
+    /** Ticks after a rift opens in which a dash opens no other: one rift every 5 s (the dash itself works as ever). */
+    public static final int RIFT_GAP = 100;
     /** Void Shroud (set stage V): the health it leaves (share of max), its intangibility and cooldown (ticks: 5 minutes). */
     public static final float SHROUD_HEALTH = 0.3f;
     public static final int SHROUD_TICKS = 60, SHROUD_COOLDOWN = 6000;
@@ -72,7 +87,7 @@ public class VoidAbilities implements ArmorAbility {
 
     /** Each player's last rift, its spot and level (one at a time: a new dash moves it). */
     private static final Map<UUID, Rift> RIFTS = new HashMap<>();
-    /** When each player's last rift opened: it is open for {@link #RIFT_TICKS} from then. */
+    /** When each player's last rift opened: it is open for {@link #RIFT_TICKS} from then, and the next waits {@link #RIFT_GAP}. */
     private static final PlayerStamps RIFT_OPENED = new PlayerStamps();
     /** When each player was last Shrouded: intangible for {@link #SHROUD_TICKS} from then (the cooldown is in its persisted data). */
     private static final PlayerStamps SHROUDED = new PlayerStamps();
@@ -80,7 +95,8 @@ public class VoidAbilities implements ArmorAbility {
     /** The spot of the player's open rift, or null. */
     public static @Nullable Vec3 riftAt(ServerPlayer p) {
         Rift r = RIFTS.get(p.getUUID());
-        return r == null || !RIFT_OPENED.within(p, p.level().getGameTime(), RIFT_TICKS) || r.level() != p.level().dimension() ? null : r.at();
+        boolean open = r != null && RIFT_OPENED.within(p, p.level().getGameTime(), RIFT_TICKS) && r.level() == p.level().dimension();
+        return open ? r.at() : null;
     }
 
     /** Each wearer's last dash: its cooldown, and its {@link #DASH_INVULNERABLE} invulnerable ticks from then. */
@@ -114,16 +130,63 @@ public class VoidAbilities implements ArmorAbility {
         }
     }
 
-    /** The rift's pull: each monster within {@link #RIFT_RADIUS} of its spot, never a boss, drawn {@link #RIFT_PULL} toward it, made safe. */
+    /**
+     * The rift's pull, each of its owner's ticks: every monster within {@link #RIFT_RADIUS} of its spot, never a boss, drawn
+     * toward it ({@link #pullOn}), and only from the open rift nearest it ({@link #nearest}: several players' rifts never
+     * add up). Made safe as a pull must be (LANE-GUIDE §8): a monster on the ground has its whole velocity across, its drift
+     * with this tick's pull, kept on its ground ({@link SafePush#keptOnGround}, judged where that drift comes to rest), so a
+     * rift past an edge, over a hole or lava draws it to the edge and no farther. One in the air or swimming is left alone,
+     * but for one that never falls (a vex, a phantom, a ghast), which no ground holds up.
+     */
     private static void pull(ServerPlayer p, Vec3 at) {
         for (LivingEntity e : AbilityTargets.monstersNear(p, at, RIFT_RADIUS)) {
-            if (AbilityTargets.boss(e)) continue;
+            if (AbilityTargets.boss(e) || !e.onGround() && SafePush.falls(e) || !nearest(p, at, e)) continue;
             Vec3 to = new Vec3(at.x - e.getX(), 0, at.z - e.getZ());
-            if (to.lengthSqr() < 0.36) continue;
-            Vec3 v = SafePush.of(e, to.normalize().scale(RIFT_PULL));
-            e.push(v.x, v.y, v.z);
+            if (to.lengthSqr() < RIFT_DEAD_ZONE * RIFT_DEAD_ZONE) continue;
+            Vec3 dir = to.normalize();
+            double s = pullOn(e, dir);
+            if (s <= 0) continue;
+            Vec3 u = e.getDeltaMovement(), v = new Vec3(u.x + dir.x * s, 0, u.z + dir.z * s);
+            if (e.onGround()) v = SafePush.keptOnGround(e, v);
+            e.setDeltaMovement(v.x, u.y, v.z);
+            e.hasImpulse = true;
             e.hurtMarked = true;
         }
+    }
+
+    /**
+     * This tick's pull on {@code e} along {@code dir} (across): {@link #RIFT_PULL} on land, and wherever else it is (ice,
+     * water, lava, the air) the push that settles where that settles on land (LANE-GUIDE trap 10: a pull a tick settles at
+     * {@code p f / (1 - f)} with the victim's friction f, so the same push would fling it across ice); never past
+     * {@link #RIFT_MAX_SPEED} toward the rift with the speed {@code e} already has (none at all once it is that fast).
+     */
+    private static double pullOn(LivingEntity e, Vec3 dir) {
+        double f = Mth.clamp(SafePush.pullFriction(e), SafePush.MIN_PULL_FRICTION, SafePush.MAX_PULL_FRICTION);
+        double settled = RIFT_PULL * SafePush.LAND_FRICTION / (1 - SafePush.LAND_FRICTION);
+        return Math.min(settled * (1 - f) / f, RIFT_MAX_SPEED - e.getDeltaMovement().dot(dir));
+    }
+
+    /**
+     * Whether {@code p}'s rift at {@code at} is the open rift nearest {@code e} in its level, so a monster within reach of
+     * several takes one pull a tick, from the nearest (a tie goes to the owner whose id sorts first).
+     */
+    private static boolean nearest(ServerPlayer p, Vec3 at, LivingEntity e) {
+        double d = e.getBoundingBox().distanceToSqr(at);
+        for (UUID id : RIFTS.keySet()) {
+            if (id.equals(p.getUUID())) continue;
+            ServerPlayer o = p.server.getPlayerList().getPlayer(id);
+            Vec3 other = o == null || o.level() != p.level() ? null : riftAt(o);
+            if (other == null) continue;
+            double d2 = e.getBoundingBox().distanceToSqr(other);
+            if (d2 < d || d2 == d && id.compareTo(p.getUUID()) < 0) return false;
+        }
+        return true;
+    }
+
+    /** Taking the set off closes the wearer's rift: only a wearer's ticks pull, so it would only stand in another rift's way. */
+    @Override
+    public void onUnequip(ServerPlayer p) {
+        RIFTS.remove(p.getUUID());
     }
 
     /** A player who logs out leaves no rift's spot and no footing behind (its stamps go at the logout too: PlayerStamps). */
@@ -154,12 +217,15 @@ public class VoidAbilities implements ArmorAbility {
         int stage = ArmorStages.setStage(p);
         if (!lastDash.ready(p, now, dashCooldown(stage))) return;
         lastDash.stamp(p, now);
-        // Set stage IV of a worn Void set: the dash leaves a rift where it started (never an Ascendant wearer's).
-        if (stage >= 4 && ArmorSets.fullSet(p) == SetId.VOID) {
+        // Set stage IV of a worn Void set: the dash leaves a rift where it started (never an Ascendant wearer's), one every
+        // RIFT_GAP ticks at most.
+        if (stage >= 4 && ArmorSets.fullSet(p) == SetId.VOID && RIFT_OPENED.ready(p, now, RIFT_GAP)) {
             RIFTS.put(p.getUUID(), new Rift(p.level().dimension(), p.position()));
             RIFT_OPENED.stamp(p, now);
-            PlayerFx.send(p, Fx2.volume(p.position(), 1.2, 2.4, RIFT_TICKS).material(Fx2.Material.VOID).color(VOID_COLOR).with(Fx2.VORTEX));
-            PlayerFx.send(p, Fx2.pool(p.position(), RIFT_RADIUS, RIFT_TICKS).inner(RIFT_RADIUS - 0.8).material(Fx2.Material.NEBULA).color(VOID_COLOR));
+            PlayerFx.send(p, Fx2.volume(p.position(), 1.2, 2.4, RIFT_TICKS).material(Fx2.Material.VOID).color(VOID_COLOR)
+                    .with(Fx2.VORTEX));
+            PlayerFx.send(p, Fx2.pool(p.position(), RIFT_RADIUS, RIFT_TICKS).inner(RIFT_RADIUS - 0.8)
+                    .material(Fx2.Material.NEBULA).color(VOID_COLOR));
         }
         Vec3 look = p.getLookAngle();
         p.setDeltaMovement(look.x * 2.4, Math.max(0.2, look.y * 1.4), look.z * 2.4);
@@ -169,14 +235,15 @@ public class VoidAbilities implements ArmorAbility {
         p.serverLevel().playSound(null, p.blockPosition(), SoundEvents.ENDER_DRAGON_FLAP, SoundSource.PLAYERS, 0.8f, 1.6f);
         if (stage >= 3) {
             // Set stage III: the dash tears through the monsters it passes.
-            java.util.Set<UUID> hit = new java.util.HashSet<>();
+            Set<UUID> hit = new HashSet<>();
             for (int t = 1; t <= 8; t++) {
-                com.celestialascent.core.Scheduler.later(p.serverLevel(), t, () -> {
+                Scheduler.later(p.serverLevel(), t, () -> {
                     if (!p.isAlive()) return;
                     for (var e : p.level().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(1.2),
-                            e -> e != p && e instanceof net.minecraft.world.entity.monster.Enemy && hit.add(e.getUUID()))) {
+                            e -> e != p && e instanceof Enemy && hit.add(e.getUUID()))) {
                         e.hurt(p.damageSources().playerAttack(p), 5);
-                        p.serverLevel().sendParticles(ParticleTypes.REVERSE_PORTAL, e.getX(), e.getY() + 1, e.getZ(), 20, 0.3, 0.5, 0.3, 0.2);
+                        p.serverLevel().sendParticles(ParticleTypes.REVERSE_PORTAL, e.getX(), e.getY() + 1, e.getZ(),
+                                20, 0.3, 0.5, 0.3, 0.2);
                     }
                 });
             }
@@ -185,35 +252,35 @@ public class VoidAbilities implements ArmorAbility {
 
     /**
      * Invulnerable for a moment after the dash, as vanilla's invulnerability is: to everything but what bypasses it
-     * (falling out of the world, {@code /kill}) and a creative player's hits; and so for 3 s after a Void Shroud. Never from
-     * a stamp of a later clock (another world's).
+     * (falling out of the world, {@code /kill}) and a creative player's hits. For 3 s after a Void Shroud the same, but
+     * fixed costs come through too, as the stage ward lets them pass (damage that bypasses effects: the Zenith fall
+     * rescue's fifth, the Void realm's, starvation). Never from a stamp of a later clock (another world's).
      */
     @Override
     public boolean invulnerableTo(ServerPlayer p, DamageSource source) {
+        if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || source.isCreativePlayer()) return false;
         long now = p.level().getGameTime();
-        boolean dash = lastDash.within(p, now, DASH_INVULNERABLE), shroud = SHROUDED.within(p, now, SHROUD_TICKS);
-        return (dash || shroud) && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !source.isCreativePlayer();
+        if (lastDash.within(p, now, DASH_INVULNERABLE)) return true;
+        return SHROUDED.within(p, now, SHROUD_TICKS) && !source.is(DamageTypeTags.BYPASSES_EFFECTS);
     }
 
     /**
      * Void Shroud: at set stage V of a worn Void set, a death (not by damage that bypasses invulnerability, and only once a
      * held totem has had its turn: vanilla checks it before the death) becomes {@link #SHROUD_HEALTH} of max health and
      * {@link #SHROUD_TICKS} of intangibility ({@link #invulnerableTo}), once every {@link #SHROUD_COOLDOWN} ticks, the time
-     * kept in the player's persisted data ({@link #SHROUD_KEY}; a time later than now, another world's, counts as none).
-     * HIGH: before the Trial's own listener (LOWEST, which skips a cancelled death), so a player in a run stays in it with
-     * everything.
+     * kept in the player's persisted data ({@link #SHROUD_KEY}, read by {@link #sinceShroud}). HIGH: before the Trial's own
+     * listener (LOWEST, which skips a cancelled death), so a player in a run stays in it with everything. Like any hook on
+     * the death it comes after the death's sound (vanilla's hurt plays it) and its game event (sent before NeoForge's death
+     * event): a Shroud sounds like a death, then the Enderman's call follows.
      */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void shroud(LivingDeathEvent e) {
         if (!(e.getEntity() instanceof ServerPlayer p) || e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
         if (ArmorSets.fullSet(p) != SetId.VOID || ArmorStages.setStage(p) < 5) return;
         long now = p.level().getGameTime();
+        if (sinceShroud(p, now) < SHROUD_COOLDOWN) return;
         // The persisted part of the player's data, which NeoForge copies to the respawned player (ServerPlayer.restoreFrom).
         CompoundTag data = p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
-        if (data.contains(SHROUD_KEY)) {
-            long since = now - data.getLong(SHROUD_KEY);
-            if (since >= 0 && since < SHROUD_COOLDOWN) return;
-        }
         data.putLong(SHROUD_KEY, now);
         p.getPersistentData().put(Player.PERSISTED_NBT_TAG, data);
         e.setCanceled(true);
@@ -221,6 +288,26 @@ public class VoidAbilities implements ArmorAbility {
         SHROUDED.stamp(p, now);
         PlayerFx.send(p, Fx2.dome(p.position().add(0, 0.1, 0), 1.6, SHROUD_TICKS).material(Fx2.Material.VOID).color(VOID_COLOR));
         p.serverLevel().playSound(null, p.blockPosition(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 1f, 0.4f);
+    }
+
+    /**
+     * Ticks since the player's last Void Shroud (its persisted {@link #SHROUD_KEY}), {@link Long#MAX_VALUE} with none. A
+     * time later than {@code now} (player data saved after its world's time, or carried over from a world whose clock was
+     * further on) counts as none and is dropped: kept, it would lock the Shroud for up to 5 minutes once the clock passed it.
+     */
+    private static long sinceShroud(ServerPlayer p, long now) {
+        CompoundTag data = p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
+        if (!data.contains(SHROUD_KEY)) return Long.MAX_VALUE;
+        long since = now - data.getLong(SHROUD_KEY);
+        if (since >= 0) return since;
+        data.remove(SHROUD_KEY);
+        return Long.MAX_VALUE;
+    }
+
+    /** A player's Shroud time of a later clock is dropped as it logs in ({@link #sinceShroud}), before that clock comes. */
+    @SubscribeEvent
+    public static void onLogin(PlayerEvent.PlayerLoggedInEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p) sinceShroud(p, p.level().getGameTime());
     }
 
     /** The Void 2-piece (spec §2.1): immune to Darkness (removed each tick, as the full set does). */

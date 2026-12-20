@@ -4,12 +4,15 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.VoidAbilities;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
+import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.trial.TrialRun;
 import com.celestialascent.trial.TrialStash;
+import com.celestialascent.zenith.FallRescue;
+import com.celestialascent.zenith.ZenithFallDamage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -18,16 +21,22 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** The Void set's stage IV and V abilities (spec §2.2): the Void Rift and the Void Shroud, and their limits. */
 @GameTestHolder(CelestialAscent.MODID)
@@ -55,31 +64,93 @@ public final class VoidStageTests {
         return p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
     }
 
+    /** Writes the time of the player's last Void Shroud into its persisted data, as a Shroud at {@code at} would. */
+    static void lastShroud(ServerPlayer p, long at) {
+        CompoundTag data = persisted(p);
+        data.putLong(VoidAbilities.SHROUD_KEY, at);
+        p.getPersistentData().put(Player.PERSISTED_NBT_TAG, data);
+    }
+
+    /** A NoAi zombie standing on the floor (a NoAi mob never moves, so the test says it stands: the rift pulls only those). */
+    static Zombie standingZombie(GameTestHelper h, Vec3 at) {
+        Zombie z = h.spawn(EntityType.ZOMBIE, at);
+        z.setNoAi(true);
+        z.setOnGround(true);
+        return z;
+    }
+
+    /** The height of the rift's platform blocks, inside the template: their top 4 blocks over the floor's. */
+    static final int EDGE_Y = 5;
+
     /**
      * Void Rift (set stage IV): the dash leaves a rift at its start for 2 s; each of the player's set ticks pulls a monster
-     * within 5 blocks toward it, never a boss; its look is a void vortex; none for an Ascendant wearer's dash.
+     * standing within 5 blocks toward it, not one just outside them (its box 5.2 off), never a boss; its look is a void
+     * vortex; none for an Ascendant wearer's dash. Rifts never add up: a monster within reach of two takes one pull, from
+     * the nearest (another wearer's, 2 blocks off). A logout takes the rift's spot with it (a stamp forged after the
+     * logout finds none). One rift every 5 s (decision R15): a dash 50 ticks after it works but opens none; one 100 ticks
+     * after it opens one. That one opens a block past a platform's edge, over open air (the dash then carries its player
+     * off), with a husk (a zombie the sun does not burn, its physics running) 4 blocks from the edge; so does another
+     * wearer's at the same time, far off, at a platform of packed ice (where the land's pull, unscaled, would fling the
+     * husk across). The pull keeps each husk's whole drift on its ground, so after the rifts' 2 s each stands near its
+     * edge, on its platform, on its side. One flat schedule, registered at setup; the cleanup (players, mobs, the
+     * platforms) runs however the test ends.
      */
-    @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 100)
+    @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 160)
     public static void voidRiftPullsMonstersIn(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
         ServerPlayer asc = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 12.5));
-        Zombie zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(5, 2, 8));
-        zombie.setNoAi(true);
+        ServerPlayer other = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 8.5));
+        ServerPlayer iced = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 4.5));
+        Zombie zombie = standingZombie(h, new Vec3(5.5, 2, 8.5)), outside = standingZombie(h, new Vec3(14, 2, 8.5));
         SentinelConstruct boss = h.spawn(Empire.SENTINEL.get(), new BlockPos(8, 2, 4));
         boss.setNoAi(true);
         boss.skipIntro();
+        Map<BlockPos, BlockState> before = new HashMap<>();
+        for (int x = 0; x <= 4; x++) { // two platforms, 4 blocks over the floor: stone to its +x edge at x 5, at z 0 to 3;
+            for (int z = 0; z <= 2; z++) { // packed ice from its -x edge at x 7, at z 13 to 16
+                for (BlockPos b : List.of(new BlockPos(x, EDGE_Y, z), new BlockPos(x + 7, EDGE_Y, z + 13))) {
+                    before.put(b, h.getBlockState(b));
+                    h.setBlock(b, b.getX() < 5 ? Blocks.STONE : Blocks.PACKED_ICE);
+                }
+            }
+        }
+        Husk onStone = h.spawnWithNoFreeWill(EntityType.HUSK, new Vec3(1, EDGE_Y + 1, 1.5));
+        Husk onIce = h.spawnWithNoFreeWill(EntityType.HUSK, new Vec3(11, EDGE_Y + 1, 14.5));
+        TrialTestKit.afterTest(h, () -> {
+            CoreTests.removePlayers(h, p, asc, other, iced);
+            for (var e : List.of(zombie, outside, boss, onStone, onIce)) e.discard();
+            before.forEach(h::setBlock);
+        });
         wearVoid(p, 4);
+        wearVoid(other, 4);
+        wearVoid(iced, 4);
         int fx = PlayerFx.sentBy(p).size();
         ArmorSets.onKey(p, 0);
         Vec3 rift = VoidAbilities.riftAt(p);
         h.assertTrue(rift != null, "the dash left a rift");
-        h.assertTrue(PlayerFx.sentBy(p).subList(fx, PlayerFx.sentBy(p).size()).stream().anyMatch(s -> s.spec().material() == Fx2.Material.VOID), "its void look");
-        zombie.setDeltaMovement(Vec3.ZERO);
-        boss.setDeltaMovement(Vec3.ZERO);
+        h.assertTrue(PlayerFx.sentBy(p).subList(fx, PlayerFx.sentBy(p).size()).stream().anyMatch(s -> s.spec().material() == Fx2.Material.VOID),
+                "its void look");
+        for (var e : List.of(zombie, outside, boss)) e.setDeltaMovement(Vec3.ZERO);
         tick(p);
         Vec3 toward = rift.subtract(zombie.position());
-        h.assertTrue(zombie.getDeltaMovement().horizontalDistance() > 0.1 && zombie.getDeltaMovement().dot(toward) > 0, "the zombie is pulled toward it");
+        h.assertTrue(zombie.getDeltaMovement().horizontalDistance() > 0.1 && zombie.getDeltaMovement().dot(toward) > 0,
+                "the zombie is pulled toward it");
+        h.assertTrue(outside.getDeltaMovement().horizontalDistance() < 1e-6, "one just outside the 5 blocks is not");
         h.assertTrue(boss.getDeltaMovement().horizontalDistance() < 1e-6, "a boss is never pulled");
+        ArmorSets.onKey(other, 0);
+        Vec3 nearer = VoidAbilities.riftAt(other);
+        h.assertTrue(nearer != null && nearer.distanceTo(zombie.position()) < rift.distanceTo(zombie.position()),
+                "another wearer's rift, nearer the zombie");
+        zombie.setDeltaMovement(Vec3.ZERO);
+        tick(p);
+        tick(other);
+        Vec3 once = nearer.subtract(zombie.position()).multiply(1, 0, 1).normalize().scale(VoidAbilities.RIFT_PULL);
+        h.assertTrue(zombie.getDeltaMovement().distanceTo(once) < 1e-4,
+                "within reach of two rifts: one pull, from the nearest, not one from each: " + zombie.getDeltaMovement());
+        CoreTests.removePlayers(h, other);
+        PlayerStamps.stampEverywhere(other, h.getLevel().getGameTime()); // a rift stamp forged after the logout
+        h.assertTrue(VoidAbilities.riftAt(other) == null, "a logout takes the rift's spot with it");
+        PlayerStamps.onLogout(new PlayerEvent.PlayerLoggedOutEvent(other)); // the forged stamps go again
         TitanStageTests.wearAscendant(asc, 5);
         asc.setShiftKeyDown(true);
         ArmorSets.onKey(asc, 0);
@@ -88,26 +159,65 @@ public final class VoidStageTests {
             zombie.setDeltaMovement(Vec3.ZERO);
             tick(p);
             h.assertTrue(VoidAbilities.riftAt(p) == null && zombie.getDeltaMovement().horizontalDistance() < 1e-6, "after 2 s it is gone");
-            CoreTests.cleanUp(h, boss, p);
-            CoreTests.removePlayers(h, asc);
-            zombie.discard();
+        });
+        h.runAfterDelay(50, () -> {
+            h.assertFalse(p.isInvulnerableTo(p.damageSources().generic()), "50 ticks on, before the next dash: tangible");
+            ArmorSets.onKey(p, 0);
+            h.assertTrue(p.isInvulnerableTo(p.damageSources().generic()), "50 ticks after the rift the dash itself works");
+            h.assertTrue(VoidAbilities.riftAt(p) == null, "but opens no rift: one every 5 s");
+        });
+        h.runAfterDelay(VoidAbilities.RIFT_GAP, () -> {
+            h.assertTrue(onStone.onGround() && onIce.onGround(), "the husks stand on their platforms");
+            p.moveTo(h.absoluteVec(new Vec3(6, EDGE_Y + 1, 1.5))); // a block past the stone's edge, open air under it
+            ArmorSets.onKey(p, 0);
+            h.assertTrue(VoidAbilities.riftAt(p) != null, "100 ticks after the rift a dash opens one again");
+            p.moveTo(h.absoluteVec(new Vec3(8.5, 2, 8.5))); // the dash carries it off
+            iced.moveTo(h.absoluteVec(new Vec3(6, EDGE_Y + 1, 14.5))); // a block past the ice's edge
+            ArmorSets.onKey(iced, 0);
+            h.assertTrue(VoidAbilities.riftAt(iced) != null, "the other wearer's rift at the ice");
+            iced.moveTo(h.absoluteVec(new Vec3(12.5, 2, 4.5)));
+            tick(p);
+            tick(iced);
+        });
+        for (int t = 1; t < VoidAbilities.RIFT_TICKS; t++) {
+            h.runAfterDelay(VoidAbilities.RIFT_GAP + t, () -> {
+                tick(p);
+                tick(iced);
+            });
+        }
+        h.runAfterDelay(VoidAbilities.RIFT_GAP + VoidAbilities.RIFT_TICKS + 1, () -> {
+            tick(p);
+            tick(iced);
+            h.assertTrue(VoidAbilities.riftAt(p) == null && VoidAbilities.riftAt(iced) == null, "the edges' rifts are gone after 2 s");
+            Vec3 stone = h.relativeVec(onStone.position()), ice = h.relativeVec(onIce.position());
+            h.assertTrue(stone.x > 4 && ice.x < 8, "the husks were pulled to the edges: " + stone + ", " + ice);
+            h.assertTrue(onStone.onGround() && Math.abs(stone.y - (EDGE_Y + 1)) < 1e-6 && stone.x < 5,
+                    "the stone's husk stands on its platform, on its side of the edge: " + stone);
+            h.assertTrue(onIce.onGround() && Math.abs(ice.y - (EDGE_Y + 1)) < 1e-6 && ice.x > 7,
+                    "the ice's husk stands on its platform, on its side of the edge: " + ice);
             h.succeed();
         });
     }
 
     /**
-     * Void Shroud (set stage V): a death becomes 30 % of max health and 3 s of intangibility (all but what bypasses
-     * invulnerability); once every 5 minutes, kept in the player's persisted data (saved with the player, copied to a
-     * respawned one); a second death within those minutes is a death; /kill is never undone.
+     * Void Shroud (set stage V): a death becomes 30 % of max health and 3 s of intangibility, to all but what bypasses
+     * invulnerability and fixed costs (decision R16: a fall rescue's fifth is still paid); once every 5 minutes, ready
+     * again after exactly 5 minutes and not a tick before; kept in the player's persisted data (saved with the player,
+     * copied to the respawned one through restoreFrom); a time of a later clock is dropped at login, and at a death counts
+     * as none; a second death within those minutes is a death; /kill is never undone. The cleanup runs however the test
+     * ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 100)
     public static void voidShroudCheatsDeathOnceInFiveMinutes(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
         ServerPlayer four = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 12.5));
         ServerPlayer killed = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
-        Bosses2Tests.hurtable(p);
-        Bosses2Tests.hurtable(four);
-        Bosses2Tests.hurtable(killed);
+        ServerPlayer ready = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 4.5));
+        ServerPlayer early = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 12.5));
+        ServerPlayer later = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 12.5));
+        ServerPlayer reborn = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        TrialTestKit.afterTest(h, () -> CoreTests.removePlayers(h, p, four, killed, ready, early, later, reborn));
+        for (ServerPlayer q : List.of(p, four, killed, ready, early, later)) Bosses2Tests.hurtable(q);
         wearVoid(four, 4);
         four.hurt(four.damageSources().generic(), 1000);
         h.assertTrue(four.isDeadOrDying(), "set stage IV: a death");
@@ -118,21 +228,43 @@ public final class VoidStageTests {
         GearScoreTests.near(h, p.getMaxHealth() * 0.3, p.getHealth(), 1e-3, "30 % of max health");
         h.assertTrue(p.isInvulnerableTo(p.damageSources().generic()), "intangible");
         h.assertFalse(p.isInvulnerableTo(p.damageSources().genericKill()), "but not to what bypasses invulnerability");
-        CoreTests.eq(h, when, persisted(p).getLong(VoidAbilities.SHROUD_KEY), "the time kept in its persisted data (a death keeps it too)");
+        CoreTests.eq(h, when, persisted(p).getLong(VoidAbilities.SHROUD_KEY), "the time kept in its persisted data");
         h.assertFalse(p.getPersistentData().contains(VoidAbilities.SHROUD_KEY), "not at the persistent data's top level (a death would lose it)");
         CompoundTag saved = new CompoundTag();
         p.saveWithoutId(saved);
         CoreTests.eq(h, when, saved.getCompound("NeoForgeData").getCompound(Player.PERSISTED_NBT_TAG).getLong(VoidAbilities.SHROUD_KEY),
                 "saved with the player: a logout keeps it");
+        reborn.restoreFrom(p, false); // what PlayerList.respawn does after a death
+        CoreTests.eq(h, when, persisted(reborn).getLong(VoidAbilities.SHROUD_KEY), "copied to the respawned player: a death keeps it");
+        h.assertFalse(p.isInvulnerableTo(ZenithFallDamage.of(h.getLevel())), "intangible, but not to a fixed cost");
+        float health = p.getHealth();
+        FallRescue.pay(p);
+        GearScoreTests.near(h, health - Math.min(p.getMaxHealth() / 5, health - 1), p.getHealth(), 1e-3,
+                "a fall rescue during the 3 s still costs its fifth");
         wearVoid(killed, 5);
         killed.hurt(killed.damageSources().genericKill(), Float.MAX_VALUE);
         h.assertTrue(killed.isDeadOrDying(), "/kill is never undone");
+        wearVoid(ready, 5);
+        lastShroud(ready, when - VoidAbilities.SHROUD_COOLDOWN);
+        ready.hurt(ready.damageSources().generic(), 1000);
+        h.assertTrue(ready.isAlive() && persisted(ready).getLong(VoidAbilities.SHROUD_KEY) == when, "5 minutes after the last Shroud: a Shroud");
+        wearVoid(early, 5);
+        lastShroud(early, when - VoidAbilities.SHROUD_COOLDOWN + 1);
+        early.hurt(early.damageSources().generic(), 1000);
+        h.assertTrue(early.isDeadOrDying(), "a tick before the 5 minutes are up: a death");
+        wearVoid(later, 5);
+        lastShroud(later, when + 100);
+        VoidAbilities.onLogin(new PlayerEvent.PlayerLoggedInEvent(later));
+        h.assertFalse(persisted(later).contains(VoidAbilities.SHROUD_KEY), "a time of a later clock is dropped at login");
+        lastShroud(later, when + 100);
+        later.hurt(later.damageSources().generic(), 1000);
+        h.assertTrue(later.isAlive() && persisted(later).getLong(VoidAbilities.SHROUD_KEY) == when,
+                "at a death it counts as none: a Shroud, which keeps its own time");
         h.runAfterDelay(VoidAbilities.SHROUD_TICKS + 1, () -> {
             h.assertFalse(p.isInvulnerableTo(p.damageSources().generic()), "3 s later: tangible again");
             p.invulnerableTime = 0;
             p.hurt(p.damageSources().generic(), 1000);
             h.assertTrue(p.isDeadOrDying(), "a second death within 5 minutes is a death");
-            CoreTests.removePlayers(h, p, four, killed);
             h.succeed();
         });
     }

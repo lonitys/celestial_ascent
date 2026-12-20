@@ -136,9 +136,9 @@ public class AlliedSentinel extends PathfinderMob implements GeoEntity, PlayerAl
      * blocks off the owner's, each tried at the owner's height, one up and one down. A spot is taken if it is walkable (a
      * solid floor, no fluid, fire or other harm: WalkNodeEvaluator's WALKABLE; no leaves underfoot) and the sentinel's box
      * there is free of blocks and of the other sentinels, so each comes to a spot of its own. Returns whether it found one;
-     * with none it stays where it is.
+     * with none it stays where it is. Public for the tests.
      */
-    boolean comeOver(ServerPlayer o) {
+    public boolean comeOver(ServerPlayer o) {
         BlockPos at = o.blockPosition();
         for (int i = 0; i < 10; i++) {
             int dx = random.nextIntBetweenInclusive(-3, 3), dz = random.nextIntBetweenInclusive(-3, 3);

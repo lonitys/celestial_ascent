@@ -31,14 +31,18 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /** The Imperial set's stage IV and V abilities (spec §2.2): the Afterimage, Imperial Command, and their limits. */
 @GameTestHolder(CelestialAscent.MODID)
@@ -61,13 +65,20 @@ public final class ImperialStageTests {
         return h.getLevel().getEntitiesOfClass(type, new AABB(p.blockPosition()).inflate(16), a -> p.getUUID().equals(a.allyOwner()));
     }
 
+    /** Sets a block of the test, keeping the first state it had in {@code before}, for the cleanup to put back. */
+    static void set(GameTestHelper h, Map<BlockPos, BlockState> before, BlockPos pos, Block block) {
+        before.putIfAbsent(pos, h.getBlockState(pos));
+        h.setBlock(pos, block);
+    }
+
     /**
      * Afterimage (set stage IV): a blink leaves an image at its start; a monster that targets the player targets the image
      * from its next tick, for 3 s, and so does a mob that keeps its target in its brain (a hoglin, its AI running: its
      * brain keeps the image); the image is not saved and leaves its look through PlayerFx. One image every 5 s
      * (ImperialAbilities.IMAGE_GAP): a blink 60 ticks after the image works but leaves none; a blink 100 ticks after one
      * leaves one (a second wearer: the first one's blink 60 ticks on keeps its blink cooling past 100). The steps are
-     * registered at setup, one flat schedule (LANE-GUIDE §8: never a callback registered inside a callback).
+     * registered at setup, one flat schedule (LANE-GUIDE §8: never a callback registered inside a callback); the cleanup
+     * runs however the test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = IMPERIAL, timeoutTicks = 200)
     public static void afterimageLuresMonstersForThreeSeconds(GameTestHelper h) {
@@ -78,6 +89,13 @@ public final class ImperialStageTests {
         Hoglin hoglin = h.spawn(EntityType.HOGLIN, new BlockPos(13, 2, 3));
         hoglin.setNoAi(true);
         hoglin.setImmuneToZombification(true);
+        Afterimage[] image = {null, null};
+        TrialTestKit.afterTest(h, () -> {
+            CoreTests.removePlayers(h, p, q);
+            zombie.discard();
+            hoglin.discard();
+            for (Afterimage i : image) if (i != null) i.discard();
+        });
         wearImperial(p, 3);
         p.setXRot(90); // looking at the floor: the blink lands about where it starts
         ArmorSets.onKey(p, 0);
@@ -87,7 +105,6 @@ public final class ImperialStageTests {
         q.setXRot(90);
         zombie.setTarget(p);
         int fx = PlayerFx.sentBy(p).size(), blink = ImperialAbilities.cooldown(3) + 1; // the stage III blink's cooldown waited out
-        Afterimage[] image = {null, null};
         h.runAfterDelay(blink, () -> {
             hoglin.setNoAi(false); // its brain runs from here on
             hoglin.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, p); // its target is its brain's (Mob.getTargetFromBrain)
@@ -121,8 +138,6 @@ public final class ImperialStageTests {
             ArmorSets.onKey(q, 0);
             List<Afterimage> images = alliesOf(h, Afterimage.class, q);
             h.assertTrue(images.size() == 1 && images.get(0) != image[1], "100 ticks after an image, a blink leaves one again: " + images);
-            CoreTests.removePlayers(h, p, q);
-            zombie.discard();
             h.succeed();
         });
     }
@@ -163,7 +178,8 @@ public final class ImperialStageTests {
     /**
      * The limits: a boss keeps its target, and so does the Wither, whose own code takes any target it is given (only the
      * lure's boss filter keeps it); the image is no ally the owner can strike; an Ascendant wearer's blink leaves none; the
-     * image goes when its owner goes to another level (its tick finds no owner in its own).
+     * image goes when its owner goes to another level (its tick finds no owner in its own). The cleanup (players, the boss,
+     * the Wither and its boss bar, the image) runs however the test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = IMPERIAL)
     public static void afterimageNeverFoolsABoss(GameTestHelper h) {
@@ -180,6 +196,12 @@ public final class ImperialStageTests {
         boss.setTarget(p);
         wither.setTarget(p);
         Afterimage image = Afterimage.leave(p);
+        TrialTestKit.afterTest(h, () -> {
+            CoreTests.cleanUp(h, boss, p);
+            CoreTests.removePlayers(h, asc);
+            wither.discard();
+            image.discard();
+        });
         TitanStageTests.wearAscendant(asc, 5);
         asc.setXRot(90);
         ArmorSets.onKey(asc, 0);
@@ -195,10 +217,6 @@ public final class ImperialStageTests {
         });
         h.runAfterDelay(4, () -> {
             h.assertTrue(image.isRemoved(), "its owner in another level: the image goes");
-            CoreTests.cleanUp(h, boss, p);
-            CoreTests.removePlayers(h, asc);
-            wither.discard();
-            image.discard();
             h.succeed();
         });
     }
@@ -206,27 +224,37 @@ public final class ImperialStageTests {
     /**
      * Imperial Command (G at set stage V): two allied sentinels beside the owner, its own, never saved; 90 s of cooldown;
      * 30 blocks off their owner (more than 24) they come over, each to a free spot of its own beside it, never into the
-     * wall that stands one block off the owner on both sides; each lives 20 s; one goes when its owner dies (its own tick
-     * sees it), one at once when its owner logs out (the logout listener), and its image with it. A flat schedule,
-     * registered at setup.
+     * wall that stands one block off the owner on both sides. Each to a spot of its own also when both draw the same random
+     * columns (their random sources seeded alike: the second passes over the first one's spot). With the owner boxed in
+     * (no free spot 2 to 3 blocks off it) one 30 blocks off stays where it is and walks: it paths to its owner. Each lives
+     * 20 s; one goes when its owner dies (its own tick sees it), one at once when its owner logs out (the logout listener),
+     * and its image with it. A flat schedule, registered at setup; the cleanup (players, sentinels, blocks) runs however
+     * the test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = IMPERIAL)
     public static void imperialCommandCallsTwoSentinels(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
         Bosses2Tests.hurtable(p);
-        List<BlockPos> wall = new ArrayList<>(); // where a sentinel set down one block off on x and z would stand
-        for (int x = 9; x <= 10; x++) {
+        ServerPlayer[] late = {null};
+        List<AlliedSentinel> two = new ArrayList<>();
+        Map<BlockPos, BlockState> before = new HashMap<>();
+        TrialTestKit.afterTest(h, () -> {
+            CoreTests.removePlayers(h, p);
+            if (late[0] != null) CoreTests.removePlayers(h, late[0]);
+            for (AlliedSentinel s : two) s.discard();
+            before.forEach(h::setBlock);
+        });
+        for (int x = 9; x <= 10; x++) { // where a sentinel set down one block off on x and z would stand
             for (int y = 1; y <= 3; y++) {
-                for (int z = 9; z <= 10; z++) wall.add(new BlockPos(x, y, z));
+                for (int z = 9; z <= 10; z++) set(h, before, new BlockPos(x, y, z), Blocks.STONE);
             }
         }
-        for (BlockPos w : wall) h.setBlock(w, Blocks.STONE);
         wearImperial(p, 4);
         ArmorSets.onKey(p, 1);
         h.assertTrue(alliesOf(h, AlliedSentinel.class, p).isEmpty(), "set stage IV: G calls none");
         wearImperial(p, 5);
         ArmorSets.onKey(p, 1);
-        List<AlliedSentinel> two = alliesOf(h, AlliedSentinel.class, p);
+        two.addAll(alliesOf(h, AlliedSentinel.class, p));
         CoreTests.eq(h, 2, two.size(), "two sentinels");
         ArmorSets.onKey(p, 1);
         CoreTests.eq(h, 2, alliesOf(h, AlliedSentinel.class, p).size(), "cooldown: no more");
@@ -235,34 +263,64 @@ public final class ImperialStageTests {
         h.assertFalse(Empire.ALLIED_SENTINEL.get().canSerialize(), "never saved");
         h.assertTrue(two.get(0).getBbHeight() < 1.3f, "about 1.2 blocks tall");
         for (AlliedSentinel s : two) s.moveTo(s.getX(), s.getY() + 30, s.getZ()); // 30 blocks off their owner
+        Vec3 pad = h.absoluteVec(new Vec3(2.5, 32, 2.5)); // 30 blocks over the floor, on a block of its own
         h.runAfterDelay(10, () -> {
             for (AlliedSentinel s : two) {
                 h.assertTrue(s.distanceTo(p) < 5, "30 blocks off, it came over beside its owner: " + s.position());
                 h.assertTrue(h.getLevel().noCollision(s), "into free space, not into the wall: " + s.position());
             }
             h.assertFalse(two.get(0).getBoundingBox().intersects(two.get(1).getBoundingBox()), "each to a spot of its own");
+            for (AlliedSentinel s : two) {
+                s.moveTo(s.getX(), s.getY() + 30, s.getZ());
+                s.getRandom().setSeed(SPOT_SEED); // both draw the same columns, in the same order
+            }
+            h.assertTrue(two.get(0).comeOver(p) && two.get(1).comeOver(p), "with the same columns drawn, both find a spot");
+            h.assertFalse(two.get(0).getBoundingBox().intersects(two.get(1).getBoundingBox()),
+                    "the second passes over the first one's spot: " + two.get(0).position() + ", " + two.get(1).position());
             two.get(0).setLifeLeft(1);
         });
         h.runAfterDelay(13, () -> {
             h.assertTrue(two.get(0).isRemoved(), "its life over, it goes");
             h.assertFalse(two.get(1).isRemoved(), "the other one still fights");
+            AlliedSentinel s = two.get(1);
+            set(h, before, BlockPos.containing(h.relativeVec(pad)).below(), Blocks.STONE);
+            s.moveTo(pad.x, pad.y, pad.z);
+            BlockPos at = BlockPos.containing(h.relativeVec(p.position()));
+            for (int dx = -3; dx <= 3; dx++) { // the owner boxed in: every spot 2 to 3 blocks off, two high
+                for (int dz = -3; dz <= 3; dz++) {
+                    if (Math.abs(dx) < 2 && Math.abs(dz) < 2) continue;
+                    for (int dy = 0; dy <= 1; dy++) set(h, before, at.offset(dx, dy, dz), Blocks.STONE);
+                }
+            }
+            h.assertFalse(s.comeOver(p), "boxed in: no spot beside its owner");
+            h.assertTrue(s.position().distanceTo(pad) < 1e-6, "so it stays where it is");
+        });
+        h.runAfterDelay(13 + 2 * AlliedSentinel.REPATH + 2, () -> {
+            AlliedSentinel s = two.get(1);
+            h.assertTrue(s.position().distanceTo(pad) < 0.1 && s.distanceTo(p) > AlliedSentinel.CATCH_UP,
+                    "no spot, no coming over: still 30 blocks off, " + s.position());
+            CoreTests.eq(h, p.blockPosition(), s.getNavigation().getTargetPos(), "it walks: it paths to its owner");
             p.hurt(p.damageSources().genericKill(), Float.MAX_VALUE); // dead, not logged out: the sentinel's own tick sees it
         });
-        h.runAfterDelay(16, () -> {
+        h.runAfterDelay(13 + 2 * AlliedSentinel.REPATH + 5, () -> {
             h.assertTrue(two.get(1).isRemoved(), "its owner dead, it goes");
             ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+            late[0] = q;
             AlliedSentinel s = Empire.ALLIED_SENTINEL.get().create(h.getLevel());
             s.setUp(q);
             s.moveTo(q.getX(), q.getY(), q.getZ());
             h.getLevel().addFreshEntity(s);
+            two.add(s);
             Afterimage image = Afterimage.leave(q);
             CoreTests.removePlayers(h, p, q);
             h.assertTrue(s.isRemoved(), "its owner logged out: gone at once (the logout listener)");
             h.assertTrue(image.isRemoved(), "and its image with it");
-            for (BlockPos w : wall) h.setBlock(w, Blocks.AIR);
             h.succeed();
         });
     }
+
+    /** The seed both sentinels draw their spots with in {@link #imperialCommandCallsTwoSentinels}. */
+    static final long SPOT_SEED = 20261220L;
 
     /**
      * The sentinel fights for its owner: a monster that targets the owner is a threat, so is one its owner's image lured,
