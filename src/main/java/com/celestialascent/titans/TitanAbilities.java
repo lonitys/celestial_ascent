@@ -1,12 +1,20 @@
 package com.celestialascent.titans;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.armor.AbilityTargets;
 import com.celestialascent.armor.ArmorAbility;
 import com.celestialascent.armor.ArmorSets;
+import com.celestialascent.armor.ArmorStages;
+import com.celestialascent.armor.PlayerFx;
+import com.celestialascent.armor.SetId;
+import com.celestialascent.boss.SafePush;
+import com.celestialascent.core.Fx2;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
@@ -24,19 +32,39 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.NeoForgeMod;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
 import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * Elemental abilities of a full Titan set. Each element counts how many pieces carry it:
- * one piece = level I, two or more = level II.
+ * one piece = level I, two or more = level II. At set stage IV a sprinting jump's landing strikes with the worn elements
+ * (Titan Stride); at V the G key strikes with all of them at once (Primal Force).
  */
+@EventBusSubscriber(modid = CelestialAscent.MODID)
 public class TitanAbilities implements ArmorAbility {
     static final ResourceLocation SPEED = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "titan_storm_speed");
     static final ResourceLocation SWIM = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "titan_tide_swim");
+    /** Titan Stride (set stage IV): its reach, damage and the least gap between two strides (ticks). */
+    public static final double STRIDE_RADIUS = 3;
+    public static final float STRIDE_DAMAGE = 2;
+    public static final int STRIDE_GAP = 20;
+    /** Primal Force (set stage V, G): its reach, damage and cooldown (ticks). */
+    public static final double PRIMAL_RADIUS = 6;
+    public static final float PRIMAL_DAMAGE = 8;
+    public static final int PRIMAL_COOLDOWN = 900;
+    private static final Map<UUID, Long> LAST_STRIDE = new HashMap<>(), LAST_PRIMAL = new HashMap<>();
 
     /** Element levels for the worn set (overridden by Ascendant armor to grant all at II). */
     public Map<Element, Integer> levels(ServerPlayer p) {
@@ -143,6 +171,96 @@ public class TitanAbilities implements ArmorAbility {
             attacker.hurt(p.damageSources().lightningBolt(), 6);
         }
         if (magma >= 2 && !attacker.fireImmune()) attacker.igniteForSeconds(5);
+    }
+
+    /** Primal Force: G at set stage V of a worn Titan set (never an Ascendant wearer's: the gate is the worn set). */
+    @Override
+    public void onKey(ServerPlayer p, int key) {
+        if (key != 1 || ArmorSets.fullSet(p) != SetId.TITAN || ArmorStages.setStage(p) < 5) return;
+        long now = p.level().getGameTime();
+        if (now - LAST_PRIMAL.getOrDefault(p.getUUID(), -100_000L) < PRIMAL_COOLDOWN) return;
+        LAST_PRIMAL.put(p.getUUID(), now);
+        strike(p, worn(p), PRIMAL_RADIUS, PRIMAL_DAMAGE, true);
+        p.serverLevel().playSound(null, p.blockPosition(), SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 1.2f, 0.8f);
+    }
+
+    /**
+     * Titan Stride: a sprinting jump's landing (the fall a real server runs from the move packet) at set stage IV of a worn
+     * Titan set, at most once every {@link #STRIDE_GAP} ticks.
+     */
+    @SubscribeEvent
+    public static void onLand(LivingFallEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || !p.isSprinting() || e.getDistance() < 0.5f) return;
+        if (ArmorSets.fullSet(p) != SetId.TITAN || ArmorStages.setStage(p) < 4) return;
+        long now = p.level().getGameTime();
+        if (now - LAST_STRIDE.getOrDefault(p.getUUID(), -1000L) < STRIDE_GAP) return;
+        LAST_STRIDE.put(p.getUUID(), now);
+        strike(p, worn(p), STRIDE_RADIUS, STRIDE_DAMAGE, false);
+    }
+
+    /** The elements of the worn titan pieces. */
+    static Set<Element> worn(ServerPlayer p) {
+        Set<Element> out = EnumSet.noneOf(Element.class);
+        for (ItemStack s : ArmorSets.pieces(p)) {
+            Element el = TitanArmorItem.element(s);
+            if (el != null) out.add(el);
+        }
+        return out;
+    }
+
+    /**
+     * Strikes every monster within {@code radius} of the player once: {@code damage} as the player's magic (a storm piece adds
+     * 1, at Primal Force 3, as lightning), frost Slowness II (3 s, 4 s), tide a push away (0.6, 1.2; never a boss), magma
+     * fire (3 s, 5 s). Bosses take it through their own hurt (under their 8 % cap). Returns those struck.
+     */
+    static List<LivingEntity> strike(ServerPlayer p, Set<Element> elements, double radius, float damage, boolean primal) {
+        Vec3 c = p.position();
+        List<LivingEntity> hit = AbilityTargets.monstersNear(p, c, radius);
+        float total = damage + (elements.contains(Element.STORM) ? (primal ? 3 : 1) : 0);
+        for (LivingEntity e : hit) {
+            e.hurt(p.damageSources().indirectMagic(p, p), total);
+            if (elements.contains(Element.FROST)) e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, primal ? 80 : 60, 1), p);
+            if (elements.contains(Element.MAGMA) && !e.fireImmune()) e.igniteForSeconds(primal ? 5 : 3);
+            if (elements.contains(Element.TIDE) && !AbilityTargets.boss(e)) {
+                Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
+                away = away.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : away.normalize();
+                double s = primal ? 1.2 : 0.6;
+                // On top of the hit's own knockback: the two made safe together (never into the void or lava).
+                e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(away.x * s, 0.3, away.z * s)));
+                e.hasImpulse = true;
+                e.hurtMarked = true;
+            }
+        }
+        strikeFx(p, elements, radius, primal, hit);
+        return hit;
+    }
+
+    /** The strike's look: per element a ring on the ground (ice, water, lava; light for storm) and, at Primal Force, debris and bolts. */
+    private static void strikeFx(ServerPlayer p, Set<Element> elements, double radius, boolean primal, List<LivingEntity> hit) {
+        Vec3 g = p.position();
+        int ticks = primal ? 16 : 10;
+        for (Element el : elements) {
+            Fx2.Material m = switch (el) {
+                case FROST -> Fx2.Material.ICE;
+                case TIDE -> Fx2.Material.WATER;
+                case STORM -> Fx2.Material.LIGHT;
+                case MAGMA -> Fx2.Material.LAVA;
+            };
+            PlayerFx.send(p, Fx2.pool(g, radius, ticks).inner(Math.max(0.5, radius - 1.4)).height(el == Element.TIDE ? 0.45 : 0.12)
+                    .material(m).color(el.color).with(Fx2.SPREAD));
+            if (!primal) continue;
+            switch (el) {
+                case FROST -> PlayerFx.send(p, Fx2.debris(g.add(0, 0.6, 0), g, radius * 0.8, Fx2.Piece.ICE_SHARD, ticks + 4).count(18).height(2.2));
+                case MAGMA -> PlayerFx.send(p, Fx2.debris(g.add(0, 0.6, 0), g, radius * 0.8, Fx2.Piece.LAVA_BOMB, ticks + 4).count(10).height(2.5));
+                case STORM -> {
+                    // a bolt onto each monster struck (at most six), or onto the ring when there is none
+                    List<Vec3> spots = hit.isEmpty() ? List.of(g.add(radius * 0.7, 0, 0), g.add(-radius * 0.7, 0, 0))
+                            : hit.stream().limit(6).map(LivingEntity::position).toList();
+                    for (Vec3 at : spots) PlayerFx.send(p, Fx2.bolt(at.add(0, 26, 0), at, 8).color(0x9FC4FF));
+                }
+                default -> { }
+            }
+        }
     }
 
     @Override
