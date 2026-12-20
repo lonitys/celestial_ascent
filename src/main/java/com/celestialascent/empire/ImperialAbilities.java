@@ -3,15 +3,19 @@ package com.celestialascent.empire;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorAbility;
 import com.celestialascent.armor.ArmorSets;
+import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.core.Fx2;
+import com.celestialascent.evolution.StageValues;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -24,7 +28,8 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 /**
  * Imperial set: ender blink on the ability key. Range and cooldown improve with the set stage
  * (12/16/20/24/28 blocks; 5, 4, 3.2, 2.55, 2.05 s); at stage III the arrival sends out a shockwave. At set stage IV a
- * blink leaves an Afterimage; at V the G key calls two allied sentinels (Imperial Command), every 90 s.
+ * blink leaves an Afterimage, at most once every 5 s ({@link #IMAGE_GAP}); at V the G key calls two allied sentinels
+ * (Imperial Command), every 90 s.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public class ImperialAbilities implements ArmorAbility {
@@ -34,6 +39,12 @@ public class ImperialAbilities implements ArmorAbility {
     public static final int COOLDOWN_FLOOR = 20;
     /** Imperial Command's cooldown (ticks): 90 s. */
     public static final int COMMAND_COOLDOWN = 1800;
+    /**
+     * The Afterimage at most once every 5 s (ticks: 100): a blink within this long of the last image leaves none, and the
+     * blink itself works as ever. The image lasts 3 s and the blink recasts in 2.55 s at set stage IV, 2.05 s at V, so
+     * without it a wearer blinking on cooldown would keep every monster near, a boss's minions too, on an image for good.
+     */
+    public static final int IMAGE_GAP = 100;
     private static final PlayerStamps LAST_COMMAND = new PlayerStamps();
 
     /** The blink's range at a set stage: 4 blocks more a stage (spec §2.3: ranges keep growing evenly). */
@@ -43,9 +54,11 @@ public class ImperialAbilities implements ArmorAbility {
 
     /** The blink's cooldown at a set stage: a fifth less a stage, rounded, at least {@link #COOLDOWN_FLOOR} (100, 80, 64, 51, 41). */
     public static int cooldown(int setStage) {
-        return com.celestialascent.evolution.StageValues.recast(COOLDOWN, COOLDOWN_FLOOR, setStage);
+        return StageValues.recast(COOLDOWN, COOLDOWN_FLOOR, setStage);
     }
     private final PlayerStamps lastBlink = new PlayerStamps();
+    /** Each wearer's last Afterimage ({@link #IMAGE_GAP}). */
+    private final PlayerStamps lastImage = new PlayerStamps();
 
     @Override
     public void onKey(ServerPlayer p, int key) {
@@ -55,13 +68,17 @@ public class ImperialAbilities implements ArmorAbility {
         }
         if (key != 0) return;
         long now = p.level().getGameTime();
-        int stage = com.celestialascent.armor.ArmorStages.setStage(p);
+        int stage = ArmorStages.setStage(p);
         if (!lastBlink.ready(p, now, cooldown(stage))) return;
         Vec3 target = blinkTarget(p, range(stage));
         if (target == null) return;
         lastBlink.stamp(p, now);
-        // Set stage IV of a worn Imperial set: the blink leaves an Ender image where it started (never an Ascendant wearer's).
-        if (stage >= 4 && ArmorSets.fullSet(p) == SetId.IMPERIAL) Afterimage.leave(p);
+        // Set stage IV of a worn Imperial set: the blink leaves an Ender image where it started (never an Ascendant wearer's),
+        // at most once every IMAGE_GAP ticks.
+        if (stage >= 4 && ArmorSets.fullSet(p) == SetId.IMPERIAL && lastImage.ready(p, now, IMAGE_GAP)) {
+            lastImage.stamp(p, now);
+            Afterimage.leave(p);
+        }
         var level = p.serverLevel();
         level.sendParticles(ParticleTypes.PORTAL, p.getX(), p.getY() + 1, p.getZ(), 40, 0.4, 0.8, 0.4, 0.4);
         p.teleportTo(target.x, target.y, target.z);
@@ -71,8 +88,7 @@ public class ImperialAbilities implements ArmorAbility {
         if (stage >= 3) {
             // Arrival shockwave: nearby monsters are thrown back.
             level.sendParticles(ParticleTypes.DRAGON_BREATH, target.x, target.y + 0.3, target.z, 60, 1.5, 0.2, 1.5, 0.02);
-            for (var e : level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, p.getBoundingBox().inflate(3),
-                    e -> e != p && e instanceof net.minecraft.world.entity.monster.Enemy)) {
+            for (var e : level.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(3), e -> e != p && e instanceof Enemy)) {
                 e.hurt(p.damageSources().playerAttack(p), 6);
                 Vec3 away = e.position().subtract(target).normalize();
                 e.push(away.x * 1.2, 0.4, away.z * 1.2);
@@ -82,7 +98,7 @@ public class ImperialAbilities implements ArmorAbility {
 
     /** Imperial Command: G at set stage V of a worn Imperial set calls two allied sentinels beside the player, every 90 s. */
     private static void command(ServerPlayer p) {
-        if (ArmorSets.fullSet(p) != SetId.IMPERIAL || com.celestialascent.armor.ArmorStages.setStage(p) < 5) return;
+        if (ArmorSets.fullSet(p) != SetId.IMPERIAL || ArmorStages.setStage(p) < 5) return;
         long now = p.level().getGameTime();
         if (!LAST_COMMAND.ready(p, now, COMMAND_COOLDOWN)) return;
         LAST_COMMAND.stamp(p, now);

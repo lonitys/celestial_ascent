@@ -15,7 +15,10 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import org.jetbrains.annotations.Nullable;
 
@@ -23,12 +26,18 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The Imperial set's Afterimage (set stage IV, spec §2.2): an Ender image a blink leaves where it started, for
- * {@link #LIFE} ticks. Each tick, every monster within {@link #LURE_RADIUS} blocks that targets its owner targets the image
- * instead, a boss's minions too (it is a decoy, {@link #decoy}: boss.BossMinion takes it); bosses keep their target
- * ({@link AbilityTargets#boss}), and the Wither, which picks any living thing, never picks it ({@link #attackable}).
- * Nothing hurts it, not even /kill (a kill is a hurt), and nothing can pick it: it ends only with its life or its owner.
- * It is never saved. Its look is a violet nebula pillar ({@link PlayerFx}); its renderer draws nothing else.
+ * The Imperial set's Afterimage (set stage IV, spec §2.2): an Ender image a blink leaves where it started, at most once
+ * every {@link ImperialAbilities#IMAGE_GAP} ticks, for {@link #LIFE} ticks of game time (a chunk that stops ticking keeps
+ * none for later). Each tick, every monster within {@link #LURE_RADIUS} blocks that targets its owner targets the image
+ * instead, a boss's minions too (it is a decoy, {@link #decoy}: boss.BossMinion takes it). A mob that keeps its target in
+ * its brain (a hoglin, zoglin, piglin or breeze) has that memory replaced for the image's life, again whenever its brain
+ * picks the owner anew. A piglin's brain keeps only its nearest valid target and drops the image every other tick (so a
+ * piglin never turns on the owner while the image lasts, but does not go after the image either), a breeze's now and
+ * then. Never the Warden's memory: its anger picks its target. Bosses keep their target ({@link AbilityTargets#boss}),
+ * and the Wither, which picks any living thing, never picks it ({@link #attackable}).
+ * Nothing hurts it, not even /kill (a kill is a hurt), nothing pushes it, it pushes nothing, an explosion leaves it where it
+ * is, and nothing can pick it: it ends only with its life or its owner (logged out, dead, or gone to another level). It is
+ * never saved. Its look is a violet nebula pillar ({@link PlayerFx}); its renderer draws nothing else.
  */
 public class Afterimage extends LivingEntity implements PlayerAlly {
     /** Its life in ticks: 3 s. */
@@ -38,7 +47,8 @@ public class Afterimage extends LivingEntity implements PlayerAlly {
     public static final int COLOR = 0xB57CFF;
 
     private @Nullable UUID owner;
-    private int life = LIFE;
+    /** The game time it ends at. */
+    private long expires;
 
     public Afterimage(EntityType<? extends Afterimage> type, Level level) {
         super(type, level);
@@ -58,9 +68,10 @@ public class Afterimage extends LivingEntity implements PlayerAlly {
         return image;
     }
 
-    /** Its owner and its spot: where the owner stands, facing as it does. */
+    /** Its owner, its spot (where the owner stands, facing as it does) and its life from now. */
     public void setUp(ServerPlayer owner) {
         this.owner = owner.getUUID();
+        this.expires = owner.level().getGameTime() + LIFE;
         moveTo(owner.getX(), owner.getY(), owner.getZ(), owner.getYRot(), 0);
     }
 
@@ -80,18 +91,31 @@ public class Afterimage extends LivingEntity implements PlayerAlly {
         super.tick();
         if (!(level() instanceof ServerLevel sl)) return;
         ServerPlayer o = owner == null ? null : (ServerPlayer) sl.getPlayerByUUID(owner);
-        if (o == null || --life <= 0) {
+        long now = sl.getGameTime();
+        if (o == null || !o.isAlive() || now >= expires) {
             discard();
             return;
         }
         List<Mob> lured = sl.getEntitiesOfClass(Mob.class, getBoundingBox().inflate(LURE_RADIUS),
-                m -> m.isAlive() && m.getTarget() == o && !AbilityTargets.boss(m));
-        for (Mob m : lured) m.setTarget(this);
+                m -> m.isAlive() && m.getTarget() == o && !AbilityTargets.boss(m) && !(m instanceof Warden));
+        for (Mob m : lured) lure(m, o, expires - now);
     }
 
-    /** Tests: its life shortened. */
+    /**
+     * Turns {@code m} from {@code owner} to the image: a mob whose target is its brain's attack target (Mob.getTargetFromBrain)
+     * has that memory replaced for the image's {@code ticksLeft}; every other mob has its target set.
+     */
+    private void lure(Mob m, ServerPlayer owner, long ticksLeft) {
+        if (m.getBrain().isMemoryValue(MemoryModuleType.ATTACK_TARGET, owner)) {
+            m.getBrain().setMemoryWithExpiry(MemoryModuleType.ATTACK_TARGET, this, ticksLeft);
+        } else {
+            m.setTarget(this);
+        }
+    }
+
+    /** Tests: its life shortened, to {@code ticks} from now. */
     public void setLifeLeft(int ticks) {
-        life = ticks;
+        expires = level().getGameTime() + ticks;
     }
 
     @Override
@@ -110,9 +134,27 @@ public class Afterimage extends LivingEntity implements PlayerAlly {
         return false;
     }
 
+    /** A pure decoy: nothing pushes it ({@link #push}), it pushes nothing (the monsters crowding it, a player walking through). */
     @Override
     public boolean isPushable() {
         return false;
+    }
+
+    @Override
+    protected void pushEntities() {}
+
+    @Override
+    public void push(double x, double y, double z) {}
+
+    @Override
+    public boolean isPushedByFluid() {
+        return false;
+    }
+
+    /** An explosion leaves it where it is (a lured creeper's blast too). */
+    @Override
+    public boolean ignoreExplosion(Explosion explosion) {
+        return true;
     }
 
     @Override

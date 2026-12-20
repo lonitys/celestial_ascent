@@ -14,10 +14,11 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 /**
- * Who a set ability may touch (C1 decisions C.5 and R11). A boss ({@link #boss}: the mod's, the vanilla ones, other mods')
- * is never pulled (Void Rift), blinded (Supernova), pushed (a set ability's push) or fooled by a decoy (Afterimage). Every
- * ability's damage reaches a boss through its own hurt; the 8 % cap is CelestialBoss's own (CelestialBoss.hurt) and
- * nothing here widens it. A player's ally ({@link PlayerAlly}) is never hit.
+ * Who a set ability may touch. A boss ({@link #boss}: the mod's, the vanilla ones, other mods') is never pulled (Void Rift),
+ * blinded (Supernova), pushed (a set ability's push) or fooled by a decoy (Afterimage): each would take a fight's moves out
+ * of its hands, so every boss, whoever made it, is held to the same limits. Every ability's damage reaches a boss through
+ * its own hurt; the 8 % cap is CelestialBoss's own (CelestialBoss.hurt) and nothing here widens it. A player's ally
+ * ({@link PlayerAlly}) is never hit.
  *
  * <p>The First Ascendant's realm seals (ascendant.finale.RealmSeal) are out of every ability: they are no Enemy, so
  * {@link #monster} leaves them out. Their health is counted in his reference gear's melee hits within his charge's fixed

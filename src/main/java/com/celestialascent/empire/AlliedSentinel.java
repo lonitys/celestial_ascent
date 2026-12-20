@@ -2,6 +2,7 @@ package com.celestialascent.empire;
 
 import com.celestialascent.armor.AbilityTargets;
 import com.celestialascent.armor.PlayerAlly;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
@@ -20,6 +21,11 @@ import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.target.TargetGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.pathfinder.PathType;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoEntity;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
@@ -34,23 +40,29 @@ import java.util.UUID;
 
 /**
  * The Imperial set's allied sentinel construct (Imperial Command, set stage V, spec §2.2): a small construct that fights at
- * its owner's side for {@link #LIFE} ticks. It follows its owner and attacks what attacked the owner or a monster that
- * targets the owner; it never targets a player, refuses every player's damage, drops no loot and no XP, and is never saved
- * (it goes on unload, on its owner's logout or death, and at the end of its life). It is no {@code Enemy}, so the players'
- * abilities pass over it, and no player, so no boss counts it at its fight; bosses never target it (boss.CelestialBoss),
- * though their zone attacks hit it. It wears the Sentinel Construct's model at {@link #HEIGHT} blocks
- * (client.AlliedSentinelRenderer).
+ * its owner's side for {@link #LIFE} ticks of game time (a chunk that stops ticking keeps none for later). It follows its
+ * owner, coming over to a free spot beside it when far off ({@link #comeOver}), and attacks what threatens the owner
+ * ({@link #threat}); it never targets a player, refuses every player's damage, takes no lead, drops no loot and no XP, and
+ * is never saved (it goes on unload, on its owner's logout or death, and at the end of its life). It is no {@code Enemy},
+ * so the players' abilities pass over it, and no player, so no boss counts it at its fight; bosses never target it
+ * (boss.CelestialBoss), though their zone attacks hit it. It wears the Sentinel Construct's model at {@link #HEIGHT}
+ * blocks (client.AlliedSentinelRenderer).
  */
 public class AlliedSentinel extends PathfinderMob implements GeoEntity, PlayerAlly {
     /** Its life in ticks: 20 s. */
     public static final int LIFE = 400;
     public static final float HEIGHT = 1.2f, HEALTH = 30, DAMAGE = 4;
+    /** How far off its owner it comes over instead of walking (blocks). */
+    public static final double CATCH_UP = 24;
+    /** How often it paths to its owner, or looks for a spot beside it, at most (ticks), as vanilla's FollowOwnerGoal does. */
+    public static final int REPATH = 10;
     private static final RawAnimation IDLE = RawAnimation.begin().thenLoop("idle"), WALK = RawAnimation.begin().thenLoop("walk"),
             STOMP = RawAnimation.begin().thenPlay("attack.stomp");
 
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
     private @Nullable UUID owner;
-    private int life = LIFE;
+    /** The game time it ends at. */
+    private long expires;
 
     public AlliedSentinel(EntityType<? extends AlliedSentinel> type, Level level) {
         super(type, level);
@@ -62,9 +74,10 @@ public class AlliedSentinel extends PathfinderMob implements GeoEntity, PlayerAl
                 .add(Attributes.MOVEMENT_SPEED, 0.3).add(Attributes.ARMOR, 4).add(Attributes.FOLLOW_RANGE, 24);
     }
 
-    /** Its owner. */
+    /** Its owner, and its life from now. */
     public void setUp(ServerPlayer owner) {
         this.owner = owner.getUUID();
+        this.expires = owner.level().getGameTime() + LIFE;
     }
 
     @Override
@@ -76,9 +89,9 @@ public class AlliedSentinel extends PathfinderMob implements GeoEntity, PlayerAl
         return owner == null || !(level() instanceof ServerLevel sl) || !(sl.getPlayerByUUID(owner) instanceof ServerPlayer p) ? null : p;
     }
 
-    /** Tests: its life shortened. */
+    /** Tests: its life shortened, to {@code ticks} from now. */
     public void setLifeLeft(int ticks) {
-        life = ticks;
+        expires = level().getGameTime() + ticks;
     }
 
     @Override
@@ -95,17 +108,54 @@ public class AlliedSentinel extends PathfinderMob implements GeoEntity, PlayerAl
         super.tick();
         if (level().isClientSide) return;
         ServerPlayer o = ownerPlayer();
-        if (o == null || !o.isAlive() || --life <= 0) discard();
+        if (o == null || !o.isAlive() || level().getGameTime() >= expires) discard();
     }
 
-    /** Who threatens its owner: the last mob that hurt the owner, else the nearest monster within 12 blocks that targets the owner. */
+    /**
+     * Who threatens its owner: the last monster that hurt the owner, else the nearest monster within 12 blocks that targets
+     * the owner or one of the owner's decoys (a monster its Afterimage lured is still after the owner). Monsters only
+     * ({@link AbilityTargets#monster}): never a player, another player's wolf, a neutral mob that leaves the owner alone, or
+     * the owner's team mate.
+     */
     public @Nullable LivingEntity threat() {
         ServerPlayer o = ownerPlayer();
         if (o == null) return null;
         LivingEntity by = o.getLastHurtByMob();
-        if (by != null && by.isAlive() && !(by instanceof Player) && !AbilityTargets.ally(by) && by.distanceToSqr(this) < 24 * 24) return by;
-        return level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(12), m -> m.isAlive() && m.getTarget() == o && !AbilityTargets.ally(m))
+        if (AbilityTargets.monster(o, by) && by.distanceToSqr(this) < 24 * 24) return by;
+        return level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(12), m -> AbilityTargets.monster(o, m) && after(o, m.getTarget()))
                 .stream().min(Comparator.comparingDouble(this::distanceToSqr)).orElse(null);
+    }
+
+    /** Whether {@code target} is {@code o} or one of its decoys. */
+    private static boolean after(ServerPlayer o, @Nullable LivingEntity target) {
+        return target == o || AbilityTargets.decoy(target) && o.getUUID().equals(((PlayerAlly) target).allyOwner());
+    }
+
+    /**
+     * Comes over to its owner as a tamed wolf does (TamableAnimal.teleportToAroundBlockPos): up to 10 random columns 2 to 3
+     * blocks off the owner's, each tried at the owner's height, one up and one down. A spot is taken if it is walkable (a
+     * solid floor, no fluid, fire or other harm: WalkNodeEvaluator's WALKABLE; no leaves underfoot) and the sentinel's box
+     * there is free of blocks and of the other sentinels, so each comes to a spot of its own. Returns whether it found one;
+     * with none it stays where it is.
+     */
+    boolean comeOver(ServerPlayer o) {
+        BlockPos at = o.blockPosition();
+        for (int i = 0; i < 10; i++) {
+            int dx = random.nextIntBetweenInclusive(-3, 3), dz = random.nextIntBetweenInclusive(-3, 3);
+            if (Math.abs(dx) < 2 && Math.abs(dz) < 2) continue;
+            for (int dy : new int[]{0, 1, -1}) {
+                BlockPos pos = at.offset(dx, dy, dz);
+                if (WalkNodeEvaluator.getPathTypeStatic(this, pos) != PathType.WALKABLE
+                        || level().getBlockState(pos.below()).getBlock() instanceof LeavesBlock) continue;
+                Vec3 spot = Vec3.atBottomCenterOf(pos);
+                AABB box = getBoundingBox().move(spot.subtract(position()));
+                if (!level().noCollision(this, box) || !level().getEntitiesOfClass(AlliedSentinel.class, box, s -> s != this).isEmpty()) continue;
+                moveTo(spot.x, spot.y, spot.z, getYRot(), getXRot());
+                getNavigation().stop();
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -153,6 +203,12 @@ public class AlliedSentinel extends PathfinderMob implements GeoEntity, PlayerAl
         return false;
     }
 
+    /** No lead holds it away from its owner (and none would drop when it goes). */
+    @Override
+    public boolean canBeLeashed() {
+        return false;
+    }
+
     @Override
     public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
         controllers.add(new AnimationController<>(this, "main", 4, state -> state.setAndContinue(state.isMoving() ? WALK : IDLE))
@@ -164,9 +220,15 @@ public class AlliedSentinel extends PathfinderMob implements GeoEntity, PlayerAl
         return cache;
     }
 
-    /** Back to its owner: walks when more than 3 blocks off, comes over when more than 24 off; only without a target. */
+    /**
+     * Back to its owner, only without a target: walks when more than 3 blocks off; more than {@link #CATCH_UP} off, comes
+     * over to a free spot beside it ({@link #comeOver}), or walks if there is none. It paths, or looks for a spot, at most
+     * every {@link #REPATH} ticks.
+     */
     static final class FollowOwner extends Goal {
         private final AlliedSentinel s;
+        /** The game time of its next path or spot search. */
+        private long next;
 
         FollowOwner(AlliedSentinel s) {
             this.s = s;
@@ -179,17 +241,26 @@ public class AlliedSentinel extends PathfinderMob implements GeoEntity, PlayerAl
             return s.getTarget() == null && o != null && s.distanceToSqr(o) > 9;
         }
 
+        /** On while walking, and while far off: the search for a spot beside the owner goes on until one is free. */
         @Override
         public boolean canContinueToUse() {
-            return canUse() && !s.getNavigation().isDone();
+            return canUse() && (s.distanceToSqr(s.ownerPlayer()) > CATCH_UP * CATCH_UP || !s.getNavigation().isDone());
+        }
+
+        @Override
+        public void stop() {
+            s.getNavigation().stop();
         }
 
         @Override
         public void tick() {
             ServerPlayer o = s.ownerPlayer();
             if (o == null) return;
-            if (s.distanceToSqr(o) > 24 * 24) s.moveTo(o.getX() + 1, o.getY(), o.getZ() + 1, s.getYRot(), 0);
-            else s.getNavigation().moveTo(o, 1.1);
+            long now = s.level().getGameTime();
+            if (now < next) return;
+            next = now + REPATH;
+            if (s.distanceToSqr(o) > CATCH_UP * CATCH_UP && s.comeOver(o)) return;
+            s.getNavigation().moveTo(o, 1.1);
         }
     }
 
