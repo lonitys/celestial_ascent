@@ -4426,3 +4426,80 @@ The 16 beyond the plan: the low roof (the Task 4 fix), the blink's break-off (th
 - **runData** left the tree clean.
 - **Encodings:** every text file B3b changed (149 files) decodes as strict UTF-8, with no byte order mark and no U+FFFD. No working copy mixes line endings, and no committed blob has a CR.
 - **The preview jar:** `./gradlew jar -Pmod_version=2.0.0-preview13` built `build/libs/celestialascent-2.0.0-preview13.jar` from `9896cf27` (its `neoforge.mods.toml` says version 2.0.0-preview13), copied to `C:\modwork\ca_feature\preview\` (`gradle.properties` unchanged).
+
+## C1: Stages IV–V (Evolution 2.0, part one)
+
+Plan: `docs/superpowers/plans/2026-12-20-evolution-c1-stages.md`. Decisions: `docs/superpowers/plans/2026-12-20-evolution-c1-decisions.md`. Spec: `docs/superpowers/specs/2026-12-20-evolution-2-design.md` (§1, §2; §6.2–6.4 and §6.6 for C1).
+
+### Anchors at the start of C1
+
+Base commit: `fb8621d0` (B3b closed, preview13, the Evolution 2.0 spec). Full suite: 1912 tests.
+
+| Symbol | File:line |
+|---|---|
+| ArmorStages.MAX_STAGE | `src/main/java/com/celestialascent/armor/ArmorStages.java:64` |
+| ArmorStages.REQUIRED | `src/main/java/com/celestialascent/armor/ArmorStages.java:66` |
+| ArmorStages.STAGE | `src/main/java/com/celestialascent/armor/ArmorStages.java:69` |
+| ArmorStages.Evolution | `src/main/java/com/celestialascent/armor/ArmorStages.java:149` |
+| ArmorStages.titanMats | `src/main/java/com/celestialascent/armor/ArmorStages.java:179` |
+| ArmorStages.recipes | `src/main/java/com/celestialascent/armor/ArmorStages.java:190` |
+| ArmorStages.onKill | `src/main/java/com/celestialascent/armor/ArmorStages.java:290` |
+| ArmorStages.attributes | `src/main/java/com/celestialascent/armor/ArmorStages.java:316` |
+| ArmorStages.tooltip: the numeral | `src/main/java/com/celestialascent/armor/ArmorStages.java:351` |
+| CelestialArmorItem: the set_stage loop | `src/main/java/com/celestialascent/armor/CelestialArmorItem.java:64` |
+| StationBlockEntity: the evolved message | `src/main/java/com/celestialascent/core/station/StationBlockEntity.java:169` |
+| StationRecipe.Example | `src/main/java/com/celestialascent/core/station/StationRecipe.java:28` |
+| StationCategory.setRecipe | `src/main/java/com/celestialascent/compat/jei/StationCategory.java:83` |
+| CelestialJeiPlugin.registerRecipes | `src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java:98` |
+| StationScreen.renderLabels | `src/main/java/com/celestialascent/client/StationScreen.java:30` |
+| WeaponAbilities rows | `src/main/java/com/celestialascent/weapons/WeaponAbilities.java:73` |
+| WeaponAbilities.i | `src/main/java/com/celestialascent/weapons/WeaponAbilities.java:91` |
+| WeaponAbilities.starfall filter | `src/main/java/com/celestialascent/weapons/WeaponAbilities.java:226` |
+| WeaponAbilities.lookTarget filter | `src/main/java/com/celestialascent/weapons/WeaponAbilities.java:273` |
+| Weapons.attributes | `src/main/java/com/celestialascent/weapons/Weapons.java:203` |
+| BossCounters.bossHit | `src/main/java/com/celestialascent/weapons/BossCounters.java:100` |
+| ImperialAbilities.cooldown | `src/main/java/com/celestialascent/empire/ImperialAbilities.java:30` |
+| VoidAbilities: the dash cooldown | `src/main/java/com/celestialascent/abyss/VoidAbilities.java:70` |
+| StellarAbilities.onHurt: the night gate | `src/main/java/com/celestialascent/stars/StellarAbilities.java:55` |
+| TitanAbilities.levels | `src/main/java/com/celestialascent/titans/TitanAbilities.java:42` |
+| AscendantAbilities.onKey | `src/main/java/com/celestialascent/abyss/AscendantAbilities.java:84` |
+| ArmorSets.syncBonuses | `src/main/java/com/celestialascent/armor/ArmorSets.java:80` |
+| ArmorSets.onTick | `src/main/java/com/celestialascent/armor/ArmorSets.java:92` |
+| Abyss: the set bonuses | `src/main/java/com/celestialascent/abyss/Abyss.java:177` |
+| Empire: the set bonuses | `src/main/java/com/celestialascent/empire/Empire.java:207` |
+| CelestialBoss.registerGoals | `src/main/java/com/celestialascent/boss/CelestialBoss.java:1061` |
+| CelestialBoss.hurt: the 8 % cap | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3085` |
+| OneShotCap.cap | `src/main/java/com/celestialascent/boss/ascension/OneShotCap.java:91` |
+| TrialEvents.onDeath | `src/main/java/com/celestialascent/trial/TrialEvents.java:169` |
+| AscensionTier.roman | `src/main/java/com/celestialascent/boss/ascension/AscensionTier.java:66` |
+| BossReference: the first_ascendant row | `src/main/java/com/celestialascent/boss/difficulty/BossReference.java:157` |
+| StageBones.visit | `src/main/java/com/celestialascent/client/StageBones.java:21` |
+| ItemModelGen.weapons: the stage loop | `src/main/java/com/celestialascent/datagen/ItemModelGen.java:51` |
+| LangGen: set_stage | `src/main/java/com/celestialascent/datagen/LangGen.java:344` |
+| LangGen: the Spark's tooltip | `src/main/java/com/celestialascent/datagen/LangGen.java:614` |
+| GuideChapters: the evolution chapter | `src/main/java/com/celestialascent/guide/GuideChapters.java:766` |
+| GuideChapters: weapons evolution.text | `src/main/java/com/celestialascent/guide/GuideChapters.java:833` |
+| AscensionBenchTests.tierProblem | `src/main/java/com/celestialascent/test/AscensionBenchTests.java:119` |
+| BenchCompat.prepare | `src/main/java/com/celestialascent/test/BenchCompat.java:80` |
+| BossReferenceTests: Ascendant 20 + 20 | `src/main/java/com/celestialascent/test/BossReferenceTests.java:255` |
+| AscendantTextTests: the list's length | `src/main/java/com/celestialascent/test/AscendantTextTests.java:143` |
+| ArmorStageTests: nothing after stage III | `src/main/java/com/celestialascent/test/ArmorStageTests.java:73` |
+| TrialTestKit: last grid id | `src/main/java/com/celestialascent/test/TrialTestKit.java:419` |
+| Showcase: armor_stages | `src/main/java/com/celestialascent/client/Showcase.java:150` |
+| gen_weapons: the stage loop | `tools/art/gen_weapons.py:495` |
+| armorlib.Model.pack | `tools/art/armor/armorlib.py:224` |
+| stage_preview.STAGE_LABEL | `tools/art/armor/stage_preview.py:23` |
+| validate.MARGIN | `tools/art/armor/validate.py:39` |
+
+### Changed for existing gear
+
+- **Set stage II and III cooldowns** (spec §2.3, the coordinator's answer Q3): the Imperial blink 75 → 80 and 50 → 64 ticks (3.75 → 4 s, 2.5 → 3.2 s), the Void dash 60 → 64 and 40 → 51 ticks (3 → 3.2 s, 2 → 2.55 s), and so the Ascendant set's blink and dash at its set stage; stage V still ends shorter than today's stage III (blink 41, dash 33 ticks).
+
+### Decisions taken where the spec was silent
+
+The coordinator's decisions file holds the amendments (its §B) and the architecture; these are the plan's (Task 22 completes the list with the reviews' decisions):
+
+1. **The split first, then stage V** (decision C.1): the stage logic moves into `evolution/` with `MAX_STAGE` still 3 (Task 2); one task then raises it with the thresholds, the values, the weapon rows, the recast cooldowns and the stage IV/V recipes (Task 3), so no commit has a stage IV or V without its costs.
+2. **The tide, storm and magma rows continue their step** at IV and V (tide 2.5/3, storm 5/6 targets and 0.6/0.7 of the hit, magma 10/12 s): spec §1.3 says each row does, and gives no numbers for these three (the coordinator's answer Q5).
+3. **The recast formulas** (spec-given, §2.3; their change for stages II and III is listed under "Changed for existing gear"): the blink 100/80/64/51/41 ticks and the dash 80/64/51/41/33, each `round(base x 0.8^(stage-1))` with a floor (20, and 13 above the dash's 12 invulnerable ticks); the set-stage texts say the new times.
+4. **New ability damage is the player's magic** (`indirectMagic(player, player)`, as the Stellar falling stars): no weapon weakness or resistance applies, and every hit on a boss goes through `CelestialBoss.hurt` and its 8 % cap. Bosses are never pushed by a set ability's push (Titan's tide); the frost slow does reach them, as the Titan set's frost does today.
