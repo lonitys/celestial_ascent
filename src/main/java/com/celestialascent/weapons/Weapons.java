@@ -192,7 +192,7 @@ public final class Weapons {
 
     // ---- stats -------------------------------------------------------------------------------
 
-    /** Evolution stages add damage (II +1, III +2; the multitool gets mining speed instead), Tide adds knockback. */
+    /** Evolution stages add damage (evolution.StageValues, per weapon family: II +1, III +2; the multitool gets mining speed instead), Tide adds knockback. */
     @SubscribeEvent
     public static void attributes(ItemAttributeModifierEvent e) {
         ItemStack s = e.getItemStack();
@@ -200,7 +200,7 @@ public final class Weapons {
         if (w == null) return;
         int stage = ArmorStages.stage(s);
         if (stage >= 2 && w.kind().fights()) {
-            double total = WeaponTier.of(w.set()).damage(w.kind()) + (stage - 1);
+            double total = WeaponTier.of(w.set()).damage(w.kind()) + com.celestialascent.evolution.StageValues.weaponDamage(w.set(), stage);
             e.replaceModifier(Attributes.ATTACK_DAMAGE, new AttributeModifier(Item.BASE_ATTACK_DAMAGE_ID, total - 1, AttributeModifier.Operation.ADD_VALUE),
                     EquipmentSlotGroup.MAINHAND);
         }

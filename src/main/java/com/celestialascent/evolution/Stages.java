@@ -1,0 +1,117 @@
+package com.celestialascent.evolution;
+
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.armor.CelestialArmorItem;
+import com.celestialascent.armor.SetId;
+import com.celestialascent.core.CAReg;
+import com.celestialascent.weapons.CelestialWeapon;
+import com.mojang.serialization.Codec;
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.registries.DeferredHolder;
+
+/**
+ * The evolution stage of every piece of the five armour sets and every weapon and tool of the five tiers: a stage from I to
+ * {@link #MAX_STAGE} ({@link #STAGE}), and the resonance fighting fills toward the next one ({@link #RESONANCE},
+ * {@link Resonance}). Its costs are {@link EvolutionCosts}', its fixed values {@link StageValues}'. Both components keep the
+ * ids they had in armor.ArmorStages, so old saves read unchanged.
+ */
+public final class Stages {
+    private Stages() {}
+
+    public static final int MAX_STAGE = 3;
+    /** Resonance needed to leave each stage (index = the stage), up to MAX_STAGE - 1. */
+    private static final int[] REQUIRED = {0, 600, 1800};
+
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> STAGE =
+            CAReg.COMPONENTS.registerComponentType("armor_stage", b -> b.persistent(Codec.intRange(1, MAX_STAGE)).networkSynchronized(ByteBufCodecs.VAR_INT));
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> RESONANCE =
+            CAReg.COMPONENTS.registerComponentType("resonance", b -> b.persistent(Codec.intRange(0, Integer.MAX_VALUE)).networkSynchronized(ByteBufCodecs.VAR_INT));
+
+    public static boolean evolves(ItemStack s) {
+        return setOf(s.getItem()) != null;
+    }
+
+    /** The set (tier) of an evolving armour piece or weapon, or null. */
+    public static SetId setOf(Item item) {
+        if (item instanceof CelestialArmorItem a) return a.set;
+        if (item instanceof CelestialWeapon w) return w.set();
+        return null;
+    }
+
+    public static SetId setOf(ItemStack s) {
+        return setOf(s.getItem());
+    }
+
+    public static int stage(ItemStack s) {
+        return evolves(s) ? s.getOrDefault(STAGE.get(), 1) : 0;
+    }
+
+    public static int resonance(ItemStack s) {
+        return s.getOrDefault(RESONANCE.get(), 0);
+    }
+
+    /** Resonance needed for the next stage, or 0 at the last stage. */
+    public static int required(ItemStack s) {
+        int st = stage(s);
+        return st >= MAX_STAGE || st < 1 ? 0 : REQUIRED[st];
+    }
+
+    public static boolean ready(ItemStack s) {
+        return evolves(s) && stage(s) < MAX_STAGE && resonance(s) >= required(s);
+    }
+
+    /** The evolved copy: next stage, resonance spent, fully repaired. */
+    public static ItemStack evolve(ItemStack s) {
+        ItemStack out = s.copy();
+        out.set(STAGE.get(), Math.min(MAX_STAGE, stage(s) + 1));
+        out.remove(RESONANCE.get());
+        out.remove(DataComponents.DAMAGE);
+        return out;
+    }
+
+    /** Clears stage and resonance (an armour piece upgraded into the next set starts over). */
+    public static void reset(ItemStack s) {
+        s.remove(STAGE.get());
+        s.remove(RESONANCE.get());
+    }
+
+    /**
+     * The stack as the boss gear score sees it (B1 spec §2): at stage I. A stage is earned by kills (resonance, bosses above
+     * all), like the constellations, and climbing the ladder must never make a boss tougher, so nothing a stage adds counts
+     * (the weapons' damage, the armour's armour and toughness, whatever a later stage or another mod's handler reads from
+     * it). The stack itself when it carries no stage, else a copy without it: that covers every stage above I.
+     * <p>
+     * The contract for later stages: stage bonuses come from the STAGE component in an ItemAttributeModifierEvent handler
+     * (with ids {@link #isStageModifier} knows), never baked into the stack's ATTRIBUTE_MODIFIERS; otherwise the gear score
+     * would count them. A later copy step (perks, sockets) extends this one function.
+     */
+    public static ItemStack asFirstStage(ItemStack s) {
+        if (!s.has(STAGE.get())) return s;
+        ItemStack out = s.copy();
+        out.remove(STAGE.get());
+        return out;
+    }
+
+    /** The path prefix of every attribute modifier a stage adds ({@link #modifierId}; {@link #isStageModifier}). */
+    private static final String STAGE_MODIFIER = "stage_";
+
+    /** A stage modifier's id: {@code celestialascent:stage_<path>}. */
+    public static ResourceLocation modifierId(String path) {
+        return ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, STAGE_MODIFIER + path);
+    }
+
+    /**
+     * Whether an attribute modifier id is one a stage adds ({@code celestialascent:stage_...}), as
+     * {@code Constellations.isModifier} tells the constellations' ids. The boss gear score drops these from a player's own
+     * modifiers even when the item now in the slot no longer provides them (an equipment change applies a tick late). Only
+     * an item's stage gives such an id: a later stage's modifiers keep the prefix.
+     */
+    public static boolean isStageModifier(ResourceLocation id) {
+        return id.getNamespace().equals(CelestialAscent.MODID) && id.getPath().startsWith(STAGE_MODIFIER);
+    }
+}

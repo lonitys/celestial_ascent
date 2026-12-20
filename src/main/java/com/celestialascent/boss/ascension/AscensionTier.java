@@ -48,7 +48,6 @@ public enum AscensionTier {
     private static final Logger LOGGER = LogUtils.getLogger();
     /** The last bad list warned about, per key: a list that stays bad is logged once, not on every call. */
     private static final AtomicReference<List<?>> WARNED_HEALTH = new AtomicReference<>(), WARNED_DAMAGE = new AtomicReference<>();
-    private static final String[] ROMAN = {"I", "II", "III", "IV", "V"};
 
     /** 1 to 5. */
     public final int number;
@@ -64,7 +63,7 @@ public enum AscensionTier {
 
     /** The Roman numeral of a tier number, clamped to I..V (the boss bar on the client has only the number). */
     public static String roman(int number) {
-        return ROMAN[Math.max(1, Math.min(MAX, number)) - 1];
+        return com.celestialascent.evolution.Numerals.roman(number);
     }
 
     public String roman() {
