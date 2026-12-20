@@ -143,7 +143,8 @@ public final class ArmorStages {
             return;
         }
         int res = resonance(s), need = required(s);
-        int filled = Math.round(20f * res / need);
+        // Clamped: a hand-made stack may hold more resonance than its stage needs.
+        int filled = net.minecraft.util.Mth.clamp(Math.round(20f * res / need), 0, 20);
         Component bar = Component.literal("|".repeat(filled)).withStyle(ChatFormatting.LIGHT_PURPLE)
                 .append(Component.literal("|".repeat(20 - filled)).withStyle(ChatFormatting.DARK_GRAY));
         lines.add(Component.literal(" ").append(bar).append(Component.literal(" ")).append(

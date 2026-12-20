@@ -32,7 +32,7 @@ public class ImperialAbilities implements ArmorAbility {
 
     /** The blink's cooldown at a set stage: a fifth less a stage, rounded, at least {@link #COOLDOWN_FLOOR} (100, 80, 64, 51, 41). */
     public static int cooldown(int setStage) {
-        return Math.max(COOLDOWN_FLOOR, (int) Math.round(COOLDOWN * Math.pow(0.8, Math.max(0, setStage - 1))));
+        return com.celestialascent.evolution.StageValues.recast(COOLDOWN, COOLDOWN_FLOOR, setStage);
     }
     private final Map<UUID, Long> lastBlink = new HashMap<>();
 

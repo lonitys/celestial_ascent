@@ -17,8 +17,17 @@ public final class WeaponTooltip {
 
     private static final String K = "tooltip.celestialascent.";
 
-    static String num(double v) {
-        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+    /**
+     * A value in the reader's language, to two decimals: a whole number as it is ("4"), else its decimals with the
+     * reader's decimal mark ("1.5", "4.25"; German "1,5", "4,25"): message.celestialascent.decimal (the whole and the
+     * tenth) or message.celestialascent.decimal2 (the whole, the tenth and the hundredth), each an int, as
+     * boss.difficulty.ScalingNotice#decimal does. Not negative.
+     */
+    static Object num(double v) {
+        long hundredths = Math.round(Math.max(0, v) * 100);
+        if (hundredths % 100 == 0) return String.valueOf(hundredths / 100);
+        if (hundredths % 10 == 0) return Component.translatable("message.celestialascent.decimal", (int) (hundredths / 100), (int) (hundredths / 10 % 10));
+        return Component.translatable("message.celestialascent.decimal2", (int) (hundredths / 100), (int) (hundredths / 10 % 10), (int) (hundredths % 10));
     }
 
     static String pct(float v) {

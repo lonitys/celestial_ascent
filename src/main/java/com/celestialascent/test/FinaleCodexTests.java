@@ -64,9 +64,7 @@ public final class FinaleCodexTests {
             h.assertTrue(!e.equals(d), "German differs from English: " + key);
             CoreTests.eq(h, strings.get(key)[0], e, "en_us is up to date for " + key);
             CoreTests.eq(h, strings.get(key)[1], d, "de_de is up to date for " + key);
-            // "Evolution 2.0" is a version's name, not a number (the Spark's use): left out of the number check.
-            String dn = d.replace("Evolution 2.0", "");
-            h.assertFalse(dn.matches("(?s).*\\d\\.\\d{1,2}(?!\\d).*"), "no decimal point in German (a thousands dot is German): " + d);
+            h.assertFalse(d.matches("(?s).*\\d\\.\\d{1,2}(?!\\d).*"), "no decimal point in German (a thousands dot is German): " + d);
             h.assertFalse(d.matches("(?s).*\\d%.*"), "a space before the percent sign in German: " + d);
             h.assertFalse(e.matches("(?s).*\\d %.*"), "no space before the percent sign in English: " + e);
             allEn.append(e).append('\n');

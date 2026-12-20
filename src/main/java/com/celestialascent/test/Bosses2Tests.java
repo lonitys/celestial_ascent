@@ -2213,6 +2213,17 @@ public final class Bosses2Tests {
         return p;
     }
 
+    /**
+     * Ends a fresh test player's spawn protection now: a ServerPlayer refuses every hit that does not bypass
+     * invulnerability for its first 60 ticks (ServerPlayer.spawnInvulnerableTime, counted down by ServerPlayer.tick, which
+     * the level runs once a tick; LANE-GUIDE §8), so a test that hurts one at once runs those ticks here first. That tick
+     * is the light one (game mode, container sync, criteria; it also counts the hurt cooldown down): it fires no
+     * PlayerTickEvent and moves nothing.
+     */
+    static void hurtable(ServerPlayer p) {
+        for (int i = 0; i <= 60; i++) p.tick();
+    }
+
     /** Whether a test player was sent a system message with that translation key (its connection keeps every packet). */
     static boolean received(ServerPlayer p, String key) {
         if (!(p.connection.getConnection().channel() instanceof EmbeddedChannel channel)) return false;

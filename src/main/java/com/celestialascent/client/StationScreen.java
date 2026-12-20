@@ -33,23 +33,34 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
     protected void renderLabels(GuiGraphics g, int mouseX, int mouseY) {
         g.drawString(font, title, titleLabelX, titleLabelY, 0xF2E6C9, false);
         g.drawString(font, playerInventoryTitle, inventoryLabelX, inventoryLabelY, 0xBFB49A, false);
-        if (!menu.conditionOk() && menu.type.conditionKey() != null) drawCondition(g, Component.translatable(menu.type.conditionKey()));
+        // One note at a time in the corner: an unmet condition first (nothing runs without it), else the upgrade's warning.
+        if (!menu.conditionOk() && menu.type.conditionKey() != null) drawNote(g, Component.translatable(menu.type.conditionKey()), 0xFF8080);
+        else if (resetsStage()) drawNote(g, Component.translatable("gui.celestialascent.resets_stage"), 0xFFC060);
         drawGhosts(g);
     }
 
+    /** Whether the recipe the slots now match would take the base piece back to stage I (EvolutionCosts.resetsStage). */
+    private boolean resetsStage() {
+        ItemStack base = menu.getSlot(0).getItem();
+        if (base.isEmpty()) return false;
+        List<ItemStack> slots = new ArrayList<>();
+        for (int i = 1; i <= menu.type.mats.length; i++) slots.add(menu.getSlot(i).getItem());
+        return EvolutionCosts.resetsStage(base, menu.type.find(base, slots));
+    }
+
     /**
-     * An unmet condition ("Needs the open night sky") in the free corner below the output: right of the lowest
-     * material slot, centred, wrapped and ending on the inventory label's line. The GUI art keeps that corner free
-     * of specks (tools/art/wave2/gen_guis.py). The title row has no room for it next to the title.
+     * A note (an unmet condition, "Needs the open night sky"; the upgrade's reset warning) in the free corner below the
+     * output: right of the lowest material slot, centred, wrapped and ending on the inventory label's line. The GUI art
+     * keeps that corner free of specks (tools/art/wave2/gen_guis.py). The title row has no room for it next to the title.
      */
-    private void drawCondition(GuiGraphics g, Component text) {
+    private void drawNote(GuiGraphics g, Component text, int color) {
         int left = 0;
         for (int[] m : menu.type.mats) left = Math.max(left, m[0] + 18 + 2);
         int right = imageWidth - 8;
         List<FormattedCharSequence> lines = font.split(text, right - left);
         int y = inventoryLabelY - (lines.size() - 1) * LINE;
         for (FormattedCharSequence line : lines) {
-            g.drawString(font, line, (left + right - font.width(line)) / 2, y, 0xFF8080, false);
+            g.drawString(font, line, (left + right - font.width(line)) / 2, y, color, false);
             y += LINE;
         }
     }

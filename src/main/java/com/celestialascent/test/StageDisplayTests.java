@@ -48,7 +48,9 @@ public final class StageDisplayTests {
 
     /**
      * Decision F, adaptation A8: the station shows the next stage's materials in its empty slots, a slot's choices taking
-     * turns each second; a filled slot shows nothing, and so does a piece whose next stage is another station's.
+     * turns each second; a filled slot shows nothing, and so does a piece whose next stage is another station's. The
+     * station warns when the recipe its slots match would take a piece above stage I back to stage I
+     * (EvolutionCosts.resetsStage): a stage IV Void piece's upgrade to Ascendant; not its own stage V, not a stage I piece.
      */
     @GameTest(template = CoreTests.FLOOR, batch = DISPLAY)
     public static void theStationShowsTheNextCost(GameTestHelper h) {
@@ -69,6 +71,16 @@ public final class StageDisplayTests {
         List<ItemStack> five = EvolutionCosts.ghosts(Abyss.ASCENSION, StageFiveTests.at(Empire.HELMET.get(), 4, 0), empty, 0);
         h.assertTrue(five.get(0).is(Ascendant.SPARK_OF_THE_FIRST.get()) && five.get(1).is(TrialItems.TRIAL_STAR.get()) && five.get(2).is(Empire.COLOSSUS_CORE.get()),
                 "stage V at the altar: Spark, Trial Star, Colossus Core");
+        ItemStack voidFour = StageFiveTests.at(Abyss.VOID_HELMET.get(), 4, 8000), voidOne = new ItemStack(Abyss.VOID_HELMET.get());
+        List<ItemStack> upgrade = List.of(StageFiveTests.of(Abyss.PRIMORDIAL_CORE, 1), StageFiveTests.of(Stars.STAR_CORE, 1), StageFiveTests.of(Abyss.VOID_ESSENCE, 16));
+        List<ItemStack> stageFive = List.of(StageFiveTests.of(Ascendant.SPARK_OF_THE_FIRST, 1), StageFiveTests.of(TrialItems.TRIAL_STAR, 1),
+                StageFiveTests.of(Abyss.PRIMORDIAL_CORE, 1));
+        StationRecipe up = Abyss.ASCENSION.find(voidFour, upgrade), evolve = Abyss.ASCENSION.find(voidFour, stageFive), upOne = Abyss.ASCENSION.find(voidOne, upgrade);
+        h.assertTrue(up != null && evolve != null && upOne != null, "the altar takes all three");
+        h.assertTrue(EvolutionCosts.resetsStage(voidFour, up), "a stage IV Void piece upgraded to Ascendant starts over: the warning");
+        h.assertFalse(EvolutionCosts.resetsStage(voidFour, evolve), "its own stage V: no warning");
+        h.assertFalse(EvolutionCosts.resetsStage(voidOne, upOne), "a stage I piece upgraded: nothing to lose");
+        h.assertFalse(EvolutionCosts.resetsStage(voidFour, null), "no recipe: no warning");
         h.succeed();
     }
 

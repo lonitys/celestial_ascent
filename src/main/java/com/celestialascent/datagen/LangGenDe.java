@@ -216,6 +216,7 @@ public class LangGenDe extends LanguageProvider {
         de("block.celestialascent.sky_altar", "Himmelsaltar");
         de("container.celestialascent.sky_altar", "Himmelsaltar");
         de("gui.celestialascent.needs_night_sky", "Braucht freien Nachthimmel");
+        de("gui.celestialascent.resets_stage", "Das Aufwerten setzt es auf Stufe I zurück");
         de("item.celestialascent.stardust", "Sternenstaub");
         de("item.celestialascent.dormant_star_core", "Ruhender Sternkern");
         de("item.celestialascent.star_core", "Sternkern");
@@ -362,6 +363,7 @@ public class LangGenDe extends LanguageProvider {
         de("boss.celestialascent.defeated", "Besiegt");
         de("tooltip.celestialascent.stage", "Stufe %s");
         de("tooltip.celestialascent.max_stage", "Voll entwickelt");
+        de("tooltip.celestialascent.stage_ward", "Stufenschutz: %s %% weniger erlittener Schaden");
         de("tooltip.celestialascent.resonance", "%s / %s Resonanz");
         de("tooltip.celestialascent.ready", "Bereit zur Entwicklung: %s");
         de("tooltip.celestialascent.resonance_hint", "Kämpfe damit, um die Resonanz zu füllen");
@@ -665,6 +667,7 @@ public class LangGenDe extends LanguageProvider {
         // "Lebenspunkte", as the config comments and the Codex say it
         de("message.celestialascent.boss_adapts", "%s passt sich eurer Ausrüstung an: Lebenspunkte ×%s, Schaden ×%s");
         de("message.celestialascent.decimal", "%1$d,%2$d");
+        de("message.celestialascent.decimal2", "%1$d,%2$d%3$d");
         de("boss.celestialascent.frost_titan.the", "Der Frosttitan");
         de("boss.celestialascent.tide_titan.the", "Der Gezeitentitan");
         de("boss.celestialascent.storm_titan.the", "Der Sturmtitan");

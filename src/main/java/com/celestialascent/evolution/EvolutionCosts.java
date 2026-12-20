@@ -5,6 +5,7 @@ import com.celestialascent.abyss.Abyss;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.boss.ascension.AscensionItems;
+import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.station.StationRecipe;
 import com.celestialascent.core.station.StationType;
@@ -30,6 +31,7 @@ import net.neoforged.neoforge.common.crafting.DataComponentIngredient;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -68,17 +70,19 @@ public final class EvolutionCosts {
             Element.STORM, "storm_titan", Element.MAGMA, "magma_titan");
 
     /**
-     * {@code count} splitters of any one of {@code bosses} in one slot (amendment 1: splitters of different bosses do not
-     * stack, so one slot holds one boss's): an ingredient per boss that tests the splitter's boss component, put together.
-     * Its items (JEI, the tooltip) are each boss's splitter.
+     * {@code count} splitters of any one of {@code bosses} in one slot (splitters of different bosses do not stack, so a
+     * slot holds one boss's): an ingredient per boss that tests the splitter's boss component, put together. Its items
+     * (JEI, the tooltip) are each boss's splitter. Every id must be a boss of BossReference.BOSSES: a misspelt one would
+     * leave its gear stuck below stage IV with every recipe test still green, so it throws, at common setup.
      */
     static StationRecipe.Mat splitters(int count, String... bosses) {
         Ingredient[] each = new Ingredient[bosses.length];
         for (int i = 0; i < bosses.length; i++) {
+            if (!BossReference.BOSSES.contains(bosses[i])) throw new IllegalStateException("no boss " + bosses[i] + " for a stage IV cost");
             each[i] = DataComponentIngredient.of(false, AscensionItems.BOSS, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, bosses[i]),
                     AscensionItems.SPLITTER.get());
         }
-        return new StationRecipe.Mat(each.length == 1 ? each[0] : CompoundIngredient.of(each), count);
+        return new StationRecipe.Mat(CompoundIngredient.of(each), count);
     }
 
     /** Stage V, for every set at the Ascension Altar: a Spark of the First, a Trial Star, then the set's material. */
@@ -140,7 +144,8 @@ public final class EvolutionCosts {
             case 1 -> new Step(Titans.FORGE, Titans.TITAN_FORGE, List.of(new StationRecipe.Mat(core, 1), mat(Titans.TITAN_SHARD, 3)));
             case 2 -> new Step(Titans.FORGE, Titans.TITAN_FORGE, List.of(new StationRecipe.Mat(core, 2), mat(Titans.TITAN_SHARD, 6)));
             case 3 -> new Step(Titans.FORGE, Titans.TITAN_FORGE, List.of(e == null
-                    ? splitters(2, "frost_titan", "tide_titan", "storm_titan", "magma_titan") : splitters(2, TITAN_OF.get(e)), new StationRecipe.Mat(core, 2)));
+                    ? splitters(2, Arrays.stream(Element.values()).map(TITAN_OF::get).toArray(String[]::new)) : splitters(2, TITAN_OF.get(e)),
+                    new StationRecipe.Mat(core, 2)));
             default -> stageFive(new StationRecipe.Mat(core, 2));
         };
     }
@@ -200,6 +205,17 @@ public final class EvolutionCosts {
                 }
             }
         }
+    }
+
+    /**
+     * Whether a station's matching recipe would take a piece above stage I back to stage I: an upgrade into the next set
+     * (Empire.upgrade starts the evolution over), which the station warns of. False for no recipe, a piece at stage I or
+     * none, and every evolution, infusion and re-infusion (they keep or raise the stage). Reads the recipe's result for a
+     * copy of the base.
+     */
+    public static boolean resetsStage(ItemStack base, @Nullable StationRecipe r) {
+        if (r == null || base.isEmpty() || Stages.stage(base) <= 1) return false;
+        return Stages.stage(r.result().apply(base.copy())) < Stages.stage(base);
     }
 
     /** A piece at a stage with full resonance, ready to evolve (titan pieces infused with an element): for recipe viewers. */

@@ -31,7 +31,7 @@ public class VoidAbilities implements ArmorAbility {
 
     /** The dash's cooldown at a set stage: a fifth less a stage, rounded, at least {@link #DASH_FLOOR} (80, 64, 51, 41, 33). */
     public static int dashCooldown(int setStage) {
-        return Math.max(DASH_FLOOR, (int) Math.round(DASH_COOLDOWN * Math.pow(0.8, Math.max(0, setStage - 1))));
+        return com.celestialascent.evolution.StageValues.recast(DASH_COOLDOWN, DASH_FLOOR, setStage);
     }
     private final Map<UUID, Long> lastDash = new HashMap<>();
     private final Map<UUID, Long> invulnerableUntil = new HashMap<>();

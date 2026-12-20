@@ -219,6 +219,7 @@ public class LangGen extends LanguageProvider {
         add("container.celestialascent.void_infuser", "Void Infuser");
         add("container.celestialascent.ascension_altar", "Ascension Altar");
         add("gui.celestialascent.needs_night_sky", "Needs the open night sky");
+        add("gui.celestialascent.resets_stage", "Upgrading resets it to stage I");
         add("entity.celestialascent.astral_seraph", "Astral Seraph");
         add("entity.celestialascent.nebula_leviathan", "Nebula Leviathan");
         add("entity.celestialascent.sun_herald", "Sun Herald");
@@ -336,6 +337,7 @@ public class LangGen extends LanguageProvider {
         add("boss.celestialascent.defeated", "Defeated");
         add("tooltip.celestialascent.stage", "Stage %s");
         add("tooltip.celestialascent.max_stage", "Fully evolved");
+        add("tooltip.celestialascent.stage_ward", "Stage ward: %s%% less damage taken");
         add("tooltip.celestialascent.resonance", "%s / %s resonance");
         add("tooltip.celestialascent.ready", "Ready to evolve at: %s");
         add("tooltip.celestialascent.resonance_hint", "Fight while wearing it to fill its resonance");
@@ -652,6 +654,9 @@ public class LangGen extends LanguageProvider {
         // A multiplier's whole and tenth, two ints (ScalingNotice.decimal), so each reader sees their own decimal mark.
         // Minecraft reads %1$d as %1$s when it loads a language file.
         add("message.celestialascent.decimal", "%1$d.%2$d");
+        // Two decimals as three ints (the whole, the tenth, the hundredth; WeaponTooltip.num): a %02d would lose its
+        // padding when Minecraft loads the file.
+        add("message.celestialascent.decimal2", "%1$d.%2$d%3$d");
         add("boss.celestialascent.frost_titan.the", "The Frost Titan");
         add("boss.celestialascent.tide_titan.the", "The Tide Titan");
         add("boss.celestialascent.storm_titan.the", "The Storm Titan");

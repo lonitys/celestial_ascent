@@ -3,6 +3,7 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
 import com.celestialascent.abyss.VoidAbilities;
+import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.ascendant.Ascendant;
@@ -29,7 +30,9 @@ import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.WeaponAbilities;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.WeaponTier;
+import com.celestialascent.weapons.WeaponTooltip;
 import com.celestialascent.weapons.Weapons;
+import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.network.chat.Component;
@@ -38,13 +41,16 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -76,6 +82,14 @@ public final class StageFiveTests {
         ItemStack s = at(item, stage, resonance);
         s.set(Titans.ELEMENT.get(), e);
         return s;
+    }
+
+    /** Puts these armour pieces on at a stage, each in its own slot. */
+    static void wearAt(ServerPlayer p, int stage, Item... pieces) {
+        for (Item piece : pieces) {
+            ItemStack s = at(piece, stage, 0);
+            p.setItemSlot(p.getEquipmentSlotForItem(s), s);
+        }
     }
 
     static ItemStack splitters(String boss, int n) {
@@ -209,11 +223,28 @@ public final class StageFiveTests {
         h.succeed();
     }
 
-    /** Titan items follow their element: its titan's splitters and its cores; the titan multitool takes any titan's and any core. */
+    /**
+     * Titan items follow their element: in each of the four elements the helmet, the sword and the battleaxe take their own
+     * titan's splitters and cores, never another titan's; the titan multitool takes every titan's and any core.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = STAGES)
     public static void titanStageFourFollowsTheElement(GameTestHelper h) {
+        Map<Element, String> titanOf = Map.of(Element.FROST, "frost_titan", Element.TIDE, "tide_titan", Element.STORM, "storm_titan",
+                Element.MAGMA, "magma_titan");
+        List<Item> items = List.of(Titans.HELMET.get(), Weapons.get(SetId.TITAN, WeaponKind.SWORD).get(), Weapons.get(SetId.TITAN, WeaponKind.BATTLEAXE).get());
+        for (Element e : Element.values()) {
+            for (Item item : items) {
+                ItemStack s = titanAt(item, e, 3, 4000);
+                CoreTests.eq(h, 4, evolveAt(Titans.FORGE, s, splitters(titanOf.get(e), 2), of(Titans.CORES.get(e), 2)), item + " of " + e + ": its titan's splitters");
+                Element next = Element.values()[(e.ordinal() + 1) % Element.values().length];
+                CoreTests.eq(h, 0, evolveAt(Titans.FORGE, s, splitters(titanOf.get(next), 2), of(Titans.CORES.get(e), 2)), item + " of " + e + ": not " + titanOf.get(next) + "'s");
+            }
+        }
+        for (String titan : titanOf.values()) {
+            CoreTests.eq(h, 4, evolveAt(Titans.FORGE, at(Weapons.get(SetId.TITAN, WeaponKind.MULTITOOL).get(), 3, 4000), splitters(titan, 2),
+                    of(Titans.CORES.get(Element.FROST), 2)), "the multitool with the " + titan + "'s");
+        }
         ItemStack frost = titanAt(Titans.HELMET.get(), Element.FROST, 3, 4000);
-        CoreTests.eq(h, 4, evolveAt(Titans.FORGE, frost, splitters("frost_titan", 2), of(Titans.CORES.get(Element.FROST), 2)), "frost: the Frost Titan's and frost cores");
         CoreTests.eq(h, 0, evolveAt(Titans.FORGE, frost, splitters("tide_titan", 2), of(Titans.CORES.get(Element.FROST), 2)), "frost: not the Tide Titan's");
         CoreTests.eq(h, 0, evolveAt(Titans.FORGE, frost, splitters("frost_titan", 2), of(Titans.CORES.get(Element.MAGMA), 2)), "frost: not magma cores");
         CoreTests.eq(h, 0, evolveAt(Titans.FORGE, frost, splitters("frost_titan", 2), of(Titans.CORES.get(Element.FROST), 1)), "frost: two cores");
@@ -239,7 +270,8 @@ public final class StageFiveTests {
         for (var e : material.entrySet()) {
             ItemStack four = at(e.getKey(), 4, 8000);
             CoreTests.eq(h, 5, evolveAt(Abyss.ASCENSION, four, spark, star, e.getValue()), e.getKey() + ": V at the altar");
-            CoreTests.eq(h, 0, evolveAt(Abyss.ASCENSION, four, spark, e.getValue()), e.getKey() + ": not without the Trial Star");
+            CoreTests.eq(h, 0, evolveAt(Abyss.ASCENSION, four, spark, ItemStack.EMPTY, e.getValue()), e.getKey() + ": not without the Trial Star");
+            CoreTests.eq(h, 0, evolveAt(Abyss.ASCENSION, four, spark, e.getValue(), ItemStack.EMPTY), e.getKey() + ": not with the material in the Trial Star's slot");
         }
         ItemStack imp = at(Empire.HELMET.get(), 4, 8000);
         CoreTests.eq(h, 0, evolveAt(Empire.FORGE, imp, spark, star, of(Empire.COLOSSUS_CORE, 1)), "not at the Imperial Forge");
@@ -268,7 +300,8 @@ public final class StageFiveTests {
 
     /**
      * Spec §1.3: per piece +3 armour, +1.5 toughness, +0.10 knockback resistance at IV; +4, +2, +0.15 at V, on top of what
-     * the piece has at stage I (the Imperial set's own 0.2 knockback resistance a piece among it); stage modifier ids.
+     * the piece has at stage I (for this Imperial chestplate that includes its own 0.2 knockback resistance); stage
+     * modifier ids.
      */
     @GameTest(template = CoreTests.FLOOR, batch = STAGES)
     public static void armourValuesAtStagesFourAndFive(GameTestHelper h) {
@@ -302,7 +335,7 @@ public final class StageFiveTests {
      * get what StageValues gives them, the spec's +3 and +4 to start with; in each family III's +2 < IV < V, V at most
      * {@link StageValues#WEAPON_DAMAGE_CAP}; a later family's sword (battleaxe) at stage V deals at least an earlier one's
      * (titan, imperial, stellar, void, ascendant; base damage plus bonus). The multitool +3 and +4 mining speed (never
-     * tuned); Tide's knockback 2.5 and 3.
+     * tuned); a Tide sword's knockback at stage V, 3 (the row's IV and V: {@link #weaponRowsRiseWithTheirFloors}).
      */
     @GameTest(template = CoreTests.FLOOR, batch = STAGES)
     public static void weaponValuesAtStagesFourAndFive(GameTestHelper h) {
@@ -363,6 +396,12 @@ public final class StageFiveTests {
         }
         CoreTests.eq(h, List.of(), problems, "rows that do not rise");
         CoreTests.eq(h, List.of(120, 140), List.of(WeaponAbilities.frostTicks(4), WeaponAbilities.frostTicks(5)), "frost IV/V");
+        // The tide, storm and magma rows continue their step (the coordinator's answer Q5); the tier bench may tune them only
+        // within every row rising.
+        CoreTests.eq(h, List.of(2.5, 3.0), List.of(WeaponAbilities.tideKnockback(4), WeaponAbilities.tideKnockback(5)), "tide IV/V");
+        CoreTests.eq(h, List.of(5, 6), List.of(WeaponAbilities.stormTargets(4), WeaponAbilities.stormTargets(5)), "storm targets IV/V");
+        CoreTests.eq(h, List.of(0.6f, 0.7f), List.of(WeaponAbilities.stormShare(4), WeaponAbilities.stormShare(5)), "storm share IV/V");
+        CoreTests.eq(h, List.of(10, 12), List.of(WeaponAbilities.magmaSeconds(4), WeaponAbilities.magmaSeconds(5)), "magma IV/V");
         CoreTests.eq(h, List.of(12, 14, 100, 85), List.of(WeaponAbilities.enderRange(4), WeaponAbilities.enderRange(5),
                 WeaponAbilities.enderCooldown(4), WeaponAbilities.enderCooldown(5)), "ender IV/V");
         CoreTests.eq(h, List.of(10f, 12f), List.of(WeaponAbilities.starDamage(4), WeaponAbilities.starDamage(5)), "star damage IV/V");
@@ -373,7 +412,28 @@ public final class StageFiveTests {
         h.succeed();
     }
 
-    /** Spec §2.3: the blink 100/80/64/51/41 and the dash 80/64/51/41/33 ticks, never at or below their floors; the blink's range rises by 4. */
+    /** Presses the void dash from standstill: "taken" when it set the player moving, else "refused". */
+    private static String dash(ServerPlayer p) {
+        p.setDeltaMovement(Vec3.ZERO);
+        ArmorSets.onKey(p, 0);
+        return p.getDeltaMovement().lengthSqr() > 0 ? "taken" : "refused";
+    }
+
+    /** Presses the ender blink facing along x (yaw -90: toward +x, 90: toward -x): "taken" when it moved the player, else "refused". */
+    private static String blink(ServerPlayer p, float yaw) {
+        p.setYRot(yaw);
+        p.setYHeadRot(yaw);
+        Vec3 before = p.position();
+        ArmorSets.onKey(p, 0);
+        return p.position().distanceTo(before) > 1 ? "taken" : "refused";
+    }
+
+    /**
+     * Spec §2.3: the blink 100/80/64/51/41 and the dash 80/64/51/41/33 ticks, never at or below their floors; the blink's
+     * range rises by 4. In play at set stage V, on one flat schedule from tick 1: a full Void set's dash is refused 32 ticks
+     * after it was taken and taken again after 33 (the cooldown counts game time, as VoidAbilities stores the last dash); a
+     * full Imperial set's blink is refused after 40 ticks and taken after 41.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = STAGES)
     public static void recastCooldownsKeepTheirFloors(GameTestHelper h) {
         CoreTests.eq(h, List.of(100, 80, 64, 51, 41), List.of(ImperialAbilities.cooldown(1), ImperialAbilities.cooldown(2), ImperialAbilities.cooldown(3),
@@ -388,6 +448,85 @@ public final class StageFiveTests {
         }
         CoreTests.eq(h, ImperialAbilities.COOLDOWN_FLOOR, ImperialAbilities.cooldown(9), "the blink's floor holds past V");
         CoreTests.eq(h, VoidAbilities.DASH_FLOOR, VoidAbilities.dashCooldown(9), "the dash's floor holds past V");
+        ServerPlayer dasher = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        ServerPlayer blinker = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 11.5));
+        wearAt(dasher, 5, Abyss.VOID_HELMET.get(), Abyss.VOID_CHESTPLATE.get(), Abyss.VOID_LEGGINGS.get(), Abyss.VOID_BOOTS.get());
+        wearAt(blinker, 5, Empire.HELMET.get(), Empire.CHESTPLATE.get(), Empire.LEGGINGS.get(), Empire.BOOTS.get());
+        List<String> presses = new ArrayList<>();
+        h.runAtTickTime(1, () -> {
+            presses.add("dash +0 " + dash(dasher));
+            presses.add("blink +0 " + blink(blinker, -90));
+        });
+        h.runAtTickTime(1 + 32, () -> presses.add("dash +32 " + dash(dasher)));
+        h.runAtTickTime(1 + 33, () -> presses.add("dash +33 " + dash(dasher)));
+        h.runAtTickTime(1 + 40, () -> presses.add("blink +40 " + blink(blinker, 90)));
+        h.runAtTickTime(1 + 41, () -> presses.add("blink +41 " + blink(blinker, 90)));
+        h.runAtTickTime(1 + 42, () -> {
+            try {
+                CoreTests.eq(h, List.of("dash +0 taken", "blink +0 taken", "dash +32 refused", "dash +33 taken", "blink +40 refused", "blink +41 taken"),
+                        presses, "the recast at set stage V in play");
+            } finally {
+                CoreTests.removePlayers(h, dasher, blinker);
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * A survival player's health lost to a zombie's hit of 10, wearing these pieces at a stage: the equipment applied
+     * (BenchGear.applyEquipment), full health, no hurt cooldown left.
+     */
+    private static double wardDrop(GameTestHelper h, ServerPlayer p, Zombie zombie, int stage, Item... pieces) {
+        wearAt(p, stage, pieces);
+        BenchGear.applyEquipment(p);
+        p.invulnerableTime = 0;
+        p.setHealth(p.getMaxHealth());
+        float before = p.getHealth();
+        h.assertTrue(p.hurt(p.damageSources().mobAttack(zombie), 10), "the hit lands at stage " + stage);
+        return before - p.getHealth();
+    }
+
+    /**
+     * The coordinator's decision R8: vanilla caps armour at 30 and toughness at 20, so a full Titan set applies 30 and 20
+     * at stage III and at stage V alike (applied by BenchGear.applyEquipment, as a real player's tick would: a test player
+     * applies no equipment by itself), though its pieces add up to more. On top of the caps, stages IV and V give the stage
+     * ward: 2 % and 4 % less damage taken a piece, summed. A survival player in a full Void set (at the caps from stage I)
+     * takes 16 % less of a zombie's hit at V than at III, 8 % less at IV; stages I to III give no ward; the gear score
+     * stays as at III.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = STAGES)
+    public static void stageWardShrinksDamageTaken(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        Zombie zombie = h.spawnWithNoFreeWill(EntityType.ZOMBIE, new BlockPos(7, 2, 4));
+        FrostTitan frost = Titans.FROST_TITAN.get().create(h.getLevel());
+        try {
+            Bosses2Tests.hurtable(p);
+            for (int st = 1; st <= 3; st++) CoreTests.eq(h, 0.0, StageValues.ward(st), "no ward at stage " + st);
+            Item[] voidSet = {Abyss.VOID_HELMET.get(), Abyss.VOID_CHESTPLATE.get(), Abyss.VOID_LEGGINGS.get(), Abyss.VOID_BOOTS.get()};
+            double three = wardDrop(h, p, zombie, 3, voidSet);
+            double defense = GearScore.defense(p, frost, 9);
+            double four = wardDrop(h, p, zombie, 4, voidSet), five = wardDrop(h, p, zombie, 5, voidSet);
+            h.assertTrue(three > 0.5, "stage III: the hit hurts, " + three);
+            GearScoreTests.near(h, three * 0.84, five, 0.01, "stage V: a full set takes 16 % less than at III");
+            GearScoreTests.near(h, three * 0.92, four, 0.01, "stage IV: a full set takes 8 % less than at III");
+            GearScoreTests.near(h, defense, GearScore.defense(p, frost, 9), 0, "the gear score leaves the ward out");
+            Item[] titanSet = {Titans.HELMET.get(), Titans.CHESTPLATE.get(), Titans.LEGGINGS.get(), Titans.BOOTS.get()};
+            for (int st : new int[]{3, 5}) {
+                wearAt(p, st, titanSet);
+                BenchGear.applyEquipment(p);
+                double raw = 0;
+                for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+                    raw += sum(p.getItemBySlot(slot), slot, Attributes.ARMOR);
+                }
+                h.assertTrue(raw > 30, "a full Titan set's pieces add up to more than 30 armour at stage " + st + ": " + raw);
+                GearScoreTests.near(h, 30, p.getAttributeValue(Attributes.ARMOR), 1e-9, "a full Titan set's armour at stage " + st + ": the cap");
+                GearScoreTests.near(h, 20, p.getAttributeValue(Attributes.ARMOR_TOUGHNESS), 1e-9, "its toughness at stage " + st + ": the cap");
+            }
+        } finally {
+            frost.discard();
+            zombie.discard();
+            CoreTests.removePlayers(h, p);
+        }
         h.succeed();
     }
 
@@ -434,7 +573,10 @@ public final class StageFiveTests {
     /**
      * Spec §1.7: the numerals I–V from one helper: the tooltip's stage line, the station's message, the set-stage lines'
      * argument; stage V is the last ("fully evolved"); every set-stage line has one %s in both languages and no lone %
-     * (a line with an argument writes a percent sign as %%; a lone one makes the game show the raw template).
+     * (a line with an argument writes a percent sign as %%; a lone one makes the game show the raw template), and so has
+     * the stage ward's line, shown from stage IV with the piece's share. The weapons' decimals come in the reader's
+     * language (WeaponTooltip.num): the Ender Strike's 4.25 s at stage V and Tide's 1.5 at stage II as ints of a
+     * translated decimal, whole numbers as they are.
      */
     @GameTest(template = CoreTests.FLOOR, batch = STAGES)
     public static void theNumeralsReadIToV(GameTestHelper h) {
@@ -472,7 +614,54 @@ public final class StageFiveTests {
                 h.assertFalse(d.replace("%%", "").replace("%s", "").contains("%"), "no lone % in German " + key + ": " + d);
             }
         }
+        String we = en.getOrDefault("tooltip.celestialascent.stage_ward", ""), wd = de.getOrDefault("tooltip.celestialascent.stage_ward", "");
+        h.assertTrue(countArgs(we) == 1 && !we.replace("%%", "").replace("%s", "").contains("%"), "the English stage ward: " + we);
+        h.assertTrue(countArgs(wd) == 1 && !wd.replace("%%", "").replace("%s", "").contains("%"), "the German stage ward: " + wd);
+        List<Object> wards = new ArrayList<>();
+        for (int st = 1; st <= 5; st++) {
+            List<Component> piece = new ArrayList<>();
+            Empire.HELMET.get().appendHoverText(at(Empire.HELMET.get(), st, 0), Item.TooltipContext.EMPTY, piece, TooltipFlag.NORMAL);
+            for (Component line : piece) {
+                for (Component part : line.getSiblings()) {
+                    if (part.getContents() instanceof TranslatableContents tc && tc.getKey().equals("tooltip.celestialascent.stage_ward")) wards.add(st + ": " + tc.getArgs()[0]);
+                }
+            }
+        }
+        CoreTests.eq(h, List.of("4: 2", "5: 4"), wards, "the stage ward's line from stage IV, the piece's share");
+        Item imperialSword = Weapons.get(SetId.IMPERIAL, WeaponKind.SWORD).get(), titanSword = Weapons.get(SetId.TITAN, WeaponKind.SWORD).get();
+        CoreTests.eq(h, List.of("message.celestialascent.decimal2", 4, 2, 5), decimal(abilityArg(at(imperialSword, 5, 0), "ability.ender_strike", 1)),
+                "the Ender Strike's 4.25 s at stage V");
+        CoreTests.eq(h, List.of("8"), decimal(abilityArg(at(imperialSword, 1, 0), "ability.ender_strike", 1)), "its 8 s at stage I");
+        CoreTests.eq(h, List.of("message.celestialascent.decimal", 1, 5), decimal(abilityArg(titanAt(titanSword, Element.TIDE, 2, 0), "ability.tide", 0)),
+                "Tide's knockback 1.5 at stage II");
+        CoreTests.eq(h, List.of("2"), decimal(abilityArg(titanAt(titanSword, Element.TIDE, 2, 0), "ability.tide", 1)), "Tide's wet bonus 2");
+        CoreTests.eq(h, "%1$d.%2$d%3$d", en.get("message.celestialascent.decimal2"), "English two decimals");
+        CoreTests.eq(h, "%1$d,%2$d%3$d", de.get("message.celestialascent.decimal2"), "German two decimals");
         h.succeed();
+    }
+
+    /** The {@code index}-th argument of a weapon's tooltip line with this key ("ability.tide"), or null. */
+    private static Object abilityArg(ItemStack weapon, String key, int index) {
+        List<Component> lines = new ArrayList<>();
+        WeaponTooltip.append(weapon, lines);
+        for (Component line : lines) {
+            for (Component part : line.getSiblings()) {
+                if (part.getContents() instanceof TranslatableContents tc && tc.getKey().equals("tooltip.celestialascent." + key)) return tc.getArgs()[index];
+            }
+        }
+        return null;
+    }
+
+    /** A tooltip argument as its translation key and ints when it is a translated decimal, else as itself. */
+    private static List<Object> decimal(Object arg) {
+        List<Object> out = new ArrayList<>();
+        if (arg instanceof Component c && c.getContents() instanceof TranslatableContents tc) {
+            out.add(tc.getKey());
+            out.addAll(List.of(tc.getArgs()));
+        } else {
+            out.add(arg);
+        }
+        return out;
     }
 
     private static int countArgs(String s) {

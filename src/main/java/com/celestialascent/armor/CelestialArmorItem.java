@@ -68,6 +68,12 @@ public class CelestialArmorItem extends ArmorItem implements GeoItem {
                     .withStyle(active ? ChatFormatting.AQUA : ChatFormatting.DARK_GRAY));
         }
         ArmorStages.tooltip(stack, lines);
+        // Stages IV and V: this piece's share of the stage ward (evolution.StageWard), which the armour caps leave alone.
+        double ward = com.celestialascent.evolution.StageValues.ward(ArmorStages.stage(stack));
+        if (ward > 0) {
+            lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.stage_ward", Math.round(ward * 100)))
+                    .withStyle(ChatFormatting.AQUA));
+        }
         super.appendHoverText(stack, ctx, lines, flag);
     }
 

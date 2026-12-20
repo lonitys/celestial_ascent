@@ -149,10 +149,8 @@ public final class AscendantTextTests {
             h.assertFalse(d.isBlank(), "German for " + key);
             if (!SAME_IN_GERMAN.contains(key)) h.assertFalse(e.equals(d), "German of its own for " + key + ": " + d);
             CoreTests.eq(h, arguments(e), arguments(d), "the same arguments in both languages: " + key);
-            // "Evolution 2.0" is a version's name, not a number (the Spark's tooltip): left out of the number checks.
-            String dn = d.replace("Evolution 2.0", ""), ep = e.replace("Evolution 2.0", "");
-            h.assertFalse(dn.matches("(?s).*\\d\\.\\d.*") || dn.matches("(?s).*\\d%.*"), "German numbers (a decimal comma, a space before %): " + key + ": " + d);
-            h.assertFalse(ep.matches("(?s).*\\d,\\d.*") || ep.matches("(?s).*\\d %.*"), "English numbers (a decimal point, no space before %): " + key + ": " + e);
+            h.assertFalse(d.matches("(?s).*\\d\\.\\d.*") || d.matches("(?s).*\\d%.*"), "German numbers (a decimal comma, a space before %): " + key + ": " + d);
+            h.assertFalse(e.matches("(?s).*\\d,\\d.*") || e.matches("(?s).*\\d %.*"), "English numbers (a decimal point, no space before %): " + key + ": " + e);
         }
         for (String key : en.keySet()) {
             if (key.contains("first_ascendant") || key.contains("zenith") || key.contains("spark_of_the_first")

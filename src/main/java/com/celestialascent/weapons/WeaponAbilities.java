@@ -101,9 +101,9 @@ public final class WeaponAbilities {
     public static float stormShare(int stage) { return STORM_SHARE[i(stage)]; }
     public static int magmaSeconds(int stage) { return MAGMA_SECONDS[i(stage)]; }
     public static int enderRange(int stage) { return ENDER_RANGE[i(stage)]; }
-    public static int enderCooldown(int stage) { return ENDER_COOLDOWN[i(stage)]; }
+    public static int enderCooldown(int stage) { return Math.max(ENDER_COOLDOWN_FLOOR, ENDER_COOLDOWN[i(stage)]); }
     public static float starDamage(int stage) { return STAR_DAMAGE[i(stage)]; }
-    public static float voidPierce(int stage) { return VOID_PIERCE[i(stage)]; }
+    public static float voidPierce(int stage) { return Math.min(VOID_PIERCE_CAP, VOID_PIERCE[i(stage)]); }
     public static float voidHeal(int stage) { return VOID_HEAL[i(stage)]; }
     public static int oreRadius(int stage) { return ORE_RADIUS[i(stage)]; }
 
