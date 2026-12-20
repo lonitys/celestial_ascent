@@ -60,7 +60,8 @@ public final class TwoPieceTests {
     /**
      * {@code p} respawned with its armour kept on (keepInventory), as PlayerList.respawn does it: a new player entity under
      * the same UUID, without the old one's transient modifiers, on the old one's connection, and the respawn event fired
-     * for the new one. It is in no player list: the test removes {@code p}.
+     * for the new one. It is in no player list: the test removes {@code p}. Its constructor rebinds the UUID's shared
+     * advancements and stats to the new entity, so this helper belongs in no test that awards {@code p} something after it.
      */
     static ServerPlayer respawned(GameTestHelper h, ServerPlayer p) {
         ServerPlayer again = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), p.getGameProfile(), p.clientInformation());
