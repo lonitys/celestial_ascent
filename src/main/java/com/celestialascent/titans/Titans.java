@@ -228,6 +228,7 @@ public final class Titans {
 
     public static void init() {
         ArmorSets.ability(SetId.TITAN, new TitanAbilities());
+        ArmorSets.pairAbility(SetId.TITAN, new TitanAbilities.TwoPiece());
 
         Professions.trade(Professions.TITANSMITH, 2, TITAN_SHARD, 1, Professions.coin(CoinTier.GOLD), 2, 16, 10);
         Professions.trade(Professions.TITANSMITH, 3, shrineMap(Element.FROST), shrineMapDisplay(3, Element.FROST));

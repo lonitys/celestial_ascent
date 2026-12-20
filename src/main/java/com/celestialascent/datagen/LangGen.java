@@ -240,6 +240,11 @@ public class LangGen extends LanguageProvider {
         add("tooltip.celestialascent.set.ascendant.3", "Never hungry; constant Regeneration II; unbreakable");
         add("tooltip.celestialascent.set.ascendant.4", "All four titan elements at level II");
         add("tooltip.celestialascent.set.ascendant.5", "H: Ender Blink · Sneak+H: Void Dash · G: night vision");
+        add("tooltip.celestialascent.set2.titan", "Any 2 pieces: each worn element at level I");
+        add("tooltip.celestialascent.set2.imperial", "Any 2 pieces: +0.5 reach");
+        add("tooltip.celestialascent.set2.stellar", "Any 2 pieces: slow falling while sneaking in the air");
+        add("tooltip.celestialascent.set2.void", "Any 2 pieces: immune to darkness");
+        add("tooltip.celestialascent.set2.ascendant", "Any 2 pieces: +2 hearts");
         add("message.celestialascent.altar_requires", "You must first defeat the %s");
         add("message.celestialascent.altar_offer", "Offer %s × %s to the altar");
         add("message.celestialascent.gate_head", "The dragon head settles on the pedestal. Now present the Imperial Seal.");

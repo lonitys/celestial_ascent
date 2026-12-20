@@ -170,6 +170,7 @@ public final class Stars {
 
     public static void init() {
         ArmorSets.ability(SetId.STELLAR, new StellarAbilities());
+        ArmorSets.pairAbility(SetId.STELLAR, new StellarAbilities.TwoPiece());
         Professions.trade(Professions.RELIC_DEALER, 5, Professions.coin(CoinTier.STAR), 1, STARDUST, 8, 6, 40);
 
         // Drops and world blocks only (see Emc). A charged Star Core is worth its Dormant Star Core, which therefore

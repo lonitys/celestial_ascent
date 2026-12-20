@@ -141,4 +141,42 @@ public class TitanAbilities implements ArmorAbility {
         modifier(p, NeoForgeMod.SWIM_SPEED, SWIM, 0);
         modifier(p, Attributes.MOVEMENT_SPEED, SPEED, 0);
     }
+
+    /**
+     * The Titan 2-piece (spec §2.1): each element of the worn titan pieces at level I, whatever the count (frost: freeze
+     * immunity, frost walk, the slow on attackers; tide: water breathing, swim; storm: +10 % speed; magma: fire resistance).
+     * Idle while the full Titan set is worn: its own levels hold these, and it writes the same modifiers.
+     */
+    public static class TwoPiece extends TitanAbilities {
+        private static boolean full(ServerPlayer p) {
+            return ArmorSets.fullSet(p) == com.celestialascent.armor.SetId.TITAN;
+        }
+
+        @Override
+        public Map<Element, Integer> levels(ServerPlayer p) {
+            Map<Element, Integer> out = super.levels(p);
+            out.replaceAll((e, n) -> Math.min(1, n));
+            return out;
+        }
+
+        @Override
+        public void tick(ServerPlayer p) {
+            if (!full(p)) super.tick(p);
+        }
+
+        @Override
+        public boolean invulnerableTo(ServerPlayer p, DamageSource source) {
+            return !full(p) && super.invulnerableTo(p, source);
+        }
+
+        @Override
+        public void onHurt(ServerPlayer p, LivingIncomingDamageEvent e) {
+            if (!full(p)) super.onHurt(p, e);
+        }
+
+        @Override
+        public void onUnequip(ServerPlayer p) {
+            if (!full(p)) super.onUnequip(p);
+        }
+    }
 }

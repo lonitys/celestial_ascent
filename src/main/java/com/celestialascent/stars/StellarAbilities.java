@@ -72,4 +72,21 @@ public class StellarAbilities implements ArmorAbility {
     public void onUnequip(ServerPlayer p) {
         p.removeEffect(MobEffects.NIGHT_VISION);
     }
+
+    /**
+     * The Stellar 2-piece (spec §2.1): slow falling while sneaking in the air and falling. Never while Grounded
+     * (GroundedEffect removes slow falling on every refresh, so it would flicker) nor in creative flight. Idle while the
+     * full Stellar set is worn: its glide works while not sneaking, so sneaking is how its wearer drops fast, which the slow
+     * fall would take away (the set's tooltip and the Codex say "sneak to drop").
+     */
+    public static class TwoPiece implements ArmorAbility {
+        @Override
+        public void tick(ServerPlayer p) {
+            if (com.celestialascent.armor.ArmorSets.fullSet(p) == com.celestialascent.armor.SetId.STELLAR) return;
+            if (!p.onGround() && p.isShiftKeyDown() && p.getDeltaMovement().y < 0 && !p.getAbilities().flying
+                    && !p.hasEffect(com.celestialascent.effects.GroundedEffect.GROUNDED)) {
+                p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 10, 0, true, false, true));
+            }
+        }
+    }
 }

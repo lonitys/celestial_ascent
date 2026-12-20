@@ -252,17 +252,17 @@ public final class BossReferenceTests {
         BenchGear.equip(p, setRow("ascendant", 5));
         h.assertFalse(has(p, Attributes.MAX_HEALTH, "set_void_health"), "the Void bonus is off with another set");
         h.assertTrue(ascendantBonuses(p), "the Ascendant set's bonuses, by ArmorSets' ids");
-        GearScoreTests.near(h, 40, GearScore.maxHealth(p), 1e-9, "Ascendant: 20 + 20");
+        GearScoreTests.near(h, 44, GearScore.maxHealth(p), 1e-9, "Ascendant: 20 + 20 + its 2-piece's 4");
         GearScoreTests.near(h, 46, GearScore.offense(p, boss), 1e-3, "Ascendant sword: (14 + 6 + 3) x (1.6 x 1.25 = 2)");
         GearScoreTests.near(h, 30, GearScore.armor(p), 1e-9, "Ascendant armor: 6 + 9 + 12 + 6 = 33, capped at 30");
         GearScoreTests.near(h, 20, GearScore.toughness(p), 1e-9, "Ascendant toughness: 4 x 10 = 40, capped at 20");
 
-        // Three pieces are no set: swapping the boots for Stellar ones takes the bonuses off.
+        // Three pieces are no full set: swapping the boots for Stellar ones takes the full set's bonuses off; three pieces keep the 2-piece +4 health.
         p.setItemSlot(EquipmentSlot.FEET, BenchGear.enchanted(h.getLevel(), "celestialascent:stellar_boots", Enchantments.PROTECTION, 4));
         BenchGear.applyEquipment(p);
         h.assertFalse(has(p, Attributes.MAX_HEALTH, "set_ascendant_health") || has(p, Attributes.ATTACK_DAMAGE, "set_ascendant_damage")
                 || has(p, Attributes.ATTACK_SPEED, "set_ascendant_attack_speed"), "no set, no bonus");
-        GearScoreTests.near(h, 20, GearScore.maxHealth(p), 1e-9, "no set: 20");
+        GearScoreTests.near(h, 24, GearScore.maxHealth(p), 1e-9, "no full set: 20 + the 2-piece's 4");
         GearScoreTests.near(h, 27.2, GearScore.offense(p, boss), 1e-3, "no set: (14 + 3) x 1.6");
 
         // A reference row: the Stellar set has no bonus the score counts.

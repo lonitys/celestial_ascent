@@ -110,4 +110,12 @@ public class VoidAbilities implements ArmorAbility {
         return p.level().getGameTime() < invulnerableUntil.getOrDefault(p.getUUID(), 0L)
                 && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !source.isCreativePlayer();
     }
+
+    /** The Void 2-piece (spec §2.1): immune to Darkness (removed each tick, as the full set does). */
+    public static class TwoPiece implements ArmorAbility {
+        @Override
+        public void tick(ServerPlayer p) {
+            if (p.hasEffect(MobEffects.DARKNESS)) p.removeEffect(MobEffects.DARKNESS);
+        }
+    }
 }

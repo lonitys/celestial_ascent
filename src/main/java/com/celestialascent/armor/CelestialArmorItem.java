@@ -60,6 +60,8 @@ public class CelestialArmorItem extends ArmorItem implements GeoItem {
             if (!net.minecraft.locale.Language.getInstance().has(key)) break;
             lines.add(Component.literal(" ").append(Component.translatable(key)).withStyle(ChatFormatting.GRAY));
         }
+        // The 2-piece bonus: any two pieces of this set.
+        lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.set2." + set.key)).withStyle(ChatFormatting.GRAY));
         // What the set ability gains at set stages II to V (the lowest stage of the four pieces counts).
         for (int st = 2; st <= ArmorStages.MAX_STAGE; st++) {
             boolean active = ArmorStages.stage(stack) >= st;

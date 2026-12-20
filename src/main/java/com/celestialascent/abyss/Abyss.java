@@ -176,6 +176,7 @@ public final class Abyss {
         ArmorSets.ability(SetId.ASCENDANT, new AscendantAbilities());
         ArmorSets.bonus(SetId.VOID, Attributes.MOVEMENT_SPEED, "speed", 0.1, AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
         ArmorSets.bonus(SetId.VOID, Attributes.MAX_HEALTH, "health", 4, AttributeModifier.Operation.ADD_VALUE);
+        ArmorSets.pairAbility(SetId.VOID, new VoidAbilities.TwoPiece());
 
         ArmorSets.bonus(SetId.ASCENDANT, NeoForgeMod.CREATIVE_FLIGHT, "flight", 1, AttributeModifier.Operation.ADD_VALUE);
         ArmorSets.bonus(SetId.ASCENDANT, Attributes.STEP_HEIGHT, "step", 0.6, AttributeModifier.Operation.ADD_VALUE);
@@ -187,6 +188,7 @@ public final class Abyss {
         ArmorSets.bonus(SetId.ASCENDANT, Attributes.BLOCK_INTERACTION_RANGE, "block_reach", 2, AttributeModifier.Operation.ADD_VALUE);
         ArmorSets.bonus(SetId.ASCENDANT, Attributes.BLOCK_BREAK_SPEED, "mining", 0.5, AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
         ArmorSets.bonus(SetId.ASCENDANT, Attributes.LUCK, "luck", 2, AttributeModifier.Operation.ADD_VALUE);
+        ArmorSets.pairBonus(SetId.ASCENDANT, Attributes.MAX_HEALTH, "health", 4, AttributeModifier.Operation.ADD_VALUE);
 
         Professions.trade(Professions.RELIC_DEALER, 5, Professions.coin(CoinTier.VOID), 1, VOID_ESSENCE, 6, 4, 50);
 

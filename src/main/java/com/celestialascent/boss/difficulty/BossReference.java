@@ -41,8 +41,10 @@ import java.util.List;
  * Each row names its items and enchantments, and its numbers are what GearScore reads from them on a player, so
  * BossReferenceTests computes the same numbers from the real items and fails when the table drifts. They include what
  * the gear itself gives: armor floored and capped at 30, toughness capped at 20 (the attributes' ranges: the Stellar
- * set's 4 x 6 counts as 20), and a full armor set's bonuses (ArmorSets), which no reference set has for the score yet
- * (Titan: none; Imperial: reach; Stellar: none); a row wearing the Void set would have 24 health. Elements change no
+ * set's 4 x 6 counts as 20), and a set's attribute bonuses (ArmorSets: the full set's and the 2-piece bonus of every set
+ * worn with two or more pieces), which no reference set but the Ascendant has for the score (Titan: none; Imperial:
+ * reach, not scored; Stellar: none; the Ascendant's 2-piece +4 health is scored); a row wearing the Void set would have
+ * 24 health. Elements change no
  * number. Pure data with no registry access (Element is a plain enum, the same in 1.1.0): the 1.1.0 bench copy compiles
  * it unchanged.
  */
@@ -153,8 +155,8 @@ public final class BossReference {
             ref("void_sovereign", weapons(STELLAR, null), 5, armor(STELLAR), 22.4, 28, 20, BASE_HEALTH, 19.0, 9200),
             // B3b: measured (decision M): the Ascendant set and Stellar weapons, typical hit 24.0 (the survey), target the Standard
             // solo median with his health set for about 12 000 hurtable ticks (BALANCE B3b). Offense: (11 + 6 set + 3) x 1.6 x 1.25
-            // set; the set's +20 health; armor 6 + 9 + 12 + 6, capped at 30.
-            ref("first_ascendant", weapons(STELLAR, null), 5, armor(ASCENDANT), 40.0, 30, 20, BASE_HEALTH + 20, 24.0, 12040));
+            // set; the set's +20 health and its 2-piece +4 (C1); armor 6 + 9 + 12 + 6, capped at 30.
+            ref("first_ascendant", weapons(STELLAR, null), 5, armor(ASCENDANT), 40.0, 30, 20, BASE_HEALTH + 24, 24.0, 12040));
 
     /** The row of a boss by its id path, or null: a boss without a row gets no gear scaling and no safety net. */
     public static Row row(String boss) {

@@ -206,6 +206,8 @@ public final class Empire {
         ArmorSets.ability(SetId.IMPERIAL, new ImperialAbilities());
         ArmorSets.bonus(SetId.IMPERIAL, Attributes.ENTITY_INTERACTION_RANGE, "reach", 1.0, AttributeModifier.Operation.ADD_VALUE);
         ArmorSets.bonus(SetId.IMPERIAL, Attributes.BLOCK_INTERACTION_RANGE, "block_reach", 1.0, AttributeModifier.Operation.ADD_VALUE);
+        ArmorSets.pairBonus(SetId.IMPERIAL, Attributes.ENTITY_INTERACTION_RANGE, "reach", 0.5, AttributeModifier.Operation.ADD_VALUE);
+        ArmorSets.pairBonus(SetId.IMPERIAL, Attributes.BLOCK_INTERACTION_RANGE, "block_reach", 0.5, AttributeModifier.Operation.ADD_VALUE);
 
         Professions.trade(Professions.RELIC_DEALER, 4, Professions.coin(CoinTier.ENDER), 1, IMPERIAL_PLATING, 2, 6, 25);
         // The capital is rare (Ruins 2.0: it needs a whole island under it): a master Titansmith charts the nearest one.
