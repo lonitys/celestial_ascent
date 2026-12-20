@@ -1,6 +1,7 @@
 package com.celestialascent.weapons;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.AscendantAbilities;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.core.ModConfig;
@@ -95,16 +96,19 @@ public final class BossCounters {
 
     /**
      * Everything that scales a player's melee hit on a mod boss before the 8% cap: weakness/resistance/Ascendant,
-     * Celestial Oil and Stage Breaker.
+     * Celestial Oil and Stage Breaker, and the Ascendant set's Crown (abyss.AscendantAbilities.crownFactor) on any hit of a
+     * player near a wearer.
      */
     public static float bossHit(CelestialBoss boss, DamageSource src) {
         if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return 1f;
+        // An Ascendant set's Crown: another player near its wearer hits harder, any hit, still under the cap.
+        float crown = AscendantAbilities.crownFactor(src);
         ItemStack weapon = meleeWeapon(src);
-        if (weapon.isEmpty()) return 1f;
+        if (weapon.isEmpty()) return crown;
         float m = multiplier(boss.bossId().getPath(), weapon);
         if (Consumables.oiled(weapon, boss.level().getGameTime())) m *= OIL_BONUS;
         m *= Enchants.stageBreaker(boss, weapon);
-        return m;
+        return m * crown;
     }
 
     /** The Ender Dragon and the Wither (and other tagged bosses): Celestial Oil and the Ascendant bonus. */

@@ -118,6 +118,7 @@ public final class TitanStageTests {
             // An Ascendant wearer flies (the set's creative flight): vanilla sends a flier's landing no LivingFallEvent, so the gate is asked directly.
             TitanAbilities.onLand(new LivingFallEvent(ascendant, 1.25f, 1f));
             GearScoreTests.near(h, 18, near.getHealth(), 1e-4, "an Ascendant wearer has no stride");
+            CoreTests.removePlayers(h, ascendant); // its Crown (set stage IV and up) would raise the next players' strides by 10 %
             // Other players (each its own gap): a storm set's stride, then an un-infused set's.
             wearTitan(storm, 4, Element.STORM);
             storm.setSprinting(true);

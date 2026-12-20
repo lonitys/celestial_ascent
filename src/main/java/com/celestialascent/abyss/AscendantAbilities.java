@@ -1,10 +1,22 @@
 package com.celestialascent.abyss;
 
+import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorAbility;
+import com.celestialascent.armor.ArmorSets;
+import com.celestialascent.armor.ArmorStages;
+import com.celestialascent.armor.PlayerFx;
+import com.celestialascent.armor.PlayerStamps;
+import com.celestialascent.armor.SetId;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.ascension.OneShotCap;
+import com.celestialascent.boss.difficulty.BossReference;
+import com.celestialascent.core.CAReg;
+import com.celestialascent.core.Fx2;
 import com.celestialascent.empire.ImperialAbilities;
 import com.celestialascent.stars.StellarAbilities;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.TitanAbilities;
+import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
@@ -12,18 +24,57 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * Ascendant set: everything the ladder offers. Creative flight and stat bonuses are attribute
  * modifiers (see Abyss.init); this class adds immunities, sustenance and every lower-set ability:
  * all four titan elements at level II, ender blink, star glide/regeneration/night vision, void safety.
+ * Its own stage IV and V abilities: the Crown (other players near the wearer deal +10 %) and the Four Seals (four hits
+ * absorbed, each seal back 30 s after); the lower sets' stage IV and V abilities never reach it (they check the worn set).
  */
+@EventBusSubscriber(modid = CelestialAscent.MODID)
 public class AscendantAbilities implements ArmorAbility {
+    /** Crown (set stage IV): its reach and factor. */
+    public static final double CROWN_RADIUS = 8;
+    public static final float CROWN_FACTOR = 1.1f;
+    /** The Crown's spark on a boosted hit: at most one per ally every this many ticks, and its colour. */
+    public static final int SPARK_GAP = 20;
+    private static final int SPARK_COLOR = 0xFFD24A;
+    /** Each ally's last Crown spark (its gap). */
+    private static final PlayerStamps LAST_SPARK = new PlayerStamps();
+    /** Four Seals (set stage V): each seal's recharge after it is spent (ticks: 30 s). */
+    public static final int SEAL_RECHARGE = 600;
+    private static final int SEAL_COLOR = 0xFFF2C0;
+    /**
+     * The ready seals of a player, a bit each (realms ELEMENTS, ENDER, STARS, VOID: bits 0 to 3), synced to the players who see
+     * it (client.FourSealsLayer draws them); not saved: the server's state is {@link #SPENT}. A player holds it only while it
+     * has ready seals ({@link #syncSeals} removes it at 0, {@link #onUnequip} too): NeoForge's initial sync (login, respawn,
+     * a change of dimension) sends every synced attachment a player holds without asking {@link #seesSeals}.
+     */
+    public static final Supplier<AttachmentType<Integer>> FOUR_SEALS = CAReg.ATTACHMENTS.register("four_seals",
+            () -> AttachmentType.builder(() -> 0).sync(AscendantAbilities::seesSeals, ByteBufCodecs.VAR_INT).build());
+    /**
+     * When each of a player's four seals was last spent, one stamp set per seal (bit i: SPENT[i]): a seal is ready with no
+     * stamp, or {@link #SEAL_RECHARGE} ticks after its stamp. Another world's later stamp counts as none, and a logout
+     * clears them (PlayerStamps).
+     */
+    private static final PlayerStamps[] SPENT = {new PlayerStamps(), new PlayerStamps(), new PlayerStamps(), new PlayerStamps()};
+
     private final TitanAbilities titan = new TitanAbilities() {
         @Override
         public Map<Element, Integer> levels(ServerPlayer p) {
@@ -37,6 +88,17 @@ public class AscendantAbilities implements ArmorAbility {
     private final VoidAbilities voidSet = new VoidAbilities();
     private final List<ArmorAbility> parts = List.of(titan, stellar, voidSet);
 
+    /**
+     * To whom the seals sync: every player whose connection has NeoForge's attachment channel (a real client). A connection
+     * without it (the GameTests' players) would make NeoForge's send throw ("may not be sent to the client"), and a fake
+     * player's has no channel to ask. It covers updates only: NeoForge's initial sync (login, respawn, a change of dimension)
+     * sends every synced attachment a player holds without asking, so a GameTest player holds this one only while it has
+     * ready seals.
+     */
+    private static boolean seesSeals(IAttachmentHolder holder, ServerPlayer to) {
+        return !(to instanceof FakePlayer) && to.connection != null && to.connection.hasChannel(SyncAttachmentsPayload.TYPE);
+    }
+
     /** Damage the Ascendant set ignores completely: refused before it is taken ({@link #invulnerableTo}). */
     public static boolean immune(DamageSource src) {
         return src.is(DamageTypeTags.IS_FIRE) || src.is(DamageTypeTags.IS_FALL) || src.is(DamageTypeTags.IS_DROWNING)
@@ -47,17 +109,117 @@ public class AscendantAbilities implements ArmorAbility {
     @Override
     public void tick(ServerPlayer p) {
         for (ArmorAbility a : parts) a.tick(p);
+        syncSeals(p);
         p.getFoodData().setFoodLevel(20);
         p.getFoodData().setSaturation(Math.max(p.getFoodData().getSaturationLevel(), 10f));
         if (p.tickCount % 40 == 0) {
             p.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 60, 1, true, false, true));
-            if (com.celestialascent.armor.ArmorStages.setStage(p) >= 3) {
+            if (ArmorStages.setStage(p) >= 3) {
                 // Set stage III: allies close by regenerate too.
                 for (var ally : p.level().getEntitiesOfClass(ServerPlayer.class, p.getBoundingBox().inflate(8), o -> o != p && o.isAlive())) {
                     ally.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 60, 0, true, true, true));
                 }
             }
         }
+    }
+
+    // ------------------------------------------------------------------ Four Seals (set stage V)
+
+    /** Whether the player's seal {@code seal} (0 to 3) is ready at {@code now}: never spent, or {@link #SEAL_RECHARGE} ticks after. */
+    private static boolean ready(ServerPlayer p, int seal, long now) {
+        return SPENT[seal].ready(p, now, SEAL_RECHARGE);
+    }
+
+    /**
+     * The synced mask of ready seals: a bit per ready seal while a worn Ascendant set is at set stage V; no attachment at
+     * all at 0 (see {@link #FOUR_SEALS}). Reads with getExistingData: getData would store the default on every wearer.
+     */
+    static void syncSeals(ServerPlayer p) {
+        int mask = 0;
+        if (ArmorSets.fullSet(p) == SetId.ASCENDANT && ArmorStages.setStage(p) >= 5) {
+            long now = p.level().getGameTime();
+            for (int i = 0; i < 4; i++) if (ready(p, i, now)) mask |= 1 << i;
+        }
+        if (p.getExistingData(FOUR_SEALS).orElse(0) == mask) return;
+        if (mask == 0) p.removeData(FOUR_SEALS);
+        else p.setData(FOUR_SEALS, mask);
+    }
+
+    /** How much of a hit a seal takes: a boss-side hit's at most its one-shot cap (OneShotCap.rowOf, capOf), any other whole. */
+    public static float absorbs(DamageSource src, float amount) {
+        BossReference.Row row = OneShotCap.rowOf(src);
+        return row == null ? amount : Math.min(amount, (float) OneShotCap.capOf(row));
+    }
+
+    /**
+     * Four Seals: a ready seal takes the hit ({@link #absorbs}) by lowering its amount, never cancelling it; LOW, after the
+     * one-shot cap (HIGH) and the player's defences (NORMAL). Damage that bypasses invulnerability passes. The seal is spent
+     * and back {@link #SEAL_RECHARGE} ticks later; a spent seal flashes.
+     */
+    @SubscribeEvent(priority = EventPriority.LOW)
+    public static void seals(LivingIncomingDamageEvent e) {
+        if (!(e.getEntity() instanceof ServerPlayer p) || e.getAmount() <= 0 || e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+        if (ArmorSets.fullSet(p) != SetId.ASCENDANT || ArmorStages.setStage(p) < 5) return;
+        long now = p.level().getGameTime();
+        int seal = -1;
+        for (int i = 0; i < 4 && seal < 0; i++) if (ready(p, i, now)) seal = i;
+        if (seal < 0) return;
+        SPENT[seal].stamp(p, now);
+        e.setAmount(e.getAmount() - absorbs(e.getSource(), e.getAmount()));
+        syncSeals(p);
+        PlayerFx.send(p, Fx2.dome(p.position().add(0, 1, 0), 1.1, 8).material(Fx2.Material.LIGHT).color(SEAL_COLOR).with(Fx2.FLASH));
+    }
+
+    // ------------------------------------------------------------------ Crown (set stage IV)
+
+    /**
+     * Whose Crown a hit takes: a living, not spectating player in a worn Ascendant set at set stage IV or more within
+     * {@link #CROWN_RADIUS} blocks of the hit's source, the source being another player (the first such wearer: the Crown
+     * counts once, however many wear it), else null. Damage that bypasses invulnerability takes none.
+     */
+    static @Nullable ServerPlayer crownWearer(DamageSource src) {
+        if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || !(src.getEntity() instanceof ServerPlayer ally)) return null;
+        for (ServerPlayer q : ally.serverLevel().players()) {
+            if (q != ally && q.isAlive() && !q.isSpectator() && q.distanceToSqr(ally) <= CROWN_RADIUS * CROWN_RADIUS
+                    && ArmorSets.fullSet(q) == SetId.ASCENDANT && ArmorStages.setStage(q) >= 4) return q;
+        }
+        return null;
+    }
+
+    /**
+     * The Crown's factor on a hit: {@link #CROWN_FACTOR} when it takes a wearer's Crown ({@link #crownWearer}), else 1.
+     * weapons.BossCounters.bossHit multiplies a mod boss's hit by it before the boss's 8 % cap; {@link #crown} raises every
+     * other victim's but a player's. A pure query: it sends nothing.
+     */
+    public static float crownFactor(DamageSource src) {
+        return crownWearer(src) == null ? 1f : CROWN_FACTOR;
+    }
+
+    /**
+     * The Crown on everything but a player: a mod boss already took the factor inside its hurt (BossCounters.bossHit, before
+     * its 8 % cap), every other victim takes it here; either way the boosted hit sparks ({@link #spark}).
+     */
+    @SubscribeEvent
+    public static void crown(LivingIncomingDamageEvent e) {
+        LivingEntity victim = e.getEntity();
+        if (victim instanceof Player || victim.level().isClientSide) return;
+        ServerPlayer wearer = crownWearer(e.getSource());
+        if (wearer == null) return;
+        if (!(victim instanceof CelestialBoss)) e.setAmount(e.getAmount() * CROWN_FACTOR);
+        if (e.getSource().getEntity() instanceof ServerPlayer ally) spark(wearer, ally, victim);
+    }
+
+    /**
+     * The Crown's look: a small gold spark at a boosted hit's target, at most once every {@link #SPARK_GAP} ticks per ally.
+     * Its owner entity is the wearer, so the wearer and every player who sees the wearer get it; never the target, whose
+     * own effects (a boss's) the client keys by that entity too, nor the ally, which may be a fake player no one tracks.
+     */
+    static void spark(ServerPlayer wearer, ServerPlayer ally, LivingEntity target) {
+        long now = ally.level().getGameTime();
+        if (!LAST_SPARK.ready(ally, now, SPARK_GAP)) return;
+        LAST_SPARK.stamp(ally, now);
+        PlayerFx.send(wearer, Fx2.dome(target.position().add(0, target.getBbHeight() * 0.6, 0), 0.5, 8)
+                .material(Fx2.Material.LIGHT).color(SPARK_COLOR).with(Fx2.FLASH));
     }
 
     @Override
@@ -93,5 +255,6 @@ public class AscendantAbilities implements ArmorAbility {
     @Override
     public void onUnequip(ServerPlayer p) {
         for (ArmorAbility a : parts) a.onUnequip(p);
+        p.removeData(FOUR_SEALS);
     }
 }

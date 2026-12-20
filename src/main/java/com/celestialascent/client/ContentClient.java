@@ -2,12 +2,14 @@ package com.celestialascent.client;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.titans.Titans;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.client.resources.PlayerSkin;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
-/** Entity renderers for ladder content. */
+/** Entity renderers for ladder content, and the player layer of the Ascendant set's Four Seals. */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
 public final class ContentClient {
     private ContentClient() {}
@@ -41,5 +43,13 @@ public final class ContentClient {
         e.registerEntityRenderer(com.celestialascent.ascendant.Ascendant.REALM_SEAL.get(), RealmSealRenderer::new);
         e.registerEntityRenderer(com.celestialascent.abyss.Abyss.VOID_WRAITH.get(), VoidWraithRenderer::new);
         e.registerEntityRenderer(com.celestialascent.core.CAReg.WARNING_ZONE.get(), WarningZoneRenderer::new);
+    }
+
+    /** The Ascendant set's Four Seals on both player models. */
+    @SubscribeEvent
+    public static void playerLayers(EntityRenderersEvent.AddLayers e) {
+        for (PlayerSkin.Model skin : e.getSkins()) {
+            if (e.getSkin(skin) instanceof PlayerRenderer r) r.addLayer(new FourSealsLayer(r));
+        }
     }
 }
