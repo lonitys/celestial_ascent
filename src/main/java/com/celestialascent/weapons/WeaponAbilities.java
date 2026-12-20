@@ -69,26 +69,30 @@ public final class WeaponAbilities {
 
     public enum Ability { FROST, TIDE, STORM, MAGMA, ENDER_STRIKE, FALLING_STAR, VOID, AREA_MINING, ORE_SENSE, DIRECT_DROPS }
 
-    // ---- values per stage (I, II, III) --------------------------------------------------------
-    private static final int[] FROST_TICKS = {60, 80, 100};
-    private static final double[] TIDE_KNOCKBACK = {1, 1.5, 2};
+    // ---- values per stage (I to V; spec §1.3: each row continues its step, cooldowns shrink to a floor) -------------
+    private static final int[] FROST_TICKS = {60, 80, 100, 120, 140};
+    private static final double[] TIDE_KNOCKBACK = {1, 1.5, 2, 2.5, 3};
     public static final float TIDE_WET_BONUS = 2;
     public static final float STORM_CHANCE = 0.2f;
-    private static final int[] STORM_TARGETS = {2, 3, 4};
-    private static final float[] STORM_SHARE = {0.3f, 0.4f, 0.5f};
-    private static final int[] MAGMA_SECONDS = {4, 6, 8};
-    private static final int[] ENDER_RANGE = {6, 8, 10};
-    private static final int[] ENDER_COOLDOWN = {160, 140, 120};
-    private static final float[] STAR_DAMAGE = {4, 6, 8};
+    private static final int[] STORM_TARGETS = {2, 3, 4, 5, 6};
+    private static final float[] STORM_SHARE = {0.3f, 0.4f, 0.5f, 0.6f, 0.7f};
+    private static final int[] MAGMA_SECONDS = {4, 6, 8, 10, 12};
+    private static final int[] ENDER_RANGE = {6, 8, 10, 12, 14};
+    private static final int[] ENDER_COOLDOWN = {160, 140, 120, 100, 85};
+    /** The Ender Strike's cooldown never goes below this (ticks). */
+    public static final int ENDER_COOLDOWN_FLOOR = 60;
+    private static final float[] STAR_DAMAGE = {4, 6, 8, 10, 12};
     public static final int STAR_COOLDOWN = 60;
     public static final double STAR_RADIUS = 2;
-    private static final float[] VOID_PIERCE = {0.2f, 0.3f, 0.4f};
-    private static final float[] VOID_HEAL = {0.05f, 0.08f, 0.12f};
-    private static final int[] ORE_RADIUS = {5, 7, 9};
+    private static final float[] VOID_PIERCE = {0.2f, 0.3f, 0.4f, 0.45f, 0.5f};
+    /** The share of a hit that ignores armour never goes above this. */
+    public static final float VOID_PIERCE_CAP = 0.5f;
+    private static final float[] VOID_HEAL = {0.05f, 0.08f, 0.12f, 0.14f, 0.16f};
+    private static final int[] ORE_RADIUS = {5, 7, 9, 10, 11};
     public static final int ORE_GLOW_TICKS = 100;
 
     private static int i(int stage) {
-        return Mth.clamp(stage, 1, 3) - 1;
+        return Mth.clamp(stage, 1, com.celestialascent.evolution.Stages.MAX_STAGE) - 1;
     }
 
     public static int frostTicks(int stage) { return FROST_TICKS[i(stage)]; }

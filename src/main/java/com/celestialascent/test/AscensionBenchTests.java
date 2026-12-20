@@ -36,9 +36,9 @@ import java.util.Locale;
  * <p>
  * <b>The goal</b> (spec §1): with gear a player realistically has at that tier, a tier V fight lasts at most {@link #GOAL}
  * x its tier I fight (Standard, solo; tier I is the boss's target length in {@link BossReference}, which BenchTests holds
- * within 10 % of the median). Until Evolution 2.0 (sub-project C) adds stages IV and V, tiers III to V are fought with
- * stage III gear ({@link #gearStage}) and tier V's ratio is recorded, not checked ({@link #goalChecked}); C re-measures,
- * and the check turns itself on once a stage V exists. Every tier is held to {@link #STRETCH}: its fight may grow no more
+ * within 10 % of the median). Each tier is fought with gear of its own stage ({@link #gearStage}: tier V with stage V
+ * gear), and tier V's ratio is checked against the goal ({@link #goalChecked}). Every tier is held to {@link #STRETCH}:
+ * its fight may grow no more
  * than its health does (better gear only shortens it), so its adds, hazards and rage never drag it out.
  * <p>
  * Log, one line per tier fight (BALANCE.md "Tier bench" reads it; {@code stretch} is the ratio over the health factor,
@@ -105,7 +105,7 @@ public final class AscensionBenchTests {
         h.succeed();
     }
 
-    /** The gear stage a player realistically has at a tier: the tier's own, at most the highest there is (III until C). */
+    /** The gear stage a player realistically has at a tier: the tier's own (tier V: stage V), at most the highest there is. */
     static int gearStage(AscensionTier t) {
         return Math.min(t.number, ArmorStages.MAX_STAGE);
     }

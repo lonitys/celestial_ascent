@@ -165,9 +165,7 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
                 if (evolved) {
                     sl.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, pos.getX() + 0.5, pos.getY() + 1.4, pos.getZ() + 0.5, 60, 0.4, 0.6, 0.4, 0.4);
                     level.playSound(null, pos, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.BLOCKS, 1f, 1f);
-                    int newStage = com.celestialascent.armor.ArmorStages.stage(result);
-                    var msg = net.minecraft.network.chat.Component.translatable("message.celestialascent.evolved", result.getHoverName(), newStage == 2 ? "II" : "III")
-                            .withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE);
+                    var msg = evolvedMessage(result);
                     for (var p : sl.getEntitiesOfClass(net.minecraft.server.level.ServerPlayer.class, new net.minecraft.world.phys.AABB(pos).inflate(8))) p.sendSystemMessage(msg);
                 }
             }
@@ -177,6 +175,12 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
             be.sentActive = be.progress > 0;
             be.syncToClients();
         }
+    }
+
+    /** The message to the players near a station whose piece just evolved: its name and its new stage's numeral. */
+    public static net.minecraft.network.chat.MutableComponent evolvedMessage(ItemStack result) {
+        return net.minecraft.network.chat.Component.translatable("message.celestialascent.evolved", result.getHoverName(),
+                com.celestialascent.evolution.Numerals.roman(com.celestialascent.armor.ArmorStages.stage(result))).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE);
     }
 
     @Override

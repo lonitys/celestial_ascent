@@ -3,6 +3,8 @@ package com.celestialascent.evolution;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
 import com.celestialascent.armor.SetId;
+import com.celestialascent.ascendant.Ascendant;
+import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.station.StationRecipe;
 import com.celestialascent.core.station.StationType;
@@ -11,9 +13,11 @@ import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.TitanArmorItem;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.trial.TrialItems;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.Weapons;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
@@ -21,6 +25,8 @@ import net.minecraft.world.level.ItemLike;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLCommonSetupEvent;
+import net.neoforged.neoforge.common.crafting.CompoundIngredient;
+import net.neoforged.neoforge.common.crafting.DataComponentIngredient;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
@@ -48,6 +54,29 @@ public final class EvolutionCosts {
         return new StationRecipe.Mat(Ingredient.of(item.get()), count);
     }
 
+    /** Each titan element's titan: whose splitters stage IV of an item of that element takes. */
+    static final Map<Element, String> TITAN_OF = Map.of(Element.FROST, "frost_titan", Element.TIDE, "tide_titan",
+            Element.STORM, "storm_titan", Element.MAGMA, "magma_titan");
+
+    /**
+     * {@code count} splitters of any one of {@code bosses} in one slot (amendment 1: splitters of different bosses do not
+     * stack, so one slot holds one boss's): an ingredient per boss that tests the splitter's boss component, put together.
+     * Its items (JEI, the tooltip) are each boss's splitter.
+     */
+    static StationRecipe.Mat splitters(int count, String... bosses) {
+        Ingredient[] each = new Ingredient[bosses.length];
+        for (int i = 0; i < bosses.length; i++) {
+            each[i] = DataComponentIngredient.of(false, AscensionItems.BOSS, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, bosses[i]),
+                    AscensionItems.SPLITTER.get());
+        }
+        return new StationRecipe.Mat(each.length == 1 ? each[0] : CompoundIngredient.of(each), count);
+    }
+
+    /** Stage V, for every set at the Ascension Altar: a Spark of the First, a Trial Star, then the set's material. */
+    static Step stageFive(StationRecipe.Mat material) {
+        return new Step(Abyss.ASCENSION, Abyss.ASCENSION_ALTAR, List.of(mat(Ascendant.SPARK_OF_THE_FIRST, 1), mat(TrialItems.TRIAL_STAR, 1), material));
+    }
+
     /** The step a stack takes next, or null: at its last stage, or for anything that does not evolve. */
     public static @Nullable Step step(ItemStack s) {
         SetId set = Stages.setOf(s);
@@ -72,12 +101,20 @@ public final class EvolutionCosts {
         return st == null ? null : new ItemStack(st.stationBlock().get());
     }
 
-    /** A titan step: cores of the element and shards at the Titan Forge; a null element (the titan multitool) takes any core. */
+    /**
+     * A titan step. II and III: cores of the element and shards at the Titan Forge. IV: two splitters of the element's
+     * titan and two of its cores there. V: the Ascension Altar's Spark and Trial Star with two cores. A null element (the
+     * titan multitool) takes any core, and at IV any one titan's splitters.
+     */
     static Step titanStep(@Nullable Element e, int from) {
         Ingredient core = e == null ? Weapons.anyCore() : Ingredient.of(Titans.CORES.get(e).get());
-        List<StationRecipe.Mat> mats = from == 1 ? List.of(new StationRecipe.Mat(core, 1), mat(Titans.TITAN_SHARD, 3))
-                : List.of(new StationRecipe.Mat(core, 2), mat(Titans.TITAN_SHARD, 6));
-        return new Step(Titans.FORGE, Titans.TITAN_FORGE, mats);
+        return switch (from) {
+            case 1 -> new Step(Titans.FORGE, Titans.TITAN_FORGE, List.of(new StationRecipe.Mat(core, 1), mat(Titans.TITAN_SHARD, 3)));
+            case 2 -> new Step(Titans.FORGE, Titans.TITAN_FORGE, List.of(new StationRecipe.Mat(core, 2), mat(Titans.TITAN_SHARD, 6)));
+            case 3 -> new Step(Titans.FORGE, Titans.TITAN_FORGE, List.of(e == null
+                    ? splitters(2, "frost_titan", "tide_titan", "storm_titan", "magma_titan") : splitters(2, TITAN_OF.get(e)), new StationRecipe.Mat(core, 2)));
+            default -> stageFive(new StationRecipe.Mat(core, 2));
+        };
     }
 
     @SubscribeEvent
@@ -86,19 +123,29 @@ public final class EvolutionCosts {
     }
 
     public static void recipes() {
-        STEPS.put(SetId.TITAN, List.of(new Step(Titans.FORGE, Titans.TITAN_FORGE, List.of()), new Step(Titans.FORGE, Titans.TITAN_FORGE, List.of())));
+        Step none = new Step(Titans.FORGE, Titans.TITAN_FORGE, List.of());
+        STEPS.put(SetId.TITAN, List.of(none, none, none, new Step(Abyss.ASCENSION, Abyss.ASCENSION_ALTAR, List.of())));
         STEPS.put(SetId.IMPERIAL, List.of(
                 new Step(Empire.FORGE, Empire.IMPERIAL_FORGE, List.of(mat(Empire.IMPERIAL_PLATING, 3), mat(Empire.ENDER_GEAR, 2))),
-                new Step(Empire.FORGE, Empire.IMPERIAL_FORGE, List.of(mat(Empire.COLOSSUS_CORE, 1), mat(Empire.ENDER_GEAR, 3), mat(Empire.IMPERIAL_PLATING, 3)))));
+                new Step(Empire.FORGE, Empire.IMPERIAL_FORGE, List.of(mat(Empire.COLOSSUS_CORE, 1), mat(Empire.ENDER_GEAR, 3), mat(Empire.IMPERIAL_PLATING, 3))),
+                new Step(Empire.FORGE, Empire.IMPERIAL_FORGE, List.of(splitters(2, "sentinel_construct", "ender_colossus"), mat(Empire.COLOSSUS_CORE, 1),
+                        mat(Empire.IMPERIAL_PLATING, 3))),
+                stageFive(mat(Empire.COLOSSUS_CORE, 1))));
         STEPS.put(SetId.STELLAR, List.of(
                 new Step(Stars.SKY_ALTAR_TYPE, Stars.SKY_ALTAR, List.of(mat(Stars.STARDUST, 12))),
-                new Step(Stars.SKY_ALTAR_TYPE, Stars.SKY_ALTAR, List.of(mat(Stars.STAR_CORE, 1), mat(Stars.STARDUST, 16)))));
+                new Step(Stars.SKY_ALTAR_TYPE, Stars.SKY_ALTAR, List.of(mat(Stars.STAR_CORE, 1), mat(Stars.STARDUST, 16))),
+                new Step(Stars.SKY_ALTAR_TYPE, Stars.SKY_ALTAR, List.of(splitters(2, "astral_seraph", "nebula_leviathan", "sun_herald"), mat(Stars.STAR_CORE, 1))),
+                stageFive(mat(Stars.STAR_CORE, 1))));
         STEPS.put(SetId.VOID, List.of(
                 new Step(Abyss.INFUSER, Abyss.VOID_INFUSER, List.of(mat(Abyss.VOID_ESSENCE, 8))),
-                new Step(Abyss.INFUSER, Abyss.VOID_INFUSER, List.of(mat(Abyss.PRIMORDIAL_CORE, 1), mat(Abyss.VOID_ESSENCE, 12)))));
+                new Step(Abyss.INFUSER, Abyss.VOID_INFUSER, List.of(mat(Abyss.PRIMORDIAL_CORE, 1), mat(Abyss.VOID_ESSENCE, 12))),
+                new Step(Abyss.INFUSER, Abyss.VOID_INFUSER, List.of(splitters(2, "void_sovereign"), mat(Abyss.PRIMORDIAL_CORE, 1))),
+                stageFive(mat(Abyss.PRIMORDIAL_CORE, 1))));
         STEPS.put(SetId.ASCENDANT, List.of(
                 new Step(Abyss.ASCENSION, Abyss.ASCENSION_ALTAR, List.of(mat(Stars.STAR_CORE, 1), mat(Abyss.VOID_ESSENCE, 16))),
-                new Step(Abyss.ASCENSION, Abyss.ASCENSION_ALTAR, List.of(mat(Abyss.PRIMORDIAL_CORE, 1), mat(Stars.STAR_CORE, 1), mat(Empire.DRAGON_HEART, 1)))));
+                new Step(Abyss.ASCENSION, Abyss.ASCENSION_ALTAR, List.of(mat(Abyss.PRIMORDIAL_CORE, 1), mat(Stars.STAR_CORE, 1), mat(Empire.DRAGON_HEART, 1))),
+                new Step(Abyss.ASCENSION, Abyss.ASCENSION_ALTAR, List.of(splitters(2, "first_ascendant"), mat(Abyss.PRIMORDIAL_CORE, 1), mat(Stars.STAR_CORE, 1))),
+                stageFive(mat(Empire.DRAGON_HEART, 1))));
 
         for (var holder : CAReg.ITEMS.getEntries()) {
             Item piece = holder.get();

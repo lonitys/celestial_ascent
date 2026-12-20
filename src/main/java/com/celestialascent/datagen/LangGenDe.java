@@ -367,16 +367,26 @@ public class LangGenDe extends LanguageProvider {
         de("tooltip.celestialascent.resonance_hint", "Kämpfe damit, um die Resonanz zu füllen");
         de("message.celestialascent.resonance_full", "%s resoniert! Schließe die Entwicklung ab: %s");
         de("message.celestialascent.evolved", "%s hat Stufe %s erreicht!");
-        de("tooltip.celestialascent.set_stage.titan.2", "Set-Stufe II: Jedes Element zählt eine Stufe höher");
-        de("tooltip.celestialascent.set_stage.titan.3", "Set-Stufe III: dauerhaft Resistenz I");
-        de("tooltip.celestialascent.set_stage.imperial.2", "Set-Stufe II: Blink 16 Blöcke, alle 3,75 s");
-        de("tooltip.celestialascent.set_stage.imperial.3", "Set-Stufe III: Blink 20 Blöcke, alle 2,5 s, Druckwelle bei der Ankunft");
-        de("tooltip.celestialascent.set_stage.stellar.2", "Set-Stufe II: Regeneration II unter dem Nachthimmel");
-        de("tooltip.celestialascent.set_stage.stellar.3", "Set-Stufe III: Sternschnuppen treffen nachts deine Angreifer");
-        de("tooltip.celestialascent.set_stage.void.2", "Set-Stufe II: Leerensprint alle 3 s");
-        de("tooltip.celestialascent.set_stage.void.3", "Set-Stufe III: Leerensprint alle 2 s, reißt Monster mit");
-        de("tooltip.celestialascent.set_stage.ascendant.2", "Set-Stufe II: weiterer Blink, schnellerer Sprint");
-        de("tooltip.celestialascent.set_stage.ascendant.3", "Set-Stufe III: Verbündete in deiner Nähe regenerieren");
+        de("tooltip.celestialascent.set_stage.titan.2", "Set-Stufe %s: Jedes Element zählt eine Stufe höher");
+        de("tooltip.celestialascent.set_stage.titan.3", "Set-Stufe %s: dauerhaft Resistenz I");
+        de("tooltip.celestialascent.set_stage.titan.4", "Set-Stufe %s: Titanenschritt – ein Sprintsprung landet mit einer Druckwelle deiner Elemente");
+        de("tooltip.celestialascent.set_stage.titan.5", "Set-Stufe %s: Urgewalt (G) – schlag mit all deinen Elementen zugleich zu");
+        de("tooltip.celestialascent.set_stage.imperial.2", "Set-Stufe %s: Blink 16 Blöcke, alle 4 s");
+        de("tooltip.celestialascent.set_stage.imperial.3", "Set-Stufe %s: Blink 20 Blöcke, alle 3,2 s, Druckwelle bei der Ankunft");
+        de("tooltip.celestialascent.set_stage.imperial.4", "Set-Stufe %s: Blink 24 Blöcke, alle 2,55 s; Nachbild – Monster jagen das Bild, das du zurücklässt");
+        de("tooltip.celestialascent.set_stage.imperial.5", "Set-Stufe %s: Blink 28 Blöcke, alle 2,05 s; Kaiserlicher Befehl (G) – zwei verbündete Wächter");
+        de("tooltip.celestialascent.set_stage.stellar.2", "Set-Stufe %s: Regeneration II unter dem Nachthimmel");
+        de("tooltip.celestialascent.set_stage.stellar.3", "Set-Stufe %s: Sternschnuppen treffen nachts deine Angreifer");
+        de("tooltip.celestialascent.set_stage.stellar.4", "Set-Stufe %s: Taghelle Sterne – die Sternschnuppen treffen auch am Tag, halb so oft");
+        de("tooltip.celestialascent.set_stage.stellar.5", "Set-Stufe %s: Supernova (H) – ein Ring aus Sternenlicht, der Monster blendet");
+        de("tooltip.celestialascent.set_stage.void.2", "Set-Stufe %s: Leerensprint alle 3,2 s");
+        de("tooltip.celestialascent.set_stage.void.3", "Set-Stufe %s: Leerensprint alle 2,55 s, reißt Monster mit");
+        de("tooltip.celestialascent.set_stage.void.4", "Set-Stufe %s: Leerensprint alle 2,05 s; Leerenriss – der Sprint hinterlässt einen Riss, der Monster hineinzieht");
+        de("tooltip.celestialascent.set_stage.void.5", "Set-Stufe %s: Leerensprint alle 1,65 s; Leerenschleier – entgehe alle 5 Minuten einmal dem Tod");
+        de("tooltip.celestialascent.set_stage.ascendant.2", "Set-Stufe %s: weiterer Blink, schnellerer Sprint");
+        de("tooltip.celestialascent.set_stage.ascendant.3", "Set-Stufe %s: Verbündete in deiner Nähe regenerieren");
+        de("tooltip.celestialascent.set_stage.ascendant.4", "Set-Stufe %s: Krone – Verbündete im Umkreis von 8 Blöcken verursachen +10 %% Schaden");
+        de("tooltip.celestialascent.set_stage.ascendant.5", "Set-Stufe %s: Vier Siegel – vier Reichssiegel fangen je einen Treffer ab");
 
         // ---- weapons, enchantments, consumables ----
         de("item.celestialascent.titan_sword", "Titanen-Schwert");

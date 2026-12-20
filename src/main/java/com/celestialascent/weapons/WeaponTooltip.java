@@ -45,7 +45,7 @@ public final class WeaponTooltip {
                 case TIDE -> line("ability.tide", num(WeaponAbilities.tideKnockback(st)), num(WeaponAbilities.TIDE_WET_BONUS));
                 case STORM -> line("ability.storm", pct(WeaponAbilities.STORM_CHANCE), WeaponAbilities.stormTargets(st), pct(WeaponAbilities.stormShare(st)));
                 case MAGMA -> line("ability.magma", WeaponAbilities.magmaSeconds(st));
-                case ENDER_STRIKE -> line("ability.ender_strike", WeaponAbilities.enderRange(st), WeaponAbilities.enderCooldown(st) / 20);
+                case ENDER_STRIKE -> line("ability.ender_strike", WeaponAbilities.enderRange(st), num(WeaponAbilities.enderCooldown(st) / 20.0));
                 case FALLING_STAR -> line(w.set() == SetId.ASCENDANT ? "ability.falling_star_any" : "ability.falling_star",
                         num(WeaponAbilities.starDamage(st)), WeaponAbilities.STAR_COOLDOWN / 20);
                 case VOID -> line("ability.void", pct(WeaponAbilities.voidPierce(st)), pct(WeaponAbilities.voidHeal(st)));

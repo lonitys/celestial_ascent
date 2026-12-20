@@ -23,9 +23,9 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 public final class Stages {
     private Stages() {}
 
-    public static final int MAX_STAGE = 3;
-    /** Resonance needed to leave each stage (index = the stage), up to MAX_STAGE - 1. */
-    private static final int[] REQUIRED = {0, 600, 1800};
+    public static final int MAX_STAGE = 5;
+    /** Resonance needed to leave each stage (index = the stage), up to MAX_STAGE - 1: spec §1.1. */
+    private static final int[] REQUIRED = {0, 600, 1800, 4000, 8000};
 
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> STAGE =
             CAReg.COMPONENTS.registerComponentType("armor_stage", b -> b.persistent(Codec.intRange(1, MAX_STAGE)).networkSynchronized(ByteBufCodecs.VAR_INT));

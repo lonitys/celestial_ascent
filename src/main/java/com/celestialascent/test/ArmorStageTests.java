@@ -70,7 +70,7 @@ public final class ArmorStageTests {
         h.assertTrue(Empire.FORGE.find(two, mats2) == null, "stage III needs its own materials");
         ItemStack three = Empire.FORGE.find(two, mats3).result().apply(two.copy());
         CoreTests.eq(h, 3, ArmorStages.stage(three), "stage III");
-        CoreTests.eq(h, 0, ArmorStages.required(three), "nothing after stage III");
+        CoreTests.eq(h, 4000, ArmorStages.required(three), "stage III goes on to IV: 4000 resonance");
 
         // Moving the piece into the next set starts over.
         ItemStack stellar = Stars.SKY_ALTAR_TYPE.find(three, List.of(new ItemStack(Stars.STAR_CORE.get()), new ItemStack(Stars.STARDUST.get(), 16)))

@@ -341,16 +341,26 @@ public class LangGen extends LanguageProvider {
         add("tooltip.celestialascent.resonance_hint", "Fight while wearing it to fill its resonance");
         add("message.celestialascent.resonance_full", "%s is resonating! Complete its evolution at: %s");
         add("message.celestialascent.evolved", "%s reached stage %s!");
-        add("tooltip.celestialascent.set_stage.titan.2", "Set stage II: every element counts one level higher");
-        add("tooltip.celestialascent.set_stage.titan.3", "Set stage III: permanent Resistance I");
-        add("tooltip.celestialascent.set_stage.imperial.2", "Set stage II: blink 16 blocks, every 3.75 s");
-        add("tooltip.celestialascent.set_stage.imperial.3", "Set stage III: blink 20 blocks, every 2.5 s, shockwave on arrival");
-        add("tooltip.celestialascent.set_stage.stellar.2", "Set stage II: Regeneration II under the night sky");
-        add("tooltip.celestialascent.set_stage.stellar.3", "Set stage III: falling stars strike your attackers at night");
-        add("tooltip.celestialascent.set_stage.void.2", "Set stage II: Void Dash every 3 s");
-        add("tooltip.celestialascent.set_stage.void.3", "Set stage III: Void Dash every 2 s, tears through monsters");
-        add("tooltip.celestialascent.set_stage.ascendant.2", "Set stage II: farther blink, faster dash");
-        add("tooltip.celestialascent.set_stage.ascendant.3", "Set stage III: allies near you regenerate");
+        add("tooltip.celestialascent.set_stage.titan.2", "Set stage %s: every element counts one level higher");
+        add("tooltip.celestialascent.set_stage.titan.3", "Set stage %s: permanent Resistance I");
+        add("tooltip.celestialascent.set_stage.titan.4", "Set stage %s: Titan Stride - a sprinting jump lands with a shockwave of your elements");
+        add("tooltip.celestialascent.set_stage.titan.5", "Set stage %s: Primal Force (G) - strike with all your elements at once");
+        add("tooltip.celestialascent.set_stage.imperial.2", "Set stage %s: blink 16 blocks, every 4 s");
+        add("tooltip.celestialascent.set_stage.imperial.3", "Set stage %s: blink 20 blocks, every 3.2 s, shockwave on arrival");
+        add("tooltip.celestialascent.set_stage.imperial.4", "Set stage %s: blink 24 blocks, every 2.55 s; Afterimage - monsters chase the image you leave");
+        add("tooltip.celestialascent.set_stage.imperial.5", "Set stage %s: blink 28 blocks, every 2.05 s; Imperial Command (G) - two allied sentinels");
+        add("tooltip.celestialascent.set_stage.stellar.2", "Set stage %s: Regeneration II under the night sky");
+        add("tooltip.celestialascent.set_stage.stellar.3", "Set stage %s: falling stars strike your attackers at night");
+        add("tooltip.celestialascent.set_stage.stellar.4", "Set stage %s: Daylight Stars - the falling stars strike by day too, half as often");
+        add("tooltip.celestialascent.set_stage.stellar.5", "Set stage %s: Supernova (H) - a ring of starlight that blinds monsters");
+        add("tooltip.celestialascent.set_stage.void.2", "Set stage %s: Void Dash every 3.2 s");
+        add("tooltip.celestialascent.set_stage.void.3", "Set stage %s: Void Dash every 2.55 s, tears through monsters");
+        add("tooltip.celestialascent.set_stage.void.4", "Set stage %s: Void Dash every 2.05 s; Void Rift - the dash leaves a rift that pulls monsters in");
+        add("tooltip.celestialascent.set_stage.void.5", "Set stage %s: Void Dash every 1.65 s; Void Shroud - cheat death once every 5 minutes");
+        add("tooltip.celestialascent.set_stage.ascendant.2", "Set stage %s: farther blink, faster dash");
+        add("tooltip.celestialascent.set_stage.ascendant.3", "Set stage %s: allies near you regenerate");
+        add("tooltip.celestialascent.set_stage.ascendant.4", "Set stage %s: Crown - allies within 8 blocks deal +10%% damage");
+        add("tooltip.celestialascent.set_stage.ascendant.5", "Set stage %s: Four Seals - four realm seals each absorb a hit");
 
         // ---- weapons, enchantments, consumables ----
         add("item.celestialascent.titan_sword", "Titan Sword");

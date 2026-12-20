@@ -17,18 +17,22 @@ import java.util.UUID;
 
 /**
  * Imperial set: ender blink on the ability key. Range and cooldown improve with the set stage
- * (12/16/20 blocks, 5/3.75/2.5 s); at stage III the arrival sends out a shockwave.
+ * (12/16/20/24/28 blocks; 5, 4, 3.2, 2.55, 2.05 s); at stage III the arrival sends out a shockwave.
  */
 public class ImperialAbilities implements ArmorAbility {
     public static final double RANGE = 12;
     public static final int COOLDOWN = 100;
+    /** The blink's cooldown never goes below this (ticks). */
+    public static final int COOLDOWN_FLOOR = 20;
 
-    static double range(int setStage) {
+    /** The blink's range at a set stage: 4 blocks more a stage (spec §2.3: ranges keep growing evenly). */
+    public static double range(int setStage) {
         return RANGE + 4 * Math.max(0, setStage - 1);
     }
 
-    static int cooldown(int setStage) {
-        return COOLDOWN - 25 * Math.max(0, setStage - 1);
+    /** The blink's cooldown at a set stage: a fifth less a stage, rounded, at least {@link #COOLDOWN_FLOOR} (100, 80, 64, 51, 41). */
+    public static int cooldown(int setStage) {
+        return Math.max(COOLDOWN_FLOOR, (int) Math.round(COOLDOWN * Math.pow(0.8, Math.max(0, setStage - 1))));
     }
     private final Map<UUID, Long> lastBlink = new HashMap<>();
 

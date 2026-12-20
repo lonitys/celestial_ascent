@@ -24,6 +24,15 @@ import java.util.UUID;
  */
 public class VoidAbilities implements ArmorAbility {
     public static final int DASH_COOLDOWN = 80;
+    /** Ticks the dash makes the wearer invulnerable. */
+    public static final int DASH_INVULNERABLE = 12;
+    /** The dash's cooldown never goes below this: above its invulnerable ticks. */
+    public static final int DASH_FLOOR = DASH_INVULNERABLE + 1;
+
+    /** The dash's cooldown at a set stage: a fifth less a stage, rounded, at least {@link #DASH_FLOOR} (80, 64, 51, 41, 33). */
+    public static int dashCooldown(int setStage) {
+        return Math.max(DASH_FLOOR, (int) Math.round(DASH_COOLDOWN * Math.pow(0.8, Math.max(0, setStage - 1))));
+    }
     private final Map<UUID, Long> lastDash = new HashMap<>();
     private final Map<UUID, Long> invulnerableUntil = new HashMap<>();
     /** Where each wearer last stood, and in which level: a footing is the way back only in its own level. */
@@ -67,9 +76,9 @@ public class VoidAbilities implements ArmorAbility {
         if (key != 0) return;
         long now = p.level().getGameTime();
         int stage = com.celestialascent.armor.ArmorStages.setStage(p);
-        if (now - lastDash.getOrDefault(p.getUUID(), -1000L) < DASH_COOLDOWN - 20 * Math.max(0, stage - 1)) return;
+        if (now - lastDash.getOrDefault(p.getUUID(), -1000L) < dashCooldown(stage)) return;
         lastDash.put(p.getUUID(), now);
-        invulnerableUntil.put(p.getUUID(), now + 12);
+        invulnerableUntil.put(p.getUUID(), now + DASH_INVULNERABLE);
         Vec3 look = p.getLookAngle();
         p.setDeltaMovement(look.x * 2.4, Math.max(0.2, look.y * 1.4), look.z * 2.4);
         p.hurtMarked = true;
