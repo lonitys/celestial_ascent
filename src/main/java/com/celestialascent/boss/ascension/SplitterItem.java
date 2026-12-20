@@ -2,11 +2,14 @@ package com.celestialascent.boss.ascension;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -28,9 +31,31 @@ public class SplitterItem extends Item {
         return Component.translatable("item.celestialascent.ascension_splitter.boss", bossName);
     }
 
-    /** What it is for: tier III to V summons of its boss, and two of one boss take a piece of that boss's set to stage IV. */
+    /**
+     * One name for a choice of splitters that differ only by boss (a stage IV slot), each boss named once: "Ascension
+     * Splitter (Frost Titan / Tide Titan / ...)". Null unless there are two or more and every one is a splitter of a boss
+     * some language names.
+     */
+    public static @Nullable Component nameOfAny(ItemStack[] choices) {
+        if (choices.length < 2) return null;
+        MutableComponent bosses = Component.empty();
+        List<ResourceLocation> named = new ArrayList<>();
+        for (ItemStack c : choices) {
+            ResourceLocation boss = c.getItem() instanceof SplitterItem ? AscensionItems.bossOf(c) : null;
+            Component name = boss == null ? null : AscensionItems.bossName(boss);
+            if (name == null) return null;
+            if (named.contains(boss)) continue;
+            if (!named.isEmpty()) bosses.append(" / ");
+            bosses.append(name);
+            named.add(boss);
+        }
+        return Component.translatable("item.celestialascent.ascension_splitter.boss", bosses);
+    }
+
+    /** What it is for, a line each: tier III to V summons of its boss, then two of the same boss take a piece of its set to stage IV. */
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> lines, TooltipFlag flag) {
+        lines.add(Component.translatable("tooltip.celestialascent.ascension_splitter.tiers").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("tooltip.celestialascent.ascension_splitter").withStyle(ChatFormatting.GRAY));
     }
 }

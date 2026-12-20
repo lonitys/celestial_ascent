@@ -20,6 +20,7 @@ import com.celestialascent.weapons.Weapons;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -32,6 +33,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /** What C1 shows (spec §1.7): the next cost at the station, JEI's choices, the tooltip's choices, the materials' texts. */
 @GameTestHolder(CelestialAscent.MODID)
@@ -46,11 +48,21 @@ public final class StageDisplayTests {
         return b == null ? "none" : b.getPath();
     }
 
+    /** The four titan cores. */
+    private static Set<Item> cores() {
+        return Titans.CORES.values().stream().map(c -> (Item) c.get()).collect(Collectors.toSet());
+    }
+
+    /** The four titans, by id path. */
+    private static final Set<String> TITANS = Set.of("frost_titan", "tide_titan", "storm_titan", "magma_titan");
+
     /**
      * Decision F, adaptation A8: the station shows the next stage's materials in its empty slots, a slot's choices taking
      * turns each second; a filled slot shows nothing, and so does a piece whose next stage is another station's. The
      * station warns when the recipe its slots match would take a piece above stage I back to stage I
      * (EvolutionCosts.resetsStage): a stage IV Void piece's upgrade to Ascendant; not its own stage V, not a stage I piece.
+     * A titan piece's stage IV at the Titan Forge shows its element's titan and cores; the titan multitool's slots take
+     * turns through every titan's splitters and every core.
      */
     @GameTest(template = CoreTests.FLOOR, batch = DISPLAY)
     public static void theStationShowsTheNextCost(GameTestHelper h) {
@@ -66,6 +78,24 @@ public final class StageDisplayTests {
         h.assertTrue(filled.get(0).isEmpty() && filled.get(1).is(Empire.COLOSSUS_CORE.get()), "a filled slot shows nothing, the others still do");
         h.assertTrue(EvolutionCosts.ghosts(Empire.FORGE, StageFiveTests.titanAt(Titans.HELMET.get(), Element.FROST, 3, 0), empty, 0).stream().allMatch(ItemStack::isEmpty),
                 "a titan piece's stage IV is the Titan Forge's");
+        List<ItemStack> two = List.of(ItemStack.EMPTY, ItemStack.EMPTY);
+        ItemStack frostHelmet = StageFiveTests.titanAt(Titans.HELMET.get(), Element.FROST, 3, 0);
+        List<ItemStack> frost = EvolutionCosts.ghosts(Titans.FORGE, frostHelmet, two, 0);
+        h.assertTrue("frost_titan".equals(boss(frost.get(0))) && frost.get(0).getCount() == 2, "a frost helmet at stage III in the Titan Forge: two Frost Titan splitters");
+        h.assertTrue(frost.get(1).is(Titans.CORES.get(Element.FROST).get()) && frost.get(1).getCount() == 2, "and two Frost Cores");
+        List<ItemStack> frostLater = EvolutionCosts.ghosts(Titans.FORGE, frostHelmet, two, 20);
+        h.assertTrue("frost_titan".equals(boss(frostLater.get(0))) && frostLater.get(1).is(Titans.CORES.get(Element.FROST).get()),
+                "one titan, one core: nothing takes turns");
+        ItemStack tool = StageFiveTests.at(Weapons.get(SetId.TITAN, WeaponKind.MULTITOOL).get(), 3, 0);
+        Set<String> titans = new HashSet<>();
+        Set<Item> cores = new HashSet<>();
+        for (long time = 0; time < 80; time += 20) {
+            List<ItemStack> at = EvolutionCosts.ghosts(Titans.FORGE, tool, two, time);
+            titans.add(boss(at.get(0)));
+            cores.add(at.get(1).getItem());
+        }
+        CoreTests.eq(h, TITANS, titans, "the titan multitool's splitters take turns: every titan's, a second each");
+        CoreTests.eq(h, cores(), cores, "and its any-core slot cycles through the four cores");
         h.assertTrue(EvolutionCosts.ghosts(Abyss.ASCENSION, StageFiveTests.at(Empire.HELMET.get(), 5, 0), empty, 0).stream().allMatch(ItemStack::isEmpty),
                 "nothing after stage V");
         List<ItemStack> five = EvolutionCosts.ghosts(Abyss.ASCENSION, StageFiveTests.at(Empire.HELMET.get(), 4, 0), empty, 0);
@@ -84,20 +114,24 @@ public final class StageDisplayTests {
         h.succeed();
     }
 
-    /** Amendment 1, adaptation A6: JEI's examples carry each slot's choices: the listed bosses' splitters, two each. */
+    /**
+     * Amendment 1, adaptation A6: JEI's examples carry each slot's choices: the listed bosses' splitters, two each; at the
+     * Ascension Altar the titan multitool's stage V offers every core in its last slot, two each.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = DISPLAY)
     public static void jeiCyclesTheListedBosses(GameTestHelper h) {
         CoreTests.eq(h, Set.of("sentinel_construct", "ender_colossus"), firstSlotBosses(Empire.FORGE, Empire.CHESTPLATE.get(), 3), "the Imperial Forge's stage IV");
         CoreTests.eq(h, Set.of("astral_seraph", "nebula_leviathan", "sun_herald"), firstSlotBosses(Stars.SKY_ALTAR_TYPE, Stars.HELMET.get(), 3), "the Sky Altar's stage IV");
-        CoreTests.eq(h, Set.of("frost_titan", "tide_titan", "storm_titan", "magma_titan"),
-                firstSlotBosses(Titans.FORGE, Weapons.get(SetId.TITAN, WeaponKind.MULTITOOL).get(), 3), "the titan multitool: any titan's");
-        Set<SetId> atTheAltar = new HashSet<>();
+        Item tool = Weapons.get(SetId.TITAN, WeaponKind.MULTITOOL).get();
+        CoreTests.eq(h, TITANS, firstSlotBosses(Titans.FORGE, tool, 3), "the titan multitool: any titan's");
+        Set<Item> lastSlot = new HashSet<>();
         for (StationRecipe r : Abyss.ASCENSION.recipes) {
             for (StationRecipe.Example ex : r.examples().get()) {
-                if (Stages.stage(ex.base()) == 4 && Stages.stage(ex.result()) == 5) atTheAltar.add(Stages.setOf(ex.base()));
+                if (!ex.base().is(tool) || Stages.stage(ex.base()) != 4) continue;
+                for (ItemStack s : ex.choices().get(ex.choices().size() - 1)) if (s.getCount() == 2) lastSlot.add(s.getItem());
             }
         }
-        CoreTests.eq(h, Set.of(SetId.values()), atTheAltar, "every set's stage V is the Ascension Altar's");
+        CoreTests.eq(h, cores(), lastSlot, "the titan multitool's stage V at the altar: two of any core, all four offered");
         h.succeed();
     }
 
@@ -112,12 +146,33 @@ public final class StageDisplayTests {
         return out;
     }
 
-    /** Adaptation A7: a ready piece's tooltip names every choice of a slot (both Imperial bosses' splitters). */
+    /** How often {@code key} is translated in {@code c}, its arguments and its siblings. */
+    private static int count(Component c, String key) {
+        int n = 0;
+        if (c.getContents() instanceof TranslatableContents t) {
+            if (t.getKey().equals(key)) n++;
+            for (Object a : t.getArgs()) if (a instanceof Component ac) n += count(ac, key);
+        }
+        for (Component s : c.getSiblings()) n += count(s, key);
+        return n;
+    }
+
+    /**
+     * Adaptation A7: a ready piece's tooltip names every choice of a slot (both Imperial bosses' splitters); splitters that
+     * differ only by boss are named once, with the bosses joined ("2 × Ascension Splitter (Sentinel Construct / Ender
+     * Colossus)").
+     */
     @GameTest(template = CoreTests.FLOOR, batch = DISPLAY)
     public static void theTooltipNamesEveryChoice(GameTestHelper h) {
         Set<String> found = EvolutionSplitTests.tooltipKeys(StageFiveTests.at(Empire.CHESTPLATE.get(), 3, 4000));
         h.assertTrue(found.contains("entity.celestialascent.sentinel_construct") && found.contains("entity.celestialascent.ender_colossus"),
                 "both bosses' splitters are named: " + found);
+        List<Component> lines = new ArrayList<>();
+        ArmorStages.tooltip(StageFiveTests.at(Weapons.get(SetId.TITAN, WeaponKind.MULTITOOL).get(), 3, 4000), lines);
+        Component splitters = lines.stream().filter(l -> count(l, "entity.celestialascent.frost_titan") == 1).findFirst().orElse(null);
+        h.assertTrue(splitters != null, "the titan multitool's splitter line");
+        CoreTests.eq(h, 1, count(splitters, "item.celestialascent.ascension_splitter.boss"), "the splitter named once");
+        for (String titan : TITANS) CoreTests.eq(h, 1, count(splitters, "entity.celestialascent." + titan), "each titan once: " + titan);
         h.succeed();
     }
 
@@ -131,20 +186,27 @@ public final class StageDisplayTests {
         for (String key : List.of("tooltip.celestialascent.ascension_splitter", "jei.celestialascent.info.ascension_splitter")) {
             h.assertTrue(en.get(key).contains("stage IV") && de.get(key).contains("Stufe IV"), "the splitter is for stage IV: " + key);
         }
+        h.assertTrue(en.get("tooltip.celestialascent.ascension_splitter.tiers").contains("tiers III to V")
+                && de.get("tooltip.celestialascent.ascension_splitter.tiers").contains("Aufstiegsstufen III bis V"), "the splitter's first line: the tiers");
+        for (String key : List.of("tooltip.celestialascent.ascension_splitter.tiers", "tooltip.celestialascent.ascension_splitter", "tooltip.celestialascent.trial_star",
+                "tooltip.celestialascent.spark_of_the_first")) {
+            h.assertFalse(en.get(key).endsWith(".") || de.get(key).endsWith("."), "a tooltip line without a final period: " + key);
+        }
         for (String key : List.of("tooltip.celestialascent.trial_star", "jei.celestialascent.info.trial_star", "tooltip.celestialascent.spark_of_the_first",
                 "jei.celestialascent.info.spark_of_the_first")) {
             h.assertTrue(en.get(key).contains("stage V") && de.get(key).contains("Stufe V"), "for stage V: " + key);
         }
         for (var e : en.entrySet()) h.assertFalse(e.getValue().contains("Evolution 2.0"), "English still says Evolution 2.0: " + e.getKey());
         for (var e : de.entrySet()) h.assertFalse(e.getValue().contains("Evolution 2.0"), "German still says Evolution 2.0: " + e.getKey());
-        Map<Item, String> lineOf = Map.of(AscensionItems.SPLITTER.get(), "tooltip.celestialascent.ascension_splitter", TrialItems.TRIAL_STAR.get(),
-                "tooltip.celestialascent.trial_star", Ascendant.SPARK_OF_THE_FIRST.get(), "tooltip.celestialascent.spark_of_the_first");
-        for (var e : lineOf.entrySet()) {
+        Map<Item, List<String>> linesOf = Map.of(AscensionItems.SPLITTER.get(), List.of("tooltip.celestialascent.ascension_splitter.tiers",
+                "tooltip.celestialascent.ascension_splitter"), TrialItems.TRIAL_STAR.get(), List.of("tooltip.celestialascent.trial_star"),
+                Ascendant.SPARK_OF_THE_FIRST.get(), List.of("tooltip.celestialascent.spark_of_the_first"));
+        for (var e : linesOf.entrySet()) {
             List<Component> lines = new ArrayList<>();
             e.getKey().appendHoverText(new ItemStack(e.getKey()), Item.TooltipContext.EMPTY, lines, TooltipFlag.NORMAL);
-            Set<String> found = new HashSet<>();
-            for (Component l : lines) EvolutionSplitTests.keys(l, found);
-            h.assertTrue(found.contains(e.getValue()), e.getKey() + "'s tooltip line");
+            List<String> found = new ArrayList<>();
+            for (Component l : lines) if (l.getContents() instanceof TranslatableContents tc) found.add(tc.getKey());
+            CoreTests.eq(h, e.getValue(), found, e.getKey() + "'s tooltip lines, in order");
         }
         h.succeed();
     }

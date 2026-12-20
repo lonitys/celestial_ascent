@@ -218,6 +218,17 @@ public final class ArmorSets {
         PAIRED.remove(e.getEntity().getUUID());
     }
 
+    /**
+     * A respawn makes a new player entity without the old one's transient set modifiers (ServerPlayer.restoreFrom copies
+     * only base values), under the same UUID: forgetting what it wore lets its next tick apply every bonus again, also when
+     * it kept its armour on (keepInventory, leaving the End).
+     */
+    @SubscribeEvent
+    public static void onRespawn(PlayerEvent.PlayerRespawnEvent e) {
+        WORN.remove(e.getEntity().getUUID());
+        PAIRED.remove(e.getEntity().getUUID());
+    }
+
     /** Called from the ability-key payload. */
     public static void onKey(ServerPlayer p, int key) {
         for (ArmorAbility a : abilities(fullSet(p))) a.onKey(p, key);

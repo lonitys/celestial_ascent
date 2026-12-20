@@ -25,6 +25,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForgeMod;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -53,6 +54,21 @@ public final class TwoPieceTests {
 
     static boolean has(ServerPlayer p, Holder<Attribute> attr, String id) {
         return p.getAttribute(attr).getModifier(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, id)) != null;
+    }
+
+    /**
+     * {@code p} respawned with its armour kept on (keepInventory), as PlayerList.respawn does it: a new player entity under
+     * the same UUID, without the old one's transient modifiers, on the old one's connection, and the respawn event fired
+     * for the new one. It is in no player list: the test removes {@code p}.
+     */
+    static ServerPlayer respawned(GameTestHelper h, ServerPlayer p) {
+        ServerPlayer again = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), p.getGameProfile(), p.clientInformation());
+        again.connection = p.connection;
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            again.setItemSlot(slot, p.getItemBySlot(slot).copy());
+        }
+        ArmorSets.onRespawn(new PlayerEvent.PlayerRespawnEvent(again, false));
+        return again;
     }
 
     /**
@@ -186,7 +202,11 @@ public final class TwoPieceTests {
         h.succeed();
     }
 
-    /** The Ascendant 2-piece: +4 health, scored like the full set's (B1); a full set has 20 + 20 + 4; the reference row says 44. */
+    /**
+     * The Ascendant 2-piece: +4 health, scored like the full set's (B1); a full set has 20 + 20 + 4; the reference row says
+     * 44. A respawn with the armour kept on (keepInventory) brings both back at the new entity's first tick
+     * (ArmorSets.onRespawn), though the pieces worn never changed.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = TWO)
     public static void ascendantTwoPieceHealthCounts(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
@@ -195,10 +215,20 @@ public final class TwoPieceTests {
             BenchGear.applyEquipment(p);
             GearScoreTests.near(h, 24, p.getAttributeValue(Attributes.MAX_HEALTH), 1e-9, "two pieces: +4 health");
             GearScoreTests.near(h, 24, GearScore.maxHealth(p), 1e-9, "the gear score counts it");
+            tick(p);
+            ServerPlayer again = respawned(h, p);
+            GearScoreTests.near(h, 20, again.getAttributeValue(Attributes.MAX_HEALTH), 1e-9, "a new entity has no set modifier");
+            tick(again);
+            GearScoreTests.near(h, 24, again.getAttributeValue(Attributes.MAX_HEALTH), 1e-9, "respawned with the two pieces on: +4 health again");
             wear(p, "ascendant", "leggings", "boots");
             BenchGear.applyEquipment(p);
             GearScoreTests.near(h, 44, GearScore.maxHealth(p), 1e-9, "the full set: 20 + 20 + 4");
             GearScoreTests.near(h, 44, BossReference.row("first_ascendant").maxHealth(), 1e-9, "the First Ascendant's reference row (decision B.5)");
+            tick(p);
+            ServerPlayer third = respawned(h, p);
+            tick(third);
+            GearScoreTests.near(h, 44, third.getAttributeValue(Attributes.MAX_HEALTH), 1e-9, "respawned with the full set on: 20 + 20 + 4 again");
+            h.assertTrue(third.getAttributeValue(NeoForgeMod.CREATIVE_FLIGHT) > 0, "and the full set's flight");
         } finally {
             CoreTests.removePlayers(h, p);
         }

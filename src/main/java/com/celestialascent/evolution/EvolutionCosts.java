@@ -40,8 +40,9 @@ import java.util.function.Supplier;
 /**
  * What each evolution step costs and where it is done: per set, one {@link Step} for each stage a piece leaves (a station
  * and its materials, one per material slot, in order). Titan pieces and titan swords and battleaxes pay with cores of their
- * own element, the titan multitool with any core ({@link #titanStep}). The station recipes are built from the table in
- * common setup ({@link #recipes}), which datagen calls itself (datagen.EmcGen). No recipe here relies on its position
+ * own element, the titan multitool with any core ({@link #titanStep}). The table, the titan steps among it, and the
+ * station recipes from the same steps are built once in common setup ({@link #recipes}), which datagen calls itself
+ * (datagen.EmcGen); before it, no stack has a step. No recipe here relies on its position
  * relative to other modules' recipes on the same station (StationType.find takes the first match): each stays matchable
  * on its own by its base item or by its first slot. At the Ascension Altar a Void piece is the base of both the Void to
  * Ascendant upgrade (abyss.Abyss) and its own stage V; the first slot, a Primordial Core or a Spark of the First, keeps
@@ -56,10 +57,15 @@ public final class EvolutionCosts {
 
     /**
      * The steps of each set, index = the stage a piece leaves - 1; filled in common setup. Titan items with an element and
-     * the titan swords, battleaxes and multitool take {@link #titanStep} instead: the TITAN entry's steps are placeholders
-     * without materials, which serve only an un-infused titan armour piece's station name.
+     * the titan swords, battleaxes and multitool take the titan steps instead ({@link #TITAN_STEPS},
+     * {@link #multitoolSteps}): the TITAN entry's steps are placeholders without materials, which serve only an un-infused
+     * titan armour piece's station name.
      */
     private static final Map<SetId, List<Step>> STEPS = new EnumMap<>(SetId.class);
+    /** Each element's titan steps ({@link #titanStep}), index = the stage a piece leaves - 1; filled in common setup. */
+    private static final Map<Element, List<Step>> TITAN_STEPS = new EnumMap<>(Element.class);
+    /** The titan multitool's steps (any core, at IV any one titan's splitters); filled in common setup. */
+    private static List<Step> multitoolSteps = List.of();
 
     static StationRecipe.Mat mat(Supplier<? extends ItemLike> item, int count) {
         return new StationRecipe.Mat(Ingredient.of(item.get()), count);
@@ -95,10 +101,11 @@ public final class EvolutionCosts {
         SetId set = Stages.setOf(s);
         int from = Stages.stage(s);
         if (set == null || from < 1 || from >= Stages.MAX_STAGE) return null;
-        if (s.getItem() instanceof TitanArmorItem && TitanArmorItem.element(s) != null) return titanStep(TitanArmorItem.element(s), from);
-        if (CelestialWeapon.element(s) != null) return titanStep(CelestialWeapon.element(s), from);
-        if (set == SetId.TITAN && s.getItem() instanceof CelestialWeapon) return titanStep(null, from);
-        List<Step> steps = STEPS.get(set);
+        List<Step> steps;
+        if (s.getItem() instanceof TitanArmorItem && TitanArmorItem.element(s) != null) steps = TITAN_STEPS.get(TitanArmorItem.element(s));
+        else if (CelestialWeapon.element(s) != null) steps = TITAN_STEPS.get(CelestialWeapon.element(s));
+        else if (set == SetId.TITAN && s.getItem() instanceof CelestialWeapon) steps = multitoolSteps;
+        else steps = STEPS.get(set);
         return steps == null || from > steps.size() ? null : steps.get(from - 1);
     }
 
@@ -155,7 +162,16 @@ public final class EvolutionCosts {
         e.enqueueWork(EvolutionCosts::recipes);
     }
 
+    /** A titan item's steps, one for each stage it leaves ({@link #titanStep}). */
+    private static List<Step> titanSteps(@Nullable Element e) {
+        List<Step> out = new ArrayList<>();
+        for (int from = 1; from < Stages.MAX_STAGE; from++) out.add(titanStep(e, from));
+        return List.copyOf(out);
+    }
+
     public static void recipes() {
+        for (Element el : Element.values()) TITAN_STEPS.put(el, titanSteps(el));
+        multitoolSteps = titanSteps(null);
         Step none = new Step(Titans.FORGE, Titans.TITAN_FORGE, List.of());
         STEPS.put(SetId.TITAN, List.of(none, none, none, new Step(Abyss.ASCENSION, Abyss.ASCENSION_ALTAR, List.of())));
         STEPS.put(SetId.IMPERIAL, List.of(
@@ -189,12 +205,12 @@ public final class EvolutionCosts {
             for (int from = 1; from < Stages.MAX_STAGE; from++) {
                 int stageFrom = from;
                 if (anyCore) {
-                    Step st = titanStep(null, stageFrom);
+                    Step st = multitoolSteps.get(stageFrom - 1);
                     st.station().add(StationRecipe.of(s -> s.is(piece) && Stages.stage(s) == stageFrom && Stages.ready(s), st.mats(), Stages::evolve,
                             () -> List.of(sample(piece, null, stageFrom))));
                 } else if (elemental) {
                     for (Element el : Element.values()) {
-                        Step st = titanStep(el, stageFrom);
+                        Step st = TITAN_STEPS.get(el).get(stageFrom - 1);
                         st.station().add(StationRecipe.of(s -> s.is(piece) && s.get(Titans.ELEMENT.get()) == el && Stages.stage(s) == stageFrom && Stages.ready(s),
                                 st.mats(), Stages::evolve, () -> List.of(sample(piece, el, stageFrom))));
                     }

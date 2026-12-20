@@ -1,6 +1,7 @@
 package com.celestialascent.armor;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.ascension.SplitterItem;
 import com.celestialascent.core.station.StationRecipe;
 import com.celestialascent.evolution.EvolutionCosts;
 import com.celestialascent.evolution.Numerals;
@@ -156,8 +157,14 @@ public final class ArmorStages {
             for (StationRecipe.Mat m : next.mats()) {
                 ItemStack[] options = m.ingredient().getItems();
                 if (options.length == 0) continue;
-                // Every item the slot takes (two splitters of any listed boss, any core), each named once.
+                // Every item the slot takes (two splitters of any listed boss, any core), each named once; splitters that
+                // differ only by boss as one name with the bosses joined.
                 MutableComponent line = Component.literal("   " + m.count() + " × ");
+                Component splitters = SplitterItem.nameOfAny(options);
+                if (splitters != null) {
+                    lines.add(line.append(splitters).withStyle(ChatFormatting.GRAY));
+                    continue;
+                }
                 List<String> named = new ArrayList<>();
                 for (ItemStack o : options) {
                     String key = o.getHoverName().getString();

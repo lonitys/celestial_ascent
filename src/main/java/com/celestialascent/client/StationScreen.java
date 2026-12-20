@@ -27,6 +27,8 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         if (w > 0) {
             g.blit(menu.type.gui, leftPos + menu.type.arrow[0], topPos + menu.type.arrow[1], 176, 0, w, 16, 256, 256);
         }
+        // Under the slots: the hover highlight, drawn with them, stays on top of a ghost.
+        drawGhosts(g);
     }
 
     @Override
@@ -36,7 +38,6 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         // One note at a time in the corner: an unmet condition first (nothing runs without it), else the upgrade's warning.
         if (!menu.conditionOk() && menu.type.conditionKey() != null) drawNote(g, Component.translatable(menu.type.conditionKey()), 0xFF8080);
         else if (resetsStage()) drawNote(g, Component.translatable("gui.celestialascent.resets_stage"), 0xFFC060);
-        drawGhosts(g);
     }
 
     /** Whether the recipe the slots now match would take the base piece back to stage I (EvolutionCosts.resetsStage). */
@@ -65,19 +66,25 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         }
     }
 
-    /**
-     * The next stage's cost (EvolutionCosts.ghosts): each still-empty material slot shows what it takes, dimmed, with its
-     * count, so a player sees what to bring; the choices of a slot (any listed boss's splitters) take turns.
-     */
-    private void drawGhosts(GuiGraphics g) {
-        if (minecraft == null || minecraft.level == null) return;
+    /** What each material slot shows of the next stage's cost now (EvolutionCosts.ghosts), one entry per slot. */
+    private List<ItemStack> ghosts() {
+        if (minecraft == null || minecraft.level == null) return List.of();
         List<ItemStack> slots = new ArrayList<>();
         for (int i = 1; i <= menu.type.mats.length; i++) slots.add(menu.getSlot(i).getItem());
-        List<ItemStack> ghosts = EvolutionCosts.ghosts(menu.type, menu.getSlot(0).getItem(), slots, minecraft.level.getGameTime());
+        return EvolutionCosts.ghosts(menu.type, menu.getSlot(0).getItem(), slots, minecraft.level.getGameTime());
+    }
+
+    /**
+     * The next stage's cost (EvolutionCosts.ghosts): each still-empty material slot shows what it takes, dimmed, with its
+     * count, so a player sees what to bring; the choices of a slot (any listed boss's splitters) take turns. Hovering one
+     * names it ({@link #render}).
+     */
+    private void drawGhosts(GuiGraphics g) {
+        List<ItemStack> ghosts = ghosts();
         for (int i = 0; i < ghosts.size(); i++) {
             ItemStack s = ghosts.get(i);
             if (s.isEmpty()) continue;
-            int x = menu.type.mats[i][0], y = menu.type.mats[i][1];
+            int x = leftPos + menu.type.mats[i][0], y = topPos + menu.type.mats[i][1];
             g.renderFakeItem(s, x, y);
             g.pose().pushPose();
             g.pose().translate(0, 0, 200);
@@ -96,5 +103,12 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
         renderTooltip(g, mouseX, mouseY);
+        // A hovered empty material slot showing a ghost: the ghost's own tooltip, as the recipe book names its ghosts.
+        if (hoveredSlot != null && !hoveredSlot.hasItem() && menu.getCarried().isEmpty()) {
+            List<ItemStack> ghosts = ghosts();
+            for (int i = 0; i < ghosts.size(); i++) {
+                if (menu.getSlot(i + 1) == hoveredSlot && !ghosts.get(i).isEmpty()) g.renderTooltip(font, ghosts.get(i), mouseX, mouseY);
+            }
+        }
     }
 }
