@@ -1,6 +1,7 @@
 package com.celestialascent.stars;
 
 import com.celestialascent.armor.ArmorAbility;
+import com.celestialascent.armor.PlayerStamps;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -47,7 +48,7 @@ public class StellarAbilities implements ArmorAbility {
         }
     }
 
-    private final java.util.Map<UUID, Long> lastStar = new java.util.HashMap<>();
+    private final PlayerStamps lastStar = new PlayerStamps();
 
     /** Set stage III: under the night sky, a falling star strikes whoever hurts you (every 2 s at most). */
     @Override
@@ -55,8 +56,8 @@ public class StellarAbilities implements ArmorAbility {
         if (com.celestialascent.armor.ArmorStages.setStage(p) < 3 || !underNightSky(p)) return;
         if (!(e.getSource().getEntity() instanceof net.minecraft.world.entity.LivingEntity attacker) || attacker == p) return;
         long now = p.level().getGameTime();
-        if (now - lastStar.getOrDefault(p.getUUID(), -1000L) < 40) return;
-        lastStar.put(p.getUUID(), now);
+        if (!lastStar.ready(p, now, 40)) return;
+        lastStar.stamp(p, now);
         var level = p.serverLevel();
         var at = attacker.position();
         com.celestialascent.core.Fx.fall(level, at, Stars.STAR_CRYSTAL.get().defaultBlockState(), 1.0f, 12f, 10);

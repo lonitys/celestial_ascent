@@ -6,6 +6,7 @@ import com.celestialascent.armor.ArmorAbility;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.armor.PlayerFx;
+import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.core.Fx2;
@@ -26,6 +27,7 @@ import net.minecraft.core.Holder;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LightningBolt;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -41,11 +43,9 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 
 import java.util.EnumMap;
 import java.util.EnumSet;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * Elemental abilities of a full Titan set. Each element counts how many pieces carry it:
@@ -64,7 +64,9 @@ public class TitanAbilities implements ArmorAbility {
     public static final double PRIMAL_RADIUS = 6;
     public static final float PRIMAL_DAMAGE = 8;
     public static final int PRIMAL_COOLDOWN = 900;
-    private static final Map<UUID, Long> LAST_STRIDE = new HashMap<>(), LAST_PRIMAL = new HashMap<>();
+    private static final PlayerStamps LAST_STRIDE = new PlayerStamps(), LAST_PRIMAL = new PlayerStamps();
+    /** The shockwave ring of a strike with no element worn (an un-infused set): stone grey. */
+    private static final int PLAIN_RING = 0xB8B2A6;
 
     /** Element levels for the worn set (overridden by Ascendant armor to grant all at II). */
     public Map<Element, Integer> levels(ServerPlayer p) {
@@ -74,7 +76,7 @@ public class TitanAbilities implements ArmorAbility {
             if (e != null) out.merge(e, 1, Integer::sum);
         }
         out.replaceAll((e, n) -> Math.min(2, n));
-        if (com.celestialascent.armor.ArmorStages.setStage(p) >= 2) out.replaceAll((e, lv) -> Math.min(2, lv + 1)); // set stage II
+        if (ArmorStages.setStage(p) >= 2) out.replaceAll((e, lv) -> Math.min(2, lv + 1)); // set stage II
         return out;
     }
 
@@ -91,7 +93,7 @@ public class TitanAbilities implements ArmorAbility {
      * Sets the transient modifier {@code id} to {@code amount} (0: none). It is written only when it is missing or its value
      * differs: every write marks the attribute dirty, which sends it to the wearer and every tracker.
      */
-    private static void modifier(ServerPlayer p, Holder<net.minecraft.world.entity.ai.attributes.Attribute> attr, ResourceLocation id, double amount) {
+    private static void modifier(ServerPlayer p, Holder<Attribute> attr, ResourceLocation id, double amount) {
         AttributeInstance inst = p.getAttribute(attr);
         if (inst == null) return;
         if (amount == 0) {
@@ -106,8 +108,8 @@ public class TitanAbilities implements ArmorAbility {
     @Override
     public void tick(ServerPlayer p) {
         Map<Element, Integer> L = levels(p);
-        if (p.tickCount % 40 == 0 && com.celestialascent.armor.ArmorStages.setStage(p) >= 3 && com.celestialascent.armor.ArmorSets.fullSet(p) == com.celestialascent.armor.SetId.TITAN) {
-            p.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, 60, 0, true, false, true));
+        if (p.tickCount % 40 == 0 && ArmorStages.setStage(p) >= 3 && ArmorSets.fullSet(p) == SetId.TITAN) {
+            p.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 60, 0, true, false, true));
         }
         int frost = lvl(L, Element.FROST), tide = lvl(L, Element.TIDE), storm = lvl(L, Element.STORM), magma = lvl(L, Element.MAGMA);
 
@@ -178,8 +180,8 @@ public class TitanAbilities implements ArmorAbility {
     public void onKey(ServerPlayer p, int key) {
         if (key != 1 || ArmorSets.fullSet(p) != SetId.TITAN || ArmorStages.setStage(p) < 5) return;
         long now = p.level().getGameTime();
-        if (now - LAST_PRIMAL.getOrDefault(p.getUUID(), -100_000L) < PRIMAL_COOLDOWN) return;
-        LAST_PRIMAL.put(p.getUUID(), now);
+        if (!LAST_PRIMAL.ready(p, now, PRIMAL_COOLDOWN)) return;
+        LAST_PRIMAL.stamp(p, now);
         strike(p, worn(p), PRIMAL_RADIUS, PRIMAL_DAMAGE, true);
         p.serverLevel().playSound(null, p.blockPosition(), SoundEvents.TRIDENT_THUNDER.value(), SoundSource.PLAYERS, 1.2f, 0.8f);
     }
@@ -193,8 +195,8 @@ public class TitanAbilities implements ArmorAbility {
         if (!(e.getEntity() instanceof ServerPlayer p) || !p.isSprinting() || e.getDistance() < 0.5f) return;
         if (ArmorSets.fullSet(p) != SetId.TITAN || ArmorStages.setStage(p) < 4) return;
         long now = p.level().getGameTime();
-        if (now - LAST_STRIDE.getOrDefault(p.getUUID(), -1000L) < STRIDE_GAP) return;
-        LAST_STRIDE.put(p.getUUID(), now);
+        if (!LAST_STRIDE.ready(p, now, STRIDE_GAP)) return;
+        LAST_STRIDE.stamp(p, now);
         strike(p, worn(p), STRIDE_RADIUS, STRIDE_DAMAGE, false);
     }
 
@@ -210,35 +212,45 @@ public class TitanAbilities implements ArmorAbility {
 
     /**
      * Strikes every monster within {@code radius} of the player once: {@code damage} as the player's magic (a storm piece adds
-     * 1, at Primal Force 3, as lightning), frost Slowness II (3 s, 4 s), tide a push away (0.6, 1.2; never a boss), magma
-     * fire (3 s, 5 s). Bosses take it through their own hurt (under their 8 % cap). Returns those struck.
+     * 1, at Primal Force 3, as lightning, in the same hit); then, only if the hit landed, each worn element's touch: frost
+     * Slowness II (3 s, at Primal Force 4 s), tide a horizontal push away (0.6, 1.2), magma fire (3 s, 5 s). Bosses take the
+     * damage through their own hurt (under their 8 % cap) and are never pushed; a stride, which may come every second, gives
+     * them no touch at all, so it never keeps one slowed or burning.
      */
-    static List<LivingEntity> strike(ServerPlayer p, Set<Element> elements, double radius, float damage, boolean primal) {
+    static void strike(ServerPlayer p, Set<Element> elements, double radius, float damage, boolean primal) {
         Vec3 c = p.position();
         List<LivingEntity> hit = AbilityTargets.monstersNear(p, c, radius);
         float total = damage + (elements.contains(Element.STORM) ? (primal ? 3 : 1) : 0);
         for (LivingEntity e : hit) {
-            e.hurt(p.damageSources().indirectMagic(p, p), total);
+            if (!e.hurt(p.damageSources().indirectMagic(p, p), total)) continue; // refused (a scene, invulnerability): no touch
+            boolean boss = AbilityTargets.boss(e);
+            if (boss && !primal) continue;
             if (elements.contains(Element.FROST)) e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, primal ? 80 : 60, 1), p);
             if (elements.contains(Element.MAGMA) && !e.fireImmune()) e.igniteForSeconds(primal ? 5 : 3);
-            if (elements.contains(Element.TIDE) && !AbilityTargets.boss(e)) {
+            if (elements.contains(Element.TIDE) && !boss) {
                 Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
                 away = away.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : away.normalize();
                 double s = primal ? 1.2 : 0.6;
-                // On top of the hit's own knockback: the two made safe together (never into the void or lava).
-                e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(away.x * s, 0.3, away.z * s)));
+                // On top of the hit's own knockback (which lifts): the two made safe together (never into the void or lava).
+                e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(away.x * s, 0, away.z * s)));
                 e.hasImpulse = true;
                 e.hurtMarked = true;
             }
         }
         strikeFx(p, elements, radius, primal, hit);
-        return hit;
     }
 
-    /** The strike's look: per element a ring on the ground (ice, water, lava; light for storm) and, at Primal Force, debris and bolts. */
+    /**
+     * The strike's look: per element a ring on the ground (ice, water, lava; light for storm) and, at Primal Force, debris and
+     * bolts; with no element worn a plain stone-grey ring, so a strike is never unseen.
+     */
     private static void strikeFx(ServerPlayer p, Set<Element> elements, double radius, boolean primal, List<LivingEntity> hit) {
         Vec3 g = p.position();
         int ticks = primal ? 16 : 10;
+        if (elements.isEmpty()) {
+            PlayerFx.send(p, Fx2.pool(g, radius, ticks).inner(Math.max(0.5, radius - 1.4)).material(Fx2.Material.CLOUD).color(PLAIN_RING)
+                    .with(Fx2.SPREAD));
+        }
         for (Element el : elements) {
             Fx2.Material m = switch (el) {
                 case FROST -> Fx2.Material.ICE;
@@ -276,7 +288,7 @@ public class TitanAbilities implements ArmorAbility {
      */
     public static class TwoPiece extends TitanAbilities {
         private static boolean full(ServerPlayer p) {
-            return ArmorSets.fullSet(p) == com.celestialascent.armor.SetId.TITAN;
+            return ArmorSets.fullSet(p) == SetId.TITAN;
         }
 
         @Override

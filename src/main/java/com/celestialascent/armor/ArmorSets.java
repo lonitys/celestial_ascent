@@ -51,9 +51,10 @@ public final class ArmorSets {
     /** How many pieces of a set bring its 2-piece bonus. */
     public static final int PAIR = 2;
     /**
-     * The health a player logged out with, kept under {@link Player#PERSISTED_NBT_TAG} when it was above the max health's
-     * base value: a login sets the saved health before the transient set bonuses are back (it is clamped to the max health
-     * then: LivingEntity.readAdditionalSaveData), so the first tick with them restores it.
+     * The health a player logged out (or left the End) with, kept under {@link Player#PERSISTED_NBT_TAG} when it was above
+     * the max health's base value: a login sets the saved health before the transient set bonuses are back (it is clamped to
+     * the max health then: LivingEntity.readAdditionalSaveData), and so does the End's exit ({@link #onClone}), so the first
+     * tick with them restores it.
      */
     public static final String HEALTH_ON_LOGOUT = CelestialAscent.MODID + ".health_on_logout";
     private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
@@ -242,14 +243,33 @@ public final class ArmorSets {
         WORN.remove(e.getEntity().getUUID());
         PAIRED.remove(e.getEntity().getUUID());
         // The logout event comes before the player is saved (PlayerList.remove).
-        Player p = e.getEntity();
-        AttributeInstance max = p.getAttribute(Attributes.MAX_HEALTH);
-        if (max != null && p.getHealth() > max.getBaseValue()) {
-            CompoundTag data = p.getPersistentData();
-            CompoundTag kept = data.getCompound(Player.PERSISTED_NBT_TAG);
-            kept.putFloat(HEALTH_ON_LOGOUT, p.getHealth());
+        keepHealth(e.getEntity(), e.getEntity());
+    }
+
+    /**
+     * Keeps {@code from}'s health in {@code to}'s persisted data ({@link #HEALTH_ON_LOGOUT}) when it is above the max
+     * health's base value, for the first tick to restore; else no value stays, so an older one is never restored.
+     */
+    private static void keepHealth(Player from, Player to) {
+        AttributeInstance max = from.getAttribute(Attributes.MAX_HEALTH);
+        CompoundTag data = to.getPersistentData();
+        CompoundTag kept = data.getCompound(Player.PERSISTED_NBT_TAG); // the stored one, if there is one
+        if (max != null && from.getHealth() > max.getBaseValue()) {
+            kept.putFloat(HEALTH_ON_LOGOUT, from.getHealth());
             data.put(Player.PERSISTED_NBT_TAG, kept);
+        } else {
+            kept.remove(HEALTH_ON_LOGOUT);
         }
+    }
+
+    /**
+     * Leaving the End makes a new player entity that keeps everything (ServerPlayer.restoreFrom), but sets its health before
+     * the transient set bonuses are back, so it is clamped to the base max health: the health is kept as at a logout, and
+     * the first tick with the bonuses restores it. Not after a death.
+     */
+    @SubscribeEvent
+    public static void onClone(PlayerEvent.Clone e) {
+        if (!e.isWasDeath()) keepHealth(e.getOriginal(), e.getEntity());
     }
 
     /**
@@ -263,8 +283,9 @@ public final class ArmorSets {
         PAIRED.remove(e.getEntity().getUUID());
     }
 
-    /** Called from the ability-key payload. */
+    /** Called from the ability-key payload. Never for a spectator or a dead player (a death screen can still send it). */
     public static void onKey(ServerPlayer p, int key) {
+        if (p.isSpectator() || !p.isAlive()) return;
         for (ArmorAbility a : abilities(fullSet(p))) a.onKey(p, key);
     }
 }

@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorAbility;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
+import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.core.Fx2;
 import net.minecraft.core.BlockPos;
@@ -20,10 +21,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.UUID;
-
 /**
  * Imperial set: ender blink on the ability key. Range and cooldown improve with the set stage
  * (12/16/20/24/28 blocks; 5, 4, 3.2, 2.55, 2.05 s); at stage III the arrival sends out a shockwave. At set stage IV a
@@ -37,7 +34,7 @@ public class ImperialAbilities implements ArmorAbility {
     public static final int COOLDOWN_FLOOR = 20;
     /** Imperial Command's cooldown (ticks): 90 s. */
     public static final int COMMAND_COOLDOWN = 1800;
-    private static final Map<UUID, Long> LAST_COMMAND = new HashMap<>();
+    private static final PlayerStamps LAST_COMMAND = new PlayerStamps();
 
     /** The blink's range at a set stage: 4 blocks more a stage (spec §2.3: ranges keep growing evenly). */
     public static double range(int setStage) {
@@ -48,7 +45,7 @@ public class ImperialAbilities implements ArmorAbility {
     public static int cooldown(int setStage) {
         return com.celestialascent.evolution.StageValues.recast(COOLDOWN, COOLDOWN_FLOOR, setStage);
     }
-    private final Map<UUID, Long> lastBlink = new HashMap<>();
+    private final PlayerStamps lastBlink = new PlayerStamps();
 
     @Override
     public void onKey(ServerPlayer p, int key) {
@@ -59,10 +56,10 @@ public class ImperialAbilities implements ArmorAbility {
         if (key != 0) return;
         long now = p.level().getGameTime();
         int stage = com.celestialascent.armor.ArmorStages.setStage(p);
-        if (now - lastBlink.getOrDefault(p.getUUID(), -1000L) < cooldown(stage)) return;
+        if (!lastBlink.ready(p, now, cooldown(stage))) return;
         Vec3 target = blinkTarget(p, range(stage));
         if (target == null) return;
-        lastBlink.put(p.getUUID(), now);
+        lastBlink.stamp(p, now);
         // Set stage IV of a worn Imperial set: the blink leaves an Ender image where it started (never an Ascendant wearer's).
         if (stage >= 4 && ArmorSets.fullSet(p) == SetId.IMPERIAL) Afterimage.leave(p);
         var level = p.serverLevel();
@@ -87,8 +84,8 @@ public class ImperialAbilities implements ArmorAbility {
     private static void command(ServerPlayer p) {
         if (ArmorSets.fullSet(p) != SetId.IMPERIAL || com.celestialascent.armor.ArmorStages.setStage(p) < 5) return;
         long now = p.level().getGameTime();
-        if (now - LAST_COMMAND.getOrDefault(p.getUUID(), -100_000L) < COMMAND_COOLDOWN) return;
-        LAST_COMMAND.put(p.getUUID(), now);
+        if (!LAST_COMMAND.ready(p, now, COMMAND_COOLDOWN)) return;
+        LAST_COMMAND.stamp(p, now);
         Vec3 side = Vec3.directionFromRotation(0, p.getYRot() + 90).scale(1.6);
         for (Vec3 at : new Vec3[]{p.position().add(side), p.position().subtract(side)}) {
             AlliedSentinel s = Empire.ALLIED_SENTINEL.get().create(p.serverLevel());

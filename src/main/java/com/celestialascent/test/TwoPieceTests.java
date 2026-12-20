@@ -274,6 +274,23 @@ public final class TwoPieceTests {
             GearScoreTests.near(h, 36, relogged.getHealth(), 1e-6, "and the health it logged out with");
             h.assertFalse(relogged.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).contains(ArmorSets.HEALTH_ON_LOGOUT),
                     "restored once: the stored health goes");
+            // Leaving the End: a new entity that keeps everything (ServerPlayer.restoreFrom: its health set before the set
+            // bonuses are back, so clamped; the persisted data copied), then the clone event, not after a death.
+            ServerPlayer outOfTheEnd = relogged(h, relogged);
+            ArmorSets.onClone(new PlayerEvent.Clone(outOfTheEnd, relogged, false));
+            ArmorSets.onRespawn(new PlayerEvent.PlayerRespawnEvent(outOfTheEnd, true));
+            GearScoreTests.near(h, 20, outOfTheEnd.getHealth(), 1e-6, "out of the End: the 36 clamped to the max health without the set bonuses");
+            tick(outOfTheEnd);
+            GearScoreTests.near(h, 44, outOfTheEnd.getMaxHealth(), 1e-6, "its first tick: the set bonuses back");
+            GearScoreTests.near(h, 36, outOfTheEnd.getHealth(), 1e-6, "and the health it left the End with");
+            ServerPlayer reborn = relogged(h, outOfTheEnd);
+            ArmorSets.onClone(new PlayerEvent.Clone(reborn, outOfTheEnd, true));
+            h.assertFalse(reborn.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).contains(ArmorSets.HEALTH_ON_LOGOUT),
+                    "a death keeps no health");
+            p.setHealth(20);
+            ArmorSets.onLogout(new PlayerEvent.PlayerLoggedOutEvent(p));
+            h.assertFalse(p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).contains(ArmorSets.HEALTH_ON_LOGOUT),
+                    "a logout at the base max health or below keeps no older value (36 was stored)");
         } finally {
             CoreTests.removePlayers(h, p);
         }

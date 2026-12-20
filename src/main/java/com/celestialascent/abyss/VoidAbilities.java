@@ -1,6 +1,7 @@
 package com.celestialascent.abyss;
 
 import com.celestialascent.armor.ArmorAbility;
+import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.core.Travel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -33,8 +34,8 @@ public class VoidAbilities implements ArmorAbility {
     public static int dashCooldown(int setStage) {
         return com.celestialascent.evolution.StageValues.recast(DASH_COOLDOWN, DASH_FLOOR, setStage);
     }
-    private final Map<UUID, Long> lastDash = new HashMap<>();
-    private final Map<UUID, Long> invulnerableUntil = new HashMap<>();
+    /** Each wearer's last dash: its cooldown, and its {@link #DASH_INVULNERABLE} invulnerable ticks from then. */
+    private final PlayerStamps lastDash = new PlayerStamps();
     /** Where each wearer last stood, and in which level: a footing is the way back only in its own level. */
     private final Map<UUID, Footing> lastFooting = new HashMap<>();
 
@@ -76,9 +77,8 @@ public class VoidAbilities implements ArmorAbility {
         if (key != 0) return;
         long now = p.level().getGameTime();
         int stage = com.celestialascent.armor.ArmorStages.setStage(p);
-        if (now - lastDash.getOrDefault(p.getUUID(), -1000L) < dashCooldown(stage)) return;
-        lastDash.put(p.getUUID(), now);
-        invulnerableUntil.put(p.getUUID(), now + DASH_INVULNERABLE);
+        if (!lastDash.ready(p, now, dashCooldown(stage))) return;
+        lastDash.stamp(p, now);
         Vec3 look = p.getLookAngle();
         p.setDeltaMovement(look.x * 2.4, Math.max(0.2, look.y * 1.4), look.z * 2.4);
         p.hurtMarked = true;
@@ -103,11 +103,12 @@ public class VoidAbilities implements ArmorAbility {
 
     /**
      * Invulnerable for a moment after the dash, as vanilla's invulnerability is: to everything but what bypasses it
-     * (falling out of the world, {@code /kill}) and a creative player's hits.
+     * (falling out of the world, {@code /kill}) and a creative player's hits. Never from a dash stamp of a later clock
+     * (another world's).
      */
     @Override
     public boolean invulnerableTo(ServerPlayer p, DamageSource source) {
-        return p.level().getGameTime() < invulnerableUntil.getOrDefault(p.getUUID(), 0L)
+        return lastDash.within(p, p.level().getGameTime(), DASH_INVULNERABLE)
                 && !source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !source.isCreativePlayer();
     }
 

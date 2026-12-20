@@ -5,6 +5,7 @@ import com.celestialascent.abyss.Abyss;
 import com.celestialascent.abyss.VoidAbilities;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.ArmorStages;
+import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.boss.ascension.AscensionItems;
@@ -54,6 +55,7 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -464,10 +466,23 @@ public final class StageFiveTests {
         h.runAtTickTime(1 + 33, () -> presses.add("dash +33 " + dash(dasher)));
         h.runAtTickTime(1 + 40, () -> presses.add("blink +40 " + blink(blinker, 90)));
         h.runAtTickTime(1 + 41, () -> presses.add("blink +41 " + blink(blinker, 90)));
-        h.runAtTickTime(1 + 42, () -> {
+        h.runAtTickTime(1 + 50, () -> {
             try {
                 CoreTests.eq(h, List.of("dash +0 taken", "blink +0 taken", "dash +32 refused", "dash +33 taken", "blink +40 refused", "blink +41 taken"),
                         presses, "the recast at set stage V in play");
+                // A world whose clock was further on left stamps from the future (the coordinator's R13): they count as none.
+                long later = h.getLevel().getGameTime() + 2_000_000;
+                PlayerStamps.stampEverywhere(dasher, later);
+                PlayerStamps.stampEverywhere(blinker, later);
+                h.assertFalse(dasher.isInvulnerableTo(dasher.damageSources().generic()), "a dash stamped by a later clock: no invulnerability");
+                CoreTests.eq(h, "taken", dash(dasher), "the dash at once, past a stamp from the future");
+                CoreTests.eq(h, "taken", blink(blinker, -90), "the blink at once, past a stamp from the future");
+                h.assertTrue(dasher.isInvulnerableTo(dasher.damageSources().generic()), "this dash's own invulnerability");
+                PlayerStamps.onLogout(new PlayerEvent.PlayerLoggedOutEvent(dasher));
+                PlayerStamps.onLogout(new PlayerEvent.PlayerLoggedOutEvent(blinker));
+                h.assertFalse(PlayerStamps.anyOf(dasher.getUUID()) || PlayerStamps.anyOf(blinker.getUUID()), "the logout takes every stamp along");
+                h.assertFalse(dasher.isInvulnerableTo(dasher.damageSources().generic()), "and the dash's invulnerability with it");
+                CoreTests.eq(h, "taken", dash(dasher), "a dash at once after the logout, its cooldown gone");
             } finally {
                 CoreTests.removePlayers(h, dasher, blinker);
             }
