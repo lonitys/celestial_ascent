@@ -28,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * tiers scale every hit evenly up to it. The listener ({@link #cap}) applies it on the victim's side, so every path is
  * covered by the one place. It comes first among the hit's changes (priority HIGH; only the Tide Titan's trident factor,
  * at HIGHEST, scales the hit before it, so that factor is capped too): the player's defences (Steadfast, Starward, the
- * armor abilities) then cut the capped hit, so they still count at tier V. A backstop at LOWEST ({@link #capBackstop})
+ * stage ward, the armor abilities) then cut the capped hit, so they still count at tier V. A backstop at LOWEST ({@link #capBackstop})
  * caps the hit again in case another mod raised it after the cap.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
@@ -44,7 +44,8 @@ public final class OneShotCap {
     /**
      * The most a single hit may take after the row's gear: {@link #SHARE} of a full health without set bonuses
      * ({@link BossReference#BASE_HEALTH}), 16 for every row (B2a spec §1: 8 hearts, as the Codex says). The ten rows of B2a
-     * have exactly that health; the First Ascendant's reference set adds 20 (B3a), which the cap does not follow.
+     * have exactly that health; the First Ascendant's reference set adds 24 (the full set's 20, B3a, and its 2-piece's 4),
+     * which the cap does not follow.
      */
     public static double limit(BossReference.Row row) {
         return SHARE * BossReference.BASE_HEALTH;
@@ -83,9 +84,10 @@ public final class OneShotCap {
      * Caps a boss's hit on its victim (any living victim but a boss, a player's pet too: the cap is the boss's row's, not
      * the victim's) before armor, after the world's difficulty ({@code Player.hurt} scaled it already). At priority HIGH
      * it is the first of the hit's changes, after only the Tide Titan's trident factor (HIGHEST), which it thus caps:
-     * the player's defences at NORMAL (Steadfast's cut of an ultimate, Starward, the armor abilities) then cut the capped
-     * hit, so a defence still counts where the cap bites (tier V under Finale) instead of being wiped out by it. The
-     * attack survey's recorder (LOWEST) records the capped, cut hit. See {@link #rowToCap} for the hits it leaves alone.
+     * the player's defences at NORMAL (Steadfast's cut of an ultimate, Starward, the stage ward, the armor abilities)
+     * then cut the capped hit, so a defence still counts where the cap bites (tier V under Finale) instead of being wiped
+     * out by it. The attack survey's recorder (LOWEST) records the capped, cut hit. See {@link #rowToCap} for the hits it
+     * leaves alone.
      */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void cap(LivingIncomingDamageEvent e) {

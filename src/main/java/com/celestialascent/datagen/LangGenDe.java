@@ -291,7 +291,7 @@ public class LangGenDe extends LanguageProvider {
         de("tooltip.celestialascent.set.ascendant.5", "H: Enderblink · Schleichen+H: Leerensprint · G: Nachtsicht");
         de("tooltip.celestialascent.set2.titan", "2 beliebige Teile: jedes getragene Element auf Stufe I");
         de("tooltip.celestialascent.set2.imperial", "2 beliebige Teile: +0,5 Reichweite");
-        de("tooltip.celestialascent.set2.stellar", "2 beliebige Teile: sanft fallen beim Schleichen in der Luft");
+        de("tooltip.celestialascent.set2.stellar", "2 beliebige Teile: sanft fallen beim Schleichen in der Luft (nicht mit dem vollen Set)");
         de("tooltip.celestialascent.set2.void", "2 beliebige Teile: immun gegen Dunkelheit");
         de("tooltip.celestialascent.set2.ascendant", "2 beliebige Teile: +2 Herzen");
         de("message.celestialascent.abyss_rejects", "Die Leere unter dir weist dich ab. Besiege zuerst den Sonnenherold.");

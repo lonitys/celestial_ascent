@@ -21,6 +21,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
@@ -72,9 +73,27 @@ public final class TwoPieceTests {
     }
 
     /**
+     * {@code p} logged back in after its logout hook ran, as a login loads a saved player: a new player entity under the
+     * same UUID with the same armour and persisted data, without the old one's transient modifiers, on the old one's
+     * connection, its saved health set as LivingEntity.readAdditionalSaveData sets it (clamped to the max health it has
+     * then). It is in no player list: the test removes {@code p}.
+     */
+    static ServerPlayer relogged(GameTestHelper h, ServerPlayer p) {
+        ServerPlayer again = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), p.getGameProfile(), p.clientInformation());
+        again.connection = p.connection;
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
+            again.setItemSlot(slot, p.getItemBySlot(slot).copy());
+        }
+        again.getPersistentData().put(Player.PERSISTED_NBT_TAG, p.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).copy());
+        again.setHealth(p.getHealth());
+        return again;
+    }
+
+    /**
      * The Titan 2-piece (the coordinator's answer Q1: each worn element's whole level I): frost's freeze immunity and its
      * slow on an attacker, storm's +10 % speed, tide's water breathing and faster swimming, magma's fire resistance; one
-     * piece gives none of it.
+     * piece gives none of it. Under the full Titan set it is idle: the full set's own levels hold (two storm pieces at set
+     * stage I: storm II's +20 %; two frost pieces: Slowness IV on an attacker).
      */
     @GameTest(template = CoreTests.FLOOR, batch = TWO)
     public static void titanTwoPieceGivesItsElementsAtLevelOne(GameTestHelper h) {
@@ -116,6 +135,21 @@ public final class TwoPieceTests {
             tick(p);
             h.assertFalse(has(p, Attributes.MOVEMENT_SPEED, "titan_storm_speed"), "down to one piece: the speed goes");
             h.assertFalse(p.isInvulnerableTo(p.damageSources().freeze()), "and the freeze immunity");
+            ItemStack stormLegs = new ItemStack(Titans.LEGGINGS.get()), frostBoots = new ItemStack(Titans.BOOTS.get());
+            stormLegs.set(Titans.ELEMENT.get(), Element.STORM);
+            frostBoots.set(Titans.ELEMENT.get(), Element.FROST);
+            p.setItemSlot(EquipmentSlot.CHEST, chest);
+            p.setItemSlot(EquipmentSlot.LEGS, stormLegs);
+            p.setItemSlot(EquipmentSlot.FEET, frostBoots);
+            tick(p);
+            CoreTests.eq(h, SetId.TITAN, ArmorSets.fullSet(p), "the full Titan set, set stage I");
+            GearScoreTests.near(h, 0.20, p.getAttribute(Attributes.MOVEMENT_SPEED).getModifier(
+                    ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "titan_storm_speed")).amount(), 1e-9,
+                    "the full set, two storm pieces: storm II's +20 % (the 2-piece, idle, never writes its level I over it)");
+            p.invulnerableTime = 0;
+            p.hurt(p.damageSources().mobAttack(zombie), 1);
+            MobEffectInstance full = zombie.getEffect(MobEffects.MOVEMENT_SLOWDOWN);
+            h.assertTrue(full != null && full.getAmplifier() == 3, "the full set, two frost pieces: the attacker slowed by frost II (Slowness IV)");
         } finally {
             CoreTests.removePlayers(h, p);
             zombie.discard();
@@ -205,7 +239,8 @@ public final class TwoPieceTests {
     /**
      * The Ascendant 2-piece: +4 health, scored like the full set's (B1); a full set has 20 + 20 + 4; the reference row says
      * 44. A respawn with the armour kept on (keepInventory) brings both back at the new entity's first tick
-     * (ArmorSets.onRespawn), though the pieces worn never changed.
+     * (ArmorSets.onRespawn), though the pieces worn never changed. A relog keeps the health above 20: a login clamps the
+     * saved health to the max health without the set bonuses, and the first tick with them brings it back.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TWO)
     public static void ascendantTwoPieceHealthCounts(GameTestHelper h) {
@@ -229,13 +264,25 @@ public final class TwoPieceTests {
             tick(third);
             GearScoreTests.near(h, 44, third.getAttributeValue(Attributes.MAX_HEALTH), 1e-9, "respawned with the full set on: 20 + 20 + 4 again");
             h.assertTrue(third.getAttributeValue(NeoForgeMod.CREATIVE_FLIGHT) > 0, "and the full set's flight");
+            p.setHealth(36);
+            ArmorSets.onLogout(new PlayerEvent.PlayerLoggedOutEvent(p));
+            ServerPlayer relogged = relogged(h, p);
+            GearScoreTests.near(h, 20, relogged.getHealth(), 1e-6, "logged in again: the saved 36 clamped to the max health without the set bonuses");
+            tick(relogged);
+            GearScoreTests.near(h, 44, relogged.getMaxHealth(), 1e-6, "its first tick: the set bonuses back");
+            GearScoreTests.near(h, 36, relogged.getHealth(), 1e-6, "and the health it logged out with");
+            h.assertFalse(relogged.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).contains(ArmorSets.HEALTH_ON_LOGOUT),
+                    "restored once: the stored health goes");
         } finally {
             CoreTests.removePlayers(h, p);
         }
         h.succeed();
     }
 
-    /** Decision C.3: two Imperial and two Void pieces get both 2-piece bonuses; a piece taken off, no full set changing, drops one. */
+    /**
+     * Decision C.3: two Imperial and two Void pieces get both 2-piece bonuses; a piece taken off, no full set changing,
+     * drops that set's bonus and keeps the other's (2 + 2 to 2 + 1, then 1 + 2).
+     */
     @GameTest(template = CoreTests.FLOOR, batch = TWO)
     public static void mixedSetsGetBothAndLoseOneWithAPiece(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
@@ -249,12 +296,18 @@ public final class TwoPieceTests {
             tick(p);
             h.assertFalse(p.hasEffect(MobEffects.DARKNESS), "the Void 2-piece");
             p.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.NETHERITE_BOOTS));
-            p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
             tick(p);
-            h.assertFalse(has(p, Attributes.ENTITY_INTERACTION_RANGE, "set2_imperial_reach"), "one Imperial piece left: its bonus goes at the next tick");
+            CoreTests.eq(h, Map.of(SetId.IMPERIAL, 2, SetId.VOID, 1), ArmorSets.pieceCounts(p), "two and one");
             p.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 200));
             tick(p);
             h.assertTrue(p.hasEffect(MobEffects.DARKNESS), "one Void piece left: Darkness stays");
+            h.assertTrue(has(p, Attributes.ENTITY_INTERACTION_RANGE, "set2_imperial_reach"), "two Imperial pieces still: their bonus stays");
+            wear(p, "void", "boots");
+            p.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.NETHERITE_HELMET));
+            tick(p);
+            CoreTests.eq(h, Map.of(SetId.IMPERIAL, 1, SetId.VOID, 2), ArmorSets.pieceCounts(p), "one and two");
+            h.assertFalse(has(p, Attributes.ENTITY_INTERACTION_RANGE, "set2_imperial_reach"), "one Imperial piece left: its bonus goes at the next tick");
+            h.assertFalse(p.hasEffect(MobEffects.DARKNESS), "two Void pieces again: Darkness goes");
         } finally {
             CoreTests.removePlayers(h, p);
         }

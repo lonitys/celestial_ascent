@@ -2,6 +2,8 @@ package com.celestialascent.armor;
 
 import com.celestialascent.CelestialAscent;
 import net.minecraft.core.Holder;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -9,6 +11,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -46,6 +50,12 @@ public final class ArmorSets {
     private static final Map<UUID, Set<SetId>> PAIRED = new HashMap<>();
     /** How many pieces of a set bring its 2-piece bonus. */
     public static final int PAIR = 2;
+    /**
+     * The health a player logged out with, kept under {@link Player#PERSISTED_NBT_TAG} when it was above the max health's
+     * base value: a login sets the saved health before the transient set bonuses are back (it is clamped to the max health
+     * then: LivingEntity.readAdditionalSaveData), so the first tick with them restores it.
+     */
+    public static final String HEALTH_ON_LOGOUT = CelestialAscent.MODID + ".health_on_logout";
     private static final EquipmentSlot[] SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
 
     public static void ability(SetId set, ArmorAbility ability) {
@@ -183,8 +193,23 @@ public final class ArmorSets {
                 p.onUpdateAbilities();
             }
         }
+        restoreHealth(p);
         for (ArmorAbility a : abilities(set)) a.tick(p);
         for (ArmorAbility a : pairAbilities(pairs)) a.tick(p);
+    }
+
+    /**
+     * The health kept over a logout ({@link #HEALTH_ON_LOGOUT}) back at the first tick after the login, once the set
+     * bonuses are applied: up to the max health, never lowering it, not for a dead player; then the key goes.
+     */
+    private static void restoreHealth(ServerPlayer p) {
+        CompoundTag data = p.getPersistentData();
+        if (!data.contains(Player.PERSISTED_NBT_TAG, Tag.TAG_COMPOUND)) return;
+        CompoundTag kept = data.getCompound(Player.PERSISTED_NBT_TAG);
+        if (!kept.contains(HEALTH_ON_LOGOUT, Tag.TAG_ANY_NUMERIC)) return;
+        float health = Math.min(kept.getFloat(HEALTH_ON_LOGOUT), p.getMaxHealth());
+        kept.remove(HEALTH_ON_LOGOUT);
+        if (!p.isDeadOrDying() && health > p.getHealth()) p.setHealth(health);
     }
 
     /**
@@ -216,6 +241,15 @@ public final class ArmorSets {
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         WORN.remove(e.getEntity().getUUID());
         PAIRED.remove(e.getEntity().getUUID());
+        // The logout event comes before the player is saved (PlayerList.remove).
+        Player p = e.getEntity();
+        AttributeInstance max = p.getAttribute(Attributes.MAX_HEALTH);
+        if (max != null && p.getHealth() > max.getBaseValue()) {
+            CompoundTag data = p.getPersistentData();
+            CompoundTag kept = data.getCompound(Player.PERSISTED_NBT_TAG);
+            kept.putFloat(HEALTH_ON_LOGOUT, p.getHealth());
+            data.put(Player.PERSISTED_NBT_TAG, kept);
+        }
     }
 
     /**

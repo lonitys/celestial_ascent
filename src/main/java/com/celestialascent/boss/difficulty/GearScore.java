@@ -33,11 +33,12 @@ import java.util.Map;
  * The gear score (B1 spec §2), taken per participant: offense, the best melee damage per second on the hotbar against
  * this boss, and defense, the effective health against the boss's typical hit as the world's difficulty scales it
  * ({@link #difficultyHit}). The mod's own bonuses are left out, so a player who brings the right element or tier, or
- * has climbed the ladder, never makes a boss tougher: the weakness and resistance multipliers, Celestial Oil and
- * Starward (they act in damage events, not in attributes or enchantment effects), the constellations (their
- * attribute modifiers are skipped by id) and the evolution stages, earned by kills (resonance) like the constellations
- * (each item counts at stage I: {@link ArmorStages#asFirstStage}). What is intrinsic to the gear counts: its base
- * stats, its enchantments and a full armor set's bonuses (ArmorSets, fixed per set), as the reference counts them.
+ * has climbed the ladder, never makes a boss tougher: the weakness and resistance multipliers, Celestial Oil,
+ * Starward and the stage ward (they act in damage events, not in attributes or enchantment effects), the constellations
+ * (their attribute modifiers are skipped by id) and the evolution stages, earned by kills (resonance) like the
+ * constellations (each item counts at stage I: {@link ArmorStages#asFirstStage}). What is intrinsic to the gear counts:
+ * its base stats, its enchantments, a full armor set's bonuses and the 2-piece bonuses of every set worn in pairs
+ * (ArmorSets, fixed per set), as the reference counts them.
  * Ranged and magic damage are not in attributes (the safety net covers them).
  * <p>
  * Equipment is read from the items ({@link #withEquipment}), not from the attribute alone: a mock player never ticks, so

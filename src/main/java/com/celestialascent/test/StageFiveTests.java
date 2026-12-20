@@ -18,6 +18,7 @@ import com.celestialascent.empire.ImperialAbilities;
 import com.celestialascent.evolution.EvolutionCosts;
 import com.celestialascent.evolution.Resonance;
 import com.celestialascent.evolution.StageValues;
+import com.celestialascent.evolution.StageWard;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
@@ -32,6 +33,7 @@ import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.WeaponTier;
 import com.celestialascent.weapons.WeaponTooltip;
 import com.celestialascent.weapons.Weapons;
+import com.celestialascent.zenith.FallRescue;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.NbtOps;
@@ -41,6 +43,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -492,7 +495,8 @@ public final class StageFiveTests {
      * applies no equipment by itself), though its pieces add up to more. On top of the caps, stages IV and V give the stage
      * ward: 2 % and 4 % less damage taken a piece, summed. A survival player in a full Void set (at the caps from stage I)
      * takes 16 % less of a zombie's hit at V than at III, 8 % less at IV; stages I to III give no ward; the gear score
-     * stays as at III.
+     * stays as at III. The costs that pass every defence (the Zenith fall rescue's fifth of the max health, starving) and
+     * damage that bypasses invulnerability (/kill) pass the ward whole; mixed stages sum each piece's share.
      */
     @GameTest(template = CoreTests.FLOOR, batch = STAGES)
     public static void stageWardShrinksDamageTaken(GameTestHelper h) {
@@ -510,6 +514,19 @@ public final class StageFiveTests {
             GearScoreTests.near(h, three * 0.84, five, 0.01, "stage V: a full set takes 16 % less than at III");
             GearScoreTests.near(h, three * 0.92, four, 0.01, "stage IV: a full set takes 8 % less than at III");
             GearScoreTests.near(h, defense, GearScore.defense(p, frost, 9), 0, "the gear score leaves the ward out");
+            p.setHealth(p.getMaxHealth());
+            float max = p.getMaxHealth(), full = p.getHealth();
+            FallRescue.pay(p);
+            GearScoreTests.near(h, max / 5, full - p.getHealth(), 1e-4, "stage V: the Zenith fall rescue still costs a fifth of the max health");
+            for (DamageSource whole : List.of(p.damageSources().starve(), p.damageSources().genericKill())) {
+                p.invulnerableTime = 0;
+                float at = p.getHealth();
+                h.assertTrue(p.hurt(whole, 2), "the " + whole.getMsgId() + " hit lands");
+                GearScoreTests.near(h, 2, at - p.getHealth(), 1e-4, "stage V: " + whole.getMsgId() + " passes the ward whole");
+            }
+            wearAt(p, 5, Abyss.VOID_HELMET.get(), Abyss.VOID_CHESTPLATE.get());
+            wearAt(p, 4, Abyss.VOID_LEGGINGS.get(), Abyss.VOID_BOOTS.get());
+            GearScoreTests.near(h, 0.12, StageWard.ward(p), 1e-9, "two pieces at V and two at IV: each piece's share, summed (4 + 4 + 2 + 2 %)");
             Item[] titanSet = {Titans.HELMET.get(), Titans.CHESTPLATE.get(), Titans.LEGGINGS.get(), Titans.BOOTS.get()};
             for (int st : new int[]{3, 5}) {
                 wearAt(p, st, titanSet);

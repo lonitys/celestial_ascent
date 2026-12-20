@@ -59,11 +59,20 @@ public class TitanAbilities implements ArmorAbility {
         if (cur == null || cur.getDuration() < 220) p.addEffect(new MobEffectInstance(effect, 400, amp, true, false, true));
     }
 
+    /**
+     * Sets the transient modifier {@code id} to {@code amount} (0: none). It is written only when it is missing or its value
+     * differs: every write marks the attribute dirty, which sends it to the wearer and every tracker.
+     */
     private static void modifier(ServerPlayer p, Holder<net.minecraft.world.entity.ai.attributes.Attribute> attr, ResourceLocation id, double amount) {
         AttributeInstance inst = p.getAttribute(attr);
         if (inst == null) return;
-        if (amount == 0) inst.removeModifier(id);
-        else inst.addOrUpdateTransientModifier(new AttributeModifier(id, amount, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
+        if (amount == 0) {
+            inst.removeModifier(id);
+            return;
+        }
+        AttributeModifier cur = inst.getModifier(id);
+        if (cur != null && cur.amount() == amount && cur.operation() == AttributeModifier.Operation.ADD_MULTIPLIED_BASE) return;
+        inst.addOrUpdateTransientModifier(new AttributeModifier(id, amount, AttributeModifier.Operation.ADD_MULTIPLIED_BASE));
     }
 
     @Override

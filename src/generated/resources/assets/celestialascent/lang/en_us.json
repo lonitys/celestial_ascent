@@ -977,7 +977,7 @@
   "tooltip.celestialascent.set.void.3": "The void cannot claim you",
   "tooltip.celestialascent.set2.ascendant": "Any 2 pieces: +2 hearts",
   "tooltip.celestialascent.set2.imperial": "Any 2 pieces: +0.5 reach",
-  "tooltip.celestialascent.set2.stellar": "Any 2 pieces: slow falling while sneaking in the air",
+  "tooltip.celestialascent.set2.stellar": "Any 2 pieces: slow falling while sneaking in the air (not with the full set)",
   "tooltip.celestialascent.set2.titan": "Any 2 pieces: each worn element at level I",
   "tooltip.celestialascent.set2.void": "Any 2 pieces: immune to darkness",
   "tooltip.celestialascent.set_stage.ascendant.2": "Set stage %s: farther blink, faster dash",
