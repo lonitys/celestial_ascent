@@ -4,11 +4,14 @@ import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.compat.Emc;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.Content;
+import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.SoundType;
@@ -45,8 +48,8 @@ public final class TrialItems {
             () -> new TrialAltarBlock(BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_BLACK).strength(50f, 1200f)
                     .requiresCorrectToolForDrops().sound(SoundType.STONE).noOcclusion().pushReaction(PushReaction.BLOCK)),
             new Item.Properties().rarity(Rarity.RARE));
-    /** The Trial Star (decision F): the rare material Evolution 2.0's highest stage needs; a first win per rush and tier pays one. */
-    public static final DeferredItem<Item> TRIAL_STAR = Content.item("trial_star", () -> new Item(new Item.Properties().rarity(Rarity.EPIC).fireResistant()));
+    /** The Trial Star (decision F): with a Spark of the First it takes a piece of gear to stage V at the Ascension Altar; a first win per rush and tier pays one. */
+    public static final DeferredItem<Item> TRIAL_STAR = Content.item("trial_star", () -> new TrialStar(new Item.Properties().rarity(Rarity.EPIC).fireResistant()));
     /**
      * The rush trophy (decision F): its rush and tier in its block state and its item's block-state component. Blast
      * resistance 1200 and dropped by whatever breaks it (its loot table), no piston moves it, as B2a's trophy.
@@ -82,4 +85,16 @@ public final class TrialItems {
 
     /** Loads the class (its registrations): from the mod's constructor. */
     public static void init() {}
+
+    /** The Trial Star: one tooltip line on what it is for (stage V of a piece of gear). */
+    public static final class TrialStar extends Item {
+        public TrialStar(Properties props) {
+            super(props);
+        }
+
+        @Override
+        public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> lines, TooltipFlag flag) {
+            lines.add(Component.translatable("tooltip.celestialascent.trial_star").withStyle(ChatFormatting.GRAY));
+        }
+    }
 }

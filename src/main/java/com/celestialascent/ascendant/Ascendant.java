@@ -28,7 +28,7 @@ public final class Ascendant {
 
     /** The cost of one ascent (spec §1.1): crafted from the four realms' materials, used up at the start. */
     public static final DeferredItem<Item> ZENITH_SIGIL = Content.item("zenith_sigil", () -> new Item(new Item.Properties().rarity(Rarity.RARE)));
-    /** His main drop (spec §3.5): the material Evolution 2.0 will use for stage V; collected until then. */
+    /** His main drop (spec §3.5): with a Trial Star it takes a piece of gear to stage V at the Ascension Altar (evolution.EvolutionCosts). */
     public static final DeferredItem<Spark> SPARK_OF_THE_FIRST = Content.item("spark_of_the_first",
             () -> new Spark(new Item.Properties().rarity(Rarity.EPIC).fireResistant()));
 

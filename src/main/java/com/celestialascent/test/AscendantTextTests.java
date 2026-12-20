@@ -65,6 +65,7 @@ public final class AscendantTextTests {
             "item.celestialascent.zenith_sigil",
             "item.celestialascent.spark_of_the_first",
             "tooltip.celestialascent.spark_of_the_first",
+            "jei.celestialascent.info.spark_of_the_first",
             "constellation.celestialascent.crown",
             "jei.celestialascent.where.zenith",
             // his hints: the riposte, the blade's four elements, the pylons and the marked spots that stand in for them,
@@ -140,7 +141,7 @@ public final class AscendantTextTests {
     @GameTest(template = CoreTests.FLOOR, batch = TEXTS)
     public static void everyLineOfHisIsInBothLanguages(GameTestHelper h) {
         Map<String, String> en = GuideTests.langFile("en_us"), de = GuideTests.langFile("de_de");
-        CoreTests.eq(h, 65, KEYS.size(), "the list's length");
+        CoreTests.eq(h, 66, KEYS.size(), "the list's length");
         CoreTests.eq(h, KEYS.size(), Set.copyOf(KEYS).size(), "no key twice on the list");
         for (String key : KEYS) {
             String e = en.getOrDefault(key, ""), d = de.getOrDefault(key, "");

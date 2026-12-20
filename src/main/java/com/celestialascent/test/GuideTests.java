@@ -1016,9 +1016,9 @@ public final class GuideTests {
         for (int i = 0; i < AscensionTier.MAX; i++) {
             h.assertTrue(rewards.contains(RUSH_FRAMES.get(i)) && rewardsDe.contains(RUSH_FRAMES_DE.get(i)), "the rush trophy's frame at tier " + (i + 1) + ": " + rewards);
         }
-        // The Trial Star is for the gear's coming highest stage (Evolution 2.0 covers armor and weapons), not the armor's alone.
-        h.assertTrue(rewards.contains("a rare material your gear's coming highest stage will need")
-                && rewardsDe.contains("das die kommende höchste Entwicklungsstufe der Ausrüstung brauchen wird"), "the Trial Star's use: " + rewards + " / " + rewardsDe);
+        // The Trial Star takes a piece of gear to stage V, with a Spark of the First (C1).
+        h.assertTrue(rewards.contains("a rare material that, with a Spark of the First, takes a piece of gear to stage V")
+                && rewardsDe.contains("das mit einem Funken des Ersten ein Ausrüstungsteil auf Stufe V bringt"), "the Trial Star's use: " + rewards + " / " + rewardsDe);
         // One person in the German paragraph, as in the rest of the chapter ("du"): a winner who dies, then the inventory.
         h.assertTrue(rewardsDe.contains("Stirbst du als Sieger, bevor der letzte Boss verschwunden ist, bekommst du alles beim Wiedererscheinen, und was nicht in dein Inventar passt, bekommst du,"),
                 "the German winner's death in one person: " + rewardsDe);
@@ -1049,8 +1049,8 @@ public final class GuideTests {
         }
         String star = en.get("jei.celestialascent.info.trial_star"), starDe = de.get("jei.celestialascent.info.trial_star");
         h.assertTrue(star.contains("first win of each rush at each tier") && starDe.contains("ersten Sieg jedes Ansturms auf jeder Stufe"), "the star's first wins: " + star);
-        h.assertTrue(star.contains("Your gear's coming highest stage will need it.")
-                && starDe.contains("Die kommende höchste Entwicklungsstufe der Ausrüstung wird ihn brauchen."), "the star is for the gear's highest stage: " + star + " / " + starDe);
+        h.assertTrue(star.contains("it takes a piece of gear to stage V at the Ascension Altar.")
+                && starDe.contains("bringt er ein Ausrüstungsteil am Aufstiegsaltar auf Stufe V."), "the star is for stage V: " + star + " / " + starDe);
         String trophy = en.get("jei.celestialascent.info.rush_trophy"), trophyDe = de.get("jei.celestialascent.info.rush_trophy");
         for (int i = 0; i < AscensionTier.MAX; i++) {
             h.assertTrue(trophy.contains(RUSH_FRAMES.get(i)) && trophyDe.contains(RUSH_FRAMES_DE.get(i)), "the rush trophy's frame at tier " + (i + 1) + ": " + trophy);

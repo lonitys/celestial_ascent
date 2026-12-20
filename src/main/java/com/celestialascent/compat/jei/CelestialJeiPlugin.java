@@ -139,6 +139,8 @@ public final class CelestialJeiPlugin implements IModPlugin {
         // B2b: the Trial's items. Each rush trophy (rush and tier) is an item of its own to JEI (registerItemSubtypes), so
         // every one carries the page, the plain one too; the Trial Altar's recipe shows by itself.
         info(registration, List.of(new ItemStack(com.celestialascent.trial.TrialItems.TRIAL_STAR.get())), "trial_star");
+        // C1: the Spark of the First, stage V's cost.
+        info(registration, List.of(new ItemStack(com.celestialascent.ascendant.Ascendant.SPARK_OF_THE_FIRST.get())), "spark_of_the_first");
         List<ItemStack> rushTrophies = new ArrayList<>();
         rushTrophies.add(new ItemStack(com.celestialascent.trial.TrialItems.RUSH_TROPHY_ITEM.get()));
         for (com.celestialascent.trial.Rush r : com.celestialascent.trial.Rush.values()) {

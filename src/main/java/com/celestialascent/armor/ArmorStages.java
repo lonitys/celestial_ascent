@@ -12,6 +12,7 @@ import com.celestialascent.weapons.WeaponKind;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -154,7 +155,17 @@ public final class ArmorStages {
             for (StationRecipe.Mat m : next.mats()) {
                 ItemStack[] options = m.ingredient().getItems();
                 if (options.length == 0) continue;
-                lines.add(Component.literal("   " + m.count() + " × ").append(options[0].getHoverName()).withStyle(ChatFormatting.GRAY));
+                // Every item the slot takes (two splitters of any listed boss, any core), each named once.
+                MutableComponent line = Component.literal("   " + m.count() + " × ");
+                List<String> named = new ArrayList<>();
+                for (ItemStack o : options) {
+                    String key = o.getHoverName().getString();
+                    if (named.contains(key)) continue;
+                    if (!named.isEmpty()) line.append(" / ");
+                    line.append(o.getHoverName());
+                    named.add(key);
+                }
+                lines.add(line.withStyle(ChatFormatting.GRAY));
             }
         } else {
             String hint = !(s.getItem() instanceof CelestialWeapon w) ? "resonance_hint" : w.kind() == WeaponKind.MULTITOOL ? "resonance_hint_tool" : "resonance_hint_weapon";

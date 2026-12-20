@@ -29,6 +29,7 @@ import net.neoforged.neoforge.common.crafting.CompoundIngredient;
 import net.neoforged.neoforge.common.crafting.DataComponentIngredient;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -107,6 +108,25 @@ public final class EvolutionCosts {
     public static @Nullable ItemStack stationFor(ItemStack s) {
         Step st = step(s);
         return st == null ? null : new ItemStack(st.stationBlock().get());
+    }
+
+    /**
+     * What a station shows in its material slots for the piece in its base slot (decision F: the next stage's cost): the
+     * next step's materials, if that step is this station's, in each slot still empty, a slot's choices taking turns each
+     * second ({@code gameTime / 20}); empty stacks where nothing shows. As many entries as the station has material slots.
+     */
+    public static List<ItemStack> ghosts(StationType here, ItemStack base, List<ItemStack> slots, long gameTime) {
+        List<ItemStack> out = new ArrayList<>();
+        Step st = base.isEmpty() ? null : step(base);
+        for (int i = 0; i < here.mats.length; i++) {
+            ItemStack show = ItemStack.EMPTY;
+            if (st != null && st.station() == here && i < st.mats().size() && (i >= slots.size() || slots.get(i).isEmpty())) {
+                ItemStack[] options = st.mats().get(i).ingredient().getItems();
+                if (options.length > 0) show = options[(int) Math.floorMod(gameTime / 20, (long) options.length)].copyWithCount(st.mats().get(i).count());
+            }
+            out.add(show);
+        }
+        return out;
     }
 
     /**
