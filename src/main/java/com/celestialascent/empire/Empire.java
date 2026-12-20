@@ -111,6 +111,13 @@ public final class Empire {
     public static final DeferredHolder<EntityType<?>, EntityType<HealingCrystal>> HEALING_CRYSTAL = CAReg.ENTITIES.register("healing_crystal",
             () -> EntityType.Builder.<HealingCrystal>of(HealingCrystal::new, MobCategory.MISC).sized(2.0f, 2.0f).fireImmune()
                     .clientTrackingRange(16).updateInterval(Integer.MAX_VALUE).build("healing_crystal"));
+    /** The Imperial set's allies (set stages IV and V): its Ender image and its allied sentinel construct. Never saved. */
+    public static final DeferredHolder<EntityType<?>, EntityType<Afterimage>> AFTERIMAGE = CAReg.ENTITIES.register("afterimage",
+            () -> EntityType.Builder.<Afterimage>of(Afterimage::new, MobCategory.MISC).sized(0.6f, 1.8f).noSave().noSummon().fireImmune()
+                    .clientTrackingRange(8).build("afterimage"));
+    public static final DeferredHolder<EntityType<?>, EntityType<AlliedSentinel>> ALLIED_SENTINEL = CAReg.ENTITIES.register("allied_sentinel",
+            () -> EntityType.Builder.of(AlliedSentinel::new, MobCategory.MISC).sized(0.6f, AlliedSentinel.HEIGHT).noSave().noSummon()
+                    .clientTrackingRange(8).build("allied_sentinel"));
 
     @SubscribeEvent
     public static void attributes(EntityAttributeCreationEvent e) {
@@ -118,6 +125,8 @@ public final class Empire {
         e.put(COLOSSUS.get(), EnderColossus.attributes().build());
         e.put(SHIELD_DRONE.get(), ShieldDrone.attributes().build());
         e.put(RIFTLING.get(), Riftling.attributes().build());
+        e.put(AFTERIMAGE.get(), Afterimage.attributes().build());
+        e.put(ALLIED_SENTINEL.get(), AlliedSentinel.attributes().build());
     }
 
     @SubscribeEvent

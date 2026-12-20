@@ -552,6 +552,8 @@ public class LangGenDe extends LanguageProvider {
     private static void sentinelConstruct() {
         de("boss.celestialascent.sentinel_construct.epithet", "Letzte Wache des Imperiums");
         de("entity.celestialascent.shield_drone", "Schilddrohne");
+        de("entity.celestialascent.allied_sentinel", "Verbündeter Wächter");
+        de("entity.celestialascent.afterimage", "Nachbild");
         de("message.celestialascent.hint.overload", "Spring über den Strahl oder geh in Deckung!");
         de("message.celestialascent.hint.sweep_laser", "Spring über den Strahl oder geh in Deckung!");
         de("message.celestialascent.hint.mortar_salvo", "Mörsergranaten: raus aus den Kreisen!");

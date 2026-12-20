@@ -172,6 +172,8 @@
   "enchantment.celestialascent.stage_breaker.desc": "Direkt nachdem ein Boss eine neue Stufe erreicht, verursachen deine Treffer an ihm einige Sekunden lang mehr Schaden.",
   "enchantment.celestialascent.starward": "Sternenwehr",
   "enchantment.celestialascent.starward.desc": "Weniger Schaden durch die Angriffe der Bosse von Celestial Ascent (6 % pro Stufe, höchstens 40 % für alle Teile zusammen).",
+  "entity.celestialascent.afterimage": "Nachbild",
+  "entity.celestialascent.allied_sentinel": "Verbündeter Wächter",
   "entity.celestialascent.astral_seraph": "Astralseraph",
   "entity.celestialascent.brine_crawler": "Salzkrabbler",
   "entity.celestialascent.crystal_warden": "Kristallwächter",

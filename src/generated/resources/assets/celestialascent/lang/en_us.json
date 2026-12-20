@@ -172,6 +172,8 @@
   "enchantment.celestialascent.stage_breaker.desc": "Right after a boss reaches a new stage, your hits on it do more damage for a few seconds.",
   "enchantment.celestialascent.starward": "Starward",
   "enchantment.celestialascent.starward.desc": "Less damage from the attacks of Celestial Ascent bosses (6% per level, at most 40% for all pieces together).",
+  "entity.celestialascent.afterimage": "Afterimage",
+  "entity.celestialascent.allied_sentinel": "Allied Sentinel",
   "entity.celestialascent.astral_seraph": "Astral Seraph",
   "entity.celestialascent.brine_crawler": "Brine Crawler",
   "entity.celestialascent.crystal_warden": "Crystal Warden",

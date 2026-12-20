@@ -1067,6 +1067,19 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, false));
     }
 
+    /** A player's ally (a set ability's sentinel or image, armor.AbilityTargets.ally) is never a boss's target. */
+    @Override
+    public boolean canAttack(LivingEntity target) {
+        return !com.celestialascent.armor.AbilityTargets.ally(target) && super.canAttack(target);
+    }
+
+    /** As {@link #canAttack}: whatever picks a player's ally (the hurt-by goal when an allied sentinel strikes), it is refused. */
+    @Override
+    public void setTarget(@org.jetbrains.annotations.Nullable LivingEntity target) {
+        if (com.celestialascent.armor.AbilityTargets.ally(target)) return;
+        super.setTarget(target);
+    }
+
     public int phase() { return entityData.get(PHASE); }
     public boolean isAttacking() { return entityData.get(ATTACKING); }
     /**

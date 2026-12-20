@@ -407,16 +407,22 @@ public abstract class BossMinion extends Monster implements GeoEntity, EchoCapab
         targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
     }
 
-    /** It targets players only (vanilla's own rules then leave out creative and spectator players). */
+    /**
+     * It targets players only (vanilla's own rules then leave out creative and spectator players), and a player's decoy
+     * (armor.AbilityTargets.decoy: the Imperial set's Afterimage, which a minion, a monster and no boss, falls for).
+     */
     @Override
     public boolean canAttack(LivingEntity target) {
-        return target instanceof Player && super.canAttack(target);
+        return (target instanceof Player || com.celestialascent.armor.AbilityTargets.decoy(target)) && super.canAttack(target);
     }
 
-    /** Only a player can be its target: never its boss, other minions or other bosses. */
+    /**
+     * Only a player or a player's decoy can be its target: never its boss, other minions, other bosses or a player's allied
+     * sentinel. canAttack agrees: vanilla's target goals drop a target canAttack refuses.
+     */
     @Override
     public void setTarget(@Nullable LivingEntity target) {
-        if (target != null && !(target instanceof Player)) return;
+        if (target != null && !(target instanceof Player) && !com.celestialascent.armor.AbilityTargets.decoy(target)) return;
         super.setTarget(target);
     }
 

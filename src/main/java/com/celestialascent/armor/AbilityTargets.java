@@ -41,6 +41,11 @@ public final class AbilityTargets {
         return e instanceof PlayerAlly;
     }
 
+    /** Whether {@code e} is a player's decoy ({@link PlayerAlly#decoy}): a boss's minions may take it as their target. */
+    public static boolean decoy(@Nullable Entity e) {
+        return e instanceof PlayerAlly a && a.decoy();
+    }
+
     /**
      * Whether one of {@code p}'s abilities may hit {@code e}: a living Enemy (bosses and minions too), not {@code p}, no ally,
      * not on {@code p}'s scoreboard team ({@code p.isAlliedTo(e)}, as the storm arc spares). No realm seal: it is no Enemy.

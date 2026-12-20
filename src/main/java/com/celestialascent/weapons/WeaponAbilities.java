@@ -227,7 +227,7 @@ public final class WeaponAbilities {
         Fx.fall(level, at, Stars.STAR_CRYSTAL.get().defaultBlockState(), 1.0f, 12f, 10);
         Scheduler.later(level, 10, () -> {
             AABB box = new AABB(at, at).inflate(STAR_RADIUS + 1);
-            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof Player) && !p.isAlliedTo(e))) {
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof Player) && !p.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e))) {
                 if (e.position().distanceTo(at) > STAR_RADIUS + e.getBbWidth() / 2) continue;
                 e.hurt(p.damageSources().indirectMagic(p, p), damage);
             }
@@ -274,7 +274,7 @@ public final class WeaponAbilities {
         if (block.getType() != HitResult.Type.MISS) end = block.getLocation();
         AABB box = player.getBoundingBox().expandTowards(look.scale(range)).inflate(1.0);
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(level, player, eye, end, box,
-                e -> e instanceof LivingEntity le && le.isAlive() && !e.isSpectator() && e.isPickable() && !(e instanceof ArmorStand) && !player.isAlliedTo(e));
+                e -> e instanceof LivingEntity le && le.isAlive() && !e.isSpectator() && e.isPickable() && !(e instanceof ArmorStand) && !player.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e));
         return hit != null && hit.getEntity() instanceof LivingEntity le ? le : null;
     }
 
@@ -410,6 +410,6 @@ public final class WeaponAbilities {
 
     /** True if the entity is a valid Ender Strike target for the player (tests). */
     public static boolean strikeable(Player p, Entity e) {
-        return e instanceof LivingEntity le && le.isAlive() && !(e instanceof ArmorStand) && !p.isAlliedTo(e);
+        return e instanceof LivingEntity le && le.isAlive() && !(e instanceof ArmorStand) && !p.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e);
     }
 }

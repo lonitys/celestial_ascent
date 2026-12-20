@@ -533,6 +533,8 @@ public class LangGen extends LanguageProvider {
     private void sentinelConstruct() {
         add("boss.celestialascent.sentinel_construct.epithet", "Last Guard of the Empire");
         add(com.celestialascent.empire.Empire.SHIELD_DRONE.get(), "Shield Drone");
+        add(com.celestialascent.empire.Empire.ALLIED_SENTINEL.get(), "Allied Sentinel");
+        add(com.celestialascent.empire.Empire.AFTERIMAGE.get(), "Afterimage");
         // Hints for the moves the player must answer.
         add("message.celestialascent.hint.overload", "Jump the beam or take cover!");
         add("message.celestialascent.hint.sweep_laser", "Jump the beam or take cover!");
