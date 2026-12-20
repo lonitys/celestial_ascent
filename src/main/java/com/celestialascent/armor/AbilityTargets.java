@@ -5,7 +5,11 @@ import com.celestialascent.weapons.Weapons;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.Tags;
@@ -61,5 +65,32 @@ public final class AbilityTargets {
         AABB box = new AABB(centre, centre).inflate(r + 2);
         return p.level().getEntitiesOfClass(LivingEntity.class, box,
                 e -> monster(p, e) && e.getBoundingBox().distanceToSqr(centre) <= r * r);
+    }
+
+    /**
+     * Whether {@code m} keeps its target in its brain (its brain holds an attack target: hoglins, zoglins, piglins, breezes
+     * read it as their target, Mob.getTargetFromBrain), where Mob.setTarget does not reach it.
+     */
+    private static boolean brainTarget(Mob m) {
+        return m.getBrain().checkMemory(MemoryModuleType.ATTACK_TARGET, MemoryStatus.REGISTERED);
+    }
+
+    /**
+     * Points {@code m} at {@code target} for {@code ticks}: a mob that keeps its target in its brain has the brain's attack
+     * target set, with that expiry; every other mob has its target set. Never a Warden: its anger picks its target.
+     */
+    public static void setTarget(Mob m, LivingEntity target, long ticks) {
+        if (m instanceof Warden) return;
+        if (brainTarget(m)) m.getBrain().setMemoryWithExpiry(MemoryModuleType.ATTACK_TARGET, target, ticks);
+        else m.setTarget(target);
+    }
+
+    /**
+     * Drops {@code m}'s target: its target, and for a mob that keeps it in its brain the brain's attack target too, which
+     * Mob.setTarget alone leaves (a hoglin would go on attacking). A Warden's memory stays: its anger picks its target.
+     */
+    public static void dropTarget(Mob m) {
+        m.setTarget(null);
+        if (!(m instanceof Warden) && brainTarget(m)) m.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
     }
 }

@@ -15,7 +15,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Explosion;
@@ -98,19 +97,8 @@ public class Afterimage extends LivingEntity implements PlayerAlly {
         }
         List<Mob> lured = sl.getEntitiesOfClass(Mob.class, getBoundingBox().inflate(LURE_RADIUS),
                 m -> m.isAlive() && m.getTarget() == o && !AbilityTargets.boss(m) && !(m instanceof Warden));
-        for (Mob m : lured) lure(m, o, expires - now);
-    }
-
-    /**
-     * Turns {@code m} from {@code owner} to the image: a mob whose target is its brain's attack target (Mob.getTargetFromBrain)
-     * has that memory replaced for the image's {@code ticksLeft}; every other mob has its target set.
-     */
-    private void lure(Mob m, ServerPlayer owner, long ticksLeft) {
-        if (m.getBrain().isMemoryValue(MemoryModuleType.ATTACK_TARGET, owner)) {
-            m.getBrain().setMemoryWithExpiry(MemoryModuleType.ATTACK_TARGET, this, ticksLeft);
-        } else {
-            m.setTarget(this);
-        }
+        // A mob that keeps its target in its brain has that memory replaced for the image's life (AbilityTargets.setTarget).
+        for (Mob m : lured) AbilityTargets.setTarget(m, this, expires - now);
     }
 
     /** Tests: its life shortened, to {@code ticks} from now. */

@@ -85,8 +85,12 @@ public class VoidAbilities implements ArmorAbility {
 
     /** Each wearer's last dash: its cooldown, and its {@link #DASH_INVULNERABLE} invulnerable ticks from then. */
     private final PlayerStamps lastDash = new PlayerStamps();
-    /** Where each wearer last stood, and in which level: a footing is the way back only in its own level. */
-    private final Map<UUID, Footing> lastFooting = new HashMap<>();
+    /**
+     * Where each wearer last stood, and in which level: a footing is the way back only in its own level. Shared by the Void
+     * set and the Ascendant's (one is worn at a time) and cleared at logout ({@link #onLogout}), so a footing never outlives
+     * the world it was taken in (single player opens many worlds in one game, each with its own levels of the same names).
+     */
+    private static final Map<UUID, Footing> LAST_FOOTING = new HashMap<>();
 
     private record Footing(ResourceKey<Level> level, BlockPos pos) {}
 
@@ -97,7 +101,7 @@ public class VoidAbilities implements ArmorAbility {
         else RIFTS.remove(p.getUUID());
         if (p.hasEffect(MobEffects.WITHER)) p.removeEffect(MobEffects.WITHER);
         if (p.hasEffect(MobEffects.DARKNESS)) p.removeEffect(MobEffects.DARKNESS);
-        if (p.onGround()) lastFooting.put(p.getUUID(), new Footing(p.level().dimension(), p.blockPosition()));
+        if (p.onGround()) LAST_FOOTING.put(p.getUUID(), new Footing(p.level().dimension(), p.blockPosition()));
         boolean intoVoid = p.getY() < p.level().getMinBuildHeight() - 8;
         // In the Fallen Stars the void is the way into the Abyss, so it is left alone there.
         if (intoVoid && p.level().dimension() != Travel.FALLEN_STARS) {
@@ -122,10 +126,11 @@ public class VoidAbilities implements ArmorAbility {
         }
     }
 
-    /** A player who logs out leaves no rift's spot behind (its stamp goes at the logout too: PlayerStamps). */
+    /** A player who logs out leaves no rift's spot and no footing behind (its stamps go at the logout too: PlayerStamps). */
     @SubscribeEvent
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
         RIFTS.remove(e.getEntity().getUUID());
+        LAST_FOOTING.remove(e.getEntity().getUUID());
     }
 
     /**
@@ -137,7 +142,7 @@ public class VoidAbilities implements ArmorAbility {
      * void's damage, flies back up.
      */
     private BlockPos rescueSpot(ServerPlayer p) {
-        Footing f = lastFooting.get(p.getUUID());
+        Footing f = LAST_FOOTING.get(p.getUUID());
         if (f != null && f.level() == p.level().dimension()) return f.pos();
         return p.level().dimension() == Level.OVERWORLD ? p.level().getSharedSpawnPos() : null;
     }

@@ -2,6 +2,7 @@ package com.celestialascent.weapons;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorStages;
+import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
@@ -201,7 +202,8 @@ public final class WeaponAbilities {
 
     // ------------------------------------------------------------------ falling stars
 
-    private static final Map<UUID, Long> LAST_STAR = new HashMap<>();
+    /** Each player's last falling star from a weapon (its cooldown; another world's stamp counts as none, logout clears it). */
+    private static final PlayerStamps LAST_STAR = new PlayerStamps();
 
     /** Stellar weapons at night (or in the Fallen Stars), Ascendant ones any time: a critical hit calls a falling star. */
     @SubscribeEvent
@@ -212,8 +214,8 @@ public final class WeaponAbilities {
         CelestialWeapon w = CelestialWeapon.of(weapon);
         if (w.set() != SetId.ASCENDANT && !starrySky(p.level())) return;
         long now = p.level().getGameTime();
-        if (now - LAST_STAR.getOrDefault(p.getUUID(), -1000L) < STAR_COOLDOWN) return;
-        LAST_STAR.put(p.getUUID(), now);
+        if (!LAST_STAR.ready(p, now, STAR_COOLDOWN)) return;
+        LAST_STAR.stamp(p, now);
         starfall(p, target.position(), starDamage(stage(weapon)));
     }
 
