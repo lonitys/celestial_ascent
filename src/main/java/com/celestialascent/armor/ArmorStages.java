@@ -7,7 +7,6 @@ import com.celestialascent.evolution.Numerals;
 import com.celestialascent.evolution.Resonance;
 import com.celestialascent.evolution.StageValues;
 import com.celestialascent.evolution.Stages;
-import com.celestialascent.titans.Element;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.WeaponKind;
 import net.minecraft.ChatFormatting;
@@ -45,6 +44,7 @@ public final class ArmorStages {
     private ArmorStages() {}
 
     public static final int MAX_STAGE = Stages.MAX_STAGE;
+    // CelestialAscent registers the stage and resonance components by reading this field (it initialises Stages): keep it, or move that point.
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> STAGE = Stages.STAGE;
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<Integer>> RESONANCE = Stages.RESONANCE;
     /** Resonance a multitool gains per ore block mined. */
@@ -52,14 +52,6 @@ public final class ArmorStages {
 
     public static boolean evolves(ItemStack s) {
         return Stages.evolves(s);
-    }
-
-    public static SetId setOf(Item item) {
-        return Stages.setOf(item);
-    }
-
-    public static SetId setOf(ItemStack s) {
-        return Stages.setOf(s);
     }
 
     public static int stage(ItemStack s) {
@@ -78,10 +70,6 @@ public final class ArmorStages {
         return Stages.ready(s);
     }
 
-    public static ItemStack evolve(ItemStack s) {
-        return Stages.evolve(s);
-    }
-
     public static void reset(ItemStack s) {
         Stages.reset(s);
     }
@@ -94,16 +82,8 @@ public final class ArmorStages {
         return Stages.isStageModifier(id);
     }
 
-    public static List<StationRecipe.Mat> matsFor(ItemStack s) {
-        return EvolutionCosts.matsFor(s);
-    }
-
     public static void recipes() {
         EvolutionCosts.recipes();
-    }
-
-    public static ItemStack sample(Item piece, Element elementOrNull, int stage) {
-        return EvolutionCosts.sample(piece, elementOrNull, stage);
     }
 
     public static int worth(LivingEntity victim) {
@@ -167,10 +147,11 @@ public final class ArmorStages {
                 .append(Component.literal("|".repeat(20 - filled)).withStyle(ChatFormatting.DARK_GRAY));
         lines.add(Component.literal(" ").append(bar).append(Component.literal(" ")).append(
                 Component.translatable("tooltip.celestialascent.resonance", res, need).withStyle(ChatFormatting.GRAY)));
-        ItemStack station = EvolutionCosts.stationFor(s);
-        if (res >= need && station != null) {
-            lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.ready", station.getHoverName())).withStyle(ChatFormatting.GREEN));
-            for (StationRecipe.Mat m : matsFor(s)) {
+        EvolutionCosts.Step next = res >= need ? EvolutionCosts.step(s) : null;
+        if (next != null) {
+            Component station = new ItemStack(next.stationBlock().get()).getHoverName();
+            lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.ready", station)).withStyle(ChatFormatting.GREEN));
+            for (StationRecipe.Mat m : next.mats()) {
                 ItemStack[] options = m.ingredient().getItems();
                 if (options.length == 0) continue;
                 lines.add(Component.literal("   " + m.count() + " × ").append(options[0].getHoverName()).withStyle(ChatFormatting.GRAY));

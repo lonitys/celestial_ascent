@@ -86,10 +86,16 @@ public final class StageFiveTests {
         return new ItemStack(item.get(), n);
     }
 
+    /** What a station's recipe for these slots makes of the base, or an empty stack when the station refuses them. */
+    static ItemStack resultAt(StationType station, ItemStack base, ItemStack... mats) {
+        StationRecipe r = station.find(base, List.of(mats));
+        return r == null ? ItemStack.EMPTY : r.result().apply(base.copy());
+    }
+
     /** The stage a station's recipe for these slots gives, or 0 when the station refuses them. */
     static int evolveAt(StationType station, ItemStack base, ItemStack... mats) {
-        StationRecipe r = station.find(base, List.of(mats));
-        return r == null ? 0 : Stages.stage(r.result().apply(base.copy()));
+        ItemStack out = resultAt(station, base, mats);
+        return out.isEmpty() ? 0 : Stages.stage(out);
     }
 
     /** Each set's own station: where its stage IV is done (stage V is the Ascension Altar's for every set). */
@@ -222,7 +228,8 @@ public final class StageFiveTests {
 
     /**
      * Stage V at the Ascension Altar for every set: a Spark, a Trial Star, then the set's material; never at a set's own
-     * station; and every evolving item's stage V there ({@link #everyItemsStep}).
+     * station; and every evolving item's stage V there ({@link #everyItemsStep}). The altar keeps a Void piece's two recipes
+     * apart by the first slot: with a Spark it stays Void at stage V, with a Primordial Core it becomes Ascendant as before.
      */
     @GameTest(template = CoreTests.FLOOR, batch = STAGES)
     public static void stageFiveAtTheAscensionAltar(GameTestHelper h) {
@@ -243,6 +250,11 @@ public final class StageFiveTests {
         CoreTests.eq(h, 5, evolveAt(Abyss.ASCENSION, tool, spark, star, of(Titans.CORES.get(Element.MAGMA), 2)), "the titan multitool: any two cores");
         CoreTests.eq(h, 0, evolveAt(Abyss.ASCENSION, at(Empire.HELMET.get(), 4, 7999), spark, star, of(Empire.COLOSSUS_CORE, 1)), "not without full resonance");
         CoreTests.eq(h, List.of(), everyItemsStep(4), "every evolving item's stage V");
+        ItemStack voidFour = at(Abyss.VOID_HELMET.get(), 4, 8000);
+        ItemStack five = resultAt(Abyss.ASCENSION, voidFour, spark, star, of(Abyss.PRIMORDIAL_CORE, 1));
+        h.assertTrue(five.is(Abyss.VOID_HELMET.get()) && Stages.stage(five) == 5, "a Void piece's stage V keeps it Void: " + five);
+        ItemStack up = resultAt(Abyss.ASCENSION, voidFour, of(Abyss.PRIMORDIAL_CORE, 1), of(Stars.STAR_CORE, 1), of(Abyss.VOID_ESSENCE, 16));
+        h.assertTrue(up.is(Abyss.ASC_HELMET.get()) && Stages.stage(up) == 1, "a stage IV Void piece still upgrades to Ascendant, starting over: " + up);
         h.succeed();
     }
 

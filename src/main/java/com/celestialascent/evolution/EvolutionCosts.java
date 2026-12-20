@@ -38,7 +38,11 @@ import java.util.function.Supplier;
  * What each evolution step costs and where it is done: per set, one {@link Step} for each stage a piece leaves (a station
  * and its materials, one per material slot, in order). Titan pieces and titan swords and battleaxes pay with cores of their
  * own element, the titan multitool with any core ({@link #titanStep}). The station recipes are built from the table in
- * common setup ({@link #recipes}), which datagen calls itself (datagen.EmcGen).
+ * common setup ({@link #recipes}), which datagen calls itself (datagen.EmcGen). No recipe here relies on its position
+ * relative to other modules' recipes on the same station (StationType.find takes the first match): each stays matchable
+ * on its own by its base item or by its first slot. At the Ascension Altar a Void piece is the base of both the Void to
+ * Ascendant upgrade (abyss.Abyss) and its own stage V; the first slot, a Primordial Core or a Spark of the First, keeps
+ * them apart.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class EvolutionCosts {
@@ -47,7 +51,11 @@ public final class EvolutionCosts {
     /** One evolution step: the station it is done at (its block, for texts) and its materials, one per slot in order. */
     public record Step(StationType station, Supplier<? extends ItemLike> stationBlock, List<StationRecipe.Mat> mats) {}
 
-    /** The steps of each set but the elemental titan items, index = the stage a piece leaves - 1; filled in common setup. */
+    /**
+     * The steps of each set, index = the stage a piece leaves - 1; filled in common setup. Titan items with an element and
+     * the titan swords, battleaxes and multitool take {@link #titanStep} instead: the TITAN entry's steps are placeholders
+     * without materials, which serve only an un-infused titan armour piece's station name.
+     */
     private static final Map<SetId, List<Step>> STEPS = new EnumMap<>(SetId.class);
 
     static StationRecipe.Mat mat(Supplier<? extends ItemLike> item, int count) {
