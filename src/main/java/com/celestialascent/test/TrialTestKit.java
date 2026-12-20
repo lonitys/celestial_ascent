@@ -417,6 +417,8 @@ final class TrialTestKit {
     static final int K_CLEANUP_UNTRACKED = 178;
     /** His zones drawn over the gaps: his five other moves on a throne (none of theirs is); the gale over a low giant. */
     static final int K_OVER_GAPS = 179, K_LOW_GIANT = 180;
+    /** C1: a Void Shroud in a run (the player stays in it, nothing stashed). */
+    static final int K_C1_SHROUD_RUN = 181;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));
