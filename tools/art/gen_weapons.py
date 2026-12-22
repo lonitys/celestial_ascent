@@ -9,12 +9,14 @@ interior, then each tier maps the roles to its armor set's palette and adds its 
 Titan swords and battleaxes get a second, grey layer (gem + fuller) that the game tints with the
 element colour, so one sprite set serves all four elements.
 
-Stage IV adds a second glowing edge line, gems at the guard's tips, a fourth sparkle and stronger tier ornaments (a
-fourth Stellar star, a third Titan facet, the Imperial inlay in glowing gold, the Void cracks' bright cores), which from
-IV on may lie on the glowing lines too (a Stellar star there in the set's gold); stage V a bright tip and a
-soft glow ring hugging the silhouette (Roles.halo: a light, translucent tint of the tier's aura colour, so it reads as
-light on a dark background and stays soft on a light one; on titan blades it sits white on the tinted layer, so it takes
-the element's colour at full brightness). Stages I-III are drawn exactly as before.
+Stage IV adds glowing parts by kind (the sword a second edge line on its dark side and gems at the guard's tips, the
+battleaxe a second line inside its cutting edge and a glowing edge on its back spike, the multitool a glowing pick point
+and spade tip), a fourth sparkle and stronger tier ornaments (a fourth Stellar star, a third Titan facet, the Imperial
+inlay in glowing gold, the Void cracks' bright cores), which from IV on may lie on the glowing lines too (a Stellar star
+there in the set's gold); stage V a bright tip (the sword's point, the battleaxe's spike, a spot on the multitool's
+spade) and a soft glow ring hugging the silhouette (Roles.halo: a light, translucent tint of the tier's aura colour, so
+it reads as light on a dark background and stays soft on a light one; on titan blades it sits white on the tinted layer,
+so it takes the element's colour at full brightness). Stages I-III are drawn exactly as before.
 
 Outputs textures/item/weapons/<tier>_<kind>_<stage>.png (+ _gem_<stage> for titan sword/battleaxe),
 textures/item/celestial_oil.png, textures/mob_effect/steadfast.png and preview/weapons.png.
@@ -26,6 +28,15 @@ from common import *
 AXIS = 15  # s of the weapon's axis: the diagonal from (1,14) to (14,1)
 TIERS = ['titan', 'imperial', 'stellar', 'void', 'ascendant']
 KINDS = ['sword', 'battleaxe', 'multitool']
+STAGES = (1, 2, 3, 4, 5)
+
+
+def by_stage(stage, *values):
+    """A stage's value from a row that starts at stage I, its last value carried on to stage V: by_stage(4, 3, 4, 5) is 5.
+    A stage outside STAGES raises."""
+    if stage not in STAGES:
+        raise ValueError(f"no stage {stage}")
+    return values[min(stage, len(values)) - 1]
 
 
 def st(x, y):
@@ -127,7 +138,7 @@ def sword(stage, tier):
                 R.at(AXIS - 2, t, 'e')
 
     # crossguard (perpendicular band), wider with each stage
-    gl = {1: 3, 2: 4}.get(stage, 5)
+    gl = by_stage(stage, 3, 4, 5)
 
     def guard(s, t):
         if t in (-3, -2) and abs(s - AXIS) <= gl:
@@ -405,7 +416,7 @@ def ornament(R, tier, kind, stage):
         cracks = {'sword': [(AXIS + 1, 3), (AXIS, 4), (AXIS + 1, 5), (AXIS - 1, 8), (AXIS, 9), (AXIS + 1, 10)],
                   'battleaxe': [(13, 3), (12, 4), (11, 5), (12, 6), (11, 7), (10, 8)],
                   'multitool': [(AXIS + 3, 5), (AXIS + 4, 6), (AXIS + 5, 5), (12, 4), (11, 3)]}[kind]
-        n = {1: 3, 2: 5}.get(stage, 6)
+        n = by_stage(stage, 3, 5, 6)
         for s, t in cracks[:n]:
             if on_blade(s, t) or R.role_st(s, t) == 'f':
                 R.at(s, t, 'x')
@@ -416,7 +427,7 @@ def ornament(R, tier, kind, stage):
         # gold inlay along the spine
         inlay = {'sword': [(AXIS + 1, t) for t in range(0, 10, 2)], 'battleaxe': [(AXIS - 2, t) for t in range(1, 9, 2)],
                  'multitool': [(AXIS + 3, t) for t in range(2, 8, 2)]}[kind]
-        for s, t in inlay[: {1: 2, 2: 4}.get(stage, 5)]:
+        for s, t in inlay[: by_stage(stage, 2, 4, 5)]:
             if on_blade(s, t):
                 R.at(s, t, 'f' if stage >= 4 else 'T')
     if tier == 'titan' and stage >= 2:
@@ -441,7 +452,7 @@ def check_ornaments():
     for tier in TIERS:
         for kind in KINDS:
             three = ornament_pixels(tier, kind, 3)
-            for stage in (4, 5):
+            for stage in STAGES[3:]:
                 if ornament_pixels(tier, kind, stage) < three:
                     raise ValueError(f"{tier} {kind}: fewer ornament pixels at stage {stage} than at stage III")
 
@@ -589,7 +600,7 @@ def preview(sprites, extra):
             d.text((8 + ki * (5 * cell + 12), y0 + 6), kind + "  I / II / III / IV / V", fill=label, font=f)
         for ti, tier in enumerate(TIERS):
             for ki, kind in enumerate(KINDS):
-                for stg in (1, 2, 3, 4, 5):
+                for stg in STAGES:
                     im = sprites[(tier, kind, stg)]
                     x = 8 + ki * (5 * cell + 12) + (stg - 1) * cell
                     y = y0 + 24 + ti * cell
@@ -631,7 +642,7 @@ def main():
     extra = []
     for tier in TIERS:
         for kind in KINDS:
-            for stg in (1, 2, 3, 4, 5):
+            for stg in STAGES:
                 base, gem = render(tier, kind, stg)
                 name = f'{tier}_{kind}'
                 base.save(f'textures/item/weapons/{name}_{stg}.png')

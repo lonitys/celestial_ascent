@@ -38,6 +38,20 @@ def check_png(rel, size):
     return im
 
 
+def check_fx_png(rel):
+    """An Fx 2.0 block-atlas sprite (fx/gen_fx_textures.py): drawn over several blocks, mipmapped and tiling, so it may be
+    larger than a block texture, as a square power of two that is a multiple of 16 (16, 32, 64, 256 ...)."""
+    p = os.path.join(ASSETS, rel)
+    assert os.path.exists(p), f'missing {rel}'
+    im = Image.open(p)
+    im.verify()
+    im = Image.open(p)
+    w, h = im.size
+    assert w == h and w % 16 == 0 and w & (w - 1) == 0, f'{rel} is {im.size}, expected a square power of two, a multiple of 16'
+    assert im.mode == 'RGBA', f'{rel} mode {im.mode}'
+    return im
+
+
 def tex_path(ref):
     ns, path = ref.split(':', 1)
     assert ns == 'celestialascent', ref
@@ -86,7 +100,7 @@ def validate():
     import gen_weapons
     for tier in gen_weapons.TIERS:
         for kind in gen_weapons.KINDS:
-            for st in (1, 2, 3, 4, 5):
+            for st in gen_weapons.STAGES:
                 run(check_png, f'textures/item/weapons/{tier}_{kind}_{st}.png', (16, 16))
                 if tier == 'titan' and kind != 'multitool':
                     run(check_png, f'textures/item/weapons/{tier}_{kind}_gem_{st}.png', (16, 16))
@@ -101,7 +115,10 @@ def validate():
             errors.append(f'no textures/block/{n}_*.png')
     for f in os.listdir(os.path.join(ASSETS, 'textures', 'block')):
         if f.endswith('.png') and not os.path.exists(os.path.join(ASSETS, 'textures', 'block', f + '.mcmeta')):  # animated strips are taller
-            run(check_png, f'textures/block/{f}', (16, 16))
+            if f.startswith('fx_'):
+                run(check_fx_png, f'textures/block/{f}')
+            else:
+                run(check_png, f'textures/block/{f}', (16, 16))
     for n in GUIS:
         run(check_png, f'textures/gui/{n}.png', (256, 256))
     import gen_villagers
