@@ -12,6 +12,18 @@
       "predicate": {
         "celestialascent:stage": 3.0
       }
+    },
+    {
+      "model": "celestialascent:item/void_multitool_stage4",
+      "predicate": {
+        "celestialascent:stage": 4.0
+      }
+    },
+    {
+      "model": "celestialascent:item/void_multitool_stage5",
+      "predicate": {
+        "celestialascent:stage": 5.0
+      }
     }
   ],
   "textures": {

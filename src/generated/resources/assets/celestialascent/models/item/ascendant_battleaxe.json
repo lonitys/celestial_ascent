@@ -12,6 +12,18 @@
       "predicate": {
         "celestialascent:stage": 3.0
       }
+    },
+    {
+      "model": "celestialascent:item/ascendant_battleaxe_stage4",
+      "predicate": {
+        "celestialascent:stage": 4.0
+      }
+    },
+    {
+      "model": "celestialascent:item/ascendant_battleaxe_stage5",
+      "predicate": {
+        "celestialascent:stage": 5.0
+      }
     }
   ],
   "textures": {

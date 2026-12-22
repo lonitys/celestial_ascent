@@ -1,4 +1,4 @@
-"""Weapons and tools: sword, battleaxe and multitool for the five tiers, three evolution stages each.
+"""Weapons and tools: sword, battleaxe and multitool for the five tiers, five evolution stages each.
 
 Shapes are built in diagonal coordinates so every blade and haft is a clean 45-degree band:
 s = x + y (across the blade, small = upper-left = lit side) and t = x - y (along it, towards the
@@ -8,6 +8,10 @@ interior, then each tier maps the roles to its armor set's palette and adds its 
 
 Titan swords and battleaxes get a second, grey layer (gem + fuller) that the game tints with the
 element colour, so one sprite set serves all four elements.
+
+Stage IV adds a second glowing edge line, gems at the guard's tips and a fourth sparkle; stage V a bright tip and a
+soft glow ring round the whole silhouette (Roles.halo, the tier's aura colour; on titan blades it sits on the tinted
+layer, so it takes the element's colour). Stages I-III are drawn exactly as before.
 
 Outputs textures/item/weapons/<tier>_<kind>_<stage>.png (+ _gem_<stage> for titan sword/battleaxe),
 textures/item/celestial_oil.png, textures/mob_effect/steadfast.png and preview/weapons.png.
@@ -75,13 +79,13 @@ class Roles:
             self.r[y][x] = role
 
     def halo(self, role='a'):
-        """Soft glow ring outside the outline (stage III)."""
+        """Soft glow ring outside the outline, diagonals too (stage V)."""
         adds = []
         for y in range(16):
             for x in range(16):
                 if self.r[y][x] is not None:
                     continue
-                if any(self.get(x + dx, y + dy) == 'o' for dx, dy in N4):
+                if any(self.get(x + dx, y + dy) == 'o' for dx, dy in N8):
                     adds.append((x, y))
         for x, y in adds:
             self.r[y][x] = role
@@ -117,7 +121,7 @@ def sword(stage, tier):
                 R.at(AXIS - 2, t, 'e')
 
     # crossguard (perpendicular band), wider with each stage
-    gl = {1: 3, 2: 4, 3: 5}[stage]
+    gl = {1: 3, 2: 4}.get(stage, 5)
 
     def guard(s, t):
         if t in (-3, -2) and abs(s - AXIS) <= gl:
@@ -130,7 +134,7 @@ def sword(stage, tier):
         for side in (-1, 1):
             s = AXIS + side * gl
             R.at(s, -1, 'T')
-            if stage == 3:
+            if stage >= 3:
                 R.at(s + side * -1, 0, 'T') if tier != 'void' else R.at(s, -4, 't')
     if tier == 'stellar':
         # star-shaped guard: points along the axis
@@ -154,10 +158,17 @@ def sword(stage, tier):
         R.at(AXIS, -3, 'g')
         R.at(AXIS - 1, -2, 'G')
         R.at(AXIS + 1, -2, 'g')
-    if stage == 3:
+    if stage >= 3:
         R.paint(lambda s, t: 'E' if s == AXIS - 1 and 2 <= t <= blade_top else None)
         R.at(AXIS - 1, -12, 'g')  # pommel gem
         R.at(AXIS, -11, 'G')
+    if stage >= 4:
+        # a second glowing edge line on the dark side, gems at the guard's tips
+        R.paint(lambda s, t: 'E' if s == AXIS + 1 and 3 <= t <= blade_top - 1 else None)
+        R.at(AXIS - gl, -2, 'g')
+        R.at(AXIS + gl, -2, 'g')
+    if stage >= 5:
+        R.at(AXIS, blade_top + 2, 'G')  # a bright tip
     R.outline()
     return R
 
@@ -175,7 +186,7 @@ def battleaxe(stage, tier):
     span = {14: (3, 6), 13: (2, 7), 12: (1, 8), 11: (0, 8), 10: (-1, 8), 9: (-1, 7)}
     if stage >= 2:
         span.update({11: (-1, 9), 10: (-2, 8), 9: (-2, 8)})  # horns
-    if stage == 3:
+    if stage >= 3:
         span.update({8: (0, 5)})
     edge_s = min(span)
 
@@ -215,13 +226,13 @@ def battleaxe(stage, tier):
             far = AXIS + 2 + spike[t]
             if s > far:
                 return None
-            return 'e' if s == far else 'm' if s == far - 1 else 'd'
+            return ('E' if stage >= 4 else 'e') if s == far else 'm' if s == far - 1 else 'd'
 
         R.paint(back)
         R.at(AXIS, 5, 'g')
         R.at(AXIS + 1, 4, 'G')
         R.at(AXIS + 1, 6, 'g')
-    if stage == 3:
+    if stage >= 3:
         def edge(s, t):
             if s in span and span[s][0] <= t <= span[s][1]:
                 outer = min(ss for ss, (a, b) in span.items() if a <= t <= b)
@@ -232,6 +243,18 @@ def battleaxe(stage, tier):
         R.paint(edge)
         for t in (-6, -9):
             R.at(AXIS + (t % 2 == 0), t, 'T')
+    if stage >= 4:
+        # a second glowing line inside the cutting edge
+        def inner(s, t):
+            if s in span and span[s][0] <= t <= span[s][1]:
+                outer = min(ss for ss, (a, b) in span.items() if a <= t <= b)
+                if s == outer + 3 and 1 <= t <= 6:
+                    return 'E'
+            return None
+
+        R.paint(inner)
+    if stage >= 5:
+        R.at(AXIS, haft_top + 1, 'G')  # a bright spike tip
     R.outline()
     return R
 
@@ -282,12 +305,19 @@ def multitool(stage, tier):
         R.at(AXIS + 1, 4, 'G')
         R.at(AXIS + 1, 6, 'g')
         R.paint(lambda s, t: 'T' if t == 10 and s in (AXIS, AXIS + 1) else None)
-    if stage == 3:
+    if stage >= 3:
         R.paint(lambda s, t: 'E' if (s == max(bit) - 1 and 1 <= t <= 7) or (t == 12 and s == AXIS) else None)
         R.at(9, 3, 'E')
         R.at(10, 4, 'E')
         for t in (-6, -9):
             R.at(AXIS + (t % 2 == 0), t, 'T')
+    if stage >= 4:
+        # the pick's point and the spade's tip glow
+        R.at(14, 6, 'E')
+        R.at(13, 5, 'E')
+        R.at(AXIS, 13, 'E')
+    if stage >= 5:
+        R.at(AXIS - 1, 12, 'G')
     R.outline()
     return R
 
@@ -338,6 +368,8 @@ def ornament(R, tier, kind, stage):
     if tier == 'stellar':
         stars = {'sword': [(AXIS, 4), (AXIS + 1, 8), (AXIS - 1, 6)], 'battleaxe': [(11, 4), (12, 7), (10, 6)],
                  'multitool': [(AXIS + 4, 4), (12, 4), (AXIS - 1, 9)]}[kind]
+        if stage >= 4:
+            stars = stars + {'sword': [(AXIS, 10)], 'battleaxe': [(11, 2)], 'multitool': [(13, 6)]}[kind]
         for i, (s, t) in enumerate(stars[:stage + 1]):
             if on_blade(s, t):
                 R.at(s, t, 'x')
@@ -345,32 +377,36 @@ def ornament(R, tier, kind, stage):
         cracks = {'sword': [(AXIS + 1, 3), (AXIS, 4), (AXIS + 1, 5), (AXIS - 1, 8), (AXIS, 9), (AXIS + 1, 10)],
                   'battleaxe': [(13, 3), (12, 4), (11, 5), (12, 6), (11, 7), (10, 8)],
                   'multitool': [(AXIS + 3, 5), (AXIS + 4, 6), (AXIS + 5, 5), (12, 4), (11, 3)]}[kind]
-        n = {1: 3, 2: 5, 3: 6}[stage]
+        n = {1: 3, 2: 5}.get(stage, 6)
         for s, t in cracks[:n]:
             if on_blade(s, t) or R.role_st(s, t) == 'f':
                 R.at(s, t, 'x')
-        if stage == 3:
-            for s, t in cracks[:2]:
+        if stage >= 3:
+            for s, t in cracks[:2 if stage == 3 else 4]:
                 R.at(s, t, 'y')
     if tier == 'imperial':
         # gold inlay along the spine
         inlay = {'sword': [(AXIS + 1, t) for t in range(0, 10, 2)], 'battleaxe': [(AXIS - 2, t) for t in range(1, 9, 2)],
                  'multitool': [(AXIS + 3, t) for t in range(2, 8, 2)]}[kind]
-        for s, t in inlay[: {1: 2, 2: 4, 3: 5}[stage]]:
+        for s, t in inlay[: {1: 2, 2: 4}.get(stage, 5)]:
             if on_blade(s, t):
-                R.at(s, t, 'T')
+                R.at(s, t, 'f' if stage >= 4 else 'T')
     if tier == 'titan' and stage >= 2:
         facets = {'sword': [(AXIS, 3), (AXIS, 7)], 'battleaxe': [(11, 5), (12, 3)], 'multitool': [(AXIS + 4, 3), (11, 4)]}[kind]
+        if stage >= 4:
+            facets = facets + {'sword': [(AXIS, 10)], 'battleaxe': [(11, 7)], 'multitool': [(12, 6)]}[kind]
         for s, t in facets[: stage - 1]:
             if on_blade(s, t):
                 R.at(s, t, 'x')
 
 
 def sparkles(R, tier, kind, stage):
-    """Stage III: a few sparkle pixels outside the silhouette, near the business end."""
+    """From stage III: a few sparkle pixels outside the silhouette, near the business end (a fourth from IV)."""
     if stage < 3:
         return
     spots = {'sword': [(11, 0), (15, 4), (9, 3)], 'battleaxe': [(4, 1), (2, 5), (8, 0)], 'multitool': [(5, 1), (15, 10), (6, 4)]}[kind]
+    if stage >= 4:
+        spots = spots + {'sword': [(14, 7)], 'battleaxe': [(1, 9)], 'multitool': [(12, 14)]}[kind]
     for x, y in spots:
         if R.get(x, y) is None:
             R.set(x, y, 'w')
@@ -386,6 +422,8 @@ def render(tier, kind, stage):
     R = SHAPES[kind](stage, tier)
     ornament(R, tier, kind, stage)
     sparkles(R, tier, kind, stage)
+    if stage >= 5:
+        R.halo()
     base, gem = Canvas(), Canvas()
     tinted = tier == 'titan' and kind != 'multitool'
     for y in range(16):
@@ -395,6 +433,9 @@ def render(tier, kind, stage):
                 continue
             s, t = st(x, y)
             c = colour(tier, role, s, t, stage)
+            if tinted and role == 'a':
+                gem.put(x, y, (255, 255, 255, 110))  # the glow ring takes the element's colour
+                continue
             if tinted and role in GEM_ROLES:
                 v = GEM_ROLES[role]
                 gem.put(x, y, (v, v, v, 255))
@@ -479,7 +520,7 @@ def preview(sprites, extra):
     """All sprites at 8x on a dark and a light background, one row per tier, stages side by side."""
     S = 8
     cell = 16 * S + 8
-    cols = len(KINDS) * 3
+    cols = len(KINDS) * 5
     w = max(cols * cell + 16 + 3 * 12, 8 * (16 * S + 8) + 2 * 16 * S + 18 * S + 40)
     h = (len(TIERS) * cell + 40) * 2 + cell
     sheet = Image.new('RGBA', (w, h), (0, 0, 0, 255))
@@ -489,12 +530,12 @@ def preview(sprites, extra):
         y0 = half * (len(TIERS) * cell + 40)
         d.rectangle([0, y0, w, y0 + len(TIERS) * cell + 40], fill=bg + (255,))
         for ki, kind in enumerate(KINDS):
-            d.text((8 + ki * (3 * cell + 12), y0 + 6), kind + "  I / II / III", fill=(128, 128, 128, 255), font=f)
+            d.text((8 + ki * (5 * cell + 12), y0 + 6), kind + "  I / II / III / IV / V", fill=(128, 128, 128, 255), font=f)
         for ti, tier in enumerate(TIERS):
             for ki, kind in enumerate(KINDS):
-                for stg in (1, 2, 3):
+                for stg in (1, 2, 3, 4, 5):
                     im = sprites[(tier, kind, stg)]
-                    x = 8 + ki * (3 * cell + 12) + (stg - 1) * cell
+                    x = 8 + ki * (5 * cell + 12) + (stg - 1) * cell
                     y = y0 + 24 + ti * cell
                     sheet.alpha_composite(im.resize((16 * S, 16 * S), Image.NEAREST), (x, y))
     # element tints of the titan sword and battleaxe (stage III), oil and effect icon
@@ -533,7 +574,7 @@ def main():
     extra = []
     for tier in TIERS:
         for kind in KINDS:
-            for stg in (1, 2, 3):
+            for stg in (1, 2, 3, 4, 5):
                 base, gem = render(tier, kind, stg)
                 name = f'{tier}_{kind}'
                 base.save(f'textures/item/weapons/{name}_{stg}.png')

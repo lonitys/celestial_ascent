@@ -48,7 +48,7 @@ public class ItemModelGen extends ItemModelProvider {
             String id = BuiltInRegistries.ITEM.getKey(item).getPath();
             boolean gem = com.celestialascent.weapons.CelestialWeapon.infusable(new net.minecraft.world.item.ItemStack(item));
             var base = weaponModel(id, id, 1, gem);
-            for (int st = 2; st <= 3; st++) {
+            for (int st = 2; st <= com.celestialascent.evolution.Stages.MAX_STAGE; st++) {
                 base.override().predicate(stage, st).model(weaponModel(id + "_stage" + st, id, st, gem)).end();
             }
         }

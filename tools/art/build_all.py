@@ -86,7 +86,7 @@ def validate():
     import gen_weapons
     for tier in gen_weapons.TIERS:
         for kind in gen_weapons.KINDS:
-            for st in (1, 2, 3):
+            for st in (1, 2, 3, 4, 5):
                 run(check_png, f'textures/item/weapons/{tier}_{kind}_{st}.png', (16, 16))
                 if tier == 'titan' and kind != 'multitool':
                     run(check_png, f'textures/item/weapons/{tier}_{kind}_gem_{st}.png', (16, 16))
