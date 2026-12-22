@@ -13,6 +13,8 @@ import armorkit as ak
 import armorlib as al
 import mats as M
 from armorlib import Clip, fbm, hash3, worley
+from armorlib import STAGE_PREFIXES, stage_level, stage_bone, stage_pair, check_stage_bones  # noqa: F401
+from armorkit import paint_staged
 from common_geo import cube, sym, sym_spike, boxc, sym_boxc
 
 NAME = "titan_armor"
@@ -101,54 +103,11 @@ def build_model():
 
 
 # =============================================================================== stage parts
-# Evolving armor: bones named "stage2_*" are shown when the piece is stage 2 or 3, "stage3_*" only at
-# stage 3 (the renderer toggles them by that prefix). They are created after every base bone, so base
-# cubes keep their cube index (texel hashes), and StagedPainter keeps them out of the base AO: with the
-# stage bones hidden every piece renders exactly as it did before.
-
-STAGE_PREFIXES = ("stage2_", "stage3_")
-
-
-def stage_level(name):
-    return 3 if name.startswith("stage3_") else 2 if name.startswith("stage2_") else 1
-
-
-def stage_bone(m, name, parent, pivot):
-    assert name.startswith(STAGE_PREFIXES), name
-    return m.bone(name, parent, [round(float(x), 4) for x in pivot])
-
-
-def stage_pair(m, name, limb, pivot_r):
-    """Mirrored stage bones <name>R / <name>L under armorRight<limb> / armorLeft<limb>."""
-    x, y, z = pivot_r
-    return (stage_bone(m, name + "R", "armorRight" + limb, (x, y, z)),
-            stage_bone(m, name + "L", "armorLeft" + limb, (-x, y, z)))
-
-
-class StagedPainter(al.Painter):
-    """AO that follows stage visibility: a cube only receives occlusion from cubes that are visible
-    whenever it is (base <- base, stage 2 <- base + stage 2, stage 3 <- everything)."""
-
-    def _ao(self, pw, nw, cm, face, ci, boxes):
-        lvl = stage_level(boxes[ci][0].bone.name)
-        far = (np.full(3, 1e9), np.full(3, -1e9))       # empty bounds: skipped by the AO loop
-        boxes = [b if b[0] is None or stage_level(b[0].bone.name) <= lvl else b[:5] + far for b in boxes]
-        return super()._ao(pw, nw, cm, face, ci, boxes)
-
-
-def check_stage_bones(m):
-    names = list(m.bones)
-    first = next((i for i, n in enumerate(names) if stage_level(n) > 1), len(names))
-    assert all(stage_level(n) > 1 for n in names[first:]), "stage bones must come after every base bone"
-    for b in m.bones.values():
-        if b.parent and stage_level(b.parent) > 1:
-            assert stage_level(b.name) == stage_level(b.parent), f"{b.name} needs its parent's stage prefix"
-
-
-def paint_staged(m, shaders, ao=0.85):
-    check_stage_bones(m)
-    return StagedPainter(m, shaders, ao_strength=ao, occluders=ak.BODY_BOXES).paint()
-
+# Evolving armor: bones named "stage<k>_*" (k = 2 to 5) are shown from stage k on (the renderer toggles them
+# by that prefix, client.StageBones). They are created after every base bone, so base cubes keep their cube
+# index (texel hashes), and armorlib.StagedPainter keeps them out of the AO of lower stages: with the stage
+# bones hidden every piece renders exactly as it did before. The stage IV/V cubes are packed in a band below
+# the stage I-III atlas (armorlib.Model.pack_banded), so the I-III texels keep their place.
 
 def tipped_spike(bone, base, d, L, w, tip_len=2, mat="steel", **params):
     """Steel spike with a glowing crystal tip continuing along the same axis."""
@@ -523,7 +482,7 @@ def build_clips():
 
 def build(preview=False):
     m = build_model()
-    W, H = m.pack()
+    W, H = m.pack_banded()
     paths = al.asset_paths(NAME)
     geo = ak.export_geo(m, paths["geo"])
     print(f"{NAME}: {m.cube_count()} cubes, uv {W}x{H}, png {W * 2}x{H * 2}")

@@ -114,4 +114,16 @@ public final class Stages {
     public static boolean isStageModifier(ResourceLocation id) {
         return id.getNamespace().equals(CelestialAscent.MODID) && id.getPath().startsWith(STAGE_MODIFIER);
     }
+
+    /**
+     * The stage from which a model bone shows (client.StageBones, the art's armorlib.stage_level): k for a bone named
+     * {@code stage<k>_...} with k from 2 to {@link #MAX_STAGE}, else 1 (always shown).
+     */
+    public static int boneStage(String bone) {
+        if (bone.length() > 7 && bone.startsWith("stage") && bone.charAt(6) == '_') {
+            int k = bone.charAt(5) - '0';
+            if (k >= 2 && k <= MAX_STAGE) return k;
+        }
+        return 1;
+    }
 }

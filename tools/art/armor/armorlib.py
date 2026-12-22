@@ -221,8 +221,9 @@ class Model:
                 yield c
 
     # -------------------------------------------------------------- uv packing
-    def pack(self, sizes=((64, 64), (128, 64), (128, 128), (256, 128), (256, 256), (512, 256), (512, 512))):
-        cubes = list(self.cubes())
+    def pack(self, sizes=((64, 64), (128, 64), (128, 128), (256, 128), (256, 256), (512, 256), (512, 512)), cubes=None):
+        """Skyline-packs the cubes' box UVs (all of them, or ``cubes``) into the smallest atlas of ``sizes`` they fit."""
+        cubes = list(self.cubes()) if cubes is None else list(cubes)
         order = sorted(cubes, key=lambda c: (c.footprint()[1], c.footprint()[0]), reverse=True)
         for (W, H) in sizes:
             sky = np.zeros(W, dtype=int)
@@ -247,6 +248,42 @@ class Model:
                 self.tw, self.th = W, H
                 return W, H
         raise RuntimeError("UV packing failed: too much surface")
+
+    def pack_banded(self):
+        """The stage I-III cubes exactly as :meth:`pack` lays them out on their own (the sort is stable, so leaving the
+        others out moves nothing), then the stage IV/V cubes (bones ``stage4_``/``stage5_``, :func:`stage_level`) in a
+        band below that atlas: the atlas height doubles (quadruples if the band needs it), its width stays. GeckoLib
+        divides every UV by the declared texture size, so the old UVs keep their texels in the grown atlas. Without
+        stage IV/V cubes it is :meth:`pack`."""
+        early = [c for c in self.cubes() if stage_level(c.bone.name) < 4]
+        late = [c for c in self.cubes() if stage_level(c.bone.name) >= 4]
+        W, H0 = self.pack(cubes=early)
+        if not late:
+            return W, H0
+        order = sorted(late, key=lambda c: (c.footprint()[1], c.footprint()[0]), reverse=True)
+        for H in (2 * H0, 4 * H0):
+            sky = np.full(W, H0, dtype=int)
+            ok = True
+            for c in order:
+                fw, fh = c.footprint()
+                if fw > W:
+                    ok = False
+                    break
+                best = None
+                for x in range(0, W - fw + 1):
+                    y = int(sky[x:x + fw].max())
+                    if best is None or y < best[1]:
+                        best = (x, y)
+                x, y = best
+                if y + fh > H:
+                    ok = False
+                    break
+                c.uv = (x, y)
+                sky[x:x + fw] = y + fh
+            if ok:
+                self.th = H
+                return W, H
+        raise RuntimeError("UV packing failed: the stage IV/V band does not fit")
 
     # -------------------------------------------------------------- export
     def to_json(self, visible=(5, 6, 2.5)):
@@ -549,6 +586,53 @@ class Painter:
                 occ += inside
         occ = np.minimum(occ / len(samples), 1.0)
         return occ * self.ao_strength, buried
+
+
+# --------------------------------------------------------------------------- evolution stages
+
+STAGE_PREFIXES = ("stage2_", "stage3_", "stage4_", "stage5_")
+
+
+def stage_level(name):
+    """The stage from which a bone shows: k for a bone named ``stage<k>_*`` (k = 2 to 5, client.StageBones), else 1."""
+    for k in (5, 4, 3, 2):
+        if name.startswith(f"stage{k}_"):
+            return k
+    return 1
+
+
+def stage_bone(m, name, parent, pivot):
+    assert name.startswith(STAGE_PREFIXES), name
+    return m.bone(name, parent, [round(float(x), 4) for x in pivot])
+
+
+def stage_pair(m, name, limb, pivot_r):
+    """Mirrored stage bones <name>R / <name>L under armorRight<limb> / armorLeft<limb>."""
+    x, y, z = pivot_r
+    return (stage_bone(m, name + "R", "armorRight" + limb, (x, y, z)),
+            stage_bone(m, name + "L", "armorLeft" + limb, (-x, y, z)))
+
+
+class StagedPainter(Painter):
+    """AO that follows stage visibility: a cube only receives occlusion from cubes that are visible
+    whenever it is (base <- base, stage k <- base and stages up to k)."""
+
+    def _ao(self, pw, nw, cm, face, ci, boxes):
+        lvl = stage_level(boxes[ci][0].bone.name)
+        far = (np.full(3, 1e9), np.full(3, -1e9))       # empty bounds: skipped by the AO loop
+        boxes = [b if b[0] is None or stage_level(b[0].bone.name) <= lvl else b[:5] + far for b in boxes]
+        return super()._ao(pw, nw, cm, face, ci, boxes)
+
+
+def check_stage_bones(m):
+    names = list(m.bones)
+    first = next((i for i, n in enumerate(names) if stage_level(n) > 1), len(names))
+    assert all(stage_level(n) > 1 for n in names[first:]), "stage bones must come after every base bone"
+    late = next((i for i, n in enumerate(names) if stage_level(n) > 3), len(names))
+    assert all(stage_level(n) > 3 for n in names[late:]), "stage IV/V bones must come after every stage II/III bone"
+    for b in m.bones.values():
+        if b.parent and stage_level(b.parent) > 1:
+            assert stage_level(b.name) == stage_level(b.parent), f"{b.name} needs its parent's stage prefix"
 
 
 # --------------------------------------------------------------------------- shading helpers

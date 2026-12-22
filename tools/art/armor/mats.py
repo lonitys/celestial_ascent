@@ -276,3 +276,16 @@ def spot(x, y, cx, cy, r):
 def plane_alpha(ctx, keep_face):
     """For zero-thickness planes: only one face is painted, the twin face is transparent."""
     return 255 if ctx.face == keep_face else 0
+
+
+def edge_glow(shader, color, width=1):
+    """Stage V's lit trim: ``shader`` with each face's border, ``width`` texels wide, in ``color`` and glowing (the glow
+    layer draws it full bright, AutoGlowingGeoLayer). Texels the shader leaves transparent stay transparent."""
+    def lit(ctx):
+        rgb, alpha, glow = shader(ctx)
+        rgb = np.array(rgb, dtype=float)
+        glow = np.array(np.broadcast_to(np.asarray(glow, dtype=bool), (ctx.N,)))
+        edge = emin(ctx) < width
+        rgb[edge] = color
+        return rgb, alpha, glow | edge
+    return lit

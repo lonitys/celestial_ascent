@@ -4,8 +4,8 @@ import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.cache.object.GeoBone;
 
 /**
- * Evolution parts of boss and armor models: bones named {@code stage2_*} are shown from stage 2 on,
- * {@code stage3_*} only in stage 3 (see tools/art). Newly shown parts can be scaled in (grow).
+ * Evolution parts of boss and armor models: bones named {@code stage<k>_*} are shown from stage k on (2 to 5,
+ * evolution.Stages.boneStage; see tools/art). Newly shown parts can be scaled in (grow).
  */
 public final class StageBones {
     private StageBones() {}
@@ -19,9 +19,9 @@ public final class StageBones {
     }
 
     private static void visit(GeoBone b, int stage, float grow2, float grow3, boolean scale) {
-        String name = b.getName();
-        if (name.startsWith("stage2_")) show(b, stage >= 2, grow2, scale);
-        else if (name.startsWith("stage3_")) show(b, stage >= 3, grow3, scale);
+        int from = com.celestialascent.evolution.Stages.boneStage(b.getName());
+        // stages II and III grow in (a boss's stage change); IV and V (armour only) show at once
+        if (from >= 2) show(b, stage >= from, from == 2 ? grow2 : from == 3 ? grow3 : 1, scale);
         for (GeoBone child : b.getChildBones()) visit(child, stage, grow2, grow3, scale);
     }
 
