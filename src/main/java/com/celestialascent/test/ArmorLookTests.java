@@ -18,6 +18,7 @@ import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -104,6 +105,62 @@ public final class ArmorLookTests {
             }
         }
         CoreTests.eq(h, List.of(), problems, "the armour's band");
+        h.succeed();
+    }
+
+    /** The armour's main bones per piece, for "every piece grows" (GeckoLib's GeoArmorRenderer bone contract). */
+    static final Map<String, List<String>> PIECES = Map.of("helmet", List.of("armorHead"), "chestplate", List.of("armorBody", "armorRightArm", "armorLeftArm"),
+            "leggings", List.of("armorRightLeg", "armorLeftLeg"), "boots", List.of("armorRightBoot", "armorLeftBoot"));
+
+    /** The main bone a bone hangs under (itself for a main bone), following its parents. */
+    static String mainOf(Map<String, JsonObject> bones, String name) {
+        for (int depth = 0; depth < 64 && name != null; depth++) {
+            for (List<String> mains : PIECES.values()) if (mains.contains(name)) return name;
+            JsonObject b = bones.get(name);
+            name = b == null || !b.has("parent") ? null : b.get("parent").getAsString();
+        }
+        return null;
+    }
+
+    /**
+     * Spec §1.6, decision E.5: each of the five sets has stage IV and stage V bones on every piece (helmet, chestplate,
+     * leggings, boots: a single piece at IV or V shows something new), and every texture's glowmask lights texels inside its
+     * stage V cubes' footprints: the stage V glow (a set's lit lines, mats.rim_line, and its glowing stage V parts), drawn
+     * full bright by AutoGlowingGeoLayer.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = LOOK)
+    public static void everySetGrowsAndGlowsAtStagesFourAndFive(GameTestHelper h) {
+        List<String> problems = new ArrayList<>();
+        for (var e : SETS.entrySet()) {
+            JsonObject g = geo(h, e.getKey());
+            int tw = g.getAsJsonObject("description").get("texture_width").getAsInt();
+            Map<String, JsonObject> bones = new HashMap<>();
+            for (JsonElement be : g.getAsJsonArray("bones")) bones.put(be.getAsJsonObject().get("name").getAsString(), be.getAsJsonObject());
+            for (int stage : new int[]{4, 5}) {
+                for (var piece : PIECES.entrySet()) {
+                    boolean found = bones.keySet().stream().anyMatch(n -> Stages.boneStage(n) == stage && piece.getValue().contains(mainOf(bones, n)));
+                    if (!found) problems.add(e.getKey() + ": no stage " + stage + " part on the " + piece.getKey());
+                }
+            }
+            for (String variant : e.getValue()) {
+                BufferedImage glow = png(h, ASSETS + "textures/item/armor/" + e.getKey() + "_armor" + variant + "_glowmask.png");
+                int k = glow.getWidth() / tw, lit = 0;
+                for (JsonObject b : bones.values()) {
+                    if (Stages.boneStage(b.get("name").getAsString()) != 5 || !b.has("cubes")) continue;
+                    for (JsonElement ce : b.getAsJsonArray("cubes")) {
+                        JsonObject c = ce.getAsJsonObject();
+                        int u = c.getAsJsonArray("uv").get(0).getAsInt(), v = c.getAsJsonArray("uv").get(1).getAsInt();
+                        int w = (int) Math.floor(c.getAsJsonArray("size").get(0).getAsDouble() + 1e-6), hh = (int) Math.floor(c.getAsJsonArray("size").get(1).getAsDouble() + 1e-6),
+                                d = (int) Math.floor(c.getAsJsonArray("size").get(2).getAsDouble() + 1e-6);
+                        for (int y = v * k; y < (v + d + hh) * k && y < glow.getHeight(); y++) {
+                            for (int x = u * k; x < (u + 2 * (d + w)) * k && x < glow.getWidth(); x++) if ((glow.getRGB(x, y) >>> 24) == 0xFF) lit++;
+                        }
+                    }
+                }
+                if (lit == 0) problems.add(e.getKey() + variant + ": no stage V glow");
+            }
+        }
+        CoreTests.eq(h, List.of(), problems, "the five sets at stages IV and V");
         h.succeed();
     }
 }

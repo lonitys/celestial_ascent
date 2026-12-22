@@ -146,6 +146,7 @@ def build_model():
                     (5.0 * side, 3.5, 0.5), rotation=[0, 24 * side, 0])
         cube(wb, (5.0 * side, 2.0, 0.5), (0, 5, 5), "hwing", side=side, small=True)
     build_stage_parts(m)
+    build_stage45_parts(m)
     return m
 
 
@@ -239,6 +240,83 @@ def build_stage_parts(m):
     gem(sr, (-2.4, 1.9, 5.3), (1, 1, 1), "prism", rot=(0, 0, 45), inflate=0.15)
     gem(sl, (2.4, 1.9, 5.3), (1, 1, 1), "prism", rot=(0, 0, 45), inflate=0.15)
     sym_cross_sprite(sr, sl, (-2.4, 1.9, 5.6), (0, 0.2, 1.0), 3, 2, "ray")
+
+
+def build_stage45_parts(m):
+    """Stages IV and V (created after every stage II/III bone, packed in the band below the I-III atlas). IV: stepped
+    gold spires on the crown's corners, each tipped with its element's gem, and a tall prism spire at its front; grand
+    pearl-and-gold pauldrons with an element gem; the four element gems set into the belt; pearl greaves on the outer
+    thighs with the leg's element gem; gold sabaton crests reaching out to a prism gem. V: radiance - a wide ring of
+    light circling above the halo and the spires, a ring of eight lights turning round the heart gem, and a 1-texel line
+    of the halo's light (lit5) along the grand pauldrons' gold rims and upper edges, round the greaves' outer faces and
+    along the boot cuffs' upper rims, each laid at least 0.12 px over its part and more than 0.05 px off every
+    neighbour's face plane (plane_scan's coplanar check)."""
+    # ------------------------------------------------------------------ helmet
+    # stage 4: stepped gold spires on the crown's four corners, element-tipped, and a tall prism spire at its front
+    sp = stage_bone(m, "stage4_crownSpires", "armorHead", (0, 33.2, 0))
+    for (x, z, el) in ((-5.9, -4.4, "magma"), (5.9, -4.4, "frost"), (-5.9, 5.6, "tide"), (5.9, 5.6, "storm")):
+        for k, w in enumerate((2, 1, 1)):
+            sp.boxb(x, 33.4 + k, z, w, 1, w, "gold")
+        gem(sp, (x, 36.9, z), (1, 1, 1), el, rot=(0, 45, 0), inflate=0.15)
+    for k, w in enumerate((3, 2, 2, 1)):
+        sp.boxb(0, 34.4 + k, -6.0, w, 1, 1, "gold")
+    gem(sp, (0, 38.8, -6.0), (1, 1, 1), "prism", rot=(0, 45, 0), inflate=0.15)
+    # stage 5: a wide ring of light circling above the halo (it spins in the idle clip; each segment turned to its slot,
+    # so a loop's turn lays every segment on another's place), clear of the spires' gems beneath it and inside it
+    rr = stage_bone(m, "stage5_radiantRing", "armorHead", (0, 38.2, 0))
+    R = 7.5
+    for k in range(12):
+        a = k * 30.0
+        cx, cz = R * math.sin(math.radians(a)), -R * math.cos(math.radians(a))
+        cube(rr, (cx - 1.5, 37.7, cz - 0.5), (3, 1, 1), "halo", rot=[0, -a, 0], pivot=[cx, 38.2, cz])
+
+    # ------------------------------------------------------------------ chestplate
+    # stage 4: grand pauldrons - a wide pearl plate with a gold rim over each shoulder, an element gem on its face
+    gr, gl = stage_pair(m, "stage4_grandPauldron", "Arm", (-8.0, 26.0, 0))
+    sym(gr, gl, (-11.8, 25.2, -5.0), (7, 2, 10), "pearl", trim=("bottom",))
+    sym(gr, gl, (-11.8, 24.4, -5.0), (7, 1, 10), "gold", band=True, inflate=0.25)
+    gem(gr, (-12.4, 25.9, 0.0), (1, 2, 2), "magma", rot=(45, 0, 0), inflate=0.1)
+    gem(gl, (12.4, 25.9, 0.0), (1, 2, 2), "frost", rot=(45, 0, 0), inflate=0.1)
+    # stage 4: the four element gems set into the belt's front
+    bg = stage_bone(m, "stage4_beltGems", "armorBody", (0, 12.8, -3.9))
+    for x, el in ((-3.3, "magma"), (-1.1, "frost"), (1.1, "tide"), (3.3, "storm")):
+        gem(bg, (x, 12.8, -3.95), (1, 1, 1), el, inflate=0.12)
+    # stage 5: a line of light along each grand pauldron's gold rim (its inner end stops short of the stage II cap's
+    # faces, inside the rim)
+    lr, ll = stage_pair(m, "stage5_litPauldron", "Arm", (-8.0, 26.0, 0))
+    sym(lr, ll, (-11.8, 24.4, -5.0), (6, 1, 10), "lit5", inflate=0.37, edges=("bottom",), caps=False)
+    # and along the pearl plate's upper edges, all but its inner end's (first person sees that end)
+    for bone, x0, side, inner in ((lr, -11.8, -1, "east"), (ll, 4.8, 1, "west")):
+        cube(bone, (x0, 25.2, -5.0), (7, 2, 10), "lit5", inflate=0.12, edges=("top",), caps=False, side=side,
+             faces=tuple(f for f in ("north", "south", "west", "east") if f != inner))
+    # stage 5: a ring of eight lights turning round the heart gem and its element gems, just in front of them (each
+    # turned to its slot)
+    sr = stage_bone(m, "stage5_sunRing", "armorBody", (0, 20.3, -5.9))
+    for k in range(8):
+        a = k * 45.0 + 22.5
+        cx, cy = 3.6 * math.sin(math.radians(a)), 20.3 + 3.6 * math.cos(math.radians(a))
+        cube(sr, (cx - 0.5, cy - 0.5, -6.4), (1, 1, 1), "halo", rot=[0, 0, a], pivot=[cx, cy, -5.9])
+
+    # ------------------------------------------------------------------ leggings
+    # stage 4: pearl greaves on the outer thighs with a gold rim, the leg's element gem set in each (in front of the
+    # stage III hip wing's root)
+    tr, tl = stage_pair(m, "stage4_greave", "Leg", (-5.4, 9.0, 0))
+    sym(tr, tl, (-5.8, 5.2, -2.6), (1, 5, 5), "pearl", trim=("left", "right", "bottom"))
+    gem(tr, (-6.0, 7.2, -1.2), (1, 2, 2), "tide", rot=(45, 0, 0), inflate=0.1)
+    gem(tl, (6.0, 7.2, -1.2), (1, 2, 2), "storm", rot=(45, 0, 0), inflate=0.1)
+    # stage 5: a line of light round each greave's outer face
+    ltr, ltl = stage_pair(m, "stage5_litGreave", "Leg", (-5.4, 9.0, 0))
+    sym(ltr, ltl, (-5.8, 5.2, -2.6), (1, 5, 5), "lit5", inflate=0.18, faces=("west", "east"))
+
+    # ------------------------------------------------------------------ boots
+    # stage 4: gold sabaton crests - a stepped ridge along each toe cap, reaching out in front of it to a prism gem
+    cr, cl = stage_pair(m, "stage4_sabatonCrest", "Boot", (-2.4, 1.2, -3.6))
+    sym_rows(cr, cl, -2.9, [(1.4, -5.6, -2.6), (0.3, -5.9, -4.2)], "gold")
+    gem(cr, (-2.4, 1.3, -6.2), (1, 1, 1), "prism", inflate=0.1)
+    gem(cl, (2.4, 1.3, -6.2), (1, 1, 1), "prism", inflate=0.1)
+    # stage 5: a line of light along each boot cuff's upper rim
+    lc, lcl = stage_pair(m, "stage5_litCuff", "Boot", (-2.4, 5.8, 0))
+    sym(lc, lcl, (-5.1, 5.2, -3.5), (5, 1, 7), "lit5", inflate=0.25, edges=("top",), caps=False)
 
 
 # =============================================================================== shaders
@@ -577,7 +655,8 @@ def make_shaders():
         return rgb, np.where(inside, 255, 0), inside
 
     return {"pearl": pearl, "gold": gold, "helm": helm, "mask": mask, "gem": gemsh, "halo": halo, "ray": ray,
-            "wing": wing, "hwing": hwing, "lwing": lwing}
+            "wing": wing, "hwing": hwing, "lwing": lwing,
+            "lit5": M.rim_line(LIGHT[5], (255, 255, 255))}   # stage V: a 1-texel line of the halo's light
 
 
 # =============================================================================== animation
@@ -602,6 +681,8 @@ def build_clips():
         c.f(f"stage3_hipWing{s}", "rotation", lambda t, sd=side: [0, sd * 5.0 * math.sin(w * 2 * t + 1.6), 0])
     c.f("stage2_haloRays", "rotation", lambda t: [0, 180.0 * t / T, 0])      # 8-fold: seamless counter-spin
     c.f("stage2_haloRays", "position", lambda t: [0, 0.35 * math.sin(w * t), 0])
+    c.f("stage5_radiantRing", "rotation", lambda t: [0, -120.0 * t / T, 0])  # 12-fold ring: seamless loop
+    c.f("stage5_sunRing", "rotation", lambda t: [0, 0, 90.0 * t / T])        # 8-fold: seamless loop
     return [c]
 
 
