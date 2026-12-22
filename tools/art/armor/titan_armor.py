@@ -99,6 +99,7 @@ def build_model():
     sym(RB, LB, (-3.5, 2.0, -3.75), (2, 3, 1), "crystal")                         # shin crystal
     sym(RB, LB, (-4.0, 0.5, 2.9), (3, 2, 1), "steel", rivets=True)                # heel plate
     build_stage_parts(m)
+    build_stage45_parts(m)
     return m
 
 
@@ -191,6 +192,71 @@ def build_stage_parts(m):
     # stage 3: crystal fins growing back out of the ankle guards
     ar3, al3 = stage_pair(m, "stage3_ankleCrystals", "Boot", (-5.6, 3.4, 1.4))
     sym_spike(ar3, al3, (-5.4, 3.0, 1.2), (-0.5, 0.4, 1.0), 4, 2, "crystal", segs=[0.62, 0.45])
+
+
+def build_stage45_parts(m):
+    """Stages IV and V (created after every stage II/III bone, packed in the band below the I-III atlas). IV: crown
+    points of crystal, a great outer bulwark on each shoulder, thigh greaves and steel toe caps, each set with an element
+    gem. V: the element breaks through - a spinning crown of crystal shards, crystal clusters on the bulwarks and the
+    back, a blazing chest core, and every new plate trimmed with glowing crystal (steel5/stone5)."""
+    # ------------------------------------------------------------------ helmet
+    # stage 4: three tall crystal crown points rising from the crown's front band, in stone sockets
+    cp = stage_bone(m, "stage4_crownPoints", "armorHead", (0, 33.4, -5.6))
+    for x, d, L, w in ((0.0, (0.0, 1.0, -0.2), 5, 3), (-3.6, (-0.3, 1.0, -0.15), 4, 2), (3.6, (0.3, 1.0, -0.15), 4, 2)):
+        boxc(cp, (x, 33.9, -6.1), (w + 1, 1, 2), "stone")
+        cp.spike((x, 34.2, -6.1), d, L, w, "crystal", segs=[0.62, 0.45])
+    # stage 5: a crown of six crystal shards circling above the head (it spins in the idle clip)
+    ch = stage_bone(m, "stage5_crystalHalo", "armorHead", (0, 36.6, 0))
+    for k in range(6):
+        a = math.radians(k * 60.0 + 30.0)
+        cx, cz = round(5.2 * math.sin(a), 3), round(5.2 * math.cos(a), 3)
+        ch.spike((cx, 35.6, cz), (0.12 * math.sin(a), 1.0, 0.12 * math.cos(a)), 3, 2, "crystal", segs=[0.6, 0.45])
+
+    # ------------------------------------------------------------------ chestplate
+    # stage 4: a great outer bulwark over each pauldron - a tall stone shield with its rune, a riveted steel cap and an
+    # element gem in its face
+    br, bl = stage_pair(m, "stage4_bulwark", "Arm", (-12.4, 26.4, 0))
+    sym(br, bl, (-13.0, 18.6, -5.5), (1, 8, 11), "stone", rune="pauldron", rot=[0, 0, 12], pivot=[-12.5, 26.4, 0])
+    sym(br, bl, (-12.8, 26.0, -4.5), (3, 1, 9), "steel", panel=False, rivets=True)
+    sym_boxc(br, bl, (-14.0, 22.0, 0.0), (1, 2, 2), "gem", rot=[45, 0, 0], inflate=0.1)
+    # stage 5: the bulwarks' rims lit and a crystal cluster bursting up from each
+    lr, ll = stage_pair(m, "stage5_bulwarkCrystals", "Arm", (-12.4, 26.6, 0))
+    sym(lr, ll, (-12.9, 26.2, -4.6), (3, 1, 9), "steel5", inflate=0.12, panel=False)
+    for z, dz, L in ((-2.6, -0.35, 3), (0.0, 0.0, 4), (2.6, 0.35, 3)):
+        for bone, sd in ((lr, -1), (ll, 1)):
+            bone.spike((11.6 * sd, 27.0, z), (0.35 * sd, 1.0, dz), L, 2, "crystal", segs=[0.62, 0.45], side=sd)
+    # stage 4: a second, heavier gem set into the stage III core's setting, chest and back
+    cg = stage_bone(m, "stage4_coreGems", "armorBody", (0, 20.2, -6.0))
+    for x in (-2.6, 2.6):
+        boxc(cg, (x, 17.6, -5.6), (1, 1, 1), "gem", rot=[0, 0, 45], inflate=0.12)
+    # stage 5: the core blazes - a larger crystal heart, a lit stone frame, and crystals rising behind the shoulders
+    cb = stage_bone(m, "stage5_coreBlaze", "armorBody", (0, 20.2, -6.4))
+    cube(cb, (-3.0, 17.2, -6.0), (6, 6, 1), "stone5", rot=[0, 0, 45], pivot=[0, 20.2, -5.5])
+    boxc(cb, (0, 20.2, -6.9), (2, 2, 1), "gem", rot=[0, 0, 45], inflate=0.25)
+    mb = stage_bone(m, "stage5_crystalMantle", "armorBody", (0, 23.4, 4.6))
+    for x, d, L in ((-2.6, (-0.3, 1.0, 0.55), 5), (2.6, (0.3, 1.0, 0.55), 5), (-0.8, (-0.1, 1.0, 0.7), 4),
+                    (0.8, (0.1, 1.0, 0.7), 4)):
+        mb.spike((x, 22.6, 4.6), d, L, 2, "crystal", segs=[0.62, 0.45])
+
+    # ------------------------------------------------------------------ leggings
+    # stage 4: stone greaves on the outer thighs with an element gem
+    gr, gl = stage_pair(m, "stage4_greave", "Leg", (-5.6, 8.0, 0))
+    sym(gr, gl, (-5.9, 4.6, -2.4), (1, 6, 5), "stone")
+    sym_boxc(gr, gl, (-6.2, 7.6, 0.1), (1, 2, 2), "gem", rot=[45, 0, 0], inflate=0.08)
+    # stage 5: the greaves' edges lit, a crystal growing from each knee guard
+    lgr, lgl = stage_pair(m, "stage5_litGreave", "Leg", (-5.6, 8.0, 0))
+    sym(lgr, lgl, (-6.1, 4.4, -2.6), (1, 1, 5), "stone5", inflate=0.1)
+    sym(lgr, lgl, (-6.1, 10.2, -2.6), (1, 1, 5), "stone5", inflate=0.1)
+    sym_spike(lgr, lgl, (-4.4, 4.6, -4.4), (-0.6, 0.35, -1.0), 3, 2, "crystal", segs=[0.62, 0.45])
+
+    # ------------------------------------------------------------------ boots
+    # stage 4: riveted steel toe caps with a gem on the instep
+    tr, tl = stage_pair(m, "stage4_toeCap", "Boot", (-2.4, 0.7, -4.4))
+    sym(tr, tl, (-4.9, -0.4, -5.0), (5, 2, 2), "steel", panel=False, rivets=True, inflate=0.05)
+    sym_boxc(tr, tl, (-2.4, 1.9, -4.6), (1, 1, 1), "gem", rot=[0, 0, 45], inflate=0.1)
+    # stage 5: the boot cuffs lit
+    cr, cl = stage_pair(m, "stage5_litCuff", "Boot", (-2.4, 6.4, 0))
+    sym(cr, cl, (-5.2, 5.4, -3.6), (5, 2, 7), "steel5", inflate=0.18, panel=False)
 
 
 # =============================================================================== themes
@@ -451,8 +517,9 @@ def make_shaders(theme):
     def gem(ctx):
         return M.gem(ctx, CRYS, shape="diamond")
 
+    lit = CRYS[6]                                   # stage V: trims glowing in the element's crystal colour
     return {"steel": steel, "helm": helm, "faceplate": faceplate, "stone": stone, "crystal": crystal,
-            "gem": gem}
+            "gem": gem, "steel5": M.edge_glow(steel, lit), "stone5": M.edge_glow(stone, lit)}
 
 
 # =============================================================================== animation
@@ -475,6 +542,8 @@ def build_clips():
     c.f("pauldronCrystalsL", "position", lambda t: [0, 0.25 + 0.25 * math.sin(w * t + 3.6), 0])
     c.f("stage3_coreFront", "scale", pulse(0.05, 0.3))                  # elemental cores breathe
     c.f("stage3_coreBack", "scale", pulse(0.05, 0.3))
+    c.f("stage5_crystalHalo", "rotation", lambda t: [0, 360.0 * t / T, 0])  # the shard crown circles the head
+    c.f("stage5_coreBlaze", "scale", pulse(0.06, 0.3))
     return [c]
 
 
