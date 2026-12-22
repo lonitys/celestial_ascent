@@ -98,6 +98,7 @@ def build_model():
     sym_cross_sprite(RB, LB, (-2.4, 1.2, 3.0), (0, 0.55, 1.0), 4, 3, "sshard")         # heel spur
     sym_cross_sprite(RB, LB, (-4.9, 4.4, 0.0), (-0.8, 1.0, 0.35), 4, 3, "sshard")      # ankle shard
     build_stage_parts(m)
+    build_stage45_parts(m)
     return m
 
 
@@ -163,6 +164,63 @@ def build_stage_parts(m):
     # stage 3: spectral ankle guards hovering off the outer side
     ar, alb = stage_pair(m, "stage3_spectralGreave", "Boot", (-5.6, 2.6, 0))
     sym(ar, alb, (-6.6, 0.6, -2.4), (1, 4, 5), "spectral", rot=[0, 0, 6], pivot=[-6.1, 4.6, 0])
+
+
+def build_stage45_parts(m):
+    """Stages IV and V (created after every stage II/III bone, packed in the band below the I-III atlas). IV: a crown of
+    obsidian shards along the back of the hood, great cracked rift pauldrons behind the stage III ghost shields with a
+    void eye in front, rift plates with a void eye on the thighs and shard blades up the shins. V: the void opens - a ring
+    of spectral shards circling the head, spectral wings at the shoulder blades, and a 1-texel line of void magenta
+    along the rift pauldrons' upper and lower rims, round the thigh plates' outer faces and along the boot cuffs' upper
+    rims (lit5, laid at least 0.12 px over each part)."""
+    # ------------------------------------------------------------------ helmet
+    # stage 4: a crown of obsidian shards rising along the back of the hood, the middle ones tallest
+    vc = stage_bone(m, "stage4_shardCrown", "armorHead", (0, 33.0, 3.4))
+    for x, L, lean in ((-3.9, 4, 0.25), (-1.4, 6, 0.4), (1.4, 6, 0.4), (3.9, 4, 0.25)):
+        vc.spike((x, 32.8, 3.4), (0.1 * x, 1.0, lean), L, 2, "shard", segs=[0.62, 0.45], side=-1 if x < 0 else 1)
+    # stage 5: a ring of spectral shards circling the head (it spins in the idle clip)
+    rg = stage_bone(m, "stage5_shardRing", "armorHead", (0, 34.2, 0))
+    for k in range(8):
+        a = math.radians(k * 45.0 + 22.5)
+        sa, ca = math.sin(a), math.cos(a)
+        cross_sprite(rg, (round(6.2 * sa, 3), 33.4, round(6.2 * ca, 3)), (0.2 * sa, 1.0, 0.2 * ca), 4, 2, "sshard")
+
+    # ------------------------------------------------------------------ chestplate
+    # stage 4: great rift pauldrons - a cracked void plate over each shoulder, behind the stage III ghost shield (which
+    # still hovers off its face), with a void eye in its front; tilted as the shoulder plate it covers
+    tilt = dict(rot=[0, 0, 10], pivot=[-10.8, 25.4, 0])
+    pr, pl = stage_pair(m, "stage4_riftPauldron", "Arm", (-10.8, 25.4, 0))
+    sym(pr, pl, (-10.4, 19.6, -5.0), (3, 6, 10), "vplate", **tilt)
+    sym(pr, pl, (-9.9, 21.6, -5.6), (2, 2, 1), "core", inflate=0.06, **tilt)
+    # stage 5: the rift pauldrons traced with a line of magenta light
+    lr, ll = stage_pair(m, "stage5_litRift", "Arm", (-10.8, 25.4, 0))
+    sym(lr, ll, (-10.4, 19.6, -5.0), (3, 6, 10), "lit5", inflate=0.12, edges=("top", "bottom"), caps=False, **tilt)
+    # stage 5: spectral wings - two ghost plates a side spreading back from the shoulder blades, up and out, down and out
+    wr = stage_bone(m, "stage5_spectralWingR", "armorBody", (-2.4, 20.0, 3.4))
+    wl = stage_bone(m, "stage5_spectralWingL", "armorBody", (2.4, 20.0, 3.4))
+    wr.rotation, wl.rotation = [-12.0, 34.0, 0.0], [-12.0, -34.0, 0.0]
+    for y, W, L, ang in ((22.0, 5, 10, -55), (18.0, 4, 7, -125)):   # ghost planes: both faces painted alike
+        sym(wr, wl, (-2.4 - W / 2, y, 3.9), (W, L, 0), "spectral", rot=[0, 0, ang], pivot=[-2.4, y, 3.9])
+
+    # ------------------------------------------------------------------ leggings
+    # stage 4: rift plates on the outer thighs, a void eye set in each
+    tr, tl = stage_pair(m, "stage4_riftThigh", "Leg", (-5.4, 9.0, 0))
+    sym(tr, tl, (-5.7, 5.4, -3.0), (1, 5, 6), "vplate")
+    sym_boxc(tr, tl, (-5.95, 8.0, 0.0), (1, 2, 2), "core", inflate=0.06)
+    # stage 5: their outer faces framed with a line of magenta light
+    ltr, ltl = stage_pair(m, "stage5_litThigh", "Leg", (-5.4, 9.0, 0))
+    sym(ltr, ltl, (-5.7, 5.4, -3.0), (1, 5, 6), "lit5", inflate=0.12, faces=("west", "east"))
+
+    # ------------------------------------------------------------------ boots
+    # stage 4: obsidian shard blades rising up the front of the shins
+    sr, sl = stage_pair(m, "stage4_shinBlade", "Boot", (-2.4, 4.0, -3.9))
+    sym_spike(sr, sl, (-2.4, 4.0, -3.9), (0, 1.0, -0.45), 5, 2, "shard", segs=[0.62, 0.45])
+    # stage 5: a line of magenta light along each boot cuff's upper rim
+    # (the boot and the leg's plate under the cuff are wider than it, and not quite mirror images: each line clears
+    # every face it lies along by at least 0.1 px)
+    cr, cl = stage_pair(m, "stage5_litCuff", "Boot", (-2.3, 6.6, 0))
+    cube(cr, (-4.75, 4.6, -3.6), (5, 2, 7), "lit5", inflate=0.31, edges=("top",), caps=False, side=-1)
+    cube(cl, (-0.02, 4.6, -3.6), (5, 2, 7), "lit5", inflate=0.31, edges=("top",), caps=False, side=1)
 
 
 # =============================================================================== shaders
@@ -336,7 +394,8 @@ def make_shaders():
         solid = rim | vein | speck
         return rgb, np.where(solid, 255, 0), solid
 
-    return {"vplate": vplate, "hood": hood, "shard": shard, "core": core, "sshard": sshard, "spectral": spectral}
+    return {"vplate": vplate, "hood": hood, "shard": shard, "core": core, "sshard": sshard, "spectral": spectral,
+            "lit5": M.rim_line(CRACK[3], CRACK[4])}    # stage V: a 1-texel line of void magenta on a part
 
 
 # =============================================================================== animation
@@ -355,6 +414,8 @@ def build_clips():
         for bone, ph in (("stage3_spectralPauldron", 0.0), ("stage3_spectralGreave", 1.6)):
             c.f(f"{bone}{s}", "position", lambda t, sd=side, p=ph: [sd * (0.35 + 0.35 * math.sin(w * t + p)), 0, 0])
         c.f(f"stage3_spectralTasset{s}", "position", lambda t: [0, 0, -0.3 - 0.3 * math.sin(w * t + 0.8)])
+        c.f(f"stage5_spectralWing{s}", "rotation", lambda t, sd=side: [0, sd * -4.0 * (0.5 + 0.5 * math.sin(w * t)), 0])
+    c.f("stage5_shardRing", "rotation", lambda t: [0, 360.0 * t / T, 0])  # the shard ring circles the head
     return [c]
 
 
