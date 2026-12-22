@@ -278,6 +278,35 @@ def plane_alpha(ctx, keep_face):
     return 255 if ctx.face == keep_face else 0
 
 
+def rim_line(lit, spark):
+    """Stage V's lit trim as a line, in a set's glow colour ``lit`` with its corners ``spark`` (a shade lighter): the
+    shader of a cube laid over a part, opaque and glowing only in a 1-texel line along its faces' borders, open between,
+    so the part beneath shows. The cube's params: ``edges``, which borders of a side face carry it (default all four);
+    ``caps``, whether the up and down faces carry their border too (default yes); ``faces``, the faces that carry any
+    (default all; a name that is no face is an error, not a cube drawn empty). Lay the cube at least 0.1 px off the
+    part beneath (an inflate 0.1 more than the part's, or a nudge): closer, the two fight in the depth buffer
+    (plane_scan's coplanar check)."""
+    def rim(ctx):
+        prm = ctx.params
+        none = np.zeros(ctx.N, dtype=bool)
+        faces = prm.get("faces")
+        assert faces is None or (not isinstance(faces, str) and set(faces) <= set(OPPOSITE)), f"rim_line faces: {faces!r}"
+        dl, dr, dt, db = edist(ctx)
+        if faces is not None and ctx.face not in faces:
+            line = none
+        elif side_face(ctx):
+            dist = {"left": dl, "right": dr, "top": dt, "bottom": db}
+            line = none.copy()
+            for e in prm.get("edges", ("left", "right", "top", "bottom")):
+                line |= dist[e] == 0
+        else:
+            line = (emin(ctx) < 1) if prm.get("caps", True) else none
+        rgb = np.tile(np.array(lit, dtype=float), (ctx.N, 1))
+        rgb[(np.minimum(dl, dr) == 0) & (np.minimum(dt, db) == 0)] = spark
+        return rgb, np.where(line, 255, 0), line
+    return rim
+
+
 def edge_glow(shader, color, width=1):
     """Stage V's lit trim: ``shader`` with each face's border, ``width`` texels wide, in ``color`` and glowing (the glow
     layer draws it full bright, AutoGlowingGeoLayer). Texels the shader leaves transparent stay transparent. A shader

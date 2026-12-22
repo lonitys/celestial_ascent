@@ -21,11 +21,14 @@ def mirror_cube(origin, size, rot=None, pivot=None):
 
 
 def sym(br, bl, origin, size, mat, inflate=0.0, rot=None, pivot=None, **params):
-    """Add a cube to the right-side bone and its mirror to the left-side bone."""
+    """Add a cube to the right-side bone and its mirror to the left-side bone (a ``nudge`` mirrored too)."""
     if rot is not None and pivot is None:
         pivot = [origin[0] + size[0] / 2, origin[1] + size[1] / 2, origin[2] + size[2] / 2]
     a = cube(br, origin, size, mat, inflate, rot, pivot, side=-1, **params)
     o, r, pv = mirror_cube(origin, size, rot, pivot)
+    if "nudge" in params:
+        dx, dy, dz = params["nudge"]
+        params = dict(params, nudge=(-dx, dy, dz))
     b = cube(bl, o, size, mat, inflate, r, pv, side=1, **params)
     return a, b
 

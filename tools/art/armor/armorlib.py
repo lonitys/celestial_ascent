@@ -88,6 +88,11 @@ def mirror_euler(e):
 
 
 class Cube:
+    """A box. Its params go to its shader, and two of them to its export too: ``nudge`` (dx, dy, dz) moves the exported
+    cube (its origin and pivot) and ``grow`` adds to its exported inflate, while the painter paints it as built
+    (:meth:`to_json` with ``nudged=False``). So a face is moved off a neighbour's plane (the coplanar check, plane_scan)
+    with every texel as it was."""
+
     def __init__(self, bone, origin, size, mat, inflate=0.0, pivot=None, rotation=None, params=None):
         size = [int(round(s)) for s in size]
         assert all(s >= 0 for s in size) and sum(1 for s in size if s == 0) <= 1, (bone.name, size)
@@ -105,14 +110,17 @@ class Cube:
         w, h, d = self.size
         return 2 * (d + w), d + h
 
-    def to_json(self):
+    def to_json(self, nudged=True):
+        """The cube as exported (``nudged``: its nudge and grow applied, see the class) or as built and painted."""
+        dv = self.params.get("nudge", (0, 0, 0)) if nudged else (0, 0, 0)
+        inflate = self.inflate + (self.params.get("grow", 0.0) if nudged else 0.0)
         c = OrderedDict()
-        c["origin"] = [round(x, 4) for x in self.origin]
+        c["origin"] = [round(x + d, 4) if d else round(x, 4) for x, d in zip(self.origin, dv)]
         c["size"] = list(self.size)
-        if self.inflate:
-            c["inflate"] = round(self.inflate, 4)
+        if inflate:
+            c["inflate"] = round(inflate, 4)
         if self.rotation and any(abs(r) > 1e-6 for r in self.rotation):
-            c["pivot"] = [round(x, 4) for x in (self.pivot or self.center())]
+            c["pivot"] = [round(x + d, 4) if d else round(x, 4) for x, d in zip(self.pivot or self.center(), dv)]
             c["rotation"] = [round(x, 4) for x in self.rotation]
         c["uv"] = list(self.uv)
         return c
@@ -286,7 +294,7 @@ class Model:
         raise RuntimeError("UV packing failed: the stage IV/V band does not fit")
 
     # -------------------------------------------------------------- export
-    def to_json(self, visible=(5, 6, 2.5)):
+    def to_json(self, visible=(5, 6, 2.5), nudged=True):
         bones = []
         for b in self.bones.values():
             d = OrderedDict()
@@ -297,7 +305,7 @@ class Model:
             if b.rotation and any(abs(r) > 1e-6 for r in b.rotation):
                 d["rotation"] = [round(x, 4) for x in b.rotation]
             if b.cubes:
-                d["cubes"] = [c.to_json() for c in b.cubes]
+                d["cubes"] = [c.to_json(nudged) for c in b.cubes]
             bones.append(d)
         return OrderedDict([
             ("format_version", "1.12.0"),
@@ -488,7 +496,7 @@ class Painter:
 
     def paint(self):
         m = self.model
-        geo = gp.load_geo(m.to_json())
+        geo = gp.load_geo(m.to_json(nudged=False))   # the cubes as built: a nudge moves no texel (Cube)
         mats = gp.bone_matrices(geo)
         S = TEX_SCALE
         W, H = m.tw * S, m.th * S
@@ -498,7 +506,7 @@ class Painter:
         # world boxes for AO
         boxes = []
         for c in cubes:
-            cj = c.to_json()
+            cj = c.to_json(nudged=False)
             cm = gp.cube_matrix(mats[c.bone.name], cj)
             lo = np.array(c.origin) - c.inflate
             hi = np.array(c.origin) + np.array(c.size) + c.inflate

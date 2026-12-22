@@ -199,12 +199,13 @@ def build_stage45_parts(m):
     """Stages IV and V (created after every stage II/III bone, packed in the band below the I-III atlas). IV: crown
     points of crystal, a great outer bulwark on each shoulder, thigh greaves and steel toe caps, each set with an element
     gem. V: the element breaks through - a spinning crown of crystal shards, crystal clusters on the bulwarks and the
-    back, a blazing chest core, and every new plate trimmed with glowing crystal (steel5/stone5)."""
+    back, a blazing chest core, and every new plate trimmed with glowing crystal (steel5/stone5). A ``nudge`` (and a
+    ``grow``) keeps a part at least 0.1 px off a neighbour's face plane, moved as exported and painted as built."""
     # ------------------------------------------------------------------ helmet
     # stage 4: three tall crystal crown points rising from the crown's front band, in stone sockets
     cp = stage_bone(m, "stage4_crownPoints", "armorHead", (0, 33.4, -5.6))
     for x, d, L, w in ((0.0, (0.0, 1.0, -0.2), 5, 3), (-3.6, (-0.3, 1.0, -0.15), 4, 2), (3.6, (0.3, 1.0, -0.15), 4, 2)):
-        boxc(cp, (x, 33.9, -6.1), (w + 1, 1, 2), "stone")
+        boxc(cp, (x, 33.9, -6.1), (w + 1, 1, 2), "stone", nudge=(0, 0.1, 0))       # off the crown band's top and bottom
         cp.spike((x, 34.2, -6.1), d, L, w, "crystal", segs=[0.62, 0.45])
     # stage 5: a crown of six crystal shards circling above the head (it spins in the idle clip)
     ch = stage_bone(m, "stage5_crystalHalo", "armorHead", (0, 36.6, 0))
@@ -222,17 +223,17 @@ def build_stage45_parts(m):
     sym_boxc(br, bl, (-14.0, 22.0, 0.0), (1, 2, 2), "gem", rot=[45, 0, 0], inflate=0.1)
     # stage 5: the bulwarks' rims lit and a crystal cluster bursting up from each
     lr, ll = stage_pair(m, "stage5_bulwarkCrystals", "Arm", (-12.4, 26.6, 0))
-    sym(lr, ll, (-12.9, 26.2, -4.6), (3, 1, 9), "steel5", inflate=0.12, panel=False)
+    sym(lr, ll, (-12.9, 26.2, -4.6), (3, 1, 9), "steel5", inflate=0.12, panel=False, nudge=(0.1, 0, 0.1), grow=-0.02)
     for z, dz, L in ((-2.6, -0.35, 3), (0.0, 0.0, 4), (2.6, 0.35, 3)):
         for bone, sd in ((lr, -1), (ll, 1)):
             bone.spike((11.6 * sd, 27.0, z), (0.35 * sd, 1.0, dz), L, 2, "crystal", segs=[0.62, 0.45], side=sd)
-    # stage 4: a second, heavier gem set into the stage III core's setting, chest and back
+    # stage 4: two heavier gems set into the stage III core's setting, either side of it on the chest
     cg = stage_bone(m, "stage4_coreGems", "armorBody", (0, 20.2, -6.0))
     for x in (-2.6, 2.6):
         boxc(cg, (x, 17.6, -5.6), (1, 1, 1), "gem", rot=[0, 0, 45], inflate=0.12)
     # stage 5: the core blazes - a larger crystal heart, a lit stone frame, and crystals rising behind the shoulders
     cb = stage_bone(m, "stage5_coreBlaze", "armorBody", (0, 20.2, -6.4))
-    cube(cb, (-3.0, 17.2, -6.0), (6, 6, 1), "stone5", rot=[0, 0, 45], pivot=[0, 20.2, -5.5])
+    cube(cb, (-3.0, 17.2, -6.0), (6, 6, 1), "stone5", rot=[0, 0, 45], pivot=[0, 20.2, -5.5], nudge=(0, 0, -0.1))
     boxc(cb, (0, 20.2, -6.9), (2, 2, 1), "gem", rot=[0, 0, 45], inflate=0.25)
     mb = stage_bone(m, "stage5_crystalMantle", "armorBody", (0, 23.4, 4.6))
     for x, d, L in ((-2.6, (-0.3, 1.0, 0.55), 5), (2.6, (0.3, 1.0, 0.55), 5), (-0.8, (-0.1, 1.0, 0.7), 4),
@@ -242,22 +243,22 @@ def build_stage45_parts(m):
     # ------------------------------------------------------------------ leggings
     # stage 4: stone greaves on the outer thighs with an element gem
     gr, gl = stage_pair(m, "stage4_greave", "Leg", (-5.6, 8.0, 0))
-    sym(gr, gl, (-5.9, 4.6, -2.4), (1, 6, 5), "stone")
+    sym(gr, gl, (-5.9, 4.6, -2.4), (1, 6, 5), "stone", nudge=(0, 0, 0.1))           # behind the knee guard's front
     sym_boxc(gr, gl, (-6.2, 7.6, 0.1), (1, 2, 2), "gem", rot=[45, 0, 0], inflate=0.08)
     # stage 5: the greaves' edges lit, a crystal growing from each knee guard
     lgr, lgl = stage_pair(m, "stage5_litGreave", "Leg", (-5.6, 8.0, 0))
-    sym(lgr, lgl, (-6.1, 4.4, -2.6), (1, 1, 5), "stone5", inflate=0.1)
-    sym(lgr, lgl, (-6.1, 10.2, -2.6), (1, 1, 5), "stone5", inflate=0.1)
+    sym(lgr, lgl, (-6.1, 4.4, -2.6), (1, 1, 5), "stone5", inflate=0.1, nudge=(0, 0, 0.1))
+    sym(lgr, lgl, (-6.1, 10.2, -2.6), (1, 1, 5), "stone5", inflate=0.1, nudge=(0, 0, 0.1))
     sym_spike(lgr, lgl, (-4.4, 4.6, -4.4), (-0.6, 0.35, -1.0), 3, 2, "crystal", segs=[0.62, 0.45])
 
     # ------------------------------------------------------------------ boots
     # stage 4: riveted steel toe caps with a gem on the instep
     tr, tl = stage_pair(m, "stage4_toeCap", "Boot", (-2.4, 0.7, -4.4))
-    sym(tr, tl, (-4.9, -0.4, -5.0), (5, 2, 2), "steel", panel=False, rivets=True, inflate=0.05)
-    sym_boxc(tr, tl, (-2.4, 1.9, -4.6), (1, 1, 1), "gem", rot=[0, 0, 45], inflate=0.1)
+    sym(tr, tl, (-4.9, -0.4, -5.0), (5, 2, 2), "steel", panel=False, rivets=True, inflate=0.05, nudge=(-0.25, 0.1, 0))
+    sym_boxc(tr, tl, (-2.4, 1.9, -4.6), (1, 1, 1), "gem", rot=[0, 0, 45], inflate=0.1, nudge=(-0.25, 0.1, 0))
     # stage 5: the boot cuffs lit
     cr, cl = stage_pair(m, "stage5_litCuff", "Boot", (-2.4, 6.4, 0))
-    sym(cr, cl, (-5.2, 5.4, -3.6), (5, 2, 7), "steel5", inflate=0.18, panel=False)
+    sym(cr, cl, (-5.2, 5.4, -3.6), (5, 2, 7), "steel5", inflate=0.18, panel=False, nudge=(-0.1, 0, 0.1), grow=0.02)
 
 
 # =============================================================================== themes

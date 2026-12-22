@@ -15,6 +15,7 @@ import net.minecraft.client.renderer.entity.RenderLayerParent;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.util.Mth;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
 /**
@@ -23,7 +24,8 @@ import net.minecraft.world.level.block.state.BlockState;
  * in world space (the body's turn is taken back out, so the orbit keeps its pace whichever way the body faces), as the
  * First Ascendant's realm seals are drawn (RealmSealRenderer). A layer draws in the model's space, which the player
  * renderer flips: y points down from about the neck, so the orbit sits a little below it. A layer draws with the body only,
- * so in first person the wearer sees no seals of its own, as vanilla shows no layer there.
+ * so in first person the wearer sees no seals of its own, as vanilla shows no layer there. A rider's orbit keeps its pace
+ * too (the turn taken out is the one the renderer gave the rider); while the player sleeps, no seals are drawn.
  */
 public class FourSealsLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
     private static final double ORBIT = 1.1, CHEST = 0.35;
@@ -43,10 +45,11 @@ public class FourSealsLayer extends RenderLayer<AbstractClientPlayer, PlayerMode
     public void render(PoseStack pose, MultiBufferSource buffer, int light, AbstractClientPlayer player, float limbSwing, float limbSwingAmount,
                        float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
         int mask = player.getExistingData(AscendantAbilities.FOUR_SEALS).orElse(0);
-        if (mask == 0 || player.isInvisible()) return;
-        // The renderer turned the model by 180 - body yaw, then flipped x and y, which mirrors a turn about y: turning by
-        // the same angle here takes the body's turn back out.
-        float bodyYaw = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
+        // Asleep, the renderer lays the model down along the bed (no turn by its yaw): an orbit there would stand on edge.
+        if (mask == 0 || player.isInvisible() || player.isSleeping()) return;
+        // The renderer turned the model by 180 - its yaw (renderedYaw), then flipped x and y, which mirrors a turn about
+        // y: turning by the same angle here takes the body's turn back out.
+        float bodyYaw = renderedYaw(player, partialTick);
         pose.pushPose();
         pose.mulPose(Axis.YP.rotationDegrees(180f - bodyYaw));
         for (int i = 0; i < lamps.length; i++) {
@@ -62,5 +65,22 @@ public class FourSealsLayer extends RenderLayer<AbstractClientPlayer, PlayerMode
             pose.popPose();
         }
         pose.popPose();
+    }
+
+    /**
+     * The yaw the player's renderer turned the model by (LivingEntityRenderer.render): the body's own, or for a rider
+     * sitting on a living mount the head's, held within 85 degrees of the mount's body and turned a fifth of the rest
+     * back past 50 degrees.
+     */
+    static float renderedYaw(AbstractClientPlayer player, float partialTick) {
+        float yaw = Mth.rotLerp(partialTick, player.yBodyRotO, player.yBodyRot);
+        boolean sits = player.isPassenger() && player.getVehicle() != null && player.getVehicle().shouldRiderSit();
+        if (!sits || !(player.getVehicle() instanceof LivingEntity mount)) return yaw;
+        float head = Mth.rotLerp(partialTick, player.yHeadRotO, player.yHeadRot);
+        float turn = Mth.wrapDegrees(head - Mth.rotLerp(partialTick, mount.yBodyRotO, mount.yBodyRot));
+        turn = Mth.clamp(turn, -85f, 85f);
+        yaw = head - turn;
+        if (turn * turn > 2500f) yaw += turn * 0.2f;
+        return yaw;
     }
 }

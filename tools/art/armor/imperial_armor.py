@@ -205,7 +205,9 @@ def build_stage45_parts(m):
     """Stages IV and V (created after every stage II/III bone, packed in the band below the I-III atlas). IV: tall gold
     crown spires with ender eyes, great layered pauldrons, gold-framed cuisses and shin guards. V: ender energy takes
     over - a spinning ring of violet light above the crest, energy plumes rising from the pauldrons, and the great
-    pauldrons, cuisses, shin guards and the cape's hem trimmed with a 1-texel line of glowing ender lavender (rim5)."""
+    pauldrons, cuisses, shin guards and the cape's hem trimmed with a 1-texel line of glowing ender lavender (rim5). A
+    ``nudge`` (and a ``grow``) keeps a part at least 0.1 px off a neighbour's face plane, moved as exported and painted
+    as built."""
     # ------------------------------------------------------------------ helmet
     # stage 4: two tall stepped gold spires on the circlet's front corners, each crowned by an ender eye
     for side, nm in ((-1, "R"), (1, "L")):
@@ -227,17 +229,21 @@ def build_stage45_parts(m):
     # stage 4: great pauldrons - a wide upper plate with a gold rim and two hanging lames, an ender eye in its face
     gr, gl = stage_pair(m, "stage4_greatPauldron", "Arm", (-8.0, 25.4, 0))
     sym(gr, gl, (-11.6, 24.4, -5.0), (7, 2, 10), "purpur", trim=("bottom",), plate="pauldron")
-    sym(gr, gl, (-11.6, 23.8, -5.0), (7, 1, 10), "gold", band=True, inflate=0.25)
+    sym(gr, gl, (-11.6, 23.8, -5.0), (7, 1, 10), "gold", band=True, inflate=0.25, nudge=(0, 0.1, 0))  # off the arm
     sym(gr, gl, (-12.0, 21.6, -4.5), (2, 3, 9), "purpur", rot=[0, 0, 14], pivot=[-11.0, 24.0, 0], trim=("bottom",))
-    sym(gr, gl, (-12.4, 19.2, -4.0), (2, 3, 8), "purpur", rot=[0, 0, 20], pivot=[-11.4, 21.6, 0], trim=("bottom",))
+    sym(gr, gl, (-12.4, 19.2, -4.0), (2, 3, 8), "purpur", rot=[0, 0, 20], pivot=[-11.4, 21.6, 0], trim=("bottom",),
+        grow=0.1)                                     # its front and back off the arm's own lame
     sym(gr, gl, (-12.65, 24.9, -1.0), (1, 2, 2), "eye")
     # stage 5: the great pauldrons' rims lit (a line along the gold rim's lower edge), and a fan of energy plumes
     # rising from each
     lr, ll = stage_pair(m, "stage5_pauldronPlumes", "Arm", (-8.0, 26.4, 0))
-    sym(lr, ll, (-11.6, 23.8, -5.0), (7, 1, 10), "rim5", inflate=0.29, edges=("bottom",), caps=False)
-    for (z, L, rx) in ((-2.0, 6, -28), (0.0, 7, -8), (2.0, 6, 14)):
+    # (the line 0.1 px off the gold rim, which the inner end keeps clear of the arm's inner faces; the plumes each
+    # 0.15 px further out than the one before, so no two of the fan share a side's plane)
+    sym(lr, ll, (-11.6, 23.8, -5.0), (7, 1, 10), "rim5", inflate=0.29, edges=("bottom",), caps=False,
+        nudge=(-0.2, 0.1, 0), grow=0.06)
+    for (z, L, rx, dx) in ((-2.0, 6, -28, 0.15), (0.0, 7, -8, 0.0), (2.0, 6, 14, -0.15)):
         sym(lr, ll, (-10.6, 26.4, z - 0.5), (1, L, 1), "plume", rot=[rx, 0, 18], pivot=[-10.1, 26.4, z], tier=1,
-            y0=26.4)
+            y0=26.4, nudge=(dx, 0, 0))
 
     # ------------------------------------------------------------------ leggings
     # stage 4: gold-framed purpur cuisses on the outer thighs, an ender eye in each (proud of the outer tasset, in front
@@ -247,16 +253,17 @@ def build_stage45_parts(m):
     sym(cr, cl, (-5.95, 7.4, -2.2), (1, 2, 1), "eye")
     # stage 5: the cuisses' frames lit (a line round the plate's outer face, in an upper and a lower half)
     fr, fl = stage_pair(m, "stage5_litCuisse", "Leg", (-5.4, 9.0, 0))
+    # (the halves just meet: each moved 0.08 off the other)
     sym(fr, fl, (-5.7, 8.0, -3.2), (1, 2, 3), "rim5", inflate=0.08, faces=("west", "east"),
-        edges=("left", "right", "top"))
+        edges=("left", "right", "top"), nudge=(0, 0.08, 0))
     sym(fr, fl, (-5.7, 6.0, -3.2), (1, 2, 3), "rim5", inflate=0.08, faces=("west", "east"),
-        edges=("left", "right", "bottom"))
+        edges=("left", "right", "bottom"), nudge=(0, -0.08, 0))
 
     # ------------------------------------------------------------------ boots
     # stage 4: gold shin guards with an ender eye, over the boot's front
     sr, sl = stage_pair(m, "stage4_shinGuard", "Boot", (-2.4, 4.0, -4.2))
     sym(sr, sl, (-4.4, 1.8, -4.4), (4, 3, 1), "gold", trim=("top", "bottom"))
-    sym(sr, sl, (-2.9, 2.4, -4.9), (1, 2, 1), "eye")
+    sym(sr, sl, (-2.9, 2.4, -4.9), (1, 2, 1), "eye", nudge=(0, 0, -0.1))   # just in front of the stage III crest
     # stage 5: the shin guards' frames lit (a line round the guard's front)
     lsr, lsl = stage_pair(m, "stage5_litShin", "Boot", (-2.4, 4.0, -4.2))
     sym(lsr, lsl, (-4.4, 1.8, -4.4), (4, 3, 1), "rim5", inflate=0.12, faces=("north",))
@@ -545,27 +552,7 @@ def make_shaders():
 
     lit, spark = CAPE[9], CAPE[10]                  # stage V: the plumes' and crystals' ender lavender
 
-    def rim5(ctx):
-        """Stage V's lit trim, a line: a cube laid over a part, opaque and glowing only in a 1-texel line along its faces'
-        borders, open between, so the part beneath shows. ``edges``: which borders of a side face carry it (default
-        all four); ``caps``: whether the up and down faces carry their border too (default yes); ``faces``: the faces
-        that carry any (default all). The line's corners are a shade lighter."""
-        prm = ctx.params
-        none = np.zeros(ctx.N, dtype=bool)
-        faces = prm.get("faces")
-        dl, dr, dt, db = M.edist(ctx)
-        if faces is not None and ctx.face not in faces:
-            line = none
-        elif M.side_face(ctx):
-            dist = {"left": dl, "right": dr, "top": dt, "bottom": db}
-            line = none.copy()
-            for e in prm.get("edges", ("left", "right", "top", "bottom")):
-                line |= dist[e] == 0
-        else:
-            line = (M.emin(ctx) < 1) if prm.get("caps", True) else none
-        rgb = np.tile(np.array(lit, dtype=float), (ctx.N, 1))
-        rgb[(np.minimum(dl, dr) == 0) & (np.minimum(dt, db) == 0)] = spark
-        return rgb, np.where(line, 255, 0), line
+    rim5 = M.rim_line(lit, spark)                   # stage V's lit trim: a 1-texel line on an overlay cube
 
     return {"purpur": purpur, "gold": gold, "eye": eye, "helm": helm, "plume": plume, "cape": cape, "dark": dark,
             "crown": crown, "feather": feather, "ecore": ecore, "ecage": ecage, "rim5": rim5}

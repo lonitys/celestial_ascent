@@ -5,7 +5,6 @@ import com.celestialascent.abyss.AscendantAbilities;
 import com.celestialascent.abyss.VoidAbilities;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
-import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.ascension.OneShotCap;
 import com.celestialascent.boss.difficulty.BossReference;
@@ -113,11 +112,11 @@ public final class AscendantStageTests {
             GearScoreTests.near(h, 10, onPlayer.getAmount(), 1e-6,
                     "never on a player (the listener asked directly: the test server allows no PvP, which refuses a player's hit on a player before any listener)");
             long now = h.getLevel().getGameTime();
-            PlayerStamps.stampEverywhere(ally, now - AscendantAbilities.SPARK_GAP + 1);
+            AscendantAbilities.sparkedAt(ally, now - AscendantAbilities.SPARK_GAP + 1);
             early.hurt(ally.damageSources().indirectMagic(ally, ally), 10);
             GearScoreTests.near(h, 9, early.getHealth(), 1e-4, "boosted");
             CoreTests.eq(h, sparks + 1, PlayerFx.sentBy(wearer).size(), "a tick before the gap is up: no spark");
-            PlayerStamps.stampEverywhere(ally, now - AscendantAbilities.SPARK_GAP);
+            AscendantAbilities.sparkedAt(ally, now - AscendantAbilities.SPARK_GAP);
             gap.hurt(ally.damageSources().indirectMagic(ally, ally), 10);
             CoreTests.eq(h, sparks + 2, PlayerFx.sentBy(wearer).size(), "the gap up: the next spark");
 
@@ -168,12 +167,14 @@ public final class AscendantStageTests {
      * are not on (a mock player never ticks); once they are (as a real tick applies them), the full set's knockback
      * resistance takes it all. A seal spends nothing vanilla would drop: three more zombies' blows in the tick of the first
      * (vanilla's hurt cooldown open) spend none and land nothing, a bigger blow then lands only its excess; a raised
-     * shield's block spends none. What a seal takes (the coordinator's decision R17): a hit from another entity, an
-     * attacker's blow or arrow; never a hit of no one (poison, a fall), the wearer's own arrow, a 0-amount hit, damage that
-     * bypasses invulnerability or effects (a Zenith fall rescue's fixed cost: still a fifth of the max health). The seals
-     * run at LOW: after the one-shot cap (HIGH: the boss's blow is capped first, then taken whole) and the stage ward
-     * (NORMAL), before the cap's backstop (LOWEST). The fourth seal spent, the player holds no attachment, its set still
-     * worn. Each "spends none" hit comes with the hurt cooldown over, which would drop it unspent anyway.
+     * shield's block spends none; in the cooldown a hit the seals let through opened (a Zenith fall rescue's fixed cost),
+     * a blow no bigger than it spends none either, and vanilla drops it. What a seal takes (the coordinator's decision
+     * R17): a hit from another entity, an attacker's blow or arrow; never a hit of no one (poison, a fall), the wearer's
+     * own arrow, a 0-amount hit, damage that bypasses invulnerability or effects (a Zenith fall rescue's fixed cost: still
+     * a fifth of the max health). The seals run at LOW: after the one-shot cap (HIGH: the boss's blow is capped first,
+     * then taken whole) and the stage ward (NORMAL), before the cap's backstop (LOWEST). The fourth seal spent, the player
+     * holds no attachment, its set still worn. Each "spends none" hit but those in a cooldown comes with the hurt cooldown
+     * over, which would drop it unspent anyway.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SEALS)
     public static void fourSealsAbsorbHits(GameTestHelper h) {
@@ -193,7 +194,17 @@ public final class AscendantStageTests {
             GearScoreTests.near(h, 1e6, AscendantAbilities.absorbs(p.damageSources().mobAttack(zombie), 1e6f), 1e-3, "any other: the whole hit");
             TitanStageTests.wearAscendant(p, 5);
             ArmorSets.syncBonuses(p);
+            tick(p);
+            CoreTests.eq(h, 0b1111, seals(p), "four seals ready");
             float full = p.getHealth();
+            FallRescue.pay(p); // a fixed cost the seals let through: vanilla's hurt cooldown opens with it as its last hit
+            float paid = full - p.getHealth();
+            h.assertTrue(paid > 0, "the fall rescue costs something: " + paid);
+            p.hurt(p.damageSources().mobAttack(zombie), paid);
+            CoreTests.eq(h, 0b1111, seals(p), "a zombie's blow no bigger than the cost, in the cooldown the cost opened, spends no seal");
+            CoreTests.eq(h, full - paid, p.getHealth(), "and vanilla drops it");
+            p.setHealth(full);
+            p.invulnerableTime = 0;
             p.setDeltaMovement(Vec3.ZERO);
             p.hurt(p.damageSources().mobAttack(zombie), 5);
             CoreTests.eq(h, full, p.getHealth(), "the first seal took the zombie's blow");
@@ -234,6 +245,10 @@ public final class AscendantStageTests {
             p.setHealth(full);
             p.invulnerableTime = 0;
             h.assertFalse(p.hurt(p.damageSources().fall(), 3), "a fall: the set refuses it");
+            LivingIncomingDamageEvent fall = new LivingIncomingDamageEvent(p, new DamageContainer(p.damageSources().fall(), 3));
+            AscendantAbilities.seals(fall);
+            GearScoreTests.near(h, 3, fall.getAmount(), 1e-6,
+                    "a fall is no seal's, of no one (the listener asked directly: the set's immunity refuses a fall before any listener)");
             CoreTests.eq(h, 0b1100, seals(p), "and it spends no seal");
             p.invulnerableTime = 0;
             Arrow own = new Arrow(EntityType.ARROW, h.getLevel());

@@ -12,7 +12,10 @@ Prints one line per check and "STAGE PROOF OK (<n> checks)"; exits 1 on any fail
 has stage IV/V bones is refused for that set (a failure): the proof needs the commit before the set's art. A texture
 whose PNG is not its geo's declared size (times the texel scale) is a failure too.
 
-python -I stage_proof.py BASE [set ...]      (run from the repository's root)
+python -I stage_proof.py BASE [set ...]                  (run from the repository's root)
+python -I stage_proof.py [BASE] set=SETBASE [set ...]     (a base per set; BASE serves the sets named without one)
+One base serves only the sets whose art comes after it: each set's pre-art base is the commit before its stage IV/V art
+(titan=e1b91112, imperial=ecc9c807; a set whose art is not committed yet: HEAD). Without a set, every set, with BASE.
 """
 import io
 import json
@@ -56,10 +59,32 @@ def footprints(geo, tw, th, k):
     return mask
 
 
+def plan(argv):
+    """The (set, base) pairs the arguments name: ``set=base`` tokens and bare set names, a leading BASE serving the bare
+    ones (and every set when none is named). An unknown set, or a set left without a base, stops the run."""
+    base, pairs = None, []
+    for i, a in enumerate(argv):
+        if "=" in a:
+            pairs.append(tuple(a.split("=", 1)))
+        elif a in SETS:
+            pairs.append((a, None))
+        elif i == 0:
+            base = a
+        else:
+            raise SystemExit(f"stage_proof.py: {a!r} is neither a set ({', '.join(SETS)}) nor set=BASE")
+    out = []
+    for key, b in pairs or [(k, None) for k in SETS]:
+        if key not in SETS:
+            raise SystemExit(f"stage_proof.py: no set {key!r} ({', '.join(SETS)})")
+        if not (b or base):
+            raise SystemExit(f"stage_proof.py: no base for {key}: give BASE first, or {key}=BASE")
+        out.append((key, b or base))
+    return out
+
+
 def main(argv):
-    base, keys = argv[0], argv[1:] or list(SETS)
     fails, checks = [], 0
-    for key in keys:
+    for key, base in plan(argv):
         gpath = f"{A}/geo/item/armor/{key}_armor.geo.json"
         apath = f"{A}/animations/item/armor/{key}_armor.animation.json"
         old_geo_text = text(blob(base, gpath))

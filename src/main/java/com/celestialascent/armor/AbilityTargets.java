@@ -80,15 +80,18 @@ public final class AbilityTargets {
     }
 
     /**
-     * Points {@code m} at {@code target} for {@code ticks}: a mob that targets through its brain ({@link #targetsThroughBrain})
-     * has the brain's attack target set, with that expiry; every other mob has its target set. Never a Warden: its anger
-     * picks its target. A known limit: a piglin's fight keeps only the target its own rules pick (StopAttackingIfTargetInvalid),
-     * so it drops what is set here on its next brain tick.
+     * Points {@code m} at {@code target}: its target field is set (Mob.setTarget), and for a mob that targets through its
+     * brain ({@link #targetsThroughBrain}) the brain's attack target too, with the expiry {@code ticks}, written after the
+     * field so that it holds. Both, as a goal mob may mirror its field into that memory, which a brain write alone would
+     * leave its goals ignoring; a vanilla brain mob reads no field, so setting it there changes nothing. Never a Warden:
+     * its anger picks its target. A known limit: a piglin's fight keeps only the target its own rules pick
+     * (StopAttackingIfTargetInvalid), so it drops what is set here on its next brain tick.
      */
     public static void setTarget(Mob m, LivingEntity target, long ticks) {
         if (m instanceof Warden) return;
-        if (targetsThroughBrain(m)) m.getBrain().setMemoryWithExpiry(MemoryModuleType.ATTACK_TARGET, target, ticks);
-        else m.setTarget(target);
+        boolean brain = targetsThroughBrain(m);
+        m.setTarget(target);
+        if (brain) m.getBrain().setMemoryWithExpiry(MemoryModuleType.ATTACK_TARGET, target, ticks);
     }
 
     /**

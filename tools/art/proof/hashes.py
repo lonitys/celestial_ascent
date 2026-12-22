@@ -6,8 +6,8 @@ is rewritten with a new timestamp whenever a provider's output changes, and the 
 
 The hashes compare one working copy with itself (before and after a regeneration), never two checkouts: they are of the
 bytes on disk, so line endings (core.autocrlf) and git-ignored leftovers differ from one checkout to another.
-Every folder must exist: a missing one stops the run (exit 1) rather than hash nothing. Prints each folder's count, then
-the total.
+Every folder must exist: a missing one stops the run (exit 1) rather than hash nothing, and so does a folder below one
+that cannot be read (os.walk would skip it silently). Prints each folder's count, then the total.
 python -I tools/art/proof/hashes.py OUT"""
 import hashlib
 import os
@@ -19,6 +19,11 @@ DIRS = ["src/main/resources/assets/celestialascent", "src/generated/resources", 
 CACHE = os.path.join(REPO, *"src/generated/resources/.cache".split("/"))   # datagen's own cache: see above
 
 
+def fail(err):
+    """os.walk's error handler: a folder it cannot list stops the run."""
+    raise err
+
+
 def main(out_path):
     missing = [d for d in DIRS if not os.path.isdir(os.path.join(REPO, *d.split("/")))]
     if missing:
@@ -26,7 +31,7 @@ def main(out_path):
     out = []
     for d in DIRS:
         n = len(out)
-        for root, dirs, files in os.walk(os.path.join(REPO, *d.split("/"))):
+        for root, dirs, files in os.walk(os.path.join(REPO, *d.split("/")), onerror=fail):
             dirs[:] = [x for x in dirs if os.path.join(root, x) != CACHE]
             for f in files:
                 p = os.path.join(root, f)

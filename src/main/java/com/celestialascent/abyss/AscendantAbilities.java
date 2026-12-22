@@ -89,16 +89,19 @@ public class AscendantAbilities implements ArmorAbility {
      */
     public static final int HURT_COOLDOWN = 10;
     /**
-     * When a seal last took a hit, per player, and that hit's amount ({@link #ABSORBED}): the cooldown that hit opened. The
-     * seals keep their own record, as vanilla's lastHurt holds the amount after the seal lowered it (0), not the hit's.
+     * When a seal last took a hit, per player, and how much of it the seal took ({@link #ABSORBED}): the cooldown that hit
+     * opened. For it the seals keep their own record, as vanilla's lastHurt then holds what the seal let through (0 for a
+     * hit taken whole), not the hit; a cooldown a landed hit opened is vanilla's own, with that hit as its lastHurt.
      */
     private static final PlayerStamps ABSORBED_AT = new PlayerStamps();
-    /** The amount of the hit a seal last took, per player ({@link #ABSORBED_AT}); cleared at logout ({@link #onLogout}). */
+    /** How much of a hit a seal last took, per player ({@link #ABSORBED_AT}); cleared at logout ({@link #onLogout}). */
     private static final Map<UUID, Float> ABSORBED = new HashMap<>();
     /**
      * The Crown's last answer ({@link #crownWearer}): the hit's source (by identity), its tick and its wearer. A hit on a mod
-     * boss asks for it in the boss's hurt (BossCounters.bossHit) and again once it landed ({@link #crownSpark}); a source is
-     * made for each hit, and an answer counts only within its tick. Cleared when the server stops ({@link #onServerStopped}).
+     * boss asks for it in the boss's hurt (BossCounters.bossHit) and again once it landed ({@link #crownSpark}). The answer
+     * depends only on the source's attacker (the ally) and the world, never on the victim, so a source that serves more
+     * than one hit in its tick (a sweep: Player.attack reuses one source for every target) is answered right too; an answer
+     * counts only within its tick. Cleared when the server stops ({@link #onServerStopped}).
      */
     private static @Nullable DamageSource askedSource;
     private static long askedAt;
@@ -196,7 +199,9 @@ public class AscendantAbilities implements ArmorAbility {
      * defences (NORMAL). The incoming-damage event fires before vanilla's shield and hurt cooldown, so a seal spends nothing
      * vanilla would drop: a hit a raised shield blocks is the shield's; for {@link #HURT_COOLDOWN} ticks after a hit a seal
      * took (while vanilla's invulnerableTime is above them, as vanilla's own cooldown runs), a hit no bigger than that one
-     * becomes 0 and a bigger one lets only its excess through, unabsorbed, as vanilla would have done. The same exceptions
+     * becomes 0 and a bigger one lets only its excess through, unabsorbed, as vanilla would have done; in a cooldown a hit
+     * that landed opened (the seals let it through: a fixed cost, a hit of no one, any hit with every seal spent), a hit no
+     * bigger than vanilla's lastHurt spends none and is left to vanilla, which drops it. The same exceptions
      * as the stage ward: damage that bypasses invulnerability, and fixed costs that bypass effects (the Zenith fall rescue),
      * pass. The seal is spent and back {@link #SEAL_RECHARGE} ticks later; a spent seal flashes.
      */
@@ -205,20 +210,23 @@ public class AscendantAbilities implements ArmorAbility {
         if (!(e.getEntity() instanceof ServerPlayer p) || e.getAmount() <= 0) return;
         DamageSource src = e.getSource();
         long now = p.level().getGameTime();
-        if (!src.is(DamageTypeTags.BYPASSES_COOLDOWN) && p.invulnerableTime > HURT_COOLDOWN && ABSORBED_AT.within(p, now, HURT_COOLDOWN)) {
+        boolean cooling = !src.is(DamageTypeTags.BYPASSES_COOLDOWN) && p.invulnerableTime > HURT_COOLDOWN;
+        if (cooling && ABSORBED_AT.within(p, now, HURT_COOLDOWN)) {
             float taken = ABSORBED.getOrDefault(p.getUUID(), 0f);
             e.setAmount(e.getAmount() <= taken ? 0 : e.getAmount() - taken);
             return;
         }
+        if (cooling && e.getAmount() <= p.lastHurt) return; // vanilla's own cooldown drops it
         if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || src.is(DamageTypeTags.BYPASSES_EFFECTS) || !fromAnother(p, src)) return;
         if (ArmorSets.fullSet(p) != SetId.ASCENDANT || ArmorStages.setStage(p) < 5 || p.isDamageSourceBlocked(src)) return;
         int seal = -1;
         for (int i = 0; i < 4 && seal < 0; i++) if (ready(p, i, now)) seal = i;
         if (seal < 0) return;
+        float taken = absorbs(src, e.getAmount());
         SPENT[seal].stamp(p, now);
         ABSORBED_AT.stamp(p, now);
-        ABSORBED.put(p.getUUID(), e.getAmount());
-        e.setAmount(e.getAmount() - absorbs(src, e.getAmount()));
+        ABSORBED.put(p.getUUID(), taken);
+        e.setAmount(e.getAmount() - taken);
         syncSeals(p);
         PlayerFx.send(p, Fx2.dome(p.position().add(0, 1, 0), 1.1, 8).material(Fx2.Material.LIGHT).color(SEAL_COLOR).with(Fx2.FLASH));
     }
@@ -318,6 +326,11 @@ public class AscendantAbilities implements ArmorAbility {
         LAST_SPARK.stamp(ally, now);
         PlayerFx.send(wearer, Fx2.dome(target.position().add(0, target.getBbHeight() * 0.6, 0), 0.5, 8)
                 .material(Fx2.Material.LIGHT).color(SPARK_COLOR).with(Fx2.FLASH));
+    }
+
+    /** Tests: the ally's last Crown spark, put at {@code at} (the spark's own stamp, nothing else). */
+    public static void sparkedAt(ServerPlayer ally, long at) {
+        LAST_SPARK.stamp(ally, at);
     }
 
     @Override
