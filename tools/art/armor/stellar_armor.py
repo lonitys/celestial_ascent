@@ -125,6 +125,7 @@ def build_model():
     for k, (y, L, ang) in enumerate(((4.0, 4, 26), (3.0, 3, 8))):
         sym(RB, LB, (-5.5, y, -0.3), (1, 1, L), "blade", rot=[ang, -16, 0], pivot=[-5.0, y + 0.5, -0.3], blade=3)
     build_stage_parts(m)
+    build_stage45_parts(m)
     return m
 
 
@@ -213,6 +214,66 @@ def build_stage_parts(m):
     sym(sr, sl, (-2.9, 1.1, 3.1), (1, 1, 2), "wgold")
     star_point(sr, (-2.4, 1.6, 6.2), 1.5)
     star_point(sl, (2.4, 1.6, 6.2), 1.5)
+
+
+def build_stage45_parts(m):
+    """Stages IV and V (created after every stage II/III bone, packed in the band below the I-III atlas). IV: white-gold
+    crown rays at the temples, armoured wing roots, great star plates on the pauldrons behind the stage II stars, star
+    plates on the thighs and star crosses on the shins behind the boot stars. V: starlight - a second, wider
+    constellation ring behind the halo, stars at the wing tips, and a 1-texel line of starlight along the pauldron
+    ridges, the belt, the leg belts and the boot cuffs (lit5, laid at least 0.12 px over each trim)."""
+    # ------------------------------------------------------------------ helmet
+    # stage 4: two tall white-gold rays rising from the temples, behind the diadem
+    cr = stage_bone(m, "stage4_crownRays", "armorHead", (0, 31.0, -2.6))
+    for side in (-1, 1):
+        cr.spike((4.6 * side, 31.0, -2.6), (0.42 * side, 1.0, 0.12), 6, 2, "ray", segs=[0.5, 0.6], taper=0.5)
+        cr.spike((3.0 * side, 32.4, -3.6), (0.2 * side, 1.0, 0.0), 4, 2, "ray", segs=[0.5, 0.6], taper=0.5)
+    # stage 5: a second constellation ring, wider than the stage III halo, of six star sprites (it turns the other way)
+    cn = stage_bone(m, "stage5_constellation", "armorHead", (0, 31.5, 7.6))
+    R = 6.4
+    for k in range(6):
+        a = math.radians(k * 60.0 + 30.0)
+        cx, cy = round(R * math.sin(a), 3), round(31.5 + R * math.cos(a), 3)
+        cube(cn, (cx - 1.5, cy - 1.5, 7.6), (3, 3, 0), "sprite", plane="north", tier=1)
+    for k in range(12):
+        a = k * 30.0
+        cx, cy = R * math.sin(math.radians(a)), 31.5 + R * math.cos(math.radians(a))
+        cube(cn, (cx - 0.5, cy - 0.5, 7.3), (1, 1, 1), "ring", rot=[0, 0, a], pivot=[cx, cy, 7.8])
+
+    # ------------------------------------------------------------------ chestplate
+    # stage 4: armoured wing roots - white-gold plates over the wing mount, a star gem in each
+    wr = stage_bone(m, "stage4_wingRoots", "armorBody", (0, 21.0, 4.4))
+    sym(wr, wr, (-3.6, 18.2, 3.6), (2, 5, 2), "wgold")
+    sym_boxc(wr, wr, (-2.6, 21.0, 5.7), (1, 1, 1), "gem", rot=[0, 0, 45], inflate=0.12)
+    # stage 4: great star plates on the pauldrons, behind the stage II stars (their points show all round them)
+    gr, gl = stage_pair(m, "stage4_greatStar", "Arm", (-10.4, 23.0, 0))
+    sym_octagram(gr, gl, (-10.4, 23.0, 0.0), 6, "x", gem=False)
+    # stage 5: a line of starlight along each pauldron ridge's crest and the belt's upper rim
+    lr, ll = stage_pair(m, "stage5_litRidge", "Arm", (-7.5, 25.3, 0))
+    sym(lr, ll, (-8.0, 24.8, -3.5), (1, 1, 7), "lit5", inflate=0.12, edges=("top",), caps=False)
+    lb = stage_bone(m, "stage5_litBelt", "armorBody", (0, 12.8, 0))
+    cube(lb, (-5, 12.3, -3.6), (10, 1, 7), "lit5", inflate=0.12, edges=("top",), caps=False)
+    # stage 5: stars at the wing tips, just behind the wing's plane (they flap with the wings)
+    for side, nm in ((-1, "R"), (1, "L")):
+        ws = stage_bone(m, f"stage5_wingStar{nm}", f"wing{nm}", (8.6 * side, 29.6, 4.75))
+        sprite_star(ws, (8.6 * side, 29.6, 4.75), 3, tier=0)
+
+    # ------------------------------------------------------------------ leggings
+    # stage 4: star plates on the outer thighs
+    tr, tl = stage_pair(m, "stage4_thighStar", "Leg", (-5.6, 7.6, 0))
+    sym_octagram(tr, tl, (-5.7, 7.6, 0.0), 3, "x", gem=False)
+    # stage 5: the leg belts framed by two lines of starlight
+    lgr, lgl = stage_pair(m, "stage5_litLegBelt", "Leg", (-2.5, 11.4, 0))
+    sym(lgr, lgl, (-5.0, 10.4, -3.5), (5, 2, 7), "lit5", inflate=0.13, edges=("top", "bottom"), caps=False)
+
+    # ------------------------------------------------------------------ boots
+    # stage 4: a star cross of rays on each shin, behind the boot star (its rays reach out past the star's points)
+    sr, sl = stage_pair(m, "stage4_shinCross", "Boot", (-2.4, 2.8, -4.0))
+    sym_boxc(sr, sl, (-2.4, 2.6, -3.95), (1, 5, 1), "ray")
+    sym_boxc(sr, sl, (-2.4, 2.8, -3.8), (4, 1, 1), "ray")
+    # stage 5: a line of starlight along each boot cuff's upper rim
+    cr5, cl5 = stage_pair(m, "stage5_litCuff", "Boot", (-2.5, 5.7, 0))
+    sym(cr5, cl5, (-5.1, 5.2, -3.5), (5, 1, 7), "lit5", inflate=0.22, edges=("top",), caps=False)
 
 
 # =============================================================================== shaders
@@ -484,7 +545,8 @@ def make_shaders():
         return rgb, 255, glow
 
     return {"navy": navy, "helm": helm, "visor": visor, "wgold": wgold, "gem": gem, "star": star, "ray": ray,
-            "blade": blade, "sprite": sprite, "ring": ring, "wingplane": wingplane}
+            "blade": blade, "sprite": sprite, "ring": ring, "wingplane": wingplane,
+            "lit5": M.rim_line(STAR, (255, 255, 255))}    # stage V: a 1-texel line of starlight on a trim
 
 
 # =============================================================================== animation
@@ -502,6 +564,7 @@ def build_clips():
     c.f("stage3_wingLowerR", "rotation", lambda t: [0, 7.0 * (0.5 + 0.5 * math.sin(w * 2 * t - 0.8)), 0])
     c.f("stage3_wingLowerL", "rotation", lambda t: [0, -7.0 * (0.5 + 0.5 * math.sin(w * 2 * t - 0.8)), 0])
     c.f("stage3_halo", "rotation", lambda t: [0, 0, 60.0 * t / T])         # 6-fold halo: seamless loop
+    c.f("stage5_constellation", "rotation", lambda t: [0, 0, -60.0 * t / T])  # the wider ring turns the other way
     return [c]
 
 
