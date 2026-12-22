@@ -5,16 +5,20 @@ GeckoLib bakes both quads; if one face is transparent the plane vanishes from th
 (it skips texels of low alpha, so the opaque twin always wins). Pairs with one face empty, or whose counts differ by more
 than a quarter, are suspicious (a stage IV/V plane too).
 
-Coplanar faces: two faces of different cubes that move as one that face the same way, whose planes lie within 0.05 px of
-each other and whose polygons overlap with an area (their common part wider than 0.05 px every way: cubes that only touch
-along a line do not count), in the rest pose (bone and cube rotations and inflate included: rotated cubes are compared as
-world-space polygons). In game the depth buffer cannot tell such faces apart, so they flicker (z-fighting), which the
-software previews do not show. Cubes move as one under the same main bone (the eight armour bones, whose parts move
-together) and across a leg and its boot (GeckoLib's armour renderer sets both from the same leg of the player model).
-Under one main bone transparent texels are not asked, a rule that needs no texture. A leg's pair with its boot belongs to
-two pieces, drawn together only when both are worn: it fails when both faces have an opaque texel in their overlap (in
-any of the set's textures), and is a warning otherwise, since a face with nothing to draw there cannot flicker. Only
-pairs with a cube of a stage IV/V bone count: stage I-III's own pairs are frozen content. A part is laid more than
+Coplanar faces: two faces of different cubes that face the same way, whose planes lie within 0.05 px of each other and
+whose polygons overlap with an area (their common part wider than 0.05 px every way: cubes that only touch along a line
+do not count), in the rest pose (bone and cube rotations and inflate included: rotated cubes are compared as world-space
+polygons). In game the depth buffer cannot tell such faces apart, so they flicker (z-fighting), which the software
+previews do not show. Three tiers, by how the two cubes move:
+- as one, under the same main bone (the eight armour bones, whose parts move together): always a failure, a rule that
+  asks no texel;
+- as one, across a leg and its boot (GeckoLib's armour renderer sets both from the same leg of the player model): two
+  pieces, drawn together only when both are worn; a failure when both faces have an opaque texel in their overlap (in
+  any of the set's textures), a warning otherwise, since a face with nothing to draw there cannot flicker;
+- lined up in the rest pose only: the head with the body (an armour stand's default pose, a player looking straight
+  ahead) and the right leg with the left, each with its boot (a player standing still); a warning when both faces have
+  an opaque texel in their overlap, nothing otherwise, since the parts move apart in play.
+Only pairs with a cube of a stage IV/V bone count: stage I-III's own pairs are frozen content. A part is laid more than
 0.05 px off its neighbour's plane, the check's threshold (0.1 px where it can; a nudge, armorlib.Cube).
 
 python -I tools/art/armor/plane_scan.py [ASSETS_DIR] (run from the repository's root); exit 1 when any plane pair is
@@ -23,6 +27,7 @@ import json
 import math
 import os
 import sys
+from collections import namedtuple
 
 import numpy as np
 from PIL import Image
@@ -137,11 +142,17 @@ def width(poly):
 # GeckoLib's armour renderer sets each main bone from one part of the player model, the boots from the legs: a boot's
 # cubes move with its leg's
 PART = {"armorRightBoot": "armorRightLeg", "armorLeftBoot": "armorLeftLeg"}
+# The parts that line up in the rest pose only, by group (keyed by part, so a boot goes with its leg), and how far the
+# renderer stands each part off the geo's place there, in px along x: the player model's legs stand at x = +-1.9, the
+# armour's at +-2 (the right leg on the -x side), so each is drawn 0.1 px nearer the middle.
+REST = {"armorHead": "the head and the body (an armour stand)", "armorBody": "the head and the body (an armour stand)",
+        "armorRightLeg": "the right and the left leg (standing still)",
+        "armorLeftLeg": "the right and the left leg (standing still)"}
+REST_SHIFT = {"armorRightLeg": 0.1, "armorLeftLeg": -0.1}
 
-
-def texture_width(key):
-    with open(os.path.join(A, "geo", "item", "armor", f"{key}_armor.geo.json"), encoding="utf-8") as f:
-        return json.load(f)["minecraft:geometry"][0]["description"]["texture_width"]
+# A face of a cube: its bone, the cube's index in it, the face's name, its corners (4, 3) in the rest pose, its unit
+# normal and plane offset, its main bone and its UV rect
+Face = namedtuple("Face", "bone cube face corners normal offset main rect")
 
 
 def part(main_bone):
@@ -180,67 +191,84 @@ def opaque_at(corners, rect, tex, k, pts):
 
 
 def coplanar(key):
-    """The stage IV/V pairs of same-facing, overlapping faces of different cubes that move as one (one main bone, or a
-    leg and its boot), planes within GAP: (failing pairs, warnings). A leg's pair with its boot is a warning unless both
-    faces have an opaque texel in the overlap, in one of the set's textures."""
+    """The stage IV/V pairs of same-facing, overlapping faces of different cubes, planes within GAP, by tier (see the
+    module): (failing pairs, leg/boot warnings, rest-pose warnings), each a list of (face, face, gap, width, what)."""
     geo = gp.load_geo(os.path.join(A, "geo", "item", "armor", f"{key}_armor.geo.json"))
     mats = gp.bone_matrices(geo)
     parent = {b["name"]: b.get("parent") for b in geo["bones"]}
     texes = [texture(key, var) for var in SETS[key]]
-    scales = [t.shape[1] // texture_width(key) for t in texes]   # texels a UV unit
+    scales = [t.shape[1] // geo["tw"] for t in texes]   # texels a UV unit
 
     def main(n):
         while parent.get(n) in parent:
             n = parent[n]
         return n
 
-    faces = []   # (bone, cube index, face, corners (4, 3), unit normal, plane offset, main bone, uv rect)
+    faces = []
     for b in geo["bones"]:
+        mb = main(b["name"])
+        shift = np.array([REST_SHIFT.get(part(mb), 0.0), 0.0, 0.0])   # one per part: its own pairs keep their places
         for ci, c in enumerate(b.get("cubes", [])):
             for face, pw, _uv, r, n in gp.cube_faces(c, gp.cube_matrix(mats[b["name"]], c)):
                 if np.linalg.norm(np.cross(pw[1] - pw[0], pw[3] - pw[0])) > 1e-9:
-                    faces.append((b["name"], ci, face, pw, n, float(n @ pw[0]), main(b["name"]), r))
-    normals = np.array([f[4] for f in faces])
-    offsets = np.array([f[5] for f in faces])
-    hits, warned = [], []
-    for i, (bn, ci, face, pw, n, d, mb, r) in enumerate(faces):
-        near = np.nonzero((normals @ n > 1 - 1e-6) & (np.abs(offsets - d) <= GAP + 1e-6))[0]
+                    pw = pw + shift
+                    faces.append(Face(b["name"], ci, face, pw, n, float(n @ pw[0]), mb, r))
+    normals = np.array([f.normal for f in faces])
+    offsets = np.array([f.offset for f in faces])
+    hits, warned, rest = [], [], []
+    for i, f in enumerate(faces):
+        near = np.nonzero((normals @ f.normal > 1 - 1e-6) & (np.abs(offsets - f.offset) <= GAP + 1e-6))[0]
         for j in near:
-            bn2, cj, face2, pw2, mb2, r2 = faces[j][0], faces[j][1], faces[j][2], faces[j][3], faces[j][6], faces[j][7]
-            if j <= i or (bn2, cj) == (bn, ci) or part(mb2) != part(mb) or not (late(bn) or late(bn2)):
+            g = faces[j]
+            if j <= i or (g.bone, g.cube) == (f.bone, f.cube) or not (late(f.bone) or late(g.bone)):
                 continue
-            e1 = (pw[1] - pw[0]) / np.linalg.norm(pw[1] - pw[0])
-            e2 = np.cross(n, e1)
-            project = lambda q: np.stack([(q - pw[0]) @ e1, (q - pw[0]) @ e2], axis=-1)  # noqa: E731
-            flat = lambda q: ccw(project(q))  # noqa: E731
-            common = clip(flat(pw2), flat(pw))
+            one = part(g.main) == part(f.main)
+            lined = not one and REST.get(part(f.main)) is not None and REST.get(part(f.main)) == REST.get(part(g.main))
+            if not (one or lined):
+                continue
+            e1 = (f.corners[1] - f.corners[0]) / np.linalg.norm(f.corners[1] - f.corners[0])
+            e2 = np.cross(f.normal, e1)
+            project = lambda q: np.stack([(q - f.corners[0]) @ e1, (q - f.corners[0]) @ e2], axis=-1)  # noqa: E731
+            common = clip(ccw(project(g.corners)), ccw(project(f.corners)))
             wide = width(common)
             if wide <= OVERLAP:
                 continue
-            hit = (bn, ci, face, bn2, cj, face2, abs(offsets[j] - d), wide)
-            if mb2 == mb:
-                hits.append(hit)
+            gap = abs(g.offset - f.offset)
+            if g.main == f.main:
+                hits.append((f, g, gap, wide, None))
                 continue
+            # each face opaque somewhere in the overlap, asked one face at a time: it errs strict (a texel of one face
+            # beside, not over, a texel of the other still counts)
             pts = samples(ccw(common))
-            both = any(opaque_at(project(pw), r, t, k, pts) and opaque_at(project(pw2), r2, t, k, pts)
-                       for t, k in zip(texes, scales))
-            (hits if both else warned).append(hit)
-    return hits, warned
+            both = any(opaque_at(project(f.corners), f.rect, t, k, pts)
+                       and opaque_at(project(g.corners), g.rect, t, k, pts) for t, k in zip(texes, scales))
+            if one:
+                (hits if both else warned).append((f, g, gap, wide, None))
+            elif both:
+                rest.append((f, g, gap, wide, REST[part(f.main)]))
+    return hits, warned, rest
+
+
+def name(face):
+    return f"{face.bone}#{face.cube} {face.face}"
 
 
 close = warn = 0
 for key in SETS:
-    hits, warned = coplanar(key)
-    for bn, ci, face, bn2, cj, face2, gap, wide in hits:
-        print(f"COPLANAR {key} {bn}#{ci} {face} ~ {bn2}#{cj} {face2}: {gap:.3f} px apart, {wide:.2f} px wide")
-    for bn, ci, face, bn2, cj, face2, gap, wide in warned:
-        print(f"WARNING {key} {bn}#{ci} {face} ~ {bn2}#{cj} {face2}: {gap:.3f} px apart, {wide:.2f} px wide, a leg and its "
-              f"boot with no opaque texel on both faces in the overlap")
-    exact = sum(1 for h in hits if h[6] < 1e-6)
+    hits, warned, rest = coplanar(key)
+    for f, g, gap, wide, _ in hits:
+        print(f"COPLANAR {key} {name(f)} ~ {name(g)}: {gap:.3f} px apart, {wide:.2f} px wide")
+    for f, g, gap, wide, _ in warned:
+        print(f"WARNING {key} {name(f)} ~ {name(g)}: {gap:.3f} px apart, {wide:.2f} px wide, a leg and its boot "
+              f"with no opaque texel on both faces in the overlap")
+    for f, g, gap, wide, what in rest:
+        print(f"WARNING {key} {name(f)} ~ {name(g)}: {gap:.3f} px apart, {wide:.2f} px wide, both faces opaque in the "
+              f"overlap, lined up in the rest pose only: {what}")
+    exact = sum(1 for h in hits if h[2] < 1e-6)
     print(f"{key}: {len(hits)} coplanar stage IV/V face pairs ({exact} exact, {len(hits) - exact} near), "
-          f"{len(warned)} warning(s)")
+          f"{len(warned) + len(rest)} warning(s) ({len(warned)} leg/boot, {len(rest)} rest pose)")
     close += len(hits)
-    warn += len(warned)
+    warn += len(warned) + len(rest)
 print(f"{close} coplanar stage IV/V face pairs (moving as one, same facing, planes within {GAP} px, overlapping), "
       f"{warn} warning(s)")
 sys.exit(1 if bad or close else 0)

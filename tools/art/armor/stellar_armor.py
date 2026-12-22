@@ -243,9 +243,10 @@ def build_stage45_parts(m):
         cube(cn, (cx - 0.5, cy - 0.5, 7.3), (1, 1, 1), "ring", rot=[0, 0, a], pivot=[cx, cy, 7.8])
 
     # ------------------------------------------------------------------ chestplate
-    # stage 4: armoured wing roots - white-gold plates over the wing mount, a star gem in each
+    # stage 4: armoured wing roots - white-gold plates over the wing mount, a star gem in each; their backs laid 0.1 px
+    # inside the helmet's neck guard, whose back they would meet in one plane with the head straight (an armour stand)
     wr = stage_bone(m, "stage4_wingRoots", "armorBody", (0, 21.0, 4.4))
-    sym(wr, wr, (-3.6, 18.2, 3.6), (2, 5, 2), "wgold")
+    sym(wr, wr, (-3.6, 18.2, 3.6), (2, 5, 2), "wgold", nudge=(0, 0, -0.1))
     sym_boxc(wr, wr, (-2.6, 21.0, 5.7), (1, 1, 1), "gem", rot=[0, 0, 45], inflate=0.12)
     # stage 4: great star plates on the pauldrons, behind the stage II stars (their points show all round them)
     gr, gl = stage_pair(m, "stage4_greatStar", "Arm", (-10.4, 23.0, 0))

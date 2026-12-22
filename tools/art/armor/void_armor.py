@@ -178,12 +178,15 @@ def build_stage45_parts(m):
     vc = stage_bone(m, "stage4_shardCrown", "armorHead", (0, 33.0, 3.4))
     for x, L, lean in ((-3.9, 4, 0.25), (-1.4, 6, 0.4), (1.4, 6, 0.4), (3.9, 4, 0.25)):
         vc.spike((x, 32.8, 3.4), (0.1 * x, 1.0, lean), L, 2, "shard", segs=[0.62, 0.45], side=-1 if x < 0 else 1)
-    # stage 5: a ring of spectral shards circling the head (it spins in the idle clip)
+    # stage 5: a ring of spectral shards circling the head (it spins in the idle clip), each with a glowing tip texel.
+    # Its path crosses the stage II brim spikes and the crown's outer shards on purpose: the ring is spectral, the
+    # crown a dense crystal cluster, and the shards passing through it read as part of it.
     rg = stage_bone(m, "stage5_shardRing", "armorHead", (0, 34.2, 0))
     for k in range(8):
         a = math.radians(k * 45.0 + 22.5)
         sa, ca = math.sin(a), math.cos(a)
-        cross_sprite(rg, (round(6.2 * sa, 3), 33.4, round(6.2 * ca, 3)), (0.2 * sa, 1.0, 0.2 * ca), 4, 2, "sshard")
+        cross_sprite(rg, (round(6.2 * sa, 3), 33.4, round(6.2 * ca, 3)), (0.2 * sa, 1.0, 0.2 * ca), 4, 2, "sshard",
+                     tip_texel=True)
 
     # ------------------------------------------------------------------ chestplate
     # stage 4: great rift pauldrons - a cracked void plate over each shoulder, behind the stage III ghost shield (which
@@ -215,12 +218,12 @@ def build_stage45_parts(m):
     # stage 4: obsidian shard blades rising up the front of the shins
     sr, sl = stage_pair(m, "stage4_shinBlade", "Boot", (-2.4, 4.0, -3.9))
     sym_spike(sr, sl, (-2.4, 4.0, -3.9), (0, 1.0, -0.45), 5, 2, "shard", segs=[0.62, 0.45])
-    # stage 5: a line of magenta light along each boot cuff's upper rim
-    # (the boot and the leg's plate under the cuff are wider than it, and not quite mirror images: each line clears
-    # every face it lies along by at least 0.1 px)
+    # stage 5: a line of magenta light along each boot cuff's upper rim, mirrored: each clears every face it lies along
+    # by at least 0.1 px (the boot and the leg's plate under the cuff are wider than it). Between the feet the two lines
+    # meet in one plane whenever the legs stand still, so they stand 0.1 px apart in depth (a nudge each).
     cr, cl = stage_pair(m, "stage5_litCuff", "Boot", (-2.3, 6.6, 0))
-    cube(cr, (-4.75, 4.6, -3.6), (5, 2, 7), "lit5", inflate=0.31, edges=("top",), caps=False, side=-1)
-    cube(cl, (-0.02, 4.6, -3.6), (5, 2, 7), "lit5", inflate=0.31, edges=("top",), caps=False, side=1)
+    right, left = sym(cr, cl, (-4.75, 4.6, -3.6), (5, 2, 7), "lit5", inflate=0.36, edges=("top",), caps=False)
+    right.params["nudge"], left.params["nudge"] = (0, 0, -0.05), (0, 0, 0.05)
 
 
 # =============================================================================== shaders
@@ -373,6 +376,12 @@ def make_shaders():
         ridge = inside & (np.abs(u) < 1.0 / tw + 1e-6) & (t > 0.15)
         rgb[ridge] = CRACK[2]
         tip = inside & (t > 0.86)
+        if prm.get("tip_texel") and inside.any() and not tip.any():
+            # a shard too slim to reach the tip band: its highest texel is its tip; of two side by side, the one further
+            # along +x/+z, a place rather than a texel index, so a plane's twin faces mark the same texel
+            idx = np.flatnonzero(inside)
+            q = np.round(ctx.p[idx], 4)
+            tip[idx[np.lexsort((q[:, 0] + q[:, 2], q[:, 1]))[-1]]] = True
         rgb[tip] = CRACK[4]
         glow = ridge | tip
         return rgb, np.where(inside, 255, 0), glow

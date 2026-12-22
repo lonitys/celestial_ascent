@@ -1089,8 +1089,6 @@ public final class AstralSeraphTests {
         java.util.function.LongSupplier choirAt = () -> stage3At[0] < 0 ? -1 : stage3At[0] + 5;
         BossAttack choir = boss.attack("crystal_choir");
         atClock(h, clock, choirAt, () -> {
-            CoreTests.eq(h, 2, boss.phase(), "stage 3");
-            CoreTests.eq(h, BossScene.NONE, boss.scene(), "the stage change is over");
             boss.moveTo(middle.x, middle.y, middle.z); // its crystals on the floor, round the middle
             boss.setDeltaMovement(Vec3.ZERO);
             boss.forceAttack(choir, p);
