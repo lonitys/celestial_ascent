@@ -60,7 +60,7 @@ public class LangGenDe extends LanguageProvider {
         de("itemGroup.celestialascent", "Celestial Ascent");
         de("key.categories.celestialascent", "Celestial Ascent");
         de("key.celestialascent.ability", "Rüstungsfähigkeit");
-        de("key.celestialascent.toggle", "Rüstungseffekt umschalten");
+        de("key.celestialascent.toggle", "Zweite Rüstungsfähigkeit");
 
         // ---- economy ----
         de("item.celestialascent.copper_aster", "Kupferaster");

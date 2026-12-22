@@ -60,7 +60,7 @@ public class LangGen extends LanguageProvider {
         add("itemGroup.celestialascent", "Celestial Ascent");
         add("key.categories.celestialascent", "Celestial Ascent");
         add("key.celestialascent.ability", "Armor Ability");
-        add("key.celestialascent.toggle", "Armor Toggle");
+        add("key.celestialascent.toggle", "Second Armor Ability");
 
         // ---- economy ----
         for (CoinTier t : CoinTier.values()) add(Economy.coin(t), title(t.id));
