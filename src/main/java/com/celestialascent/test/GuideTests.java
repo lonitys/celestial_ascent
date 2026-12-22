@@ -648,7 +648,7 @@ public final class GuideTests {
     }
 
     /** The priority of a {@code LivingIncomingDamageEvent} listener ({@code owner.method}, its {@link SubscribeEvent}). */
-    private static EventPriority priority(Class<?> owner, String method) {
+    static EventPriority priority(Class<?> owner, String method) {
         try {
             SubscribeEvent sub = owner.getMethod(method, LivingIncomingDamageEvent.class).getAnnotation(SubscribeEvent.class);
             if (sub == null) throw new IllegalStateException(owner.getSimpleName() + "." + method + " has no @SubscribeEvent");

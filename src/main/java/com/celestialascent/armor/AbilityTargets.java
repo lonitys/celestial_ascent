@@ -68,29 +68,43 @@ public final class AbilityTargets {
     }
 
     /**
-     * Whether {@code m} keeps its target in its brain (its brain holds an attack target: hoglins, zoglins, piglins, breezes
-     * read it as their target, Mob.getTargetFromBrain), where Mob.setTarget does not reach it.
+     * Whether {@code m} targets through its brain, as vanilla's brain mobs do (hoglins, zoglins, piglins, breezes: their
+     * target is the brain's attack target, Mob.getTargetFromBrain), where Mob.setTarget does not reach it: its brain
+     * registers an attack target and its target is that memory's value. A mob that registers the memory but targets
+     * through its goals (a modded one) targets through its target field.
      */
-    private static boolean brainTarget(Mob m) {
-        return m.getBrain().checkMemory(MemoryModuleType.ATTACK_TARGET, MemoryStatus.REGISTERED);
+    private static boolean targetsThroughBrain(Mob m) {
+        LivingEntity t = m.getTarget();
+        return t != null && m.getBrain().checkMemory(MemoryModuleType.ATTACK_TARGET, MemoryStatus.REGISTERED)
+                && m.getBrain().isMemoryValue(MemoryModuleType.ATTACK_TARGET, t);
     }
 
     /**
-     * Points {@code m} at {@code target} for {@code ticks}: a mob that keeps its target in its brain has the brain's attack
-     * target set, with that expiry; every other mob has its target set. Never a Warden: its anger picks its target.
+     * Points {@code m} at {@code target} for {@code ticks}: a mob that targets through its brain ({@link #targetsThroughBrain})
+     * has the brain's attack target set, with that expiry; every other mob has its target set. Never a Warden: its anger
+     * picks its target. A known limit: a piglin's fight keeps only the target its own rules pick (StopAttackingIfTargetInvalid),
+     * so it drops what is set here on its next brain tick.
      */
     public static void setTarget(Mob m, LivingEntity target, long ticks) {
         if (m instanceof Warden) return;
-        if (brainTarget(m)) m.getBrain().setMemoryWithExpiry(MemoryModuleType.ATTACK_TARGET, target, ticks);
+        if (targetsThroughBrain(m)) m.getBrain().setMemoryWithExpiry(MemoryModuleType.ATTACK_TARGET, target, ticks);
         else m.setTarget(target);
     }
 
     /**
-     * Drops {@code m}'s target: its target, and for a mob that keeps it in its brain the brain's attack target too, which
-     * Mob.setTarget alone leaves (a hoglin would go on attacking). A Warden's memory stays: its anger picks its target.
+     * Drops {@code m}'s target: its target, and for a mob that targets through its brain the brain's attack target too
+     * ({@link #dropBrainTarget}), which Mob.setTarget alone leaves (a hoglin would go on attacking).
      */
     public static void dropTarget(Mob m) {
         m.setTarget(null);
-        if (!(m instanceof Warden) && brainTarget(m)) m.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
+        dropBrainTarget(m);
+    }
+
+    /**
+     * Erases the brain's attack target of a mob that targets through its brain ({@link #targetsThroughBrain}); nothing on
+     * any other mob. A Warden's memory stays: its anger picks its target.
+     */
+    public static void dropBrainTarget(Mob m) {
+        if (!(m instanceof Warden) && targetsThroughBrain(m)) m.getBrain().eraseMemory(MemoryModuleType.ATTACK_TARGET);
     }
 }

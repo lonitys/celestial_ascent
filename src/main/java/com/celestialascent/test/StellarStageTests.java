@@ -128,26 +128,35 @@ public final class StellarStageTests {
 
     /**
      * Supernova (H at set stage V): 6 to every monster within 6 blocks, 3 s of Blindness and no target, none taken meanwhile
-     * (a blinded mob's target may still be dropped; a mob the nova missed takes one as ever); a mob that keeps its target in
-     * its brain (a hoglin, its AI running, its brain's attack target set by hand) loses it too and takes none for the 3 s;
-     * a LIGHT ring of starlight; 40 s of cooldown; nothing at IV. The cleanup runs however the test ends.
+     * (a blinded mob's target may still be dropped; a mob the nova missed takes one as ever); a herd of two hoglins (their AI
+     * running; each one's brain's attack target, and the herd its sensor sees, set by hand) loses its targets too, though a
+     * hoglin's hurt sets its brain's target and the herd's on whoever hurt it (HoglinAi: the nova hurts every monster first,
+     * then blinds), and takes none for the 3 s, also when the player hits one again (its hurt writes its brain's target past
+     * every target event; the blind's hold erases it before the hoglin's next tick); a LIGHT ring of starlight; 40 s of
+     * cooldown; nothing at IV. One flat schedule, registered at setup; the cleanup runs however the test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = STELLAR, timeoutTicks = 100)
     public static void supernovaBlindsTheMonstersAround(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
         Zombie near = h.spawn(EntityType.ZOMBIE, new BlockPos(5, 2, 8)), far = h.spawn(EntityType.ZOMBIE, new BlockPos(0, 2, 8));
-        Hoglin hoglin = h.spawn(EntityType.HOGLIN, new BlockPos(11, 2, 8));
+        Hoglin hoglin = h.spawn(EntityType.HOGLIN, new BlockPos(11, 2, 8)), herd = h.spawn(EntityType.HOGLIN, new BlockPos(12, 2, 11));
+        List<Hoglin> hoglins = List.of(hoglin, herd);
         TrialTestKit.afterTest(h, () -> {
             CoreTests.removePlayers(h, p);
             near.discard();
             far.discard();
-            hoglin.discard();
+            for (Hoglin g : hoglins) g.discard();
         });
         near.setNoAi(true);
         far.setNoAi(true);
-        hoglin.setImmuneToZombification(true);
         near.setTarget(p);
-        hoglin.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, p); // its target is its brain's (Mob.getTargetFromBrain)
+        for (Hoglin g : hoglins) {
+            g.setImmuneToZombification(true);
+            g.getBrain().setMemory(MemoryModuleType.ATTACK_TARGET, p); // its target is its brain's (Mob.getTargetFromBrain)
+        }
+        // The herd each one's sensor sees: a hoglin's hurt calls it in on its attacker (HoglinAi.broadcastAttackTarget).
+        hoglin.getBrain().setMemory(MemoryModuleType.NEAREST_VISIBLE_ADULT_HOGLINS, List.of(herd));
+        herd.getBrain().setMemory(MemoryModuleType.NEAREST_VISIBLE_ADULT_HOGLINS, List.of(hoglin));
         CoreTests.eq(h, p, hoglin.getTarget(), "the hoglin targets the player");
         wearStellar(p, 4);
         ArmorSets.onKey(p, 0);
@@ -158,8 +167,10 @@ public final class StellarStageTests {
         GearScoreTests.near(h, 14, near.getHealth(), 1e-4, "6 within 6 blocks");
         CoreTests.eq(h, 20f, far.getHealth(), "8 blocks off: untouched");
         h.assertTrue(near.hasEffect(MobEffects.BLINDNESS) && near.getTarget() == null, "blinded: Blindness, no target");
-        h.assertTrue(hoglin.hasEffect(MobEffects.BLINDNESS) && hoglin.getTarget() == null,
-                "the hoglin blinded too, its brain's attack target dropped: " + hoglin.getTarget());
+        for (Hoglin g : hoglins) {
+            h.assertTrue(g.hasEffect(MobEffects.BLINDNESS) && g.getTarget() == null,
+                    "both hoglins of the herd blinded too, their brain's attack targets dropped after every hurt: " + g.getTarget());
+        }
         near.setTarget(p);
         h.assertTrue(near.getTarget() == null, "no new target while blinded");
         h.assertFalse(CommonHooks.onLivingChangeTarget(near, null, LivingChangeTargetEvent.LivingTargetType.MOB_TARGET).isCanceled(),
@@ -174,9 +185,18 @@ public final class StellarStageTests {
         GearScoreTests.near(h, 14, near.getHealth(), 1e-4, "cooldown: no second nova");
         CoreTests.eq(h, after, PlayerFx.sentBy(p).size(), "and no second look");
         CoreTests.eq(h, 800, StellarAbilities.NOVA_COOLDOWN, "40 s");
-        h.runAfterDelay(20, () -> h.assertTrue(hoglin.getTarget() == null, "1 s on: the hoglin's brain took no new target: " + hoglin.getTarget()));
-        h.runAfterDelay(StellarAbilities.NOVA_BLIND - 1, () -> h.assertTrue(hoglin.getTarget() == null,
-                "nor during the whole 3 s: " + hoglin.getTarget()));
+        h.runAfterDelay(20, () -> {
+            for (Hoglin g : hoglins) h.assertTrue(g.getTarget() == null, "1 s on: no hoglin's brain took a new target: " + g.getTarget());
+            hoglin.invulnerableTime = 0;
+            hoglin.hurt(p.damageSources().playerAttack(p), 1);
+            CoreTests.eq(h, p, hoglin.getTarget(), "the player hits a blinded hoglin again: its hurt writes its brain's target");
+        });
+        h.runAfterDelay(21, () -> {
+            for (Hoglin g : hoglins) h.assertTrue(g.getTarget() == null, "a tick later the blind holds, for the herd too: " + g.getTarget());
+        });
+        h.runAfterDelay(StellarAbilities.NOVA_BLIND - 1, () -> {
+            for (Hoglin g : hoglins) h.assertTrue(g.getTarget() == null, "nor during the whole 3 s: " + g.getTarget());
+        });
         h.runAfterDelay(StellarAbilities.NOVA_BLIND + 1, () -> {
             near.setTarget(p);
             CoreTests.eq(h, p, near.getTarget(), "after 3 s it may target again");

@@ -5,6 +5,8 @@ import com.celestialascent.abyss.AscendantAbilities;
 import com.celestialascent.abyss.VoidAbilities;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
+import com.celestialascent.armor.PlayerStamps;
+import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.ascension.OneShotCap;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.core.Fx2;
@@ -12,22 +14,38 @@ import com.celestialascent.empire.Afterimage;
 import com.celestialascent.empire.AlliedSentinel;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
+import com.celestialascent.evolution.StageWard;
 import com.celestialascent.titans.TitanAbilities;
 import com.celestialascent.weapons.BossCounters;
+import com.celestialascent.weapons.WeaponKind;
+import com.celestialascent.weapons.Weapons;
+import com.celestialascent.zenith.FallRescue;
+import com.celestialascent.zenith.ZenithFallDamage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
 
 /** The Ascendant set's stage IV and V abilities (spec §2.2): the Crown and the Four Seals, and only these (amendment 2). */
 @GameTestHolder(CelestialAscent.MODID)
@@ -50,14 +68,20 @@ public final class AscendantStageTests {
     /**
      * Crown (set stage IV): another player within 8 blocks of the wearer deals +10 % (11 for 10, as magic past armour), and
      * the boosted hit sparks at its target, at most once a second per ally (the coordinator's answer Q4); the wearer's own
-     * hits stay 10; a player 9 blocks off gets nothing; set stage III has no Crown and no spark.
+     * hits stay 10; a player 9 blocks off gets nothing; set stage III has no Crown and no spark. A18's rules: an ally's
+     * arrow is boosted too (11 on a zombie without armour); damage that bypasses invulnerability is not, nor a hit on a
+     * player; the spark comes again {@link AscendantAbilities#SPARK_GAP} ticks after the last, not a tick before; with a
+     * second wearer near, the Crown still counts once (11, not 12.1), and the first wearer's own hit takes the second's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CROWN)
     public static void crownBoostsOtherPlayersNotTheWearer(GameTestHelper h) {
         ServerPlayer wearer = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
         ServerPlayer ally = Bosses2Tests.survivalPlayer(h, new Vec3(9.5, 2, 4.5));
         ServerPlayer far = Bosses2Tests.survivalPlayer(h, new Vec3(13.5, 2, 4.5));
+        ServerPlayer second = Bosses2Tests.survivalPlayer(h, new Vec3(9.5, 2, 1.5));
         Zombie a = zombie(h, 9, 8), b = zombie(h, 4, 8), c = zombie(h, 13, 8), d = zombie(h, 9, 12), e = zombie(h, 4, 12);
+        Zombie killed = zombie(h, 1, 14), shot = zombie(h, 4, 14), early = zombie(h, 7, 14), gap = zombie(h, 10, 14),
+                twice = zombie(h, 13, 14), own = zombie(h, 14, 11);
         try {
             TitanStageTests.wearAscendant(wearer, 3);
             ArmorSets.syncBonuses(wearer);
@@ -76,18 +100,43 @@ public final class AscendantStageTests {
             GearScoreTests.near(h, 10, b.getHealth(), 1e-4, "the wearer's own hit: 10");
             c.hurt(far.damageSources().indirectMagic(far, far), 10);
             GearScoreTests.near(h, 10, c.getHealth(), 1e-4, "9 blocks off: 10");
+
+            Arrow arrow = new Arrow(EntityType.ARROW, h.getLevel());
+            arrow.setOwner(ally);
+            shot.getAttribute(Attributes.ARMOR).setBaseValue(0);
+            shot.hurt(ally.damageSources().arrow(arrow, ally), 10);
+            GearScoreTests.near(h, 9, shot.getHealth(), 1e-4, "an ally's arrow: 11");
+            killed.hurt(ally.damageSources().source(DamageTypes.GENERIC_KILL, ally), 10);
+            GearScoreTests.near(h, 10, killed.getHealth(), 1e-4, "damage that bypasses invulnerability: 10");
+            LivingIncomingDamageEvent onPlayer = new LivingIncomingDamageEvent(far, new DamageContainer(ally.damageSources().indirectMagic(ally, ally), 10));
+            AscendantAbilities.crown(onPlayer);
+            GearScoreTests.near(h, 10, onPlayer.getAmount(), 1e-6,
+                    "never on a player (the listener asked directly: the test server allows no PvP, which refuses a player's hit on a player before any listener)");
+            long now = h.getLevel().getGameTime();
+            PlayerStamps.stampEverywhere(ally, now - AscendantAbilities.SPARK_GAP + 1);
+            early.hurt(ally.damageSources().indirectMagic(ally, ally), 10);
+            GearScoreTests.near(h, 9, early.getHealth(), 1e-4, "boosted");
+            CoreTests.eq(h, sparks + 1, PlayerFx.sentBy(wearer).size(), "a tick before the gap is up: no spark");
+            PlayerStamps.stampEverywhere(ally, now - AscendantAbilities.SPARK_GAP);
+            gap.hurt(ally.damageSources().indirectMagic(ally, ally), 10);
+            CoreTests.eq(h, sparks + 2, PlayerFx.sentBy(wearer).size(), "the gap up: the next spark");
+
+            TitanStageTests.wearAscendant(second, 4);
+            twice.hurt(ally.damageSources().indirectMagic(ally, ally), 10);
+            GearScoreTests.near(h, 9, twice.getHealth(), 1e-4, "two wearers near the ally: still 11, the Crown counts once");
+            own.hurt(wearer.damageSources().indirectMagic(wearer, wearer), 10);
+            GearScoreTests.near(h, 9, own.getHealth(), 1e-4, "the first wearer's own hit takes the second wearer's Crown: 11");
         } finally {
-            CoreTests.removePlayers(h, wearer, ally, far);
-            a.discard();
-            b.discard();
-            c.discard();
-            d.discard();
-            e.discard();
+            CoreTests.removePlayers(h, wearer, ally, far, second);
+            for (Zombie z : List.of(a, b, c, d, e, killed, shot, early, gap, twice, own)) z.discard();
         }
         h.succeed();
     }
 
-    /** Decision C.5: on a mod boss the Crown is part of bossHit, before the 8 % cap: an ally's blow is x1.1 there, and capped after. */
+    /**
+     * Decision C.5: on a mod boss the Crown is part of bossHit, before the 8 % cap: an ally's blow is x1.1 there, and capped
+     * after. A melee hit's weapon factor and the Crown's multiply (an Ascendant sword's 1.25 x 1.1).
+     */
     @GameTest(template = CoreTests.FLOOR, batch = CROWN_CAP)
     public static void crownStaysUnderTheBossCap(GameTestHelper h) {
         ServerPlayer wearer = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
@@ -99,6 +148,10 @@ public final class AscendantStageTests {
             TitanStageTests.wearAscendant(wearer, 4);
             GearScoreTests.near(h, 1.1, BossCounters.bossHit(boss, ally.damageSources().indirectMagic(ally, ally)), 1e-6, "the ally's hit x1.1 in bossHit");
             GearScoreTests.near(h, 1.0, BossCounters.bossHit(boss, wearer.damageSources().indirectMagic(wearer, wearer)), 1e-6, "the wearer's x1");
+            for (ServerPlayer q : List.of(ally, wearer)) q.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Weapons.get(SetId.ASCENDANT, WeaponKind.SWORD).get()));
+            GearScoreTests.near(h, BossCounters.ASCENDANT_BONUS * AscendantAbilities.CROWN_FACTOR, BossCounters.bossHit(boss, ally.damageSources().playerAttack(ally)), 1e-6,
+                    "the ally's melee hit with an Ascendant sword: its 1.25 times the Crown's 1.1");
+            GearScoreTests.near(h, BossCounters.ASCENDANT_BONUS, BossCounters.bossHit(boss, wearer.damageSources().playerAttack(wearer)), 1e-6, "the wearer's: the sword's alone");
             float before = boss.getHealth();
             boss.hurt(ally.damageSources().indirectMagic(ally, ally), 100_000);
             h.assertTrue(before - boss.getHealth() <= boss.getMaxHealth() * 0.08f + 1e-2, "and the 8 % cap after it");
@@ -113,15 +166,28 @@ public final class AscendantStageTests {
      * Four Seals (set stage V): four hits absorbed whole (a boss's capped one too, up to its cap), the fifth lands. Decision
      * C.9's pin: vanilla's hurt path runs on for a hit a seal takes whole, so it knocks back while the armour's attributes
      * are not on (a mock player never ticks); once they are (as a real tick applies them), the full set's knockback
-     * resistance takes it all.
+     * resistance takes it all. A seal spends nothing vanilla would drop: three more zombies' blows in the tick of the first
+     * (vanilla's hurt cooldown open) spend none and land nothing, a bigger blow then lands only its excess; a raised
+     * shield's block spends none. What a seal takes (the coordinator's decision R17): a hit from another entity, an
+     * attacker's blow or arrow; never a hit of no one (poison, a fall), the wearer's own arrow, a 0-amount hit, damage that
+     * bypasses invulnerability or effects (a Zenith fall rescue's fixed cost: still a fifth of the max health). The seals
+     * run at LOW: after the one-shot cap (HIGH: the boss's blow is capped first, then taken whole) and the stage ward
+     * (NORMAL), before the cap's backstop (LOWEST). The fourth seal spent, the player holds no attachment, its set still
+     * worn. Each "spends none" hit comes with the hurt cooldown over, which would drop it unspent anyway.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SEALS)
     public static void fourSealsAbsorbHits(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
         Zombie zombie = zombie(h, 6, 8);
+        List<Zombie> herd = List.of(zombie(h, 11, 8), zombie(h, 8, 5), zombie(h, 8, 11));
         SentinelConstruct boss = Empire.SENTINEL.get().create(h.getLevel());
         try {
             Bosses2Tests.hurtable(p);
+            EventPriority seals = GuideTests.priority(AscendantAbilities.class, "seals");
+            h.assertTrue(GuideTests.priority(OneShotCap.class, "cap").ordinal() < seals.ordinal()
+                    && GuideTests.priority(StageWard.class, "onIncomingDamage").ordinal() < seals.ordinal()
+                    && seals.ordinal() < GuideTests.priority(OneShotCap.class, "capBackstop").ordinal(),
+                    "the seals (" + seals + ") after the one-shot cap and the stage ward, before the cap's backstop");
             BossReference.Row row = BossReference.row("sentinel_construct");
             GearScoreTests.near(h, OneShotCap.capOf(row), AscendantAbilities.absorbs(p.damageSources().mobAttack(boss), 1e6f), 1e-3, "a boss's hit: at most its cap");
             GearScoreTests.near(h, 1e6, AscendantAbilities.absorbs(p.damageSources().mobAttack(zombie), 1e6f), 1e-3, "any other: the whole hit");
@@ -133,23 +199,78 @@ public final class AscendantStageTests {
             CoreTests.eq(h, full, p.getHealth(), "the first seal took the zombie's blow");
             h.assertTrue(p.getDeltaMovement().horizontalDistance() > 0.05,
                     "vanilla's path runs on: the armour's attributes not applied, the absorbed blow still knocks back: " + p.getDeltaMovement());
+            for (Zombie z : herd) p.hurt(p.damageSources().mobAttack(z), 5);
+            CoreTests.eq(h, 0b1110, seals(p), "three more zombies' blows in the same tick, vanilla's hurt cooldown open: four blows, one seal");
+            CoreTests.eq(h, full, p.getHealth(), "and none of them lands, as vanilla drops a blow no bigger than the one it took");
+            p.hurt(p.damageSources().mobAttack(zombie), 8);
+            CoreTests.eq(h, 0b1110, seals(p), "a bigger blow in the hurt cooldown spends none");
+            GearScoreTests.near(h, (8 - 5) * (1 - StageWard.ward(p)), full - p.getHealth(), 1e-3,
+                    "and lands only its excess over the blow the seal took (both cut by the stage ward first)");
+            p.setHealth(full);
             BenchGear.applyEquipment(p); // the armour's own attributes, as a real tick applies them
             p.setDeltaMovement(Vec3.ZERO);
             p.invulnerableTime = 0;
             p.hurt(p.damageSources().mobAttack(zombie), 5);
             CoreTests.eq(h, full, p.getHealth(), "the second seal took the next blow");
             h.assertTrue(p.getDeltaMovement().horizontalDistance() < 1e-6, "in play the full set's knockback resistance takes it all: " + p.getDeltaMovement());
+            CoreTests.eq(h, 0b1100, seals(p), "two seals spent");
+
+            LivingIncomingDamageEvent zero = new LivingIncomingDamageEvent(p, new DamageContainer(p.damageSources().mobAttack(zombie), 0));
+            AscendantAbilities.seals(zero);
+            CoreTests.eq(h, 0b1100, seals(p), "a 0-amount hit spends none (the listener asked directly: Player.hurt refuses one before any listener)");
+            for (DamageSource passes : List.of(p.damageSources().source(DamageTypes.GENERIC_KILL, zombie),
+                    p.damageSources().source(ZenithFallDamage.TYPE, zombie), p.damageSources().magic())) {
+                p.invulnerableTime = 0;
+                float at = p.getHealth();
+                p.hurt(passes, 1);
+                h.assertTrue(p.getHealth() < at, passes.getMsgId() + " lands");
+                CoreTests.eq(h, 0b1100, seals(p), passes.getMsgId() + " spends no seal (bypassing invulnerability, a fixed cost bypassing effects, though named after the zombie; a poison tick, of no one)");
+                p.setHealth(full);
+            }
+            float before = p.getHealth();
+            FallRescue.pay(p);
+            GearScoreTests.near(h, Math.min(p.getMaxHealth() / 5, before - 1), before - p.getHealth(), 1e-3, "the Zenith fall rescue still costs a fifth of the max health");
+            CoreTests.eq(h, 0b1100, seals(p), "and spends no seal");
+            p.setHealth(full);
             p.invulnerableTime = 0;
+            h.assertFalse(p.hurt(p.damageSources().fall(), 3), "a fall: the set refuses it");
+            CoreTests.eq(h, 0b1100, seals(p), "and it spends no seal");
+            p.invulnerableTime = 0;
+            Arrow own = new Arrow(EntityType.ARROW, h.getLevel());
+            own.setOwner(p);
+            LivingIncomingDamageEvent ownShot = new LivingIncomingDamageEvent(p, new DamageContainer(p.damageSources().arrow(own, p), 5));
+            AscendantAbilities.seals(ownShot);
+            GearScoreTests.near(h, 5, ownShot.getAmount(), 1e-6,
+                    "the wearer's own arrow is no seal's (the listener asked directly: the test server allows no PvP, which refuses a player's own arrow before any listener)");
+            CoreTests.eq(h, 0b1100, seals(p), "and it spends none");
+            Bosses2Tests.raiseShield(h, p, zombie);
+            p.invulnerableTime = 0;
+            before = p.getHealth();
             p.hurt(p.damageSources().mobAttack(zombie), 5);
+            CoreTests.eq(h, 0b1100, seals(p), "a blow the raised shield blocks spends no seal");
+            CoreTests.eq(h, before, p.getHealth(), "the shield took it");
+            p.stopUsingItem();
+            p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+
+            Arrow shot = new Arrow(EntityType.ARROW, h.getLevel());
+            shot.setOwner(zombie);
+            p.setHealth(full);
+            p.invulnerableTime = 0;
+            p.hurt(p.damageSources().arrow(shot, zombie), 5);
+            CoreTests.eq(h, full, p.getHealth(), "an attacker's arrow is a seal's: the third");
+            CoreTests.eq(h, 0b1000, seals(p), "three spent");
             p.invulnerableTime = 0;
             p.hurt(p.damageSources().mobAttack(boss), 1000);
             CoreTests.eq(h, full, p.getHealth(), "the fourth took a boss's blow, capped first and then whole");
+            h.assertFalse(p.hasData(AscendantAbilities.FOUR_SEALS), "no seal left: no attachment");
+            CoreTests.eq(h, SetId.ASCENDANT, ArmorSets.fullSet(p), "while the set is still worn");
             p.invulnerableTime = 0;
             p.hurt(p.damageSources().mobAttack(zombie), 5);
             h.assertTrue(p.getHealth() < full, "the fifth hit lands");
         } finally {
             CoreTests.removePlayers(h, p);
             zombie.discard();
+            for (Zombie z : herd) z.discard();
             boss.discard();
         }
         h.succeed();
@@ -161,9 +282,11 @@ public final class AscendantStageTests {
     }
 
     /**
-     * Each seal recharges 30 s after it was spent; the synced mask shows the ready ones; off with the set, and then the
-     * player holds no attachment at all (the coordinator's decision R4: NeoForge's initial sync sends whatever a player holds).
-     * The cleanup runs however the test ends.
+     * Each seal recharges 30 s after it was spent, not a tick before; the synced mask shows the ready ones; off with the
+     * set, and then the player holds no attachment at all (the coordinator's decision R4: NeoForge's initial sync sends
+     * whatever a player holds). A test player with ready seals changes dimension: its seals come off first (that sync would
+     * throw for its connection, which has no attachment channel), and its next tick sets them again. One flat schedule,
+     * registered at setup; the cleanup runs however the test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SEALS, timeoutTicks = 700)
     public static void fourSealsRechargeAndShow(GameTestHelper h) {
@@ -180,10 +303,26 @@ public final class AscendantStageTests {
         TitanStageTests.wearAscendant(p, 5);
         tick(p);
         CoreTests.eq(h, 0b1111, seals(p), "four seals ready");
+        Vec3 home = p.position();
+        p.teleportTo(h.getLevel().getServer().getLevel(Level.NETHER), 0.5, 100, 0.5, 0f, 0f);
+        CoreTests.eq(h, Level.NETHER, p.level().dimension(), "with ready seals to the Nether, nothing thrown");
+        h.assertFalse(p.hasData(AscendantAbilities.FOUR_SEALS), "the seals came off before the change");
+        p.teleportTo(h.getLevel(), home.x, home.y, home.z, 0f, 0f);
+        CoreTests.eq(h, h.getLevel().dimension(), p.level().dimension(), "and back");
+        p.hasChangedDimension(); // what a client's first move in the new level ends: until then a player refuses every hit
+
+        tick(p);
+        CoreTests.eq(h, 0b1111, seals(p), "its next tick sets them again");
+        long spent = h.getLevel().getGameTime();
         p.hurt(p.damageSources().mobAttack(zombie), 5);
         CoreTests.eq(h, 0b1110, seals(p), "the first spent");
         CoreTests.eq(h, 600, AscendantAbilities.SEAL_RECHARGE, "30 s");
-        h.runAfterDelay(AscendantAbilities.SEAL_RECHARGE + 1, () -> {
+        h.runAfterDelay(AscendantAbilities.SEAL_RECHARGE - 1, () -> {
+            tick(p);
+            CoreTests.eq(h, spent + AscendantAbilities.SEAL_RECHARGE - 1, h.getLevel().getGameTime(), "30 s less a tick after it was spent");
+            CoreTests.eq(h, 0b1110, seals(p), "not back yet");
+        });
+        h.runAfterDelay(AscendantAbilities.SEAL_RECHARGE, () -> {
             tick(p);
             CoreTests.eq(h, 0b1111, seals(p), "back after 30 s");
             p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);

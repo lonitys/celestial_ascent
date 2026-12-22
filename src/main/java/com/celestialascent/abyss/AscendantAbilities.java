@@ -23,6 +23,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.EventPriority;
@@ -30,14 +31,21 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.event.entity.EntityTravelToDimensionEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.network.payload.SyncAttachmentsPayload;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
@@ -63,8 +71,9 @@ public class AscendantAbilities implements ArmorAbility {
     /**
      * The ready seals of a player, a bit each (realms ELEMENTS, ENDER, STARS, VOID: bits 0 to 3), synced to the players who see
      * it (client.FourSealsLayer draws them); not saved: the server's state is {@link #SPENT}. A player holds it only while it
-     * has ready seals ({@link #syncSeals} removes it at 0, {@link #onUnequip} too): NeoForge's initial sync (login, respawn,
-     * a change of dimension) sends every synced attachment a player holds without asking {@link #seesSeals}.
+     * has ready seals ({@link #syncSeals} removes it at 0, {@link #onUnequip} too), and a player without the attachment
+     * channel not across a change of dimension ({@link #beforeTravel}): NeoForge's initial sync (login, respawn, a change of
+     * dimension) sends every synced attachment a player holds without asking {@link #seesSeals}.
      */
     public static final Supplier<AttachmentType<Integer>> FOUR_SEALS = CAReg.ATTACHMENTS.register("four_seals",
             () -> AttachmentType.builder(() -> 0).sync(AscendantAbilities::seesSeals, ByteBufCodecs.VAR_INT).build());
@@ -74,6 +83,26 @@ public class AscendantAbilities implements ArmorAbility {
      * clears them (PlayerStamps).
      */
     private static final PlayerStamps[] SPENT = {new PlayerStamps(), new PlayerStamps(), new PlayerStamps(), new PlayerStamps()};
+    /**
+     * Vanilla's hurt cooldown (LivingEntity.hurt): for this many ticks after a hit lands, while the victim's invulnerableTime
+     * is above it, a hit no bigger than that one is dropped and a bigger one lands only its excess.
+     */
+    public static final int HURT_COOLDOWN = 10;
+    /**
+     * When a seal last took a hit, per player, and that hit's amount ({@link #ABSORBED}): the cooldown that hit opened. The
+     * seals keep their own record, as vanilla's lastHurt holds the amount after the seal lowered it (0), not the hit's.
+     */
+    private static final PlayerStamps ABSORBED_AT = new PlayerStamps();
+    /** The amount of the hit a seal last took, per player ({@link #ABSORBED_AT}); cleared at logout ({@link #onLogout}). */
+    private static final Map<UUID, Float> ABSORBED = new HashMap<>();
+    /**
+     * The Crown's last answer ({@link #crownWearer}): the hit's source (by identity), its tick and its wearer. A hit on a mod
+     * boss asks for it in the boss's hurt (BossCounters.bossHit) and again once it landed ({@link #crownSpark}); a source is
+     * made for each hit, and an answer counts only within its tick. Cleared when the server stops ({@link #onServerStopped}).
+     */
+    private static @Nullable DamageSource askedSource;
+    private static long askedAt;
+    private static @Nullable ServerPlayer askedWearer;
 
     private final TitanAbilities titan = new TitanAbilities() {
         @Override
@@ -93,7 +122,7 @@ public class AscendantAbilities implements ArmorAbility {
      * without it (the GameTests' players) would make NeoForge's send throw ("may not be sent to the client"), and a fake
      * player's has no channel to ask. It covers updates only: NeoForge's initial sync (login, respawn, a change of dimension)
      * sends every synced attachment a player holds without asking, so a GameTest player holds this one only while it has
-     * ready seals.
+     * ready seals, and drops it before a change of dimension ({@link #beforeTravel}).
      */
     private static boolean seesSeals(IAttachmentHolder holder, ServerPlayer to) {
         return !(to instanceof FakePlayer) && to.connection != null && to.connection.hasChannel(SyncAttachmentsPayload.TYPE);
@@ -152,22 +181,71 @@ public class AscendantAbilities implements ArmorAbility {
     }
 
     /**
-     * Four Seals: a ready seal takes the hit ({@link #absorbs}) by lowering its amount, never cancelling it; LOW, after the
-     * one-shot cap (HIGH) and the player's defences (NORMAL). Damage that bypasses invulnerability passes. The seal is spent
-     * and back {@link #SEAL_RECHARGE} ticks later; a spent seal flashes.
+     * Whether a hit comes from another entity than {@code p}: its attacker, else what dealt it directly (a projectile, a
+     * hazard), set and not {@code p}. A boss's hazard names the boss. Fall, fire and lava, poison, wither, drowning,
+     * suffocation and cactus name no one; the wearer's own explosions, arrows and pearls name the wearer.
+     */
+    public static boolean fromAnother(ServerPlayer p, DamageSource src) {
+        Entity by = src.getEntity() != null ? src.getEntity() : src.getDirectEntity();
+        return by != null && by != p;
+    }
+
+    /**
+     * Four Seals: a ready seal takes a hit from another entity ({@link #fromAnother}) by lowering its amount
+     * ({@link #absorbs}), never cancelling it; LOW, after the one-shot cap (HIGH) and the player's
+     * defences (NORMAL). The incoming-damage event fires before vanilla's shield and hurt cooldown, so a seal spends nothing
+     * vanilla would drop: a hit a raised shield blocks is the shield's; for {@link #HURT_COOLDOWN} ticks after a hit a seal
+     * took (while vanilla's invulnerableTime is above them, as vanilla's own cooldown runs), a hit no bigger than that one
+     * becomes 0 and a bigger one lets only its excess through, unabsorbed, as vanilla would have done. The same exceptions
+     * as the stage ward: damage that bypasses invulnerability, and fixed costs that bypass effects (the Zenith fall rescue),
+     * pass. The seal is spent and back {@link #SEAL_RECHARGE} ticks later; a spent seal flashes.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void seals(LivingIncomingDamageEvent e) {
-        if (!(e.getEntity() instanceof ServerPlayer p) || e.getAmount() <= 0 || e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
-        if (ArmorSets.fullSet(p) != SetId.ASCENDANT || ArmorStages.setStage(p) < 5) return;
+        if (!(e.getEntity() instanceof ServerPlayer p) || e.getAmount() <= 0) return;
+        DamageSource src = e.getSource();
         long now = p.level().getGameTime();
+        if (!src.is(DamageTypeTags.BYPASSES_COOLDOWN) && p.invulnerableTime > HURT_COOLDOWN && ABSORBED_AT.within(p, now, HURT_COOLDOWN)) {
+            float taken = ABSORBED.getOrDefault(p.getUUID(), 0f);
+            e.setAmount(e.getAmount() <= taken ? 0 : e.getAmount() - taken);
+            return;
+        }
+        if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || src.is(DamageTypeTags.BYPASSES_EFFECTS) || !fromAnother(p, src)) return;
+        if (ArmorSets.fullSet(p) != SetId.ASCENDANT || ArmorStages.setStage(p) < 5 || p.isDamageSourceBlocked(src)) return;
         int seal = -1;
         for (int i = 0; i < 4 && seal < 0; i++) if (ready(p, i, now)) seal = i;
         if (seal < 0) return;
         SPENT[seal].stamp(p, now);
-        e.setAmount(e.getAmount() - absorbs(e.getSource(), e.getAmount()));
+        ABSORBED_AT.stamp(p, now);
+        ABSORBED.put(p.getUUID(), e.getAmount());
+        e.setAmount(e.getAmount() - absorbs(src, e.getAmount()));
         syncSeals(p);
         PlayerFx.send(p, Fx2.dome(p.position().add(0, 1, 0), 1.1, 8).material(Fx2.Material.LIGHT).color(SEAL_COLOR).with(Fx2.FLASH));
+    }
+
+    /**
+     * Before a player changes dimension: NeoForge's initial sync after the change sends every synced attachment the player
+     * holds without asking {@link #seesSeals}, which throws for a connection without the attachment channel (the GameTests'
+     * players). Such a player's seals come off first; its next tick's {@link #syncSeals} sets them again. A real client
+     * keeps them: the sync sends them on.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void beforeTravel(EntityTravelToDimensionEvent e) {
+        if (e.getEntity() instanceof ServerPlayer p && e.getDimension() != p.level().dimension() && p.hasData(FOUR_SEALS)
+                && !seesSeals(p, p)) p.removeData(FOUR_SEALS);
+    }
+
+    /** A player who logs out leaves no absorbed amount behind (its stamps go with PlayerStamps). */
+    @SubscribeEvent
+    public static void onLogout(PlayerEvent.PlayerLoggedOutEvent e) {
+        ABSORBED.remove(e.getEntity().getUUID());
+    }
+
+    /** The Crown's last answer holds a player and a source of the stopped server: let them go. */
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent e) {
+        askedSource = null;
+        askedWearer = null;
     }
 
     // ------------------------------------------------------------------ Crown (set stage IV)
@@ -175,21 +253,31 @@ public class AscendantAbilities implements ArmorAbility {
     /**
      * Whose Crown a hit takes: a living, not spectating player in a worn Ascendant set at set stage IV or more within
      * {@link #CROWN_RADIUS} blocks of the hit's source, the source being another player (the first such wearer: the Crown
-     * counts once, however many wear it), else null. Damage that bypasses invulnerability takes none.
+     * counts once, however many wear it), else null. Damage that bypasses invulnerability takes none. Worked out once per
+     * hit: a second ask for the same source within its tick is the first one's answer ({@link #askedSource}).
      */
     static @Nullable ServerPlayer crownWearer(DamageSource src) {
         if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || !(src.getEntity() instanceof ServerPlayer ally)) return null;
+        long now = ally.level().getGameTime();
+        if (src == askedSource && now == askedAt) return askedWearer;
+        ServerPlayer found = null;
         for (ServerPlayer q : ally.serverLevel().players()) {
             if (q != ally && q.isAlive() && !q.isSpectator() && q.distanceToSqr(ally) <= CROWN_RADIUS * CROWN_RADIUS
-                    && ArmorSets.fullSet(q) == SetId.ASCENDANT && ArmorStages.setStage(q) >= 4) return q;
+                    && ArmorSets.fullSet(q) == SetId.ASCENDANT && ArmorStages.setStage(q) >= 4) {
+                found = q;
+                break;
+            }
         }
-        return null;
+        askedSource = src;
+        askedAt = now;
+        askedWearer = found;
+        return found;
     }
 
     /**
      * The Crown's factor on a hit: {@link #CROWN_FACTOR} when it takes a wearer's Crown ({@link #crownWearer}), else 1.
      * weapons.BossCounters.bossHit multiplies a mod boss's hit by it before the boss's 8 % cap; {@link #crown} raises every
-     * other victim's but a player's. A pure query: it sends nothing.
+     * other victim's but a player's. A query: it sends nothing.
      */
     public static float crownFactor(DamageSource src) {
         return crownWearer(src) == null ? 1f : CROWN_FACTOR;
@@ -197,16 +285,26 @@ public class AscendantAbilities implements ArmorAbility {
 
     /**
      * The Crown on everything but a player: a mod boss already took the factor inside its hurt (BossCounters.bossHit, before
-     * its 8 % cap), every other victim takes it here; either way the boosted hit sparks ({@link #spark}).
+     * its 8 % cap), every other victim takes it here.
      */
     @SubscribeEvent
     public static void crown(LivingIncomingDamageEvent e) {
         LivingEntity victim = e.getEntity();
+        if (victim instanceof Player || victim instanceof CelestialBoss || victim.level().isClientSide) return;
+        if (crownWearer(e.getSource()) != null) e.setAmount(e.getAmount() * CROWN_FACTOR);
+    }
+
+    /**
+     * A boosted hit's spark ({@link #spark}), once it landed: LivingDamageEvent.Post fires in actuallyHurt, past the hurt
+     * cooldown and the shield, and the hit took health or absorption. On everything but a player, a mod boss too.
+     */
+    @SubscribeEvent
+    public static void crownSpark(LivingDamageEvent.Post e) {
+        LivingEntity victim = e.getEntity();
         if (victim instanceof Player || victim.level().isClientSide) return;
+        if (e.getNewDamage() + e.getReduction(DamageContainer.Reduction.ABSORPTION) <= 0) return;
         ServerPlayer wearer = crownWearer(e.getSource());
-        if (wearer == null) return;
-        if (!(victim instanceof CelestialBoss)) e.setAmount(e.getAmount() * CROWN_FACTOR);
-        if (e.getSource().getEntity() instanceof ServerPlayer ally) spark(wearer, ally, victim);
+        if (wearer != null && e.getSource().getEntity() instanceof ServerPlayer ally) spark(wearer, ally, victim);
     }
 
     /**
@@ -255,6 +353,6 @@ public class AscendantAbilities implements ArmorAbility {
     @Override
     public void onUnequip(ServerPlayer p) {
         for (ArmorAbility a : parts) a.onUnequip(p);
-        p.removeData(FOUR_SEALS);
+        if (p.hasData(FOUR_SEALS)) p.removeData(FOUR_SEALS);
     }
 }

@@ -29,8 +29,10 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.tick.EntityTickEvent;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -51,7 +53,7 @@ public class StellarAbilities implements ArmorAbility {
     private static final int NOVA_COLOR = 0xFFF6DC;
     private static final PlayerStamps LAST_NOVA = new PlayerStamps();
     /**
-     * Until when (game time) a monster a Supernova blinded takes no new target ({@link #blind}). It lives on the monster, so
+     * Until when (game time) a monster a Supernova blinded takes no new target ({@link #blind}, {@link #holdBlind}). It lives on the monster, so
      * it goes with it (a death, an unload); neither saved nor synced.
      */
     private static final Supplier<AttachmentType<Long>> BLINDED = CAReg.ATTACHMENTS.register("supernova_blinded",
@@ -113,13 +115,15 @@ public class StellarAbilities implements ArmorAbility {
         if (!LAST_NOVA.ready(p, now, NOVA_COOLDOWN)) return;
         LAST_NOVA.stamp(p, now);
         Vec3 c = p.position();
-        for (LivingEntity e : AbilityTargets.monstersNear(p, c, NOVA_RADIUS)) {
-            e.hurt(p.damageSources().indirectMagic(p, p), NOVA_DAMAGE);
+        List<LivingEntity> struck = AbilityTargets.monstersNear(p, c, NOVA_RADIUS);
+        for (LivingEntity e : struck) e.hurt(p.damageSources().indirectMagic(p, p), NOVA_DAMAGE);
+        // Then the blind, once every hurt is done: a hoglin's hurt sets its brain's target and the herd's it sees
+        // (HoglinAi), so a mob blinded before the next one's hurt would take the player back.
+        for (LivingEntity e : struck) {
             if (!e.isAlive() || AbilityTargets.boss(e)) continue; // what the nova killed needs nothing more; a boss is never blinded
             e.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, NOVA_BLIND, 0), p);
             if (e instanceof Mob m) {
                 m.setData(BLINDED, now + NOVA_BLIND);
-                // After its hurt, which may have set it: a hoglin's or a piglin's anger goes into its brain.
                 AbilityTargets.dropTarget(m);
             }
         }
@@ -143,6 +147,23 @@ public class StellarAbilities implements ArmorAbility {
             return;
         }
         if (e.getNewAboutToBeSetTarget() != null) e.setCanceled(true);
+    }
+
+    /**
+     * Holds a Supernova's blind against the brain writes no target event sees (a hoglin's or a zoglin's hurt and the herd
+     * it calls in write the brain's attack target directly): while a mob carries {@link #BLINDED}, its brain's attack target
+     * is erased before each of its ticks (AbilityTargets.dropBrainTarget; never a Warden's). A mob without it returns at once.
+     */
+    @SubscribeEvent
+    public static void holdBlind(EntityTickEvent.Pre e) {
+        if (!(e.getEntity() instanceof Mob m)) return;
+        Long until = m.getExistingDataOrNull(BLINDED);
+        if (until == null || m.level().isClientSide()) return;
+        if (until <= m.level().getGameTime()) {
+            m.removeData(BLINDED);
+            return;
+        }
+        AbilityTargets.dropBrainTarget(m);
     }
 
     /**
