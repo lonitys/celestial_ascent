@@ -1036,7 +1036,8 @@ public final class AstralSeraphTests {
      * strike during the stage change but strike a player standing in one after it; nothing shields the seraph. The choir's
      * crystals become wells too, and nothing heals it. In a batch of its own, since the config is global. The stage
      * change's scene counts the seraph's own ticks and the wells pulse on the level's, so the strike is checked after the
-     * scene's real end and the second pulse after it, and the stage 3 steps follow from there.
+     * scene's real end and the second pulse after it; the stage 3 steps follow the second stage change's real end the
+     * same way.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 460, batch = "seraph_arena_off")
     public static void arenaChangesOffFallsBack(GameTestHelper h) {
@@ -1071,9 +1072,12 @@ public final class AstralSeraphTests {
             CoreTests.eq(h, 0f, dealt[0], "no strike during the stage change");
             p.teleportTo(well[0].x, well[0].y, well[0].z);
         });
-        long[] sceneEnd = {-1}, struck = {-1}; // on the boss's clock: the stage change's real end, the strike's check
+        // on the boss's clock: the first stage change's real end, the strike's check, the second stage change's real end
+        long[] sceneEnd = {-1}, struck = {-1}, stage3At = {-1};
         h.onEachTick(() -> {
             if (sceneEnd[0] < 0 && clock.lag() >= 0 && clock.tick() > START + 3 && boss.scene() == BossScene.NONE) sceneEnd[0] = clock.tick();
+            // stage 3's index and its scene are set together, so stage 3 without a scene is after that scene
+            if (stage3At[0] < 0 && struck[0] >= 0 && boss.phase() == 2 && boss.scene() == BossScene.NONE) stage3At[0] = clock.tick();
         });
         atClock(h, clock, () -> sceneEnd[0] < 0 ? -1 : sceneEnd[0] + 2L * AstralSeraph.WELL_EVERY + 4, () -> {
             h.assertTrue(dealt[0] > 0, "the well struck the player standing in it after the stage change");
@@ -1082,7 +1086,7 @@ public final class AstralSeraphTests {
             boss.setHealth(boss.getMaxHealth() * 0.3f);
             struck[0] = clock.tick();
         });
-        java.util.function.LongSupplier choirAt = () -> struck[0] < 0 ? -1 : struck[0] + CelestialBoss.TRANSITION_TICKS + 6;
+        java.util.function.LongSupplier choirAt = () -> stage3At[0] < 0 ? -1 : stage3At[0] + 5;
         BossAttack choir = boss.attack("crystal_choir");
         atClock(h, clock, choirAt, () -> {
             CoreTests.eq(h, 2, boss.phase(), "stage 3");
