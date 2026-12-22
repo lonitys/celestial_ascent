@@ -54,6 +54,11 @@ public final class PlayerStamps {
         stamps.put(p.getUUID(), now);
     }
 
+    /** Takes the player's stamp away: none, as before the first. */
+    public void clear(Entity p) {
+        stamps.remove(p.getUUID());
+    }
+
     /** Stamps the player at {@code at} in every instance, as a world whose clock was further on leaves them (for the tests). */
     public static void stampEverywhere(Entity p, long at) {
         synchronized (ALL) {

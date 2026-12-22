@@ -15,7 +15,7 @@ import mats as M
 from armorlib import Clip, fbm, hash3, worley
 from armorlib import STAGE_PREFIXES, stage_level, stage_bone, stage_pair, check_stage_bones  # noqa: F401
 from armorkit import paint_staged
-from common_geo import cube, sym, sym_spike, boxc, sym_boxc, cross_sprite, sym_cross_sprite
+from common_geo import cube, sym, sym_spike, boxc, sym_boxc, cross_sprite, sym_cross_sprite, mirror_params
 
 NAME = "void_armor"
 
@@ -119,10 +119,10 @@ def sym_rows(br, bl, x0, rows, mats, width=1, rot=None, pivot=None, **params):
 
 
 def sym_horn(br, bl, base, dirs, lengths, widths, mat="shard", **params):
-    """Mirrored curved horn (curve_spike) on a right/left bone pair (or the same bone twice)."""
+    """Mirrored curved horn (curve_spike) on a right/left bone pair (or the same bone twice; a ``nudge`` mirrored too)."""
     br.curve_spike(base, dirs, lengths, widths, mat, side=-1, **params)
     bl.curve_spike([-base[0], base[1], base[2]], [(-d[0], d[1], d[2]) for d in dirs], lengths, widths, mat,
-                   side=1, **params)
+                   side=1, **mirror_params(params))
 
 
 def build_stage_parts(m):

@@ -5,6 +5,7 @@ import com.celestialascent.abyss.AscendantAbilities;
 import com.celestialascent.abyss.VoidAbilities;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
+import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.ascension.OneShotCap;
 import com.celestialascent.boss.difficulty.BossReference;
@@ -30,6 +31,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
@@ -174,7 +176,10 @@ public final class AscendantStageTests {
      * a fifth of the max health). The seals run at LOW: after the one-shot cap (HIGH: the boss's blow is capped first,
      * then taken whole) and the stage ward (NORMAL), before the cap's backstop (LOWEST). The fourth seal spent, the player
      * holds no attachment, its set still worn. Each "spends none" hit but those in a cooldown comes with the hurt cooldown
-     * over, which would drop it unspent anyway.
+     * over, which would drop it unspent anyway. The seals' record never outlives its cooldown: a cost landing inside a
+     * seal's cooldown starts vanilla's anew, and a bigger spell there is a seal's again; a seal spent in that cooldown
+     * leaves a later spell its excess over the seal's, as vanilla would land it; vanilla's helmet cut (a falling block)
+     * counts before the comparison with its last hit.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SEALS)
     public static void fourSealsAbsorbHits(GameTestHelper h) {
@@ -182,6 +187,8 @@ public final class AscendantStageTests {
         Zombie zombie = zombie(h, 6, 8);
         List<Zombie> herd = List.of(zombie(h, 11, 8), zombie(h, 8, 5), zombie(h, 8, 11));
         SentinelConstruct boss = Empire.SENTINEL.get().create(h.getLevel());
+        // a zombie's spell: of another entity, and no armour cuts what lands of it once the armour's attributes are on
+        DamageSource spell = p.damageSources().indirectMagic(zombie, zombie);
         try {
             Bosses2Tests.hurtable(p);
             EventPriority seals = GuideTests.priority(AscendantAbilities.class, "seals");
@@ -282,6 +289,35 @@ public final class AscendantStageTests {
             p.invulnerableTime = 0;
             p.hurt(p.damageSources().mobAttack(zombie), 5);
             h.assertTrue(p.getHealth() < full, "the fifth hit lands");
+
+            PlayerStamps.stampEverywhere(p, h.getLevel().getGameTime() + 1); // every stamp later than now counts as none
+            tick(p);
+            CoreTests.eq(h, 0b1111, seals(p), "the four seals ready again");
+            p.setHealth(full);
+            p.invulnerableTime = 0;
+            p.hurt(spell, 20);
+            CoreTests.eq(h, 0b1110, seals(p), "a seal took a spell of 20");
+            CoreTests.eq(h, full, p.getHealth(), "whole");
+            FallRescue.pay(p); // inside the seal's cooldown: vanilla's starts anew, the cost its last hit
+            float cost = full - p.getHealth(), left = 1 - (float) StageWard.ward(p);
+            h.assertTrue((21 - 20) * left <= cost && (24 - 21) * left <= cost && cost < 21 * left,
+                    "the cost (" + cost + ") at least the spells' steps after the stage ward, below a spell of 21");
+            p.hurt(spell, 21);
+            CoreTests.eq(h, 0b1100, seals(p),
+                    "a spell of 21, bigger than the cost, in the cooldown the cost opened anew is a seal's: the record of the 20 ended with its cooldown");
+            CoreTests.eq(h, full - cost, p.getHealth(), "taken whole");
+            p.hurt(spell, 24);
+            GearScoreTests.near(h, (24 - 21) * left, full - cost - p.getHealth(), 1e-3,
+                    "a spell of 24 there lands its excess over the 21, as vanilla would after the 21 (it still holds the cost: the seal recorded the 21 less the cost)");
+            CoreTests.eq(h, 0b1100, seals(p), "and spends none");
+            p.setHealth(full);
+            FallRescue.pay(p);
+            cost = full - p.getHealth();
+            FallingBlockEntity block = new FallingBlockEntity(EntityType.FALLING_BLOCK, h.getLevel());
+            p.hurt(p.damageSources().fallingBlock(block), cost * 1.2f / left);
+            CoreTests.eq(h, 0b1100, seals(p),
+                    "in the cooldown a cost opened, a falling block's hit bigger than it after the stage ward, but not after vanilla's helmet cut (0.75), spends none");
+            CoreTests.eq(h, full - cost, p.getHealth(), "and vanilla drops it");
         } finally {
             CoreTests.removePlayers(h, p);
             zombie.discard();

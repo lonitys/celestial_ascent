@@ -200,7 +200,8 @@ def build_stage45_parts(m):
     points of crystal, a great outer bulwark on each shoulder, thigh greaves and steel toe caps, each set with an element
     gem. V: the element breaks through - a spinning crown of crystal shards, crystal clusters on the bulwarks and the
     back, a blazing chest core, and every new plate trimmed with glowing crystal (steel5/stone5). A ``nudge`` (and a
-    ``grow``) keeps a part at least 0.1 px off a neighbour's face plane, moved as exported and painted as built."""
+    ``grow``) keeps a part more than 0.05 px off a neighbour's face plane (plane_scan's coplanar check), moved as
+    exported and painted as built."""
     # ------------------------------------------------------------------ helmet
     # stage 4: three tall crystal crown points rising from the crown's front band, in stone sockets
     cp = stage_bone(m, "stage4_crownPoints", "armorHead", (0, 33.4, -5.6))

@@ -283,9 +283,9 @@ def rim_line(lit, spark):
     shader of a cube laid over a part, opaque and glowing only in a 1-texel line along its faces' borders, open between,
     so the part beneath shows. The cube's params: ``edges``, which borders of a side face carry it (default all four);
     ``caps``, whether the up and down faces carry their border too (default yes); ``faces``, the faces that carry any
-    (default all; a name that is no face is an error, not a cube drawn empty). Lay the cube at least 0.1 px off the
-    part beneath (an inflate 0.1 more than the part's, or a nudge): closer, the two fight in the depth buffer
-    (plane_scan's coplanar check)."""
+    (default all; a name that is no face is an error, not a cube drawn empty). Lay the cube more than 0.05 px off the
+    part beneath (0.1 px where it can: an inflate 0.1 more than the part's, or a nudge): at 0.05 px or closer the two
+    fight in the depth buffer, and plane_scan's coplanar check fails them."""
     def rim(ctx):
         prm = ctx.params
         none = np.zeros(ctx.N, dtype=bool)

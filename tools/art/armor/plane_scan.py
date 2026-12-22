@@ -14,8 +14,8 @@ together) and across a leg and its boot (GeckoLib's armour renderer sets both fr
 Under one main bone transparent texels are not asked, a rule that needs no texture. A leg's pair with its boot belongs to
 two pieces, drawn together only when both are worn: it fails when both faces have an opaque texel in their overlap (in
 any of the set's textures), and is a warning otherwise, since a face with nothing to draw there cannot flicker. Only
-pairs with a cube of a stage IV/V bone count: stage I-III's own pairs are frozen content. A part is laid at least 0.1 px
-off its neighbour's plane (a nudge, armorlib.Cube).
+pairs with a cube of a stage IV/V bone count: stage I-III's own pairs are frozen content. A part is laid more than
+0.05 px off its neighbour's plane, the check's threshold (0.1 px where it can; a nudge, armorlib.Cube).
 
 python -I tools/art/armor/plane_scan.py [ASSETS_DIR] (run from the repository's root); exit 1 when any plane pair is
 suspicious or any stage IV/V pair is coplanar (warnings aside)."""

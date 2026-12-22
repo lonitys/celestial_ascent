@@ -83,7 +83,10 @@ public final class AbilityTargets {
      * Points {@code m} at {@code target}: its target field is set (Mob.setTarget), and for a mob that targets through its
      * brain ({@link #targetsThroughBrain}) the brain's attack target too, with the expiry {@code ticks}, written after the
      * field so that it holds. Both, as a goal mob may mirror its field into that memory, which a brain write alone would
-     * leave its goals ignoring; a vanilla brain mob reads no field, so setting it there changes nothing. Never a Warden:
+     * leave its goals ignoring, and such a mob cannot be told from a brain mob here. On a vanilla brain mob the field is
+     * written though nothing reads it (its getTarget reads the brain): it changes nothing there, the LivingChangeTargetEvent
+     * Mob.setTarget fires decides nothing (the memory is written either way), and the field holds the target until the
+     * mob's next setTarget, which keeps a short-lived target (the Afterimage) referenced a while, harmlessly. Never a Warden:
      * its anger picks its target. A known limit: a piglin's fight keeps only the target its own rules pick
      * (StopAttackingIfTargetInvalid), so it drops what is set here on its next brain tick.
      */

@@ -228,13 +228,15 @@ def build_stage45_parts(m):
     for side in (-1, 1):
         cr.spike((4.6 * side, 31.0, -2.6), (0.42 * side, 1.0, 0.12), 6, 2, "ray", segs=[0.5, 0.6], taper=0.5)
         cr.spike((3.0 * side, 32.4, -3.6), (0.2 * side, 1.0, 0.0), 4, 2, "ray", segs=[0.5, 0.6], taper=0.5)
-    # stage 5: a second constellation ring, wider than the stage III halo, of six star sprites (it turns the other way)
+    # stage 5: a second constellation ring, wider than the stage III halo, of six star sprites (it turns the other way);
+    # each sprite turned to its slot, as the links are, so a loop's turn lays every sprite exactly on its neighbour's
     cn = stage_bone(m, "stage5_constellation", "armorHead", (0, 31.5, 7.6))
     R = 6.4
     for k in range(6):
         a = math.radians(k * 60.0 + 30.0)
         cx, cy = round(R * math.sin(a), 3), round(31.5 + R * math.cos(a), 3)
-        cube(cn, (cx - 1.5, cy - 1.5, 7.6), (3, 3, 0), "sprite", plane="north", tier=1)
+        cube(cn, (cx - 1.5, cy - 1.5, 7.6), (3, 3, 0), "sprite", rot=[0, 0, k * 60.0 + 30.0], pivot=[cx, cy, 7.6],
+             plane="north", tier=1)
     for k in range(12):
         a = k * 30.0
         cx, cy = R * math.sin(math.radians(a)), 31.5 + R * math.cos(math.radians(a))

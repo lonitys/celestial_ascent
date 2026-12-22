@@ -25,7 +25,10 @@ import net.minecraft.world.level.block.state.BlockState;
  * First Ascendant's realm seals are drawn (RealmSealRenderer). A layer draws in the model's space, which the player
  * renderer flips: y points down from about the neck, so the orbit sits a little below it. A layer draws with the body only,
  * so in first person the wearer sees no seals of its own, as vanilla shows no layer there. A rider's orbit keeps its pace
- * too (the turn taken out is the one the renderer gave the rider); while the player sleeps, no seals are drawn.
+ * too (the turn taken out is the one the renderer gave the rider); while the player sleeps, no seals are drawn. Known
+ * limits: only the body's turn about y is taken out, so where the renderer tilts the whole model (gliding with an elytra,
+ * swimming, a riptide's spin, the fall of a dying player, a player drawn upside down) the orbit tilts with the body, and
+ * while a frozen body shakes the orbit shakes with it.
  */
 public class FourSealsLayer extends RenderLayer<AbstractClientPlayer, PlayerModel<AbstractClientPlayer>> {
     private static final double ORBIT = 1.1, CHEST = 0.35;

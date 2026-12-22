@@ -24,6 +24,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.EventPriority;
@@ -89,13 +90,22 @@ public class AscendantAbilities implements ArmorAbility {
      */
     public static final int HURT_COOLDOWN = 10;
     /**
-     * When a seal last took a hit, per player, and how much of it the seal took ({@link #ABSORBED}): the cooldown that hit
-     * opened. For it the seals keep their own record, as vanilla's lastHurt then holds what the seal let through (0 for a
-     * hit taken whole), not the hit; a cooldown a landed hit opened is vanilla's own, with that hit as its lastHurt.
+     * When a seal last took a hit, per player, and what vanilla's cooldown would have dropped of a later hit beyond what
+     * it holds ({@link #ABSORBED}). For it the seals keep their own record, as vanilla's lastHurt then holds what the seal
+     * let through (0 for a hit taken whole), not the hit; a cooldown a landed hit opened is vanilla's own, with that hit as
+     * its lastHurt. The record lasts as long as the cooldown it belongs to: it ends ({@link #forget}) with every hit that
+     * comes out of a cooldown, as vanilla opens a cooldown of its own with that hit.
      */
     private static final PlayerStamps ABSORBED_AT = new PlayerStamps();
-    /** How much of a hit a seal last took, per player ({@link #ABSORBED_AT}); cleared at logout ({@link #onLogout}). */
+    /**
+     * What the seals take off a later hit in the cooldown of {@link #ABSORBED_AT}, per player: the hit a seal took, or for a
+     * seal spent in a cooldown a landed hit opened, at most that hit less vanilla's lastHurt (vanilla still holds the
+     * landed hit, and would have dropped only the rest). Cleared with the record ({@link #forget}) and at logout
+     * ({@link #onLogout}).
+     */
     private static final Map<UUID, Float> ABSORBED = new HashMap<>();
+    /** Vanilla's cut of a hit that damages the helmet (an anvil, a falling block, a stalactite) while one is worn. */
+    private static final float HELMET_CUT = 0.75f;
     /**
      * The Crown's last answer ({@link #crownWearer}): the hit's source (by identity), its tick and its wearer. A hit on a mod
      * boss asks for it in the boss's hurt (BossCounters.bossHit) and again once it landed ({@link #crownSpark}). The answer
@@ -194,6 +204,20 @@ public class AscendantAbilities implements ArmorAbility {
     }
 
     /**
+     * A hit's amount as vanilla's hurt cooldown compares it with lastHurt (LivingEntity.hurt): after its cut by a worn
+     * helmet ({@link #HELMET_CUT}) for a hit that damages the helmet.
+     */
+    static float asVanillaCompares(ServerPlayer p, DamageSource src, float amount) {
+        return src.is(DamageTypeTags.DAMAGES_HELMET) && !p.getItemBySlot(EquipmentSlot.HEAD).isEmpty() ? amount * HELMET_CUT : amount;
+    }
+
+    /** Ends the seals' record of a hit ({@link #ABSORBED_AT}, {@link #ABSORBED}): its cooldown is over. */
+    private static void forget(ServerPlayer p) {
+        ABSORBED_AT.clear(p);
+        ABSORBED.remove(p.getUUID());
+    }
+
+    /**
      * Four Seals: a ready seal takes a hit from another entity ({@link #fromAnother}) by lowering its amount
      * ({@link #absorbs}), never cancelling it; LOW, after the one-shot cap (HIGH) and the player's
      * defences (NORMAL). The incoming-damage event fires before vanilla's shield and hurt cooldown, so a seal spends nothing
@@ -201,22 +225,27 @@ public class AscendantAbilities implements ArmorAbility {
      * took (while vanilla's invulnerableTime is above them, as vanilla's own cooldown runs), a hit no bigger than that one
      * becomes 0 and a bigger one lets only its excess through, unabsorbed, as vanilla would have done; in a cooldown a hit
      * that landed opened (the seals let it through: a fixed cost, a hit of no one, any hit with every seal spent), a hit no
-     * bigger than vanilla's lastHurt spends none and is left to vanilla, which drops it. The same exceptions
+     * bigger than vanilla's lastHurt, compared as vanilla compares it ({@link #asVanillaCompares}: a falling block's cut by
+     * the helmet), spends none and is left to vanilla, which drops it. A seal spent in such a cooldown takes the hit, and
+     * a later one there lands what vanilla would have landed after that hit: its excess over it. A hit out of a cooldown
+     * ends the seals' record, as vanilla opens a cooldown of its own with it ({@link #ABSORBED_AT}). The same exceptions
      * as the stage ward: damage that bypasses invulnerability, and fixed costs that bypass effects (the Zenith fall rescue),
      * pass. The seal is spent and back {@link #SEAL_RECHARGE} ticks later; a spent seal flashes.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void seals(LivingIncomingDamageEvent e) {
-        if (!(e.getEntity() instanceof ServerPlayer p) || e.getAmount() <= 0) return;
+        if (!(e.getEntity() instanceof ServerPlayer p)) return;
         DamageSource src = e.getSource();
         long now = p.level().getGameTime();
         boolean cooling = !src.is(DamageTypeTags.BYPASSES_COOLDOWN) && p.invulnerableTime > HURT_COOLDOWN;
+        if (!cooling) forget(p); // vanilla's cooldown starts anew with this hit (a 0-amount one too)
+        if (e.getAmount() <= 0) return;
         if (cooling && ABSORBED_AT.within(p, now, HURT_COOLDOWN)) {
             float taken = ABSORBED.getOrDefault(p.getUUID(), 0f);
             e.setAmount(e.getAmount() <= taken ? 0 : e.getAmount() - taken);
             return;
         }
-        if (cooling && e.getAmount() <= p.lastHurt) return; // vanilla's own cooldown drops it
+        if (cooling && asVanillaCompares(p, src, e.getAmount()) <= p.lastHurt) return; // vanilla's own cooldown drops it
         if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || src.is(DamageTypeTags.BYPASSES_EFFECTS) || !fromAnother(p, src)) return;
         if (ArmorSets.fullSet(p) != SetId.ASCENDANT || ArmorStages.setStage(p) < 5 || p.isDamageSourceBlocked(src)) return;
         int seal = -1;
@@ -225,7 +254,8 @@ public class AscendantAbilities implements ArmorAbility {
         float taken = absorbs(src, e.getAmount());
         SPENT[seal].stamp(p, now);
         ABSORBED_AT.stamp(p, now);
-        ABSORBED.put(p.getUUID(), taken);
+        // In a cooldown a landed hit opened, vanilla goes on holding that hit: a later hit there loses only the rest.
+        ABSORBED.put(p.getUUID(), cooling ? Math.min(taken, e.getAmount() - p.lastHurt) : taken);
         e.setAmount(e.getAmount() - taken);
         syncSeals(p);
         PlayerFx.send(p, Fx2.dome(p.position().add(0, 1, 0), 1.1, 8).material(Fx2.Material.LIGHT).color(SEAL_COLOR).with(Fx2.FLASH));

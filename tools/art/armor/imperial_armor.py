@@ -206,8 +206,8 @@ def build_stage45_parts(m):
     crown spires with ender eyes, great layered pauldrons, gold-framed cuisses and shin guards. V: ender energy takes
     over - a spinning ring of violet light above the crest, energy plumes rising from the pauldrons, and the great
     pauldrons, cuisses, shin guards and the cape's hem trimmed with a 1-texel line of glowing ender lavender (rim5). A
-    ``nudge`` (and a ``grow``) keeps a part at least 0.1 px off a neighbour's face plane, moved as exported and painted
-    as built."""
+    ``nudge`` (and a ``grow``) keeps a part more than 0.05 px off a neighbour's face plane (plane_scan's coplanar
+    check), moved as exported and painted as built."""
     # ------------------------------------------------------------------ helmet
     # stage 4: two tall stepped gold spires on the circlet's front corners, each crowned by an ender eye
     for side, nm in ((-1, "R"), (1, "L")):
