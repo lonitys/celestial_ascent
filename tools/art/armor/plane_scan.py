@@ -15,9 +15,10 @@ previews do not show. Three tiers, by how the two cubes move:
 - as one, across a leg and its boot (GeckoLib's armour renderer sets both from the same leg of the player model): two
   pieces, drawn together only when both are worn; a failure when both faces have an opaque texel in their overlap (in
   any of the set's textures), a warning otherwise, since a face with nothing to draw there cannot flicker;
-- lined up in the rest pose only: the head with the body (an armour stand's default pose, a player looking straight
-  ahead) and the right leg with the left, each with its boot (a player standing still); a warning when both faces have
-  an opaque texel in their overlap, nothing otherwise, since the parts move apart in play.
+- lined up in the rest pose only: the head, the body and both legs, each leg with its boot, as a player standing still
+  and looking straight ahead holds them (the body lines up with the legs as the two legs do; on an armour stand GeckoLib
+  draws the head 1 px lower); a warning when both faces have an opaque texel in their overlap, nothing otherwise, since
+  the parts move apart in play.
 Only pairs with a cube of a stage IV/V bone count: stage I-III's own pairs are frozen content. A part is laid more than
 0.05 px off its neighbour's plane, the check's threshold (0.1 px where it can; a nudge, armorlib.Cube).
 
@@ -142,12 +143,12 @@ def width(poly):
 # GeckoLib's armour renderer sets each main bone from one part of the player model, the boots from the legs: a boot's
 # cubes move with its leg's
 PART = {"armorRightBoot": "armorRightLeg", "armorLeftBoot": "armorLeftLeg"}
-# The parts that line up in the rest pose only, by group (keyed by part, so a boot goes with its leg), and how far the
-# renderer stands each part off the geo's place there, in px along x: the player model's legs stand at x = +-1.9, the
-# armour's at +-2 (the right leg on the -x side), so each is drawn 0.1 px nearer the middle.
-REST = {"armorHead": "the head and the body (an armour stand)", "armorBody": "the head and the body (an armour stand)",
-        "armorRightLeg": "the right and the left leg (standing still)",
-        "armorLeftLeg": "the right and the left leg (standing still)"}
+# The parts that line up in the rest pose only, by group (keyed by part, so a boot goes with its leg; one group, a
+# player standing still and looking straight ahead), each group's label, and how far the renderer stands each part off
+# the geo's place there, in px along x: the player model's legs stand at x = +-1.9, the armour's at +-2 (the right leg
+# on the -x side), so each is drawn 0.1 px nearer the middle.
+REST = {"armorHead": "still", "armorBody": "still", "armorRightLeg": "still", "armorLeftLeg": "still"}
+REST_LABEL = {"still": "the head, the body and the legs (a player standing still, looking straight ahead)"}
 REST_SHIFT = {"armorRightLeg": 0.1, "armorLeftLeg": -0.1}
 
 # A face of a cube: its bone, the cube's index in it, the face's name, its corners (4, 3) in the rest pose, its unit
@@ -245,7 +246,7 @@ def coplanar(key):
             if one:
                 (hits if both else warned).append((f, g, gap, wide, None))
             elif both:
-                rest.append((f, g, gap, wide, REST[part(f.main)]))
+                rest.append((f, g, gap, wide, REST_LABEL[REST[part(f.main)]]))
     return hits, warned, rest
 
 

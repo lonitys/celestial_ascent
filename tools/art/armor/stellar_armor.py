@@ -265,18 +265,24 @@ def build_stage45_parts(m):
     # stage 4: star plates on the outer thighs
     tr, tl = stage_pair(m, "stage4_thighStar", "Leg", (-5.6, 7.6, 0))
     sym_octagram(tr, tl, (-5.7, 7.6, 0.0), 3, "x", gem=False)
-    # stage 5: the leg belts framed by two lines of starlight
+    # stage 5: the leg belts framed by two lines of starlight. Whenever the player stands still the two lines meet in one
+    # plane between the legs and line up with the body's belt band above them, so each is grown 0.1 px (off the band's
+    # sides and front) and they stand 0.1 px apart in depth (a nudge each): every such pair more than 0.05 px apart
     lgr, lgl = stage_pair(m, "stage5_litLegBelt", "Leg", (-2.5, 11.4, 0))
-    sym(lgr, lgl, (-5.0, 10.4, -3.5), (5, 2, 7), "lit5", inflate=0.13, edges=("top", "bottom"), caps=False)
+    right, left = sym(lgr, lgl, (-5.0, 10.4, -3.5), (5, 2, 7), "lit5", inflate=0.13, edges=("top", "bottom"), caps=False)
+    right.params["nudge"], left.params["nudge"] = (0, 0, -0.05), (0, 0, 0.05)
+    right.params["grow"] = left.params["grow"] = 0.1
 
     # ------------------------------------------------------------------ boots
     # stage 4: a star cross of rays on each shin, behind the boot star (its rays reach out past the star's points)
     sr, sl = stage_pair(m, "stage4_shinCross", "Boot", (-2.4, 2.8, -4.0))
     sym_boxc(sr, sl, (-2.4, 2.6, -3.95), (1, 5, 1), "ray")
     sym_boxc(sr, sl, (-2.4, 2.8, -3.8), (4, 1, 1), "ray")
-    # stage 5: a line of starlight along each boot cuff's upper rim
+    # stage 5: a line of starlight along each boot cuff's upper rim (0.1 px apart in depth between the feet, as the leg
+    # belts' lines)
     cr5, cl5 = stage_pair(m, "stage5_litCuff", "Boot", (-2.5, 5.7, 0))
-    sym(cr5, cl5, (-5.1, 5.2, -3.5), (5, 1, 7), "lit5", inflate=0.22, edges=("top",), caps=False)
+    right, left = sym(cr5, cl5, (-5.1, 5.2, -3.5), (5, 1, 7), "lit5", inflate=0.22, edges=("top",), caps=False)
+    right.params["nudge"], left.params["nudge"] = (0, 0, -0.05), (0, 0, 0.05)
 
 
 # =============================================================================== shaders

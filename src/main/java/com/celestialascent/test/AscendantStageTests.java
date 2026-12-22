@@ -179,7 +179,10 @@ public final class AscendantStageTests {
      * over, which would drop it unspent anyway. The seals' record never outlives its cooldown: a cost landing inside a
      * seal's cooldown starts vanilla's anew, and a bigger spell there is a seal's again; a seal spent in that cooldown
      * leaves a later spell its excess over the seal's, as vanilla would land it; vanilla's helmet cut (a falling block)
-     * counts before the comparison with its last hit.
+     * counts before the comparison with its last hit, and in the seals' record (kept as vanilla compares): a falling block
+     * after a seal's spell lands what vanilla would let through, and a spell after a seal's falling block its excess over
+     * the cut blow. Asked directly: a boss's blow above its cap leaves a later hit only the cap's loss, and a 0-amount hit
+     * out of a cooldown ends the record.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SEALS)
     public static void fourSealsAbsorbHits(GameTestHelper h) {
@@ -318,6 +321,47 @@ public final class AscendantStageTests {
             CoreTests.eq(h, 0b1100, seals(p),
                     "in the cooldown a cost opened, a falling block's hit bigger than it after the stage ward, but not after vanilla's helmet cut (0.75), spends none");
             CoreTests.eq(h, full - cost, p.getHealth(), "and vanilla drops it");
+
+            // the record is kept as vanilla compares: after its helmet cut
+            p.setHealth(full);
+            p.invulnerableTime = 0;
+            p.hurt(spell, 10);
+            CoreTests.eq(h, 0b1000, seals(p), "a seal took a spell of 10");
+            p.hurt(p.damageSources().fallingBlock(block), 12);
+            CoreTests.eq(h, full, p.getHealth(),
+                    "a falling block's 12 in the spell's cooldown lands nothing, as vanilla would drop it after the 10 (12 x 0.75 = 9)");
+            p.invulnerableTime = 0;
+            p.hurt(p.damageSources().fallingBlock(block), 12);
+            CoreTests.eq(h, 0, seals(p), "the last seal took a falling block's 12");
+            CoreTests.eq(h, full, p.getHealth(), "whole");
+            p.hurt(spell, 11);
+            GearScoreTests.near(h, (11 - 12 * 0.75f) * left, full - p.getHealth(), 1e-3,
+                    "a spell of 11 there lands its excess over the 12 after the helmet cut (9), as vanilla would after the 12");
+
+            // the listener asked directly, vanilla's hurt cooldown set by hand as vanilla's hurt sets it
+            PlayerStamps.stampEverywhere(p, h.getLevel().getGameTime() + 1);
+            tick(p);
+            CoreTests.eq(h, 0b1111, seals(p), "the four seals ready again, once more");
+            float cap = (float) OneShotCap.capOf(row);
+            p.invulnerableTime = 0;
+            LivingIncomingDamageEvent big = new LivingIncomingDamageEvent(p, new DamageContainer(p.damageSources().mobAttack(boss), cap + 10));
+            AscendantAbilities.seals(big);
+            GearScoreTests.near(h, 10, big.getAmount(), 1e-3,
+                    "a boss's blow above its cap (no listener raised it after the cap's own): a seal takes the cap, the rest goes on");
+            p.invulnerableTime = 20; // the cooldown vanilla opens with the 10 that landed
+            p.lastHurt = 10;
+            LivingIncomingDamageEvent next = new LivingIncomingDamageEvent(p, new DamageContainer(spell, cap + 15));
+            AscendantAbilities.seals(next);
+            GearScoreTests.near(h, 15, next.getAmount(), 1e-3,
+                    "a later spell there loses only what the seal took, the cap, so vanilla lands its excess over the whole blow (5)");
+            p.invulnerableTime = 0;
+            AscendantAbilities.seals(new LivingIncomingDamageEvent(p, new DamageContainer(spell, 0)));
+            p.invulnerableTime = 20; // the cooldown vanilla opens anew with that 0-amount hit
+            p.lastHurt = 0;
+            LivingIncomingDamageEvent after = new LivingIncomingDamageEvent(p, new DamageContainer(spell, 7));
+            AscendantAbilities.seals(after);
+            CoreTests.eq(h, 0b1100, seals(p), "a 0-amount hit out of a cooldown ends the record: a spell of 7 in the cooldown it opened spends a seal");
+            GearScoreTests.near(h, 0, after.getAmount(), 1e-6, "and is taken whole");
         } finally {
             CoreTests.removePlayers(h, p);
             zombie.discard();

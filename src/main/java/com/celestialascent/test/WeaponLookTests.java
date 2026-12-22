@@ -29,10 +29,14 @@ import java.util.List;
 public final class WeaponLookTests {
     private WeaponLookTests() {}
 
+    /** The Stellar sword's stage III star (gen_weapons' ornament, white on the blade) and the set's gold it takes from IV. */
+    static final int STAR_X = 12, STAR_Y = 4, STAR_WHITE = 0xFFFFFFFF, STAR_GOLD = 0xFFF0CC60;
+
     /**
      * Every one of the 15 weapons has a 16 by 16 sprite for each of the five stages (the titan sword and battleaxe a gem
      * layer too), and its item model overrides stage 2, 3, 4 and 5 in that order (the last match wins), each with its
-     * stage's model.
+     * stage's model. Stage III's features stay: the Stellar sword's stage III star is still drawn at stages IV and V, where
+     * it lies on the glowing edge line in the set's gold.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
     public static void everyWeaponHasItsFiveSprites(GameTestHelper h) {
@@ -62,6 +66,14 @@ public final class WeaponLookTests {
                 }
             }
             weapons++;
+        }
+        for (int st = 3; st <= 5; st++) {
+            BufferedImage im = ArmorLookTests.png(h, ArmorLookTests.ASSETS + "textures/item/weapons/stellar_sword_" + st + ".png");
+            int want = st == 3 ? STAR_WHITE : STAR_GOLD;
+            if (im.getRGB(STAR_X, STAR_Y) != want) {
+                problems.add("stellar_sword_" + st + ": the stage III star at (" + STAR_X + ", " + STAR_Y + ") is " + Integer.toHexString(im.getRGB(STAR_X, STAR_Y))
+                        + ", not " + Integer.toHexString(want));
+            }
         }
         CoreTests.eq(h, List.of(), problems, "the weapons' sprites and models");
         CoreTests.eq(h, 15, weapons, "the 15 weapons");

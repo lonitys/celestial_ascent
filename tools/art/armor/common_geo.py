@@ -112,12 +112,14 @@ def check_mirrored():
     sym(r, left, (-5.0, 1.0, -2.0), (2, 3, 1), "m", rot=[10, 20, 30], **moved)
     sym_spike(r, left, (-3.0, 2.0, 0.5), (-0.4, 1.0, -0.3), 5, 2, "m", **moved)
     sym_cross_sprite(r, left, (-2.0, 4.0, 1.0), (-0.2, 1.0, 0.4), 4, 2, "m", **moved)
-    assert len(r.cubes) == len(left.cubes) == 5, (len(r.cubes), len(left.cubes))   # 1 + 2 segments + 2 planes
+    if not len(r.cubes) == len(left.cubes) == 5:   # 1 + 2 segments + 2 planes
+        raise AssertionError((len(r.cubes), len(left.cubes)))
     for i, (a, b) in enumerate(zip(r.cubes, left.cubes)):
         a.uv = b.uv = (0, 0)
         want = _corners(a) * np.array([-1.0, 1.0, 1.0])
         got = _corners(b)
-        assert all(np.linalg.norm(got - q, axis=1).min() < 1e-3 for q in want), f"mirrored helper cube {i} not mirrored"
+        if not all(np.linalg.norm(got - q, axis=1).min() < 1e-3 for q in want):
+            raise AssertionError(f"mirrored helper cube {i} not mirrored")
 
 
 check_mirrored()

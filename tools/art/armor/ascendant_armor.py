@@ -243,26 +243,28 @@ def build_stage_parts(m):
 
 
 def build_stage45_parts(m):
-    """Stages IV and V (created after every stage II/III bone, packed in the band below the I-III atlas). IV: stepped
-    gold spires on the crown's corners, each tipped with its element's gem, and a tall prism spire at its front; grand
-    pearl-and-gold pauldrons with an element gem; the four element gems set into the belt; pearl greaves on the outer
-    thighs with the leg's element gem; gold sabaton crests reaching out to a prism gem. V: radiance - a wide ring of
-    light circling above the halo and the spires, a ring of eight lights turning round the heart gem, and a 1-texel line
+    """Stages IV and V (created after every stage II/III bone, packed in the band below the I-III atlas). IV: a crown of
+    stepped gold spires on the helmet's top inside the halo, each tipped with its element's gem, and a tall prism spire
+    over the brow; grand pearl-and-gold pauldrons with an element gem; the four element gems set into the belt; pearl
+    greaves on the outer thighs with the leg's element gem; gold sabaton crests reaching out to a prism gem. V: radiance -
+    a wide ring of light circling above the halo, a ring of eight lights turning round the heart gem, and a 1-texel line
     of the halo's light (lit5) along the grand pauldrons' gold rims and upper edges, round the greaves' outer faces and
     along the boot cuffs' upper rims, each laid at least 0.12 px over its part and more than 0.05 px off every
     neighbour's face plane (plane_scan's coplanar check)."""
     # ------------------------------------------------------------------ helmet
-    # stage 4: stepped gold spires on the crown's four corners, element-tipped, and a tall prism spire at its front
+    # stage 4: a crown of stepped gold spires standing on the helmet's top inside the halo, each tipped with its element's
+    # gem, and a tall prism spire over the brow. Every spire stays within 3.9 px of the head's axis, inside the spinning
+    # halo's and the stage II rays' paths (whose opaque texels keep 4.15 px or more off it), so neither passes through one.
     sp = stage_bone(m, "stage4_crownSpires", "armorHead", (0, 33.2, 0))
-    for (x, z, el) in ((-5.9, -4.4, "magma"), (5.9, -4.4, "frost"), (-5.9, 5.6, "tide"), (5.9, 5.6, "storm")):
-        for k, w in enumerate((2, 1, 1)):
-            sp.boxb(x, 33.4 + k, z, w, 1, w, "gold")
-        gem(sp, (x, 36.9, z), (1, 1, 1), el, rot=(0, 45, 0), inflate=0.15)
-    for k, w in enumerate((3, 2, 2, 1)):
-        sp.boxb(0, 34.4 + k, -6.0, w, 1, 1, "gold")
-    gem(sp, (0, 38.8, -6.0), (1, 1, 1), "prism", rot=(0, 45, 0), inflate=0.15)
+    for (x, z, el) in ((-2.75, -0.9, "magma"), (2.75, -0.9, "frost"), (-2.1, 2.0, "tide"), (2.1, 2.0, "storm")):
+        for k, w in enumerate((2, 1, 1, 1)):
+            sp.boxb(x, 33.0 + k, z, w, 1, w, "gold")
+        gem(sp, (x, 37.6, z), (1, 1, 1), el, rot=(0, 45, 0), inflate=0.15)
+    for k, w in enumerate((3, 2, 2, 1, 1)):
+        sp.boxb(0, 33.0 + k, -2.85, w, 1, 1, "gold")
+    gem(sp, (0, 38.6, -2.85), (1, 1, 1), "prism", rot=(0, 45, 0), inflate=0.15)
     # stage 5: a wide ring of light circling above the halo (it spins in the idle clip; each segment turned to its slot,
-    # so a loop's turn lays every segment on another's place), clear of the spires' gems beneath it and inside it
+    # so a loop's turn lays every segment on another's place)
     rr = stage_bone(m, "stage5_radiantRing", "armorHead", (0, 38.2, 0))
     R = 7.5
     for k in range(12):
@@ -314,9 +316,11 @@ def build_stage45_parts(m):
     sym_rows(cr, cl, -2.9, [(1.4, -5.6, -2.6), (0.3, -5.9, -4.2)], "gold")
     gem(cr, (-2.4, 1.3, -6.2), (1, 1, 1), "prism", inflate=0.1)
     gem(cl, (2.4, 1.3, -6.2), (1, 1, 1), "prism", inflate=0.1)
-    # stage 5: a line of light along each boot cuff's upper rim
+    # stage 5: a line of light along each boot cuff's upper rim (between the feet the two lines meet in one plane whenever
+    # the legs stand still, so they stand 0.1 px apart in depth: a nudge each)
     lc, lcl = stage_pair(m, "stage5_litCuff", "Boot", (-2.4, 5.8, 0))
-    sym(lc, lcl, (-5.1, 5.2, -3.5), (5, 1, 7), "lit5", inflate=0.25, edges=("top",), caps=False)
+    right, left = sym(lc, lcl, (-5.1, 5.2, -3.5), (5, 1, 7), "lit5", inflate=0.25, edges=("top",), caps=False)
+    right.params["nudge"], left.params["nudge"] = (0, 0, -0.05), (0, 0, 0.05)
 
 
 # =============================================================================== shaders
