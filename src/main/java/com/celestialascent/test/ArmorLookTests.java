@@ -55,12 +55,17 @@ public final class ArmorLookTests {
         }
     }
 
-    /** client.StageBones' rule, from Stages.boneStage: stage<k>_ shows from stage k (2 to 5); every other bone is base. */
+    /**
+     * client.StageBones' rule, from Stages.boneStage: stage<k>_ shows from stage k (2 to 5), the bare prefix too (as the
+     * art's stage_level reads it); every other bone is base, stage1_ among them.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = LOOK)
     public static void boneStagesFollowTheirPrefix(GameTestHelper h) {
         CoreTests.eq(h, List.of(2, 3, 4, 5, 1, 1, 1), List.of(Stages.boneStage("stage2_horn"), Stages.boneStage("stage3_crown"),
                 Stages.boneStage("stage4_crownPoints"), Stages.boneStage("stage5_crystalHalo"), Stages.boneStage("stage6_x"),
                 Stages.boneStage("armorHead"), Stages.boneStage("stage4")), "each bone's stage");
+        CoreTests.eq(h, List.of(2, 3, 4, 5, 1), List.of(Stages.boneStage("stage2_"), Stages.boneStage("stage3_"),
+                Stages.boneStage("stage4_"), Stages.boneStage("stage5_"), Stages.boneStage("stage1_x")), "the bare prefixes, and stage1_");
         h.succeed();
     }
 

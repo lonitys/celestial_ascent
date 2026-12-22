@@ -1034,14 +1034,17 @@ public final class AstralSeraphTests {
     /**
      * {@code fights.arenaChanges=false}: no block changes. Stage 2's pillars become radiant wells (steady zones) that never
      * strike during the stage change but strike a player standing in one after it; nothing shields the seraph. The choir's
-     * crystals become wells too, and nothing heals it. In a batch of its own, since the config is global.
+     * crystals become wells too, and nothing heals it. In a batch of its own, since the config is global. The stage
+     * change's scene counts the seraph's own ticks and the wells pulse on the level's, so the strike is checked after the
+     * scene's real end and the second pulse after it, and the stage 3 steps follow from there.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 420, batch = "seraph_arena_off")
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 460, batch = "seraph_arena_off")
     public static void arenaChangesOffFallsBack(GameTestHelper h) {
         arenaBefore = ModConfig.ARENA_CHANGES.get();
         ModConfig.ARENA_CHANGES.set(false);
         Map<BlockPos, BlockState> before = snapshot(h);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 1.5));
+        Bosses2Tests.hurtable(p);
         AstralSeraph boss = seraph(h, new BlockPos(8, 2, 8), 0);
         BossClock clock = BossClock.of(h, boss);
         boss.setNoAi(true);
@@ -1068,28 +1071,33 @@ public final class AstralSeraphTests {
             CoreTests.eq(h, 0f, dealt[0], "no strike during the stage change");
             p.teleportTo(well[0].x, well[0].y, well[0].z);
         });
-        clock.at(START + CelestialBoss.TRANSITION_TICKS + AstralSeraph.WELL_EVERY + 4, () -> {
+        long[] sceneEnd = {-1}, struck = {-1}; // on the boss's clock: the stage change's real end, the strike's check
+        h.onEachTick(() -> {
+            if (sceneEnd[0] < 0 && clock.lag() >= 0 && clock.tick() > START + 3 && boss.scene() == BossScene.NONE) sceneEnd[0] = clock.tick();
+        });
+        atClock(h, clock, () -> sceneEnd[0] < 0 ? -1 : sceneEnd[0] + 2L * AstralSeraph.WELL_EVERY + 4, () -> {
             h.assertTrue(dealt[0] > 0, "the well struck the player standing in it after the stage change");
             Vec3 away = h.absoluteVec(new Vec3(8.5, 2, 1.5));
             p.teleportTo(away.x, away.y, away.z);
             boss.setHealth(boss.getMaxHealth() * 0.3f);
+            struck[0] = clock.tick();
         });
-        int choirAt = START + 2 * CelestialBoss.TRANSITION_TICKS + AstralSeraph.WELL_EVERY + 10;
+        java.util.function.LongSupplier choirAt = () -> struck[0] < 0 ? -1 : struck[0] + CelestialBoss.TRANSITION_TICKS + 6;
         BossAttack choir = boss.attack("crystal_choir");
-        clock.at(choirAt, () -> {
+        atClock(h, clock, choirAt, () -> {
             CoreTests.eq(h, 2, boss.phase(), "stage 3");
             CoreTests.eq(h, BossScene.NONE, boss.scene(), "the stage change is over");
             boss.moveTo(middle.x, middle.y, middle.z); // its crystals on the floor, round the middle
             boss.setDeltaMovement(Vec3.ZERO);
             boss.forceAttack(choir, p);
         });
-        clock.at(choirAt + 1 + choir.impactTick() + 2, () -> {
+        atClock(h, clock, () -> choirAt.getAsLong() < 0 ? -1 : choirAt.getAsLong() + 1 + choir.impactTick() + 2, () -> {
             long wells = steadyZones(h, boss, Telegraph.Shape.CIRCLE).stream().filter(z -> Math.abs(z.size() - 1.2f) < 0.01).count();
             h.assertTrue(wells >= 1, "the choir's crystals became wells: " + wells);
             CoreTests.eq(h, List.of(), boss.choirCrystals(), "no crystal");
             boss.setHealth(boss.getMaxHealth() * 0.3f);
         });
-        clock.at(choirAt + 1 + choir.impactTick() + 45, () -> {
+        atClock(h, clock, () -> choirAt.getAsLong() < 0 ? -1 : choirAt.getAsLong() + 1 + choir.impactTick() + 45, () -> {
             h.assertTrue(boss.getHealth() <= boss.getMaxHealth() * 0.3f + 0.01f, "nothing healed it: " + boss.getHealth() / boss.getMaxHealth());
             CoreTests.eq(h, List.of(), changes(h, before), "blocks changed with arena changes off");
             CoreTests.eq(h, 0, boss.arena().count(), "no edit");
@@ -1097,6 +1105,22 @@ public final class AstralSeraphTests {
             arenaBefore = null;
             done(h, boss, p);
             h.succeed();
+        });
+    }
+
+    /**
+     * Runs {@code r} once, on the first test tick at which the boss's clock ({@link BossClock#tick}) has reached
+     * {@code at}, once that is known ({@code at} gives -1 until then): a step timed by what the boss did, registered at
+     * setup with the rest.
+     */
+    private static void atClock(GameTestHelper h, BossClock clock, java.util.function.LongSupplier at, Runnable r) {
+        boolean[] ran = {false};
+        h.onEachTick(() -> {
+            long t = at.getAsLong();
+            if (!ran[0] && t >= 0 && clock.lag() >= 0 && clock.tick() >= t) {
+                ran[0] = true;
+                r.run();
+            }
         });
     }
 

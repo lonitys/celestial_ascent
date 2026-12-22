@@ -156,6 +156,7 @@ def build_model():
 # bones hidden every piece renders exactly as it did before. The stage IV/V cubes are packed in a band below
 # the stage I-III atlas (armorlib.Model.pack_banded), so the I-III texels keep their place.
 
+
 def sym_rows(br, bl, x0, rows, mats, width=1, rot=None, pivot=None, **params):
     """Mirrored pixel-stepped fin in the YZ plane: rows = [(y, z0, z1), ...] of 1 px tall bars spanning
     x0..x0+width on the right bone (mirrored onto the left one). mats: one per row, or a single name."""

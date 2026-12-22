@@ -280,10 +280,11 @@ def plane_alpha(ctx, keep_face):
 
 def edge_glow(shader, color, width=1):
     """Stage V's lit trim: ``shader`` with each face's border, ``width`` texels wide, in ``color`` and glowing (the glow
-    layer draws it full bright, AutoGlowingGeoLayer). Texels the shader leaves transparent stay transparent."""
+    layer draws it full bright, AutoGlowingGeoLayer). Texels the shader leaves transparent stay transparent. A shader
+    may give one colour for every texel, as the Painter allows: it is spread over the texels first."""
     def lit(ctx):
         rgb, alpha, glow = shader(ctx)
-        rgb = np.array(rgb, dtype=float)
+        rgb = np.array(np.broadcast_to(np.asarray(rgb, dtype=float), (ctx.N, 3)))
         glow = np.array(np.broadcast_to(np.asarray(glow, dtype=bool), (ctx.N,)))
         edge = emin(ctx) < width
         rgb[edge] = color

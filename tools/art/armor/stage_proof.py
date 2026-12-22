@@ -8,7 +8,9 @@ For each set named (default: all five), against `git show <base>:<path>`:
   - every texture and its glowmask (titan: all five themes): the base image's region of the new image, pixel for pixel,
     equals the base image (same width, the new one at least as tall), and the new rows below it are transparent wherever no
     stage IV/V cube's UV footprint lies.
-Prints one line per check and "STAGE PROOF OK (<n> checks)"; exits 1 on any failure.
+Prints one line per check and "STAGE PROOF OK (<n> checks)"; exits 1 on any failure. A base whose geo of a set already
+has stage IV/V bones is refused for that set (a failure): the proof needs the commit before the set's art. A texture
+whose PNG is not its geo's declared size (times the texel scale) is a failure too.
 
 python -I stage_proof.py BASE [set ...]      (run from the repository's root)
 """
@@ -65,6 +67,13 @@ def main(argv):
         old_geo = json.loads(old_geo_text)
         g = new_geo["minecraft:geometry"][0]
         g_old = old_geo["minecraft:geometry"][0]
+        base_late = sum(1 for b in g_old["bones"] if late(b["name"]))
+        if base_late:
+            checks += 1
+            print(f"{key}: the base {base}'s geo already has {base_late} stage IV/V bones: REFUSED, use the pre-art base "
+                  f"(the commit before this set's stage IV/V art)")
+            fails.append(f"{key} base")
+            continue
         tw, th = g["description"]["texture_width"], g["description"]["texture_height"]
         th_old = g_old["description"]["texture_height"]
         stripped = json.loads(json.dumps(new_geo))
@@ -92,6 +101,12 @@ def main(argv):
                 old = np.array(Image.open(io.BytesIO(blob(base, tpath))).convert("RGBA"))
                 new = np.array(Image.open(tpath).convert("RGBA"))
                 k = new.shape[1] // tw
+                if k < 1 or new.shape[:2] != (th * k, tw * k):
+                    checks += 1
+                    print(f"{key}{var}{suffix}: the PNG is {new.shape[1]}x{new.shape[0]}, not the geo's declared "
+                          f"{tw}x{th} times a scale: SIZE DIFF")
+                    fails.append(f"{key}{var}{suffix} size")
+                    continue
                 same_w = new.shape[1] == old.shape[1] and new.shape[0] >= old.shape[0]
                 region = same_w and np.array_equal(new[:old.shape[0], :old.shape[1]], old)
                 below = new[old.shape[0]:] if same_w else None

@@ -167,15 +167,17 @@ public class VoidAbilities implements ArmorAbility {
     }
 
     /**
-     * Whether {@code p}'s rift at {@code at} is the open rift nearest {@code e} in its level, so a monster within reach of
-     * several takes one pull a tick, from the nearest (a tie goes to the owner whose id sorts first).
+     * Whether {@code p}'s rift at {@code at} is the open rift nearest {@code e} in its level among those whose owner may
+     * pull it ({@link AbilityTargets#monster}: a monster on one owner's team is still another owner's to pull), so a
+     * monster within reach of several takes one pull a tick, from the nearest (a tie goes to the owner whose id sorts
+     * first).
      */
     private static boolean nearest(ServerPlayer p, Vec3 at, LivingEntity e) {
         double d = e.getBoundingBox().distanceToSqr(at);
         for (UUID id : RIFTS.keySet()) {
             if (id.equals(p.getUUID())) continue;
             ServerPlayer o = p.server.getPlayerList().getPlayer(id);
-            Vec3 other = o == null || o.level() != p.level() ? null : riftAt(o);
+            Vec3 other = o == null || o.level() != p.level() || !AbilityTargets.monster(o, e) ? null : riftAt(o);
             if (other == null) continue;
             double d2 = e.getBoundingBox().distanceToSqr(other);
             if (d2 < d || d2 == d && id.compareTo(p.getUUID()) < 0) return false;

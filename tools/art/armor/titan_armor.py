@@ -110,6 +110,7 @@ def build_model():
 # bones hidden every piece renders exactly as it did before. The stage IV/V cubes are packed in a band below
 # the stage I-III atlas (armorlib.Model.pack_banded), so the I-III texels keep their place.
 
+
 def tipped_spike(bone, base, d, L, w, tip_len=2, mat="steel", **params):
     """Steel spike with a glowing crystal tip continuing along the same axis."""
     d = al.unit(d)

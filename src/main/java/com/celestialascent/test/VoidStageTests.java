@@ -21,6 +21,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.player.Player;
@@ -29,6 +30,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.scores.PlayerTeam;
+import net.minecraft.world.scores.Scoreboard;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -45,6 +48,8 @@ public final class VoidStageTests {
     private VoidStageTests() {}
 
     static final String VOID = "c1_void", VOID_RUN = "c1_void_run";
+    /** The scoreboard team of the rift test's third wearer and a monster beside its rift. */
+    static final String RIFT_MATES = "c1_rift_mates";
 
     static void wearVoid(ServerPlayer p, int stage) {
         for (String piece : List.of("helmet", "chestplate", "leggings", "boots")) {
@@ -87,13 +92,18 @@ public final class VoidStageTests {
      * standing within 5 blocks toward it, not one just outside them (its box 5.2 off), never a boss; its look is a void
      * vortex; none for an Ascendant wearer's dash. Rifts never add up: a monster within reach of two takes one pull, from
      * the nearest (another wearer's, 2 blocks off). A logout takes the rift's spot with it (a stamp forged after the
-     * logout finds none). One rift every 5 s (decision R15): a dash 50 ticks after it works but opens none; one 100 ticks
-     * after it opens one. That one opens a block past a platform's edge, over open air (the dash then carries its player
-     * off), with a husk (a zombie the sun does not burn, its physics running) 4 blocks from the edge; so does another
-     * wearer's at the same time, far off, at a platform of packed ice (where the land's pull, unscaled, would fling the
-     * husk across). The pull keeps each husk's whole drift on its ground, so after the rifts' 2 s each stands near its
-     * edge, on its platform, on its side. One flat schedule, registered at setup; the cleanup (players, mobs, the
-     * platforms) runs however the test ends.
+     * logout finds none). The nearest counts only rifts whose owner may pull the monster: one on a third wearer's
+     * scoreboard team, nearer that wearer's rift, is still pulled by the player's. Taking a piece off closes the wearer's
+     * rift (onUnequip): a monster nearer it is the player's rift's to pull at once. One rift every 5 s (decision R15): a
+     * dash 50 ticks after it works but opens none; one 100 ticks after it opens one. That one opens a block past a
+     * platform's edge, over open air (the dash then carries its player off), with a husk (a zombie the sun does not burn,
+     * its physics running) 4 blocks from the edge; so does another wearer's at the same time, far off, at a platform of
+     * packed ice. On the stone the speed cap binds: the speed a pull leaves builds to RIFT_MAX_SPEED and no faster
+     * (uncapped, the land's pull would build it to 0.33 a tick). On the ice the pull is scaled by the ice's friction, so
+     * the husk never goes much faster than the land's settled speed with one scaled pull (about 0.2; unscaled, the pull
+     * would build it to the cap). The pull keeps each husk's whole drift on its ground, so after the rifts' 2 s each
+     * stands near its edge, on its platform, on its side. One flat schedule, registered at setup; the cleanup (players,
+     * mobs, the team, the platforms) runs however the test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 160)
     public static void voidRiftPullsMonstersIn(GameTestHelper h) {
@@ -116,14 +126,25 @@ public final class VoidStageTests {
         }
         Husk onStone = h.spawnWithNoFreeWill(EntityType.HUSK, new Vec3(1, EDGE_Y + 1, 1.5));
         Husk onIce = h.spawnWithNoFreeWill(EntityType.HUSK, new Vec3(11, EDGE_Y + 1, 14.5));
+        // a third wearer with a name of its own (the survival players share one, and a team holds names), its rift nearer
+        // two monsters than the player's: one on its team, one it holds until it takes a piece off
+        ServerPlayer mate = TrialTestKit.namedPlayerOnFloor(h, "c1-rift-mate", new Vec3(4.5, 2, 13.5));
+        Zombie teamed = standingZombie(h, new Vec3(5.0, 2, 11.2)), held = standingZombie(h, new Vec3(6.2, 2, 11.6));
+        Scoreboard board = h.getLevel().getScoreboard();
+        PlayerTeam team = board.getPlayerTeam(RIFT_MATES) != null ? board.getPlayerTeam(RIFT_MATES) : board.addPlayerTeam(RIFT_MATES);
+        board.addPlayerToTeam(mate.getScoreboardName(), team);
+        board.addPlayerToTeam(teamed.getScoreboardName(), team);
         TrialTestKit.afterTest(h, () -> {
-            CoreTests.removePlayers(h, p, asc, other, iced);
-            for (var e : List.of(zombie, outside, boss, onStone, onIce)) e.discard();
+            CoreTests.removePlayers(h, p, asc, other, iced, mate);
+            for (var e : List.of(zombie, outside, boss, onStone, onIce, teamed, held)) e.discard();
+            if (board.getPlayerTeam(RIFT_MATES) != null) board.removePlayerTeam(board.getPlayerTeam(RIFT_MATES));
             before.forEach(h::setBlock);
         });
         wearVoid(p, 4);
         wearVoid(other, 4);
         wearVoid(iced, 4);
+        wearVoid(mate, 4);
+        tick(mate); // its set is worn (ArmorSets' record), so taking a piece off later is an unequip
         int fx = PlayerFx.sentBy(p).size();
         ArmorSets.onKey(p, 0);
         Vec3 rift = VoidAbilities.riftAt(p);
@@ -155,6 +176,27 @@ public final class VoidStageTests {
         asc.setShiftKeyDown(true);
         ArmorSets.onKey(asc, 0);
         h.assertTrue(VoidAbilities.riftAt(asc) == null, "an Ascendant wearer's dash leaves no rift (amendment 2)");
+        ArmorSets.onKey(mate, 0);
+        Vec3 mates = VoidAbilities.riftAt(mate);
+        h.assertTrue(mates != null && mates.distanceTo(teamed.position()) < rift.distanceTo(teamed.position())
+                && mates.distanceTo(held.position()) < rift.distanceTo(held.position()), "the third wearer's rift, nearer both monsters");
+        for (var e : List.of(teamed, held)) e.setDeltaMovement(Vec3.ZERO);
+        tick(p);
+        Vec3 toRift = rift.subtract(teamed.position()).multiply(1, 0, 1).normalize().scale(VoidAbilities.RIFT_PULL);
+        h.assertTrue(teamed.getDeltaMovement().distanceTo(toRift) < 1e-4,
+                "a monster on the third wearer's team, nearer its rift, is still the player's to pull: " + teamed.getDeltaMovement());
+        h.assertTrue(held.getDeltaMovement().horizontalDistance() < 1e-6, "the one the third wearer's rift holds, the player's leaves");
+        mate.setItemSlot(EquipmentSlot.FEET, ItemStack.EMPTY);
+        tick(mate);
+        h.assertTrue(VoidAbilities.riftAt(mate) == null, "taking a piece off closes the wearer's rift");
+        held.setDeltaMovement(Vec3.ZERO);
+        tick(mate);
+        tick(p);
+        toRift = rift.subtract(held.position()).multiply(1, 0, 1).normalize().scale(VoidAbilities.RIFT_PULL);
+        h.assertTrue(held.getDeltaMovement().distanceTo(toRift) < 1e-4,
+                "the closed rift holds the monster beside it no more: the player's pulls it now: " + held.getDeltaMovement());
+        for (var e : List.of(teamed, held)) e.discard();
+        board.removePlayerTeam(team);
         h.runAfterDelay(VoidAbilities.RIFT_TICKS + 1, () -> {
             zombie.setDeltaMovement(Vec3.ZERO);
             tick(p);
@@ -166,6 +208,11 @@ public final class VoidStageTests {
             h.assertTrue(p.isInvulnerableTo(p.damageSources().generic()), "50 ticks after the rift the dash itself works");
             h.assertTrue(VoidAbilities.riftAt(p) == null, "but opens no rift: one every 5 s");
         });
+        double[] fastest = {0, 0}; // the stone's and the ice's husk: the fastest across a pull leaves them, over the rifts' life
+        Runnable gauge = () -> {
+            fastest[0] = Math.max(fastest[0], onStone.getDeltaMovement().horizontalDistance());
+            fastest[1] = Math.max(fastest[1], onIce.getDeltaMovement().horizontalDistance());
+        };
         h.runAfterDelay(VoidAbilities.RIFT_GAP, () -> {
             h.assertTrue(onStone.onGround() && onIce.onGround(), "the husks stand on their platforms");
             p.moveTo(h.absoluteVec(new Vec3(6, EDGE_Y + 1, 1.5))); // a block past the stone's edge, open air under it
@@ -178,17 +225,23 @@ public final class VoidStageTests {
             iced.moveTo(h.absoluteVec(new Vec3(12.5, 2, 4.5)));
             tick(p);
             tick(iced);
+            gauge.run();
         });
         for (int t = 1; t < VoidAbilities.RIFT_TICKS; t++) {
             h.runAfterDelay(VoidAbilities.RIFT_GAP + t, () -> {
                 tick(p);
                 tick(iced);
+                gauge.run();
             });
         }
         h.runAfterDelay(VoidAbilities.RIFT_GAP + VoidAbilities.RIFT_TICKS + 1, () -> {
             tick(p);
             tick(iced);
             h.assertTrue(VoidAbilities.riftAt(p) == null && VoidAbilities.riftAt(iced) == null, "the edges' rifts are gone after 2 s");
+            h.assertTrue(fastest[0] > VoidAbilities.RIFT_MAX_SPEED - 1e-3 && fastest[0] <= VoidAbilities.RIFT_MAX_SPEED + 1e-9,
+                    "on the stone the pull builds the husk's speed to its cap, and no faster: " + fastest[0]);
+            h.assertTrue(fastest[1] < 0.21, "on the ice the friction-scaled pull keeps the husk near the land's settled speed, "
+                    + "never near the cap " + VoidAbilities.RIFT_MAX_SPEED + ": " + fastest[1]);
             Vec3 stone = h.relativeVec(onStone.position()), ice = h.relativeVec(onIce.position());
             h.assertTrue(stone.x > 4 && ice.x < 8, "the husks were pulled to the edges: " + stone + ", " + ice);
             h.assertTrue(onStone.onGround() && Math.abs(stone.y - (EDGE_Y + 1)) < 1e-6 && stone.x < 5,

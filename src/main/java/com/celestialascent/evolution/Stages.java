@@ -117,10 +117,11 @@ public final class Stages {
 
     /**
      * The stage from which a model bone shows (client.StageBones, the art's armorlib.stage_level): k for a bone named
-     * {@code stage<k>_...} with k from 2 to {@link #MAX_STAGE}, else 1 (always shown).
+     * {@code stage<k>_...} with k from 2 to {@link #MAX_STAGE} (the bare prefix {@code stage<k>_} too, as the art's
+     * stage_level reads it), else 1 (always shown).
      */
     public static int boneStage(String bone) {
-        if (bone.length() > 7 && bone.startsWith("stage") && bone.charAt(6) == '_') {
+        if (bone.length() >= 7 && bone.startsWith("stage") && bone.charAt(6) == '_') {
             int k = bone.charAt(5) - '0';
             if (k >= 2 && k <= MAX_STAGE) return k;
         }
