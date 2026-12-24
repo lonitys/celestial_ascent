@@ -826,11 +826,12 @@ pinned by `FxPolishTests`, the gallery's `fx_gallery_polish_*`.
   by day too. The first look found three player abilities hard to see by day (fixed in `f9b5dd65`, `c495e8c6`): the
   Afterimage's nebula pillar, the Void Rift's nebula ring and the Crown's small light dome. A ring or a disc of light
   turns pale by day; a beam keeps its colour over the ground (the image's pillar, the rift's rim of twelve short magenta
-  beams), but against the sky its core and glow turn white (`fx_gallery_daylight_day`: the Seraph's gold beam); a
-  `VOID` ring keeps its colour (the image's lavender ground ring); a light dome drawn as a `RIM` whitens its edge
-  (`rimWhite`), white, not gold, against the sky. A light tube keeps its colour against the sky too (its day band, the
-  gallery's gold streak): the Crown's spark is a small crown of five gold tubes and a gold core on its target's head
-  (`NO_BAND`: a light tube's head band is near white; Task 21's review).
+  beams, those inside the world border), but against the sky its core and glow turn white (`fx_gallery_daylight_day`:
+  the Seraph's gold beam); a `VOID` ring keeps its colour (the image's lavender ground ring); a light dome drawn as a
+  `RIM` whitens its edge (`rimWhite`), so it is no way to keep a colour by day: the Crown's first spark, a gold `RIM`
+  bubble, showed white against the sky. A light tube keeps its colour against the sky (its day band: the gallery's gold
+  streak), so the Crown's spark is a small crown of five gold tubes and a gold core on its target's head (`NO_BAND`: a
+  light tube's head band is near white; Task 21's review).
 
 ### 3.11 Difficulty (B1: `boss/difficulty/`)
 
@@ -1097,16 +1098,16 @@ Rules:
 - a new stage value comes from the `STAGE` component through an attribute handler, never baked into a stack (§3.12);
 - a set's stage IV/V ability checks the worn set (`ArmorSets.fullSet(p) == <set>`), not only `ArmorStages.setStage` (rule 25);
 - its damage is the player's magic (`indirectMagic(p, p)`), once a target and hit; bosses take it through their hurt (the 8 % cap); it never pulls, pushes, blinds or fools a boss (`AbilityTargets.boss`: the mod's, vanilla's and other mods' bosses);
-- its look goes through `PlayerFx` (a test reads `sentBy`), and it reads by day as well as at night (§3.10, "Readable by day"); a part placed off the owner's own spot leaves out what lies past the world border (the Void Rift's rim beams, 5 blocks out: `BossFx.prepare` throws on a spot past it in development); a listener of it is a static method of the set's ability class;
+- its look goes through `PlayerFx` (a test reads `sentBy`; two looks do not: the Four Seals' standing seals are a synced attachment and a render layer, only a spent seal's flash is `PlayerFx`, and Daylight Stars reuse the falling stars' `Fx.fall`), and it reads by day as well as at night (§3.10, "Readable by day"); a part placed off the owner's own spot leaves out what lies past the world border (the Void Rift's rim beams, 5 blocks out: `BossFx.prepare` throws on a spot past it in development); a listener of it is a static method of the set's ability class;
 - NeoForge's `FakePlayer` (a machine's, a block's) is no player to an ability: no `PlayerFx` receiver, no Crown ally;
 - its cooldown, and any per-player game-time stamp, is a `PlayerStamps` (never a map of its own): cleared at logout, a stamp of a later clock counts as none (§8, "Evolution 2.0 (C1)"); what must outlive a logout or a death goes under `Player.PERSISTED_NBT_TAG` (the Void Shroud's `celestialascent:void_shroud`);
 - to set or drop a mob's target, use `AbilityTargets.setTarget`/`dropTarget`: a brain mob (a hoglin, a piglin, a breeze) targets through its brain's attack target, which `Mob.setTarget` alone does not reach; never point them at a Warden (its anger picks its target: `setTarget` refuses one);
-- a player's decoy: `BossMinion.setTarget` and `canAttack` take a player's decoy (`AbilityTargets.decoy`: the Afterimage) as well as a player or null, so a boss's minions chase the image (a shared-file change of C1); a boss never targets a player's ally (`CelestialBoss`' guard, rule 25's neighbour);
+- a player's decoy: `BossMinion.setTarget` and `canAttack` take a player's decoy (`AbilityTargets.decoy`: the Afterimage) as well as a player or null, so a boss's minions chase the image (a shared-file change of C1); a mod boss never targets a player's ally (`CelestialBoss`' guard, rule 25's neighbour; a Wither may target an allied sentinel, never the image, decision C.6: BALANCE's Known limits);
 - an entity a player's ability makes (the allied sentinel, the image) is never saved, and counts its life in game time (an expiry tick, not a count of its own ticks): one whose chunk stops ticking keeps no life for later;
-- every player defence lets the fixed costs through (`#minecraft:bypasses_effects`: the Zenith fall rescue's and the Void realm's fifth of the max health, starving) and damage that bypasses invulnerability: the stage ward, the Void Shroud's intangibility, the Four Seals, as vanilla's Resistance and Protection do;
+- every player defence lets the fixed costs through (`#minecraft:bypasses_effects`: the Zenith fall rescue's and the Void realm's fifth of the max health, starving) and damage that bypasses invulnerability: the stage ward, the Void Shroud's intangibility, the Void dash's 12 invulnerable ticks (decision R22: before, a dash timed just before a fall rescue made it free), the Four Seals, as vanilla's Resistance and Protection do; the one exception is the Ascendant set's immunity to starving (it is never hungry);
 - a synced attachment of player state exists only while it has something to show (`removeData` otherwise; `AscendantAbilities.FOUR_SEALS`), and comes off before a change of dimension for a player without the attachment channel (`beforeTravel`): NeoForge's initial sync (login, respawn, a change of dimension) sends every synced attachment a player holds without asking the sync predicate, and a connection without the channel (a GameTest player's) throws on it;
-- a test that hurts a fresh survival player calls `Bosses2Tests.hurtable(p)` first (§8: unhurtable for its first 60 ticks);
-- a stage IV/V armour part follows rule 24: bones `stage4_`/`stage5_` after every other bone, packed by `Model.pack_banded` (stages I–III exactly as `pack()`, the IV/V cubes in a band below, the atlas height doubled), its glow through `_glowmask`, its stage V trim a 1-texel line in the set's glow colour (`mats.rim_line`; the Titan set's on its parts' own faces, `mats.edge_glow`), more than 0.05 px off every neighbouring face.
+- a test that hurts a fresh survival player calls `Bosses2Tests.hurtable(p)` first (§6, "Survival players": unhurtable for its first 60 ticks);
+- a stage IV/V armour part follows rule 24: bones `stage4_`/`stage5_` after every other bone, packed by `Model.pack_banded` (stages I–III exactly as `pack()`, the IV/V cubes in a band below, the atlas height doubled), its glow through `_glowmask`, its stage V trim a 1-texel line in the set's glow colour (`mats.rim_line`; the Titan set's on its parts' own faces, `mats.edge_glow`), more than 0.05 px off every neighbouring face (a leg/boot pair without texels on both faces in the overlap is only a warning: Imperial keeps three, its stage V lit shin and cuisse lines).
 
 The art toolkit (`tools/art/`):
 - `tools/art/proof/regen_all.sh` reruns every generator C1's art reaches (16 `exit` lines when all pass) and fails loudly (exit 1) if one fails, since a crashed generator leaves old files the hashes would call unchanged: always chain it, `bash tools/art/proof/regen_all.sh > LOG && ./gradlew runData && python -I tools/art/proof/hashes.py OUT`;
@@ -1660,8 +1661,9 @@ before you judge a shot. Back up the shots you report.
   predicate, and a GameTest player's connection throws on it. A real client keeps its seals.
 - **Fixed costs are `#minecraft:bypasses_effects`** (the Zenith fall rescue's and the Void realm's `zenith_fall`, a
   fifth of the max health; starving), and every player defence lets them through: the stage ward, the Void Shroud's
-  intangibility and the Four Seals skip them, as they skip damage that bypasses invulnerability. A new defence does the
-  same, or it cuts a cost a mechanic counts on.
+  intangibility, the Void dash's 12 invulnerable ticks (R22) and the Four Seals skip them, as they skip damage that
+  bypasses invulnerability. A new defence does the same, or it cuts a cost a mechanic counts on. (The Ascendant set's
+  immunity to starving is the one exception: it is never hungry.)
 - **An entity a player owns counts its life in game time** (the allied sentinel's and the image's expiry tick, as
   `Afterimage` and `AlliedSentinel` keep it): a count of its own ticks stops while its chunk stops ticking, and the
   entity keeps the rest of its 3 or 20 s for later.

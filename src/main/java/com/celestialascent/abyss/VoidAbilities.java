@@ -277,16 +277,17 @@ public class VoidAbilities implements ArmorAbility {
     }
 
     /**
-     * Invulnerable for a moment after the dash, as vanilla's invulnerability is: to everything but what bypasses it
-     * (falling out of the world, {@code /kill}) and a creative player's hits. For 3 s after a Void Shroud the same, but
-     * fixed costs come through too, as the stage ward lets them pass (damage that bypasses effects: the Zenith fall
-     * rescue's fifth, the Void realm's, starvation). Never from a stamp of a later clock (another world's).
+     * Invulnerable for a moment after the dash, and for 3 s after a Void Shroud: to everything but what bypasses
+     * invulnerability (falling out of the world, {@code /kill}), a creative player's hits and the fixed costs, which come
+     * through as the stage ward lets them pass (damage that bypasses effects: the Zenith fall rescue's fifth, the Void
+     * realm's, starvation), so a dash timed before a fall rescue does not make it free. Never from a stamp of a later
+     * clock (another world's).
      */
     @Override
     public boolean invulnerableTo(ServerPlayer p, DamageSource source) {
         if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || source.isCreativePlayer()) return false;
         long now = p.level().getGameTime();
-        if (lastDash.within(p, now, DASH_INVULNERABLE)) return true;
+        if (lastDash.within(p, now, DASH_INVULNERABLE)) return !source.is(DamageTypeTags.BYPASSES_EFFECTS);
         return SHROUDED.within(p, now, SHROUD_TICKS) && !source.is(DamageTypeTags.BYPASSES_EFFECTS);
     }
 

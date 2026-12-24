@@ -298,8 +298,9 @@ public final class VoidStageTests {
      * invulnerability and fixed costs (decision R16: a fall rescue's fifth is still paid); once every 5 minutes, ready
      * again after exactly 5 minutes and not a tick before; kept in the player's persisted data (saved with the player,
      * copied to the respawned one through restoreFrom); a time of a later clock is dropped at login, and at a death counts
-     * as none; a second death within those minutes is a death; /kill is never undone. The cleanup runs however the test
-     * ends.
+     * as none; a second death within those minutes is a death; /kill is never undone. The dash's 12 invulnerable ticks let
+     * the fixed costs through too (decision R22: a fall rescue's fifth is paid within them). The cleanup runs however the
+     * test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 100)
     public static void voidShroudCheatsDeathOnceInFiveMinutes(GameTestHelper h) {
@@ -310,8 +311,9 @@ public final class VoidStageTests {
         ServerPlayer early = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 12.5));
         ServerPlayer later = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 12.5));
         ServerPlayer reborn = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
-        TrialTestKit.afterTest(h, () -> CoreTests.removePlayers(h, p, four, killed, ready, early, later, reborn));
-        for (ServerPlayer q : List.of(p, four, killed, ready, early, later)) Bosses2Tests.hurtable(q);
+        ServerPlayer dasher = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 8.5));
+        TrialTestKit.afterTest(h, () -> CoreTests.removePlayers(h, p, four, killed, ready, early, later, reborn, dasher));
+        for (ServerPlayer q : List.of(p, four, killed, ready, early, later, dasher)) Bosses2Tests.hurtable(q);
         wearVoid(four, 4);
         four.hurt(four.damageSources().generic(), 1000);
         h.assertTrue(four.isDeadOrDying(), "set stage IV: a death");
@@ -335,6 +337,14 @@ public final class VoidStageTests {
         FallRescue.pay(p);
         GearScoreTests.near(h, health - Math.min(p.getMaxHealth() / 5, health - 1), p.getHealth(), 1e-3,
                 "a fall rescue during the 3 s still costs its fifth");
+        wearVoid(dasher, 1);
+        ArmorSets.onKey(dasher, 0);
+        h.assertTrue(dasher.isInvulnerableTo(dasher.damageSources().generic()), "the dash's 12 ticks: invulnerable");
+        float dashed = dasher.getHealth();
+        FallRescue.pay(dasher);
+        GearScoreTests.near(h, dashed - Math.min(dasher.getMaxHealth() / 5, dashed - 1), dasher.getHealth(), 1e-3,
+                "a fall rescue within the dash's 12 ticks still costs its fifth (decision R22)");
+        h.assertFalse(dasher.isInvulnerableTo(ZenithFallDamage.of(h.getLevel())), "the dash gives way to a fixed cost");
         wearVoid(killed, 5);
         killed.hurt(killed.damageSources().genericKill(), Float.MAX_VALUE);
         h.assertTrue(killed.isDeadOrDying(), "/kill is never undone");

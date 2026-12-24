@@ -211,11 +211,11 @@ public class TitanAbilities implements ArmorAbility {
     }
 
     /**
-     * Strikes every monster within {@code radius} of the player once: {@code damage} as the player's magic (a storm piece adds
-     * 1, at Primal Force 3, as lightning, in the same hit); then, only if the hit landed, each worn element's touch: frost
-     * Slowness II (3 s, at Primal Force 4 s), tide a horizontal push away (0.6, 1.2), magma fire (3 s, 5 s). Bosses take the
-     * damage through their own hurt (under their 8 % cap) and are never pushed; a stride, which may come every second, gives
-     * them no touch at all, so it never keeps one slowed or burning.
+     * Strikes every monster within {@code radius} of the player once: {@code damage} as the player's magic (a storm
+     * piece adds 1, at Primal Force 3, to the same magic hit: no lightning damage); then, only if the hit landed, each
+     * worn element's touch: frost Slowness II (3 s, at Primal Force 4 s), tide a horizontal push away (0.6, 1.2), magma
+     * fire (3 s, 5 s). Bosses take the damage through their own hurt (under their 8 % cap) and are never pushed; a
+     * stride, which may come every second, gives them no touch at all, so it never keeps one slowed or burning.
      */
     static void strike(ServerPlayer p, Set<Element> elements, double radius, float damage, boolean primal) {
         Vec3 c = p.position();
