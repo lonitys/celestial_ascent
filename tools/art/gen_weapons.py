@@ -395,13 +395,24 @@ def check_even(coords):
     return coords
 
 
-def ornament(R, tier, kind, stage):
-    """Tier-specific details painted over the shape (blade pixels only)."""
+def ornament(R, tier, kind, stage, log=None):
+    """Tier-specific details painted over the shape (blade pixels only). ``log``, if given, collects the spots the
+    ornament tries ('tried') and the (s, t) of every pixel it draws ('landed': its Roles.at call drew a pixel, whatever
+    role lay there before), for check_ornaments."""
     blade = {'e', 'l', 'm', 'd'}
 
     def on_blade(s, t):
         # from stage IV the blade's glowing lines carry the ornament too (they cover most of a sword's blade)
         return R.role_st(s, t) in (blade | {'E', 'f'} if stage >= 4 else blade)
+
+    def tried(s, t):
+        if log is not None:
+            log['tried'].add((s, t))
+
+    def draw(s, t, role):
+        R.at(s, t, role)
+        if log is not None and R.role_st(s, t) == role:
+            log['landed'].add((s, t))
 
     if tier == 'stellar':
         stars = {'sword': [(AXIS, 4), (AXIS + 1, 8), (AXIS - 1, 6)], 'battleaxe': [(11, 4), (12, 7), (10, 6)],
@@ -409,52 +420,63 @@ def ornament(R, tier, kind, stage):
         if stage >= 4:
             stars = stars + check_even({'sword': [(AXIS + 1, 10)], 'battleaxe': [(11, 3)], 'multitool': [(18, 6)]}[kind])
         for i, (s, t) in enumerate(stars[:stage + 1]):
+            tried(s, t)
             if on_blade(s, t):
                 # a white star on a glowing line would vanish: there it is the set's gold
-                R.at(s, t, STAR_ON_LINE if R.role_st(s, t) in ('E', 'f') else 'x')
+                draw(s, t, STAR_ON_LINE if R.role_st(s, t) in ('E', 'f') else 'x')
     if tier == 'void':
         cracks = {'sword': [(AXIS + 1, 3), (AXIS, 4), (AXIS + 1, 5), (AXIS - 1, 8), (AXIS, 9), (AXIS + 1, 10)],
                   'battleaxe': [(13, 3), (12, 4), (11, 5), (12, 6), (11, 7), (10, 8)],
                   'multitool': [(AXIS + 3, 5), (AXIS + 4, 6), (AXIS + 5, 5), (12, 4), (11, 3)]}[kind]
         n = by_stage(stage, 3, 5, 6)
         for s, t in cracks[:n]:
+            tried(s, t)
             if on_blade(s, t) or R.role_st(s, t) == 'f':
-                R.at(s, t, 'x')
+                draw(s, t, 'x')
         if stage >= 3:
             for s, t in cracks[:2 if stage == 3 else 4]:
-                R.at(s, t, 'y')
+                tried(s, t)
+                draw(s, t, 'y')
     if tier == 'imperial':
         # gold inlay along the spine
         inlay = {'sword': [(AXIS + 1, t) for t in range(0, 10, 2)], 'battleaxe': [(AXIS - 2, t) for t in range(1, 9, 2)],
                  'multitool': [(AXIS + 3, t) for t in range(2, 8, 2)]}[kind]
         for s, t in inlay[: by_stage(stage, 2, 4, 5)]:
+            tried(s, t)
             if on_blade(s, t):
-                R.at(s, t, 'f' if stage >= 4 else 'T')
+                draw(s, t, 'f' if stage >= 4 else 'T')
     if tier == 'titan' and stage >= 2:
         facets = {'sword': [(AXIS, 3), (AXIS, 7)], 'battleaxe': [(11, 5), (12, 3)], 'multitool': [(AXIS + 4, 3), (11, 4)]}[kind]
         if stage >= 4:
             facets = facets + check_even({'sword': [(AXIS, 11)], 'battleaxe': [(11, 7)], 'multitool': [(12, 4)]}[kind])
         for s, t in facets[: stage - 1]:
+            tried(s, t)
             if on_blade(s, t):
-                R.at(s, t, 'x')
+                draw(s, t, 'x')
 
 
-def ornament_pixels(tier, kind, stage):
-    """How many pixels a weapon's tier ornament paints at a stage (over its shape)."""
-    R = SHAPES[kind](stage, tier)
-    before = [row[:] for row in R.r]
-    ornament(R, tier, kind, stage)
-    return sum(1 for y in range(16) for x in range(16) if R.r[y][x] != before[y][x])
+def ornament_log(tier, kind, stage):
+    """Where a weapon's tier ornament tries and draws at a stage, over its shape (ornament's ``log``)."""
+    log = {'tried': set(), 'landed': set()}
+    ornament(SHAPES[kind](stage, tier), tier, kind, stage, log)
+    return log
 
 
 def check_ornaments():
-    """Self-check: no weapon's ornament paints fewer pixels at stage IV or V than at stage III (stage III's features stay)."""
+    """Self-check by where each ornament pixel lands, not by how many pixels change (a repaint onto the role already
+    there lands too): every pixel stage III's ornament draws is drawn at stage IV and V as well (stage III's features
+    stay), and every spot a later stage adds to an ornament's list draws a pixel there (none lands nowhere)."""
     for tier in TIERS:
         for kind in KINDS:
-            three = ornament_pixels(tier, kind, 3)
+            three = ornament_log(tier, kind, 3)
             for stage in STAGES[3:]:
-                if ornament_pixels(tier, kind, stage) < three:
-                    raise ValueError(f"{tier} {kind}: fewer ornament pixels at stage {stage} than at stage III")
+                later = ornament_log(tier, kind, stage)
+                lost = three['landed'] - later['landed']
+                if lost:
+                    raise ValueError(f"{tier} {kind}: stage III's ornament pixels {sorted(lost)} not drawn at stage {stage}")
+                nowhere = (later['tried'] - three['tried']) - later['landed']
+                if nowhere:
+                    raise ValueError(f"{tier} {kind}: stage {stage}'s added ornament spots {sorted(nowhere)} land nowhere")
 
 
 def sparkles(R, tier, kind, stage):

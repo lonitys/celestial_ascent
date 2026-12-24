@@ -253,8 +253,10 @@ def build_stage45_parts(m):
     neighbour's face plane (plane_scan's coplanar check)."""
     # ------------------------------------------------------------------ helmet
     # stage 4: a crown of stepped gold spires standing on the helmet's top inside the halo, each tipped with its element's
-    # gem, and a tall prism spire over the brow. Every spire stays within 3.9 px of the head's axis, inside the spinning
-    # halo's and the stage II rays' paths (whose opaque texels keep 4.15 px or more off it), so neither passes through one.
+    # gem, and a tall prism spire over the brow. The spires clear the spinning halo by height, not by radius: their wide
+    # bases reach 4.3 px off the head's axis (cube corners) but end at height 34.0, below the halo's lowest opaque texel
+    # (34.6); everything above them stays within 3.9 px, inside the halo's and the stage II rays' paths (whose opaque
+    # texels keep 4.15 px or more off the axis), so neither passes through a spire.
     sp = stage_bone(m, "stage4_crownSpires", "armorHead", (0, 33.2, 0))
     for (x, z, el) in ((-2.75, -0.9, "magma"), (2.75, -0.9, "frost"), (-2.1, 2.0, "tide"), (2.1, 2.0, "storm")):
         for k, w in enumerate((2, 1, 1, 1)):

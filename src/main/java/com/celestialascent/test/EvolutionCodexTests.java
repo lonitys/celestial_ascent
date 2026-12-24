@@ -5,7 +5,10 @@ import com.celestialascent.abyss.Abyss;
 import com.celestialascent.abyss.AscendantAbilities;
 import com.celestialascent.abyss.VoidAbilities;
 import com.celestialascent.armor.ArmorSets;
+import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.SetId;
+import com.celestialascent.ascendant.Ascendant;
+import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.core.station.StationRecipe;
 import com.celestialascent.empire.Afterimage;
 import com.celestialascent.empire.AlliedSentinel;
@@ -15,20 +18,28 @@ import com.celestialascent.evolution.EvolutionCosts;
 import com.celestialascent.evolution.StageValues;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.guide.GuideBook;
+import com.celestialascent.guide.GuideChapters;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.stars.StellarAbilities;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.TitanAbilities;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.trial.TrialItems;
 import com.celestialascent.weapons.WeaponAbilities;
+import com.celestialascent.weapons.WeaponKind;
+import com.celestialascent.weapons.Weapons;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ItemLike;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -38,8 +49,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.function.IntFunction;
+import java.util.function.IntSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 /**
  * The Codex's texts of stages IV and V (decision F): every number the code decides, in both languages, as the code has it,
@@ -99,6 +112,77 @@ public final class EvolutionCodexTests {
         return step == null ? new int[0] : step.mats().stream().mapToInt(StationRecipe.Mat::count).toArray();
     }
 
+    /**
+     * What each slot of a piece's step from {@code stage} takes (EvolutionCosts), in order: "count items", the items
+     * sorted and joined by " | " (a slot's choices), each named by {@link #what}.
+     */
+    static List<String> slots(Item piece, @Nullable Element el, int stage) {
+        EvolutionCosts.Step step = EvolutionCosts.step(EvolutionCosts.sample(piece, el, stage));
+        if (step == null) return List.of();
+        return step.mats().stream().map(m -> slot(m.count(), Arrays.stream(m.ingredient().getItems()).map(EvolutionCodexTests::what)
+                .toArray(String[]::new))).toList();
+    }
+
+    /** An ingredient's item as {@link #slots} names it: a splitter by its boss ("splitter of void_sovereign"), else its id. */
+    static String what(ItemStack s) {
+        ResourceLocation boss = s.get(AscensionItems.BOSS.get());
+        return boss != null ? "splitter of " + boss.getPath() : id(s.getItem());
+    }
+
+    static String id(ItemLike item) {
+        return BuiltInRegistries.ITEM.getKey(item.asItem()).getPath();
+    }
+
+    /** A slot as {@link #slots} writes it: the count, then the choices sorted. */
+    static String slot(int count, String... choices) {
+        return count + " " + Arrays.stream(choices).distinct().sorted().collect(Collectors.joining(" | "));
+    }
+
+    /**
+     * The key mappings by the key number ArmorSets.onKey gets: the client sends a press of key.celestialascent.ability (H)
+     * as key 0 and of key.celestialascent.toggle (G) as key 1 (client.ClientSetup, which a server test cannot load).
+     */
+    static final List<String> KEY_MAPPINGS = List.of("key.celestialascent.ability", "key.celestialascent.toggle");
+
+    static String mapping(int key) {
+        return key >= 0 && key < KEY_MAPPINGS.size() ? KEY_MAPPINGS.get(key) : "<no key sets it off>";
+    }
+
+    /** The key mappings a text's key arguments name, in order (GuideChapters builds them as KeyArgs). */
+    static List<String> keyArgs(String key) {
+        for (GuideBook.Chapter c : GuideChapters.ALL) {
+            for (GuideBook.Element e : c.elements()) {
+                if (e instanceof GuideBook.Text t && t.key().equals(G + key)) {
+                    return t.args().stream().map(a -> a instanceof GuideBook.KeyArg k ? k.mapping() : a.getClass().getSimpleName()).toList();
+                }
+            }
+        }
+        return List.of("<missing " + key + ">");
+    }
+
+    /**
+     * The key (ArmorSets.onKey's 0 = H, 1 = G) that sets an ability off: the first whose press changes what {@code fired}
+     * reads, -1 for neither. G goes first, so an Imperial wearer is never blinked off the test (its H blinks).
+     */
+    static int firingKey(ServerPlayer p, IntSupplier fired) {
+        for (int key : new int[]{1, 0}) {
+            int before = fired.getAsInt();
+            ArmorSets.onKey(p, key);
+            if (fired.getAsInt() != before) return key;
+        }
+        return -1;
+    }
+
+    /** A small count as the texts spell it ("two", German "zwei"), else its digits. */
+    static String word(int n, boolean german) {
+        String[] words = german ? new String[]{"kein", "ein", "zwei", "drei", "vier", "fünf"} : new String[]{"no", "one", "two", "three", "four", "five"};
+        return n >= 0 && n < words.length ? words[n] : Integer.toString(n);
+    }
+
+    static String capital(String s) {
+        return s.isEmpty() ? s : Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
     /** A sword's and battleaxe's damage at stages II to V in a weapon family, as the texts write it: "+1 / +2 / +3 / +4". */
     static String damageRow(SetId family) {
         return IntStream.rangeClosed(2, 5).mapToObj(st -> "+" + StageValues.weaponDamage(family, st)).collect(Collectors.joining(" / "));
@@ -133,9 +217,12 @@ public final class EvolutionCodexTests {
     /**
      * The evolution chapter and the sets' stage paragraphs: the resonance per stage; the stage ward per piece and per full
      * set past the armour cap, which every full set reaches by stage III; each set's stage IV and V materials from
-     * EvolutionCosts; the blink's and the dash's range and cooldown per set stage, in their sets' lines; the 2-piece bonuses
-     * as a worn pair gives them; each new ability's numbers from its constants, in its own paragraph (the Afterimage's and
-     * the rift's gaps among them).
+     * EvolutionCosts, their counts and what each slot takes (the items, the bosses whose splitters fit, the titan
+     * multitool's any titan and any core); the blink's and the dash's range and cooldown per set stage, in their sets'
+     * lines, and the Ascendant's up to stage V; the 2-piece bonuses as a worn pair gives them; each new ability's numbers
+     * from its constants, in its own paragraph (the Afterimage's and the rift's gaps among them, the open sky by day too);
+     * the key each text names as the press that sets its ability off; the sentinels one command calls and the seals a
+     * wearer holds, as counted.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CODEX)
     public static void theEvolutionChapterSaysTheCodesNumbers(GameTestHelper h) {
@@ -188,6 +275,37 @@ public final class EvolutionCodexTests {
                 v5 = counts(Abyss.VOID_HELMET.get(), null, 4), a5 = counts(Abyss.ASC_HELMET.get(), null, 4);
         CoreTests.eq(h, List.of(2, 3, 2, 2, 3, 3, 3, 3, 3, 3), List.of(t4.length, i4.length, s4.length, v4.length, a4.length,
                 t5.length, i5.length, s5.length, v5.length, a5.length), "the slots of stage IV and V per set");
+        // ... and what each slot takes, as the texts name it: the items, and the bosses whose splitters fit
+        String spark = id(Ascendant.SPARK_OF_THE_FIRST.get()), trialStar = id(TrialItems.TRIAL_STAR.get()), frostCore = id(Titans.CORES.get(Element.FROST).get());
+        String[] anyCore = Arrays.stream(Element.values()).map(e -> id(Titans.CORES.get(e).get())).toArray(String[]::new);
+        String[] anyTitan = Stream.of("frost_titan", "tide_titan", "storm_titan", "magma_titan").map(b -> "splitter of " + b).toArray(String[]::new);
+        Item multitool = Weapons.get(SetId.TITAN, WeaponKind.MULTITOOL).get();
+        Map<String, List<List<String>>> costs = new java.util.LinkedHashMap<>(); // what: {the text's slots, EvolutionCosts' slots}
+        costs.put("Titan stage IV: splitters of the element's titan, cores of the element", List.of(
+                List.of(slot(t4[0], "splitter of frost_titan"), slot(t4[1], frostCore)), slots(Titans.HELMET.get(), Element.FROST, 3)));
+        costs.put("the titan multitool's stage IV: any titan's splitters, any cores", List.of(
+                List.of(slot(2, anyTitan), slot(2, anyCore)), slots(multitool, null, 3)));
+        costs.put("Imperial stage IV", List.of(List.of(slot(i4[0], "splitter of sentinel_construct", "splitter of ender_colossus"),
+                slot(i4[1], id(Empire.COLOSSUS_CORE.get())), slot(i4[2], id(Empire.IMPERIAL_PLATING.get()))), slots(Empire.HELMET.get(), null, 3)));
+        costs.put("Stellar stage IV: one of the three Celestials", List.of(List.of(slot(s4[0], "splitter of astral_seraph", "splitter of nebula_leviathan",
+                "splitter of sun_herald"), slot(s4[1], id(Stars.STAR_CORE.get()))), slots(Stars.HELMET.get(), null, 3)));
+        costs.put("Void stage IV", List.of(List.of(slot(v4[0], "splitter of void_sovereign"), slot(v4[1], id(Abyss.PRIMORDIAL_CORE.get()))),
+                slots(Abyss.VOID_HELMET.get(), null, 3)));
+        costs.put("Ascendant stage IV", List.of(List.of(slot(a4[0], "splitter of first_ascendant"), slot(a4[1], id(Abyss.PRIMORDIAL_CORE.get())),
+                slot(a4[2], id(Stars.STAR_CORE.get()))), slots(Abyss.ASC_HELMET.get(), null, 3)));
+        costs.put("Titan stage V: cores of the piece's element", List.of(List.of(slot(1, spark), slot(1, trialStar), slot(t5[2], frostCore)),
+                slots(Titans.HELMET.get(), Element.FROST, 4)));
+        costs.put("the titan multitool's stage V: any two cores", List.of(List.of(slot(1, spark), slot(1, trialStar), slot(2, anyCore)), slots(multitool, null, 4)));
+        costs.put("Imperial stage V", List.of(List.of(slot(1, spark), slot(1, trialStar), slot(i5[2], id(Empire.COLOSSUS_CORE.get()))),
+                slots(Empire.HELMET.get(), null, 4)));
+        costs.put("Stellar stage V", List.of(List.of(slot(1, spark), slot(1, trialStar), slot(s5[2], id(Stars.STAR_CORE.get()))), slots(Stars.HELMET.get(), null, 4)));
+        costs.put("Void stage V", List.of(List.of(slot(1, spark), slot(1, trialStar), slot(v5[2], id(Abyss.PRIMORDIAL_CORE.get()))),
+                slots(Abyss.VOID_HELMET.get(), null, 4)));
+        costs.put("Ascendant stage V", List.of(List.of(slot(1, spark), slot(1, trialStar), slot(a5[2], id(Empire.DRAGON_HEART.get()))),
+                slots(Abyss.ASC_HELMET.get(), null, 4)));
+        costs.forEach((what, both) -> {
+            if (!both.get(0).equals(both.get(1))) problems.add(what + ": the texts name " + both.get(0) + ", EvolutionCosts has " + both.get(1));
+        });
         String listE = one(enL, "evolution.complete.list"), listD = one(deL, "evolution.complete.list");
         need(problems, paragraph(listE, "Titan ("), "English Titan stage IV",
                 "then " + n(t4[0], false) + " Ascension Splitters of the titan of that element and " + n(t4[1], false) + " cores");
@@ -223,11 +341,18 @@ public final class EvolutionCodexTests {
         String impE = paragraph(setsE, "Imperial:"), impD = paragraph(setsD, "Imperial:"), voidE = paragraph(setsE, "Void:"), voidD = paragraph(setsD, "Leere:");
         for (int st = 2; st <= 5; st++) {
             String r = ROMAN[st - 2];
-            need(problems, impE, "English blink", r + (st == 2 ? " blink " : " ") + en(ImperialAbilities.range(st)) + " every " + en(ImperialAbilities.cooldown(st) / 20.0) + " s");
-            need(problems, impD, "German blink", r + (st == 2 ? " Blink " : " ") + de(ImperialAbilities.range(st)) + " alle " + de(ImperialAbilities.cooldown(st) / 20.0) + " s");
+            need(problems, impE, "English blink", r + (st == 2 ? " blink " : " ") + en(ImperialAbilities.range(st)) + (st == 2 ? " blocks" : "") + " every "
+                    + en(ImperialAbilities.cooldown(st) / 20.0) + " s");
+            need(problems, impD, "German blink", r + (st == 2 ? " Blink " : " ") + de(ImperialAbilities.range(st)) + (st == 2 ? " Blöcke" : "") + " alle "
+                    + de(ImperialAbilities.cooldown(st) / 20.0) + " s");
             need(problems, voidE, "English dash", r + (st == 2 ? " dash every " : " every ") + en(VoidAbilities.dashCooldown(st) / 20.0) + " s");
             need(problems, voidD, "German dash", r + (st == 2 ? " Sprint alle " : " alle ") + de(VoidAbilities.dashCooldown(st) / 20.0) + " s");
         }
+        // the Ascendant's blink and dash run on its own set stage, up to the last (AscendantAbilities holds the Imperial and Void abilities)
+        need(problems, paragraph(setsE, "Ascendant:"), "English Ascendant blink and dash", "a farther blink and a faster dash with each stage up to stage "
+                + ROMAN[Stages.MAX_STAGE - 2]);
+        need(problems, paragraph(setsD, "Aufgestiegen:"), "German Ascendant blink and dash", "mit jeder Stufe bis Stufe " + ROMAN[Stages.MAX_STAGE - 2]
+                + " ein weiterer Blink und ein schnellerer Sprint");
 
         // evolution.pairs.text: the 2-piece bonuses as a worn pair gives them
         ServerPlayer p = h.makeMockServerPlayerInLevel();
@@ -255,21 +380,23 @@ public final class EvolutionCodexTests {
         need(problems, one(enL, "titans.armor.stages"), "English Titan",
                 "(" + en(TitanAbilities.STRIDE_DAMAGE) + " damage and each element's touch within " + en(TitanAbilities.STRIDE_RADIUS) + " blocks, once a second)",
                 en(TitanAbilities.PRIMAL_DAMAGE) + " damage within " + en(TitanAbilities.PRIMAL_RADIUS) + " blocks",
-                "(every " + en(TitanAbilities.PRIMAL_COOLDOWN / 20.0) + " s)");
+                "(every " + en(TitanAbilities.PRIMAL_COOLDOWN / 20.0) + " s)",
+                "the tide pushes monsters away flat along the ground", "the tide's push flat along the ground and never on a boss");
         need(problems, one(deL, "titans.armor.stages"), "German Titan",
                 "(" + de(TitanAbilities.STRIDE_DAMAGE) + " Schaden und die Wirkung jedes Elements im Umkreis von " + de(TitanAbilities.STRIDE_RADIUS) + " Blöcken, einmal pro Sekunde)",
                 de(TitanAbilities.PRIMAL_DAMAGE) + " Schaden im Umkreis von " + de(TitanAbilities.PRIMAL_RADIUS) + " Blöcken",
-                "(alle " + de(TitanAbilities.PRIMAL_COOLDOWN / 20.0) + " s)");
+                "(alle " + de(TitanAbilities.PRIMAL_COOLDOWN / 20.0) + " s)",
+                "die Gezeiten stoßen Monster flach über den Boden weg", "der Stoß der Gezeiten flach über den Boden und nie gegen einen Boss");
         need(problems, one(enL, "empire.armor.stages"), "English Imperial", "at most one every " + en(ImperialAbilities.IMAGE_GAP / 20.0) + " s",
                 "monsters within " + en(Afterimage.LURE_RADIUS) + " blocks", "instead of you for " + en(Afterimage.LIFE / 20.0) + " s",
                 "for " + en(AlliedSentinel.LIFE / 20.0) + " s (every " + en(ImperialAbilities.COMMAND_COOLDOWN / 20.0) + " s)");
         need(problems, one(deL, "empire.armor.stages"), "German Imperial", "höchstens eines alle " + de(ImperialAbilities.IMAGE_GAP / 20.0) + " s",
                 "Monster im Umkreis von " + de(Afterimage.LURE_RADIUS) + " Blöcken", "jagen es " + de(Afterimage.LIFE / 20.0) + " s lang statt dich",
                 de(AlliedSentinel.LIFE / 20.0) + " s lang an deiner Seite kämpfen (alle " + de(ImperialAbilities.COMMAND_COOLDOWN / 20.0) + " s)");
-        need(problems, one(enL, "stars.armor.stages"), "English Stellar", "(every " + en(StellarAbilities.STAR_GAP_DAY / 20.0) + " s at most)",
+        need(problems, one(enL, "stars.armor.stages"), "English Stellar", "(every " + en(StellarAbilities.STAR_GAP_DAY / 20.0) + " s at most), and as at night only under open sky",
                 en(StellarAbilities.NOVA_DAMAGE) + " damage within " + en(StellarAbilities.NOVA_RADIUS) + " blocks",
                 "blinded for " + en(StellarAbilities.NOVA_BLIND / 20.0) + " s", "every " + en(StellarAbilities.NOVA_COOLDOWN / 20.0) + " s)");
-        need(problems, one(deL, "stars.armor.stages"), "German Stellar", "(höchstens alle " + de(StellarAbilities.STAR_GAP_DAY / 20.0) + " s)",
+        need(problems, one(deL, "stars.armor.stages"), "German Stellar", "(höchstens alle " + de(StellarAbilities.STAR_GAP_DAY / 20.0) + " s), und wie nachts nur unter offenem Himmel",
                 de(StellarAbilities.NOVA_DAMAGE) + " Schaden im Umkreis von " + de(StellarAbilities.NOVA_RADIUS) + " Blöcken",
                 de(StellarAbilities.NOVA_BLIND / 20.0) + " s lang geblendet", "alle " + de(StellarAbilities.NOVA_COOLDOWN / 20.0) + " s)");
         need(problems, one(enL, "abyss.armor.stages"), "English Void", "pulls monsters in for " + en(VoidAbilities.RIFT_TICKS / 20.0) + " s",
@@ -286,12 +413,45 @@ public final class EvolutionCodexTests {
         need(problems, one(deL, "ascendant.powers.stages"), "German Ascendant",
                 "im Umkreis von " + de(AscendantAbilities.CROWN_RADIUS) + " Blöcken um dich verursachen +" + de(Math.round((AscendantAbilities.CROWN_FACTOR - 1) * 100)) + " %% Schaden",
                 "kehrt " + de(AscendantAbilities.SEAL_RECHARGE / 20.0) + " s danach zurück");
+
+        // the keys the texts name, as the code takes them (which press sets each ability off), and the counts they spell:
+        // the sentinels one Imperial Command calls, the seals a stage V Ascendant wearer holds ready
+        ServerPlayer k = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 8.5));
+        List<AlliedSentinel> called = new ArrayList<>();
+        int primalKey, commandKey, novaKey, seals;
+        try {
+            TitanStageTests.wearTitan(k, 5, Element.FROST, Element.TIDE, Element.STORM, Element.MAGMA);
+            primalKey = firingKey(k, () -> PlayerFx.sentBy(k).size());
+            ImperialStageTests.wearImperial(k, 5);
+            commandKey = firingKey(k, () -> ImperialStageTests.alliesOf(h, AlliedSentinel.class, k).size());
+            called.addAll(ImperialStageTests.alliesOf(h, AlliedSentinel.class, k));
+            StellarStageTests.wearStellar(k, 5);
+            novaKey = firingKey(k, () -> PlayerFx.sentBy(k).size());
+            TitanStageTests.wearAscendant(k, 5);
+            AscendantStageTests.tick(k);
+            seals = Integer.bitCount(AscendantStageTests.seals(k));
+        } finally {
+            for (AlliedSentinel s : called) s.discard();
+            CoreTests.removePlayers(h, k);
+        }
+        CoreTests.eq(h, List.of(mapping(primalKey)), keyArgs("titans.armor.stages"), "Primal Force's key in its paragraph");
+        CoreTests.eq(h, List.of(mapping(commandKey)), keyArgs("empire.armor.stages"), "Imperial Command's key in its paragraph");
+        CoreTests.eq(h, List.of(mapping(novaKey)), keyArgs("stars.armor.stages"), "the Supernova's key in its paragraph");
+        CoreTests.eq(h, List.of(mapping(primalKey), mapping(commandKey), mapping(novaKey)), keyArgs("evolution.sets.text"),
+                "the set stages' keys: Primal Force, Imperial Command, the Supernova");
+        need(problems, one(enL, "empire.armor.stages"), "English sentinels", "calls " + word(called.size(), false) + " allied sentinel constructs");
+        need(problems, one(deL, "empire.armor.stages"), "German sentinels", "ruft " + word(called.size(), true) + " verbündete Wächterkonstrukte");
+        need(problems, impE, "English sentinels in the set stages", "calls " + word(called.size(), false) + " allied sentinels");
+        need(problems, impD, "German sentinels in the set stages", "ruft " + word(called.size(), true) + " verbündete Wächter");
+        need(problems, one(enL, "ascendant.powers.stages"), "English seals", word(seals, false) + " realm seals orbit you");
+        need(problems, one(deL, "ascendant.powers.stages"), "German seals", capital(word(seals, true)) + " Reichssiegel umkreisen dich");
         CoreTests.eq(h, List.of(), problems, "the evolution texts against the code");
         h.succeed();
     }
 
     /**
-     * The weapons chapter: every ability row I to V and the resonance per stage, as the code has them; the swords' and
+     * The weapons chapter: every ability row I to V, each in its tier's paragraph with its clause's words, and the
+     * resonance per stage of a weapon, as the code has them; the titan weapons' materials (a sword's stage IV checked); the swords' and
      * battleaxes' stage damage per weapon family (StageValues.weaponDamage): one row while every family has the same, else
      * each family's own, named as the chapter names the tiers.
      */
@@ -303,25 +463,50 @@ public final class EvolutionCodexTests {
         for (boolean german : new boolean[]{false, true}) {
             Map<String, String> lang = german ? deL : enL;
             String list = one(lang, "weapons.abilities.list"), tool = one(lang, "weapons.abilities.multitool"), text = one(lang, "weapons.evolution.text");
-            String pc = german ? " %%" : "%%", what = german ? "German" : "English";
-            need(problems, list, what + " rows",
-                    row(st -> WeaponAbilities.frostTicks(st) / 20.0, german) + " s",
-                    row(WeaponAbilities::tideKnockback, german),
-                    row(st -> (double) WeaponAbilities.stormTargets(st), german),
-                    row(st -> (double) Math.round(WeaponAbilities.stormShare(st) * 100), german) + pc,
-                    row(st -> (double) WeaponAbilities.magmaSeconds(st), german) + " s",
-                    row(st -> (double) WeaponAbilities.enderRange(st), german),
-                    row(st -> WeaponAbilities.enderCooldown(st) / 20.0, german) + " s",
-                    row(st -> (double) WeaponAbilities.starDamage(st), german),
-                    row(st -> (double) Math.round(WeaponAbilities.voidPierce(st) * 100), german) + pc,
-                    row(st -> (double) Math.round(WeaponAbilities.voidHeal(st) * 100), german) + pc);
-            need(problems, tool, what + " ore radius", row(st -> (double) WeaponAbilities.oreRadius(st), german));
+            String what = german ? "German" : "English";
+            // each row in its own tier's paragraph, with the words of its clause (the Stellar damage row and Magma's burn
+            // seconds are the same numbers, so is Frost's slow a possible storm row: a bare row could be found in another's)
+            String titan = paragraph(list, german ? "Titan, je nach Element:" : "Titan, by element:"), imperial = paragraph(list, "Imperial:"),
+                    stellar = paragraph(list, "Stellar:"), voidP = paragraph(list, german ? "Leere:" : "Void:");
+            String frost = row(st -> WeaponAbilities.frostTicks(st) / 20.0, german), tide = row(WeaponAbilities::tideKnockback, german),
+                    storm = row(st -> (double) WeaponAbilities.stormTargets(st), german),
+                    share = row(st -> (double) Math.round(WeaponAbilities.stormShare(st) * 100), german),
+                    magma = row(st -> (double) WeaponAbilities.magmaSeconds(st), german), range = row(st -> (double) WeaponAbilities.enderRange(st), german),
+                    cooldown = row(st -> WeaponAbilities.enderCooldown(st) / 20.0, german), star = row(st -> (double) WeaponAbilities.starDamage(st), german),
+                    pierce = row(st -> (double) Math.round(WeaponAbilities.voidPierce(st) * 100), german),
+                    heal = row(st -> (double) Math.round(WeaponAbilities.voidHeal(st) * 100), german),
+                    ore = row(st -> (double) WeaponAbilities.oreRadius(st), german);
+            if (german) {
+                need(problems, titan, "German Titan rows", "(Langsamkeit II, " + frost + " s)", "(+" + tide + ")", "auf " + storm + " Gegner",
+                        "(" + share + " %% des Schadens)", "in Brand (" + magma + " s)");
+                need(problems, imperial, "German Imperial rows", "bis zu " + range + " Blöcke", "(Abklingzeit " + cooldown + " s)");
+                need(problems, stellar, "German Stellar row", "auf das Ziel: " + star + " Schaden");
+                need(problems, voidP, "German Void rows", pierce + " %% jedes Treffers", "heilst " + heal + " %%");
+                need(problems, tool, "German ore radius", "im Umkreis von " + ore + " Blöcken");
+            } else {
+                need(problems, titan, "English Titan rows", "(Slowness II, " + frost + " s)", "(+" + tide + ")", "arcs to " + storm + " enemies",
+                        "for " + share + "%% of the damage", "burns (" + magma + " s)");
+                need(problems, imperial, "English Imperial rows", "up to " + range + " blocks", "(cooldown " + cooldown + " s)");
+                need(problems, stellar, "English Stellar row", "onto the target: " + star + " damage");
+                need(problems, voidP, "English Void rows", pierce + "%% of each hit", "heal " + heal + "%%");
+                need(problems, tool, "English ore radius", "within " + ore + " blocks");
+            }
+            // the resonance of a weapon's stages, read through a weapon
             for (int st = 1; st <= 4; st++) {
-                int r = Stages.required(StageFiveTests.at(Empire.HELMET.get(), st, 0));
+                int r = Stages.required(StageFiveTests.at(Weapons.get(SetId.IMPERIAL, WeaponKind.SWORD).get(), st, 0));
                 need(problems, text, what + " resonance", german ? "Stufe " + ROMAN[st - 1] + (st == 1 ? " braucht " : " ") + de(r)
                         : (st == 1 ? "Stage II needs " : "stage " + ROMAN[st - 1] + " ") + en(r));
             }
+            // the titan weapons' materials: the swords' and battleaxes' element, the multitool's exception (its slots are
+            // checked against EvolutionCosts with the armor's, theEvolutionChapterSaysTheCodesNumbers)
+            need(problems, text, what + " titan materials", german
+                    ? "Titanenschwerter und -kampfäxte: Kerne ihres eigenen Elements und Aufstiegssplitter seines Titanen; das Titanen-Multiwerkzeug: beliebige Kerne und die Aufstiegssplitter eines beliebigen Titanen"
+                    : "titan swords and battleaxes: cores of their own element and splitters of its titan; the titan multitool: any cores and any one titan's splitters");
         }
+        // a titan sword takes its element's titan's splitters and cores at stage IV, as the armor does
+        Item sword = Weapons.get(SetId.TITAN, WeaponKind.SWORD).get();
+        CoreTests.eq(h, List.of(slot(2, "splitter of frost_titan"), slot(2, id(Titans.CORES.get(Element.FROST).get()))), slots(sword, Element.FROST, 3),
+                "a frost titan sword's stage IV");
         // The stage damage per weapon family (decision D.2 as extended, the coordinator's decision R1).
         Map<SetId, String[]> names = Map.of(SetId.TITAN, new String[]{"Titan", "Titan"}, SetId.IMPERIAL, new String[]{"Imperial", "Imperial"},
                 SetId.STELLAR, new String[]{"Stellar", "Stellar"}, SetId.VOID, new String[]{"Void", "Leere"}, SetId.ASCENDANT, new String[]{"Ascendant", "Aufstieg"});
