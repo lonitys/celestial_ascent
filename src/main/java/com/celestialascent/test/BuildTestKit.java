@@ -34,8 +34,12 @@ final class BuildTestKit {
         return s;
     }
 
-    /** Sets the sockets to these bosses' splitters, as given (no stage check); returns {@code s}. */
+    /**
+     * Sets the sockets to these bosses' splitters, as given (no stage check); returns {@code s}. At most Sockets.MAX: a
+     * longer list would pass in memory and throw only when the stack is saved or synced, so it throws here.
+     */
     static ItemStack sockets(ItemStack s, String... bossPaths) {
+        if (bossPaths.length > Sockets.MAX) throw new IllegalArgumentException(bossPaths.length + " sockets, at most " + Sockets.MAX);
         List<ResourceLocation> ids = new ArrayList<>();
         for (String b : bossPaths) ids.add(boss(b));
         if (ids.isEmpty()) s.remove(Sockets.SOCKETS.get());

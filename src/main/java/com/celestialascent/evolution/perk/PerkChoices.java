@@ -8,16 +8,17 @@ import net.minecraft.network.codec.StreamCodec;
 /**
  * The perk choices of a piece of gear, the value of the {@code celestialascent:perks} component: one for each stage from II
  * to V. A choice for a stage the piece has not reached yet is a pending pick (decision B.1): it takes effect when the piece
- * evolves to that stage. Saved with a field per stage ("ii" to "v"), each left out while it is NONE.
+ * evolves to that stage. Saved with a field per stage ("ii" to "v"), each left out while it is NONE; a value this
+ * version does not know reads as NONE (a free choice again, decision B.2), so it never fails the whole item.
  */
 public record PerkChoices(PerkOption ii, PerkOption iii, PerkOption iv, PerkOption v) {
     public static final PerkChoices NONE = new PerkChoices(PerkOption.NONE, PerkOption.NONE, PerkOption.NONE, PerkOption.NONE);
 
     public static final Codec<PerkChoices> CODEC = RecordCodecBuilder.create(i -> i.group(
-            PerkOption.CODEC.optionalFieldOf("ii", PerkOption.NONE).forGetter(PerkChoices::ii),
-            PerkOption.CODEC.optionalFieldOf("iii", PerkOption.NONE).forGetter(PerkChoices::iii),
-            PerkOption.CODEC.optionalFieldOf("iv", PerkOption.NONE).forGetter(PerkChoices::iv),
-            PerkOption.CODEC.optionalFieldOf("v", PerkOption.NONE).forGetter(PerkChoices::v)
+            PerkOption.CODEC.lenientOptionalFieldOf("ii", PerkOption.NONE).forGetter(PerkChoices::ii),
+            PerkOption.CODEC.lenientOptionalFieldOf("iii", PerkOption.NONE).forGetter(PerkChoices::iii),
+            PerkOption.CODEC.lenientOptionalFieldOf("iv", PerkOption.NONE).forGetter(PerkChoices::iv),
+            PerkOption.CODEC.lenientOptionalFieldOf("v", PerkOption.NONE).forGetter(PerkChoices::v)
     ).apply(i, PerkChoices::new));
 
     public static final StreamCodec<ByteBuf, PerkChoices> STREAM_CODEC = StreamCodec.composite(

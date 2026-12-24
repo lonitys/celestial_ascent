@@ -3,6 +3,7 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.armor.SetId;
+import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.build.BuildGuards;
@@ -20,6 +21,8 @@ import io.netty.buffer.Unpooled;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -52,8 +55,10 @@ public final class BuildDataTests {
 
     /**
      * Decision C.10: no component means no choice, an all-NONE value is never stored (a cleared piece equals a fresh one),
-     * both codecs read back what they wrote, sockets open by stage (1/2/3 at III/IV/V), and an unknown boss's id survives a
-     * save, a load and a sync (a decode failure would delete the item), known to no logic.
+     * both codecs read back what they wrote, and an option this version does not know reads as NONE (a decode failure would
+     * delete the item). Sockets open by stage (1/2/3 at III/IV/V), three at most (the kit refuses a fourth); an unknown
+     * boss's id survives a save, a load and a sync, known to no logic, and comes back as a plain splitter with its id. A
+     * piece with perks and sockets survives a save and a load and a sync unchanged.
      */
     @GameTest(template = CoreTests.FLOOR, batch = DATA)
     public static void perkAndSocketComponentsReadBack(GameTestHelper h) {
@@ -86,6 +91,12 @@ public final class BuildDataTests {
         RegistryFriendlyByteBuf buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), lookup);
         PerkChoices.STREAM_CODEC.encode(buf, some);
         CoreTests.eq(h, some, PerkChoices.STREAM_CODEC.decode(buf), "the synced choices read back");
+        CompoundTag unknown = new CompoundTag();
+        unknown.putString("ii", "b");
+        unknown.putString("iii", "c");
+        unknown.putString("v", "a");
+        CoreTests.eq(h, new PerkChoices(PerkOption.B, PerkOption.NONE, PerkOption.NONE, PerkOption.A),
+                PerkChoices.CODEC.parse(NbtOps.INSTANCE, unknown).getOrThrow(), "an unknown option reads as NONE, the others as given");
 
         CoreTests.eq(h, List.of(0, 0, 0, 1, 2, 3), List.of(Sockets.open(0), Sockets.open(1), Sockets.open(2), Sockets.open(3), Sockets.open(4),
                 Sockets.open(5)), "sockets by stage: none at I and II, then 1, 2, 3");
@@ -95,6 +106,14 @@ public final class BuildDataTests {
         h.assertFalse(Sockets.insert(chest, Sockets.id("tide_titan")), "no third at stage IV");
         h.assertFalse(Sockets.insert(BuildTestKit.at(Empire.CHESTPLATE.get(), 5), ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "no_such_boss")),
                 "an unknown boss goes into no socket");
+        h.assertFalse(Sockets.insert(BuildTestKit.sockets(BuildTestKit.at(Empire.CHESTPLATE.get(), 5), "frost_titan", "frost_titan", "frost_titan"),
+                Sockets.id("tide_titan")), "no fourth: all three full");
+        try {
+            BuildTestKit.sockets(new ItemStack(Empire.BOOTS.get()), "frost_titan", "tide_titan", "storm_titan", "magma_titan");
+            h.fail("four sockets: the kit throws");
+        } catch (IllegalArgumentException expected) {
+            // more than Sockets.MAX would throw only when the stack is saved or synced
+        }
         CoreTests.eq(h, List.of(Sockets.id("void_sovereign"), Sockets.id("frost_titan")), Sockets.of(chest), "in socket order");
         ItemStack odd = BuildTestKit.sockets(BuildTestKit.at(Empire.BOOTS.get(), 5), "frost_titan", "removed_boss");
         Tag saved = odd.save(lookup);
@@ -108,6 +127,20 @@ public final class BuildDataTests {
         CoreTests.eq(h, Sockets.id("frost_titan"), Sockets.remove(odd, 0), "frame 0 comes out");
         CoreTests.eq(h, List.of(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "removed_boss")), Sockets.of(odd), "the rest moves up");
         h.assertTrue(Sockets.remove(odd, 3) == null, "no frame 3");
+        ItemStack stray = BuildTestKit.sockets(BuildTestKit.at(Empire.HELMET.get(), 3), "not_a_boss");
+        List<ItemStack> strays = Sockets.takeAll(stray);
+        h.assertTrue(strays.size() == 1 && strays.get(0).is(AscensionItems.SPLITTER.get()) && strays.get(0).getCount() == 1,
+                "an unknown boss's splitter comes back, one");
+        CoreTests.eq(h, Sockets.id("not_a_boss"), AscensionItems.bossOf(strays.get(0)), "with its id");
+        h.assertTrue(Sockets.bossOf(strays.get(0)) == null, "a plain splitter: no known boss");
+        h.assertFalse(stray.has(Sockets.SOCKETS.get()), "and the component is cleared");
+        ItemStack built = BuildTestKit.sockets(BuildTestKit.perks(BuildTestKit.at(Empire.CHESTPLATE.get(), 5), PerkOption.A, PerkOption.B,
+                PerkOption.NONE, PerkOption.B), "storm_titan", "storm_titan", "sun_herald");
+        h.assertTrue(ItemStack.isSameItemSameComponents(built, ItemStack.parseOptional(lookup, (CompoundTag) built.save(lookup))),
+                "perks and sockets survive a save and a load");
+        buf = new RegistryFriendlyByteBuf(Unpooled.buffer(), lookup);
+        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, built);
+        h.assertTrue(ItemStack.isSameItemSameComponents(built, ItemStack.OPTIONAL_STREAM_CODEC.decode(buf)), "and a sync");
         List<ItemStack> back = Sockets.takeAll(chest);
         CoreTests.eq(h, 2, back.size(), "every splitter comes back");
         CoreTests.eq(h, Sockets.id("void_sovereign"), Sockets.bossOf(back.get(0)), "each a splitter of its boss");
@@ -118,8 +151,9 @@ public final class BuildDataTests {
 
     /**
      * Decision H.1: the gear score's copy (Stages.asFirstStage) drops the stage, the perks and the sockets, also from a stack
-     * that has perks without a stage (a stage I piece with a pending pick); it keeps every other component, and the stack
-     * itself is untouched. A stack with none of the three is returned as it is.
+     * that has perks without a stage (a stage I piece with a pending pick) or sockets alone; it keeps every other component,
+     * and the stack itself is untouched. A stack with none of the three is returned as it is, and so is one whose sockets
+     * list is empty (no build, as an absent component).
      */
     @GameTest(template = CoreTests.FLOOR, batch = DATA)
     public static void theGearScoreCopyDropsPerksAndSockets(GameTestHelper h) {
@@ -129,6 +163,13 @@ public final class BuildDataTests {
         ItemStack copy = Stages.asFirstStage(pending);
         h.assertTrue(copy != pending && !Perks.has(copy), "perks without a stage: a copy without them");
         h.assertTrue(Perks.has(pending), "the original keeps them");
+        ItemStack socketsOnly = BuildTestKit.sockets(new ItemStack(Empire.HELMET.get()), "nebula_leviathan");
+        ItemStack bare = Stages.asFirstStage(socketsOnly);
+        h.assertTrue(bare != socketsOnly && !bare.has(Sockets.SOCKETS.get()), "sockets without a stage or perks: a copy without them");
+        h.assertTrue(Sockets.has(socketsOnly), "the original keeps its sockets");
+        ItemStack emptyList = new ItemStack(Empire.HELMET.get());
+        emptyList.set(Sockets.SOCKETS.get(), List.of());
+        h.assertTrue(Stages.asFirstStage(emptyList) == emptyList, "an empty sockets list set by hand: as without the component, the stack itself");
         ItemStack full = BuildTestKit.sockets(BuildTestKit.perks(BuildTestKit.at(Empire.CHESTPLATE.get(), 5), PerkOption.A, PerkOption.B,
                 PerkOption.A, PerkOption.B), "void_sovereign", "first_ascendant", "frost_titan");
         full.set(DataComponents.CUSTOM_NAME, Component.literal("Kept"));
@@ -206,7 +247,8 @@ public final class BuildDataTests {
     /**
      * Answer Q7: the crafting grid's repair (RepairItemRecipe) builds a new stack that keeps only curses, so it refuses a
      * piece above stage I or with perks or sockets (CelestialArmorItem's and the three weapon classes' isRepairable); two
-     * worn stage I pieces of each class repair as in vanilla.
+     * worn stage I pieces of each class repair as in vanilla, and so does one whose sockets list or perks value is empty
+     * (set by hand: no build).
      */
     @GameTest(template = CoreTests.FLOOR, batch = DATA)
     public static void craftingRepairRefusesAnEvolvedPiece(GameTestHelper h) {
@@ -221,6 +263,13 @@ public final class BuildDataTests {
             h.assertFalse(BuildGuards.repairable(s), "not repairable: " + s.getComponentsPatch());
             h.assertFalse(repair.matches(CraftingInput.of(2, 1, List.of(worn, s)), h.getLevel()), "the grid refuses it: " + s.getComponentsPatch());
         }
+        ItemStack emptyList = worn(new ItemStack(Empire.HELMET.get()));
+        emptyList.set(Sockets.SOCKETS.get(), List.of());
+        ItemStack noChoice = worn(new ItemStack(Empire.HELMET.get()));
+        noChoice.set(Perks.PERKS.get(), PerkChoices.NONE);
+        h.assertTrue(!Sockets.has(emptyList) && BuildGuards.repairable(emptyList), "an empty sockets list set by hand: no build, repairable");
+        h.assertTrue(!Perks.has(noChoice) && BuildGuards.repairable(noChoice), "a perks value without a choice: no build, repairable");
+        h.assertTrue(repair.matches(CraftingInput.of(2, 1, List.of(worn, emptyList)), h.getLevel()), "the grid repairs it");
         for (WeaponKind kind : WeaponKind.values()) { // each weapon class's own override
             var item = Weapons.get(SetId.IMPERIAL, kind).get();
             h.assertTrue(repair.matches(CraftingInput.of(2, 1, List.of(worn(new ItemStack(item)), worn(new ItemStack(item)))), h.getLevel()),

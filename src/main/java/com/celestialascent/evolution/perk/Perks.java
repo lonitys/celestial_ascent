@@ -30,8 +30,12 @@ public final class Perks {
         return RECHOOSE_COST[stage - FIRST_STAGE];
     }
 
+    /**
+     * Whether the piece has at least one choice. A value with none (written by hand, a command or a loot table; the helpers
+     * never store one) is no build, as an absent component.
+     */
     public static boolean has(ItemStack s) {
-        return s.has(PERKS.get());
+        return !choices(s).isEmpty();
     }
 
     /** The piece's choices; NONE when it has none. */

@@ -32,8 +32,12 @@ public final class Sockets {
             CAReg.COMPONENTS.registerComponentType("sockets", b -> b.persistent(ResourceLocation.CODEC.sizeLimitedListOf(MAX))
                     .networkSynchronized(ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list(MAX))));
 
+    /**
+     * Whether the piece holds at least one splitter. An empty list (written by hand, a command or a loot table; the helpers
+     * never store one) is no build, as an absent component.
+     */
     public static boolean has(ItemStack s) {
-        return s.has(SOCKETS.get());
+        return !s.getOrDefault(SOCKETS.get(), List.of()).isEmpty();
     }
 
     /** The bosses of the piece's splitters, in socket order (frame 0, 1, 2); empty for none. */
@@ -73,10 +77,14 @@ public final class Sockets {
         return known(boss) ? boss : null;
     }
 
-    /** Puts a known boss's splitter into the next free socket; false when none is free or the boss is unknown. */
+    /**
+     * Puts a known boss's splitter into the next free socket; false when none is free, all {@link #MAX} are full or the boss
+     * is unknown. It never writes more than {@link #MAX}: the codecs refuse a longer list when they save or sync.
+     */
     public static boolean insert(ItemStack piece, ResourceLocation boss) {
-        if (!known(boss) || free(piece) <= 0) return false;
-        List<ResourceLocation> next = new ArrayList<>(of(piece));
+        List<ResourceLocation> now = of(piece);
+        if (!known(boss) || free(piece) <= 0 || now.size() >= MAX) return false;
+        List<ResourceLocation> next = new ArrayList<>(now);
         next.add(boss);
         piece.set(SOCKETS.get(), List.copyOf(next));
         return true;

@@ -17,7 +17,8 @@ import net.neoforged.neoforge.event.GrindstoneEvent;
  * socketed one is refused there; renaming, with the right slot empty, stays. A grindstone combining two pieces consumes the
  * bottom one and, with a piece the crafting repair refuses, repairs nothing: such a bottom piece is refused (a top one is
  * vanilla's own refusal through isRepairable); a piece alone keeps every component when its enchantments come off.
- * Smithing has no such path: no gear of the mod is trimmable, and its upgrades take diamond gear.
+ * Smithing needs no guard: the mod's armour is trimmable, but a trim copies the piece with every component
+ * (SmithingTrimRecipe.assemble), and the netherite upgrade takes diamond gear.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class BuildGuards {
