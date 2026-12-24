@@ -6,6 +6,7 @@ import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.evolution.Stages;
@@ -29,6 +30,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
@@ -88,22 +90,24 @@ public final class VoidStageTests {
     static final int EDGE_Y = 5;
 
     /**
-     * Void Rift (set stage IV): the dash leaves a rift at its start for 2 s; each of the player's set ticks pulls a monster
-     * standing within 5 blocks toward it, not one just outside them (its box 5.2 off), never a boss; its look is a void
-     * vortex; none for an Ascendant wearer's dash. Rifts never add up: a monster within reach of two takes one pull, from
-     * the nearest (another wearer's, 2 blocks off). A logout takes the rift's spot with it (a stamp forged after the
-     * logout finds none). The nearest counts only rifts whose owner may pull the monster: one on a third wearer's
-     * scoreboard team, nearer that wearer's rift, is still pulled by the player's. Taking a piece off closes the wearer's
-     * rift (onUnequip): a monster nearer it is the player's rift's to pull at once. One rift every 5 s (decision R15): a
-     * dash 50 ticks after it works but opens none; one 100 ticks after it opens one. That one opens a block past a
-     * platform's edge, over open air (the dash then carries its player off), with a husk (a zombie the sun does not burn,
-     * its physics running) 4 blocks from the edge; so does another wearer's at the same time, far off, at a platform of
-     * packed ice. On the stone the speed cap binds: the speed a pull leaves builds to RIFT_MAX_SPEED and no faster
-     * (uncapped, the land's pull would build it to 0.33 a tick). On the ice the pull is scaled by the ice's friction, so
-     * the husk never goes much faster than the land's settled speed with one scaled pull (about 0.2; unscaled, the pull
-     * would build it to the cap). The pull keeps each husk's whole drift on its ground, so after the rifts' 2 s each
-     * stands near its edge, on its platform, on its side. One flat schedule, registered at setup; the cleanup (players,
-     * mobs, the team, the platforms) runs however the test ends.
+     * Void Rift (set stage IV): the dash leaves a rift at its start for 2 s; each of the player's set ticks pulls a
+     * monster standing within 5 blocks toward it, not one just outside them (its box 5.2 off), never a boss; its look
+     * is a void vortex with a rim of twelve beams, all of it living the rift's 2 s (by a world border the rim keeps
+     * only the beams inside it: {@link #rimByABorder}); none for an Ascendant wearer's dash. Rifts never add up: a
+     * monster within reach of two takes one pull, from the nearest (another wearer's, 2 blocks off). A logout takes the
+     * rift's spot with it (a stamp forged after the logout finds none). The nearest counts only rifts whose owner may
+     * pull the monster: one on a third wearer's scoreboard team, nearer that wearer's rift, is still pulled by the
+     * player's. Taking a piece off closes the wearer's rift (onUnequip): a monster nearer it is the player's rift's to
+     * pull at once. One rift every 5 s (decision R15): a dash 50 ticks after it works but opens none; one 100 ticks
+     * after it opens one. That one opens a block past a platform's edge, over open air (the dash then carries its
+     * player off), with a husk (a zombie the sun does not burn, its physics running) 4 blocks from the edge; so does
+     * another wearer's at the same time, far off, at a platform of packed ice. On the stone the speed cap binds: the
+     * speed a pull leaves builds to RIFT_MAX_SPEED and no faster (uncapped, the land's pull would build it to 0.33 a
+     * tick). On the ice the pull is scaled by the ice's friction, so the husk never goes much faster than the land's
+     * settled speed with one scaled pull (about 0.2; unscaled, the pull would build it to the cap). The pull keeps each
+     * husk's whole drift on its ground, so after the rifts' 2 s each stands near its edge, on its platform, on its
+     * side. One flat schedule, registered at setup; the cleanup (players, mobs, the team, the platforms) runs however
+     * the test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 160)
     public static void voidRiftPullsMonstersIn(GameTestHelper h) {
@@ -145,12 +149,17 @@ public final class VoidStageTests {
         wearVoid(iced, 4);
         wearVoid(mate, 4);
         tick(mate); // its set is worn (ArmorSets' record), so taking a piece off later is an unequip
+        rimByABorder(h);
         int fx = PlayerFx.sentBy(p).size();
         ArmorSets.onKey(p, 0);
         Vec3 rift = VoidAbilities.riftAt(p);
         h.assertTrue(rift != null, "the dash left a rift");
-        h.assertTrue(PlayerFx.sentBy(p).subList(fx, PlayerFx.sentBy(p).size()).stream().anyMatch(s -> s.spec().material() == Fx2.Material.VOID),
-                "its void look");
+        List<Fx2.Spec> look = PlayerFx.sentBy(p).subList(fx, PlayerFx.sentBy(p).size()).stream().map(PlayerFx.Sent::spec).toList();
+        h.assertTrue(look.stream().anyMatch(s -> s.material() == Fx2.Material.VOID), "its void look");
+        List<Fx2.Spec> rim = look.stream().filter(s -> s.kind() == Fx2.Kind.BEAM).toList();
+        CoreTests.eq(h, VoidAbilities.RIM_BEAMS, rim.size(), "its rim: twelve beams");
+        h.assertTrue(rim.stream().allMatch(s -> s.from().distanceTo(s.to()) > 1), "each beam a chord of the rim, none of no length");
+        h.assertTrue(look.stream().allMatch(s -> Fx2Hits.life(s) == VoidAbilities.RIFT_TICKS), "the whole look, its rim too, lives as the rift: 2 s");
         for (var e : List.of(zombie, outside, boss)) e.setDeltaMovement(Vec3.ZERO);
         tick(p);
         Vec3 toward = rift.subtract(zombie.position());
@@ -250,6 +259,38 @@ public final class VoidStageTests {
                     "the ice's husk stands on its platform, on its side of the edge: " + ice);
             h.succeed();
         });
+    }
+
+    /**
+     * A Void IV wearer dashes 3 blocks from a world border (the rift's rim of beams ends 5 blocks off it): the dash works
+     * (tangible before, invulnerable and moving after) and opens its rift, and the rim keeps only its beams with both ends
+     * inside the border, fewer than all but some (a beam past it would throw here, in development). All in one call, so no
+     * tick runs while the border is shrunk and no other test sees it; the border is put back and the wearer removed (its
+     * rift with it) however it ends.
+     */
+    static void rimByABorder(GameTestHelper h) {
+        ServerPlayer edge = Bosses2Tests.survivalPlayer(h, new Vec3(14.5, 2, 14.5));
+        WorldBorder border = h.getLevel().getWorldBorder();
+        double centreX = border.getCenterX(), centreZ = border.getCenterZ(), size = border.getSize();
+        try {
+            wearVoid(edge, 4);
+            border.setCenter(edge.getX() - 17, edge.getZ()); // 40 across: its east edge 3 blocks east of the wearer
+            border.setSize(40);
+            h.assertFalse(edge.isInvulnerableTo(edge.damageSources().generic()), "by the border, before the dash: tangible");
+            int fx = PlayerFx.sentBy(edge).size();
+            ArmorSets.onKey(edge, 0);
+            h.assertTrue(edge.isInvulnerableTo(edge.damageSources().generic()) && edge.getDeltaMovement().length() > 1
+                    && VoidAbilities.riftAt(edge) != null, "by the border the dash works and opens its rift");
+            List<Fx2.Spec> beams = PlayerFx.sentBy(edge).subList(fx, PlayerFx.sentBy(edge).size()).stream().map(PlayerFx.Sent::spec)
+                    .filter(s -> s.kind() == Fx2.Kind.BEAM).toList();
+            h.assertTrue(!beams.isEmpty() && beams.size() < VoidAbilities.RIM_BEAMS, "the rim keeps some of its beams, not all: " + beams.size());
+            h.assertTrue(beams.stream().allMatch(s -> border.isWithinBounds(s.from().x, s.from().z) && border.isWithinBounds(s.to().x, s.to().z)),
+                    "only beams inside the border");
+        } finally {
+            border.setCenter(centreX, centreZ);
+            border.setSize(size);
+            CoreTests.removePlayers(h, edge);
+        }
     }
 
     /**

@@ -27,6 +27,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -61,12 +62,14 @@ public class AscendantAbilities implements ArmorAbility {
     /** Crown (set stage IV): its reach and factor. */
     public static final double CROWN_RADIUS = 8;
     public static final float CROWN_FACTOR = 1.1f;
-    /** The Crown's spark on a boosted hit: at most one per ally every this many ticks, and its colour. */
+    /** The Crown's spark on a boosted hit: at most one per ally every this many ticks, and its colour (a deep gold). */
     public static final int SPARK_GAP = 20;
-    private static final int SPARK_COLOR = 0xFFD24A;
-    /** The spark's size (its radius: 0.64 blocks across) and life (ticks). */
-    private static final double SPARK_RADIUS = 0.32;
-    private static final int SPARK_TICKS = 12;
+    public static final int SPARK_COLOR = 0xFFB52E;
+    /** The spark's shape and life (ticks): a small crown of this many points of gold light, round a gold core ({@link #spark}). */
+    public static final int SPARK_POINTS = 5;
+    public static final int SPARK_TICKS = 12;
+    /** The crown's points: their foot's and tip's distance from the head's middle, their height, their radius at foot and tip. */
+    private static final double POINT_FOOT = 0.24, POINT_TIP = 0.3, POINT_HEIGHT = 0.36, POINT_RADIUS = 0.06, TIP_RADIUS = 0.015;
     /** Each ally's last Crown spark (its gap). */
     private static final PlayerStamps LAST_SPARK = new PlayerStamps();
     /** Four Seals (set stage V): each seal's recharge after it is spent (ticks: 30 s). */
@@ -297,11 +300,14 @@ public class AscendantAbilities implements ArmorAbility {
     /**
      * Whose Crown a hit takes: a living, not spectating player in a worn Ascendant set at set stage IV or more within
      * {@link #CROWN_RADIUS} blocks of the hit's source, the source being another player (the first such wearer: the Crown
-     * counts once, however many wear it), else null. Damage that bypasses invulnerability takes none. Worked out once per
-     * hit: a second ask for the same source within its tick is the first one's answer ({@link #askedSource}).
+     * counts once, however many wear it), else null. Damage that bypasses invulnerability takes none, nor a fake player's
+     * (NeoForge's FakePlayer: a machine's, a block's) hit. Worked out once per hit: a second ask for the same source within
+     * its tick is the first one's answer ({@link #askedSource}).
      */
     static @Nullable ServerPlayer crownWearer(DamageSource src) {
-        if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || !(src.getEntity() instanceof ServerPlayer ally)) return null;
+        if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || !(src.getEntity() instanceof ServerPlayer ally) || ally instanceof FakePlayer) {
+            return null;
+        }
         long now = ally.level().getGameTime();
         if (src == askedSource && now == askedAt) return askedWearer;
         ServerPlayer found = null;
@@ -353,18 +359,27 @@ public class AscendantAbilities implements ArmorAbility {
 
     /**
      * The Crown's look: a small gold spark over a boosted hit's target's head, at most once every {@link #SPARK_GAP} ticks per
-     * ally.
+     * ally: a crown of {@link #SPARK_POINTS} short points of gold light round a short gold core, {@link #SPARK_TICKS} long.
      * Its owner entity is the wearer, so the wearer and every player who sees the wearer get it; never the target, whose
-     * own effects (a boss's) the client keys by that entity too, nor the ally, which may be a fake player no one tracks.
+     * own effects (a boss's) the client keys by that entity too, nor the ally, whom the wearer's watchers need not track.
      */
     static void spark(ServerPlayer wearer, ServerPlayer ally, LivingEntity target) {
         long now = ally.level().getGameTime();
         if (!LAST_SPARK.ready(ally, now, SPARK_GAP)) return;
         LAST_SPARK.stamp(ally, now);
-        // above the target's head, where its body hides none of it: a bubble of gold light drawn as a rim (bright where it is
-        // seen edge-on, so it reads against the sky by day), SPARK_RADIUS round, standing on the head
-        PlayerFx.send(wearer, Fx2.dome(target.position().add(0, target.getBbHeight() + 0.1, 0), SPARK_RADIUS, SPARK_TICKS)
-                .material(Fx2.Material.LIGHT).color(SPARK_COLOR).with(Fx2.SPHERE).with(Fx2.RIM).with(Fx2.FLASH));
+        // On the target's head, where its body hides none of it: the points stand round it, a little outward, one over its
+        // face, and the core in their middle. Each is a tube of light, rising over the spark's first ticks and draining over
+        // its last: by day a light tube lays a band of its colour under its glow, so the gold holds against a bright sky,
+        // where a beam's core and a rim of light turn white. No band at their heads (a light tube's is near white).
+        Vec3 top = target.position().add(0, target.getBbHeight() + 0.02, 0);
+        double face = Math.toRadians(target.getYRot());
+        for (int k = 0; k < SPARK_POINTS; k++) {
+            double a = face + k * 2 * Math.PI / SPARK_POINTS, x = -Math.sin(a), z = Math.cos(a);
+            PlayerFx.send(wearer, Fx2.tube(top.add(x * POINT_FOOT, 0, z * POINT_FOOT), top.add(x * POINT_TIP, POINT_HEIGHT, z * POINT_TIP),
+                    POINT_RADIUS, SPARK_TICKS).inner(TIP_RADIUS).material(Fx2.Material.LIGHT).color(SPARK_COLOR).with(Fx2.NO_BAND));
+        }
+        PlayerFx.send(wearer, Fx2.tube(top, top.add(0, 0.16, 0), 0.1, SPARK_TICKS).inner(0.06)
+                .material(Fx2.Material.LIGHT).color(SPARK_COLOR).with(Fx2.NO_BAND));
     }
 
     /** Tests: the ally's last Crown spark, put at {@code at} (the spark's own stamp, nothing else). */

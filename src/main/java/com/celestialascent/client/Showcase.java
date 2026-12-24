@@ -9471,11 +9471,15 @@ public final class Showcase {
     /** The five sets of the C1 shots (titan pieces in one element, frost). */
     private static final String[][] C1_SETS = {{"titan", "frost"}, {"imperial", null}, {"stellar", null}, {"void", null}, {"ascendant", null}};
 
+    /** The armour slots, helmet first: where c1Wear puts its pieces, and what the C1 cleanup empties. */
+    private static final net.minecraft.world.entity.EquipmentSlot[] C1_SLOTS = {net.minecraft.world.entity.EquipmentSlot.HEAD,
+            net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET};
+    /** Where the C1 station shots set their station: in front of the player at 0 200 0. */
+    private static final BlockPos C1_STATION = new BlockPos(0, 200, 2);
+
     /** The player's own armour: a full set at a stage (titan pieces infused with one element each, helmet first). */
     private static void c1Wear(ServerPlayer p, String set, int stage, String... elements) {
         String[] pieces = {"helmet", "chestplate", "leggings", "boots"};
-        net.minecraft.world.entity.EquipmentSlot[] slots = {net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
-                net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET};
         for (int i = 0; i < 4; i++) {
             net.minecraft.world.item.ItemStack s = new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.get(
                     ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, set + "_" + pieces[i])));
@@ -9483,7 +9487,7 @@ public final class Showcase {
             if (elements.length > 0) {
                 s.set(com.celestialascent.titans.Titans.ELEMENT.get(), com.celestialascent.titans.Element.valueOf(elements[i % elements.length].toUpperCase(java.util.Locale.ROOT)));
             }
-            p.setItemSlot(slots[i], s);
+            p.setItemSlot(C1_SLOTS[i], s);
         }
     }
 
@@ -9493,6 +9497,34 @@ public final class Showcase {
      */
     private static void c1Husks(ServerPlayer p) {
         for (int k = -1; k <= 1; k++) cmd(p, "summon husk " + (k * 1.8) + " 200 -4 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b}");
+    }
+
+    /** The Crown shot's second player while it is on the server ({@link #c1Ally} makes it, {@link #c1AllyGone} removes it). */
+    private static ServerPlayer c1Ally;
+
+    /**
+     * A second player for the Crown shot, made as the GameTests make theirs (a ServerPlayer on a connection to nowhere,
+     * placed through the player list): in the level's players, so the Crown counts it, and drawn on the client. Not a
+     * FakePlayer, whose hits the Crown leaves alone. Its old copy goes first.
+     */
+    private static ServerPlayer c1Ally(ServerPlayer p) {
+        c1AllyGone(p);
+        var profile = new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("c1_crown_ally".getBytes(java.nio.charset.StandardCharsets.UTF_8)),
+                "c1_crown_ally");
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(profile, false);
+        ServerPlayer ally = new ServerPlayer(p.server, p.serverLevel(), profile, cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        new io.netty.channel.embedded.EmbeddedChannel(connection);
+        p.server.getPlayerList().placeNewPlayer(connection, ally, cookie);
+        ally.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        c1Ally = ally;
+        return ally;
+    }
+
+    /** The Crown shot's second player off the server again, if it is on. */
+    private static void c1AllyGone(ServerPlayer p) {
+        if (c1Ally != null && p.server.getPlayerList().getPlayer(c1Ally.getUUID()) == c1Ally) p.server.getPlayerList().remove(c1Ally);
+        c1Ally = null;
     }
 
     /** The husks of the ability shots near the player. */
@@ -9517,7 +9549,7 @@ public final class Showcase {
     private static void c1Station(ServerPlayer p, String block, net.minecraft.world.item.ItemStack... stacks) {
         p.closeContainer();
         cmd(p, "clear @s");
-        BlockPos at = new BlockPos(0, 200, 2);
+        BlockPos at = C1_STATION;
         if (p.serverLevel().getBlockEntity(at) instanceof com.celestialascent.core.station.StationBlockEntity old) old.items.clearContent(); // no drop
         p.serverLevel().setBlockAndUpdate(at, BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, block)).defaultBlockState());
         if (p.serverLevel().getBlockEntity(at) instanceof com.celestialascent.core.station.StationBlockEntity st) {
@@ -9538,11 +9570,14 @@ public final class Showcase {
     /**
      * C1: every set at stages III, IV and V, front and back, by day and at night (the stage V glow), the titan's four
      * elements at V, and the Void helmet's shard ring up close at two moments of its turn; the ten new set abilities on
-     * the player (the Crown's spark from a second, fake player's hit; the Four Seals at the chest, their orbit in world
-     * space while the body turns, a spent seal's flash); a station's next cost (the ghosts, a slot's choices in turn, a
-     * ghost's tooltip), the upgrade's reset warning and JEI's stage IV page; the weapons at stages III to V and the wall of
-     * every sprite at every stage; the Codex's evolution, weapons and set stage pages in English and German, each anchor's
+     * the player (the Crown's spark from a second player's hit; the Four Seals at the chest, their orbit in world space
+     * while the body turns, a spent seal's flash); a station's next cost (the ghosts, a slot's choices in turn, a ghost's
+     * tooltip), the upgrade's reset warning and JEI's stage IV page; the weapons at stages III to V and the wall of every
+     * sprite at every stage; the Codex's evolution, weapons and set stage pages in English and German, each anchor's
      * spread and the next (the paragraphs run on). Every shot is named c1_*, so -PshowcaseOnly="c1_.*" runs exactly these.
+     * Each frame can be shot alone (-PshowcaseOnly with its name): what it shows is set up in its own step or in steps
+     * without a shot before it, which run in every tour, never in another frame's step (in a whole tour a frame after
+     * another keeps its timing).
      */
     private static void c1Shots() {
         // The stage: back in the Overworld over the platform first (its chunks load), then the platform cleared and laid in
@@ -9560,8 +9595,9 @@ public final class Showcase {
         for (String time : new String[]{"6000", "18000"}) {
             String suffix = time.equals("6000") ? "" : "_night";
             for (String[] set : C1_SETS) {
-                step(40, "c1_armor_" + set[0] + "_345" + suffix, 0, 8, CLEAR, "time set " + time, stagedStand(-2.2, set[0], set[1], 3),
+                step(39, null, 0, 8, CLEAR, "time set " + time, stagedStand(-2.2, set[0], set[1], 3),
                         stagedStand(0, set[0], set[1], 4), stagedStand(2.2, set[0], set[1], 5), "tp @s 0 201.3 -8.6 0 8");
+                step(1, "c1_armor_" + set[0] + "_345" + suffix, 0, 8);
                 step(25, "c1_armor_" + set[0] + "_345_back" + suffix, 180, 8, "tp @s 0 201.3 -1.4 180 8");
             }
             // the titan's four elements at stage V
@@ -9572,7 +9608,8 @@ public final class Showcase {
         // The Void helmet's spinning shard ring up close, from behind, 2 blocks off and a little above it (the ring passes
         // through the crown's shards on purpose), at two moments 4 ticks apart: the ring turns once in 3 s, 24 degrees in
         // 4 ticks, about half the 45 degrees between two shards.
-        step(30, "c1_armor_void_ring_1", 142.4f, 6, CLEAR, "time set 6000", stagedStand(0, "void", null, 5), "tp @s 1.22 200.38 -3.42 142.4 6");
+        step(29, null, 142.4f, 6, CLEAR, "time set 6000", stagedStand(0, "void", null, 5), "tp @s 1.22 200.38 -3.42 142.4 6");
+        step(1, "c1_armor_void_ring_1", 142.4f, 6);
         step(4, "c1_armor_void_ring_2", 142.4f, 6, "tp @s 1.22 200.38 -3.42 142.4 6");
         // The ten abilities, each on the player (third person, from the front), by day but for the Four Seals
         step(20, null, 0, 0, CLEAR, "time set 6000", "gamemode survival", "effect give @s minecraft:resistance 600 4 true", "tp @s 0 200 -6 180 10");
@@ -9633,7 +9670,7 @@ public final class Showcase {
         });
         // the dash landed: the view turned and raised, so the rift at its start (and the husks it pulls) show beside the player
         step(5, "c1_ability_void_rift", 140, -25, CameraType.THIRD_PERSON_FRONT, p -> cmd(p, "tp @s ~ ~ ~ 140 -25"));
-        step(12, "c1_ability_void_shroud", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+        step(11, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
             cmd(p, "tp @s 0 200 -6 180 10");
             c1Wear(p, "void", 5);
             com.celestialascent.armor.ArmorSets.syncBonuses(p);
@@ -9641,44 +9678,59 @@ public final class Showcase {
             p.getPersistentData().getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG).remove(com.celestialascent.abyss.VoidAbilities.SHROUD_KEY);
             p.hurt(p.damageSources().generic(), 1000);
         });
+        step(1, "c1_ability_void_shroud", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {});
         step(18, "c1_ability_void_shroud_2", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {});
-        // 40 ticks: the Void Rift (2 s, where the player stands again) is closed by the Crown's shot, also in a filtered
-        // tour that skips the Shroud's shots
+        // 40 ticks: the Void Rift (2 s, where the player stands again) is closed by the Crown's shot. The Shroud's 30 % of
+        // the health made full again. The Crown's second player (c1Ally) joins here, beside the wearer on the right of the
+        // view and clear of the husks' heads, facing the husk nearest it: the camera's client tracks and draws it by the shot.
         step(40, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
             cmd(p, CLEAR);
             cmd(p, "tp @s 0 200 -6 180 10");
+            p.setHealth(p.getMaxHealth());
             c1Wear(p, "ascendant", 4);
             c1Husks(p);
+            ServerPlayer ally = c1Ally(p);
+            Vec3 spot = p.position().add(-2.7, 0, 0.8), husk = new Vec3(-1.8, 200, -4); // the husk nearest it (c1Husks)
+            float yaw = (float) Math.toDegrees(Math.atan2(-(husk.x - spot.x), husk.z - spot.z));
+            ally.teleportTo(p.serverLevel(), spot.x, spot.y, spot.z, yaw, 0);
+            ally.setYHeadRot(yaw);
         });
-        // The Crown: a second player (a FakePlayer) beside the wearer hits a husk; the gold spark shows at the husk (sent under
-        // the wearer, whom the camera's client tracks: a FakePlayer is in no level's player list and nobody tracks it).
-        step(3, "c1_ability_crown", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
-            var ally = net.neoforged.neoforge.common.util.FakePlayerFactory.get(p.serverLevel(),
-                    new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("c1_crown_ally".getBytes(java.nio.charset.StandardCharsets.UTF_8)), "c1_crown_ally"));
-            ally.moveTo(p.getX() + 1.5, p.getY(), p.getZ());
-            c1Targets(p).stream().findFirst().ifPresent(z -> z.hurt(ally.damageSources().playerAttack(ally), 4));
+        // The Crown: the second player hits the husk nearest it; the gold spark, a small crown, shows on the husk's head 5
+        // ticks on, fully risen (sent under the wearer, whom the camera's client tracks).
+        step(5, "c1_ability_crown", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+            ServerPlayer ally = c1Ally;
+            if (ally == null) return;
+            var z = c1Targets(p).stream().min(java.util.Comparator.comparingDouble(t -> t.distanceToSqr(ally))).orElse(null);
+            float factor = com.celestialascent.abyss.AscendantAbilities.crownFactor(ally.damageSources().playerAttack(ally));
+            boolean hit = z != null && z.hurt(ally.damageSources().playerAttack(ally), 4);
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] c1 c1_ability_crown: ally at {}, target {}, Crown x{}, hit {}, sends {}",
+                    ally.position(), z == null ? null : z.position(), factor, hit, com.celestialascent.armor.PlayerFx.sentBy(p).size());
         });
         // The Four Seals at night: at the chest; then their orbit in world space, the view held while the body turns 45
         // degrees (the seals move on by the orbit's pace only, 18 degrees in the 6 ticks between the frames); then a husk's
         // blow spends one: its flash, and 8 ticks on three seals left.
-        step(30, "c1_ability_four_seals", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+        step(29, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
+            c1AllyGone(p);
             cmd(p, "time set 18000");
             cmd(p, "tp @s 0 200 -6 180 10");
+            p.removeEffect(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE); // the husk's blow is a seal's to take
             c1Wear(p, "ascendant", 5);
         });
+        step(1, "c1_ability_four_seals", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {});
         step(10, "c1_ability_four_seals_world_1", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> client(() -> c1Body(180, "c1_ability_four_seals_world_1 (shot 10 ticks on)")));
         step(6, "c1_ability_four_seals_world_2", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> client(() -> c1Body(135, "c1_ability_four_seals_world_2 (shot 6 ticks on)")));
-        step(3, "c1_ability_four_seals_hit", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+        step(2, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
             client(() -> c1Body(180, "c1_ability_four_seals_hit"));
             c1Targets(p).stream().findFirst().ifPresent(z -> p.hurt(p.damageSources().mobAttack(z), 5));
         });
+        step(1, "c1_ability_four_seals_hit", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {});
         step(8, "c1_ability_four_seals_hit_2", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {});
+        // The cleanup: the armour off, the platform's north extension gone (the later shots look past it), creative again
         step(10, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            c1AllyGone(p);
             cmd(p, CLEAR);
-            for (net.minecraft.world.entity.EquipmentSlot slot : new net.minecraft.world.entity.EquipmentSlot[]{net.minecraft.world.entity.EquipmentSlot.HEAD,
-                    net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET}) {
-                p.setItemSlot(slot, net.minecraft.world.item.ItemStack.EMPTY);
-            }
+            for (net.minecraft.world.entity.EquipmentSlot slot : C1_SLOTS) p.setItemSlot(slot, net.minecraft.world.item.ItemStack.EMPTY);
+            cmd(p, "fill -24 199 -32 24 199 -13 minecraft:air");
             cmd(p, "gamemode creative");
             cmd(p, "effect clear @s");
             cmd(p, "time set 6000");
@@ -9691,9 +9743,11 @@ public final class Showcase {
         STEPS.add(new Step(10, p -> c1Station(p, "imperial_forge", com.celestialascent.evolution.EvolutionCosts.sample(
                 com.celestialascent.empire.Empire.CHESTPLATE.get(), null, 3)), null, 0, 30, CameraType.FIRST_PERSON));
         // the mouse off the screen once it is open (opening a screen centres the mouse)
-        STEPS.add(new Step(20, p -> client(() -> b2bMouse(0, 0)), "c1_station_ghosts_1", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(19, p -> client(() -> b2bMouse(0, 0)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c1_station_ghosts_1", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(20, p -> {}, "c1_station_ghosts_2", 0, 30, CameraType.FIRST_PERSON));
-        STEPS.add(new Step(10, p -> client(Showcase::c1HoverFirstMaterial), "c1_station_ghost_tooltip", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(9, p -> client(Showcase::c1HoverFirstMaterial), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c1_station_ghost_tooltip", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(20, p -> {}, "c1_station_ghost_tooltip_2", 0, 30, CameraType.FIRST_PERSON));
         // The upgrade's warning: a Void helmet at stage IV in the Ascension Altar with the Void to Ascendant upgrade's
         // materials (the piece would start over at stage I): the amber line under the slots.
@@ -9707,6 +9761,7 @@ public final class Showcase {
         STEPS.add(new Step(20, p -> client(() -> b2bMouse(0, 0)), "c1_station_reset_warning", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(10, p -> {
             p.closeContainer(); // before its 30 s run the upgrade would make
+            if (p.serverLevel().getBlockEntity(C1_STATION) instanceof com.celestialascent.core.station.StationBlockEntity st) st.items.clearContent(); // no drop
             cmd(p, "setblock 0 200 2 minecraft:air");
             cmd(p, "clear @s");
         }, null, 0, 0, CameraType.FIRST_PERSON));
@@ -9718,17 +9773,11 @@ public final class Showcase {
         for (String[] sp : new String[][]{{"evolution", null}, {"evolution", "evolution_costs"}, {"evolution", "evolution_pairs"}, {"evolution", "evolution_sets"},
                 {"weapons", "weapon_evolution"}, {"titans", "titan_stages"}, {"empire", "imperial_stages"}, {"stars", "stellar_stages"},
                 {"abyss", "void_stages"}, {"ascendant", "ascendant_stages"}}) {
-            String shot = "c1_codex_" + (sp[1] == null ? sp[0] : sp[1]);
-            codex(shot, null, sp[0], sp[1]);
-            c1CodexNext(shot + "_next");
-            if (sp[1] != null && C1_LONG.contains(sp[1])) c1CodexNext(shot + "_next_2");
+            c1Codex("c1_codex_" + (sp[1] == null ? sp[0] : sp[1]), sp[0], sp[1], false);
         }
         for (String[] sp : new String[][]{{"evolution", null}, {"evolution", "evolution_costs"}, {"evolution", "evolution_pairs"}, {"evolution", "evolution_sets"},
                 {"weapons", "weapon_evolution"}, {"ascendant", "ascendant_stages"}}) {
-            String shot = "c1_codex_" + (sp[1] == null ? sp[0] : sp[1]) + "_de";
-            germanCodex(shot, () -> GuideScreen.open(sp[0], sp[1]));
-            c1CodexNext(shot + "_next");
-            if (sp[1] != null && C1_LONG.contains(sp[1])) c1CodexNext(shot + "_next_2");
+            c1Codex("c1_codex_" + (sp[1] == null ? sp[0] : sp[1]) + "_de", sp[0], sp[1], true);
         }
         STEPS.add(new Step(10, p -> client(() -> {
             if (languageBefore != null) language(languageBefore);
@@ -9740,11 +9789,31 @@ public final class Showcase {
     /** The Codex sections whose paragraphs run over two more spreads: the costs list and the set stages. */
     private static final java.util.Set<String> C1_LONG = java.util.Set.of("evolution_costs", "evolution_sets");
 
-    /** The open Codex turned one spread on (client thread), as the right arrow key turns it: the rest of a section. */
-    private static void c1CodexNext(String shot) {
-        STEPS.add(new Step(25, p -> client(() -> {
-            if (Minecraft.getInstance().screen instanceof GuideScreen g) g.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT, 0, 0);
-        }), shot, 0, 30, CameraType.FIRST_PERSON));
+    /**
+     * A Codex section's frames: its spread ({@code shot}), then the next ({@code shot_next}) and, for a section in
+     * {@link #C1_LONG}, the one after ({@code shot_next_2}), each 25 ticks after the last. The section opens, in German
+     * first if {@code german} (the client switches language if it is not German yet, and the resource reload pauses the
+     * tour), and each next spread turns (the right arrow key) in a step without a shot: each frame can be shot alone.
+     */
+    private static void c1Codex(String shot, String chapter, String anchor, boolean german) {
+        Runnable open = () -> GuideScreen.open(chapter, anchor);
+        STEPS.add(new Step(24, p -> client(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            if (!german || "de_de".equals(mc.options.languageCode)) {
+                open.run();
+                return;
+            }
+            if (languageBefore == null) languageBefore = mc.options.languageCode;
+            language("de_de").thenRun(() -> mc.execute(open));
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, shot, 0, 30, CameraType.FIRST_PERSON));
+        int spreads = anchor != null && C1_LONG.contains(anchor) ? 2 : 1;
+        for (int k = 1; k <= spreads; k++) {
+            STEPS.add(new Step(24, p -> client(() -> {
+                if (Minecraft.getInstance().screen instanceof GuideScreen g) g.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT, 0, 0);
+            }), null, 0, 30, CameraType.FIRST_PERSON));
+            STEPS.add(new Step(1, p -> {}, shot + (k == 1 ? "_next" : "_next_" + k), 0, 30, CameraType.FIRST_PERSON));
+        }
     }
 
     /**
@@ -9755,7 +9824,8 @@ public final class Showcase {
         STEPS.add(new Step(20, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showStationExamples(com.celestialascent.empire.Empire.FORGE,
                 ex -> ex.base().is(com.celestialascent.empire.Empire.CHESTPLATE.get()) && com.celestialascent.evolution.Stages.stage(ex.base()) == 3)),
                 null, 0, 30, CameraType.FIRST_PERSON));
-        STEPS.add(new Step(20, p -> client(() -> b2bMouse(0, 0)), "c1_jei_imperial_forge_iv_1", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(19, p -> client(() -> b2bMouse(0, 0)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c1_jei_imperial_forge_iv_1", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(20, p -> {}, "c1_jei_imperial_forge_iv_2", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(10, p -> client(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
     }

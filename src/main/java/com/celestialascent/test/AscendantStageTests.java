@@ -10,6 +10,7 @@ import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.ascension.OneShotCap;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.empire.Afterimage;
 import com.celestialascent.empire.AlliedSentinel;
 import com.celestialascent.empire.Empire;
@@ -21,6 +22,7 @@ import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.Weapons;
 import com.celestialascent.zenith.FallRescue;
 import com.celestialascent.zenith.ZenithFallDamage;
+import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -40,13 +42,17 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
+import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.UUID;
 
 /** The Ascendant set's stage IV and V abilities (spec §2.2): the Crown and the Four Seals, and only these (amendment 2). */
 @GameTestHolder(CelestialAscent.MODID)
@@ -73,6 +79,9 @@ public final class AscendantStageTests {
      * arrow is boosted too (11 on a zombie without armour); damage that bypasses invulnerability is not, nor a hit on a
      * player; the spark comes again {@link AscendantAbilities#SPARK_GAP} ticks after the last, not a tick before; with a
      * second wearer near, the Crown still counts once (11, not 12.1), and the first wearer's own hit takes the second's.
+     * The spark is a crown of five points of gold light and a gold core, each a tube of light (no rim: a rim of light turns
+     * white by day) living 12 ticks, on its target's head. A fake player (NeoForge's FakePlayer: a machine's) beside the
+     * wearer gets no Crown and sends no spark.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CROWN)
     public static void crownBoostsOtherPlayersNotTheWearer(GameTestHelper h) {
@@ -82,7 +91,8 @@ public final class AscendantStageTests {
         ServerPlayer second = Bosses2Tests.survivalPlayer(h, new Vec3(9.5, 2, 1.5));
         Zombie a = zombie(h, 9, 8), b = zombie(h, 4, 8), c = zombie(h, 13, 8), d = zombie(h, 9, 12), e = zombie(h, 4, 12);
         Zombie killed = zombie(h, 1, 14), shot = zombie(h, 4, 14), early = zombie(h, 7, 14), gap = zombie(h, 10, 14),
-                twice = zombie(h, 13, 14), own = zombie(h, 14, 11);
+                twice = zombie(h, 13, 14), own = zombie(h, 14, 11), byFake = zombie(h, 1, 11);
+        int spark = AscendantAbilities.SPARK_POINTS + 1; // the sends of one spark: its points and its core
         try {
             TitanStageTests.wearAscendant(wearer, 3);
             ArmorSets.syncBonuses(wearer);
@@ -93,14 +103,28 @@ public final class AscendantStageTests {
             TitanStageTests.wearAscendant(wearer, 4);
             a.hurt(ally.damageSources().indirectMagic(ally, ally), 10);
             GearScoreTests.near(h, 9, a.getHealth(), 1e-4, "an ally within 8 blocks: 11");
-            CoreTests.eq(h, sparks + 1, PlayerFx.sentBy(wearer).size(), "the boosted hit's spark, under the wearer (a mock player has no channel: logged, nothing thrown)");
+            CoreTests.eq(h, sparks + spark, PlayerFx.sentBy(wearer).size(), "the boosted hit's spark, under the wearer (a mock player has no channel: logged, nothing thrown)");
+            List<Fx2.Spec> shape = PlayerFx.sentBy(wearer).subList(sparks, sparks + spark).stream().map(PlayerFx.Sent::spec).toList();
+            double head = a.getY() + a.getBbHeight();
+            CoreTests.eq(h, 5L, shape.stream().filter(s -> s.to().y - s.from().y > 0.3).count(), "the spark: a crown of five points");
+            h.assertTrue(shape.stream().allMatch(s -> s.kind() == Fx2.Kind.TUBE && s.material() == Fx2.Material.LIGHT && !s.has(Fx2.RIM)
+                    && Fx2Hits.life(s) == 12 && Math.min(s.from().y, s.to().y) >= head),
+                    "each part a tube of light (no rim, which turns white by day), 12 ticks, on the target's head: " + shape);
+            h.assertTrue(shape.stream().allMatch(s -> gold(s.color())), "gold: " + Integer.toHexString(shape.get(0).color()));
             e.hurt(ally.damageSources().indirectMagic(ally, ally), 10);
             GearScoreTests.near(h, 9, e.getHealth(), 1e-4, "boosted again");
-            CoreTests.eq(h, sparks + 1, PlayerFx.sentBy(wearer).size(), "at most one spark a second per ally");
+            CoreTests.eq(h, sparks + spark, PlayerFx.sentBy(wearer).size(), "at most one spark a second per ally");
             b.hurt(wearer.damageSources().indirectMagic(wearer, wearer), 10);
             GearScoreTests.near(h, 10, b.getHealth(), 1e-4, "the wearer's own hit: 10");
             c.hurt(far.damageSources().indirectMagic(far, far), 10);
             GearScoreTests.near(h, 10, c.getHealth(), 1e-4, "9 blocks off: 10");
+            FakePlayer fake = FakePlayerFactory.get(h.getLevel(), new GameProfile(UUID.nameUUIDFromBytes("c1-crown-fake".getBytes(StandardCharsets.UTF_8)),
+                    "c1-crown-fake"));
+            fake.moveTo(h.absoluteVec(new Vec3(9.5, 2, 4.5))); // where the ally stands, 5 blocks from the wearer
+            int beforeFake = PlayerFx.sentBy(wearer).size();
+            byFake.hurt(fake.damageSources().indirectMagic(fake, fake), 10);
+            GearScoreTests.near(h, 10, byFake.getHealth(), 1e-4, "a fake player (a machine's) beside the wearer: 10, no Crown");
+            CoreTests.eq(h, beforeFake, PlayerFx.sentBy(wearer).size(), "and no spark");
 
             Arrow arrow = new Arrow(EntityType.ARROW, h.getLevel());
             arrow.setOwner(ally);
@@ -117,10 +141,10 @@ public final class AscendantStageTests {
             AscendantAbilities.sparkedAt(ally, now - AscendantAbilities.SPARK_GAP + 1);
             early.hurt(ally.damageSources().indirectMagic(ally, ally), 10);
             GearScoreTests.near(h, 9, early.getHealth(), 1e-4, "boosted");
-            CoreTests.eq(h, sparks + 1, PlayerFx.sentBy(wearer).size(), "a tick before the gap is up: no spark");
+            CoreTests.eq(h, sparks + spark, PlayerFx.sentBy(wearer).size(), "a tick before the gap is up: no spark");
             AscendantAbilities.sparkedAt(ally, now - AscendantAbilities.SPARK_GAP);
             gap.hurt(ally.damageSources().indirectMagic(ally, ally), 10);
-            CoreTests.eq(h, sparks + 2, PlayerFx.sentBy(wearer).size(), "the gap up: the next spark");
+            CoreTests.eq(h, sparks + 2 * spark, PlayerFx.sentBy(wearer).size(), "the gap up: the next spark");
 
             TitanStageTests.wearAscendant(second, 4);
             twice.hurt(ally.damageSources().indirectMagic(ally, ally), 10);
@@ -129,9 +153,15 @@ public final class AscendantStageTests {
             GearScoreTests.near(h, 9, own.getHealth(), 1e-4, "the first wearer's own hit takes the second wearer's Crown: 11");
         } finally {
             CoreTests.removePlayers(h, wearer, ally, far, second);
-            for (Zombie z : List.of(a, b, c, d, e, killed, shot, early, gap, twice, own)) z.discard();
+            for (Zombie z : List.of(a, b, c, d, e, killed, shot, early, gap, twice, own, byFake)) z.discard();
         }
         h.succeed();
+    }
+
+    /** Whether a colour is gold: red full, green well under it, blue low (white or a pale yellow is not). */
+    static boolean gold(int rgb) {
+        int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
+        return r >= 0xE0 && g >= 0x90 && g <= 0xD8 && b <= 0x60;
     }
 
     /**

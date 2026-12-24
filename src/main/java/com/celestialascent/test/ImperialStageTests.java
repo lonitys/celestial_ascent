@@ -7,6 +7,8 @@ import com.celestialascent.armor.PlayerAlly;
 import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossReference;
+import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2Hits;
 import com.celestialascent.empire.Afterimage;
 import com.celestialascent.empire.AlliedSentinel;
 import com.celestialascent.empire.Empire;
@@ -74,7 +76,8 @@ public final class ImperialStageTests {
     /**
      * Afterimage (set stage IV): a blink leaves an image at its start; a monster that targets the player targets the image
      * from its next tick, for 3 s, and so does a mob that keeps its target in its brain (a hoglin, its AI running: its
-     * brain keeps the image); the image is not saved and leaves its look through PlayerFx. One image every 5 s
+     * brain keeps the image); the image is not saved and leaves its look through PlayerFx, three sends (its pillar of light,
+     * the dust round it, its ground ring) each lasting its whole life. One image every 5 s
      * (ImperialAbilities.IMAGE_GAP): a blink 60 ticks after the image works but leaves none; a blink 100 ticks after one
      * leaves one (a second wearer: the first one's blink 60 ticks on keeps its blink cooling past 100). The steps are
      * registered at setup, one flat schedule (LANE-GUIDE §8: never a callback registered inside a callback); the cleanup
@@ -113,7 +116,10 @@ public final class ImperialStageTests {
             List<Afterimage> images = alliesOf(h, Afterimage.class, p);
             CoreTests.eq(h, 1, images.size(), "set stage IV: one image");
             h.assertFalse(Empire.AFTERIMAGE.get().canSerialize(), "never saved");
-            h.assertTrue(PlayerFx.sentBy(p).size() > fx, "its look");
+            List<Fx2.Spec> look = PlayerFx.sentBy(p).subList(fx, PlayerFx.sentBy(p).size()).stream().map(PlayerFx.Sent::spec).toList();
+            CoreTests.eq(h, List.of(Fx2.Kind.BEAM, Fx2.Kind.VOLUME, Fx2.Kind.POOL), look.stream().map(Fx2.Spec::kind).toList(),
+                    "its look, three sends: the pillar of light, the nebula dust round it, the ring on the ground");
+            h.assertTrue(look.stream().allMatch(s -> Fx2Hits.life(s) == Afterimage.LIFE), "each as long as the image lives");
             image[0] = images.get(0);
             ArmorSets.onKey(q, 0);
             CoreTests.eq(h, 1, alliesOf(h, Afterimage.class, q).size(), "the second wearer's image");

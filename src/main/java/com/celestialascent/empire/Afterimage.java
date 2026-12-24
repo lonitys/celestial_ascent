@@ -47,9 +47,9 @@ public class Afterimage extends LivingEntity implements PlayerAlly {
     public static final double LURE_RADIUS = 16;
     public static final int COLOR = 0xB57CFF;
     /** The Imperial set's ender lavender (its stage V trim): the image's ground ring. */
-    public static final int LAVENDER = 0xBF7FF0;
+    private static final int LAVENDER = 0xBF7FF0;
     /** The image's height: a player's, a little over. */
-    public static final double HEIGHT = 1.9;
+    private static final double HEIGHT = 1.9;
 
     private @Nullable UUID owner;
     /** The game time it ends at. */
