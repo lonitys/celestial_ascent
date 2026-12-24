@@ -10,6 +10,7 @@ import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.core.Fx2;
+import com.celestialascent.core.Fx2Shapes;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.Travel;
 import com.celestialascent.evolution.StageValues;
@@ -84,6 +85,8 @@ public class VoidAbilities implements ArmorAbility {
     private static final int VOID_COLOR = 0x8A2BE2;
     /** The Void set's crack magenta: the rift's rim. */
     private static final int CRACK_COLOR = 0xFF4FD6;
+    /** How many beams of light make the rift's rim (a polygon close to its circle). */
+    private static final int RIM_BEAMS = 12;
 
     private record Rift(ResourceKey<Level> level, Vec3 at) {}
 
@@ -228,11 +231,19 @@ public class VoidAbilities implements ArmorAbility {
             RIFT_OPENED.stamp(p, now);
             // Its look, readable by day: a dark swirl of void over the rift's whole reach (a whirlpool lying low on dry
             // ground, its arms turning into a dark eye), a bright magenta rim at its edge (the set's crack colour) and a
-            // dark core of void over the eye.
+            // dark core of void over the eye. The rim, at the height the whirlpool's outer water stands at (or the swirl
+            // hides it): a ring of short beams of magenta light round the edge (a beam keeps its colour by day, where a
+            // ring of light turns pale), each a little past its neighbours' soft ends, over a dark ring of void.
             Vec3 at = p.position();
             PlayerFx.send(p, Fx2.whirlpool(at, RIFT_RADIUS, RIFT_TICKS).material(Fx2.Material.VOID).color(VOID_COLOR).with(Fx2.SHALLOW));
-            PlayerFx.send(p, Fx2.pool(at, RIFT_RADIUS, RIFT_TICKS).inner(RIFT_RADIUS - 0.35).material(Fx2.Material.LIGHT).color(CRACK_COLOR)
-                    .with(Fx2.RING));
+            PlayerFx.send(p, Fx2.pool(at.add(0, Fx2Shapes.SHALLOW_RIM, 0), RIFT_RADIUS + 0.35, RIFT_TICKS).inner(RIFT_RADIUS - 0.35)
+                    .material(Fx2.Material.VOID).color(CRACK_COLOR).with(Fx2.RING));
+            double step = 2 * Math.PI / RIM_BEAMS, over = step * 0.15;
+            for (int k = 0; k < RIM_BEAMS; k++) {
+                double a0 = k * step - over, a1 = (k + 1) * step + over;
+                PlayerFx.send(p, Fx2.beam(at.add(Math.cos(a0) * RIFT_RADIUS, Fx2Shapes.SHALLOW_RIM, Math.sin(a0) * RIFT_RADIUS),
+                        at.add(Math.cos(a1) * RIFT_RADIUS, Fx2Shapes.SHALLOW_RIM, Math.sin(a1) * RIFT_RADIUS), 0.28, RIFT_TICKS).color(CRACK_COLOR));
+            }
             PlayerFx.send(p, Fx2.dome(at, 0.9, RIFT_TICKS).height(1.6).material(Fx2.Material.VOID).color(VOID_COLOR));
         }
         Vec3 look = p.getLookAngle();

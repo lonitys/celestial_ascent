@@ -37,7 +37,7 @@ import java.util.UUID;
  * and the Wither, which picks any living thing, never picks it ({@link #attackable}).
  * Nothing hurts it, not even /kill (a kill is a hurt), nothing pushes it, it pushes nothing, an explosion leaves it where it
  * is, and nothing can pick it: it ends only with its life or its owner (logged out, dead, or gone to another level). It is
- * never saved. Its look is a violet pillar of light in nebula dust on a lavender ground ring ({@link PlayerFx}, see
+ * never saved. Its look is a violet pillar of light in nebula dust over a ring glowing lavender ({@link PlayerFx}, see
  * {@link #leave}); its renderer draws nothing else.
  */
 public class Afterimage extends LivingEntity implements PlayerAlly {
@@ -70,12 +70,12 @@ public class Afterimage extends LivingEntity implements PlayerAlly {
         image.setUp(owner);
         owner.serverLevel().addFreshEntity(image);
         // Its look, for its whole life and readable by day: a pulsing violet pillar of light at the image's height (a
-        // beam: its glow reads against the sky and the ground alike), dense nebula dust around it, and a ring of
-        // lavender light on the ground under it.
+        // beam: its glow reads against the sky and the ground alike), dense nebula dust around it, and a ring on the
+        // ground under it glowing in lavender (a ring of void: it keeps its colour by day, where a ring of light turns pale).
         Vec3 at = owner.position();
         PlayerFx.send(owner, Fx2.beam(at.add(0, 0.05, 0), at.add(0, HEIGHT, 0), 0.55, LIFE).color(COLOR).with(Fx2.PULSE));
         PlayerFx.send(owner, Fx2.stardust(at, 0.55, HEIGHT, LIFE).color(COLOR).density(3));
-        PlayerFx.send(owner, Fx2.pool(at, 0.95, LIFE).inner(0.6).material(Fx2.Material.LIGHT).color(LAVENDER).with(Fx2.RING));
+        PlayerFx.send(owner, Fx2.pool(at, 1.0, LIFE).inner(0.55).material(Fx2.Material.VOID).color(LAVENDER).with(Fx2.RING));
         return image;
     }
 
