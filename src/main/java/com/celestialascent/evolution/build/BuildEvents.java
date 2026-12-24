@@ -1,6 +1,8 @@
 package com.celestialascent.evolution.build;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossKnockback;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.evolution.perk.Perks;
@@ -8,21 +10,33 @@ import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.evolution.socket.Sockets;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EquipmentSlotGroup;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.EntityHitResult;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.ItemAttributeModifierEvent;
 import net.neoforged.neoforge.event.enchanting.GetEnchantmentLevelEvent;
+import net.neoforged.neoforge.event.entity.EntityInvulnerabilityCheckEvent;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
@@ -162,5 +176,132 @@ public final class BuildEvents {
         ItemStack s = e.getStack();
         if (!Perks.has(s)) return;
         for (PerkId id : Perks.reachedPerks(s)) Parts.perk(id).enchantments(s, e);
+    }
+
+    // ---- hits
+
+    /** A real swing (Player.attack, before its hit): this tick's main target; the parts that react to a swing (Whirlwind). */
+    @SubscribeEvent(priority = EventPriority.LOW)
+    public static void swing(AttackEntityEvent e) {
+        ServerPlayer p = Build.player(e.getEntity());
+        if (p == null) return;
+        Build.markSwing(p, e.getTarget());
+        if (!(Build.whole(e.getTarget()) instanceof LivingEntity target)) return;
+        Build b = Build.of(p);
+        if (!b.isEmpty()) b.forEach((h, n) -> h.swing(p, target, n));
+    }
+
+    /** A crit as it is final (LOWEST, after every other listener): its target, for the crit perks and Quake. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void crit(CriticalHitEvent e) {
+        ServerPlayer p = Build.player(e.getEntity());
+        if (p != null && e.isCriticalHit()) Build.markCrit(p, e.getTarget());
+    }
+
+    /**
+     * The build's percentage bonuses on a hit of a player on anything but a CelestialBoss (whose bossHit applies them before
+     * its 8 % cap): capped at +30 % on a tagged boss (the Wither, the Dragon, other mods'), as they are on anything else,
+     * at HIGH beside BossCounters.otherBosses (never NORMAL, where the Tide weapon's flat +2 sits). On a non-boss the build's
+     * pierce takes one share off the armour's reduction, at most PIERCE_CAP.
+     */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void attackerBonus(LivingIncomingDamageEvent e) {
+        LivingEntity target = e.getEntity();
+        if (target instanceof CelestialBoss) return;
+        DamageSource src = e.getSource();
+        ServerPlayer p = Build.player(src.getEntity());
+        if (p == null || p == target || src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
+        if (!Build.melee(p, src)) return; // a side hit, a projectile, magic: no sum, no pierce (decision C.4)
+        Build b = Build.of(p);
+        if (b.isEmpty()) return;
+        Hit hit = Build.hitOf(p, target, src);
+        float factor = Build.capped(Build.percent(p, target, src), hit.boss());
+        if (factor != 1) e.setAmount(e.getAmount() * factor);
+        if (hit.boss()) return;
+        float pierce = Math.min(Build.PIERCE_CAP, (float) b.sum((h, n) -> h.pierce(p, target, hit, n)));
+        if (pierce > 0) {
+            float keep = 1 - pierce;
+            e.addReductionModifier(DamageContainer.Reduction.ARMOR, (container, reduction) -> reduction * keep);
+        }
+    }
+
+    /** A player's wards (decision B.6), summed and taken off once at NORMAL; the fixed costs and what bypasses invulnerability pass. */
+    @SubscribeEvent
+    public static void victimWard(LivingIncomingDamageEvent e) {
+        ServerPlayer p = Build.player(e.getEntity());
+        if (p == null) return;
+        DamageSource src = e.getSource();
+        if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || src.is(DamageTypeTags.BYPASSES_EFFECTS)) return;
+        Build b = Build.of(p);
+        if (b.isEmpty()) return;
+        float ward = (float) b.sum((h, n) -> h.ward(p, src, n));
+        if (ward > 0) e.setAmount(e.getAmount() * Math.max(0, 1 - ward));
+    }
+
+    /**
+     * A dodge: the hit does not land (refused here, never by cancelling the incoming event, ArmorAbility's rule). Never for
+     * the fixed costs or damage that bypasses invulnerability (R22; decision B.15).
+     */
+    @SubscribeEvent
+    public static void invulnerable(EntityInvulnerabilityCheckEvent e) {
+        if (e.isInvulnerable()) return;
+        if (e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY) || e.getSource().is(DamageTypeTags.BYPASSES_EFFECTS)) return;
+        ServerPlayer p = Build.player(e.getEntity());
+        if (p == null) return;
+        Build b = Build.of(p);
+        if (!b.isEmpty() && b.any((h, n) -> h.invulnerableTo(p, e.getSource(), n))) e.setInvulnerable(true);
+    }
+
+    @SubscribeEvent
+    public static void pre(LivingDamageEvent.Pre e) {
+        ServerPlayer p = Build.player(e.getEntity());
+        if (p == null) return;
+        Build b = Build.of(p);
+        if (!b.isEmpty()) b.forEach((h, n) -> h.preDamage(p, e, n));
+    }
+
+    /**
+     * A hit taken: the victim's parts; then the attacker's lifesteal (melee hits only; at most 5 % of a boss's damage,
+     * decision G.2) and, on a main-target hit, its on-hit parts.
+     */
+    @SubscribeEvent
+    public static void post(LivingDamageEvent.Post e) {
+        LivingEntity target = e.getEntity();
+        ServerPlayer victim = Build.player(target);
+        if (victim != null) {
+            Build v = Build.of(victim);
+            if (!v.isEmpty()) v.forEach((h, n) -> h.postDamage(victim, e, n));
+        }
+        ServerPlayer p = Build.player(e.getSource().getEntity());
+        if (p == null || p == target) return;
+        Build b = Build.of(p);
+        if (b.isEmpty()) return;
+        Hit hit = Build.hitOf(p, target, e.getSource());
+        if (hit.melee()) {
+            float heal = Build.lifestealHeal((float) b.sum((h, n) -> h.lifesteal(p, target, hit, n)), e.getNewDamage(), hit.boss());
+            if (heal > 0) p.heal(heal);
+        }
+        if (hit.main()) b.forEach((h, n) -> h.afterHit(p, target, e, hit, n));
+    }
+
+    /** A knockback of a player, before BossKnockback (LOWEST) reads the strength the others left. */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void knockback(LivingKnockBackEvent e) {
+        ServerPlayer p = Build.player(e.getEntity());
+        if (p == null) return;
+        Build b = Build.of(p);
+        if (b.isEmpty()) return;
+        boolean byBoss = BossKnockback.byBoss(p);
+        b.forEach((h, n) -> h.knockback(p, e, byBoss, n));
+    }
+
+    /** A projectile hitting a player, before the projectiles' own handlers (the Colossus's bullets are NORMAL). */
+    @SubscribeEvent(priority = EventPriority.HIGH)
+    public static void projectile(ProjectileImpactEvent e) {
+        if (!(e.getRayTraceResult() instanceof EntityHitResult hit)) return;
+        ServerPlayer p = Build.player(hit.getEntity());
+        if (p == null) return;
+        Build b = Build.of(p);
+        if (!b.isEmpty()) b.forEach((h, n) -> h.projectileImpact(p, e, n));
     }
 }

@@ -148,6 +148,8 @@
   "container.celestialascent.trial_altar": "Prüfungsaltar",
   "container.celestialascent.void_infuser": "Leereninfusor",
   "death.attack.celestialascent.boss_hazard": "%1$s wurde vom Toben von %2$s erfasst",
+  "death.attack.celestialascent.build_side_hit": "%1$s wurde von %2$s niedergestreckt",
+  "death.attack.celestialascent.build_side_hit.item": "%1$s wurde von %2$s mit %3$s niedergestreckt",
   "death.attack.celestialascent.sun_fire": "%1$s verbrannte im Sonnenfeuer von %2$s",
   "death.attack.celestialascent.zenith_fall": "%1$s stürzte vom Zenit",
   "direction.celestialascent.east": "Osten",

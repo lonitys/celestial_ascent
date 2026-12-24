@@ -9,9 +9,10 @@ import java.util.Map;
 import java.util.function.BiConsumer;
 
 /**
- * The builds' texts (perks, sockets, the station's tabs, the coin shortfall), English and German side by side in one file:
- * LangGen.addTranslations calls {@link #en}, LangGenDe's table {@link #de}. German numbers in the German style (a decimal
- * comma, a space before %, a thousands dot); a percent sign is written %%; a line shown in a tooltip ends without a period.
+ * The builds' texts (perks, sockets, the side hit's death messages, the station's tabs, the coin shortfall), English and
+ * German side by side in one file: LangGen.addTranslations calls {@link #en}, LangGenDe's table {@link #de}. German numbers
+ * in the German style (a decimal comma, a space before %, a thousands dot); a percent sign is written %%; a line shown in a
+ * tooltip ends without a period.
  */
 final class BuildLang {
     private BuildLang() {}
@@ -20,12 +21,14 @@ final class BuildLang {
         coinsEn(add);
         perks(add, 0);
         powers(add, 0);
+        sideHitsEn(add);
     }
 
     static void de(BiConsumer<String, String> de) {
         coinsDe(de);
         perks(de, 1);
         powers(de, 1);
+        sideHitsDe(de);
     }
 
     // ---- coins (the price and the shortfall come formatted for their reader)
@@ -36,6 +39,18 @@ final class BuildLang {
 
     private static void coinsDe(BiConsumer<String, String> de) {
         de.accept("message.celestialascent.coins_short", "Kostet %s: dir fehlen %s. Deine mitgeführten Münzen oder dein Bankguthaben müssen es allein decken.");
+    }
+
+    // ---- the side hit's death messages (a monster a perk's extra hit kills; a named weapon in the killer's hand: .item)
+
+    private static void sideHitsEn(BiConsumer<String, String> add) {
+        add.accept("death.attack.celestialascent.build_side_hit", "%1$s was cut down by %2$s");
+        add.accept("death.attack.celestialascent.build_side_hit.item", "%1$s was cut down by %2$s using %3$s");
+    }
+
+    private static void sideHitsDe(BiConsumer<String, String> de) {
+        de.accept("death.attack.celestialascent.build_side_hit", "%1$s wurde von %2$s niedergestreckt");
+        de.accept("death.attack.celestialascent.build_side_hit.item", "%1$s wurde von %2$s mit %3$s niedergestreckt");
     }
 
     // ---- the perks (spec §3.2; the names are final): name and text in English, name and text in German

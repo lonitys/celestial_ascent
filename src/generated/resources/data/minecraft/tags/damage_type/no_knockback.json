@@ -2,6 +2,7 @@
   "values": [
     "celestialascent:boss_hazard",
     "celestialascent:sun_fire",
-    "celestialascent:zenith_fall"
+    "celestialascent:zenith_fall",
+    "celestialascent:build_side_hit"
   ]
 }

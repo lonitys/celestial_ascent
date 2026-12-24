@@ -262,7 +262,7 @@ public class VoidAbilities implements ArmorAbility {
                     if (!p.isAlive()) return;
                     for (var e : p.level().getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(1.2),
                             e -> e != p && e instanceof Enemy && hit.add(e.getUUID()))) {
-                        e.hurt(p.damageSources().playerAttack(p), 5);
+                        com.celestialascent.evolution.build.Build.abilityHits(() -> e.hurt(p.damageSources().playerAttack(p), 5)); // no swing's main target
                         p.serverLevel().sendParticles(ParticleTypes.REVERSE_PORTAL, e.getX(), e.getY() + 1, e.getZ(),
                                 20, 0.3, 0.5, 0.3, 0.2);
                     }

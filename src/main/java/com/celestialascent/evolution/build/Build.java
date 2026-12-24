@@ -1,5 +1,6 @@
 package com.celestialascent.evolution.build;
 
+import com.celestialascent.armor.AbilityTargets;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
@@ -9,8 +10,12 @@ import com.celestialascent.evolution.socket.Sockets;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -18,6 +23,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.common.util.FakePlayer;
+import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
@@ -244,5 +250,160 @@ public final class Build {
     /** The entity as a player with a build: a ServerPlayer that is no FakePlayer (a machine's has none), else null. */
     public static @Nullable ServerPlayer player(@Nullable Entity e) {
         return e instanceof ServerPlayer p && !(e instanceof FakePlayer) ? p : null;
+    }
+
+    // ---- hits (decisions C.4, C.5, G.1, G.2; answer Q6)
+
+    /** The most a build's percentage bonuses add to a hit on a boss (spec §3.3). */
+    public static final float BOSS_PERCENT_CAP = 0.30f;
+    /** The most a build's lifesteal heals of the damage dealt to a boss (spec §3.3). */
+    public static final float BOSS_LIFESTEAL_CAP = 0.05f;
+    /** The most of a non-boss's armour a build's hits ignore (decision B.14: one combined pierce; the Void weapon keeps its own). */
+    public static final float PIERCE_CAP = 0.5f;
+    /** A fully charged blow: vanilla's own test in Player.attack (its attack strength over 0.9). */
+    public static final float CHARGED_SCALE = 0.9f;
+
+    /** A player's mark of a game tick: its target's entity id, and for a swing whether it was fully charged and sneaking. */
+    private record Mark(int target, long tick, boolean charged, boolean sneaking) {}
+
+    private static final Map<UUID, Mark> SWINGS = new HashMap<>();
+    private static final Map<UUID, Mark> CRITS = new HashMap<>();
+    /** How deep the server thread is in {@link #abilityHits}. */
+    private static int abilityDepth;
+
+    static {
+        onForget(id -> {
+            SWINGS.remove(id);
+            CRITS.remove(id);
+        });
+    }
+
+    /** A real swing at {@code target} this tick (AttackEntityEvent, in Player.attack before its hit). */
+    public static void markSwing(ServerPlayer p, Entity target) {
+        SWINGS.put(p.getUUID(), new Mark(whole(target).getId(), p.level().getGameTime(), p.getAttackStrengthScale(0.5f) > CHARGED_SCALE, p.isShiftKeyDown()));
+    }
+
+    /** A final critical hit on {@code target} this tick (CriticalHitEvent at LOWEST). */
+    public static void markCrit(ServerPlayer p, Entity target) {
+        CRITS.put(p.getUUID(), new Mark(whole(target).getId(), p.level().getGameTime(), false, false));
+    }
+
+    /** The entity a hit on {@code e} hurts: a multipart entity's parent (the Ender Dragon's parts), else {@code e}. */
+    public static Entity whole(Entity e) {
+        return e instanceof PartEntity<?> part ? part.getParent() : e;
+    }
+
+    private static @Nullable Mark now(Map<UUID, Mark> marks, ServerPlayer p) {
+        Mark m = marks.get(p.getUUID());
+        return m != null && m.tick() == p.level().getGameTime() ? m : null;
+    }
+
+    /** Whether this tick's swing was at {@code target}. */
+    public static boolean swung(ServerPlayer p, Entity target) {
+        Mark m = now(SWINGS, p);
+        return m != null && m.target() == target.getId();
+    }
+
+    /** Whether this tick's final crit was on {@code target}. */
+    public static boolean crit(ServerPlayer p, Entity target) {
+        Mark m = now(CRITS, p);
+        return m != null && m.target() == target.getId();
+    }
+
+    /** Whether this tick's swing at {@code target} was fully charged. */
+    public static boolean charged(ServerPlayer p, Entity target) {
+        Mark m = now(SWINGS, p);
+        return m != null && m.target() == target.getId() && m.charged();
+    }
+
+    /** Whether this tick's swing at {@code target} was a sneaking one. */
+    public static boolean sneakSwing(ServerPlayer p, Entity target) {
+        Mark m = now(SWINGS, p);
+        return m != null && m.target() == target.getId() && m.sneaking();
+    }
+
+    /** A melee hit of the player: a playerAttack it deals itself (its held weapon's, the bench's too). */
+    public static boolean melee(ServerPlayer p, DamageSource src) {
+        return src.is(DamageTypes.PLAYER_ATTACK) && src.getEntity() == p && src.getDirectEntity() == p;
+    }
+
+    /**
+     * Whether a hit is the main target of a real swing (answer Q6): a melee hit outside {@link #abilityHits}, on the target
+     * this tick's swing marked, or any target when the player has no swing this tick (a bare hurt: the tests' and the
+     * bench's hits). A sweep victim shares its tick with a mark for another target, so it never is.
+     */
+    public static boolean mainTarget(ServerPlayer p, Entity target, DamageSource src) {
+        if (abilityDepth > 0 || !melee(p, src)) return false;
+        Mark m = now(SWINGS, p);
+        return m == null || m.target() == target.getId();
+    }
+
+    /** Runs hits that are no swing's (a set ability's playerAttack hits): never a main target, so no on-hit part reacts. */
+    public static void abilityHits(Runnable hits) {
+        abilityDepth++;
+        try {
+            hits.run();
+        } finally {
+            abilityDepth--;
+        }
+    }
+
+    /** Whether the server thread is inside {@link #abilityHits} now. */
+    public static boolean inAbilityHits() {
+        return abilityDepth > 0;
+    }
+
+    /** The hit as the attacker hooks see it. */
+    public static Hit hitOf(ServerPlayer p, LivingEntity target, DamageSource src) {
+        boolean main = mainTarget(p, target, src);
+        return new Hit(src, melee(p, src), main, main && crit(p, target), main && charged(p, target), main && sneakSwing(p, target),
+                AbilityTargets.boss(target));
+    }
+
+    /**
+     * The sum of the build's percentage bonuses on a melee hit (against a boss its pierce too, decision B.14); 0 for any other
+     * source (a side hit, a projectile, magic: decision C.4). Uncapped, changes nothing.
+     */
+    public static float percent(ServerPlayer p, LivingEntity target, DamageSource src) {
+        if (!melee(p, src)) return 0;
+        Build b = of(p);
+        if (b.isEmpty()) return 0;
+        Hit hit = hitOf(p, target, src);
+        double sum = b.sum((h, n) -> h.percent(p, target, hit, n));
+        if (hit.boss()) sum += b.sum((h, n) -> h.pierce(p, target, hit, n));
+        return (float) sum;
+    }
+
+    /** 1 plus the sum, at most +{@link #BOSS_PERCENT_CAP} on a boss. */
+    public static float capped(float sum, boolean boss) {
+        return 1 + (boss ? Math.min(BOSS_PERCENT_CAP, sum) : sum);
+    }
+
+    /**
+     * The factor a build puts on a hit of {@code src} on {@code target}: 1 for damage that bypasses invulnerability, without
+     * a player attacker (a FakePlayer has no build) and on the attacker itself; else {@link #capped} of {@link #percent},
+     * capped for every boss (AbilityTargets.boss). A query: BossCounters.bossHit and the HIGH listener apply it.
+     */
+    public static float bossFactor(LivingEntity target, DamageSource src) {
+        if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return 1;
+        ServerPlayer p = player(src.getEntity());
+        if (p == null || p == target) return 1;
+        return capped(percent(p, target, src), AbilityTargets.boss(target));
+    }
+
+    /** What lifesteal heals of {@code dealt}: the sum, at most {@link #BOSS_LIFESTEAL_CAP} on a boss; never from nothing. */
+    public static float lifestealHeal(float sum, float dealt, boolean boss) {
+        return (boss ? Math.min(BOSS_LIFESTEAL_CAP, sum) : sum) * Math.max(0, dealt);
+    }
+
+    /** The factor on a boss's push of {@code victim} (SafePush): the product of its build's parts; 1 for anything but a player. */
+    public static double pushFactor(@Nullable Entity victim) {
+        ServerPlayer p = player(victim);
+        if (p == null) return 1;
+        Build b = of(p);
+        if (b.isEmpty()) return 1;
+        double[] f = {1};
+        b.forEach((h, n) -> f[0] *= h.pushFactor(p, n));
+        return f[0];
     }
 }

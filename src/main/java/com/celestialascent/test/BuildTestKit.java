@@ -8,8 +8,12 @@ import com.celestialascent.evolution.perk.Perks;
 import com.celestialascent.evolution.socket.Sockets;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
+import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -76,5 +80,25 @@ final class BuildTestKit {
     static void tick(ServerPlayer p) {
         Build.tick(p);
         Build.syncPlayer(p);
+    }
+
+    /** A real swing's mark: posts AttackEntityEvent (this tick's swing at {@code target}), no damage. */
+    static void swing(ServerPlayer p, LivingEntity target) {
+        NeoForge.EVENT_BUS.post(new AttackEntityEvent(p, target));
+    }
+
+    /** A final critical hit's mark: posts CriticalHitEvent as Player.attack does for a vanilla crit. */
+    static void crit(ServerPlayer p, LivingEntity target) {
+        NeoForge.EVENT_BUS.post(new CriticalHitEvent(p, target, 1.5f, true));
+    }
+
+    /** A melee hit of the player's held weapon, as the tests and the bench deal it. */
+    static boolean meleeHit(ServerPlayer p, LivingEntity target, float amount) {
+        return target.hurt(p.damageSources().playerAttack(p), amount);
+    }
+
+    /** A fully charged attack strength: the player's real tick, 25 times (Player.tick raises the attack ticker). */
+    static void charge(ServerPlayer p) {
+        for (int i = 0; i < 25; i++) p.doTick();
     }
 }

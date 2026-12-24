@@ -148,6 +148,8 @@
   "container.celestialascent.trial_altar": "Trial Altar",
   "container.celestialascent.void_infuser": "Void Infuser",
   "death.attack.celestialascent.boss_hazard": "%1$s was caught in the onslaught of %2$s",
+  "death.attack.celestialascent.build_side_hit": "%1$s was cut down by %2$s",
+  "death.attack.celestialascent.build_side_hit.item": "%1$s was cut down by %2$s using %3$s",
   "death.attack.celestialascent.sun_fire": "%1$s burned in the sun fire of %2$s",
   "death.attack.celestialascent.zenith_fall": "%1$s fell from the Zenith",
   "direction.celestialascent.east": "east",
