@@ -114,8 +114,9 @@ public final class Stages {
     /**
      * Whether an attribute modifier id is one a stage adds ({@code celestialascent:stage_...}), as
      * {@code Constellations.isModifier} tells the constellations' ids. The boss gear score drops these from a player's own
-     * modifiers even when the item now in the slot no longer provides them (an equipment change applies a tick late). Only
-     * an item's stage gives such an id: a later stage's modifiers keep the prefix.
+     * modifiers even when the item now in the slot no longer provides them (an equipment change applies a tick late). An
+     * item's stage gives such an id, and so does a build (evolution.build.Build.modifierId: a perk's or a socket power's,
+     * on the item or on the player), so the score leaves those out too.
      */
     public static boolean isStageModifier(ResourceLocation id) {
         return id.getNamespace().equals(CelestialAscent.MODID) && id.getPath().startsWith(STAGE_MODIFIER);

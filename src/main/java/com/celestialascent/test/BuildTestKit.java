@@ -1,6 +1,8 @@
 package com.celestialascent.test;
 
 import com.celestialascent.evolution.Stages;
+import com.celestialascent.evolution.build.Build;
+import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkOption;
 import com.celestialascent.evolution.perk.Perks;
 import com.celestialascent.evolution.socket.Sockets;
@@ -56,5 +58,23 @@ final class BuildTestKit {
     static void hold(ServerPlayer p, ItemStack weapon) {
         p.getInventory().setItem(0, weapon);
         p.getInventory().selected = 0;
+    }
+
+    /** A stack of {@code item} at {@code stage} with each of these perks chosen at its own stage. */
+    static ItemStack piece(Item item, int stage, PerkId... perks) {
+        ItemStack s = at(item, stage);
+        for (PerkId id : perks) Perks.set(s, id.stage, id.option);
+        return s;
+    }
+
+    /** The equipment applied as a real tick applies it: item modifiers, set bonuses, the build's player modifiers. */
+    static void apply(ServerPlayer p) {
+        BenchGear.applyEquipment(p);
+    }
+
+    /** A build's tick for a player that never ticks itself: every part's tick, then the player modifiers' sync. */
+    static void tick(ServerPlayer p) {
+        Build.tick(p);
+        Build.syncPlayer(p);
     }
 }

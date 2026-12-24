@@ -46,6 +46,7 @@ public final class CelestialAscent {
         com.celestialascent.armor.ArmorStages.STAGE.getClass();
         com.celestialascent.evolution.perk.Perks.PERKS.getClass();
         com.celestialascent.evolution.socket.Sockets.SOCKETS.getClass();
+        com.celestialascent.evolution.build.Parts.init();
         com.celestialascent.boss.ArenaLoot.init();
         CAReg.register(modBus);
     }

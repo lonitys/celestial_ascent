@@ -1,0 +1,115 @@
+package com.celestialascent.evolution.build;
+
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.event.enchanting.GetEnchantmentLevelEvent;
+import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
+import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import net.neoforged.neoforge.event.level.BlockDropsEvent;
+import net.neoforged.neoforge.event.level.BlockEvent;
+
+/**
+ * What a perk or a socket power may do (decision C.3): one method per event of the build's dispatch (BuildEvents), each
+ * empty by default, so a part implements only what it needs and has no listener of its own. {@code n} is the part's count:
+ * 1 for a perk, a power's counted copies (1 to {@link Build#MAX_COPIES}), by which a power scales its values (decision
+ * B.5). Server side unless the player is a plain Player. {@link #percent}, {@link #pierce} and {@link #lifesteal} are
+ * queries: they change nothing, a counter moves in {@link #afterHit} or {@link #kill}; the dispatch asks them only for a
+ * melee hit of the player (Build.melee: never a side hit, a projectile or magic). {@link #invulnerableTo} and
+ * {@link #ward} are never asked for damage that bypasses invulnerability or effects (the fixed costs).
+ */
+public interface Hooks {
+    // ---- the holder: its tick, its modifiers, its equipment
+
+    /** Every server tick of a living holder that is no spectator (after ArmorSets' tick). */
+    default void tick(ServerPlayer p, int n) {}
+
+    /** Conditional player modifiers (a speed while sprinting): added to {@code out} on every sync, on Build.PLAYER_ATTRIBUTES only, under Build.playerModifierId(name). */
+    default void playerModifiers(ServerPlayer p, int n, Build.Modifiers out) {}
+
+    /** The part left the holder's build: its piece was taken off, swapped or moved out of the main hand. */
+    default void unequip(ServerPlayer p) {}
+
+    // ---- the holder as the victim
+
+    /** Whether the hit does not land at all (a dodge); may be asked more than once a hit. */
+    default boolean invulnerableTo(ServerPlayer p, DamageSource source, int n) {
+        return false;
+    }
+
+    /** A share of the hit taken off (a ward), summed over the build and applied once (never for fixed costs). */
+    default float ward(ServerPlayer p, DamageSource source, int n) {
+        return 0;
+    }
+
+    /** The hit after armour, before it is taken (LivingDamageEvent.Pre). */
+    default void preDamage(ServerPlayer p, LivingDamageEvent.Pre e, int n) {}
+
+    /** The hit taken (LivingDamageEvent.Post). */
+    default void postDamage(ServerPlayer p, LivingDamageEvent.Post e, int n) {}
+
+    /** A knockback, before BossKnockback's; {@code byBoss} when a boss or its side deals it. */
+    default void knockback(ServerPlayer p, LivingKnockBackEvent e, boolean byBoss, int n) {}
+
+    /** A factor on a boss's push (SafePush), multiplied over the build. */
+    default double pushFactor(ServerPlayer p, int n) {
+        return 1;
+    }
+
+    /** A projectile hitting the holder, before its own handlers. */
+    default void projectileImpact(ServerPlayer p, ProjectileImpactEvent e, int n) {}
+
+    /** An effect added to the holder, before it is stored. */
+    default void effectAdded(ServerPlayer p, MobEffectEvent.Added e, int n) {}
+
+    default void fall(ServerPlayer p, LivingFallEvent e, int n) {}
+
+    /** A jump from the ground. */
+    default void jump(ServerPlayer p, int n) {}
+
+    // ---- the holder as the attacker
+
+    /** A share added to the hit; the build's sum is capped at +30 % against a boss. */
+    default float percent(ServerPlayer p, LivingEntity target, Hit hit, int n) {
+        return 0;
+    }
+
+    /** A share of the target's armour ignored; against a boss it is added to the percentage sum instead (decision B.14). */
+    default float pierce(ServerPlayer p, LivingEntity target, Hit hit, int n) {
+        return 0;
+    }
+
+    /** A share of the damage dealt healed; the build's sum is capped at 5 % against a boss. */
+    default float lifesteal(ServerPlayer p, LivingEntity target, Hit hit, int n) {
+        return 0;
+    }
+
+    /** A main-target hit landed (an on-hit effect). */
+    default void afterHit(ServerPlayer p, LivingEntity target, LivingDamageEvent.Post e, Hit hit, int n) {}
+
+    /** A real swing at a living target (AttackEntityEvent), before its hit. */
+    default void swing(ServerPlayer p, LivingEntity target, int n) {}
+
+    /** The holder killed {@code victim}. */
+    default void kill(ServerPlayer p, LivingEntity victim, int n) {}
+
+    // ---- mining, with the main hand's tool
+
+    /** A block broken (not a cancelled break). */
+    default void breakBlock(ServerPlayer p, BlockEvent.BreakEvent e, int n) {}
+
+    /** A broken block's drops, before the multitool's direct drops. */
+    default void drops(ServerPlayer p, BlockDropsEvent e, int n) {}
+
+    /** The holder's mining speed on both sides, which must agree. */
+    default void breakSpeed(Player p, PlayerEvent.BreakSpeed e, int n) {}
+
+    /** An enchantment level asked of {@code stack} (any gameplay query, no player): only the stack's own reached perks. */
+    default void enchantments(ItemStack stack, GetEnchantmentLevelEvent e) {}
+}
