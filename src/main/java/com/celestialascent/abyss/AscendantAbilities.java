@@ -64,6 +64,9 @@ public class AscendantAbilities implements ArmorAbility {
     /** The Crown's spark on a boosted hit: at most one per ally every this many ticks, and its colour. */
     public static final int SPARK_GAP = 20;
     private static final int SPARK_COLOR = 0xFFD24A;
+    /** The spark's size (its radius: 0.64 blocks across) and life (ticks). */
+    private static final double SPARK_RADIUS = 0.32;
+    private static final int SPARK_TICKS = 12;
     /** Each ally's last Crown spark (its gap). */
     private static final PlayerStamps LAST_SPARK = new PlayerStamps();
     /** Four Seals (set stage V): each seal's recharge after it is spent (ticks: 30 s). */
@@ -349,7 +352,8 @@ public class AscendantAbilities implements ArmorAbility {
     }
 
     /**
-     * The Crown's look: a small gold spark at a boosted hit's target, at most once every {@link #SPARK_GAP} ticks per ally.
+     * The Crown's look: a small gold spark over a boosted hit's target's head, at most once every {@link #SPARK_GAP} ticks per
+     * ally.
      * Its owner entity is the wearer, so the wearer and every player who sees the wearer get it; never the target, whose
      * own effects (a boss's) the client keys by that entity too, nor the ally, which may be a fake player no one tracks.
      */
@@ -357,8 +361,10 @@ public class AscendantAbilities implements ArmorAbility {
         long now = ally.level().getGameTime();
         if (!LAST_SPARK.ready(ally, now, SPARK_GAP)) return;
         LAST_SPARK.stamp(ally, now);
-        PlayerFx.send(wearer, Fx2.dome(target.position().add(0, target.getBbHeight() * 0.6, 0), 0.5, 8)
-                .material(Fx2.Material.LIGHT).color(SPARK_COLOR).with(Fx2.FLASH));
+        // above the target's head, where its body hides none of it: a bubble of gold light drawn as a rim (bright where it is
+        // seen edge-on, so it reads against the sky by day), SPARK_RADIUS round, standing on the head
+        PlayerFx.send(wearer, Fx2.dome(target.position().add(0, target.getBbHeight() + 0.1, 0), SPARK_RADIUS, SPARK_TICKS)
+                .material(Fx2.Material.LIGHT).color(SPARK_COLOR).with(Fx2.SPHERE).with(Fx2.RIM).with(Fx2.FLASH));
     }
 
     /** Tests: the ally's last Crown spark, put at {@code at} (the spark's own stamp, nothing else). */

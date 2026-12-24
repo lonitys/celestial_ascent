@@ -19,6 +19,7 @@ import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -36,7 +37,8 @@ import java.util.UUID;
  * and the Wither, which picks any living thing, never picks it ({@link #attackable}).
  * Nothing hurts it, not even /kill (a kill is a hurt), nothing pushes it, it pushes nothing, an explosion leaves it where it
  * is, and nothing can pick it: it ends only with its life or its owner (logged out, dead, or gone to another level). It is
- * never saved. Its look is a violet nebula pillar ({@link PlayerFx}); its renderer draws nothing else.
+ * never saved. Its look is a violet pillar of light in nebula dust on a lavender ground ring ({@link PlayerFx}, see
+ * {@link #leave}); its renderer draws nothing else.
  */
 public class Afterimage extends LivingEntity implements PlayerAlly {
     /** Its life in ticks: 3 s. */
@@ -44,6 +46,10 @@ public class Afterimage extends LivingEntity implements PlayerAlly {
     /** How far from it a monster is lured. */
     public static final double LURE_RADIUS = 16;
     public static final int COLOR = 0xB57CFF;
+    /** The Imperial set's ender lavender (its stage V trim): the image's ground ring. */
+    public static final int LAVENDER = 0xBF7FF0;
+    /** The image's height: a player's, a little over. */
+    public static final double HEIGHT = 1.9;
 
     private @Nullable UUID owner;
     /** The game time it ends at. */
@@ -63,7 +69,13 @@ public class Afterimage extends LivingEntity implements PlayerAlly {
         Afterimage image = Empire.AFTERIMAGE.get().create(owner.serverLevel());
         image.setUp(owner);
         owner.serverLevel().addFreshEntity(image);
-        PlayerFx.send(owner, Fx2.volume(owner.position(), 0.45, 1.9, LIFE).material(Fx2.Material.NEBULA).color(COLOR));
+        // Its look, for its whole life and readable by day: a pulsing violet pillar of light at the image's height (a
+        // beam: its glow reads against the sky and the ground alike), dense nebula dust around it, and a ring of
+        // lavender light on the ground under it.
+        Vec3 at = owner.position();
+        PlayerFx.send(owner, Fx2.beam(at.add(0, 0.05, 0), at.add(0, HEIGHT, 0), 0.55, LIFE).color(COLOR).with(Fx2.PULSE));
+        PlayerFx.send(owner, Fx2.stardust(at, 0.55, HEIGHT, LIFE).color(COLOR).density(3));
+        PlayerFx.send(owner, Fx2.pool(at, 0.95, LIFE).inner(0.6).material(Fx2.Material.LIGHT).color(LAVENDER).with(Fx2.RING));
         return image;
     }
 

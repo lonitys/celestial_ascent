@@ -82,6 +82,8 @@ public class VoidAbilities implements ArmorAbility {
      */
     public static final String SHROUD_KEY = CelestialAscent.MODID + ":void_shroud";
     private static final int VOID_COLOR = 0x8A2BE2;
+    /** The Void set's crack magenta: the rift's rim. */
+    private static final int CRACK_COLOR = 0xFF4FD6;
 
     private record Rift(ResourceKey<Level> level, Vec3 at) {}
 
@@ -224,10 +226,14 @@ public class VoidAbilities implements ArmorAbility {
         if (stage >= 4 && ArmorSets.fullSet(p) == SetId.VOID && RIFT_OPENED.ready(p, now, RIFT_GAP)) {
             RIFTS.put(p.getUUID(), new Rift(p.level().dimension(), p.position()));
             RIFT_OPENED.stamp(p, now);
-            PlayerFx.send(p, Fx2.volume(p.position(), 1.2, 2.4, RIFT_TICKS).material(Fx2.Material.VOID).color(VOID_COLOR)
-                    .with(Fx2.VORTEX));
-            PlayerFx.send(p, Fx2.pool(p.position(), RIFT_RADIUS, RIFT_TICKS).inner(RIFT_RADIUS - 0.8)
-                    .material(Fx2.Material.NEBULA).color(VOID_COLOR));
+            // Its look, readable by day: a dark swirl of void over the rift's whole reach (a whirlpool lying low on dry
+            // ground, its arms turning into a dark eye), a bright magenta rim at its edge (the set's crack colour) and a
+            // dark core of void over the eye.
+            Vec3 at = p.position();
+            PlayerFx.send(p, Fx2.whirlpool(at, RIFT_RADIUS, RIFT_TICKS).material(Fx2.Material.VOID).color(VOID_COLOR).with(Fx2.SHALLOW));
+            PlayerFx.send(p, Fx2.pool(at, RIFT_RADIUS, RIFT_TICKS).inner(RIFT_RADIUS - 0.35).material(Fx2.Material.LIGHT).color(CRACK_COLOR)
+                    .with(Fx2.RING));
+            PlayerFx.send(p, Fx2.dome(at, 0.9, RIFT_TICKS).height(1.6).material(Fx2.Material.VOID).color(VOID_COLOR));
         }
         Vec3 look = p.getLookAngle();
         p.setDeltaMovement(look.x * 2.4, Math.max(0.2, look.y * 1.4), look.z * 2.4);
