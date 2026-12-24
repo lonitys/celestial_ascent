@@ -146,7 +146,7 @@ public class TrialAltarScreen extends AbstractContainerScreen<TrialAltarMenu> {
         boolean won = (info.firstWins() & (1 << t.number)) != 0;
         small(g, won ? Component.translatable("trial.celestialascent.menu.first_done") : Component.literal(TrialAltarLayout.firstLine(TEXTS, rush)),
                 LEFT_X, firstY(), won ? DIM : GOLD, FIRST_LINES);
-        small(g, Component.literal(TrialAltarLayout.eachLine(TEXTS, rush, t, info.coins())), LEFT_X, eachY(), TEXT, EACH_LINES);
+        small(g, Component.literal(TrialAltarLayout.eachLine(TEXTS, com.celestialascent.economy.Coins.localLanguage.get(), rush, t, info.coins())), LEFT_X, eachY(), TEXT, EACH_LINES);
         if (menu.data.running()) { // across the screen: the German line is wider than a column
             small(g, Component.translatable("trial.celestialascent.menu.running"), LEFT_X, runningY(), GOLD, 1, wideTextWidth());
         }

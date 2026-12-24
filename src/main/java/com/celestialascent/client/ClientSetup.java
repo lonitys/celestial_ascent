@@ -32,6 +32,8 @@ public final class ClientSetup {
     public static void setup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent e) {
         // Which boss animations exist, so missing ones fall back (stagger to phase) instead of failing.
         com.celestialascent.boss.BossAnimations.install(BossAnimationLookup.INSTANCE);
+        // Coin amounts on the client's screens and tooltips read in the client's selected language (Coins.format).
+        com.celestialascent.economy.Coins.localLanguage = () -> net.minecraft.client.Minecraft.getInstance().getLanguageManager().getSelected();
     }
 
     @SubscribeEvent

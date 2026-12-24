@@ -795,6 +795,7 @@
   "message.celestialascent.boss_info_tier": "ascension: %s",
   "message.celestialascent.boss_info_tier_off": "ascension: %s (set: %s, but ascension.enabled is off)",
   "message.celestialascent.codex_given": "You received the Celestial Codex. Right-click it to see what to do next.",
+  "message.celestialascent.coins_short": "Costs %s: you are %s short. Your carried coins or your bank balance must cover it on its own.",
   "message.celestialascent.colossus_awakens": "The Ender Colossus rises from the Empty Throne!",
   "message.celestialascent.compass_nothing": "No Star Gate answers the compass",
   "message.celestialascent.compass_points": "A Star Gate lies %s, %s blocks away",

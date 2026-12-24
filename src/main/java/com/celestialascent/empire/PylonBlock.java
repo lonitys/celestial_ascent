@@ -157,9 +157,14 @@ public class PylonBlock extends Block implements EntityBlock, AscensionAltar.Sum
         }
         boolean creative = player.getAbilities().instabuild;
         boolean hasItems = count(player, Empire.IMPERIAL_PLATING.get()) >= PLATING && count(player, Items.PURPUR_BLOCK) >= PURPUR;
-        long money = Coins.countInventory(player) + (player instanceof ServerPlayer sp ? com.celestialascent.economy.Bank.get(sp.server).balance(sp.getUUID()) : 0);
-        if (!creative && (!hasItems || money < COST)) {
-            player.sendSystemMessage(Component.translatable("message.celestialascent.pylon_needs", PLATING, PURPUR, Coins.format(COST)).withStyle(ChatFormatting.LIGHT_PURPLE));
+        String cost = player instanceof ServerPlayer reader ? Coins.format(COST, reader) : Coins.format(COST);
+        if (!creative && !hasItems) {
+            player.sendSystemMessage(Component.translatable("message.celestialascent.pylon_needs", PLATING, PURPUR, cost).withStyle(ChatFormatting.LIGHT_PURPLE));
+            return InteractionResult.CONSUME;
+        }
+        // Coins.pay takes from the carried coins or the bank, never both: ask before anything is taken (decision I.3).
+        if (!creative && !Coins.canPay(player, COST)) {
+            if (player instanceof ServerPlayer sp) sp.sendSystemMessage(Coins.shortfallMessage(sp, COST));
             return InteractionResult.CONSUME;
         }
         if (!creative) {

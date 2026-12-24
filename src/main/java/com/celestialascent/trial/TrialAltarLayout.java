@@ -113,10 +113,13 @@ public final class TrialAltarLayout {
                 t.get("item.celestialascent.trial_star"));
     }
 
-    /** Each win's rewards: "Each win: 3 splitters of each boss, 585,000 ✦" (tier I: the coins alone; {@link Rush#splitterReward}). */
-    public static String eachLine(Texts t, Rush rush, AscensionTier tier, long coins) {
+    /**
+     * Each win's rewards: "Each win: 3 splitters of each boss, 585,000 ✦" (tier I: the coins alone; {@link Rush#splitterReward}),
+     * the coins grouped for {@code language} (Coins.format).
+     */
+    public static String eachLine(Texts t, String language, Rush rush, AscensionTier tier, long coins) {
         int each = rush.splitterReward(tier);
-        return t.get("trial.celestialascent.menu.each", (each > 0 ? splitters(t, each) + ", " : "") + Coins.format(coins));
+        return t.get("trial.celestialascent.menu.each", (each > 0 ? splitters(t, each) + ", " : "") + Coins.format(coins, language));
     }
 
     /** "1 splitter of each boss", "3 splitters of each boss". */

@@ -352,6 +352,7 @@ public class LangGenDe extends LanguageProvider {
         ascension();
         trial();
         zenith();
+        BuildLang.de(LangGenDe::de);
 
         // ---- attack hints ----
         de("message.celestialascent.hint.absolute_zero", "Bleib in Bewegung oder erfriere!");

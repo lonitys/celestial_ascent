@@ -362,14 +362,14 @@ public final class TrialMenuTests {
                 h.assertTrue(first.contains(text.get("trial.celestialascent.rush." + r.key() + ".trophy")), lang + " the first win names its trophy: " + first);
                 h.assertTrue(FontWidths.lines(first, small) <= TrialAltarLayout.FIRST_LINES, lang + " the first win's rewards: " + first);
             }
-            String each = TrialAltarLayout.eachLine(texts, Rush.GREAT, AscensionTier.V, Rush.GREAT.coins());
-            h.assertTrue(each.contains(Coins.format(Rush.GREAT.coins())), lang + " each win names its coins: " + each);
+            String each = TrialAltarLayout.eachLine(texts, lang, Rush.GREAT, AscensionTier.V, Rush.GREAT.coins());
+            h.assertTrue(each.contains(Coins.format(Rush.GREAT.coins(), lang)), lang + " each win names its coins: " + each);
             h.assertTrue(FontWidths.lines(each, small) <= TrialAltarLayout.EACH_LINES, lang + " each win's rewards: " + each);
-            String one = TrialAltarLayout.eachLine(texts, Rush.GREAT, AscensionTier.II, Rush.GREAT.coins());
+            String one = TrialAltarLayout.eachLine(texts, lang, Rush.GREAT, AscensionTier.II, Rush.GREAT.coins());
             h.assertTrue(one.contains(text.get("trial.celestialascent.menu.each_splitter")), lang + " tier II: one splitter of each boss: " + one);
             h.assertTrue(FontWidths.lines(one, small) <= TrialAltarLayout.EACH_LINES, lang + " each win's rewards with one splitter: " + one);
-            CoreTests.eq(h, String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each"), Coins.format(Rush.GREAT.coins())),
-                    TrialAltarLayout.eachLine(texts, Rush.GREAT, AscensionTier.I, Rush.GREAT.coins()), lang + " tier I: the coins alone");
+            CoreTests.eq(h, String.format(Locale.ROOT, text.get("trial.celestialascent.menu.each"), Coins.format(Rush.GREAT.coins(), lang)),
+                    TrialAltarLayout.eachLine(texts, lang, Rush.GREAT, AscensionTier.I, Rush.GREAT.coins()), lang + " tier I: the coins alone");
             // A best time's line: its names end with "…" where they would run past the column (a 16-letter name, a 5-way tie).
             String time = String.format(Locale.ROOT, text.get("trial.celestialascent.time"), 75, "00", 0);
             String best = TrialAltarLayout.bestLine(texts, TrialRecords.KEEP, time, List.of("Steve_Builder"), small, FontWidths::width);

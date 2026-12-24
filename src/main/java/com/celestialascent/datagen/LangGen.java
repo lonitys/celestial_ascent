@@ -326,6 +326,7 @@ public class LangGen extends LanguageProvider {
         ascension();
         trial();
         zenith();
+        BuildLang.en(this::add);
 
         // ---- attack hints ----
         add("message.celestialascent.hint.absolute_zero", "Keep moving or freeze!");

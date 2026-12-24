@@ -795,6 +795,7 @@
   "message.celestialascent.boss_info_tier": "Aufstieg: %s",
   "message.celestialascent.boss_info_tier_off": "Aufstieg: %s (eingestellt: %s, aber ascension.enabled ist aus)",
   "message.celestialascent.codex_given": "Du hast den Himmelskodex erhalten. Rechtsklicke ihn, um zu sehen, was als Nächstes zu tun ist.",
+  "message.celestialascent.coins_short": "Kostet %s: dir fehlen %s. Deine mitgeführten Münzen oder dein Bankguthaben müssen es allein decken.",
   "message.celestialascent.colossus_awakens": "Der Ender-Koloss erhebt sich vom Leeren Thron!",
   "message.celestialascent.compass_nothing": "Kein Sternentor antwortet dem Kompass",
   "message.celestialascent.compass_points": "Ein Sternentor liegt im %s, %s Blöcke entfernt",
