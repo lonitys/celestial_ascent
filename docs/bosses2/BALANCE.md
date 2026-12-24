@@ -4864,3 +4864,86 @@ From the task reviews; the decisions file's "During execution" holds them too.
 - **The art:** the byte proof, chained (`regen_all.sh`, its 16 generators each `exit 0`, then runData), left all 1366 hashed files identical; the stage proof OK for all five sets (28 checks), each against its pre-art base (titan `e1b91112`, imperial `ecc9c807`, stellar `242f5be5`, void `300d8710`, ascendant `84fe8330`); 150 plane face pairs and none one-sided, no coplanar stage IV/V pair (the 3 known Imperial leg/boot warnings); the armour validator and `build_all.validate()` clean.
 - **The commits:** the plan commit `9c30627d` and 49 commits after it, this one included, every one by Bleron with the trailer (`t23/commits.txt`).
 - **The preview jar:** `./gradlew jar -Pmod_version=2.0.0-preview14` built `build/libs/celestialascent-2.0.0-preview14.jar` (its `neoforge.mods.toml` says version 2.0.0-preview14), copied to `C:\modwork\ca_feature\preview\` with its notes for the user (`celestialascent-2.0.0-preview14-notes.md`: stages IV and V, the stage ward, the new abilities, and that a rollback to preview13 or 1.1.0 drops stage IV and V items); `gradle.properties` unchanged.
+
+## C2: Builds (Evolution 2.0, part two)
+
+Plan: `docs/superpowers/plans/2026-12-24-evolution-c2-builds.md` (its appendix A is the API sheet). Decisions: `docs/superpowers/plans/2026-12-24-evolution-c2-decisions.md`. Spec: `docs/superpowers/specs/2026-12-20-evolution-2-design.md` (§3, §4, §5; §6.2–6.4 and §6.6 for C2).
+
+### Anchors at the start of C2
+
+Base commit: `44ba2ecc` (C1 closed, preview14). Full suite: 1966 tests.
+
+| Symbol | File:line |
+|---|---|
+| Stages.asFirstStage | `src/main/java/com/celestialascent/evolution/Stages.java:93` |
+| Stages.modifierId | `src/main/java/com/celestialascent/evolution/Stages.java:104` |
+| GearScore.Equipped.itemOnly | `src/main/java/com/celestialascent/boss/difficulty/GearScore.java:177` |
+| CelestialAscent: the components loaded | `src/main/java/com/celestialascent/CelestialAscent.java:46` |
+| Empire.upgrade | `src/main/java/com/celestialascent/empire/Empire.java:152` |
+| Weapons.upgrade | `src/main/java/com/celestialascent/weapons/Weapons.java:187` |
+| Weapons.station | `src/main/java/com/celestialascent/weapons/Weapons.java:143` |
+| StationBlockEntity.data | `src/main/java/com/celestialascent/core/station/StationBlockEntity.java:43` |
+| StationBlockEntity.serverTick | `src/main/java/com/celestialascent/core/station/StationBlockEntity.java:135` |
+| StationMenu.client | `src/main/java/com/celestialascent/core/station/StationMenu.java:21` |
+| StationMenu.quickMoveStack | `src/main/java/com/celestialascent/core/station/StationMenu.java:58` |
+| StationScreen.renderLabels | `src/main/java/com/celestialascent/client/StationScreen.java:35` |
+| CelestialJeiPlugin.registerRecipes | `src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java:98` |
+| Coins.pay | `src/main/java/com/celestialascent/economy/Coins.java:81` |
+| Coins.format | `src/main/java/com/celestialascent/economy/Coins.java:92` |
+| PylonBlock.useWithoutItem | `src/main/java/com/celestialascent/empire/PylonBlock.java:148` |
+| TrialAltarLayout.eachLine | `src/main/java/com/celestialascent/trial/TrialAltarLayout.java:117` |
+| PendingItems.add | `src/main/java/com/celestialascent/trial/PendingItems.java:47` |
+| TrialFlow.deliverOwed | `src/main/java/com/celestialascent/trial/TrialFlow.java:571` |
+| AscensionItems.splitter | `src/main/java/com/celestialascent/boss/ascension/AscensionItems.java:81` |
+| BossReference.BOSSES | `src/main/java/com/celestialascent/boss/difficulty/BossReference.java:58` |
+| CelestialBoss.accentColor | `src/main/java/com/celestialascent/boss/CelestialBoss.java:429` |
+| CelestialBoss.hurt: bossHit | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3094` |
+| BossCounters.bossHit | `src/main/java/com/celestialascent/weapons/BossCounters.java:103` |
+| ArmorSets.syncBonuses (public) | `src/main/java/com/celestialascent/armor/ArmorSets.java:141` |
+| ArmorSets.onTick: restoreHealth | `src/main/java/com/celestialascent/armor/ArmorSets.java:197` |
+| ImperialAbilities: the shockwave's hit | `src/main/java/com/celestialascent/empire/ImperialAbilities.java:92` |
+| VoidAbilities: the tear's hit | `src/main/java/com/celestialascent/abyss/VoidAbilities.java:265` |
+| WeaponAbilities.broke | `src/main/java/com/celestialascent/weapons/WeaponAbilities.java:319` |
+| WeaponAbilities.drops | `src/main/java/com/celestialascent/weapons/WeaponAbilities.java:400` |
+| SafePush.of | `src/main/java/com/celestialascent/boss/SafePush.java:200` |
+| BossKnockback.onKnockback | `src/main/java/com/celestialascent/boss/BossKnockback.java:141` |
+| SkyBinding.bound | `src/main/java/com/celestialascent/ascendant/SkyBinding.java:56` |
+| Net: the protocol | `src/main/java/com/celestialascent/core/Net.java:25` |
+| DamageTypeTagGen.addTags | `src/main/java/com/celestialascent/datagen/DamageTypeTagGen.java:29` |
+| DataGen: the damage types | `src/main/java/com/celestialascent/datagen/DataGen.java:33` |
+| LangGen: the delivered line | `src/main/java/com/celestialascent/datagen/LangGen.java:744` |
+| LangGen.addTranslations: zenith() | `src/main/java/com/celestialascent/datagen/LangGen.java:328` |
+| LangGenDe: zenith() | `src/main/java/com/celestialascent/datagen/LangGenDe.java:354` |
+| AscendantTextTests: the list's length | `src/main/java/com/celestialascent/test/AscendantTextTests.java:144` |
+| TrialTestKit: last grid id | `src/main/java/com/celestialascent/test/TrialTestKit.java:421` |
+| AscensionBenchTests.RATIO_FLOOR | `src/main/java/com/celestialascent/test/AscensionBenchTests.java:81` |
+| BenchCompat.prepare | `src/main/java/com/celestialascent/test/BenchCompat.java:84` |
+| TrialMenuTests: each win's coins | `src/main/java/com/celestialascent/test/TrialMenuTests.java:366` |
+| Showcase: the C1 gate | `src/main/java/com/celestialascent/client/Showcase.java:246` |
+| Showcase.C1_LONG | `src/main/java/com/celestialascent/client/Showcase.java:9803` |
+| accesstransformer: lastHurt | `src/main/resources/META-INF/accesstransformer.cfg:12` |
+| neoforge.mods.toml: dependencies | `src/main/templates/META-INF/neoforge.mods.toml:15` |
+
+### Changed for existing gear
+
+The tasks add their lines here as they land (crafting repair, the coin format, the pylon, boss pushes on a Bulwark or Firm Stance wearer, a stage-up that waits for a pick); Task 24 completes the list.
+
+### Decisions taken where the spec was silent
+
+The coordinator's decisions file holds the amendments (its §B), the architecture and the answers Q1–Q10; these are the plan's (the plan's header, P1–P11):
+
+1. **American English names:** Armorbreaker and Fortune's Favor (the spec's working titles were British); the mod's English is American ("Armor Evolution").
+2. **One ward sum:** every victim cut a perk or power gives as a share (Iron Will, Rock, Roots, Vigilance, the Sentinel and First Ascendant armour wards) is summed and applied once, at NORMAL: the hit times max(0, 1 − the sum). Like C1's stage ward it lets damage that bypasses invulnerability or effects through. Unbending's heavy-hit cut is separate, after armour (LivingDamageEvent.Pre).
+3. **Lifesteal counts every melee hit** of the player (sweep victims too); a perk or power's on-hit effect only the main target of a real swing.
+4. **Item-level modifiers are data:** the eight unconditional perk modifiers (Padding, Unbending's health, Light Foot, Spring, Sure Footing's movement efficiency, Flow, Quick Hands, Long Reach) and the Ender Colossus weapon reach are declared in the perk and power table and applied by the dispatch's item handler; every conditional one is a hook.
+5. **Player-level modifiers touch four attributes only** (max health, movement speed, max absorption, gravity), under an id prefix of their own, so the sync never takes off an item's modifier (Padding's health sits on max health too); it updates a modifier only when its value changes, so no attribute update goes out every tick.
+6. **Percentage speeds and attack speed multiply the total** (`ADD_MULTIPLIED_TOTAL`: +5 % is ×1.05), as vanilla's Speed effect and sprint do.
+7. **Spring's jump strength is +0.163:** vanilla's 0.42 jumps 1.25 blocks, 0.583 jumps 2.25 (the ballistic of `LivingEntity.travel`: gravity 0.08, then ×0.98 a tick).
+8. **All of C2's texts in one new datagen file** (`datagen/BuildLang.java`), called once from `LangGen` and `LangGenDe`.
+9. **Every perk name fits 90 pixels** of the vanilla font in both languages, so the Perks tab draws two options a row.
+10. **The upgrade confirm is transient:** the station keeps the confirming player and its fingerprint of the base in memory only; after a reload the upgrade waits for a new confirm, and nothing has left the piece.
+11. **A machine's FakePlayer has no build** (LANE-GUIDE §3.17).
+
+### Checked and left as it is
+
+- **Grid 11's "forgot 2 stale arena-edit records in its slot"** in every full run is the expected output of `TrialWorldTests.placementForgetsStaleArenaEdits` (`TrialTestKit.K_STALE = 11`): the test plants three records of a boss that is never added, two of them inside the slot's footprint, and asserts that the next `TrialArena.place` forgets exactly those two. Nothing to fix.
