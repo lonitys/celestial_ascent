@@ -5,6 +5,10 @@ import com.celestialascent.evolution.Stages;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.registries.DeferredHolder;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The perks on a piece of gear (spec §3; the {@code celestialascent:perks} component): one choice of two for every stage
@@ -73,5 +77,30 @@ public final class Perks {
     /** Whether a reached stage has no choice (an older piece, or one whose perks were cleared): chosen for free (decision B.2). */
     public static boolean emptyReached(ItemStack s, int stage) {
         return reached(s, stage) && choice(s, stage) == PerkOption.NONE;
+    }
+
+    /** The chosen perk of a stage (reached or pending), or null: no choice, or no evolving gear. */
+    public static @Nullable PerkId perk(ItemStack s, int stage) {
+        PerkKind kind = PerkKind.of(s);
+        return kind == null ? null : PerkId.of(kind, stage, choice(s, stage));
+    }
+
+    /** The chosen perks of the stages the piece has reached (II up to its own), in stage order: the ones that act. */
+    public static List<PerkId> reachedPerks(ItemStack s) {
+        if (!has(s)) return List.of();
+        PerkKind kind = PerkKind.of(s);
+        if (kind == null) return List.of();
+        List<PerkId> out = new ArrayList<>(4);
+        for (int stage = FIRST_STAGE; stage <= Stages.stage(s); stage++) {
+            PerkId id = PerkId.of(kind, stage, choice(s, stage));
+            if (id != null) out.add(id);
+        }
+        return out;
+    }
+
+    /** The pending pick (decision B.1): the chosen perk of the next stage, or null. */
+    public static @Nullable PerkId pendingPerk(ItemStack s) {
+        int next = nextStage(s);
+        return next == 0 ? null : perk(s, next);
     }
 }

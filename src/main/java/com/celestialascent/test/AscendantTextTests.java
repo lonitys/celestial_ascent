@@ -46,7 +46,10 @@ public final class AscendantTextTests {
     /** Four blocks south of him: behind him (he faces north), out of his melee cones. */
     private static final Vec3 BEHIND = new Vec3(8.5, 2, 16.5);
 
-    /** Every key B3a's code builds: the knight's, the Zenith's, the two Codex lines B3a rewrote, the sigil's JEI page. */
+    /**
+     * Every key B3a's code builds: the knight's, the Zenith's, the two Codex lines B3a rewrote, the sigil's JEI page, and
+     * C2's two socket lines of his splitter.
+     */
     static final List<String> KEYS = List.of(
             // the knight: his name, his stages, his lines (SceneLines), his items, his constellation, his summon
             "entity.celestialascent.first_ascendant",
@@ -122,7 +125,10 @@ public final class AscendantTextTests {
             "guide.celestialascent.ascension_tiers.choose.altar",
             "guide.celestialascent.constellations.list",
             // JEI: the Zenith Sigil's page
-            "jei.celestialascent.info.zenith_sigil");
+            "jei.celestialascent.info.zenith_sigil",
+            // C2: his splitter's two socket powers
+            "socket.celestialascent.first_ascendant.armor",
+            "socket.celestialascent.first_ascendant.weapon");
 
     /** The one line whose German is its English: the arrival bar's "%s · %s s" (a name and seconds). */
     private static final Set<String> SAME_IN_GERMAN = Set.of("zenith.celestialascent.bar.arrival");
@@ -141,7 +147,7 @@ public final class AscendantTextTests {
     @GameTest(template = CoreTests.FLOOR, batch = TEXTS)
     public static void everyLineOfHisIsInBothLanguages(GameTestHelper h) {
         Map<String, String> en = GuideTests.langFile("en_us"), de = GuideTests.langFile("de_de");
-        CoreTests.eq(h, 66, KEYS.size(), "the list's length");
+        CoreTests.eq(h, 68, KEYS.size(), "the list's length");
         CoreTests.eq(h, KEYS.size(), Set.copyOf(KEYS).size(), "no key twice on the list");
         for (String key : KEYS) {
             String e = en.getOrDefault(key, ""), d = de.getOrDefault(key, "");

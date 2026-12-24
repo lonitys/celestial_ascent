@@ -1,0 +1,155 @@
+package com.celestialascent.evolution.perk;
+
+import com.celestialascent.evolution.build.Attr;
+import com.celestialascent.evolution.build.Shown;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+import static com.celestialascent.evolution.build.Shown.num;
+import static com.celestialascent.evolution.build.Shown.pct;
+import static com.celestialascent.evolution.build.Shown.secs;
+import static com.celestialascent.evolution.perk.PerkKind.BATTLEAXE;
+import static com.celestialascent.evolution.perk.PerkKind.BOOTS;
+import static com.celestialascent.evolution.perk.PerkKind.CHESTPLATE;
+import static com.celestialascent.evolution.perk.PerkKind.HELMET;
+import static com.celestialascent.evolution.perk.PerkKind.LEGGINGS;
+import static com.celestialascent.evolution.perk.PerkKind.MULTITOOL;
+import static com.celestialascent.evolution.perk.PerkKind.SWORD;
+import static com.celestialascent.evolution.perk.PerkOption.A;
+import static com.celestialascent.evolution.perk.PerkOption.B;
+
+/**
+ * The 56 perks (spec §3.2, with decisions B.7–B.9): each kind's A and B at each stage II to V, A mostly attack or active, B
+ * mostly defence or utility. An entry is data: its kind, stage and option, the numbers its text shows, and the one
+ * unconditional item modifier it may declare; what it does is its kind's hooks (evolution.build.Parts). Names and texts:
+ * datagen.BuildLang, under {@link #nameKey} and {@link #descKey}.
+ */
+public enum PerkId {
+    HUNTERS_SIGHT(HELMET, 2, A, null, num(PerkValues.HUNTERS_SIGHT_RANGE), secs(PerkValues.HUNTERS_SIGHT_TICKS)),
+    CLEAR_HEAD(HELMET, 2, B, null),
+    HEADHUNTER(HELMET, 3, A, null, pct(PerkValues.HEADHUNTER)),
+    VIGILANCE(HELMET, 3, B, null, pct(PerkValues.VIGILANCE)),
+    WEAK_SPOT(HELMET, 4, A, null, pct(PerkValues.WEAK_SPOT), pct(PerkValues.WEAK_SPOT_BELOW)),
+    IRON_WILL(HELMET, 4, B, null, pct(PerkValues.IRON_WILL_BELOW), pct(PerkValues.IRON_WILL)),
+    FOCUS(HELMET, 5, A, null, num(PerkValues.FOCUS_EVERY), pct(PerkValues.FOCUS)),
+    PRESENCE_OF_MIND(HELMET, 5, B, null, pct(PerkValues.PRESENCE_HEAVY), secs(PerkValues.PRESENCE_TICKS), secs(PerkValues.PRESENCE_COOLDOWN)),
+
+    BATTLE_LUST(CHESTPLATE, 2, A, null, pct(PerkValues.BATTLE_LUST), secs(PerkValues.BATTLE_LUST_TICKS)),
+    PADDING(CHESTPLATE, 2, B, Attr.add(Attributes.MAX_HEALTH, "health", PerkValues.PADDING_HEALTH), num(PerkValues.PADDING_HEALTH)),
+    LIFESTEAL(CHESTPLATE, 3, A, null, pct(PerkValues.LIFESTEAL)),
+    BULWARK(CHESTPLATE, 3, B, null, pct(PerkValues.BULWARK)),
+    BLOODRUSH(CHESTPLATE, 4, A, null, pct(PerkValues.BLOODRUSH), secs(PerkValues.BLOODRUSH_TICKS), num(PerkValues.BLOODRUSH_MAX)),
+    SECOND_SKIN(CHESTPLATE, 4, B, null, secs(PerkValues.SECOND_SKIN_EVERY), num(PerkValues.SECOND_SKIN)),
+    TITAN_HEART(CHESTPLATE, 5, A, null, pct(PerkValues.TITAN_HEART), pct(PerkValues.TITAN_HEART_ABOVE)),
+    UNBENDING(CHESTPLATE, 5, B, Attr.add(Attributes.MAX_HEALTH, "health", PerkValues.UNBENDING_HEALTH), num(PerkValues.UNBENDING_HEALTH), pct(PerkValues.UNBENDING_HEAVY), pct(PerkValues.UNBENDING)),
+
+    CHARGE(LEGGINGS, 2, A, null, pct(PerkValues.CHARGE)),
+    FIRM_STANCE(LEGGINGS, 2, B, null, pct(PerkValues.FIRM_STANCE)),
+    BREAKTHROUGH(LEGGINGS, 3, A, null),
+    ENDURANCE(LEGGINGS, 3, B, null, pct(PerkValues.ENDURANCE)),
+    NIMBLE(LEGGINGS, 4, A, null, pct(PerkValues.NIMBLE), secs(PerkValues.NIMBLE_TICKS)),
+    ROCK(LEGGINGS, 4, B, null, pct(PerkValues.ROCK)),
+    HUNTING_FEVER(LEGGINGS, 5, A, null, pct(PerkValues.HUNTING_FEVER)),
+    ROOTS(LEGGINGS, 5, B, null, pct(PerkValues.ROOTS)),
+
+    LIGHT_FOOT(BOOTS, 2, A, Attr.add(Attributes.STEP_HEIGHT, "step", PerkValues.LIGHT_FOOT), num(PerkValues.LIGHT_FOOT)),
+    SOFT_LANDING(BOOTS, 2, B, null, pct(1 - PerkValues.SOFT_LANDING)),
+    SPRING(BOOTS, 3, A, Attr.add(Attributes.JUMP_STRENGTH, "jump", PerkValues.SPRING), num(PerkValues.SPRING_BLOCKS)),
+    SURE_FOOTING(BOOTS, 3, B, Attr.add(Attributes.MOVEMENT_EFFICIENCY, "efficiency", PerkValues.SURE_FOOTING_EFFICIENCY)),
+    STOMPER(BOOTS, 4, A, null, num(PerkValues.STOMPER_FROM), num(PerkValues.STOMPER_RADIUS), num(PerkValues.STOMPER_MAX)),
+    FEATHERFALL(BOOTS, 4, B, null, num(PerkValues.FEATHERFALL_SAFE)),
+    DOUBLE_JUMP(BOOTS, 5, A, null, secs(PerkValues.DOUBLE_JUMP_COOLDOWN)),
+    AIR_STEP(BOOTS, 5, B, null, secs(PerkValues.AIR_STEP_TICKS)),
+
+    EDGE(SWORD, 2, A, null, pct(PerkValues.EDGE)),
+    FLOW(SWORD, 2, B, Attr.times(Attributes.ATTACK_SPEED, "speed", PerkValues.FLOW), pct(PerkValues.FLOW)),
+    KEEN_EDGE(SWORD, 3, A, null, pct(PerkValues.KEEN_EDGE)),
+    BLEED(SWORD, 3, B, null, num(PerkValues.BLEED_DAMAGE), secs(PerkValues.BLEED_TICKS)),
+    EXECUTION(SWORD, 4, A, null, pct(PerkValues.EXECUTION), pct(PerkValues.EXECUTION_BELOW), pct(PerkValues.EXECUTION_BOSS)),
+    SCYTHE(SWORD, 4, B, null, pct(PerkValues.SCYTHE)),
+    STAR_BLADE(SWORD, 5, A, null, num(PerkValues.STAR_BLADE_EVERY), num(PerkValues.STAR_BLADE_RANGE), pct(PerkValues.STAR_BLADE)),
+    SOUL_HARVEST(SWORD, 5, B, null, num(PerkValues.SOUL_HARVEST / 2)),
+
+    HEFT(BATTLEAXE, 2, A, null, pct(PerkValues.HEFT)),
+    WOODCUTTER(BATTLEAXE, 2, B, null, pct(PerkValues.WOODCUTTER)),
+    CLEAVER(BATTLEAXE, 3, A, null, pct(PerkValues.CLEAVER)),
+    CONCUSSION(BATTLEAXE, 3, B, null, secs(PerkValues.CONCUSSION_TICKS)),
+    QUAKE(BATTLEAXE, 4, A, null, pct(PerkValues.QUAKE), num(PerkValues.QUAKE_RADIUS)),
+    ARMORBREAKER(BATTLEAXE, 4, B, null, num(PerkValues.ARMORBREAKER), secs(PerkValues.ARMORBREAKER_TICKS), num(PerkValues.ARMORBREAKER_MAX)),
+    EXECUTIONERS_AXE(BATTLEAXE, 5, A, null, pct(PerkValues.EXECUTIONERS_AXE)),
+    WHIRLWIND(BATTLEAXE, 5, B, null, pct(PerkValues.WHIRLWIND), num(PerkValues.WHIRLWIND_RADIUS), secs(PerkValues.WHIRLWIND_COOLDOWN)),
+
+    EFFICIENCY(MULTITOOL, 2, A, Attr.times(Attributes.BLOCK_BREAK_SPEED, "speed", PerkValues.EFFICIENCY), pct(PerkValues.EFFICIENCY)),
+    FORTUNES_FAVOR(MULTITOOL, 2, B, null, num(PerkValues.FORTUNES_FAVOR)),
+    LONG_REACH(MULTITOOL, 3, A, Attr.add(Attributes.BLOCK_INTERACTION_RANGE, "reach", PerkValues.LONG_REACH), num(PerkValues.LONG_REACH)),
+    SMELTING(MULTITOOL, 3, B, null),
+    TUNNELER(MULTITOOL, 4, A, null),
+    LUMBERJACK(MULTITOOL, 4, B, null, num(PerkValues.LUMBERJACK_MAX)),
+    VEIN_FINDER(MULTITOOL, 5, A, null, num(PerkValues.VEIN_FINDER_MAX)),
+    MAGNET(MULTITOOL, 5, B, null, num(PerkValues.MAGNET_RADIUS));
+
+    /** Every name, in English and German, fits this many pixels of the vanilla font (the Perks tab's two options a row). */
+    public static final int NAME_MAX_WIDTH = 90;
+
+    public final PerkKind kind;
+    public final int stage;
+    public final PerkOption option;
+    private final @Nullable Attr item;
+    private final List<Shown> shown;
+
+    PerkId(PerkKind kind, int stage, PerkOption option, @Nullable Attr item, Shown... shown) {
+        this.kind = kind;
+        this.stage = stage;
+        this.option = option;
+        this.item = item;
+        this.shown = List.of(shown);
+    }
+
+    /** The lower-case name: "hunters_sight". */
+    public String key() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+
+    public String nameKey() {
+        return "perk.celestialascent." + key();
+    }
+
+    public String descKey() {
+        return nameKey() + ".desc";
+    }
+
+    /** The unconditional item modifier this perk declares (applied in its kind's slot group), or null. */
+    public @Nullable Attr itemModifier() {
+        return item;
+    }
+
+    /** The numbers its text shows, in order. */
+    public List<Shown> shown() {
+        return shown;
+    }
+
+    /** The other option of the same kind and stage. */
+    public PerkId other() {
+        PerkId o = of(kind, stage, option.other());
+        if (o == null) throw new IllegalStateException("no other option for " + this);
+        return o;
+    }
+
+    /** The perk of a kind, stage (II to V) and option; null for NONE or another stage. */
+    public static @Nullable PerkId of(PerkKind kind, int stage, PerkOption option) {
+        if (option == PerkOption.NONE) return null;
+        for (PerkId id : values()) if (id.kind == kind && id.stage == stage && id.option == option) return id;
+        return null;
+    }
+
+    /** A kind's eight perks, in stage order, A before B. */
+    public static List<PerkId> of(PerkKind kind) {
+        List<PerkId> out = new ArrayList<>(8);
+        for (PerkId id : values()) if (id.kind == kind) out.add(id);
+        return List.copyOf(out);
+    }
+}

@@ -4947,6 +4947,7 @@ The coordinator's decisions file holds the amendments (its §B), the architectur
 9. **Every perk name fits 90 pixels** of the vanilla font in both languages, so the Perks tab draws two options a row.
 10. **The upgrade confirm is transient:** the station keeps the confirming player and its fingerprint of the base in memory only; after a reload the upgrade waits for a new confirm, and nothing has left the piece.
 11. **A machine's FakePlayer has no build** (LANE-GUIDE §3.17).
+12. **Sure Footing's ground** (decision E, Sure Footing): a wearer's ground is at most as slippery as vanilla's plain ground (friction 0.6, `PerkValues.SURE_FOOTING_FRICTION`; ice is 0.98, blue ice 0.989): no sliding, and no grip beyond vanilla's on any other block. The table's other values the spec leaves open are the coordinator's (decisions E and F) or the plan's own above (Spring's jump strength, the names within 90 px). Multitool II A is named "Quick Hands" / "Flinke Hände", not "Efficiency", the vanilla enchantment's name in both languages, which a multitool's tooltip can show beside it.
 
 ### Checked and left as it is
 
