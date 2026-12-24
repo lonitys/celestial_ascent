@@ -109,11 +109,13 @@ public final class Coins {
 
     /**
      * An amount in a language, never in the machine's locale (decision I.1: a Swiss system showed 15'900): the thousands
-     * grouped with '.' for a language code starting with "de", ',' for every other, then " ✦".
+     * grouped with '.' for a language code starting with "de", ',' for every other, then " ✦". A negative amount keeps
+     * its one '-' before the groups (the digits are Long.toString's without its sign, so Long.MIN_VALUE reads right too).
      */
     public static String format(long amount, String language) {
         char group = language != null && language.startsWith("de") ? '.' : ',';
-        String digits = Long.toString(Math.abs(amount));
+        String digits = Long.toString(amount);
+        if (amount < 0) digits = digits.substring(1);
         StringBuilder out = new StringBuilder(amount < 0 ? "-" : "");
         for (int i = 0; i < digits.length(); i++) {
             if (i > 0 && (digits.length() - i) % 3 == 0) out.append(group);

@@ -155,22 +155,28 @@ public class PylonBlock extends Block implements EntityBlock, AscensionAltar.Sum
             player.displayClientMessage(Component.translatable("message.celestialascent.pylon_guarded").withStyle(ChatFormatting.RED), true);
             return InteractionResult.CONSUME;
         }
-        boolean creative = player.getAbilities().instabuild;
-        boolean hasItems = count(player, Empire.IMPERIAL_PLATING.get()) >= PLATING && count(player, Items.PURPUR_BLOCK) >= PURPUR;
-        String cost = player instanceof ServerPlayer reader ? Coins.format(COST, reader) : Coins.format(COST);
+        // The server side's players are ServerPlayers: the cost is written in the reader's language and paid from its bank.
+        if (!(player instanceof ServerPlayer reader)) return InteractionResult.CONSUME;
+        boolean creative = reader.getAbilities().instabuild;
+        boolean hasItems = count(reader, Empire.IMPERIAL_PLATING.get()) >= PLATING && count(reader, Items.PURPUR_BLOCK) >= PURPUR;
         if (!creative && !hasItems) {
-            player.sendSystemMessage(Component.translatable("message.celestialascent.pylon_needs", PLATING, PURPUR, cost).withStyle(ChatFormatting.LIGHT_PURPLE));
+            reader.sendSystemMessage(Component.translatable("message.celestialascent.pylon_needs", PLATING, PURPUR, Coins.format(COST, reader))
+                    .withStyle(ChatFormatting.LIGHT_PURPLE));
             return InteractionResult.CONSUME;
         }
         // Coins.pay takes from the carried coins or the bank, never both: ask before anything is taken (decision I.3).
-        if (!creative && !Coins.canPay(player, COST)) {
-            if (player instanceof ServerPlayer sp) sp.sendSystemMessage(Coins.shortfallMessage(sp, COST));
+        if (!creative && !Coins.canPay(reader, COST)) {
+            reader.sendSystemMessage(Coins.shortfallMessage(reader, COST));
             return InteractionResult.CONSUME;
         }
         if (!creative) {
-            take(player, Empire.IMPERIAL_PLATING.get(), PLATING);
-            take(player, Items.PURPUR_BLOCK, PURPUR);
-            Coins.pay(player, COST);
+            // The coins go first and the payment is checked: a payment that fails takes no item.
+            if (!Coins.pay(reader, COST)) {
+                reader.sendSystemMessage(Coins.shortfallMessage(reader, COST));
+                return InteractionResult.CONSUME;
+            }
+            take(reader, Empire.IMPERIAL_PLATING.get(), PLATING);
+            take(reader, Items.PURPUR_BLOCK, PURPUR);
         }
         restore((ServerLevel) level, pos, state);
         return InteractionResult.CONSUME;
