@@ -448,6 +448,7 @@ public final class GuideChapters {
                     .p("armor.elements",
                             "Frost: no freezing, frost walking; attackers are slowed (II: frozen).\n\nTide: water breathing, fast swimming (II: dolphin's grace, night vision underwater).\n\nStorm: speed (II: lightning strikes your attackers).\n\nMagma: fire immunity (II: walk on lava, attackers burn).",
                             "Frost: kein Erfrieren, Frostläufer; Angreifer werden verlangsamt (II: eingefroren).\n\nGezeiten: Unterwasseratmung, schnelles Schwimmen (II: Gunst des Delfins, Nachtsicht unter Wasser).\n\nSturm: Tempo (II: Blitze treffen deine Angreifer).\n\nMagma: Feuerimmunität (II: über Lava laufen, Angreifer brennen).")
+                    .anchor("titan_stages")
                     .p("armor.stages",
                             "Set stage IV, Titan Stride: while you sprint, each jump lands with a shockwave of your elements (2 damage and each element's touch within 3 blocks, once a second); the tide pushes monsters away flat along the ground, and bosses take only its damage. Set stage V, Primal Force: %s strikes with all your elements at once, 8 damage within 6 blocks, with each element's touch, the tide's push flat along the ground and never on a boss (every 45 s).",
                             "Set-Stufe IV, Titanenschritt: Während du sprintest, landet jeder Sprung mit einer Druckwelle deiner Elemente (2 Schaden und die Wirkung jedes Elements im Umkreis von 3 Blöcken, einmal pro Sekunde); die Gezeiten stoßen Monster flach über den Boden weg, und Bosse nehmen nur den Schaden. Set-Stufe V, Urgewalt: %s schlägt mit all deinen Elementen zugleich zu, 8 Schaden im Umkreis von 6 Blöcken, mit der Wirkung jedes Elements, der Stoß der Gezeiten flach über den Boden und nie gegen einen Boss (alle 45 s).",
@@ -543,6 +544,7 @@ public final class GuideChapters {
                             "Full set: %s makes you blink to where you look, endermen stay calm, and you get +1 reach.",
                             "Volles Set: %s lässt dich dorthin springen, wohin du schaust, Endermen bleiben ruhig, und du bekommst +1 Reichweite.",
                             ABILITY)
+                    .anchor("imperial_stages")
                     .p("armor.stages",
                             "Set stage IV, Afterimage: each blink leaves an Ender image where it started, at most one every 5 s; monsters within 16 blocks, a boss's minions too, chase it instead of you for 3 s (bosses, the Wither and the Ender Dragon among them, are not fooled). Set stage V, Imperial Command: %s calls two allied sentinel constructs that fight at your side for 20 s (every 90 s).",
                             "Set-Stufe IV, Nachbild: Jeder Blink hinterlässt ein Enderbild, wo er begann, höchstens eines alle 5 s; Monster im Umkreis von 16 Blöcken, auch die Schergen eines Bosses, jagen es 3 s lang statt dich (Bosse, auch der Wither und der Enderdrache, fallen nicht darauf herein). Set-Stufe V, Kaiserlicher Befehl: %s ruft zwei verbündete Wächterkonstrukte, die 20 s lang an deiner Seite kämpfen (alle 90 s).",
@@ -616,6 +618,7 @@ public final class GuideChapters {
                             "Full set: you glide down gently instead of falling (sneak to drop faster), regenerate under the night sky and have night vision (switch it with %s).",
                             "Volles Set: Du gleitest sanft hinab statt zu fallen (schleichen, um schneller zu fallen), regenerierst unter dem Nachthimmel und hast Nachtsicht (umschalten mit %s).",
                             TOGGLE)
+                    .anchor("stellar_stages")
                     .p("armor.stages",
                             "Set stage IV, Daylight Stars: the falling stars strike your attackers by day too, half as often (every 4 s at most), and as at night only under open sky. Set stage V, Supernova: %s sets off a ring of starlight, 6 damage within 6 blocks, and monsters in it are blinded for 3 s (not bosses; every 40 s).",
                             "Set-Stufe IV, Taghelle Sterne: Die Sternschnuppen treffen deine Angreifer auch am Tag, halb so oft (höchstens alle 4 s), und wie nachts nur unter offenem Himmel. Set-Stufe V, Supernova: %s löst einen Ring aus Sternenlicht aus, 6 Schaden im Umkreis von 6 Blöcken, und Monster darin sind 3 s lang geblendet (keine Bosse; alle 40 s).",
@@ -674,6 +677,7 @@ public final class GuideChapters {
                             "Full set: %s dashes you forward, you are immune to wither and darkness, get +2 hearts and +10%% speed, and the void can't kill you.",
                             "Volles Set: %s lässt dich nach vorne sprinten, du bist immun gegen Ausdörrung und Dunkelheit, bekommst +2 Herzen und +10 %% Tempo, und die Leere kann dich nicht töten.",
                             ABILITY)
+                    .anchor("void_stages")
                     .p("armor.stages",
                             "Set stage IV, Void Rift: your dash leaves a rift where it started that pulls monsters in for 2 s (not bosses), at most one every 5 s. Set stage V, Void Shroud: instead of dying you become intangible for 3 s and come back with 30%% of your max health, once every 5 minutes (not against /kill or the void; costs that pass every defense, such as starvation, still reach you while you are intangible).",
                             "Set-Stufe IV, Leerenriss: Dein Sprint hinterlässt dort, wo er begann, einen Riss, der 2 s lang Monster hineinzieht (keine Bosse), höchstens einer alle 5 s. Set-Stufe V, Leerenschleier: Statt zu sterben, wirst du 3 s lang unverwundbar und kommst mit 30 %% deiner maximalen Lebenspunkte davon, einmal alle 5 Minuten (nicht gegen /kill oder die Leere; Kosten, die jeden Schutz durchdringen, wie Verhungern, treffen dich auch dann).")
@@ -775,6 +779,7 @@ public final class GuideChapters {
                             "%s: Ender Blink\nSneak + %s: Void Dash\n%s: night vision",
                             "%s: Enderblink\nSchleichen + %s: Leerensprint\n%s: Nachtsicht",
                             ABILITY, ABILITY, TOGGLE)
+                    .anchor("ascendant_stages")
                     .p("powers.stages",
                             "Set stage IV, Crown: other players within 8 blocks of you deal +10%% damage (a gold spark marks a boosted hit). Set stage V, Four Seals: four realm seals orbit you; each takes one hit dealt by someone else (an attacker's blow or projectile, or a boss's attack up to the most a single boss hit may take from you) and comes back 30 s after. Falls, fire, poison and your own damage pass through them. The lower sets' own stage IV and V powers are theirs alone.",
                             "Set-Stufe IV, Krone: Andere Spieler im Umkreis von 8 Blöcken um dich verursachen +10 %% Schaden (ein goldener Funke zeigt einen verstärkten Treffer). Set-Stufe V, Vier Siegel: Vier Reichssiegel umkreisen dich; jedes fängt einen Treffer eines anderen ab (den Schlag oder das Geschoss eines Angreifers, den Angriff eines Bosses höchstens so weit, wie die Schutzregel gegen tödliche Einzeltreffer zulässt) und kehrt 30 s danach zurück. Stürze, Feuer, Gift und dein eigener Schaden gehen durch sie hindurch. Die eigenen Kräfte der niedrigeren Sets auf Stufe IV und V gelten nur für diese Sets.")
@@ -792,6 +797,7 @@ public final class GuideChapters {
                     .tip("resonance.tip",
                             "The tooltip shows each piece's stage and resonance. When a piece is full, a message tells you.",
                             "Der Tooltip zeigt Stufe und Resonanz jedes Teils. Ist ein Teil voll, bekommst du eine Nachricht.")
+                    .anchor("evolution_costs")
                     .h("complete", "Completing the evolution", "Die Entwicklung abschließen")
                     .p("complete.text",
                             "Put the resonating piece into its set's station with the materials below (first for stage II, then for stage III, then for stage IV):",
@@ -807,10 +813,12 @@ public final class GuideChapters {
                     .tip("complete.reset",
                             "Upgrading a piece into the next set starts its evolution over at stage I (the station warns you first), so evolve the set you are going to keep.",
                             "Wertest du ein Teil ins nächste Set auf, beginnt seine Entwicklung wieder auf Stufe I (die Station warnt dich vorher). Entwickle also das Set, das du behalten willst.")
+                    .anchor("evolution_pairs")
                     .h("pairs", "Two pieces", "Zwei Teile")
                     .p("pairs.text",
                             "Two or more pieces of a set bring its 2-piece bonus, inside a full set too; two pieces each of two sets bring both:\n\nTitan: each worn element at level I (with all four pieces the full set's element levels take over).\n\nImperial: +0.5 reach.\n\nStellar: slow falling while you sneak in the air (with all four pieces the full set's glide takes over: sneak to drop).\n\nVoid: immune to darkness.\n\nAscendant: +2 hearts.",
                             "Zwei oder mehr Teile eines Sets bringen seinen Zwei-Teile-Bonus, auch in einem vollen Set; je zwei Teile zweier Sets bringen beide:\n\nTitan: jedes getragene Element auf Stufe I (mit allen vier Teilen übernehmen die Elementstufen des vollen Sets).\n\nImperial: +0,5 Reichweite.\n\nStellar: sanft fallen, während du in der Luft schleichst (mit allen vier Teilen übernimmt das Gleiten des vollen Sets: schleichen, um zu fallen).\n\nLeere: immun gegen Dunkelheit.\n\nAufgestiegen: +2 Herzen.")
+                    .anchor("evolution_sets")
                     .h("sets", "Set stages", "Set-Stufen")
                     .p("sets.text",
                             "A full set counts as the lowest stage among its four pieces:\n\nTitan: II every element one level higher, III permanent Resistance, IV Titan Stride (a sprinting jump lands with a shockwave of your elements), V Primal Force (%s: all your elements at once).\n\nImperial: II blink 16 blocks every 4 s, III 20 every 3.2 s with a shockwave, IV 24 every 2.55 s, leaving an Afterimage that monsters chase, V 28 every 2.05 s, and %s calls two allied sentinels.\n\nStellar: II Regeneration II at night, III falling stars strike attackers, IV by day too, V the Supernova (%s).\n\nVoid: II dash every 3.2 s, III every 2.55 s, tearing through monsters, IV every 2.05 s, leaving a Void Rift, V every 1.65 s, and the Void Shroud.\n\nAscendant: from II on a farther blink and a faster dash with each stage up to stage V (as the Imperial and Void lines above), III allies near you regenerate, IV the Crown, V the Four Seals.",
@@ -856,6 +864,7 @@ public final class GuideChapters {
                     .p("abilities.multitool",
                             "Multitools: from Imperial on, sneak and right-click in the air to switch 3x3 mining on or off. From Stellar on, mining an ore makes every ore within 5 / 7 / 9 / 10 / 11 blocks glow through the rock for 5 seconds. From Void on, what you mine goes straight into your inventory.",
                             "Multiwerkzeuge: Ab Imperial schaltest du mit Schleichen und Rechtsklick in die Luft den 3×3-Abbau ein oder aus. Ab Stellar leuchten beim Abbau eines Erzes alle Erze im Umkreis von 5 / 7 / 9 / 10 / 11 Blöcken 5 Sekunden lang durch den Stein. Ab Leere landet Abgebautes direkt in deinem Inventar.")
+                    .anchor("weapon_evolution")
                     .h("evolution", "Evolution", "Entwicklung")
                     .p("evolution.text",
                             "Weapons evolve through five stages like armor. Defeat monsters with the weapon in your main hand to fill its resonance (a boss counts for everyone at the fight; a multitool also gains 2 per ore). Stage II needs 600, stage III 1,800, stage IV 4,000, stage V 8,000. Then complete the evolution where the tier's armor does, with the same materials (titan swords and battleaxes: cores of their own element and splitters of its titan; the titan multitool: any cores and any one titan's splitters; stage V at the Ascension Altar).",

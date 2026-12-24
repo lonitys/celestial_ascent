@@ -242,6 +242,7 @@ public final class Showcase {
         b2bShots();
         b3aShots();
         b3bShots();
+        c1Shots();
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
@@ -9463,6 +9464,300 @@ public final class Showcase {
         p.server.overworld().setBlock(B3A_ALTAR, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState(), 3);
         b3aKillsBefore = null;
         b3aTierBefore = null;
+    }
+
+    // ------------------------------------------------------------------ C1: stages IV and V, set bonuses 2.0
+
+    /** The five sets of the C1 shots (titan pieces in one element, frost). */
+    private static final String[][] C1_SETS = {{"titan", "frost"}, {"imperial", null}, {"stellar", null}, {"void", null}, {"ascendant", null}};
+
+    /** The player's own armour: a full set at a stage (titan pieces infused with one element each, helmet first). */
+    private static void c1Wear(ServerPlayer p, String set, int stage, String... elements) {
+        String[] pieces = {"helmet", "chestplate", "leggings", "boots"};
+        net.minecraft.world.entity.EquipmentSlot[] slots = {net.minecraft.world.entity.EquipmentSlot.HEAD, net.minecraft.world.entity.EquipmentSlot.CHEST,
+                net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET};
+        for (int i = 0; i < 4; i++) {
+            net.minecraft.world.item.ItemStack s = new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.get(
+                    ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, set + "_" + pieces[i])));
+            s.set(com.celestialascent.evolution.Stages.STAGE.get(), stage);
+            if (elements.length > 0) {
+                s.set(com.celestialascent.titans.Titans.ELEMENT.get(), com.celestialascent.titans.Element.valueOf(elements[i % elements.length].toUpperCase(java.util.Locale.ROOT)));
+            }
+            p.setItemSlot(slots[i], s);
+        }
+    }
+
+    /**
+     * Three still husks (a zombie the sun does not burn) just behind the player of the ability shots, who stands at 0 200 -6
+     * facing north: within 3 blocks of it, the Titan Stride's reach.
+     */
+    private static void c1Husks(ServerPlayer p) {
+        for (int k = -1; k <= 1; k++) cmd(p, "summon husk " + (k * 1.8) + " 200 -4 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b}");
+    }
+
+    /** The husks of the ability shots near the player. */
+    private static List<net.minecraft.world.entity.monster.Zombie> c1Targets(ServerPlayer p) {
+        return p.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.monster.Zombie.class, p.getBoundingBox().inflate(12));
+    }
+
+    /**
+     * The camera player's body turned to {@code bodyYaw} on the client (client thread), the head and the view as they are:
+     * within 50 degrees of the head a standing player's body stays where it is put (LivingEntity.tickHeadTurn). Logged with
+     * the player's age, which turns the Four Seals' orbit 3 degrees a tick.
+     */
+    private static void c1Body(float bodyYaw, String shot) {
+        var pl = Minecraft.getInstance().player;
+        if (pl == null) return;
+        pl.yBodyRot = bodyYaw;
+        pl.yBodyRotO = bodyYaw;
+        com.mojang.logging.LogUtils.getLogger().info("[Showcase] c1 {}: body yaw {}, head yaw {}, age {}", shot, bodyYaw, pl.getYHeadRot(), pl.tickCount);
+    }
+
+    /** Opens a station set in front of the player (as openGui does) with these stacks in its slots: the base first, then the materials. */
+    private static void c1Station(ServerPlayer p, String block, net.minecraft.world.item.ItemStack... stacks) {
+        p.closeContainer();
+        cmd(p, "clear @s");
+        BlockPos at = new BlockPos(0, 200, 2);
+        if (p.serverLevel().getBlockEntity(at) instanceof com.celestialascent.core.station.StationBlockEntity old) old.items.clearContent(); // no drop
+        p.serverLevel().setBlockAndUpdate(at, BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, block)).defaultBlockState());
+        if (p.serverLevel().getBlockEntity(at) instanceof com.celestialascent.core.station.StationBlockEntity st) {
+            st.items.clearContent();
+            for (int i = 0; i < stacks.length; i++) st.items.setItem(i, stacks[i]);
+        }
+        cmd(p, "tp @s 0 200 0 0 30");
+        p.serverLevel().getBlockState(at).useWithoutItem(p.serverLevel(), p, new BlockHitResult(Vec3.atCenterOf(at), Direction.NORTH, at, false));
+    }
+
+    /** The mouse over the open station screen's first material slot (client thread): its ghost's tooltip and hover highlight. */
+    private static void c1HoverFirstMaterial() {
+        if (!(Minecraft.getInstance().screen instanceof StationScreen screen)) return;
+        int[] slot = screen.getMenu().type.mats[0];
+        b2bMouse(screen.getGuiLeft() + slot[0] + 8, screen.getGuiTop() + slot[1] + 8);
+    }
+
+    /**
+     * C1: every set at stages III, IV and V, front and back, by day and at night (the stage V glow), the titan's four
+     * elements at V, and the Void helmet's shard ring up close at two moments of its turn; the ten new set abilities on
+     * the player (the Crown's spark from a second, fake player's hit; the Four Seals at the chest, their orbit in world
+     * space while the body turns, a spent seal's flash); a station's next cost (the ghosts, a slot's choices in turn, a
+     * ghost's tooltip), the upgrade's reset warning and JEI's stage IV page; the weapons at stages III to V and the wall of
+     * every sprite at every stage; the Codex's evolution, weapons and set stage pages in English and German, each anchor's
+     * spread and the next (the paragraphs run on). Every shot is named c1_*, so -PshowcaseOnly="c1_.*" runs exactly these.
+     */
+    private static void c1Shots() {
+        // The stage: back in the Overworld over the platform first (its chunks load), then the platform cleared and laid in
+        // deepslate, longer to the north, where the Imperial blink and the Void dash land.
+        STEPS.add(new Step(60, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "gamemode creative");
+            cmd(p, "execute in minecraft:overworld run tp @s 0 202 -8 0 0");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        step(40, null, 0, 0, "kill @e[type=!minecraft:player]", "fill -24 200 -32 24 212 -13 minecraft:air", "fill -24 200 -12 24 212 24 minecraft:air",
+                "fill -24 199 -32 24 199 24 minecraft:polished_deepslate", "effect clear @s", "clear @s", "time set 6000", "weather clear", "tp @s 0 202 -8 0 0");
+        // Every set at stages III, IV and V, front and back, by day and at night (the stage V glow)
+        for (String time : new String[]{"6000", "18000"}) {
+            String suffix = time.equals("6000") ? "" : "_night";
+            for (String[] set : C1_SETS) {
+                step(40, "c1_armor_" + set[0] + "_345" + suffix, 0, 8, CLEAR, "time set " + time, stagedStand(-2.2, set[0], set[1], 3),
+                        stagedStand(0, set[0], set[1], 4), stagedStand(2.2, set[0], set[1], 5), "tp @s 0 201.3 -8.6 0 8");
+                step(25, "c1_armor_" + set[0] + "_345_back" + suffix, 180, 8, "tp @s 0 201.3 -1.4 180 8");
+            }
+            // the titan's four elements at stage V
+            step(40, "c1_armor_titan_elements_5" + suffix, 0, 8, CLEAR, "time set " + time, stagedStand(-3.3, "titan", "frost", 5),
+                    stagedStand(-1.1, "titan", "tide", 5), stagedStand(1.1, "titan", "storm", 5), stagedStand(3.3, "titan", "magma", 5),
+                    "tp @s 0 201.3 -9.4 0 8");
+        }
+        // The Void helmet's spinning shard ring up close, from behind, 2 blocks off and a little above it (the ring passes
+        // through the crown's shards on purpose), at two moments 4 ticks apart: the ring turns once in 3 s, 24 degrees in
+        // 4 ticks, about half the 45 degrees between two shards.
+        step(30, "c1_armor_void_ring_1", 142.4f, 6, CLEAR, "time set 6000", stagedStand(0, "void", null, 5), "tp @s 1.22 200.38 -3.42 142.4 6");
+        step(4, "c1_armor_void_ring_2", 142.4f, 6, "tp @s 1.22 200.38 -3.42 142.4 6");
+        // The ten abilities, each on the player (third person, from the front), by day but for the Four Seals
+        step(20, null, 0, 0, CLEAR, "time set 6000", "gamemode survival", "effect give @s minecraft:resistance 600 4 true", "tp @s 0 200 -6 180 10");
+        step(30, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
+            c1Wear(p, "titan", 4, "frost", "tide", "storm", "magma");
+            c1Husks(p);
+        });
+        step(4, "c1_ability_titan_stride", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+            p.setSprinting(true);
+            p.causeFallDamage(1.25f, 1f, p.damageSources().fall()); // a sprinting jump's landing (LivingFallEvent)
+        });
+        step(6, "c1_ability_primal_force", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+            c1Wear(p, "titan", 5, "frost", "tide", "storm", "magma");
+            com.celestialascent.armor.ArmorSets.onKey(p, 1);
+        });
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
+            cmd(p, CLEAR);
+            cmd(p, "effect clear @s minecraft:resistance"); // a hit must land from here on (the Daylight Stars come from one)
+            cmd(p, "tp @s 0 200 -6 180 10");
+            c1Wear(p, "imperial", 4);
+            c1Husks(p);
+            for (var z : c1Targets(p)) z.setTarget(p);
+        });
+        step(3, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
+            p.setXRot(13); // the floor about 7 blocks ahead: the image stays at the start, the player lands beyond it
+            com.celestialascent.armor.ArmorSets.onKey(p, 0);
+            p.setXRot(10);
+        });
+        // the view turned 35 degrees and raised (the camera in front of the face goes up): the image at the blink's start
+        // no longer stands hidden right behind the player
+        step(6, "c1_ability_afterimage", 145, -15, CameraType.THIRD_PERSON_FRONT, p -> cmd(p, "tp @s ~ ~ ~ 145 -15"));
+        step(14, "c1_ability_imperial_command", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+            c1Wear(p, "imperial", 5);
+            com.celestialascent.armor.ArmorSets.onKey(p, 1);
+        });
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
+            cmd(p, CLEAR);
+            cmd(p, "tp @s 0 200 -6 180 10");
+            c1Wear(p, "stellar", 4);
+            c1Husks(p);
+        });
+        step(7, "c1_ability_daylight_stars", 180, 10, CameraType.THIRD_PERSON_FRONT, p ->
+                c1Targets(p).stream().findFirst().ifPresent(z -> p.hurt(p.damageSources().mobAttack(z), 1)));
+        step(4, "c1_ability_supernova", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+            c1Wear(p, "stellar", 5);
+            com.celestialascent.armor.ArmorSets.onKey(p, 0);
+        });
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
+            cmd(p, CLEAR);
+            cmd(p, "tp @s 0 200 -6 180 10");
+            cmd(p, "effect give @s minecraft:resistance 600 4 true");
+            c1Wear(p, "void", 4);
+            c1Husks(p);
+        });
+        step(8, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
+            p.setXRot(-10);
+            com.celestialascent.armor.ArmorSets.onKey(p, 0);
+        });
+        // the dash landed: the view turned and raised, so the rift at its start (and the husks it pulls) show beside the player
+        step(5, "c1_ability_void_rift", 140, -25, CameraType.THIRD_PERSON_FRONT, p -> cmd(p, "tp @s ~ ~ ~ 140 -25"));
+        step(12, "c1_ability_void_shroud", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+            cmd(p, "tp @s 0 200 -6 180 10");
+            c1Wear(p, "void", 5);
+            com.celestialascent.armor.ArmorSets.syncBonuses(p);
+            p.removeEffect(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE);
+            p.getPersistentData().getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG).remove(com.celestialascent.abyss.VoidAbilities.SHROUD_KEY);
+            p.hurt(p.damageSources().generic(), 1000);
+        });
+        step(18, "c1_ability_void_shroud_2", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {});
+        // 40 ticks: the Void Rift (2 s, where the player stands again) is closed by the Crown's shot, also in a filtered
+        // tour that skips the Shroud's shots
+        step(40, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
+            cmd(p, CLEAR);
+            cmd(p, "tp @s 0 200 -6 180 10");
+            c1Wear(p, "ascendant", 4);
+            c1Husks(p);
+        });
+        // The Crown: a second player (a FakePlayer) beside the wearer hits a husk; the gold spark shows at the husk (sent under
+        // the wearer, whom the camera's client tracks: a FakePlayer is in no level's player list and nobody tracks it).
+        step(3, "c1_ability_crown", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+            var ally = net.neoforged.neoforge.common.util.FakePlayerFactory.get(p.serverLevel(),
+                    new com.mojang.authlib.GameProfile(java.util.UUID.nameUUIDFromBytes("c1_crown_ally".getBytes(java.nio.charset.StandardCharsets.UTF_8)), "c1_crown_ally"));
+            ally.moveTo(p.getX() + 1.5, p.getY(), p.getZ());
+            c1Targets(p).stream().findFirst().ifPresent(z -> z.hurt(ally.damageSources().playerAttack(ally), 4));
+        });
+        // The Four Seals at night: at the chest; then their orbit in world space, the view held while the body turns 45
+        // degrees (the seals move on by the orbit's pace only, 18 degrees in the 6 ticks between the frames); then a husk's
+        // blow spends one: its flash, and 8 ticks on three seals left.
+        step(30, "c1_ability_four_seals", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+            cmd(p, "time set 18000");
+            cmd(p, "tp @s 0 200 -6 180 10");
+            c1Wear(p, "ascendant", 5);
+        });
+        step(10, "c1_ability_four_seals_world_1", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> client(() -> c1Body(180, "c1_ability_four_seals_world_1 (shot 10 ticks on)")));
+        step(6, "c1_ability_four_seals_world_2", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> client(() -> c1Body(135, "c1_ability_four_seals_world_2 (shot 6 ticks on)")));
+        step(3, "c1_ability_four_seals_hit", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {
+            client(() -> c1Body(180, "c1_ability_four_seals_hit"));
+            c1Targets(p).stream().findFirst().ifPresent(z -> p.hurt(p.damageSources().mobAttack(z), 5));
+        });
+        step(8, "c1_ability_four_seals_hit_2", 180, 10, CameraType.THIRD_PERSON_FRONT, p -> {});
+        step(10, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, CLEAR);
+            for (net.minecraft.world.entity.EquipmentSlot slot : new net.minecraft.world.entity.EquipmentSlot[]{net.minecraft.world.entity.EquipmentSlot.HEAD,
+                    net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.LEGS, net.minecraft.world.entity.EquipmentSlot.FEET}) {
+                p.setItemSlot(slot, net.minecraft.world.item.ItemStack.EMPTY);
+            }
+            cmd(p, "gamemode creative");
+            cmd(p, "effect clear @s");
+            cmd(p, "time set 6000");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        });
+        // A station's next cost: an Imperial chestplate at stage III, ready, in the Imperial Forge with its material slots
+        // empty: stage IV's cost dimmed with its counts, the splitter slot showing each listed boss's in turn (a second
+        // frame a second later), then the mouse over that slot: the ghost's tooltip, the hover highlight over the ghost.
+        STEPS.add(new Step(10, p -> c1Station(p, "imperial_forge", com.celestialascent.evolution.EvolutionCosts.sample(
+                com.celestialascent.empire.Empire.CHESTPLATE.get(), null, 3)), null, 0, 30, CameraType.FIRST_PERSON));
+        // the mouse off the screen once it is open (opening a screen centres the mouse)
+        STEPS.add(new Step(20, p -> client(() -> b2bMouse(0, 0)), "c1_station_ghosts_1", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(20, p -> {}, "c1_station_ghosts_2", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(Showcase::c1HoverFirstMaterial), "c1_station_ghost_tooltip", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(20, p -> {}, "c1_station_ghost_tooltip_2", 0, 30, CameraType.FIRST_PERSON));
+        // The upgrade's warning: a Void helmet at stage IV in the Ascension Altar with the Void to Ascendant upgrade's
+        // materials (the piece would start over at stage I): the amber line under the slots.
+        STEPS.add(new Step(10, p -> {
+            net.minecraft.world.item.ItemStack helmet = new net.minecraft.world.item.ItemStack(com.celestialascent.abyss.Abyss.VOID_HELMET.get());
+            helmet.set(com.celestialascent.evolution.Stages.STAGE.get(), 4);
+            c1Station(p, "ascension_altar", helmet, new net.minecraft.world.item.ItemStack(com.celestialascent.abyss.Abyss.PRIMORDIAL_CORE.get()),
+                    new net.minecraft.world.item.ItemStack(com.celestialascent.stars.Stars.STAR_CORE.get()),
+                    new net.minecraft.world.item.ItemStack(com.celestialascent.abyss.Abyss.VOID_ESSENCE.get(), 16));
+        }, null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(20, p -> client(() -> b2bMouse(0, 0)), "c1_station_reset_warning", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> {
+            p.closeContainer(); // before its 30 s run the upgrade would make
+            cmd(p, "setblock 0 200 2 minecraft:air");
+            cmd(p, "clear @s");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        // JEI's page of the Imperial Forge's stage IV evolution (the chestplate's): its splitter slot cycles the listed bosses
+        if (net.neoforged.fml.ModList.get().isLoaded("jei")) c1Jei();
+        // The weapons' stages III to V and the wall of every stage
+        WeaponShowcase.c1Build();
+        // The Codex, English then German
+        for (String[] sp : new String[][]{{"evolution", null}, {"evolution", "evolution_costs"}, {"evolution", "evolution_pairs"}, {"evolution", "evolution_sets"},
+                {"weapons", "weapon_evolution"}, {"titans", "titan_stages"}, {"empire", "imperial_stages"}, {"stars", "stellar_stages"},
+                {"abyss", "void_stages"}, {"ascendant", "ascendant_stages"}}) {
+            String shot = "c1_codex_" + (sp[1] == null ? sp[0] : sp[1]);
+            codex(shot, null, sp[0], sp[1]);
+            c1CodexNext(shot + "_next");
+            if (sp[1] != null && C1_LONG.contains(sp[1])) c1CodexNext(shot + "_next_2");
+        }
+        for (String[] sp : new String[][]{{"evolution", null}, {"evolution", "evolution_costs"}, {"evolution", "evolution_pairs"}, {"evolution", "evolution_sets"},
+                {"weapons", "weapon_evolution"}, {"ascendant", "ascendant_stages"}}) {
+            String shot = "c1_codex_" + (sp[1] == null ? sp[0] : sp[1]) + "_de";
+            germanCodex(shot, () -> GuideScreen.open(sp[0], sp[1]));
+            c1CodexNext(shot + "_next");
+            if (sp[1] != null && C1_LONG.contains(sp[1])) c1CodexNext(shot + "_next_2");
+        }
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** The Codex sections whose paragraphs run over two more spreads: the costs list and the set stages. */
+    private static final java.util.Set<String> C1_LONG = java.util.Set.of("evolution_costs", "evolution_sets");
+
+    /** The open Codex turned one spread on (client thread), as the right arrow key turns it: the rest of a section. */
+    private static void c1CodexNext(String shot) {
+        STEPS.add(new Step(25, p -> client(() -> {
+            if (Minecraft.getInstance().screen instanceof GuideScreen g) g.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT, 0, 0);
+        }), shot, 0, 30, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * JEI's page of the Imperial Forge's stage IV evolution (the Imperial chestplate's, from stage III), its splitter slot
+     * cycling the two listed bosses' splitters: two frames a second apart, the mouse off the page. Only called with JEI loaded.
+     */
+    private static void c1Jei() {
+        STEPS.add(new Step(20, p -> client(() -> com.celestialascent.compat.jei.JeiShowcase.showStationExamples(com.celestialascent.empire.Empire.FORGE,
+                ex -> ex.base().is(com.celestialascent.empire.Empire.CHESTPLATE.get()) && com.celestialascent.evolution.Stages.stage(ex.base()) == 3)),
+                null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(20, p -> client(() -> b2bMouse(0, 0)), "c1_jei_imperial_forge_iv_1", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(20, p -> {}, "c1_jei_imperial_forge_iv_2", 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
     }
 
     // ------------------------------------------------------------------ the Storm Titan (Titans lane)

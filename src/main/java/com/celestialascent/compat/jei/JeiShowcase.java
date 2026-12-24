@@ -50,6 +50,14 @@ public final class JeiShowcase {
         showIn(runtime == null ? null : runtime.getRecipeManager().getRecipeCategory(StationCategory.type(type)), result);
     }
 
+    /** One station's recipes that {@code which} accepts, on its tab: the page of a chosen example (one evolution step's, say). */
+    public static void showStationExamples(StationType type, Predicate<StationRecipe.Example> which) {
+        if (runtime == null) return;
+        IRecipeCategory<StationRecipe.Example> category = runtime.getRecipeManager().getRecipeCategory(StationCategory.type(type));
+        List<StationRecipe.Example> recipes = runtime.getRecipeManager().createRecipeLookup(StationCategory.type(type)).get().filter(which).toList();
+        if (category != null && !recipes.isEmpty()) runtime.getRecipesGui().showRecipes(category, recipes, List.of());
+    }
+
     /** Like pressing R on a boss drop, opened on the summoning tab. */
     public static void showSummonsOf(ItemStack drop) {
         showIn(runtime == null ? null : runtime.getRecipeManager().getRecipeCategory(SummonCategory.TYPE), drop);
