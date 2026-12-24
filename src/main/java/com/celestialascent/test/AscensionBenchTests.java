@@ -2,6 +2,7 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorStages;
+import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.ascension.OneShotCap;
 import com.celestialascent.boss.difficulty.BossReference;
@@ -9,15 +10,29 @@ import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
+import com.celestialascent.titans.Element;
+import com.celestialascent.titans.FrostTitan;
+import com.celestialascent.titans.TitanArmorItem;
+import com.celestialascent.titans.Titans;
+import com.celestialascent.weapons.BossCounters;
+import com.celestialascent.weapons.CelestialWeapon;
+import com.celestialascent.weapons.WeaponKind;
+import com.celestialascent.weapons.Weapons;
 import com.mojang.logging.LogUtils;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -27,7 +42,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 
 /**
  * The tier bench (B2a spec §4, Bench), run only with {@code -Pbench}: every boss's Standard solo fight at tiers II to V
@@ -38,9 +52,10 @@ import java.util.Map;
  * <b>The goal</b> (spec §1): with gear a player realistically has at that tier, a tier V fight lasts at most {@link #GOAL}
  * x its tier I fight (Standard, solo; tier I is the boss's target length in {@link BossReference}, which BenchTests holds
  * within 10 % of the median). Each tier is fought with gear of its own stage ({@link #gearStage}: tier V with stage V
- * gear), and tier V's ratio is checked against the goal ({@link #goalChecked}). Every tier is held to {@link #STRETCH}:
- * its fight may grow no more
- * than its health does (better gear only shortens it), so its adds, hazards and rage never drag it out.
+ * gear), and tier V's ratio is checked against the goal and against <b>the floor</b> (C1, spec §6.4): with stage V gear a
+ * tier V fight still lasts at least {@link #RATIO_FLOOR} x its tier I fight ({@link #goalChecked}). Tiers II to IV are
+ * logged only. Every tier is held to {@link #STRETCH}: its fight may grow no more than its health does (better gear only
+ * shortens it), so its adds, hazards and rage never drag it out.
  * <p>
  * Log, one line per tier fight (BALANCE.md "Tier bench" reads it; {@code stretch} is the ratio over the health factor,
  * held to {@link #STRETCH}):
@@ -63,7 +78,7 @@ public final class AscensionBenchTests {
      */
     static final double STRETCH = 1.15;
     /** The floor (C1, spec §6.4): a tier V fight with stage V gear lasts at least this many times its tier I fight. */
-    static final double FLOOR = 1.0;
+    static final double RATIO_FLOOR = 1.0;
     static final List<AscensionTier> TIERS = List.of(AscensionTier.II, AscensionTier.III, AscensionTier.IV, AscensionTier.V);
     /** The batch of {@link #tierPresetStagesTheGear}: a boss and a player of its own, so nobody else's gear or count. */
     static final String GEAR = "b2a_bench_gear";
@@ -99,7 +114,7 @@ public final class AscensionBenchTests {
         int target = BossReference.row(r.boss()).targetTicks();
         double ratio = (double) r.fightTicks() / target;
         String goal = tier != AscensionTier.V ? "-" : (ratio <= GOAL ? "met" : "missed") + (goalChecked(tier) ? "" : "(recorded)");
-        String floor = tier != AscensionTier.V ? "-" : (ratio >= FLOOR ? "ok" : "under") + (goalChecked(tier) ? "" : "(recorded)");
+        String floor = tier != AscensionTier.V ? "-" : (ratio >= RATIO_FLOOR ? "ok" : "under") + (goalChecked(tier) ? "" : "(recorded)");
         log.info(String.format(Locale.ROOT,
                 "%s boss=%s tier=%s stage=%d median=%d tierI=%d ratio=%.3f health=x%.2f stretch=%.3f damage=x%.2f goal=%s floor=%s",
                 LOG_TIER, r.boss(), tier.roman(), gearStage(tier), r.fightTicks(), target, ratio, tier.health(),
@@ -117,7 +132,10 @@ public final class AscensionBenchTests {
         return Math.min(t.number, ArmorStages.MAX_STAGE);
     }
 
-    /** Whether the goal is checked, not only recorded: tier V, fought with gear of its own stage (C's stage V). */
+    /**
+     * Whether the goal ({@link #GOAL}) and the floor ({@link #RATIO_FLOOR}) are checked, not only recorded: tier V, fought
+     * with gear of its own stage (C's stage V).
+     */
     static boolean goalChecked(AscensionTier t) {
         return t == AscensionTier.V && gearStage(t) >= t.number;
     }
@@ -133,9 +151,9 @@ public final class AscensionBenchTests {
             return String.format(Locale.ROOT, "%d fight ticks against tier I's %d (x%.2f): the goal is at most x%.2f",
                     ticks, target, ratio, GOAL);
         }
-        if (goalChecked(t) && ratio < FLOOR - 1e-9) {
+        if (goalChecked(t) && ratio < RATIO_FLOOR - 1e-9) {
             return String.format(Locale.ROOT, "%d fight ticks against tier I's %d (x%.2f): the floor is at least x%.2f",
-                    ticks, target, ratio, FLOOR);
+                    ticks, target, ratio, RATIO_FLOOR);
         }
         return null;
     }
@@ -147,9 +165,11 @@ public final class AscensionBenchTests {
             h.assertTrue(AscensionTier.DEFAULT_DAMAGE.get(i) > AscensionTier.DEFAULT_HEALTH.get(i),
                     TIERS.get(i) + ": damage rises faster than health (spec §1)");
         }
+        // the bench's shape: tiers II to V, each boss's fights at every one and its survey, so tier V's checks run
+        CoreTests.eq(h, List.of(AscensionTier.II, AscensionTier.III, AscensionTier.IV, AscensionTier.V), TIERS, "the tiers the bench fights");
+        CoreTests.eq(h, BossReference.BOSSES.size() * (TIERS.size() + 1), tierBench().size(), "every boss at every tier, and its survey");
         CoreTests.eq(h, 2, gearStage(AscensionTier.II), "tier II: stage II gear");
         CoreTests.eq(h, Math.min(5, ArmorStages.MAX_STAGE), gearStage(AscensionTier.V), "tier V: the highest stage there is");
-        CoreTests.eq(h, ArmorStages.MAX_STAGE >= 5, goalChecked(AscensionTier.V), "the goal is checked once a stage V exists");
         h.assertFalse(goalChecked(AscensionTier.IV), "the goal is tier V's");
         CoreTests.eq(h, AscensionTier.III, BenchCompat.tierOf(BenchCompat.tierPreset(AscensionTier.III)), "a tier preset names its tier");
         for (String plain : List.of("standard", "finale", "hard_tough", "standard_t", "standard_t9", "standard_t3x")) {
@@ -180,7 +200,9 @@ public final class AscensionBenchTests {
      * A tier preset's gear ({@link BenchCompat#prepare}): every evolving item the attacker wears or holds goes to the tier's
      * stage through the STAGE component, so its damage and armor rise by that stage's bonuses (Weapons, ArmorStages), the
      * boss's gear scaling stays x1 (the score counts every item at stage I) and the boss stands at the tier under
-     * Standard. The Sentinel Construct's row: Titan weapons and armor, all of them evolving, toughness under its cap.
+     * Standard. The Sentinel Construct's row: Titan weapons and armor, all of them evolving, toughness under its cap; no
+     * titan, so it keeps its own items and elements (only a titan's row changes into Titan gear of one element, C1
+     * amendment 3).
      */
     @GameTest(template = CoreTests.FLOOR, batch = GEAR)
     public static void tierPresetStagesTheGear(GameTestHelper h) {
@@ -198,9 +220,14 @@ public final class AscensionBenchTests {
             for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
                 gear.add(p.getItemBySlot(slot));
             }
-            for (ItemStack s : gear) {
+            List<BossReference.Gear> own = new ArrayList<>(row.weapons());
+            own.addAll(row.armor());
+            for (int i = 0; i < gear.size(); i++) {
+                ItemStack s = gear.get(i);
                 h.assertTrue(ArmorStages.evolves(s), s + " evolves");
                 CoreTests.eq(h, 2, ArmorStages.stage(s), s + " at the tier's stage");
+                CoreTests.eq(h, own.get(i).id(), BuiltInRegistries.ITEM.getKey(s.getItem()).toString(), "the row's own item");
+                CoreTests.eq(h, own.get(i).element(), s.get(Titans.ELEMENT.get()), s + ": the row's own element");
             }
             DifficultyWiringTests.near(h, damage + 1, p.getAttributeValue(Attributes.ATTACK_DAMAGE), 1e-9, "the sword at stage II: +1 damage");
             DifficultyWiringTests.near(h, armor + 4, p.getAttributeValue(Attributes.ARMOR), 1e-9, "four pieces at stage II: +1 armor each");
@@ -220,43 +247,59 @@ public final class AscensionBenchTests {
     /** The batch of {@link #titanRowsWearTitanGearFromTierII}: a boss and a player of its own. */
     static final String TITAN_GEAR = "c1_bench_gear";
 
+    /** The four titans, whose rows fight in Titan gear from tier II (C1 amendment 3). */
+    static final List<String> TITANS = List.of("frost_titan", "tide_titan", "storm_titan", "magma_titan");
+
+    /** An item's level of an enchantment. */
+    static int level(GameTestHelper h, ItemStack s, ResourceKey<Enchantment> enchantment) {
+        return s.getEnchantmentLevel(h.getLevel().registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(enchantment));
+    }
+
     /**
      * C1 amendment 3: from tier II a titan's row fights in the Titan set and with a titan sword and battleaxe, all of an
      * element neutral for that titan (the Frost Titan: tide), at the tier's stage, with the row's Sharpness and Protection;
-     * a plain preset (tier I, B1's bench) keeps the row's netherite.
+     * a plain preset (tier I, B1's bench) keeps the row's netherite. Each titan's element is neither its weakness nor its
+     * resistance in BossCounters.COUNTERS, and every other boss of the bench has none, so its row keeps its own gear
+     * ({@link #tierPresetStagesTheGear} checks the Sentinel Construct's).
      */
     @GameTest(template = CoreTests.FLOOR, batch = TITAN_GEAR)
     public static void titanRowsWearTitanGearFromTierII(GameTestHelper h) {
         BossReference.Row row = BossReference.row("frost_titan");
-        com.celestialascent.titans.FrostTitan boss = h.spawn(com.celestialascent.titans.Titans.FROST_TITAN.get(), DifficultyWiringTests.AT);
+        FrostTitan boss = h.spawn(Titans.FROST_TITAN.get(), DifficultyWiringTests.AT);
         boss.setNoAi(true);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
         try {
             BenchGear.equip(p, row);
             BenchCompat.prepare(boss, "standard");
-            h.assertTrue(p.getItemBySlot(EquipmentSlot.CHEST).is(net.minecraft.world.item.Items.NETHERITE_CHESTPLATE), "tier I: the row's netherite");
+            h.assertTrue(p.getItemBySlot(EquipmentSlot.CHEST).is(Items.NETHERITE_CHESTPLATE), "tier I: the row's netherite");
             BenchGear.equip(p, row);
             BenchCompat.prepare(boss, BenchCompat.tierPreset(AscensionTier.II));
             for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
                 ItemStack s = p.getItemBySlot(slot);
-                h.assertTrue(s.getItem() instanceof com.celestialascent.titans.TitanArmorItem, slot + ": a titan piece");
-                CoreTests.eq(h, com.celestialascent.titans.Element.TIDE, com.celestialascent.titans.TitanArmorItem.element(s), slot + ": tide, neutral for the Frost Titan");
+                h.assertTrue(s.getItem() instanceof TitanArmorItem, slot + ": a titan piece");
+                CoreTests.eq(h, Element.TIDE, TitanArmorItem.element(s), slot + ": tide, neutral for the Frost Titan");
                 CoreTests.eq(h, 2, ArmorStages.stage(s), slot + ": at the tier's stage");
+                CoreTests.eq(h, row.protection(), level(h, s, Enchantments.PROTECTION), slot + ": the row's Protection");
             }
             ItemStack sword = p.getInventory().getItem(0), axe = p.getInventory().getItem(1);
-            h.assertTrue(sword.is(com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.TITAN, com.celestialascent.weapons.WeaponKind.SWORD).get())
-                    && axe.is(com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.TITAN, com.celestialascent.weapons.WeaponKind.BATTLEAXE).get()),
+            h.assertTrue(sword.is(Weapons.get(SetId.TITAN, WeaponKind.SWORD).get()) && axe.is(Weapons.get(SetId.TITAN, WeaponKind.BATTLEAXE).get()),
                     "a titan sword and battleaxe");
-            CoreTests.eq(h, com.celestialascent.titans.Element.TIDE, com.celestialascent.weapons.CelestialWeapon.element(sword), "the sword: tide");
-            CoreTests.eq(h, 2, ArmorStages.stage(sword), "the sword at the tier's stage");
-            CoreTests.eq(h, row.sharpness(), sword.getEnchantmentLevel(h.getLevel().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
-                    .getHolderOrThrow(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS)), "the row's Sharpness");
-            CoreTests.eq(h, Map.of(com.celestialascent.titans.Element.FROST, com.celestialascent.titans.Element.TIDE,
-                    com.celestialascent.titans.Element.TIDE, com.celestialascent.titans.Element.FROST), Map.of(
-                    com.celestialascent.titans.Element.FROST, BenchCompat.neutralElement("frost_titan"),
-                    com.celestialascent.titans.Element.TIDE, BenchCompat.neutralElement("tide_titan")), "frost's and tide's neutral elements");
-            CoreTests.eq(h, List.of(com.celestialascent.titans.Element.FROST, com.celestialascent.titans.Element.TIDE),
-                    List.of(BenchCompat.neutralElement("storm_titan"), BenchCompat.neutralElement("magma_titan")), "storm's and magma's");
+            for (ItemStack w : List.of(sword, axe)) {
+                CoreTests.eq(h, Element.TIDE, CelestialWeapon.element(w), w + ": tide");
+                CoreTests.eq(h, 2, ArmorStages.stage(w), w + " at the tier's stage");
+                CoreTests.eq(h, row.sharpness(), level(h, w, Enchantments.SHARPNESS), w + ": the row's Sharpness");
+            }
+            CoreTests.eq(h, List.of(Element.TIDE, Element.FROST, Element.FROST, Element.TIDE),
+                    TITANS.stream().map(BenchCompat::neutralElement).toList(), "the titans' neutral elements (frost, tide, storm, magma)");
+            for (String titan : TITANS) {
+                BossCounters.Counter c = BossCounters.COUNTERS.get(titan);
+                Element e = BenchCompat.neutralElement(titan);
+                h.assertTrue(c != null && !c.weakElements().contains(e) && !c.resists().contains(e),
+                        titan + ": " + e + " is neither its weakness nor its resistance (" + c + ")");
+            }
+            for (String other : BossReference.BOSSES) {
+                if (!TITANS.contains(other)) CoreTests.eq(h, null, BenchCompat.neutralElement(other), other + ": no titan, no neutral element");
+            }
         } finally {
             CoreTests.cleanUp(h, boss, p);
         }

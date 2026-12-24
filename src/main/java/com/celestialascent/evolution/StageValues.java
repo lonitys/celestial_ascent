@@ -31,15 +31,16 @@ public final class StageValues {
      * A sword's or battleaxe's attack damage, per weapon family (the tier it belongs to: titan, imperial, stellar, void,
      * ascendant). Stages I to III add the same in every family; IV and V may differ per family (the tier bench tunes them,
      * decision D.2), each family rising (III < IV < V, V at most {@link #WEAPON_DAMAGE_CAP}), and a later family's weapon
-     * at stage V never dealing less than an earlier family's (its base damage plus this). The bench's values: imperial
-     * +4 / +6, which brings the Celestials' tier V fights to its goal, stellar +4 / +5, so that a stellar weapon still deals
-     * at least an imperial one, and the spec's +3 / +4 for the others.
+     * at stage V never dealing less than an earlier family's (its base damage plus this). The values: imperial +4 / +6,
+     * which brings the Celestials' tier V fights to the bench's goal, stellar +4 / +5, so that a stellar weapon still deals
+     * at least an imperial one, void +4 / +5, so that a void weapon at stage V deals more than both (a sword 17, a
+     * battleaxe 19; no bench row fights with one), and the spec's +3 / +4 for titan and ascendant.
      */
     private static final Map<SetId, int[]> WEAPON_DAMAGE = new EnumMap<>(Map.of(
             SetId.TITAN, new int[]{0, 1, 2, 3, 4},
             SetId.IMPERIAL, new int[]{0, 1, 2, 4, 6},
             SetId.STELLAR, new int[]{0, 1, 2, 4, 5},
-            SetId.VOID, new int[]{0, 1, 2, 3, 4},
+            SetId.VOID, new int[]{0, 1, 2, 4, 5},
             SetId.ASCENDANT, new int[]{0, 1, 2, 3, 4}));
     /** The most stage V may add to a weapon's damage (decision D.2's bound). */
     public static final int WEAPON_DAMAGE_CAP = 8;

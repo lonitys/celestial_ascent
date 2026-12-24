@@ -4536,8 +4536,8 @@ The runs were on `10cfd2a4` (the Task 18 review fixes) with this task's changes,
   `BenchCompat.titanGear` changes the gear before the stage is set; `neutralElement` names the element.
   `AscensionBenchTests.titanRowsWearTitanGearFromTierII` pins it (batch `c1_bench_gear`, in the suite). Tier I, B1's
   bench, keeps every row's own gear.
-- **The goal and the floor** are checked at tier V only (amendment 4): x1.5 at most (`GOAL`) and x1.0 at least (`FLOOR`)
-  of the boss's tier I target. Tiers II to IV are logged (`goal=- floor=-`). Every tier is still held to `STRETCH`.
+- **The goal and the floor** are checked at tier V only (amendment 4): x1.5 at most (`GOAL`) and x1.0 at least
+  (`RATIO_FLOOR`) of the boss's tier I target. Tiers II to IV are logged (`goal=- floor=-`). Every tier is still held to `STRETCH`.
 - *Family* is the weapon family whose stage bonus the row's fight takes (`BossReference.ROWS`, and amendment 3 for the
   titans). *gearH (V)* is the gear scaling's health multiplier at the end of the tier V fights (the `[Bench]` lines'
   `gearH=`; the same in each row's fights at tiers II to V).
@@ -4573,7 +4573,15 @@ The stretch (a tier's median over the target, divided by its health factor; `STR
 | First Ascendant | 0.951 | 0.891 | 0.816 | 0.800 |
 
 - **All 55 passed.** Every tier V fight meets the goal and the floor: from x1.137 (the Frost Titan) to x1.441 (the First
-  Ascendant). The largest stretch is the Seraph's at tier II, 1.030, as in B2a.
+  Ascendant). The largest stretch is the Seraph's at tier II, 1.030: B2a's tier II value, unchanged, since stages II and
+  III did not change. B2a's largest, the Seraph's tier V 1.117 with stage III gear ("Closing runs"), is 0.780 with
+  stage V gear.
+- **Watch item, the First Ascendant's tier V:** x1.441, 4.1 % under the goal (x1.459 against this run's own tier I,
+  11893: 2.8 %). It is the median of only 5 fights (16811 to 17626; the longest is x1.464), its tier IV had one fight
+  7 % over that tier's median (16850 against 15724), and with stellar at the spec's +3 / +4 it sat at x1.494 (run 1)
+  and x1.492 (round 1). Next come the Ender Colossus, x1.423 (5.4 %), and the Astral Seraph, x1.403 (6.9 %), both
+  medians of 49 fights. The largest move seen at fixed values was 1.9 % (the Storm Titan, run 1 → round 1). A change
+  that reorders the bench (C2's perks and sockets, new bench tests) should look at these three rows first.
 - **The titan rows gain only the stage bonus and the better blade, less a little health.** The gear score counts every
   item at stage I, but a titan sword is a better weapon than the netherite reference: offense (9 + 2.5) x 1.6 = 18.4
   against the Frost and Tide Titans' rows' 16.8 (x1.095). From tier II, Standard's gear scaling (strength 0.5) therefore
@@ -4637,11 +4645,17 @@ ascendant):
 | Titan | +0 / +1 / +2 / +3 / +4 (the spec's) | 9 + 4 = 13 | 11 + 4 = 15 |
 | Imperial | +0 / +1 / +2 / +4 / +6 | 10 + 6 = 16 | 12 + 6 = 18 |
 | Stellar | +0 / +1 / +2 / +4 / +5 | 11 + 5 = 16 | 13 + 5 = 18 |
-| Void | +0 / +1 / +2 / +3 / +4 (the spec's) | 12 + 4 = 16 | 14 + 4 = 18 |
+| Void | +0 / +1 / +2 / +4 / +5 (R21, after the bench) | 12 + 5 = 17 | 14 + 5 = 19 |
 | Ascendant | +0 / +1 / +2 / +3 / +4 (the spec's) | 14 + 4 = 18 | 16 + 4 = 20 |
 
+- **The void family after the bench** (the coordinator's decision R21, from the Task 20 review): the bench left void at
+  the spec's +3 / +4, so imperial, stellar and void tied at stage V (swords 16, battleaxes 18) and stellar and void at
+  stage IV (15). Void went to +4 / +5, so the Void set's weapons climb above Imperial's and Stellar's at stage V (a
+  sword 17, a battleaxe 19; at stage IV 16 and 18) and stay under the Ascendant's (18, 20). No bench row fights with a
+  Void weapon (`BossReference.ROWS` and the titan rows' Titan gear), so no bench number moves and the bench was not run
+  again.
 - **The bounds hold:** III's +2 < IV < V ≤ +8 in every family, and at stage V each family's sword and battleaxe deal at
-  least the earlier family's (13 ≤ 16 ≤ 16 ≤ 16 ≤ 18, and 15 ≤ 18 ≤ 18 ≤ 18 ≤ 20).
+  least the earlier family's (13 ≤ 16 ≤ 16 ≤ 17 ≤ 18, and 15 ≤ 18 ≤ 18 ≤ 19 ≤ 20).
   `StageFiveTests.weaponValuesAtStagesFourAndFive` pins the table and checks every bound.
 - **The Codex** gives one row per family, since the families now differ (`weapons.evolution.gains`, EN and DE).
 - The multitool's mining speed, the weapon abilities' IV and V entries and the armour's stage numbers are the spec's,
@@ -4680,6 +4694,17 @@ Ascendant's "After the Task 25 fix".
 - **The Magma Titan's solo** is its other known cluster, 1836. The balance pass measured 1706 in run 1 and 1836 in runs
   2 and 3, and its target came from 1836. It is now −0.2 % off its target of 1840, against −7.3 % before. This task's
   own tier runs met 1836 too.
+  - **The order differed.** The last table's runs were full `^bench_` runs (B2a's closing bench, 120 tests; B3b Task
+    25, 132), this one `^bench_fight_` (66 tests), so the Magma Titan's solo test had other predecessors: the order
+    effect BALANCE knows ("Repeatability", *Order dependence*; "Closing runs", *What the order moved*).
+  - **The evidence.** All five of this task's runs that fought it (run 1, both rounds, the final run and this one,
+    under three filters: 55, 22 and 66 tests) gave the same five fights, 1823 / 1706 / 1836 / 1836 / 1849: median
+    1836, range 1706–1849, exactly the table of "Fight bench after the balance pass" (1836, 1706–1849).
+  - **Nothing in C1 reaches that fight.** Its row wears netherite with one Titan chestplate (storm), a tide titan sword
+    and a netherite axe, all at stage I: one Titan piece is no pair (and the Titan 2-piece is no attribute), the stage
+    ward starts at stage IV, the set abilities need a full set at set stage IV, and C1's boss and minion changes
+    concern only a player's allies and decoys, which the bench never makes.
+  - A full `^bench_` run (the closing's, if it runs one) is the cross-check: it should land on 1706 again.
 - **The other moves** are within their fights' known spread, of the size the order of a run moves:
   - the Sentinel Construct's and the Ender Colossus's 4-player fights, +10 ticks each;
   - the First Ascendant's solo, +11.

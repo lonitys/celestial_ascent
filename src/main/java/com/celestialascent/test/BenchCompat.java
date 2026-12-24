@@ -89,7 +89,7 @@ final class BenchCompat {
             Element neutral = neutralElement(boss.bossId().getPath());
             for (Player p : boss.participants()) {
                 if (!(p instanceof ServerPlayer sp)) continue;
-                if (neutral != null && tier.number >= 2) titanGear(sp, BossReference.row(boss.bossId().getPath()), neutral);
+                if (neutral != null) titanGear(sp, BossReference.row(boss.bossId().getPath()), neutral);
                 stageGear(sp, stage);
             }
             boss.setAscensionTier(tier);
@@ -113,7 +113,10 @@ final class BenchCompat {
     /**
      * A titan row's gear from tier II on (C1 amendment 3): the Titan set and a titan sword and battleaxe, all of the neutral
      * element, with the row's Sharpness and Protection (the gear its own drops build); the stage comes after
-     * ({@link #stageGear}).
+     * ({@link #stageGear}). The row handed to {@link BenchGear#equip} keeps the reference row's numbers (offense, armor,
+     * toughness, health, typical hit, target: a netherite row's, for the Frost and Tide Titans) while its gear is Titan:
+     * equip reads only the gear, its Sharpness and its Protection, and the boss's gear scaling and target still read the
+     * reference row itself.
      */
     static void titanGear(ServerPlayer p, BossReference.Row row, Element element) {
         List<BossReference.Gear> weapons = List.of(new BossReference.Gear("celestialascent:titan_sword", element),
