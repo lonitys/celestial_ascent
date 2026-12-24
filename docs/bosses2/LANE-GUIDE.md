@@ -19,7 +19,7 @@ moved in your worktree, search for the method or field name.
 1. [Lane coordination](#1-lane-coordination)
 2. [Order of work for one boss](#2-order-of-work-for-one-boss)
 3. [Framework API cheat sheet](#3-framework-api-cheat-sheet)
-4. [Hard rules](#4-hard-rules) (22)
+4. [Hard rules](#4-hard-rules) (25)
 5. [Animation checklist](#5-animation-checklist)
 6. [Test checklist](#6-test-checklist)
 7. [Showcase checklist](#7-showcase-checklist)
@@ -822,6 +822,12 @@ pinned by `FxPolishTests`, the gallery's `fx_gallery_polish_*`.
 - **Plain light domes by day** (`SheetPainter.dayBand`): a dome of light that stands where it swelled (without `RIM`,
   `SPHERE` or `SPREAD`) lays a band of its colour under its glow by day, as a light tube does: the Sentinel's blasts read
   violet, not as pale glass. The Herald's spreading sunburst and wind fronts keep their own look.
+- **Readable by day** (C1): an effect must read by day, under a bright sky, not only at night, and a showcase shoots it
+  by day too. The first look found three player abilities hard to see by day (fixed in `f9b5dd65`, `c495e8c6`): the
+  Afterimage's nebula pillar, the Void Rift's nebula ring and the Crown's small light dome. A ring or a disc of light
+  turns pale by day; a beam keeps its colour (the image's pillar, the rift's rim of twelve short magenta beams), a
+  `VOID` ring keeps its colour (the image's lavender ground ring), and a small light dome drawn as a `RIM` reads
+  against the sky where it is seen edge-on (the Crown's spark, over its target's head where the body hides none of it).
 
 ### 3.11 Difficulty (B1: `boss/difficulty/`)
 
@@ -1063,6 +1069,51 @@ Hard rules of the finale:
   (`ATTACKS.beat`), checked as a flier's (an island at least `FLIGHT_FLOOR` under his feet);
 - a stage-5 test on the FLOOR template needs `skyAccess = true` (§8); one on a far-origin throne needs nothing.
 
+### 3.17 Evolution 2.0, part one (C1: `evolution/`, set bonuses 2.0)
+
+Spec: `docs/superpowers/specs/2026-12-20-evolution-2-design.md` (§1, §2); decisions:
+`docs/superpowers/plans/2026-12-20-evolution-c1-decisions.md` (its "Corrections after planning" bind, "During execution"
+among them); numbers and the plan's decisions: `docs/bosses2/BALANCE.md`, "C1: Stages IV–V". Five stages for every
+armour piece and weapon; a 2-piece bonus per set; two new full-set abilities per set at set stages IV and V. No payload
+or protocol change.
+
+| Piece | What it gives |
+|---|---|
+| `evolution/Stages` | `MAX_STAGE` (5), `STAGE` and `RESONANCE` (ids `armor_stage`, `resonance`), `required` (600/1800/4000/8000), `evolve`, `asFirstStage` (the gear score's copy), `modifierId`/`isStageModifier` (`celestialascent:stage_*`), `boneStage` (a model bone's stage by its prefix) |
+| `evolution/EvolutionCosts` | `Step(station, stationBlock, mats)` per set and stage; `step`, `matsFor`, `stationFor`, `ghosts`, `resetsStage`, `sample`; `splitters(count, bosses...)` (one slot, one boss's, any of the listed), `stageFive(material)` (the Ascension Altar for every set) |
+| `evolution/StageValues` | armour, toughness, knockback and the ward per stage; weapon damage per weapon family and stage (`weaponDamage(family, stage)`); `recast(base, floor, setStage)` (x0.8 a stage); the attribute handlers read them; the bench tunes only IV/V (weapons per family: each rising, V at most `WEAPON_DAMAGE_CAP` +8, a later family's never below an earlier one's at V) |
+| `evolution/StageWard` | the stage ward (2 % / 4 % a piece at IV / V, summed), players only, at NORMAL; it lets the fixed costs through |
+| `evolution/Resonance`, `Numerals` | what a kill is worth and the kill listener; I–V |
+| `armor/ArmorSets` | `pieceCounts`, `pairedSets`, `pairAbility`, `pairBonus` (`set2_<set>_<name>`): a set's 2-piece bonus with two or more pieces, a full set's too; `syncBonuses` puts them on with the full set's; `onRespawn`, `HEALTH_ON_LOGOUT` (the bonuses and the health back after a respawn, a relog, the End) |
+| `armor/AbilityTargets` | `boss` (every CelestialBoss, `celestialascent:bosses`, `Tags.EntityTypes.BOSSES`), `ally` (a `PlayerAlly`), `decoy` (an ally monsters take as a target: the Afterimage), `monster`, `monstersNear`, `setTarget`, `dropTarget`, `dropBrainTarget` (a mob's target and, for a brain mob, its brain's attack target) |
+| `armor/PlayerAlly` | `allyOwner`, `decoy`: a player's sentinel or image |
+| `armor/PlayerFx` | `send(owner, spec)`: a player ability's Fx 2.0 effect under any owner entity but a boss, checked by `BossFx.prepare`, at most `MAX_LIFE` (60 ticks); `sentBy(owner)` for tests |
+| `armor/PlayerStamps` | `ready`, `within`, `stamp`, `clear`: a per-player game-time stamp (a cooldown, a short state), gone at logout, none when it is later than now |
+
+Rules:
+- a new stage value comes from the `STAGE` component through an attribute handler, never baked into a stack (§3.12);
+- a set's stage IV/V ability checks the worn set (`ArmorSets.fullSet(p) == <set>`), not only `ArmorStages.setStage` (rule 25);
+- its damage is the player's magic (`indirectMagic(p, p)`), once a target and hit; bosses take it through their hurt (the 8 % cap); it never pulls, pushes, blinds or fools a boss (`AbilityTargets.boss`: the mod's, vanilla's and other mods' bosses);
+- its look goes through `PlayerFx` (a test reads `sentBy`), and it reads by day as well as at night (§3.10, "Readable by day"); a listener of it is a static method of the set's ability class;
+- its cooldown, and any per-player game-time stamp, is a `PlayerStamps` (never a map of its own): cleared at logout, a stamp of a later clock counts as none (§8, "Evolution 2.0 (C1)"); what must outlive a logout or a death goes under `Player.PERSISTED_NBT_TAG` (the Void Shroud's `celestialascent:void_shroud`);
+- to set or drop a mob's target, use `AbilityTargets.setTarget`/`dropTarget`: a brain mob (a hoglin, a piglin, a breeze) targets through its brain's attack target, which `Mob.setTarget` alone does not reach; never point them at a Warden (its anger picks its target: `setTarget` refuses one);
+- a player's decoy: `BossMinion.setTarget` and `canAttack` take a player's decoy (`AbilityTargets.decoy`: the Afterimage) as well as a player or null, so a boss's minions chase the image (a shared-file change of C1); a boss never targets a player's ally (`CelestialBoss`' guard, rule 25's neighbour);
+- an entity a player's ability makes (the allied sentinel, the image) is never saved, and counts its life in game time (an expiry tick, not a count of its own ticks): one whose chunk stops ticking keeps no life for later;
+- every player defence lets the fixed costs through (`#minecraft:bypasses_effects`: the Zenith fall rescue's and the Void realm's fifth of the max health, starving) and damage that bypasses invulnerability: the stage ward, the Void Shroud's intangibility, the Four Seals, as vanilla's Resistance and Protection do;
+- a synced attachment of player state exists only while it has something to show (`removeData` otherwise; `AscendantAbilities.FOUR_SEALS`), and comes off before a change of dimension for a player without the attachment channel (`beforeTravel`): NeoForge's initial sync (login, respawn, a change of dimension) sends every synced attachment a player holds without asking the sync predicate, and a connection without the channel (a GameTest player's) throws on it;
+- a test that hurts a fresh survival player calls `Bosses2Tests.hurtable(p)` first (§8: unhurtable for its first 60 ticks);
+- a stage IV/V armour part follows rule 24: bones `stage4_`/`stage5_` after every other bone, packed by `Model.pack_banded` (stages I–III exactly as `pack()`, the IV/V cubes in a band below, the atlas height doubled), its glow through `_glowmask`, its stage V trim a 1-texel line in the set's glow colour (`mats.rim_line`; the Titan set's on its parts' own faces, `mats.edge_glow`), more than 0.05 px off every neighbouring face.
+
+The art toolkit (`tools/art/`):
+- `tools/art/proof/regen_all.sh` reruns every generator C1's art reaches (16 `exit` lines when all pass) and fails loudly (exit 1) if one fails, since a crashed generator leaves old files the hashes would call unchanged: always chain it, `bash tools/art/proof/regen_all.sh > LOG && ./gradlew runData && python -I tools/art/proof/hashes.py OUT`;
+- `tools/art/proof/hashes.py OUT` is strict: every folder it hashes must exist and be readable (a missing one stops it); it compares one working copy with itself, before and after, never two checkouts; datagen's `.cache` is left out;
+- `tools/art/armor/stage_proof.py` takes one pre-art base per set (`set=BASE`: titan=e1b91112, imperial=ecc9c807, stellar=242f5be5, void=0091372b, ascendant=84fe8330, each the commit before that set's stage IV/V art) and refuses a base whose geo already has stage IV/V bones;
+- `tools/art/armor/plane_scan.py` holds the one-sided-plane check, the coplanar check (a stage IV/V pair moving as one, planes within 0.05 px: a failure), the leg/boot pairs (a failure where both faces have texels in the overlap, else a warning) and the rest-pose warnings (head, body and legs lined up as a player standing still holds them); stage I–III's own pairs are frozen;
+- armorlib's `nudge` and `grow` move a cube or add to its inflate in the export only (the painter paints it as built, so no texel moves); `common_geo.mirror_params` mirrors a nudge for a part's other side, and `check_mirrored` (run as the module loads) checks the mirrored helpers stay symmetric;
+- `mats.rim_line(lit, spark)` draws the stage V glow lines (a line cube over a part; its `edges`, `caps`, `faces`), `mats.edge_glow` a border on a part's own faces;
+- `gen_weapons.check_ornaments` checks each tier ornament by where its pixels land, not by how many change: stage III's ornament still drawn at IV and V, every spot a later stage adds landing on a pixel;
+- `tools/art/build_all.validate()` checks every `fx_*` texture's size (a square power of two, a multiple of 16), as the block atlas needs.
+
 ---
 
 ## 4. Hard rules
@@ -1173,6 +1224,13 @@ Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in 
     (`TrialEvents.editGuarded`), but a dispenser's honeycomb or a block that weathers on its own escapes every guard, and
     the restore then keeps the changed block as the player's. Air, stone, the mod's own blocks and the blocks of rule 5
     are safe.
+24. **A stage IV or V armour part never moves a stage I–III texel** (C1). Its bones are named `stage4_`/`stage5_`, come
+    after every other bone (`armorlib.check_stage_bones`), and the script packs with `Model.pack_banded`; the proof is
+    `tools/art/armor/stage_proof.py` against the set's pre-art base, with the hash proof for every other file. A naive
+    `pack()` over the new cubes moves almost every UV of the set.
+25. **A set's stage IV/V ability checks the worn set**, not only the set stage. `AscendantAbilities` holds its own Titan,
+    Imperial, Stellar and Void instances, and `ArmorStages.setStage` is the Ascendant set's stage there: a lower set's
+    new ability gated by the stage alone reaches every Ascendant wearer.
 
 ---
 
@@ -1582,6 +1640,27 @@ before you judge a shot. Back up the shots you report.
 - **`-PwriteTimings` rewrites all eleven `tools/art/timings/*.json` with LF**, while their working copies are CRLF:
   afterwards restore every timings file whose content did not change (`git checkout -- <file>`; `git diff --quiet` tells)
   and convert the changed ones back to CRLF.
+
+**Evolution 2.0 (C1)**
+- **A per-player stamp outlives its world** unless it is a `PlayerStamps`: game time is each world's own, but a static
+  map lives as long as the game, and single player opens many worlds in one. A stamp from a world whose clock was further
+  on locked the blink and the dash, and kept a Void wearer invulnerable, until the new world's clock caught up (Task 7's
+  review). `PlayerStamps` counts a stamp later than now as none and drops a player's stamps at logout: keep every
+  per-player game-time stamp in one.
+- **A brain mob's target is its brain's memory** (hoglins, zoglins, piglins, breezes: `Mob.getTargetFromBrain`), which
+  `Mob.setTarget` does not reach, and a hoglin's hurt writes its herd's: set and drop targets through
+  `AbilityTargets.setTarget`/`dropTarget`. Never a Warden's (its anger picks it). A piglin's fight still keeps only the
+  target its own rules pick, so a lured piglin flips between the image and no target each tick.
+- **`FOUR_SEALS` comes off before a change of dimension** for a player without the attachment channel
+  (`AscendantAbilities.beforeTravel`): NeoForge's initial sync after it sends every synced attachment without asking the
+  predicate, and a GameTest player's connection throws on it. A real client keeps its seals.
+- **Fixed costs are `#minecraft:bypasses_effects`** (the Zenith fall rescue's and the Void realm's `zenith_fall`, a
+  fifth of the max health; starving), and every player defence lets them through: the stage ward, the Void Shroud's
+  intangibility and the Four Seals skip them, as they skip damage that bypasses invulnerability. A new defence does the
+  same, or it cuts a cost a mechanic counts on.
+- **An entity a player owns counts its life in game time** (the allied sentinel's and the image's expiry tick, as
+  `Afterimage` and `AlliedSentinel` keep it): a count of its own ticks stops while its chunk stops ticking, and the
+  entity keeps the rest of its 3 or 20 s for later.
 
 ---
 

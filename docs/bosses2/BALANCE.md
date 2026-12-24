@@ -4494,6 +4494,11 @@ Base commit: `fb8621d0` (B3b closed, preview13, the Evolution 2.0 spec). Full su
 ### Changed for existing gear
 
 - **Set stage II and III cooldowns** (spec §2.3, the coordinator's answer Q3): the Imperial blink 75 → 80 and 50 → 64 ticks (3.75 → 4 s, 2.5 → 3.2 s), the Void dash 60 → 64 and 40 → 51 ticks (3 → 3.2 s, 2 → 2.55 s), and so the Ascendant set's blink and dash at its set stage; stage V still ends shorter than today's stage III (blink 41, dash 33 ticks).
+- **The ability keys** (H, G): a spectator's or a dead player's key press does nothing (`ArmorSets.onKey`; a death screen can still send one). Before C1 it reached the worn set's abilities.
+- **Health over a relog and out of the End** (the coordinator's decision R10): health above the max health's base value is kept at logout and when leaving the End (`PlayerEvent.Clone`, not after a death) under `PlayerPersisted` (`celestialascent.health_on_logout`), and given back on the first tick once the set bonuses are on again, up to the max health and never lowering it. Before, a login or the End's exit set the health before the transient set bonuses were back, so an Ascendant wearer (+10 hearts) came back with at most 20. The bug is older than C1.
+- **Set bonuses after a respawn** with the armour kept on (keepInventory, leaving the End): `ArmorSets.onRespawn` forgets what the player wore, so its next tick puts every full-set and 2-piece bonus on again. Before, the new player entity had none of the transient modifiers until a piece changed (since 1.x).
+- **The per-player cooldowns** (R13): the Imperial blink's, the Void dash's (and its 12 invulnerable ticks), the Stellar set's falling star's and the Stellar weapons' falling star's stamps are `armor/PlayerStamps`, cleared at logout (a relog starts them ready) and ignored when they come from a later clock. Before, a world with an earlier clock than the last one (single player opens many worlds in one game) left the blink and the dash locked, and a Void wearer invulnerable, until its clock caught up.
+- **The falling stars by day** (Daylight Stars, set stage IV) ask the wearer's open sky, as the stage III stars always asked the wearer's night sky, never the attacker's (`StellarAbilities.onHurt`): a wearer under a roof by day calls none. The night stars themselves are unchanged.
 
 ### Decisions taken where the spec was silent
 
@@ -4502,7 +4507,7 @@ The coordinator's decisions file holds the amendments (its §B) and the architec
 1. **The split first, then stage V** (decision C.1): the stage logic moves into `evolution/` with `MAX_STAGE` still 3 (Task 2); one task then raises it with the thresholds, the values, the weapon rows, the recast cooldowns and the stage IV/V recipes (Task 3), so no commit has a stage IV or V without its costs.
 2. **The tide, storm and magma rows continue their step** at IV and V (tide 2.5/3, storm 5/6 targets and 0.6/0.7 of the hit, magma 10/12 s): spec §1.3 says each row does, and gives no numbers for these three (the coordinator's answer Q5).
 3. **The recast formulas** (spec-given, §2.3; their change for stages II and III is listed under "Changed for existing gear"): the blink 100/80/64/51/41 ticks and the dash 80/64/51/41/33, each `round(base x 0.8^(stage-1))` with a floor (20, and 13 above the dash's 12 invulnerable ticks); the set-stage texts say the new times.
-4. **New ability damage is the player's magic** (`indirectMagic(player, player)`, as the Stellar falling stars): no weapon weakness or resistance applies, and every hit on a boss goes through `CelestialBoss.hurt` and its 8 % cap. Bosses are never pushed by a set ability's push (Titan's tide); the frost slow does reach them, as the Titan set's frost does today.
+4. **New ability damage is the player's magic** (`indirectMagic(player, player)`, as the Stellar falling stars): no weapon weakness or resistance applies, and every hit on a boss goes through `CelestialBoss.hurt` and its 8 % cap. Bosses are never pushed by a set ability's push (Titan's tide); the frost slow does reach them from Primal Force, as the Titan set's frost does today (Titan Stride's touches skip bosses: R12 below).
 
 ### Tier bench at stage V (C1 Task 20)
 
@@ -4710,3 +4715,140 @@ Ascendant's "After the Task 25 fix".
   - the First Ascendant's solo, +11.
   - The Storm Titan's and the Void Sovereign's 4-player medians are B2a's again, as they have moved before.
 - **No pin flipped.**
+
+### Decisions taken where the spec was silent (continued)
+
+5. **The numerals** live in `evolution/Numerals`; `AscensionTier.roman` delegates (decision C.2: one helper).
+6. **The Ender Strike's cooldown floor (60 ticks) and the Void pierce's cap (0.5)** are named constants (`WeaponAbilities.ENDER_COOLDOWN_FLOOR`, `VOID_PIERCE_CAP`), pinned with every row at every stage (`StageFiveTests.weaponRowsRiseWithTheirFloors`).
+7. **JEI cycles every multi-item slot** (`StationRecipe.Example.choices`): the listed bosses' splitters, and the titan multitool's any core, which showed one core before. Every choice is checked to be its recipe's (`JeiDataTests`).
+8. **The tooltip names every choice** of a slot, joined by " / " (both Imperial bosses' splitters; any core).
+9. **The station's next cost** is dimmed ghosts of the next stage's materials in its empty slots, each with its tooltip, a slot's choices taking turns each second, only for a piece whose next step is that station's (`EvolutionCosts.ghosts`).
+10. **The splitter and the Trial Star got a tooltip line, the Spark a JEI page**; the armour and weapon pages count five stages (`AscendantTextTests`' list grew to 66).
+11. **The Titan 2-piece is the worn elements' whole level I**, the frost slow on attackers and the freeze immunity included, water breathing with faster swimming too (the coordinator's answer Q1; none of it is an attribute, so the gear score stays), idle while the full Titan set is worn.
+12. **The Titan abilities' touches**: frost Slowness II (3 s Stride, 4 s Primal Force), tide a horizontal push of 0.6 or 1.2 (never a boss), storm +1 or +3 damage as lightning (dealt in the same hit: two hurts in one tick would meet the target's invulnerable ticks), magma 3 or 5 s of fire. A boss takes Titan Stride's 2 damage and no touch, Primal Force's frost and fire but no push (R12).
+13. **The Afterimage's look** is a pulsing violet pillar of light in nebula dust over a lavender ring on the ground (`PlayerFx`; made readable by day after the showcase's first look, `f9b5dd65`, `c495e8c6`). The image takes no damage (not even `/kill`: only its life or its owner ends it), cannot be picked, and no boss picks it of its own accord (`attackable` false: the Wither). A boss's minions take it as their target too (`BossMinion.setTarget` and `canAttack` accept a player's decoy, `AbilityTargets.decoy`; the coordinator's answer Q2); bosses never do. One image every 5 s at most (R14).
+14. **The allied sentinel**: 1.2 blocks, 30 health, 4 attack damage, 4 armour, speed 0.3, 20 s counted in game time; it refuses every player's damage (but what bypasses invulnerability), so no ability, sweep or arrow of anyone's hurts it, and it never targets a player or a player's ally.
+15. **The Supernova's blindness** is Blindness for 3 s, the target dropped (a brain mob's attack target too, `AbilityTargets.dropTarget`), and no new target taken until it ends (`LivingChangeTargetEvent` cancelled; a herd's brain writes, which no event sees, erased before each of the mob's ticks): vanilla's Blindness alone does little to a mob.
+16. **The Void Rift** pulls non-boss monsters within 5 blocks of its spot, 0.15 a tick and at most 0.27 a tick across (its pull and about a zombie's walk), run by its owner's set tick and only from the open rift nearest them (several players' rifts never add up). A monster on the ground is kept on it (`SafePush.keptOnGround`: a rift past an edge, over a hole or lava draws it to the edge and no farther); one in the air or swimming is left alone. One rift a player, one every 5 s at most (R15).
+17. **The Four Seals' look** is a synced 4-bit attachment (`celestialascent:four_seals`, synced only to connections with NeoForge's attachment channel) and a player render layer drawing each ready seal as its realm's lit Zenith lamp; a spent seal flashes (the coordinator's answer Q6). The attachment exists only while seals are ready (removed at 0 and when the set comes off; the coordinator's decision R4), and before a change of dimension for a player without the channel (`AscendantAbilities.beforeTravel`): NeoForge's initial sync (login, respawn, a change of dimension) sends every synced attachment a player holds without asking the predicate, and a connection without the channel throws on it.
+18. **The Crown** raises any damage another player deals within 8 blocks of a worn Ascendant set at set stage IV or more by 10 %, once however many wear it, never the wearer's own, never on a player, never damage that bypasses invulnerability; on a mod boss inside `bossHit` (under the cap). A boosted hit sends a small gold spark over its target's head (a bubble of light drawn as a rim, so it reads against the sky by day; `PlayerFx`, under the wearer: the wearer and whoever sees the wearer get it; never under the target, whose own effects, a boss's, the client keys by that entity), at most once a second per ally (the coordinator's answer Q4).
+19. **The stage V glow** is the existing `AutoGlowingGeoLayer` and `_glowmask`: stage V parts with glowing texels; its trims are thin 1-texel lines in the set's own glow colour (R18); no Java.
+20. **The band always starts below the old atlas**, whose height doubles, even where free rows were left in it: the old image is then the new one's top region, pixel for pixel.
+21. **`StageBones` reads a bone's stage from `Stages.boneStage`**; stages IV and V show at once (no grow-in: only bosses grow parts in, and no boss has them).
+22. **The previews**: a set's stage sheet has five columns once it has stage IV/V bones; the titan's stage III variant sheet hides them; the other sheets show every bone, stage V.
+23. **The weapons' IV and V sprites** (16 by 16): IV a second glowing edge, guard gems, glowing tips, one more sparkle, stronger tier ornaments; V a bright tip and a soft glow ring hugging the silhouette (`Roles.halo`, now with the diagonals: a light, translucent tint of the tier's aura colour), on titan blades white in the tinted layer, so it takes the element's colour.
+24. **Each piece names its set's 2-piece bonus** in its tooltip (`tooltip.celestialascent.set2.<set>`).
+25. **The ability classes are event subscribers** for their own listeners (static), so the instances `AscendantAbilities` embeds stay plain objects.
+26. **The bench's titan rows' armour** wears the same neutral element as their weapons.
+
+### The coordinator's answers and decisions after the plan's review
+
+- **Q1** the Titan 2-piece is the whole level I (decision 11). **Q2** a boss's minions take the Afterimage (decision 13). **Q3** the recast follows the spec, stages II and III too ("Changed for existing gear" above). **Q4** the Crown's gold spark (decision 18). **Q5** the tide, storm and magma rows continue their step (decision 2). **Q6** the Four Seals' synced attachment and render layer (decision 17).
+- **R1** the stage IV/V weapon damage may differ per weapon family (titan, imperial, stellar, void, ascendant), each family rising (III < IV < V, V at most +8) and a later family's sword (battleaxe) at stage V never below an earlier one's; the multitool's mining speed is not tuned. `StageValues.weaponDamage(family, stage)`; the tier bench (above) searched the values: imperial +4 / +6, stellar +4 / +5, the others the spec's +3 / +4, until R21 raised void to +4 / +5.
+- **R2** the Stellar 2-piece is idle under the full Stellar set, as the Titan 2-piece is: the full set's glide and its sneak-to-drop win.
+- **R3** the Void Shroud's cooldown lives under `Player.PERSISTED_NBT_TAG` ("PlayerPersisted"): a logout, a restart and a death all keep it.
+- **R4** `celestialascent:four_seals` exists only while seals are ready (decision 17).
+- **R5** every armour art task ran its proofs and the full suite before the coordinator's look.
+- **R6** no mutation step restores a file with `git checkout --`: it copies the file aside and back, or patches and reverses in memory.
+- **R7** a fresh survival test player refuses every hit for its first 60 ticks: every new test that hurts a player first calls `Bosses2Tests.hurtable(p)` (the player's light tick, 61 times).
+- **Four Seals and knockback** (decision C.9's pin): a hit a seal takes whole runs vanilla's hurt on and so knocks back; in play the full Ascendant set's own knockback resistance (0.5 a piece, capped at 1) takes that knockback (`fourSealsAbsorbHits` pins both).
+- **The G key** (`key.celestialascent.toggle`) is named the second armour ability ("Second Armor Ability", "Zweite Rüstungsfähigkeit"): at set stage V it fires Primal Force and Imperial Command.
+- **The Ender Strike's tooltip** shows its cooldown with decimals (stage V: 4.25 s, the integer division showed 4 s).
+
+### The coordinator's decisions during execution (R8–R21)
+
+From the task reviews; the decisions file's "During execution" holds them too.
+
+- **R8, the stage ward** (Task 3's review): vanilla caps armour at 30, toughness at 20 and knockback resistance at 1, and every full set reaches the caps by stage III (Stellar, Void and Ascendant at stage I already), so spec §1.3's IV/V armour values give a full set nothing. They stay (they count below the caps, in mixed sets), and stages IV and V also give a ward with no cap: 2 % (IV) and 4 % (V) less incoming damage per worn piece, summed (a full set: 8 % and 16 %). `evolution/StageWard`, on `LivingIncomingDamageEvent` at NORMAL (after the one-shot cap at HIGH), players only; it skips damage that bypasses invulnerability (the void, `/kill`) and the fixed costs that bypass effects (the Zenith fall rescue's and the Void realm's fifth of the max health, starving). No attribute, so out of the gear score. Each piece's tooltip gives its own share (a stage V piece: "Stage ward: 4% less damage taken" / "Stufenschutz: 4 % weniger erlittener Schaden"); its test, `StageFiveTests.stageWardShrinksDamageTaken`, is the one beyond the plan (1966, not 1965). On the bench the armour lever is inert (the caps) and the ward only cuts what the player takes, so it moves no fight's length.
+- **R9** (Task 3's review): the station warns when the recipe in its slots would take a piece above stage I back to stage I (an upgrade into the next set starts the evolution over; `EvolutionCosts.resetsStage`): "Upgrading resets it to stage I" / "Das Aufwerten setzt es auf Stufe I zurück". The reset was silent before.
+- **R10** (Task 5's review): health survives a relog and leaving the End ("Changed for existing gear").
+- **R11** (Task 6's review): vanilla's and other mods' bosses count for the abilities' limits. A boss there is every `CelestialBoss` and every entity in `celestialascent:bosses` (the Wither, the Ender Dragon) or in `Tags.EntityTypes.BOSSES` (`AbilityTargets.boss`): never fooled, pulled, blinded or pushed, since each would take a fight's moves out of its hands. The 8 % cap stays `CelestialBoss`'s own.
+- **R12** (Task 7's review): Titan Stride's element touches skip bosses, which take its 2 damage only: a stride can come every second and would keep a boss slowed or burning. Primal Force keeps its frost and fire on bosses, never its push. Every tide push is horizontal (made safe by `SafePush`).
+- **R13** (Task 7's review): per-player game-time stamps (`armor/PlayerStamps`) are cleared at logout and ignored when they come from a later clock: every set ability's cooldown and the Void dash's invulnerability ("Changed for existing gear"). What must outlive a logout (the Shroud's cooldown) lives in the persisted data.
+- **R14** (Task 8's review): one Afterimage every 5 s at most (`ImperialAbilities.IMAGE_GAP`, 100 ticks): the image lasts 3 s and the blink recasts in 51 ticks at set stage IV and 41 at V, so without the gap a wearer could keep the monsters near, a boss's minions too, on an image for good. The blink itself works as ever.
+- **R15** (Task 10's review): one Void Rift every 5 s at most (`VoidAbilities.RIFT_GAP`, 100 ticks): the rift lasts 2 s and the dash recasts in 41 ticks at set stage IV and 33 at V, so a rift could otherwise stay open all the time.
+- **R16** (Task 10's review): the Void Shroud's 3 s of intangibility let the fixed costs through, as the stage ward does (it gives way to damage that bypasses invulnerability or effects).
+- **R17** (Task 11's review): a seal absorbs only a hit from another entity: an attacker, its projectile, or a boss's hazard (whose source entity is the boss), a boss's hit at most up to its one-shot cap. Fall, fire and lava, poison, wither, drowning, suffocation, cactus, the wearer's own damage and the fixed costs pass, and a hit vanilla's hurt cooldown or a raised shield would drop spends no seal.
+- **R18** (Task 14's review): every set's stage V glow is a thin 1-texel line trim in the set's own glow colour, no thick flat bars: `mats.rim_line` (a line cube laid over a part, the successor to Task 14's `rim5`) for Imperial, Stellar, Void and Ascendant; the Titan set, approved before, draws the same 1-texel line on its lit parts' own faces (`mats.edge_glow`). Every stage IV/V part passes the coplanar check (`plane_scan.py`).
+- **R19** (Task 16's review): the Void set's spinning shard ring passes through the crown's crystals on purpose: it is spectral, so the geometry is kept; the showcase shows it in game (`c1_armor_void_ring`).
+- **R20** (Task 16's review): the shipped stage I–III leg and boot coplanar pairs stay as they are in C1, since the spec freezes stages I to III ("Notes for C2, D and E").
+- **R21** (Task 20's review): the Void family's weapons +4 / +5 at stages IV / V, so they climb above Imperial's and Stellar's ("The void family after the bench", above).
+
+### The 2-piece bonuses against the bosses (as the spec has them)
+
+- **Two Void pieces ignore Darkness** (spec §2.1: "immune to Darkness"), whoever brings it: the Void Sovereign's (his rend and his aura), his wraiths', the Nebula Leviathan's breath's and the Sun Herald's eclipse's. The fights keep their other effects.
+- **The Titan 2-piece's frost slow reaches bosses** from mixed sets (spec §2.1: the worn elements at level I): a frost piece worn in a pair slows whoever hurts the wearer with Slowness II, a boss too, as the full Titan set's frost does.
+
+### What C1 built
+
+- `evolution/`: `Stages` (the components with their old ids `armor_stage` and `resonance`, `MAX_STAGE` 5, 600/1800/4000/8000, `boneStage`), `Resonance`, `EvolutionCosts` (a step per set and stage; stage IV at the set's station with two splitters of one listed boss, stage V at the Ascension Altar with a Spark of the First, a Trial Star and the set's material; `ghosts`, `resetsStage`), `StageValues`, `StageWard` (R8), `Numerals`; `ArmorStages` keeps the armour's own parts and one-line delegates (Tasks 2, 3).
+- The weapon rows to stage V with their clamp, floor and cap; the blink and dash cooldowns recast (x0.8 a stage, with floors) (Task 3).
+- The display: the numerals I–V, the station's next cost and its reset warning (R9), JEI's choices, the tooltip's choices, the stage ward's line, the materials' texts (Tasks 3, 4).
+- Set bonuses 2.0: a 2-piece hook in `ArmorSets` (abilities and attribute bonuses, `set2_<set>_<name>`), the five 2-piece bonuses; the First Ascendant's reference row at 44 health (Task 5); the health kept over a relog and out of the End (R10), the set bonuses back after a respawn.
+- `PlayerFx`, `AbilityTargets`, `PlayerAlly` (Task 6), `PlayerStamps` (R13); the ten abilities: Titan Stride and Primal Force (7), Afterimage and Imperial Command with `Afterimage`, `AlliedSentinel` and its renderer, the bosses' guard against a player's ally, a boss's minions taking the image (`BossMinion`, `AbilityTargets.decoy`) (8), Daylight Stars and the Supernova (9), the Void Rift and the Void Shroud (10), the Crown with its spark and the Four Seals (11).
+- The art: the stage helpers in `armorlib`, `Model.pack_banded`, `mats.edge_glow` and `mats.rim_line`, `StageBones` and the stage sheets to stage V, the proof tools in `tools/art/` (12) and the coplanar check (`plane_scan.py`, the reviews of Tasks 13 to 16); each set's stage IV and V parts and glow (13 to 17); the weapons' IV/V sprites and models (18).
+- The Codex (19), the tier bench's goal and floor at stage V with the titan rows on Titan gear (20), the showcase's `c1_*` steps (21), with the Afterimage's, the Void Rift's and the Crown spark's looks made readable by day.
+
+### Tests
+
+| Class | Batch | Tests | Task |
+|---|---|---|---|
+| `EvolutionSplitTests` | default | 1 | 2 |
+| `StageFiveTests` | `c1_stages` | 12 | 3 (11), Task 3's review (the stage ward, R8) |
+| `StageDisplayTests` | `c1_display` | 4 | 4 |
+| `TwoPieceTests` | `c1_two_piece` | 6 | 5 |
+| `PlayerFxTests` | `c1_fx` | 2 | 6 |
+| `TitanStageTests` | `c1_titan` | 3 | 7 |
+| `ImperialStageTests` | `c1_imperial` | 7 | 8 |
+| `StellarStageTests` | `c1_stellar` | 3 | 9 |
+| `VoidStageTests` | `c1_void`, `c1_void_run` (grid 181) | 4 | 10 |
+| `AscendantStageTests` | `c1_crown`, `c1_crown_cap`, `c1_seals` | 5 | 11 |
+| `ArmorLookTests` | `c1_look` | 3 | 12, 17 |
+| `WeaponLookTests` | `c1_look` | 1 | 18 |
+| `EvolutionCodexTests` | `c1_codex` | 2 | 19 |
+| `AscensionBenchTests.titanRowsWearTitanGearFromTierII` | `c1_bench_gear` | 1 | 20 |
+
+54 new tests: the suite went from 1912 to 1966, the plan's 53 and the stage ward's (`StageFiveTests.stageWardShrinksDamageTaken`, R8).
+
+- **Changed, of other parts:** `ArmorStageTests` (stage III goes on to IV), `BossReferenceTests` (44 health; three pieces keep the 2-piece +4), `GuideTests` (the Trial Star's use), `AscendantTextTests` (66 keys), `AscendantTextTests` and `FinaleCodexTests` (their "Evolution 2.0" exemption from the number checks dropped), `AscensionBenchTests` (its javadoc, the floor, the explicit goal and floor cases, the bench's shape), `BenchCompat` and `BenchGear` (the titan rows' gear, the 2-piece bonuses), `Bosses2Tests` (`hurtable`, R7), `TrialTestKit` (grid id 181), `JeiDataTests` (every JEI choice is its recipe's), `AstralSeraphTests` (below). The shared `BossMinion` changed (a player's decoy as a target), tested by `ImperialStageTests.aBossMinionTakesTheAfterimage`.
+- **What the review fixes extended** (one test added, the ward; the rest are assertions and cases in existing tests):
+  - `StageFiveTests`: the altar's two Void recipes (Task 2's review), the titan items' element, the recast in play and the stage ward's own test (Task 3's), the ward's fixed costs (Task 5's), stamps from a later clock (Task 7's), the void family's row (Task 20's, R21);
+  - `StageDisplayTests`: the reset warning and the ghosts' rules (Task 3's), the titan pieces' and the titan multitool's ghosts and JEI choices (Task 4's);
+  - `TwoPieceTests`: the bonuses after a respawn (Task 4's), the titan pair idle under the full set and the health over a relog (Task 5's), the health out of the End (Task 7's);
+  - `PlayerFxTests`: an effect longer than 3 s and a boss as the owner refused, a fake player no receiver, a tracking player one (Task 6's); `TitanStageTests`: Stride spares bosses its touches, the cap testable (Task 7's);
+  - `ImperialStageTests`: a Wither never lured, the sentinel's safe catch-up, lives in game time, brain mobs lured, one image every 5 s (Task 8's), the sentinels' spots beside a boxed-in owner and a cleanup however the test ends (Task 10's);
+  - `StellarStageTests`: a brain mob's target dropped, the blind leaving with the mob (Task 9's), the Supernova holding herds (Task 11's);
+  - `VoidStageTests`: a safe pull, the gap between rifts, the Shroud letting fixed costs through, the cooldowns' edges (Task 10's), the rift's friction and cap, the nearest rift per owner (Task 12's);
+  - `AscendantStageTests`: seals spending no hit vanilla would drop and letting fixed costs through, the Crown's and the seals' rules (Task 11's), vanilla's hurt window (Task 13's), the seals' record never stale (Task 15's) and kept in one rule (Task 17's);
+  - `ArmorLookTests`: `boneStage` 2 (Task 12's), the strict test per piece (Task 17's); `WeaponLookTests`: the ring (Task 17's), the models pinned per stage (Task 18's); `EvolutionCodexTests`: the rows pinned per paragraph (Task 19's);
+  - `AscensionBenchTests`: the titans' neutral elements against `BossCounters.COUNTERS`, no other boss with one (its row keeps its own gear), Protection and the battleaxe's element and stage, the bench's shape (`TIERS` II to V, a fight per boss and tier and a survey) (Task 20's).
+- **The Astral Seraph's `arenaChangesOffFallsBack`** failed once in Task 12's first suite run, right after the machine woke from sleep: a timing flake older than C1 (the stage change's scene counts the seraph's own ticks, its wells pulse on the level's). The fixes in Tasks 14 and 16 (from the reviews of Tasks 12 and 14) make it wait for each stage change's real end (and `hurtable`, a timeout of 460). It has passed every run since and is no longer a known flake.
+
+### Notes for C2, D and E
+
+- **C2 (perks, sockets, the station's tabs):** `evolution/perk/` and `evolution/socket/` sit beside `evolution/`; `Stages.asFirstStage` is the one copy the gear score takes, to be extended to drop `perks` and `sockets`. The station's ghosts (`EvolutionCosts.ghosts`) and its reset warning (`resetsStage`) belong to the Evolve tab. `StationRecipe.Example.choices` serves a Sockets category too. The 2-piece hook (`ArmorSets.pairAbility`, `pairBonus`) shows how a per-piece hook can tick; the perks' own dispatch is C2's (spec §6.1). A perk's cooldown belongs in a `PlayerStamps` (R13), its target rules in `AbilityTargets` (R11). When C2 re-measures the bench, the First Ascendant's tier V is the row to watch (4.1 % under the goal; the bench section's watch item).
+- **D (3D arsenal):** the weapons' 2D sprites of stages I to V (and the titan blades' gem layers) are what it replaces; `ItemModelGen.weapons()` overrides stages 2 to `MAX_STAGE`. The weapon families' swords deal at stage V: titan 13, imperial 16, stellar 16, void 17, ascendant 18 (battleaxes 15, 18, 18, 19, 20); a reworked family keeps R1's bounds (`StageFiveTests.weaponValuesAtStagesFourAndFive`).
+- **E (the port pass):** no new data component; one new synced attachment, the only new synced data of C1 (`celestialascent:four_seals`, NeoForge 21.1's `AttachmentType.Builder.sync` with a per-player predicate; held only while seals are ready and taken off before a change of dimension for a connection without the channel, because NeoForge's initial sync asks no predicate: a port with another sync must keep that rule or its own), and one server-only attachment on mobs (`celestialascent:supernova_blinded`, neither saved nor synced); two persisted-data keys under `PlayerPersisted`, which survives a death (`celestialascent:void_shroud`, `celestialascent.health_on_logout`); two new entity types (`afterimage`, `allied_sentinel`, MISC, never saved); `DataComponentIngredient`/`CompoundIngredient` for the splitters; `LivingFallEvent`, `LivingChangeTargetEvent`, `EntityTickEvent.Pre`, `EntityTravelToDimensionEvent`, `PlayerEvent.Clone` and `PlayerRespawnEvent`, `LivingDamageEvent.Post` and `EntityRenderersEvent.AddLayers` per loader version; the armour textures' heights doubled (titan and ascendant 512 by 512, the others 256 by 512); the stage V glow through each GeckoLib version's glowing layer; `AbilityKey` stays 0/1 (H/G).
+- **E, the shipped leg and boot coplanar pairs** (R20): 18 face pairs of stage I–III cubes, across a leg and its boot, in all five sets; 6 of them exact (0 px apart: two each in Imperial, Stellar and Ascendant), the other 12 at 0.05 px, the coplanar check's threshold. They can z-fight when leggings and boots of the set are worn together. A sub-pixel export nudge (armorlib's `nudge`/`grow`, as the stage IV/V parts use) would fix them, but it changes the frozen stage I–III geo, so it waits for E. `plane_scan.py` reports only pairs with a stage IV/V cube, so the list is kept here (bone#cube as the scan numbers them; stages I–III are frozen, so the numbers hold):
+  - Titan (4, at 0.05 px): `armorRightLeg#7`/`armorRightBoot#1` west; `armorLeftLeg#0`/`armorLeftBoot#0` west; `armorLeftLeg#7`/`armorLeftBoot#0` and `armorLeftLeg#7`/`armorLeftBoot#1` east.
+  - Imperial (3): `armorRightLeg#6`/`armorRightBoot#4` and `armorLeftLeg#6`/`armorLeftBoot#4` up, exact; `armorLeftLeg#0`/`armorLeftBoot#0` west.
+  - Stellar (7): `armorLeftLeg#0`/`armorLeftBoot#0` west; `armorRightBoot#4`/`stage2_kneeStarR#0` east and `armorLeftBoot#4`/`stage2_kneeStarL#0` west, exact; `stage2_kneeStarR#0`/`stage2_bootStarR#2` and `stage2_kneeStarL#0`/`stage2_bootStarL#2`, north and south each.
+  - Void (1): `armorLeftLeg#0`/`armorLeftBoot#0` west.
+  - Ascendant (3): `armorLeftLeg#0`/`armorLeftBoot#0` west; `armorRightBoot#5`/`stage2_kneeMedallionR#0` and `armorLeftBoot#5`/`stage2_kneeMedallionL#0` south, exact.
+
+### Known limits
+
+- The Afterimage is a pillar of violet light in nebula dust, not a copy of the player's model.
+- A Void Rift and the Four Seals' timers are the server's memory: a restart clears a rift and readies every seal (the Void Shroud's cooldown is kept in the player's persisted data: logout, restart and death keep it).
+- The Trial's sweeps (arrival, pause, win) discard everything but players, items, XP orbs and the players' own things: allied sentinels and images go at a rush's pause.
+- Daylight Stars uses the falling stars' existing look (`Fx.fall`), as stage III's stars do.
+- The station shows the next cost only for a piece whose next step is that station's (a Titan piece at the Imperial Forge shows none).
+- The stage III Imperial blink's shockwave still pushes bosses: behaviour from before C1, kept (the new abilities never push one).
+- A Wither may target an allied sentinel: decision C.6's guard is `CelestialBoss`'s, and a vanilla boss picks any living thing. It never picks the Afterimage (`attackable` false).
+- A lured piglin flips between the image and no target each tick (its brain keeps only the target its own rules pick), but never back to the player.
+- The Void Shroud comes after the death's sound and its `ENTITY_DIE` game event (vanilla's hurt plays the sound, the event goes before NeoForge's death event): part of hooking the death. A Shroud sounds like a death, then the Enderman's call follows.
+- The Crown also boosts hits on the First Ascendant's realm seals (a player's hit near a wearer, as on any target).
+- With the dash at set stage V, its 12 invulnerable ticks every 33 give about 36 % uptime when it is pressed on cooldown.
+- A rollback to preview13 or 1.1.0 drops stage IV and V stacks when the save loads: their `armor_stage` of 4 or 5 is outside the old codec's range (1 to 3).
+- Imperial keeps 3 leg/boot coplanar warnings of its stage V lit shin and cuisse lines, on faces without texels in the overlap (`plane_scan.py`): harmless, a face with nothing to draw there cannot flicker.
+- The stage V rings' lights are shaded where they lie on the texture, not as they turn, so at each 4 s loop seam every light's shading jumps: barely visible (the lights are full bright and 1 to 3 px), and the same in every set.
