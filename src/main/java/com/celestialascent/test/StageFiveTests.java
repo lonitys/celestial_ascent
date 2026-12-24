@@ -337,15 +337,19 @@ public final class StageFiveTests {
 
     /**
      * Spec §1.3 and decision D.2 as extended (the coordinator's decision R1): swords and battleaxes of every weapon family
-     * get what StageValues gives them, the spec's +3 and +4 to start with; in each family III's +2 < IV < V, V at most
+     * get what StageValues gives them, the spec's +3 and +4 as the tier bench tuned them per family (titan, void and
+     * ascendant +3 / +4, imperial +4 / +6, stellar +4 / +5); in each family III's +2 < IV < V, V at most
      * {@link StageValues#WEAPON_DAMAGE_CAP}; a later family's sword (battleaxe) at stage V deals at least an earlier one's
      * (titan, imperial, stellar, void, ascendant; base damage plus bonus). The multitool +3 and +4 mining speed (never
      * tuned); a Tide sword's knockback at stage V, 3 (the row's IV and V: {@link #weaponRowsRiseWithTheirFloors}).
      */
     @GameTest(template = CoreTests.FLOOR, batch = STAGES)
     public static void weaponValuesAtStagesFourAndFive(GameTestHelper h) {
-        // The start values (spec §1.3, decision D.1): +1 a stage in every family; only the tier bench's tuning moves IV and V.
-        for (SetId family : SetId.values()) CoreTests.eq(h, List.of(0, 1, 2, 3, 4), damageRow(family), family.key + "'s weapon damage by stage");
+        // The tier bench's values (decision D.2 as extended by R1; BALANCE, "Tier bench at stage V"): +1 and +2 at stages II
+        // and III in every family (spec §1.3), stages IV and V per family.
+        Map<SetId, List<Integer>> tuned = Map.of(SetId.TITAN, List.of(0, 1, 2, 3, 4), SetId.IMPERIAL, List.of(0, 1, 2, 4, 6),
+                SetId.STELLAR, List.of(0, 1, 2, 4, 5), SetId.VOID, List.of(0, 1, 2, 3, 4), SetId.ASCENDANT, List.of(0, 1, 2, 3, 4));
+        for (SetId family : SetId.values()) CoreTests.eq(h, tuned.get(family), damageRow(family), family.key + "'s weapon damage by stage");
         List<String> problems = new ArrayList<>();
         for (SetId family : SetId.values()) {
             List<Integer> d = damageRow(family);

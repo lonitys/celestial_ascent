@@ -9,12 +9,14 @@ import com.celestialascent.ascendant.FirstAscendant;
 import com.celestialascent.boss.BossMinion;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.empire.HealingCrystal;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.stars.AstralSeraph;
+import com.celestialascent.titans.Element;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
@@ -75,18 +77,51 @@ final class BenchCompat {
      * gets the bench's preset: the Ender Colossus's guards are bosses of their own type and take their tuning from the
      * config (preset and the sentinel_construct section), as in a real fight. A tier preset ({@link #tierPreset}, B2a)
      * also puts the boss at its tier and every attacker's evolving gear at the stage a player realistically has there
-     * ({@link AscensionBenchTests#gearStage}); the stages stay out of the gear score, so the boss's gear scaling stays x1.
+     * ({@link AscensionBenchTests#gearStage}); a titan's row first changes into Titan gear of a neutral element
+     * ({@link #titanGear}, C1). The stages stay out of the gear score, so they leave the boss's gear scaling as it is; the
+     * Titan gear itself is scored as any gear (a titan sword over a row's netherite raises the boss's health a little).
      */
     static void prepare(CelestialBoss boss, String preset) {
         boss.skipIntro();
         AscensionTier tier = tierOf(preset);
         if (tier != null) {
             int stage = AscensionBenchTests.gearStage(tier);
-            for (Player p : boss.participants()) if (p instanceof ServerPlayer sp) stageGear(sp, stage);
+            Element neutral = neutralElement(boss.bossId().getPath());
+            for (Player p : boss.participants()) {
+                if (!(p instanceof ServerPlayer sp)) continue;
+                if (neutral != null && tier.number >= 2) titanGear(sp, BossReference.row(boss.bossId().getPath()), neutral);
+                stageGear(sp, stage);
+            }
             boss.setAscensionTier(tier);
             preset = preset.substring(0, preset.lastIndexOf(TIER_MARK)); // the name ends in the mark and one digit
         }
         boss.retune(BossTuning.forPreset(Preset.byName(preset)));
+    }
+
+    /**
+     * A titan's element neutral for it (neither its weakness nor its resistance, BossCounters.COUNTERS): the element its row
+     * fights in on Titan gear from tier II (C1 amendment 3); null for a boss that is no titan.
+     */
+    static Element neutralElement(String boss) {
+        return switch (boss) {
+            case "frost_titan", "magma_titan" -> Element.TIDE;
+            case "tide_titan", "storm_titan" -> Element.FROST;
+            default -> null;
+        };
+    }
+
+    /**
+     * A titan row's gear from tier II on (C1 amendment 3): the Titan set and a titan sword and battleaxe, all of the neutral
+     * element, with the row's Sharpness and Protection (the gear its own drops build); the stage comes after
+     * ({@link #stageGear}).
+     */
+    static void titanGear(ServerPlayer p, BossReference.Row row, Element element) {
+        List<BossReference.Gear> weapons = List.of(new BossReference.Gear("celestialascent:titan_sword", element),
+                new BossReference.Gear("celestialascent:titan_battleaxe", element));
+        List<BossReference.Gear> armor = new ArrayList<>();
+        for (String piece : List.of("helmet", "chestplate", "leggings", "boots")) armor.add(new BossReference.Gear("celestialascent:titan_" + piece, element));
+        BenchGear.equip(p, new BossReference.Row(row.boss(), weapons, row.sharpness(), armor, row.protection(), row.offense(), row.armorPoints(),
+                row.toughness(), row.protectionPoints(), row.maxHealth(), row.typicalHit(), row.targetTicks()));
     }
 
     /**

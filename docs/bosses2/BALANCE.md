@@ -4503,3 +4503,185 @@ The coordinator's decisions file holds the amendments (its §B) and the architec
 2. **The tide, storm and magma rows continue their step** at IV and V (tide 2.5/3, storm 5/6 targets and 0.6/0.7 of the hit, magma 10/12 s): spec §1.3 says each row does, and gives no numbers for these three (the coordinator's answer Q5).
 3. **The recast formulas** (spec-given, §2.3; their change for stages II and III is listed under "Changed for existing gear"): the blink 100/80/64/51/41 ticks and the dash 80/64/51/41/33, each `round(base x 0.8^(stage-1))` with a floor (20, and 13 above the dash's 12 invulnerable ticks); the set-stage texts say the new times.
 4. **New ability damage is the player's magic** (`indirectMagic(player, player)`, as the Stellar falling stars): no weapon weakness or resistance applies, and every hit on a boss goes through `CelestialBoss.hurt` and its 8 % cap. Bosses are never pushed by a set ability's push (Titan's tide); the frost slow does reach them, as the Titan set's frost does today.
+
+### Tier bench at stage V (C1 Task 20)
+
+The runs were on `10cfd2a4` (the Task 18 review fixes) with this task's changes, committed with this section:
+
+```
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)'
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_[a-z_]+_5|fight_[a-z_]+_standard_1):'
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_survey_tier5_'
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_'
+```
+
+- **Run 1**, the first command with the spec's values (+3 / +4 in every family): 8 minutes 40 seconds, 55 tests.
+- **The tuning rounds**, the second command (tier V and B1's Standard solo fights, 22 tests): 3 minutes 23 seconds and
+  3 minutes 19 seconds.
+- **The final run**, the first command with the final values: 8 minutes 18 seconds of work, 55 tests. The machine slept
+  for 27 hours 24 minutes in the middle of it (the log stops at 20:08:28 and goes on at 23:32:32 the next day, in the
+  Astral Seraph's tier III fights). The bench counts ticks, so the sleep moved no number: its tier V medians equal the
+  second round's, run at the same values, but for the Magma Titan (2096 → 2109) and the Void Sovereign (12007 → 12008).
+- **The tier V survey**, the third command: 54 seconds, 11 tests.
+- **The B1 bench**, the fourth command: 15 minutes 5 seconds, 66 tests.
+
+**Setup.**
+- Standard, solo. Each tier fights with gear at its own stage (`AscensionBenchTests.gearStage`; tier V: stage V) through
+  the real `STAGE` component, as in B2a.
+- **The titan rows** (the four titans) fight from tier II in the Titan set and with a titan sword and battleaxe, all of
+  the element neutral for their titan, with the row's Sharpness and Protection (amendment 3; A26 for the armour):
+  - Frost Titan and Magma Titan: tide;
+  - Tide Titan and Storm Titan: frost.
+
+  `BenchCompat.titanGear` changes the gear before the stage is set; `neutralElement` names the element.
+  `AscensionBenchTests.titanRowsWearTitanGearFromTierII` pins it (batch `c1_bench_gear`, in the suite). Tier I, B1's
+  bench, keeps every row's own gear.
+- **The goal and the floor** are checked at tier V only (amendment 4): x1.5 at most (`GOAL`) and x1.0 at least (`FLOOR`)
+  of the boss's tier I target. Tiers II to IV are logged (`goal=- floor=-`). Every tier is still held to `STRETCH`.
+- *Family* is the weapon family whose stage bonus the row's fight takes (`BossReference.ROWS`, and amendment 3 for the
+  titans). *gearH (V)* is the gear scaling's health multiplier at the end of the tier V fights (the `[Bench]` lines'
+  `gearH=`; the same in each row's fights at tiers II to V).
+
+| Boss | Family | I (target) | I (run) | II | III | IV | V | V/I | gearH (V) | Goal | Floor |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Frost Titan | titan | 860 | 861 | 874 | 900 | 939 | 978 | 1.137 | x1.05 | met | ok |
+| Tide Titan | titan | 960 | 952 | 972 | 1024 | 1077 | 1109 | 1.155 | x1.05 | met | ok |
+| Storm Titan | titan | 820 | 822 | 920 | 972 | 1011 | 1050 | 1.280 | x1.00 | met | ok |
+| Magma Titan | titan | 1840 | 1836 | 1875 | 1927 | 2005 | 2109 | 1.146 | x1.00 | met | ok |
+| Sentinel Construct | titan | 740 | 744 | 830 | 953 | 985 | 1010 | 1.365 | x1.00 | met | ok |
+| Ender Colossus | titan | 3460 | 3457 | 3807 | 4159 | 4557 | 4923 | 1.423 | x1.00 | met | ok |
+| Astral Seraph | imperial | 2800 | 2798 | 3461 | 3851 | 3890 | 3929 | 1.403 | x1.00 | met | ok |
+| Nebula Leviathan | imperial | 2820 | 2811 | 3266 | 3643 | 3682 | 3708 | 1.315 | x1.00 | met | ok |
+| Sun Herald | imperial | 4800 | 4800 | 5606 | 6295 | 6347 | 6425 | 1.339 | x1.00 | met | ok |
+| Void Sovereign | stellar | 9200 | 9207 | 10299 | 11209 | 11269 | 12008 | 1.305 | x1.00 | met | ok |
+| First Ascendant | stellar | 12040 | 11893 | 13740 | 15012 | 15724 | 17346 | 1.441 | x1.00 | met | ok |
+
+The stretch (a tier's median over the target, divided by its health factor; `STRETCH` allows at most 1.15):
+
+| Boss | II (x1.2) | III (x1.4) | IV (x1.6) | V (x1.8) |
+|---|---|---|---|---|
+| Frost Titan | 0.847 | 0.748 | 0.682 | 0.632 |
+| Tide Titan | 0.844 | 0.762 | 0.701 | 0.642 |
+| Storm Titan | 0.935 | 0.847 | 0.771 | 0.711 |
+| Magma Titan | 0.849 | 0.748 | 0.681 | 0.637 |
+| Sentinel Construct | 0.935 | 0.920 | 0.832 | 0.758 |
+| Ender Colossus | 0.917 | 0.859 | 0.823 | 0.790 |
+| Astral Seraph | 1.030 | 0.982 | 0.868 | 0.780 |
+| Nebula Leviathan | 0.965 | 0.923 | 0.816 | 0.730 |
+| Sun Herald | 0.973 | 0.937 | 0.826 | 0.744 |
+| Void Sovereign | 0.933 | 0.870 | 0.766 | 0.725 |
+| First Ascendant | 0.951 | 0.891 | 0.816 | 0.800 |
+
+- **All 55 passed.** Every tier V fight meets the goal and the floor: from x1.137 (the Frost Titan) to x1.441 (the First
+  Ascendant). The largest stretch is the Seraph's at tier II, 1.030, as in B2a.
+- **The titan rows gain only the stage bonus and the better blade, less a little health.** The gear score counts every
+  item at stage I, but a titan sword is a better weapon than the netherite reference: offense (9 + 2.5) x 1.6 = 18.4
+  against the Frost and Tide Titans' rows' 16.8 (x1.095). From tier II, Standard's gear scaling (strength 0.5) therefore
+  gives these two titans x1.048 health (`GearScaling.health`, the `gearH=1.05` above). `BenchCompat.prepare` rescales at
+  once, and the ratchet keeps the higher ratio. The Storm and Magma rows already hold a titan sword and stay at x1.00.
+  The Titan armour scores higher than the netherite too. That raises only the titans' damage (`gearD` x1.32 to x1.48 at
+  tier V), which no fight length reads.
+- **Armour and the stage ward move no row** (the coordinator's amendment). Vanilla caps armour at 30 and toughness at
+  20, and every full set reaches them by stage III, so the armour numbers were not tuned. The stage ward (R8) only cuts
+  what the player takes.
+- **The abilities on the bench's rows.**
+  - No row presses a key, sprints or stands near a second player, so Primal Force, Imperial Command, the Supernova, the
+    Crown and Titan Stride never act. Titan Stride's touches would skip bosses anyway (R12).
+  - The First Ascendant's row wears the Ascendant set, so at tier V its Four Seals absorb some of his hits. That matters
+    neither for the fight's length nor for the bench's player: the bench makes its attackers whole every tick (health,
+    absorption, no effects), so they never die.
+  - The Void Sovereign's row wears the full Stellar set at set stage V, so its Daylight Stars may strike the Sovereign
+    when he hurts the wearer (8 damage, every 4 s at most, under the open sky). This run does not separate their share.
+  - Nobody wears the Void set, so the Void Shroud never acts.
+
+**The tuning** (decision D.2 as extended by R1). Only the weapons' stage IV and V damage moved, per weapon family. In
+each round a family with a row over x1.5 and none under x1.0 went up by 1 at stage V, and IV followed V:
+IV = 2 + ⌈(V − 2) / 2⌉. The V/I of every row at each set of values (IV / V per family: titan, imperial, stellar, void,
+ascendant):
+
+| Boss | Run 1: 3/4 everywhere | Round 1: imperial 4/5 | Round 2: imperial 4/6, stellar 4/5 | Final run (round 2's values) |
+|---|---|---|---|---|
+| Frost Titan | 1.137 | 1.137 | 1.137 | 1.137 |
+| Tide Titan | 1.155 | 1.155 | 1.155 | 1.155 |
+| Storm Titan | 1.305 | 1.280 | 1.280 | 1.280 |
+| Magma Titan | 1.146 | 1.146 | 1.139 | 1.146 |
+| Sentinel Construct | 1.365 | 1.365 | 1.365 | 1.365 |
+| Ender Colossus | 1.423 | 1.423 | 1.423 | 1.423 |
+| Astral Seraph | **1.612** | **1.501** | 1.403 | 1.403 |
+| Nebula Leviathan | **1.532** | 1.416 | 1.315 | 1.315 |
+| Sun Herald | **1.506** | 1.420 | 1.339 | 1.339 |
+| Void Sovereign | 1.376 | 1.377 | 1.305 | 1.305 |
+| First Ascendant | 1.494 | 1.492 | 1.441 | 1.441 |
+| Lowest, highest | 1.137, 1.612 | 1.137, 1.501 | 1.137, 1.441 | 1.137, 1.441 |
+
+- **Run 1** (52 of 55 passed): the three imperial rows missed the goal, and nothing was under the floor.
+  - The titan and stellar rows were inside the window, so they kept their values.
+  - Imperial went to +4 / +5.
+- **Round 1:** the Seraph still missed, by 2 ticks (4202 against 4200).
+  - Imperial went to +6 at stage V (IV stays +4).
+  - That would have broken the order: an imperial sword would deal 10 + 6 = 16 at stage V, a stellar sword 11 + 4 = 15.
+    So the stellar family went up too, to +4 / +5. Its two rows stay well over the floor (x1.305 and x1.441).
+- **Round 2:** all 22 passed. The final run confirmed it at the same values.
+- **The rows that moved without a change of their own** are the bench's noise between runs (D.3):
+  - the Storm Titan, 1070 → 1050 between run 1 and round 1;
+  - the Magma Titan, 2109 → 2096 → 2109.
+- **The first estimate** (linear damage a second over B2a's stage III ratios) put the Seraph at x1.77 with +4 and x1.51
+  with +7. The runs gave x1.612 and needed only +6 (x1.403). A shorter fight meets fewer of the Seraph's choirs, which
+  linear damage a second leaves out: its tier V fights healed a mean of 0.150 of its max health, against 0.231 with
+  B2a's stage III gear ("Tier bench", "After the Task 21 fix").
+
+**The final `StageValues.WEAPON_DAMAGE`**, stages I to V:
+
+| Family | Damage by stage | Sword at stage V | Battleaxe at stage V |
+|---|---|---|---|
+| Titan | +0 / +1 / +2 / +3 / +4 (the spec's) | 9 + 4 = 13 | 11 + 4 = 15 |
+| Imperial | +0 / +1 / +2 / +4 / +6 | 10 + 6 = 16 | 12 + 6 = 18 |
+| Stellar | +0 / +1 / +2 / +4 / +5 | 11 + 5 = 16 | 13 + 5 = 18 |
+| Void | +0 / +1 / +2 / +3 / +4 (the spec's) | 12 + 4 = 16 | 14 + 4 = 18 |
+| Ascendant | +0 / +1 / +2 / +3 / +4 (the spec's) | 14 + 4 = 18 | 16 + 4 = 20 |
+
+- **The bounds hold:** III's +2 < IV < V ≤ +8 in every family, and at stage V each family's sword and battleaxe deal at
+  least the earlier family's (13 ≤ 16 ≤ 16 ≤ 16 ≤ 18, and 15 ≤ 18 ≤ 18 ≤ 18 ≤ 20).
+  `StageFiveTests.weaponValuesAtStagesFourAndFive` pins the table and checks every bound.
+- **The Codex** gives one row per family, since the families now differ (`weapons.evolution.gains`, EN and DE).
+- The multitool's mining speed, the weapon abilities' IV and V entries and the armour's stage numbers are the spec's,
+  untuned.
+
+**The tier V survey:** all 11 passed. Every boss's largest hit is exactly its cap, and none passes it:
+- 63.08 for the Frost, Tide and Storm Titans, 66.59 for the Magma Titan;
+- 78.70 for the Sentinel Construct and the Ender Colossus;
+- 91.76 for the Seraph, the Leviathan and the Herald;
+- 99.31 for the Void Sovereign, 107.41 for the First Ascendant.
+
+The adds that hit stay well under the caps: the Seraph's wardens 45.00, the Leviathan's starlings 37.50, the Void
+Sovereign's wraiths and the First Ascendant's 60.00. The gear's stage changes no boss's hit before armour.
+
+**The B1 bench, once** (D.3): all 66 passed, B1's pins among them (each Standard solo median within 10 % of its target
+and ±20 % of 1.1.0, the 4-player band). Stage I gear has no C1 change but the First Ascendant row's +4 health (amendment
+5), which moves no fight's length.
+
+The Standard medians against the last B1 table: B2a's closing bench ("Closing runs") for the ten, and the First
+Ascendant's "After the Task 25 fix".
+
+| Boss | Solo, last table → now | Difference | 4 players, last table → now | Difference |
+|---|---|---|---|---|
+| Frost Titan | 861 → 861 | 0 | 1063 → 1063 | 0 |
+| Tide Titan | 952 → 952 | 0 | 1183 → 1183 | 0 |
+| Storm Titan | 822 → 822 | 0 | 1043 → 1043 | 0 (B3b's run: 1033) |
+| Magma Titan | 1706 → 1836 | +130 (+7.6 %) | 2203 → 2203 | 0 |
+| Sentinel Construct | 744 → 744 | 0 | 897 → 907 | +10 (+1.1 %) |
+| Ender Colossus | 3457 → 3457 | 0 | 4653 → 4663 | +10 (+0.2 %) |
+| Astral Seraph | 2798 → 2798 | 0 | 3953 → 3953 | 0 |
+| Nebula Leviathan | 2811 → 2811 | 0 | 4053 → 4053 | 0 |
+| Sun Herald | 4787 → 4787 | 0 | 6503 → 6503 | 0 |
+| Void Sovereign | 9207 → 9207 | 0 | 11333 → 11333 | 0 (B3b's run: 11343) |
+| First Ascendant | 11893 → 11904 | +11 (+0.1 %) | 18511 → 18511 | 0 |
+
+- **The Magma Titan's solo** is its other known cluster, 1836. The balance pass measured 1706 in run 1 and 1836 in runs
+  2 and 3, and its target came from 1836. It is now −0.2 % off its target of 1840, against −7.3 % before. This task's
+  own tier runs met 1836 too.
+- **The other moves** are within their fights' known spread, of the size the order of a run moves:
+  - the Sentinel Construct's and the Ender Colossus's 4-player fights, +10 ticks each;
+  - the First Ascendant's solo, +11.
+  - The Storm Titan's and the Void Sovereign's 4-player medians are B2a's again, as they have moved before.
+- **No pin flipped.**
