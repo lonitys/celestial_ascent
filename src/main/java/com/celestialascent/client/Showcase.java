@@ -242,7 +242,12 @@ public final class Showcase {
         b2bShots();
         b3aShots();
         b3bShots();
+        // C1's steps without a shot set up its frames for any filter: a filter that picks none of its frames skips them all
+        int c1From = STEPS.size();
         c1Shots();
+        if (!ONLY.isEmpty() && STEPS.subList(c1From, STEPS.size()).stream().noneMatch(s -> s.shot() != null && s.shot().matches(ONLY))) {
+            STEPS.subList(c1From, STEPS.size()).clear();
+        }
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
@@ -7599,15 +7604,21 @@ public final class Showcase {
      * the German text laid out. The step after the German shots switches back.
      */
     private static void germanCodex(String shot, Runnable open) {
-        STEPS.add(new Step(25, p -> client(() -> {
-            Minecraft mc = Minecraft.getInstance();
-            if ("de_de".equals(mc.options.languageCode)) {
-                open.run();
-                return;
-            }
-            if (languageBefore == null) languageBefore = mc.options.languageCode;
-            language("de_de").thenRun(() -> mc.execute(open));
-        }), shot, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(25, p -> client(() -> inGerman(open)), shot, 0, 30, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * On the client thread: runs {@code open} in German, at once if the client is German already, else once the language
+     * switch's resource reload is done (the tour waits for it); the language before is kept for the step that switches back.
+     */
+    private static void inGerman(Runnable open) {
+        Minecraft mc = Minecraft.getInstance();
+        if ("de_de".equals(mc.options.languageCode)) {
+            open.run();
+            return;
+        }
+        if (languageBefore == null) languageBefore = mc.options.languageCode;
+        language("de_de").thenRun(() -> mc.execute(open));
     }
 
     @SubscribeEvent
@@ -9690,8 +9701,10 @@ public final class Showcase {
             c1Wear(p, "ascendant", 4);
             c1Husks(p);
             ServerPlayer ally = c1Ally(p);
-            Vec3 spot = p.position().add(-2.7, 0, 0.8), husk = new Vec3(-1.8, 200, -4); // the husk nearest it (c1Husks)
-            float yaw = (float) Math.toDegrees(Math.atan2(-(husk.x - spot.x), husk.z - spot.z));
+            Vec3 spot = p.position().add(-2.7, 0, 0.8);
+            Vec3 husk = c1Targets(p).stream().map(net.minecraft.world.entity.Entity::position)
+                    .min(java.util.Comparator.comparingDouble(at -> at.distanceToSqr(spot))).orElse(spot.add(0, 0, 1));
+            float yaw = (float) Math.toDegrees(Math.atan2(-(husk.x - spot.x), husk.z - spot.z)); // facing the husk nearest it
             ally.teleportTo(p.serverLevel(), spot.x, spot.y, spot.z, yaw, 0);
             ally.setYHeadRot(yaw);
         });
@@ -9762,7 +9775,7 @@ public final class Showcase {
         STEPS.add(new Step(10, p -> {
             p.closeContainer(); // before its 30 s run the upgrade would make
             if (p.serverLevel().getBlockEntity(C1_STATION) instanceof com.celestialascent.core.station.StationBlockEntity st) st.items.clearContent(); // no drop
-            cmd(p, "setblock 0 200 2 minecraft:air");
+            p.serverLevel().setBlockAndUpdate(C1_STATION, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
             cmd(p, "clear @s");
         }, null, 0, 0, CameraType.FIRST_PERSON));
         // JEI's page of the Imperial Forge's stage IV evolution (the chestplate's): its splitter slot cycles the listed bosses
@@ -9798,13 +9811,8 @@ public final class Showcase {
     private static void c1Codex(String shot, String chapter, String anchor, boolean german) {
         Runnable open = () -> GuideScreen.open(chapter, anchor);
         STEPS.add(new Step(24, p -> client(() -> {
-            Minecraft mc = Minecraft.getInstance();
-            if (!german || "de_de".equals(mc.options.languageCode)) {
-                open.run();
-                return;
-            }
-            if (languageBefore == null) languageBefore = mc.options.languageCode;
-            language("de_de").thenRun(() -> mc.execute(open));
+            if (german) inGerman(open);
+            else open.run();
         }), null, 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(1, p -> {}, shot, 0, 30, CameraType.FIRST_PERSON));
         int spreads = anchor != null && C1_LONG.contains(anchor) ? 2 : 1;

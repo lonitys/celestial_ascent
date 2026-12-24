@@ -264,7 +264,7 @@ public final class VoidStageTests {
     /**
      * A Void IV wearer dashes 3 blocks from a world border (the rift's rim of beams ends 5 blocks off it): the dash works
      * (tangible before, invulnerable and moving after) and opens its rift, and the rim keeps only its beams with both ends
-     * inside the border, fewer than all but some (a beam past it would throw here, in development). All in one call, so no
+     * inside the border, fewer than all but some (PlayerFx leaves the others out, decision R23). All in one call, so no
      * tick runs while the border is shrunk and no other test sees it; the border is put back and the wearer removed (its
      * rift with it) however it ends.
      */
@@ -299,8 +299,8 @@ public final class VoidStageTests {
      * again after exactly 5 minutes and not a tick before; kept in the player's persisted data (saved with the player,
      * copied to the respawned one through restoreFrom); a time of a later clock is dropped at login, and at a death counts
      * as none; a second death within those minutes is a death; /kill is never undone. The dash's 12 invulnerable ticks let
-     * the fixed costs through too (decision R22: a fall rescue's fifth is paid within them). The cleanup runs however the
-     * test ends.
+     * the fixed costs through too (decision R22: a fall rescue's fifth is paid within them), the Ascendant set's dash's too
+     * (its starving it refuses anyway: never hungry). The cleanup runs however the test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = VOID, timeoutTicks = 100)
     public static void voidShroudCheatsDeathOnceInFiveMinutes(GameTestHelper h) {
@@ -312,8 +312,9 @@ public final class VoidStageTests {
         ServerPlayer later = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 12.5));
         ServerPlayer reborn = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
         ServerPlayer dasher = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 8.5));
-        TrialTestKit.afterTest(h, () -> CoreTests.removePlayers(h, p, four, killed, ready, early, later, reborn, dasher));
-        for (ServerPlayer q : List.of(p, four, killed, ready, early, later, dasher)) Bosses2Tests.hurtable(q);
+        ServerPlayer ascDasher = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 12.5));
+        TrialTestKit.afterTest(h, () -> CoreTests.removePlayers(h, p, four, killed, ready, early, later, reborn, dasher, ascDasher));
+        for (ServerPlayer q : List.of(p, four, killed, ready, early, later, dasher, ascDasher)) Bosses2Tests.hurtable(q);
         wearVoid(four, 4);
         four.hurt(four.damageSources().generic(), 1000);
         h.assertTrue(four.isDeadOrDying(), "set stage IV: a death");
@@ -345,6 +346,15 @@ public final class VoidStageTests {
         GearScoreTests.near(h, dashed - Math.min(dasher.getMaxHealth() / 5, dashed - 1), dasher.getHealth(), 1e-3,
                 "a fall rescue within the dash's 12 ticks still costs its fifth (decision R22)");
         h.assertFalse(dasher.isInvulnerableTo(ZenithFallDamage.of(h.getLevel())), "the dash gives way to a fixed cost");
+        TitanStageTests.wearAscendant(ascDasher, 1);
+        ascDasher.setShiftKeyDown(true); // sneaking: the Ascendant set's H dashes (the Void set's dash) instead of blinking
+        ArmorSets.onKey(ascDasher, 0);
+        h.assertTrue(ascDasher.isInvulnerableTo(ascDasher.damageSources().generic()), "the Ascendant set's dash: invulnerable");
+        float ascHealth = ascDasher.getHealth();
+        FallRescue.pay(ascDasher);
+        GearScoreTests.near(h, ascHealth - Math.min(ascDasher.getMaxHealth() / 5, ascHealth - 1), ascDasher.getHealth(), 1e-3,
+                "a fall rescue within the Ascendant set's dash still costs its fifth (decision R22)");
+        h.assertTrue(ascDasher.isInvulnerableTo(ascDasher.damageSources().starve()), "starving the Ascendant set refuses anyway");
         wearVoid(killed, 5);
         killed.hurt(killed.damageSources().genericKill(), Float.MAX_VALUE);
         h.assertTrue(killed.isDeadOrDying(), "/kill is never undone");

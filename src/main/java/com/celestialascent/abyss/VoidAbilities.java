@@ -29,7 +29,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -234,11 +233,9 @@ public class VoidAbilities implements ArmorAbility {
             // ground, its arms turning into a dark eye), a bright magenta rim at its edge (the set's crack colour) and a
             // dark core of void over the eye. The rim, at the height the whirlpool's outer water stands at (or the swirl
             // hides it): a ring of short beams of magenta light round the edge (a beam keeps its colour by day, where a
-            // ring of light turns pale), each a little past its neighbours' soft ends, over a dark ring of void. The beams end
-            // 5 blocks off the player, so by a world border the rim keeps only those with both ends inside it: one past it
-            // would be refused (BossFx.prepare: thrown in development, a warning in production).
+            // ring of light turns pale), each a little past its neighbours' soft ends, over a dark ring of void. By a world
+            // border PlayerFx leaves out the beams that end past it.
             Vec3 at = p.position();
-            WorldBorder border = p.level().getWorldBorder();
             PlayerFx.send(p, Fx2.whirlpool(at, RIFT_RADIUS, RIFT_TICKS).material(Fx2.Material.VOID).color(VOID_COLOR).with(Fx2.SHALLOW));
             PlayerFx.send(p, Fx2.pool(at.add(0, Fx2Shapes.SHALLOW_RIM, 0), RIFT_RADIUS + 0.35, RIFT_TICKS).inner(RIFT_RADIUS - 0.35)
                     .material(Fx2.Material.VOID).color(CRACK_COLOR).with(Fx2.RING));
@@ -247,9 +244,7 @@ public class VoidAbilities implements ArmorAbility {
                 double a0 = k * step - over, a1 = (k + 1) * step + over;
                 Vec3 from = at.add(Math.cos(a0) * RIFT_RADIUS, Fx2Shapes.SHALLOW_RIM, Math.sin(a0) * RIFT_RADIUS);
                 Vec3 to = at.add(Math.cos(a1) * RIFT_RADIUS, Fx2Shapes.SHALLOW_RIM, Math.sin(a1) * RIFT_RADIUS);
-                if (border.isWithinBounds(from.x, from.z) && border.isWithinBounds(to.x, to.z)) {
-                    PlayerFx.send(p, Fx2.beam(from, to, 0.28, RIFT_TICKS).color(CRACK_COLOR));
-                }
+                PlayerFx.send(p, Fx2.beam(from, to, 0.28, RIFT_TICKS).color(CRACK_COLOR));
             }
             PlayerFx.send(p, Fx2.dome(at, 0.9, RIFT_TICKS).height(1.6).material(Fx2.Material.VOID).color(VOID_COLOR));
         }

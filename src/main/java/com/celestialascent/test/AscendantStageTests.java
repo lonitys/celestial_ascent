@@ -158,10 +158,13 @@ public final class AscendantStageTests {
         h.succeed();
     }
 
-    /** Whether a colour is gold: red full, green well under it, blue low (white or a pale yellow is not). */
+    /**
+     * Whether a colour is a deep gold: red full, green well under it, blue low. White, a pale yellow and the first spark's
+     * light gold (0xFFD24A, which turned pale by day) are not.
+     */
     static boolean gold(int rgb) {
         int r = rgb >> 16 & 255, g = rgb >> 8 & 255, b = rgb & 255;
-        return r >= 0xE0 && g >= 0x90 && g <= 0xD8 && b <= 0x60;
+        return r >= 0xE0 && g >= 0x90 && g <= 0xC8 && b <= 0x40;
     }
 
     /**

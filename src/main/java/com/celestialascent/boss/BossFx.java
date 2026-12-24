@@ -157,7 +157,7 @@ public final class BossFx {
      * Whether the spec's positions lie inside the world border: {@code from}, and {@code to} for the kinds where it is a
      * position ({@link Fx2.Kind#toIsPosition}; a volume's {@code to} is its wind).
      */
-    static boolean insideBorder(WorldBorder border, Fx2.Spec spec) {
+    public static boolean insideBorder(WorldBorder border, Fx2.Spec spec) {
         if (!border.isWithinBounds(spec.from().x, spec.from().z)) return false;
         return !spec.kind().toIsPosition() || border.isWithinBounds(spec.to().x, spec.to().z);
     }

@@ -18,6 +18,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.npc.Villager;
+import net.minecraft.world.level.border.WorldBorder;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
@@ -50,10 +51,11 @@ public final class PlayerFxTests {
 
     /**
      * Decision C.4: an effect goes out under the player's entity id, seeded, logged with the player among its receivers (a
-     * mock player has no channel, so nothing is really sent); a wave with no horizontal direction, a bolt of no length and
-     * an effect outside the world border are refused as a boss's are, and so are an effect longer than 3 s and a boss as
-     * the owner; a fake player's effect goes to no one. A second player beside the owner, once it tracks the owner, is a
-     * receiver too (the trackers' path).
+     * mock player has no channel, so nothing is really sent); a wave with no horizontal direction and a bolt of no length
+     * are refused as a boss's are, and so are an effect longer than 3 s and a boss as the owner; an effect past the world
+     * border is left out without a throw (decision R23), and by a shrunk border the parts inside it go out while a part
+     * past it and a line across it do not (the border put back however it ends); a fake player's effect goes to no one. A
+     * second player beside the owner, once it tracks the owner, is a receiver too (the trackers' path).
      */
     @GameTest(template = CoreTests.FLOOR, batch = FX)
     public static void playerFxSendsToTheOwnerAndKeepsTheGuards(GameTestHelper h) {
@@ -73,7 +75,26 @@ public final class PlayerFxTests {
             h.assertTrue(refused(p, Fx2.wave(at, at.add(0, 4, 0), 1, 1, 20)), "a wave with no horizontal direction");
             h.assertTrue(refused(p, Fx2.bolt(at, at, 8)), "a bolt of no length");
             Vec3 out = new Vec3(h.getLevel().getWorldBorder().getMaxX() + 10, at.y, at.z);
-            h.assertTrue(refused(p, Fx2.pool(out, 3, 20)), "an effect outside the world border");
+            int logged = PlayerFx.sentBy(p).size();
+            h.assertTrue(!refused(p, Fx2.pool(out, 3, 20)) && PlayerFx.sentBy(p).size() == logged,
+                    "an effect outside the world border is left out, not thrown");
+            WorldBorder border = h.getLevel().getWorldBorder();
+            double centreX = border.getCenterX(), centreZ = border.getCenterZ(), size = border.getSize();
+            try {
+                border.setCenter(at.x - 7, at.z); // 20 across: its east edge 3 blocks east of the player
+                border.setSize(20);
+                int n = PlayerFx.sentBy(p).size();
+                Fx2.Spec inside = PlayerFx.send(p, Fx2.pool(at, 1, 20).material(Fx2.Material.LIGHT));
+                Fx2.Spec across = PlayerFx.send(p, Fx2.beam(at, at.add(5, 0, 0), 0.3, 20));
+                Fx2.Spec past = PlayerFx.send(p, Fx2.pool(at.add(5, 0, 0), 1, 20));
+                Fx2.Spec alsoInside = PlayerFx.send(p, Fx2.beam(at, at.add(-2, 1, 0), 0.3, 20));
+                h.assertTrue(inside != null && alsoInside != null && across == null && past == null,
+                        "by a shrunk border the parts inside it go out, a line across it and a part past it not, and nothing throws");
+                CoreTests.eq(h, n + 2, PlayerFx.sentBy(p).size(), "the two parts inside logged, the two past the border not");
+            } finally {
+                border.setCenter(centreX, centreZ);
+                border.setSize(size);
+            }
             h.assertTrue(refused(p, Fx2.pool(at, 3, PlayerFx.MAX_LIFE + 1)), "an effect longer than 3 s");
             h.assertFalse(refused(p, Fx2.pool(at, 3, PlayerFx.MAX_LIFE)), "an effect of 3 s");
             h.assertTrue(refused(boss, Fx2.pool(at, 3, 20)), "a boss as the owner (its own BossFx ids would collide)");
