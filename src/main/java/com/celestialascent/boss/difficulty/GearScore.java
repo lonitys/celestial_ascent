@@ -138,10 +138,10 @@ public final class GearScore {
      * <p>
      * A real player applies equipment changes in its own tick (ServerPlayer.doTick, from the connection tick, which runs
      * after the level tick where a boss scores), so for one tick after a swap of the hotbar, the off hand or the armor the
-     * old item's modifiers are still applied. Those only an item provides ({@link #itemOnly}: the base attack damage and
-     * speed, a stage's modifiers) are dropped from the entity's own whatever the slot holds now; any other id of the old
-     * item is removed here only if the new item uses it too (the vanilla armor ids: a piece taken off counts for that
-     * tick, its stage never).
+     * old item's modifiers are still applied. Those the score never takes from the entity's own ({@link #itemOnly}: the
+     * base attack damage and speed, a stage's or a build's modifiers, the player-level {@code stage_build_player_} ones
+     * too, which no item provides) are dropped whatever the slot holds now; any other id of the old item is removed here
+     * only if the new item uses it too (the vanilla armor ids: a piece taken off counts for that tick, its stage never).
      */
     private static final class Equipped {
         private final Holder<Attribute> attr;
@@ -170,9 +170,11 @@ public final class GearScore {
         }
 
         /**
-         * Whether only an item provides a modifier with this id: vanilla's base attack damage and speed (weapons and
-         * tools, in vanilla, NeoForge and this mod; no effect or other system uses them) and a stage's modifiers
-         * ({@link ArmorStages#isStageModifier}). The current items' come back through {@link #worn}.
+         * Whether the score drops a modifier with this id from the entity's own: vanilla's base attack damage and speed
+         * (weapons and tools, in vanilla, NeoForge and this mod; no effect or other system uses them), and a stage's or a
+         * build's modifiers ({@link ArmorStages#isStageModifier}: an item's {@code stage_} ids, and the build's
+         * player-level {@code stage_build_player_} ids, which come from no item; never counted). The current items' come
+         * back through {@link #worn}.
          */
         private static boolean itemOnly(ResourceLocation id) {
             return id.equals(Item.BASE_ATTACK_DAMAGE_ID) || id.equals(Item.BASE_ATTACK_SPEED_ID) || ArmorStages.isStageModifier(id);

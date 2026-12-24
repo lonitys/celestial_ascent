@@ -76,10 +76,14 @@ final class BuildTestKit {
         BenchGear.applyEquipment(p);
     }
 
-    /** A build's tick for a player that never ticks itself: every part's tick, then the player modifiers' sync. */
+    /**
+     * A build's tick for a player that never ticks itself, in a real tick's order: the player modifiers' sync first
+     * (ArmorSets.onTick, NORMAL), then every part's tick (BuildEvents.onTick, LOW). A part whose modifier follows its own
+     * tick's state syncs itself when that state changes, so no test may lean on a tick of lag.
+     */
     static void tick(ServerPlayer p) {
-        Build.tick(p);
         Build.syncPlayer(p);
+        Build.tick(p);
     }
 
     /** A real swing's mark: posts AttackEntityEvent (this tick's swing at {@code target}), no damage. */

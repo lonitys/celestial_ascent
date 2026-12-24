@@ -32,9 +32,11 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -199,7 +201,9 @@ public final class BuildTests {
      * Decision C.9: the build's modifiers carry the build's prefix under the stage prefix (the gear score skips them), the
      * player-level ones a prefix of their own; an item modifier sits in its piece's slot alone, and the sync leaves it on the
      * player (vanilla's equipment handling owns it); a player modifier goes when its gear goes, a second sync sets nothing
-     * again, a modifier the build did not add stays, and a logout's forget runs every part's cleaner.
+     * again, a modifier the build did not add stays, and one whose operation changed between two syncs is replaced, not
+     * kept beside the new one under its old operation. A respawn posted on the bus and a logout through the player list
+     * each run every part's cleaner.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BUILD)
     public static void aBuildsModifiersComeOffWithTheirGear(GameTestHelper h) {
@@ -237,18 +241,55 @@ public final class BuildTests {
             Build.syncPlayer(p);
             h.assertTrue(maxHealth.getModifier(id) == null, "the chest off: the modifier goes");
             h.assertTrue(maxHealth.getModifier(foreign) != null, "a modifier the build did not add stays");
-            UUID[] forgot = {null};
+            // The Void health under another operation, as a sync that wanted that operation left it: the next sync replaces it.
+            double bare = maxHealth.getValue();
+            maxHealth.addTransientModifier(new AttributeModifier(id, 0.5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+            p.setItemSlot(EquipmentSlot.CHEST, chest);
+            Build.syncPlayer(p);
+            List<AttributeModifier> under = maxHealth.getModifiers().stream().filter(m -> m.id().equals(id)).toList();
+            h.assertTrue(under.size() == 1 && under.get(0).operation() == AttributeModifier.Operation.ADD_VALUE,
+                    "one modifier under the id, with the new operation: " + under);
+            GearScoreTests.near(h, bare + PowerValues.VOID_HEALTH, maxHealth.getValue(), 1e-9, "the old operation's entry is gone: +2 health alone counts");
+            p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+            Build.syncPlayer(p);
+            GearScoreTests.near(h, bare, maxHealth.getValue(), 1e-9, "the chest off again: nothing of either left");
             UUID mine = p.getUUID();
-            Build.onForget(u -> {
-                if (u.equals(mine)) forgot[0] = u;
-            });
-            Build.forget(mine);
-            CoreTests.eq(h, mine, forgot[0], "a logout's forget runs every part's cleaner");
+            ForgetWatch.watch(mine);
+            NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(p, false));
+            h.assertTrue(ForgetWatch.seen(), "a respawn's forget runs every part's cleaner (BuildEvents.respawn)");
+            ForgetWatch.watch(mine);
+            CoreTests.removePlayers(h, p); // PlayerList.remove posts the logout
+            h.assertTrue(ForgetWatch.seen(), "a logout's too (BuildEvents.logout)");
         } finally {
+            ForgetWatch.watch(null);
             maxHealth.removeModifier(foreign);
             CoreTests.removePlayers(h, p);
         }
         h.succeed();
+    }
+
+    /**
+     * Whether the build's forget ran for one watched UUID: a single cleaner for the whole run, registered at the first
+     * watch, that keeps no player, level or server (Build.onForget's rule).
+     */
+    private static final class ForgetWatch {
+        private static @Nullable UUID watched;
+        private static boolean seen;
+
+        static {
+            Build.onForget(u -> {
+                if (u.equals(watched)) seen = true;
+            });
+        }
+
+        static void watch(@Nullable UUID player) {
+            watched = player;
+            seen = false;
+        }
+
+        static boolean seen() {
+            return seen;
+        }
     }
 
     /** A piece of gear at stage V with three Void Sovereign splitters. */

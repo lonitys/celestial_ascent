@@ -30,7 +30,12 @@ public interface Hooks {
     /** Every server tick of a living holder that is no spectator (after ArmorSets' tick). */
     default void tick(ServerPlayer p, int n) {}
 
-    /** Conditional player modifiers (a speed while sprinting): added to {@code out} on every sync, on Build.PLAYER_ATTRIBUTES only, under Build.playerModifierId(name). */
+    /**
+     * Conditional player modifiers (a speed while sprinting): added to {@code out} on every sync, on
+     * Build.PLAYER_ATTRIBUTES only, under Build.playerModifierId(name). A real tick syncs before the parts' tick
+     * (ArmorSets at NORMAL, BuildEvents at LOW), so a part whose modifier follows state its own tick sets calls
+     * Build.syncPlayer when that state changes, or the modifier lags a tick.
+     */
     default void playerModifiers(ServerPlayer p, int n, Build.Modifiers out) {}
 
     /** The part left the holder's build: its piece was taken off, swapped or moved out of the main hand. */
@@ -68,6 +73,10 @@ public interface Hooks {
     /** An effect added to the holder, before it is stored. */
     default void effectAdded(ServerPlayer p, MobEffectEvent.Added e, int n) {}
 
+    /**
+     * A landing (LivingFallEvent), at LOW: the mod's other readers of the fall (Titan Stride's landing at NORMAL) have
+     * seen the real distance before a part shortens it.
+     */
     default void fall(ServerPlayer p, LivingFallEvent e, int n) {}
 
     /** A jump from the ground. */

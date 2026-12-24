@@ -22,6 +22,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.entity.PartEntity;
 import org.jetbrains.annotations.Nullable;
@@ -70,27 +71,48 @@ public final class Build {
 
     // ---- collection
 
-    /** The player's build, read from what it wears and holds now. Any side. */
+    /**
+     * The player's build, read from what it wears and holds now. Any side. Every tick and every build event asks it, so a
+     * player without a piece with perks or sockets in its slots gets {@link #EMPTY} before anything is allocated.
+     */
     public static Build of(Player p) {
-        EnumMap<PerkId, EquipmentSlot> perks = new EnumMap<>(PerkId.class);
-        EnumMap<PowerId, Integer> raw = new EnumMap<>(PowerId.class);
-        for (EquipmentSlot slot : SLOTS) add(p.getItemBySlot(slot), slot, perks, raw);
-        return perks.isEmpty() && raw.isEmpty() ? EMPTY : new Build(perks, raw);
+        EnumMap<PerkId, EquipmentSlot> perks = null;
+        EnumMap<PowerId, Integer> raw = null;
+        for (int i = 0; i < SLOTS.size(); i++) {
+            EquipmentSlot slot = SLOTS.get(i);
+            ItemStack s = p.getItemBySlot(slot);
+            if (!actsIn(s, slot)) continue;
+            if (perks == null) {
+                perks = new EnumMap<>(PerkId.class);
+                raw = new EnumMap<>(PowerId.class);
+            }
+            add(s, slot, perks, raw);
+        }
+        return perks == null || (perks.isEmpty() && raw.isEmpty()) ? EMPTY : new Build(perks, raw);
     }
 
     /** One stack's build as if it were in {@code slot} (what taking it off loses). */
     public static Build ofStack(ItemStack s, EquipmentSlot slot) {
+        if (!actsIn(s, slot)) return EMPTY;
         EnumMap<PerkId, EquipmentSlot> perks = new EnumMap<>(PerkId.class);
         EnumMap<PowerId, Integer> raw = new EnumMap<>(PowerId.class);
         add(s, slot, perks, raw);
         return perks.isEmpty() && raw.isEmpty() ? EMPTY : new Build(perks, raw);
     }
 
-    /** A stack's parts when it sits in {@code slot}: only a piece of the kind that acts there (an armour piece worn, a weapon in the main hand). */
-    private static void add(ItemStack s, EquipmentSlot slot, EnumMap<PerkId, EquipmentSlot> perks, EnumMap<PowerId, Integer> raw) {
-        if (s.isEmpty() || (!Perks.has(s) && !Sockets.has(s))) return;
+    /**
+     * Whether a stack in {@code slot} gives parts: it has perks or sockets and is of the kind that acts there (an armour
+     * piece worn, a weapon in the main hand).
+     */
+    private static boolean actsIn(ItemStack s, EquipmentSlot slot) {
+        if (s.isEmpty() || (!Perks.has(s) && !Sockets.has(s))) return false;
         PerkKind kind = PerkKind.of(s);
-        if (kind == null || kind.slot() != slot) return;
+        return kind != null && kind.slot() == slot;
+    }
+
+    /** A stack's parts in {@code slot}, for a stack {@link #actsIn} that slot. */
+    private static void add(ItemStack s, EquipmentSlot slot, EnumMap<PerkId, EquipmentSlot> perks, EnumMap<PowerId, Integer> raw) {
+        PerkKind kind = PerkKind.of(s);
         for (PerkId id : Perks.reachedPerks(s)) perks.putIfAbsent(id, slot);
         PowerId.Side side = kind.worn() ? PowerId.Side.ARMOR : PowerId.Side.WEAPON;
         for (ResourceLocation boss : Sockets.of(s)) {
@@ -119,7 +141,12 @@ public final class Build {
 
     /** A power's counted copies: at most {@link #MAX_COPIES}. */
     public int copies(PowerId id) {
-        return Math.min(MAX_COPIES, raw.getOrDefault(id, 0));
+        return counted(raw.getOrDefault(id, 0));
+    }
+
+    /** The copies of a power that count out of {@code raw}: the one place the cap of {@link #MAX_COPIES} is applied. */
+    private static int counted(int raw) {
+        return Math.min(MAX_COPIES, raw);
     }
 
     /** A power's copies before the cap (a tooltip marks the ones over it). */
@@ -130,34 +157,38 @@ public final class Build {
     /** Every power present with its counted copies, in PowerId order. */
     public Map<PowerId, Integer> powers() {
         EnumMap<PowerId, Integer> out = new EnumMap<>(PowerId.class);
-        raw.forEach((id, n) -> out.put(id, Math.min(MAX_COPIES, n)));
+        raw.forEach((id, n) -> out.put(id, counted(n)));
         return Collections.unmodifiableMap(out);
     }
 
     /** Every part with its count: each perk (1) in PerkId order, then each power (its counted copies) in PowerId order. */
     public void forEach(BiConsumer<Hooks, Integer> each) {
         for (PerkId id : perks.keySet()) each.accept(Parts.perk(id), 1);
-        for (Map.Entry<PowerId, Integer> e : raw.entrySet()) each.accept(Parts.power(e.getKey()), Math.min(MAX_COPIES, e.getValue()));
+        for (Map.Entry<PowerId, Integer> e : raw.entrySet()) each.accept(Parts.power(e.getKey()), counted(e.getValue()));
     }
 
     /** The sum of a query over every part. */
     public double sum(ToDoubleBiFunction<Hooks, Integer> each) {
         double s = 0;
         for (PerkId id : perks.keySet()) s += each.applyAsDouble(Parts.perk(id), 1);
-        for (Map.Entry<PowerId, Integer> e : raw.entrySet()) s += each.applyAsDouble(Parts.power(e.getKey()), Math.min(MAX_COPIES, e.getValue()));
+        for (Map.Entry<PowerId, Integer> e : raw.entrySet()) s += each.applyAsDouble(Parts.power(e.getKey()), counted(e.getValue()));
         return s;
     }
 
     /** Whether a query holds for any part. */
     public boolean any(BiPredicate<Hooks, Integer> each) {
         for (PerkId id : perks.keySet()) if (each.test(Parts.perk(id), 1)) return true;
-        for (Map.Entry<PowerId, Integer> e : raw.entrySet()) if (each.test(Parts.power(e.getKey()), Math.min(MAX_COPIES, e.getValue()))) return true;
+        for (Map.Entry<PowerId, Integer> e : raw.entrySet()) if (each.test(Parts.power(e.getKey()), counted(e.getValue()))) return true;
         return false;
     }
 
     // ---- modifiers
 
-    /** Collects a build's player-level modifiers: one under {@link #playerModifierId}(name); a second one under the same name adds to the first. */
+    /**
+     * Collects a build's player-level modifiers: one under {@link #playerModifierId}(name); a second one under the same name,
+     * attribute and operation adds to the first. One name on another attribute or operation is a part's mistake: it throws
+     * in development and keeps the first contribution alone in production.
+     */
     @FunctionalInterface
     public interface Modifiers {
         void add(Holder<Attribute> attribute, String name, double amount, AttributeModifier.Operation op);
@@ -176,14 +207,17 @@ public final class Build {
         return modifierId(PLAYER + name);
     }
 
+    /** The paths every build modifier's id, and every player-level one's, starts with: under Stages' own prefix. */
+    private static final String BUILD_PATH = modifierId("").getPath(), PLAYER_PATH = playerModifierId("").getPath();
+
     /** Whether an id is a build modifier's, an item's or a player-level one. */
     public static boolean isBuildModifier(ResourceLocation id) {
-        return Stages.isStageModifier(id) && id.getPath().startsWith("stage_" + PREFIX);
+        return Stages.isStageModifier(id) && id.getPath().startsWith(BUILD_PATH);
     }
 
     /** Whether an id is one {@link #syncPlayer} sets; an item's build modifiers are vanilla's equipment handling's. */
     public static boolean isPlayerModifier(ResourceLocation id) {
-        return Stages.isStageModifier(id) && id.getPath().startsWith("stage_" + PREFIX + PLAYER);
+        return Stages.isStageModifier(id) && id.getPath().startsWith(PLAYER_PATH);
     }
 
     private record Wanted(Holder<Attribute> attribute, double amount, AttributeModifier.Operation op) {}
@@ -193,39 +227,62 @@ public final class Build {
      * their counted copies, then every part's conditional ones (a living holder's, no spectator's). Only on
      * {@link #PLAYER_ATTRIBUTES}, under {@link #playerModifierId}; a modifier is set only when its value changes (no attribute
      * update every tick), a player-level build modifier nothing wants any more comes off, every other modifier stays (an
-     * item's build modifiers too: vanilla's equipment handling puts them on and takes them off). ArmorSets' tick calls this
-     * before it restores a relogged health (R10), and ArmorSets.syncBonuses with the set bonuses (the bench, mock players).
+     * item's build modifiers too: vanilla's equipment handling puts them on and takes them off). A modifier whose attribute
+     * or operation changed comes off before the new one goes on (addOrUpdateTransientModifier would leave the old entry in
+     * its old operation's map, still counted). ArmorSets' tick calls this before it restores a relogged health (R10), and
+     * ArmorSets.syncBonuses with the set bonuses (the bench, mock players). Each attribute's modifiers are copied once a
+     * sync; a player without a build wants none, so nothing else is collected.
      */
     public static void syncPlayer(ServerPlayer p) {
-        Map<ResourceLocation, Wanted> wanted = new HashMap<>();
         Build b = of(p);
-        Modifiers out = (attribute, name, amount, op) -> {
-            if (!PLAYER_ATTRIBUTES.contains(attribute)) {
-                throw new IllegalArgumentException("a build's player modifier on " + attribute.getRegisteredName() + ", not one of Build.PLAYER_ATTRIBUTES");
-            }
-            wanted.merge(playerModifierId(name), new Wanted(attribute, amount, op), (a, c) -> new Wanted(a.attribute(), a.amount() + c.amount(), a.op()));
-        };
-        for (Map.Entry<PowerId, Integer> e : b.raw.entrySet()) {
-            int n = Math.min(MAX_COPIES, e.getValue());
-            for (Attr a : e.getKey().playerModifiers()) out.add(a.attribute(), e.getKey().key() + "_" + a.name(), a.amount() * n, a.operation());
-        }
-        if (p.isAlive() && !p.isSpectator()) b.forEach((h, n) -> h.playerModifiers(p, n, out));
+        Map<ResourceLocation, Wanted> wanted = b.isEmpty() ? Map.of() : wanted(p, b);
         for (Holder<Attribute> attribute : PLAYER_ATTRIBUTES) {
             AttributeInstance inst = p.getAttribute(attribute);
             if (inst == null) continue;
-            for (AttributeModifier m : List.copyOf(inst.getModifiers())) {
+            // getModifiers() is already a copy (an ImmutableSet): removing while going through it is safe.
+            for (AttributeModifier m : inst.getModifiers()) {
+                if (!isPlayerModifier(m.id())) continue;
                 Wanted w = wanted.get(m.id());
-                if (isPlayerModifier(m.id()) && (w == null || !w.attribute().equals(attribute))) inst.removeModifier(m.id());
+                if (w == null || !w.attribute().equals(attribute) || w.op() != m.operation()) inst.removeModifier(m.id());
             }
             for (Map.Entry<ResourceLocation, Wanted> e : wanted.entrySet()) {
                 Wanted w = e.getValue();
                 if (!w.attribute().equals(attribute)) continue;
-                AttributeModifier now = inst.getModifier(e.getKey());
-                if (now == null || now.amount() != w.amount() || now.operation() != w.op()) {
-                    inst.addOrUpdateTransientModifier(new AttributeModifier(e.getKey(), w.amount(), w.op()));
-                }
+                AttributeModifier now = inst.getModifier(e.getKey()); // null, or one of w's operation: the loop above took any other off
+                if (now == null || now.amount() != w.amount()) inst.addOrUpdateTransientModifier(new AttributeModifier(e.getKey(), w.amount(), w.op()));
             }
         }
+    }
+
+    /** What the build wants on the player: the armour powers' declared modifiers times their counted copies, then the parts' conditional ones. */
+    private static Map<ResourceLocation, Wanted> wanted(ServerPlayer p, Build b) {
+        Map<ResourceLocation, Wanted> wanted = new HashMap<>();
+        Modifiers out = (attribute, name, amount, op) -> {
+            if (!PLAYER_ATTRIBUTES.contains(attribute)) {
+                throw new IllegalArgumentException("a build's player modifier on " + attribute.getRegisteredName() + ", not one of Build.PLAYER_ATTRIBUTES");
+            }
+            wanted.merge(playerModifierId(name), new Wanted(attribute, amount, op), Build::merged);
+        };
+        for (Map.Entry<PowerId, Integer> e : b.raw.entrySet()) {
+            int n = counted(e.getValue());
+            for (Attr a : e.getKey().playerModifiers()) out.add(a.attribute(), e.getKey().key() + "_" + a.name(), a.amount() * n, a.operation());
+        }
+        if (p.isAlive() && !p.isSpectator()) b.forEach((h, n) -> h.playerModifiers(p, n, out));
+        return wanted;
+    }
+
+    /**
+     * Two contributions under one name: summed when they share the attribute and the operation. On another attribute or
+     * operation the sum would land on the first one's: a part's mistake, which throws in development; production keeps the
+     * first contribution alone.
+     */
+    private static Wanted merged(Wanted a, Wanted c) {
+        if (a.attribute().equals(c.attribute()) && a.op() == c.op()) return new Wanted(a.attribute(), a.amount() + c.amount(), a.op());
+        if (!FMLEnvironment.production) {
+            throw new IllegalStateException("two of a build's player modifiers under one name: " + a.attribute().getRegisteredName() + " " + a.op()
+                    + " and " + c.attribute().getRegisteredName() + " " + c.op());
+        }
+        return a;
     }
 
     /** Every part's tick (a living holder that is no spectator). BuildEvents, every server tick. */
@@ -237,7 +294,11 @@ public final class Build {
 
     // ---- per-player state
 
-    /** A part's per-player state, cleared when the player logs out or respawns (a cooldown belongs in a PlayerStamps, what outlives a death under PERSISTED_NBT_TAG). */
+    /**
+     * A part's per-player state, cleared when the player logs out or respawns (a cooldown belongs in a PlayerStamps, what
+     * outlives a death under PERSISTED_NBT_TAG). A cleaner stays registered as long as the game runs, so it keeps no
+     * player, no level and no server (a test's cleaner neither): only what it clears, by UUID.
+     */
     public static void onForget(Consumer<UUID> cleaner) {
         FORGET.add(cleaner);
     }

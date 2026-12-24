@@ -22,7 +22,12 @@ public final class Parts {
         register();
     }
 
-    /** Every kind's perks and every side's powers, one map each. */
+    /**
+     * Every kind's perks and every side's powers, one map each. This runs in the mod's constructor, before the registries
+     * are filled. So a kind class's static init and its {@code perks()} or {@code powers()} never call {@code .get()} on a
+     * DeferredHolder (an effect is looked up in the hook, when it runs), reach no client class (a dedicated server has
+     * none), and never read Parts (a read now would see a half-filled map).
+     */
     private static void register() {
     }
 

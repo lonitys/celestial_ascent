@@ -110,7 +110,11 @@ public final class BuildEvents {
         Build.forget(e.getEntity().getUUID());
     }
 
-    @SubscribeEvent
+    /**
+     * A landing, at LOW: the mod's own readers of the fall (Titan Stride's landing, TitanAbilities.onLand, NORMAL) have
+     * seen the real distance before a part shortens it (Featherfall, Soft Landing).
+     */
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void fall(LivingFallEvent e) {
         ServerPlayer p = Build.player(e.getEntity());
         if (p == null) return;
@@ -143,7 +147,10 @@ public final class BuildEvents {
         if (!b.isEmpty()) b.forEach((h, n) -> h.effectAdded(p, e, n));
     }
 
-    /** A block broken (LOW, as WeaponAbilities.broke: neither reads the other's work; a cancelled break never gets here). */
+    /**
+     * A block broken (LOW; WeaponAbilities.broke moves to LOW in a later change, and neither reads the other's work; a
+     * cancelled break never gets here).
+     */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void breakBlock(BlockEvent.BreakEvent e) {
         ServerPlayer p = Build.player(e.getPlayer());
