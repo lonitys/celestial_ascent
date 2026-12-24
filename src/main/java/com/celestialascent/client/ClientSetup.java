@@ -29,6 +29,12 @@ public final class ClientSetup {
             GLFW.GLFW_KEY_G, "key.categories.celestialascent");
 
     @SubscribeEvent
+    public static void setup(net.neoforged.fml.event.lifecycle.FMLClientSetupEvent e) {
+        // Which boss animations exist, so missing ones fall back (stagger to phase) instead of failing.
+        com.celestialascent.boss.BossAnimations.install(BossAnimationLookup.INSTANCE);
+    }
+
+    @SubscribeEvent
     public static void keys(RegisterKeyMappingsEvent e) {
         e.register(ABILITY);
         e.register(TOGGLE);
@@ -40,6 +46,7 @@ public final class ClientSetup {
         e.register(Economy.SHOP_MENU.get(), ShopScreen::new);
         e.register(com.celestialascent.core.station.Stations.MENU.get(), StationScreen::new);
         e.register(Economy.QUEST_MENU.get(), QuestScreen::new);
+        e.register(com.celestialascent.trial.TrialItems.MENU.get(), TrialAltarScreen::new); // B2b
     }
 
     @SubscribeEvent

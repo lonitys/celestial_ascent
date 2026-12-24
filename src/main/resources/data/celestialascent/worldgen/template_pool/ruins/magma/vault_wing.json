@@ -1,0 +1,23 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/magma/vault_causeway_a",
+        "processors": "celestialascent:ruins/magma/causeway",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/magma/vault_causeway_b",
+        "processors": "celestialascent:ruins/magma/causeway",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

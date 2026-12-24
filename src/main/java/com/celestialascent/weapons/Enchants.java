@@ -137,7 +137,10 @@ public final class Enchants {
         return 1 + RESONANCE_PER_LEVEL * level(s, RESONANCE, level);
     }
 
-    /** Stage Breaker on the weapon, inside the window after the boss's last stage change: 1.2 / 1.35 / 1.5. */
+    /**
+     * Stage Breaker on the weapon, inside the window after the boss's last stage change: 1.2 / 1.35 / 1.5. The window opens
+     * when the change is complete, at the end of its TRANSITION scene ({@link CelestialBoss#ticksSinceStageChange}).
+     */
     public static float stageBreaker(CelestialBoss boss, ItemStack weapon) {
         int lvl = level(weapon, STAGE_BREAKER, boss.level());
         if (lvl <= 0 || boss.ticksSinceStageChange() > breakerSeconds(lvl) * 20L) return 1f;

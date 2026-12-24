@@ -2,6 +2,7 @@ package com.celestialascent.weapons;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorStages;
+import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
@@ -69,26 +70,30 @@ public final class WeaponAbilities {
 
     public enum Ability { FROST, TIDE, STORM, MAGMA, ENDER_STRIKE, FALLING_STAR, VOID, AREA_MINING, ORE_SENSE, DIRECT_DROPS }
 
-    // ---- values per stage (I, II, III) --------------------------------------------------------
-    private static final int[] FROST_TICKS = {60, 80, 100};
-    private static final double[] TIDE_KNOCKBACK = {1, 1.5, 2};
+    // ---- values per stage (I to V; spec §1.3: each row continues its step, cooldowns shrink to a floor) -------------
+    private static final int[] FROST_TICKS = {60, 80, 100, 120, 140};
+    private static final double[] TIDE_KNOCKBACK = {1, 1.5, 2, 2.5, 3};
     public static final float TIDE_WET_BONUS = 2;
     public static final float STORM_CHANCE = 0.2f;
-    private static final int[] STORM_TARGETS = {2, 3, 4};
-    private static final float[] STORM_SHARE = {0.3f, 0.4f, 0.5f};
-    private static final int[] MAGMA_SECONDS = {4, 6, 8};
-    private static final int[] ENDER_RANGE = {6, 8, 10};
-    private static final int[] ENDER_COOLDOWN = {160, 140, 120};
-    private static final float[] STAR_DAMAGE = {4, 6, 8};
+    private static final int[] STORM_TARGETS = {2, 3, 4, 5, 6};
+    private static final float[] STORM_SHARE = {0.3f, 0.4f, 0.5f, 0.6f, 0.7f};
+    private static final int[] MAGMA_SECONDS = {4, 6, 8, 10, 12};
+    private static final int[] ENDER_RANGE = {6, 8, 10, 12, 14};
+    private static final int[] ENDER_COOLDOWN = {160, 140, 120, 100, 85};
+    /** The Ender Strike's cooldown never goes below this (ticks). */
+    public static final int ENDER_COOLDOWN_FLOOR = 60;
+    private static final float[] STAR_DAMAGE = {4, 6, 8, 10, 12};
     public static final int STAR_COOLDOWN = 60;
     public static final double STAR_RADIUS = 2;
-    private static final float[] VOID_PIERCE = {0.2f, 0.3f, 0.4f};
-    private static final float[] VOID_HEAL = {0.05f, 0.08f, 0.12f};
-    private static final int[] ORE_RADIUS = {5, 7, 9};
+    private static final float[] VOID_PIERCE = {0.2f, 0.3f, 0.4f, 0.45f, 0.5f};
+    /** The share of a hit that ignores armour never goes above this. */
+    public static final float VOID_PIERCE_CAP = 0.5f;
+    private static final float[] VOID_HEAL = {0.05f, 0.08f, 0.12f, 0.14f, 0.16f};
+    private static final int[] ORE_RADIUS = {5, 7, 9, 10, 11};
     public static final int ORE_GLOW_TICKS = 100;
 
     private static int i(int stage) {
-        return Mth.clamp(stage, 1, 3) - 1;
+        return Mth.clamp(stage, 1, com.celestialascent.evolution.Stages.MAX_STAGE) - 1;
     }
 
     public static int frostTicks(int stage) { return FROST_TICKS[i(stage)]; }
@@ -97,9 +102,9 @@ public final class WeaponAbilities {
     public static float stormShare(int stage) { return STORM_SHARE[i(stage)]; }
     public static int magmaSeconds(int stage) { return MAGMA_SECONDS[i(stage)]; }
     public static int enderRange(int stage) { return ENDER_RANGE[i(stage)]; }
-    public static int enderCooldown(int stage) { return ENDER_COOLDOWN[i(stage)]; }
+    public static int enderCooldown(int stage) { return Math.max(ENDER_COOLDOWN_FLOOR, ENDER_COOLDOWN[i(stage)]); }
     public static float starDamage(int stage) { return STAR_DAMAGE[i(stage)]; }
-    public static float voidPierce(int stage) { return VOID_PIERCE[i(stage)]; }
+    public static float voidPierce(int stage) { return Math.min(VOID_PIERCE_CAP, VOID_PIERCE[i(stage)]); }
     public static float voidHeal(int stage) { return VOID_HEAL[i(stage)]; }
     public static int oreRadius(int stage) { return ORE_RADIUS[i(stage)]; }
 
@@ -197,7 +202,8 @@ public final class WeaponAbilities {
 
     // ------------------------------------------------------------------ falling stars
 
-    private static final Map<UUID, Long> LAST_STAR = new HashMap<>();
+    /** Each player's last falling star from a weapon (its cooldown; another world's stamp counts as none, logout clears it). */
+    private static final PlayerStamps LAST_STAR = new PlayerStamps();
 
     /** Stellar weapons at night (or in the Fallen Stars), Ascendant ones any time: a critical hit calls a falling star. */
     @SubscribeEvent
@@ -208,13 +214,13 @@ public final class WeaponAbilities {
         CelestialWeapon w = CelestialWeapon.of(weapon);
         if (w.set() != SetId.ASCENDANT && !starrySky(p.level())) return;
         long now = p.level().getGameTime();
-        if (now - LAST_STAR.getOrDefault(p.getUUID(), -1000L) < STAR_COOLDOWN) return;
-        LAST_STAR.put(p.getUUID(), now);
+        if (!LAST_STAR.ready(p, now, STAR_COOLDOWN)) return;
+        LAST_STAR.stamp(p, now);
         starfall(p, target.position(), starDamage(stage(weapon)));
     }
 
     public static boolean starrySky(Level level) {
-        return level.dimension() == Travel.FALLEN_STARS || Stars.nightSky(level);
+        return Travel.starryNight(level.dimension()) || Stars.nightSky(level);
     }
 
     /** A star crystal falls onto {@code at} and hurts everything but players within 2 blocks when it lands. */
@@ -223,7 +229,7 @@ public final class WeaponAbilities {
         Fx.fall(level, at, Stars.STAR_CRYSTAL.get().defaultBlockState(), 1.0f, 12f, 10);
         Scheduler.later(level, 10, () -> {
             AABB box = new AABB(at, at).inflate(STAR_RADIUS + 1);
-            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof Player) && !p.isAlliedTo(e))) {
+            for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof Player) && !p.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e))) {
                 if (e.position().distanceTo(at) > STAR_RADIUS + e.getBbWidth() / 2) continue;
                 e.hurt(p.damageSources().indirectMagic(p, p), damage);
             }
@@ -270,7 +276,7 @@ public final class WeaponAbilities {
         if (block.getType() != HitResult.Type.MISS) end = block.getLocation();
         AABB box = player.getBoundingBox().expandTowards(look.scale(range)).inflate(1.0);
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(level, player, eye, end, box,
-                e -> e instanceof LivingEntity le && le.isAlive() && !e.isSpectator() && e.isPickable() && !(e instanceof ArmorStand) && !player.isAlliedTo(e));
+                e -> e instanceof LivingEntity le && le.isAlive() && !e.isSpectator() && e.isPickable() && !(e instanceof ArmorStand) && !player.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e));
         return hit != null && hit.getEntity() instanceof LivingEntity le ? le : null;
     }
 
@@ -406,6 +412,6 @@ public final class WeaponAbilities {
 
     /** True if the entity is a valid Ender Strike target for the player (tests). */
     public static boolean strikeable(Player p, Entity e) {
-        return e instanceof LivingEntity le && le.isAlive() && !(e instanceof ArmorStand) && !p.isAlliedTo(e);
+        return e instanceof LivingEntity le && le.isAlive() && !(e instanceof ArmorStand) && !p.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e);
     }
 }

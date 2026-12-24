@@ -11,6 +11,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.neoforge.common.NeoForgeMod;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * One constellation per boss. Defeating the boss adds its constellation to the player's night sky
@@ -46,11 +48,22 @@ public final class Constellations {
             new Entry(id("sun_herald"), "herald", Attributes.MAX_HEALTH, 2, AttributeModifier.Operation.ADD_VALUE, 0xFFC93C,
                     new float[][]{{0, 70}, {8, 64}, {-8, 64}, {5, 76}, {-5, 76}}, new int[][]{{0, 1}, {0, 2}, {0, 3}, {0, 4}}),
             new Entry(id("void_sovereign"), "sovereign", Attributes.ATTACK_DAMAGE, 0.05, AttributeModifier.Operation.ADD_MULTIPLIED_BASE, 0x5E2B97,
-                    new float[][]{{180, 80}, {170, 74}, {190, 74}, {175, 66}, {185, 66}}, new int[][]{{0, 1}, {0, 2}, {1, 3}, {2, 4}, {3, 4}})
+                    new float[][]{{180, 80}, {170, 74}, {190, 74}, {175, 66}, {185, 66}}, new int[][]{{0, 1}, {0, 2}, {1, 3}, {2, 4}, {3, 4}}),
+            // B3a: The Crown, a ring of five round the zenith, at least 5 degrees from every other star (FirstAscendantTests),
+            // so it reads as a figure of its own; the closest pair, its (144, 84) and the Sovereign's (180, 80), is 6.2 apart.
+            new Entry(id("first_ascendant"), "crown", Attributes.MAX_HEALTH, 4, AttributeModifier.Operation.ADD_VALUE, 0xF2D58A,
+                    new float[][]{{0, 84}, {72, 84}, {144, 84}, {216, 84}, {288, 84}}, new int[][]{{0, 1}, {1, 2}, {2, 3}, {3, 4}, {4, 0}})
     );
 
     private static ResourceLocation modifierId(Entry e) {
         return id("constellation_" + e.key());
+    }
+
+    private static final Set<ResourceLocation> MODIFIER_IDS = ALL.stream().map(Constellations::modifierId).collect(Collectors.toUnmodifiableSet());
+
+    /** True for the id of a constellation's attribute modifier (the boss gear score leaves them out). */
+    public static boolean isModifier(ResourceLocation id) {
+        return MODIFIER_IDS.contains(id);
     }
 
     /** Re-applies every unlocked constellation bonus as a transient attribute modifier. */

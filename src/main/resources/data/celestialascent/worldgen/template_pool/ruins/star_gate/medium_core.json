@@ -1,0 +1,32 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/star_gate/medium_core_a",
+        "processors": "celestialascent:ruins/star_gate/core",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/star_gate/medium_core_b",
+        "processors": "celestialascent:ruins/star_gate/core",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/star_gate/medium_core_c",
+        "processors": "celestialascent:ruins/star_gate/core",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

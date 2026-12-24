@@ -17,8 +17,17 @@ public final class WeaponTooltip {
 
     private static final String K = "tooltip.celestialascent.";
 
-    static String num(double v) {
-        return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v);
+    /**
+     * A value in the reader's language, to two decimals: a whole number as it is ("4"), else its decimals with the
+     * reader's decimal mark ("1.5", "4.25"; German "1,5", "4,25"): message.celestialascent.decimal (the whole and the
+     * tenth) or message.celestialascent.decimal2 (the whole, the tenth and the hundredth), each an int, as
+     * boss.difficulty.ScalingNotice#decimal does. Not negative.
+     */
+    static Object num(double v) {
+        long hundredths = Math.round(Math.max(0, v) * 100);
+        if (hundredths % 100 == 0) return String.valueOf(hundredths / 100);
+        if (hundredths % 10 == 0) return Component.translatable("message.celestialascent.decimal", (int) (hundredths / 100), (int) (hundredths / 10 % 10));
+        return Component.translatable("message.celestialascent.decimal2", (int) (hundredths / 100), (int) (hundredths / 10 % 10), (int) (hundredths % 10));
     }
 
     static String pct(float v) {
@@ -45,7 +54,7 @@ public final class WeaponTooltip {
                 case TIDE -> line("ability.tide", num(WeaponAbilities.tideKnockback(st)), num(WeaponAbilities.TIDE_WET_BONUS));
                 case STORM -> line("ability.storm", pct(WeaponAbilities.STORM_CHANCE), WeaponAbilities.stormTargets(st), pct(WeaponAbilities.stormShare(st)));
                 case MAGMA -> line("ability.magma", WeaponAbilities.magmaSeconds(st));
-                case ENDER_STRIKE -> line("ability.ender_strike", WeaponAbilities.enderRange(st), WeaponAbilities.enderCooldown(st) / 20);
+                case ENDER_STRIKE -> line("ability.ender_strike", WeaponAbilities.enderRange(st), num(WeaponAbilities.enderCooldown(st) / 20.0));
                 case FALLING_STAR -> line(w.set() == SetId.ASCENDANT ? "ability.falling_star_any" : "ability.falling_star",
                         num(WeaponAbilities.starDamage(st)), WeaponAbilities.STAR_COOLDOWN / 20);
                 case VOID -> line("ability.void", pct(WeaponAbilities.voidPierce(st)), pct(WeaponAbilities.voidHeal(st)));

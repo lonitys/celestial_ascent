@@ -1,0 +1,189 @@
+{
+  "boss": "sentinel_construct",
+  "fullAnimationSet": true,
+  "blend": {
+    "main": 5,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "laser",
+      "clip": "attack.laser",
+      "windup": 12,
+      "active": 23,
+      "recovery": 12,
+      "duration": 47,
+      "impact": 12,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "stomp",
+      "clip": "attack.stomp",
+      "windup": 16,
+      "active": 4,
+      "recovery": 12,
+      "duration": 32,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "sweep_laser",
+      "clip": "attack.sweep_laser",
+      "windup": 16,
+      "active": 20,
+      "recovery": 14,
+      "duration": 50,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "mortar_salvo",
+      "clip": "attack.mortar_salvo",
+      "windup": 14,
+      "active": 41,
+      "recovery": 12,
+      "duration": 67,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "tracking_laser",
+      "clip": "attack.tracking_laser",
+      "windup": 12,
+      "active": 6,
+      "recovery": 12,
+      "duration": 30,
+      "impact": 12,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "charge",
+      "clip": "attack.charge",
+      "windup": 10,
+      "active": 14,
+      "recovery": 14,
+      "duration": 38,
+      "impact": 10,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "shield_drones",
+      "clip": "attack.shield_drones",
+      "windup": 16,
+      "active": 6,
+      "recovery": 12,
+      "duration": 34,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "overload",
+      "clip": "attack.overload",
+      "windup": 20,
+      "active": 60,
+      "recovery": 16,
+      "duration": 96,
+      "impact": 20,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "self_repair",
+      "clip": "attack.self_repair",
+      "windup": 10,
+      "active": 80,
+      "recovery": 14,
+      "duration": 104,
+      "impact": 10,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [
+    {
+      "id": "siege_protocol",
+      "links": ["charge", "stomp", "sweep_laser"],
+      "fromStage": 2
+    }
+  ],
+  "points": {
+    "walk_speed": [46.6946255506608, 46.6946255506608, 46.6946255506608],
+    "stage_size": [1.0, 1.0799999982118607, 1.1599999964237213],
+    "repair_right": [-9.0, 25.0, -16.0],
+    "repair_left": [9.0, 25.0, -16.0],
+    "repair_core": [0.0, 22.5, -4.8],
+    "death_short_left_plate": [15.5, 36.0, -5.0],
+    "death_short_right_plate": [-15.5, 31.0, -7.5],
+    "death_short_masts": [2.0, 29.5, 5.5],
+    "death_short_head": [0.0, 22.0, -15.5]
+  },
+  "beats": {
+    "attack.laser": {
+      "flare": [8],
+      "fire_end": [34]
+    },
+    "attack.tracking_laser": {
+      "flare": [8]
+    },
+    "attack.sweep_laser": {
+      "sweep_end": [35]
+    },
+    "attack.mortar_salvo": {
+      "launches": [14, 18, 22, 26, 30, 34],
+      "landings": [34, 38, 42, 46, 50, 54]
+    },
+    "attack.charge": {
+      "dash_end": [23]
+    },
+    "attack.overload": {
+      "turn_end": [79]
+    },
+    "attack.self_repair": {
+      "repair_end": [89]
+    },
+    "intro": {
+      "surges": [8, 14],
+      "online": [20]
+    },
+    "death": {
+      "shorts": [12, 24, 40, 56],
+      "overload": [96]
+    }
+  }
+}

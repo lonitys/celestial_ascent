@@ -1,13 +1,14 @@
 """Stage comparison sheets for the evolving armor pieces (reads the built assets).
 
-Stage bones: names starting with "stage2_" are shown when the piece is stage 2 or 3, "stage3_" only
-at stage 3 (the Java renderer toggles them per piece by that prefix).
+Stage bones: names starting with "stage<k>_" (k = 2 to 5) are shown from stage k on (the Java renderer
+toggles them per piece by that prefix, client.StageBones).
 
 python stage_preview.py [set ...] [--variant _frost]
-  -> preview/<set>_stages.png: columns stage 1 (stage bones hidden) / stage 2 / stage 3,
+  -> preview/<set>_stages.png: columns stage 1 (stage bones hidden) / stage 2 / ... up to the set's last
+     stage (3, or 5 once it has stage4_/stage5_ bones),
      rows front 3/4, back 3/4, side, helm close-up, first-person arm.
 python stage_preview.py titan --variants
-  -> also preview/titan_stage3_variants.png (every titan element texture at stage 3).
+  -> also preview/titan_stage3_variants.png (every titan element texture at stage 3: stage IV/V bones hidden).
 """
 import os
 import sys
@@ -20,7 +21,7 @@ import geo_preview as gp
 
 SETS = ["titan", "imperial", "stellar", "void", "ascendant"]
 VARIANTS = {"titan": ["", "_frost", "_tide", "_storm", "_magma"]}
-STAGE_LABEL = {1: "stage 1 (stage bones hidden)", 2: "stage 2", 3: "stage 3"}
+STAGE_LABEL = {1: "stage 1 (stage bones hidden)", 2: "stage 2", 3: "stage 3", 4: "stage 4", 5: "stage 5"}
 
 
 def stage_bones(geo, prefix):
@@ -28,13 +29,16 @@ def stage_bones(geo, prefix):
 
 
 def stage_hidden(geo, stage):
-    """Bones (incl. descendants) the renderer hides for a piece at `stage` (1..3)."""
+    """Bones (incl. descendants) the renderer hides for a piece at `stage` (1..5)."""
     roots = []
-    if stage < 2:
-        roots += stage_bones(geo, "stage2_")
-    if stage < 3:
-        roots += stage_bones(geo, "stage3_")
+    for k in range(stage + 1, 6):
+        roots += stage_bones(geo, f"stage{k}_")
     return ak.descendants(geo, roots)
+
+
+def last_stage(geo):
+    """The set's last stage on its sheets: 5 once it has stage4_/stage5_ bones, else 3."""
+    return 5 if stage_bones(geo, "stage4_") or stage_bones(geo, "stage5_") else 3
 
 
 def load_set(key, variant=""):
@@ -61,10 +65,11 @@ ROWS = [("front", "front 3/4"), ("back", "back 3/4"), ("side", "side"), ("helm",
 
 def stage_sheet(key, variant="", rows=ROWS, out=None):
     geo, tex, glow = load_set(key, variant)
+    top = last_stage(geo)
     tiles = []
     for r, rlabel in rows:
         line = []
-        for st in (1, 2, 3):
+        for st in range(1, top + 1):
             im = _tile(geo, tex, glow, r, st)
             if im.size != (375, 345):
                 im = im.resize((375, 345), Image.LANCZOS)
@@ -72,14 +77,14 @@ def stage_sheet(key, variant="", rows=ROWS, out=None):
             line.append(im)
         tiles.append(line)
     W, H = tiles[0][0].size
-    sheet = Image.new("RGB", (W * 3, H * len(tiles) + 18), (22, 22, 28))
+    sheet = Image.new("RGB", (W * top, H * len(tiles) + 18), (22, 22, 28))
     for ri, line in enumerate(tiles):
         for ci, im in enumerate(line):
             sheet.paste(im, (ci * W, 18 + ri * H))
-    s2 = stage_bones(geo, "stage2_")
-    s3 = stage_bones(geo, "stage3_")
-    ak._label(sheet, f"{key} armor{variant}: stage parts  ({len(s2)} stage2_ bones, {len(s3)} stage3_ bones)",
-              (6, 3), (255, 255, 255))
+    counts = ", ".join(f"{len(stage_bones(geo, f'stage{k}_'))} stage{k}_" for k in range(2, top + 1))
+    label = (f"{key} armor{variant}: stage parts  ({len(stage_bones(geo, 'stage2_'))} stage2_ bones, "
+             f"{len(stage_bones(geo, 'stage3_'))} stage3_ bones)") if top == 3 else f"{key} armor{variant}: stage parts  ({counts} bones)"
+    ak._label(sheet, label, (6, 3), (255, 255, 255))
     out = out or os.path.join(ak.PREVIEW, f"{key}{variant}_stages.png")
     sheet.save(out)
     print("wrote", out)
@@ -90,6 +95,7 @@ def variant_sheet(key):
     entries = []
     for v in VARIANTS.get(key, [""]):
         geo, tex, glow = load_set(key, v)
+        geo = dict(geo, bones=[b for b in geo["bones"] if al.stage_level(b["name"]) < 4])   # stage 3: no IV/V bones
         entries.append((f"{key}{v or ' neutral'} stage 3", geo, tex, glow))
     out = os.path.join(ak.PREVIEW, f"{key}_stage3_variants.png")
     ak.lineup(entries, out, views=(("front 3/4", 30, -10), ("back 3/4", 210, -10)), scale=7.5, frame=(50, 46),

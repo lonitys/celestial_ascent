@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "bonus_rolls": 0.0,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "functions": [
+            {
+              "block": "celestialascent:rush_trophy",
+              "function": "minecraft:copy_state",
+              "properties": [
+                "tier",
+                "rush"
+              ]
+            }
+          ],
+          "name": "celestialascent:rush_trophy"
+        }
+      ],
+      "rolls": 1.0
+    }
+  ],
+  "random_sequence": "celestialascent:blocks/rush_trophy"
+}

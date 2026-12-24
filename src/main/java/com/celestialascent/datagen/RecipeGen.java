@@ -114,10 +114,29 @@ public class RecipeGen extends RecipeProvider {
                 .requires(Items.BOOK).requires(Items.AMETHYST_SHARD)
                 .unlockedBy("has_book", has(Items.BOOK)).save(out);
 
+        // B2a: the Ascension Seal, from any boss core (the tag) and four gold ingots.
+        ShapelessRecipeBuilder.shapeless(RecipeCategory.MISC, com.celestialascent.boss.ascension.AscensionItems.SEAL.get())
+                .requires(com.celestialascent.boss.ascension.AscensionItems.ASCENSION_CORES).requires(Items.GOLD_INGOT, 4)
+                .unlockedBy("has_core", has(com.celestialascent.boss.ascension.AscensionItems.ASCENSION_CORES)).save(out);
+
+        // B2b: the Trial Altar, from four Ascension Seals, four obsidian and a lodestone.
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, com.celestialascent.trial.TrialItems.TRIAL_ALTAR.get())
+                .pattern("SOS").pattern("OLO").pattern("SOS")
+                .define('S', com.celestialascent.boss.ascension.AscensionItems.SEAL.get()).define('O', Items.OBSIDIAN).define('L', Items.LODESTONE)
+                .unlockedBy("has_seal", has(com.celestialascent.boss.ascension.AscensionItems.SEAL.get())).save(out);
+
         sigil(out, Element.FROST, Items.BLUE_ICE, Items.DIAMOND);
         sigil(out, Element.TIDE, Items.PRISMARINE_SHARD, Items.NAUTILUS_SHELL);
         sigil(out, Element.STORM, Items.LIGHTNING_ROD, Items.AMETHYST_SHARD);
         sigil(out, Element.MAGMA, Items.MAGMA_CREAM, Items.BLAZE_ROD);
+
+        // B3a: the Zenith Sigil, the cost of one ascent: materials of the four realms.
+        ShapedRecipeBuilder.shaped(RecipeCategory.MISC, com.celestialascent.ascendant.Ascendant.ZENITH_SIGIL.get())
+                .pattern("TST").pattern("VGV").pattern("ISI")
+                .define('T', Titans.TITAN_SHARD).define('S', com.celestialascent.stars.Stars.STARDUST)
+                .define('V', com.celestialascent.abyss.Abyss.VOID_ESSENCE).define('G', Items.GOLD_INGOT)
+                .define('I', com.celestialascent.empire.Empire.IMPERIAL_PLATING)
+                .unlockedBy("has_void_essence", has(com.celestialascent.abyss.Abyss.VOID_ESSENCE)).save(out);
     }
 
     private void sigil(RecipeOutput out, Element e, Item corner, Item edge) {

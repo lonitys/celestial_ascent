@@ -1,0 +1,208 @@
+{
+  "boss": "sun_herald",
+  "fullAnimationSet": true,
+  "blend": {
+    "main": 5,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "solar_flare",
+      "clip": "attack.solar_flare",
+      "windup": 14,
+      "active": 26,
+      "recovery": 16,
+      "duration": 56,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "sunburst",
+      "clip": "attack.sunburst",
+      "windup": 18,
+      "active": 4,
+      "recovery": 14,
+      "duration": 36,
+      "impact": 18,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "corona_ring",
+      "clip": "attack.corona_ring",
+      "windup": 16,
+      "active": 41,
+      "recovery": 14,
+      "duration": 71,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "dawn_blade",
+      "clip": "attack.dawn_blade",
+      "windup": 14,
+      "active": 29,
+      "recovery": 16,
+      "duration": 59,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "skyward_spears",
+      "clip": "attack.skyward_spears",
+      "windup": 12,
+      "active": 7,
+      "recovery": 14,
+      "duration": 33,
+      "impact": 12,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "eclipse",
+      "clip": "attack.eclipse",
+      "windup": 16,
+      "active": 46,
+      "recovery": 16,
+      "duration": 78,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "sunspear_volley",
+      "clip": "attack.sunspear_volley",
+      "windup": 18,
+      "active": 15,
+      "recovery": 16,
+      "duration": 49,
+      "impact": 18,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "solar_wind",
+      "clip": "attack.solar_wind",
+      "windup": 16,
+      "active": 4,
+      "recovery": 18,
+      "duration": 38,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "supernova",
+      "clip": "attack.supernova",
+      "windup": 60,
+      "active": 4,
+      "recovery": 20,
+      "duration": 84,
+      "impact": 60,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "heliacal_rise",
+      "clip": "attack.heliacal_rise",
+      "windup": 20,
+      "active": 119,
+      "recovery": 20,
+      "duration": 159,
+      "impact": 20,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [
+    {
+      "id": "high_noon",
+      "links": ["dawn_blade", "sunburst", "sunspear_volley"],
+      "fromStage": 2
+    }
+  ],
+  "points": {
+    "walk_speed": [50.3555947136564, 50.3555947136564, 50.3555947136564],
+    "stage_size": [1.0, 1.0799999982118607, 1.1599999964237213],
+    "ember_0": [2.1, 42.4, 0.6],
+    "ember_1": [-10.4, 27.0, -20.9],
+    "ember_2": [0.8, 36.7, -9.7],
+    "ember_3": [0.0, 4.9, 0.3],
+    "ember_4": [0.5, 24.6, -1.8]
+  },
+  "beats": {
+    "attack.solar_flare": {
+      "beam_end": [39]
+    },
+    "attack.corona_ring": {
+      "ring_end": [56]
+    },
+    "attack.dawn_blade": {
+      "sweeps": [14, 27, 40]
+    },
+    "attack.skyward_spears": {
+      "arrive": [18]
+    },
+    "attack.eclipse": {
+      "strikes": [16, 31, 46, 61]
+    },
+    "attack.sunspear_volley": {
+      "throws": [14, 17, 20, 23, 26],
+      "hits": [18, 21, 24, 27, 30]
+    },
+    "attack.heliacal_rise": {
+      "rise": [6],
+      "waves": [20, 42, 64, 86, 108],
+      "descend": [122],
+      "land": [136]
+    },
+    "intro": {
+      "dawn": [12],
+      "plant": [30],
+      "proclaim": [70]
+    },
+    "phase": {
+      "burst": [16]
+    },
+    "death": {
+      "blow": [2],
+      "kneel": [44],
+      "eclipse": [66],
+      "burnout": [92, 98, 102, 106, 110],
+      "gone": [98, 104, 108, 112, 116]
+    }
+  }
+}

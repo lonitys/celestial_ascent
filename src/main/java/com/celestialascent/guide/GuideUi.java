@@ -1,14 +1,20 @@
 package com.celestialascent.guide;
 
+import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.Abyss;
+import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Titans;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.ItemLike;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 
 /** Strings and progress rungs for the codex's front page. */
@@ -23,6 +29,10 @@ public final class GuideUi {
     public static final String CONTENTS = GuideBook.text("ui.contents", "Contents", "Inhalt");
     public static final String MISSING_RECIPE = GuideBook.text("ui.missing_recipe", "Recipe not found", "Rezept nicht gefunden");
     public static final String WEAR_SET = GuideBook.text("ui.wear_set", "Wear all four pieces", "Trage alle vier Teile");
+    /** The front page's tooltip over the bosses defeated (B2a): its heading, a boss with a tier won, a boss without. */
+    public static final String TIERS = GuideBook.text("ui.tiers", "Ascension tiers won", "Gewonnene Aufstiegsstufen");
+    public static final String TIER_WON = GuideBook.text("ui.tier_won", "%s: tier %s", "%s: Stufe %s");
+    public static final String TIER_NONE = GuideBook.text("ui.tier_none", "%s: none yet", "%s: noch keine");
 
     /** One medallion on the front page: an icon and the bosses it stands for. */
     public record Rung(String key, Supplier<? extends ItemLike> icon, List<ResourceLocation> bosses) {}
@@ -44,5 +54,23 @@ public final class GuideUi {
     /** Total number of bosses counted on the front page. */
     public static int bossCount() {
         return RUNGS.stream().mapToInt(r -> r.bosses().size()).sum();
+    }
+
+    /**
+     * The front page's tooltip over the bosses defeated (B2a spec §2, "the Codex shows each boss's reached tier"): a heading,
+     * then each boss of the ladder in its order ({@link BossReference#BOSSES}) with the highest Ascension tier won there
+     * ({@code won}, the client's copy {@code AscensionSync.clientWon}), or none yet.
+     */
+    public static List<Component> tierLines(Map<ResourceLocation, Integer> won) {
+        List<Component> out = new ArrayList<>();
+        out.add(Component.translatable(TIERS).withStyle(ChatFormatting.GOLD));
+        for (String id : BossReference.BOSSES) {
+            ResourceLocation rl = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, id);
+            Component name = Component.translatable("entity." + rl.getNamespace() + "." + id);
+            int w = won.getOrDefault(rl, 0);
+            out.add(w >= 1 ? Component.translatable(TIER_WON, name, AscensionTier.roman(w)).withStyle(ChatFormatting.GRAY)
+                    : Component.translatable(TIER_NONE, name).withStyle(ChatFormatting.DARK_GRAY));
+        }
+        return out;
     }
 }

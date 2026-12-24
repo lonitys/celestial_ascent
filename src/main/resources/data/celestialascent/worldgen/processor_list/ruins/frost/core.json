@@ -1,0 +1,119 @@
+{
+  "processors": [
+    {
+      "processor_type": "celestialascent:foundation",
+      "top": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 3,
+            "data": {
+              "Name": "minecraft:stone_bricks"
+            }
+          },
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:cobblestone"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:packed_ice"
+            }
+          }
+        ]
+      },
+      "top_depth": 1,
+      "fill": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 5,
+            "data": {
+              "Name": "minecraft:cobblestone"
+            }
+          },
+          {
+            "weight": 4,
+            "data": {
+              "Name": "minecraft:stone"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:andesite"
+            }
+          }
+        ]
+      },
+      "bottom_depth": 2,
+      "max_depth": 24,
+      "solid_depth": 64,
+      "stilt_spacing": 4,
+      "layers": 1,
+      "arches": true,
+      "bottom": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 3,
+            "data": {
+              "Name": "minecraft:cobblestone"
+            }
+          },
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:cobbled_deepslate"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:tuff"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "processor_type": "celestialascent:cover",
+      "top": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 6,
+            "data": {
+              "Name": "minecraft:snow",
+              "Properties": {
+                "layers": "1"
+              }
+            }
+          },
+          {
+            "weight": 3,
+            "data": {
+              "Name": "minecraft:snow",
+              "Properties": {
+                "layers": "2"
+              }
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:snow",
+              "Properties": {
+                "layers": "3"
+              }
+            }
+          }
+        ]
+      },
+      "top_chance": 0.3
+    }
+  ]
+}

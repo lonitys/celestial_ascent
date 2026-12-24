@@ -24,9 +24,14 @@ public final class DataGen {
         DataGenerator gen = e.getGenerator();
         PackOutput out = gen.getPackOutput();
         ExistingFileHelper files = e.getExistingFileHelper();
-        // Our data-driven entries (the four enchantments) on top of vanilla's, so tags and loot can refer to them.
+        // Our data-driven entries (the four enchantments, the boss hazard, sun fire and the Zenith's fall damage types) on top of vanilla's, so tags and loot can refer to them.
         var datapack = gen.addProvider(e.includeServer(), new net.neoforged.neoforge.common.data.DatapackBuiltinEntriesProvider(out, e.getLookupProvider(),
-                new net.minecraft.core.RegistrySetBuilder().add(net.minecraft.core.registries.Registries.ENCHANTMENT, com.celestialascent.weapons.Enchants::bootstrap),
+                new net.minecraft.core.RegistrySetBuilder().add(net.minecraft.core.registries.Registries.ENCHANTMENT, com.celestialascent.weapons.Enchants::bootstrap)
+                        .add(net.minecraft.core.registries.Registries.DAMAGE_TYPE, ctx -> {
+                            com.celestialascent.boss.BossHazardDamage.bootstrap(ctx);
+                            com.celestialascent.stars.SunFireDamage.bootstrap(ctx);
+                            com.celestialascent.zenith.ZenithFallDamage.bootstrap(ctx);
+                        }),
                 Set.of(CelestialAscent.MODID)));
         CompletableFuture<HolderLookup.Provider> lookup = datapack.getRegistryProvider();
 
@@ -37,12 +42,15 @@ public final class DataGen {
 
         gen.addProvider(e.includeServer(), new LootTableProvider(out, Set.of(), List.of(
                 new LootTableProvider.SubProviderEntry(BlockLootGen::new, LootContextParamSets.BLOCK),
-                new LootTableProvider.SubProviderEntry(EntityLootGen::new, LootContextParamSets.ENTITY)), lookup));
+                new LootTableProvider.SubProviderEntry(EntityLootGen::new, LootContextParamSets.ENTITY),
+                new LootTableProvider.SubProviderEntry(RuinLootGen::new, LootContextParamSets.CHEST)), lookup));
         gen.addProvider(e.includeServer(), new RecipeGen(out, lookup));
         BlockTagGen blockTags = gen.addProvider(e.includeServer(), new BlockTagGen(out, lookup, files));
         gen.addProvider(e.includeServer(), new ItemTagGen(out, lookup, blockTags.contentsGetter(), files));
         gen.addProvider(e.includeServer(), new EmcGen(out));
+        gen.addProvider(e.includeServer(), new ArenaLootGen(out, lookup));
         gen.addProvider(e.includeServer(), new WeaponTagGen.Entities(out, lookup, files));
         gen.addProvider(e.includeServer(), new WeaponTagGen.Enchantments(out, lookup, files));
+        gen.addProvider(e.includeServer(), new DamageTypeTagGen(out, lookup, files));
     }
 }

@@ -92,9 +92,10 @@ public final class Abyss {
                     .requiresCorrectToolForDrops().noOcclusion().lightLevel(s -> 10), () -> INFUSER));
     public static final StationType ASCENSION = new StationType("ascension_altar", 600,
             new int[]{30, 35}, new int[][]{{66, 17}, {66, 35}, {66, 53}}, new int[]{124, 35}, new int[]{90, 35});
-    public static final DeferredBlock<StationBlock> ASCENSION_ALTAR = Stations.register("ascension_altar",
-            () -> new StationBlock(BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(8f, 3600000f).sound(SoundType.AMETHYST)
-                    .requiresCorrectToolForDrops().noOcclusion().lightLevel(s -> 15), () -> ASCENSION));
+    /** Also the First Ascendant's summoning block (B3a decision I): AscensionAltarBlock, a StationBlock. */
+    public static final DeferredBlock<StationBlock> ASCENSION_ALTAR = Stations.<StationBlock>register("ascension_altar",
+            () -> new com.celestialascent.zenith.AscensionAltarBlock(BlockBehaviour.Properties.of().mapColor(MapColor.GOLD).strength(8f, 3600000f)
+                    .sound(SoundType.AMETHYST).requiresCorrectToolForDrops().noOcclusion().lightLevel(s -> 15), () -> ASCENSION));
 
     public static final DeferredHolder<EntityType<?>, EntityType<VoidWraith>> VOID_WRAITH = CAReg.ENTITIES.register("void_wraith",
             () -> EntityType.Builder.of(VoidWraith::new, MobCategory.MONSTER).sized(0.5f, 0.9f).fireImmune().clientTrackingRange(8).build("void_wraith"));
@@ -139,15 +140,23 @@ public final class Abyss {
     @SubscribeEvent
     public static void fallIntoAbyss(PlayerTickEvent.Post e) {
         if (!(e.getEntity() instanceof ServerPlayer p) || p.level().dimension() != Travel.FALLEN_STARS || p.getY() > -24) return;
+        ServerLevel abyss = p.server.getLevel(Travel.ABYSS);
+        if (abyss != null) fallInto(p, abyss);
+    }
+
+    /**
+     * A player falling out of the Fallen Stars: rejected (stays, a message) until they have beaten the Sun Herald, else
+     * taken to {@code abyss}'s ground below them, the fall forgotten ({@link Travel#teleport}). Whether they went.
+     */
+    public static boolean fallInto(ServerPlayer p, ServerLevel abyss) {
         if (!Progress.has(p, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "sun_herald"))) {
             if (p.tickCount % 20 == 0) p.displayClientMessage(Component.translatable("message.celestialascent.abyss_rejects"), true);
-            return;
+            return false;
         }
-        ServerLevel abyss = p.server.getLevel(Travel.ABYSS);
-        if (abyss == null) return;
         BlockPos stand = cavePos(abyss, p.getBlockX(), p.getBlockZ());
         Travel.teleport(p, abyss, Vec3.atBottomCenterOf(stand));
         p.displayClientMessage(Component.translatable("message.celestialascent.abyss_enter").withColor(0xB45CFF), false);
+        return true;
     }
 
     /** First open pocket (solid floor, two air blocks) scanning down from the upper Abyss, else a platform. */
@@ -167,6 +176,7 @@ public final class Abyss {
         ArmorSets.ability(SetId.ASCENDANT, new AscendantAbilities());
         ArmorSets.bonus(SetId.VOID, Attributes.MOVEMENT_SPEED, "speed", 0.1, AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
         ArmorSets.bonus(SetId.VOID, Attributes.MAX_HEALTH, "health", 4, AttributeModifier.Operation.ADD_VALUE);
+        ArmorSets.pairAbility(SetId.VOID, new VoidAbilities.TwoPiece());
 
         ArmorSets.bonus(SetId.ASCENDANT, NeoForgeMod.CREATIVE_FLIGHT, "flight", 1, AttributeModifier.Operation.ADD_VALUE);
         ArmorSets.bonus(SetId.ASCENDANT, Attributes.STEP_HEIGHT, "step", 0.6, AttributeModifier.Operation.ADD_VALUE);
@@ -178,6 +188,7 @@ public final class Abyss {
         ArmorSets.bonus(SetId.ASCENDANT, Attributes.BLOCK_INTERACTION_RANGE, "block_reach", 2, AttributeModifier.Operation.ADD_VALUE);
         ArmorSets.bonus(SetId.ASCENDANT, Attributes.BLOCK_BREAK_SPEED, "mining", 0.5, AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
         ArmorSets.bonus(SetId.ASCENDANT, Attributes.LUCK, "luck", 2, AttributeModifier.Operation.ADD_VALUE);
+        ArmorSets.pairBonus(SetId.ASCENDANT, Attributes.MAX_HEALTH, "health", 4, AttributeModifier.Operation.ADD_VALUE);
 
         Professions.trade(Professions.RELIC_DEALER, 5, Professions.coin(CoinTier.VOID), 1, VOID_ESSENCE, 6, 4, 50);
 

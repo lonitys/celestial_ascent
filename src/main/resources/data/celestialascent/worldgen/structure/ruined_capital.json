@@ -1,15 +1,50 @@
 {
-  "type": "minecraft:jigsaw",
+  "type": "celestialascent:ruin",
   "biomes": "#celestialascent:has_structure/ruined_capital",
   "step": "surface_structures",
   "spawn_overrides": {},
-  "terrain_adaptation": "beard_thin",
-  "start_pool": "celestialascent:empire/capital",
-  "size": 1,
-  "start_height": {
-    "absolute": -5
+  "terrain_adaptation": "none",
+  "start_pool": "celestialascent:ruins/capital/core",
+  "size": 8,
+  "max_distance_from_center": 56,
+  "ground_level": 6,
+  "site": {
+    "search_radius": 24,
+    "search_step": 8,
+    "core_radius": 42,
+    "sample_step": 6,
+    "max_spread": 8,
+    "outer_radius": 56,
+    "max_outer_rise": 8,
+    "max_outer_drop": 12,
+    "water": "any",
+    "biome_share": 0.7,
+    "min_y": 30,
+    "void": {
+      "mode": "ignore",
+      "depth": 24,
+      "min_solid": 0.95
+    }
   },
-  "project_start_to_heightmap": "WORLD_SURFACE_WG",
-  "max_distance_from_center": 80,
-  "use_expansion_hack": false
+  "skirt": {
+    "margin": 14,
+    "building_margin": 10,
+    "max_cut": 16,
+    "max_fill": 16
+  },
+  "avoid": [
+    {
+      "set": "minecraft:end_cities",
+      "chunks": 12,
+      "box_margin": 16
+    }
+  ],
+  "solid_zones": [
+    {
+      "x0": -19,
+      "z0": -50,
+      "x1": 19,
+      "z1": -16
+    }
+  ]
 }

@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "key": {
+    "L": {
+      "item": "minecraft:lodestone"
+    },
+    "O": {
+      "item": "minecraft:obsidian"
+    },
+    "S": {
+      "item": "celestialascent:ascension_seal"
+    }
+  },
+  "pattern": [
+    "SOS",
+    "OLO",
+    "SOS"
+  ],
+  "result": {
+    "count": 1,
+    "id": "celestialascent:trial_altar"
+  }
+}

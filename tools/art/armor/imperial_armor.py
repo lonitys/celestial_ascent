@@ -13,6 +13,8 @@ import armorkit as ak
 import armorlib as al
 import mats as M
 from armorlib import Clip, fbm, hash3, worley
+from armorlib import STAGE_PREFIXES, stage_level, stage_bone, stage_pair, check_stage_bones  # noqa: F401
+from armorkit import paint_staged
 from common_geo import cube, sym, sym_spike, boxc, sym_boxc
 
 NAME = "imperial_armor"
@@ -107,57 +109,16 @@ def build_model():
     for k, (y, L, rx) in enumerate(((4.2, 4, 30), (3.3, 3, 44))):
         sym(RB, LB, (-5.6, y, -0.5), (1, 1, L), "gold", rot=[rx, -18, 0], pivot=[-5.1, y + 0.5, 0])  # heel wings
     build_stage_parts(m)
+    build_stage45_parts(m)
     return m
 
 
 # =============================================================================== stage parts
-# Evolving armor: bones named "stage2_*" are shown when the piece is stage 2 or 3, "stage3_*" only at
-# stage 3 (the renderer toggles them by that prefix). They are created after every base bone, so base
-# cubes keep their cube index (texel hashes), and StagedPainter keeps them out of the base AO: with the
-# stage bones hidden every piece renders exactly as it did before.
-
-STAGE_PREFIXES = ("stage2_", "stage3_")
-
-
-def stage_level(name):
-    return 3 if name.startswith("stage3_") else 2 if name.startswith("stage2_") else 1
-
-
-def stage_bone(m, name, parent, pivot):
-    assert name.startswith(STAGE_PREFIXES), name
-    return m.bone(name, parent, [round(float(x), 4) for x in pivot])
-
-
-def stage_pair(m, name, limb, pivot_r):
-    """Mirrored stage bones <name>R / <name>L under armorRight<limb> / armorLeft<limb>."""
-    x, y, z = pivot_r
-    return (stage_bone(m, name + "R", "armorRight" + limb, (x, y, z)),
-            stage_bone(m, name + "L", "armorLeft" + limb, (-x, y, z)))
-
-
-class StagedPainter(al.Painter):
-    """AO that follows stage visibility: a cube only receives occlusion from cubes that are visible
-    whenever it is (base <- base, stage 2 <- base + stage 2, stage 3 <- everything)."""
-
-    def _ao(self, pw, nw, cm, face, ci, boxes):
-        lvl = stage_level(boxes[ci][0].bone.name)
-        far = (np.full(3, 1e9), np.full(3, -1e9))       # empty bounds: skipped by the AO loop
-        boxes = [b if b[0] is None or stage_level(b[0].bone.name) <= lvl else b[:5] + far for b in boxes]
-        return super()._ao(pw, nw, cm, face, ci, boxes)
-
-
-def check_stage_bones(m):
-    names = list(m.bones)
-    first = next((i for i, n in enumerate(names) if stage_level(n) > 1), len(names))
-    assert all(stage_level(n) > 1 for n in names[first:]), "stage bones must come after every base bone"
-    for b in m.bones.values():
-        if b.parent and stage_level(b.parent) > 1:
-            assert stage_level(b.name) == stage_level(b.parent), f"{b.name} needs its parent's stage prefix"
-
-
-def paint_staged(m, shaders, ao=0.85):
-    check_stage_bones(m)
-    return StagedPainter(m, shaders, ao_strength=ao, occluders=ak.BODY_BOXES).paint()
+# Evolving armor: bones named "stage<k>_*" (k = 2 to 5) are shown from stage k on (the renderer toggles them
+# by that prefix, client.StageBones). They are created after every base bone, so base cubes keep their cube
+# index (texel hashes), and armorlib.StagedPainter keeps them out of the AO of lower stages: with the stage
+# bones hidden every piece renders exactly as it did before. The stage IV/V cubes are packed in a band below
+# the stage I-III atlas (armorlib.Model.pack_banded), so the I-III texels keep their place.
 
 
 def sym_rows(br, bl, x0, rows, mats, width=1, rot=None, pivot=None, **params):
@@ -238,6 +199,77 @@ def build_stage_parts(m):
     sym(cr3, cl3, (-3.1, 1.6, -4.2), (1, 1, 1), "eye", inflate=0.12)
     sym(cr3, cl3, (-2.9, 1.0, 3.0), (1, 1, 4), "gold", rot=[22, 0, 0], pivot=[-2.4, 1.5, 3.0], feather=True)
     sym(cr3, cl3, (-2.9, 0.2, 3.0), (1, 1, 3), "plume", rot=[6, 0, 0], pivot=[-2.4, 0.7, 3.0], tier=1, y0=-2.0)
+
+
+def build_stage45_parts(m):
+    """Stages IV and V (created after every stage II/III bone, packed in the band below the I-III atlas). IV: tall gold
+    crown spires with ender eyes, great layered pauldrons, gold-framed cuisses and shin guards. V: ender energy takes
+    over - a spinning ring of violet light above the crest, energy plumes rising from the pauldrons, and the great
+    pauldrons, cuisses, shin guards and the cape's hem trimmed with a 1-texel line of glowing ender lavender (rim5). A
+    ``nudge`` (and a ``grow``) keeps a part more than 0.05 px off a neighbour's face plane (plane_scan's coplanar
+    check), moved as exported and painted as built."""
+    # ------------------------------------------------------------------ helmet
+    # stage 4: two tall stepped gold spires on the circlet's front corners, each crowned by an ender eye
+    for side, nm in ((-1, "R"), (1, "L")):
+        sp = stage_bone(m, f"stage4_crownSpire{nm}", "armorHead", (4.9 * side, 31.2, -4.9))
+        for k, (w, h) in enumerate(((2, 2), (2, 2), (1, 2))):
+            boxc(sp, (4.9 * side + 0.25 * k * side, 32.2 + 2 * k, -4.9), (w, h, w), "gold", rot=[0, 0, -8 * side],
+                 pivot=[4.9 * side, 31.2, -4.9])
+        boxc(sp, (4.9 * side + 0.8 * side, 37.6, -4.9), (1, 1, 1), "eye", inflate=0.1, rot=[0, 0, -8 * side],
+             pivot=[4.9 * side, 31.2, -4.9])
+    # stage 5: a ring of violet ender light above the crest (it spins in the idle clip)
+    rg = stage_bone(m, "stage5_enderRing", "armorHead", (0, 38.2, 0))
+    R = 4.4
+    for k in range(10):
+        a = k * 36.0
+        cx, cz = R * math.sin(math.radians(a)), R * math.cos(math.radians(a))
+        cube(rg, (cx - 1.0, 37.7, cz - 0.5), (2, 1, 1), "plume", rot=[0, a + 90.0, 0], pivot=[cx, 38.2, cz], tier=2, y0=36.0)
+
+    # ------------------------------------------------------------------ chestplate
+    # stage 4: great pauldrons - a wide upper plate with a gold rim and two hanging lames, an ender eye in its face
+    gr, gl = stage_pair(m, "stage4_greatPauldron", "Arm", (-8.0, 25.4, 0))
+    sym(gr, gl, (-11.6, 24.4, -5.0), (7, 2, 10), "purpur", trim=("bottom",), plate="pauldron")
+    sym(gr, gl, (-11.6, 23.8, -5.0), (7, 1, 10), "gold", band=True, inflate=0.25, nudge=(0, 0.1, 0))  # off the arm
+    sym(gr, gl, (-12.0, 21.6, -4.5), (2, 3, 9), "purpur", rot=[0, 0, 14], pivot=[-11.0, 24.0, 0], trim=("bottom",))
+    sym(gr, gl, (-12.4, 19.2, -4.0), (2, 3, 8), "purpur", rot=[0, 0, 20], pivot=[-11.4, 21.6, 0], trim=("bottom",),
+        grow=0.1)                                     # its front and back off the arm's own lame
+    sym(gr, gl, (-12.65, 24.9, -1.0), (1, 2, 2), "eye")
+    # stage 5: the great pauldrons' rims lit (a line along the gold rim's lower edge), and a fan of energy plumes
+    # rising from each
+    lr, ll = stage_pair(m, "stage5_pauldronPlumes", "Arm", (-8.0, 26.4, 0))
+    # (the line 0.1 px off the gold rim, which the inner end keeps clear of the arm's inner faces; the plumes each
+    # 0.15 px further out than the one before, so no two of the fan share a side's plane)
+    sym(lr, ll, (-11.6, 23.8, -5.0), (7, 1, 10), "rim5", inflate=0.29, edges=("bottom",), caps=False,
+        nudge=(-0.2, 0.1, 0), grow=0.06)
+    for (z, L, rx, dx) in ((-2.0, 6, -28, 0.15), (0.0, 7, -8, 0.0), (2.0, 6, 14, -0.15)):
+        sym(lr, ll, (-10.6, 26.4, z - 0.5), (1, L, 1), "plume", rot=[rx, 0, 18], pivot=[-10.1, 26.4, z], tier=1,
+            y0=26.4, nudge=(dx, 0, 0))
+
+    # ------------------------------------------------------------------ leggings
+    # stage 4: gold-framed purpur cuisses on the outer thighs, an ender eye in each (proud of the outer tasset, in front
+    # of the stage 2 hip fin's root, so plate and eye show from the side and the front)
+    cr, cl = stage_pair(m, "stage4_cuisse", "Leg", (-5.4, 9.0, 0))
+    sym(cr, cl, (-5.7, 6.0, -3.2), (1, 4, 3), "purpur", trim=("left", "right", "bottom"))
+    sym(cr, cl, (-5.95, 7.4, -2.2), (1, 2, 1), "eye")
+    # stage 5: the cuisses' frames lit (a line round the plate's outer face, in an upper and a lower half)
+    fr, fl = stage_pair(m, "stage5_litCuisse", "Leg", (-5.4, 9.0, 0))
+    # (the halves just meet: each moved 0.08 off the other)
+    sym(fr, fl, (-5.7, 8.0, -3.2), (1, 2, 3), "rim5", inflate=0.08, faces=("west", "east"),
+        edges=("left", "right", "top"), nudge=(0, 0.08, 0))
+    sym(fr, fl, (-5.7, 6.0, -3.2), (1, 2, 3), "rim5", inflate=0.08, faces=("west", "east"),
+        edges=("left", "right", "bottom"), nudge=(0, -0.08, 0))
+
+    # ------------------------------------------------------------------ boots
+    # stage 4: gold shin guards with an ender eye, over the boot's front
+    sr, sl = stage_pair(m, "stage4_shinGuard", "Boot", (-2.4, 4.0, -4.2))
+    sym(sr, sl, (-4.4, 1.8, -4.4), (4, 3, 1), "gold", trim=("top", "bottom"))
+    sym(sr, sl, (-2.9, 2.4, -4.9), (1, 2, 1), "eye", nudge=(0, 0, -0.1))   # just in front of the stage III crest
+    # stage 5: the shin guards' frames lit (a line round the guard's front)
+    lsr, lsl = stage_pair(m, "stage5_litShin", "Boot", (-2.4, 4.0, -4.2))
+    sym(lsr, lsl, (-4.4, 1.8, -4.4), (4, 3, 1), "rim5", inflate=0.12, faces=("north",))
+    # stage 5: the cape's hem lit (a line along its lower edge; it sways with the cape)
+    hem = stage_bone(m, "stage5_capeHem", "capeLower", (0, 3.0, 4.85))
+    cube(hem, (-5.5, 3.0, 4.35), (11, 1, 1), "rim5", inflate=0.12, edges=("bottom",), caps=False)
 
 
 # =============================================================================== shaders
@@ -518,8 +550,12 @@ def make_shaders():
         rgb[mid] = (186, 140, 240)
         return rgb, np.where(edge, 255, 0), edge
 
+    lit, spark = CAPE[9], CAPE[10]                  # stage V: the plumes' and crystals' ender lavender
+
+    rim5 = M.rim_line(lit, spark)                   # stage V's lit trim: a 1-texel line on an overlay cube
+
     return {"purpur": purpur, "gold": gold, "eye": eye, "helm": helm, "plume": plume, "cape": cape, "dark": dark,
-            "crown": crown, "feather": feather, "ecore": ecore, "ecage": ecage}
+            "crown": crown, "feather": feather, "ecore": ecore, "ecage": ecage, "rim5": rim5}
 
 
 # =============================================================================== animation
@@ -535,6 +571,8 @@ def build_clips():
         c.f(f"stage3_enderCrystal{s}", "rotation", lambda t, sd=side: [0, sd * 360.0 * t / T, 0])
         c.f(f"stage3_enderCrystal{s}", "position", lambda t, sd=side: [0, 0.3 * math.sin(w * t + (sd + 1) * 1.4), 0])
     c.f("stage2_plumeTail", "rotation", lambda t: [2.0 * math.sin(w * t + 1.2), 0, 1.5 * math.sin(w * t + 2.0)])
+    c.f("stage5_enderRing", "rotation", lambda t: [0, -360.0 * t / T, 0])  # the ender ring circles the crest
+    c.f("stage5_enderRing", "position", lambda t: [0, 0.25 * math.sin(w * t), 0])
     return [c]
 
 
@@ -542,7 +580,7 @@ def build_clips():
 
 def build(preview=False):
     m = build_model()
-    W, H = m.pack()
+    W, H = m.pack_banded()
     paths = al.asset_paths(NAME)
     geo = ak.export_geo(m, paths["geo"])
     print(f"{NAME}: {m.cube_count()} cubes, uv {W}x{H}, png {W * 2}x{H * 2}")

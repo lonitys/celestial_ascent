@@ -45,3 +45,7 @@ dist/
 release/curseforge/*.jar
 .claude/
 release/curseforge/files/
+
+### Art previews: per-clip key-frame sheets (tools/art/animkit/sheet.py), rebuilt on demand
+tools/art/titans/preview/clips/
+tools/art/bosses/preview/clips/

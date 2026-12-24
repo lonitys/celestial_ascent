@@ -14,6 +14,18 @@
     "celestialascent:void_essence_ore",
     "celestialascent:void_infuser",
     "celestialascent:ascension_altar",
-    "celestialascent:imperial_forge"
+    "celestialascent:imperial_forge",
+    "celestialascent:lore_tablet",
+    "celestialascent:ascension_trophy",
+    "celestialascent:trial_altar",
+    "celestialascent:trial_stone",
+    "celestialascent:trial_bricks",
+    "celestialascent:trial_lamp",
+    "celestialascent:return_beacon",
+    "celestialascent:rush_trophy",
+    "celestialascent:zenith_stone",
+    "celestialascent:zenith_seam_stone",
+    "celestialascent:zenith_bricks",
+    "celestialascent:zenith_lamp"
   ]
 }

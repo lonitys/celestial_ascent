@@ -208,6 +208,20 @@
       ]
      }
     },
+    "stage5_constellation": {
+     "rotation": {
+      "0.0": [
+       0,
+       0,
+       0
+      ],
+      "4.0": [
+       0,
+       0,
+       -60
+      ]
+     }
+    },
     "starCrown": {
      "position": {
       "0.0": [

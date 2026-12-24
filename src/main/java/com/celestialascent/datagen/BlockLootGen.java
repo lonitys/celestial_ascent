@@ -31,6 +31,30 @@ public class BlockLootGen extends BlockLootSubProvider {
             if (b instanceof AltarBlock || b instanceof SummonAltarBlock || unbreakable.contains(b)) add(b, noDrop());
             else if (b == Stars.STARDUST_ORE.get()) add(b, createOreDrop(b, Stars.STARDUST.get()));
             else if (b == Abyss.VOID_ESSENCE_ORE.get()) add(b, createOreDrop(b, Abyss.VOID_ESSENCE.get()));
+            else if (b == com.celestialascent.ruins.Ruins.LORE_TABLET.get()) add(b, net.minecraft.world.level.storage.loot.LootTable.lootTable()
+                    .withPool(applyExplosionCondition(b, net.minecraft.world.level.storage.loot.LootPool.lootPool()
+                            .setRolls(net.minecraft.world.level.storage.loot.providers.number.ConstantValue.exactly(1))
+                            .add(net.minecraft.world.level.storage.loot.entries.LootItem.lootTableItem(b)
+                                    .apply(net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction
+                                            .copyComponents(net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction.Source.BLOCK_ENTITY)
+                                            .include(com.celestialascent.ruins.Ruins.LORE.get()))))));
+            // The trophy drops whatever breaks it, an explosion too (a unique reward; its blast resistance is 1200 as well).
+            else if (b == com.celestialascent.boss.ascension.AscensionItems.TROPHY.get()) add(b, net.minecraft.world.level.storage.loot.LootTable.lootTable()
+                    .withPool(net.minecraft.world.level.storage.loot.LootPool.lootPool()
+                            .setRolls(net.minecraft.world.level.storage.loot.providers.number.ConstantValue.exactly(1))
+                            .add(net.minecraft.world.level.storage.loot.entries.LootItem.lootTableItem(b)
+                                    .apply(net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction
+                                            .copyComponents(net.minecraft.world.level.storage.loot.functions.CopyComponentsFunction.Source.BLOCK_ENTITY)
+                                            .include(com.celestialascent.boss.ascension.AscensionItems.BOSS.get())
+                                            .include(com.celestialascent.boss.ascension.AscensionItems.TIER.get())))));
+            // B2b: the rush trophy likewise (decision F), its rush and tier copied from its block state into its item's.
+            else if (b == com.celestialascent.trial.TrialItems.RUSH_TROPHY.get()) add(b, net.minecraft.world.level.storage.loot.LootTable.lootTable()
+                    .withPool(net.minecraft.world.level.storage.loot.LootPool.lootPool()
+                            .setRolls(net.minecraft.world.level.storage.loot.providers.number.ConstantValue.exactly(1))
+                            .add(net.minecraft.world.level.storage.loot.entries.LootItem.lootTableItem(b)
+                                    .apply(net.minecraft.world.level.storage.loot.functions.CopyBlockState.copyState(b)
+                                            .copy(com.celestialascent.trial.RushTrophyBlock.TIER)
+                                            .copy(com.celestialascent.trial.RushTrophyBlock.RUSH)))));
             else dropSelf(b);
         }
     }

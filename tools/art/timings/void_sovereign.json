@@ -1,0 +1,206 @@
+{
+  "boss": "void_sovereign",
+  "fullAnimationSet": true,
+  "blend": {
+    "main": 5,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "void_cleave",
+      "clip": "attack.void_cleave",
+      "windup": 16,
+      "active": 4,
+      "recovery": 10,
+      "duration": 30,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "void_meteors",
+      "clip": "attack.void_meteors",
+      "windup": 12,
+      "active": 40,
+      "recovery": 20,
+      "duration": 72,
+      "impact": 12,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "black_hole",
+      "clip": "attack.black_hole",
+      "windup": 14,
+      "active": 60,
+      "recovery": 12,
+      "duration": 86,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "abyssal_rend",
+      "clip": "attack.abyssal_rend",
+      "windup": 20,
+      "active": 4,
+      "recovery": 16,
+      "duration": 40,
+      "impact": 20,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "shadow_step",
+      "clip": "attack.shadow_step",
+      "windup": 14,
+      "active": 4,
+      "recovery": 12,
+      "duration": 30,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "void_snare",
+      "clip": "attack.void_snare",
+      "windup": 12,
+      "active": 6,
+      "recovery": 12,
+      "duration": 30,
+      "impact": 12,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "wraith_call",
+      "clip": "attack.wraith_call",
+      "windup": 15,
+      "active": 4,
+      "recovery": 11,
+      "duration": 30,
+      "impact": 15,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "collapse",
+      "clip": "attack.collapse",
+      "windup": 25,
+      "active": 4,
+      "recovery": 11,
+      "duration": 40,
+      "impact": 25,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "void_chains",
+      "clip": "attack.void_chains",
+      "windup": 16,
+      "active": 80,
+      "recovery": 12,
+      "duration": 108,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "unmaking",
+      "clip": "attack.unmaking",
+      "windup": 20,
+      "active": 70,
+      "recovery": 20,
+      "duration": 110,
+      "impact": 20,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "abyssal_throne",
+      "clip": "attack.abyssal_throne",
+      "windup": 30,
+      "active": 6,
+      "recovery": 14,
+      "duration": 50,
+      "impact": 30,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [
+    {
+      "id": "shadow_rend",
+      "links": ["shadow_step", "void_cleave", "abyssal_rend"],
+      "fromStage": 2
+    }
+  ],
+  "points": {
+    "walk_speed": [50.3555947136564, 50.3555947136564, 50.3555947136564],
+    "stage_size": [1.0, 1.0799999982118607, 1.1599999964237213],
+    "intro_star": [0.0, 45.9, -10.5],
+    "death_star": [0.6, 43.7, -13.5],
+    "death_flash": [1.1, 8.0, 0.0]
+  },
+  "beats": {
+    "attack.shadow_step": {
+      "step": [8]
+    },
+    "attack.void_meteors": {
+      "launches": [12, 18, 24, 30, 36, 42, 48]
+    },
+    "attack.unmaking": {
+      "appear": [26, 44, 62, 80],
+      "blast": [34, 52, 70, 88]
+    },
+    "intro": {
+      "rise": [6],
+      "ignite": [22],
+      "stand": [33],
+      "roar": [70]
+    },
+    "phase2": {
+      "surge": [16]
+    },
+    "phase3": {
+      "surge": [16]
+    },
+    "death": {
+      "halo": [30],
+      "kneel": [62],
+      "collapse": [96],
+      "fade": [128]
+    }
+  }
+}

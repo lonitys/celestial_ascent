@@ -9,6 +9,7 @@ import com.celestialascent.guide.GuideBook.Chapter;
 import com.celestialascent.guide.GuideBook.Element;
 import com.celestialascent.guide.GuideBook.Stack;
 import com.celestialascent.guide.GuideChapters;
+import com.celestialascent.guide.GuidePageFlow;
 import com.celestialascent.guide.GuideUi;
 import com.celestialascent.guide.NextStep;
 import com.celestialascent.progress.ProgressSync;
@@ -112,6 +113,32 @@ public class GuideScreen extends Screen {
         if (chapterId != null) s.jump(chapterId, anchor);
     }
 
+    /** Opens the codex at an inscription in the inscriptions chapter (reading a lore tablet). */
+    public static void openLore(String id) {
+        open(GuideChapters.LORE, id);
+    }
+
+    /** Opens the codex at one of the front's spreads (dev showcase): 0 the front, 1 on the contents continued. */
+    public static void openFrontSpread(int spread) {
+        open(null, null);
+        if (Minecraft.getInstance().screen instanceof GuideScreen s) {
+            s.spread = Math.min(spread, Contents.of(GuideChapters.ALL.size()).spreads() - 1);
+        }
+    }
+
+    /**
+     * Opens the codex at one spread of a chapter (dev showcase), or at its last spread if it has fewer; logs how many
+     * it has, so a shot past the end is known to repeat the last one.
+     */
+    public static void openSpread(String chapterId, int spread) {
+        open(chapterId, null);
+        if (!(Minecraft.getInstance().screen instanceof GuideScreen s) || s.chapter < 0) return;
+        int spreads = s.layout(s.chapter).spreads();
+        s.spread = Math.min(spread, spreads - 1);
+        com.mojang.logging.LogUtils.getLogger().info("Showcase: codex chapter {} spread {} of {} ({})", chapterId, s.spread + 1, spreads,
+                Minecraft.getInstance().options.languageCode);
+    }
+
     @Override
     protected void init() {
         left = (width - BOOK_W) / 2;
@@ -119,6 +146,7 @@ public class GuideScreen extends Screen {
         layouts.clear(); // font or language may have changed
         if (chapter >= GuideChapters.ALL.size()) chapter = -1;
         if (chapter >= 0) spread = Math.min(spread, layout(chapter).spreads() - 1);
+        else spread = Math.min(spread, Contents.of(GuideChapters.ALL.size()).spreads() - 1);
     }
 
     @Override
@@ -137,15 +165,25 @@ public class GuideScreen extends Screen {
         return chapter < 0 || spread + 1 < layout(chapter).spreads() || chapter + 1 < GuideChapters.ALL.size();
     }
 
+    /** Whether this is the front spread (next step, progress and the start of the contents). */
+    private boolean atFront() {
+        return chapter < 0 && spread == 0;
+    }
+
     private boolean hasPrev() {
-        return chapter >= 0;
+        return !atFront();
     }
 
     private void next() {
         if (!hasNext()) return;
         if (chapter < 0) {
-            chapter = 0;
-            spread = 0;
+            // Through the contents' own spreads (when the chapters fill more than its first page), then to chapter 1.
+            if (spread + 1 < Contents.of(GuideChapters.ALL.size()).spreads()) {
+                spread++;
+            } else {
+                chapter = 0;
+                spread = 0;
+            }
         } else if (spread + 1 < layout(chapter).spreads()) {
             spread++;
         } else {
@@ -164,13 +202,13 @@ public class GuideScreen extends Screen {
             spread = layout(chapter).spreads() - 1;
         } else {
             chapter = -1;
-            spread = 0;
+            spread = Contents.of(GuideChapters.ALL.size()).spreads() - 1;
         }
         turn();
     }
 
     private void home() {
-        if (chapter < 0) return;
+        if (atFront()) return;
         chapter = -1;
         spread = 0;
         turn();
@@ -235,8 +273,11 @@ public class GuideScreen extends Screen {
         hoverLines = null;
 
         g.blit(TEX, left, top, 0, 0, BOOK_W, BOOK_H, TEX_W, TEX_H);
-        if (chapter < 0) {
+        if (atFront()) {
             renderFront(g, mx, my);
+        } else if (chapter < 0) {
+            // The contents continued: pages 1 and 2 of it on spread 1, and so on (page 0 is the front's right page).
+            for (int side = 0; side < 2; side++) renderContents(g, mx, my, side, spread * 2 - 1 + side);
         } else {
             Layout l = layout(chapter);
             for (int side = 0; side < 2; side++) {
@@ -277,7 +318,7 @@ public class GuideScreen extends Screen {
             sprite(g, x, y, ARROW_NEXT_U, hov ? ARROW_H : 0, ARROW_W, ARROW_H);
             hits.add(new Hit(x, y, x + ARROW_W, y + ARROW_H, this::next));
         }
-        if (chapter >= 0) {
+        if (!atFront()) {
             int x = left + (BOOK_W - HOME_SIZE) / 2, hy = top + BOOK_H - HOME_SIZE - 6;
             boolean hov = over(mx, my, x, hy, HOME_SIZE, HOME_SIZE);
             sprite(g, x, hy, HOME_U, hov ? HOME_SIZE : 0, HOME_SIZE, HOME_SIZE);
@@ -360,30 +401,66 @@ public class GuideScreen extends Screen {
         y += 21;
         Component total = Component.translatable(GuideUi.DEFEATED, done, GuideUi.bossCount());
         g.drawString(font, total, x + (PAGE_W - font.width(total)) / 2, y, INK_SOFT, false);
+        // Each boss's highest Ascension tier won (B2a), over the bosses defeated.
+        if (over(mx, my, x, y, PAGE_W, 9)) hoverLines = GuideUi.tierLines(com.celestialascent.boss.ascension.AscensionSync.clientWon);
 
-        // Right page: contents.
-        x = left + PAGE_X[1];
-        y = top + TOP;
+        // Right page: the contents (continued on its own spreads when the chapters do not fit on one page).
+        renderContents(g, mx, my, 1, 0);
+    }
+
+    /**
+     * How the contents lists the chapters: 11 pixels a row while they fit on the front's right page, 10 with smaller
+     * icons while that makes them fit, and beyond that 11 again over as many pages as needed (each with the heading):
+     * page 0 is the front's right page, pages 1 and 2 the next spread, and so on.
+     */
+    record Contents(int pitch, int listTop, float iconScale, int iconY, int perPage, int pages) {
+        /** The list's room below the "Contents" heading and its ornament, and the two row styles. */
+        private static final int ROOMY = 11, ROOMY_TOP = 24, TIGHT = 10, TIGHT_TOP = 20;
+        /** Rows per page at most (dev showcase only: shows the continued contents with today's chapters), or 0. */
+        static int maxRowsForShowcase;
+
+        static Contents of(int chapters) {
+            int roomy = rows(ROOMY, ROOMY_TOP), tight = rows(TIGHT, TIGHT_TOP);
+            if (chapters <= tight && chapters > roomy) return new Contents(TIGHT, TIGHT_TOP, 9 / 16f, 0, tight, 1);
+            return new Contents(ROOMY, ROOMY_TOP, 0.65f, -1, roomy, Math.max(1, (chapters + roomy - 1) / roomy));
+        }
+
+        private static int rows(int pitch, int listTop) {
+            int fit = (PAGE_H - listTop) / pitch;
+            return maxRowsForShowcase > 0 ? Math.min(fit, maxRowsForShowcase) : fit;
+        }
+
+        /** Spreads the front takes: the front spread, then one per two further contents pages. */
+        int spreads() {
+            return 1 + pages / 2;
+        }
+    }
+
+    /** One page of the contents ({@code page} 0 is the front's right page), on the left ({@code side} 0) or right page. */
+    private void renderContents(GuiGraphics g, int mx, int my, int side, int page) {
+        int n = GuideChapters.ALL.size();
+        Contents layout = Contents.of(n);
+        if (page < 0 || page >= layout.pages()) return;
+        int x = left + PAGE_X[side], y = top + TOP;
         Component contents = Component.translatable(GuideUi.CONTENTS).withStyle(ChatFormatting.BOLD);
         g.drawString(font, contents, x + (PAGE_W - font.width(contents)) / 2, y, HEADING, false);
         sprite(g, x + (PAGE_W - ORNAMENT_W) / 2, y + 12, ORNAMENT_U, ORNAMENT_V, ORNAMENT_W, ORNAMENT_H);
-        y += 24;
-        // Rows shrink a little when there are more chapters than fit at 11 pixels.
-        int rowPitch = Math.min(11, (PAGE_H - 24) / GuideChapters.ALL.size());
-        for (int i = 0; i < GuideChapters.ALL.size(); i++) {
+        y += layout.listTop();
+        int pitch = layout.pitch();
+        for (int i = page * layout.perPage(); i < Math.min(n, (page + 1) * layout.perPage()); i++) {
             Chapter c = GuideChapters.ALL.get(i);
-            int rowY = y + i * rowPitch;
-            boolean hov = over(mx, my, x, rowY - 1, PAGE_W, rowPitch);
-            if (hov) g.fill(x - 2, rowY - 1, x + PAGE_W + 2, rowY + rowPitch - 1, HOVER_ROW);
+            int rowY = y + (i - page * layout.perPage()) * pitch;
+            boolean hov = over(mx, my, x, rowY - 1, PAGE_W, pitch);
+            if (hov) g.fill(x - 2, rowY - 1, x + PAGE_W + 2, rowY + pitch - 1, HOVER_ROW);
             g.pose().pushPose();
-            g.pose().translate(x + 1, rowY - 1, 0);
-            g.pose().scale(0.65f, 0.65f, 1f);
+            g.pose().translate(x + 1, rowY + layout.iconY(), 0);
+            g.pose().scale(layout.iconScale(), layout.iconScale(), 1f);
             g.renderItem(new ItemStack(c.icon().get()), 0, 0);
             g.pose().popPose();
             Component name = Component.translatable(c.titleKey()).withStyle(hov ? Style.EMPTY.withUnderlined(true) : Style.EMPTY);
             g.drawString(font, ellipsize(name, PAGE_W - 16), x + 16, rowY + 1, hov ? LINK : INK, false);
             int index = i;
-            hits.add(new Hit(x, rowY - 1, x + PAGE_W, rowY + rowPitch - 1, () -> {
+            hits.add(new Hit(x, rowY - 1, x + PAGE_W, rowY + pitch - 1, () -> {
                 chapter = index;
                 spread = 0;
                 turn();
@@ -429,111 +506,71 @@ public class GuideScreen extends Screen {
         void render(GuiGraphics g, int x, int y, int mx, int my);
     }
 
-    /** Flows blocks onto fixed-height pages. Gaps vanish at the top of a page. */
-    private static final class Pager {
-        final Layout layout;
-        List<Placed> page = new ArrayList<>();
-        int y;
-        final List<String> pendingAnchors = new ArrayList<>();
-
-        Pager(Layout layout) {
-            this.layout = layout;
-            layout.pages.add(page);
-        }
-
-        void gap(int h) {
-            if (y > 0) y += h;
-        }
-
-        /** Starts a new page unless {@code h} more pixels fit on this one. */
-        void ensure(int h) {
-            if (y > 0 && y + h > PAGE_H) {
-                page = new ArrayList<>();
-                layout.pages.add(page);
-                y = 0;
-            }
-        }
-
-        int room() {
-            return PAGE_H - y;
-        }
-
-        void add(Block b) {
-            add(b, 0);
-        }
-
-        /** Adds a block, also requiring {@code keep} pixels after it on the same page (headings). */
-        void add(Block b, int keep) {
-            if (y > 0 && y + b.height() + keep > PAGE_H) {
-                page = new ArrayList<>();
-                layout.pages.add(page);
-                y = 0;
-            }
-            for (String a : pendingAnchors) layout.anchors.put(a, layout.pages.size() - 1);
-            pendingAnchors.clear();
-            page.add(new Placed(b, y));
-            y += b.height();
-        }
-    }
-
     private Layout layout(int index) {
         return layouts.computeIfAbsent(index, i -> build(GuideChapters.ALL.get(i)));
     }
 
+    /**
+     * Lays a chapter out ({@link GuidePageFlow}: the page rules live there, without the client, so GuideTests checks them)
+     * and makes the blocks that draw each piece: its text measured with this font.
+     */
     private Layout build(Chapter c) {
         Layout layout = new Layout();
-        Pager p = new Pager(layout);
         List<FormattedCharSequence> title = font.split(Component.translatable(c.titleKey()).withStyle(ChatFormatting.BOLD), PAGE_W);
-        p.add(new TitleBlock(title));
-        p.gap(4);
-        for (Element e : c.elements()) {
-            switch (e) {
-                case GuideBook.Heading h -> {
-                    p.gap(4);
-                    p.add(new HeadingBlock(Component.translatable(h.key()).withStyle(ChatFormatting.BOLD)), 20);
-                    p.gap(2);
-                }
-                case GuideBook.Text t -> {
-                    Component text = Component.translatable(t.key(), t.args().stream().map(this::argument).toArray());
-                    if (t.tip()) {
-                        // Tip cards stay on one page whenever they fit on one.
-                        List<FormattedCharSequence> lines = font.split(text, PAGE_W - 9);
-                        p.gap(2);
-                        p.ensure(Math.min(PAGE_H, 3 + lines.size() * 10 + 4));
-                        p.add(new TipPad(true), 10);
-                        for (FormattedCharSequence line : lines) p.add(new LineBlock(line, 6, true));
-                        p.add(new TipPad(false));
-                        p.gap(5);
-                    } else {
-                        // Short paragraphs move whole; long ones split but leave at least two lines behind.
-                        List<FormattedCharSequence> lines = font.split(text, PAGE_W);
-                        int need = lines.size() * 10;
-                        if (need > p.room() && (lines.size() <= 4 || p.room() < 20)) p.ensure(need);
-                        for (FormattedCharSequence line : lines) p.add(new LineBlock(line, 0, false));
-                        p.gap(4);
-                    }
-                }
-                case GuideBook.Items it -> {
-                    // Balanced rows of at most six (seven items become 4 + 3).
-                    int n = it.stacks().size(), rows = (n + 5) / 6, per = (n + rows - 1) / rows;
-                    p.ensure(rows * 20);
-                    for (int from = 0; from < n; from += per) {
-                        p.add(new ItemsBlock(it.stacks().subList(from, Math.min(n, from + per))));
-                    }
-                    p.gap(4);
-                }
-                case GuideBook.Crafting cr -> {
-                    p.add(new CraftBlock(cr.recipe()));
-                    p.gap(5);
-                }
-                case GuideBook.Station st -> {
-                    p.add(new StationBlock(st));
-                    p.gap(5);
-                }
-                case GuideBook.Anchor a -> p.pendingAnchors.add(a.id());
+        // The inscriptions chapter shows the ruins' inscriptions this player has read (the rest as hints).
+        List<Element> elements = com.celestialascent.guide.LoreEntries.expand(c, com.celestialascent.ruins.Lore.Sync.clientRead);
+        Map<Element, List<FormattedCharSequence>> lines = new java.util.IdentityHashMap<>();
+        java.util.function.Function<Element, List<FormattedCharSequence>> split = e -> lines.computeIfAbsent(e, x -> switch (x) {
+            case GuideBook.Heading h -> font.split(heading(h), PAGE_W);
+            case GuideBook.Text t -> font.split(text(t), t.tip() ? PAGE_W - 9 : PAGE_W);
+            default -> List.of();
+        });
+        GuidePageFlow.Flow flow = GuidePageFlow.flow(elements, new GuidePageFlow.Measure() {
+            @Override
+            public int titleLines() {
+                return title.size();
             }
+
+            @Override
+            public int headingLines(GuideBook.Heading h) {
+                return split.apply(h).size();
+            }
+
+            @Override
+            public int textLines(GuideBook.Text t) {
+                return split.apply(t).size();
+            }
+        }, PAGE_H);
+        for (int i = 0; i < flow.pages(); i++) layout.pages.add(new ArrayList<>());
+        for (GuidePageFlow.Piece pc : flow.pieces()) {
+            Element e = pc.element() < 0 ? null : elements.get(pc.element());
+            Block b = switch (pc.kind()) {
+                case TITLE -> new TitleBlock(title);
+                case HEADING -> new HeadingBlock(split.apply(e));
+                case LINE -> new LineBlock(split.apply(e).get(pc.part()), 0, false);
+                case TIP_TOP -> new TipPad(true);
+                case TIP_LINE -> new LineBlock(split.apply(e).get(pc.part()), 6, true);
+                case TIP_BOTTOM -> new TipPad(false);
+                case ITEM_ROW -> {
+                    List<Stack> stacks = ((GuideBook.Items) e).stacks();
+                    int per = GuidePageFlow.itemsPerRow(stacks.size());
+                    yield new ItemsBlock(stacks.subList(pc.part() * per, Math.min(stacks.size(), (pc.part() + 1) * per)));
+                }
+                case CRAFT -> new CraftBlock(((GuideBook.Crafting) e).recipe());
+                case STATION -> new StationBlock((GuideBook.Station) e);
+            };
+            layout.pages.get(pc.page()).add(new Placed(b, pc.y()));
         }
+        layout.anchors.putAll(flow.anchors());
         return layout;
+    }
+
+    private static Component heading(GuideBook.Heading h) {
+        return Component.translatable(h.key()).withStyle(ChatFormatting.BOLD);
+    }
+
+    private Component text(GuideBook.Text t) {
+        return Component.translatable(t.key(), t.args().stream().map(this::argument).toArray());
     }
 
     private Component argument(Arg a) {
@@ -587,8 +624,8 @@ public class GuideScreen extends Screen {
     private final class HeadingBlock implements Block {
         final List<FormattedCharSequence> lines;
 
-        HeadingBlock(Component text) {
-            this.lines = font.split(text, PAGE_W);
+        HeadingBlock(List<FormattedCharSequence> lines) {
+            this.lines = lines;
         }
 
         @Override

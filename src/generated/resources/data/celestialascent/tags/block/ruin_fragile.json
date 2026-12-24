@@ -1,0 +1,8 @@
+{
+  "values": [
+    "#minecraft:walls",
+    "minecraft:iron_bars",
+    "minecraft:chain",
+    "minecraft:glass_pane"
+  ]
+}

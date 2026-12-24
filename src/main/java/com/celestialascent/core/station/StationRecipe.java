@@ -4,6 +4,7 @@ import com.google.common.base.Suppliers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -24,14 +25,20 @@ public record StationRecipe(Predicate<ItemStack> base, List<Mat> mats, UnaryOper
         }
     }
 
-    /** One concrete case for recipe viewers: a base stack, the material stacks and the result. */
-    public record Example(ItemStack base, List<ItemStack> mats, ItemStack result) {}
+    /**
+     * One concrete case for recipe viewers: a base stack, the material stacks (each slot's first choice) and the result;
+     * {@code choices} holds every item each material slot takes, with its count (recipe viewers cycle them: any titan's
+     * splitters, any core).
+     */
+    public record Example(ItemStack base, List<ItemStack> mats, ItemStack result, List<List<ItemStack>> choices) {}
 
-    /** Examples built from sample base stacks: the materials are the first item of each ingredient. */
+    /** Examples built from sample base stacks: the materials are the first item of each ingredient, the choices all of them. */
     public static Supplier<List<Example>> from(List<Mat> mats, UnaryOperator<ItemStack> result, Supplier<List<ItemStack>> bases) {
         return Suppliers.memoize(() -> bases.get().stream().map(b -> {
             List<ItemStack> ms = mats.stream().map(m -> m.ingredient().getItems()[0].copyWithCount(m.count())).toList();
-            return new Example(b, ms, result.apply(b.copy()));
+            List<List<ItemStack>> cs = mats.stream().map(m -> Arrays.stream(m.ingredient().getItems())
+                    .map(i -> i.copyWithCount(m.count())).toList()).toList();
+            return new Example(b, ms, result.apply(b.copy()), cs);
         }).toList());
     }
 

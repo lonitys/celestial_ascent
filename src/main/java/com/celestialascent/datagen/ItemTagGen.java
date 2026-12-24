@@ -63,5 +63,12 @@ public class ItemTagGen extends ItemTagsProvider {
             tag(ItemTags.DURABILITY_ENCHANTABLE).add(all);
             tag(ItemTags.EQUIPPABLE_ENCHANTABLE).add(all);
         }
+
+        // B2a: the boss cores an Ascension Seal is made from (not the Sentinel's drops: too common).
+        tag(com.celestialascent.boss.ascension.AscensionItems.ASCENSION_CORES)
+                .add(Titans.CORES.get(com.celestialascent.titans.Element.FROST).get(), Titans.CORES.get(com.celestialascent.titans.Element.TIDE).get(),
+                        Titans.CORES.get(com.celestialascent.titans.Element.STORM).get(), Titans.CORES.get(com.celestialascent.titans.Element.MAGMA).get(),
+                        com.celestialascent.empire.Empire.COLOSSUS_CORE.get(), com.celestialascent.stars.Stars.DORMANT_STAR_CORE.get(),
+                        com.celestialascent.abyss.Abyss.VOID_HEART.get());
     }
 }

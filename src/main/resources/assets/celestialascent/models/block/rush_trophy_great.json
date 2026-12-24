@@ -1,0 +1,6 @@
+{
+  "parent": "celestialascent:block/rush_trophy_base",
+  "textures": {
+    "emblem": "celestialascent:block/rush_trophy_great"
+  }
+}

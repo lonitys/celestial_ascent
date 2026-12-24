@@ -20,6 +20,7 @@ Additions over the titan toolkit:
 import json
 import math
 import os
+import sys
 from collections import OrderedDict, defaultdict
 
 import numpy as np
@@ -29,6 +30,8 @@ import geo_preview as gp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+if os.path.dirname(HERE) not in sys.path:
+    sys.path.append(os.path.dirname(HERE))  # tools/art, for the shared animkit
 ASSETS = os.path.join(ROOT, "src", "main", "resources", "assets", "celestialascent")
 PREVIEW = os.path.join(HERE, "preview")
 TEX_SCALE = 2  # HD: texels per model pixel
@@ -629,183 +632,30 @@ def write_png(arr, path):
 # ============================================================================ animation
 
 
-def ease(kind, f):
-    f = min(max(f, 0.0), 1.0)
-    if kind in (None, "lin"):
-        return f
-    if kind == "in":
-        return f * f
-    if kind == "in3":
-        return f * f * f
-    if kind == "out":
-        return 1 - (1 - f) ** 2
-    if kind == "out3":
-        return 1 - (1 - f) ** 3
-    if kind == "snap":
-        return 1 - (1 - f) ** 5
-    if kind == "io":
-        return f * f * (3 - 2 * f)
-    if kind == "io3":
-        return 4 * f ** 3 if f < 0.5 else 1 - (-2 * f + 2) ** 3 / 2
-    if kind == "back":
-        c1 = 1.70158
-        c3 = c1 + 1
-        return 1 + c3 * (f - 1) ** 3 + c1 * (f - 1) ** 2
-    if kind == "hold":
-        return 0.0 if f < 1 else 1.0
-    raise ValueError(kind)
+# The clip toolkit is shared by every boss family (tools/art/animkit/clip.py): the head rule, the key reduction and
+# the retime live there, once.
+from animkit.clip import Clip as SharedClip, Retime, Track, ease, env, shake, tk  # noqa: E402,F401
+from animkit.clip import num as _num, simplify as _simplify, tkey as _tkey  # noqa: E402,F401
+from animkit import attacks as _attacks  # noqa: E402
+from animkit import euler as _euler  # noqa: E402
 
 
-class Track:
-    def __init__(self, keys):
-        ks = []
-        for k in keys:
-            t, val = k[0], k[1]
-            e = k[2] if len(k) > 2 else "io"
-            ks.append((float(t), np.array(val, dtype=float), e))
-        ks.sort(key=lambda x: x[0])
-        self.keys = ks
-
-    def __call__(self, t):
-        ks = self.keys
-        if t <= ks[0][0]:
-            return ks[0][1]
-        if t >= ks[-1][0]:
-            return ks[-1][1]
-        for (t0, a, _), (t1, b, e) in zip(ks, ks[1:]):
-            if t0 <= t <= t1:
-                f = 0 if t1 == t0 else (t - t0) / (t1 - t0)
-                return a + (b - a) * ease(e, f)
-        return ks[-1][1]
-
-
-def env(t, t0, t1, t2, t3, e_in="io", e_out="io"):
-    """Trapezoid envelope 0->1 (t0..t1), hold, 1->0 (t2..t3)."""
-    if t <= t0 or t >= t3:
-        return 0.0
-    if t < t1:
-        return ease(e_in, (t - t0) / (t1 - t0))
-    if t <= t2:
-        return 1.0
-    return 1 - ease(e_out, (t - t2) / (t3 - t2))
-
-
-def shake(t, freq=18.0, amp=1.0, seed=0):
-    """Deterministic jitter in [-amp, amp]."""
-    return amp * (math.sin(t * freq * 6.283 + seed) * 0.6 + math.sin(t * freq * 1.7 * 6.283 + seed * 3.1) * 0.4)
-
-
-class Clip:
-    def __init__(self, name, length, loop=False):
-        self.name = name
-        self.length = float(length)
-        self.loop = loop
-        self.parts = defaultdict(list)
-
-    def k(self, bone, chan, keys):
-        self.parts[(bone, chan)].append(Track(keys))
-        return self
-
-    def f(self, bone, chan, fn):
-        self.parts[(bone, chan)].append(fn)
-        return self
-
-    def rot(self, bone, keys):
-        return self.k(bone, "rotation", keys)
-
-    def pos(self, bone, keys):
-        return self.k(bone, "position", keys)
-
-    def scl(self, bone, keys):
-        return self.k(bone, "scale", keys)
-
-    def eval(self, bone, chan, t):
-        fns = self.parts.get((bone, chan))
-        if not fns:
-            return None
-        if chan == "scale":
-            v = np.ones(3)
-            for fn in fns:
-                v = v * np.asarray(fn(t), dtype=float)
-        else:
-            v = np.zeros(3)
-            for fn in fns:
-                v = v + np.asarray(fn(t), dtype=float)
-        return v
-
-    def bake(self, dt=0.05, tol=None):
-        tol = tol or {"rotation": 0.35, "position": 0.04, "scale": 0.006}
-        n = int(round(self.length / dt))
-        times = [round(i * self.length / n, 4) for i in range(n + 1)]
-        bones = OrderedDict()
-        for (bone, chan) in sorted(self.parts.keys()):
-            vals = np.array([self.eval(bone, chan, t) for t in times])
-            if bone == "head" and chan == "rotation":
-                assert np.all(np.abs(vals[:, :2]) < 1e-6), f"{self.name}: head rot x/y is overwritten by GeckoLib look"
-            base = 1.0 if chan == "scale" else 0.0
-            if np.all(np.abs(vals - base) < 1e-4):
-                continue
-            keep = _simplify(times, vals, tol[chan])
-            ch = OrderedDict()
-            for i in keep:
-                ch[_tkey(times[i])] = [_num(x) for x in vals[i]]
-            bones.setdefault(bone, OrderedDict())[chan] = ch
-        out = OrderedDict()
-        if self.loop == "hold":
-            out["loop"] = "hold_on_last_frame"
-        else:
-            out["loop"] = bool(self.loop)
-        out["animation_length"] = self.length
-        out["bones"] = bones
-        return out
-
-
-def _num(x):
-    r = round(float(x), 3)
-    if r == 0:
-        r = 0.0
-    if r == int(r):
-        return int(r) if abs(r) < 1e9 else r
-    return r
-
-
-def _tkey(t):
-    s = repr(round(t, 4))
-    return s
-
-
-def _simplify(times, vals, tol):
-    n = len(times)
-    keep = {0, n - 1}
-    T = np.array(times)
-
-    def rec(a, b):
-        if b - a < 2:
-            return
-        f = ((T[a + 1:b] - T[a]) / (T[b] - T[a]))[:, None]
-        interp = vals[a] + (vals[b] - vals[a]) * f
-        err = np.abs(vals[a + 1:b] - interp).max(axis=1)
-        k = int(np.argmax(err))
-        if err[k] > tol:
-            m = a + 1 + k
-            keep.add(m)
-            rec(a, m)
-            rec(m, b)
-
-    rec(0, n - 1)
-    return sorted(keep)
-
+class Clip(SharedClip):
+    """The bosses' 1.x clips: the shared clip (head rule, key reduction), baked on the tick grid only, as they always
+    were, so their files stay as they are. A lane's new 2.0 clips (its <boss>_anims.py) use animkit.clip.Clip, which
+    also samples every authored key time (snaps stay exact)."""
+    SAMPLE_KEYS = False
 
 # Spinning parts: (bone, axis, symmetry step in degrees). GeckoLib blends between clips by lerping raw
 # Euler angles, so a halo that ends an attack at 157.5 deg would visibly spin back to the next clip's 0.
 # wrap_spins keeps each listed angle inside [-step/2, step/2) by inserting invisible 0.1 ms micro-steps
 # of exactly one symmetry step. That's exact for single-axis spins, and a 360 step is exact for any bone.
+# The halos of the Astral Seraph, the Sun Herald and the Void Sovereign spin in the renderer now (their
+# spinningBones), keyed by no clip, so they need no wrap.
 SPIN_WRAP = {
     "sentinel_construct": [("right_pauldron", 1, 360.0), ("left_pauldron", 1, 360.0)],
     "ender_colossus": [("crown", 1, 360.0)],
-    "astral_seraph": [("halo", 2, 30.0), ("halo_inner", 2, 45.0)],
-    "sun_herald": [("halo", 2, 15.0), ("halo_rays", 2, 22.5), ("staff", 0, 360.0), ("staff", 2, 360.0)],
-    "void_sovereign": [("chest_star", 2, 180.0), ("halo", 2, 60.0)],
+    "shield_drone": [("rune", 1, 360.0)],
 }
 _SPIN_EPS = 0.0001
 
@@ -854,16 +704,72 @@ def wrap_spins(data, spinners):
     return data
 
 
+def spins_of(name):
+    """The bones model ``name`` spins on purpose, which the Euler check spares in those animations: ``SPINS``,
+    (animation, bone) pairs or ``()``, of its anim script (``<name>_anims.py``, a boss with the 2.0 set) or else of its
+    model script (a minion). Every model of this family lists its own, explicitly (a name with neither module, a
+    test's, spares nothing)."""
+    import importlib
+    for mod_name in (f"{name}_anims", name):
+        try:
+            mod = sys.modules.get(mod_name) or importlib.import_module(mod_name)
+        except ModuleNotFoundError as e:
+            if e.name != mod_name:
+                raise
+            continue
+        if mod_name == name or hasattr(mod, "SPINS"):
+            assert hasattr(mod, "SPINS"), f"{name}.py lists no SPINS (the bones it spins on purpose, for animkit.euler.check)"
+            return mod.SPINS
+    return ()
+
+
+def euler_check(name, data):
+    """titanlib.euler_check's twin: no rotation key pair of the model's animation file (its data, before it is written)
+    turns the long way round (animkit.euler.check), over the rest rotations of its geo file (none without one), sparing
+    only the bones it spins on purpose (``spins_of``), each checked against the file and the geo's bones."""
+    geo = asset_paths(name)["geo"]
+    rests, bones = {}, None
+    if os.path.isfile(geo):
+        with open(geo, encoding="utf-8") as f:
+            g = json.load(f)
+        rests, bones = _euler.rests_of(g), _euler.bones_of(g)
+    return _euler.check(data, rests, name, spins_of(name), bones)
+
+
+def played_check(name, data):
+    """The model's checks of its animation file as GeckoLib plays it (its data, before it is written): its anim script's
+    ``played_check(animations)`` (a boss with the 2.0 set that has one: the First Ascendant's blade against the floor and
+    his body, in every clip and every seam between clips), which refuses a failing file. Nothing for a model without
+    one."""
+    mod = sys.modules.get(f"{name}_anims")
+    if mod is not None and hasattr(mod, "played_check"):
+        mod.played_check(data["animations"])
+
+
 def export_anims(clips, path, name=None):
+    # A converted boss's attack clips must be baked with the lead (animkit.attacks.check; the model by the file's name).
+    model = name or os.path.basename(path).split(".")[0]
+    _attacks.check(model, clips)
     data = OrderedDict([("format_version", "1.8.0"), ("animations", OrderedDict())])
     for c in clips:
-        data["animations"][c.name] = c.bake()
+        data["animations"][c.name] = _attacks.baked(c)  # with the lead marker of a retimed attack clip
     if name in SPIN_WRAP:
         wrap_spins(data, SPIN_WRAP[name])
+    euler_check(model, data)    # before every write: no key pair turns the long way round (the model's SPINS spared)
+    played_check(model, data)   # and the model's own checks of the file as GeckoLib plays it, if it has any
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=1)
+        if _converted(model):   # the 2.0 set (IK and tremors bake to many keys): compact, as the titans' (a third the size)
+            json.dump(data, f, separators=(",", ":"))
+        else:                   # the 1.x files stay as they are
+            json.dump(data, f, indent=1)
     return data
+
+
+def _converted(model):
+    """Whether a boss has the 2.0 set: its timings file says fullAnimationSet (minions and bosses without one: no)."""
+    from animkit import timings as _timings
+    return _timings.exists(model) and _timings.load(model).converted
 
 
 def export_geo(model, path, visible=(5, 6, 2.5)):

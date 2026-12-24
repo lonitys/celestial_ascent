@@ -1,0 +1,23 @@
+{
+  "parent": "celestialascent:block/rush_trophy_titans",
+  "overrides": [
+    {
+      "model": "celestialascent:item/rush_trophy_empire_abyss",
+      "predicate": {
+        "celestialascent:rush": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/rush_trophy_stars",
+      "predicate": {
+        "celestialascent:rush": 2.0
+      }
+    },
+    {
+      "model": "celestialascent:item/rush_trophy_great",
+      "predicate": {
+        "celestialascent:rush": 3.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,207 @@
+{
+  "boss": "tide_titan",
+  "fullAnimationSet": true,
+  "blend": {
+    "main": 5,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "trident_throw",
+      "clip": "attack.trident_throw",
+      "windup": 15,
+      "active": 3,
+      "recovery": 12,
+      "duration": 30,
+      "impact": 15,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "tidal_wave",
+      "clip": "attack.tidal_wave",
+      "windup": 16,
+      "active": 13,
+      "recovery": 12,
+      "duration": 41,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "whirlpool",
+      "clip": "attack.whirlpool",
+      "windup": 10,
+      "active": 40,
+      "recovery": 14,
+      "duration": 64,
+      "impact": 10,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "riptide_lunge",
+      "clip": "attack.riptide_lunge",
+      "windup": 12,
+      "active": 7,
+      "recovery": 16,
+      "duration": 35,
+      "impact": 12,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "trident_volley",
+      "clip": "attack.trident_volley",
+      "windup": 15,
+      "active": 7,
+      "recovery": 12,
+      "duration": 34,
+      "impact": 15,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "water_jet",
+      "clip": "attack.water_jet",
+      "windup": 12,
+      "active": 24,
+      "recovery": 12,
+      "duration": 48,
+      "impact": 12,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "bubble_prison",
+      "clip": "attack.bubble_prison",
+      "windup": 14,
+      "active": 4,
+      "recovery": 16,
+      "duration": 34,
+      "impact": 14,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "rising_tide",
+      "clip": "attack.rising_tide",
+      "windup": 16,
+      "active": 6,
+      "recovery": 18,
+      "duration": 40,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "tsunami",
+      "clip": "attack.tsunami",
+      "windup": 16,
+      "active": 49,
+      "recovery": 14,
+      "duration": 79,
+      "impact": 16,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "undertow",
+      "clip": "attack.undertow",
+      "windup": 16,
+      "active": 44,
+      "recovery": 16,
+      "duration": 76,
+      "impact": 16,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [
+    {
+      "id": "riptide_rush",
+      "links": ["trident_throw", "riptide_lunge", "whirlpool"],
+      "fromStage": 2
+    }
+  ],
+  "points": {
+    "trident_butt": [-17.0, 0.0, -17.0],
+    "walk_speed": [43.17180616740089, 43.17180616740089, 43.17180616740089],
+    "stage_size": [1.0, 1.0799999982118607, 1.1599999964237213]
+  },
+  "beats": {
+    "attack.tidal_wave": {
+      "crest_end": [27]
+    },
+    "attack.whirlpool": {
+      "stings": [10, 20, 30, 40],
+      "whirl_end": [49]
+    },
+    "attack.riptide_lunge": {
+      "lunge_end": [17]
+    },
+    "attack.trident_volley": {
+      "arrive": [20]
+    },
+    "attack.water_jet": {
+      "hits": [12, 22, 32],
+      "jet_end": [35]
+    },
+    "attack.rising_tide": {
+      "second_layer": [22]
+    },
+    "attack.tsunami": {
+      "wave_end": [63]
+    },
+    "attack.undertow": {
+      "crash": [56]
+    },
+    "intro": {
+      "swirls": [6, 11],
+      "surge": [16],
+      "slam": [88]
+    },
+    "phase2": {
+      "surge": [14]
+    },
+    "phase3": {
+      "surge": [14]
+    },
+    "death": {
+      "knees": [24],
+      "trident": [36],
+      "fall": [80],
+      "dissolve": [96]
+    }
+  }
+}

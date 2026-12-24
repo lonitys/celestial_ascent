@@ -672,37 +672,30 @@ def falling_shards(c, m, L, t0=0.85):
 
 
 def clips(m):
-    return [anim_idle(), anim_walk(), anim_void_cleave(), anim_void_meteors(), anim_black_hole(), anim_abyssal_rend(),
-            anim_wraith_call(), anim_collapse(), anim_unmaking(), anim_phase(), anim_death(m)]
+    """The 2.0 set (void_sovereign_anims.py): base loops per stage, scenes, one clip per attack, plus the 1.x "phase"
+    (the anim_* functions above stay for it and as the 1.x reference)."""
+    import void_sovereign_anims
+    return void_sovereign_anims.clips()
 
 
 POSES = [
-    ("idle", [0.0, 1.0, 2.0, 3.0]),
+    ("idle_p3", [0.0, 0.6, 1.2]),
     ("walk", [0.0, 0.3, 0.6, 0.9]),
     ("attack.void_cleave", [0.3, 0.55, 0.8, 0.95, 1.3]),
-    ("attack.void_meteors", [0.3, 0.6, 0.66, 1.5, 2.3]),
-    ("attack.black_hole", [0.4, 0.7, 0.9, 2.0, 2.8]),
     ("attack.abyssal_rend", [0.4, 0.8, 0.9, 1.0, 1.6]),
-    ("attack.wraith_call", [0.3, 0.6, 0.75, 1.0, 1.4]),
-    ("attack.collapse", [0.2, 0.35, 0.5, 1.0, 1.6]),
-    ("attack.unmaking", [0.2, 0.47, 0.6, 1.3, 2.8]),
-    ("phase", [0.3, 0.5, 0.75, 1.2, 1.9]),
-    ("death", [0.22, 0.7, 1.4, 1.9, 2.8]),
+    ("attack.collapse", [0.6, 1.0, 1.25, 1.5]),
+    ("intro", [0.5, 1.1, 1.8, 3.5]),
+    ("death", [1.5, 3.1, 4.8, 5.5]),
 ]
 HERO = ("attack.abyssal_rend", 1.0)
 
 
 def validate(geo, anims):
+    """The model's own checks (bosses/validate.py checks the 2.0 set against the timings)."""
     names = {b["name"] for b in geo["minecraft:geometry"][0]["bones"]}
     for req in ("root", "body", "head"):
         assert req in names, req
-    req_anims = {"idle": None, "walk": None, "death": 2.8, "phase": 2.0, "attack.void_cleave": 1.4, "attack.void_meteors": 2.5,
-                 "attack.black_hole": 3.0, "attack.abyssal_rend": 2.0, "attack.wraith_call": 1.5, "attack.collapse": 2.0,
-                 "attack.unmaking": 3.0}
-    for an, ln in req_anims.items():
-        a = anims["animations"][an]
-        if ln:
-            assert abs(a["animation_length"] - ln) < 1e-6, (an, a["animation_length"])
+    for an, a in anims["animations"].items():
         for b in a["bones"]:
             assert b in names, (an, b)
     for b in geo["minecraft:geometry"][0]["bones"]:
@@ -724,6 +717,7 @@ def main():
     mats = gp.bone_matrices(gp.load_geo(m.to_json()))
     vm.CAVITY["c"] = (mats["torso"] @ np.array([*CAV, 1.0]))[:3]
     geo, rgba, glow, anims = tl.build(NAME, m, vm.SHADERS, clips(m), visible=(8, 8, 3.0))
+    import void_sovereign_anims
     validate(geo, anims)
     if "--preview" in sys.argv:
         print(fx.preview_rest(NAME, geo, rgba, glow, HITBOX))

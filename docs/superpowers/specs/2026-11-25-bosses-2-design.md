@@ -56,7 +56,7 @@ Each sub-project gets its own spec, approval, plan and in-game verification. The
 
 ### 1.3 Combos
 
-- A combo is a fixed chain of 2–3 attacks, run back to back without the global cooldown. A chained attack skips its own WINDUP if the previous one ended in its RECOVERY pose.
+- A combo is a fixed chain of 2–3 attacks, run back to back without the global cooldown. A chained attack skips its own WINDUP if the previous one ended in its RECOVERY pose. Chained links keep their windup unless the attack opts in with `chainSkipsWindup()` and provides an `attack.<id>_chain` animation.
 - A combo starts like an attack: it has a weight, a minimum phase, a range check and a cooldown of its own.
 - Each attack in a chain still starts its own cooldown.
 
@@ -67,8 +67,8 @@ Each sub-project gets its own spec, approval, plan and in-game verification. The
 
 ### 1.5 Exhaustion (stagger)
 
-- **Poise:** damage the boss took in the last 3 s. When it exceeds 6 % of max health, the boss is staggered.
-- **After every ultimate** the boss is staggered.
+- **Poise:** damage the boss took in the last 3 s. When it exceeds 6 % of max health, the boss is staggered. Only damage with an attacker entity counts (a player, the owner of a projectile, pet or TNT); lava, fire and other environmental damage never stagger a boss.
+- **After every ultimate** the boss is staggered. This also applies inside the 20 s lockout, and it starts the lockout again.
 - **While staggered** (50 ticks):
   - plays `stagger`;
   - does not attack;
@@ -91,6 +91,8 @@ A scene state machine on `CelestialBoss` has the states NONE, INTRO, TRANSITION 
   - it does not move or attack;
   - attack cooldowns are paused.
 - **Damage taken during INTRO or TRANSITION** is ignored, with no hurt sound.
+- **A stage change deals no damage:** its shockwave only pushes players back, and the bosses' own stage-change effects are visual. Minions it calls fight on their own.
+- **Minor bosses** (adds that join another boss's fight, such as the Ender Colossus's guards) play no scenes: no intro, no letterbox or card, and the plain TRANSITION and DEATH lengths.
 - **Client overlay `SceneOverlay`:**
   - letterbox bars slide in over 10 ticks and out over 10 ticks;
   - a centred title card in the accent colour, using the same style as the existing stage banner;
@@ -135,6 +137,8 @@ A scene state machine on `CelestialBoss` has the states NONE, INTRO, TRANSITION 
 | **Flying target** | The target is gliding with an elytra, flying (abilities.flying), or more than 6 blocks above the ground for 3 s | Ground-based bosses use an anti-air move. It applies the new effect `celestialascent:grounded` (5 s: no elytra glide and no flight, slow fall cancelled) and pulls the target down. Flying bosses (Seraph, Leviathan) don't ground; they chase. |
 | **Hiding** | No line of sight to the target for 4 s while within 24 blocks | Per boss style: break the cover with a restored arena edit, pull the target out, or teleport next to it. |
 | **Pillaring / unreachable** | Existing `antiCheese` | Kept. When the boss teleports, the cover rule applies. |
+
+The ranged rule needs at least 2 projectile hits in its 10 s window, so a single stray arrow does not set it off.
 
 ### 1.9 Minions
 
@@ -277,10 +281,11 @@ Damage values are relative to that boss's existing attacks (see 1.1). In the tab
 | `phase2`, `phase3` | |
 | `death` | 140-tick sequence |
 | `stagger` | |
-| `hurt` | additive flinch on its own controller |
-| `attack.<id>` | one for every attack, including variants |
+| `attack.<id>` | one for every attack, including variants and the ultimate, each its own clip and at least as long as its attack |
 
-That is about 21 animations per boss.
+That is about 20 animations per boss.
+
+**Hurt flinch:** no `hurt` clip. The flinch on a hit is procedural and additive: the boss renderer tilts the bones the boss names in `flinchBones()` (default `body` and `head`; a model whose legs hang under `body` names its torso instead, so the feet stay planted) a few degrees away from the hit, on top of whatever the animations play, and eases it back within 8 ticks, at most once every 10 ticks. GeckoLib 4 has no additive blending between controllers, so a clip on its own controller would take over the bones it touches.
 
 **Authoring:**
 - Animations are written with the existing procedural pipeline: `tools/art/titans`, `tools/art/bosses`, `anim_helpers`, `Clip`.

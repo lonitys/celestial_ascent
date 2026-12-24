@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/handheld",
+  "textures": {
+    "layer0": "celestialascent:item/weapons/titan_battleaxe_5",
+    "layer1": "celestialascent:item/weapons/titan_battleaxe_gem_5"
+  }
+}

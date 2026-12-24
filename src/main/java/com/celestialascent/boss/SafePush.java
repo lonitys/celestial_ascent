@@ -1,0 +1,484 @@
+package com.celestialascent.boss;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.FlyingMob;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForgeMod;
+
+/**
+ * Pushes that never throw anyone off solid ground into the void (the Stars sanctums float over it, the Ender Colossus
+ * fights in The End), nor into lava, fire or onto a magma block (the Magma Titan's arena). A push is a velocity set on a
+ * living thing; {@link #of} shortens it until it lands on safe ground, {@link #knockback} is vanilla's knockback made
+ * safe the same way.
+ *
+ * <p>Where a push lands follows vanilla's flight (LivingEntity.travel): each tick the thing moves by its velocity, then
+ * its vertical speed loses its gravity and keeps {@link #VERTICAL_DRAG} of it, and its horizontal speed keeps
+ * {@link #AIR_DRAG} (on its first tick, if it starts on the ground, the ground's friction times 0.91 instead: 0.546 on
+ * most blocks). {@link #landing(Vec3, Vec3)} is the plain guess: {@link #GRAVITY}, air drag from the first tick, back
+ * down at its launch height. {@link #landing(LivingEntity, Vec3)} follows the thing itself: its gravity attribute, Slow
+ * Falling, and down to the ground under it when it is in the air already (a jump); {@link #nearLanding} adds the
+ * ground friction. A push counts as safe only when both land on safe ground: the player's own input and the moment the
+ * push comes put the real landing between them, and a coast that bends (a bay) can lie between a near and a far shore.
+ */
+public final class SafePush {
+    private SafePush() {}
+
+    /** Vanilla's gravity on a living thing, per tick (the default of its gravity attribute). */
+    public static final double GRAVITY = 0.08;
+    /** At most this much gravity, per tick, pulls a falling thing with Slow Falling. */
+    public static final double SLOW_FALLING_GRAVITY = 0.01;
+    /** Share of its vertical speed a living thing in the air keeps each tick. */
+    public static final double VERTICAL_DRAG = 0.98;
+    /** Share of its horizontal speed a living thing in the air keeps each tick. */
+    public static final double AIR_DRAG = 0.91;
+    /** Ticks of flight {@link #landing(Vec3, Vec3)} follows at most: one still higher than its launch then lands where it is. */
+    public static final int FLIGHT_TICKS = 20;
+    /** Ticks of flight {@link #landing(LivingEntity, Vec3)} follows at most (Slow Falling floats down for long). */
+    public static final int LONG_FLIGHT_TICKS = 100;
+    /** A push lands on ground if there is ground under its landing point at most this many blocks below its launch. */
+    public static final int GROUND_DROP = 3;
+    /** Shares of a push's horizontal part tried in turn, strongest first; the last is the smallest push there is. */
+    private static final double[] SCALES = {1, 0.75, 0.5, 0.3, 0.15};
+
+    /**
+     * Where a push of {@code v} from {@code from} lands: the first tick it is back at its launch height (or lower),
+     * without collisions, after at most {@link #FLIGHT_TICKS} ticks. Made for pushes with lift; one without lands after
+     * a tick here, while it would slide along the ground. The plain guess; {@link #landing(LivingEntity, Vec3)} follows a
+     * living thing itself.
+     */
+    public static Vec3 landing(Vec3 from, Vec3 v) {
+        double x = from.x, y = from.y, z = from.z, vx = v.x, vy = v.y, vz = v.z;
+        for (int t = 0; t < FLIGHT_TICKS; t++) {
+            x += vx;
+            y += vy;
+            z += vz;
+            if (y <= from.y) break;
+            vy = (vy - GRAVITY) * VERTICAL_DRAG;
+            vx *= AIR_DRAG;
+            vz *= AIR_DRAG;
+        }
+        return new Vec3(x, y, z);
+    }
+
+    /**
+     * Where {@code e} pushed with {@code v} lands, the far bound: its flight followed from where it is with its own
+     * gravity (its gravity attribute; Slow Falling: at most {@link #SLOW_FALLING_GRAVITY} while it falls) and air drag
+     * from the first tick, until it comes down to its {@link #landingLevel} (at most {@link #LONG_FLIGHT_TICKS} ticks).
+     * Without collisions.
+     */
+    public static Vec3 landing(LivingEntity e, Vec3 v) {
+        return flight(e, v, AIR_DRAG);
+    }
+
+    /**
+     * {@link #landing(LivingEntity, Vec3)} with the ground's friction on the first tick when {@code e} stands on ground
+     * (vanilla keeps the friction times 0.91 of its horizontal speed then, 0.546 on most blocks): where a push from the
+     * ground really comes down, about a third nearer. The same as the far bound for one in the air.
+     */
+    public static Vec3 nearLanding(LivingEntity e, Vec3 v) {
+        if (!e.onGround()) return landing(e, v);
+        BlockPos below = BlockPos.containing(e.getX(), e.getBoundingBox().minY - 0.5000001, e.getZ());
+        return flight(e, v, e.level().getBlockState(below).getFriction(e.level(), below, e) * AIR_DRAG);
+    }
+
+    /**
+     * The height {@code e} lands at: where it stands when it is on ground; in the air (a jump, a fall), the top of the
+     * ground under it within {@link #GROUND_DROP} + 4 blocks below its feet ({@link ZoneGround#groundY}); with none,
+     * its own height.
+     */
+    public static double landingLevel(LivingEntity e) {
+        if (e.onGround()) return e.getY();
+        double ground = ZoneGround.groundY(e.level(), Mth.floor(e.getX()), Mth.floor(e.getZ()), e.getY() - 2, GROUND_DROP + 4);
+        return Double.isNaN(ground) ? e.getY() : ground;
+    }
+
+    private static Vec3 flight(LivingEntity e, Vec3 v, double firstDrag) {
+        double level = landingLevel(e);
+        double g = e.getGravity(), falling = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
+        double x = e.getX(), y = e.getY(), z = e.getZ(), vx = v.x, vy = v.y, vz = v.z;
+        for (int t = 0; t < LONG_FLIGHT_TICKS; t++) {
+            double pull = vy <= 0 ? falling : g; // vanilla picks Slow Falling's gravity by the speed it starts the tick with
+            x += vx;
+            y += vy;
+            z += vz;
+            if (y <= level) break;
+            vy = (vy - pull) * VERTICAL_DRAG;
+            double drag = t == 0 ? firstDrag : AIR_DRAG;
+            vx *= drag;
+            vz *= drag;
+        }
+        return new Vec3(x, Math.max(y, level), z);
+    }
+
+    /**
+     * Whether a push of {@code v} from {@code from} lands on safe ground: under its {@link #landing(Vec3, Vec3)}, as
+     * {@link #safeGround} judges it from the launch height.
+     */
+    public static boolean landsOnGround(Level level, Vec3 from, Vec3 v) {
+        Vec3 at = landing(from, v);
+        return safeGround(level, at.x, at.z, from.y);
+    }
+
+    /**
+     * Whether {@code e} pushed with {@code v} lands on safe ground: under both its far and its near landing
+     * ({@link #landing(LivingEntity, Vec3)}, {@link #nearLanding}), each judged by {@link #safeGround} from its
+     * {@link #landingLevel}.
+     */
+    public static boolean landsOnGround(LivingEntity e, Vec3 v) {
+        double level = landingLevel(e);
+        Vec3 far = landing(e, v);
+        if (!safeGround(e.level(), far.x, far.z, level)) return false;
+        Vec3 near = nearLanding(e, v);
+        return near.equals(far) || safeGround(e.level(), near.x, near.z, level);
+    }
+
+    /**
+     * Whether one coming down at {@code x, z} to the height {@code y} lands on safe ground. Going down the column from
+     * two blocks above {@code y}, for at most {@link #GROUND_DROP} blocks below it, the first block that matters decides:
+     * a block one can stand on (as {@link ZoneGround#groundY} finds it; also a step or a wall it runs into) or a water
+     * source to fall into is safe; lava, fire or a magma block ({@link #burns}) is not, as the void is not. Flowing water
+     * (water running off an edge) does not decide: what is under it does. Not where the chunk is not loaded.
+     */
+    public static boolean safeGround(Level level, double x, double z, double y) {
+        int bx = Mth.floor(x), bz = Mth.floor(z), top = Mth.floor(y) + 2, depth = GROUND_DROP + 4;
+        if (!level.hasChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz))) return false;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(bx, top, bz);
+        for (int i = 0; i < depth; i++) {
+            p.setY(top - i);
+            if (burns(level, p)) return false;
+            FluidState fluid = level.getFluidState(p);
+            if (ZoneGround.standable(level, p) || fluid.is(FluidTags.WATER) && fluid.isSource()) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Ground that burns whoever lands on it, so no landing spot: what is in {@link #UNSAFE_LANDING} (lava, fire and soul
+     * fire, magma, the Sun Herald's sun fire, campfires; datagen's {@code BlockTagGen} fills it), but not an unlit
+     * campfire, and any lava fluid.
+     */
+    private static boolean burns(BlockGetter level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        if (state.getFluidState().is(FluidTags.LAVA)) return true;
+        if (!state.is(UNSAFE_LANDING)) return false;
+        return !(state.getBlock() instanceof CampfireBlock) || state.getValue(CampfireBlock.LIT);
+    }
+
+    /**
+     * {@code celestialascent:unsafe_landing}: blocks a push or a descent must never come down on (a lane adds its own
+     * burning blocks in datagen, the framework names none). A campfire in it counts only while lit.
+     */
+    public static final TagKey<Block> UNSAFE_LANDING = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath(com.celestialascent.CelestialAscent.MODID, "unsafe_landing"));
+
+    /**
+     * {@code push} for {@code e}, made safe: unchanged if it lands on safe ground ({@link #landsOnGround(LivingEntity,
+     * Vec3)} for a living thing, {@link #landsOnGround(Level, Vec3, Vec3)} for anything else); else its horizontal part
+     * shortened to the first share that does (3/4, 1/2, 0.3, 0.15); else none at all, so {@code e} only hops. The lift is
+     * kept. Never pushes anyone off solid ground into the void, nor into lava, fire or onto magma.
+     */
+    public static Vec3 of(Entity e, Vec3 push) {
+        for (double s : SCALES) {
+            Vec3 v = s == 1 ? push : new Vec3(push.x * s, push.y, push.z * s);
+            if (e instanceof LivingEntity living ? landsOnGround(living, v) : landsOnGround(e.level(), e.position(), v)) return v;
+        }
+        return new Vec3(0, push.y, 0);
+    }
+
+    /**
+     * The velocity vanilla's knockback ({@code LivingEntity.knockback}) would give {@code e}, made safe by {@link #of}:
+     * {@code strength} (a float, as NeoForge's knockback event hands it on) less its knockback resistance, away from the
+     * direction {@code ratioX, ratioZ} (a random one when that is next to nothing), on top of half its velocity, with a
+     * lift (at most 0.4) when it stands on ground. Its velocity unchanged when the resistance takes it all. Fires no event
+     * and sets nothing: a knockback listener cancels the knockback and sets this as the velocity itself (and
+     * {@code hasImpulse}).
+     */
+    public static Vec3 knockback(LivingEntity e, double strength, double ratioX, double ratioZ) {
+        strength = (float) strength * (1 - e.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
+        Vec3 v = e.getDeltaMovement();
+        if (strength <= 0) return v;
+        while (ratioX * ratioX + ratioZ * ratioZ < 1.0E-5F) {
+            ratioX = (Math.random() - Math.random()) * 0.01;
+            ratioZ = (Math.random() - Math.random()) * 0.01;
+        }
+        Vec3 away = new Vec3(ratioX, 0, ratioZ).normalize().scale(strength);
+        return of(e, new Vec3(v.x / 2 - away.x, e.onGround() ? Math.min(0.4, v.y / 2 + strength) : v.y, v.z / 2 - away.z));
+    }
+
+    // ---- a fall from the sky: all the way down
+
+    /**
+     * Whether {@code e} falls at all: its gravity is above 0 (no gravity, or a gravity attribute of 0 or less, keeps it
+     * up: a Vex) and it is no {@link FlyingMob} (a Ghast or a Phantom, which moves without gravity). One that never falls
+     * never lands either: a safe descent ({@link BossAi#groundTarget}) is never started for it.
+     */
+    public static boolean falls(LivingEntity e) {
+        return e.getGravity() > 0 && !(e instanceof FlyingMob);
+    }
+
+    /** Ticks of a fall {@link #descent} follows at most: a minute (Slow Falling floats down from the build limit in less). */
+    public static final int DESCENT_TICKS = 1200;
+
+    /**
+     * Where a fall down the column at {@code bx, bz} from the height {@code fromY} comes down, if that is safe ground:
+     * the first block that decides it, going down at most to the bottom of the world, as {@link #safeGround} judges
+     * blocks. A block one can stand on gives its standing height, a water source its top; lava, fire or a magma block,
+     * nothing at all down to the bottom (the void) or an unloaded chunk give NaN. Flowing water does not decide. It
+     * starts at the column's motion-blocking heightmap (just above its top block or fluid, where fire sits) when that
+     * is lower than {@code fromY}: a void column costs one read.
+     */
+    public static double fallGround(Level level, int bx, int bz, double fromY) {
+        if (!level.hasChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz))) return Double.NaN;
+        int start = Math.min(Mth.floor(fromY), level.getHeight(Heightmap.Types.MOTION_BLOCKING, bx, bz));
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(bx, start, bz);
+        for (int y = start; y >= level.getMinBuildHeight(); y--) {
+            double top = decides(level, p.setY(y));
+            if (!Double.isInfinite(top)) return top;
+        }
+        return Double.NaN;
+    }
+
+    /**
+     * Where {@code e}, given the velocity {@code v}, comes down, if that is on safe ground; else null. Made for a flier
+     * pulled out of the sky ({@link BossAi#groundTarget}): unlike {@link #landing(LivingEntity, Vec3)} it looks all the
+     * way down. Its fall is followed tick by tick as vanilla's air moves it (its gravity attribute, at most
+     * {@link #SLOW_FALLING_GRAVITY} while it falls with {@code slowFalling}, {@link #VERTICAL_DRAG}, {@link #AIR_DRAG}),
+     * without collisions, and each tick the blocks it passes on its column decide as in {@link #fallGround}: a block one
+     * can stand on or a water source is where it comes down; lava, fire or a magma block is not safe, nor is falling out
+     * of the world (the void), nor still falling after {@link #DESCENT_TICKS} ticks, nor an unloaded chunk.
+     */
+    @org.jetbrains.annotations.Nullable
+    public static Vec3 descent(LivingEntity e, Vec3 v, boolean slowFalling) {
+        Level level = e.level();
+        double g = e.getGravity(), falling = slowFalling ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
+        double x = e.getX(), y = e.getY(), z = e.getZ(), vx = v.x, vy = v.y, vz = v.z;
+        BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
+        for (int t = 0; t < DESCENT_TICKS; t++) {
+            double pull = vy <= 0 ? falling : g;
+            double ny = y + vy;
+            x += vx;
+            z += vz;
+            int bx = Mth.floor(x), bz = Mth.floor(z);
+            if (!level.hasChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz))) return null;
+            for (int by = Mth.floor(y); by >= Mth.floor(ny); by--) {
+                double top = decides(level, p.set(bx, by, bz));
+                if (Double.isNaN(top)) return null;
+                if (!Double.isInfinite(top)) return new Vec3(x, top, z);
+            }
+            y = ny;
+            if (y < level.getMinBuildHeight()) return null;
+            vy = (vy - pull) * VERTICAL_DRAG;
+            vx *= AIR_DRAG;
+            vz *= AIR_DRAG;
+        }
+        return null;
+    }
+
+    /** Blocks {@link #fallGround} and {@link #descent} have looked at, all told (server thread; GameTest hook). */
+    private static long blocksLookedAt;
+
+    /**
+     * How many blocks {@link #fallGround} and {@link #descent} have looked at so far, all told: a test reads it before and
+     * after a search to count what the search costs (GameTest hook; counted, not timed, so it holds on a busy machine).
+     */
+    public static long blocksLookedAt() {
+        return blocksLookedAt;
+    }
+
+    /**
+     * What a block does to a fall that reaches it: NaN for lava, fire or magma ({@link #burns}); the height one comes to
+     * rest at for a block one can stand on (its standing height) or a water source (its top); infinity where the fall
+     * goes on through it (air, flowing water, a plant).
+     */
+    private static double decides(Level level, BlockPos p) {
+        blocksLookedAt++;
+        if (burns(level, p)) return Double.NaN;
+        if (ZoneGround.standable(level, p)) return ZoneGround.standingHeight(level, p);
+        FluidState fluid = level.getFluidState(p);
+        if (fluid.is(FluidTags.WATER) && fluid.isSource()) return p.getY() + 1;
+        return Double.POSITIVE_INFINITY;
+    }
+
+    // ---- pulls: walkable in every medium
+
+    /** Share of its speed a living thing keeps a tick on most ground (a block friction of 0.6, times 0.91): land. */
+    public static final double LAND_FRICTION = 0.546;
+    /** The most a pull may settle at, as a share of its victim's own push ({@link #ownPush}): walking out always wins. */
+    public static final double PULL_SHARE = 0.9;
+    /**
+     * The friction {@link #walkablePull} works with is kept within these: a block a mod gives no friction would ask for
+     * an endless pull, one with a friction of 1 or more for a negative one (every pull piles up there: next to none).
+     */
+    public static final double MIN_PULL_FRICTION = 0.01, MAX_PULL_FRICTION = 0.99;
+    /** The sprint's modifier of the movement speed (vanilla's {@code LivingEntity.SPRINTING_MODIFIER_ID}). */
+    private static final ResourceLocation SPRINTING = ResourceLocation.withDefaultNamespace("sprinting");
+    /** The sprint's share of the movement speed (vanilla's sprint modifier, multiplied on the total). */
+    public static final double SPRINT_SHARE = 0.3F;
+    /** A sprinting player's push a tick in the air before the input (vanilla's {@code Player.getFlyingSpeed}: 0.02 walking). */
+    private static final float SPRINT_AIR = 0.025999999F;
+
+    /**
+     * THE way to write a pull: the push to give {@code victim} toward the pull's centre this tick, for a pull tuned as
+     * {@code landPush} a tick on land. Call it every tick for every victim (where it is changes), and set the result as
+     * a push with {@code hurtMarked}.
+     * <p>
+     * Trap 10: a pulled player's velocity is set by the server every tick, worked out from the pull and the drag alone,
+     * {@code u' = (u + p) f}, so it settles at {@code p f / (1 - f)}, and the player's own push counts for one tick
+     * only: it walks out while that settled velocity is below its own push. On land ({@link #LAND_FRICTION}) a pull
+     * settles at 1.2 times itself; with the same {@code p}, on ice (f 0.892), in water (0.8) and in the air (0.91) it
+     * settles far above what the victim can push back (a sprint-jump loses blocks). So the pull settles at what
+     * {@code landPush} settles at on land, at most {@link #PULL_SHARE} of the victim's own push where it is
+     * ({@link #ownPush}), and this returns the push that settles there with the victim's friction ({@link #pullFriction}):
+     * {@code min(landPush 0.546 / 0.454, 0.9 own) (1 - f) / f}.
+     * <p>
+     * On most ground it is {@code landPush} itself up to 0.0733 (a player's walk there is 0.098); a stronger land pull is
+     * cut to 0.0733. Slow Falling and the gravity attribute change nothing: they act on the fall, not across. A glider
+     * keeps 0.99 of its speed and has no push of its own: it is not pulled (Grounded is the answer to gliders). A
+     * passenger is not pulled either: pull its vehicle. The friction is kept within {@link #MIN_PULL_FRICTION} and
+     * {@link #MAX_PULL_FRICTION}.
+     */
+    public static double walkablePull(LivingEntity victim, double landPush) {
+        return pull(victim, landPush, false);
+    }
+
+    /**
+     * {@link #walkablePull} for a pull meant to be sprinted out of, not walked out of (the Tide Titan's undertow): the
+     * same formula with the victim's own push sprinting where it is ({@link #ownPush(LivingEntity, boolean)}), so it
+     * settles at what {@code landPush} settles at on land, at most {@link #PULL_SHARE} of a sprinter's push there:
+     * {@code min(landPush 0.546 / 0.454, 0.9 sprint) (1 - f) / f}, with the victim's friction as it is
+     * ({@link #pullFriction}: 0.9 sprint-swimming).
+     * <p>
+     * On most ground it is {@code landPush} itself up to 0.0953 (a player's sprint there is 0.127, its walk 0.098: a land
+     * pull settling between the two draws a walker in and lets a sprinter go). On packed ice a sprinter pushes 0.029, in
+     * the air 0.0255 (a sprint-jump), so there too it settles above a walker's push (0.0225, 0.0196) and below a
+     * sprinter's. In water a swimmer pushes 0.0196 sprinting or not (the sprint only keeps more of its speed, 0.9 for
+     * 0.8): it settles at 0.0176, and swimming out always gets away. A glider and a passenger are not pulled.
+     */
+    public static double sprintablePull(LivingEntity victim, double landPush) {
+        return pull(victim, landPush, true);
+    }
+
+    /** The pull of {@link #walkablePull} ({@code sprint} false) and {@link #sprintablePull} (true). */
+    private static double pull(LivingEntity victim, double landPush, boolean sprint) {
+        if (victim.isPassenger()) return 0; // its vehicle is pulled
+        double f = Mth.clamp(pullFriction(victim), MIN_PULL_FRICTION, MAX_PULL_FRICTION);
+        double settled = Math.min(landPush * LAND_FRICTION / (1 - LAND_FRICTION), PULL_SHARE * ownPush(victim, sprint));
+        return settled * (1 - f) / f;
+    }
+
+    /**
+     * The share of its speed across that {@code victim} keeps a tick where it is now, as vanilla's travel
+     * ({@code LivingEntity.travel}) takes it off: in water 0.8, 0.9 swimming with the sprint (Depth Strider brings it
+     * toward 0.546, Dolphin's Grace makes it 0.96), in lava 0.5, gliding 0.99, on the ground its block's friction times 0.91 (0.546 on most blocks, 0.892 on
+     * ice), in the air 0.91.
+     */
+    public static double pullFriction(LivingEntity victim) {
+        if (victim.isInWater()) {
+            if (victim.hasEffect(MobEffects.DOLPHINS_GRACE)) return 0.96F;
+            float f = victim.isSprinting() ? 0.9F : 0.8F, efficiency = waterEfficiency(victim);
+            return efficiency > 0 ? f + (0.54600006F - f) * efficiency : f;
+        }
+        if (victim.isInLava()) return 0.5;
+        if (victim.isFallFlying()) return 0.99F;
+        if (victim.onGround()) return blockFriction(victim) * 0.91F;
+        return 0.91F;
+    }
+
+    /**
+     * {@code v}, the whole velocity across a grounded {@code e} will carry (its own drift with this tick's pull or push),
+     * kept on its ground (LANE-GUIDE trap 10 and its rule for a push after a hit: judge the velocity the push lands on,
+     * not the push alone): {@code v} itself where the drift comes to rest on safe ground ({@link #safeGround}), judged
+     * {@code v / (1 - f)} ahead with its friction f ({@link #pullFriction}, kept within {@link #MIN_PULL_FRICTION} and
+     * {@link #MAX_PULL_FRICTION}; the drag lets it carry no farther), else the first of the shares {@link #of} tries
+     * (3/4, 1/2, 0.3, 0.15) that does, else none. A pull judged one tick of itself ahead slides a player standing at an
+     * edge off it once the server judges where their client stood two ticks ago (a round trip of 100 ms), riding the
+     * drift the pull has built; judged so, they stay on their ground with a round trip of three ticks (150 ms).
+     */
+    public static Vec3 keptOnGround(LivingEntity e, Vec3 v) {
+        double f = Mth.clamp(pullFriction(e), MIN_PULL_FRICTION, MAX_PULL_FRICTION);
+        for (double s : SCALES) {
+            Vec3 w = v.scale(s);
+            if (safeGround(e.level(), e.getX() + w.x / (1 - f), e.getZ() + w.z / (1 - f), e.getY())) return w;
+        }
+        return Vec3.ZERO;
+    }
+
+    /**
+     * How much {@code victim} adds to its own speed a tick walking forward where it is now (vanilla's travel, with the
+     * input's 0.98 for a full forward key): on the ground its walk's speed times 0.216 / its block's friction cubed
+     * (0.098 for a player on most blocks, about a fifth of it on ice), 0.02 in water (Depth Strider brings it toward its
+     * walk) and in lava, 0.02 in the air (its flying speed in a player's flight), nothing gliding. Its walk is its
+     * movement speed without the sprint's share (Slowness and Speed count): the cap holds for one who only walks.
+     */
+    public static double ownPush(LivingEntity victim) {
+        return ownPush(victim, false);
+    }
+
+    /**
+     * {@link #ownPush(LivingEntity)} walking ({@code sprint} false) or sprinting, whether it sprints now or not: the
+     * sprint adds its share ({@link #SPRINT_SHARE}) to the walk on the ground (0.127 for a player on most blocks) and to
+     * Depth Strider's part of a swim; a player's push in the air is 0.026 for 0.02, twice its flying speed in creative
+     * flight (vanilla's {@code Player.getFlyingSpeed}); a plain swim, lava and gliding are the same.
+     */
+    public static double ownPush(LivingEntity victim, boolean sprint) {
+        float input = 0.98F;
+        double speed = walk(victim) * (sprint ? 1 + SPRINT_SHARE : 1);
+        if (victim.isInWater()) {
+            float push = 0.02F, efficiency = waterEfficiency(victim);
+            if (efficiency > 0) push += (float) ((speed - push) * efficiency);
+            AttributeInstance swim = victim.getAttribute(NeoForgeMod.SWIM_SPEED);
+            return push * (swim == null ? 1 : swim.getValue()) * input;
+        }
+        if (victim.isInLava()) return 0.02F * input;
+        if (victim.isFallFlying()) return 0;
+        if (victim.onGround()) {
+            float friction = blockFriction(victim);
+            return speed * (0.21600002F / (friction * friction * friction)) * input;
+        }
+        if (victim instanceof Player p) {
+            if (p.getAbilities().flying) return p.getAbilities().getFlyingSpeed() * (sprint ? 2 : 1) * input;
+            if (sprint) return SPRINT_AIR * input;
+        }
+        return 0.02F * input;
+    }
+
+    /** The friction of the block under {@code victim} that moves it (vanilla's choice of block). */
+    private static float blockFriction(LivingEntity victim) {
+        BlockPos below = victim.getBlockPosBelowThatAffectsMyMovement();
+        return victim.level().getBlockState(below).getFriction(victim.level(), below, victim);
+    }
+
+    /** Its water movement efficiency (Depth Strider), halved off the ground, as vanilla's swim takes it. */
+    private static float waterEfficiency(LivingEntity victim) {
+        float efficiency = (float) victim.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY);
+        return victim.onGround() ? efficiency : efficiency * 0.5F;
+    }
+
+    /** Its movement speed without the sprint's share: its walk. */
+    private static double walk(LivingEntity victim) {
+        AttributeInstance speed = victim.getAttribute(Attributes.MOVEMENT_SPEED);
+        if (speed == null) return 0;
+        AttributeModifier sprint = speed.getModifier(SPRINTING);
+        return sprint == null ? speed.getValue() : speed.getValue() / (1 + sprint.amount());
+    }
+}

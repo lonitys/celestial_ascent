@@ -2,6 +2,10 @@
   "structures": [
     {
       "structure": "celestialascent:storm_shrine",
+      "weight": 19
+    },
+    {
+      "structure": "celestialascent:storm_shrine_compact",
       "weight": 1
     }
   ],

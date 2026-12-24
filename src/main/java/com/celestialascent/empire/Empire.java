@@ -30,6 +30,7 @@ import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.level.block.Block;
@@ -86,6 +87,9 @@ public final class Empire {
 
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<PylonBlock.PylonBlockEntity>> PYLON_BE =
             CAReg.BLOCK_ENTITIES.register("imperial_pylon", () -> BlockEntityType.Builder.of(PylonBlock.PylonBlockEntity::new, PYLON.get()).build(null));
+    /** The Empty Throne's entity: the tier each player selected there (B2a). */
+    public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ThroneBlockEntity>> THRONE_BE =
+            CAReg.BLOCK_ENTITIES.register("empty_throne", () -> BlockEntityType.Builder.of(ThroneBlockEntity::new, THRONE.get()).build(null));
 
     public static final StationType FORGE = new StationType("imperial_forge", 140,
             new int[]{30, 35}, new int[][]{{66, 17}, {66, 35}, {66, 53}}, new int[]{124, 35}, new int[]{90, 35});
@@ -97,11 +101,32 @@ public final class Empire {
             () -> EntityType.Builder.of(SentinelConstruct::new, MobCategory.MONSTER).sized(1.6f, 3.2f).clientTrackingRange(10).build("sentinel_construct"));
     public static final DeferredHolder<EntityType<?>, EntityType<EnderColossus>> COLOSSUS = CAReg.ENTITIES.register("ender_colossus",
             () -> EntityType.Builder.of(EnderColossus::new, MobCategory.MONSTER).sized(3.0f, 6.0f).fireImmune().clientTrackingRange(12).build("ender_colossus"));
+    /** The Sentinel Construct's minion (boss overhaul): a flying drone that also holds up its shield. */
+    public static final DeferredHolder<EntityType<?>, EntityType<ShieldDrone>> SHIELD_DRONE = CAReg.ENTITIES.register("shield_drone",
+            () -> EntityType.Builder.of(ShieldDrone::new, MobCategory.MONSTER).sized(0.75f, 0.75f).clientTrackingRange(8).build("shield_drone"));
+    /** The Ender Colossus's minion (boss overhaul): a small end creature that blinks behind its target. */
+    public static final DeferredHolder<EntityType<?>, EntityType<Riftling>> RIFTLING = CAReg.ENTITIES.register("riftling",
+            () -> EntityType.Builder.of(Riftling::new, MobCategory.MONSTER).sized(0.7f, 1.0f).clientTrackingRange(8).build("riftling"));
+    /** The Ender Colossus's healing crystal (its healing_crystals): drawn as an end crystal (but none), never saved, no blast. */
+    public static final DeferredHolder<EntityType<?>, EntityType<HealingCrystal>> HEALING_CRYSTAL = CAReg.ENTITIES.register("healing_crystal",
+            () -> EntityType.Builder.<HealingCrystal>of(HealingCrystal::new, MobCategory.MISC).sized(2.0f, 2.0f).fireImmune()
+                    .clientTrackingRange(16).updateInterval(Integer.MAX_VALUE).build("healing_crystal"));
+    /** The Imperial set's allies (set stages IV and V): its Ender image and its allied sentinel construct. Never saved. */
+    public static final DeferredHolder<EntityType<?>, EntityType<Afterimage>> AFTERIMAGE = CAReg.ENTITIES.register("afterimage",
+            () -> EntityType.Builder.<Afterimage>of(Afterimage::new, MobCategory.MISC).sized(0.6f, 1.8f).noSave().noSummon().fireImmune()
+                    .clientTrackingRange(8).build("afterimage"));
+    public static final DeferredHolder<EntityType<?>, EntityType<AlliedSentinel>> ALLIED_SENTINEL = CAReg.ENTITIES.register("allied_sentinel",
+            () -> EntityType.Builder.of(AlliedSentinel::new, MobCategory.MISC).sized(0.6f, AlliedSentinel.HEIGHT).noSave().noSummon()
+                    .clientTrackingRange(8).build("allied_sentinel"));
 
     @SubscribeEvent
     public static void attributes(EntityAttributeCreationEvent e) {
         e.put(SENTINEL.get(), SentinelConstruct.attributes().build());
         e.put(COLOSSUS.get(), EnderColossus.attributes().build());
+        e.put(SHIELD_DRONE.get(), ShieldDrone.attributes().build());
+        e.put(RIFTLING.get(), Riftling.attributes().build());
+        e.put(AFTERIMAGE.get(), Afterimage.attributes().build());
+        e.put(ALLIED_SENTINEL.get(), AlliedSentinel.attributes().build());
     }
 
     @SubscribeEvent
@@ -153,12 +178,49 @@ public final class Empire {
         if (set == SetId.IMPERIAL || set == SetId.ASCENDANT) e.setCanceled(true);
     }
 
+    /** The ruined capital's structure tag (the map's survey looks for it). */
+    public static final net.minecraft.tags.TagKey<net.minecraft.world.level.levelgen.structure.Structure> CAPITAL_TAG = net.minecraft.tags.TagKey.create(
+            net.minecraft.core.registries.Registries.STRUCTURE, net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(com.celestialascent.CelestialAscent.MODID, "ruined_capital"));
+    private static final int CAPITAL_MAP_GOLD = 6;
+
+    /**
+     * Trade: a map to the nearest ruined capital in The End, from the trader's x and z (as the shrine maps: handed out at
+     * once, charted when its survey has found the capital, {@link com.celestialascent.titans.ShrineMaps}).
+     */
+    public static net.minecraft.world.entity.npc.VillagerTrades.ItemListing capitalMap() {
+        return (trader, random) -> {
+            if (!(trader.level() instanceof net.minecraft.server.level.ServerLevel here)) return null;
+            net.minecraft.server.level.ServerLevel end = here.getServer().getLevel(net.minecraft.world.level.Level.END);
+            if (end == null) return null;
+            net.minecraft.core.BlockPos origin = new net.minecraft.core.BlockPos(trader.getBlockX(), 64, trader.getBlockZ());
+            net.minecraft.world.item.ItemStack map = com.celestialascent.titans.ShrineMaps.offer(end, CAPITAL_TAG, origin,
+                    net.minecraft.network.chat.Component.translatable("filled_map.celestialascent.ruined_capital"));
+            if (map == null) return null;
+            return new net.minecraft.world.item.trading.MerchantOffer(new net.minecraft.world.item.trading.ItemCost(Professions.coin(CoinTier.GOLD), CAPITAL_MAP_GOLD),
+                    java.util.Optional.of(new net.minecraft.world.item.trading.ItemCost(Items.COMPASS)), map, 1, 20, 0.2f);
+        };
+    }
+
+    /** What the capital map trade shows in recipe viewers. */
+    private static Professions.TradeDisplay capitalMapDisplay() {
+        return new Professions.TradeDisplay(5, () -> new net.minecraft.world.item.ItemStack(Professions.coin(CoinTier.GOLD), CAPITAL_MAP_GOLD),
+                () -> new net.minecraft.world.item.ItemStack(Items.COMPASS), () -> {
+                    net.minecraft.world.item.ItemStack map = new net.minecraft.world.item.ItemStack(Items.FILLED_MAP);
+                    map.set(net.minecraft.core.component.DataComponents.ITEM_NAME, net.minecraft.network.chat.Component.translatable("filled_map.celestialascent.ruined_capital"));
+                    return map;
+                });
+    }
+
     public static void init() {
         ArmorSets.ability(SetId.IMPERIAL, new ImperialAbilities());
         ArmorSets.bonus(SetId.IMPERIAL, Attributes.ENTITY_INTERACTION_RANGE, "reach", 1.0, AttributeModifier.Operation.ADD_VALUE);
         ArmorSets.bonus(SetId.IMPERIAL, Attributes.BLOCK_INTERACTION_RANGE, "block_reach", 1.0, AttributeModifier.Operation.ADD_VALUE);
+        ArmorSets.pairBonus(SetId.IMPERIAL, Attributes.ENTITY_INTERACTION_RANGE, "reach", 0.5, AttributeModifier.Operation.ADD_VALUE);
+        ArmorSets.pairBonus(SetId.IMPERIAL, Attributes.BLOCK_INTERACTION_RANGE, "block_reach", 0.5, AttributeModifier.Operation.ADD_VALUE);
 
         Professions.trade(Professions.RELIC_DEALER, 4, Professions.coin(CoinTier.ENDER), 1, IMPERIAL_PLATING, 2, 6, 25);
+        // The capital is rare (Ruins 2.0: it needs a whole island under it): a master Titansmith charts the nearest one.
+        Professions.trade(Professions.TITANSMITH, 5, capitalMap(), capitalMapDisplay());
         Professions.trade(Professions.RELIC_DEALER, 5, DRAGON_HEART, 1, Professions.coin(CoinTier.ENDER), 4, 2, 40);
 
         // Boss drops only: armor and the forge take their EMC from the recipe (see Emc).

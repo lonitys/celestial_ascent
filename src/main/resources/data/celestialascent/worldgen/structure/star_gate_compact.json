@@ -1,0 +1,41 @@
+{
+  "type": "celestialascent:ruin",
+  "biomes": "#celestialascent:has_structure/star_gate",
+  "step": "surface_structures",
+  "spawn_overrides": {},
+  "terrain_adaptation": "none",
+  "start_pool": "celestialascent:ruins/star_gate/compact_core",
+  "size": 1,
+  "max_distance_from_center": 56,
+  "ground_level": 19,
+  "site": {
+    "search_radius": 24,
+    "search_step": 8,
+    "core_radius": 20,
+    "sample_step": 4,
+    "max_spread": 7,
+    "outer_radius": 28,
+    "max_outer_rise": 9,
+    "max_outer_drop": 8,
+    "water": "any",
+    "biome_share": 0.7,
+    "min_y": 40,
+    "void": {
+      "mode": "ignore",
+      "depth": 24,
+      "min_solid": 1.0
+    }
+  },
+  "skirt": {
+    "margin": 16,
+    "building_margin": 8,
+    "max_cut": 16,
+    "max_fill": 16
+  },
+  "avoid": [
+    {
+      "set": "minecraft:end_cities",
+      "chunks": 4
+    }
+  ]
+}

@@ -88,6 +88,11 @@ def mirror_euler(e):
 
 
 class Cube:
+    """A box. Its params go to its shader, and two of them to its export too: ``nudge`` (dx, dy, dz) moves the exported
+    cube (its origin and pivot) and ``grow`` adds to its exported inflate, while the painter paints it as built
+    (:meth:`to_json` with ``nudged=False``). So a face is moved off a neighbour's plane (the coplanar check, plane_scan)
+    with every texel as it was."""
+
     def __init__(self, bone, origin, size, mat, inflate=0.0, pivot=None, rotation=None, params=None):
         size = [int(round(s)) for s in size]
         assert all(s >= 0 for s in size) and sum(1 for s in size if s == 0) <= 1, (bone.name, size)
@@ -105,14 +110,17 @@ class Cube:
         w, h, d = self.size
         return 2 * (d + w), d + h
 
-    def to_json(self):
+    def to_json(self, nudged=True):
+        """The cube as exported (``nudged``: its nudge and grow applied, see the class) or as built and painted."""
+        dv = self.params.get("nudge", (0, 0, 0)) if nudged else (0, 0, 0)
+        inflate = self.inflate + (self.params.get("grow", 0.0) if nudged else 0.0)
         c = OrderedDict()
-        c["origin"] = [round(x, 4) for x in self.origin]
+        c["origin"] = [round(x + d, 4) if d else round(x, 4) for x, d in zip(self.origin, dv)]
         c["size"] = list(self.size)
-        if self.inflate:
-            c["inflate"] = round(self.inflate, 4)
+        if inflate:
+            c["inflate"] = round(inflate, 4)
         if self.rotation and any(abs(r) > 1e-6 for r in self.rotation):
-            c["pivot"] = [round(x, 4) for x in (self.pivot or self.center())]
+            c["pivot"] = [round(x + d, 4) if d else round(x, 4) for x, d in zip(self.pivot or self.center(), dv)]
             c["rotation"] = [round(x, 4) for x in self.rotation]
         c["uv"] = list(self.uv)
         return c
@@ -221,8 +229,9 @@ class Model:
                 yield c
 
     # -------------------------------------------------------------- uv packing
-    def pack(self, sizes=((64, 64), (128, 64), (128, 128), (256, 128), (256, 256), (512, 256), (512, 512))):
-        cubes = list(self.cubes())
+    def pack(self, sizes=((64, 64), (128, 64), (128, 128), (256, 128), (256, 256), (512, 256), (512, 512)), cubes=None):
+        """Skyline-packs the cubes' box UVs (all of them, or ``cubes``) into the smallest atlas of ``sizes`` they fit."""
+        cubes = list(self.cubes()) if cubes is None else list(cubes)
         order = sorted(cubes, key=lambda c: (c.footprint()[1], c.footprint()[0]), reverse=True)
         for (W, H) in sizes:
             sky = np.zeros(W, dtype=int)
@@ -248,8 +257,44 @@ class Model:
                 return W, H
         raise RuntimeError("UV packing failed: too much surface")
 
+    def pack_banded(self):
+        """The stage I-III cubes exactly as :meth:`pack` lays them out on their own (the sort is stable, so leaving the
+        others out moves nothing), then the stage IV/V cubes (bones ``stage4_``/``stage5_``, :func:`stage_level`) in a
+        band below that atlas: the atlas height doubles (quadruples if the band needs it), its width stays. GeckoLib
+        divides every UV by the declared texture size, so the old UVs keep their texels in the grown atlas. Without
+        stage IV/V cubes it is :meth:`pack`."""
+        early = [c for c in self.cubes() if stage_level(c.bone.name) < 4]
+        late = [c for c in self.cubes() if stage_level(c.bone.name) >= 4]
+        W, H0 = self.pack(cubes=early)
+        if not late:
+            return W, H0
+        order = sorted(late, key=lambda c: (c.footprint()[1], c.footprint()[0]), reverse=True)
+        for H in (2 * H0, 4 * H0):
+            sky = np.full(W, H0, dtype=int)
+            ok = True
+            for c in order:
+                fw, fh = c.footprint()
+                if fw > W:
+                    ok = False
+                    break
+                best = None
+                for x in range(0, W - fw + 1):
+                    y = int(sky[x:x + fw].max())
+                    if best is None or y < best[1]:
+                        best = (x, y)
+                x, y = best
+                if y + fh > H:
+                    ok = False
+                    break
+                c.uv = (x, y)
+                sky[x:x + fw] = y + fh
+            if ok:
+                self.th = H
+                return W, H
+        raise RuntimeError("UV packing failed: the stage IV/V band does not fit")
+
     # -------------------------------------------------------------- export
-    def to_json(self, visible=(5, 6, 2.5)):
+    def to_json(self, visible=(5, 6, 2.5), nudged=True):
         bones = []
         for b in self.bones.values():
             d = OrderedDict()
@@ -260,7 +305,7 @@ class Model:
             if b.rotation and any(abs(r) > 1e-6 for r in b.rotation):
                 d["rotation"] = [round(x, 4) for x in b.rotation]
             if b.cubes:
-                d["cubes"] = [c.to_json() for c in b.cubes]
+                d["cubes"] = [c.to_json(nudged) for c in b.cubes]
             bones.append(d)
         return OrderedDict([
             ("format_version", "1.12.0"),
@@ -451,7 +496,7 @@ class Painter:
 
     def paint(self):
         m = self.model
-        geo = gp.load_geo(m.to_json())
+        geo = gp.load_geo(m.to_json(nudged=False))   # the cubes as built: a nudge moves no texel (Cube)
         mats = gp.bone_matrices(geo)
         S = TEX_SCALE
         W, H = m.tw * S, m.th * S
@@ -461,7 +506,7 @@ class Painter:
         # world boxes for AO
         boxes = []
         for c in cubes:
-            cj = c.to_json()
+            cj = c.to_json(nudged=False)
             cm = gp.cube_matrix(mats[c.bone.name], cj)
             lo = np.array(c.origin) - c.inflate
             hi = np.array(c.origin) + np.array(c.size) + c.inflate
@@ -549,6 +594,53 @@ class Painter:
                 occ += inside
         occ = np.minimum(occ / len(samples), 1.0)
         return occ * self.ao_strength, buried
+
+
+# --------------------------------------------------------------------------- evolution stages
+
+STAGE_PREFIXES = ("stage2_", "stage3_", "stage4_", "stage5_")
+
+
+def stage_level(name):
+    """The stage from which a bone shows: k for a bone named ``stage<k>_*`` (k = 2 to 5, client.StageBones), else 1."""
+    for k in (5, 4, 3, 2):
+        if name.startswith(f"stage{k}_"):
+            return k
+    return 1
+
+
+def stage_bone(m, name, parent, pivot):
+    assert name.startswith(STAGE_PREFIXES), name
+    return m.bone(name, parent, [round(float(x), 4) for x in pivot])
+
+
+def stage_pair(m, name, limb, pivot_r):
+    """Mirrored stage bones <name>R / <name>L under armorRight<limb> / armorLeft<limb>."""
+    x, y, z = pivot_r
+    return (stage_bone(m, name + "R", "armorRight" + limb, (x, y, z)),
+            stage_bone(m, name + "L", "armorLeft" + limb, (-x, y, z)))
+
+
+class StagedPainter(Painter):
+    """AO that follows stage visibility: a cube only receives occlusion from cubes that are visible
+    whenever it is (base <- base, stage k <- base and stages up to k)."""
+
+    def _ao(self, pw, nw, cm, face, ci, boxes):
+        lvl = stage_level(boxes[ci][0].bone.name)
+        far = (np.full(3, 1e9), np.full(3, -1e9))       # empty bounds: skipped by the AO loop
+        boxes = [b if b[0] is None or stage_level(b[0].bone.name) <= lvl else b[:5] + far for b in boxes]
+        return super()._ao(pw, nw, cm, face, ci, boxes)
+
+
+def check_stage_bones(m):
+    names = list(m.bones)
+    first = next((i for i, n in enumerate(names) if stage_level(n) > 1), len(names))
+    assert all(stage_level(n) > 1 for n in names[first:]), "stage bones must come after every base bone"
+    late = next((i for i, n in enumerate(names) if stage_level(n) > 3), len(names))
+    assert all(stage_level(n) > 3 for n in names[late:]), "stage IV/V bones must come after every stage II/III bone"
+    for b in m.bones.values():
+        if b.parent and stage_level(b.parent) > 1:
+            assert stage_level(b.name) == stage_level(b.parent), f"{b.name} needs its parent's stage prefix"
 
 
 # --------------------------------------------------------------------------- shading helpers

@@ -298,6 +298,12 @@ def paint(model, shaders, ao=0.85):
     return al.Painter(model, shaders, ao_strength=ao, occluders=BODY_BOXES).paint()
 
 
+def paint_staged(m, shaders, ao=0.85):
+    """Paints a staged model: the stage bones checked (al.check_stage_bones), the AO following stage visibility."""
+    al.check_stage_bones(m)
+    return al.StagedPainter(m, shaders, ao_strength=ao, occluders=BODY_BOXES).paint()
+
+
 def save_textures(name, variant, rgba, glow):
     p = al.asset_paths(name, variant)
     al.write_png(rgba, p["tex"])

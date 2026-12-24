@@ -1,7 +1,11 @@
 package com.celestialascent.titans;
 
+import com.celestialascent.boss.ascension.AscensionAltar;
+import com.celestialascent.boss.ascension.AscensionTier;
+import com.celestialascent.boss.ascension.TierSelections;
 import com.celestialascent.core.FacingBlock;
 import com.celestialascent.core.Scheduler;
+import com.celestialascent.trial.PendingItems;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
@@ -10,6 +14,7 @@ import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -31,8 +36,10 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
+import java.util.UUID;
+
 /** Shrine altar: use the matching Elemental Sigil to begin a ritual that summons the titan. */
-public class AltarBlock extends FacingBlock implements EntityBlock {
+public class AltarBlock extends FacingBlock implements EntityBlock, AscensionAltar.SummoningBlock {
     public static final int COOLDOWN_TICKS = 12000;
     public static final int RITUAL_TICKS = 60;
     private static final VoxelShape SHAPE = Shapes.or(
@@ -58,6 +65,12 @@ public class AltarBlock extends FacingBlock implements EntityBlock {
         return new AltarBlockEntity(pos, state);
     }
 
+    /** The titan of its element (B2a: the tier its players select here is for it). */
+    @Override
+    public ResourceLocation ascensionBoss(BlockState state) {
+        return EntityType.getKey(Titans.titanType(element));
+    }
+
     @Override
     protected ItemInteractionResult useItemOn(ItemStack stack, BlockState state, Level level, BlockPos pos, Player player,
                                               InteractionHand hand, BlockHitResult hit) {
@@ -80,17 +93,23 @@ public class AltarBlock extends FacingBlock implements EntityBlock {
             player.displayClientMessage(Component.translatable("message.celestialascent.altar_cooldown", wait / 1200 + 1).withStyle(ChatFormatting.GOLD), true);
             return ItemInteractionResult.CONSUME;
         }
+        // The selected tier's cost (B2a), after the altar's own refusals: a refusal takes nothing, not the sigil either.
+        AscensionTier tier = AscensionAltar.payFor(player, be.tierSelections(), ascensionBoss(state));
+        if (tier == null) return ItemInteractionResult.CONSUME;
+        // B2b (decision H): the stake is kept until the titan comes; a stop or a crash before that refunds it.
+        UUID ritual = PendingItems.get(sl.getServer()).ritualPaid(player, PendingItems.ritualCost(tier, ascensionBoss(state), stack.copyWithCount(1)));
         if (!player.getAbilities().instabuild) stack.shrink(1);
         be.lastSummon = level.getGameTime();
         be.ritualActive = true;
         be.setChanged();
         Vec3 away = Vec3.atCenterOf(pos).subtract(player.position()).multiply(1, 0, 1);
         Vec3 dir = away.lengthSqr() < 0.01 ? new Vec3(0, 0, -1) : away.normalize();
-        startRitual(sl, pos, dir, be);
+        startRitual(sl, pos, dir, be, tier, ritual);
         return ItemInteractionResult.CONSUME;
     }
 
-    private void startRitual(ServerLevel sl, BlockPos pos, Vec3 dir, AltarBlockEntity be) {
+    /** The ritual's particles, then the titan; {@code ritual}: the stake PendingItems keeps until it comes (null: none, a creative payer). */
+    private void startRitual(ServerLevel sl, BlockPos pos, Vec3 dir, AltarBlockEntity be, AscensionTier tier, @Nullable UUID ritual) {
         Vec3 c = Vec3.atCenterOf(pos).add(0, 1.2, 0);
         DustParticleOptions dust = new DustParticleOptions(new Vector3f(
                 ((element.color >> 16) & 0xFF) / 255f, ((element.color >> 8) & 0xFF) / 255f, (element.color & 0xFF) / 255f), 2.0f);
@@ -115,8 +134,10 @@ public class AltarBlock extends FacingBlock implements EntityBlock {
             BlockPos ground = BlockPos.containing(spawn.x, pos.getY() + 4, spawn.z);
             while (ground.getY() > pos.getY() - 6 && !sl.getBlockState(ground.below()).isSolid()) ground = ground.below();
             titan.moveTo(spawn.x, ground.getY(), spawn.z, (float) (Math.toDegrees(Math.atan2(-dir.z, -dir.x)) - 90), 0);
+            titan.setAscensionTier(tier); // before it joins the level: its intro, bar and health know it
             titan.setHome(pos);
-            sl.addFreshEntity(titan);
+            // The stake is spent once the titan is in the level; a spawn that failed stays refundable (decision H).
+            if (sl.addFreshEntity(titan)) PendingItems.get(sl.getServer()).ritualDone(ritual);
             sl.sendParticles(ParticleTypes.EXPLOSION_EMITTER, spawn.x, ground.getY() + 2, spawn.z, 1, 0, 0, 0, 0);
             sl.playSound(null, pos, SoundEvents.WITHER_SPAWN, SoundSource.HOSTILE, 3f, 0.7f);
             Component msg = Component.translatable("message.celestialascent.titan_awakens",
@@ -125,25 +146,33 @@ public class AltarBlock extends FacingBlock implements EntityBlock {
         });
     }
 
-    /** Remembers the last summon time so each altar has a cooldown. */
-    public static class AltarBlockEntity extends BlockEntity {
+    /** Remembers the last summon time so each altar has a cooldown, and each player's selected tier (B2a). */
+    public static class AltarBlockEntity extends BlockEntity implements AscensionAltar.Holder {
         long lastSummon;
         boolean ritualActive;
+        private final TierSelections tiers = new TierSelections();
 
         public AltarBlockEntity(BlockPos pos, BlockState state) {
             super(Titans.ALTAR_BE.get(), pos, state);
         }
 
         @Override
+        public TierSelections tierSelections() {
+            return tiers;
+        }
+
+        @Override
         protected void saveAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
             super.saveAdditional(tag, lookup);
             tag.putLong("LastSummon", lastSummon);
+            tiers.save(tag);
         }
 
         @Override
         protected void loadAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
             super.loadAdditional(tag, lookup);
             lastSummon = tag.getLong("LastSummon");
+            tiers.load(tag);
         }
     }
 }

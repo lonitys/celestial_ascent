@@ -1,0 +1,41 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/storm/rod_tower_a",
+        "processors": "celestialascent:ruins/storm/ruin",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/storm/rod_tower_b",
+        "processors": "celestialascent:ruins/storm/ruin",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/storm/weather_chapel_a",
+        "processors": "celestialascent:ruins/storm/ruin",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/storm/weather_chapel_b",
+        "processors": "celestialascent:ruins/storm/ruin",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

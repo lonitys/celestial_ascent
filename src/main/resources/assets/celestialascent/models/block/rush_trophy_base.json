@@ -1,0 +1,100 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "celestialascent:block/ascension_trophy_plinth",
+    "plinth": "celestialascent:block/ascension_trophy_plinth",
+    "column": "celestialascent:block/ascension_trophy_column",
+    "frame": "celestialascent:block/ascension_trophy_frame",
+    "bezel": "celestialascent:block/rush_trophy_bezel"
+  },
+  "elements": [
+    {
+      "name": "base",
+      "from": [0, 0, 0], "to": [16, 1, 16],
+      "faces": {
+        "down":  {"uv": [0, 0, 16, 16], "texture": "#plinth", "cullface": "down"},
+        "north": {"uv": [0, 15, 16, 16], "texture": "#plinth", "cullface": "north"},
+        "south": {"uv": [0, 15, 16, 16], "texture": "#plinth", "cullface": "south"},
+        "west":  {"uv": [0, 15, 16, 16], "texture": "#plinth", "cullface": "west"},
+        "east":  {"uv": [0, 15, 16, 16], "texture": "#plinth", "cullface": "east"}
+      }
+    },
+    {
+      "name": "rim",
+      "from": [0, 1, 0], "to": [16, 2, 16],
+      "faces": {
+        "up":    {"uv": [0, 0, 16, 16], "texture": "#frame", "tintindex": 0},
+        "north": {"uv": [0, 0, 16, 1], "texture": "#frame", "tintindex": 0, "cullface": "north"},
+        "south": {"uv": [0, 0, 16, 1], "texture": "#frame", "tintindex": 0, "cullface": "south"},
+        "west":  {"uv": [0, 0, 16, 1], "texture": "#frame", "tintindex": 0, "cullface": "west"},
+        "east":  {"uv": [0, 0, 16, 1], "texture": "#frame", "tintindex": 0, "cullface": "east"}
+      }
+    },
+    {
+      "name": "foot",
+      "from": [2, 2, 2], "to": [14, 3, 14],
+      "faces": {
+        "up":    {"uv": [2, 2, 14, 14], "texture": "#plinth"},
+        "north": {"uv": [2, 0, 14, 1], "texture": "#plinth"},
+        "south": {"uv": [2, 0, 14, 1], "texture": "#plinth"},
+        "west":  {"uv": [2, 0, 14, 1], "texture": "#plinth"},
+        "east":  {"uv": [2, 0, 14, 1], "texture": "#plinth"}
+      }
+    },
+    {
+      "name": "column",
+      "from": [3, 3, 3], "to": [13, 6, 13],
+      "faces": {
+        "north": {"uv": [3, 0, 13, 3], "texture": "#column"},
+        "south": {"uv": [3, 0, 13, 3], "texture": "#column"},
+        "west":  {"uv": [3, 0, 13, 3], "texture": "#column"},
+        "east":  {"uv": [3, 0, 13, 3], "texture": "#column"}
+      }
+    },
+    {
+      "name": "band",
+      "from": [2, 6, 2], "to": [14, 7, 14],
+      "faces": {
+        "down":  {"uv": [2, 2, 14, 14], "texture": "#frame", "tintindex": 0},
+        "north": {"uv": [2, 0, 14, 1], "texture": "#frame", "tintindex": 0},
+        "south": {"uv": [2, 0, 14, 1], "texture": "#frame", "tintindex": 0},
+        "west":  {"uv": [2, 0, 14, 1], "texture": "#frame", "tintindex": 0},
+        "east":  {"uv": [2, 0, 14, 1], "texture": "#frame", "tintindex": 0}
+      }
+    },
+    {
+      "name": "cap",
+      "from": [2, 7, 2], "to": [14, 8, 14],
+      "faces": {
+        "up":    {"uv": [2, 2, 14, 14], "texture": "#plinth"},
+        "north": {"uv": [2, 0, 14, 1], "texture": "#plinth"},
+        "south": {"uv": [2, 0, 14, 1], "texture": "#plinth"},
+        "west":  {"uv": [2, 0, 14, 1], "texture": "#plinth"},
+        "east":  {"uv": [2, 0, 14, 1], "texture": "#plinth"}
+      }
+    },
+    {
+      "name": "bezel",
+      "from": [3, 8, 7.5], "to": [13, 16, 8.5],
+      "faces": {
+        "north": {"uv": [3, 0, 13, 8], "texture": "#bezel", "tintindex": 0},
+        "south": {"uv": [3, 0, 13, 8], "texture": "#bezel", "tintindex": 0},
+        "west":  {"uv": [7, 0, 8, 8], "texture": "#frame", "tintindex": 0},
+        "east":  {"uv": [7, 0, 8, 8], "texture": "#frame", "tintindex": 0},
+        "up":    {"uv": [3, 0, 13, 1], "texture": "#frame", "tintindex": 0, "cullface": "up"}
+      }
+    },
+    {
+      "name": "emblem",
+      "from": [4, 9, 7], "to": [12, 15, 9],
+      "faces": {
+        "north": {"uv": [4, 1, 12, 7], "texture": "#emblem"},
+        "south": {"uv": [4, 1, 12, 7], "texture": "#emblem"},
+        "west":  {"uv": [7, 1, 9, 7], "texture": "#frame", "tintindex": 0},
+        "east":  {"uv": [7, 1, 9, 7], "texture": "#frame", "tintindex": 0},
+        "up":    {"uv": [4, 1, 12, 3], "texture": "#frame", "tintindex": 0},
+        "down":  {"uv": [4, 13, 12, 15], "texture": "#frame", "tintindex": 0}
+      }
+    }
+  ]
+}

@@ -37,7 +37,14 @@ public class StarCompassItem extends Item {
             player.displayClientMessage(Component.translatable("message.celestialascent.compass_spins"), true);
             return InteractionResultHolder.consume(stack);
         }
-        BlockPos gate = com.celestialascent.retrogen.Retrogen.findNearest(sl, STAR_GATE, player.blockPosition(), false);
+        // The search runs over the next ticks (StructureSurvey): until it is done the compass only hums.
+        var survey = com.celestialascent.retrogen.StructureSurvey.request(sl, STAR_GATE, player.blockPosition(), false);
+        if (!survey.done()) {
+            player.displayClientMessage(Component.translatable("message.celestialascent.compass_searching"), true);
+            player.getCooldowns().addCooldown(this, 10);
+            return InteractionResultHolder.consume(stack);
+        }
+        BlockPos gate = survey.result().orElse(null);
         if (gate == null) {
             player.displayClientMessage(Component.translatable("message.celestialascent.compass_nothing"), true);
             return InteractionResultHolder.consume(stack);

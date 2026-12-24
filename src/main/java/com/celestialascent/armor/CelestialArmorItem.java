@@ -60,13 +60,22 @@ public class CelestialArmorItem extends ArmorItem implements GeoItem {
             if (!net.minecraft.locale.Language.getInstance().has(key)) break;
             lines.add(Component.literal(" ").append(Component.translatable(key)).withStyle(ChatFormatting.GRAY));
         }
-        // What the set ability gains at set stages II and III (the lowest stage of the four pieces counts).
+        // The 2-piece bonus: any two pieces of this set.
+        lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.set2." + set.key)).withStyle(ChatFormatting.GRAY));
+        // What the set ability gains at set stages II to V (the lowest stage of the four pieces counts).
         for (int st = 2; st <= ArmorStages.MAX_STAGE; st++) {
             boolean active = ArmorStages.stage(stack) >= st;
-            lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.set_stage." + set.key + "." + st))
+            lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.set_stage." + set.key + "." + st,
+                            com.celestialascent.evolution.Numerals.roman(st)))
                     .withStyle(active ? ChatFormatting.AQUA : ChatFormatting.DARK_GRAY));
         }
         ArmorStages.tooltip(stack, lines);
+        // Stages IV and V: this piece's share of the stage ward (evolution.StageWard), which the armour caps leave alone.
+        double ward = com.celestialascent.evolution.StageValues.ward(ArmorStages.stage(stack));
+        if (ward > 0) {
+            lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.stage_ward", Math.round(ward * 100)))
+                    .withStyle(ChatFormatting.AQUA));
+        }
         super.appendHoverText(stack, ctx, lines, flag);
     }
 

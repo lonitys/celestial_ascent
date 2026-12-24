@@ -50,6 +50,14 @@ public final class JeiShowcase {
         showIn(runtime == null ? null : runtime.getRecipeManager().getRecipeCategory(StationCategory.type(type)), result);
     }
 
+    /** One station's recipes that {@code which} accepts, on its tab: the page of a chosen example (one evolution step's, say). */
+    public static void showStationExamples(StationType type, Predicate<StationRecipe.Example> which) {
+        if (runtime == null) return;
+        IRecipeCategory<StationRecipe.Example> category = runtime.getRecipeManager().getRecipeCategory(StationCategory.type(type));
+        List<StationRecipe.Example> recipes = runtime.getRecipeManager().createRecipeLookup(StationCategory.type(type)).get().filter(which).toList();
+        if (category != null && !recipes.isEmpty()) runtime.getRecipesGui().showRecipes(category, recipes, List.of());
+    }
+
     /** Like pressing R on a boss drop, opened on the summoning tab. */
     public static void showSummonsOf(ItemStack drop) {
         showIn(runtime == null ? null : runtime.getRecipeManager().getRecipeCategory(SummonCategory.TYPE), drop);
@@ -76,6 +84,19 @@ public final class JeiShowcase {
         List<BossSummons.Summon> all = BossSummons.all();
         List<BossSummons.Summon> picked = java.util.Arrays.stream(indexes).filter(i -> i < all.size()).mapToObj(all::get).toList();
         runtime.getRecipesGui().showRecipes(runtime.getRecipeManager().getRecipeCategory(SummonCategory.TYPE), picked, List.of());
+    }
+
+    /** Like pressing R on a splitter or a trophy, opened on the Ascension Tiers tab (B2a; R alone opens its info page first). */
+    public static void showAscensionOf(ItemStack reward) {
+        showIn(runtime == null ? null : runtime.getRecipeManager().getRecipeCategory(AscensionCategory.TYPE), reward);
+    }
+
+    /** Just these Ascension pages (tier numbers 2 to 5), so the longest ones can be checked on screen (B2a). */
+    public static void showAscension(int... tiers) {
+        if (runtime == null) return;
+        List<com.celestialascent.boss.ascension.AscensionTier> picked = java.util.Arrays.stream(tiers)
+                .mapToObj(com.celestialascent.boss.ascension.AscensionTier::of).filter(AscensionCategory.recipes()::contains).toList();
+        runtime.getRecipesGui().showRecipes(runtime.getRecipeManager().getRecipeCategory(AscensionCategory.TYPE), picked, List.of());
     }
 
     public static void showTrades(String profession) {

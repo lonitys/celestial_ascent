@@ -1,0 +1,32 @@
+{
+  "fallback": "celestialascent:ruins/tide/vault_caps",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/tide/vault_treasury",
+        "processors": "celestialascent:ruins/tide/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/tide/vault_crypt",
+        "processors": "celestialascent:ruins/tide/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/tide/vault_cistern",
+        "processors": "celestialascent:ruins/tide/vault",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

@@ -24,6 +24,28 @@ public final class Travel {
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "fallen_stars"));
     public static final ResourceKey<Level> ABYSS = ResourceKey.create(Registries.DIMENSION,
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "abyss"));
+    /** The Trial's dimension (B2b): a starry void where each run places its own arena (trial.TrialArena). */
+    public static final ResourceKey<Level> TRIAL = ResourceKey.create(Registries.DIMENSION,
+            ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "trial"));
+    /** The Zenith's dimension (B3a): the starry void above everything where each ascent places its throne (zenith.ZenithArena). */
+    public static final ResourceKey<Level> ZENITH = ResourceKey.create(Registries.DIMENSION,
+            ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "zenith"));
+
+    /**
+     * Whether a dimension holds only run arenas, the Trial's and the Zenith's (B3a decision D5): no building there, a player
+     * in no run there goes to their respawn point, owed items wait until they are out of it.
+     */
+    public static boolean arenaDimension(ResourceKey<Level> dimension) {
+        return TRIAL.equals(dimension) || ZENITH.equals(dimension);
+    }
+
+    /**
+     * Whether a dimension shows the Fallen Stars' starry night sky at all times: the Fallen Stars, the Trial (B2b decision
+     * A6) and the Zenith (B3a decision B).
+     */
+    public static boolean starryNight(ResourceKey<Level> dimension) {
+        return FALLEN_STARS.equals(dimension) || TRIAL.equals(dimension) || ZENITH.equals(dimension);
+    }
 
     private static final String RETURN = "celestialascent_return";
 
@@ -45,11 +67,16 @@ public final class Travel {
     }
 
     public static void teleport(Entity e, ServerLevel to, Vec3 pos) {
+        teleport(e, to, pos, e.getYRot(), e.getXRot());
+    }
+
+    /** As {@link #teleport(Entity, ServerLevel, Vec3)}, the entity then facing {@code yaw} and {@code pitch} (B2b: the Trial's arrivals and returns). */
+    public static void teleport(Entity e, ServerLevel to, Vec3 pos, float yaw, float pitch) {
         if (e instanceof ServerPlayer p) {
-            p.teleportTo(to, pos.x, pos.y, pos.z, p.getYRot(), p.getXRot());
+            p.teleportTo(to, pos.x, pos.y, pos.z, yaw, pitch);
             p.resetFallDistance();
         } else {
-            e.changeDimension(new DimensionTransition(to, pos, Vec3.ZERO, e.getYRot(), e.getXRot(), DimensionTransition.DO_NOTHING));
+            e.changeDimension(new DimensionTransition(to, pos, Vec3.ZERO, yaw, pitch, DimensionTransition.DO_NOTHING));
         }
     }
 

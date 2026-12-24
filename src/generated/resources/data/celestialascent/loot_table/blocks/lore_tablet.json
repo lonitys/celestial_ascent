@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "bonus_rolls": 0.0,
+      "conditions": [
+        {
+          "condition": "minecraft:survives_explosion"
+        }
+      ],
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "functions": [
+            {
+              "function": "minecraft:copy_components",
+              "include": [
+                "celestialascent:lore"
+              ],
+              "source": "block_entity"
+            }
+          ],
+          "name": "celestialascent:lore_tablet"
+        }
+      ],
+      "rolls": 1.0
+    }
+  ],
+  "random_sequence": "celestialascent:blocks/lore_tablet"
+}

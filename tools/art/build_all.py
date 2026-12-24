@@ -15,15 +15,15 @@ ITEMS = ['copper_aster', 'silver_aster', 'gold_aster', 'titan_aster', 'ender_ast
          'frost_sigil', 'tide_sigil', 'storm_sigil', 'magma_sigil',
          'titan_helmet', 'titan_chestplate', 'titan_leggings', 'titan_boots', 'dragon_heart']
 MODELS = ['bank_counter', 'shop_stall', 'titan_anvil', 'relic_pedestal', 'titan_forge',
-          'frost_altar', 'tide_altar', 'storm_altar', 'magma_altar']
+          'frost_altar', 'tide_altar', 'storm_altar', 'magma_altar', 'lore_tablet']
 GUIS = ['bank', 'shop_owner', 'shop_buyer', 'titan_forge']
 VILLAGERS = ['banker', 'titansmith', 'relic_dealer']
 ANGLES = {-45, -22.5, 0, 22.5, 45}
 
 
 def generate():
-    import gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons
-    for m in (gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons):
+    import gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons, gen_effects, gen_ruin_art
+    for m in (gen_coins, gen_titan_items, gen_economy_blocks, gen_titan_blocks, gen_gui, gen_villagers, gen_weapons, gen_effects, gen_ruin_art):
         m.main()
 
 
@@ -34,6 +34,20 @@ def check_png(rel, size):
     im.verify()
     im = Image.open(p)
     assert im.size == size, f'{rel} is {im.size}, expected {size}'
+    assert im.mode == 'RGBA', f'{rel} mode {im.mode}'
+    return im
+
+
+def check_fx_png(rel):
+    """An Fx 2.0 block-atlas sprite (fx/gen_fx_textures.py): drawn over several blocks, mipmapped and tiling, so it may be
+    larger than a block texture, as a square power of two that is a multiple of 16 (16, 32, 64, 256 ...)."""
+    p = os.path.join(ASSETS, rel)
+    assert os.path.exists(p), f'missing {rel}'
+    im = Image.open(p)
+    im.verify()
+    im = Image.open(p)
+    w, h = im.size
+    assert w == h and w % 16 == 0 and w & (w - 1) == 0, f'{rel} is {im.size}, expected a square power of two, a multiple of 16'
     assert im.mode == 'RGBA', f'{rel} mode {im.mode}'
     return im
 
@@ -86,12 +100,13 @@ def validate():
     import gen_weapons
     for tier in gen_weapons.TIERS:
         for kind in gen_weapons.KINDS:
-            for st in (1, 2, 3):
+            for st in gen_weapons.STAGES:
                 run(check_png, f'textures/item/weapons/{tier}_{kind}_{st}.png', (16, 16))
                 if tier == 'titan' and kind != 'multitool':
                     run(check_png, f'textures/item/weapons/{tier}_{kind}_gem_{st}.png', (16, 16))
     run(check_png, 'textures/item/celestial_oil.png', (16, 16))
     run(check_png, 'textures/mob_effect/steadfast.png', (18, 18))
+    run(check_png, 'textures/mob_effect/grounded.png', (18, 18))
     for n in MODELS:
         run(check_model, n)
     for n in ('frost_altar', 'tide_altar', 'storm_altar', 'magma_altar'):
@@ -100,7 +115,10 @@ def validate():
             errors.append(f'no textures/block/{n}_*.png')
     for f in os.listdir(os.path.join(ASSETS, 'textures', 'block')):
         if f.endswith('.png') and not os.path.exists(os.path.join(ASSETS, 'textures', 'block', f + '.mcmeta')):  # animated strips are taller
-            run(check_png, f'textures/block/{f}', (16, 16))
+            if f.startswith('fx_'):
+                run(check_fx_png, f'textures/block/{f}')
+            else:
+                run(check_png, f'textures/block/{f}', (16, 16))
     for n in GUIS:
         run(check_png, f'textures/gui/{n}.png', (256, 256))
     import gen_villagers

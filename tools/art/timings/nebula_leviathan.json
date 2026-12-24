@@ -1,0 +1,204 @@
+{
+  "boss": "nebula_leviathan",
+  "fullAnimationSet": true,
+  "blend": {
+    "main": 5,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "void_bite",
+      "clip": "attack.void_bite",
+      "windup": 14,
+      "active": 4,
+      "recovery": 14,
+      "duration": 32,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "nebula_breath",
+      "clip": "attack.nebula_breath",
+      "windup": 14,
+      "active": 26,
+      "recovery": 16,
+      "duration": 56,
+      "impact": 14,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "coil",
+      "clip": "attack.coil",
+      "windup": 20,
+      "active": 38,
+      "recovery": 14,
+      "duration": 72,
+      "impact": 20,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "tail_whip",
+      "clip": "attack.tail_whip",
+      "windup": 16,
+      "active": 4,
+      "recovery": 14,
+      "duration": 34,
+      "impact": 16,
+      "stages": [1, 2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "star_rain",
+      "clip": "attack.star_rain",
+      "windup": 22,
+      "active": 26,
+      "recovery": 16,
+      "duration": 64,
+      "impact": 22,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "burrow_dive",
+      "clip": "attack.burrow_dive",
+      "windup": 30,
+      "active": 6,
+      "recovery": 16,
+      "duration": 52,
+      "impact": 30,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "starspawn",
+      "clip": "attack.starspawn",
+      "windup": 16,
+      "active": 4,
+      "recovery": 14,
+      "duration": 34,
+      "impact": 16,
+      "stages": [2, 3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "devour",
+      "clip": "attack.devour",
+      "windup": 50,
+      "active": 4,
+      "recovery": 20,
+      "duration": 74,
+      "impact": 50,
+      "stages": [3],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "gravity_tide",
+      "clip": "attack.gravity_tide",
+      "windup": 16,
+      "active": 122,
+      "recovery": 16,
+      "duration": 154,
+      "impact": 16,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [
+    {
+      "id": "constrict",
+      "links": ["coil", "void_bite", "nebula_breath"],
+      "fromStage": 2
+    }
+  ],
+  "points": {
+    "coil_hover": [0.4, 0.0, 0.0],
+    "stage_size": [1.0, 1.0799999982118607, 1.1599999964237213],
+    "dust_0": [4.9, 3.1, 89.4],
+    "dust_1": [6.9, 1.0, 83.0],
+    "dust_2": [6.9, -0.2, 75.7],
+    "dust_3": [5.2, -2.1, 68.1],
+    "dust_4": [2.6, -4.1, 60.3],
+    "dust_5": [0.4, -5.1, 51.7],
+    "dust_6": [-0.7, -3.9, 42.4],
+    "dust_7": [-0.8, -0.9, 32.9],
+    "dust_8": [-0.5, 2.7, 23.1],
+    "dust_9": [0.0, 6.0, 10.0],
+    "death_head": [2.9, 24.8, -12.6]
+  },
+  "beats": {
+    "attack.void_bite": {
+      "lunge": [8]
+    },
+    "attack.nebula_breath": {
+      "pulses": [14, 26, 38]
+    },
+    "attack.coil": {
+      "swoop": [6],
+      "squeezes": [20, 32, 44, 56]
+    },
+    "attack.tail_whip": {
+      "turn": [12]
+    },
+    "attack.star_rain": {
+      "waves": [22, 34, 46]
+    },
+    "attack.burrow_dive": {
+      "rear": [4],
+      "mark": [10],
+      "rise": [26]
+    },
+    "attack.devour": {
+      "pull": [6],
+      "sink": [12]
+    },
+    "attack.gravity_tide": {
+      "waves": [16, 36, 56, 76, 96, 116],
+      "crushes": [35, 75, 115]
+    },
+    "intro": {
+      "uncoil": [12],
+      "close": [28],
+      "roar": [60]
+    },
+    "phase": {
+      "flare": [16]
+    },
+    "death": {
+      "blow": [2],
+      "slack": [70],
+      "unravel": [82, 85, 88, 91, 94, 97, 100, 103, 106, 110]
+    }
+  }
+}

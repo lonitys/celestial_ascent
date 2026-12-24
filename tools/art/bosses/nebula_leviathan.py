@@ -324,6 +324,9 @@ def ambient(c, period, k=1.0, fin_sweep=8.0, fin_flap=6.0, frill=4.0, whisk=5.0,
 
 
 # =============================================================================== animations
+# The 2.0 clips live in nebula_leviathan_anims.py (which uses the chain model and helpers above). These 1.x clips stay
+# as they were: "phase" is the fallback the AI's grounding pulse names (a flier never gets it); the others are kept for
+# reference only (not exported).
 
 
 def anim_idle():
@@ -524,8 +527,10 @@ def anim_death():
 
 
 def clips():
-    return [anim_idle(), anim_fly(), anim_void_bite(), anim_nebula_breath(), anim_coil(), anim_star_rain(),
-            anim_phase(), anim_death()]
+    """The 2.0 set (nebula_leviathan_anims.py): hover and swim loops per stage, scenes, one clip per attack, plus the 1.x
+    "phase" (anim_phase above)."""
+    import nebula_leviathan_anims
+    return nebula_leviathan_anims.clips()
 
 
 POSES = [
@@ -572,6 +577,7 @@ def sanity(geo, anims, rgba):
 def main():
     m = build_model()
     geo, rgba, glow, anims = tl.build(NAME, m, nm.SHADERS, clips(), visible=(12, 5, 1.0))
+    import nebula_leviathan_anims
     sanity(geo, anims, rgba)
     if "--preview" in sys.argv:
         print(nv.rest_sheet(NAME, geo, rgba, glow, HITBOX))

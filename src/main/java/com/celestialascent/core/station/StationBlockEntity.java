@@ -27,11 +27,18 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** Shared block entity for all upgrade stations. Slot 0 = base, 1..n = materials, last = output. */
-public class StationBlockEntity extends BlockEntity {
+public class StationBlockEntity extends BlockEntity implements com.celestialascent.boss.ascension.AscensionAltar.Holder {
     public final StationType type;
     public final SimpleContainer items;
     private int progress;
     private boolean conditionOk = true;
+    /** Each player's tier at this station, used where the station is a summoning block (the Ascension Altar, B3a decision I). */
+    private final com.celestialascent.boss.ascension.TierSelections tiers = new com.celestialascent.boss.ascension.TierSelections();
+
+    @Override
+    public com.celestialascent.boss.ascension.TierSelections tierSelections() {
+        return tiers;
+    }
 
     public final ContainerData data = new ContainerData() {
         @Override
@@ -158,9 +165,7 @@ public class StationBlockEntity extends BlockEntity {
                 if (evolved) {
                     sl.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, pos.getX() + 0.5, pos.getY() + 1.4, pos.getZ() + 0.5, 60, 0.4, 0.6, 0.4, 0.4);
                     level.playSound(null, pos, SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.BLOCKS, 1f, 1f);
-                    int newStage = com.celestialascent.armor.ArmorStages.stage(result);
-                    var msg = net.minecraft.network.chat.Component.translatable("message.celestialascent.evolved", result.getHoverName(), newStage == 2 ? "II" : "III")
-                            .withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE);
+                    var msg = evolvedMessage(result);
                     for (var p : sl.getEntitiesOfClass(net.minecraft.server.level.ServerPlayer.class, new net.minecraft.world.phys.AABB(pos).inflate(8))) p.sendSystemMessage(msg);
                 }
             }
@@ -172,11 +177,18 @@ public class StationBlockEntity extends BlockEntity {
         }
     }
 
+    /** The message to the players near a station whose piece just evolved: its name and its new stage's numeral. */
+    public static net.minecraft.network.chat.MutableComponent evolvedMessage(ItemStack result) {
+        return net.minecraft.network.chat.Component.translatable("message.celestialascent.evolved", result.getHoverName(),
+                com.celestialascent.evolution.Numerals.roman(com.celestialascent.armor.ArmorStages.stage(result))).withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE);
+    }
+
     @Override
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider lookup) {
         super.saveAdditional(tag, lookup);
         saveItems(tag, lookup);
         tag.putInt("Progress", progress);
+        tiers.save(tag);
     }
 
     @Override
@@ -185,5 +197,6 @@ public class StationBlockEntity extends BlockEntity {
         loadItems(tag, lookup);
         progress = tag.getInt("Progress");
         active = tag.getBoolean("Active");
+        tiers.load(tag); // a save from before B3a has no choices: everyone at tier I
     }
 }

@@ -1,0 +1,97 @@
+{
+  "processors": [
+    {
+      "processor_type": "celestialascent:foundation",
+      "top": {
+        "type": "minecraft:simple_state_provider",
+        "state": {
+          "Name": "minecraft:dark_prismarine"
+        }
+      },
+      "top_depth": 1,
+      "fill": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 4,
+            "data": {
+              "Name": "minecraft:prismarine_bricks"
+            }
+          },
+          {
+            "weight": 3,
+            "data": {
+              "Name": "minecraft:prismarine"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:dark_prismarine"
+            }
+          }
+        ]
+      },
+      "bottom_depth": 2,
+      "max_depth": 40,
+      "solid_depth": 64,
+      "stilt_spacing": 4,
+      "layers": 1,
+      "arches": true,
+      "bottom": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:prismarine"
+            }
+          },
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:mossy_cobblestone"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:sandstone"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "processor_type": "celestialascent:cover",
+      "medium": "water",
+      "top": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 6,
+            "data": {
+              "Name": "minecraft:seagrass"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:sea_pickle",
+              "Properties": {
+                "pickles": "2"
+              }
+            }
+          },
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:kelp"
+            }
+          }
+        ]
+      },
+      "top_chance": 0.35
+    }
+  ]
+}

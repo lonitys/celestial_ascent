@@ -24,6 +24,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -37,7 +38,11 @@ import java.util.function.Supplier;
 public final class JeiDataTests {
     private JeiDataTests() {}
 
-    /** Every station recipe shows at least one example, and each example really is that recipe. */
+    /**
+     * Every station recipe shows at least one example, and each example really is that recipe; so is every choice a slot
+     * offers (what JEI cycles and a station's ghost shows) with the other slots' first choices, and each slot's first
+     * choice is its material.
+     */
     @GameTest(template = CoreTests.FLOOR)
     public static void stationExamplesMatch(GameTestHelper h) {
         int n = 0;
@@ -50,6 +55,17 @@ public final class JeiDataTests {
                     h.assertTrue(type.find(e.base(), e.mats()) == r, type.id + ": another recipe claims the example " + e.base());
                     h.assertTrue(!e.result().isEmpty(), type.id + ": empty result for " + e.base());
                     CoreTests.eq(h, e.result().getItem(), r.result().apply(e.base().copy()).getItem(), type.id + ": example result");
+                    CoreTests.eq(h, e.mats().size(), e.choices().size(), type.id + ": one list of choices per slot for " + e.base());
+                    for (int i = 0; i < e.mats().size(); i++) {
+                        List<ItemStack> cs = e.choices().get(i);
+                        h.assertTrue(!cs.isEmpty() && ItemStack.isSameItemSameComponents(cs.get(0), e.mats().get(i)) && cs.get(0).getCount() == e.mats().get(i).getCount(),
+                                type.id + ": slot " + i + "'s first choice is not its material for " + e.base());
+                        for (ItemStack c : cs) {
+                            List<ItemStack> with = new ArrayList<>(e.mats());
+                            with.set(i, c);
+                            h.assertTrue(type.find(e.base(), with) == r, type.id + ": slot " + i + "'s choice " + c + " is not this recipe's for " + e.base());
+                        }
+                    }
                     n++;
                 }
             }
@@ -62,7 +78,7 @@ public final class JeiDataTests {
     @GameTest(template = CoreTests.FLOOR)
     public static void bossDropsMatchLootTables(GameTestHelper h) {
         var server = h.getLevel().getServer();
-        h.assertTrue(BossDrops.all().size() == 10, "ten bosses have drop tables, got " + BossDrops.all().size());
+        h.assertTrue(BossDrops.all().size() == 11, "eleven bosses have drop tables, got " + BossDrops.all().size());
         for (BossDrops.Entry e : BossDrops.all()) {
             EntityType<?> type = e.type().get();
             LootTable table = server.reloadableRegistries().getLootTable(type.getDefaultLootTable());
@@ -95,7 +111,7 @@ public final class JeiDataTests {
             // 35% per kill: in 64 rolls a book must turn up (and not every time).
             h.assertTrue(books > 5 && books < 50, type.getDescriptionId() + ": " + books + " books in 64 rolls");
         }
-        h.assertTrue(BossSummons.all().size() == 11, "ten bosses and the Ender Dragon can be summoned, got " + BossSummons.all().size());
+        h.assertTrue(BossSummons.all().size() == 12, "eleven bosses and the Ender Dragon can be summoned, got " + BossSummons.all().size());
         for (BossSummons.Summon s : BossSummons.all()) {
             h.assertTrue(!BossSummons.drops(s).isEmpty(), s.type().get().getDescriptionId() + " shows its drops");
         }

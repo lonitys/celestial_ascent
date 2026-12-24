@@ -179,6 +179,7 @@ public final class WeaponTests {
         near(h, 1.5, BossCounters.multiplier("void_sovereign", weapon(SetId.STELLAR, WeaponKind.SWORD)), "sovereign weak to stellar");
         near(h, 1.25, BossCounters.multiplier("frost_titan", weapon(SetId.ASCENDANT, WeaponKind.MULTITOOL)), "nothing resists ascendant");
         h.assertTrue(BossCounters.strongAgainst(storm).containsAll(List.of("tide_titan", "sentinel_construct", "ender_colossus")), "tooltip list");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 
@@ -195,26 +196,30 @@ public final class WeaponTests {
         near(h, 12.5, EnchantmentHelper.modifyDamage(h.getLevel(), one, boss, src, 10), "Bane I on a multitool");
         var dragon = EntityType.ENDER_DRAGON.create(h.getLevel());
         h.assertTrue(dragon != null && dragon.getType().is(Weapons.BOSSES) && EntityType.WITHER.is(Weapons.BOSSES), "dragon and wither are bosses");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 360)
     public static void stageBreakerWindow(GameTestHelper h) {
         ServerPlayer p = h.makeMockServerPlayerInLevel();
         // With AI: the stage change happens in the boss's own tick.
         CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 8));
+        BossClock clock = BossClock.of(h, boss);
+        boss.skipIntro();
         boss.getAttribute(Attributes.ARMOR).setBaseValue(0);
         boss.getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
         ItemStack one = enchanted(new ItemStack(Items.NETHERITE_SWORD), Enchants.STAGE_BREAKER, 1, h);
         ItemStack three = enchanted(new ItemStack(Items.NETHERITE_SWORD), Enchants.STAGE_BREAKER, 3, h);
         CoreTests.eq(h, 1f, Enchants.stageBreaker(boss, three), "no stage change yet");
-        h.runAfterDelay(1, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
-        h.runAfterDelay(5, () -> {
-            CoreTests.eq(h, 1, boss.phase(), "the boss changed stage");
+        clock.at(1, () -> boss.setHealth(boss.getMaxHealth() * 0.6f));
+        // The window opens when the stage change's 70-tick transition scene ends (tick 72).
+        clock.at(5, () -> CoreTests.eq(h, 1, boss.phase(), "the boss changed stage"));
+        clock.at(75, () -> {
             near(h, 1.5, Enchants.stageBreaker(boss, three), "Stage Breaker III right after the change");
             near(h, 1.2, Enchants.stageBreaker(boss, one), "Stage Breaker I right after the change");
         });
-        h.runAfterDelay(140, () -> {
+        clock.at(210, () -> {
             CoreTests.eq(h, 1f, Enchants.stageBreaker(boss, one), "level I window (6 s) is over");
             near(h, 1.5, Enchants.stageBreaker(boss, three), "level III window (10 s) still open");
             p.setItemInHand(InteractionHand.MAIN_HAND, three);
@@ -312,6 +317,7 @@ public final class WeaponTests {
         h.assertTrue(stellar.is(Weapons.get(SetId.STELLAR, WeaponKind.SWORD).get()), "upgraded to stellar");
         CoreTests.eq(h, 1, ArmorStages.stage(stellar), "a new tier starts at stage I");
         CoreTests.eq(h, 2, Enchants.level(stellar, Enchants.CELESTIAL_BANE, h.getLevel()), "enchantments carry over");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 
@@ -371,6 +377,7 @@ public final class WeaponTests {
         near(h, 10, hit(boss, p, sword, 10), "no bonus without oil");
         p.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIRT));
         h.assertTrue(!p.getOffhandItem().use(h.getLevel(), p, InteractionHand.OFF_HAND).getResult().consumesAction(), "dirt cannot be oiled");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 
@@ -381,6 +388,7 @@ public final class WeaponTests {
         p.moveTo(h.absoluteVec(new Vec3(3, 1, 3)));
         h.getLevel().getServer().setDifficulty(net.minecraft.world.Difficulty.NORMAL, true);
         CelestialBoss boss = h.spawnWithNoFreeWill(Titans.FROST_TITAN.get(), new BlockPos(8, 1, 8));
+        boss.skipIntro(); // the ultimate is forced at tick 62
         h.runAfterDelay(SPAWN_SAFE, () -> steadfast(h, p, boss));
     }
 
@@ -425,6 +433,7 @@ public final class WeaponTests {
         // Imperial: 3x3 but drops on the ground; titan: no 3x3 at all.
         h.assertTrue(!WeaponAbilities.has(weapon(SetId.IMPERIAL, WeaponKind.MULTITOOL), WeaponAbilities.Ability.DIRECT_DROPS), "imperial keeps drops");
         h.assertTrue(!WeaponAbilities.has(weapon(SetId.TITAN, WeaponKind.MULTITOOL), WeaponAbilities.Ability.AREA_MINING), "titan has no 3x3");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 
@@ -456,6 +465,7 @@ public final class WeaponTests {
         control.hurt(p.damageSources().playerAttack(p), 10);
         float pierced = 20 - armored.getHealth(), blocked = 20 - control.getHealth();
         near(h, 10 - (10 - blocked) * 0.6f, pierced, "armor pierce");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 
@@ -491,6 +501,7 @@ public final class WeaponTests {
         q.setItemInHand(InteractionHand.MAIN_HAND, qs);
         q.getMainHandItem().use(h.getLevel(), q, InteractionHand.MAIN_HAND);
         h.assertTrue(!q.getCooldowns().isOnCooldown(qs.getItem()), "out of range: no strike, no cooldown");
+        CoreTests.removePlayers(h, p, q);
         h.succeed();
     }
 
@@ -514,6 +525,7 @@ public final class WeaponTests {
         double kb = 0;
         for (var e : tide.getAttributeModifiers().modifiers()) if (e.attribute().is(Attributes.ATTACK_KNOCKBACK)) kb += e.modifier().amount();
         near(h, 1.5, kb, "tide II: +1.5 knockback");
+        CoreTests.removePlayers(h, p);
         h.succeed();
     }
 }

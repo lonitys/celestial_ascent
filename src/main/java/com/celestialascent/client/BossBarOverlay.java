@@ -12,6 +12,7 @@ import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.neoforged.api.distmarker.Dist;
@@ -27,8 +28,11 @@ import java.util.UUID;
 
 /**
  * The boss bar for Celestial bosses (replacing the vanilla one): an ornate frame in the boss's colour,
- * threshold notches at the stage changes, a trail of recently lost health, three stage gems and the
- * stage name. When a boss evolves the bar flashes and a large stage banner slides in.
+ * threshold notches at the stage changes, a trail of recently lost health, a gem per stage (three; the First
+ * Ascendant's five) and the
+ * stage name, plus a pulsing "Exhausted" tag while the boss is staggered, and a star after the name when
+ * the server plays Modpack Finale (B1); a numeral after the star for an Ascension tier from II on, and a red fill
+ * while a tier V boss rages (B2a). When a boss evolves the bar flashes and a large stage banner slides in.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
 public final class BossBarOverlay {
@@ -37,9 +41,12 @@ public final class BossBarOverlay {
     private static final ResourceLocation TEX = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/gui/boss_bar.png");
     private static final int TW = 256, TH = 64;
     private static final int FRAME_W = 206, FRAME_H = 14, FILL_W = 200, FILL_H = 8;
-    private static final int GOLD = 0xE6C25A;
+    /** The gold of the banner's lines (the scene cards share it). */
+    static final int GOLD = 0xE6C25A;
 
-    private record Info(ResourceLocation boss, int stage, int color, long changedAt) {}
+    /** One bar's state; {@code stages}: its boss's thresholds ({@link CelestialBoss#stagesOf}), taken per payload, not per frame. */
+    private record Info(ResourceLocation boss, int stage, int color, long changedAt, boolean staggered, boolean finale, int tier,
+                        boolean rage, float[] stages) {}
 
     private static final Map<UUID, Info> BARS = new HashMap<>();
     /** Health shown by the lagging trail, per bar. */
@@ -53,7 +60,9 @@ public final class BossBarOverlay {
         long now = Util.getMillis();
         Info old = BARS.get(m.bar());
         boolean changed = m.announce() || (old != null && old.stage() != m.stage());
-        BARS.put(m.bar(), new Info(m.boss(), m.stage(), m.color(), changed ? now : old == null ? Long.MIN_VALUE / 2 : old.changedAt()));
+        float[] stages = old != null && old.boss().equals(m.boss()) ? old.stages() : CelestialBoss.stagesOf(m.boss().getPath());
+        BARS.put(m.bar(), new Info(m.boss(), m.stage(), m.color(), changed ? now : old == null ? Long.MIN_VALUE / 2 : old.changedAt(), m.staggered(),
+                m.finale(), m.tier(), m.rage(), stages));
         if (m.announce()) {
             bannerBoss = Component.translatable("entity." + m.boss().getNamespace() + "." + m.boss().getPath());
             bannerStage = Component.translatable("boss." + m.boss().getNamespace() + "." + m.boss().getPath() + ".stage" + (m.stage() + 1));
@@ -69,10 +78,30 @@ public final class BossBarOverlay {
         BARS.clear();
         TRAIL.clear();
         bannerStage = null;
+        // The Codex's copies of this server's progress: another server must not show them before its own first sync.
+        com.celestialascent.boss.ascension.AscensionSync.clientWon = Map.of();
+        com.celestialascent.progress.ProgressSync.clientKills = java.util.List.of();
     }
 
-    private static String roman(int n) {
-        return n == 1 ? "I" : n == 2 ? "II" : "III";
+    /**
+     * The stage numeral of the banner and the TRANSITION card ({@code SceneOverlay}): I to V, as the tiers'
+     * ({@link com.celestialascent.boss.ascension.AscensionTier#roman(int)}), so the First Ascendant's Void realm reads IV
+     * (B3a); the ten bosses' I to III are unchanged.
+     */
+    static String roman(int n) {
+        return com.celestialascent.boss.ascension.AscensionTier.roman(n);
+    }
+
+    /**
+     * The banner's dark band behind its text: black at {@code alpha} (0 to 1) of 150 in the middle, fading out toward
+     * the sides over {@code half} pixels. The scene cards share it.
+     */
+    static void band(GuiGraphics g, int cx, int top, int bottom, int half, float alpha) {
+        for (int i = 0; i < half; i += 2) {
+            int a = (int) (alpha * 150 * (1 - (float) i / half));
+            g.fill(cx - i - 2, top, cx - i, bottom, a << 24);
+            g.fill(cx + i, top, cx + i + 2, bottom, a << 24);
+        }
     }
 
     private static void tint(GuiGraphics g, int rgb, float alpha) {
@@ -97,7 +126,10 @@ public final class BossBarOverlay {
         trail = trail > progress ? trail + (progress - trail) * 0.04f : progress;
         TRAIL.put(e.getBossEvent().getId(), trail);
 
-        Component name = Component.translatable("entity." + info.boss().getNamespace() + "." + info.boss().getPath()).withStyle(ChatFormatting.BOLD);
+        MutableComponent name = Component.translatable("entity." + info.boss().getNamespace() + "."
+                + info.boss().getPath()).withStyle(ChatFormatting.BOLD);
+        if (info.finale()) name.append(" \u2726"); // Modpack Finale (B1)
+        if (info.tier() >= 2) name.append(" " + com.celestialascent.boss.ascension.AscensionTier.roman(info.tier())); // its tier (B2a)
         g.drawString(font, name, cx - font.width(name) / 2, y - 10, info.color(), true);
 
         RenderSystem.enableBlend();
@@ -107,18 +139,22 @@ public final class BossBarOverlay {
             g.setColor(1f, 1f, 1f, 0.7f);
             g.blit(TEX, x + 3 + filled, y + 3, filled, 24, trailW, FILL_H, TW, TH);
         }
-        tint(g, info.color(), 1f);
+        tint(g, info.rage() ? com.celestialascent.boss.ascension.Rage.RED : info.color(), 1f); // red in its rage (B2a)
         g.blit(TEX, x + 3, y + 3, 0, 16, filled, FILL_H, TW, TH);
         g.setColor(1f, 1f, 1f, 1f);
-        for (float t : CelestialBoss.STAGES) g.blit(TEX, x + 3 + Math.round(FILL_W * t) - 1, y + 2, 36, 34, 3, 10, TW, TH);
+        float[] stages = info.stages();
+        int gems = stages.length + 1;
+        for (float t : stages) g.blit(TEX, x + 3 + Math.round(FILL_W * t) - 1, y + 2, 36, 34, 3, 10, TW, TH);
         if (flash > 0) g.fill(x + 3, y + 3, x + 3 + FILL_W, y + 3 + FILL_H, ((int) (flash * 220) << 24) | 0xFFFFFF);
 
-        // Stage gems and the stage name.
+        // Stage gems, the stage name and, while the boss is staggered, the exhaustion tag.
         Component stageName = info.stage() == 0 ? null
                 : Component.translatable("boss." + info.boss().getNamespace() + "." + info.boss().getPath() + ".stage" + (info.stage() + 1));
+        Component tag = info.staggered() ? Component.translatable("boss.celestialascent.exhausted").withStyle(ChatFormatting.BOLD) : null;
         int textW = stageName == null ? 0 : font.width(stageName) + 6;
-        int rowW = 3 * 11 + 2 * 3 + textW, rx = cx - rowW / 2, ry = y + FRAME_H + 2;
-        for (int i = 0; i < 3; i++) {
+        int tagW = tag == null ? 0 : font.width(tag) + 6;
+        int rowW = gems * 11 + (gems - 1) * 3 + textW + tagW, rx = cx - rowW / 2, ry = y + FRAME_H + 2;
+        for (int i = 0; i < gems; i++) {
             int gx = rx + i * 14;
             boolean lit = i <= info.stage();
             if (!lit) {
@@ -139,7 +175,11 @@ public final class BossBarOverlay {
             g.blit(TEX, gx, ry, 24, 34, 11, 11, TW, TH);
             g.pose().popPose();
         }
-        if (stageName != null) g.drawString(font, stageName, rx + 3 * 14 + 4, ry + 2, 0xE8E8E8, true);
+        if (stageName != null) g.drawString(font, stageName, rx + gems * 14 + 4, ry + 2, 0xE8E8E8, true);
+        if (tag != null) {
+            int alpha = (int) (255 * (0.7 + 0.3 * Math.sin(now / 160.0)));
+            g.drawString(font, tag, rx + gems * 14 + 4 + textW, ry + 2, (alpha << 24) | (info.color() & 0xFFFFFF), true);
+        }
         RenderSystem.disableBlend();
     }
 
@@ -170,12 +210,7 @@ public final class BossBarOverlay {
         int cy = (int) (h * 0.26f - (1 - ease) * 24);
 
         // A dark band that fades out toward the sides.
-        int bandHalf = Math.min(w / 2, 190);
-        for (int i = 0; i < bandHalf; i += 2) {
-            int alpha = (int) (a * 150 * (1 - (float) i / bandHalf));
-            g.fill(w / 2 - i - 2, cy - 28, w / 2 - i, cy + 38, alpha << 24);
-            g.fill(w / 2 + i, cy - 28, w / 2 + i + 2, cy + 38, alpha << 24);
-        }
+        band(g, w / 2, cy - 28, cy + 38, Math.min(w / 2, 190), a);
 
         int ta = Math.max(4, (int) (a * 255)) << 24;
         Component stage = Component.translatable("boss.celestialascent.banner", roman(bannerNumber)).withStyle(ChatFormatting.BOLD);

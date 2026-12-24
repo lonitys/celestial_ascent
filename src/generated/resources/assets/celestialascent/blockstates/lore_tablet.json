@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=east": {
+      "model": "celestialascent:block/lore_tablet",
+      "y": 90
+    },
+    "facing=north": {
+      "model": "celestialascent:block/lore_tablet"
+    },
+    "facing=south": {
+      "model": "celestialascent:block/lore_tablet",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "celestialascent:block/lore_tablet",
+      "y": 270
+    }
+  }
+}

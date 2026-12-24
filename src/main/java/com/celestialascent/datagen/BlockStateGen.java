@@ -10,6 +10,7 @@ import com.celestialascent.empire.PylonBlock;
 import com.celestialascent.stars.StarGatePedestalBlock;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.trial.TrialItems;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.data.PackOutput;
@@ -72,6 +73,8 @@ public class BlockStateGen extends BlockStateProvider {
                     : generated ? !ready(null, name)
                     : block instanceof PylonBlock ? !ready(name) || !ready(name + "_restored")
                     : block instanceof StarGatePedestalBlock ? !ready(name) || !ready(name + "_head")
+                    : block instanceof com.celestialascent.trial.RushTrophyBlock ? !ready(name + "_titans")
+                    : block instanceof com.celestialascent.zenith.ZenithLampBlock ? !ready(null, name + "_elements_on")
                     : !ready(name)) {
                 SKIPPED.add(name);
                 continue;
@@ -103,8 +106,28 @@ public class BlockStateGen extends BlockStateProvider {
                     int y = switch (d) { case EAST -> 90; case SOUTH -> 180; case WEST -> 270; default -> 0; };
                     return ConfiguredModel.builder().modelFile(cross).rotationX(x).rotationY(y).build();
                 }, AmethystClusterBlock.WATERLOGGED);
+            } else if (block instanceof com.celestialascent.trial.RushTrophyBlock) {
+                // B2b: one model per rush (its emblem), turned with its facing; the tier is the frame's tint (client.TrialClient).
+                getVariantBuilder(block).forAllStates(st -> ConfiguredModel.builder()
+                        .modelFile(existing(name + "_" + st.getValue(com.celestialascent.trial.RushTrophyBlock.RUSH).key()))
+                        .rotationY(((int) st.getValue(FacingBlock.FACING).toYRot() + 180) % 360).build());
+            } else if (block instanceof com.celestialascent.zenith.ZenithLampBlock) {
+                // B3a: one model per realm, dark or lit (a gate's lamp lights with its realm, decision E8); the item shows the Elements' lamp lit
+                models().cubeAll(name, modLoc("block/" + name + "_elements_on"));
+                getVariantBuilder(block).forAllStates(st -> {
+                    String n = name + "_" + st.getValue(com.celestialascent.zenith.ZenithLampBlock.REALM).getSerializedName()
+                            + (st.getValue(com.celestialascent.zenith.ZenithLampBlock.LIT) ? "_on" : "");
+                    return ConfiguredModel.builder().modelFile(models().cubeAll(n, modLoc("block/" + n))).build();
+                });
             } else if (block instanceof FacingBlock) {
                 horizontalBlock(block, placed(name));
+            } else if (block == TrialItems.TRIAL_STONE.get()) {
+                // the arena floor: one model in four turns (vanilla's random variant list), so its tiling does not repeat
+                ModelFile stone = placed(name);
+                simpleBlock(block, ConfiguredModel.builder().modelFile(stone)
+                        .nextModel().modelFile(stone).rotationY(90)
+                        .nextModel().modelFile(stone).rotationY(180)
+                        .nextModel().modelFile(stone).rotationY(270).build());
             } else {
                 simpleBlock(block, placed(name));
             }

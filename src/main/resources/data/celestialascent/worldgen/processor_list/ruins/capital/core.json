@@ -1,0 +1,32 @@
+{
+  "processors": [
+    {
+      "processor_type": "celestialascent:foundation",
+      "top": {
+        "type": "minecraft:simple_state_provider",
+        "state": {
+          "Name": "minecraft:end_stone"
+        }
+      },
+      "top_depth": 1,
+      "fill": {
+        "type": "minecraft:simple_state_provider",
+        "state": {
+          "Name": "minecraft:end_stone"
+        }
+      },
+      "bottom_depth": 2,
+      "max_depth": 16,
+      "solid_depth": 64,
+      "stilt_spacing": 4,
+      "layers": 1,
+      "arches": true,
+      "bottom": {
+        "type": "minecraft:simple_state_provider",
+        "state": {
+          "Name": "minecraft:end_stone"
+        }
+      }
+    }
+  ]
+}

@@ -121,6 +121,22 @@ public final class Titans {
             () -> EntityType.Builder.of(StormTitan::new, MobCategory.MONSTER).sized(2.2f, 4.5f).clientTrackingRange(10).build("storm_titan"));
     public static final DeferredHolder<EntityType<?>, EntityType<MagmaTitan>> MAGMA_TITAN = CAReg.ENTITIES.register("magma_titan",
             () -> EntityType.Builder.of(MagmaTitan::new, MobCategory.MONSTER).sized(2.4f, 4.6f).fireImmune().clientTrackingRange(10).build("magma_titan"));
+    /** The Frost Titan's minion (boss/BossMinion). */
+    public static final DeferredHolder<EntityType<?>, EntityType<FrostShardling>> FROST_SHARDLING = CAReg.ENTITIES.register("frost_shardling",
+            () -> EntityType.Builder.of(FrostShardling::new, MobCategory.MONSTER).sized(0.8f, 1.25f).clientTrackingRange(8).build("frost_shardling"));
+    /** The Tide Titan's minion (boss/BossMinion): narrower than its legs reach, so it paths as a one-block mob. */
+    public static final DeferredHolder<EntityType<?>, EntityType<BrineCrawler>> BRINE_CRAWLER = CAReg.ENTITIES.register("brine_crawler",
+            () -> EntityType.Builder.of(BrineCrawler::new, MobCategory.MONSTER).sized(0.95f, 0.7f).clientTrackingRange(8).build("brine_crawler"));
+    /** The Tide Titan's water bubble (bubble_prison): a hitbox round its creature, never saved. */
+    public static final DeferredHolder<EntityType<?>, EntityType<TideBubble>> TIDE_BUBBLE = CAReg.ENTITIES.register("tide_bubble",
+            () -> EntityType.Builder.<TideBubble>of(TideBubble::new, MobCategory.MISC).sized(1.2f, 2.4f).noSave().noSummon()
+                    .clientTrackingRange(8).build("tide_bubble"));
+    /** The Storm Titan's minion (boss/BossMinion): a flying spark. */
+    public static final DeferredHolder<EntityType<?>, EntityType<StormWisp>> STORM_WISP = CAReg.ENTITIES.register("storm_wisp",
+            () -> EntityType.Builder.of(StormWisp::new, MobCategory.MONSTER).sized(0.7f, 0.9f).clientTrackingRange(8).build("storm_wisp"));
+    /** The Magma Titan's minion (boss/BossMinion): a lava beetle, fire immune (its titan's magma does not hurt it). */
+    public static final DeferredHolder<EntityType<?>, EntityType<MagmaBrood>> MAGMA_BROOD = CAReg.ENTITIES.register("magma_brood",
+            () -> EntityType.Builder.of(MagmaBrood::new, MobCategory.MONSTER).sized(0.9f, 0.6f).fireImmune().clientTrackingRange(8).build("magma_brood"));
 
     public static EntityType<? extends TitanBoss> titanType(Element e) {
         return switch (e) {
@@ -137,26 +153,30 @@ public final class Titans {
         e.put(TIDE_TITAN.get(), TitanBoss.titanAttributes(450, 14, 0.25, 14).build());
         e.put(STORM_TITAN.get(), TitanBoss.titanAttributes(500, 15, 0.27, 12).build());
         e.put(MAGMA_TITAN.get(), TitanBoss.titanAttributes(600, 16, 0.23, 18).build());
+        e.put(FROST_SHARDLING.get(), FrostShardling.attributes().build());
+        e.put(BRINE_CRAWLER.get(), BrineCrawler.attributes().build());
+        e.put(STORM_WISP.get(), StormWisp.attributes().build());
+        e.put(MAGMA_BROOD.get(), MagmaBrood.attributes().build());
     }
 
     public static TagKey<Structure> shrineTag(Element e) {
         return TagKey.create(Registries.STRUCTURE, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, e.key + "_shrine"));
     }
 
-    /** Trade: a map to the nearest shrine of an element (Magma maps point into the Nether). */
-    private static VillagerTrades.ItemListing shrineMap(Element e) {
+    /**
+     * Trade: a map to the nearest shrine of an element (Magma maps point into the Nether). The search runs over the next
+     * ticks ({@link ShrineMaps}): the offer is made at once, its map charted when the shrine is found. Public for the
+     * ruins' map bench.
+     */
+    public static VillagerTrades.ItemListing shrineMap(Element e) {
         return (trader, random) -> {
             if (!(trader.level() instanceof ServerLevel here)) return null;
             ServerLevel level = e == Element.MAGMA ? here.getServer().getLevel(Level.NETHER) : here;
             if (level == null) return null;
             net.minecraft.core.BlockPos origin = trader.blockPosition();
             if (e == Element.MAGMA) origin = new net.minecraft.core.BlockPos(origin.getX() / 8, 64, origin.getZ() / 8);
-            var pos = com.celestialascent.retrogen.Retrogen.findNearest(level, shrineTag(e), origin, true);
-            if (pos == null) return null;
-            ItemStack map = MapItem.create(level, pos.getX(), pos.getZ(), (byte) 2, true, true);
-            MapItem.renderBiomePreviewMap(level, map);
-            MapItemSavedData.addTargetDecoration(map, pos, "+", MapDecorationTypes.RED_X);
-            map.set(DataComponents.ITEM_NAME, Component.translatable("filled_map.celestialascent." + e.key + "_shrine"));
+            ItemStack map = ShrineMaps.offer(level, shrineTag(e), origin, Component.translatable("filled_map.celestialascent." + e.key + "_shrine"));
+            if (map == null) return null;
             return new MerchantOffer(new ItemCost(Professions.coin(CoinTier.GOLD), SHRINE_MAP_GOLD), Optional.of(new ItemCost(Items.COMPASS)), map, 1, 15, 0.2f);
         };
     }
@@ -208,6 +228,7 @@ public final class Titans {
 
     public static void init() {
         ArmorSets.ability(SetId.TITAN, new TitanAbilities());
+        ArmorSets.pairAbility(SetId.TITAN, new TitanAbilities.TwoPiece());
 
         Professions.trade(Professions.TITANSMITH, 2, TITAN_SHARD, 1, Professions.coin(CoinTier.GOLD), 2, 16, 10);
         Professions.trade(Professions.TITANSMITH, 3, shrineMap(Element.FROST), shrineMapDisplay(3, Element.FROST));

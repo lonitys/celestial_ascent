@@ -433,6 +433,8 @@ SHADERS = {
 }
 
 # =============================================================================== animations
+# The 2.0 clips live in storm_titan_anims.py. "phase" (1.x) stays: the AI's grounding pulse falls back to it. The 1.x
+# clips below stay as reference, unexported (their rings spin in whole turns; the 2.0 rings spin on their own).
 RING_TURNS = {"vortex_ring1": 1, "vortex_ring2": -2, "vortex_ring3": 3, "vortex_ring4": -4}
 
 
@@ -609,20 +611,27 @@ def anim_death():
     return c
 
 
+# The bones this model spins on purpose, spared by the Euler check before every export (titanlib.euler_check): none.
+# Its vortex rings and shoulder shards spin in the renderer (StormTitan.spinningBones) and no clip keys them (a key on one
+# is a mistake: AnimationTests.spinningBonesAreNeverKeyed), so the check is not told to spare them.
+SPINS = ()
+
+
 def clips():
-    return [anim_idle(), anim_walk(), anim_lightning_call(), anim_wind_gust(), anim_thunder_clap(), anim_storm_dash(),
-            anim_phase(), anim_death()]
+    """The 2.0 set (storm_titan_anims.py): base loops per stage, scenes, one clip per attack, plus the 1.x "phase"."""
+    import storm_titan_anims
+    return storm_titan_anims.clips()
 
 
 POSES = [
-    ("idle", [0.0, 1.5]),
-    ("walk", [0.0, 0.8]),
-    ("attack.lightning_call", [0.9, 1.25, 1.6]),
-    ("attack.wind_gust", [0.5, 0.7, 1.0]),
-    ("attack.thunder_clap", [0.55, 0.8, 1.1]),
-    ("attack.storm_dash", [0.35, 0.55, 0.9]),
-    ("phase", [0.45, 0.8, 1.2]),
-    ("death", [0.3, 1.2, 1.9, 2.4]),
+    ("idle_p3", [0.0, 0.4, 0.8]),
+    ("walk_p2", [0.0, 0.35, 0.7, 1.05]),
+    ("attack.lightning_call", [0.9, 1.05, 1.5]),
+    ("attack.thunder_clap", [0.5, 0.6, 1.0]),
+    ("attack.thunder_spear", [0.5, 0.5, 1.0]),
+    ("attack.tempest", [0.4, 0.45, 2.0]),
+    ("intro", [0.0, 0.8, 2.0, 4.2]),
+    ("death", [1.2, 3.5, 4.0, 5.2]),
 ]
 
 

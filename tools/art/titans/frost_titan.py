@@ -10,7 +10,7 @@ import numpy as np
 import titanlib as tl
 from titanlib import (Clip, edge_term, env, fbm, hash3, palette, ramp, shake, vgrad, worley,
                       polyline_dist)
-from anim_helpers import TAU, legs_for_drop, mirror
+from anim_helpers import legs_for_drop
 
 NAME = "frost_titan"
 HITBOX = (2.0, 4.0)
@@ -418,145 +418,7 @@ SHADERS = {
 }
 
 # =============================================================================== animations
-
-ARMS = ("right_arm", "left_arm")
-
-
-def anim_idle():
-    T = 3.0
-    c = Clip("idle", T, loop=True)
-    w = lambda t, ph=0.0, h=1: math.sin(TAU * h * t / T + ph)
-    c.f("chest", "rotation", lambda t: (-1.6 * w(t), 0.8 * w(t, 1.0), 0))
-    c.f("chest", "position", lambda t: (0, 0.35 * w(t), 0))
-    c.f("body", "position", lambda t: (0, -0.25 * (1 - math.cos(TAU * t / T)) / 2, 0))
-    c.f("right_arm", "rotation", lambda t: (2.0 * w(t, 0.7), 0, 1.6 * w(t, 0.3)))
-    c.f("left_arm", "rotation", lambda t: (2.0 * w(t, 0.9), 0, -1.6 * w(t, 0.3)))
-    c.f("right_forearm", "rotation", lambda t: (-2.5 * w(t, 1.3), 0, 0))
-    c.f("left_forearm", "rotation", lambda t: (-2.5 * w(t, 1.5), 0, 0))
-    c.f("neck", "rotation", lambda t: (1.3 * w(t, 0.9), 2.5 * w(t, 0.0), 0.8 * w(t, 2.0)))
-    c.f("jaw", "rotation", lambda t: (1.5 + 1.5 * w(t, -0.4), 0, 0))
-    c.f("beard", "rotation", lambda t: (2.5 * w(t, -0.9), 0, 1.5 * w(t, 1.2)))
-    return c
-
-
-def anim_walk():
-    T = 1.6
-    c = Clip("walk", T, loop=True)
-    ph = lambda t: TAU * t / T
-    c.f("right_leg", "rotation", lambda t: (-24 * math.sin(ph(t)), 0, 0))
-    c.f("left_leg", "rotation", lambda t: (24 * math.sin(ph(t)), 0, 0))
-    c.f("right_shin", "rotation", lambda t: (32 * max(0.0, math.cos(ph(t))) ** 1.4, 0, 0))
-    c.f("left_shin", "rotation", lambda t: (32 * max(0.0, -math.cos(ph(t))) ** 1.4, 0, 0))
-    c.f("right_foot", "rotation", lambda t: (24 * math.sin(ph(t)) - 32 * max(0.0, math.cos(ph(t))) ** 1.4, 0, 0))
-    c.f("left_foot", "rotation", lambda t: (-24 * math.sin(ph(t)) - 32 * max(0.0, -math.cos(ph(t))) ** 1.4, 0, 0))
-    # heavy stomp: drop sharply as each foot strikes (sin^2 peaks at the strikes)
-    c.f("body", "position", lambda t: (0, 0.7 - 2.4 * math.sin(ph(t)) ** 4, 0))
-    c.f("body", "rotation", lambda t: (0, 5 * math.sin(ph(t)), -3.5 * math.sin(ph(t))))
-    c.f("chest", "rotation", lambda t: (4 + 2.5 * math.sin(ph(t)) ** 4, -7 * math.sin(ph(t)), 1.5 * math.sin(ph(t))))
-    c.f("right_arm", "rotation", lambda t: (20 * math.sin(ph(t) - 0.25), 0, 2 + 2 * math.sin(ph(t)) ** 2))
-    c.f("left_arm", "rotation", lambda t: (-20 * math.sin(ph(t) - 0.25), 0, -2 - 2 * math.sin(ph(t)) ** 2))
-    c.f("right_forearm", "rotation", lambda t: (-8 - 8 * max(0.0, -math.sin(ph(t) - 0.6)), 0, 0))
-    c.f("left_forearm", "rotation", lambda t: (-8 - 8 * max(0.0, math.sin(ph(t) - 0.6)), 0, 0))
-    c.f("neck", "rotation", lambda t: (-2 - 2 * math.sin(ph(t)) ** 4, 3 * math.sin(ph(t)), 2.5 * math.sin(ph(t))))
-    c.f("beard", "rotation", lambda t: (5 * math.sin(2 * ph(t) - 1.0), 0, 3 * math.sin(ph(t) - 0.8)))
-    c.f("jaw", "rotation", lambda t: (1.5 + 1.5 * math.sin(2 * ph(t) - 0.5), 0, 0))
-    return c
-
-
-def anim_slam():
-    c = Clip("attack.slam", 1.5)
-    c.rot("right_arm", [(0, (0, 0, 0)), (0.5, (-168, 0, 14), "io"), (0.6, (-172, 0, 14), "lin"),
-                        (0.9, (-30, 0, 4), "in3"), (1.12, (-28, 0, 4), "lin"), (1.5, (0, 0, 0), "io")])
-    c.rot("right_forearm", [(0, (0, 0, 0)), (0.5, (-38, 0, 0)), (0.6, (-40, 0, 0), "lin"),
-                            (0.9, (4, 0, 0), "in3"), (1.12, (2, 0, 0)), (1.5, (0, 0, 0))])
-    c.rot("left_arm", [(0, (0, 0, 0)), (0.5, (-25, 0, -22)), (0.9, (-6, 0, -16), "in"), (1.15, (-6, 0, -16)),
-                       (1.5, (0, 0, 0))])
-    c.rot("left_forearm", [(0, (0, 0, 0)), (0.5, (-30, 0, 0)), (0.9, (-20, 0, 0), "in"), (1.5, (0, 0, 0))])
-    c.rot("chest", [(0, (0, 0, 0)), (0.55, (-14, 18, -4)), (0.9, (20, -14, 4), "in3"), (1.12, (19, -12, 4)),
-                    (1.5, (0, 0, 0))])
-    c.rot("neck", [(0, (0, 0, 0)), (0.55, (-6, -8, 0)), (0.9, (-18, 8, 0), "in3"), (1.12, (-16, 8, 0)),
-                   (1.5, (0, 0, 0))])
-    c.rot("jaw", [(0, (0, 0, 0)), (0.5, (14, 0, 0)), (0.9, (26, 0, 0), "in"), (1.2, (10, 0, 0)), (1.5, (0, 0, 0))])
-    c.f("chest", "rotation", lambda t: (shake(t, 22, 1.6) * env(t, 0.9, 0.92, 1.0, 1.2), 0, 0))
-    c.rot("body", [(0, (0, 0, 0)), (0.55, (-4, 8, 0)), (0.9, (6, -8, 0), "in3"), (1.12, (6, -8, 0)),
-                   (1.5, (0, 0, 0))])
-    drop = tl.Track([(0, 0), (0.55, -1.0), (0.9, 9.0, "in3"), (1.12, 9.0), (1.5, 0, "io")])
-    legs_for_drop(c, lambda t: float(drop(t)), thigh=9, shin=12)
-    c.rot("beard", [(0, (0, 0, 0)), (0.6, (-8, 0, 0)), (0.9, (6, 0, 0), "in"), (1.0, (-14, 0, 0), "out"),
-                    (1.25, (5, 0, 0)), (1.5, (0, 0, 0))])
-    return c
-
-
-def anim_ice_spikes():
-    c = Clip("attack.ice_spikes", 1.5)
-    c.rot("right_arm", [(0, (0, 0, 0)), (0.35, (32, 0, 16), "io"), (0.6, (-84, 0, -4), "snap"),
-                        (0.95, (-80, 0, -4)), (1.5, (0, 0, 0), "io")])
-    c.rot("right_forearm", [(0, (0, 0, 0)), (0.35, (-52, 0, 0)), (0.6, (2, 0, 0), "snap"), (0.95, (0, 0, 0)),
-                            (1.5, (0, 0, 0))])
-    c.rot("left_arm", [(0, (0, 0, 0)), (0.35, (-30, 0, -10)), (0.6, (24, 0, -18), "snap"), (0.95, (22, 0, -18)),
-                       (1.5, (0, 0, 0))])
-    c.rot("left_forearm", [(0, (0, 0, 0)), (0.35, (-35, 0, 0)), (0.6, (-15, 0, 0)), (1.5, (0, 0, 0))])
-    c.rot("chest", [(0, (0, 0, 0)), (0.35, (-6, 24, 0)), (0.6, (14, -18, 0), "snap"), (0.95, (13, -16, 0)),
-                    (1.5, (0, 0, 0))])
-    c.f("right_arm", "rotation", lambda t: (shake(t, 16, 1.5), shake(t, 13, 1.2, 2), 0) if 0.6 < t < 0.95 else (0, 0, 0))
-    c.rot("neck", [(0, (0, 0, 0)), (0.35, (-4, -14, 0)), (0.6, (-10, 12, 0), "snap"), (0.95, (-9, 10, 0)),
-                   (1.5, (0, 0, 0))])
-    c.rot("jaw", [(0, (0, 0, 0)), (0.35, (6, 0, 0)), (0.6, (22, 0, 0), "snap"), (0.95, (18, 0, 0)), (1.5, (0, 0, 0))])
-    drop = tl.Track([(0, 0), (0.35, 1.0), (0.6, 3.0, "snap"), (0.95, 3.0), (1.5, 0)])
-    legs_for_drop(c, lambda t: float(drop(t)))
-    c.rot("right_leg", [(0, (0, 0, 0)), (0.6, (-16, 0, 0), "snap"), (0.95, (-16, 0, 0)), (1.5, (0, 0, 0))])
-    c.rot("left_leg", [(0, (0, 0, 0)), (0.6, (12, 0, 0), "snap"), (0.95, (12, 0, 0)), (1.5, (0, 0, 0))])
-    return c
-
-
-def anim_frost_breath():
-    c = Clip("attack.frost_breath", 2.5)
-    c.rot("chest", [(0, (0, 0, 0)), (0.45, (-14, 0, 0), "io"), (0.6, (16, 0, 0), "snap"),
-                    (1.0, (16, -8, 0)), (1.5, (16, 8, 0)), (2.0, (16, -4, 0)), (2.25, (14, 0, 0)), (2.5, (0, 0, 0))])
-    c.rot("neck", [(0, (0, 0, 0)), (0.45, (-22, 0, 0), "io"), (0.6, (6, 0, 0), "snap"),
-                   (1.0, (6, -18, 0)), (1.5, (6, 18, 0)), (2.0, (6, -8, 0)), (2.25, (4, 0, 0)), (2.5, (0, 0, 0))])
-    c.pos("neck", [(0, (0, 0, 0)), (0.45, (0, 0.5, 1)), (0.6, (0, -0.5, -2.5), "snap"), (2.25, (0, -0.5, -2.5)),
-                   (2.5, (0, 0, 0))])
-    c.rot("jaw", [(0, (0, 0, 0)), (0.45, (10, 0, 0)), (0.55, (36, 0, 0), "snap"), (2.25, (34, 0, 0)),
-                  (2.5, (0, 0, 0), "io")])
-    c.f("jaw", "rotation", lambda t: (shake(t, 14, 2.0) * env(t, 0.55, 0.6, 2.15, 2.25), 0, 0))
-    c.f("neck", "rotation", lambda t: (shake(t, 9, 0.8, 1) * env(t, 0.55, 0.6, 2.15, 2.25), 0, 0))
-    for side, nm in ((-1, "right"), (1, "left")):
-        c.rot(f"{nm}_arm", [(0, (0, 0, 0)), (0.45, (12, 0, -18 * side)), (0.6, (-10, 0, -26 * side), "snap"),
-                            (2.25, (-8, 0, -24 * side)), (2.5, (0, 0, 0))])
-        c.rot(f"{nm}_forearm", [(0, (0, 0, 0)), (0.45, (-20, 0, 0)), (0.6, (-34, 0, 0)), (2.25, (-30, 0, 0)),
-                                (2.5, (0, 0, 0))])
-    c.rot("beard", [(0, (0, 0, 0)), (0.45, (8, 0, 0)), (0.6, (-18, 0, 0), "snap"), (2.25, (-16, 0, 0)),
-                    (2.5, (0, 0, 0))])
-    c.f("beard", "rotation", lambda t: (shake(t, 11, 3.0, 4) * env(t, 0.6, 0.7, 2.1, 2.25), 0, 0))
-    drop = tl.Track([(0, 0), (0.45, -0.5), (0.6, 2.0, "snap"), (2.25, 2.0), (2.5, 0)])
-    legs_for_drop(c, lambda t: float(drop(t)))
-    return c
-
-
-def anim_blizzard():
-    c = Clip("attack.blizzard", 3.0)
-    # arms thrown up into a V, then the torso whirls side to side while the arms circle overhead
-    for side, nm in ((-1, "right"), (1, "left")):
-        c.rot(f"{nm}_arm", [(0, (0, 0, 0)), (0.55, (6, 0, -148 * side), "io"), (2.55, (6, 0, -148 * side)),
-                            (3.0, (0, 0, 0), "io")])
-        c.f(f"{nm}_arm", "rotation", lambda t, side=side: (
-            22 * math.sin(TAU * 2 * (t - 0.55) / 2.0) * env(t, 0.55, 0.8, 2.3, 2.55),
-            0,
-            -12 * side * math.cos(TAU * 2 * (t - 0.55) / 2.0) * env(t, 0.55, 0.8, 2.3, 2.55)))
-        c.rot(f"{nm}_forearm", [(0, (0, 0, 0)), (0.55, (-25, 0, 0)), (2.55, (-25, 0, 0)), (3.0, (0, 0, 0))])
-    c.rot("chest", [(0, (0, 0, 0)), (0.3, (8, 0, 0)), (0.55, (-14, 0, 0), "out"), (2.55, (-14, 0, 0)),
-                    (3.0, (0, 0, 0))])
-    c.f("chest", "rotation", lambda t: (0, 55 * math.sin(TAU * (t - 0.55) / 1.0) * env(t, 0.55, 0.9, 2.2, 2.55), 0))
-    c.f("body", "rotation", lambda t: (0, 20 * math.sin(TAU * (t - 0.62) / 1.0) * env(t, 0.55, 0.9, 2.2, 2.55), 0))
-    c.rot("neck", [(0, (0, 0, 0)), (0.55, (-26, 0, 0)), (2.55, (-26, 0, 0)), (3.0, (0, 0, 0))])
-    c.rot("jaw", [(0, (0, 0, 0)), (0.55, (28, 0, 0)), (2.55, (26, 0, 0)), (3.0, (0, 0, 0))])
-    c.f("beard", "rotation", lambda t: (0, 0, 14 * math.sin(TAU * (t - 0.75) / 1.0) * env(t, 0.55, 0.9, 2.2, 2.6)))
-    drop = tl.Track([(0, 0), (0.3, 2.0), (0.55, -0.5, "out"), (2.55, -0.5), (3.0, 0)])
-    legs_for_drop(c, lambda t: max(0.0, float(drop(t))))
-    c.f("body", "position", lambda t: (0, max(0.0, -float(drop(t))) + 0.6 * math.sin(TAU * 2 * t) * env(t, 0.6, 0.9, 2.2, 2.5), 0))
-    return c
-
+# The 2.0 clips live in frost_titan_anims.py. "phase" (1.x) stays: the AI's grounding pulse falls back to it.
 
 def anim_phase():
     c = Clip("phase", 2.0)
@@ -579,48 +441,25 @@ def anim_phase():
     return c
 
 
-def anim_death():
-    c = Clip("death", 2.8, loop="hold")
-    c.rot("chest", [(0, (0, 0, 0)), (0.3, (-18, 0, 0), "out"), (1.1, (20, 0, 6), "io"), (1.7, (30, 0, 8), "in"),
-                    (2.8, (30, 0, 8))])
-    c.rot("neck", [(0, (0, 0, 0)), (0.3, (-26, 0, 0), "out"), (1.1, (10, 0, -8)), (1.7, (24, 0, -12), "in"),
-                   (2.8, (24, 0, -12))])
-    c.rot("jaw", [(0, (0, 0, 0)), (0.3, (36, 0, 0), "out"), (1.1, (18, 0, 0)), (1.7, (30, 0, 0)), (2.8, (30, 0, 0))])
-    for side, nm in ((-1, "right"), (1, "left")):
-        c.rot(f"{nm}_arm", [(0, (0, 0, 0)), (0.3, (-40, 0, -50 * side), "out"), (1.1, (-14, 0, -12 * side)),
-                            (1.7, (-38, 0, -8 * side), "in"), (2.8, (-38, 0, -8 * side))])
-        c.rot(f"{nm}_forearm", [(0, (0, 0, 0)), (0.3, (-30, 0, 0)), (1.1, (-10, 0, 0)), (1.7, (6, 0, 0)),
-                                (2.8, (6, 0, 0))])
-    # knees give way, then it pitches forward onto its fists
-    drop = tl.Track([(0, 0), (0.3, -0.5, "out"), (1.1, 10.0, "io"), (2.8, 10.0)])
-    legs_for_drop(c, lambda t: float(drop(t)))
-    c.rot("body", [(0, (0, 0, 0)), (1.1, (4, 0, 0)), (1.75, (22, 0, 0), "in"), (2.8, (22, 0, 0))])
-    # shatter: limbs and head burst apart and shrink into shards
-    burst = lambda t: tl.ease("out", (t - 1.9) / 0.6) if t > 1.9 else 0.0
-    gone = lambda t: 1 - tl.ease("in", (t - 2.1) / 0.65) if t > 2.1 else 1.0
-    c.f("right_arm", "position", lambda t: (-6 * burst(t), -2 * burst(t), -2 * burst(t)))
-    c.f("left_arm", "position", lambda t: (6 * burst(t), -2 * burst(t), -2 * burst(t)))
-    c.f("head", "position", lambda t: (0, 3 * burst(t), -4 * burst(t)))
-    for b in ("chest", "right_arm", "left_arm", "head", "right_leg", "left_leg", "body"):
-        c.f(b, "scale", lambda t: (gone(t),) * 3)
-    c.f("chest", "rotation", lambda t: (shake(t, 25, 2.0) * env(t, 1.7, 1.75, 2.0, 2.2), 0, 0))
-    return c
+# The bones this model spins on purpose, spared by the Euler check before every export (titanlib.euler_check): none.
+SPINS = ()
 
 
 def clips():
-    return [anim_idle(), anim_walk(), anim_slam(), anim_ice_spikes(), anim_frost_breath(), anim_blizzard(),
-            anim_phase(), anim_death()]
+    """The 2.0 set (frost_titan_anims.py): base loops per stage, scenes, one clip per attack, plus the 1.x "phase"."""
+    import frost_titan_anims
+    return frost_titan_anims.clips()
 
 
 POSES = [
-    ("idle", [0.0, 0.75, 1.5]),
-    ("walk", [0.0, 0.4, 0.8, 1.2]),
-    ("attack.slam", [0.3, 0.55, 0.9, 1.3]),
-    ("attack.ice_spikes", [0.35, 0.6, 0.9]),
-    ("attack.frost_breath", [0.45, 0.7, 1.5]),
-    ("attack.blizzard", [0.55, 1.0, 1.8]),
-    ("phase", [0.45, 0.8, 1.2]),
-    ("death", [0.3, 1.1, 1.8, 2.4]),
+    ("idle_p3", [0.0, 0.4, 0.8]),
+    ("walk_p2", [0.0, 0.33, 0.65, 0.98]),
+    ("attack.slam", [0.65, 0.8, 0.9, 1.5]),
+    ("attack.ice_spikes", [0.45, 0.7, 1.4]),
+    ("attack.frost_breath", [0.5, 0.6, 1.5]),
+    ("attack.blizzard", [0.6, 0.8, 2.0]),
+    ("intro", [0.0, 0.75, 2.0, 4.6]),
+    ("death", [1.5, 3.2, 4.3, 5.0]),
 ]
 
 

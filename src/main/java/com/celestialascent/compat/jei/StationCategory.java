@@ -84,7 +84,8 @@ final class StationCategory implements IRecipeCategory<StationRecipe.Example> {
         // Inputs in menu order (base, then materials) so recipe transfer fills the right slots.
         builder.addSlot(RecipeIngredientRole.INPUT, station.base[0] - U, station.base[1] - V).addItemStack(ex.base());
         for (int i = 0; i < ex.mats().size() && i < station.mats.length; i++) {
-            builder.addSlot(RecipeIngredientRole.INPUT, station.mats[i][0] - U, station.mats[i][1] - V).addItemStack(ex.mats().get(i));
+            // Every item the slot takes, cycling (two splitters of any listed boss, any core).
+            builder.addSlot(RecipeIngredientRole.INPUT, station.mats[i][0] - U, station.mats[i][1] - V).addItemStacks(ex.choices().get(i));
         }
         builder.addSlot(RecipeIngredientRole.OUTPUT, station.output[0] - U, station.output[1] - V).addItemStack(ex.result());
     }

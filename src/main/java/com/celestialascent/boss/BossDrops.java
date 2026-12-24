@@ -1,6 +1,7 @@
 package com.celestialascent.boss;
 
 import com.celestialascent.abyss.Abyss;
+import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.economy.CoinTier;
 import com.celestialascent.economy.Economy;
 import com.celestialascent.empire.Empire;
@@ -92,6 +93,9 @@ public final class BossDrops {
                 looted(Abyss.VOID_ESSENCE, 12, 24),
                 fixed(coin(CoinTier.VOID), 1, 2),
                 fixed(coin(CoinTier.STAR), 3, 6)), BOOK));
+        out.add(new Entry(Ascendant.FIRST_ASCENDANT, List.of(
+                fixed(Ascendant.SPARK_OF_THE_FIRST, 1, 1),
+                fixed(coin(CoinTier.VOID), 2, 3)), BOOK));
         return List.copyOf(out);
     }
 }

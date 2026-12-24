@@ -1,9 +1,11 @@
-"""Generates the Fallen Stars and Abyss dimensions (types, noise settings, biomes, features).
+"""Generates the Fallen Stars and Abyss dimensions (types, noise settings, biomes, features), the Trial's void (B2b)
+and the Zenith's (B3a).
 
 Noise routers are taken from vanilla (floating_islands / caves) read straight from the Minecraft jar,
 with our own blocks, fluids and surface rules.
 """
 import copy
+import glob
 import json
 import os
 import sys
@@ -15,11 +17,22 @@ from make_shrines import dump  # noqa: E402
 
 ROOT = os.path.join(HERE, '..', 'src', 'main', 'resources', 'data')
 NS = 'celestialascent'
-JAR = os.path.join(HERE, '..', 'build', 'moddev', 'artifacts', 'neoforge-21.1.262-client-extra-aka-minecraft-resources.jar')
+JAR_NAME = 'neoforge-*-client-extra-aka-minecraft-resources.jar'
+
+
+def vanilla_jar():
+    """The vanilla resources jar ModDevGradle unpacks for this checkout (build/moddev/artifacts), else the newest in the
+    Gradle cache: newest first (any NeoForge 21.1 build carries the same vanilla 1.21.1 data)."""
+    for pattern in (os.path.join(HERE, '..', 'build', 'moddev', 'artifacts', JAR_NAME),
+                    os.path.join(os.path.expanduser('~'), '.gradle', 'caches', '**', JAR_NAME)):
+        found = sorted(glob.glob(pattern, recursive=True), key=os.path.getmtime, reverse=True)
+        if found:
+            return found[0]
+    raise SystemExit('no %s: run ./gradlew build (or any run task) once, so ModDevGradle unpacks it' % JAR_NAME)
 
 
 def vanilla(path):
-    with zipfile.ZipFile(JAR) as z:
+    with zipfile.ZipFile(vanilla_jar()) as z:
         return json.loads(z.read('data/minecraft/' + path))
 
 
@@ -132,6 +145,53 @@ def abyss():
           music='minecraft:music.nether.soul_sand_valley')
 
 
+def trial():
+    """B2b: the Trial's dimension, a starry void. A flat generator without layers (no terrain), features, lakes or
+    structures; a fixed night (fixed_time: setDayTime and the weather do nothing in a non-overworld level); the Fallen
+    Stars' sky through its effects (no client code); light enough to read the arena; a warm biome without precipitation
+    (the Tide Titan's water never snows) and no spawners. Each run places its own arena there (trial/TrialArena)."""
+    dump(os.path.join(ROOT, NS, 'dimension_type', 'trial.json'), {
+        'ultrawarm': False, 'natural': False, 'coordinate_scale': 1.0, 'has_skylight': True, 'has_ceiling': False,
+        'ambient_light': 0.4, 'fixed_time': 18000, 'monster_spawn_light_level': 0, 'monster_spawn_block_light_limit': 0,
+        'piglin_safe': False, 'bed_works': False, 'respawn_anchor_works': False, 'has_raids': False,
+        'logical_height': 256, 'min_y': 0, 'height': 256, 'infiniburn': '#minecraft:infiniburn_end',
+        'effects': ns('fallen_stars')})
+    dump(os.path.join(ROOT, NS, 'dimension', 'trial.json'), {
+        'type': ns('trial'),
+        'generator': {'type': 'minecraft:flat', 'settings': {
+            'biome': ns('trial'), 'layers': [], 'lakes': False, 'features': False, 'structure_overrides': []}}})
+    dump(os.path.join(ROOT, NS, 'worldgen', 'biome', 'trial.json'), {
+        'has_precipitation': False, 'temperature': 0.8, 'downfall': 0.0,
+        'effects': {'sky_color': 0x05030F, 'fog_color': 0x140E2E, 'water_color': 0x3F2A8C, 'water_fog_color': 0x1A1040,
+                    'particle': {'options': {'type': 'minecraft:end_rod'}, 'probability': 0.0015}},
+        'spawners': {k: [] for k in ('monster', 'creature', 'ambient', 'axolotls', 'underground_water_creature',
+                                     'water_creature', 'water_ambient', 'misc')},
+        'spawn_costs': {}, 'carvers': {}, 'features': [[] for _ in range(11)]})
+
+
+def zenith():
+    """B3a: the Zenith's dimension, the trial's settings under its own keys (decision B): a starry void with a fixed night,
+    the Fallen Stars' sky, light enough to read the arena, a warm biome without precipitation and no spawners, beds and
+    anchors off. Each ascent places its own throne there (zenith/ZenithArena)."""
+    dump(os.path.join(ROOT, NS, 'dimension_type', 'zenith.json'), {
+        'ultrawarm': False, 'natural': False, 'coordinate_scale': 1.0, 'has_skylight': True, 'has_ceiling': False,
+        'ambient_light': 0.4, 'fixed_time': 18000, 'monster_spawn_light_level': 0, 'monster_spawn_block_light_limit': 0,
+        'piglin_safe': False, 'bed_works': False, 'respawn_anchor_works': False, 'has_raids': False,
+        'logical_height': 256, 'min_y': 0, 'height': 256, 'infiniburn': '#minecraft:infiniburn_end',
+        'effects': ns('fallen_stars')})
+    dump(os.path.join(ROOT, NS, 'dimension', 'zenith.json'), {
+        'type': ns('zenith'),
+        'generator': {'type': 'minecraft:flat', 'settings': {
+            'biome': ns('zenith'), 'layers': [], 'lakes': False, 'features': False, 'structure_overrides': []}}})
+    dump(os.path.join(ROOT, NS, 'worldgen', 'biome', 'zenith.json'), {
+        'has_precipitation': False, 'temperature': 0.8, 'downfall': 0.0,
+        'effects': {'sky_color': 0x05030F, 'fog_color': 0x140E2E, 'water_color': 0x3F2A8C, 'water_fog_color': 0x1A1040,
+                    'particle': {'options': {'type': 'minecraft:end_rod'}, 'probability': 0.0015}},
+        'spawners': {k: [] for k in ('monster', 'creature', 'ambient', 'axolotls', 'underground_water_creature',
+                                     'water_creature', 'water_ambient', 'misc')},
+        'spawn_costs': {}, 'carvers': {}, 'features': [[] for _ in range(11)]})
+
+
 def ore(name, target, state, size, count, lo, hi, configured=None):
     cfg = configured or name
     if configured is None:
@@ -164,4 +224,6 @@ def biome(name, sky, fog, particle, prob, features, monsters, music):
 if __name__ == '__main__':
     fallen_stars()
     abyss()
+    trial()
+    zenith()
     print('dimensions written')

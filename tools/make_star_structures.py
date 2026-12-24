@@ -20,25 +20,52 @@ def write(b, size, path):
     nbt.write(path, nbt.structure((size, b.h, size), b.palette, bl))
 
 
-def worldgen(name, pool_dir, biomes, start_height, project, spacing, separation, salt, adaptation='none'):
+# Rebuilt as ruin complexes by tools/ruins (Ruins 2.0, R-2)? Put their names here ('star_gate', 'seraph_sanctum', ...): only
+# their old one-piece templates and pools are still written (old worlds finish their starts with them); tools/ruins writes
+# the structures, sets and tags.
+MIGRATED = {'star_gate', 'seraph_sanctum', 'leviathan_sanctum', 'herald_sanctum'}
+
+# The legacy pools (and templates) this script always writes, migrated or not. A ruin complex must never write these ids:
+# its new starts get new pool ids under ruins/<key>/ (tools/ruins/checks.py refuses a legacy id). Old starts saved before
+# the update keep their pieces, which name the legacy templates.
+LEGACY_POOLS = ['%s:stars/%s' % (NS, n) for n in ('star_gate', 'seraph_sanctum', 'leviathan_sanctum', 'herald_sanctum')]
+
+# The star gate keeps its distance from the ruined capital (both in the outer End's highlands and midlands). A set has one
+# exclusion zone, and only one side may name the other: vanilla's check for a zone asks whether the other set places a
+# start nearby, which checks the other set's own zone, which would ask this set again (StructurePlacement
+# .isStructureChunk -> ChunkGeneratorStructureState.hasStructureChunkInRange, no end). Measured between start chunks, so
+# 8 chunks keep the two apart when their pieces reach at most 96 blocks together beyond their search radii (RUIN-GUIDE,
+# "Overlap and spacing"). tools/ruins/star_gate.py must pass the same zone once the gate is migrated.
+STAR_GATE_EXCLUSION = ('%s:ruined_capital' % NS, 8)
+
+
+def worldgen(name, pool_dir, biomes, start_height, project, spacing, separation, salt, adaptation='none', exclusion=None):
     s = {'type': 'minecraft:jigsaw', 'biomes': '#%s:has_structure/%s' % (NS, name), 'step': 'surface_structures',
          'spawn_overrides': {}, 'terrain_adaptation': adaptation, 'start_pool': '%s:%s/%s' % (NS, pool_dir, name), 'size': 1,
          'start_height': start_height, 'max_distance_from_center': 80, 'use_expansion_hack': False}
     if project:
         s['project_start_to_heightmap'] = project
-    dump(os.path.join(ROOT, NS, 'worldgen', 'structure', name + '.json'), s)
+    if name not in MIGRATED:
+        dump(os.path.join(ROOT, NS, 'worldgen', 'structure', name + '.json'), s)
     dump(os.path.join(ROOT, NS, 'worldgen', 'template_pool', pool_dir, name + '.json'), {
         'fallback': 'minecraft:empty', 'elements': [{'weight': 1, 'element': {
             'element_type': 'minecraft:single_pool_element', 'location': '%s:%s/%s' % (NS, pool_dir, name),
             'processors': 'minecraft:empty', 'projection': 'rigid'}}]})
+    if name in MIGRATED:
+        print(name, 'legacy template only (tools/ruins builds it now)')
+        return
+    placement = {'type': 'minecraft:random_spread', 'spacing': spacing, 'separation': separation, 'salt': salt}
+    if exclusion:
+        placement['exclusion_zone'] = {'other_set': exclusion[0], 'chunk_count': exclusion[1]}
     dump(os.path.join(ROOT, NS, 'worldgen', 'structure_set', name + '.json'), {
-        'structures': [{'structure': '%s:%s' % (NS, name), 'weight': 1}],
-        'placement': {'type': 'minecraft:random_spread', 'spacing': spacing, 'separation': separation, 'salt': salt}})
+        'structures': [{'structure': '%s:%s' % (NS, name), 'weight': 1}], 'placement': placement})
     dump(os.path.join(ROOT, NS, 'tags', 'worldgen', 'biome', 'has_structure', name + '.json'), {'values': biomes})
     dump(os.path.join(ROOT, NS, 'tags', 'worldgen', 'structure', name + '.json'), {'values': ['%s:%s' % (NS, name)]})
 
 
-def star_gate():
+def star_gate_blocks():
+    """The old star gate, block for block (its 25 x 25 disc, gate, pedestal and pillars): (builder, floor layer, size, centre).
+    tools/ruins/star_gate.py copies its disc, gate and pedestal into the ruin's core."""
     size, c = 25, 12
     make_shrines.SIZE = size
     rnd = random.Random(7)
@@ -77,13 +104,21 @@ def star_gate():
         for y in range(fy + 1, fy + 1 + h):
             b.set(x, y, z, 'purpur_pillar' if y % 2 else 'obsidian')
         b.set(x, fy + 1 + h, z, 'end_rod', facing='up')
+    return b, fy, size, c
+
+
+def star_gate():
+    b, fy, size, c = star_gate_blocks()
     write(b, size, os.path.join(ROOT, NS, 'structure', 'stars', 'star_gate.nbt'))
     worldgen('star_gate', 'stars', ['minecraft:end_highlands', 'minecraft:end_midlands'], {'absolute': -fy}, 'WORLD_SURFACE_WG',
-             26, 10, 715263001, adaptation='beard_thin')
+             26, 10, 715263001, adaptation='beard_thin', exclusion=STAR_GATE_EXCLUSION)
     print('star gate', len(b.blocks))
 
 
-def sanctum(name, altar, y_abs, theme, salt):
+def sanctum_blocks(altar, theme, salt):
+    """The old sanctum, block for block (its 31 x 31 island: the cone 14 deep under the floor, the floor disc of radius 13,
+    six pillars, the dais and the altar): (builder, floor layer, size, centre, radius). tools/ruins/sanctum.py copies its
+    floor, pillars, dais and altar into the ruin's core."""
     size, c, R = 31, 15, 13
     make_shrines.SIZE = size
     rnd = random.Random(salt)
@@ -121,6 +156,11 @@ def sanctum(name, altar, y_abs, theme, salt):
     b.set(c, fy + 2, c, NS + ':' + altar, facing='north')
     for (x, z) in ((c - 2, c - 2), (c + 2, c - 2), (c - 2, c + 2), (c + 2, c + 2)):
         b.set(x, fy + 2, z, NS + ':star_crystal', facing='up', waterlogged='false')
+    return b, fy, size, c, R
+
+
+def sanctum(name, altar, y_abs, theme, salt):
+    b, fy, size, c, R = sanctum_blocks(altar, theme, salt)
     write(b, size, os.path.join(ROOT, NS, 'structure', 'stars', name + '.nbt'))
     worldgen(name, 'stars', ['%s:fallen_stars' % NS], {'absolute': y_abs - fy}, None, 18, 7, salt)
     print(name, len(b.blocks))

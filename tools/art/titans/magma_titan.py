@@ -104,6 +104,7 @@ def build_model():
     m.shift_bones(["body", "chest", "neck", "head", "jaw", "right_arm", "left_arm", "right_forearm",
                    "left_forearm"], (0, 3, 0))
     build_stages(m)
+    build_shell(m)
     return m
 
 # =============================================================================== boss stages
@@ -112,7 +113,7 @@ def build_model():
 # the base cubes keep their order, and _install_stage_ao keeps them out of the base cubes' baked AO, so
 # with all stage bones hidden the model looks exactly as before.
 
-STAGE_PREFIXES = ("stage2_", "stage3_")
+STAGE_PREFIXES = ("stage2_", "stage3_", "shell_")
 
 
 def is_stage_bone(bone):
@@ -181,6 +182,47 @@ def build_stages(m):
         fp.spike((29.4 * s, 12.0, -3.0), (1.0 * s, 0.35, -0.3), 6, 3, "obsidian", segs=[1.0])
         fp.spike((29.4 * s, 5.5, 3.0), (1.0 * s, 0.2, 0.25), 5, 3, "obsidian", segs=[1.0])
     m.shift_bones(names, (0, 3, 0))
+
+# =============================================================================== the obsidian shell
+# obsidian_shell's plates (MagmaTitan.SHELL_BONES, in that order: the last falls first), parts of the model hidden
+# until the shell rises; the renderer shows as many as the shell has left (CelestialBoss.toggledBones). Like the stage
+# parts they come after every base bone and stay out of the base cubes' baked AO, so with them hidden the model looks
+# as before. Authored in the pre-shift coordinates of build_model: the upper body's are raised with it.
+
+SHELL_BONES = ["shell_chest", "shell_back", "shell_right_shoulder", "shell_left_shoulder", "shell_right_thigh",
+               "shell_left_thigh", "shell_right_forearm", "shell_left_forearm"]
+
+
+def build_shell(m):
+    upper = []
+    chest = m.bone("shell_chest", "chest", (0, 38, -11))
+    chest.box((0, 36.5, -11.6), (22, 14, 2), "shell", rot=[-6, 0, 0])                    # a breastplate over the chest
+    chest.box((0, 44.4, -11.9), (16, 3, 3), "shell", rot=[-6, 0, 0])                     # its collar ridge
+    for x in (-7.5, 7.5):
+        chest.spike((x, 40.0, -12.4), (0.1 if x > 0 else -0.1, 0.35, -1.0), 5, 3, "shell", segs=[1.0])
+    upper.append("shell_chest")
+    back = m.bone("shell_back", "chest", (0, 44, 13))
+    back.box((0, 43.0, 13.2), (22, 15, 2), "shell")                                     # a shield over the back
+    for x in (-6.0, 0.0, 6.0):
+        back.spike((x, 46.0, 14.0), (0, 0.45, 1.0), 6 if x == 0 else 5, 3, "shell", segs=[1.0])
+    upper.append("shell_back")
+    for s, nm in ((-1, "right"), (1, "left")):
+        sh = m.bone(f"shell_{nm}_shoulder", f"{nm}_arm", (19.5 * s, 57, 1))
+        sh.box((21.0 * s, 57.6, 1.0), (15, 3, 16), "shell", rot=[0, 0, -14 * s])          # a pauldron over the boulder
+        sh.box((27.4 * s, 53.0, 1.0), (3, 8, 15), "shell", rot=[0, 0, -20 * s])
+        sh.spike((22.0 * s, 59.0, 1.0), (0.45 * s, 1.0, 0.05), 6, 3, "shell", segs=[0.6, 0.4])
+        upper.append(f"shell_{nm}_shoulder")
+    for s, nm in ((-1, "right"), (1, "left")):
+        th = m.bone(f"shell_{nm}_thigh", f"{nm}_leg", (8 * s, 18, -6))
+        th.box((8.2 * s, 17.0, -7.4), (12, 9, 2), "shell", rot=[-8, 0, 0])               # a tasset over the thigh
+        th.box((14.6 * s, 15.0, 1.0), (2, 9, 12), "shell")
+    for s, nm in ((-1, "right"), (1, "left")):
+        fa = m.bone(f"shell_{nm}_forearm", f"{nm}_forearm", (26 * s, 20, 0.5))
+        fa.box((27.2 * s, 19.0, 0.5), (2, 14, 14), "shell")                              # a vambrace over the forearm
+        fa.spike((28.0 * s, 22.0, 0.5), (1.0 * s, 0.6, 0), 6, 3, "shell", segs=[0.6, 0.4])
+        upper.append(f"shell_{nm}_forearm")
+    m.shift_bones(upper, (0, 3, 0))
+
 
 # =============================================================================== shaders
 
@@ -277,6 +319,36 @@ def shade_obsidian(ctx, flame=False):
         rgb[edge] = LAVA[3]
         glow = hot | edge
     return rgb, 255, glow
+
+
+CRYING = palette("#3a0b7a", "#5c17b8", "#8a2be2", "#b05cff", "#d9a8ff")
+
+
+def shade_shell(ctx):
+    """The obsidian shell: glassy black-violet obsidian in big facets, crying violet tears running down it, and a thin
+    glow of the lava under it in the cracks between its facets."""
+    p = ctx.p
+    f1, f2, cid = worley(p, 0.16, 131)
+    d = f2 - f1
+    v = 0.38 + (cid - 0.5) * 0.3 + (fbm(p, 0.25, 2, 133) - 0.5) * 0.2
+    v += np.clip(d, 0, 0.25) * 0.6                                                      # raised facets
+    if ctx.face not in ("up", "down"):
+        v += np.where(ctx.s < 0.35, 0.12, -0.04)                                        # a glassy sheen down one side
+    v += edge_term(ctx, 0.28, 0.12, 0.08) - ctx.ao * 0.4
+    rgb = ramp(OBSID, v)
+    sheen = (_th(ctx, 132) > 0.97)
+    rgb[sheen] = OBSID[-1]
+    # crying tears: thin violet streaks running down the side faces from a few sources
+    tears = np.zeros(ctx.N, dtype=bool)
+    if ctx.face not in ("up", "down"):
+        col = np.floor((p[:, 0] + p[:, 2]) * 1.3)
+        src = hash3(col, np.zeros_like(col), np.zeros_like(col), 134) > 0.8
+        run = fbm(p * np.array([1, 0.15, 1]), 0.4, 2, 135) > 0.52
+        tears = src & run
+    rgb[tears] = ramp(CRYING, 0.5 + (fbm(p, 0.5, 2, 136)[tears] - 0.5) * 0.8)
+    crack = (d < 0.035) & (fbm(p, 0.1, 2, 137) > 0.55) & ~tears
+    rgb[crack] = LAVA[3]
+    return rgb, 255, tears | crack
 
 
 def shade_furnace(ctx):
@@ -429,6 +501,8 @@ SHADERS = {
     "molten": shade_molten,
     "molten_spike": lambda c: shade_molten(c, spike=True),
     "fist_plate": lambda c: shade_magma_rock(c, seams=0.12, crack_w=0.04, crack_f=0.28),
+    # the obsidian shell (obsidian_shell)
+    "shell": shade_shell,
 }
 
 # =============================================================================== animations
@@ -600,20 +674,26 @@ def anim_death():
     return c
 
 
+# The bones this model spins on purpose, spared by the Euler check before every export (titanlib.euler_check): none.
+SPINS = ()
+
+
 def clips():
-    return [anim_idle(), anim_walk(), anim_meteor(), anim_eruption(), anim_flame_breath(), anim_lava_pool(),
-            anim_phase(), anim_death()]
+    """The 2.0 set (magma_titan_anims.py): base loops per stage, scenes, one clip per attack, plus the 1.x "phase". The
+    other 1.x clips above stay as reference, unexported."""
+    import magma_titan_anims
+    return magma_titan_anims.clips()
 
 
 POSES = [
-    ("idle", [0.0, 1.5]),
-    ("walk", [0.0, 0.4, 0.8, 1.2]),
-    ("attack.meteor", [0.4, 0.75, 1.2]),
-    ("attack.eruption", [0.7, 1.0, 1.4]),
-    ("attack.flame_breath", [0.5, 0.8, 1.6]),
-    ("attack.lava_pool", [0.55, 0.8, 1.1]),
-    ("phase", [0.4, 0.75, 1.0, 1.6]),
-    ("death", [0.3, 1.1, 1.8, 2.4]),
+    ("idle_p3", [0.0, 0.4, 0.8]),
+    ("walk_p2", [0.0, 0.34, 0.68, 1.0]),
+    ("attack.meteor", [0.4, 0.8, 1.2]),
+    ("attack.eruption", [0.7, 0.85, 1.2]),
+    ("attack.magma_fist", [0.5, 0.75, 1.0]),
+    ("attack.cataclysm", [0.7, 0.85, 2.3]),
+    ("intro", [0.0, 0.8, 2.6, 4.4]),
+    ("death", [1.2, 3.0, 4.0, 5.2]),
 ]
 
 

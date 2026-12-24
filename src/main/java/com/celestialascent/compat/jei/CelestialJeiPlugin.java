@@ -3,7 +3,8 @@ package com.celestialascent.compat.jei;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.boss.BossSummons;
-import com.celestialascent.boss.SummonAltarBlock;
+import com.celestialascent.boss.ascension.AscensionItems;
+import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.station.StationBlock;
 import com.celestialascent.core.station.StationMenu;
@@ -16,17 +17,19 @@ import com.celestialascent.economy.Professions;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.guide.Guide;
 import com.celestialascent.stars.Stars;
-import com.celestialascent.titans.Titans;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.helpers.IGuiHelper;
+import mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter;
+import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.recipe.transfer.IRecipeTransferInfo;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.IRecipeTransferRegistration;
+import mezz.jei.api.registration.ISubtypeRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
@@ -87,6 +90,7 @@ public final class CelestialJeiPlugin implements IModPlugin {
         IGuiHelper gui = registration.getJeiHelpers().getGuiHelper();
         stationBlocks().forEach((type, block) -> registration.addRecipeCategories(new StationCategory(gui, type, block)));
         registration.addRecipeCategories(new SummonCategory(gui));
+        registration.addRecipeCategories(new AscensionCategory(gui));
         for (Profession p : professions()) registration.addRecipeCategories(new TradeCategory(gui, p.name(), p.workstation().get()));
     }
 
@@ -100,6 +104,7 @@ public final class CelestialJeiPlugin implements IModPlugin {
             registration.addRecipes(StationCategory.type(type), examples);
         }
         registration.addRecipes(SummonCategory.TYPE, BossSummons.all());
+        registration.addRecipes(AscensionCategory.TYPE, AscensionCategory.recipes());
         for (Profession p : professions()) registration.addRecipes(TradeCategory.type(p.name()), Professions.displays(p.profession()));
 
         info(registration, Economy.COINS.values().stream().map(c -> new ItemStack(c.get())).toList(), "coins");
@@ -120,6 +125,31 @@ public final class CelestialJeiPlugin implements IModPlugin {
                 net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.SPLASH_POTION, com.celestialascent.weapons.Consumables.STEADFAST_POTION),
                 net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.LINGERING_POTION, com.celestialascent.weapons.Consumables.STEADFAST_POTION)),
                 "steadfast");
+        // B2a: the Ascension items. Each boss's splitter and each boss and tier's trophy is an item of its own to JEI
+        // (registerItemSubtypes), so every one of them carries its page, the plain ones too.
+        info(registration, List.of(new ItemStack(AscensionItems.SEAL.get())), "ascension_seal");
+        List<ItemStack> splitters = new ArrayList<>();
+        splitters.add(new ItemStack(AscensionItems.SPLITTER.get()));
+        splitters.addAll(AscensionCategory.splitters(1));
+        info(registration, splitters, "ascension_splitter");
+        List<ItemStack> trophies = new ArrayList<>();
+        trophies.add(new ItemStack(AscensionItems.TROPHY_ITEM.get()));
+        for (AscensionTier t : AscensionCategory.recipes()) trophies.addAll(AscensionCategory.trophies(t));
+        info(registration, trophies, "ascension_trophy");
+        // B2b: the Trial's items. Each rush trophy (rush and tier) is an item of its own to JEI (registerItemSubtypes), so
+        // every one carries the page, the plain one too; the Trial Altar's recipe shows by itself.
+        info(registration, List.of(new ItemStack(com.celestialascent.trial.TrialItems.TRIAL_STAR.get())), "trial_star");
+        // C1: the Spark of the First, stage V's cost.
+        info(registration, List.of(new ItemStack(com.celestialascent.ascendant.Ascendant.SPARK_OF_THE_FIRST.get())), "spark_of_the_first");
+        List<ItemStack> rushTrophies = new ArrayList<>();
+        rushTrophies.add(new ItemStack(com.celestialascent.trial.TrialItems.RUSH_TROPHY_ITEM.get()));
+        for (com.celestialascent.trial.Rush r : com.celestialascent.trial.Rush.values()) {
+            for (AscensionTier t : AscensionTier.values()) rushTrophies.add(com.celestialascent.trial.TrialItems.rushTrophy(r, t));
+        }
+        info(registration, rushTrophies, "rush_trophy");
+        info(registration, List.of(new ItemStack(com.celestialascent.trial.TrialItems.TRIAL_ALTAR.get())), "trial_altar");
+        // B3a: the Zenith Sigil (its recipe shows by itself).
+        info(registration, List.of(new ItemStack(com.celestialascent.ascendant.Ascendant.ZENITH_SIGIL.get())), "zenith_sigil");
         // The Celestial Crystal belongs to the trade city update; look it up so this builds without it.
         Optional<Item> crystal = BuiltInRegistries.ITEM.getOptional(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "celestial_crystal"));
         crystal.ifPresent(item -> info(registration, List.of(new ItemStack(item)), "celestial_crystal"));
@@ -132,12 +162,58 @@ public final class CelestialJeiPlugin implements IModPlugin {
     @Override
     public void registerRecipeCatalysts(IRecipeCatalystRegistration registration) {
         stationBlocks().forEach((type, block) -> registration.addRecipeCatalyst(block, StationCategory.type(type)));
-        for (var altar : Titans.ALTARS.values()) registration.addRecipeCatalyst(altar.get(), SummonCategory.TYPE);
-        registration.addRecipeCatalyst(Empire.PYLON.get(), SummonCategory.TYPE);
-        registration.addRecipeCatalyst(Empire.THRONE.get(), SummonCategory.TYPE);
-        for (Supplier<? extends Block> altar : SummonAltarBlock.ALL) registration.addRecipeCatalyst(altar.get(), SummonCategory.TYPE);
-        registration.addRecipeCatalyst(com.celestialascent.abyss.Abyss.ABYSSAL_BEACON.get(), SummonCategory.TYPE);
+        // The summoning blocks (BossSummons.summoningBlocks: the beacon is the Void Sovereign's, the Ascension Altar the
+        // First Ascendant's) serve the summon page and, as a tier is chosen there, the ascension page.
+        for (ItemLike block : BossSummons.summoningBlocks()) {
+            registration.addRecipeCatalyst(block, SummonCategory.TYPE);
+            registration.addRecipeCatalyst(block, AscensionCategory.TYPE);
+        }
+        registration.addRecipeCatalyst(AscensionItems.SEAL.get(), AscensionCategory.TYPE);
         for (Profession p : professions()) registration.addRecipeCatalyst(p.workstation().get(), TradeCategory.type(p.name()));
+    }
+
+    /**
+     * Each boss's splitter, and each boss and tier's trophy, as an item of its own (B2a): JEI lists the splitters the
+     * creative tab shows, one per boss, and a lookup on one finds its own boss's pages. A plain splitter or trophy (no
+     * boss) is the item.
+     * B2b: each rush trophy too, by the rush and tier its block-state component carries (the 20 the creative tab shows).
+     */
+    @Override
+    public void registerItemSubtypes(ISubtypeRegistration registration) {
+        ISubtypeInterpreter<ItemStack> byBoss = new ISubtypeInterpreter<>() {
+            @Override
+            public Object getSubtypeData(ItemStack stack, UidContext context) {
+                ResourceLocation boss = AscensionItems.bossOf(stack);
+                if (boss == null) return null;
+                Integer tier = stack.get(AscensionItems.TIER.get());
+                return tier == null ? boss.toString() : boss + "/" + tier;
+            }
+
+            @Override
+            public String getLegacyStringSubtypeInfo(ItemStack stack, UidContext context) {
+                Object data = getSubtypeData(stack, context);
+                return data == null ? "" : data.toString();
+            }
+        };
+        registration.registerSubtypeInterpreter(AscensionItems.SPLITTER.get(), byBoss);
+        registration.registerSubtypeInterpreter(AscensionItems.TROPHY_ITEM.get(), byBoss);
+        // B2b: a rush trophy's rush and tier (its block-state component); one without a rush is the plain item.
+        registration.registerSubtypeInterpreter(com.celestialascent.trial.TrialItems.RUSH_TROPHY_ITEM.get(), new ISubtypeInterpreter<>() {
+            @Override
+            public Object getSubtypeData(ItemStack stack, UidContext context) {
+                var props = stack.get(net.minecraft.core.component.DataComponents.BLOCK_STATE);
+                if (props == null) return null;
+                com.celestialascent.trial.Rush rush = props.get(com.celestialascent.trial.RushTrophyBlock.RUSH);
+                Integer tier = props.get(com.celestialascent.trial.RushTrophyBlock.TIER);
+                return rush == null ? null : rush.key() + "/" + (tier == null ? 1 : tier);
+            }
+
+            @Override
+            public String getLegacyStringSubtypeInfo(ItemStack stack, UidContext context) {
+                Object data = getSubtypeData(stack, context);
+                return data == null ? "" : data.toString();
+            }
+        });
     }
 
     @Override

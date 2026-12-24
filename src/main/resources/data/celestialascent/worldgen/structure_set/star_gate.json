@@ -2,6 +2,14 @@
   "structures": [
     {
       "structure": "celestialascent:star_gate",
+      "weight": 90
+    },
+    {
+      "structure": "celestialascent:star_gate_medium",
+      "weight": 9
+    },
+    {
+      "structure": "celestialascent:star_gate_compact",
       "weight": 1
     }
   ],
@@ -9,6 +17,10 @@
     "type": "minecraft:random_spread",
     "spacing": 26,
     "separation": 10,
-    "salt": 715263001
+    "salt": 715263001,
+    "exclusion_zone": {
+      "other_set": "celestialascent:ruined_capital",
+      "chunk_count": 8
+    }
   }
 }

@@ -1,0 +1,23 @@
+{
+  "fallback": "minecraft:empty",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/star_gate/wing_path_a",
+        "processors": "celestialascent:ruins/star_gate/path",
+        "projection": "terrain_matching"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/star_gate/wing_path_b",
+        "processors": "celestialascent:ruins/star_gate/path",
+        "projection": "terrain_matching"
+      }
+    }
+  ]
+}

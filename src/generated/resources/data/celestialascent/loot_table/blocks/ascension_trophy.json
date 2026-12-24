@@ -1,0 +1,26 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "bonus_rolls": 0.0,
+      "entries": [
+        {
+          "type": "minecraft:item",
+          "functions": [
+            {
+              "function": "minecraft:copy_components",
+              "include": [
+                "celestialascent:ascension_boss",
+                "celestialascent:ascension_tier"
+              ],
+              "source": "block_entity"
+            }
+          ],
+          "name": "celestialascent:ascension_trophy"
+        }
+      ],
+      "rolls": 1.0
+    }
+  ],
+  "random_sequence": "celestialascent:blocks/ascension_trophy"
+}

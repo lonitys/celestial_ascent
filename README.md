@@ -147,7 +147,7 @@ Both can be rebound under *Options → Controls → Celestial Ascent*.
 
 ## Config (`config/celestialascent-common.toml`)
 
-You can tune boss health and damage, how much health bosses gain per extra player (default +50% each), the share of damage a player must deal to get loot, Abyss crumble speed, the emerald→coin rate, the weakness and resistance multipliers and how long Celestial Oil lasts (`combat.*`), ProjectE EMC repair, whether new players get the codex, and the existing-world options (`buildIntoExploredLand`, `checkRadiusChunks`, `avoidChunksVisitedMinutes`).
+You can tune boss health and damage, how much health bosses gain per extra player (default +20% each, which the difficulty preset scales; a file from before 2.0 that still holds the old 0.5 moves to 0.2 once, so a modpack that ships 0.5 on purpose sets `perPlayerMigrated = true`), the share of damage a player must deal to get loot, Abyss crumble speed, the emerald→coin rate, the weakness and resistance multipliers and how long Celestial Oil lasts (`combat.*`), ProjectE EMC repair, whether new players get the codex, and the existing-world options (`buildIntoExploredLand`, `checkRadiusChunks`, `avoidChunksVisitedMinutes`).
 
 ## Development
 

@@ -1366,6 +1366,21 @@
         "type": "projecte:item",
         "emc_value": 64,
         "id": "celestialascent:abyssal_stone"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 10000000,
+        "id": "celestialascent:ascension_splitter"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 500000000,
+        "id": "celestialascent:trial_star"
+      },
+      {
+        "type": "projecte:item",
+        "emc_value": 600000000,
+        "id": "celestialascent:spark_of_the_first"
       }
     ]
   }

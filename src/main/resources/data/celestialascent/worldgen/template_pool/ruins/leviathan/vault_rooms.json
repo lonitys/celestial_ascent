@@ -1,0 +1,14 @@
+{
+  "fallback": "celestialascent:ruins/leviathan/vault_caps",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/leviathan/vault_orrery",
+        "processors": "celestialascent:ruins/leviathan/vault",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

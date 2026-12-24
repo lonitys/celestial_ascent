@@ -300,13 +300,15 @@ public final class WeaponShowcase {
         }, "hud_steadfast_inventory", 0, 0, CameraType.FIRST_PERSON));
         STEPS.add(new Showcase.Step(5, p -> Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
         // ---- the four enchantments at work on a frost titan that has just changed stage
-        STEPS.add(new Showcase.Step(30, p -> {
+        // 80 ticks: Stage Breaker's window opens when the stage change's 70-tick transition scene ends.
+        STEPS.add(new Showcase.Step(80, p -> {
             cmd(p, CLEAR);
             cmd(p, "gamemode creative");
             CelestialBoss boss = Titans.FROST_TITAN.get().create(p.serverLevel());
             boss.moveTo(0.5, 200, 8.5, 180, 0);
             boss.setYBodyRot(180);
             boss.setYHeadRot(180);
+            boss.skipIntro();
             p.serverLevel().addFreshEntity(boss);
             boss.setHealth(boss.getMaxHealth() * 0.6f); // stage II on its next tick
             enchantBoss = boss;
@@ -383,6 +385,46 @@ public final class WeaponShowcase {
             Minecraft.getInstance().execute(() -> Minecraft.getInstance().setScreen(null));
         }, null, 0, 0, CameraType.FIRST_PERSON));
         if (net.neoforged.fml.ModList.get().isLoaded("jei")) jei();
+    }
+
+    /**
+     * C1: each tier's three weapons at stages III, IV and V on stands (seen from the side, as the stages I to III lineups),
+     * and the wall of every sprite at every stage I to V in item frames (rows: tiers; columns: kind and stage, a gap
+     * between the kinds; 17 columns from x 9 to -7, so the camera stands farther back than for the old wall).
+     */
+    static void c1Build() {
+        step(40, null, 0, 0, "kill @e[type=!minecraft:player]", "time set 6000", "weather clear");
+        for (String tier : TIERS) {
+            List<String> cmds = new ArrayList<>(List.of(CLEAR));
+            for (int k = 0; k < 3; k++) {
+                for (int st = 3; st <= 5; st++) {
+                    double z = -6.4 + (k * 3 + st - 3) * 1.6;
+                    cmds.add(stand(4, z, tier, KINDS[k], st, tier.equals("titan") && k < 2 ? "frost" : null));
+                }
+            }
+            cmds.add("tp @s -2.9 201.6 0 -90 9");
+            step(50, "c1_weapons_lineup_" + tier, -90, 9, cmds.toArray(String[]::new));
+        }
+        STEPS.add(new Showcase.Step(60, p -> {
+            cmd(p, CLEAR);
+            cmd(p, "kill @e[type=item_frame]");
+            cmd(p, "fill -10 199 9 12 206 9 minecraft:smooth_quartz");
+            for (int t = 0; t < TIERS.length; t++) {
+                for (int k = 0; k < 3; k++) {
+                    for (int st = 1; st <= 5; st++) {
+                        int x = 9 - (k * 6 + st - 1);
+                        String el = TIERS[t].equals("titan") && k < 2 ? "frost" : null;
+                        cmd(p, frame(x, 205 - t, 8, item(TIERS[t] + "_" + KINDS[k], st, el)));
+                    }
+                }
+            }
+            cmd(p, "tp @s 1 202.6 1.4 0 4");
+        }, "c1_weapons_wall", 0, 4, CameraType.FIRST_PERSON));
+        STEPS.add(new Showcase.Step(10, p -> {
+            cmd(p, "kill @e[type=item_frame]");
+            cmd(p, "fill -10 199 9 12 206 9 minecraft:air");
+            cmd(p, "fill -10 199 9 12 199 9 minecraft:polished_deepslate");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
     }
 
     private static CelestialBoss enchantBoss;

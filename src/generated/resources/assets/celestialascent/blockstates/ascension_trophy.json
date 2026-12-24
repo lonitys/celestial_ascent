@@ -1,0 +1,64 @@
+{
+  "variants": {
+    "facing=east,tier=2": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 90
+    },
+    "facing=east,tier=3": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 90
+    },
+    "facing=east,tier=4": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 90
+    },
+    "facing=east,tier=5": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 90
+    },
+    "facing=north,tier=2": {
+      "model": "celestialascent:block/ascension_trophy"
+    },
+    "facing=north,tier=3": {
+      "model": "celestialascent:block/ascension_trophy"
+    },
+    "facing=north,tier=4": {
+      "model": "celestialascent:block/ascension_trophy"
+    },
+    "facing=north,tier=5": {
+      "model": "celestialascent:block/ascension_trophy"
+    },
+    "facing=south,tier=2": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 180
+    },
+    "facing=south,tier=3": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 180
+    },
+    "facing=south,tier=4": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 180
+    },
+    "facing=south,tier=5": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 180
+    },
+    "facing=west,tier=2": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 270
+    },
+    "facing=west,tier=3": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 270
+    },
+    "facing=west,tier=4": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 270
+    },
+    "facing=west,tier=5": {
+      "model": "celestialascent:block/ascension_trophy",
+      "y": 270
+    }
+  }
+}

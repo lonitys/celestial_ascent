@@ -55,17 +55,30 @@ public final class SiteCheck {
     }
 
     /**
-     * Ground height at a column, ignoring trees and plants: the first free block above soil, stone or water.
-     * Loads the chunk (level heights read as the world bottom for unloaded chunks), so only call it for land that exists.
+     * Ground height at a column, ignoring trees and plants: the first free block above soil, stone or water (ice with
+     * water under it is water: a frozen lake is no land). Loads the chunk (level heights read as the world bottom for
+     * unloaded chunks), so only call it for land that exists.
      */
     public static int groundY(ServerLevel level, int x, int z, boolean[] water) {
+        return groundY(level, x, z, water, false);
+    }
+
+    /**
+     * {@link #groundY(ServerLevel, int, int, boolean[])}; with {@code throughWater} the first free block above the solid
+     * ground under the water (a ruin whose floor goes on the sea bed), still marking the column as water.
+     */
+    public static int groundY(ServerLevel level, int x, int z, boolean[] water, boolean throughWater) {
         LevelChunk chunk = level.getChunk(x >> 4, z >> 4);
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(x, chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z & 15), z);
         while (p.getY() > level.getMinBuildHeight()) {
             BlockState s = level.getBlockState(p);
-            if (!s.getFluidState().isEmpty()) {
+            boolean wet = !s.getFluidState().isEmpty()
+                    || s.is(BlockTags.ICE) && !level.getBlockState(p.below()).getFluidState().isEmpty();
+            if (wet) {
                 if (water != null) water[0] = true;
-                break;
+                if (!throughWater) break;
+                p.move(0, -1, 0);
+                continue;
             }
             if (s.isAir() || s.canBeReplaced() || s.is(BlockTags.LEAVES) || s.is(BlockTags.LOGS) || s.is(Blocks.BAMBOO)
                     || s.is(Blocks.CACTUS) || s.is(Blocks.SUGAR_CANE) || s.is(Blocks.BROWN_MUSHROOM_BLOCK) || s.is(Blocks.RED_MUSHROOM_BLOCK)
@@ -106,7 +119,7 @@ public final class SiteCheck {
      * Blocks between the bottom of each structure and the ground it stands on (the negative start height of
      * its jigsaw definition). Structures not listed (in water or at a fixed height) get no terrain blending.
      */
-    private static final Map<String, Integer> GROUND_OFFSET = Map.of("frost_shrine", 3, "storm_shrine", 3, "ruined_capital", 5,
+    private static final Map<String, Integer> GROUND_OFFSET = Map.of("storm_shrine", 3, "ruined_capital", 5,
             "star_gate", 4, "trade_city", 0, "trade_city_desert", 0, "trade_city_savanna", 0, "trade_city_taiga", 0, "trade_city_snowy", 0);
 
     /**
@@ -115,13 +128,49 @@ public final class SiteCheck {
      */
     static boolean isCity(Holder<Structure> structure, StructureStart start) {
         String id = structure.unwrapKey().map(k -> k.location().getPath()).orElse("");
-        return id.startsWith("trade_city") && !start.getPieces().isEmpty();
+        // A ruin complex (Ruins 2.0) is built the same way: a rigid core first, paths that follow the ground, the rest.
+        return (id.startsWith("trade_city") || structure.value() instanceof com.celestialascent.ruins.RuinStructure) && !start.getPieces().isEmpty();
+    }
+
+    /** Blocks between the bottom of the core (or the structure) and its ground layer, or empty for none known. */
+    private static java.util.Optional<Integer> groundOffset(Holder<Structure> structure) {
+        if (structure.value() instanceof com.celestialascent.ruins.RuinStructure ruin) {
+            return ruin.site().fixedY().isPresent() || ruin.site().water() != com.celestialascent.ruins.SiteRules.Water.DRY
+                    ? java.util.Optional.empty() : java.util.Optional.of(ruin.groundLevel());
+        }
+        String id = structure.unwrapKey().map(k -> k.location().getPath()).orElse("");
+        return java.util.Optional.ofNullable(GROUND_OFFSET.get(id));
+    }
+
+    /**
+     * Blocks between the bottom of the core (or the structure) and its floor layer, for the height correction: a ruin's
+     * ground level wherever it stands (dry, on the shore or under water), none at a fixed height. Unlike
+     * {@link #groundOffset}, which also decides the terrain blending (dry land only).
+     */
+    public static java.util.Optional<Integer> floorOffset(Holder<Structure> structure) {
+        if (structure.value() instanceof com.celestialascent.ruins.RuinStructure ruin) {
+            return ruin.site().fixedY().isPresent() ? java.util.Optional.empty() : java.util.Optional.of(ruin.groundLevel());
+        }
+        return groundOffset(structure);
+    }
+
+    /** Whether a ruin's floor goes on the solid ground under water (its site level is ground and it may stand in water). */
+    static boolean floorUnderWater(Holder<Structure> structure) {
+        return structure.value() instanceof com.celestialascent.ruins.RuinStructure ruin && ruin.site().water() != com.celestialascent.ruins.SiteRules.Water.DRY
+                && ruin.site().level() == com.celestialascent.ruins.SiteRules.Level.GROUND;
     }
 
     static java.util.Optional<Integer> groundLevel(Holder<Structure> structure, BoundingBox box) {
-        String id = structure.unwrapKey().map(k -> k.location().getPath()).orElse("");
-        Integer off = GROUND_OFFSET.get(id);
-        return off == null ? java.util.Optional.empty() : java.util.Optional.of(box.minY() + off);
+        return groundOffset(structure).map(off -> box.minY() + off);
+    }
+
+    private static boolean fixedHeight(Holder<Structure> structure, String id) {
+        return FIXED_HEIGHT.contains(id) || structure.value() instanceof com.celestialascent.ruins.RuinStructure r && r.site().fixedY().isPresent();
+    }
+
+    private static boolean inWater(Holder<Structure> structure, String id) {
+        return IN_WATER.contains(id) || structure.value() instanceof com.celestialascent.ruins.RuinStructure r
+                && r.site().water() != com.celestialascent.ruins.SiteRules.Water.DRY;
     }
 
     /** The structure's box plus the blended margin and a little more: no player build may be in here. */
@@ -141,7 +190,7 @@ public final class SiteCheck {
      * Checks the spot of {@code start}. Loads the existing chunks it covers. On OK, {@code dy} moves the
      * structure from the generator's terrain height to the real ground (players may have dug or built up).
      */
-    static Site evaluate(ServerLevel level, Holder<Structure> structure, StructureStart start, boolean ignorePlayers) {
+    public static Site evaluate(ServerLevel level, Holder<Structure> structure, StructureStart start, boolean ignorePlayers) {
         BoundingBox box = start.getBoundingBox();
         String id = structure.unwrapKey().map(k -> k.location().getPath()).orElse("");
         boolean city = isCity(structure, start);
@@ -168,7 +217,7 @@ public final class SiteCheck {
         // Only checked where the land exists: measuring a missing chunk would generate it.
         var center = core.getCenter();
         if (Retrogen.chunkState(level, new ChunkPos(center.getX() >> 4, center.getZ() >> 4)) == Retrogen.ChunkState.FULL) {
-            int groundCenter = FIXED_HEIGHT.contains(id) ? center.getY() : groundY(level, center.getX(), center.getZ(), null);
+            int groundCenter = fixedHeight(structure, id) ? center.getY() : groundY(level, center.getX(), center.getZ(), null);
             if (!structure.value().biomes().contains(level.getBiome(new BlockPos(center.getX(), groundCenter, center.getZ())))) {
                 return Site.of(Result.WRONG_BIOME, "wrong biome");
             }
@@ -195,30 +244,33 @@ public final class SiteCheck {
 
         int dy = 0;
         String terrain = "fixed height";
-        if (!FIXED_HEIGHT.contains(id)) {
+        if (!fixedHeight(structure, id)) {
             // Terrain: sample the footprint every 4 blocks.
             List<Integer> heights = new ArrayList<>();
             int water = 0;
+            // A ruin in water measures what its site rule measured: the sea bed (level ground) or the water's top (surface).
+            boolean bed = floorUnderWater(structure);
             for (int x = core.minX(); x <= core.maxX(); x += 4) {
                 for (int z = core.minZ(); z <= core.maxZ(); z += 4) {
                     if (!level.hasChunk(x >> 4, z >> 4)) continue;
                     boolean[] w = {false};
-                    heights.add(groundY(level, x, z, w));
+                    heights.add(groundY(level, x, z, w, bed));
                     if (w[0]) water++;
                 }
             }
             if (heights.isEmpty()) return Site.of(Result.DEFER, "no loaded ground to measure");
             int[] h = heights.stream().mapToInt(Integer::intValue).sorted().toArray();
             int median = h[h.length / 2];
-            if (!IN_WATER.contains(id)) {
+            if (!inWater(structure, id)) {
                 if (water > heights.size() * 0.35) return Site.of(Result.BLOCKED, "too much water");
                 int spread = h[(int) (h.length * 0.9)] - h[(int) (h.length * 0.1)];
                 if (spread > 14) return Site.of(Result.BLOCKED, "ground too uneven (" + spread + " blocks)");
             }
             var gen = level.getChunkSource().getGenerator();
             int generated = gen.getFirstFreeHeight(center.getX(), center.getZ(), Heightmap.Types.WORLD_SURFACE_WG, level, level.getChunkSource().randomState());
-            // A city's core has its ground layer at a known height above its bottom; others stand where the generator put them.
-            dy = city ? median - (core.minY() + GROUND_OFFSET.getOrDefault(id, 0) + 1) : median - generated;
+            // A city's (or ruin's) core has its floor layer at a known height above its bottom (a ruin's in water too: it goes
+            // on the sea bed or the water's top as measured); others stand where the generator put them.
+            dy = city ? median - (core.minY() + floorOffset(structure).orElse(0) + 1) : median - generated;
             terrain = "ground " + h[0] + ".." + h[h.length - 1] + ", median " + median;
         }
 

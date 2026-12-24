@@ -33,6 +33,7 @@ public final class BossAiTests {
         p.setGameMode(GameType.SURVIVAL);
         p.moveTo(h.absoluteVec(new Vec3(8, 1, 4)));
         CelestialBoss boss = h.spawn(type, new BlockPos(8, 1, 11));
+        boss.skipIntro(); // the fight, not the intro scene
         Set<String> seen = new HashSet<>();
         for (int t = 1; t <= 400; t++) {
             int tick = t;
@@ -77,14 +78,17 @@ public final class BossAiTests {
         p.setGameMode(GameType.SURVIVAL);
         p.moveTo(h.absoluteVec(new Vec3(8, 1, 4)));
         CelestialBoss boss = h.spawn(type, new BlockPos(8, 1, 11));
+        boss.skipIntro();
         h.runAfterDelay(2, () -> boss.setHealth(boss.getMaxHealth() * 0.2f));
-        h.runAfterDelay(60, () -> {
+        // The stage change's transition scene runs 70 ticks (from tick 3); the ultimate is forced after it.
+        h.runAfterDelay(80, () -> {
             h.assertTrue(boss.phase() == 2, "boss evolved to stage 3");
             h.assertTrue(boss.stageName() != null, "stage 3 has a name");
+            boss.setTarget(p); // without a target on its next tick the boss would end the attack (a known flake)
             boss.forceAttack(attack, p);
         });
-        h.runAfterDelay(62, () -> h.assertTrue(boss.currentAttack() != null && boss.currentAttack().id.equals(attack), attack + " is running"));
-        for (int t = 61; t <= 200; t++) {
+        h.runAfterDelay(82, () -> h.assertTrue(boss.currentAttack() != null && boss.currentAttack().id.equals(attack), attack + " is running"));
+        for (int t = 81; t <= 220; t++) {
             h.runAfterDelay(t, () -> {
                 p.setHealth(p.getMaxHealth());
                 p.removeAllEffects();
@@ -93,21 +97,21 @@ public final class BossAiTests {
                 if (boss.isAlive()) boss.setTarget(p);
             });
         }
-        h.runAfterDelay(202, () -> {
+        h.runAfterDelay(222, () -> {
             h.assertTrue(boss.isAlive(), "boss survived its own ultimate");
             CoreTests.cleanUp(h, boss, p);
             h.succeed();
         });
     }
 
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_ultimates") public static void frostUltimate(GameTestHelper h) { ultimate(h, Titans.FROST_TITAN.get(), "absolute_zero"); }
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_ultimates") public static void tideUltimate(GameTestHelper h) { ultimate(h, Titans.TIDE_TITAN.get(), "tsunami"); }
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_ultimates") public static void stormUltimate(GameTestHelper h) { ultimate(h, Titans.STORM_TITAN.get(), "tempest"); }
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_ultimates") public static void magmaUltimate(GameTestHelper h) { ultimate(h, Titans.MAGMA_TITAN.get(), "cataclysm"); }
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_ultimates") public static void sentinelUltimate(GameTestHelper h) { ultimate(h, Empire.SENTINEL.get(), "overload"); }
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_ultimates") public static void colossusUltimate(GameTestHelper h) { ultimate(h, Empire.COLOSSUS.get(), "gravity_well"); }
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_ultimates") public static void seraphUltimate(GameTestHelper h) { ultimate(h, Stars.SERAPH.get(), "crystal_choir"); }
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_ultimates") public static void leviathanUltimate(GameTestHelper h) { ultimate(h, Stars.LEVIATHAN.get(), "devour"); }
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_ultimates") public static void heraldUltimate(GameTestHelper h) { ultimate(h, Stars.HERALD.get(), "supernova"); }
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 260, batch = "boss_ultimates") public static void sovereignUltimate(GameTestHelper h) { ultimate(h, Abyss.VOID_SOVEREIGN.get(), "unmaking"); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 280, batch = "boss_ultimates") public static void frostUltimate(GameTestHelper h) { ultimate(h, Titans.FROST_TITAN.get(), "absolute_zero"); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 280, batch = "boss_ultimates") public static void tideUltimate(GameTestHelper h) { ultimate(h, Titans.TIDE_TITAN.get(), "tsunami"); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 280, batch = "boss_ultimates") public static void stormUltimate(GameTestHelper h) { ultimate(h, Titans.STORM_TITAN.get(), "tempest"); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 280, batch = "boss_ultimates") public static void magmaUltimate(GameTestHelper h) { ultimate(h, Titans.MAGMA_TITAN.get(), "cataclysm"); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 280, batch = "boss_ultimates") public static void sentinelUltimate(GameTestHelper h) { ultimate(h, Empire.SENTINEL.get(), "overload"); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 280, batch = "boss_ultimates") public static void colossusUltimate(GameTestHelper h) { ultimate(h, Empire.COLOSSUS.get(), "gravity_well"); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 280, batch = "boss_ultimates") public static void seraphUltimate(GameTestHelper h) { ultimate(h, Stars.SERAPH.get(), "crystal_choir"); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 280, batch = "boss_ultimates") public static void leviathanUltimate(GameTestHelper h) { ultimate(h, Stars.LEVIATHAN.get(), "devour"); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 280, batch = "boss_ultimates") public static void heraldUltimate(GameTestHelper h) { ultimate(h, Stars.HERALD.get(), "supernova"); }
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 280, batch = "boss_ultimates") public static void sovereignUltimate(GameTestHelper h) { ultimate(h, Abyss.VOID_SOVEREIGN.get(), "unmaking"); }
 }

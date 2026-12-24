@@ -463,136 +463,9 @@ SHADERS = {
 }
 
 # =============================================================================== animations
+# The 2.0 clips live in sentinel_construct_anims.py. "phase" (1.x) stays: the AI's grounding pulse falls back to it.
 LEGS = [("right_leg", "right_shin"), ("left_leg", "left_shin")]
 FEET = ["right_foot", "left_foot"]
-
-
-def hover_pauldrons(c, T, amp=1.1, turns=0):
-    for k, (s, nm) in enumerate(sides()):
-        c.f(f"{nm}_pauldron", "position", lambda t, k=k: (0, amp * math.sin(TAU * t / T + k * 2.1), 0))
-        c.f(f"{nm}_pauldron", "rotation", lambda t, k=k, s=s: (2.5 * math.sin(TAU * t / T + 1 + k), 360 * turns * t / T * -s,
-                                                               3 * math.sin(TAU * t / T + k * 2.1 + 0.8) * s))
-
-
-def anim_idle():
-    T = 3.2
-    c = Clip("idle", T, loop=True)
-    w = lambda t, ph=0.0: math.sin(TAU * t / T + ph)
-    hover_pauldrons(c, T)
-    c.f("torso", "rotation", lambda t: (1.5 * w(t), 0, 0))
-    c.f("torso", "position", lambda t: (0, 0.25 * w(t), 0))
-    for s, nm in sides():
-        c.f(f"{nm}_arm", "rotation", lambda t, s=s: (2 * w(t, 0.6), 0, (2.5 + 1.2 * w(t, 0.3)) * -s))
-        c.f(f"{nm}_forearm", "rotation", lambda t: (-6 - 2 * w(t, 1.0), 0, 0))
-    c.f("eye", "scale", lambda t: (1 + 0.06 * w(t * 2, 0.0),) * 3)
-    c.f("visor_top", "position", lambda t: (0, 0.25 * w(t, 1.2), 0))
-    c.f("visor_bottom", "position", lambda t: (0, -0.25 * w(t, 1.2), 0))
-    c.f("masts", "rotation", lambda t: (1.2 * w(t, 2.0), 0, 0))
-    return c
-
-
-def anim_walk():
-    T = 1.6
-    c = Clip("walk", T, loop=True)
-    ph = lambda t: TAU * t / T
-    A = 24.0
-    for s, nm in sides():
-        sg = 1 if nm == "right" else -1
-        c.f(f"{nm}_leg", "rotation", lambda t, sg=sg: (-A * sg * math.sin(ph(t)), 0, 0))
-        c.f(f"{nm}_shin", "rotation", lambda t, sg=sg: (32 * max(0.0, sg * math.cos(ph(t))) ** 1.5, 0, 0))
-        c.f(f"{nm}_foot", "rotation", lambda t, sg=sg: (A * sg * math.sin(ph(t)) * 0.6 - 18 * max(0.0, sg * math.cos(ph(t))) ** 1.5, 0, 0))
-        c.f(f"{nm}_arm", "rotation", lambda t, sg=sg, s=s: (18 * sg * math.sin(ph(t)), 0, 3 * -s))
-        c.f(f"{nm}_forearm", "rotation", lambda t, sg=sg: (-10 - 8 * max(0.0, -sg * math.sin(ph(t))), 0, 0))
-    c.f("body", "position", lambda t: (0, -1.1 + 1.1 * math.cos(2 * ph(t)), 0))
-    c.f("body", "rotation", lambda t: (0, 0, 2.2 * math.sin(ph(t))))
-    c.f("torso", "rotation", lambda t: (5 + 1.5 * math.cos(2 * ph(t)), 6 * math.sin(ph(t)), -1.5 * math.sin(ph(t))))
-    for k, (s, nm) in enumerate(sides()):
-        c.f(f"{nm}_pauldron", "position", lambda t, k=k: (0, 0.9 * math.cos(2 * ph(t) - 1.2) + 0.6, 0.8))
-        c.f(f"{nm}_pauldron", "rotation", lambda t, s=s: (4 * math.cos(2 * ph(t) - 1.2), 0, 3 * math.sin(ph(t) - 1.0)))
-    c.f("eye", "scale", lambda t: (1.0, 1.0, 1.0))
-    c.f("masts", "rotation", lambda t: (3 * math.cos(2 * ph(t) - 0.8), 0, 0))
-    return c
-
-
-def anim_laser():
-    L = 1.8
-    c = Clip("attack.laser", L)
-    hover_pauldrons(c, L, amp=0.6)
-    c.rot("torso", [(0, (0, 0, 0)), (0.42, (-12, 0, 0), "io"), (0.52, (9, 0, 0), "snap"), (1.55, (7, 0, 0)), (1.8, (0, 0, 0), "io")])
-    c.f("torso", "rotation", lambda t: (tremor(t, 0.5, 0.56, 1.5, 1.6, 0.9, 26), tremor(t, 0.5, 0.56, 1.5, 1.6, 0.6, 21, 2), 0))
-    c.pos("body", [(0, (0, 0, 0)), (0.42, (0, -1.0, 1.0)), (0.52, (0, -2.0, 0.5), "snap"), (1.55, (0, -2.0, 0.8)), (1.8, (0, 0, 0))])
-    knee_bend(c, lambda t: 1.0 * env(t, 0, 0.42, 0.45, 0.52) + 2.0 * env(t, 0.45, 0.52, 1.55, 1.8), THIGH, SHIN, LEGS, FEET)
-    for s, nm in sides():
-        c.rot(f"{nm}_arm", [(0, (0, 0, 0)), (0.42, (20, 0, -s * 28)), (0.52, (-18, 0, -s * 14), "snap"),
-                            (1.55, (-16, 0, -s * 12)), (1.8, (0, 0, 0))])
-        c.rot(f"{nm}_forearm", [(0, (0, 0, 0)), (0.42, (-50, 0, 0)), (0.52, (-24, 0, 0), "snap"), (1.55, (-26, 0, 0)), (1.8, (0, 0, 0))])
-        c.pos(f"{nm}_pauldron", [(0, (0, 0, 0)), (0.42, (1.2 * s, 1.5, 0)), (0.52, (2.5 * s, 2.5, 1), "snap"), (1.55, (2.4 * s, 2.2, 1)),
-                                 (1.8, (0, 0, 0))])
-        c.rot(f"{nm}_pauldron", [(0, (0, 0, 0)), (0.52, (0, 0, -18 * s), "snap"), (1.55, (0, 0, -16 * s)), (1.8, (0, 0, 0))])
-    c.scl("eye", [(0, (1, 1, 1)), (0.42, (1.3, 1.3, 1.3), "in"), (0.5, (1.0, 1.0, 1.0)), (0.56, (1.55, 1.55, 1.4), "snap"),
-                  (1.55, (1.5, 1.5, 1.4)), (1.8, (1, 1, 1))])
-    c.f("eye", "scale", lambda t: (1 + 0.06 * math.sin(t * 70) * env(t, 0.55, 0.6, 1.5, 1.55),) * 3)
-    c.pos("visor_top", [(0, (0, 0, 0)), (0.42, (0, 1.6, 0)), (0.52, (0, 2.2, 0), "snap"), (1.55, (0, 2.2, 0)), (1.8, (0, 0, 0))])
-    c.pos("visor_bottom", [(0, (0, 0, 0)), (0.42, (0, -1.4, 0)), (0.52, (0, -2.0, 0), "snap"), (1.55, (0, -2.0, 0)), (1.8, (0, 0, 0))])
-    c.rot("masts", [(0, (0, 0, 0)), (0.42, (-8, 0, 0)), (0.52, (12, 0, 0), "snap"), (1.55, (10, 0, 0)), (1.8, (0, 0, 0))])
-    return c
-
-
-def anim_stomp():
-    L = 1.4
-    c = Clip("attack.stomp", L)
-    hover_pauldrons(c, L, amp=0.5)
-    c.rot("right_leg", [(0, (0, 0, 0)), (0.55, (-86, 0, 6), "out"), (0.68, (-88, 0, 6)), (0.8, (-22, 0, 2), "in3"),
-                        (1.0, (-22, 0, 2)), (1.4, (0, 0, 0), "io")])
-    c.rot("right_shin", [(0, (0, 0, 0)), (0.55, (84, 0, 0), "out"), (0.68, (80, 0, 0)), (0.8, (18, 0, 0), "in3"), (1.0, (18, 0, 0)),
-                         (1.4, (0, 0, 0))])
-    c.rot("right_foot", [(0, (0, 0, 0)), (0.55, (8, 0, 0)), (0.8, (4, 0, 0), "in3"), (1.4, (0, 0, 0))])
-    c.pos("body", [(0, (0, 0, 0)), (0.55, (0, 1.2, 1.5), "out"), (0.68, (0, 1.4, 1.5)), (0.8, (0, -2.5, -1.0), "in3"),
-                   (1.0, (0, -2.2, -1.0)), (1.4, (0, 0, 0), "io")])
-    c.f("body", "position", lambda t: (0, tremor(t, 0.8, 0.82, 0.92, 1.05, 0.5, 30), 0))
-    c.rot("body", [(0, (0, 0, 0)), (0.55, (0, 0, -5), "out"), (0.8, (0, 0, 1), "in3"), (1.4, (0, 0, 0))])
-    c.rot("torso", [(0, (0, 0, 0)), (0.55, (-12, 0, 0), "out"), (0.68, (-14, 0, 0)), (0.8, (16, 0, 0), "in3"), (1.0, (14, 0, 0)),
-                    (1.4, (0, 0, 0), "io")])
-    # support leg keeps the planted foot under the body
-    c.rot("left_leg", [(0, (0, 0, 0)), (0.55, (4, 0, -3), "out"), (0.8, (-14, 0, -2), "in3"), (1.0, (-14, 0, -2)), (1.4, (0, 0, 0))])
-    c.rot("left_shin", [(0, (0, 0, 0)), (0.55, (0, 0, 0)), (0.8, (28, 0, 0), "in3"), (1.0, (26, 0, 0)), (1.4, (0, 0, 0))])
-    c.rot("left_foot", [(0, (0, 0, 0)), (0.55, (-4, 0, 3)), (0.8, (-14, 0, 2), "in3"), (1.0, (-12, 0, 2)), (1.4, (0, 0, 0))])
-    for s, nm in sides():
-        c.rot(f"{nm}_arm", [(0, (0, 0, 0)), (0.55, (-30, 0, -s * 38), "out"), (0.68, (-32, 0, -s * 40)),
-                            (0.8, (14, 0, -s * 10), "in3"), (1.0, (12, 0, -s * 8)), (1.4, (0, 0, 0))])
-        c.rot(f"{nm}_forearm", [(0, (0, 0, 0)), (0.55, (-55, 0, 0), "out"), (0.8, (-8, 0, 0), "in3"), (1.4, (0, 0, 0))])
-        c.pos(f"{nm}_pauldron", [(0, (0, 0, 0)), (0.55, (0.5 * s, 2.0, 0)), (0.8, (0, -1.5, 0), "in3"), (0.95, (0, 1.0, 0), "out"),
-                                 (1.4, (0, 0, 0))])
-    c.scl("eye", [(0, (1, 1, 1)), (0.55, (1.15, 1.15, 1.15)), (0.8, (1.35, 1.35, 1.3), "snap"), (1.4, (1, 1, 1))])
-    c.rot("masts", [(0, (0, 0, 0)), (0.55, (-6, 0, 0)), (0.8, (14, 0, 0), "in3"), (1.0, (-4, 0, 0)), (1.4, (0, 0, 0))])
-    return c
-
-
-def anim_charge():
-    L = 1.3
-    c = Clip("attack.charge", L)
-    hover_pauldrons(c, L, amp=0.4)
-    c.pos("body", [(0, (0, 0, 0)), (0.28, (0, -2.0, 2.5), "io"), (0.4, (0, -1.0, -9.0), "snap"), (0.75, (0, -1.4, -10.0)),
-                   (1.3, (0, 0, 0), "io")])
-    knee_bend(c, lambda t: 2.0 * env(t, 0.0, 0.28, 0.3, 0.42), THIGH, SHIN, LEGS, FEET)
-    c.rot("torso", [(0, (0, 0, 0)), (0.28, (14, 0, 0)), (0.4, (28, 10, 0), "snap"), (0.75, (26, 8, 0)), (1.3, (0, 0, 0), "io")])
-    c.rot("right_leg", [(0, (0, 0, 0)), (0.28, (0, 0, 0)), (0.4, (-34, 0, 0), "snap"), (0.75, (-30, 0, 0)), (1.3, (0, 0, 0))])
-    c.rot("right_shin", [(0, (0, 0, 0)), (0.4, (22, 0, 0), "snap"), (0.75, (20, 0, 0)), (1.3, (0, 0, 0))])
-    c.rot("right_foot", [(0, (0, 0, 0)), (0.4, (12, 0, 0), "snap"), (0.75, (10, 0, 0)), (1.3, (0, 0, 0))])
-    c.rot("left_leg", [(0, (0, 0, 0)), (0.28, (0, 0, 0)), (0.4, (30, 0, 0), "snap"), (0.75, (28, 0, 0)), (1.3, (0, 0, 0))])
-    c.rot("left_shin", [(0, (0, 0, 0)), (0.4, (14, 0, 0), "snap"), (0.75, (12, 0, 0)), (1.3, (0, 0, 0))])
-    c.rot("left_foot", [(0, (0, 0, 0)), (0.4, (-36, 0, 0), "snap"), (0.75, (-34, 0, 0)), (1.3, (0, 0, 0))])
-    # shoulder bash: right side leads, left arm pulls back
-    c.rot("right_arm", [(0, (0, 0, 0)), (0.28, (30, 0, 8)), (0.4, (-62, 20, 14), "snap"), (0.75, (-58, 18, 12)), (1.3, (0, 0, 0))])
-    c.rot("right_forearm", [(0, (0, 0, 0)), (0.28, (-40, 0, 0)), (0.4, (-20, 0, 0), "snap"), (1.3, (0, 0, 0))])
-    c.rot("left_arm", [(0, (0, 0, 0)), (0.28, (34, 0, -10)), (0.4, (40, -10, -14), "snap"), (0.75, (38, -8, -12)), (1.3, (0, 0, 0))])
-    c.rot("left_forearm", [(0, (0, 0, 0)), (0.28, (-50, 0, 0)), (0.4, (-30, 0, 0), "snap"), (1.3, (0, 0, 0))])
-    c.pos("right_pauldron", [(0, (0, 0, 0)), (0.28, (0, 0, 2)), (0.4, (1, -1, -4), "snap"), (0.75, (1, -1, -3.5)), (1.3, (0, 0, 0))])
-    c.rot("right_pauldron", [(0, (0, 0, 0)), (0.4, (22, 0, 8), "snap"), (0.75, (20, 0, 6)), (1.3, (0, 0, 0))])
-    c.pos("left_pauldron", [(0, (0, 0, 0)), (0.4, (0, 1, 3), "snap"), (0.75, (0, 1, 3)), (1.3, (0, 0, 0))])
-    c.scl("eye", [(0, (1, 1, 1)), (0.28, (1.2, 1.2, 1.2)), (0.4, (1.35, 1.35, 1.3), "snap"), (0.8, (1.25, 1.25, 1.2)), (1.3, (1, 1, 1))])
-    c.rot("masts", [(0, (0, 0, 0)), (0.28, (-6, 0, 0)), (0.4, (22, 0, 0), "snap"), (0.75, (18, 0, 0)), (1.3, (0, 0, 0))])
-    return c
 
 
 def anim_phase():
@@ -617,56 +490,28 @@ def anim_phase():
     return c
 
 
-def anim_death():
-    L = 2.8
-    c = Clip("death", L, loop="hold")
-    # jolt, shudder, knees buckle, kneels, slumps; the eye shutters closed and the pauldrons drop
-    c.rot("torso", [(0, (0, 0, 0)), (0.25, (-16, 0, 0), "out"), (1.0, (-8, 0, 5)), (1.7, (24, 0, 6), "io"), (2.3, (38, 0, 8), "io"),
-                    (2.8, (38, 0, 8))])
-    c.f("torso", "rotation", lambda t: (tremor(t, 0.2, 0.3, 1.0, 1.3, 2.5, 20), tremor(t, 0.2, 0.3, 1.0, 1.3, 2.0, 17, 2), 0))
-    drop = tl.Track([(0, 0.0), (1.1, 0.0), (1.75, 10.0, "in"), (1.9, 9.4, "out"), (2.05, 10.0, "in"), (2.8, 10.0)])
-    c.f("body", "position", lambda t: (0, -float(drop(t)), -0.5 * float(drop(t)) / 10))
-    kneel = lambda t: min(1.0, float(drop(t)) / 10.0)
-    for s, nm in sides():
-        sg = 1 if nm == "right" else -1
-        c.f(f"{nm}_leg", "rotation", lambda t, sg=sg: (-12 * kneel(t) * (1 if sg > 0 else 0.4), 0, -4 * sg * kneel(t)))
-        c.f(f"{nm}_shin", "rotation", lambda t, sg=sg: (92 * kneel(t), 0, 0))
-        c.f(f"{nm}_foot", "rotation", lambda t: (-40 * kneel(t), 0, 0))
-        c.rot(f"{nm}_arm", [(0, (0, 0, 0)), (0.25, (-30, 0, -s * 30), "out"), (1.0, (-10, 0, -s * 10)),
-                            (1.8, (-26, 0, -s * 6)), (2.3, (-40, 0, -s * 4)), (2.8, (-40, 0, -s * 4))])
-        c.rot(f"{nm}_forearm", [(0, (0, 0, 0)), (0.25, (-40, 0, 0)), (1.0, (-10, 0, 0)), (2.3, (-6, 0, 0)), (2.8, (-6, 0, 0))])
-        c.pos(f"{nm}_pauldron", [(0, (0, 0, 0)), (0.25, (1.5 * s, 2.0, 0), "out"), (0.9, (1.0 * s, 1.0, 0)),
-                                 (1.6, (4.0 * s, -26.0, 4.0), "in"), (1.75, (4.0 * s, -24.5, 4.0), "out"), (1.9, (4.0 * s, -26.0, 4.0), "in"),
-                                 (2.8, (4.0 * s, -26.0, 4.0))])
-        c.rot(f"{nm}_pauldron", [(0, (0, 0, 0)), (0.9, (0, 0, 10 * s)), (1.6, (-30, 25 * s, 70 * s), "in"), (2.8, (-30, 25 * s, 70 * s))])
-    c.f("eye", "scale", lambda t: ((1 + 0.25 * math.sin(t * 55) * env(t, 0.1, 0.2, 1.4, 1.8)) * (1 - 0.6 * tl.ease("io", (t - 1.6) / 1.0)),) * 3)
-    c.pos("visor_top", [(0, (0, 0, 0)), (0.25, (0, 1.8, 0)), (1.4, (0, 1.0, 0)), (2.4, (0, -2.6, 0), "io"), (2.8, (0, -2.6, 0))])
-    c.pos("visor_bottom", [(0, (0, 0, 0)), (0.25, (0, -1.6, 0)), (1.4, (0, -1.0, 0)), (2.4, (0, 2.2, 0), "io"), (2.8, (0, 2.2, 0))])
-    c.rot("head", [(0, (0, 0, 0)), (1.6, (0, 0, 0)), (2.4, (0, 0, -14), "io"), (2.8, (0, 0, -14))])
-    c.pos("head", [(0, (0, 0, 0)), (1.6, (0, 0, 0)), (2.4, (0, -1.5, -0.5), "io"), (2.8, (0, -1.5, -0.5))])
-    c.rot("masts", [(0, (0, 0, 0)), (0.25, (-12, 0, 0)), (1.2, (6, 0, 0)), (2.3, (30, 0, 0), "io"), (2.8, (30, 0, 0))])
-    return c
-
-
 def clips():
-    return [anim_idle(), anim_walk(), anim_laser(), anim_stomp(), anim_charge(), anim_phase(), anim_death()]
+    """The 2.0 set (sentinel_construct_anims.py): base loops per stage, scenes, one clip per attack, plus the 1.x "phase"."""
+    import sentinel_construct_anims
+    return sentinel_construct_anims.clips()
 
 
 POSES = [
-    ("idle", [0.0, 0.8, 1.6]),
+    ("idle_p3", [0.0, 0.4, 0.8]),
     ("walk", [0.0, 0.4, 0.8, 1.2]),
     ("attack.laser", [0.3, 0.45, 0.8, 1.7]),
-    ("attack.stomp", [0.3, 0.6, 0.8, 1.1]),
-    ("attack.charge", [0.25, 0.4, 0.7, 1.1]),
-    ("phase", [0.5, 0.8, 1.3]),
-    ("death", [0.25, 1.2, 1.8, 2.8]),
+    ("attack.sweep_laser", [0.6, 0.8, 1.2, 1.6]),
+    ("attack.self_repair", [0.4, 1.0, 3.0]),
+    ("intro", [0.0, 1.1, 2.0, 4.6]),
+    ("death", [1.5, 3.2, 4.6, 5.0]),
 ]
-HERO = ("attack.laser", 0.8)
+HERO = ("attack.laser", 0.6)
 
 
 def main():
     m = build_model()
     geo, rgba, glow, anims = tl.build(NAME, m, SHADERS, clips(), visible=(4, 4, 1.6))
+    import sentinel_construct_anims
     if "--preview" in sys.argv:
         print(fx.preview_rest(NAME, geo, rgba, glow, HITBOX))
         print(fx.preview_pose(NAME, geo, rgba, glow, anims, HERO[0], HERO[1]))

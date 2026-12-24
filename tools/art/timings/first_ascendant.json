@@ -1,0 +1,403 @@
+{
+  "boss": "first_ascendant",
+  "fullAnimationSet": true,
+  "lookStages": 5,
+  "blend": {
+    "main": 5,
+    "attack": 4
+  },
+  "lead": {
+    "attack": 4,
+    "scene": 6
+  },
+  "scenes": {
+    "intro": {
+      "cinematic": 120,
+      "veteran": 40
+    },
+    "transition": {
+      "cinematic": 70,
+      "plain": 30
+    },
+    "transitionByStage": {
+      "5": {
+        "cinematic": 140,
+        "plain": 60
+      }
+    },
+    "death": {
+      "cinematic": 140,
+      "plain": 80
+    },
+    "stagger": 50,
+    "maxSpeed": 2.0
+  },
+  "attacks": [
+    {
+      "id": "crown_combo",
+      "clip": "attack.crown_combo",
+      "windup": 14,
+      "active": 22,
+      "recovery": 12,
+      "duration": 48,
+      "impact": 14,
+      "stages": [1, 2, 3, 4],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "ascendant_lunge",
+      "clip": "attack.ascendant_lunge",
+      "windup": 16,
+      "active": 6,
+      "recovery": 14,
+      "duration": 36,
+      "impact": 16,
+      "stages": [1, 2, 3, 4],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "verdict",
+      "clip": "attack.verdict",
+      "windup": 22,
+      "active": 4,
+      "recovery": 18,
+      "duration": 44,
+      "impact": 22,
+      "stages": [1, 2, 3, 4],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "riposte_stance",
+      "clip": "attack.riposte_stance",
+      "windup": 8,
+      "active": 30,
+      "recovery": 12,
+      "duration": 50,
+      "impact": 8,
+      "stages": [1, 2, 3, 4],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "elemental_cascade",
+      "clip": "attack.elemental_cascade",
+      "windup": 20,
+      "active": 26,
+      "recovery": 12,
+      "duration": 58,
+      "impact": 20,
+      "stages": [1],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "elemental_wave",
+      "clip": "attack.elemental_wave",
+      "windup": 18,
+      "active": 6,
+      "recovery": 14,
+      "duration": 38,
+      "impact": 18,
+      "stages": [1],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "blink_chain",
+      "clip": "attack.blink_chain",
+      "windup": 24,
+      "active": 22,
+      "recovery": 16,
+      "duration": 62,
+      "impact": 24,
+      "stages": [2],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "imperial_lance",
+      "clip": "attack.imperial_lance",
+      "windup": 18,
+      "active": 26,
+      "recovery": 12,
+      "duration": 56,
+      "impact": 18,
+      "stages": [2],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "starfall",
+      "clip": "attack.starfall",
+      "windup": 16,
+      "active": 30,
+      "recovery": 12,
+      "duration": 58,
+      "impact": 16,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "star_crescent",
+      "clip": "attack.star_crescent",
+      "windup": 16,
+      "active": 18,
+      "recovery": 12,
+      "duration": 46,
+      "impact": 16,
+      "stages": [3],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "void_grasp",
+      "clip": "attack.void_grasp",
+      "windup": 12,
+      "active": 42,
+      "recovery": 14,
+      "duration": 68,
+      "impact": 12,
+      "stages": [4],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "void_rift",
+      "clip": "attack.void_rift",
+      "windup": 20,
+      "active": 4,
+      "recovery": 16,
+      "duration": 40,
+      "impact": 20,
+      "stages": [4],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "wing_gale",
+      "clip": "attack.wing_gale",
+      "windup": 16,
+      "active": 4,
+      "recovery": 16,
+      "duration": 36,
+      "impact": 16,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "crown_dive",
+      "clip": "attack.crown_dive",
+      "windup": 28,
+      "active": 4,
+      "recovery": 24,
+      "duration": 56,
+      "impact": 28,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "shadow_echo",
+      "clip": "attack.shadow_echo",
+      "windup": 16,
+      "active": 4,
+      "recovery": 12,
+      "duration": 32,
+      "impact": 16,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "four_realm_beam",
+      "clip": "attack.four_realm_beam",
+      "windup": 20,
+      "active": 41,
+      "recovery": 20,
+      "duration": 81,
+      "impact": 20,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "elemental_cascade_giant",
+      "clip": "attack.elemental_cascade_giant",
+      "windup": 24,
+      "active": 32,
+      "recovery": 14,
+      "duration": 70,
+      "impact": 24,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "starfall_giant",
+      "clip": "attack.starfall_giant",
+      "windup": 18,
+      "active": 30,
+      "recovery": 14,
+      "duration": 62,
+      "impact": 18,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "blink_chain_giant",
+      "clip": "attack.blink_chain_giant",
+      "windup": 20,
+      "active": 24,
+      "recovery": 18,
+      "duration": 62,
+      "impact": 20,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "void_grasp_giant",
+      "clip": "attack.void_grasp_giant",
+      "windup": 14,
+      "active": 62,
+      "recovery": 16,
+      "duration": 92,
+      "impact": 14,
+      "stages": [5],
+      "ultimate": false,
+      "chainSkipsWindup": false
+    },
+    {
+      "id": "final_ascension",
+      "clip": "attack.final_ascension",
+      "windup": 180,
+      "active": 14,
+      "recovery": 30,
+      "duration": 224,
+      "impact": 180,
+      "stages": [5],
+      "ultimate": true,
+      "chainSkipsWindup": false
+    }
+  ],
+  "combos": [
+    {
+      "id": "ascendant_onslaught",
+      "links": ["ascendant_lunge", "crown_combo", "verdict"],
+      "fromStage": 1
+    },
+    {
+      "id": "ascended_onslaught",
+      "links": ["wing_gale", "crown_dive"],
+      "fromStage": 5
+    }
+  ],
+  "points": {
+    "walk_speed": [50.3555947136564, 50.3555947136564, 50.3555947136564, 50.3555947136564, 50.3555947136564],
+    "stage_size": [1.0, 1.0, 1.0, 1.0, 3.0],
+    "flight_floor": [2.0]
+  },
+  "beats": {
+    "attack.crown_combo": {
+      "strikes": [14, 24, 34]
+    },
+    "attack.riposte_stance": {
+      "counter": [37]
+    },
+    "attack.blink_chain": {
+      "blinks": [24, 34, 44]
+    },
+    "attack.imperial_lance": {
+      "pulses": [18, 30, 42]
+    },
+    "attack.starfall": {
+      "waves": [16, 30, 44]
+    },
+    "attack.star_crescent": {
+      "catch": [32]
+    },
+    "attack.void_grasp": {
+      "slash": [52]
+    },
+    "attack.crown_dive": {
+      "rise": [14],
+      "plunge": [22]
+    },
+    "attack.four_realm_beam": {
+      "quarters": [20, 30, 40, 50]
+    },
+    "attack.final_ascension": {
+      "rise": [20],
+      "waves": [180, 192]
+    },
+    "attack.elemental_cascade_giant": {
+      "circles": [24, 34, 44, 54]
+    },
+    "attack.starfall_giant": {
+      "waves": [18, 32, 46]
+    },
+    "attack.blink_chain_giant": {
+      "blinks": [20, 30, 40]
+    },
+    "attack.void_grasp_giant": {
+      "slash": [74]
+    },
+    "phase5": {
+      "plates": [10],
+      "lift": [36],
+      "grow": [40],
+      "sky": [100]
+    }
+  },
+  "cutPops": {
+    "attack.ascendant_lunge": ["stagger", "phase3", "phase4", "death"],
+    "attack.blink_chain": ["stagger", "phase2", "phase3", "phase4", "phase5", "death"],
+    "attack.blink_chain_giant": ["stagger"],
+    "attack.crown_combo": ["stagger", "phase2", "phase4", "phase5", "death"],
+    "attack.elemental_cascade": ["stagger", "phase4"],
+    "attack.elemental_cascade_giant": ["stagger", "death"],
+    "attack.elemental_wave": ["stagger", "phase4", "phase5"],
+    "attack.final_ascension": ["stagger", "death"],
+    "attack.four_realm_beam": ["stagger"],
+    "attack.imperial_lance": ["stagger", "phase3", "phase4", "phase5", "death"],
+    "attack.riposte_stance": ["stagger", "phase4", "phase5"],
+    "attack.star_crescent": ["stagger", "phase3", "phase4", "phase5", "death"],
+    "attack.starfall": ["phase5", "death"],
+    "attack.verdict": ["stagger", "phase2", "phase3", "phase4", "phase5", "death"],
+    "attack.void_grasp": ["stagger", "phase4", "phase5"],
+    "attack.void_grasp_giant": ["stagger"],
+    "attack.void_rift": ["stagger", "phase4"],
+    "phase": ["phase2", "phase4", "phase5", "death"],
+    "stagger": ["phase4"]
+  },
+  "cutMargin": 1,
+  "tierThreeStages": {
+    "attack.crown_combo": [1, 2, 3, 4],
+    "attack.ascendant_lunge": [1, 2, 3, 4],
+    "attack.verdict": [1, 2, 3, 4],
+    "attack.riposte_stance": [1, 2, 3, 4],
+    "attack.elemental_cascade": [1],
+    "attack.elemental_wave": [1],
+    "attack.blink_chain": [1, 2],
+    "attack.imperial_lance": [1, 2],
+    "attack.starfall": [2, 3],
+    "attack.star_crescent": [2, 3],
+    "attack.void_grasp": [3, 4],
+    "attack.void_rift": [3, 4],
+    "attack.wing_gale": [5],
+    "attack.crown_dive": [5],
+    "attack.shadow_echo": [5],
+    "attack.four_realm_beam": [5],
+    "attack.elemental_cascade_giant": [5],
+    "attack.starfall_giant": [5],
+    "attack.blink_chain_giant": [5],
+    "attack.void_grasp_giant": [5],
+    "attack.final_ascension": [5]
+  }
+}

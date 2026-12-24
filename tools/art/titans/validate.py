@@ -13,28 +13,75 @@ from PIL import Image
 import geo_preview as gp
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.append(os.path.dirname(HERE))  # tools/art, for the shared animkit
+from animkit import check as anim_check, contract, family, timings  # noqa: E402
 ASSETS = os.path.abspath(os.path.join(HERE, "..", "..", "..", "src", "main", "resources", "assets", "celestialascent"))
 
 COMMON_ANIMS = {"idle": 3.0, "walk": 1.6, "death": 2.8, "phase": 2.0}
+# A titan converted to the 2.0 set is found by its timings file (tools/art/timings/<titan>.json says fullAnimationSet,
+# as the bosses' validate.py decides it): its attack and scene clips are checked against the timings (animkit.contract),
+# and its spec's "common" gives only the base loops' lengths, all six of them.
+LOOPS_2 = ("idle", "idle_p2", "idle_p3", "walk", "walk_p2", "walk_p3")
 TITANS = {
     "frost_titan": {
+        # the 2.0 set (frost_titan_anims.py): the loops' lengths are the art's; every attack clip lasts its attack and
+        # the scene clips their scene, as the timings file says (animkit.contract), and attacks start and end on the
+        # base pose of the lowest stage they run in
         "hitbox": (2.0, 4.0), "legs": True,
-        "anims": {"attack.slam": 1.5, "attack.ice_spikes": 1.5, "attack.frost_breath": 2.5, "attack.blizzard": 3.0},
+        "common": {"idle": 3.6, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 0.85, "walk_p2": 1.0, "walk_p3": 1.2,
+                   "phase": 2.0},
+        "anims": {},
     },
     "tide_titan": {
+        # the 2.0 set (tide_titan_anims.py), as for the Frost Titan: the loops' lengths here, the rest from the timings
         "hitbox": (2.0, 4.2), "legs": True,
-        "anims": {"attack.trident_throw": 1.5, "attack.tidal_wave": 2.0, "attack.whirlpool": 3.0, "attack.water_jet": 2.0},
+        "common": {"idle": 3.2, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 0.8, "walk_p2": 0.95, "walk_p3": 1.15,
+                   "phase": 2.0},
+        "anims": {},
     },
     "storm_titan": {
+        # the 2.0 set (storm_titan_anims.py), as for the Frost Titan: the loops' lengths here, the rest from the timings
         "hitbox": (2.2, 4.5), "legs": False,
-        "anims": {"attack.lightning_call": 2.0, "attack.wind_gust": 1.5, "attack.thunder_clap": 1.5, "attack.storm_dash": 1.2},
+        "common": {"idle": 3.0, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 1.6, "walk_p2": 1.4, "walk_p3": 1.2,
+                   "phase": 2.0},
+        "anims": {},
     },
     "magma_titan": {
+        # the 2.0 set (magma_titan_anims.py), as for the Frost Titan: the loops' lengths here, the rest from the timings
         "hitbox": (2.4, 4.6), "legs": True,
-        "anims": {"attack.meteor": 2.5, "attack.eruption": 1.8, "attack.flame_breath": 2.5, "attack.lava_pool": 1.5},
+        # bones shown and hidden in the fight (MagmaTitan.SHELL_BONES), counted apart from the base cubes
+        "toggled": ("shell_",),
+        "common": {"idle": 3.0, "idle_p2": 2.4, "idle_p3": 1.6, "walk": 0.95, "walk_p2": 1.1, "walk_p3": 0.9,
+                   "phase": 2.0},
+        "anims": {},
     },
 }
-LOOPING = {"idle", "walk"}
+# Boss minions (boss/BossMinion): their own animation contract (client.MinionRenderer), fewer cubes.
+MINIONS = {
+    "frost_shardling": {
+        "hitbox": (0.8, 1.25), "legs": True, "cubes": (25, 70),
+        "common": {"idle": 2.4, "walk": 1.0, "death": 1.0},
+        "anims": {"attack": 0.9, "spawn": 1.0},
+    },
+    "brine_crawler": {
+        "hitbox": (0.95, 0.7), "legs": True, "cubes": (25, 70),
+        "common": {"idle": 2.0, "walk": 0.8, "death": 1.0},
+        "anims": {"attack": 0.9, "spawn": 1.0},
+    },
+    "storm_wisp": {
+        # flies: a vortex instead of legs, "fly" for its move loop
+        "hitbox": (0.7, 0.9), "legs": False, "cubes": (25, 70),
+        "common": {"idle": 2.0, "fly": 1.0, "death": 1.0},
+        "anims": {"attack": 0.9, "spawn": 1.0},
+    },
+    "magma_brood": {
+        "hitbox": (0.9, 0.6), "legs": True, "cubes": (25, 70),
+        "common": {"idle": 2.0, "walk": 0.8, "death": 1.0},
+        "anims": {"attack": 0.9, "spawn": 1.0},
+    },
+}
+LOOPING = {"idle", "walk", "idle_p2", "idle_p3", "walk_p2", "walk_p3", "fly"}
+ONCE = {"phase", "spawn", "intro", "phase2", "phase3", "stagger"}
 
 
 class Report:
@@ -94,7 +141,7 @@ def check_titan(name, spec, R):
     if len(set(names)) != len(names):
         R.err(f"{name}: duplicate bone names")
     bmap = {b["name"]: b for b in bones}
-    required = {"root", "body", "head", "right_arm", "left_arm"}
+    required = {"root", "body", "head", "right_arm", "left_arm"}  # "head" also turns with the look direction
     required |= {"right_leg", "left_leg"} if spec["legs"] else {"vortex"}
     for r in sorted(required - set(names)):
         R.err(f"{name}: missing required bone '{r}'")
@@ -131,14 +178,33 @@ def check_titan(name, spec, R):
             guard += 1
         return False
 
+    toggle_prefixes = tuple(spec.get("toggled", ()))
+
+    def in_toggled(bone):
+        """True for parts a boss shows and hides in a fight (CelestialBoss.toggledBones): the bone or one of its parents
+        starts with one of its spec's "toggled" prefixes (the Magma Titan's "shell_": its obsidian shell)."""
+        if not toggle_prefixes:
+            return False
+        cur, guard = bone, 0
+        while cur is not None and guard < 64:
+            if cur["name"].startswith(toggle_prefixes):
+                return True
+            cur = bmap.get(cur.get("parent"))
+            guard += 1
+        return False
+
     ncubes = 0
     nstage = 0
+    ntoggled = 0
     occupancy = np.zeros((th, tw), dtype=np.int16)
     for b in bones:
         staged = in_stage(b)
+        toggled = in_toggled(b)
         for c in b.get("cubes", []):
             if staged:
                 nstage += 1
+            elif toggled:
+                ntoggled += 1
             else:
                 ncubes += 1
             if not (is_vec3(c.get("origin")) and is_vec3(c.get("size"))):
@@ -157,10 +223,13 @@ def check_titan(name, spec, R):
     over = int((occupancy > 1).sum())
     if over:
         R.warn(f"{name}: {over} texture pixels shared by more than one face")
-    if not (40 <= ncubes <= 120):
-        R.err(f"{name}: {ncubes} base cubes (want 40-120)")
+    lo_c, hi_c = spec.get("cubes", (40, 120))
+    if not (lo_c <= ncubes <= hi_c):
+        R.err(f"{name}: {ncubes} base cubes (want {lo_c}-{hi_c})")
     if nstage > 70:
         R.err(f"{name}: {nstage} stage cubes (want at most 70)")
+    if ntoggled > 40:
+        R.err(f"{name}: {ntoggled} toggled cubes (want at most 40)")
     head = bmap.get("head")
     if head and head.get("rotation") and any(head["rotation"]):
         R.warn(f"{name}: head bone has a rest rotation {head['rotation']} (look-at code may overwrite it)")
@@ -194,8 +263,16 @@ def check_titan(name, spec, R):
     if anim.get("format_version") != "1.8.0":
         R.err(f"{name}: animation format_version {anim.get('format_version')}")
     anims = anim.get("animations", {})
-    want = dict(COMMON_ANIMS)
+    tm = timings.load(name) if timings.exists(name) else None
+    converted = tm is not None and tm.converted
+    want = dict(spec.get("common", COMMON_ANIMS))
     want.update(spec["anims"])
+    if converted:
+        fixed = contract.expected_lengths(tm)
+        want = {an: L for an, L in want.items() if an not in fixed}   # the timings fix these
+        for an in LOOPS_2:
+            if an not in want:
+                R.err(f"{name}: converted (its timings say fullAnimationSet): give its loop '{an}' a length in 'common'")
     for an, length in want.items():
         if an not in anims:
             R.err(f"{name}: missing animation '{an}'")
@@ -207,11 +284,20 @@ def check_titan(name, spec, R):
         loop = a.get("loop", False)
         if an in LOOPING and loop is not True:
             R.err(f"{name}: {an} should loop")
-        if an.startswith("attack.") or an == "phase":
+        if an.startswith("attack") or an in ONCE:
             if loop is True:
                 R.err(f"{name}: {an} must not loop")
         if an == "death" and loop not in ("hold_on_last_frame", False):
             R.err(f"{name}: death loop is {loop}")
+    if converted:
+        for an in contract.expected_lengths(tm):
+            a = anims.get(an, {})
+            if a.get("loop") is True:
+                R.err(f"{name}: {an} must not loop")
+        for m in contract.check(anims, tm, wrap=lambda bn: bn.startswith("vortex_ring")):
+            R.err(f"{name}: {m}")
+        if spec.get("legs") and "walk_speed" in tm.data.get("points", {}):
+            check_walks(name, tm, anims, R)
     for an, a in anims.items():
         L = a.get("animation_length", 0)
         for bn, bd in a.get("bones", {}).items():
@@ -235,8 +321,8 @@ def check_titan(name, spec, R):
                         R.err(f"{name}: {an}/{bn}/{chan} key {tk} outside 0..{L}")
                     if not is_vec3(v):
                         R.err(f"{name}: {an}/{bn}/{chan}@{tk} is not 3 numbers: {v}")
-        # attacks/phase start and end near the idle (rest) pose
-        if an.startswith("attack.") or an == "phase":
+        # attacks/phase start and end near the idle (rest) pose; a converted boss's attacks: its stage's (above)
+        if an == "phase" or (an.startswith("attack") and not converted):
             worst = 0.0
             where = ""
             for bn, bd in a.get("bones", {}).items():
@@ -258,9 +344,34 @@ def check_titan(name, spec, R):
     R.note(f"{name}: animations {sorted(anims)}")
 
 
+def check_walks(name, tm, anims, R):
+    """A converted titan's walks keep their planted feet on the ground: each stage's walk against that stage's ground
+    speed and size (the timings' walk_speed and stage_size, CelestialBoss.exportWalk), its worst contact at most
+    animkit.check.SLIDE_MAX of the way the ground passes (animkit.check.foot_slide); a walk with no whole contact is an
+    error too."""
+    fam = family.load("titans")
+    speed, size = tm.point("walk_speed"), tm.point("stage_size")
+    geo0 = gp.load_geo(os.path.join(ASSETS, "geo", "entity", f"{name}.geo.json"))
+    for st, an in enumerate(("walk", "walk_p2", "walk_p3")):
+        if an not in anims:
+            continue
+        try:
+            med, worst = anim_check.foot_slide(gp, fam.stage_geo(geo0, st + 1), anims[an],
+                                               {"right": "right_foot", "left": "left_foot"}, speed[st], size[st])
+        except anim_check.NoContact as e:
+            R.err(f"{name}: {an}: {e}")
+            continue
+        if worst > anim_check.SLIDE_MAX:
+            R.err(f"{name}: {an}'s planted feet slide {100 * worst:.1f} % of the ground's way in its worst contact (at most "
+                  f"{100 * anim_check.SLIDE_MAX:.0f} %; stride it with animkit.rig.stride, roll the feet with "
+                  f"Legs.pivoted)")
+        else:
+            R.note(f"{name}: {an} planted feet slide {100 * worst:.1f} % at worst (median {100 * med:.1f} %)")
+
+
 def main():
     R = Report()
-    for name, spec in TITANS.items():
+    for name, spec in {**TITANS, **MINIONS}.items():
         check_titan(name, spec, R)
     for m in R.info:
         print("  info:", m)

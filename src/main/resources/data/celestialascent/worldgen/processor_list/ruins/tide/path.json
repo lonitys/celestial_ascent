@@ -1,0 +1,87 @@
+{
+  "processors": [
+    {
+      "processor_type": "celestialascent:terrain_steps",
+      "layer": 0,
+      "stairs": {
+        "minecraft:prismarine_bricks": "minecraft:prismarine_brick_stairs",
+        "minecraft:prismarine": "minecraft:prismarine_stairs",
+        "minecraft:dark_prismarine": "minecraft:dark_prismarine_stairs",
+        "minecraft:smooth_sandstone": "minecraft:smooth_sandstone_stairs",
+        "minecraft:cut_sandstone": "minecraft:sandstone_stairs",
+        "minecraft:sandstone": "minecraft:sandstone_stairs"
+      }
+    },
+    {
+      "processor_type": "celestialascent:piers",
+      "pillar": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 3,
+            "data": {
+              "Name": "minecraft:dark_prismarine"
+            }
+          },
+          {
+            "weight": 1,
+            "data": {
+              "Name": "minecraft:prismarine_bricks"
+            }
+          }
+        ]
+      },
+      "deck": {
+        "type": "minecraft:weighted_state_provider",
+        "entries": [
+          {
+            "weight": 3,
+            "data": {
+              "Name": "minecraft:prismarine_bricks"
+            }
+          },
+          {
+            "weight": 2,
+            "data": {
+              "Name": "minecraft:prismarine"
+            }
+          }
+        ]
+      },
+      "max_depth": 24,
+      "spacing": 4,
+      "layer": 0
+    },
+    {
+      "processor_type": "minecraft:rule",
+      "rules": [
+        {
+          "input_predicate": {
+            "predicate_type": "minecraft:random_block_match",
+            "block": "minecraft:prismarine_bricks",
+            "probability": 0.1
+          },
+          "location_predicate": {
+            "predicate_type": "minecraft:always_true"
+          },
+          "output_state": {
+            "Name": "minecraft:prismarine"
+          }
+        },
+        {
+          "input_predicate": {
+            "predicate_type": "minecraft:random_block_match",
+            "block": "minecraft:smooth_sandstone",
+            "probability": 0.12
+          },
+          "location_predicate": {
+            "predicate_type": "minecraft:always_true"
+          },
+          "output_state": {
+            "Name": "minecraft:sandstone"
+          }
+        }
+      ]
+    }
+  ]
+}

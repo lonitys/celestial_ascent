@@ -1,0 +1,32 @@
+{
+  "fallback": "celestialascent:ruins/frost/vault_caps",
+  "elements": [
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/frost/vault_treasury",
+        "processors": "celestialascent:ruins/frost/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/frost/vault_crypt",
+        "processors": "celestialascent:ruins/frost/vault",
+        "projection": "rigid"
+      }
+    },
+    {
+      "weight": 1,
+      "element": {
+        "element_type": "minecraft:single_pool_element",
+        "location": "celestialascent:ruins/frost/vault_choir",
+        "processors": "celestialascent:ruins/frost/vault",
+        "projection": "rigid"
+      }
+    }
+  ]
+}

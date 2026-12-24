@@ -1,0 +1,28 @@
+{
+  "variants": {
+    "lit=false,realm=elements": {
+      "model": "celestialascent:block/zenith_lamp_elements"
+    },
+    "lit=false,realm=ender": {
+      "model": "celestialascent:block/zenith_lamp_ender"
+    },
+    "lit=false,realm=stars": {
+      "model": "celestialascent:block/zenith_lamp_stars"
+    },
+    "lit=false,realm=void": {
+      "model": "celestialascent:block/zenith_lamp_void"
+    },
+    "lit=true,realm=elements": {
+      "model": "celestialascent:block/zenith_lamp_elements_on"
+    },
+    "lit=true,realm=ender": {
+      "model": "celestialascent:block/zenith_lamp_ender_on"
+    },
+    "lit=true,realm=stars": {
+      "model": "celestialascent:block/zenith_lamp_stars_on"
+    },
+    "lit=true,realm=void": {
+      "model": "celestialascent:block/zenith_lamp_void_on"
+    }
+  }
+}

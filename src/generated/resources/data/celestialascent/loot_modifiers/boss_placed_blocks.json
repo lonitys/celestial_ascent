@@ -1,0 +1,8 @@
+{
+  "type": "celestialascent:no_drops",
+  "conditions": [
+    {
+      "condition": "celestialascent:arena_edit"
+    }
+  ]
+}

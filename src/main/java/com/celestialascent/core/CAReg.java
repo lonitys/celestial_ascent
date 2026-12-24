@@ -44,11 +44,30 @@ public final class CAReg {
     public static final DeferredRegister<net.minecraft.world.item.alchemy.Potion> POTIONS = DeferredRegister.create(Registries.POTION, M);
     public static final DeferredRegister<net.minecraft.world.level.levelgen.structure.StructureType<?>> STRUCTURE_TYPES =
             DeferredRegister.create(Registries.STRUCTURE_TYPE, M);
+    /** Structure processors (the ruins' foundation, cover and steps, {@link com.celestialascent.ruins.Ruins}). */
+    public static final DeferredRegister<net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType> STRUCTURE_PIECES =
+            DeferredRegister.create(Registries.STRUCTURE_PIECE, M);
+    public static final DeferredRegister<net.minecraft.world.level.levelgen.structure.templatesystem.StructureProcessorType<?>> STRUCTURE_PROCESSORS =
+            DeferredRegister.create(Registries.STRUCTURE_PROCESSOR, M);
+    /** Loot conditions (the arena edit condition, {@link com.celestialascent.boss.ArenaLoot}). */
+    public static final DeferredRegister<net.minecraft.world.level.storage.loot.predicates.LootItemConditionType> LOOT_CONDITIONS =
+            DeferredRegister.create(Registries.LOOT_CONDITION_TYPE, M);
+    /** Global loot modifier codecs (no drops from boss-placed blocks, {@link com.celestialascent.boss.ArenaLoot}). */
+    public static final DeferredRegister<com.mojang.serialization.MapCodec<? extends net.neoforged.neoforge.common.loot.IGlobalLootModifier>> LOOT_MODIFIERS =
+            DeferredRegister.create(NeoForgeRegistries.Keys.GLOBAL_LOOT_MODIFIER_SERIALIZERS, M);
 
     /** The trade city: a jigsaw structure that only starts on flat, dry ground. */
     public static final DeferredHolder<net.minecraft.world.level.levelgen.structure.StructureType<?>,
             net.minecraft.world.level.levelgen.structure.StructureType<com.celestialascent.economy.CityStructure>> CITY_STRUCTURE =
             STRUCTURE_TYPES.register("city", () -> () -> com.celestialascent.economy.CityStructure.CODEC);
+
+    /**
+     * A boss attack's warning zone (telegraph decal, {@link com.celestialascent.boss.WarningZone}): no hitbox, never
+     * saved or summoned, tracked as far as it is drawn (96 blocks) and never resent, because it never moves.
+     */
+    public static final DeferredHolder<EntityType<?>, EntityType<com.celestialascent.boss.WarningZone>> WARNING_ZONE = ENTITIES.register("warning_zone",
+            () -> EntityType.Builder.<com.celestialascent.boss.WarningZone>of(com.celestialascent.boss.WarningZone::new, net.minecraft.world.entity.MobCategory.MISC)
+                    .sized(0f, 0f).noSave().noSummon().fireImmune().clientTrackingRange(6).updateInterval(Integer.MAX_VALUE).build("warning_zone"));
 
     /** Items shown in the creative tab, in registration order. */
     public static final List<Supplier<? extends net.minecraft.world.level.ItemLike>> TAB_ORDER = new ArrayList<>();
@@ -81,5 +100,9 @@ public final class CAReg {
         MOB_EFFECTS.register(bus);
         POTIONS.register(bus);
         STRUCTURE_TYPES.register(bus);
+        STRUCTURE_PROCESSORS.register(bus);
+        STRUCTURE_PIECES.register(bus);
+        LOOT_CONDITIONS.register(bus);
+        LOOT_MODIFIERS.register(bus);
     }
 }
