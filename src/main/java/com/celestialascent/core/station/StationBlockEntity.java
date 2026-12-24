@@ -22,16 +22,30 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
+import com.celestialascent.evolution.Stages;
+import com.celestialascent.evolution.perk.PerkOption;
+import com.celestialascent.evolution.perk.Perks;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/** Shared block entity for all upgrade stations. Slot 0 = base, 1..n = materials, last = output. */
+/**
+ * Shared block entity for all upgrade stations. Slot 0 = base, 1..n = materials, last = output. Its tick runs the slots'
+ * recipe; a stage-up waits for the piece's pick of the stage it reaches ({@link #WAIT_PICK}).
+ */
 public class StationBlockEntity extends BlockEntity implements com.celestialascent.boss.ascension.AscensionAltar.Holder {
     public final StationType type;
     public final SimpleContainer items;
+    /**
+     * Why a matched recipe waits instead of running ({@link #waitReason}, the menu's DATA_WAIT): nothing; a stage-up without
+     * the pick of the stage it reaches (decision B.1); an upgrade into the next set waiting for a confirm, and confirmed
+     * (decision B.3).
+     */
+    public static final int WAIT_NONE = 0, WAIT_PICK = 1, WAIT_CONFIRM = 2, WAIT_CONFIRMED = 3;
+
     private int progress;
     private boolean conditionOk = true;
+    private int waitReason = WAIT_NONE;
     /** Each player's tier at this station, used where the station is a summoning block (the Ascension Altar, B3a decision I). */
     private final com.celestialascent.boss.ascension.TierSelections tiers = new com.celestialascent.boss.ascension.TierSelections();
 
@@ -46,7 +60,8 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
             return switch (i) {
                 case 0 -> progress;
                 case 1 -> type.processTicks;
-                default -> conditionOk ? 1 : 0;
+                case 2 -> conditionOk ? 1 : 0;
+                default -> waitReason;
             };
         }
 
@@ -55,7 +70,7 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
 
         @Override
         public int getCount() {
-            return 3;
+            return 4;
         }
     };
 
@@ -79,6 +94,11 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
 
     public boolean active() {
         return active;
+    }
+
+    /** Why the slots' matched recipe waits (a WAIT_ value), as of the last tick. */
+    public int waitReason() {
+        return waitReason;
     }
 
     private void syncToClients() {
@@ -132,10 +152,18 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
         return out;
     }
 
+    /**
+     * Each tick: the slots' recipe runs while the output slot is free and the station's condition holds, and finishes after
+     * processTicks. A stage-up (a higher stage of the same piece) waits, its progress at 0, until the piece has a pick for
+     * the stage it reaches (decision B.1, {@link #WAIT_PICK}, which the Evolve tab shows); the recipe itself still matches,
+     * so the recipe viewers and the recipe tests see the station as it was.
+     */
     public static void serverTick(Level level, BlockPos pos, BlockState state, StationBlockEntity be) {
         be.conditionOk = be.type.conditionMet(level, pos);
-        StationRecipe r = be.type.find(be.items.getItem(0), be.mats());
-        if (r == null || !be.items.getItem(be.outputSlot()).isEmpty() || !be.conditionOk) {
+        ItemStack base = be.items.getItem(0);
+        StationRecipe r = be.type.find(base, be.mats());
+        be.waitReason = r == null ? WAIT_NONE : be.waitFor(base, r);
+        if (r == null || !be.items.getItem(be.outputSlot()).isEmpty() || !be.conditionOk || be.waits()) {
             if (be.progress != 0) {
                 be.progress = 0;
                 be.setChanged();
@@ -151,10 +179,10 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
             sl.sendParticles(ParticleTypes.ENCHANT, pos.getX() + 0.5, pos.getY() + 1.2, pos.getZ() + 0.5, 6, 0.3, 0.3, 0.3, 0.4);
         }
         if (be.progress >= be.type.processTicks) {
-            ItemStack result = r.result().apply(be.items.getItem(0).copy());
-            boolean evolved = com.celestialascent.armor.ArmorStages.stage(result) > com.celestialascent.armor.ArmorStages.stage(be.items.getItem(0))
-                    && result.is(be.items.getItem(0).getItem());
-            be.items.getItem(0).shrink(1);
+            ItemStack result = r.result().apply(base.copy());
+            boolean evolved = com.celestialascent.armor.ArmorStages.stage(result) > com.celestialascent.armor.ArmorStages.stage(base)
+                    && result.is(base.getItem());
+            base.shrink(1);
             for (int i = 0; i < r.mats().size(); i++) be.items.getItem(i + 1).shrink(r.mats().get(i).count());
             be.items.setItem(be.outputSlot(), result);
             be.progress = 0;
@@ -175,6 +203,24 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
             be.sentActive = be.progress > 0;
             be.syncToClients();
         }
+    }
+
+    /** Why the matched recipe {@code r} waits (a WAIT_ value): a stage-up without the pick of the stage it reaches. */
+    private int waitFor(ItemStack base, StationRecipe r) {
+        int to = stageUp(base, r);
+        return to > 0 && Perks.choice(base, to) == PerkOption.NONE ? WAIT_PICK : WAIT_NONE;
+    }
+
+    /** Whether the matched recipe may not run now. */
+    private boolean waits() {
+        return waitReason == WAIT_PICK;
+    }
+
+    /** The stage a recipe takes its base to when it evolves the same item (a stage-up), else 0 (an upgrade, an infusion, a charge). */
+    private static int stageUp(ItemStack base, StationRecipe r) {
+        ItemStack result = r.result().apply(base.copy());
+        int to = Stages.stage(result);
+        return result.is(base.getItem()) && to > Stages.stage(base) ? to : 0;
     }
 
     /** The message to the players near a station whose piece just evolved: its name and its new stage's numeral. */

@@ -22,6 +22,7 @@ final class BuildLang {
         perks(add, 0);
         powers(add, 0);
         sideHitsEn(add);
+        stationEn(add);
     }
 
     static void de(BiConsumer<String, String> de) {
@@ -29,6 +30,7 @@ final class BuildLang {
         perks(de, 1);
         powers(de, 1);
         sideHitsDe(de);
+        stationDe(de);
     }
 
     // ---- coins (the price and the shortfall come formatted for their reader)
@@ -51,6 +53,34 @@ final class BuildLang {
     private static void sideHitsDe(BiConsumer<String, String> de) {
         de.accept("death.attack.celestialascent.build_side_hit", "%1$s wurde von %2$s niedergestreckt");
         de.accept("death.attack.celestialascent.build_side_hit.item", "%1$s wurde von %2$s mit %3$s niedergestreckt");
+    }
+
+    // ---- the station: its refusals on the action bar (core.station.StationEdits), then its screen's tabs, notes and buttons
+
+    private static void stationEn(BiConsumer<String, String> add) {
+        add.accept("message.celestialascent.station.away", "You are too far from the station.");
+        add.accept("message.celestialascent.station.wrong_tab", "That button belongs to another tab.");
+        add.accept("message.celestialascent.station.no_piece", "Put a piece of evolving gear in the station first.");
+        add.accept("message.celestialascent.station.no_next_stage", "This piece has reached its last stage: there is nothing left to pick.");
+        add.accept("message.celestialascent.station.pick_elsewhere", "Pick this piece's next perk at the station of its next stage: %s.");
+        add.accept("message.celestialascent.station.wrong_station", "Perks and sockets of this piece are changed only at its set's station (%s) or the Ascension Altar.");
+        add.accept("message.celestialascent.station.not_reached", "This piece has not reached that stage yet.");
+        add.accept("message.celestialascent.station.already_chosen", "That stage has its perk: re-choose it for coins.");
+        add.accept("message.celestialascent.station.not_chosen", "That stage has no perk yet: choose one for free.");
+        add.accept("message.celestialascent.station.same_perk", "That perk is already chosen.");
+    }
+
+    private static void stationDe(BiConsumer<String, String> de) {
+        de.accept("message.celestialascent.station.away", "Du bist zu weit von der Station entfernt.");
+        de.accept("message.celestialascent.station.wrong_tab", "Diese Schaltfläche gehört zu einem anderen Tab.");
+        de.accept("message.celestialascent.station.no_piece", "Leg zuerst ein Ausrüstungsteil, das sich entwickelt, in die Station.");
+        de.accept("message.celestialascent.station.no_next_stage", "Dieses Teil hat seine letzte Stufe erreicht: es gibt nichts mehr zu wählen.");
+        de.accept("message.celestialascent.station.pick_elsewhere", "Den nächsten Perk dieses Teils wählst du an der Station seiner nächsten Stufe: %s.");
+        de.accept("message.celestialascent.station.wrong_station", "Perks und Sockel dieses Teils änderst du nur an der Station seines Sets (%s) oder am Aufstiegsaltar.");
+        de.accept("message.celestialascent.station.not_reached", "Dieses Teil hat diese Stufe noch nicht erreicht.");
+        de.accept("message.celestialascent.station.already_chosen", "Diese Stufe hat ihren Perk: wähle ihn gegen Münzen neu.");
+        de.accept("message.celestialascent.station.not_chosen", "Diese Stufe hat noch keinen Perk: wähle einen kostenlos.");
+        de.accept("message.celestialascent.station.same_perk", "Dieser Perk ist schon gewählt.");
     }
 
     // ---- the perks (spec §3.2; the names are final): name and text in English, name and text in German
