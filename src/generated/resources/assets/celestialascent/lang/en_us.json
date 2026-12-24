@@ -1000,7 +1000,7 @@
   "perk.celestialascent.long_reach": "Long Reach",
   "perk.celestialascent.long_reach.desc": "+1 block of mining reach",
   "perk.celestialascent.lumberjack": "Lumberjack",
-  "perk.celestialascent.lumberjack.desc": "Breaking a log of a tree fells it from there up (up to 128 logs; sneak to break one)",
+  "perk.celestialascent.lumberjack.desc": "Breaking a log of a grown tree fells the tree from there up and out, never down (up to 128 logs; sneak to break one)",
   "perk.celestialascent.magnet": "Magnet",
   "perk.celestialascent.magnet.desc": "Drops and experience come straight to you; loose items and experience within 6 blocks fly to you",
   "perk.celestialascent.nimble": "Nimble",

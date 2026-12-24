@@ -107,7 +107,7 @@ final class BuildLang {
                 "Geistesgegenwart", "Ein Treffer, der dir über 20 %% deines maximalen Lebens nimmt, gibt dir 2 s lang Resistenz II (höchstens alle 30 s)");
 
         perk(PerkId.BATTLE_LUST, "Battle Lust", "A kill gives you 15%% more damage for 5 s",
-                "Kampfeslust", "Ein besiegter Gegner gibt dir 5 s lang 15 %% mehr Schaden");
+                "Kampfeslust", "Ein besiegter Gegner gibt dir 15 %% mehr Schaden für 5 s");
         perk(PerkId.PADDING, "Padding", "+2 max health",
                 "Polsterung", "+2 maximale Lebenspunkte");
         perk(PerkId.LIFESTEAL, "Lifesteal", "3%% of your melee damage heals you",
@@ -130,7 +130,7 @@ final class BuildLang {
         perk(PerkId.BREAKTHROUGH, "Breakthrough", "Sprinting pushes small monsters aside",
                 "Durchbruch", "Beim Sprinten schiebst du kleine Monster beiseite");
         perk(PerkId.ENDURANCE, "Endurance", "Your hunger drains 25%% slower",
-                "Ausdauer", "Dein Hunger sinkt 25 %% langsamer");
+                "Ausdauer", "Dein Hunger nimmt 25 %% langsamer zu");
         perk(PerkId.NIMBLE, "Nimble", "+10%% speed for 3 s after you take a hit",
                 "Flink", "+10 %% Tempo für 3 s, nachdem du getroffen wurdest");
         perk(PerkId.ROCK, "Rock", "You take 15%% less damage while sneaking",
@@ -185,7 +185,7 @@ final class BuildLang {
         perk(PerkId.QUAKE, "Quake", "Critical hits send out a shockwave: 30%% of the axe's damage to monsters within 3 blocks",
                 "Beben", "Kritische Treffer lösen eine Schockwelle aus: 30 %% des Axtschadens an Monster im Umkreis von 3 Blöcken");
         perk(PerkId.ARMORBREAKER, "Armorbreaker", "Hits take 2 armor off the target for 5 s (up to 3 times)",
-                "Panzerbrecher", "Treffer nehmen dem Ziel 5 s lang 2 Rüstungspunkte (bis zu 3-mal)");
+                "Panzerbrecher", "Treffer nehmen dem Ziel 2 Rüstungspunkte für 5 s (bis zu 3-mal)");
         perk(PerkId.EXECUTIONERS_AXE, "Executioner's Axe", "Fully charged blows deal 25%% more damage",
                 "Henkersbeil", "Voll aufgeladene Schläge verursachen 25 %% mehr Schaden");
         perk(PerkId.WHIRLWIND, "Whirlwind", "Hit while sneaking to spin: 60%% of the axe's damage to monsters within 3 blocks (every 6 s)",
@@ -201,8 +201,8 @@ final class BuildLang {
                 "Schmelze", "Erze und Roherze fallen geschmolzen ab (nicht mit Behutsamkeit)");
         perk(PerkId.TUNNELER, "Tunneler", "Sneak to mine one ring wider: 3×3, or 5×5 where the 3×3 is on",
                 "Tunnelgräber", "Beim Schleichen baust du einen Ring breiter ab: 3×3, oder 5×5, wo das 3×3 an ist");
-        perk(PerkId.LUMBERJACK, "Lumberjack", "Breaking a log of a tree fells it from there up (up to 128 logs; sneak to break one)",
-                "Baumfäller", "Ein abgebauter Stamm fällt den Baum von dort aufwärts (bis zu 128 Stämme; schleichend nur einen)");
+        perk(PerkId.LUMBERJACK, "Lumberjack", "Breaking a log of a grown tree fells the tree from there up and out, never down (up to 128 logs; sneak to break one)",
+                "Baumfäller", "Ein abgebauter Stamm eines gewachsenen Baums bringt den Baum von dort aufwärts und seitwärts zu Fall, nie abwärts (bis zu 128 Stämme; schleichend nur einen)");
         perk(PerkId.VEIN_FINDER, "Vein Finder", "Breaking an ore mines its whole vein (up to 16 blocks)",
                 "Adernfinder", "Ein abgebautes Erz baut die ganze Ader ab (bis zu 16 Blöcke)");
         perk(PerkId.MAGNET, "Magnet", "Drops and experience come straight to you; loose items and experience within 6 blocks fly to you",

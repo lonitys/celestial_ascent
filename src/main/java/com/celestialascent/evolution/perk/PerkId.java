@@ -1,13 +1,16 @@
 package com.celestialascent.evolution.perk;
 
+import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.build.Attr;
 import com.celestialascent.evolution.build.Shown;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static com.celestialascent.evolution.build.Shown.num;
 import static com.celestialascent.evolution.build.Shown.pct;
@@ -141,15 +144,25 @@ public enum PerkId {
 
     /** The perk of a kind, stage (II to V) and option; null for NONE or another stage. */
     public static @Nullable PerkId of(PerkKind kind, int stage, PerkOption option) {
-        if (option == PerkOption.NONE) return null;
-        for (PerkId id : values()) if (id.kind == kind && id.stage == stage && id.option == option) return id;
-        return null;
+        if (option == PerkOption.NONE || stage < Perks.FIRST_STAGE || stage > Stages.MAX_STAGE) return null;
+        return BY_PLACE[kind.ordinal()][stage - Perks.FIRST_STAGE][option == A ? 0 : 1];
     }
 
     /** A kind's eight perks, in stage order, A before B. */
     public static List<PerkId> of(PerkKind kind) {
-        List<PerkId> out = new ArrayList<>(8);
-        for (PerkId id : values()) if (id.kind == kind) out.add(id);
-        return List.copyOf(out);
+        return BY_KIND.get(kind);
+    }
+
+    /** Every perk by its place, {@code [kind][stage - II][A 0, B 1]}: the dispatch asks it for every piece at every event. */
+    private static final PerkId[][][] BY_PLACE = new PerkId[PerkKind.values().length][Stages.MAX_STAGE - Perks.FIRST_STAGE + 1][2];
+    private static final Map<PerkKind, List<PerkId>> BY_KIND = new EnumMap<>(PerkKind.class);
+
+    static {
+        Map<PerkKind, List<PerkId>> lists = new EnumMap<>(PerkKind.class);
+        for (PerkId id : values()) {
+            BY_PLACE[id.kind.ordinal()][id.stage - Perks.FIRST_STAGE][id.option == A ? 0 : 1] = id;
+            lists.computeIfAbsent(id.kind, k -> new ArrayList<>(8)).add(id);
+        }
+        for (PerkKind k : PerkKind.values()) BY_KIND.put(k, List.copyOf(lists.getOrDefault(k, List.of())));
     }
 }

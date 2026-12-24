@@ -9,8 +9,12 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 import static com.celestialascent.evolution.build.Shown.num;
 import static com.celestialascent.evolution.build.Shown.pct;
@@ -122,14 +126,29 @@ public enum PowerId {
 
     /** The power of a boss (a ladder boss's id) on a side; null for an unknown boss. */
     public static @Nullable PowerId of(ResourceLocation boss, Side side) {
-        for (PowerId p : values()) if (p.side == side && p.boss.equals(boss)) return p;
-        return null;
+        return BY_BOSS.get(side).get(boss);
     }
 
     /** A side's 11 powers, in BossReference.BOSSES order. */
     public static List<PowerId> of(Side side) {
-        List<PowerId> out = new ArrayList<>(11);
-        for (PowerId p : values()) if (p.side == side) out.add(p);
-        return List.copyOf(out);
+        return BY_SIDE.get(side);
+    }
+
+    /** Each side's powers by their boss's id: the dispatch asks it for every socket at every event. */
+    private static final Map<Side, Map<ResourceLocation, PowerId>> BY_BOSS = new EnumMap<>(Side.class);
+    private static final Map<Side, List<PowerId>> BY_SIDE = new EnumMap<>(Side.class);
+
+    static {
+        for (Side side : Side.values()) {
+            Map<ResourceLocation, PowerId> byBoss = new HashMap<>();
+            List<PowerId> list = new ArrayList<>(11);
+            for (PowerId p : values()) {
+                if (p.side != side) continue;
+                byBoss.put(p.boss, p);
+                list.add(p);
+            }
+            BY_BOSS.put(side, Collections.unmodifiableMap(byBoss));
+            BY_SIDE.put(side, List.copyOf(list));
+        }
     }
 }

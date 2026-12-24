@@ -7,7 +7,7 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -27,6 +27,8 @@ public final class Perks {
 
     /** Re-choosing a reached stage's perk (spec §3.1), in coins: II a Titan Aster, III five, IV an Ender Aster, V five. */
     private static final long[] RECHOOSE_COST = {1_000, 5_000, 10_000, 50_000};
+    /** What a piece without reached perks answers: one shared list. */
+    private static final List<PerkId> NO_PERKS = List.of();
 
     /** What re-choosing the perk of {@code stage} (II to V) costs. */
     public static long rechooseCost(int stage) {
@@ -85,17 +87,23 @@ public final class Perks {
         return kind == null ? null : PerkId.of(kind, stage, choice(s, stage));
     }
 
-    /** The chosen perks of the stages the piece has reached (II up to its own), in stage order: the ones that act. */
+    /**
+     * The chosen perks of the stages the piece has reached (II up to its own), in stage order: the ones that act. Immutable;
+     * a piece without any is answered with one shared empty list (the dispatch asks for every piece at every event).
+     */
     public static List<PerkId> reachedPerks(ItemStack s) {
-        if (!has(s)) return List.of();
+        PerkChoices c = choices(s);
+        if (c.isEmpty()) return NO_PERKS;
         PerkKind kind = PerkKind.of(s);
-        if (kind == null) return List.of();
-        List<PerkId> out = new ArrayList<>(4);
-        for (int stage = FIRST_STAGE; stage <= Stages.stage(s); stage++) {
-            PerkId id = PerkId.of(kind, stage, choice(s, stage));
-            if (id != null) out.add(id);
+        int last = Math.min(Stages.stage(s), Stages.MAX_STAGE);
+        if (kind == null || last < FIRST_STAGE) return NO_PERKS;
+        PerkId[] out = new PerkId[last - FIRST_STAGE + 1];
+        int n = 0;
+        for (int stage = FIRST_STAGE; stage <= last; stage++) {
+            PerkId id = PerkId.of(kind, stage, c.get(stage));
+            if (id != null) out[n++] = id;
         }
-        return out;
+        return n == 0 ? NO_PERKS : List.of(Arrays.copyOf(out, n));
     }
 
     /** The pending pick (decision B.1): the chosen perk of the next stage, or null. */

@@ -83,6 +83,7 @@ public final class Sockets {
      */
     public static boolean insert(ItemStack piece, ResourceLocation boss) {
         List<ResourceLocation> now = of(piece);
+        // free() is 0 at MAX already (open() never passes it); the size check guards a hand-made list all the same.
         if (!known(boss) || free(piece) <= 0 || now.size() >= MAX) return false;
         List<ResourceLocation> next = new ArrayList<>(now);
         next.add(boss);

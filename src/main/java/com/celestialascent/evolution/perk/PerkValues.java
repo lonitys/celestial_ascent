@@ -77,7 +77,8 @@ public final class PerkValues {
     public static final int STOMPER_MAX = 8;
     /** Blocks taken off a fall (answer Q2): vanilla's 3 safe blocks become 8. */
     public static final float FEATHERFALL = 5;
-    public static final int FEATHERFALL_SAFE = 8;
+    /** The fall a wearer takes no damage from, as the text shows it: vanilla's safe 3 blocks plus {@link #FEATHERFALL}. */
+    public static final int FEATHERFALL_SAFE = 3 + (int) FEATHERFALL;
     public static final int DOUBLE_JUMP_COOLDOWN = 60;
     public static final double DOUBLE_JUMP_SPEED = 0.5;
     public static final int AIR_STEP_TICKS = 10;
