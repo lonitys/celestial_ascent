@@ -4855,3 +4855,12 @@ From the task reviews; the decisions file's "During execution" holds them too.
 - A rollback to preview13 or 1.1.0 drops stage IV and V stacks when the save loads: their `armor_stage` of 4 or 5 is outside the old codec's range (1 to 3).
 - Imperial keeps 3 leg/boot coplanar warnings of its stage V lit shin and cuisse lines, on faces without texels in the overlap (`plane_scan.py`): harmless, a face with nothing to draw there cannot flicker.
 - The stage V rings' lights are shaded where they lie on the texture, not as they turn, so at each 4 s loop seam every light's shading jumps: barely visible (the lights are full bright and 1 to 3 px), and the same in every set.
+
+### Runs
+
+- **The full suite:** three times in a row, "All 1966 required tests passed" each time (1912 and the 54 new tests), in 8.8, 8.4 and 8.6 minutes (527, 502 and 517 s of wall time).
+- **runData** left the tree clean.
+- **Encodings:** every text file C1 changed (157 files, `git diff --name-only fb8621d0 HEAD`) decodes as strict UTF-8, with no byte order mark and no U+FFFD. No working copy mixes line endings, and no committed blob has a CR.
+- **The art:** the byte proof, chained (`regen_all.sh`, its 16 generators each `exit 0`, then runData), left all 1366 hashed files identical; the stage proof OK for all five sets (28 checks), each against its pre-art base (titan `e1b91112`, imperial `ecc9c807`, stellar `242f5be5`, void `300d8710`, ascendant `84fe8330`); 150 plane face pairs and none one-sided, no coplanar stage IV/V pair (the 3 known Imperial leg/boot warnings); the armour validator and `build_all.validate()` clean.
+- **The commits:** the plan commit `9c30627d` and 49 commits after it, this one included, every one by Bleron with the trailer (`t23/commits.txt`).
+- **The preview jar:** `./gradlew jar -Pmod_version=2.0.0-preview14` built `build/libs/celestialascent-2.0.0-preview14.jar` (its `neoforge.mods.toml` says version 2.0.0-preview14), copied to `C:\modwork\ca_feature\preview\` with its notes for the user (`celestialascent-2.0.0-preview14-notes.md`: stages IV and V, the stage ward, the new abilities, and that a rollback to preview13 or 1.1.0 drops stage IV and V items); `gradle.properties` unchanged.
