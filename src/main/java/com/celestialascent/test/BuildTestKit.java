@@ -1,0 +1,56 @@
+package com.celestialascent.test;
+
+import com.celestialascent.evolution.Stages;
+import com.celestialascent.evolution.perk.PerkOption;
+import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.evolution.socket.Sockets;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** The shared helpers of the builds' tests (perks and sockets): gear at a stage with its choices and splitters, worn and held. */
+final class BuildTestKit {
+    private BuildTestKit() {}
+
+    /** A boss's id by its path, as a socket holds it. */
+    static ResourceLocation boss(String path) {
+        return Sockets.id(path);
+    }
+
+    /** A stack of {@code item} at {@code stage} (stage I: no stage component, as a fresh piece). */
+    static ItemStack at(Item item, int stage) {
+        ItemStack s = new ItemStack(item);
+        if (stage > 1) s.set(Stages.STAGE.get(), stage);
+        return s;
+    }
+
+    /** Sets the choices of stages II, III, IV and V in that order (NONE leaves a stage empty); returns {@code s}. */
+    static ItemStack perks(ItemStack s, PerkOption... fromStageTwo) {
+        for (int i = 0; i < fromStageTwo.length; i++) Perks.set(s, Perks.FIRST_STAGE + i, fromStageTwo[i]);
+        return s;
+    }
+
+    /** Sets the sockets to these bosses' splitters, as given (no stage check); returns {@code s}. */
+    static ItemStack sockets(ItemStack s, String... bossPaths) {
+        List<ResourceLocation> ids = new ArrayList<>();
+        for (String b : bossPaths) ids.add(boss(b));
+        if (ids.isEmpty()) s.remove(Sockets.SOCKETS.get());
+        else s.set(Sockets.SOCKETS.get(), List.copyOf(ids));
+        return s;
+    }
+
+    /** Puts each piece into its own armour slot. */
+    static void wear(ServerPlayer p, ItemStack... pieces) {
+        for (ItemStack s : pieces) p.setItemSlot(p.getEquipmentSlotForItem(s), s);
+    }
+
+    /** Puts {@code weapon} into hotbar slot 0 and selects it: the main hand. */
+    static void hold(ServerPlayer p, ItemStack weapon) {
+        p.getInventory().setItem(0, weapon);
+        p.getInventory().selected = 0;
+    }
+}

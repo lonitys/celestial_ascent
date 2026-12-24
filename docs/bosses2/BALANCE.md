@@ -4928,6 +4928,8 @@ Base commit: `44ba2ecc` (C1 closed, preview14). Full suite: 1966 tests.
 
 The tasks add their lines here as they land (crafting repair, the coin format, the pylon, boss pushes on a Bulwark or Firm Stance wearer, a stage-up that waits for a pick); Task 24 completes the list.
 
+- **Crafting repair of evolved gear** (the coordinator's answer Q7): the crafting grid no longer repairs a piece above stage I, or one with perks or sockets (each gear class's `isRepairable`, `BuildGuards.repairable`). Its vanilla recipe builds a new stack that keeps only curses: two stage IV helmets came out as one stage I helmet without resonance or enchantments (since 1.x). The anvil repairs as before. The grindstone no longer merges an evolved piece: one on top is vanilla's own refusal (`isRepairable`), one below is refused (it was consumed and repaired nothing); a piece alone is disenchanted as before. A socketed piece is refused wherever it would be consumed (the anvil's right slot, the grindstone's bottom slot).
+
 ### Decisions taken where the spec was silent
 
 The coordinator's decisions file holds the amendments (its §B), the architecture and the answers Q1–Q10; these are the plan's (the plan's header, P1–P11):

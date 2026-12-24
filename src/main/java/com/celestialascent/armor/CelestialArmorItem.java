@@ -52,6 +52,12 @@ public class CelestialArmorItem extends ArmorItem implements GeoItem {
         return "";
     }
 
+    /** Crafting repair builds a new stack: never for a piece above stage I or with perks or sockets (BuildGuards.repairable). */
+    @Override
+    public boolean isRepairable(ItemStack stack) {
+        return super.isRepairable(stack) && com.celestialascent.evolution.build.BuildGuards.repairable(stack);
+    }
+
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("tooltip.celestialascent.set." + set.key).withStyle(ChatFormatting.GOLD));
