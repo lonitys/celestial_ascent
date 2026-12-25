@@ -78,6 +78,12 @@ public interface Hooks {
     default void effectAdded(ServerPlayer p, MobEffectEvent.Added e, int n) {}
 
     /**
+     * Whether an effect may be added to the holder (MobEffectEvent.Applicable), after every other listener: a part may
+     * refuse it there and add a copy of its own instead, so the caller's instance is never written (Clear Head).
+     */
+    default void effectApplicable(ServerPlayer p, MobEffectEvent.Applicable e, int n) {}
+
+    /**
      * A landing (LivingFallEvent), at LOW: the mod's other readers of the fall (Titan Stride's landing at NORMAL) have
      * seen the real distance before a part shortens it.
      */

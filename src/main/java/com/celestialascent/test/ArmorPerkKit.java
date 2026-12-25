@@ -10,6 +10,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.phys.Vec3;
 
@@ -20,6 +21,17 @@ final class ArmorPerkKit {
     /** A zombie that stands still, without its natural armour, so the damage a hit deals reads plainly. */
     static Zombie zombie(GameTestHelper h, BlockPos rel) {
         Zombie z = h.spawn(EntityType.ZOMBIE, rel);
+        z.setNoAi(true);
+        z.getAttribute(Attributes.ARMOR).setBaseValue(0);
+        return z;
+    }
+
+    /**
+     * A husk that stands still, without its natural armour: a zombie that never burns by day, for a test that reads its
+     * health over several ticks.
+     */
+    static Husk husk(GameTestHelper h, BlockPos rel) {
+        Husk z = h.spawn(EntityType.HUSK, rel);
         z.setNoAi(true);
         z.getAttribute(Attributes.ARMOR).setBaseValue(0);
         return z;

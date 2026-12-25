@@ -31,14 +31,16 @@ public final class HelmetPerks {
     private static final HitCounter FOCUS_HITS = new HitCounter();
     /** Presence of Mind: each wearer's last Resistance from it, its cooldown. */
     private static final PlayerStamps PRESENCE = new PlayerStamps();
+    /** Clear Head: the halved copy being added in place of a caller's instance, which its own Applicable lets pass. */
+    private static final ThreadLocal<MobEffectInstance> HALVED = new ThreadLocal<>();
 
     /** The helmet's perks that have a behaviour, for evolution.build.Parts. */
     public static Map<PerkId, Perk> perks() {
         Map<PerkId, Perk> m = new EnumMap<>(PerkId.class);
         m.put(PerkId.CLEAR_HEAD, new Perk() {
             @Override
-            public void effectAdded(ServerPlayer p, MobEffectEvent.Added e, int n) {
-                clearHead(e.getEffectInstance());
+            public void effectApplicable(ServerPlayer p, MobEffectEvent.Applicable e, int n) {
+                clearHead(p, e);
             }
         });
         m.put(PerkId.HEADHUNTER, new Perk() {
@@ -94,18 +96,37 @@ public final class HelmetPerks {
      * Clear Head: a Blindness or a Nausea about to be added to the wearer keeps {@link PerkValues#CLEAR_HEAD_SHARE} of its
      * duration, at least a tick; an endless one stays endless.
      *
-     * <p>MobEffectEvent.Added comes before LivingEntity.addEffect stores or merges the instance. So a fresh effect is
-     * stored halved, and a refresh merges its halved duration into the running one (MobEffectInstance.update keeps the
-     * longer one).
+     * <p>The caller's instance is never written, as callers may share one: a tipped arrow's custom effects are its stack's
+     * component value, the same object in every arrow split off the shooter's stack (Arrow.doPostHurtEffects). So the
+     * effect is refused in MobEffectEvent.Applicable (at its last listener: an effect another listener refused stays
+     * refused, and no copy comes for it), and a halved copy is added in its place, with the same amplifier, ambient,
+     * particles, icon and cures, from the same source. The copy's own Applicable lets it pass ({@link #HALVED}), and
+     * LivingEntity.addEffect stores or merges it as vanilla does: a fresh effect lasts half, and a refresh merges its
+     * halved duration into the running one (MobEffectInstance.update keeps the longer one).
      *
-     * <p>The instance is the caller's own; the mod's access transformer opens its duration. Every caller builds a new
-     * instance for each entity it touches (vanilla's potions, clouds and mobs, and the mod's own), so halving it changes
-     * no one else's.
+     * <p>The caller's addEffect then returns false, so the effect command says it could not apply the effect, though the
+     * halved copy holds. Applicable also fires in LivingEntity.forceAddEffect, which the server never calls (the client's
+     * effect packet does): a mod that forces a Blindness on a wearer gets it merged as by addEffect.
      */
-    private static void clearHead(MobEffectInstance in) {
+    private static void clearHead(ServerPlayer p, MobEffectEvent.Applicable e) {
+        MobEffectInstance in = e.getEffectInstance();
+        if (in == HALVED.get()) return;
         if (!in.is(MobEffects.BLINDNESS) && !in.is(MobEffects.CONFUSION)) return;
         if (in.isInfiniteDuration() || in.getDuration() <= 1) return;
-        in.duration = Math.max(1, Math.round(in.getDuration() * PerkValues.CLEAR_HEAD_SHARE));
+        if (!e.getApplicationResult()) return;
+        MobEffectInstance half = new MobEffectInstance(in.getEffect(), Math.max(1, Math.round(in.getDuration() * PerkValues.CLEAR_HEAD_SHARE)),
+                in.getAmplifier(), in.isAmbient(), in.isVisible(), in.showIcon());
+        half.getCures().clear();
+        half.getCures().addAll(in.getCures());
+        e.setResult(MobEffectEvent.Applicable.Result.DO_NOT_APPLY);
+        MobEffectInstance outer = HALVED.get();
+        HALVED.set(half);
+        try {
+            p.addEffect(half, e.getEffectSource());
+        } finally {
+            if (outer == null) HALVED.remove();
+            else HALVED.set(outer);
+        }
     }
 
     /**

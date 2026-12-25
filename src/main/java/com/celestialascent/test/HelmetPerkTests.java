@@ -24,6 +24,9 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.boss.EnderDragonPart;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
@@ -59,9 +62,10 @@ public final class HelmetPerkTests {
     /**
      * Hunter's Sight (decision B.12): the client's tracker keeps what the wearer looked at glowing for 5 s from the last
      * look, and a look again renews it. A clock behind the mark (another world) shows nothing, and the tracker forgets what
-     * has run out. It takes a living monster within 32 blocks, no other creature, no dead one and never the wearer. The
-     * server has no part of it: no behaviour and no glowing flag. The wearer's build has the perk, which the client's tick
-     * reads.
+     * has run out. It takes a living monster within 32 blocks, no other creature, no dead one and never the wearer; a look
+     * at a part of a multipart monster marks the monster (the Ender Dragon). The server has no part of it: no behaviour,
+     * and the wearer's tick gives a monster in front no glowing flag and no Glowing effect. The wearer's build has the
+     * perk, which the client's tick reads.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HELMET)
     public static void huntersSightMarksWhatTheWearerLooksAt(GameTestHelper h) {
@@ -90,10 +94,22 @@ public final class HelmetPerkTests {
             h.assertFalse(HuntersSight.Tracker.candidate(p, dead), "a dead one: no");
             h.assertFalse(HuntersSight.Tracker.candidate(p, pig), "a pig is no monster");
             h.assertFalse(HuntersSight.Tracker.candidate(p, p), "never the wearer");
+            EnderDragon dragon = EntityType.ENDER_DRAGON.create(h.getLevel()); // never added: its parts and their parent are all a look needs
+            dragon.moveTo(p.getX() + 8, p.getY(), p.getZ());
+            EnderDragonPart part = dragon.getSubEntities()[0];
+            h.assertFalse(HuntersSight.Tracker.candidate(p, part), "a dragon's part is no monster of its own");
+            h.assertTrue(HuntersSight.Tracker.marks(p, part) == dragon, "a look at a part marks the whole dragon");
+            h.assertTrue(HuntersSight.Tracker.marks(p, near) == near && HuntersSight.Tracker.marks(p, pig) == null,
+                    "a look at a monster marks it, one at a pig nothing");
             BuildTestKit.wear(p, helmet(2, PerkId.HUNTERS_SIGHT));
             h.assertTrue(Build.of(p).has(PerkId.HUNTERS_SIGHT), "the wearer's build has it: the client's tick reads it");
             h.assertFalse(Parts.hasBehaviour(PerkId.HUNTERS_SIGHT), "the server does nothing");
-            h.assertFalse(near.isCurrentlyGlowing(), "no glowing flag: no other player sees it, no boss is touched");
+            p.setYRot(-90);
+            p.setYHeadRot(-90);
+            p.setXRot(0); // facing east (+x): the near zombie stands in front, 6 blocks off
+            BuildTestKit.tick(p);
+            h.assertFalse(near.hasGlowingTag() || near.hasEffect(MobEffects.GLOWING) || near.isCurrentlyGlowing(),
+                    "the wearer's tick, a monster in front: no glowing flag and no Glowing effect, so no other player sees it");
         } finally {
             near.discard();
             far.discard();
@@ -106,8 +122,9 @@ public final class HelmetPerkTests {
 
     /**
      * Clear Head: a fresh Blindness keeps half its duration, and so does a short one. A refresh merges its halved duration
-     * into the running one (the longer one stays). Nausea is halved too, other effects keep theirs, and an endless one stays
-     * endless. Without the perk the whole duration stays.
+     * into the running one (the longer one stays). The caller's own instance is never written, also when it gives it twice.
+     * Nausea is halved too, other effects keep theirs, and an endless one stays endless. Without the perk the whole
+     * duration stays.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HELMET)
     public static void clearHeadHalvesBlindnessAndNausea(GameTestHelper h) {
@@ -123,6 +140,13 @@ public final class HelmetPerkTests {
             CoreTests.eq(h, 50, p.getEffect(MobEffects.BLINDNESS).getDuration(), "a refresh merges its halved duration into the running one");
             p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 40));
             CoreTests.eq(h, 50, p.getEffect(MobEffects.BLINDNESS).getDuration(), "a shorter refresh leaves the running one");
+            // An instance its caller keeps and gives again, as a stack of tipped arrows shares its custom effect: never written.
+            p.removeEffect(MobEffects.BLINDNESS);
+            MobEffectInstance held = new MobEffectInstance(MobEffects.BLINDNESS, 100);
+            p.addEffect(held);
+            p.addEffect(held);
+            CoreTests.eq(h, 100, held.getDuration(), "the caller's instance keeps its own duration");
+            CoreTests.eq(h, 50, p.getEffect(MobEffects.BLINDNESS).getDuration(), "the wearer's effect is half");
             p.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 80));
             CoreTests.eq(h, 40, p.getEffect(MobEffects.CONFUSION).getDuration(), "Nausea lasts half too");
             p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100));
@@ -269,7 +293,7 @@ public final class HelmetPerkTests {
      *
      * <p>The set abilities' playerAttack hits are no main-target hits either (answer Q6, Build.abilityHits): the Imperial
      * blink's shockwave and the Void dash's tear (set stage III) strike a target four hits into its count, and its 5th
-     * still waits.
+     * still waits. Those two targets are husks: the tear's is read 10 ticks on, and a zombie could burn by day meanwhile.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HELMET, timeoutTicks = 60)
     public static void focusEveryFifthHitOnOneTarget(GameTestHelper h) {
@@ -277,7 +301,7 @@ public final class HelmetPerkTests {
         ServerPlayer blinker = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 4.5));
         ServerPlayer dasher = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 12.5));
         Zombie a = ArmorPerkKit.zombie(h, new BlockPos(6, 2, 4)), b = ArmorPerkKit.zombie(h, new BlockPos(6, 2, 6));
-        Zombie blinked = ArmorPerkKit.zombie(h, new BlockPos(13, 2, 6)), torn = ArmorPerkKit.zombie(h, new BlockPos(4, 2, 12));
+        Husk blinked = ArmorPerkKit.husk(h, new BlockPos(13, 2, 6)), torn = ArmorPerkKit.husk(h, new BlockPos(4, 2, 12));
         SentinelConstruct boss = ArmorPerkKit.boss(h, new BlockPos(11, 2, 11));
         DamageSource melee = p.damageSources().playerAttack(p);
         Runnable cleanUp = () -> {
@@ -328,10 +352,10 @@ public final class HelmetPerkTests {
                 ArmorPerkKit.struck(blinker, blinked, 1);
                 ArmorPerkKit.struck(dasher, torn, 1);
             }
-            blinker.setXRot(90); // looking at the floor: the blink lands about where it starts, the zombie within its shockwave
+            blinker.setXRot(90); // looking at the floor: the blink lands about where it starts, the husk within its shockwave
             float before = blinked.getHealth();
             ArmorSets.onKey(blinker, 0);
-            h.assertTrue(blinked.getHealth() < before, "the blink's shockwave strikes the zombie");
+            h.assertTrue(blinked.getHealth() < before, "the blink's shockwave strikes the husk");
             GearScoreTests.near(h, PerkValues.FOCUS, Build.percent(blinker, blinked, blinker.damageSources().playerAttack(blinker)), 1e-6,
                     "the blink's shockwave is no main-target hit: the 5th still waits");
             ArmorSets.onKey(dasher, 0); // the tear strikes what is beside the dasher over the next 8 ticks
@@ -342,7 +366,7 @@ public final class HelmetPerkTests {
         float tornBefore = torn.getHealth();
         h.runAfterDelay(10, () -> {
             try {
-                h.assertTrue(torn.getHealth() < tornBefore, "the dash's tear strikes the zombie");
+                h.assertTrue(torn.getHealth() < tornBefore, "the dash's tear strikes the husk");
                 GearScoreTests.near(h, PerkValues.FOCUS, Build.percent(dasher, torn, dasher.damageSources().playerAttack(dasher)), 1e-6,
                         "the dash's tear is no main-target hit: the 5th still waits");
             } finally {

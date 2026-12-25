@@ -151,6 +151,18 @@ public final class BuildEvents {
     }
 
     /**
+     * Whether an effect may be added to a player, at LOWEST: after every other listener, so a part that refuses an effect
+     * to add its own copy (Clear Head) reads the final answer and adds none for an effect refused anyway (an immunity).
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void effectApplicable(MobEffectEvent.Applicable e) {
+        ServerPlayer p = Build.player(e.getEntity());
+        if (p == null) return;
+        Build b = Build.of(p);
+        if (!b.isEmpty()) b.forEach((h, n) -> h.effectApplicable(p, e, n));
+    }
+
+    /**
      * A block broken (LOW; WeaponAbilities.broke moves to LOW in a later change, and neither reads the other's work; a
      * cancelled break never gets here).
      */

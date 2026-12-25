@@ -26,11 +26,13 @@ import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * What a station's buttons change on the piece in its base slot (decisions B.1, B.2, D.5–D.7; answer Q9), checked again
@@ -214,36 +216,65 @@ public final class StationEdits {
      * at the station.
      */
     public static void returnSplitters(ServerLevel level, BlockPos station, @Nullable UUID player, List<ItemStack> splitters) {
-        List<ItemStack> stacks = splitters.stream().filter(s -> !s.isEmpty()).map(ItemStack::copy).toList();
-        if (stacks.isEmpty()) return;
+        hand(level, station, player, copies(splitters));
+    }
+
+    /** The splitters to hand over: copies of the non-empty ones, in a list {@link #hand} takes each from once it is handed over. */
+    private static List<ItemStack> copies(List<ItemStack> splitters) {
+        return splitters.stream().filter(s -> !s.isEmpty()).map(ItemStack::copy).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    /**
+     * {@link #returnSplitters}'s work on {@code left}: each stack leaves the list once it is handed over (in the inventory
+     * or dropped; owed ones once PendingItems holds them), so what an exception leaves in it is what was not handed over.
+     */
+    private static void hand(ServerLevel level, BlockPos station, @Nullable UUID player, List<ItemStack> left) {
+        if (left.isEmpty()) return;
         ServerPlayer p = player == null ? null : level.getServer().getPlayerList().getPlayer(player);
         if (p != null && !p.isDeadOrDying() && p.level() == level && p.distanceToSqr(Vec3.atCenterOf(station)) <= RETURN_RADIUS * RETURN_RADIUS) {
-            for (ItemStack s : stacks) {
+            while (!left.isEmpty()) {
+                ItemStack s = left.getFirst();
                 p.getInventory().add(s);
                 if (!s.isEmpty()) p.drop(s, false);
+                left.removeFirst();
             }
             p.sendSystemMessage(Component.translatable("message.celestialascent.station.splitters_back").withStyle(ChatFormatting.GOLD));
             return;
         }
         if (player != null) {
-            PendingItems.get(level.getServer()).add(player, stacks);
+            PendingItems.get(level.getServer()).add(player, left);
+            left.clear();
             if (p != null) TrialFlow.deliverOwed(p);
             return;
         }
-        for (ItemStack s : stacks) Containers.dropItemStack(level, station.getX() + 0.5, station.getY() + 1, station.getZ() + 0.5, s);
+        while (!left.isEmpty()) {
+            Containers.dropItemStack(level, station.getX() + 0.5, station.getY() + 1, station.getZ() + 0.5, left.getFirst());
+            left.removeFirst();
+        }
     }
 
     /**
      * {@link #returnSplitters} from the station's tick, after the base is used up: an exception (another mod's listener on
      * the drop at the player's feet, or on the delivery of what is owed) is logged, as TrialFlow's deliverSafely does, so
-     * it never crashes the server with a ticking block entity.
+     * it never crashes the server with a ticking block entity. The log names the splitters not yet handed over (each
+     * boss and count), so an admin can give them back.
      */
     static void returnSafely(ServerLevel level, BlockPos station, @Nullable UUID player, List<ItemStack> splitters) {
+        List<ItemStack> left = copies(splitters);
         try {
-            returnSplitters(level, station, player, splitters);
+            hand(level, station, player, left);
         } catch (RuntimeException e) {
-            LOGGER.error("Station at {}: returning a finished upgrade's splitters to {} failed", station, player, e);
+            LOGGER.error("Station at {}: returning a finished upgrade's splitters to {} failed; not handed over: {}", station, player,
+                    described(left), e);
         }
+    }
+
+    /** Each stack as its splitter's boss and count ("celestialascent:tide_titan x1"), any other as ItemStack.toString. */
+    private static String described(List<ItemStack> stacks) {
+        return stacks.stream().map(s -> {
+            ResourceLocation boss = s.is(AscensionItems.SPLITTER.get()) ? AscensionItems.bossOf(s) : null;
+            return boss == null ? s.toString() : boss + " x" + s.getCount();
+        }).collect(Collectors.joining(", ", "[", "]"));
     }
 
     /** The refusal of an edit at a station of another set, naming the piece's own. */
