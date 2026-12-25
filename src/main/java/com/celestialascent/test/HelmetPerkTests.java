@@ -123,8 +123,9 @@ public final class HelmetPerkTests {
     /**
      * Clear Head: a fresh Blindness keeps half its duration, and so does a short one. A refresh merges its halved duration
      * into the running one (the longer one stays). The caller's own instance is never written, also when it gives it twice.
-     * Nausea is halved too, other effects keep theirs, and an endless one stays endless. Without the perk the whole
-     * duration stays.
+     * The caller's addEffect answers false though the halved copy holds (what the effect command and
+     * {@code execute store success} read). Nausea is halved too, other effects keep theirs, and an endless one stays
+     * endless. Without the perk the whole duration stays.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HELMET)
     public static void clearHeadHalvesBlindnessAndNausea(GameTestHelper h) {
@@ -147,6 +148,10 @@ public final class HelmetPerkTests {
             p.addEffect(held);
             CoreTests.eq(h, 100, held.getDuration(), "the caller's instance keeps its own duration");
             CoreTests.eq(h, 50, p.getEffect(MobEffects.BLINDNESS).getDuration(), "the wearer's effect is half");
+            p.removeEffect(MobEffects.BLINDNESS);
+            h.assertFalse(p.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 100)),
+                    "the caller's addEffect answers false (the effect command, execute store success)");
+            CoreTests.eq(h, 50, p.getEffect(MobEffects.BLINDNESS).getDuration(), "though the halved copy holds");
             p.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 80));
             CoreTests.eq(h, 40, p.getEffect(MobEffects.CONFUSION).getDuration(), "Nausea lasts half too");
             p.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100));

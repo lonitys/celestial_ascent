@@ -28,8 +28,15 @@ import net.neoforged.neoforge.common.NeoForgeMod;
 /**
  * Pushes that never throw anyone off solid ground into the void (the Stars sanctums float over it, the Ender Colossus
  * fights in The End), nor into lava, fire or onto a magma block (the Magma Titan's arena). A push is a velocity set on a
- * living thing; {@link #of} shortens it until it lands on safe ground, {@link #knockback} is vanilla's knockback made
+ * living thing; {@link #pull} shortens it until it lands on safe ground, {@link #knockback} is vanilla's knockback made
  * safe the same way.
+ *
+ * <p>A boss's push is {@link #of}: first cut by the victim's build ({@link #factored}: evolution.build.Build.pushFactor,
+ * Bulwark, Firm Stance, Roots while sneaking, never below half), then made safe by {@link #pull}. A pull (the giant's and
+ * the Void realm's grasp, the Sovereign's chain) and a knockback event's velocity go to {@link #pull} alone: no build cuts
+ * a pull, and the knockback event's own listeners already cut a knockback. A push set on a flier without a safety check
+ * (the First Ascendant's gale and his last wave, aloft) takes {@link #factored} alone; a throw aimed at checked ground (the
+ * Ender Colossus's) checks the ground at its factored reach and is set through {@link #pull}.
  *
  * <p>Where a push lands follows vanilla's flight (LivingEntity.travel): each tick the thing moves by its velocity, then
  * its vertical speed loses its gravity and keeps {@link #VERTICAL_DRAG} of it, and its horizontal speed keeps
@@ -192,19 +199,26 @@ public final class SafePush {
             ResourceLocation.fromNamespaceAndPath(com.celestialascent.CelestialAscent.MODID, "unsafe_landing"));
 
     /**
-     * A boss's push {@code push} for {@code e}, cut by the victim's build and made safe ({@link #pull}). The build's factor
-     * (evolution.build.Build.pushFactor: Bulwark, Firm Stance; 1 for anything but a player with one; answers Q3 and Q4)
-     * scales only the push's horizontal change: {@code cur + (push - cur) * f}, with {@code cur} the velocity {@code e}
-     * has. So a push on top of it ({@code getDeltaMovement().add(...)}) and a velocity set outright shrink alike, and the
-     * lift is kept. A pull, and the velocity of a knockback event, go to {@link #pull}: no factor cuts them.
+     * A boss's push {@code push} for {@code e}, cut by the victim's build ({@link #factored}) and made safe
+     * ({@link #pull}). A pull, and the velocity of a knockback event, go to {@link #pull}: no factor cuts them.
      */
     public static Vec3 of(Entity e, Vec3 push) {
+        return pull(e, factored(e, push));
+    }
+
+    /**
+     * A boss's push {@code push} for {@code e}, cut by the victim's build and not made safe: the build's factor
+     * (evolution.build.Build.pushFactor: Bulwark, Firm Stance, Roots while sneaking; at least 0.5; 1 for anything but a
+     * player with one; answers Q3 and Q4, ruling B.17) scales only the push's horizontal change,
+     * {@code cur + (push - cur) * f}, with {@code cur} the velocity {@code e} has. So a push on top of it
+     * ({@code getDeltaMovement().add(...)}) and a velocity set outright shrink alike, and the lift is kept. {@link #of}
+     * makes it safe; a push on a flier (the First Ascendant's aloft pushes) is set as it comes from here.
+     */
+    public static Vec3 factored(Entity e, Vec3 push) {
         double f = com.celestialascent.evolution.build.Build.pushFactor(e);
-        if (f != 1) {
-            Vec3 cur = e.getDeltaMovement();
-            push = new Vec3(cur.x + (push.x - cur.x) * f, push.y, cur.z + (push.z - cur.z) * f);
-        }
-        return pull(e, push);
+        if (f == 1) return push;
+        Vec3 cur = e.getDeltaMovement();
+        return new Vec3(cur.x + (push.x - cur.x) * f, push.y, cur.z + (push.z - cur.z) * f);
     }
 
     /**
@@ -212,9 +226,9 @@ public final class SafePush {
      * for a living thing, {@link #landsOnGround(Level, Vec3, Vec3)} for anything else); else its horizontal part shortened
      * to the first share that does (3/4, 1/2, 0.3, 0.15); else none at all, so {@code e} only hops. The lift is kept. It
      * never pushes anyone off solid ground into the void, nor into lava, fire or onto magma. No build's factor touches it.
-     * It serves a boss's pull (the giant's grasp, the Void realm's grasp, the Sovereign's chain, answer Q4) and
+     * It serves a boss's pull (the giant's grasp, the Void realm's grasp, the Sovereign's chain, answer Q4),
      * {@link #knockback}, whose strength the knockback event's listeners already set, the build's knockback parts among
-     * them.
+     * them, and a throw its boss already cut by the factor and aimed at ground it checked (the Ender Colossus's).
      */
     public static Vec3 pull(Entity e, Vec3 v) {
         for (double s : SCALES) {

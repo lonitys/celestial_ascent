@@ -15,6 +15,7 @@ import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.empire.HealingCrystal;
 import com.celestialascent.empire.Riftling;
 import com.celestialascent.empire.SentinelConstruct;
+import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.progress.Progress;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
@@ -1342,6 +1343,11 @@ public final class EnderColossusTests {
     /**
      * portal_ambush's throw lands on ground: thrown toward a home beyond a gap with nothing under it (a drop deeper than
      * its ground check, as off an End island), the victim lands on the near side, not in the gap. A pig with physics.
+     * A player whose build cuts a boss's push (the coordinator's ruling B.17), held over the gap with home 5 blocks off
+     * across it: the throw that would reach home's ground, cut to 0.675 (Bulwark and Firm Stance) or to half (Roots,
+     * sneaking), would come down in the gap, so the ground is checked at the cut reach, finds none on the way, and the
+     * player is let go at the Colossus's feet. Test players have no physics: where each lands is followed from the
+     * velocity it was given, and both are gone in the tick they were thrown (no other test's boss sees them).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = MECHANICS, skyAccess = true)
     public static void ambushThrowLandsOnGround(GameTestHelper h) {
@@ -1366,6 +1372,26 @@ public final class EnderColossusTests {
             pig[0].teleportTo(fist.x, fist.y, fist.z);
             startZ[0] = pig[0].getZ();
             boss.throwVictimNow(pig[0]);
+            ServerPlayer braced = Bosses2Tests.survivalPlayer(h, new Vec3(7.5, 13, 5.5));
+            ServerPlayer rooted = Bosses2Tests.survivalPlayer(h, new Vec3(9.5, 13, 5.5));
+            try {
+                BuildTestKit.wear(braced, BuildTestKit.piece(Empire.LEGGINGS.get(), 2, PerkId.FIRM_STANCE),
+                        BuildTestKit.piece(Empire.CHESTPLATE.get(), 3, PerkId.BULWARK));
+                BuildTestKit.wear(rooted, BuildTestKit.piece(Empire.LEGGINGS.get(), 5, PerkId.ROOTS));
+                rooted.setShiftKeyDown(true);
+                for (ServerPlayer v : List.of(braced, rooted)) {
+                    String who = v == braced ? "a Bulwark and Firm Stance wearer" : "a sneaking Roots wearer";
+                    h.assertTrue(com.celestialascent.evolution.build.Build.pushFactor(v) < 0.7, who + ": its build cuts a boss's push");
+                    boss.throwVictimNow(v);
+                    Vec3 lands = throwLanding(v, h.absoluteVec(new Vec3(0, 10, 0)).y);
+                    BlockPos under = BlockPos.containing(lands.x, h.absoluteVec(new Vec3(0, 9.5, 0)).y, lands.z);
+                    h.assertTrue(h.getLevel().getBlockState(under).is(Blocks.STONE_BRICKS),
+                            who + " lands on the platform, never in the gap: " + h.relativeVec(lands));
+                }
+            } finally {
+                rooted.setShiftKeyDown(false);
+                CoreTests.removePlayers(h, braced, rooted);
+            }
         });
         h.runAfterDelay(60, () -> {
             Pig p = pig[0];
@@ -1378,6 +1404,27 @@ public final class EnderColossusTests {
             for (BlockPos b : platform) h.getLevel().setBlock(h.absolutePos(b), Blocks.AIR.defaultBlockState(), quiet);
             h.succeed();
         });
+    }
+
+    /**
+     * Where a thrown test player (no physics) comes down to the height {@code top}: its flight from where it is with the
+     * velocity it was given, a tick at a time as vanilla's (it moves, then gravity 0.08 and drag: 0.98 up, 0.91 across),
+     * until it falls through {@code top}.
+     */
+    private static Vec3 throwLanding(ServerPlayer p, double top) {
+        double x = p.getX(), y = p.getY(), z = p.getZ();
+        Vec3 v = p.getDeltaMovement();
+        double vx = v.x, vy = v.y, vz = v.z;
+        for (int t = 0; t < 200; t++) {
+            x += vx;
+            y += vy;
+            z += vz;
+            vy = (vy - 0.08) * 0.98;
+            vx *= 0.91;
+            vz *= 0.91;
+            if (vy < 0 && y <= top) break;
+        }
+        return new Vec3(x, y, z);
     }
 
     /**

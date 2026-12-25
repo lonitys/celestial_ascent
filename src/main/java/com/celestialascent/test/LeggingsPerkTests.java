@@ -1,9 +1,11 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.boss.BossKnockback;
 import com.celestialascent.boss.BossScene;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.empire.Empire;
+import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.evolution.build.Build;
 import com.celestialascent.evolution.build.Parts;
 import com.celestialascent.evolution.perk.PerkId;
@@ -22,8 +24,10 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Spider;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.food.FoodData;
+import net.minecraft.world.level.Explosion;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.level.ExplosionKnockbackEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
@@ -85,7 +89,9 @@ public final class LeggingsPerkTests {
      * Firm Stance (decisions B.6, B.9; answers Q3, Q4): every knockback a tenth less. A boss's
      * knockback is cut once (its safe velocity is a pull's, no factor again). A boss's push that is no knockback event
      * is cut by SafePush's factor: its horizontal change a tenth less, the lift kept. A pull gets no factor, the giant's
-     * grasp (a boss's pull site) among them. With Bulwark the push is x0.9 x0.75. A zombie's push is unchanged.
+     * grasp (a boss's pull site) among them. With Bulwark the push is x0.9 x0.75. A boss's explosion fires no knockback
+     * event: its knockback is cut by the factor alone (BossKnockback.onExplosionKnockback sets SafePush.of's), once. A
+     * zombie's push is unchanged.
      */
     @GameTest(template = CoreTests.FLOOR, batch = LEGS)
     public static void firmStanceTakesATenthOffKnockbackAndBossPushes(GameTestHelper h) {
@@ -108,6 +114,18 @@ public final class LeggingsPerkTests {
             GearScoreTests.near(h, 0.1 + 0.3 * (1 - PerkValues.FIRM_STANCE), pushed.x, 1e-6, "a boss's push: its horizontal change a tenth less");
             GearScoreTests.near(h, 0.3, pushed.y, 1e-9, "the lift as it was");
             GearScoreTests.near(h, 0.4, SafePush.pull(p, new Vec3(0.4, 0.3, 0)).x, 1e-9, "a pull: no factor");
+            SentinelConstruct bomber = Empire.SENTINEL.get().create(h.getLevel());
+            try {
+                p.setDeltaMovement(Vec3.ZERO);
+                Explosion blast = new Explosion(h.getLevel(), bomber, p.getX() - 2, p.getY(), p.getZ(), 2f, false, Explosion.BlockInteraction.KEEP);
+                ExplosionKnockbackEvent knock = new ExplosionKnockbackEvent(h.getLevel(), blast, p, new Vec3(0.4, 0.2, 0));
+                BossKnockback.onExplosionKnockback(knock);
+                GearScoreTests.near(h, 0.4 * (1 - PerkValues.FIRM_STANCE), knock.getKnockbackVelocity().x, 1e-6,
+                        "a boss's explosion: no knockback event, its knockback cut by the factor, once");
+                GearScoreTests.near(h, 0.2, knock.getKnockbackVelocity().y, 1e-9, "its lift as it was");
+            } finally {
+                bomber.discard();
+            }
             BuildTestKit.wear(p, BuildTestKit.piece(Empire.CHESTPLATE.get(), 3, PerkId.BULWARK));
             double both = (1 - PerkValues.FIRM_STANCE) * (1 - PerkValues.BULWARK);
             GearScoreTests.near(h, both, Build.pushFactor(p), 1e-6, "with Bulwark: x0.9 x0.75");
@@ -184,7 +202,8 @@ public final class LeggingsPerkTests {
     /**
      * Endurance (decision E): a quarter of each tick's rise of the exhaustion level comes back. The first tick only looks.
      * Across vanilla's wrap at 4 (FoodData.tick takes 4 off) the rise is still read right, also a rise of 4 or more in the
-     * wrap's tick (the saturation it took tells it). Without the perk, all of it stays.
+     * wrap's tick (the saturation it took tells it), and so is one with no saturation left, where the wrap takes a point of
+     * food (the food level tells it). Without the perk, all of it stays.
      */
     @GameTest(template = CoreTests.FLOOR, batch = LEGS)
     public static void enduranceRefundsAQuarterOfTheExhaustion(GameTestHelper h) {
@@ -209,6 +228,17 @@ public final class LeggingsPerkTests {
             BuildTestKit.tick(p);
             GearScoreTests.near(h, 0.85 + 6.0 - 4 - 6.0 * PerkValues.ENDURANCE, food.getExhaustionLevel(), 1e-5,
                     "a rise past 4 across the wrap: a quarter of all of it back");
+            food.setSaturation(0);
+            Build.forget(p.getUUID()); // a fresh look: the saturation set by hand is no wrap
+            BuildTestKit.tick(p);
+            float hungry = food.getExhaustionLevel();
+            int level = food.getFoodLevel();
+            p.causeFoodExhaustion(6.0f);
+            food.tick(p);
+            CoreTests.eq(h, level - 1, food.getFoodLevel(), "no saturation left: vanilla took 4 off and a point of food");
+            BuildTestKit.tick(p);
+            GearScoreTests.near(h, hungry + 6.0 - 4 - 6.0 * PerkValues.ENDURANCE, food.getExhaustionLevel(), 1e-5,
+                    "a rise past 4 across a wrap that took food: a quarter of all of it back");
             BuildTestKit.wear(p, legs(3, PerkId.BREAKTHROUGH));
             float before = food.getExhaustionLevel();
             p.causeFoodExhaustion(1.0f);
@@ -326,8 +356,10 @@ public final class LeggingsPerkTests {
     }
 
     /**
-     * Roots (decisions E, B.6): while sneaking, no knockback (a boss's knockback event neither) and a 2 % ward. A boss's
-     * push through SafePush still moves the wearer (no factor, spec §3.3). Standing, it is knocked back and gets no ward.
+     * Roots (decisions E, B.6; the coordinator's ruling B.17): while sneaking, no knockback (a boss's knockback event
+     * neither), a boss's push through SafePush half its horizontal change (its lift kept) and a 2 % ward. Standing, it is
+     * knocked back, a boss's push is whole and it gets no ward. With Bulwark and Firm Stance too, sneaking, the factor is
+     * the floor's half (0.75 x 0.9 x 0.5 would be 0.3375: a perk weakens a boss's push, never cancels it, spec §3.3).
      */
     @GameTest(template = CoreTests.FLOOR, batch = LEGS)
     public static void rootsHoldsWhileSneaking(GameTestHelper h) {
@@ -341,10 +373,21 @@ public final class LeggingsPerkTests {
             GearScoreTests.near(h, 0, ArmorPerkKit.bossKnock(p), 1e-9, "a boss's knockback too");
             GearScoreTests.near(h, PerkValues.ROOTS, Parts.perk(PerkId.ROOTS).ward(p, magic, 1), 1e-6, "and 2 % less damage");
             p.setDeltaMovement(Vec3.ZERO);
-            GearScoreTests.near(h, 0.3, SafePush.of(p, new Vec3(0.3, 0.2, 0)).x, 1e-9, "a boss's push still moves the wearer");
+            Vec3 sneaking = SafePush.of(p, new Vec3(0.3, 0.2, 0));
+            GearScoreTests.near(h, 0.3 * PerkValues.ROOTS_PUSH, sneaking.x, 1e-6, "a boss's push: half its horizontal change");
+            GearScoreTests.near(h, 0.2, sneaking.y, 1e-9, "its lift kept");
             p.setShiftKeyDown(false);
             h.assertTrue(ArmorPerkKit.knock(p) > 0, "standing: knocked back");
             GearScoreTests.near(h, 0, Parts.perk(PerkId.ROOTS).ward(p, magic, 1), 1e-9, "standing: no ward");
+            p.setDeltaMovement(Vec3.ZERO);
+            GearScoreTests.near(h, 0.3, SafePush.of(p, new Vec3(0.3, 0.2, 0)).x, 1e-9, "standing: a boss's push whole");
+            BuildTestKit.wear(p, legs(5, PerkId.FIRM_STANCE, PerkId.ROOTS), BuildTestKit.piece(Empire.CHESTPLATE.get(), 3, PerkId.BULWARK));
+            GearScoreTests.near(h, (1 - PerkValues.FIRM_STANCE) * (1 - PerkValues.BULWARK), Build.pushFactor(p), 1e-6,
+                    "Bulwark and Firm Stance, standing: x0.9 x0.75");
+            p.setShiftKeyDown(true);
+            GearScoreTests.near(h, Build.PUSH_FACTOR_FLOOR, Build.pushFactor(p), 1e-9, "and Roots, sneaking: the floor's half, exactly");
+            p.setDeltaMovement(Vec3.ZERO);
+            GearScoreTests.near(h, 0.3 * Build.PUSH_FACTOR_FLOOR, SafePush.of(p, new Vec3(0.3, 0.2, 0)).x, 1e-6, "its push: half, never less");
         } finally {
             p.setShiftKeyDown(false);
             CoreTests.removePlayers(h, p);

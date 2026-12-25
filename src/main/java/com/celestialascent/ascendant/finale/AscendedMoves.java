@@ -237,15 +237,16 @@ public final class AscendedMoves extends FinaleMoves {
     }
 
     /**
-     * The gale's push on {@code e}, away from {@code from} (flat): a flier its full push in the air; a grounded player its
-     * push and lift, shortened by SafePush until it lands on ground (never off an island over the void). On purpose the
+     * The gale's push on {@code e}, away from {@code from} (flat): a flier its full push in the air (cut by its build alone,
+     * SafePush.factored); a grounded player its push and lift, cut by its build and shortened by SafePush until it lands on
+     * ground (never off an island over the void). On purpose the
      * push is the whole throw, the move itself: it replaces the blow's knockback rather than adding to it (so SafePush
      * judges the velocity the player really leaves with), and it ignores knockback resistance.
      */
     private void galePush(LivingEntity e, Vec3 from) {
         Vec3 away = flat(from, e.position());
         if (FinaleMotion.aloft(e)) {
-            e.setDeltaMovement(away.x * GALE_PUSH_AIR, Math.max(e.getDeltaMovement().y, 0.1), away.z * GALE_PUSH_AIR);
+            e.setDeltaMovement(SafePush.factored(e, new Vec3(away.x * GALE_PUSH_AIR, Math.max(e.getDeltaMovement().y, 0.1), away.z * GALE_PUSH_AIR)));
         } else {
             e.setDeltaMovement(SafePush.of(e, new Vec3(away.x * GALE_PUSH_GROUND, GALE_LIFT, away.z * GALE_PUSH_GROUND)));
         }

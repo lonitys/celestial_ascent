@@ -105,8 +105,15 @@ public final class HelmetPerks {
      * halved duration into the running one (MobEffectInstance.update keeps the longer one).
      *
      * <p>The caller's addEffect then returns false, so the effect command says it could not apply the effect, though the
-     * halved copy holds. Applicable also fires in LivingEntity.forceAddEffect, which the server never calls (the client's
-     * effect packet does): a mod that forces a Blindness on a wearer gets it merged as by addEffect.
+     * halved copy holds, and {@code execute store success} (a command block's chain) reads 0 from it. Applicable also
+     * fires in LivingEntity.forceAddEffect, which the server never calls (the client's effect packet does): a mod that
+     * forces a Blindness on a wearer gets it merged as by addEffect.
+     *
+     * <p>What other mods see of it, for a wearer's Blindness or Nausea: Applicable fires twice, for the caller's instance
+     * and for the copy, so a listener's side effects there (a counter, a statistic, a trigger) run twice; a mod that
+     * shortens the effect in place in Applicable shortens both, so its cut is applied twice; and a second mod that also
+     * refuses and adds a copy of its own would halve this one's copy and this one its copy, in turn, down to a tick (each
+     * guards its own copy only). This mod has no other listener there.
      */
     private static void clearHead(ServerPlayer p, MobEffectEvent.Applicable e) {
         MobEffectInstance in = e.getEffectInstance();

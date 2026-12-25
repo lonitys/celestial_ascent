@@ -254,8 +254,8 @@ final class BuildLang {
                 "Fels", "Beim Schleichen nimmst du 15 %% weniger Schaden");
         perk(PerkId.HUNTING_FEVER, "Hunting Fever", "+15%% speed while a boss fights near you",
                 "Jagdfieber", "+15 %% Tempo, solange ein Boss in deiner Nähe kämpft");
-        perk(PerkId.ROOTS, "Roots", "While sneaking: no knockback and 2%% less damage taken",
-                "Wurzeln", "Beim Schleichen: kein Rückstoß und 2 %% weniger erlittener Schaden");
+        perk(PerkId.ROOTS, "Roots", "While sneaking: no knockback, bosses' pushes halved and 2%% less damage taken",
+                "Wurzeln", "Beim Schleichen: kein Rückstoß, Stöße von Bossen halbiert und 2 %% weniger Schaden");
 
         perk(PerkId.LIGHT_FOOT, "Light Foot", "+0.5 step height: you walk up full blocks",
                 "Leichtfuß", "+0,5 Schritthöhe: du gehst ganze Blöcke hinauf");

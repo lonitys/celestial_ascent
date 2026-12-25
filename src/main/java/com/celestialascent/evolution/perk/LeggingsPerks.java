@@ -12,12 +12,15 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.food.FoodData;
+import net.minecraft.world.level.entity.EntityTypeTest;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -26,8 +29,9 @@ import java.util.UUID;
  *
  * <p>The speeds (Charge, Nimble, Hunting Fever) are player-level modifiers, a share of the total speed, kept in step by
  * the player sync every tick, so the client follows one round trip later. Firm Stance and Roots act on knockback
- * events; Firm Stance also gives SafePush its victim factor. Rock and Roots are wards in the build's one sum. Breakthrough
- * and Endurance work from the tick.
+ * events, and both give SafePush its victim factor (Firm Stance always, Roots while sneaking: the coordinator's ruling
+ * B.17, as knockback resistance multiplies after the knockback event and a stage V set's reaches 1). Rock and Roots are
+ * wards in the build's one sum. Breakthrough and Endurance work from the tick.
  */
 public final class LeggingsPerks {
     private LeggingsPerks() {}
@@ -112,6 +116,12 @@ public final class LeggingsPerks {
                 if (p.isShiftKeyDown()) e.setCanceled(true);
             }
 
+            /** A boss's push halved while sneaking (Build.pushFactor keeps the whole build's factor at half or more). */
+            @Override
+            public double pushFactor(ServerPlayer p, int n) {
+                return p.isShiftKeyDown() ? PerkValues.ROOTS_PUSH : 1;
+            }
+
             @Override
             public float ward(ServerPlayer p, DamageSource source, int n) {
                 return p.isShiftKeyDown() ? PerkValues.ROOTS : 0;
@@ -178,9 +188,15 @@ public final class LeggingsPerks {
      * Hunting Fever: whether the wearer is a participant of a living boss outside a scene. That is a CelestialBoss (minor
      * bosses and guards too) whose bounding box, grown by its participant radius, reaches the wearer: the box
      * CelestialBoss.participants reads.
+     *
+     * <p>Its cost, once a tick for each wearer: one entity query over that box (the wearer's own grown by 64 every way),
+     * which walks the non-empty entity sections it covers and looks at their CelestialBoss buckets only, and stops at the
+     * first boss that counts. Each boss runs the mirror query for its participants.
      */
     private static boolean bossFightsNear(ServerPlayer p) {
-        return !p.level().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(CelestialBoss.PARTICIPANT_RADIUS),
-                b -> b.isAlive() && !b.isDeadOrDying() && !b.inScene()).isEmpty();
+        List<CelestialBoss> found = new ArrayList<>(1);
+        p.level().getEntities(EntityTypeTest.forClass(CelestialBoss.class), p.getBoundingBox().inflate(CelestialBoss.PARTICIPANT_RADIUS),
+                b -> b.isAlive() && !b.isDeadOrDying() && !b.inScene(), found, 1);
+        return !found.isEmpty();
     }
 }

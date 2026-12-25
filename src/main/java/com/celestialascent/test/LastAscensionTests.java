@@ -258,7 +258,9 @@ public final class LastAscensionTests {
      * made safe. The flier is 8 from C, inside the soft edge's 40, so the push read is the wave's alone. The grounded
      * player stands on island 1's outer edge (26.5 south of C, the void 1.5 beyond), with him over C: the wave's whole
      * push would throw them off into the void, so it is shortened until it lands on the island, its lift kept. Both are
-     * still before the second wave (test players do not move by themselves), and it pushes them again the same way.
+     * still before the second wave (test players do not move by themselves), and it pushes them again the same way. Before
+     * the second wave the flier puts on Firm Stance leggings: a flier's push is set without a safety check, but a build's
+     * cut still holds there (SafePush.factored, ruling B.17), so it is pushed 0.9 of the way.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ULTIMATE, timeoutTicks = 400)
     public static void noSealLeftOnlyPushes(GameTestHelper h) {
@@ -286,14 +288,20 @@ public final class LastAscensionTests {
         for (int wave = 0; wave < 2; wave++) {
             String which = wave == 0 ? "the first wave" : "the second wave";
             int before = wave == 0 ? FIRST : SECOND;
+            boolean braced = wave == 1;
             h.runAfterDelay(before, () -> {
                 flier.setDeltaMovement(Vec3.ZERO);
                 edge.setDeltaMovement(Vec3.ZERO);
+                if (braced) BuildTestKit.wear(flier, BuildTestKit.piece(com.celestialascent.empire.Empire.LEGGINGS.get(), 2,
+                        com.celestialascent.evolution.perk.PerkId.FIRM_STANCE));
             });
             h.runAfterDelay(before + 1, () -> {
                 AscendantKitTests.near(h, 0, onFlier[0], which + ", no seal left: no damage");
                 AscendantKitTests.near(h, 0, onEdge[0], which + ", no damage on the ground either");
-                h.assertTrue(flier.getDeltaMovement().z > LastAscension.PUSH_AIR - 0.05, which + ": the flier pushed away from him (south): " + flier.getDeltaMovement());
+                double share = braced ? 1 - com.celestialascent.evolution.perk.PerkValues.FIRM_STANCE : 1;
+                h.assertTrue(flier.getDeltaMovement().z > share * LastAscension.PUSH_AIR - 0.05, which + ": the flier pushed away from him (south): " + flier.getDeltaMovement());
+                DifficultyWiringTests.near(h, share * LastAscension.PUSH_AIR, flier.getDeltaMovement().horizontalDistance(), 1e-6,
+                        which + (braced ? ": in Firm Stance leggings the flier's push is cut to 0.9" : ": the flier's push in full"));
                 Vec3 v = edge.getDeltaMovement(), away = edge.position().subtract(k.position());
                 double across = Math.hypot(v.x, v.z);
                 h.assertTrue(across > 0 && v.x * away.x + v.z * away.z > 0.99 * across * Math.hypot(away.x, away.z),

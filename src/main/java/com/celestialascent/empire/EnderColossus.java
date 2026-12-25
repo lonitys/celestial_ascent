@@ -1026,6 +1026,11 @@ public class EnderColossus extends CelestialBoss {
      * {@link #THROW_DIST} blocks away at most (never past home), where there is ground from 3 blocks above to 3 below
      * the Colossus's feet; over a gap a block shorter at a time; with no ground on the way it is let go at the Colossus's
      * feet (The End: never out over the void).
+     *
+     * <p>A victim whose build cuts a boss's push (evolution.build.Build.pushFactor: Bulwark, Firm Stance, Roots while
+     * sneaking; at least half) is thrown that share of each reach: the ground is checked where the shorter throw really
+     * comes down, and the throw is set through {@link SafePush#pull}, which cuts nothing again. Cut after the check, a
+     * throw aimed across a gap would come down in it.
      */
     private void throwVictim(LivingEntity victim) {
         held = null;
@@ -1035,12 +1040,14 @@ public class EnderColossus extends CelestialBoss {
         double dist = dir.length();
         dir = dist < 1e-3 ? flat(getYRot()) : dir.scale(1 / dist);
         victim.resetFallDistance();
+        double f = com.celestialascent.evolution.build.Build.pushFactor(victim);
         for (double reach = Math.min(dist, THROW_DIST); reach >= 1; reach -= 1) {
-            double x = victim.getX() + dir.x * reach, z = victim.getZ() + dir.z * reach;
+            double lands = reach * f;
+            double x = victim.getX() + dir.x * lands, z = victim.getZ() + dir.z * lands;
             double gy = ZoneGround.groundY(level(), Mth.floor(x), Mth.floor(z), getY(), 6);
             if (Double.isNaN(gy)) continue; // a gap: a shorter throw
-            double speed = Math.min(THROW_MAX_SPEED, throwSpeed(reach, victim.getY() - gy));
-            victim.setDeltaMovement(SafePush.of(victim, new Vec3(dir.x * speed, THROW_LIFT, dir.z * speed))); // aimed at ground: unchanged there
+            double speed = Math.min(THROW_MAX_SPEED, throwSpeed(lands, victim.getY() - gy));
+            victim.setDeltaMovement(SafePush.pull(victim, new Vec3(dir.x * speed, THROW_LIFT, dir.z * speed))); // aimed at ground: unchanged there
             victim.hasImpulse = true;
             victim.hurtMarked = true;
             playSound(SoundEvents.PLAYER_ATTACK_KNOCKBACK, 2f, 0.6f);

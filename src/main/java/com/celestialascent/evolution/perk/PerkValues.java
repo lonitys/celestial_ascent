@@ -60,6 +60,9 @@ public final class PerkValues {
     public static final int NIMBLE_TICKS = 60;
     public static final float ROCK = 0.15f;
     public static final double HUNTING_FEVER = 0.15;
+    /** While sneaking: the factor on a boss's push (the coordinator's ruling B.17; "halved" in the texts, before the ward). */
+    public static final float ROOTS_PUSH = 0.5f;
+    /** While sneaking: a ward. */
     public static final float ROOTS = 0.02f;
 
     // ---- boots

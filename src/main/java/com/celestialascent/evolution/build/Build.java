@@ -478,7 +478,16 @@ public final class Build {
         return (boss ? Math.min(BOSS_LIFESTEAL_CAP, sum) : sum) * Math.max(0, dealt);
     }
 
-    /** The factor on a boss's push of {@code victim} (SafePush): the product of its build's parts; 1 for anything but a player. */
+    /**
+     * The least {@link #pushFactor} there is (the coordinator's ruling B.17, spec §3.3): a build may weaken a boss's push
+     * down to half, never cancel it. Bulwark, Firm Stance and Roots while sneaking give 0.75 x 0.9 x 0.5 = 0.3375: half.
+     */
+    public static final double PUSH_FACTOR_FLOOR = 0.5;
+
+    /**
+     * The factor on a boss's push of {@code victim} (SafePush): the product of its build's parts, at least
+     * {@link #PUSH_FACTOR_FLOOR}; 1 for anything but a player.
+     */
     public static double pushFactor(@Nullable Entity victim) {
         ServerPlayer p = player(victim);
         if (p == null) return 1;
@@ -486,6 +495,6 @@ public final class Build {
         if (b.isEmpty()) return 1;
         double[] f = {1};
         b.forEach((h, n) -> f[0] *= h.pushFactor(p, n));
-        return f[0];
+        return Math.max(PUSH_FACTOR_FLOOR, f[0]);
     }
 }
