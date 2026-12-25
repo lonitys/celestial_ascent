@@ -478,14 +478,14 @@ public final class VoidRealm extends KnightRealm {
     /**
      * One tick of the grasp's pull on every creature within 16 (not an armour stand) not at his feet already, towards
      * him: a sprinter gets away, a walker is drawn in ({@link SafePush#sprintablePull}), and none is pulled off solid
-     * ground ({@link SafePush#of}). It deals nothing.
+     * ground ({@link SafePush#pull}). It deals nothing.
      */
     private void pull() {
         for (LivingEntity e : host.enemiesIn(grasp, GRASP_REACH)) {
             if (!(e instanceof Player) && !(e instanceof Mob)) continue;
             Vec3 to = new Vec3(grasp.x - e.getX(), 0, grasp.z - e.getZ());
             if (to.lengthSqr() < 1.5 * 1.5) continue;
-            Vec3 v = SafePush.of(e, to.normalize().scale(SafePush.sprintablePull(e, GRASP_LAND_PULL)));
+            Vec3 v = SafePush.pull(e, to.normalize().scale(SafePush.sprintablePull(e, GRASP_LAND_PULL)));
             e.push(v.x, 0, v.z);
             e.hurtMarked = true;
         }

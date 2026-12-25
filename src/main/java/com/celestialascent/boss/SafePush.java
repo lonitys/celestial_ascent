@@ -192,26 +192,45 @@ public final class SafePush {
             ResourceLocation.fromNamespaceAndPath(com.celestialascent.CelestialAscent.MODID, "unsafe_landing"));
 
     /**
-     * {@code push} for {@code e}, made safe: unchanged if it lands on safe ground ({@link #landsOnGround(LivingEntity,
-     * Vec3)} for a living thing, {@link #landsOnGround(Level, Vec3, Vec3)} for anything else); else its horizontal part
-     * shortened to the first share that does (3/4, 1/2, 0.3, 0.15); else none at all, so {@code e} only hops. The lift is
-     * kept. Never pushes anyone off solid ground into the void, nor into lava, fire or onto magma.
+     * A boss's push {@code push} for {@code e}, cut by the victim's build and made safe ({@link #pull}). The build's factor
+     * (evolution.build.Build.pushFactor: Bulwark, Firm Stance; 1 for anything but a player with one; answers Q3 and Q4)
+     * scales only the push's horizontal change: {@code cur + (push - cur) * f}, with {@code cur} the velocity {@code e}
+     * has. So a push on top of it ({@code getDeltaMovement().add(...)}) and a velocity set outright shrink alike, and the
+     * lift is kept. A pull, and the velocity of a knockback event, go to {@link #pull}: no factor cuts them.
      */
     public static Vec3 of(Entity e, Vec3 push) {
-        for (double s : SCALES) {
-            Vec3 v = s == 1 ? push : new Vec3(push.x * s, push.y, push.z * s);
-            if (e instanceof LivingEntity living ? landsOnGround(living, v) : landsOnGround(e.level(), e.position(), v)) return v;
+        double f = com.celestialascent.evolution.build.Build.pushFactor(e);
+        if (f != 1) {
+            Vec3 cur = e.getDeltaMovement();
+            push = new Vec3(cur.x + (push.x - cur.x) * f, push.y, cur.z + (push.z - cur.z) * f);
         }
-        return new Vec3(0, push.y, 0);
+        return pull(e, push);
     }
 
     /**
-     * The velocity vanilla's knockback ({@code LivingEntity.knockback}) would give {@code e}, made safe by {@link #of}:
-     * {@code strength} (a float, as NeoForge's knockback event hands it on) less its knockback resistance, away from the
-     * direction {@code ratioX, ratioZ} (a random one when that is next to nothing), on top of half its velocity, with a
-     * lift (at most 0.4) when it stands on ground. Its velocity unchanged when the resistance takes it all. Fires no event
-     * and sets nothing: a knockback listener cancels the knockback and sets this as the velocity itself (and
-     * {@code hasImpulse}).
+     * {@code v} for {@code e}, made safe: unchanged if it lands on safe ground ({@link #landsOnGround(LivingEntity, Vec3)}
+     * for a living thing, {@link #landsOnGround(Level, Vec3, Vec3)} for anything else); else its horizontal part shortened
+     * to the first share that does (3/4, 1/2, 0.3, 0.15); else none at all, so {@code e} only hops. The lift is kept. It
+     * never pushes anyone off solid ground into the void, nor into lava, fire or onto magma. No build's factor touches it.
+     * It serves a boss's pull (the giant's grasp, the Void realm's grasp, the Sovereign's chain, answer Q4) and
+     * {@link #knockback}, whose strength the knockback event's listeners already set, the build's knockback parts among
+     * them.
+     */
+    public static Vec3 pull(Entity e, Vec3 v) {
+        for (double s : SCALES) {
+            Vec3 w = s == 1 ? v : new Vec3(v.x * s, v.y, v.z * s);
+            if (e instanceof LivingEntity living ? landsOnGround(living, w) : landsOnGround(e.level(), e.position(), w)) return w;
+        }
+        return new Vec3(0, v.y, 0);
+    }
+
+    /**
+     * The velocity vanilla's knockback ({@code LivingEntity.knockback}) would give {@code e}, made safe by {@link #pull}
+     * (no build's factor: the event's strength already carries the build's knockback parts): {@code strength} (a float,
+     * as NeoForge's knockback event hands it on) less its knockback resistance, away from the direction
+     * {@code ratioX, ratioZ} (a random one when that is next to nothing), on top of half its velocity, with a lift (at
+     * most 0.4) when it stands on ground. Its velocity unchanged when the resistance takes it all. Fires no event and sets
+     * nothing: a knockback listener cancels the knockback and sets this as the velocity itself (and {@code hasImpulse}).
      */
     public static Vec3 knockback(LivingEntity e, double strength, double ratioX, double ratioZ) {
         strength = (float) strength * (1 - e.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
@@ -222,7 +241,7 @@ public final class SafePush {
             ratioZ = (Math.random() - Math.random()) * 0.01;
         }
         Vec3 away = new Vec3(ratioX, 0, ratioZ).normalize().scale(strength);
-        return of(e, new Vec3(v.x / 2 - away.x, e.onGround() ? Math.min(0.4, v.y / 2 + strength) : v.y, v.z / 2 - away.z));
+        return pull(e, new Vec3(v.x / 2 - away.x, e.onGround() ? Math.min(0.4, v.y / 2 + strength) : v.y, v.z / 2 - away.z));
     }
 
     // ---- a fall from the sky: all the way down

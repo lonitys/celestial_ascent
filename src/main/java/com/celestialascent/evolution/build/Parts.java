@@ -31,6 +31,7 @@ public final class Parts {
     private static void register() {
         PERKS.putAll(com.celestialascent.evolution.perk.HelmetPerks.perks());
         PERKS.putAll(com.celestialascent.evolution.perk.ChestplatePerks.perks());
+        PERKS.putAll(com.celestialascent.evolution.perk.LeggingsPerks.perks());
     }
 
     /** Class-loads the registry (the mod's constructor). */
