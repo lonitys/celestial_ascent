@@ -2,10 +2,12 @@ package com.celestialascent.evolution.build;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.AbilityTargets;
+import com.celestialascent.core.Scheduler;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.worldgen.BootstrapContext;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageScaling;
 import net.minecraft.world.damagesource.DamageSource;
@@ -13,6 +15,7 @@ import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -22,11 +25,12 @@ import java.util.List;
 /**
  * The extra hits of perks and socket powers (decision C.8): Bleed's ticks, Star Blade's wave, Quake, Whirlwind, Stomper,
  * the Storm weapon's bolt. One damage type, {@code celestialascent:build_side_hit}: through the hurt cooldown and without
- * knockback (answer Q5; armour applies), the player its cause and its direct entity, so a kill, a boss's poise and its loot
- * share are the player's. Vanilla's hurt sets the target's cooldown and last hurt even for such a hit (LivingEntity.hurt),
- * which would swallow or cut the next real swing: {@link #hit} puts both back. A side hit is no melee hit (no damage perk,
- * no on-hit part, outside the +30 %); on a CelestialBoss it goes through its hurt and meets its 8 % cap. Data-driven:
- * datagen writes the type (DataGen) and its tags (DamageTypeTagGen).
+ * knockback (answer Q5; armour applies), the player its cause, so a kill, a boss's poise and its loot share are the
+ * player's (each reads the causing entity), and no direct entity: no source position, so a raised shield neither blocks it
+ * nor, against a battleaxe in the player's hand, is disabled by it. Vanilla's hurt sets the target's cooldown and last hurt
+ * even for such a hit (LivingEntity.hurt), which would swallow or cut the next real swing: {@link #hit} puts both back. A
+ * side hit is no melee hit (no damage perk, no on-hit part, outside the +30 %); on a CelestialBoss it goes through its
+ * hurt and meets its 8 % cap. Data-driven: datagen writes the type (DataGen) and its tags (DamageTypeTagGen).
  */
 public final class SideHits {
     private SideHits() {}
@@ -34,23 +38,42 @@ public final class SideHits {
     public static final ResourceKey<DamageType> TYPE = ResourceKey.create(Registries.DAMAGE_TYPE,
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "build_side_hit"));
 
+    /**
+     * The target whose hit's afterHit dispatch runs now (BuildEvents.post), or null. A side hit on it from there would nest
+     * a kill inside its own hurt, and NeoForge's LivingEntity.die posts LivingDeathEvent before its dead guard, so the death
+     * would be posted twice (the kill hooks, Resonance, the Trial's death listener).
+     */
+    static @Nullable LivingEntity struck;
+
     /** Datagen: the damage type (never scaled by the difficulty; its death message {@code death.attack.celestialascent.build_side_hit}). */
     public static void bootstrap(BootstrapContext<DamageType> ctx) {
         ctx.register(TYPE, new DamageType(CelestialAscent.MODID + ".build_side_hit", DamageScaling.NEVER, 0.1f));
     }
 
-    /** A side hit of {@code p}: the player as its cause and its direct entity. */
+    /** A side hit of {@code p}: the player as its cause, no direct entity (and so no source position a shield would face). */
     public static DamageSource source(ServerPlayer p) {
-        return new DamageSource(p.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(TYPE), p);
+        return new DamageSource(p.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(TYPE), null, p);
     }
 
     public static boolean is(DamageSource src) {
         return src.is(TYPE);
     }
 
-    /** One side hit of {@code amount}; the target's hurt cooldown and last hurt are as before it. Whether the hurt landed. */
+    /**
+     * One side hit of {@code amount}; the target's hurt cooldown and last hurt are as before it. Whether the hurt landed.
+     * Nothing for an amount that is no positive number, the player itself, a dead target or a player gone from its level
+     * (Bleed ticking on after its holder logged out). On the target whose own hit's afterHit runs now ({@link #struck}) it
+     * is a part's mistake: it throws in development, and in production goes the next tick (false now).
+     */
     public static boolean hit(ServerPlayer p, LivingEntity target, float amount) {
-        if (amount <= 0 || target == p || !target.isAlive()) return false;
+        if (!(amount > 0) || target == p || !target.isAlive() || p.isRemoved()) return false;
+        if (target == struck) {
+            if (!FMLEnvironment.production) {
+                throw new IllegalStateException("a side hit on " + target + " from its own hit's afterHit: it goes the next tick (Scheduler.later)");
+            }
+            if (p.level() instanceof ServerLevel level) Scheduler.later(level, 1, () -> hit(p, target, amount));
+            return false;
+        }
         int cooldown = target.invulnerableTime;
         float last = target.lastHurt;
         try {

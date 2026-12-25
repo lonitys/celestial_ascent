@@ -42,7 +42,9 @@ import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * The build's one dispatch (decision C.2): every event a perk or a socket power reacts to, read once per event from the
@@ -187,8 +189,11 @@ public final class BuildEvents {
 
     // ---- hits
 
-    /** A real swing (Player.attack, before its hit): this tick's main target; the parts that react to a swing (Whirlwind). */
-    @SubscribeEvent(priority = EventPriority.LOW)
+    /**
+     * A real swing (Player.attack, before its hit): this tick's main target; the parts that react to a swing (Whirlwind).
+     * At LOWEST, after every other listener: an attack another mod cancels (a claim's protection) leaves no mark and no spin.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void swing(AttackEntityEvent e) {
         ServerPlayer p = Build.player(e.getEntity());
         if (p == null) return;
@@ -207,9 +212,10 @@ public final class BuildEvents {
 
     /**
      * The build's percentage bonuses on a hit of a player on anything but a CelestialBoss (whose bossHit applies them before
-     * its 8 % cap): capped at +30 % on a tagged boss (the Wither, the Dragon, other mods'), as they are on anything else,
-     * at HIGH beside BossCounters.otherBosses (never NORMAL, where the Tide weapon's flat +2 sits). On a non-boss the build's
-     * pierce takes one share off the armour's reduction, at most PIERCE_CAP.
+     * its 8 % cap): capped at +30 % on a tagged boss (the Wither, the Dragon, other mods') and on a realm seal
+     * (Build.capsAsBoss), as they are on anything else, at HIGH beside BossCounters.otherBosses (never NORMAL, where the
+     * Tide weapon's flat +2 sits). On a non-boss the build's pierce takes one share off the armour's reduction, at most
+     * PIERCE_CAP.
      */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void attackerBonus(LivingIncomingDamageEvent e) {
@@ -222,7 +228,7 @@ public final class BuildEvents {
         Build b = Build.of(p);
         if (b.isEmpty()) return;
         Hit hit = Build.hitOf(p, target, src);
-        float factor = Build.capped(Build.percent(p, target, src), hit.boss());
+        float factor = Build.capped(Build.percent(b, p, target, hit), hit.boss());
         if (factor != 1) e.setAmount(e.getAmount() * factor);
         if (hit.boss()) return;
         float pierce = Math.min(Build.PIERCE_CAP, (float) b.sum((h, n) -> h.pierce(p, target, hit, n)));
@@ -259,8 +265,19 @@ public final class BuildEvents {
         if (!b.isEmpty() && b.any((h, n) -> h.invulnerableTo(p, e.getSource(), n))) e.setInvulnerable(true);
     }
 
+    /**
+     * The health each target had when a player's melee hit reached it (LivingDamageEvent.Pre), by entity id, for that hit's
+     * lifesteal at Post: Pre and Post of one hit come from one actuallyHurt, its health unchanged between them until the
+     * hit is taken, so lifesteal never counts the overkill past a kill. Post takes the entry out again.
+     */
+    private static final Map<Integer, Float> HEALTH_BEFORE = new HashMap<>();
+
     @SubscribeEvent
     public static void pre(LivingDamageEvent.Pre e) {
+        ServerPlayer attacker = Build.player(e.getSource().getEntity());
+        if (attacker != null && attacker != e.getEntity() && Build.melee(attacker, e.getSource())) {
+            HEALTH_BEFORE.put(e.getEntity().getId(), e.getEntity().getHealth());
+        }
         ServerPlayer p = Build.player(e.getEntity());
         if (p == null) return;
         Build b = Build.of(p);
@@ -268,8 +285,9 @@ public final class BuildEvents {
     }
 
     /**
-     * A hit taken: the victim's parts; then the attacker's lifesteal (melee hits only; at most 5 % of a boss's damage,
-     * decision G.2) and, on a main-target hit, its on-hit parts.
+     * A hit taken: the victim's parts; then the attacker's lifesteal (melee hits only; of the health the hit took, never the
+     * overkill; at most 5 % of a boss's damage, decision G.2) and, on a main-target hit, its on-hit parts (while they run, no
+     * side hit may strike the target: SideHits.struck).
      */
     @SubscribeEvent
     public static void post(LivingDamageEvent.Post e) {
@@ -281,14 +299,24 @@ public final class BuildEvents {
         }
         ServerPlayer p = Build.player(e.getSource().getEntity());
         if (p == null || p == target) return;
+        Float before = Build.melee(p, e.getSource()) ? HEALTH_BEFORE.remove(target.getId()) : null;
         Build b = Build.of(p);
         if (b.isEmpty()) return;
         Hit hit = Build.hitOf(p, target, e.getSource());
         if (hit.melee()) {
-            float heal = Build.lifestealHeal((float) b.sum((h, n) -> h.lifesteal(p, target, hit, n)), e.getNewDamage(), hit.boss());
+            float dealt = before == null ? e.getNewDamage() : Math.min(e.getNewDamage(), before);
+            float heal = Build.lifestealHeal((float) b.sum((h, n) -> h.lifesteal(p, target, hit, n)), dealt, hit.boss());
             if (heal > 0) p.heal(heal);
         }
-        if (hit.main()) b.forEach((h, n) -> h.afterHit(p, target, e, hit, n));
+        if (hit.main()) {
+            LivingEntity outer = SideHits.struck;
+            SideHits.struck = target;
+            try {
+                b.forEach((h, n) -> h.afterHit(p, target, e, hit, n));
+            } finally {
+                SideHits.struck = outer;
+            }
+        }
     }
 
     /** A knockback of a player, before BossKnockback (LOWEST) reads the strength the others left. */
@@ -302,13 +330,19 @@ public final class BuildEvents {
         b.forEach((h, n) -> h.knockback(p, e, byBoss, n));
     }
 
-    /** A projectile hitting a player, before the projectiles' own handlers (the Colossus's bullets are NORMAL). */
+    /**
+     * A projectile hitting a player, before the projectiles' own handlers (the Colossus's bullets are NORMAL). Once a part
+     * cancels the impact (a dodge), no later part is asked.
+     */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void projectile(ProjectileImpactEvent e) {
         if (!(e.getRayTraceResult() instanceof EntityHitResult hit)) return;
         ServerPlayer p = Build.player(hit.getEntity());
         if (p == null) return;
         Build b = Build.of(p);
-        if (!b.isEmpty()) b.forEach((h, n) -> h.projectileImpact(p, e, n));
+        if (!b.isEmpty()) b.any((h, n) -> {
+            h.projectileImpact(p, e, n);
+            return e.isCanceled();
+        });
     }
 }

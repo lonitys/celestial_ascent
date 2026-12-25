@@ -1,6 +1,9 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.armor.AbilityTargets;
+import com.celestialascent.ascendant.Ascendant;
+import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.evolution.build.Build;
@@ -131,9 +134,10 @@ public final class BuildHitTests {
 
     /**
      * Decision C.8, answer Q5: a side hit is the player's own damage type (no melee hit, no knockback, through the hurt
-     * cooldown, armour applies); it lands inside a real hit's cooldown and leaves that cooldown and its last hurt as they
-     * were, so a smaller real hit still lands nothing; on a boss it goes through its hurt and its 8 % cap; an area's
-     * targets leave out the one already struck.
+     * cooldown, armour applies), the player its cause and no direct entity (no shield faces it, the kill is the player's);
+     * it lands inside a real hit's cooldown and leaves that cooldown and its last hurt as they were, so a smaller real hit
+     * still lands nothing; on a boss it goes through its hurt and its 8 % cap; an area's targets leave out the one already
+     * struck.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HITS_BOSS)
     public static void aSideHitKeepsTheTargetsHurtCooldown(GameTestHelper h) {
@@ -145,8 +149,10 @@ public final class BuildHitTests {
             boss.setNoAi(true);
             boss.skipIntro();
             DamageSource side = SideHits.source(p);
-            h.assertTrue(SideHits.is(side) && side.getEntity() == p && side.getDirectEntity() == p && !side.is(DamageTypes.PLAYER_ATTACK),
+            h.assertTrue(SideHits.is(side) && side.getEntity() == p && !side.is(DamageTypes.PLAYER_ATTACK),
                     "the player's own side-hit type, no player attack");
+            h.assertTrue(side.getDirectEntity() == null && side.getSourcePosition() == null,
+                    "no direct entity, no source position: a raised shield neither blocks it nor is disabled by it");
             h.assertTrue(side.is(DamageTypeTags.BYPASSES_COOLDOWN) && side.is(DamageTypeTags.NO_KNOCKBACK) && !side.is(DamageTypeTags.BYPASSES_ARMOR),
                     "its tags: through the cooldown, no knockback, armour applies");
             h.assertFalse(Build.melee(p, side), "no melee hit for the build");
@@ -168,6 +174,7 @@ public final class BuildHitTests {
             SideHits.hit(p, boss, 100_000);
             float lost = bossBefore - boss.getHealth();
             h.assertTrue(lost > 0 && lost <= boss.getMaxHealth() * 0.08f + 1e-2, "on a boss: its hurt and its 8 % cap: " + lost);
+            h.assertTrue(SideHits.hit(p, other, 1) && other.getKillCredit() == p, "the credit of a kill: the player, its causing entity");
             List<LivingEntity> around = SideHits.around(p, z.position(), 3, z);
             h.assertTrue(around.contains(other) && !around.contains(z), "an area's targets: the monster near, not the one struck: " + around);
         } finally {
@@ -179,14 +186,16 @@ public final class BuildHitTests {
     }
 
     /**
-     * Decisions G.1 and G.2: the caps' arithmetic (+30 % on a boss, the sum as it is otherwise; 5 % lifesteal of a boss's
-     * damage), and their place: a player without a build hits at x1 in bossHit (C1's pins stay) and anywhere else; a boss
-     * is AbilityTargets'; no build pushes back a push; a FakePlayer has no build.
+     * Decisions G.1 and G.2: the caps' arithmetic (+30 % on a boss, the sum as it is otherwise, never below x1; 5 % lifesteal
+     * of a boss's damage), and their place: a player without a build hits at x1 in bossHit (C1's pins stay) and anywhere
+     * else; a boss is AbilityTargets', and the First Ascendant's realm seals are capped as bosses; no build pushes back a
+     * push; a FakePlayer has no build.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HITS)
     public static void theBossFactorKeepsUnderItsCaps(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
         SentinelConstruct boss = Empire.SENTINEL.get().create(h.getLevel());
+        RealmSeal seal = Ascendant.REALM_SEAL.get().create(h.getLevel());
         Zombie z = zombie(h, new BlockPos(6, 2, 4));
         try {
             CoreTests.eq(h, 0.30f, Build.BOSS_PERCENT_CAP, "+30 % against a boss");
@@ -197,22 +206,30 @@ public final class BuildHitTests {
             GearScoreTests.near(h, 0.5, Build.lifestealHeal(0.09f, 10, true), 1e-6, "lifesteal on a boss: at most 5 % of 10");
             GearScoreTests.near(h, 0.9, Build.lifestealHeal(0.09f, 10, false), 1e-6, "elsewhere all 9 %");
             GearScoreTests.near(h, 0.3, Build.lifestealHeal(0.03f, 10, true), 1e-6, "under the cap, as it is");
+            GearScoreTests.near(h, 1, Build.capped(-0.2f, false), 1e-9, "a sum below 0 never makes a hit weaker than without a build");
+            GearScoreTests.near(h, 1, Build.capped(-0.2f, true), 1e-9, "on a boss neither");
             GearScoreTests.near(h, 0, Build.lifestealHeal(0.09f, -1, true), 1e-9, "never from nothing");
             DamageSource hit = p.damageSources().playerAttack(p);
             GearScoreTests.near(h, 1, Build.bossFactor(boss, hit), 1e-9, "no build: x1 on a boss");
             GearScoreTests.near(h, 1, Build.bossFactor(z, hit), 1e-9, "and on a zombie");
             GearScoreTests.near(h, 1, BossCounters.bossHit(boss, hit), 1e-9, "bossHit with an empty hand and no build: x1, as before");
             GearScoreTests.near(h, 0, Build.percent(p, z, hit), 1e-9, "no build, no sum");
-            // A side hit and magic are asked for no sum (the melee gate; it bites once a part has a percentage: Task 14's Edge).
+            // A side hit and magic are asked for no sum (the melee gate; it bites once a part has a percentage: the sword's Edge).
             GearScoreTests.near(h, 0, Build.percent(p, z, SideHits.source(p)), 1e-9, "a side hit is asked for no sum");
             GearScoreTests.near(h, 0, Build.percent(p, z, p.damageSources().indirectMagic(p, p)), 1e-9, "nor is magic");
             h.assertTrue(Build.hitOf(p, boss, hit).boss() && !Build.hitOf(p, z, hit).boss(), "a boss is AbilityTargets' boss");
+            // The First Ascendant's realm seals: a skill check of three capped hits each, so a build's sum meets the boss caps.
+            h.assertTrue(Build.capsAsBoss(seal) && !AbilityTargets.boss(seal), "a realm seal is capped as a boss, though it is none to the abilities");
+            h.assertTrue(Build.hitOf(p, seal, hit).boss(), "a hit on it carries the boss caps");
+            GearScoreTests.near(h, 1.30, Build.capped(0.45f, Build.capsAsBoss(seal)), 1e-6, "a build above +30 % hits a seal at x1.30 of a perk-free hit");
+            GearScoreTests.near(h, 1, Build.bossFactor(seal, hit), 1e-9, "and without a build at x1");
             GearScoreTests.near(h, 1, Build.pushFactor(p), 1e-9, "no build, no change to a push");
             GearScoreTests.near(h, 1, Build.pushFactor(z), 1e-9, "a zombie has none");
             h.assertTrue(Build.player(FakePlayerFactory.getMinecraft(h.getLevel())) == null && Build.player(p) == p && Build.player(z) == null,
                     "a FakePlayer and a zombie have no build");
         } finally {
             boss.discard();
+            seal.discard();
             z.discard();
             CoreTests.removePlayers(h, p);
         }

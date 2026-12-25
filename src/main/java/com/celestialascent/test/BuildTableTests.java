@@ -198,6 +198,9 @@ public final class BuildTableTests {
         // Lumberjack fells a grown tree only (its logs touch leaves that grew): the texts must say so.
         if (!en.getOrDefault(PerkId.LUMBERJACK.descKey(), "").contains("grown")) problems.add("LUMBERJACK EN: a grown tree");
         if (!de.getOrDefault(PerkId.LUMBERJACK.descKey(), "").contains("gewachsen")) problems.add("LUMBERJACK DE: ein gewachsener Baum");
+        List<String> self = new ArrayList<>();
+        shows(self, "the check itself", "5.5%%, 5,5 %%, 50%%, 15%%", List.of("5"));
+        h.assertTrue(self.size() == 1, "the number check finds no whole 5 in 5.5, 5,5, 50 or 15: " + self);
         h.assertTrue(problems.isEmpty(), problems.size() + " problems: " + String.join("; ", problems));
         h.succeed();
     }
@@ -213,12 +216,12 @@ public final class BuildTableTests {
 
     /**
      * Whether a text shows each number as a whole number, in the order of the table's list: "5%%" is no part of "15%%" or
-     * "2.5%%", "128" no part of "1280". One search, its start moving past each number found.
+     * "2.5%%", "128" no part of "1280", "5" no part of "5.5" or "5,5". One search, its start moving past each number found.
      */
     private static void shows(List<String> problems, String what, String text, List<String> numbers) {
         int from = 0;
         for (String n : numbers) {
-            Matcher m = Pattern.compile("(?<![\\d.,])" + Pattern.quote(n) + "(?![\\d])").matcher(text);
+            Matcher m = Pattern.compile("(?<![\\d.,])" + Pattern.quote(n) + "(?!\\d|[.,]\\d)").matcher(text);
             if (!m.find(from)) {
                 problems.add(what + " shows " + n + (from > 0 ? " after " + text.substring(0, from) : ""));
                 return;

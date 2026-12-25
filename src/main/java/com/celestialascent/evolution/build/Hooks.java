@@ -67,7 +67,11 @@ public interface Hooks {
         return 1;
     }
 
-    /** A projectile hitting the holder, before its own handlers. */
+    /**
+     * A projectile hitting the holder, before its own handlers (HIGH). A part that cancels the impact (a dodge) ends the
+     * dispatch: no later part is asked, and the NORMAL handlers never see it (BossAi's projectile ward, the Ender Colossus
+     * bullets' own impact, TideBubble).
+     */
     default void projectileImpact(ServerPlayer p, ProjectileImpactEvent e, int n) {}
 
     /** An effect added to the holder, before it is stored. */
@@ -94,12 +98,20 @@ public interface Hooks {
         return 0;
     }
 
-    /** A share of the damage dealt healed; the build's sum is capped at 5 % against a boss. */
+    /**
+     * A share of the damage dealt healed (at most the health the target had: never the overkill past a kill); the build's
+     * sum is capped at 5 % against a boss.
+     */
     default float lifesteal(ServerPlayer p, LivingEntity target, Hit hit, int n) {
         return 0;
     }
 
-    /** A main-target hit landed (an on-hit effect). */
+    /**
+     * A main-target hit landed (an on-hit effect). Also for a hit that took nothing (absorbed, or held back whole by a
+     * safety net: {@code e.getNewDamage()} is 0); a part that reacts only to damage dealt checks {@code e.getNewDamage() > 0}.
+     * Never a side hit on {@code target} from here (SideHits.hit refuses it: a nested kill would post its death twice);
+     * one goes the next tick (Scheduler.later).
+     */
     default void afterHit(ServerPlayer p, LivingEntity target, LivingDamageEvent.Post e, Hit hit, int n) {}
 
     /** A real swing at a living target (AttackEntityEvent), before its hit. */

@@ -1,6 +1,7 @@
 package com.celestialascent.evolution.build;
 
 import com.celestialascent.armor.AbilityTargets;
+import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
@@ -359,28 +360,31 @@ public final class Build {
         return m != null && m.tick() == p.level().getGameTime() ? m : null;
     }
 
+    /** Whether a mark names {@code target}: compared as the marks store it ({@link #whole}), so a dragon's part names the dragon. */
+    private static boolean names(@Nullable Mark m, Entity target) {
+        return m != null && m.target() == whole(target).getId();
+    }
+
     /** Whether this tick's swing was at {@code target}. */
     public static boolean swung(ServerPlayer p, Entity target) {
-        Mark m = now(SWINGS, p);
-        return m != null && m.target() == target.getId();
+        return names(now(SWINGS, p), target);
     }
 
     /** Whether this tick's final crit was on {@code target}. */
     public static boolean crit(ServerPlayer p, Entity target) {
-        Mark m = now(CRITS, p);
-        return m != null && m.target() == target.getId();
+        return names(now(CRITS, p), target);
     }
 
     /** Whether this tick's swing at {@code target} was fully charged. */
     public static boolean charged(ServerPlayer p, Entity target) {
         Mark m = now(SWINGS, p);
-        return m != null && m.target() == target.getId() && m.charged();
+        return names(m, target) && m.charged();
     }
 
     /** Whether this tick's swing at {@code target} was a sneaking one. */
     public static boolean sneakSwing(ServerPlayer p, Entity target) {
         Mark m = now(SWINGS, p);
-        return m != null && m.target() == target.getId() && m.sneaking();
+        return names(m, target) && m.sneaking();
     }
 
     /** A melee hit of the player: a playerAttack it deals itself (its held weapon's, the bench's too). */
@@ -396,7 +400,7 @@ public final class Build {
     public static boolean mainTarget(ServerPlayer p, Entity target, DamageSource src) {
         if (abilityDepth > 0 || !melee(p, src)) return false;
         Mark m = now(SWINGS, p);
-        return m == null || m.target() == target.getId();
+        return m == null || names(m, target);
     }
 
     /** Runs hits that are no swing's (a set ability's playerAttack hits): never a main target, so no on-hit part reacts. */
@@ -418,7 +422,17 @@ public final class Build {
     public static Hit hitOf(ServerPlayer p, LivingEntity target, DamageSource src) {
         boolean main = mainTarget(p, target, src);
         return new Hit(src, melee(p, src), main, main && crit(p, target), main && charged(p, target), main && sneakSwing(p, target),
-                AbilityTargets.boss(target));
+                capsAsBoss(target));
+    }
+
+    /**
+     * Whether a build's hits on {@code e} meet the caps a boss sets (+{@link #BOSS_PERCENT_CAP}, {@link #BOSS_LIFESTEAL_CAP}
+     * lifesteal): every boss (AbilityTargets.boss) and the First Ascendant's realm seals. A seal is no boss to the abilities
+     * (it takes no effect and no push), but it is a skill check sized in his reference gear's hits, three a seal within the
+     * charge: an uncapped build would bring it down in two.
+     */
+    public static boolean capsAsBoss(Entity e) {
+        return AbilityTargets.boss(e) || e instanceof RealmSeal;
     }
 
     /**
@@ -428,28 +442,35 @@ public final class Build {
     public static float percent(ServerPlayer p, LivingEntity target, DamageSource src) {
         if (!melee(p, src)) return 0;
         Build b = of(p);
-        if (b.isEmpty()) return 0;
-        Hit hit = hitOf(p, target, src);
+        return b.isEmpty() ? 0 : percent(b, p, target, hitOf(p, target, src));
+    }
+
+    /** {@link #percent} of a melee hit whose build and Hit the caller has read already (the dispatch reads each once a hit). */
+    static float percent(Build b, ServerPlayer p, LivingEntity target, Hit hit) {
         double sum = b.sum((h, n) -> h.percent(p, target, hit, n));
         if (hit.boss()) sum += b.sum((h, n) -> h.pierce(p, target, hit, n));
         return (float) sum;
     }
 
-    /** 1 plus the sum, at most +{@link #BOSS_PERCENT_CAP} on a boss. */
+    /**
+     * 1 plus the sum, at most +{@link #BOSS_PERCENT_CAP} on a boss; a sum below 0 counts as 0, so a build never makes a hit
+     * weaker than without it.
+     */
     public static float capped(float sum, boolean boss) {
-        return 1 + (boss ? Math.min(BOSS_PERCENT_CAP, sum) : sum);
+        float s = Math.max(0, sum);
+        return 1 + (boss ? Math.min(BOSS_PERCENT_CAP, s) : s);
     }
 
     /**
      * The factor a build puts on a hit of {@code src} on {@code target}: 1 for damage that bypasses invulnerability, without
      * a player attacker (a FakePlayer has no build) and on the attacker itself; else {@link #capped} of {@link #percent},
-     * capped for every boss (AbilityTargets.boss). A query: BossCounters.bossHit and the HIGH listener apply it.
+     * capped for every boss and realm seal ({@link #capsAsBoss}). A query: BossCounters.bossHit and the HIGH listener apply it.
      */
     public static float bossFactor(LivingEntity target, DamageSource src) {
         if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return 1;
         ServerPlayer p = player(src.getEntity());
         if (p == null || p == target) return 1;
-        return capped(percent(p, target, src), AbilityTargets.boss(target));
+        return capped(percent(p, target, src), capsAsBoss(target));
     }
 
     /** What lifesteal heals of {@code dealt}: the sum, at most {@link #BOSS_LIFESTEAL_CAP} on a boss; never from nothing. */

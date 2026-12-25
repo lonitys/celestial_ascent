@@ -91,7 +91,11 @@ final class BuildTestKit {
         NeoForge.EVENT_BUS.post(new AttackEntityEvent(p, target));
     }
 
-    /** A final critical hit's mark: posts CriticalHitEvent as Player.attack does for a vanilla crit. */
+    /**
+     * A final critical hit's mark: posts CriticalHitEvent as Player.attack does for a vanilla crit. The real event runs
+     * WeaponAbilities.crit too, which calls a falling star for a Stellar weapon at night or an Ascendant weapon in the main
+     * hand: a crit test holds another weapon.
+     */
     static void crit(ServerPlayer p, LivingEntity target) {
         NeoForge.EVENT_BUS.post(new CriticalHitEvent(p, target, 1.5f, true));
     }

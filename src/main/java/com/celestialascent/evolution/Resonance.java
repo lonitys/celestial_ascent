@@ -3,6 +3,7 @@ package com.celestialascent.evolution;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.evolution.build.SideHits;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.Enchants;
 import net.minecraft.ChatFormatting;
@@ -98,9 +99,11 @@ public final class Resonance {
         boolean boss = victim instanceof CelestialBoss || victim instanceof EnderDragon;
         for (ServerPlayer p : earners) {
             for (ItemStack s : addResonance(p, worth)) announceFull(p, s);
-            // The weapon in the main hand: the one that landed the kill, or for bosses whatever each player fights with.
+            // The weapon in the main hand: the one that landed the kill (a side hit of its build too, which names no direct
+            // entity), or for bosses whatever each player fights with.
             ItemStack held = p.getMainHandItem();
-            if (held.getItem() instanceof CelestialWeapon && (boss || e.getSource().getDirectEntity() == p)) resonateHeld(p, held, worth);
+            boolean landed = e.getSource().getDirectEntity() == p || SideHits.is(e.getSource());
+            if (held.getItem() instanceof CelestialWeapon && (boss || landed)) resonateHeld(p, held, worth);
         }
     }
 }
