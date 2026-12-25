@@ -4960,6 +4960,10 @@ The coordinator's decisions file holds the amendments (its §B), the architectur
 20. **Vigilance's "from behind"**: vanilla's shield rule turned round. The flat way from the projectile's source position to the wearer points where its head faces; a hit from the side, at a right angle, is not from behind.
 21. **Presence of Mind's heavy hit**: the health the hit took (after armour and absorption, `LivingDamageEvent.Post`), more than 20 % of the max health. The fixed costs (`#minecraft:bypasses_effects`) and damage that bypasses invulnerability never count.
 22. **Focus** counts the hits that land on a main target (one the hurt cooldown swallows is none). A main-target hit on another target starts it again, a sweep victim's hit counts nothing, and taking the helmet off forgets the count.
+23. **Battle Lust and Bloodrush count every kill of the wearer** (any living thing `LivingDeathEvent` names it the killer of, a boss's minion mid-fight too). Battle Lust lasts 5 s from the last kill. Bloodrush counts the kills of the last 10 s, at most 3 (a fourth pushes out the oldest). A respawn forgets both (`BuildStamps`, `Build.onForget`).
+24. **Second Skin**: a player-level +4 `MAX_ABSORPTION`. The barrier comes on the first tick with that room, then every 20 s. It raises the absorption to 4 and never lowers it (a golden apple's stays above).
+25. **Unbending's heavy hit**: the hit after armour, enchantments and Resistance (`LivingDamageEvent.Pre`), more than 30 % of the max health (its own +4 counted). The cut is 15 % of it, before absorption; the fixed costs pass.
+26. **Bulwark** cuts the strength of a boss's knockback event (`BossKnockback.byBoss`), once; a boss's push that is no knockback event is cut by `SafePush`'s victim factor (Task 12).
 
 ### Checked and left as it is
 
