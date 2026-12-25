@@ -4,11 +4,13 @@ import com.celestialascent.armor.SetId;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 
 import java.util.List;
 
@@ -34,6 +36,15 @@ public class CelestialSwordItem extends SwordItem implements CelestialWeapon {
     @Override
     public Component getName(ItemStack stack) {
         return CelestialWeapon.name(stack, super.getName(stack));
+    }
+
+    /**
+     * The sweep's box (Player.attack): vanilla's, grown by the sword's Scythe perk once its stage has reached it
+     * (evolution.perk.SwordPerks.sweepBox); Player.attack's reach check still decides each victim.
+     */
+    @Override
+    public AABB getSweepHitBox(ItemStack stack, Player player, Entity target) {
+        return com.celestialascent.evolution.perk.SwordPerks.sweepBox(stack, super.getSweepHitBox(stack, player, target));
     }
 
     @Override

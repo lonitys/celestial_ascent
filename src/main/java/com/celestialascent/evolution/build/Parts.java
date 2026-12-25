@@ -33,6 +33,7 @@ public final class Parts {
         PERKS.putAll(com.celestialascent.evolution.perk.ChestplatePerks.perks());
         PERKS.putAll(com.celestialascent.evolution.perk.LeggingsPerks.perks());
         PERKS.putAll(com.celestialascent.evolution.perk.BootsPerks.perks());
+        PERKS.putAll(com.celestialascent.evolution.perk.SwordPerks.perks());
     }
 
     /** Class-loads the registry (the mod's constructor). */

@@ -160,6 +160,7 @@
   "direction.celestialascent.south_east": "Südosten",
   "direction.celestialascent.south_west": "Südwesten",
   "direction.celestialascent.west": "Westen",
+  "effect.celestialascent.bleeding": "Blutung",
   "effect.celestialascent.grounded": "Geerdet",
   "effect.celestialascent.steadfast": "Standhaftigkeit",
   "element.celestialascent.frost": "Frost",

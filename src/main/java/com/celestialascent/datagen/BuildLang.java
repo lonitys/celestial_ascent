@@ -23,6 +23,7 @@ final class BuildLang {
         powers(add, 0);
         sideHitsEn(add);
         stationEn(add);
+        effectsEn(add);
     }
 
     static void de(BiConsumer<String, String> de) {
@@ -31,6 +32,7 @@ final class BuildLang {
         powers(de, 1);
         sideHitsDe(de);
         stationDe(de);
+        effectsDe(de);
     }
 
     // ---- coins (the price and the shortfall come formatted for their reader)
@@ -348,5 +350,15 @@ final class BuildLang {
         power(PowerId.VOID_SOVEREIGN_WEAPON, "2%% of your melee damage heals you", "2 %% deines Nahkampfschadens heilen dich");
         power(PowerId.FIRST_ASCENDANT_ARMOR, "You take 1%% less damage, +1 max health, +3%% speed", "Du nimmst 1 %% weniger Schaden, +1 maximaler Lebenspunkt, +3 %% Tempo");
         power(PowerId.FIRST_ASCENDANT_WEAPON, "+5%% damage", "+5 %% Schaden");
+    }
+
+    // ---- the perks' effects (the sword's Bleed; the battleaxe's Armorbreaker)
+
+    private static void effectsEn(BiConsumer<String, String> add) {
+        add.accept("effect.celestialascent.bleeding", "Bleeding");
+    }
+
+    private static void effectsDe(BiConsumer<String, String> de) {
+        de.accept("effect.celestialascent.bleeding", "Blutung");
     }
 }

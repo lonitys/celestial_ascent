@@ -9887,6 +9887,7 @@ public final class Showcase {
             Minecraft.getInstance().options.broadcastOptions();
         }), null, 0, 0, CameraType.FIRST_PERSON));
         c2BootsFrames();
+        c2StarBladeFrames();
         STEPS.add(new Step(10, p -> {
             p.closeContainer();
             if (p.serverLevel().getBlockEntity(C1_STATION) instanceof com.celestialascent.core.station.StationBlockEntity st) st.items.clearContent(); // no drop
@@ -10070,6 +10071,71 @@ public final class Showcase {
 
     private static ItemStack c2Splitters(String boss, int n) {
         return com.celestialascent.boss.ascension.AscensionItems.splitter(Sockets.id(boss), n);
+    }
+
+    /**
+     * Star Blade's streak by day: the player, an Imperial sword at stage V with Star Blade, faces north among
+     * four husks: one 1.5 ahead (the one struck), two further on in the lane, one beside it. Four bare hits of the held sword
+     * on the first (its cooldown cleared before each, as the GameTest deals them): the 4th sends the wave north. Two frames,
+     * 3 and 6 ticks after it (the streak whole: its head arrives in 2.5 ticks, its tail follows from 7.5), from behind and
+     * above the player with its view turned off the lane (35 degrees west, then 40 east and higher), so the streak shows
+     * its length beside the player, over the struck husks (red) and past the one beside the lane. Each frame can be shot
+     * alone: the hits and the first view are in a step without a shot.
+     */
+    private static void c2StarBladeFrames() {
+        Item sword = com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.IMPERIAL, com.celestialascent.weapons.WeaponKind.SWORD).get();
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> c2PerkStage(p, 20,
+                c2Piece(sword, 5, PerkOption.NONE, PerkOption.NONE, PerkOption.NONE, PerkOption.A),
+                new double[]{0, -7.5}, new double[]{0, -10}, new double[]{0.3, -11.5}, new double[]{2.5, -9}));
+        step(2, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            var struck = c2Nearest(p);
+            if (struck == null) return;
+            for (int i = 0; i < 4; i++) {
+                struck.invulnerableTime = 0;
+                struck.hurt(p.damageSources().playerAttack(p), 1);
+            }
+            cmd(p, "tp @s 0 200 -6 145 40"); // the wave went north: the view turns 35 degrees west of the lane, from above
+        });
+        step(1, "c2_perk_star_blade", 0, 0, CameraType.THIRD_PERSON_BACK, p -> {});
+        step(3, "c2_perk_star_blade_2", 0, 0, CameraType.THIRD_PERSON_BACK, p -> cmd(p, "tp @s 0 200 -6 220 50")); // east of it
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, Showcase::c2PerkFramesDone);
+    }
+
+    /**
+     * A perk's frames' ground, by day: the screen closed, the floor's entities gone, the player in survival (Resistance V,
+     * no other effect, not sneaking) at 0 200 -6 facing north, {@code pitch} down, holding {@code weapon}, and a still husk
+     * facing it at each {x, z} of {@code husks} on the floor.
+     */
+    private static void c2PerkStage(ServerPlayer p, float pitch, ItemStack weapon, double[]... husks) {
+        p.closeContainer();
+        p.setShiftKeyDown(false);
+        cmd(p, CLEAR);
+        cmd(p, "clear @s");
+        cmd(p, "effect clear @s");
+        cmd(p, "time set 6000");
+        cmd(p, "weather clear");
+        cmd(p, "gamemode survival");
+        cmd(p, "effect give @s minecraft:resistance 600 4 true");
+        cmd(p, "tp @s 0 200 -6 180 " + pitch);
+        for (double[] at : husks) cmd(p, "summon husk " + at[0] + " 200 " + at[1] + " {NoAI:1b,Rotation:[0f,0f],PersistenceRequired:1b}");
+        p.getInventory().setItem(p.getInventory().selected, weapon);
+    }
+
+    /** The husk of a perk's frames nearest the player (the one it strikes), or null. */
+    private static net.minecraft.world.entity.monster.Zombie c2Nearest(ServerPlayer p) {
+        return c1Targets(p).stream().min(java.util.Comparator.comparingDouble(t -> t.distanceToSqr(p))).orElse(null);
+    }
+
+    /** After a perk's frames: the husks gone, the inventory and the effects cleared, the player back in creative flight. */
+    private static void c2PerkFramesDone(ServerPlayer p) {
+        p.setShiftKeyDown(false);
+        cmd(p, CLEAR);
+        cmd(p, "clear @s");
+        cmd(p, "effect clear @s");
+        cmd(p, "gamemode creative");
+        cmd(p, "tp @s 0 202 -8 0 0");
+        p.getAbilities().flying = true;
+        p.onUpdateAbilities();
     }
 
     // ------------------------------------------------------------------ the Storm Titan (Titans lane)

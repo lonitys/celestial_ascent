@@ -40,6 +40,20 @@ public interface CelestialWeapon {
         return infusable(s) ? s.get(Titans.ELEMENT.get()) : null;
     }
 
+    /**
+     * The weapon's own attack damage at its evolution stage, as its tooltip shows it: the tier's damage for its kind and,
+     * for a sword or battleaxe, the stage's bonus (evolution.StageValues, the total Weapons.attributes writes; the multitool
+     * gets mining speed instead). No enchantment, no set bonus, no effect: what a perk's extra hit is a share of. 0 for
+     * anything that is no CelestialWeapon.
+     */
+    static float damage(ItemStack s) {
+        CelestialWeapon w = of(s);
+        if (w == null) return 0;
+        int stage = Math.max(1, com.celestialascent.armor.ArmorStages.stage(s));
+        int bonus = w.kind().fights() ? com.celestialascent.evolution.StageValues.weaponDamage(w.set(), stage) : 0;
+        return WeaponTier.of(w.set()).damage(w.kind()) + bonus;
+    }
+
     /** Item properties: rarity of the set, fire resistant, the tier's damage and speed, unbreakable at the top. */
     static Item.Properties properties(SetId set, WeaponKind kind) {
         WeaponTier tier = WeaponTier.of(set);
