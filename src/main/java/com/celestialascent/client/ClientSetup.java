@@ -2,12 +2,16 @@ package com.celestialascent.client;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.AbilityKey;
+import com.celestialascent.core.station.StationLayout;
 import com.celestialascent.economy.Economy;
 import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientChatReceivedEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -74,6 +78,22 @@ public final class ClientSetup {
         public static void abilityKeys(ClientTickEvent.Post e) {
             while (ABILITY.consumeClick()) PacketDistributor.sendToServer(new AbilityKey(0));
             while (TOGGLE.consumeClick()) PacketDistributor.sendToServer(new AbilityKey(1));
+        }
+
+        /**
+         * A station's refusal on the action bar (StationEdits; StationLayout.echoed) while a station screen is open: the
+         * screen shows it in its own box, as the action bar lies under the screen's dimming and the panel. The action bar's
+         * copy is cancelled, and the narrator still says it (a cancelled line skips vanilla's narration). Any other line,
+         * and this one without a station screen, stays on the action bar.
+         */
+        @SubscribeEvent
+        public static void stationRefusal(ClientChatReceivedEvent.System e) {
+            Minecraft mc = Minecraft.getInstance();
+            if (!e.isOverlay() || !(mc.screen instanceof StationScreen screen)) return;
+            if (!(e.getMessage().getContents() instanceof TranslatableContents t) || !StationLayout.echoed(t.getKey())) return;
+            screen.showRefusal(e.getMessage());
+            e.setCanceled(true);
+            mc.getNarrator().say(e.getMessage());
         }
     }
 }

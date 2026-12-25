@@ -76,6 +76,34 @@ final class BuildLang {
         add.accept("message.celestialascent.station.nothing_to_confirm", "No upgrade here waits for a confirm.");
         add.accept("message.celestialascent.station.already_confirmed", "Another player has already confirmed this upgrade: the splitters go to them.");
         add.accept("message.celestialascent.station.splitters_back", "The splitters of the upgraded piece are back with you.");
+        // the screen (client.StationScreen; places and fits: core.station.StationLayout)
+        add.accept("gui.celestialascent.station.tab.evolve", "Evolve");
+        add.accept("gui.celestialascent.station.tab.perks", "Perks");
+        add.accept("gui.celestialascent.station.tab.sockets", "Sockets");
+        add.accept("gui.celestialascent.station.pick", "Stage %s perk");
+        add.accept("gui.celestialascent.station.pick_wait", "Pick one: the stage-up waits for it");
+        add.accept("gui.celestialascent.station.pick_free", "Free to change until the piece reaches the stage");
+        add.accept("gui.celestialascent.station.upgrade", "Into the next set");
+        add.accept("gui.celestialascent.station.confirm_note", "The piece starts over at stage I: its perks are cleared, and its splitters come back to whoever confirms");
+        add.accept("gui.celestialascent.station.confirm", "Confirm upgrade");
+        add.accept("gui.celestialascent.station.confirmed", "Confirmed");
+        add.accept("gui.celestialascent.station.rechoose", "Re-choose: %s");
+        add.accept("gui.celestialascent.station.perks_hint", "Click a stage's other perk to re-choose it");
+        add.accept("gui.celestialascent.station.choose_free", "A stage without a perk: one click chooses it, free");
+        add.accept("gui.celestialascent.station.state.chosen", "Chosen");
+        add.accept("gui.celestialascent.station.state.free", "Click to choose it, free");
+        add.accept("gui.celestialascent.station.state.rechoose", "Click, then Re-choose for %s");
+        add.accept("gui.celestialascent.station.state.pending", "Picked for stage %s");
+        add.accept("gui.celestialascent.station.state.locked", "From stage %s");
+        add.accept("gui.celestialascent.station.socket_empty", "Empty socket: click it with a splitter");
+        add.accept("gui.celestialascent.station.socket_next", "Empty socket: the one above fills first");
+        add.accept("gui.celestialascent.station.unknown_boss", "Unknown boss");
+        add.accept("gui.celestialascent.station.socket_locked", "Opens at stage %s");
+        add.accept("gui.celestialascent.station.remove", "Remove: %s");
+        add.accept("gui.celestialascent.station.sockets_closed", "Sockets open at stages III, IV and V");
+        add.accept("gui.celestialascent.station.no_piece", "Put a piece of evolving gear in the slot");
+        add.accept("gui.celestialascent.station.edit_here", "Perks and sockets of this piece: only at its set's station (%s) or at the Ascension Altar");
+        add.accept("gui.celestialascent.station.jei_evolve_only", "Recipes go in from the Evolve tab");
     }
 
     private static void stationDe(BiConsumer<String, String> de) {
@@ -97,6 +125,34 @@ final class BuildLang {
         de.accept("message.celestialascent.station.nothing_to_confirm", "Hier wartet keine Aufwertung auf eine Bestätigung.");
         de.accept("message.celestialascent.station.already_confirmed", "Ein anderer Spieler hat diese Aufwertung schon bestätigt: die Aufstiegssplitter gehen an ihn.");
         de.accept("message.celestialascent.station.splitters_back", "Die Aufstiegssplitter des aufgewerteten Teils sind wieder bei dir.");
+        // the screen
+        de.accept("gui.celestialascent.station.tab.evolve", "Entwickeln");
+        de.accept("gui.celestialascent.station.tab.perks", "Perks");
+        de.accept("gui.celestialascent.station.tab.sockets", "Sockel");
+        de.accept("gui.celestialascent.station.pick", "Perk der Stufe %s");
+        de.accept("gui.celestialascent.station.pick_wait", "Wähle einen: die Entwicklung wartet darauf");
+        de.accept("gui.celestialascent.station.pick_free", "Kostenlos änderbar, bis das Teil die Stufe erreicht");
+        de.accept("gui.celestialascent.station.upgrade", "Ins nächste Set");
+        de.accept("gui.celestialascent.station.confirm_note", "Das Teil beginnt wieder bei Stufe I: seine Perks werden gelöscht, seine Aufstiegssplitter gehen an den, der bestätigt");
+        de.accept("gui.celestialascent.station.confirm", "Bestätigen");
+        de.accept("gui.celestialascent.station.confirmed", "Bestätigt");
+        de.accept("gui.celestialascent.station.rechoose", "Neu wählen: %s");
+        de.accept("gui.celestialascent.station.perks_hint", "Klick den anderen Perk einer Stufe, um ihn neu zu wählen");
+        de.accept("gui.celestialascent.station.choose_free", "Stufe ohne Perk: ein Klick wählt ihn, kostenlos");
+        de.accept("gui.celestialascent.station.state.chosen", "Gewählt");
+        de.accept("gui.celestialascent.station.state.free", "Klick zum Wählen, kostenlos");
+        de.accept("gui.celestialascent.station.state.rechoose", "Klick, dann neu wählen für %s");
+        de.accept("gui.celestialascent.station.state.pending", "Für Stufe %s gewählt");
+        de.accept("gui.celestialascent.station.state.locked", "Ab Stufe %s");
+        de.accept("gui.celestialascent.station.socket_empty", "Leerer Sockel: klicke mit einem Aufstiegssplitter");
+        de.accept("gui.celestialascent.station.socket_next", "Leerer Sockel: wird nach dem oberen gefüllt");
+        de.accept("gui.celestialascent.station.unknown_boss", "Unbekannter Boss");
+        de.accept("gui.celestialascent.station.socket_locked", "Öffnet ab Stufe %s");
+        de.accept("gui.celestialascent.station.remove", "Entfernen: %s");
+        de.accept("gui.celestialascent.station.sockets_closed", "Sockel öffnen sich ab den Stufen III, IV und V");
+        de.accept("gui.celestialascent.station.no_piece", "Leg ein entwicklungsfähiges Ausrüstungsteil in den Platz");
+        de.accept("gui.celestialascent.station.edit_here", "Perks und Sockel dieses Teils: nur an der Station seines Sets (%s) oder am Aufstiegsaltar");
+        de.accept("gui.celestialascent.station.jei_evolve_only", "Rezepte nur über den Tab Entwickeln");
     }
 
     // ---- the perks (spec §3.2; the names are final): name and text in English, name and text in German

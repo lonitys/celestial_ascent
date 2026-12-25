@@ -9,6 +9,11 @@ import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.Content;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Travel;
+import com.celestialascent.core.station.StationButtons;
+import com.celestialascent.core.station.StationLayout;
+import com.celestialascent.evolution.perk.PerkOption;
+import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.progress.Constellations;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.Rush;
@@ -35,6 +40,8 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -247,6 +254,12 @@ public final class Showcase {
         c1Shots();
         if (!ONLY.isEmpty() && STEPS.subList(c1From, STEPS.size()).stream().noneMatch(s -> s.shot() != null && s.shot().matches(ONLY))) {
             STEPS.subList(c1From, STEPS.size()).clear();
+        }
+        // C2's steps without a shot set up its frames for any filter: a filter that picks none of its frames skips them all
+        int c2From = STEPS.size();
+        c2Shots();
+        if (!ONLY.isEmpty() && STEPS.subList(c2From, STEPS.size()).stream().noneMatch(s -> s.shot() != null && s.shot().matches(ONLY))) {
+            STEPS.subList(c2From, STEPS.size()).clear();
         }
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
@@ -9836,6 +9849,193 @@ public final class Showcase {
         STEPS.add(new Step(1, p -> {}, "c1_jei_imperial_forge_iv_1", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(20, p -> {}, "c1_jei_imperial_forge_iv_2", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(10, p -> client(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ C2: the builds
+
+    /**
+     * C2: the station's tabs in English, then in German: the Evolve tab's card waiting for the next stage's pick and after
+     * it; the Perks tab (stages chosen, free, pending and greyed; a re-choice's cost after its first click; a free stage's
+     * tooltip; a re-choice the player cannot pay for, its refusal in the screen's box); the Sockets tab (a socket with its stone, its boss and the Remove cost, an empty one, one not open yet; a
+     * socket's tooltip with its power); the upgrade's confirm before and after it; the edit note at a station of another
+     * set. Every station shot is named c2_station_* (_de in German), so -PshowcaseOnly='c2_station.*' runs exactly these;
+     * each frame can be shot alone: what it shows is set up in steps without a shot before it. C2's other frames come
+     * after the station's, before the last cleanup step.
+     */
+    private static void c2Shots() {
+        STEPS.add(new Step(60, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "gamemode creative");
+            cmd(p, "execute in minecraft:overworld run tp @s 0 202 -8 0 0");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        step(40, null, 0, 0, "kill @e[type=!minecraft:player]", "fill -24 200 -12 24 212 24 minecraft:air",
+                "fill -24 199 -12 24 199 24 minecraft:polished_deepslate", "effect clear @s", "clear @s", "time set 6000", "weather clear");
+        c2StationFrames("");
+        // the server learns the language too (as the options screen tells it): it writes its lines, a refusal's coins among
+        // them, in the reader's language (Coins.format)
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+            language("de_de");
+            Minecraft.getInstance().options.broadcastOptions();
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        c2StationFrames("_de");
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+            Minecraft.getInstance().options.broadcastOptions();
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> {
+            p.closeContainer();
+            if (p.serverLevel().getBlockEntity(C1_STATION) instanceof com.celestialascent.core.station.StationBlockEntity st) st.items.clearContent(); // no drop
+            p.serverLevel().setBlockAndUpdate(C1_STATION, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+            cmd(p, "clear @s");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** One language's station frames ({@code suffix} "" or "_de"; c2Shots switches the language around them). */
+    private static void c2StationFrames(String suffix) {
+        // Evolve: an Imperial chestplate at stage III, ready, with stage IV's cost in its slots: the card asks for the pick
+        STEPS.add(new Step(10, p -> c1Station(p, "imperial_forge", com.celestialascent.evolution.EvolutionCosts.sample(com.celestialascent.empire.Empire.CHESTPLATE.get(), null, 3),
+                c2Splitters("sentinel_construct", 2), new ItemStack(com.celestialascent.empire.Empire.COLOSSUS_CORE.get()),
+                new ItemStack(com.celestialascent.empire.Empire.IMPERIAL_PLATING.get(), 3)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(19, p -> client(() -> b2bMouse(0, 0)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_evolve_pick" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // ... picked (A, as the card's cell sends it): the note says it stays free to change, the arrow runs
+        STEPS.add(new Step(5, p -> c2Press(p, StationButtons.pick(PerkOption.A)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(20, p -> {}, "c2_station_evolve_picked" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // Perks: an Imperial helmet at stage IV, II and III chosen, IV empty (a free choice), V picked; then II's other perk
+        // clicked (the button with the re-choice's cost); then the mouse over IV's first perk (its tooltip)
+        STEPS.add(new Step(10, p -> c1Station(p, "imperial_forge", c2Piece(com.celestialascent.empire.Empire.HELMET.get(), 4, PerkOption.A, PerkOption.B,
+                PerkOption.NONE, PerkOption.B)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> {
+            c2ClickTab(StationButtons.TAB_PERKS);
+            b2bMouse(0, 0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_perks" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> client(() -> {
+            c2Click(StationLayout.cellX(PerkOption.B) + StationLayout.CELL_W / 2.0, StationLayout.rowY(2) + StationLayout.ROW_H / 2.0);
+            b2bMouse(0, 0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_perks_rechoose" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // the candidate clicked again, as a player drops it (no band, no cyan outline left), then the mouse over IV's first perk
+        STEPS.add(new Step(5, p -> client(() -> {
+            c2Click(StationLayout.cellX(PerkOption.B) + StationLayout.CELL_W / 2.0, StationLayout.rowY(2) + StationLayout.ROW_H / 2.0);
+            c2Mouse(StationLayout.cellX(PerkOption.A) + StationLayout.CELL_W / 2.0, StationLayout.rowY(4) + StationLayout.ROW_H / 2.0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_perks_tooltip" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // The refusal box: II's other perk and its Re-choose pressed on the screen by a survival player who cannot pay (no
+        // coins carried, the bank emptied for the press): the server refuses it on the action bar, and the screen shows the
+        // shortfall in its box. Then creative again, flying, and the bank as it was, so the later frames are unchanged.
+        STEPS.add(new Step(5, p -> {
+            var bank = com.celestialascent.economy.Bank.get(p.server);
+            c2BankBefore = bank.balance(p.getUUID());
+            if (c2BankBefore > 0) bank.withdraw(p.getUUID(), c2BankBefore);
+            cmd(p, "gamemode survival");
+        }, null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> {
+            c2Click(StationLayout.cellX(PerkOption.B) + StationLayout.CELL_W / 2.0, StationLayout.rowY(2) + StationLayout.ROW_H / 2.0);
+            c2Click(StationLayout.MID_X + StationLayout.MID_W / 2.0, StationLayout.MID_Y + StationLayout.MID_H / 2.0);
+            b2bMouse(0, 0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_refusal" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "gamemode creative");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+            if (c2BankBefore > 0) com.celestialascent.economy.Bank.get(p.server).deposit(p.getUUID(), c2BankBefore);
+            c2BankBefore = 0;
+        }, null, 0, 30, CameraType.FIRST_PERSON));
+        // Sockets: an Imperial chestplate at stage IV with a Sentinel Construct splitter: a filled socket with its Remove cost,
+        // an empty one, the third not open yet; then the mouse over the filled one (its armour power)
+        STEPS.add(new Step(10, p -> c1Station(p, "imperial_forge", c2Socketed(c2Piece(com.celestialascent.empire.Empire.CHESTPLATE.get(), 4, PerkOption.A, PerkOption.B),
+                "sentinel_construct")), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> {
+            c2ClickTab(StationButtons.TAB_SOCKETS);
+            b2bMouse(0, 0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_sockets" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> client(() -> c2Mouse(StationLayout.SOCKET_TEXT_X + 20, StationLayout.socketY(0) + 4)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_sockets_tooltip" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // Sockets with a splitter on the cursor: two tab clicks keep it (the screen's own presses throw nothing; logged), and
+        // the first empty frame lights up under the mouse (a click there inserts it)
+        STEPS.add(new Step(5, p -> {
+            p.containerMenu.setCarried(c2Splitters("tide_titan", 1));
+            p.containerMenu.broadcastChanges();
+        }, null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> client(() -> {
+            c2ClickTab(StationButtons.TAB_PERKS);
+            c2ClickTab(StationButtons.TAB_SOCKETS);
+            c2Mouse(StationLayout.SOCKET_FRAME_X + StationLayout.FRAME / 2.0, StationLayout.socketY(1) + StationLayout.FRAME / 2.0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> com.mojang.logging.LogUtils.getLogger().info("[Showcase] c2 carried after two tab clicks: {}",
+                p.containerMenu.getCarried()), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_sockets_carried" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // The upgrade's confirm: a Frost Titan helmet at stage III with two perks and a Frost Titan splitter, with the Imperial
+        // helmet's materials: the card waits for the confirm; then confirmed (as its button sends it), the arrow running
+        STEPS.add(new Step(10, p -> {
+            ItemStack helmet = c2Socketed(c2Piece(com.celestialascent.titans.Titans.HELMET.get(), 3, PerkOption.A, PerkOption.B), "frost_titan");
+            helmet.set(com.celestialascent.titans.Titans.ELEMENT.get(), com.celestialascent.titans.Element.FROST);
+            c1Station(p, "imperial_forge", helmet, new ItemStack(com.celestialascent.empire.Empire.IMPERIAL_PLATING.get(), 4),
+                    new ItemStack(com.celestialascent.empire.Empire.ENDER_GEAR.get(), 2));
+        }, null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(19, p -> client(() -> b2bMouse(0, 0)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_confirm" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> c2Press(p, StationButtons.CONFIRM_UPGRADE), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> {}, "c2_station_confirmed" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // At a station of another set: an Imperial chestplate in the Titan Forge; its Perks tab says where it is edited
+        STEPS.add(new Step(10, p -> c1Station(p, "titan_forge", c2Piece(com.celestialascent.empire.Empire.CHESTPLATE.get(), 3, PerkOption.A)), null, 0, 30,
+                CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> {
+            c2ClickTab(StationButtons.TAB_PERKS);
+            b2bMouse(0, 0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_wrong_station" + suffix, 0, 30, CameraType.FIRST_PERSON));
+    }
+
+    /** The showcase player's bank balance while the refusal frame has it emptied (given back right after it). */
+    private static long c2BankBefore;
+
+    /** A button pressed on the server's open station menu, as a client's press reaches it (the menu's changes sent). */
+    private static void c2Press(ServerPlayer p, int id) {
+        if (p.containerMenu instanceof com.celestialascent.core.station.StationMenu m && m.clickMenuButton(p, id)) m.broadcastChanges();
+    }
+
+    /** A left click on the open station screen at a place of its panel (StationLayout's coordinates; client thread). */
+    private static void c2Click(double x, double y) {
+        if (!(Minecraft.getInstance().screen instanceof StationScreen screen)) return;
+        double sx = screen.getGuiLeft() + x, sy = screen.getGuiTop() + y;
+        screen.mouseClicked(sx, sy, 0);
+        screen.mouseReleased(sx, sy, 0);
+    }
+
+    /** A click on a tab of the open station screen (client thread): the screen's own switch, its menu and the server's. */
+    private static void c2ClickTab(int tab) {
+        c2Click(StationLayout.tabX(tab) + StationLayout.TAB_W / 2.0, StationLayout.TAB_Y + StationLayout.TAB_H / 2.0);
+    }
+
+    /** The mouse over a place of the open station screen's panel (client thread). */
+    private static void c2Mouse(double x, double y) {
+        if (Minecraft.getInstance().screen instanceof StationScreen screen) b2bMouse(screen.getGuiLeft() + x, screen.getGuiTop() + y);
+    }
+
+    /** A piece at {@code stage} with these choices from stage II on (NONE leaves a stage empty). */
+    private static ItemStack c2Piece(Item item, int stage, PerkOption... fromStageTwo) {
+        ItemStack s = new ItemStack(item);
+        s.set(com.celestialascent.evolution.Stages.STAGE.get(), stage);
+        for (int i = 0; i < fromStageTwo.length; i++) Perks.set(s, Perks.FIRST_STAGE + i, fromStageTwo[i]);
+        return s;
+    }
+
+    /** {@code s} with these bosses' splitters in its open sockets, in order. */
+    private static ItemStack c2Socketed(ItemStack s, String... bosses) {
+        for (String b : bosses) Sockets.insert(s, Sockets.id(b));
+        return s;
+    }
+
+    private static ItemStack c2Splitters(String boss, int n) {
+        return com.celestialascent.boss.ascension.AscensionItems.splitter(Sockets.id(boss), n);
     }
 
     // ------------------------------------------------------------------ the Storm Titan (Titans lane)

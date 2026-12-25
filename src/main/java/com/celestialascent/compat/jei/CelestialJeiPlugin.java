@@ -7,6 +7,7 @@ import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.station.StationBlock;
+import com.celestialascent.core.station.StationButtons;
 import com.celestialascent.core.station.StationMenu;
 import com.celestialascent.core.station.StationRecipe;
 import com.celestialascent.core.station.StationType;
@@ -24,7 +25,10 @@ import mezz.jei.api.helpers.IGuiHelper;
 import mezz.jei.api.ingredients.subtypes.ISubtypeInterpreter;
 import mezz.jei.api.ingredients.subtypes.UidContext;
 import mezz.jei.api.recipe.RecipeType;
+import mezz.jei.api.recipe.transfer.IRecipeTransferError;
+import mezz.jei.api.recipe.transfer.IRecipeTransferHandlerHelper;
 import mezz.jei.api.recipe.transfer.IRecipeTransferInfo;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
@@ -42,6 +46,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.Block;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -218,11 +223,21 @@ public final class CelestialJeiPlugin implements IModPlugin {
 
     @Override
     public void registerRecipeTransferHandlers(IRecipeTransferRegistration registration) {
-        for (StationType type : stationBlocks().keySet()) registration.addRecipeTransferHandler(new StationTransfer(type));
+        for (StationType type : stationBlocks().keySet()) registration.addRecipeTransferHandler(new StationTransfer(type, registration.getTransferHelper()));
     }
 
-    /** The + button: base and materials go into the station's slots (menu order: base, materials, output, inventory). */
-    private record StationTransfer(StationType station) implements IRecipeTransferInfo<StationMenu, StationRecipe.Example> {
+    /** The station screen's tabs and its Evolve card lie outside the panel: JEI's overlays keep off them (StationScreen.extraAreas). */
+    @Override
+    public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGuiContainerHandler(com.celestialascent.client.StationScreen.class, new StationGuiHandler());
+    }
+
+    /**
+     * The + button: base and materials go into the station's slots (menu order: base, materials, output, inventory), from
+     * the Evolve tab only (decision D.1: the Perks and Sockets tabs hide the materials, and the server's menu refuses them
+     * there); from another tab the button says so.
+     */
+    private record StationTransfer(StationType station, IRecipeTransferHandlerHelper helper) implements IRecipeTransferInfo<StationMenu, StationRecipe.Example> {
         @Override
         public Class<? extends StationMenu> getContainerClass() {
             return StationMenu.class;
@@ -240,7 +255,13 @@ public final class CelestialJeiPlugin implements IModPlugin {
 
         @Override
         public boolean canHandle(StationMenu menu, StationRecipe.Example recipe) {
-            return menu.type == station; // every station shares one menu type
+            return menu.type == station && menu.tab() == StationButtons.TAB_EVOLVE; // every station shares one menu type
+        }
+
+        /** This station's menu in another tab: the + button is greyed and says where it works. */
+        @Override
+        public @Nullable IRecipeTransferError getHandlingError(StationMenu menu, StationRecipe.Example recipe) {
+            return menu.type == station ? helper.createUserErrorWithTooltip(Component.translatable("gui.celestialascent.station.jei_evolve_only")) : null;
         }
 
         @Override
