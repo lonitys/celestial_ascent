@@ -63,9 +63,9 @@ final class BuildLang {
         add.accept("message.celestialascent.station.no_piece", "Put a piece of evolving gear in the station first.");
         add.accept("message.celestialascent.station.no_next_stage", "This piece has reached its last stage: there is nothing left to pick.");
         add.accept("message.celestialascent.station.pick_elsewhere", "Pick this piece's next perk at the station of its next stage: %s.");
-        add.accept("message.celestialascent.station.wrong_station", "Perks and sockets of this piece are changed only at its set's station (%s) or the Ascension Altar.");
+        add.accept("message.celestialascent.station.wrong_station", "Perks and sockets of this piece are changed only at its set's station (%s) or at the Ascension Altar.");
         add.accept("message.celestialascent.station.not_reached", "This piece has not reached that stage yet.");
-        add.accept("message.celestialascent.station.already_chosen", "That stage has its perk: re-choose it for coins.");
+        add.accept("message.celestialascent.station.already_chosen", "That stage already has a perk: re-choose it for coins.");
         add.accept("message.celestialascent.station.not_chosen", "That stage has no perk yet: choose one for free.");
         add.accept("message.celestialascent.station.same_perk", "That perk is already chosen.");
         add.accept("message.celestialascent.station.socket_closed", "That socket opens at a later stage.");
@@ -81,12 +81,12 @@ final class BuildLang {
     private static void stationDe(BiConsumer<String, String> de) {
         de.accept("message.celestialascent.station.away", "Du bist zu weit von der Station entfernt.");
         de.accept("message.celestialascent.station.wrong_tab", "Diese Schaltfläche gehört zu einem anderen Tab.");
-        de.accept("message.celestialascent.station.no_piece", "Leg zuerst ein Ausrüstungsteil, das sich entwickelt, in die Station.");
+        de.accept("message.celestialascent.station.no_piece", "Leg zuerst ein entwicklungsfähiges Ausrüstungsteil in die Station.");
         de.accept("message.celestialascent.station.no_next_stage", "Dieses Teil hat seine letzte Stufe erreicht: es gibt nichts mehr zu wählen.");
         de.accept("message.celestialascent.station.pick_elsewhere", "Den nächsten Perk dieses Teils wählst du an der Station seiner nächsten Stufe: %s.");
         de.accept("message.celestialascent.station.wrong_station", "Perks und Sockel dieses Teils änderst du nur an der Station seines Sets (%s) oder am Aufstiegsaltar.");
         de.accept("message.celestialascent.station.not_reached", "Dieses Teil hat diese Stufe noch nicht erreicht.");
-        de.accept("message.celestialascent.station.already_chosen", "Diese Stufe hat ihren Perk: wähle ihn gegen Münzen neu.");
+        de.accept("message.celestialascent.station.already_chosen", "Diese Stufe hat schon einen Perk: wähle ihn gegen Münzen neu.");
         de.accept("message.celestialascent.station.not_chosen", "Diese Stufe hat noch keinen Perk: wähle einen kostenlos.");
         de.accept("message.celestialascent.station.same_perk", "Dieser Perk ist schon gewählt.");
         de.accept("message.celestialascent.station.socket_closed", "Dieser Sockel öffnet sich erst auf einer späteren Stufe.");

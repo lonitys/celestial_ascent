@@ -79,13 +79,13 @@ public final class StationUpgradeTests {
             CoreTests.eq(h, List.of(BuildTestKit.boss("frost_titan")), Sockets.of(base), "socketed");
             CoreTests.eq(h, 2, menu.getCarried().getCount(), "one taken from the carried stack");
             h.assertFalse(StationTestKit.press(p, menu, StationButtons.insert(0)), "a filled socket");
-            h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.station.socket_full"), "refused: remove it first");
+            h.assertTrue(StationTestKit.onActionBar(p, "message.celestialascent.station.socket_full"), "refused: remove it first");
             h.assertFalse(StationTestKit.press(p, menu, StationButtons.insert(2)), "stage IV opens two sockets: no third");
-            h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.station.socket_closed"), "refused: not open yet");
+            h.assertTrue(StationTestKit.onActionBar(p, "message.celestialascent.station.socket_closed"), "refused: not open yet");
             CoreTests.eq(h, 2, menu.getCarried().getCount(), "the refusals took nothing");
             menu.setCarried(new ItemStack(AscensionItems.SPLITTER.get(), 4));
             h.assertFalse(StationTestKit.press(p, menu, StationButtons.insert(1)), "a splitter of no boss");
-            h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.station.not_a_splitter"), "refused: no boss's splitter");
+            h.assertTrue(StationTestKit.onActionBar(p, "message.celestialascent.station.not_a_splitter"), "refused: no boss's splitter");
             CoreTests.eq(h, 4, menu.getCarried().getCount(), "kept");
             menu.setCarried(new ItemStack(Items.DIAMOND));
             h.assertFalse(StationTestKit.press(p, menu, StationButtons.insert(1)), "a diamond goes into no socket");
@@ -113,7 +113,9 @@ public final class StationUpgradeTests {
      * charges once, with one boss stacked in every socket as with three bosses: the later sockets moved up and one fewer
      * is filled, so the press no longer names the piece as it is. A press whose frame holds another boss than it names (the
      * same count filled) is refused too. An empty frame and a player who cannot pay are refused (the splitter stays); a
-     * creative player removes for free; the last removal takes the component away.
+     * creative player removes for free; the last removal takes the component away. A socket holding a boss off the ladder
+     * (a removed boss) has its Remove too: its id decodes to the stride's last place, the press takes it out for an Ender
+     * Aster, and the splitter it gives back carries that boss's id.
      */
     @GameTest(template = CoreTests.FLOOR, batch = UPGRADE)
     public static void removingASplitterCostsAnEnderAster(GameTestHelper h) {
@@ -136,7 +138,7 @@ public final class StationUpgradeTests {
             boolean again = StationTestKit.press(p, menu, frostOut);
             CoreTests.eq(h, 20_000L, Coins.countInventory(p), "the same press twice, one boss in every socket: charged once");
             h.assertFalse(again, "the stale second press refused: two sockets filled now, not three");
-            h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.station.socket_moved"), "as a socket whose splitter moved");
+            h.assertTrue(StationTestKit.onActionBar(p, "message.celestialascent.station.socket_moved"), "as a socket whose splitter moved");
             CoreTests.eq(h, List.of(frost, frost), Sockets.of(base), "both others stay");
             CoreTests.eq(h, 1, count(p, "frost_titan"), "one splitter out");
 
@@ -166,14 +168,33 @@ public final class StationUpgradeTests {
 
             p.getInventory().clearContent();
             h.assertFalse(StationTestKit.press(p, menu, StationButtons.remove(1, sentinel, 2)), "an empty frame");
-            h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.station.socket_empty"), "refused: nothing in it");
+            h.assertTrue(StationTestKit.onActionBar(p, "message.celestialascent.station.socket_empty"), "refused: nothing in it");
             h.assertFalse(StationTestKit.press(p, menu, StationButtons.remove(0, sentinel, 1)), "no coins, no bank");
-            h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.coins_short"), "refused with the shortfall");
+            h.assertTrue(StationTestKit.onActionBar(p, "message.celestialascent.coins_short"), "refused with the shortfall");
             CoreTests.eq(h, 1, Sockets.of(base).size(), "the splitter stays");
             p.setGameMode(GameType.CREATIVE);
             h.assertTrue(StationTestKit.press(p, menu, StationButtons.remove(0, sentinel, 1)), "a creative player removes for free");
             h.assertFalse(Sockets.has(base), "the last one out: no component left");
             CoreTests.eq(h, 1, count(p, "sentinel_construct"), "the splitter back");
+
+            p.setGameMode(GameType.SURVIVAL);
+            p.getInventory().clearContent();
+            Coins.give(p, Sockets.REMOVE_COST);
+            ResourceLocation gone = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "removed_boss");
+            be.items.setItem(0, BuildTestKit.sockets(BuildTestKit.at(Empire.CHESTPLATE.get(), 5), "removed_boss"));
+            base = be.items.getItem(0);
+            int goneOut = StationButtons.remove(0, gone, Sockets.of(base).size());
+            CoreTests.eq(h, new StationButtons.Button(StationButtons.Kind.REMOVE, -1, 0, PerkOption.NONE, 0, StationButtons.REMOVE_STRIDE - 1, 1),
+                    StationButtons.decode(goneOut), "an off-ladder boss's Remove decodes to the stride's last place");
+            h.assertTrue(StationTestKit.press(p, menu, goneOut), "a removed boss's splitter out");
+            h.assertFalse(Sockets.has(base), "its socket emptied");
+            CoreTests.eq(h, 0L, Coins.countInventory(p), "for an Ender Aster");
+            int back = 0;
+            for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
+                ItemStack s = p.getInventory().getItem(i);
+                if (s.is(AscensionItems.SPLITTER.get()) && gone.equals(AscensionItems.bossOf(s))) back += s.getCount();
+            }
+            CoreTests.eq(h, 1, back, "the splitter back carries the removed boss's id");
         } finally {
             bank.withdraw(p.getUUID(), bank.balance(p.getUUID()));
             for (ItemEntity e : h.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(h.absolutePos(new BlockPos(0, 0, 0))).expandTowards(16, 8, 16))) e.discard();
@@ -189,7 +210,9 @@ public final class StationUpgradeTests {
      * and nothing leaves the piece. The confirm comes from the Evolve tab only; once confirmed it runs; a second player's
      * confirm is refused while the first one's stands; a change of the base clears it (the upgrade waits again); a reload
      * forgets it (kept in memory only). Confirmed again, the upgrade finishes: an Imperial helmet at stage I without perks
-     * or sockets, and the splitter back with the player who confirmed, beside the station, with a line saying so.
+     * or sockets, and the splitter back with the player who confirmed, beside the station, with a line saying so. Two
+     * viewers of one station on different tabs (p on Evolve, q on Perks) each keep their own tab and slots, and an edit by
+     * one reaches the other's client: q's free choice in p's base slot, p's pick in q's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CONFIRM)
     public static void anUpgradeWaitsForItsConfirmAndReturnsTheSplitters(GameTestHelper h) {
@@ -220,7 +243,7 @@ public final class StationUpgradeTests {
             CoreTests.eq(h, 1, be.data.get(StationMenu.DATA_PROGRESS), "it runs");
             StationMenu other = StationTestKit.open(q, be);
             h.assertFalse(StationTestKit.press(q, other, StationButtons.CONFIRM_UPGRADE), "a second player's confirm");
-            h.assertTrue(Bosses2Tests.received(q, "message.celestialascent.station.already_confirmed"), "refused: p's stands");
+            h.assertTrue(StationTestKit.onActionBar(q, "message.celestialascent.station.already_confirmed"), "refused: p's stands");
             CoreTests.eq(h, p.getUUID(), be.confirmer(), "the splitters stay p's");
 
             base.set(DataComponents.CUSTOM_NAME, Component.literal("Renamed"));
@@ -247,6 +270,21 @@ public final class StationUpgradeTests {
             h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.station.splitters_back"), "with a line saying so");
             CoreTests.eq(h, 0, count(q, "frost_titan"), "none for q");
             h.assertTrue(be.waitReason() == StationBlockEntity.WAIT_NONE && be.confirmer() == null, "the confirm spent");
+
+            be.items.clearContent();
+            be.items.setItem(0, BuildTestKit.at(Empire.HELMET.get(), 3));
+            StationTestKit.click(q, other, StationButtons.tab(StationButtons.TAB_PERKS));
+            h.assertTrue(menu.tab() == StationButtons.TAB_EVOLVE && other.tab() == StationButtons.TAB_PERKS, "two viewers, two tabs: p on Evolve, q on Perks");
+            h.assertTrue(menu.getSlot(1).isActive() && !other.getSlot(1).isActive(), "each menu's slots by its own tab");
+            List<ItemStack> toP = StationTestKit.watchSlot(menu, 0), toQ = StationTestKit.watchSlot(other, 0);
+            h.assertTrue(StationTestKit.press(q, other, StationButtons.choose(2, PerkOption.A)), "q chooses stage II in the Perks tab");
+            menu.broadcastChanges();
+            h.assertTrue(!toP.isEmpty() && Perks.choice(toP.get(toP.size() - 1), 2) == PerkOption.A, "p's client gets the choice in its base slot: " + toP);
+            h.assertTrue(StationTestKit.press(p, menu, StationButtons.pick(PerkOption.B)), "p picks stage IV in the Evolve tab");
+            other.broadcastChanges();
+            ItemStack seen = toQ.isEmpty() ? ItemStack.EMPTY : toQ.get(toQ.size() - 1);
+            h.assertTrue(Perks.choice(seen, 2) == PerkOption.A && Perks.choice(seen, 4) == PerkOption.B, "q's client gets the pick in its base slot: " + toQ);
+            CoreTests.eq(h, StationButtons.TAB_PERKS, other.tab(), "and stays on Perks");
         } finally {
             be.items.clearContent();
             CoreTests.removePlayers(h, p, q);
@@ -350,9 +388,9 @@ public final class StationUpgradeTests {
                 StationTestKit.click(p, menu, StationButtons.tab(press[0]));
                 h.assertFalse(StationTestKit.press(p, menu, press[1]), "at the Titan Forge: button " + press[1] + " refused");
             }
-            h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.station.wrong_station"), "the edits name the piece's own station");
-            h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.station.pick_elsewhere"), "the pick its next stage's");
-            h.assertTrue(Bosses2Tests.received(p, "message.celestialascent.station.nothing_to_confirm"), "the confirm: no upgrade waits");
+            h.assertTrue(StationTestKit.onActionBar(p, "message.celestialascent.station.wrong_station"), "the edits name the piece's own station");
+            h.assertTrue(StationTestKit.onActionBar(p, "message.celestialascent.station.pick_elsewhere"), "the pick its next stage's");
+            h.assertTrue(StationTestKit.onActionBar(p, "message.celestialascent.station.nothing_to_confirm"), "the confirm: no upgrade waits");
             h.assertTrue(ItemStack.matches(before, titan.items.getItem(0)), "the piece unchanged");
             CoreTests.eq(h, 100_000L, Coins.countInventory(p), "nothing paid");
             CoreTests.eq(h, 1, menu.getCarried().getCount(), "the carried splitter kept");

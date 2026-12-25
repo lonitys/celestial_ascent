@@ -15,7 +15,8 @@ import org.jetbrains.annotations.Nullable;
  * reached stage 20 + (stage - 2) x 2 + the option; the paid re-choice of a reached stage 30 + the same; a splitter into
  * socket frame f 40 + f; the confirm of an upgrade into the next set 60; a splitter out of frame f of a piece with n
  * filled sockets 100 + ((n - 1) x 3 + f) x {@link #REMOVE_STRIDE} + the index of the boss expected there
- * ({@link #bossIndex}), 100 to 198, never sent for a frame past the filled ones. A removal moves the later sockets up,
+ * ({@link #bossIndex}: a ladder boss's place, or one place after them for any boss off the ladder), 100 to 207, never
+ * sent for a frame past the filled ones. A removal moves the later sockets up,
  * so a second press sent before the screen saw the first one's answer would name the next splitter by its frame alone,
  * and with one boss stacked in every socket by its boss too: with the boss and the count of filled sockets in its id, the
  * server refuses it unless the piece still has that many and that frame still holds that boss.
@@ -30,8 +31,11 @@ public final class StationButtons {
     public static final int INSERT = 40;
     public static final int CONFIRM_UPGRADE = 60;
     public static final int REMOVE = 100;
-    /** A removal's ids per count of filled sockets and frame: one per ladder boss (BossReference.BOSSES order). */
-    public static final int REMOVE_STRIDE = BossReference.BOSSES.size();
+    /**
+     * A removal's ids per count of filled sockets and frame: one per ladder boss (BossReference.BOSSES order), then one for
+     * any boss off the ladder (a removed boss, another mod's id), whose splitter comes out like any other.
+     */
+    public static final int REMOVE_STRIDE = BossReference.BOSSES.size() + 1;
 
     private static final int TABS = 3;
     /** The stages with a perk choice: II to V. */
@@ -79,18 +83,19 @@ public final class StationButtons {
 
     /**
      * The removal of the splitter in socket {@code frame}, made for the boss {@code boss} the screen shows there on a piece
-     * with {@code filled} sockets filled. Only a ladder boss has one: a socket holding any other id (a boss no longer on the
-     * ladder) gives its splitter back when the piece is upgraded (Sockets.takeAll).
+     * with {@code filled} sockets filled. A socket holding a boss off the ladder (a boss no longer on it) has one too, under
+     * the place {@link #bossIndex} gives every such id: its splitter comes back as it went in.
      */
     public static int remove(int frame, ResourceLocation boss, int filled) {
         if (filled < 1 || filled > Sockets.MAX) throw new IllegalArgumentException("no removal from " + filled + " filled sockets");
         if (frame(frame) >= filled) throw new IllegalArgumentException("no splitter in frame " + frame + " of " + filled + " filled sockets");
-        int b = bossIndex(boss);
-        if (b >= BossReference.BOSSES.size()) throw new IllegalArgumentException("no removal for " + boss + ": not a ladder boss");
-        return REMOVE + ((filled - 1) * Sockets.MAX + frame) * REMOVE_STRIDE + b;
+        return REMOVE + ((filled - 1) * Sockets.MAX + frame) * REMOVE_STRIDE + bossIndex(boss);
     }
 
-    /** A socketed boss's place in a removal's id: its index in BossReference.BOSSES, or BOSSES.size() for any other id. */
+    /**
+     * A socketed boss's place in a removal's id: its index in BossReference.BOSSES, or BOSSES.size() (the stride's last
+     * place) for any other id.
+     */
     public static int bossIndex(ResourceLocation boss) {
         int i = Sockets.known(boss) ? BossReference.BOSSES.indexOf(boss.getPath()) : -1;
         return i < 0 ? BossReference.BOSSES.size() : i;
