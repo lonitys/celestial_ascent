@@ -12,6 +12,9 @@ description='''
 Climb the Celestial Ascent: hunt four Elemental Titans, restore the Lost Ender Empire, cross the Star Gate into the Fallen Stars and survive the Abyss to forge Ascendant armor. Includes coins, banks, new villager professions, player shops and trade cities. Optional ProjectE EMC support.
 '''
 
+[[mixins]]
+config="celestialascent.mixins.json"
+
 [[dependencies.${mod_id}]]
     modId="neoforge"
     type="required"

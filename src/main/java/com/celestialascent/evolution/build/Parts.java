@@ -29,6 +29,7 @@ public final class Parts {
      * none), and never read Parts (a read now would see a half-filled map).
      */
     private static void register() {
+        PERKS.putAll(com.celestialascent.evolution.perk.HelmetPerks.perks());
     }
 
     /** Class-loads the registry (the mod's constructor). */
