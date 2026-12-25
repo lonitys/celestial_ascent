@@ -1,22 +1,34 @@
 package com.celestialascent.evolution.build;
 
 import net.minecraft.world.entity.Entity;
+import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Per-player game-time stamps of a part's short state (a hover, a window after a hit or a kill), on armor.PlayerStamps'
  * rules: a stamp later than now (a world whose clock was further on) counts as none. Unlike a PlayerStamps, Build.onForget
  * clears them at logout and at respawn, so no such state carries over a death. A cooldown that may outlive a death stays
  * a PlayerStamps. Server thread only.
+ *
+ * <p>One per part, kept in a static field: each one's cleaner stays registered with Build.onForget for as long as the game
+ * runs, so one made per entity or per call would never be freed. In development more than {@link #DEV_MAX} of them throw.
  */
 public final class BuildStamps {
+    /** In development, the most BuildStamps the game makes: far more than the parts have, far fewer than a misuse makes. */
+    private static final int DEV_MAX = 64;
+    private static final AtomicInteger MADE = new AtomicInteger();
+
     private final Map<UUID, Long> stamps = new HashMap<>();
 
     public BuildStamps() {
+        if (MADE.incrementAndGet() > DEV_MAX && !FMLEnvironment.production) {
+            throw new IllegalStateException("more than " + DEV_MAX + " BuildStamps: one per part, in a static field");
+        }
         Build.onForget(stamps::remove);
     }
 

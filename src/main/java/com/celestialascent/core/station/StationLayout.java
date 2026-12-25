@@ -274,23 +274,40 @@ public final class StationLayout {
     // ---- an edit press, once at a time
 
     /**
-     * The shortest time between two edit presses (milliseconds; vanilla's double click is two clicks within 250): a
-     * double click sends its first press alone, whether or not the server's answer came in between.
+     * The shortest time between two edit presses on one place (milliseconds; Windows' default double-click time, longer
+     * than vanilla's 250): a double click there sends its first press alone, whether or not the server's answer came in
+     * between.
      */
-    public static final long EDIT_GAP_MS = 250;
+    public static final long EDIT_GAP_MS = 500;
     /** {@link #mayEdit}'s last edit before the screen's first. */
     public static final long NO_EDIT = Long.MIN_VALUE;
 
     /**
      * Whether the screen sends an edit press at {@code nowMs}: none waits for the server's answer
-     * ({@code waitingForAnswer}: the piece the last press went out for is still in the slot unchanged), and the last
-     * edit ({@code lastEditMs}, or {@link #NO_EDIT}) went out at least {@link #EDIT_GAP_MS} before. So a double click
-     * on Remove pays once at any latency: the answer may come before the second click (a singleplayer or LAN world
-     * answers within a frame or two), and that click's id then names a valid splitter.
+     * ({@code waitingForAnswer}: the piece the last press went out for is still in the slot unchanged), and a press on the
+     * place of the last edit ({@code samePlace}, an {@link EditPlace}) comes at least {@link #EDIT_GAP_MS} after it
+     * ({@code lastEditMs}, or {@link #NO_EDIT}). So a double click on Remove pays once at any latency: the answer may come
+     * before the second click (a singleplayer or LAN world answers within a frame or two), and that click's id then names
+     * a valid splitter. A press on another place (the next free stage, the next socket) waits for the answer alone.
      */
-    public static boolean mayEdit(long nowMs, long lastEditMs, boolean waitingForAnswer) {
+    public static boolean mayEdit(long nowMs, long lastEditMs, boolean waitingForAnswer, boolean samePlace) {
         if (waitingForAnswer) return false;
-        return lastEditMs == NO_EDIT || nowMs - lastEditMs >= EDIT_GAP_MS;
+        return !samePlace || lastEditMs == NO_EDIT || nowMs - lastEditMs >= EDIT_GAP_MS;
+    }
+
+    /**
+     * The place of an edit press, for {@link #mayEdit}'s time floor: a socket frame (its insert and its Remove are one
+     * place, as a double click there inserts and then finds the Remove line under the mouse), a perk cell (its stage and
+     * option), the card's pick cell, the confirm button, the re-choose button.
+     */
+    public record EditPlace(Part part, int index, int stage, PerkOption option) {
+        /** The place a hit names: a socket row's two parts as one, any other part as it is. */
+        public static EditPlace of(Hit hit) {
+            return switch (hit.part()) {
+                case SOCKET, REMOVE -> new EditPlace(Part.SOCKET, hit.index(), 0, PerkOption.NONE);
+                default -> new EditPlace(hit.part(), hit.index(), hit.stage(), hit.option());
+            };
+        }
     }
 
     // ---- what a click hits
@@ -322,8 +339,10 @@ public final class StationLayout {
 
     /**
      * A socket row's place: a filled frame's Remove line ({@code filled}: how many sockets the piece has filled), else the
-     * row. An empty frame's second text line lies where a filled one's Remove does: it answers as its row, so a click
-     * there never removes the splitter the click before put in.
+     * row. An empty frame's second text line lies where a filled one's Remove does: it answers as its row, so a Remove is
+     * answered only where one is drawn. A double click there with a splitter (the insert, then the new splitter's Remove
+     * under the mouse once the answer came) is held off by {@link #mayEdit}'s time floor: both presses are one
+     * {@link EditPlace}.
      */
     public static @Nullable Hit socketsAt(double x, double y, int filled) {
         for (int f = 0; f < Sockets.MAX; f++) {

@@ -15,12 +15,16 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -45,16 +49,18 @@ public final class ChestplatePerkTests {
 
     /**
      * Battle Lust (decision B.8): a kill gives +15 % on the melee hits of the next 5 s (none for magic); against a boss
-     * inside bossHit; 5 s on, nothing.
+     * inside bossHit; a respawn forgets it (BuildStamps through Build.onForget); 5 s after a kill, nothing.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CHEST, timeoutTicks = 200)
     public static void battleLustAfterAKill(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
         Zombie victim = ArmorPerkKit.zombie(h, new BlockPos(6, 2, 4)), target = ArmorPerkKit.zombie(h, new BlockPos(6, 2, 6));
+        Zombie again = ArmorPerkKit.zombie(h, new BlockPos(8, 2, 4));
         SentinelConstruct boss = ArmorPerkKit.boss(h, new BlockPos(11, 2, 11));
         Runnable cleanUp = () -> {
             victim.discard();
             target.discard();
+            again.discard();
             CoreTests.cleanUp(h, boss, p);
         };
         DamageSource melee = p.damageSources().playerAttack(p);
@@ -69,6 +75,10 @@ public final class ChestplatePerkTests {
             GearScoreTests.near(h, 4, before - target.getHealth(), 1e-4, "magic: as it is (melee hits only)");
             GearScoreTests.near(h, 1 + PerkValues.BATTLE_LUST, BossCounters.bossHit(boss, melee), 1e-6, "against a boss too, inside bossHit");
             boss.discard(); // no boss stays beside the batch's other players for the 5 s the test waits
+            NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(p, false));
+            GearScoreTests.near(h, 0, Build.percent(p, target, melee), 1e-9, "a respawn forgets the kill");
+            ArmorPerkKit.kill(p, again); // a kill again: the window the check 5 s on sees end
+            GearScoreTests.near(h, PerkValues.BATTLE_LUST, Build.percent(p, target, melee), 1e-6, "a new kill: +15 % again");
         } catch (RuntimeException e) {
             cleanUp.run();
             throw e;
@@ -178,14 +188,15 @@ public final class ChestplatePerkTests {
     }
 
     /**
-     * Bloodrush (decision E): +5 % for each kill of the last 10 s, at most 3 (a fourth changes nothing); 10 s on, nothing.
+     * Bloodrush (decision E): +5 % for each kill of the last 10 s, at most 3 (a fourth changes nothing); a respawn forgets
+     * them (Build.onForget); 10 s after a kill, nothing.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CHEST, timeoutTicks = 300)
     public static void bloodrushCountsTheLastKills(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
         Zombie target = ArmorPerkKit.zombie(h, new BlockPos(4, 2, 8));
         List<Zombie> victims = new ArrayList<>();
-        for (int i = 0; i < 4; i++) victims.add(ArmorPerkKit.zombie(h, new BlockPos(6 + 2 * i, 2, 4)));
+        for (int i = 0; i < 5; i++) victims.add(ArmorPerkKit.zombie(h, new BlockPos(6 + 2 * i, 2, 4)));
         Runnable cleanUp = () -> {
             target.discard();
             victims.forEach(Zombie::discard);
@@ -202,6 +213,10 @@ public final class ChestplatePerkTests {
             GearScoreTests.near(h, 3 * PerkValues.BLOODRUSH, Build.percent(p, target, melee), 1e-6, "three kills: +15 %");
             ArmorPerkKit.kill(p, victims.get(3));
             GearScoreTests.near(h, PerkValues.BLOODRUSH_MAX * PerkValues.BLOODRUSH, Build.percent(p, target, melee), 1e-6, "at most 3");
+            NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(p, false));
+            GearScoreTests.near(h, 0, Build.percent(p, target, melee), 1e-9, "a respawn forgets the kills");
+            ArmorPerkKit.kill(p, victims.get(4)); // a kill again: the one the check 10 s on sees run out
+            GearScoreTests.near(h, PerkValues.BLOODRUSH, Build.percent(p, target, melee), 1e-6, "a new kill: +5 %");
         } catch (RuntimeException e) {
             cleanUp.run();
             throw e;
@@ -219,7 +234,8 @@ public final class ChestplatePerkTests {
     /**
      * Second Skin (decisions E, P5): a player-level +4 max absorption under the build's player id. The barrier comes on
      * the first tick with that room and then every 20 s; a part's tick before the room (here the build's tick alone; a
-     * real tick syncs the room first) gives none and spends nothing; a spent one waits. The chest off, the room goes.
+     * real tick syncs the room first) gives none and spends nothing; a spent one waits; a higher absorption (Absorption
+     * II's) is never lowered. The chest off, the room goes.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CHEST)
     public static void secondSkinKeepsABarrier(GameTestHelper h) {
@@ -239,6 +255,12 @@ public final class ChestplatePerkTests {
             PlayerStamps.stampEverywhere(p, h.getLevel().getGameTime() - PerkValues.SECOND_SKIN_EVERY);
             BuildTestKit.tick(p);
             GearScoreTests.near(h, PerkValues.SECOND_SKIN, p.getAbsorptionAmount(), 1e-6, "20 s on: back to 4");
+            p.addEffect(new MobEffectInstance(MobEffects.ABSORPTION, 200, 1)); // room for 8 more
+            p.setAbsorptionAmount(6);
+            PlayerStamps.stampEverywhere(p, h.getLevel().getGameTime() - PerkValues.SECOND_SKIN_EVERY);
+            BuildTestKit.tick(p);
+            GearScoreTests.near(h, 6, p.getAbsorptionAmount(), 1e-6, "a barrier due over 6 absorption: 6 stays, never lowered to 4");
+            p.removeEffect(MobEffects.ABSORPTION);
             p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
             BuildTestKit.tick(p);
             GearScoreTests.near(h, 0, p.getMaxAbsorption(), 1e-9, "the chest off: no room left");

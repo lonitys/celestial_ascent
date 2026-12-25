@@ -19,6 +19,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,8 +43,9 @@ public final class StationScreenTests {
      * it, the three socket rows right of it, each place answering its own click and the base slot none; the Evolve card
      * left of the panel (at the screen's edge when there is no room), its cells and its button answering, no card below
      * the panel; a Remove line answering only on a filled frame (an empty frame's second line answers as its row); an
-     * edit press 250 ms after the last one at the earliest, and none while one waits for the server's answer. The texts,
-     * in each language: the tabs, every perk's name in a cell and on the card (P9), the card's
+     * edit press on the place of the last one 500 ms after it at the earliest, on another place at once (a frame's insert
+     * and its Remove one place, every perk cell, card cell and button its own), and none while one waits for the server's
+     * answer. The texts, in each language: the tabs, every perk's name in a cell and on the card (P9), the card's
      * heading, notes and buttons, the re-choose button with each stage's cost and the Remove line with its cost (grouped in
      * that language), the hints, every boss's name and the unknown boss's, the empty and closed sockets' lines, the
      * overlays' notes for every station; none ending with a period. Every text on the overlays ends at least 2 px off their
@@ -116,21 +118,26 @@ public final class StationScreenTests {
                     Sockets.MAX), StationLayout.Part.SOCKET, f, 0, PerkOption.NONE);
             double bandX = StationLayout.SOCKET_TEXT_X + StationLayout.REMOVE_W / 2.0, bandY = y + StationLayout.REMOVE_Y + StationLayout.REMOVE_H / 2.0;
             hit(problems, "socket " + f + "'s Remove, filled", StationLayout.socketsAt(bandX, bandY, f + 1), StationLayout.Part.REMOVE, f, 0, PerkOption.NONE);
-            // the same line of the first empty frame (its text's second line) answers as its row: a double click there
-            // that inserts a splitter never takes it straight out again
+            // the same line of the first empty frame (its text's second line) answers as its row: no Remove where none is
+            // drawn (a double click there, an insert and then the new Remove, is one place for the time floor below)
             hit(problems, "socket " + f + "'s Remove line, empty", StationLayout.socketsAt(bandX, bandY, f), StationLayout.Part.SOCKET, f, 0, PerkOption.NONE);
         }
-        // an edit press: 250 ms after the last one at the earliest (a double click sends one), none while one waits for its answer
+        // an edit press: on the place of the last one 500 ms after it at the earliest (a double click sends one), on another
+        // place at once; none while one waits for its answer
         long t = 1_000_000;
         for (boolean waiting : new boolean[]{false, true}) {
-            for (long gap : new long[]{0, 249, 250}) {
-                boolean sent = !waiting && gap == 250;
-                if (StationLayout.mayEdit(t + gap, t, waiting) != sent) {
-                    problems.add("an edit " + gap + " ms after the last" + (waiting ? ", one waiting" : "") + (sent ? " is refused" : " is sent"));
+            for (long gap : new long[]{0, 499, 500}) {
+                boolean sent = !waiting && gap == 500;
+                if (StationLayout.mayEdit(t + gap, t, waiting, true) != sent) {
+                    problems.add("an edit on the same place " + gap + " ms after the last" + (waiting ? ", one waiting" : "") + (sent ? " is refused" : " is sent"));
                 }
             }
-            if (StationLayout.mayEdit(t, StationLayout.NO_EDIT, waiting) == waiting) problems.add("the screen's first edit" + (waiting ? ", one waiting" : "") + ": wrong");
+            if (StationLayout.mayEdit(t, t, waiting, false) == waiting) {
+                problems.add("an edit on another place 0 ms after the last" + (waiting ? ", one waiting, is sent" : " is refused"));
+            }
+            if (StationLayout.mayEdit(t, StationLayout.NO_EDIT, waiting, true) == waiting) problems.add("the screen's first edit" + (waiting ? ", one waiting" : "") + ": wrong");
         }
+        editPlaces(problems, t);
         if (StationLayout.cardX(200) != -(StationLayout.CARD_W + StationLayout.CARD_GAP)) problems.add("the card is not left of the panel: " + StationLayout.cardX(200));
         if (StationLayout.cardX(60) != -60) problems.add("on a narrow screen the card is not at its left edge: " + StationLayout.cardX(60));
         int cx = StationLayout.cardX(200);
@@ -255,6 +262,46 @@ public final class StationScreenTests {
         for (Map.Entry<String, String> e : text.entrySet()) {
             if (e.getKey().startsWith("gui.celestialascent.station.") && e.getValue().endsWith(".")) problems.add(lang + " " + e.getKey() + " ends with a period");
         }
+    }
+
+    /**
+     * The places of the edit presses (StationLayout.EditPlace): a socket frame's insert and its Remove are one; two frames,
+     * two stages' cells, a stage's two cells, the card's two cells, the confirm and the re-choose button are each their
+     * own. Two free stages pressed {@code t} ms apart with no answer to wait for: the second goes out.
+     */
+    private static void editPlaces(List<String> problems, long t) {
+        double bandX = StationLayout.SOCKET_TEXT_X + StationLayout.REMOVE_W / 2.0;
+        double band0 = StationLayout.socketY(0) + StationLayout.REMOVE_Y + StationLayout.REMOVE_H / 2.0;
+        StationLayout.EditPlace insert = place(problems, "socket 0's insert", StationLayout.socketsAt(bandX, band0, 0));
+        StationLayout.EditPlace remove = place(problems, "socket 0's Remove", StationLayout.socketsAt(bandX, band0, 1));
+        if (insert != null && !insert.equals(remove)) problems.add("socket 0's insert and its Remove are two places: " + insert + ", " + remove);
+        List<StationLayout.EditPlace> own = new ArrayList<>();
+        own.add(insert);
+        own.add(place(problems, "socket 1", StationLayout.socketsAt(bandX, StationLayout.socketY(1) + StationLayout.REMOVE_Y + StationLayout.REMOVE_H / 2.0, 2)));
+        for (int stage = 2; stage <= 3; stage++) {
+            for (PerkOption o : OPTIONS) {
+                own.add(place(problems, "cell " + stage + o, StationLayout.perksAt(StationLayout.cellX(o) + StationLayout.CELL_W / 2.0,
+                        StationLayout.rowY(stage) + StationLayout.ROW_H / 2.0)));
+            }
+        }
+        int cx = StationLayout.cardX(200);
+        double inX = cx + StationLayout.CARD_PAD + StationLayout.cardTextWidth() / 2.0;
+        for (int i = 0; i < 2; i++) own.add(place(problems, "the card's cell " + i, StationLayout.cardAt(inX, StationLayout.pickCellY(i) + StationLayout.CARD_CELL_H / 2.0, cx, false)));
+        own.add(place(problems, "the confirm", StationLayout.cardAt(inX, StationLayout.confirmButtonY() + StationLayout.CARD_BUTTON_H / 2.0, cx, true)));
+        own.add(place(problems, "the re-choose button", StationLayout.perksAt(StationLayout.MID_X + StationLayout.MID_W / 2.0, StationLayout.MID_Y + StationLayout.MID_H / 2.0)));
+        if (own.contains(null) || new HashSet<>(own).size() != own.size()) problems.add("two of the edit places are one: " + own);
+        StationLayout.EditPlace two = own.get(2), three = own.get(4);
+        if (two != null && three != null && !StationLayout.mayEdit(t, t, false, two.equals(three))) {
+            problems.add("a free stage III pressed 0 ms after a free stage II, answered, is refused");
+        }
+    }
+
+    private static @Nullable StationLayout.EditPlace place(List<String> problems, String what, @Nullable StationLayout.Hit hit) {
+        if (hit == null) {
+            problems.add(what + " answers nothing");
+            return null;
+        }
+        return StationLayout.EditPlace.of(hit);
     }
 
     private static void hit(List<String> problems, String what, @Nullable StationLayout.Hit hit, StationLayout.Part part, int index, int stage, PerkOption option) {

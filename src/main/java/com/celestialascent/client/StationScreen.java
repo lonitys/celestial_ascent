@@ -54,8 +54,9 @@ import java.util.List;
  * is edited (decision D.5). Every press is a menu button (StationButtons) the server checks again; the screen reddens what it knows
  * the player cannot pay (the carried coins and the bank, each alone; creative pays nothing), the server decides. An edit
  * press waits for the server's answer (no second edit goes out for the same piece until the piece changed, a refusal came
- * or a second passed) and for StationLayout.EDIT_GAP_MS after the edit before it, so a double click sends one press at
- * any latency (a double click on Remove would pay twice; the server refuses a stale removal too). A press of the screen's
+ * or a second passed), and on the place of the edit before it (StationLayout.EditPlace) for StationLayout.EDIT_GAP_MS
+ * after that edit, so a double click sends one press at any latency (a double click on Remove would pay twice; the server
+ * refuses a stale removal too), while a quick press on another place goes out once the answer came. A press of the screen's
  * own is no slot click: its release does nothing, and hasClickedOutside counts the tab strip and the card as inside, so a
  * carried stack is never thrown by them; a slot under the card (a narrow screen) still takes its click. A refusal the
  * server sends for a press (on the action bar, which lies under the screen's dimming and the panel) shows in a box of the
@@ -94,8 +95,10 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
      */
     private ItemStack sentFor = ItemStack.EMPTY;
     private int sentAge;
-    /** When the last edit press went out (Util.getMillis), or StationLayout.NO_EDIT: the next waits StationLayout.EDIT_GAP_MS. */
+    /** When the last edit press went out (Util.getMillis), or StationLayout.NO_EDIT: the next on its place waits StationLayout.EDIT_GAP_MS. */
     private long lastEdit = StationLayout.NO_EDIT;
+    /** Where the last edit press went, or null before the first. */
+    private @Nullable StationLayout.EditPlace lastPlace;
     /** The last refusal the server sent for a press on this screen, shown in its box until it is REFUSAL_TICKS old; null for none. */
     private @Nullable Component refusal;
     private int refusalAge;
@@ -131,16 +134,16 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
     }
 
     /**
-     * What this screen draws outside its panel (the tabs' strip, the Evolve card while shown) and the refusal box while it
-     * shows (below the panel JEI's centred search bar would lie over it): JEI keeps its overlays off them.
+     * What this screen draws outside its panel, for JEI's overlays to keep off: the tabs' strip and the Evolve card while
+     * shown. The refusal box is not among them: JEI gives these areas only to its grids beside the panel (the ingredient
+     * list, the bookmarks and their histories), which the box never reaches, and places its centred search bar from the
+     * panel's rectangle alone, so an area for the box would move nothing.
      */
     public List<Rect2i> extraAreas() {
         List<Rect2i> out = new ArrayList<>();
         out.add(new Rect2i(leftPos + StationLayout.TAB_X, topPos + StationLayout.TAB_Y, StationLayout.tabsWidth(), StationLayout.TAB_H));
         Card c = card();
         if (c != null) out.add(new Rect2i(leftPos + cardX(), topPos + StationLayout.CARD_Y, StationLayout.CARD_W, StationLayout.cardHeight(c == Card.CONFIRM)));
-        StationLayout.RefusalBox box = shownBox();
-        if (box != null) out.add(new Rect2i(leftPos, topPos + box.y(), StationLayout.WIDTH, box.height()));
         return out;
     }
 
@@ -255,7 +258,7 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         StationLayout.Hit hit = StationLayout.cardAt(x, y, cardX(), confirm);
         if (hit == null) return StationLayout.inCard(x, y, cardX(), confirm); // the card's face: taken, and nothing thrown
         if (hit.part() == StationLayout.Part.PICK) {
-            if (Perks.choice(base(), Perks.nextStage(base())) != hit.option()) sendEdit(StationButtons.pick(hit.option()));
+            if (Perks.choice(base(), Perks.nextStage(base())) != hit.option()) sendEdit(StationButtons.pick(hit.option()), hit);
         } else if (menu.waitReason() == StationBlockEntity.WAIT_CONFIRM) {
             send(StationButtons.CONFIRM_UPGRADE);
         }
@@ -346,12 +349,12 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         if (hit == null || editNote(base) != null) return false;
         if (hit.part() == StationLayout.Part.RECHOOSE) {
             if (candidate == null) return false;
-            sendEdit(StationButtons.rechoose(candidate.stage(), candidate.option()));
+            sendEdit(StationButtons.rechoose(candidate.stage(), candidate.option()), hit);
             candidate = null;
             return true;
         }
         switch (cellState(base, hit.stage(), hit.option())) {
-            case FREE -> sendEdit(StationButtons.choose(hit.stage(), hit.option()));
+            case FREE -> sendEdit(StationButtons.choose(hit.stage(), hit.option()), hit);
             case OTHER -> {
                 Candidate c = new Candidate(hit.stage(), hit.option());
                 candidate = c.equals(candidate) ? null : c;
@@ -449,11 +452,11 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         if (f < filled) {
             if (hit.part() != StationLayout.Part.REMOVE) return false;
             // the boss shown there and the sockets seen filled: the server refuses the id once a removal moved them
-            sendEdit(StationButtons.remove(f, socketed.get(f), filled));
+            sendEdit(StationButtons.remove(f, socketed.get(f), filled), hit);
             return true;
         }
         if (f == filled && f < Sockets.open(base) && !menu.getCarried().isEmpty()) {
-            sendEdit(StationButtons.insert(f)); // the first empty socket alone, where Sockets.insert puts it
+            sendEdit(StationButtons.insert(f), hit); // the first empty socket alone, where Sockets.insert puts it
             return true;
         }
         return false;
@@ -568,14 +571,16 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
     }
 
     /**
-     * Sends an edit press unless one is still on its way for this very piece or the last one went out less than
-     * StationLayout.EDIT_GAP_MS ago (StationLayout.mayEdit): a double click on Remove would pay twice, even when the first
-     * press's answer came before the second click.
+     * Sends an edit press made {@code at} unless one is still on its way for this very piece, or the last one went to the
+     * same place (StationLayout.EditPlace) less than StationLayout.EDIT_GAP_MS ago (StationLayout.mayEdit): a double click
+     * on Remove would pay twice, even when the first press's answer came before the second click.
      */
-    private void sendEdit(int id) {
+    private void sendEdit(int id, StationLayout.Hit at) {
         long now = Util.getMillis();
-        if (!StationLayout.mayEdit(now, lastEdit, !sentFor.isEmpty() && ItemStack.matches(sentFor, base()))) return;
+        StationLayout.EditPlace place = StationLayout.EditPlace.of(at);
+        if (!StationLayout.mayEdit(now, lastEdit, !sentFor.isEmpty() && ItemStack.matches(sentFor, base()), place.equals(lastPlace))) return;
         lastEdit = now;
+        lastPlace = place;
         sentFor = base().copy();
         sentAge = 0;
         send(id);
@@ -587,8 +592,8 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
      * Shows a refusal the server sent for a press on this screen (StationEdits sends it to the action bar, which lies under
      * the screen's dimming): in a box of its own, below the panel, above the tabs or over the inventory
      * (StationLayout.refusalBox), for REFUSAL_TICKS, fading over the last REFUSAL_FADE. A new one replaces the old one. It
-     * is the server's answer to the press, so the next edit need not wait for another (the time between two edits still
-     * holds).
+     * is the server's answer to the press, so the next edit need not wait for another (the time between two edits on one
+     * place still holds).
      */
     public void showRefusal(Component message) {
         refusal = message;
@@ -684,7 +689,7 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
     protected boolean hasClickedOutside(double mouseX, double mouseY, int guiLeft, int guiTop, int button) {
         double x = mouseX - guiLeft, y = mouseY - guiTop;
         if (StationLayout.inTabStrip(x, y)) return false;
-        // the refusal box too, while it shows (JEI's extra areas hold it as well: extraAreas)
+        // the refusal box too, while it shows: a click on it dismisses it and throws nothing
         if (onBox(mouseX, mouseY)) return false;
         Card c = card();
         if (c != null && StationLayout.inCard(x, y, cardX(), c == Card.CONFIRM)) return false;
