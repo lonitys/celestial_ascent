@@ -20,6 +20,7 @@ import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.trial.TrialAltarLayout;
 import net.minecraft.ChatFormatting;
+import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.renderer.Rect2i;
@@ -52,12 +53,16 @@ import java.util.List;
  * in order; a frame not open yet says from which stage (decision D.4). A station of another set shows where the piece
  * is edited (decision D.5). Every press is a menu button (StationButtons) the server checks again; the screen reddens what it knows
  * the player cannot pay (the carried coins and the bank, each alone; creative pays nothing), the server decides. An edit
- * press waits for the server's answer: no second edit goes out for the same piece until the piece changed or a second
- * passed (a double click on Remove would pay twice; the server refuses such a stale removal too). A press of the
- * screen's own is no slot click: its release does nothing, and hasClickedOutside counts the tab strip and the card as
- * inside, so a carried stack is never thrown by them; a slot under the card (a narrow screen) still takes its click. A
- * refusal the server sends for a press (on the action bar, which lies under the screen's dimming and the panel) shows in a
- * box of the screen's own for four seconds (ClientSetup.GameEvents hands it over; StationLayout.refusalBox places it).
+ * press waits for the server's answer (no second edit goes out for the same piece until the piece changed, a refusal came
+ * or a second passed) and for StationLayout.EDIT_GAP_MS after the edit before it, so a double click sends one press at
+ * any latency (a double click on Remove would pay twice; the server refuses a stale removal too). A press of the screen's
+ * own is no slot click: its release does nothing, and hasClickedOutside counts the tab strip and the card as inside, so a
+ * carried stack is never thrown by them; a slot under the card (a narrow screen) still takes its click. A refusal the
+ * server sends for a press (on the action bar, which lies under the screen's dimming and the panel) shows in a box of the
+ * screen's own for four seconds (ClientSetup.GameEvents hands it over; StationLayout.refusalBox places it). The box is
+ * solid to the mouse while it shows: no slot under it is hovered (no highlight, tooltip, click or hotbar key), and a click
+ * on it is the screen's own press that dismisses it. A refusal that came just before the screen closed goes to the
+ * action bar.
  */
 public class StationScreen extends AbstractContainerScreen<StationMenu> {
     private static final ResourceLocation TABS = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/gui/station_tabs.png");
@@ -65,10 +70,9 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
             CYAN = 0xFF9FD8FF;
     /** The stone and name of a socketed boss off the ladder (0xRRGGBB). */
     private static final int UNKNOWN = 0x9A9A9A;
-    private static final List<PerkOption> OPTIONS = List.of(PerkOption.A, PerkOption.B);
     /** The client's language, as StationLayout's lines take it. */
     private static final TrialAltarLayout.Texts TEXTS = I18n::get;
-    private static final int LINE = 9, TIP_WIDTH = 180;
+    private static final int TIP_WIDTH = 180;
 
     /** The Evolve tab's card: the next stage's pick, or an upgrade's confirm. */
     private enum Card { PICK, CONFIRM }
@@ -84,16 +88,23 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
     private ItemStack candidateBase = ItemStack.EMPTY;
     /** A press this screen took itself (a tab, a cell, the card): its release is no slot click. */
     private boolean ownPress;
-    /** The piece as an edit press was sent for: a second edit waits until the server's answer changes it (at most a second). */
+    /**
+     * The piece as an edit press was sent for: a second edit waits until the server's answer changes it or refuses the
+     * press (at most a second).
+     */
     private ItemStack sentFor = ItemStack.EMPTY;
     private int sentAge;
+    /** When the last edit press went out (Util.getMillis), or StationLayout.NO_EDIT: the next waits StationLayout.EDIT_GAP_MS. */
+    private long lastEdit = StationLayout.NO_EDIT;
     /** The last refusal the server sent for a press on this screen, shown in its box until it is REFUSAL_TICKS old; null for none. */
     private @Nullable Component refusal;
     private int refusalAge;
+    /** The shown refusal's lines, wrapped to its box once as it came. */
+    private List<String> refusalLines = List.of();
 
     public StationScreen(StationMenu menu, Inventory inv, Component title) {
         super(menu, inv, title);
-        imageWidth = 176;
+        imageWidth = StationLayout.WIDTH;
         imageHeight = menu.type.imageHeight;
         inventoryLabelY = imageHeight - 94;
     }
@@ -119,12 +130,17 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         return PerkKind.of(base()) != null && StationEdits.picksHere(menu.type, base()) ? Card.PICK : null;
     }
 
-    /** What this screen draws outside its panel (the tabs' strip, the Evolve card while shown): JEI keeps its overlays off it. */
+    /**
+     * What this screen draws outside its panel (the tabs' strip, the Evolve card while shown) and the refusal box while it
+     * shows (below the panel JEI's centred search bar would lie over it): JEI keeps its overlays off them.
+     */
     public List<Rect2i> extraAreas() {
         List<Rect2i> out = new ArrayList<>();
         out.add(new Rect2i(leftPos + StationLayout.TAB_X, topPos + StationLayout.TAB_Y, StationLayout.tabsWidth(), StationLayout.TAB_H));
         Card c = card();
         if (c != null) out.add(new Rect2i(leftPos + cardX(), topPos + StationLayout.CARD_Y, StationLayout.CARD_W, StationLayout.cardHeight(c == Card.CONFIRM)));
+        StationLayout.RefusalBox box = shownBox();
+        if (box != null) out.add(new Rect2i(leftPos, topPos + box.y(), StationLayout.WIDTH, box.height()));
         return out;
     }
 
@@ -206,7 +222,7 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
             PerkKind kind = PerkKind.of(base);
             PerkOption chosen = Perks.choice(base, next);
             for (int i = 0; i < 2; i++) {
-                PerkOption o = OPTIONS.get(i);
+                PerkOption o = StationLayout.OPTIONS.get(i);
                 PerkId id = PerkId.of(kind, next, o);
                 if (id == null) continue;
                 int cy = topPos + StationLayout.pickCellY(i);
@@ -298,7 +314,7 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         for (int stage = Perks.FIRST_STAGE; stage <= Stages.MAX_STAGE; stage++) {
             int y = topPos + StationLayout.rowY(stage);
             small(g, Numerals.roman(stage), leftPos + StationLayout.NUMERAL_X, y + 1, Perks.reached(base, stage) ? HEAD : DIM);
-            for (PerkOption o : OPTIONS) {
+            for (PerkOption o : StationLayout.OPTIONS) {
                 PerkId id = PerkId.of(kind, stage, o);
                 if (id == null) continue;
                 Cell state = cellState(base, stage, o);
@@ -391,7 +407,7 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         }
         List<ResourceLocation> filled = Sockets.of(base);
         int open = Sockets.open(base), th = theme();
-        StationLayout.Hit over = StationLayout.socketsAt(mouseX - leftPos, mouseY - topPos);
+        StationLayout.Hit over = StationLayout.socketsAt(mouseX - leftPos, mouseY - topPos, filled.size());
         boolean carrying = Sockets.bossOf(menu.getCarried()) != null;
         for (int f = 0; f < Sockets.MAX; f++) {
             int y = topPos + StationLayout.socketY(f), fx = leftPos + StationLayout.SOCKET_FRAME_X, tx = leftPos + StationLayout.SOCKET_TEXT_X;
@@ -426,9 +442,9 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
 
     private boolean clickSockets(double x, double y) {
         ItemStack base = base();
-        StationLayout.Hit hit = StationLayout.socketsAt(x, y);
-        if (hit == null || editNote(base) != null) return false;
         List<ResourceLocation> socketed = Sockets.of(base);
+        StationLayout.Hit hit = StationLayout.socketsAt(x, y, socketed.size());
+        if (hit == null || editNote(base) != null) return false;
         int f = hit.index(), filled = socketed.size();
         if (f < filled) {
             if (hit.part() != StationLayout.Part.REMOVE) return false;
@@ -446,10 +462,10 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
     private @Nullable List<FormattedCharSequence> socketTip(double x, double y) {
         ItemStack base = base();
         if (editNote(base) != null || Sockets.open(base) == 0) return null;
-        StationLayout.Hit hit = StationLayout.socketsAt(x, y);
+        List<ResourceLocation> filled = Sockets.of(base);
+        StationLayout.Hit hit = StationLayout.socketsAt(x, y, filled.size());
         if (hit == null) return null;
         int f = hit.index();
-        List<ResourceLocation> filled = Sockets.of(base);
         List<FormattedCharSequence> out = new ArrayList<>();
         if (f < filled.size()) {
             ResourceLocation boss = filled.get(f);
@@ -532,7 +548,7 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
 
     private void lines(GuiGraphics g, String text, int x, int y, int width, int maxLines, int color) {
         List<String> out = wrap(text, width, maxLines);
-        for (int i = 0; i < out.size(); i++) g.drawString(font, out.get(i), x, y + i * LINE, color, false);
+        for (int i = 0; i < out.size(); i++) g.drawString(font, out.get(i), x, y + i * StationLayout.LINE, color, false);
     }
 
     /** Small text wrapped to {@code width} unscaled pixels, at most {@code maxLines} lines. */
@@ -551,9 +567,15 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         if (minecraft != null && minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, id);
     }
 
-    /** Sends an edit press unless one is still on its way for this very piece (a double click on Remove would pay twice). */
+    /**
+     * Sends an edit press unless one is still on its way for this very piece or the last one went out less than
+     * StationLayout.EDIT_GAP_MS ago (StationLayout.mayEdit): a double click on Remove would pay twice, even when the first
+     * press's answer came before the second click.
+     */
     private void sendEdit(int id) {
-        if (!sentFor.isEmpty() && ItemStack.matches(sentFor, base())) return;
+        long now = Util.getMillis();
+        if (!StationLayout.mayEdit(now, lastEdit, !sentFor.isEmpty() && ItemStack.matches(sentFor, base()))) return;
+        lastEdit = now;
         sentFor = base().copy();
         sentAge = 0;
         send(id);
@@ -564,20 +586,27 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
     /**
      * Shows a refusal the server sent for a press on this screen (StationEdits sends it to the action bar, which lies under
      * the screen's dimming): in a box of its own, below the panel, above the tabs or over the inventory
-     * (StationLayout.refusalBox), for REFUSAL_TICKS, fading over the last REFUSAL_FADE. A new one replaces the old one.
+     * (StationLayout.refusalBox), for REFUSAL_TICKS, fading over the last REFUSAL_FADE. A new one replaces the old one. It
+     * is the server's answer to the press, so the next edit need not wait for another (the time between two edits still
+     * holds).
      */
     public void showRefusal(Component message) {
         refusal = message;
         refusalAge = 0;
+        // wrapped to the box (at most REFUSAL_LINES, the last one cut with "…" past them; an amount's "✦" kept with it)
+        refusalLines = wrap(StationLayout.keepCoins(message.getString()), StationLayout.refusalTextWidth(), StationLayout.REFUSAL_LINES);
+        sentFor = ItemStack.EMPTY;
     }
 
-    /** The refusal's lines, wrapped to the box (at most REFUSAL_LINES, the last one cut with "…" past them; an amount's "✦" kept with it). */
-    private List<String> refusalLines() {
-        return refusal == null ? List.of() : wrap(StationLayout.keepCoins(refusal.getString()), StationLayout.refusalTextWidth(), StationLayout.REFUSAL_LINES);
+    /** The refusal box while it shows, in the panel's coordinates; null without a refusal. */
+    private @Nullable StationLayout.RefusalBox shownBox() {
+        return refusal == null ? null : StationLayout.refusalBox(topPos, imageHeight, height, refusalLines.size());
     }
 
-    private StationLayout.RefusalBox refusalBox() {
-        return StationLayout.refusalBox(topPos, imageHeight, height, refusalLines().size());
+    /** Whether the refusal box shows and covers this point of the screen. */
+    private boolean onBox(double mouseX, double mouseY) {
+        StationLayout.RefusalBox box = shownBox();
+        return box != null && box.contains(mouseX - leftPos, mouseY - topPos);
     }
 
     /** The box: the station's dark fill, a red frame, the refusal's own red text centred; it fades out by alpha. */
@@ -586,26 +615,40 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         float left = StationLayout.REFUSAL_TICKS - refusalAge - partialTick;
         int a = Math.round(255 * Mth.clamp(left / StationLayout.REFUSAL_FADE, 0f, 1f));
         if (a < 8) return; // the font draws a colour with an alpha below 4 opaque
-        List<String> lines = refusalLines();
+        List<String> lines = refusalLines;
         StationLayout.RefusalBox box = StationLayout.refusalBox(topPos, imageHeight, height, lines.size());
         int x = leftPos, y = topPos + box.y(), w = StationLayout.WIDTH;
         TextColor colour = refusal.getStyle().getColor();
         int rgb = colour == null ? 0xFF5555 : colour.getValue();
         g.pose().pushPose();
-        g.pose().translate(0, 0, 300); // over the slots, their items and the carried stack; under the tooltips
+        // over the slots, their items and their counts (a slot's 100 and the counts' 200: 300, the text a hair above it);
+        // under the carried stack (232 and its item's 150) and the tooltips (400)
+        g.pose().translate(0, 0, 350);
         g.fill(x, y, x + w, y + box.height(), (a << 24) | (StationLayout.panelColor(theme()) & 0xFFFFFF));
         g.renderOutline(x, y, w, box.height(), (a << 24) | (StationLayout.REFUSAL_FRAME & 0xFFFFFF));
         for (int i = 0; i < lines.size(); i++) {
             String line = lines.get(i);
-            g.drawString(font, line, x + (w - font.width(line)) / 2, y + StationLayout.REFUSAL_PAD + i * LINE, (a << 24) | (rgb & 0xFFFFFF), false);
+            g.drawString(font, line, x + (w - font.width(line)) / 2, y + StationLayout.REFUSAL_PAD + i * StationLayout.LINE, (a << 24) | (rgb & 0xFFFFFF), false);
         }
         g.pose().popPose();
     }
 
     // ---- the mouse
 
+    /** The refusal box is solid while it shows: a slot under it is not hovered (no highlight, no tooltip, no click, no hotbar key). */
+    @Override
+    protected boolean isHovering(int x, int y, int width, int height, double mouseX, double mouseY) {
+        return !onBox(mouseX, mouseY) && super.isHovering(x, y, width, height, mouseX, mouseY);
+    }
+
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        if (onBox(mouseX, mouseY)) {
+            // the box's own press, any button: it moves no stack under it and dismisses the box; its release throws nothing
+            refusal = null;
+            ownPress = true;
+            return true;
+        }
         if (button == 0 && clickOwn(mouseX - leftPos, mouseY - topPos)) {
             ownPress = true;
             return true;
@@ -641,8 +684,8 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
     protected boolean hasClickedOutside(double mouseX, double mouseY, int guiLeft, int guiTop, int button) {
         double x = mouseX - guiLeft, y = mouseY - guiTop;
         if (StationLayout.inTabStrip(x, y)) return false;
-        // the refusal box too, while it shows; it never leaves the panel's x-range, so JEI needs no extra area for it
-        if (refusal != null && refusalBox().contains(x, y)) return false;
+        // the refusal box too, while it shows (JEI's extra areas hold it as well: extraAreas)
+        if (onBox(mouseX, mouseY)) return false;
         Card c = card();
         if (c != null && StationLayout.inCard(x, y, cardX(), c == Card.CONFIRM)) return false;
         return super.hasClickedOutside(mouseX, mouseY, guiLeft, guiTop, button);
@@ -669,10 +712,10 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         for (int[] m : menu.type.mats) left = Math.max(left, m[0] + 18 + 2);
         int right = imageWidth - 8;
         List<FormattedCharSequence> lines = font.split(text, right - left);
-        int y = inventoryLabelY - (lines.size() - 1) * LINE;
+        int y = inventoryLabelY - (lines.size() - 1) * StationLayout.LINE;
         for (FormattedCharSequence line : lines) {
             g.drawString(font, line, (left + right - font.width(line)) / 2, y, color, false);
-            y += LINE;
+            y += StationLayout.LINE;
         }
     }
 
@@ -705,6 +748,13 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
             }
             g.pose().popPose();
         }
+    }
+
+    /** A refusal younger than StationLayout.REFUSAL_YOUNG goes to the action bar as the screen closes, so it is still read. */
+    @Override
+    public void removed() {
+        super.removed();
+        if (refusal != null && refusalAge < StationLayout.REFUSAL_YOUNG && minecraft != null) minecraft.gui.setOverlayMessage(refusal, false);
     }
 
     @Override

@@ -16,10 +16,10 @@ import java.util.List;
  * for the default font, and that each place answers its own clicks): the three tabs above the 176 x 166 panel; the Perks
  * and Sockets overlays over its machine area (y 16 to 70), the base slot kept where it is; the Evolve tab's card left of
  * the panel (the next stage's pick, or the confirm of an upgrade into the next set: the panel's note corner keeps C1's
- * notes and has no room for more); the small text's scale; where station_tabs.png keeps its sprites (the generator,
- * tools/art/gen_station_tabs.py, draws them at these places: keep both in step); the lines the screen composes, for the
- * screen and the GameTest alike. Coordinates are the panel's (its top-left corner is 0, 0): the tabs' y and the card's x
- * are negative.
+ * notes and has no room for more); the refusal box and the lines it echoes; the pace of the edit presses; the small
+ * text's scale; where station_tabs.png keeps its sprites (the generator, tools/art/gen_station_tabs.py, draws them at
+ * these places: keep both in step); the lines the screen composes, for the screen and the GameTest alike. Coordinates are
+ * the panel's (its top-left corner is 0, 0): the tabs' y and the card's x are negative.
  */
 public final class StationLayout {
     private StationLayout() {}
@@ -253,11 +253,44 @@ public final class StationLayout {
     }
 
     /**
-     * Whether the screen echoes an action-bar line with this translation key: a station's refusal (StationEdits), or the
-     * cost a station press could not take (Coins.shortfallMessage).
+     * How long a refusal must have shown for the screen to let it go with it: a younger one goes to the action bar when the
+     * screen closes (ticks), so a refusal that came just before (the player stepped away, the station broke) is still read.
+     */
+    public static final int REFUSAL_YOUNG = 20;
+
+    /** The translation keys of a station's refusals: this prefix and one of StationEdits.REFUSALS. */
+    public static final String REFUSAL_PREFIX = "message.celestialascent.station.";
+
+    /**
+     * Whether the screen echoes an action-bar line with this translation key: a station's refusal (one of
+     * StationEdits.REFUSALS), or the cost a station press could not take (Coins.shortfallMessage). Any other line under
+     * the station's prefix (the splitters given back after an upgrade) is no refusal.
      */
     public static boolean echoed(String key) {
-        return key.startsWith("message.celestialascent.station.") || key.equals("message.celestialascent.coins_short");
+        if (key.equals("message.celestialascent.coins_short")) return true;
+        return key.startsWith(REFUSAL_PREFIX) && StationEdits.REFUSALS.contains(key.substring(REFUSAL_PREFIX.length()));
+    }
+
+    // ---- an edit press, once at a time
+
+    /**
+     * The shortest time between two edit presses (milliseconds; vanilla's double click is two clicks within 250): a
+     * double click sends its first press alone, whether or not the server's answer came in between.
+     */
+    public static final long EDIT_GAP_MS = 250;
+    /** {@link #mayEdit}'s last edit before the screen's first. */
+    public static final long NO_EDIT = Long.MIN_VALUE;
+
+    /**
+     * Whether the screen sends an edit press at {@code nowMs}: none waits for the server's answer
+     * ({@code waitingForAnswer}: the piece the last press went out for is still in the slot unchanged), and the last
+     * edit ({@code lastEditMs}, or {@link #NO_EDIT}) went out at least {@link #EDIT_GAP_MS} before. So a double click
+     * on Remove pays once at any latency: the answer may come before the second click (a singleplayer or LAN world
+     * answers within a frame or two), and that click's id then names a valid splitter.
+     */
+    public static boolean mayEdit(long nowMs, long lastEditMs, boolean waitingForAnswer) {
+        if (waitingForAnswer) return false;
+        return lastEditMs == NO_EDIT || nowMs - lastEditMs >= EDIT_GAP_MS;
     }
 
     // ---- what a click hits
@@ -267,7 +300,8 @@ public final class StationLayout {
     /** A place hit: its part, a tab's or frame's or card cell's index (-1 for none), a cell's stage (0 for none) and option. */
     public record Hit(Part part, int index, int stage, PerkOption option) {}
 
-    private static final List<PerkOption> OPTIONS = List.of(PerkOption.A, PerkOption.B);
+    /** A stage's two options in their order on the screen: A left (or above, on the card), B right. */
+    public static final List<PerkOption> OPTIONS = List.of(PerkOption.A, PerkOption.B);
 
     private static boolean in(double x, double y, int rx, int ry, int rw, int rh) {
         return x >= rx && x < rx + rw && y >= ry && y < ry + rh;
@@ -286,10 +320,15 @@ public final class StationLayout {
         return null;
     }
 
-    public static @Nullable Hit socketsAt(double x, double y) {
+    /**
+     * A socket row's place: a filled frame's Remove line ({@code filled}: how many sockets the piece has filled), else the
+     * row. An empty frame's second text line lies where a filled one's Remove does: it answers as its row, so a click
+     * there never removes the splitter the click before put in.
+     */
+    public static @Nullable Hit socketsAt(double x, double y, int filled) {
         for (int f = 0; f < Sockets.MAX; f++) {
             int sy = socketY(f);
-            if (in(x, y, SOCKET_TEXT_X, sy + REMOVE_Y, REMOVE_W, REMOVE_H)) return new Hit(Part.REMOVE, f, 0, PerkOption.NONE);
+            if (f < filled && in(x, y, SOCKET_TEXT_X, sy + REMOVE_Y, REMOVE_W, REMOVE_H)) return new Hit(Part.REMOVE, f, 0, PerkOption.NONE);
             if (in(x, y, SOCKET_FRAME_X, sy, OVERLAY_X + OVERLAY_W - SOCKET_FRAME_X, SOCKET_ROW_H)) return new Hit(Part.SOCKET, f, 0, PerkOption.NONE);
         }
         return null;

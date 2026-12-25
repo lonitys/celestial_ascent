@@ -2,6 +2,7 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.difficulty.BossReference;
+import com.celestialascent.core.station.StationEdits;
 import com.celestialascent.core.station.StationLayout;
 import com.celestialascent.core.station.StationType;
 import com.celestialascent.economy.Coins;
@@ -40,14 +41,17 @@ public final class StationScreenTests {
      * inventory label, rows II and III above the base slot and IV and V below it, the cells and the re-choose band beside
      * it, the three socket rows right of it, each place answering its own click and the base slot none; the Evolve card
      * left of the panel (at the screen's edge when there is no room), its cells and its button answering, no card below
-     * the panel. The texts, in each language: the tabs, every perk's name in a cell and on the card (P9), the card's
+     * the panel; a Remove line answering only on a filled frame (an empty frame's second line answers as its row); an
+     * edit press 250 ms after the last one at the earliest, and none while one waits for the server's answer. The texts,
+     * in each language: the tabs, every perk's name in a cell and on the card (P9), the card's
      * heading, notes and buttons, the re-choose button with each stage's cost and the Remove line with its cost (grouped in
      * that language), the hints, every boss's name and the unknown boss's, the empty and closed sockets' lines, the
      * overlays' notes for every station; none ending with a period. Every text on the overlays ends at least 2 px off their
-     * inner frame on the right. The refusal box: every line the screen echoes (a station's refusal, the coin shortfall)
-     * wraps to its lines with the longest real arguments, in each language; it goes below the panel on a 300 px screen,
-     * inside it over the inventory on a very short one, and at 240 px below it for a short refusal and inside it for a
-     * long one; above the tabs for a panel set below the screen's middle; always within the panel's x-range.
+     * inner frame on the right. The refusal box: it echoes exactly StationEdits.REFUSALS and the coin shortfall, each
+     * wrapping to its lines with the longest real arguments, in each language, and no other station line (the splitters
+     * given back); it goes below the panel on a 300 px screen, inside it over the inventory on a very short one, and at
+     * 240 px below it for a short refusal and inside it for a long one; above the tabs for a panel set below the screen's
+     * middle; always within the panel's x-range, its rows its own.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SCREEN)
     public static void theStationScreenFitsInBothLanguages(GameTestHelper h) {
@@ -103,15 +107,29 @@ public final class StationScreenTests {
         hit(problems, "the re-choose band", StationLayout.perksAt(StationLayout.MID_X + StationLayout.MID_W / 2.0, StationLayout.MID_Y + StationLayout.MID_H / 2.0),
                 StationLayout.Part.RECHOOSE, -1, 0, PerkOption.NONE);
         double baseX = StationLayout.BASE_FRAME_X + StationLayout.FRAME / 2.0, baseY = StationLayout.BASE_FRAME_Y + StationLayout.FRAME / 2.0;
-        if (StationLayout.perksAt(baseX, baseY) != null || StationLayout.socketsAt(baseX, baseY) != null) problems.add("the base slot answers as an overlay's place");
+        if (StationLayout.perksAt(baseX, baseY) != null || StationLayout.socketsAt(baseX, baseY, Sockets.MAX) != null) problems.add("the base slot answers as an overlay's place");
         if (StationLayout.SOCKET_FRAME_X < StationLayout.BASE_FRAME_X + StationLayout.FRAME) problems.add("the socket frames over the base slot");
         for (int f = 0; f < Sockets.MAX; f++) {
             int y = StationLayout.socketY(f);
             if (y < StationLayout.OVERLAY_Y || y + StationLayout.SOCKET_ROW_H > StationLayout.OVERLAY_Y + StationLayout.OVERLAY_H) problems.add("socket row " + f + " leaves the overlay");
-            hit(problems, "socket frame " + f, StationLayout.socketsAt(StationLayout.SOCKET_FRAME_X + StationLayout.FRAME / 2.0, y + StationLayout.FRAME / 2.0),
-                    StationLayout.Part.SOCKET, f, 0, PerkOption.NONE);
-            hit(problems, "socket " + f + "'s Remove", StationLayout.socketsAt(StationLayout.SOCKET_TEXT_X + StationLayout.REMOVE_W / 2.0,
-                    y + StationLayout.REMOVE_Y + StationLayout.REMOVE_H / 2.0), StationLayout.Part.REMOVE, f, 0, PerkOption.NONE);
+            hit(problems, "socket frame " + f, StationLayout.socketsAt(StationLayout.SOCKET_FRAME_X + StationLayout.FRAME / 2.0, y + StationLayout.FRAME / 2.0,
+                    Sockets.MAX), StationLayout.Part.SOCKET, f, 0, PerkOption.NONE);
+            double bandX = StationLayout.SOCKET_TEXT_X + StationLayout.REMOVE_W / 2.0, bandY = y + StationLayout.REMOVE_Y + StationLayout.REMOVE_H / 2.0;
+            hit(problems, "socket " + f + "'s Remove, filled", StationLayout.socketsAt(bandX, bandY, f + 1), StationLayout.Part.REMOVE, f, 0, PerkOption.NONE);
+            // the same line of the first empty frame (its text's second line) answers as its row: a double click there
+            // that inserts a splitter never takes it straight out again
+            hit(problems, "socket " + f + "'s Remove line, empty", StationLayout.socketsAt(bandX, bandY, f), StationLayout.Part.SOCKET, f, 0, PerkOption.NONE);
+        }
+        // an edit press: 250 ms after the last one at the earliest (a double click sends one), none while one waits for its answer
+        long t = 1_000_000;
+        for (boolean waiting : new boolean[]{false, true}) {
+            for (long gap : new long[]{0, 249, 250}) {
+                boolean sent = !waiting && gap == 250;
+                if (StationLayout.mayEdit(t + gap, t, waiting) != sent) {
+                    problems.add("an edit " + gap + " ms after the last" + (waiting ? ", one waiting" : "") + (sent ? " is refused" : " is sent"));
+                }
+            }
+            if (StationLayout.mayEdit(t, StationLayout.NO_EDIT, waiting) == waiting) problems.add("the screen's first edit" + (waiting ? ", one waiting" : "") + ": wrong");
         }
         if (StationLayout.cardX(200) != -(StationLayout.CARD_W + StationLayout.CARD_GAP)) problems.add("the card is not left of the panel: " + StationLayout.cardX(200));
         if (StationLayout.cardX(60) != -60) problems.add("on a narrow screen the card is not at its left edge: " + StationLayout.cardX(60));
@@ -156,6 +174,13 @@ public final class StationScreenTests {
                 || inside.contains(StationLayout.WIDTH, inside.y() + 1)) {
             problems.add("the refusal box is not the panel's width");
         }
+        // the screen's mouse reads the box through contains: its first and last rows are its own, the rows beside them not
+        if (!inside.contains(1, inside.y()) || !inside.contains(1, inside.y() + inside.height() - 0.5) || inside.contains(1, inside.y() - 0.5)
+                || inside.contains(1, inside.y() + inside.height())) {
+            problems.add("the refusal box's rows: " + inside);
+        }
+        // a station line that is no refusal is never echoed (the splitters given back after an upgrade go to the chat)
+        if (StationLayout.echoed(StationLayout.REFUSAL_PREFIX + "splitters_back")) problems.add("the splitters given back are echoed as a refusal");
     }
 
     private static void right(List<String> problems, String what, double end, int frame) {
@@ -209,14 +234,18 @@ public final class StationScreenTests {
         long cost = Sockets.REMOVE_COST;
         for (int stage = Perks.FIRST_STAGE; stage <= 5; stage++) cost = Math.max(cost, Perks.rechooseCost(stage));
         String coins = Coins.format(cost, lang);
-        int echoed = 0;
-        for (Map.Entry<String, String> e : text.entrySet()) {
-            if (!StationLayout.echoed(e.getKey())) continue;
-            echoed++;
-            String line = e.getKey().equals("message.celestialascent.coins_short") ? t.get(e.getKey(), coins, coins) : t.get(e.getKey(), station, station);
-            wraps(problems, lang + " the refusal " + e.getKey(), StationLayout.keepCoins(line), StationLayout.refusalTextWidth(), StationLayout.REFUSAL_LINES);
+        List<String> refusals = new ArrayList<>();
+        for (String reason : StationEdits.REFUSALS) refusals.add(StationLayout.REFUSAL_PREFIX + reason);
+        refusals.add("message.celestialascent.coins_short");
+        for (String key : refusals) {
+            if (!text.containsKey(key)) problems.add(lang + " has no text for the refusal " + key);
+            if (!StationLayout.echoed(key)) problems.add(lang + " the refusal " + key + " is not echoed");
+            String line = key.equals("message.celestialascent.coins_short") ? t.get(key, coins, coins) : t.get(key, station, station);
+            wraps(problems, lang + " the refusal " + key, StationLayout.keepCoins(line), StationLayout.refusalTextWidth(), StationLayout.REFUSAL_LINES);
         }
-        if (echoed < 19) problems.add(lang + " only " + echoed + " lines the refusal box echoes");
+        for (String key : text.keySet()) {
+            if (StationLayout.echoed(key) && !refusals.contains(key)) problems.add(lang + " " + key + " is echoed, but it is no refusal");
+        }
         // an amount's "✦" stays with its number (U+00A0, where the font never breaks): the box's shortfall at 1,000 never
         // starts a line with it (in German it broke as "... dir fehlen 1.000 / ✦. Deine ...")
         String short1000 = StationLayout.keepCoins(t.get("message.celestialascent.coins_short", Coins.format(1_000, lang), Coins.format(1_000, lang)));

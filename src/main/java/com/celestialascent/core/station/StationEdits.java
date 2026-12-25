@@ -22,10 +22,14 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.Logger;
 
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -46,6 +50,15 @@ public final class StationEdits {
 
     /** Within this many blocks of the station, the player who confirmed an upgrade gets its splitters at once (answer Q8). */
     public static final double RETURN_RADIUS = 8;
+
+    /**
+     * Every reason a press is refused for ({@code message.celestialascent.station.<reason>}), in one list: the screen
+     * echoes exactly these (StationLayout.echoed) and the coin shortfall, and a GameTest fits each into its box.
+     */
+    public static final Set<String> REFUSALS = Collections.unmodifiableSet(new LinkedHashSet<>(List.of("away", "wrong_tab", "no_piece",
+            "no_next_stage", "pick_elsewhere", "wrong_station", "not_reached", "already_chosen", "not_chosen", "same_perk",
+            "socket_closed", "socket_full", "not_a_splitter", "socket_empty", "socket_moved", "nothing_to_confirm",
+            "already_confirmed")));
 
     /**
      * Whether perks and sockets of {@code piece} may be changed at a station of type {@code here} (decision D.5): at the
@@ -82,6 +95,8 @@ public final class StationEdits {
 
     /** The refusal of a press, or null once its edit is made. */
     private static @Nullable Component refusalOrEdit(ServerPlayer p, StationMenu menu, StationBlockEntity be, StationButtons.Button b) {
+        // Vanilla drops a press on a menu that is no longer valid before clickMenuButton: this one is the second line of
+        // defence (and the tests', which press the menu directly).
         if (!menu.stillValid(p)) return refuse("away");
         if (b.needsTab() != menu.tab()) return refuse("wrong_tab");
         ItemStack piece = be.items.getItem(0);
@@ -242,7 +257,9 @@ public final class StationEdits {
         return Component.translatable("container.celestialascent." + type.id);
     }
 
+    /** A refusal's red line; its reason one of {@link #REFUSALS} (a new one is added there: development throws for any other). */
     static Component refuse(String reason, Object... args) {
-        return Component.translatable("message.celestialascent.station." + reason, args).withStyle(ChatFormatting.RED);
+        if (!FMLEnvironment.production && !REFUSALS.contains(reason)) throw new IllegalArgumentException("not one of StationEdits.REFUSALS: " + reason);
+        return Component.translatable(StationLayout.REFUSAL_PREFIX + reason, args).withStyle(ChatFormatting.RED);
     }
 }
