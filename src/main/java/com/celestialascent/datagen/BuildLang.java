@@ -68,6 +68,14 @@ final class BuildLang {
         add.accept("message.celestialascent.station.already_chosen", "That stage has its perk: re-choose it for coins.");
         add.accept("message.celestialascent.station.not_chosen", "That stage has no perk yet: choose one for free.");
         add.accept("message.celestialascent.station.same_perk", "That perk is already chosen.");
+        add.accept("message.celestialascent.station.socket_closed", "That socket opens at a later stage.");
+        add.accept("message.celestialascent.station.socket_full", "That socket holds a splitter: remove it first.");
+        add.accept("message.celestialascent.station.not_a_splitter", "Carry a boss's Ascension Splitter to fill a socket.");
+        add.accept("message.celestialascent.station.socket_empty", "That socket is empty.");
+        add.accept("message.celestialascent.station.socket_moved", "That socket holds another splitter now: look again before you remove one.");
+        add.accept("message.celestialascent.station.nothing_to_confirm", "No upgrade here waits for a confirm.");
+        add.accept("message.celestialascent.station.already_confirmed", "Another player has already confirmed this upgrade: the splitters go to them.");
+        add.accept("message.celestialascent.station.splitters_back", "The splitters of the upgraded piece are back with you.");
     }
 
     private static void stationDe(BiConsumer<String, String> de) {
@@ -81,6 +89,14 @@ final class BuildLang {
         de.accept("message.celestialascent.station.already_chosen", "Diese Stufe hat ihren Perk: wähle ihn gegen Münzen neu.");
         de.accept("message.celestialascent.station.not_chosen", "Diese Stufe hat noch keinen Perk: wähle einen kostenlos.");
         de.accept("message.celestialascent.station.same_perk", "Dieser Perk ist schon gewählt.");
+        de.accept("message.celestialascent.station.socket_closed", "Dieser Sockel öffnet sich erst auf einer späteren Stufe.");
+        de.accept("message.celestialascent.station.socket_full", "In diesem Sockel steckt ein Aufstiegssplitter: entferne ihn zuerst.");
+        de.accept("message.celestialascent.station.not_a_splitter", "Nimm einen Aufstiegssplitter eines Bosses auf, um einen Sockel zu füllen.");
+        de.accept("message.celestialascent.station.socket_empty", "Dieser Sockel ist leer.");
+        de.accept("message.celestialascent.station.socket_moved", "In diesem Sockel steckt jetzt ein anderer Aufstiegssplitter: sieh noch einmal hin, bevor du einen entfernst.");
+        de.accept("message.celestialascent.station.nothing_to_confirm", "Hier wartet keine Aufwertung auf eine Bestätigung.");
+        de.accept("message.celestialascent.station.already_confirmed", "Ein anderer Spieler hat diese Aufwertung schon bestätigt: die Aufstiegssplitter gehen an ihn.");
+        de.accept("message.celestialascent.station.splitters_back", "Die Aufstiegssplitter des aufgewerteten Teils sind wieder bei dir.");
     }
 
     // ---- the perks (spec §3.2; the names are final): name and text in English, name and text in German

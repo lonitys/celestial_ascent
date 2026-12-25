@@ -566,9 +566,10 @@ public final class TrialFlow {
      * dimension (the Trial's or the Zenith's: Travel.arenaDimension) or a running arena, keeps it owed for their next
      * return, respawn or login, as its rest would be dropped
      * where the run's end sweeps (the once-only trophy and star with it). Every delivery of owed items goes through here:
-     * the returns, the respawn point, the login (TrialEvents.welcome), a win's payout, an abort's refund.
+     * the returns, the respawn point, the login (TrialEvents.welcome), a win's payout, an abort's refund, and an upgraded
+     * piece's splitters for a player away from the station (core.station.StationEdits.returnSplitters).
      */
-    static void deliverOwed(ServerPlayer p) {
+    public static void deliverOwed(ServerPlayer p) {
         if (Travel.arenaDimension(p.level().dimension()) || TrialRuns.get(p.server).arenaAt(p.level(), p.blockPosition())) return;
         PendingItems.get(p.server).deliver(p);
     }

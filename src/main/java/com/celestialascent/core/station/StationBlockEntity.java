@@ -25,13 +25,19 @@ import net.minecraft.world.level.block.state.BlockState;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.perk.PerkOption;
 import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.evolution.EvolutionCosts;
+import com.celestialascent.evolution.socket.Sockets;
+import net.minecraft.server.level.ServerPlayer;
+import org.jetbrains.annotations.Nullable;
+import java.util.UUID;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Shared block entity for all upgrade stations. Slot 0 = base, 1..n = materials, last = output. Its tick runs the slots'
- * recipe; a stage-up waits for the piece's pick of the stage it reaches ({@link #WAIT_PICK}).
+ * recipe; a stage-up waits for the piece's pick of the stage it reaches ({@link #WAIT_PICK}), an upgrade into the next
+ * set of a piece with a build for a player's confirm ({@link #WAIT_CONFIRM}).
  */
 public class StationBlockEntity extends BlockEntity implements com.celestialascent.boss.ascension.AscensionAltar.Holder {
     public final StationType type;
@@ -46,6 +52,13 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
     private int progress;
     private boolean conditionOk = true;
     private int waitReason = WAIT_NONE;
+    /**
+     * Who confirmed the waiting upgrade into the next set, and the base as it was then (decision B.3): the fingerprint any
+     * change of the base breaks. Kept in memory only (never saved): after a reload the upgrade waits for a new confirm,
+     * and nothing has left the piece.
+     */
+    private @Nullable UUID confirmer;
+    private ItemStack confirmedBase = ItemStack.EMPTY;
     /** Each player's tier at this station, used where the station is a summoning block (the Ascension Altar, B3a decision I). */
     private final com.celestialascent.boss.ascension.TierSelections tiers = new com.celestialascent.boss.ascension.TierSelections();
 
@@ -155,12 +168,17 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
     /**
      * Each tick: the slots' recipe runs while the output slot is free and the station's condition holds, and finishes after
      * processTicks. A stage-up (a higher stage of the same piece) waits, its progress at 0, until the piece has a pick for
-     * the stage it reaches (decision B.1, {@link #WAIT_PICK}, which the Evolve tab shows); the recipe itself still matches,
-     * so the recipe viewers and the recipe tests see the station as it was.
+     * the stage it reaches (decision B.1, {@link #WAIT_PICK}). An upgrade into the next set of a piece with sockets or a
+     * reached perk waits until a player confirms it ({@link #WAIT_CONFIRM}, decision B.3), then runs
+     * ({@link #WAIT_CONFIRMED}); the confirm holds while the base stays exactly as confirmed. When a confirmed upgrade
+     * finishes, the piece's splitters leave it right before the base is used up and go to that player
+     * (StationEdits.returnSplitters). The recipe itself matches as ever, so the recipe viewers and the recipe tests see the
+     * station as it was.
      */
     public static void serverTick(Level level, BlockPos pos, BlockState state, StationBlockEntity be) {
         be.conditionOk = be.type.conditionMet(level, pos);
         ItemStack base = be.items.getItem(0);
+        if (be.confirmer != null && !be.confirmed(base)) be.clearConfirm(); // any change of the base
         StationRecipe r = be.type.find(base, be.mats());
         be.waitReason = r == null ? WAIT_NONE : be.waitFor(base, r);
         if (r == null || !be.items.getItem(be.outputSlot()).isEmpty() || !be.conditionOk || be.waits()) {
@@ -182,6 +200,10 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
             ItemStack result = r.result().apply(base.copy());
             boolean evolved = com.celestialascent.armor.ArmorStages.stage(result) > com.celestialascent.armor.ArmorStages.stage(base)
                     && result.is(base.getItem());
+            // A confirmed upgrade: its splitters leave the piece now, before the base is used up, for the player who confirmed.
+            List<ItemStack> splitters = be.waitReason == WAIT_CONFIRMED ? Sockets.takeAll(base) : List.of();
+            UUID owner = be.confirmer;
+            be.clearConfirm();
             base.shrink(1);
             for (int i = 0; i < r.mats().size(); i++) be.items.getItem(i + 1).shrink(r.mats().get(i).count());
             be.items.setItem(be.outputSlot(), result);
@@ -196,6 +218,7 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
                     var msg = evolvedMessage(result);
                     for (var p : sl.getEntitiesOfClass(net.minecraft.server.level.ServerPlayer.class, new net.minecraft.world.phys.AABB(pos).inflate(8))) p.sendSystemMessage(msg);
                 }
+                StationEdits.returnSplitters(sl, pos, owner, splitters);
             }
         }
         be.setChanged();
@@ -205,15 +228,53 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
         }
     }
 
-    /** Why the matched recipe {@code r} waits (a WAIT_ value): a stage-up without the pick of the stage it reaches. */
+    /**
+     * Why the matched recipe {@code r} waits (a WAIT_ value): a stage-up without the pick of the stage it reaches; an upgrade
+     * into the next set of a piece with a build, unconfirmed or confirmed.
+     */
     private int waitFor(ItemStack base, StationRecipe r) {
         int to = stageUp(base, r);
-        return to > 0 && Perks.choice(base, to) == PerkOption.NONE ? WAIT_PICK : WAIT_NONE;
+        if (to > 0) return Perks.choice(base, to) == PerkOption.NONE ? WAIT_PICK : WAIT_NONE;
+        if (needsConfirm(base, r)) return confirmed(base) ? WAIT_CONFIRMED : WAIT_CONFIRM;
+        return WAIT_NONE;
     }
 
     /** Whether the matched recipe may not run now. */
     private boolean waits() {
-        return waitReason == WAIT_PICK;
+        return waitReason == WAIT_PICK || waitReason == WAIT_CONFIRM;
+    }
+
+    /** An upgrade into the next set (it takes the piece back to stage I) that would lose the piece's splitters or perks. */
+    private static boolean needsConfirm(ItemStack base, StationRecipe r) {
+        return EvolutionCosts.resetsStage(base, r) && StationEdits.carriesBuild(base);
+    }
+
+    /** Whether a player confirmed the upgrade of exactly this base. */
+    private boolean confirmed(ItemStack base) {
+        return confirmer != null && ItemStack.matches(confirmedBase, base);
+    }
+
+    private void clearConfirm() {
+        confirmer = null;
+        confirmedBase = ItemStack.EMPTY;
+    }
+
+    /** Whether the slots' recipe now is an upgrade into the next set that waits for a confirm (decision B.3). */
+    public boolean upgradeNeedsConfirm() {
+        ItemStack base = items.getItem(0);
+        StationRecipe r = type.find(base, mats());
+        return r != null && needsConfirm(base, r);
+    }
+
+    /** Confirms the waiting upgrade for {@code p}, for the base as it is now: its splitters go to {@code p} at the finish. */
+    public void confirm(ServerPlayer p) {
+        confirmer = p.getUUID();
+        confirmedBase = items.getItem(0).copy();
+    }
+
+    /** The player whose confirm stands (the base unchanged since), or null. */
+    public @Nullable UUID confirmer() {
+        return confirmed(items.getItem(0)) ? confirmer : null;
     }
 
     /** The stage a recipe takes its base to when it evolves the same item (a stage-up), else 0 (an upgrade, an infusion, a charge). */

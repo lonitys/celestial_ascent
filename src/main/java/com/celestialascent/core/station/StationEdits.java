@@ -2,29 +2,46 @@ package com.celestialascent.core.station;
 
 import com.celestialascent.abyss.Abyss;
 import com.celestialascent.armor.SetId;
+import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.economy.Coins;
 import com.celestialascent.evolution.EvolutionCosts;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.perk.PerkOption;
 import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.evolution.socket.Sockets;
+import com.celestialascent.trial.PendingItems;
+import com.celestialascent.trial.TrialFlow;
 import com.celestialascent.weapons.Weapons;
 import net.minecraft.ChatFormatting;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
+import java.util.UUID;
 
 /**
  * What a station's buttons change on the piece in its base slot (decisions B.1, B.2, D.5–D.7; answer Q9), checked again
  * on the server for every press: the menu still valid (the player beside a standing station), the tab the button belongs
- * to, a piece of evolving gear, the station, the stage, the cost. A refusal is a red line on the action bar naming its
- * reason ({@code message.celestialascent.station.<reason>}; a cost the player cannot pay: Coins.shortfallMessage) and
- * changes nothing. Every edit is made on the slot's own stack, then {@code items.setChanged()} syncs it to every viewer
- * and to the floating item; the clicking player pays. The station's condition (the Sky Altar's night sky) gates its
- * recipes and stage-ups only, never an edit.
+ * to, a piece of evolving gear, the station, the stage, the cost. The Sockets tab's insert takes the splitter from the
+ * carried stack; an upgrade into the next set of a piece with a build waits for a player's confirm (StationBlockEntity),
+ * and its splitters go to that player at the finish ({@link #returnSplitters}). A refusal is a red line on the action bar
+ * naming its reason ({@code message.celestialascent.station.<reason>}; a cost the player cannot pay:
+ * Coins.shortfallMessage) and changes nothing. Every edit is made on the slot's own stack, then
+ * {@code items.setChanged()} syncs it to every viewer and to the floating item; the clicking player pays. The station's
+ * condition (the Sky Altar's night sky) gates its recipes and stage-ups only, never an edit.
  */
 public final class StationEdits {
     private StationEdits() {}
+
+    /** Within this many blocks of the station, the player who confirmed an upgrade gets its splitters at once (answer Q8). */
+    public static final double RETURN_RADIUS = 8;
 
     /**
      * Whether perks and sockets of {@code piece} may be changed at a station of type {@code here} (decision D.5): at the
@@ -69,7 +86,10 @@ public final class StationEdits {
             case PICK -> pick(be, piece, b.option());
             case CHOOSE -> choose(be, piece, b.stage(), b.option());
             case RECHOOSE -> rechoose(p, be, piece, b.stage(), b.option());
-            case TAB, INSERT, REMOVE, CONFIRM_UPGRADE -> refuse("wrong_tab");
+            case INSERT -> insert(menu, be, piece, b.frame());
+            case REMOVE -> remove(p, be, piece, b);
+            case CONFIRM_UPGRADE -> confirm(p, be);
+            case TAB -> refuse("wrong_tab");
         };
     }
 
@@ -105,6 +125,93 @@ public final class StationEdits {
         if (!Coins.canPay(p, cost) || !Coins.charge(p, cost)) return Coins.shortfallMessage(p, cost);
         Perks.set(piece, stage, option);
         return null;
+    }
+
+    /**
+     * A splitter into an open, empty socket frame (decision D.4): one taken from the stack the player carries (the menu's
+     * carried stack, the server's own), of a known boss; free.
+     */
+    private static @Nullable Component insert(StationMenu menu, StationBlockEntity be, ItemStack piece, int frame) {
+        if (!mayEdit(be.type, piece)) return wrongStation(piece);
+        if (frame >= Sockets.open(piece)) return refuse("socket_closed");
+        if (frame < Sockets.of(piece).size()) return refuse("socket_full");
+        ItemStack carried = menu.getCarried();
+        ResourceLocation boss = Sockets.bossOf(carried);
+        if (boss == null) return refuse("not_a_splitter");
+        if (!Sockets.insert(piece, boss)) return refuse("socket_closed");
+        carried.shrink(1);
+        if (carried.isEmpty()) menu.setCarried(ItemStack.EMPTY);
+        return null;
+    }
+
+    /**
+     * A socket's splitter out, intact, for Sockets.REMOVE_COST (spec §4.1): into the inventory, or at the player's feet.
+     * The press names its frame, the boss the screen showed there (StationButtons.bossIndex) and how many sockets the
+     * screen saw filled: a removal moves the later sockets up, so a second press sent before the first one's answer
+     * reached the screen is refused unless the piece still has exactly that many filled and that frame still holds that
+     * boss (a double click removes one splitter and charges once, also with one boss in every socket).
+     */
+    private static @Nullable Component remove(ServerPlayer p, StationBlockEntity be, ItemStack piece, StationButtons.Button b) {
+        if (!mayEdit(be.type, piece)) return wrongStation(piece);
+        List<ResourceLocation> now = Sockets.of(piece);
+        int frame = b.frame();
+        if (frame >= now.size()) return refuse("socket_empty");
+        if (now.size() != b.filled() || frame >= b.filled() || StationButtons.bossIndex(now.get(frame)) != b.boss()) return refuse("socket_moved");
+        if (!Coins.canPay(p, Sockets.REMOVE_COST) || !Coins.charge(p, Sockets.REMOVE_COST)) return Coins.shortfallMessage(p, Sockets.REMOVE_COST);
+        ResourceLocation out = Sockets.remove(piece, frame);
+        if (out == null) return refuse("socket_empty");
+        ItemStack back = AscensionItems.splitter(out, 1);
+        p.getInventory().add(back);
+        if (!back.isEmpty()) p.drop(back, false);
+        return null;
+    }
+
+    /**
+     * The confirm of an upgrade into the next set that waits for one (decision B.3): its splitters will go to {@code p}. A
+     * confirm another player made stands while the base stays as it was (theirs are the splitters); the same player's
+     * second confirm changes nothing.
+     */
+    private static @Nullable Component confirm(ServerPlayer p, StationBlockEntity be) {
+        if (!be.upgradeNeedsConfirm()) return refuse("nothing_to_confirm");
+        UUID by = be.confirmer();
+        if (by != null && !by.equals(p.getUUID())) return refuse("already_confirmed");
+        be.confirm(p);
+        return null;
+    }
+
+    /**
+     * Whether an upgrade into the next set would lose something of the piece: a socketed splitter or a reached stage's perk
+     * (a pending pick is free to make again); such an upgrade waits for a confirm (decision B.3).
+     */
+    public static boolean carriesBuild(ItemStack piece) {
+        return Sockets.has(piece) || !Perks.reachedPerks(piece).isEmpty();
+    }
+
+    /**
+     * Hands a finished upgrade's splitters to the player who confirmed it (answer Q8): one online, alive, in the station's
+     * level and within {@link #RETURN_RADIUS} blocks gets them in the inventory, the rest at the feet, with a line saying
+     * so; any other player is owed them (PendingItems: delivered at the next login, respawn or return), and one online gets
+     * them at once where TrialFlow.deliverOwed can hand them over (not in an arena, not dead); without a player they drop
+     * at the station.
+     */
+    public static void returnSplitters(ServerLevel level, BlockPos station, @Nullable UUID player, List<ItemStack> splitters) {
+        List<ItemStack> stacks = splitters.stream().filter(s -> !s.isEmpty()).map(ItemStack::copy).toList();
+        if (stacks.isEmpty()) return;
+        ServerPlayer p = player == null ? null : level.getServer().getPlayerList().getPlayer(player);
+        if (p != null && !p.isDeadOrDying() && p.level() == level && p.distanceToSqr(Vec3.atCenterOf(station)) <= RETURN_RADIUS * RETURN_RADIUS) {
+            for (ItemStack s : stacks) {
+                p.getInventory().add(s);
+                if (!s.isEmpty()) p.drop(s, false);
+            }
+            p.sendSystemMessage(Component.translatable("message.celestialascent.station.splitters_back").withStyle(ChatFormatting.GOLD));
+            return;
+        }
+        if (player != null) {
+            PendingItems.get(level.getServer()).add(player, stacks);
+            if (p != null) TrialFlow.deliverOwed(p);
+            return;
+        }
+        for (ItemStack s : stacks) Containers.dropItemStack(level, station.getX() + 0.5, station.getY() + 1, station.getZ() + 0.5, s);
     }
 
     /** The refusal of an edit at a station of another set, naming the piece's own. */
