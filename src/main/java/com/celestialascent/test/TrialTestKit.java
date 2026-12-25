@@ -419,6 +419,8 @@ final class TrialTestKit {
     static final int K_OVER_GAPS = 179, K_LOW_GIANT = 180;
     /** C1: a Void Shroud in a run (the player stays in it, nothing stashed). */
     static final int K_C1_SHROUD_RUN = 181;
+    /** C2: Double Jump and Air Step under a real bound sky (a Zenith run's arena). */
+    static final int K_C2_SKY_RUN = 182;
 
     /** A level no server has: a run there needs no arena, and TrialFlow aborts it at its next step (its level is missing). */
     static final ResourceKey<Level> NOWHERE = ResourceKey.create(Registries.DIMENSION, id("test_nowhere"));

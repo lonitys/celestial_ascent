@@ -9886,6 +9886,7 @@ public final class Showcase {
             languageBefore = null;
             Minecraft.getInstance().options.broadcastOptions();
         }), null, 0, 0, CameraType.FIRST_PERSON));
+        c2BootsFrames();
         STEPS.add(new Step(10, p -> {
             p.closeContainer();
             if (p.serverLevel().getBlockEntity(C1_STATION) instanceof com.celestialascent.core.station.StationBlockEntity st) st.items.clearContent(); // no drop
@@ -9992,6 +9993,39 @@ public final class Showcase {
             b2bMouse(0, 0);
         }), null, 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(1, p -> {}, "c2_station_wrong_station" + suffix, 0, 30, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * Stomper (a boots perk), by day: a player in Imperial boots at stage IV with Stomper lands from 7 blocks with three
+     * still husks within its 3 blocks behind it. The frame 5 ticks after the landing shows the ring of dust out at the
+     * husks and the stones thrown up. The player is in survival (a creative player's landing sends no fall event), and the
+     * landing's damage multiplier is 0: the fall event fires with its 7 blocks, so Stomper strikes, but the landing hurts
+     * nothing (no red flash, no tilt of the hurt camera). It stands at the south end of the floor facing north, so the
+     * station block lies behind the camera. Its setup closes the station screen the station frames left open, and its
+     * last step puts back what c2Shots' setup made (creative, flying, the start).
+     */
+    private static void c2BootsFrames() {
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
+            p.closeContainer();
+            cmd(p, "kill @e[type=!minecraft:player]");
+            cmd(p, "time set 6000");
+            cmd(p, "gamemode survival");
+            cmd(p, "tp @s 0 200 14 180 10");
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET,
+                    c2Piece(com.celestialascent.empire.Empire.BOOTS.get(), 4, PerkOption.A, PerkOption.A, PerkOption.A)); // Light Foot, Spring, Stomper
+            for (int k = -1; k <= 1; k++) cmd(p, "summon husk " + (k * 1.8) + " 200 16 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b}");
+        });
+        step(5, "c2_stomper", 180, 10, CameraType.THIRD_PERSON_FRONT,
+                p -> p.causeFallDamage(7f, 0f, p.damageSources().fall())); // a 7-block landing (LivingFallEvent): 4 to each husk, none to the player
+        step(10, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=minecraft:husk]");
+            cmd(p, "effect clear @s");
+            cmd(p, "clear @s");
+            cmd(p, "gamemode creative");
+            cmd(p, "tp @s 0 202 -8 0 0");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        });
     }
 
     /** The showcase player's bank balance while the refusal frame has it emptied (given back right after it). */

@@ -36,6 +36,12 @@ public final class SkyBinding {
     public static final int MESSAGE_GAP = 40;
     private static final Set<UUID> BOUND = ConcurrentHashMap.newKeySet();
     private static final Map<UUID, Long> TOLD = new ConcurrentHashMap<>();
+    /**
+     * Players the GameTests bind as a run in the Zenith binds them (the air perks' checks without a real run): bound after
+     * the creative and spectator check, as every bound player is. Empty outside the tests, which add their player and take
+     * it out again in a finally.
+     */
+    public static final Set<UUID> BOUND_FOR_TESTS = ConcurrentHashMap.newKeySet();
 
     public static void tick(ServerPlayer p) {
         AttributeInstance flight = p.getAttribute(NeoForgeMod.CREATIVE_FLIGHT);
@@ -55,6 +61,7 @@ public final class SkyBinding {
 
     public static boolean bound(ServerPlayer p) {
         if (p.isCreative() || p.isSpectator()) return false;
+        if (BOUND_FOR_TESTS.contains(p.getUUID())) return true;
         TrialRun run = TrialRuns.get(p.server).runOf(p.getUUID()); // only a run the player is active in
         if (run == null || run.arena().kind() != ArenaKind.ZENITH) return false; // his fight, or a rush's last act in the Zenith
         // The fight's end frees the sky (spec §2.5): his death noted (also in the tick between his removal and the
