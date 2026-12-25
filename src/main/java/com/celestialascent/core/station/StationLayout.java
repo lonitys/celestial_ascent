@@ -298,7 +298,9 @@ public final class StationLayout {
     /**
      * The place of an edit press, for {@link #mayEdit}'s time floor: a socket frame (its insert and its Remove are one
      * place, as a double click there inserts and then finds the Remove line under the mouse), a perk cell (its stage and
-     * option), the card's pick cell, the confirm button, the re-choose button.
+     * option), the card's pick cell, the re-choose button for one candidate ({@link #rechoose}: re-choosing stage II and
+     * then stage III are two places). The upgrade's confirm is no edit and has no floor: a second confirm stamps the same
+     * confirmer again.
      */
     public record EditPlace(Part part, int index, int stage, PerkOption option) {
         /** The place a hit names: a socket row's two parts as one, any other part as it is. */
@@ -307,6 +309,11 @@ public final class StationLayout {
                 case SOCKET, REMOVE -> new EditPlace(Part.SOCKET, hit.index(), 0, PerkOption.NONE);
                 default -> new EditPlace(hit.part(), hit.index(), hit.stage(), hit.option());
             };
+        }
+
+        /** The re-choose button's place for the candidate it re-chooses: that stage's option. */
+        public static EditPlace rechoose(int stage, PerkOption option) {
+            return new EditPlace(Part.RECHOOSE, -1, stage, option);
         }
     }
 

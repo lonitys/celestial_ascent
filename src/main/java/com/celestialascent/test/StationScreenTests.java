@@ -266,8 +266,11 @@ public final class StationScreenTests {
 
     /**
      * The places of the edit presses (StationLayout.EditPlace): a socket frame's insert and its Remove are one; two frames,
-     * two stages' cells, a stage's two cells, the card's two cells, the confirm and the re-choose button are each their
-     * own. Two free stages pressed {@code t} ms apart with no answer to wait for: the second goes out.
+     * two stages' cells, a stage's two cells, the card's two cells and the re-choose button for each candidate are each
+     * their own (the upgrade's confirm is no edit: no floor). Two free stages pressed {@code t} ms apart with no answer to
+     * wait for: the second goes out; so does a re-choice of stage III right after one of stage II. A second re-choice of
+     * the same candidate at once is dropped (the screen then keeps the candidate selected: StationScreen clears it only when
+     * sendEdit sent the press, a client class no GameTest reaches).
      */
     private static void editPlaces(List<String> problems, long t) {
         double bandX = StationLayout.SOCKET_TEXT_X + StationLayout.REMOVE_W / 2.0;
@@ -287,12 +290,18 @@ public final class StationScreenTests {
         int cx = StationLayout.cardX(200);
         double inX = cx + StationLayout.CARD_PAD + StationLayout.cardTextWidth() / 2.0;
         for (int i = 0; i < 2; i++) own.add(place(problems, "the card's cell " + i, StationLayout.cardAt(inX, StationLayout.pickCellY(i) + StationLayout.CARD_CELL_H / 2.0, cx, false)));
-        own.add(place(problems, "the confirm", StationLayout.cardAt(inX, StationLayout.confirmButtonY() + StationLayout.CARD_BUTTON_H / 2.0, cx, true)));
-        own.add(place(problems, "the re-choose button", StationLayout.perksAt(StationLayout.MID_X + StationLayout.MID_W / 2.0, StationLayout.MID_Y + StationLayout.MID_H / 2.0)));
+        StationLayout.EditPlace rechooseTwo = StationLayout.EditPlace.rechoose(2, PerkOption.A), rechooseThree = StationLayout.EditPlace.rechoose(3, PerkOption.A);
+        own.add(rechooseTwo);
+        own.add(rechooseThree);
+        own.add(StationLayout.EditPlace.rechoose(2, PerkOption.B));
         if (own.contains(null) || new HashSet<>(own).size() != own.size()) problems.add("two of the edit places are one: " + own);
         StationLayout.EditPlace two = own.get(2), three = own.get(4);
         if (two != null && three != null && !StationLayout.mayEdit(t, t, false, two.equals(three))) {
             problems.add("a free stage III pressed 0 ms after a free stage II, answered, is refused");
+        }
+        if (!StationLayout.mayEdit(t, t, false, rechooseThree.equals(rechooseTwo))) problems.add("a re-choice of stage III 0 ms after one of stage II, answered, is refused");
+        if (StationLayout.mayEdit(t + 10, t, false, StationLayout.EditPlace.rechoose(2, PerkOption.A).equals(rechooseTwo))) {
+            problems.add("a second re-choice of the same candidate 10 ms after the first is sent");
         }
     }
 

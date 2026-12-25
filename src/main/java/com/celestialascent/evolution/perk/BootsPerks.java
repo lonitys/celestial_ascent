@@ -139,11 +139,11 @@ public final class BootsPerks {
     /**
      * The air perks' checks that both sides can make (decision E, Double Jump). The player must be in the air, alive, no
      * spectator, not creative. It must not be flying or free to fly (the Ascendant flight's double tap wins), gliding,
-     * riding, in a fluid or Grounded. The client's key (client.DoubleJumpClient) asks this before it sends.
+     * riding, in a fluid (NeoForge's fluid types: water, lava and every modded fluid) or Grounded. The client's key (client.DoubleJumpClient) asks this before it sends.
      */
     public static boolean mayJumpInAir(Player p) {
         return p.isAlive() && !p.isSpectator() && !p.isCreative() && !p.onGround() && !p.getAbilities().flying && !p.mayFly()
-                && !p.isFallFlying() && !p.isPassenger() && !p.isInLiquid() && !p.hasEffect(GroundedEffect.GROUNDED);
+                && !p.isFallFlying() && !p.isPassenger() && !p.isInFluidType() && !p.hasEffect(GroundedEffect.GROUNDED);
     }
 
     /** {@link #mayJumpInAir}, and a sky that is not bound (the Zenith's, SkyBinding.bound): only the server knows it. */

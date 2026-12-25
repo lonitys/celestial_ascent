@@ -349,8 +349,11 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         if (hit == null || editNote(base) != null) return false;
         if (hit.part() == StationLayout.Part.RECHOOSE) {
             if (candidate == null) return false;
-            sendEdit(StationButtons.rechoose(candidate.stage(), candidate.option()), hit);
-            candidate = null;
+            // a press the floor drops keeps the candidate: only a sent press, a tab change or a new piece clears it
+            if (sendEdit(StationButtons.rechoose(candidate.stage(), candidate.option()),
+                    StationLayout.EditPlace.rechoose(candidate.stage(), candidate.option()))) {
+                candidate = null;
+            }
             return true;
         }
         switch (cellState(base, hit.stage(), hit.option())) {
@@ -570,20 +573,25 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         if (minecraft != null && minecraft.gameMode != null) minecraft.gameMode.handleInventoryButtonClick(menu.containerId, id);
     }
 
+    /** {@link #sendEdit(int, StationLayout.EditPlace)} at the place the hit {@code at} names. */
+    private boolean sendEdit(int id, StationLayout.Hit at) {
+        return sendEdit(id, StationLayout.EditPlace.of(at));
+    }
+
     /**
-     * Sends an edit press made {@code at} unless one is still on its way for this very piece, or the last one went to the
-     * same place (StationLayout.EditPlace) less than StationLayout.EDIT_GAP_MS ago (StationLayout.mayEdit): a double click
-     * on Remove would pay twice, even when the first press's answer came before the second click.
+     * Sends an edit press made at {@code place} unless one is still on its way for this very piece, or the last one went to
+     * the same place less than StationLayout.EDIT_GAP_MS ago (StationLayout.mayEdit): a double click on Remove would pay
+     * twice, even when the first press's answer came before the second click. Whether it went out.
      */
-    private void sendEdit(int id, StationLayout.Hit at) {
+    private boolean sendEdit(int id, StationLayout.EditPlace place) {
         long now = Util.getMillis();
-        StationLayout.EditPlace place = StationLayout.EditPlace.of(at);
-        if (!StationLayout.mayEdit(now, lastEdit, !sentFor.isEmpty() && ItemStack.matches(sentFor, base()), place.equals(lastPlace))) return;
+        if (!StationLayout.mayEdit(now, lastEdit, !sentFor.isEmpty() && ItemStack.matches(sentFor, base()), place.equals(lastPlace))) return false;
         lastEdit = now;
         lastPlace = place;
         sentFor = base().copy();
         sentAge = 0;
         send(id);
+        return true;
     }
 
     // ---- a refusal, echoed

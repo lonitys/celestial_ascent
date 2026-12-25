@@ -12,6 +12,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForgeMod;
 
 import java.util.Map;
@@ -39,7 +40,7 @@ public final class SkyBinding {
     /**
      * Players the GameTests bind as a run in the Zenith binds them (the air perks' checks without a real run): bound after
      * the creative and spectator check, as every bound player is. Empty outside the tests, which add their player and take
-     * it out again in a finally.
+     * it out again in a finally; read in development only, so a production server never consults it.
      */
     public static final Set<UUID> BOUND_FOR_TESTS = ConcurrentHashMap.newKeySet();
 
@@ -61,7 +62,7 @@ public final class SkyBinding {
 
     public static boolean bound(ServerPlayer p) {
         if (p.isCreative() || p.isSpectator()) return false;
-        if (BOUND_FOR_TESTS.contains(p.getUUID())) return true;
+        if (!FMLEnvironment.production && BOUND_FOR_TESTS.contains(p.getUUID())) return true;
         TrialRun run = TrialRuns.get(p.server).runOf(p.getUUID()); // only a run the player is active in
         if (run == null || run.arena().kind() != ArenaKind.ZENITH) return false; // his fight, or a rush's last act in the Zenith
         // The fight's end frees the sky (spec §2.5): his death noted (also in the tick between his removal and the

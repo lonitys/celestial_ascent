@@ -222,7 +222,7 @@ public final class BootsPerkTests {
     /**
      * Stomper (decisions E, C.8): a landing from under 4 blocks does nothing. From 6.5 blocks it strikes each monster
      * within 3 blocks for 3 (a block beyond 3), a boss too through its hurt, never one farther off, and shows its ring and
-     * its dust. It deals at most 8.
+     * its dust. It deals at most 8, and strikes while the wearer is Grounded too.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BOOTS)
     public static void stomperStrikesMonstersOnALanding(GameTestHelper h) {
@@ -246,10 +246,14 @@ public final class BootsPerkTests {
             near.setHealth(20);
             landing(p, 30);
             GearScoreTests.near(h, 20 - PerkValues.STOMPER_MAX, near.getHealth(), 1e-4, "at most 8");
+            p.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, 100));
+            landing(p, 6.5f);
+            GearScoreTests.near(h, 20 - PerkValues.STOMPER_MAX - 3, near.getHealth(), 1e-4, "Grounded: 3 more all the same (B.13 names the fall perks only)");
         } finally {
             near.discard();
             side.discard();
             far.discard();
+            p.removeEffect(GroundedEffect.GROUNDED);
             CoreTests.cleanUp(h, boss, p);
         }
         h.succeed();
@@ -259,7 +263,7 @@ public final class BootsPerkTests {
      * Featherfall (decision B.13; answer Q2): 5 blocks off a landing's distance, never below 0. A fall of 8 blocks takes
      * nothing, one of 9 something. While Grounded, nothing. A full Titan set at stage IV with Featherfall boots: the
      * sprinting jump's landing still strides (TitanAbilities.onLand at NORMAL sees the real fall before the build's fall
-     * at LOW shortens it), and the landing hurts nothing.
+     * at LOW shortens it), and Featherfall still shortens a landing on those boots.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BOOTS)
     public static void featherfallTakesFiveBlocksOffAFall(GameTestHelper h) {
@@ -284,7 +288,8 @@ public final class BootsPerkTests {
             TitanStageTests.land(p); // a sprinting jump's landing, 1.25 blocks, through the bus
             h.assertTrue(PlayerFx.sentBy(p).size() > fx && husk.getHealth() < husk.getMaxHealth(),
                     "a Titan set at IV with Featherfall boots: the sprinting landing's Stride fires (its ring; the husk at " + husk.getHealth() + ")");
-            GearScoreTests.near(h, p.getMaxHealth(), p.getHealth(), 1e-6, "and the landing hurts nothing");
+            GearScoreTests.near(h, Math.max(0, 1.25f - PerkValues.FEATHERFALL), landing(p, 1.25f).getDistance(), 1e-9,
+                    "Featherfall still shortens the landing on the Titan boots"); // the Stride's 1 s gap: no second stride
         } finally {
             husk.discard();
             p.removeEffect(GroundedEffect.GROUNDED);
