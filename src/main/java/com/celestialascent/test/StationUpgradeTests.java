@@ -213,15 +213,34 @@ public final class StationUpgradeTests {
      * or sockets, and the splitter back with the player who confirmed, beside the station, with a line saying so. Two
      * viewers of one station on different tabs (p on Evolve, q on Perks) each keep their own tab and slots, and an edit by
      * one reaches the other's client: q's free choice in p's base slot, p's pick in q's.
+     *
+     * <p>First, both halves of the gate, each for one tick: the same helmet without a build upgrades at once, as before C2
+     * (WAIT_NONE, progress 1), and one socket alone, no perk, already makes it wait (an old stage III piece's splitter is
+     * what the confirm keeps). The block entity's own confirm refuses a player beyond the menu's reach and a base whose
+     * upgrade needs none.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CONFIRM)
     public static void anUpgradeWaitsForItsConfirmAndReturnsTheSplitters(GameTestHelper h) {
         StationBlockEntity be = StationTestKit.station(h, Empire.IMPERIAL_FORGE.get(), new BlockPos(2, 1, 2));
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 2.5));
         ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        ServerPlayer far = Bosses2Tests.survivalPlayer(h, new Vec3(14.5, 2, 14.5));
         try {
             p.getInventory().clearContent();
             q.getInventory().clearContent();
+            be.items.setItem(0, StageFiveTests.titanAt(Titans.HELMET.get(), Element.FROST, 3, 0));
+            be.items.setItem(1, new ItemStack(Empire.IMPERIAL_PLATING.get(), 4));
+            be.items.setItem(2, new ItemStack(Empire.ENDER_GEAR.get(), 2));
+            StationTestKit.runTicks(h, be, 1);
+            CoreTests.eq(h, StationBlockEntity.WAIT_NONE, be.waitReason(), "a stage III helmet without a build: no confirm");
+            CoreTests.eq(h, 1, be.data.get(StationMenu.DATA_PROGRESS), "it runs at once, as before");
+            h.assertFalse(be.confirm(p), "the block entity's confirm: refused, nothing waits for one");
+            be.items.setItem(0, BuildTestKit.sockets(StageFiveTests.titanAt(Titans.HELMET.get(), Element.FROST, 3, 0), "frost_titan"));
+            StationTestKit.runTicks(h, be, 1);
+            CoreTests.eq(h, StationBlockEntity.WAIT_CONFIRM, be.waitReason(), "one socket alone, no perk: it waits for a confirm");
+            CoreTests.eq(h, 0, be.data.get(StationMenu.DATA_PROGRESS), "with no progress");
+            h.assertTrue(!be.inReach(far) && !be.confirm(far), "beyond the menu's reach: the block entity's confirm refuses");
+            h.assertTrue(be.confirmer() == null, "no confirmer");
             ItemStack titan = BuildTestKit.sockets(BuildTestKit.perks(StageFiveTests.titanAt(Titans.HELMET.get(), Element.FROST, 3, 0),
                     PerkOption.A, PerkOption.B), "frost_titan");
             be.items.setItem(0, titan);
@@ -287,7 +306,7 @@ public final class StationUpgradeTests {
             CoreTests.eq(h, StationButtons.TAB_PERKS, other.tab(), "and stays on Perks");
         } finally {
             be.items.clearContent();
-            CoreTests.removePlayers(h, p, q);
+            CoreTests.removePlayers(h, p, q, far);
         }
         h.succeed();
     }

@@ -12,6 +12,7 @@ import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.trial.PendingItems;
 import com.celestialascent.trial.TrialFlow;
 import com.celestialascent.weapons.Weapons;
+import com.mojang.logging.LogUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -22,6 +23,7 @@ import net.minecraft.world.Containers;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
 
 import java.util.List;
 import java.util.UUID;
@@ -39,6 +41,8 @@ import java.util.UUID;
  */
 public final class StationEdits {
     private StationEdits() {}
+
+    private static final Logger LOGGER = LogUtils.getLogger();
 
     /** Within this many blocks of the station, the player who confirmed an upgrade gets its splitters at once (answer Q8). */
     public static final double RETURN_RADIUS = 8;
@@ -156,10 +160,11 @@ public final class StationEdits {
         List<ResourceLocation> now = Sockets.of(piece);
         int frame = b.frame();
         if (frame >= now.size()) return refuse("socket_empty");
-        if (now.size() != b.filled() || frame >= b.filled() || StationButtons.bossIndex(now.get(frame)) != b.boss()) return refuse("socket_moved");
+        ResourceLocation out = now.get(frame);
+        if (now.size() != b.filled() || frame >= b.filled() || StationButtons.bossIndex(out) != b.boss()) return refuse("socket_moved");
+        // Every refusal comes before the charge: once paid, the frame (checked filled above) gives its splitter.
         if (!Coins.canPay(p, Sockets.REMOVE_COST) || !Coins.charge(p, Sockets.REMOVE_COST)) return Coins.shortfallMessage(p, Sockets.REMOVE_COST);
-        ResourceLocation out = Sockets.remove(piece, frame);
-        if (out == null) return refuse("socket_empty");
+        Sockets.remove(piece, frame);
         ItemStack back = AscensionItems.splitter(out, 1);
         p.getInventory().add(back);
         if (!back.isEmpty()) p.drop(back, false);
@@ -175,8 +180,7 @@ public final class StationEdits {
         if (!be.upgradeNeedsConfirm()) return refuse("nothing_to_confirm");
         UUID by = be.confirmer();
         if (by != null && !by.equals(p.getUUID())) return refuse("already_confirmed");
-        be.confirm(p);
-        return null;
+        return be.confirm(p) ? null : refuse("away");
     }
 
     /**
@@ -212,6 +216,19 @@ public final class StationEdits {
             return;
         }
         for (ItemStack s : stacks) Containers.dropItemStack(level, station.getX() + 0.5, station.getY() + 1, station.getZ() + 0.5, s);
+    }
+
+    /**
+     * {@link #returnSplitters} from the station's tick, after the base is used up: an exception (another mod's listener on
+     * the drop at the player's feet, or on the delivery of what is owed) is logged, as TrialFlow's deliverSafely does, so
+     * it never crashes the server with a ticking block entity.
+     */
+    static void returnSafely(ServerLevel level, BlockPos station, @Nullable UUID player, List<ItemStack> splitters) {
+        try {
+            returnSplitters(level, station, player, splitters);
+        } catch (RuntimeException e) {
+            LOGGER.error("Station at {}: returning a finished upgrade's splitters to {} failed", station, player, e);
+        }
     }
 
     /** The refusal of an edit at a station of another set, naming the piece's own. */

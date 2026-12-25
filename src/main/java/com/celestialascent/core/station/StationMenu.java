@@ -160,7 +160,6 @@ public class StationMenu extends CAMenu {
 
     @Override
     public boolean stillValid(Player player) {
-        if (be == null) return true;
-        return !be.isRemoved() && player.distanceToSqr(be.getBlockPos().getCenter()) <= 64;
+        return be == null || be.inReach(player);
     }
 }

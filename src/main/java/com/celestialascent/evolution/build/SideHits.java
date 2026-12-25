@@ -39,11 +39,11 @@ public final class SideHits {
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "build_side_hit"));
 
     /**
-     * The target whose hit's afterHit dispatch runs now (BuildEvents.post), or null. A side hit on it from there would nest
+     * The target whose hit's afterHit dispatch runs now ({@link #during}), or null. A side hit on it from there would nest
      * a kill inside its own hurt, and NeoForge's LivingEntity.die posts LivingDeathEvent before its dead guard, so the death
      * would be posted twice (the kill hooks, Resonance, the Trial's death listener).
      */
-    static @Nullable LivingEntity struck;
+    private static @Nullable LivingEntity struck;
 
     /** Datagen: the damage type (never scaled by the difficulty; its death message {@code death.attack.celestialascent.build_side_hit}). */
     public static void bootstrap(BootstrapContext<DamageType> ctx) {
@@ -60,13 +60,29 @@ public final class SideHits {
     }
 
     /**
+     * Runs {@code afterHits}, the on-hit parts of a main-target hit on {@code target} (BuildEvents.post): while they run, a
+     * side hit on {@code target} is refused ({@link #hit}). Nests: the target before is put back after.
+     */
+    public static void during(LivingEntity target, Runnable afterHits) {
+        LivingEntity outer = struck;
+        struck = target;
+        try {
+            afterHits.run();
+        } finally {
+            struck = outer;
+        }
+    }
+
+    /**
      * One side hit of {@code amount}; the target's hurt cooldown and last hurt are as before it. Whether the hurt landed.
-     * Nothing for an amount that is no positive number, the player itself, a dead target or a player gone from its level
-     * (Bleed ticking on after its holder logged out). On the target whose own hit's afterHit runs now ({@link #struck}) it
-     * is a part's mistake: it throws in development, and in production goes the next tick (false now).
+     * Nothing for an amount that is no positive number, the player itself, a dead target or a player gone from the
+     * target's level: logged out (Bleed ticking on after its holder left), or gone to another dimension (a player who
+     * changes dimension is revived in the new level, so it is not removed). On the target whose own hit's afterHit runs
+     * now ({@link #during}) it is a part's mistake: it throws in development, and in production goes the next tick (false
+     * now).
      */
     public static boolean hit(ServerPlayer p, LivingEntity target, float amount) {
-        if (!(amount > 0) || target == p || !target.isAlive() || p.isRemoved()) return false;
+        if (!(amount > 0) || target == p || !target.isAlive() || p.isRemoved() || p.level() != target.level()) return false;
         if (target == struck) {
             if (!FMLEnvironment.production) {
                 throw new IllegalStateException("a side hit on " + target + " from its own hit's afterHit: it goes the next tick (Scheduler.later)");

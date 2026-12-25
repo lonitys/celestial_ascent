@@ -26,6 +26,7 @@ import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.ItemAttributeModifierEvent;
 import net.neoforged.neoforge.event.enchanting.GetEnchantmentLevelEvent;
 import net.neoforged.neoforge.event.entity.EntityInvulnerabilityCheckEvent;
+import net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
@@ -268,9 +269,16 @@ public final class BuildEvents {
     /**
      * The health each target had when a player's melee hit reached it (LivingDamageEvent.Pre), by entity id, for that hit's
      * lifesteal at Post: Pre and Post of one hit come from one actuallyHurt, its health unchanged between them until the
-     * hit is taken, so lifesteal never counts the overkill past a kill. Post takes the entry out again.
+     * hit is taken, so lifesteal never counts the overkill past a kill. Post takes the entry out again, and an entity that
+     * leaves its level takes its own (another mod's entity whose hurt posts Pre without Post leaves none behind).
      */
     private static final Map<Integer, Float> HEALTH_BEFORE = new HashMap<>();
+
+    /** An entity gone from a server level (removed, unloaded, changing dimension): its health entry goes too. */
+    @SubscribeEvent
+    public static void left(EntityLeaveLevelEvent e) {
+        if (!e.getLevel().isClientSide() && !HEALTH_BEFORE.isEmpty()) HEALTH_BEFORE.remove(e.getEntity().getId());
+    }
 
     @SubscribeEvent
     public static void pre(LivingDamageEvent.Pre e) {
@@ -287,7 +295,7 @@ public final class BuildEvents {
     /**
      * A hit taken: the victim's parts; then the attacker's lifesteal (melee hits only; of the health the hit took, never the
      * overkill; at most 5 % of a boss's damage, decision G.2) and, on a main-target hit, its on-hit parts (while they run, no
-     * side hit may strike the target: SideHits.struck).
+     * side hit may strike the target: SideHits.during).
      */
     @SubscribeEvent
     public static void post(LivingDamageEvent.Post e) {
@@ -308,15 +316,7 @@ public final class BuildEvents {
             float heal = Build.lifestealHeal((float) b.sum((h, n) -> h.lifesteal(p, target, hit, n)), dealt, hit.boss());
             if (heal > 0) p.heal(heal);
         }
-        if (hit.main()) {
-            LivingEntity outer = SideHits.struck;
-            SideHits.struck = target;
-            try {
-                b.forEach((h, n) -> h.afterHit(p, target, e, hit, n));
-            } finally {
-                SideHits.struck = outer;
-            }
-        }
+        if (hit.main()) SideHits.during(target, () -> b.forEach((h, n) -> h.afterHit(p, target, e, hit, n)));
     }
 
     /** A knockback of a player, before BossKnockback (LOWEST) reads the strength the others left. */

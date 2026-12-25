@@ -2,18 +2,24 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.AbilityTargets;
+import com.celestialascent.armor.SetId;
 import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
+import com.celestialascent.evolution.Resonance;
+import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.build.Build;
 import com.celestialascent.evolution.build.Hit;
 import com.celestialascent.evolution.build.HitCounter;
 import com.celestialascent.evolution.build.SideHits;
 import com.celestialascent.weapons.BossCounters;
+import com.celestialascent.weapons.WeaponKind;
+import com.celestialascent.weapons.Weapons;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
@@ -21,6 +27,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -137,13 +144,20 @@ public final class BuildHitTests {
      * cooldown, armour applies), the player its cause and no direct entity (no shield faces it, the kill is the player's);
      * it lands inside a real hit's cooldown and leaves that cooldown and its last hurt as they were, so a smaller real hit
      * still lands nothing; on a boss it goes through its hurt and its 8 % cap; an area's targets leave out the one already
-     * struck.
+     * struck. Its guards: on the target whose afterHit runs it throws in development (a part's mistake) and deals nothing;
+     * a player gone from the server, or a target in another level than the player's, takes or deals nothing. A kill by a
+     * side hit resonates the held weapon (Resonance: the side hit names no direct entity).
      */
     @GameTest(template = CoreTests.FLOOR, batch = HITS_BOSS)
     public static void aSideHitKeepsTheTargetsHurtCooldown(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        ServerPlayer gone = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 4.5));
         Zombie z = zombie(h, new BlockPos(6, 2, 4));
         Zombie other = zombie(h, new BlockPos(7, 2, 5));
+        Zombie weak = zombie(h, new BlockPos(4, 2, 7));
+        ServerLevel otherLevel = null;
+        for (ServerLevel l : h.getLevel().getServer().getAllLevels()) if (l != h.getLevel()) otherLevel = l;
+        Zombie elsewhere = otherLevel == null ? null : EntityType.ZOMBIE.create(otherLevel); // made there, never added
         SentinelConstruct boss = h.spawn(Empire.SENTINEL.get(), new BlockPos(11, 2, 11));
         try {
             boss.setNoAi(true);
@@ -177,9 +191,36 @@ public final class BuildHitTests {
             h.assertTrue(SideHits.hit(p, other, 1) && other.getKillCredit() == p, "the credit of a kill: the player, its causing entity");
             List<LivingEntity> around = SideHits.around(p, z.position(), 3, z);
             h.assertTrue(around.contains(other) && !around.contains(z), "an area's targets: the monster near, not the one struck: " + around);
+
+            float zHealth = z.getHealth();
+            boolean[] threw = {false};
+            SideHits.during(z, () -> {
+                try {
+                    SideHits.hit(p, z, 1);
+                } catch (IllegalStateException ex) {
+                    threw[0] = true;
+                }
+            });
+            h.assertTrue(threw[0], "a side hit on the target whose afterHit runs: a part's mistake, thrown in development");
+            CoreTests.eq(h, zHealth, z.getHealth(), "and nothing dealt");
+            h.assertTrue(SideHits.hit(p, z, 1) && z.getHealth() < zHealth, "once its afterHit is over, the target takes a side hit again");
+            CoreTests.removePlayers(h, gone);
+            float zNow = z.getHealth();
+            h.assertTrue(!SideHits.hit(gone, z, 1) && z.getHealth() == zNow, "a player gone from the server (logged out) deals nothing");
+            h.assertTrue(elsewhere != null && !SideHits.hit(p, elsewhere, 1) && elsewhere.getHealth() == elsewhere.getMaxHealth(),
+                    "a target in another level (its player changed dimension) takes nothing");
+
+            ItemStack sword = new ItemStack(Weapons.get(SetId.IMPERIAL, WeaponKind.SWORD).get());
+            BuildTestKit.hold(p, sword);
+            weak.setHealth(1);
+            h.assertTrue(SideHits.hit(p, weak, 5) && weak.isDeadOrDying(), "a side hit kills the weak zombie");
+            CoreTests.eq(h, Resonance.worth(weak), Stages.resonance(p.getMainHandItem()), "the kill resonates the held weapon");
         } finally {
             z.discard();
             other.discard();
+            weak.discard();
+            if (elsewhere != null) elsewhere.discard();
+            CoreTests.removePlayers(h, gone);
             CoreTests.cleanUp(h, boss, p);
         }
         h.succeed();
