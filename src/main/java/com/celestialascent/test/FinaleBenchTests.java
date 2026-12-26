@@ -172,6 +172,8 @@ public final class FinaleBenchTests {
                 bossOf.put(BossBench.BATCH_PREFIX + "tier_" + id + "_" + tier.number, id);
                 timeoutOf.put(BossBench.BATCH_PREFIX + "tier_" + id + "_" + tier.number, fight);
             }
+            bossOf.put(BossBench.BATCH_PREFIX + "tier_" + id + "_build", id);
+            timeoutOf.put(BossBench.BATCH_PREFIX + "tier_" + id + "_build", fight);
             bossOf.put(BossBench.BATCH_PREFIX + "survey_tier5_" + id, id);
             timeoutOf.put(BossBench.BATCH_PREFIX + "survey_tier5_" + id, AttackSurvey.TIER5_TIMEOUT);
         }
@@ -195,8 +197,8 @@ public final class FinaleBenchTests {
             CoreTests.eq(h, him, t.skyAccess(), t.testName() + (him ? ": sky access for his finale" : ": no sky access, as before"));
             CoreTests.eq(h, him ? sky : plain, t, t.testName() + ": otherwise built as before (rotation, attempts and the rest)");
         }
-        CoreTests.eq(h, BenchCompat.presets().size() * 2 + 1 + AscensionBenchTests.TIERS.size() + 1, his,
-                "his bench tests: 6 fights (3 presets, 1 and 4 players), a survey, 4 tier fights, a tier V survey");
+        CoreTests.eq(h, BenchCompat.presets().size() * 2 + 1 + AscensionBenchTests.TIERS.size() + 1 + 1, his,
+                "his bench tests: 6 fights (3 presets, 1 and 4 players), a survey, 4 tier fights, a tier V fight with the build, a tier V survey");
         for (String id : BossReference.BOSSES) {
             CelestialBoss boss = BossReferenceTests.create(h, id);
             BenchCompat.Side side = BenchCompat.side(boss, List.of(), "standard", 1);

@@ -4991,3 +4991,175 @@ The coordinator's decisions file holds the amendments (its §B), the architectur
 - **Breakthrough's push** (the coordinator's ruling on decision E): decision E's 0.6 is the push speed, about 1.3 blocks on the ground (a sideways speed of 0.6, as the Titan set's tide touch; "0.6 blocks" would barely clear the path). Every 10 ticks of a sprint the server sees, each monster within 1.5 blocks (its hitbox at most 1.0 wide and 2.0 tall, never a boss) gets it, square to the wearer's facing and away from its path, made safe by `SafePush`. `PerkValues.BREAKTHROUGH_PUSH` stays 0.6.
 - **Double Jump and Air Step against the Ascendant set's flight**: both refuse a player free to fly (`mayFly`: the flight's double tap wins), as decision E says; under the Zenith's bound sky the flight is off and so are they.
 - **Hunting Fever and Nimble against the grasps** (Task 12's review, M1): the giant's grasp and the Void realm's grasp are sprintable pulls (`SafePush.sprintablePull`, which reads the victim's movement speed): they settle at about 0.113 and 0.108 a tick, so a sprinter outruns them and a walker is drawn in. Hunting Fever's +15 % (active exactly in a boss fight) and Nimble's +10 % move that threshold: a plain walker with the fever pushes 0.1127, the giant's grasp exactly, and walks out of the Void realm's; a Void-set walker with it walks out of both. Vanilla's Speed I and C1's Ascendant set (+25 %) already do the same, and Part D's speed sockets (the Storm and First Ascendant armour powers) will too. Left as it is: the grasps still pull every wearer, a sprinter is still the intended escape, and a speed bonus making a pull easier to escape is what speed is for.
+
+### Tier bench with the reference build (C2 Task 22)
+
+The runs were on `2668da1a` with this task's changes, committed with this section:
+
+```
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)'
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_'
+```
+
+- **The tier run**, the first command: 10 minutes 44 seconds, 66 tests (44 tier fights, 11 build fights, B1's 11 Standard solo fights).
+- **The B1 bench**, the second command: 11 minutes 42 seconds, 66 tests.
+- Each ran on one server with a run folder of its own, the two at the same time.
+- **In parts** (the same 66 tests over eight servers) both runs take about 2.5 minutes, and pass too, but a fight's line can differ:
+  of three tests run alone, the Frost Titan's build fight and the Void Sovereign's tier V gave the same lines as in parts,
+  the Sentinel Construct's tier V 48 of 49 (its median the same). In all, 996 of the tier run's 1122 fights and 883 of B1's
+  1122 have the same line on one server and in parts: the order dependence of "Repeatability". The tables are the runs on one
+  server. In parts the 4-player band goes unchecked wherever a pair's two fights land on different servers.
+
+**Setup.**
+- C1's tier bench as it was (Standard, solo, gear at the tier's stage, the titan rows on Titan gear of their neutral element
+  from tier II), and per boss one more fight at tier V with **the reference build** (decision K.2): preset
+  `standard_t5_build` (`BenchCompat.buildPreset`), test `bench_tier_<boss>_build`. After the stages (`stageGear`),
+  `BenchCompat.buildGear` gives every evolving worn piece and the held sword (hotbar slot 0) the A perk of every stage it has
+  reached (II to V) and a splitter in each of its three sockets. The battleaxe on the hotbar stays without, since only the
+  held weapon acts. Then the equipment is applied again: the build's item modifiers (item-kind ids, `stage_build_*`), and
+  its player modifiers through `syncBonuses` (`ArmorSets.syncBonuses` runs `Build.syncPlayer`; player-kind ids,
+  `stage_build_player_*`: the First Ascendant row's capped armour health and speed). Nothing of C2 is in `BossBench`, `BenchGear`,
+  `BenchTests` or `BossReference`: they still compile in 1.1.0, whose bench copy swaps only `BenchCompat`.
+- **The splitters** (`BenchCompat.buildSplitter`):
+
+  | Rows | Splitters | What they do to the boss |
+  |---|---|---|
+  | Frost and Magma Titan (tide gear) | Tide Titan | nothing (no push on a boss) |
+  | Tide and Storm Titan (frost gear) | Frost Titan | nothing (no slow on a boss) |
+  | Sentinel Construct, Ender Colossus (Titan gear, frost weapons) | Frost Titan | nothing |
+  | Astral Seraph, Nebula Leviathan, Sun Herald (Imperial) | Sentinel Construct | the weapon's pierce: +5 % a copy, +15 %, inside the +30 % (B.14) |
+  | Void Sovereign (Stellar) | Astral Seraph | nothing: he is no flier, so the row's build is its perks |
+  | First Ascendant | First Ascendant | +5 % a copy, +15 % |
+- **What the A build does on the bench.** The bench's hit (`BossBench.hit`) is a bare `boss.hurt(playerAttack)`, with no
+  swing, no crit and no sweep:
+  - Headhunter and Keen Edge (crits) never act. Quake is the battleaxe's, which is not held; Scythe and Whirlwind are B
+    perks, not in the build.
+  - Every hit is a main-target hit (no swing mark that tick, answer Q6). So Focus adds +50 % to every 5th, and Star Blade's
+    wave goes out on every 4th. The wave never strikes the target it came from: on the bench, the boss's adds, and, while
+    the First Ascendant's seals stand, whatever is in the lane beyond a seal.
+  - `restore` makes the attackers whole every tick. So Titan Heart (+10 % above 80 % health) is always on, and Lifesteal
+    heals nothing that counts.
+  - Edge adds +5 % on every hit. Weak Spot adds +10 % under 30 % of the boss's health, and Execution +10 % under 25 %.
+  - Battle Lust and Bloodrush act only after the attacker's own kill. The chores kill with `kill()`, which names no killer,
+    so only an add the wave kills counts.
+  - Every share goes through `Build.bossFactor` inside `bossHit` and stops at +30 % on each hit.
+- **The checks** (answer Q10, `AscensionBenchTests`):
+  - The stage-only tier V fight is checked against the goal (x1.5) and the floor (x1.0). It is also checked at the +30 %
+    cap: its ratio / 1.30 must be at least `BUILD_FLOOR` (x0.85; `tierProblem`, the `atCap=` field). That is the cap before
+    the boss's armour, not the shortest fight a build can make (*The cap and the armour*, below).
+  - The build fight is checked against the goal and `BUILD_FLOOR` on its own ratio (`buildProblem`). STRETCH does not apply
+    to it: at tier V the goal is stricter.
+  - The build fights' seeds differ from the stage-only fights', because the preset's name is part of the seed
+    (`BossBench.seed`). The two runs are separate measurements.
+- `AscensionBenchTests.theReferenceBuildOnTheBench` pins the preset, the splitters, the gear score without the build and the
+  +30 % inside `bossHit` (batch `c2_bench_build`, in the suite). `tierBenchArithmetic` pins the shape (11 × 6 = 66 tests)
+  and the checks' edges, and `FinaleBenchTests.theRingFollowsTheGiant` knows the 11 new tests by name. The bench grew from
+  132 to 143 tests.
+
+**The stages alone, tier V** (C1's run again; *C1* is C1's final run, "Tier bench at stage V (C1 Task 20)"; */ 1.30* is the
+check at the cap; *gearH* is the gear scaling's health multiplier of the tier V fights):
+
+| Boss | I (target) | I (run) | II | III | IV | V (C1) | V | V/I (C1) | V/I | / 1.30 | gearH | Goal | Floor | At the cap |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Frost Titan | 860 | 861 | 874 | 900 | 939 | 978 | 978 | 1.137 | 1.137 | 0.875 | x1.05 | met | ok | ok |
+| Tide Titan | 960 | 952 | 972 | 1024 | 1083 | 1109 | 1109 | 1.155 | 1.155 | 0.888 | x1.05 | met | ok | ok |
+| Storm Titan | 820 | 822 | 920 | 959 | 1011 | 1050 | 1070 | 1.280 | 1.305 | 1.004 | x1.00 | met | ok | ok |
+| Magma Titan | 1840 | 1836 | 1875 | 1927 | 2005 | 2109 | 2109 | 1.146 | 1.146 | 0.882 | x1.00 | met | ok | ok |
+| Sentinel Construct | 740 | 744 | 830 | 953 | 985 | 1010 | 1010 | 1.365 | 1.365 | 1.050 | x1.00 | met | ok | ok |
+| Ender Colossus | 3460 | 3457 | 3807 | 4159 | 4557 | 4923 | 5030 | 1.423 | 1.454 | 1.118 | x1.00 | met | ok | ok |
+| Astral Seraph | 2800 | 2798 | 3461 | 3851 | 3890 | 3929 | 3929 | 1.403 | 1.403 | 1.079 | x1.00 | met | ok | ok |
+| Nebula Leviathan | 2820 | 2811 | 3266 | 3643 | 3682 | 3708 | 3708 | 1.315 | 1.315 | 1.012 | x1.00 | met | ok | ok |
+| Sun Herald | 4800 | 4800 | 5606 | 6295 | 6347 | 6425 | 6425 | 1.339 | 1.339 | 1.030 | x1.00 | met | ok | ok |
+| Void Sovereign | 9200 | 9207 | 10299 | 11222 | 11284 | 12008 | 12014 | 1.305 | 1.306 | 1.005 | x1.00 | met | ok | ok |
+| First Ascendant | 12040 | 11893 | 13740 | 15012 | 15724 | 17346 | 17346 | 1.441 | 1.441 | 1.108 | x1.00 | met | ok | ok |
+
+**The reference build, tier V** (*Build / stages* is the build fight's median over the stage-only fight's; *gearH* is the
+build fights', the same as the stage-only fights' when the gear score leaves the build out):
+
+| Boss | Splitter | V (build) | Build/I | Build / stages | gearH | Goal | Floor (x0.85) |
+|---|---|---|---|---|---|---|---|
+| Frost Titan | Tide Titan | 757 | 0.880 | 0.774 | x1.05 | met | ok |
+| Tide Titan | Frost Titan | 855 | 0.891 | 0.771 | x1.05 | met | ok |
+| Storm Titan | Frost Titan | 829 | 1.011 | 0.775 | x1.00 | met | ok |
+| Magma Titan | Tide Titan | 1602 | 0.871 | 0.760 | x1.00 | met | ok |
+| Sentinel Construct | Frost Titan | 741 | 1.001 | 0.734 | x1.00 | met | ok |
+| Ender Colossus | Frost Titan | 3776 | 1.091 | 0.751 | x1.00 | met | ok |
+| Astral Seraph | Sentinel Construct | 2616 | 0.934 | 0.666 | x1.00 | met | ok |
+| Nebula Leviathan | Sentinel Construct | 2603 | 0.923 | 0.702 | x1.00 | met | ok |
+| Sun Herald | Sentinel Construct | 4397 | 0.916 | 0.684 | x1.00 | met | ok |
+| Void Sovereign | Astral Seraph | 10340 | 1.124 | 0.861 | x1.00 | met | ok |
+| First Ascendant | First Ascendant | 13125 | 1.090 | 0.757 | x1.00 | met | ok |
+
+- **All 66 passed in both runs.** The stages alone: V/I from x1.137 (the Frost Titan) to x1.454 (the Ender Colossus); at the cap the lowest is the Frost Titan's, x0.875 against x0.85.
+- **The reference build:** from x0.871 (the Magma Titan) to x1.124 (the Void Sovereign), every row within x0.85..x1.5. A build fight lasts x0.748 of its stage-only fight on average (x0.666 to x0.861; *Build / stages*).
+- **The stage-only fights against C1's final run:** the largest move is the Ender Colossus's, 4923 → 5030 (+2.2 %). A fight without perks or sockets has an empty build (x1 in `bossHit`), so a move is the bench's noise from the run's order (11 more tests; BALANCE, "Repeatability"): the same code in parts gave the Storm Titan's 1050 and the Ender Colossus's 4923, C1's own.
+- **Watch item, the First Ascendant** (C1's): x1.441 with the stages alone, 4.1 % of headroom to the goal; x1.090 with the build.
+- **The B1 bench:** 11 of 11 Standard solo medians equal C1's; the 4-player band and B1's pins held (all 66 passed).
+- **B1 medians more than 2 % from C1's** (the Magma Titan's solo on its known clusters 1706 and 1836 aside): the Ender Colossus's 4 players 4663 → 4563 (-2.1 %). Nothing of C2 reaches a stage I fight, so a move is the order's noise ("Repeatability"): the same code in parts gave the Ender Colossus's 4 players 4653.
+
+**The cap and the armour.** The build's share multiplies the hit in `bossHit`, before the boss's armour. Vanilla's armour takes
+a smaller share off a larger hit (it counts `armor - damage / (2 + toughness / 4)`, at least a fifth of the armour and at
+most 20), so a hit at the +30 % cap takes more than x1.30 the health. Measured with one bare hit of each row's tier V gear,
+without a build and with the reference build on a boss under 25 % (*V/I at the real cap*: the stage-only V/I over that
+factor, for a build at the cap from the first hit to the last):
+
+| Boss | Armour / toughness | Health a hit takes | At the cap | Factor | V/I / 1.30 | V/I at the real cap |
+|---|---|---|---|---|---|---|
+| Frost Titan | 14 / 6 | 9.566 | 13.506 | x1.412 | 0.875 | 0.805 |
+| Tide Titan | 14 / 6 | 9.566 | 13.506 | x1.412 | 0.888 | 0.818 |
+| Storm Titan | 12 / 6 | 10.806 | 15.118 | x1.399 | 1.004 | 0.933 |
+| Magma Titan | 18 / 6 | 6.583 | 9.521 | x1.446 | 0.882 | 0.793 |
+| Sentinel Construct | 16 / 6 | 8.686 | 12.432 | x1.431 | 1.050 | 0.954 |
+| Ender Colossus | 20 / 10 | 2.932 | 4.166 | x1.421 | 1.118 | 1.023 |
+| Astral Seraph | 18 / 10 | 3.901 | 5.451 | x1.397 | 1.079 | 1.004 |
+| Nebula Leviathan | 20 / 10 | 3.508 | 5.026 | x1.433 | 1.012 | 0.918 |
+| Sun Herald | 22 / 12 | 2.037 | 2.969 | x1.457 | 1.030 | 0.919 |
+| Void Sovereign | 25 / 15 | 1.081 | 1.405 | x1.300 | 1.005 | 1.005 |
+| First Ascendant | 25 / 15 | 0.677 | 0.880 | x1.300 | 1.108 | 1.108 |
+
+- That is why most build fights are shorter than x1 / 1.30 = x0.769 of their stage-only fights. The Sun Herald shows it best:
+  at the cap from the first hit and never healing, his is x0.684, about x1 / 1.457. The Seraph and the Sentinel Construct also
+  heal less often in a shorter fight. The First Ascendant's x0.757 is within the spread of his five fights (16811 to 17626
+  with the stages alone, 12906 to 13247 with the build).
+- Only against the Void Sovereign and the First Ascendant is it the plain x1.30: after such a hit their 25 armour still
+  counts as the full 20, so the same share is taken off either hit.
+- **Open:** at the real cap 3 rows would be under x0.85: the Frost Titan's x0.805, the Tide Titan's x0.818, the Magma Titan's x0.793.
+  Against a titan the reference build reaches the cap only on every 5th hit and near its end, so no row's own build fight is
+  under it, and the check the decision set (/ 1.30) holds everywhere: nothing is tuned here.
+
+The stretch of the stage-only fights (a tier's median over the target, divided by its health factor; `STRETCH` allows at
+most 1.15):
+
+| Boss | II (x1.2) | III (x1.4) | IV (x1.6) | V (x1.8) |
+|---|---|---|---|---|
+| Frost Titan | 0.847 | 0.748 | 0.682 | 0.632 |
+| Tide Titan | 0.844 | 0.762 | 0.705 | 0.642 |
+| Storm Titan | 0.935 | 0.835 | 0.771 | 0.725 |
+| Magma Titan | 0.849 | 0.748 | 0.681 | 0.637 |
+| Sentinel Construct | 0.935 | 0.920 | 0.832 | 0.758 |
+| Ender Colossus | 0.917 | 0.859 | 0.823 | 0.808 |
+| Astral Seraph | 1.030 | 0.982 | 0.868 | 0.780 |
+| Nebula Leviathan | 0.965 | 0.923 | 0.816 | 0.730 |
+| Sun Herald | 0.973 | 0.937 | 0.826 | 0.744 |
+| Void Sovereign | 0.933 | 0.871 | 0.767 | 0.725 |
+| First Ascendant | 0.951 | 0.891 | 0.816 | 0.800 |
+
+**The tier V survey** was not run again: C2 changes no boss's hit before armour (the wards cut only what the player
+takes), and the survey's Finale preset has no build.
+
+**The B1 bench, once** (decision K.4): the Standard medians against C1's ("Tier bench at stage V (C1 Task 20)", its B1
+table). Stage I gear has no perks or sockets, so nothing of C2 reaches these fights:
+
+| Boss | Solo, C1 → now | Difference | 4 players, C1 → now | Difference |
+|---|---|---|---|---|
+| Frost Titan | 861 → 861 | 0 | 1063 → 1063 | 0 |
+| Tide Titan | 952 → 952 | 0 | 1183 → 1183 | 0 |
+| Storm Titan | 822 → 822 | 0 | 1043 → 1043 | 0 |
+| Magma Titan | 1836 → 1836 | 0 | 2203 → 2203 | 0 |
+| Sentinel Construct | 744 → 744 | 0 | 907 → 907 | 0 |
+| Ender Colossus | 3457 → 3457 | 0 | 4663 → 4563 | -100 (-2.1 %) |
+| Astral Seraph | 2798 → 2798 | 0 | 3953 → 3953 | 0 |
+| Nebula Leviathan | 2811 → 2811 | 0 | 4053 → 4053 | 0 |
+| Sun Herald | 4787 → 4787 | 0 | 6503 → 6503 | 0 |
+| Void Sovereign | 9207 → 9207 | 0 | 11333 → 11343 | +10 (+0.1 %) |
+| First Ascendant | 11904 → 11904 | 0 | 18511 → 18511 | 0 |
