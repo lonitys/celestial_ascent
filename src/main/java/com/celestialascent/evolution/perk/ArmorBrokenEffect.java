@@ -36,12 +36,13 @@ public final class ArmorBrokenEffect extends MobEffect {
 
     /**
      * One more stack on {@code target} (at most {@link PerkValues#ARMORBREAKER_MAX}), lasting the full time again from now;
-     * the stacks it has after. A higher amplifier replaces the effect; vanilla then puts its modifier back at the new amount.
+     * the stacks it has after (none on a target that refused the effect). A higher amplifier replaces the effect; vanilla
+     * then puts its modifier back at the new amount.
      */
     public static int shred(LivingEntity target, ServerPlayer attacker) {
         int stacks = Math.min(PerkValues.ARMORBREAKER_MAX, stacks(target) + 1);
         target.addEffect(new MobEffectInstance(ARMOR_BROKEN, PerkValues.ARMORBREAKER_TICKS, stacks - 1), attacker);
-        return stacks;
+        return stacks(target);
     }
 
     /** The stacks on {@code target}: 0 without the effect. */

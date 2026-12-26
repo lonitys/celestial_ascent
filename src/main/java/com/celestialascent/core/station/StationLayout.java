@@ -7,6 +7,7 @@ import com.celestialascent.evolution.perk.PerkOption;
 import com.celestialascent.evolution.perk.Perks;
 import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.trial.TrialAltarLayout;
+import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
@@ -303,8 +304,17 @@ public final class StationLayout {
      * confirmer again.
      */
     public record EditPlace(Part part, int index, int stage, PerkOption option) {
-        /** The place a hit names: a socket row's two parts as one, any other part as it is. */
+        /**
+         * The place a hit names: a socket row's two parts as one, any other edit part as it is. Never for the re-choose
+         * button, whose place names the candidate it re-chooses ({@link #rechoose}: a hit knows no candidate, so every
+         * re-choice would be one place), nor for the upgrade's confirm (no edit, no place): such a hit throws in development
+         * and is kept as it is in production.
+         */
         public static EditPlace of(Hit hit) {
+            if ((hit.part() == Part.RECHOOSE || hit.part() == Part.CONFIRM) && !FMLEnvironment.production) {
+                throw new IllegalArgumentException("EditPlace.of(" + hit.part() + "): the re-choose button's place is "
+                        + "EditPlace.rechoose(stage, option); the confirm has no place");
+            }
             return switch (hit.part()) {
                 case SOCKET, REMOVE -> new EditPlace(Part.SOCKET, hit.index(), 0, PerkOption.NONE);
                 default -> new EditPlace(hit.part(), hit.index(), hit.stage(), hit.option());

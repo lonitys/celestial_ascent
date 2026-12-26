@@ -26,7 +26,8 @@ import java.util.UUID;
  * The battleaxe's perks (spec §3.2, decisions E "Battleaxe", B.7, B.10, B.14). Heft and Executioner's Axe (a fully charged
  * swing) add to a hit's percentage sum; Cleaver and Armorbreaker's boss stacks are pierce, which the dispatch folds into one
  * armour reduction on a monster and into the sum on a boss. Woodcutter speeds up logs and wood (both sides run it).
- * Concussion slows the main target, never a boss. Quake (a final crit) and Whirlwind (a sneaking swing) strike the monsters
+ * Concussion slows the main target, never a boss. Concussion and Armorbreaker act only on a hit that dealt damage (as Bleed
+ * wounds). Quake (a final crit) and Whirlwind (a sneaking swing) strike the monsters
  * around as side hits, never the target struck. Armorbreaker lays Armor Broken ({@link ArmorBrokenEffect}) on a monster;
  * on a boss it changes no armour and counts the attacker's own stacks there. The dispatch asks percent and pierce only for
  * melee hits (its melee gate).
@@ -121,7 +122,7 @@ public final class BattleaxePerks {
     private static final Perk CONCUSSION = new Perk() {
         @Override
         public void afterHit(ServerPlayer p, LivingEntity target, LivingDamageEvent.Post e, Hit hit, int n) {
-            if (hit.boss()) return; // decision B.12: no slow on a boss
+            if (hit.boss() || e.getNewDamage() <= 0) return; // decision B.12: no slow on a boss; a hit that took nothing, none
             target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, PerkValues.CONCUSSION_TICKS, 0), p);
         }
     };
@@ -157,6 +158,7 @@ public final class BattleaxePerks {
 
         @Override
         public void afterHit(ServerPlayer p, LivingEntity target, LivingDamageEvent.Post e, Hit hit, int n) {
+            if (e.getNewDamage() <= 0) return; // a hit a shield, the absorption or a boss's own cut took whole shreds nothing
             if (!hit.boss()) {
                 ArmorBrokenEffect.shred(target, p);
                 return;

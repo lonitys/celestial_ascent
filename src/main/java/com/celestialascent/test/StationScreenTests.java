@@ -267,7 +267,8 @@ public final class StationScreenTests {
     /**
      * The places of the edit presses (StationLayout.EditPlace): a socket frame's insert and its Remove are one; two frames,
      * two stages' cells, a stage's two cells, the card's two cells and the re-choose button for each candidate are each
-     * their own (the upgrade's confirm is no edit: no floor). Two free stages pressed {@code t} ms apart with no answer to
+     * their own (the upgrade's confirm is no edit: no floor); a re-choose or confirm hit has no place of its own
+     * (EditPlace.of refuses it in development). Two free stages pressed {@code t} ms apart with no answer to
      * wait for: the second goes out; so does a re-choice of stage III right after one of stage II. A second re-choice of
      * the same candidate at once is dropped (the screen then keeps the candidate selected: StationScreen clears it only when
      * sendEdit sent the press, a client class no GameTest reaches).
@@ -294,6 +295,14 @@ public final class StationScreenTests {
         own.add(rechooseTwo);
         own.add(rechooseThree);
         own.add(StationLayout.EditPlace.rechoose(2, PerkOption.B));
+        for (StationLayout.Part part : List.of(StationLayout.Part.RECHOOSE, StationLayout.Part.CONFIRM)) {
+            try {
+                StationLayout.EditPlace.of(new StationLayout.Hit(part, -1, 0, PerkOption.NONE));
+                problems.add("EditPlace.of takes a " + part + " hit, which names no candidate");
+            } catch (IllegalArgumentException refused) {
+                if (!String.valueOf(refused.getMessage()).contains("EditPlace.rechoose")) problems.add("EditPlace.of's refusal names no way out: " + refused.getMessage());
+            }
+        }
         if (own.contains(null) || new HashSet<>(own).size() != own.size()) problems.add("two of the edit places are one: " + own);
         StationLayout.EditPlace two = own.get(2), three = own.get(4);
         if (two != null && three != null && !StationLayout.mayEdit(t, t, false, two.equals(three))) {
