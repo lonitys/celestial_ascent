@@ -11,7 +11,6 @@ import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -40,6 +39,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.Tags;
@@ -53,11 +53,9 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * What the weapons do. Sword and battleaxe: titan elements, Ender Strike (Imperial), falling stars on critical
@@ -311,55 +309,39 @@ public final class WeaponAbilities {
 
     // ------------------------------------------------------------------ multitool
 
-    private static final Set<UUID> AREA_BREAKING = new HashSet<>();
     /** Ore positions that glow right now, with the tick their glow ends (one glow per ore). */
     private static final Map<BlockPos, Long> GLOWING = new HashMap<>();
 
-    @SubscribeEvent
+    /**
+     * A block a multitool broke: ore resonance for every ore (one of an area's, a vein's or a tree's too); then, for the
+     * block the player mined itself (not one of a multi-block break's, MultiBreak.nested), the ore sense and the 3x3 when
+     * it is switched on, unless a perk of the tool mines this break instead (evolution.perk.MultitoolPerks.takesOver: a
+     * vein, a tree, Tunneler's wider area; never for a machine's FakePlayer, which has no build, so no perk runs for it).
+     * LOW and never for a refused break: every refusal at NORMAL (TrialEvents: the arena, a boss's fixed edit) comes
+     * first, so a refused centre mines and resonates nothing. The dispatch's own breakBlock is LOW too; neither depends on
+     * the other's order.
+     */
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void broke(BlockEvent.BreakEvent e) {
-        if (!(e.getPlayer() instanceof ServerPlayer p) || !(e.getLevel() instanceof ServerLevel level)) return;
+        if (e.isCanceled() || !(e.getPlayer() instanceof ServerPlayer p) || !(e.getLevel() instanceof ServerLevel level)) return;
         ItemStack tool = p.getMainHandItem();
         CelestialWeapon w = CelestialWeapon.of(tool);
         if (w == null || w.kind() != WeaponKind.MULTITOOL) return;
         BlockState state = e.getState();
-        boolean nested = AREA_BREAKING.contains(p.getUUID());
+        boolean nested = MultiBreak.nested(p);
         if (state.is(Tags.Blocks.ORES)) {
             ArmorStages.resonateHeld(p, tool, ArmorStages.ORE_RESONANCE);
             if (!nested && has(tool, Ability.ORE_SENSE)) senseOres(level, e.getPos(), oreRadius(stage(tool)));
         }
-        if (!nested && has(tool, Ability.AREA_MINING) && tool.getOrDefault(Weapons.AREA_MINING.get(), false) && tool.isCorrectToolForDrops(state)) {
-            AREA_BREAKING.add(p.getUUID());
-            try {
-                mineArea(p, level, e.getPos(), state);
-            } finally {
-                AREA_BREAKING.remove(p.getUUID());
-            }
+        if (!nested && areaOn(tool) && tool.isCorrectToolForDrops(state) && (com.celestialascent.evolution.build.Build.player(p) == null
+                || !com.celestialascent.evolution.perk.MultitoolPerks.takesOver(p, tool, state))) { // a FakePlayer has no build, no perk takes its break
+            MultiBreak.breakAll(p, MultiBreak.area(p, level, e.getPos(), state, 1));
         }
     }
 
-    /** Breaks the 8 blocks around {@code center} in the plane of the face being mined (as if mined one by one). */
-    static void mineArea(ServerPlayer p, ServerLevel level, BlockPos center, BlockState centerState) {
-        HitResult hit = p.pick(p.blockInteractionRange() + 1, 0, false);
-        Direction face = hit instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK && bh.getBlockPos().equals(center)
-                ? bh.getDirection() : Direction.orderedByNearest(p)[0];
-        float centerHardness = centerState.getDestroySpeed(level, center);
-        for (int a = -1; a <= 1; a++) {
-            for (int b = -1; b <= 1; b++) {
-                if (a == 0 && b == 0) continue;
-                BlockPos pos = switch (face.getAxis()) {
-                    case X -> center.offset(0, a, b);
-                    case Y -> center.offset(a, 0, b);
-                    case Z -> center.offset(a, b, 0);
-                };
-                BlockState s = level.getBlockState(pos);
-                if (s.isAir()) continue;
-                float hardness = s.getDestroySpeed(level, pos);
-                // Never unbreakable blocks, and nothing much harder than the block mined (no obsidian around stone).
-                if (hardness < 0 || hardness > centerHardness * 3 + 1 || !p.getMainHandItem().isCorrectToolForDrops(s)) continue;
-                if (CelestialWeapon.of(p.getMainHandItem()) == null) return; // the tool broke
-                p.gameMode.destroyBlock(pos);
-            }
-        }
+    /** Whether a multitool's 3x3 is there and switched on (Imperial and later; sneak + right click in the air). */
+    public static boolean areaOn(ItemStack tool) {
+        return has(tool, Ability.AREA_MINING) && tool.getOrDefault(Weapons.AREA_MINING.get(), false);
     }
 
     /** Every ore within the radius glows through walls for 5 seconds (block display copies with an outline). */
@@ -399,6 +381,14 @@ public final class WeaponAbilities {
     @SubscribeEvent
     public static void drops(BlockDropsEvent e) {
         if (!(e.getBreaker() instanceof ServerPlayer p) || !has(e.getTool(), Ability.DIRECT_DROPS)) return;
+        intoInventory(p, e);
+    }
+
+    /**
+     * A broken block's drops into {@code p}'s inventory (the direct drops, and the Magnet perk's): what does not fit stays in
+     * the event and drops as usual; a soft pickup sound when anything went in.
+     */
+    public static void intoInventory(ServerPlayer p, BlockDropsEvent e) {
         boolean any = false;
         for (var it = e.getDrops().iterator(); it.hasNext(); ) {
             ItemStack s = it.next().getItem();

@@ -163,8 +163,8 @@ public final class BuildEvents {
     }
 
     /**
-     * A block broken (LOW; WeaponAbilities.broke moves to LOW in a later change, and neither reads the other's work; a
-     * cancelled break never gets here).
+     * A block broken (LOW, after every refusal at NORMAL; WeaponAbilities.broke is LOW too, and neither reads the other's
+     * work; a cancelled break never gets here).
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void breakBlock(BlockEvent.BreakEvent e) {
