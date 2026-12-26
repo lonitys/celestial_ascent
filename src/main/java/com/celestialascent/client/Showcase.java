@@ -9890,6 +9890,7 @@ public final class Showcase {
         c2StarBladeFrames();
         c2BattleaxeFrames();
         c2ArmorPowerFrames();
+        c2WeaponPowerFrames();
         STEPS.add(new Step(10, p -> {
             p.closeContainer();
             if (p.serverLevel().getBlockEntity(C1_STATION) instanceof com.celestialascent.core.station.StationBlockEntity st) st.items.clearContent(); // no drop
@@ -10117,6 +10118,45 @@ public final class Showcase {
             for (var slot : C1_SLOTS) p.setItemSlot(slot, ItemStack.EMPTY);
             c2PerkFramesDone(p);
         });
+    }
+
+    /**
+     * The weapon socket powers' looks, by day, each frame shootable alone: the Storm bolt (the roll forced, as the
+     * showcase forces the Storm weapon's arc) and the Tide wave, each from a hit of an Imperial sword with the splitters
+     * on a still husk north of the player, who then steps aside (first person, so nothing stands before it): the bolt comes down
+     * on the husk from above, the wave runs over it, away from where the player struck.
+     */
+    private static void c2WeaponPowerFrames() {
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> c2PerkStage(p, 0, ItemStack.EMPTY, new double[]{0, -9.5}));
+        step(3, "c2_storm_bolt", 0, 0, CameraType.FIRST_PERSON, p -> {
+            c2Hold(p, "storm_titan");
+            com.celestialascent.evolution.socket.WeaponPowers.alwaysStorm = true;
+            var husk = c2Nearest(p);
+            if (husk != null) husk.hurt(p.damageSources().playerAttack(p), 1); // the bolt comes the next tick, its first flash surely lit until 2 after it
+            cmd(p, "tp @s 3 200 -1 160 -6");
+        });
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            com.celestialascent.evolution.socket.WeaponPowers.alwaysStorm = false;
+            cmd(p, CLEAR);
+            c2PerkStage(p, 0, ItemStack.EMPTY, new double[]{0, -9.5});
+        });
+        step(8, "c2_tide_wave", 0, 0, CameraType.FIRST_PERSON, p -> {
+            c2Hold(p, "tide_titan", "tide_titan");
+            var husk = c2Nearest(p);
+            if (husk != null) husk.hurt(p.damageSources().playerAttack(p), 1);
+            cmd(p, "tp @s 3.8 200 -8.2 118 20");
+        });
+        step(10, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            com.celestialascent.evolution.socket.WeaponPowers.alwaysStorm = false;
+            c2PerkFramesDone(p);
+        });
+    }
+
+    /** An Imperial sword at stage V with these splitters in the player's selected hotbar slot. */
+    private static void c2Hold(ServerPlayer p, String... bosses) {
+        ItemStack sword = c2Socketed(c2Piece(com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.IMPERIAL,
+                com.celestialascent.weapons.WeaponKind.SWORD).get(), 5), bosses);
+        p.getInventory().setItem(p.getInventory().selected, sword);
     }
 
     /**

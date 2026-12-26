@@ -119,17 +119,26 @@ public class StellarAbilities implements ArmorAbility {
         for (LivingEntity e : struck) e.hurt(p.damageSources().indirectMagic(p, p), NOVA_DAMAGE);
         // Then the blind, once every hurt is done: a hoglin's hurt sets its brain's target and the herd's it sees
         // (HoglinAi), so a mob blinded before the next one's hurt would take the player back.
-        for (LivingEntity e : struck) {
-            if (!e.isAlive() || AbilityTargets.boss(e)) continue; // what the nova killed needs nothing more; a boss is never blinded
-            e.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, NOVA_BLIND, 0), p);
-            if (e instanceof Mob m) {
-                m.setData(BLINDED, now + NOVA_BLIND);
-                AbilityTargets.dropTarget(m);
-            }
-        }
+        for (LivingEntity e : struck) blindFor(p, e, NOVA_BLIND); // what the nova killed needs nothing more; a boss is never blinded
         PlayerFx.send(p, Fx2.dome(c, NOVA_RADIUS, 6).height(NOVA_RADIUS * 0.5).material(Fx2.Material.LIGHT).color(NOVA_COLOR).with(Fx2.SPREAD));
         PlayerFx.send(p, Fx2.pool(c, NOVA_RADIUS, 14).inner(NOVA_RADIUS - 1.5).material(Fx2.Material.LIGHT).color(NOVA_COLOR).with(Fx2.SPREAD));
         p.serverLevel().playSound(null, p.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.PLAYERS, 1.2f, 1.6f);
+    }
+
+    /**
+     * The Supernova's blind for {@code ticks} on a living monster that is no boss (a boss is never blinded): Blindness, its
+     * target dropped, and no new target until the blind ends ({@link #blind}, {@link #holdBlind}); a later end already
+     * holding is kept. The Nebula Leviathan's weapon power blinds with it too (evolution.socket.WeaponPowers).
+     */
+    public static void blindFor(ServerPlayer by, LivingEntity e, int ticks) {
+        if (!e.isAlive() || AbilityTargets.boss(e)) return;
+        e.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, ticks, 0), by);
+        if (e instanceof Mob m) {
+            long until = by.level().getGameTime() + ticks;
+            Long held = m.getExistingDataOrNull(BLINDED);
+            m.setData(BLINDED, held == null ? until : Math.max(held, until));
+            AbilityTargets.dropTarget(m);
+        }
     }
 
     /**

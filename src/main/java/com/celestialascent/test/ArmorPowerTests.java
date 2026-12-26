@@ -517,8 +517,8 @@ public final class ArmorPowerTests {
     /**
      * Spec §4.1, decisions B.4 and B.5: copies add up and count at most three times over every worn piece (twelve
      * Sentinel splitters: a 3.75 % ward, not 15 %; five Frost ones: a 3 s slow, not 5 s); a boss's weapon power is a power
-     * of its own, counted from the main hand alone (a held sword's three Sentinel splitters beside the armour's three; what
-     * the weapon power does is the weapon powers' own), the multitool's sockets too. Nine armour powers have hooks; the
+     * of its own, counted from the main hand alone (a held sword's three Sentinel splitters beside the armour's three,
+     * piercing 15 % of a boss as damage, decision B.14), the multitool's sockets too. Nine armour powers have hooks; the
      * Storm's and the Void's are the table's player modifiers.
      */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
@@ -526,6 +526,7 @@ public final class ArmorPowerTests {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
         ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 10.5));
         Husk husk = husk(h, 8, 7);
+        SentinelConstruct boss = Empire.SENTINEL.get().create(h.getLevel());
         try {
             for (ServerPlayer x : List.of(p, q)) Bosses2Tests.hurtable(x);
             String s = "sentinel_construct";
@@ -542,6 +543,8 @@ public final class ArmorPowerTests {
             b = Build.of(p);
             CoreTests.eq(h, 3, b.copies(PowerId.SENTINEL_CONSTRUCT_WEAPON), "the held sword's three: the weapon power");
             CoreTests.eq(h, 3, b.copies(PowerId.SENTINEL_CONSTRUCT_ARMOR), "beside the armour's three, which it takes nothing from");
+            GearScoreTests.near(h, 3 * PowerValues.SENTINEL_PIERCE, Build.percent(p, boss, p.damageSources().playerAttack(p)), 1e-6,
+                    "the sword's pierce: +15 % on a boss");
             BuildTestKit.hold(p, BuildTestKit.sockets(BuildTestKit.at(Weapons.get(SetId.IMPERIAL, WeaponKind.MULTITOOL).get(), 5), s, s, s));
             CoreTests.eq(h, 3, Build.of(p).copies(PowerId.SENTINEL_CONSTRUCT_WEAPON), "a multitool's sockets are weapon powers too");
             for (EquipmentSlot slot : List.of(EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) p.setItemSlot(slot, ItemStack.EMPTY);
@@ -557,6 +560,7 @@ public final class ArmorPowerTests {
                     PowerId.ENDER_COLOSSUS_ARMOR, PowerId.ASTRAL_SERAPH_ARMOR, PowerId.NEBULA_LEVIATHAN_ARMOR, PowerId.SUN_HERALD_ARMOR,
                     PowerId.FIRST_ASCENDANT_ARMOR), hooked, "the armour powers with hooks");
         } finally {
+            boss.discard();
             husk.discard();
             CoreTests.removePlayers(h, p, q);
         }

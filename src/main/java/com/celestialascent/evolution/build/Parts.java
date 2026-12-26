@@ -37,6 +37,7 @@ public final class Parts {
         PERKS.putAll(com.celestialascent.evolution.perk.BattleaxePerks.perks());
         PERKS.putAll(com.celestialascent.evolution.perk.MultitoolPerks.perks());
         POWERS.putAll(com.celestialascent.evolution.socket.ArmorPowers.powers());
+        POWERS.putAll(com.celestialascent.evolution.socket.WeaponPowers.powers());
     }
 
     /** Class-loads the registry (the mod's constructor). */
