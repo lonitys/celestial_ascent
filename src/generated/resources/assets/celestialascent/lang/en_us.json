@@ -160,6 +160,7 @@
   "direction.celestialascent.south_east": "south-east",
   "direction.celestialascent.south_west": "south-west",
   "direction.celestialascent.west": "west",
+  "effect.celestialascent.armor_broken": "Armor Broken",
   "effect.celestialascent.bleeding": "Bleeding",
   "effect.celestialascent.grounded": "Grounded",
   "effect.celestialascent.steadfast": "Steadfastness",

@@ -356,9 +356,11 @@ final class BuildLang {
 
     private static void effectsEn(BiConsumer<String, String> add) {
         add.accept("effect.celestialascent.bleeding", "Bleeding");
+        add.accept("effect.celestialascent.armor_broken", "Armor Broken");
     }
 
     private static void effectsDe(BiConsumer<String, String> de) {
         de.accept("effect.celestialascent.bleeding", "Blutung");
+        de.accept("effect.celestialascent.armor_broken", "Rüstungsbruch");
     }
 }

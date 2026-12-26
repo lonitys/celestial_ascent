@@ -9888,6 +9888,7 @@ public final class Showcase {
         }), null, 0, 0, CameraType.FIRST_PERSON));
         c2BootsFrames();
         c2StarBladeFrames();
+        c2BattleaxeFrames();
         STEPS.add(new Step(10, p -> {
             p.closeContainer();
             if (p.serverLevel().getBlockEntity(C1_STATION) instanceof com.celestialascent.core.station.StationBlockEntity st) st.items.clearContent(); // no drop
@@ -10136,6 +10137,45 @@ public final class Showcase {
         cmd(p, "tp @s 0 202 -8 0 0");
         p.getAbilities().flying = true;
         p.onUpdateAbilities();
+    }
+
+    /**
+     * Quake's shockwave and Whirlwind's spin by day, each on its own ground (c2PerkStage). An Imperial battleaxe at stage IV
+     * with Quake: a final crit marked on the husk 1.5 ahead, then a bare hit of the axe on it; the two husks within 3
+     * blocks of it take the shockwave (red), its front races out from the struck husk's feet and clods of earth fly up.
+     * Its two frames come 4 and 6 ticks after the hit, while the front is on its way (it lasts 7). Then one at stage V
+     * with Whirlwind: a sneaking real swing at the husk ahead; the three round the player take the spin, the wall of dust
+     * turns round its feet; its frames 5 and 9 ticks after. Each from behind the player and above, the view turned off the
+     * struck husk (the player's body would hide the effect's middle): first to the north-west, then to the north-east and
+     * higher. Each frame can be shot alone: the hits and the first view are in steps without a shot.
+     */
+    private static void c2BattleaxeFrames() {
+        Item axe = com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.IMPERIAL, com.celestialascent.weapons.WeaponKind.BATTLEAXE).get();
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> c2PerkStage(p, 25, c2Piece(axe, 4, PerkOption.NONE, PerkOption.NONE, PerkOption.A),
+                new double[]{0, -7.5}, new double[]{-1.8, -8.5}, new double[]{1.8, -8.5}));
+        step(3, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            var struck = c2Nearest(p);
+            if (struck == null) return;
+            com.celestialascent.evolution.build.Build.markCrit(p, struck); // a final crit on it this tick, as CriticalHitEvent marks it
+            struck.hurt(p.damageSources().playerAttack(p), 1);
+            cmd(p, "tp @s 0 200 -6 145 45"); // the view off the struck husk, to the north-west and from above
+        });
+        step(1, "c2_perk_quake", 0, 0, CameraType.THIRD_PERSON_BACK, p -> {});
+        step(2, "c2_perk_quake_2", 0, 0, CameraType.THIRD_PERSON_BACK, p -> cmd(p, "tp @s 0 200 -6 215 50")); // north-east of it
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> c2PerkStage(p, 35,
+                c2Piece(axe, 5, PerkOption.NONE, PerkOption.NONE, PerkOption.NONE, PerkOption.B),
+                new double[]{0, -7.5}, new double[]{-2, -6}, new double[]{2, -6}, new double[]{0, -4}));
+        step(4, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            var target = c2Nearest(p);
+            if (target == null) return;
+            p.setShiftKeyDown(true); // a sneaking swing (its AttackEntityEvent marks it so)
+            p.attack(target);
+            p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
+            cmd(p, "tp @s 0 200 -6 150 45");
+        });
+        step(1, "c2_perk_whirlwind", 0, 0, CameraType.THIRD_PERSON_BACK, p -> {});
+        step(4, "c2_perk_whirlwind_2", 0, 0, CameraType.THIRD_PERSON_BACK, p -> cmd(p, "tp @s 0 200 -6 210 55"));
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, Showcase::c2PerkFramesDone);
     }
 
     // ------------------------------------------------------------------ the Storm Titan (Titans lane)
