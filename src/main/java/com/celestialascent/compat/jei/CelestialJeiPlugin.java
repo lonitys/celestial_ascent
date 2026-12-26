@@ -96,6 +96,7 @@ public final class CelestialJeiPlugin implements IModPlugin {
         stationBlocks().forEach((type, block) -> registration.addRecipeCategories(new StationCategory(gui, type, block)));
         registration.addRecipeCategories(new SummonCategory(gui));
         registration.addRecipeCategories(new AscensionCategory(gui));
+        registration.addRecipeCategories(new SocketsCategory(gui)); // C2: each boss's splitter and its two socket powers
         for (Profession p : professions()) registration.addRecipeCategories(new TradeCategory(gui, p.name(), p.workstation().get()));
     }
 
@@ -110,6 +111,11 @@ public final class CelestialJeiPlugin implements IModPlugin {
         }
         registration.addRecipes(SummonCategory.TYPE, BossSummons.all());
         registration.addRecipes(AscensionCategory.TYPE, AscensionCategory.recipes());
+        // C2: a page for each ladder boss's splitter in a socket; a perk page for each kind of gear, on every piece of it
+        registration.addRecipes(SocketsCategory.TYPE, SocketsLayout.PAGES);
+        for (com.celestialascent.evolution.perk.PerkKind kind : com.celestialascent.evolution.perk.PerkKind.values()) {
+            registration.addItemStackInfo(PerkPages.items(kind).stream().map(ItemStack::new).toList(), PerkPages.page(kind).toArray(Component[]::new));
+        }
         for (Profession p : professions()) registration.addRecipes(TradeCategory.type(p.name()), Professions.displays(p.profession()));
 
         info(registration, Economy.COINS.values().stream().map(c -> new ItemStack(c.get())).toList(), "coins");
@@ -174,6 +180,7 @@ public final class CelestialJeiPlugin implements IModPlugin {
             registration.addRecipeCatalyst(block, AscensionCategory.TYPE);
         }
         registration.addRecipeCatalyst(AscensionItems.SEAL.get(), AscensionCategory.TYPE);
+        stationBlocks().values().forEach(block -> registration.addRecipeCatalyst(block, SocketsCategory.TYPE)); // where splitters go in and out
         for (Profession p : professions()) registration.addRecipeCatalyst(p.workstation().get(), TradeCategory.type(p.name()));
     }
 

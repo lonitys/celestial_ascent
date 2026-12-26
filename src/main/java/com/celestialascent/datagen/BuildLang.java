@@ -25,6 +25,7 @@ final class BuildLang {
         stationEn(add);
         effectsEn(add);
         tooltipEn(add);
+        jeiEn(add);
     }
 
     static void de(BiConsumer<String, String> de) {
@@ -35,6 +36,7 @@ final class BuildLang {
         stationDe(de);
         effectsDe(de);
         tooltipDe(de);
+        jeiDe(de);
     }
 
     // ---- coins (the price and the shortfall come formatted for their reader)
@@ -414,5 +416,33 @@ final class BuildLang {
         de.accept("tooltip.celestialascent.set_name.stellar", "Stellares Set");
         de.accept("tooltip.celestialascent.set_name.void", "Leerenset");
         de.accept("tooltip.celestialascent.set_name.ascendant", "Aufgestiegenes Set");
+    }
+
+    // ---- JEI: the Sockets category (its powers' lines are the tooltip's on_armor and on_weapon) and the perk pages
+
+    private static void jeiEn(BiConsumer<String, String> add) {
+        add.accept("jei.celestialascent.sockets", "Sockets");
+        add.accept("jei.celestialascent.sockets.note", "Sockets open at stages III, IV and V; a power counts at most 3 times");
+        add.accept("jei.celestialascent.info.perks.entry", "%s %s: %s");
+        add.accept("jei.celestialascent.info.perks.helmet", "Helmet perks: from stage II on, every stage brings one of two perks. You choose it at the station of the helmet's set or at the Ascension Altar. It acts while you wear the helmet.");
+        add.accept("jei.celestialascent.info.perks.chestplate", "Chestplate perks: from stage II on, every stage brings one of two perks. You choose it at the station of the chestplate's set or at the Ascension Altar. It acts while you wear the chestplate.");
+        add.accept("jei.celestialascent.info.perks.leggings", "Leggings perks: from stage II on, every stage brings one of two perks. You choose it at the station of the leggings' set or at the Ascension Altar. It acts while you wear the leggings.");
+        add.accept("jei.celestialascent.info.perks.boots", "Boots perks: from stage II on, every stage brings one of two perks. You choose it at the station of the boots' set or at the Ascension Altar. It acts while you wear the boots.");
+        add.accept("jei.celestialascent.info.perks.sword", "Sword perks: from stage II on, every stage brings one of two perks. You choose it at the station of the sword's set or at the Ascension Altar. It acts while you hold the sword in your main hand.");
+        add.accept("jei.celestialascent.info.perks.battleaxe", "Battleaxe perks: from stage II on, every stage brings one of two perks. You choose it at the station of the battleaxe's set or at the Ascension Altar. It acts while you hold the battleaxe in your main hand.");
+        add.accept("jei.celestialascent.info.perks.multitool", "Multitool perks: from stage II on, every stage brings one of two perks. You choose it at the station of the multitool's set or at the Ascension Altar. It acts while you hold the multitool in your main hand.");
+    }
+
+    private static void jeiDe(BiConsumer<String, String> de) {
+        de.accept("jei.celestialascent.sockets", "Sockel");
+        de.accept("jei.celestialascent.sockets.note", "Sockel öffnen sich auf Stufe III, IV und V; eine Kraft zählt höchstens 3-mal");
+        de.accept("jei.celestialascent.info.perks.entry", "%s %s: %s");
+        de.accept("jei.celestialascent.info.perks.helmet", "Perks des Helms: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem der Helm gehört, oder am Aufstiegsaltar. Er wirkt, solange du den Helm trägst.");
+        de.accept("jei.celestialascent.info.perks.chestplate", "Perks des Harnischs: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem der Harnisch gehört, oder am Aufstiegsaltar. Er wirkt, solange du den Harnisch trägst.");
+        de.accept("jei.celestialascent.info.perks.leggings", "Perks des Beinschutzes: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem der Beinschutz gehört, oder am Aufstiegsaltar. Er wirkt, solange du den Beinschutz trägst.");
+        de.accept("jei.celestialascent.info.perks.boots", "Perks der Stiefel: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem die Stiefel gehören, oder am Aufstiegsaltar. Er wirkt, solange du die Stiefel trägst.");
+        de.accept("jei.celestialascent.info.perks.sword", "Perks des Schwerts: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem das Schwert gehört, oder am Aufstiegsaltar. Er wirkt, solange du das Schwert in der Haupthand hältst.");
+        de.accept("jei.celestialascent.info.perks.battleaxe", "Perks der Kampfaxt: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem die Kampfaxt gehört, oder am Aufstiegsaltar. Er wirkt, solange du die Kampfaxt in der Haupthand hältst.");
+        de.accept("jei.celestialascent.info.perks.multitool", "Perks des Multiwerkzeugs: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem das Multiwerkzeug gehört, oder am Aufstiegsaltar. Er wirkt, solange du das Multiwerkzeug in der Haupthand hältst.");
     }
 }
