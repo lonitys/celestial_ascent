@@ -5,6 +5,7 @@ import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
+import com.celestialascent.boss.BossAttack;
 import com.celestialascent.boss.BossHazardDamage;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
@@ -23,10 +24,12 @@ import com.celestialascent.evolution.socket.PowerValues;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.Weapons;
 import com.celestialascent.zenith.ZenithFallDamage;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -50,13 +53,16 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -97,6 +103,20 @@ public final class ArmorPowerTests {
             h.assertTrue(p.hurt(p.damageSources().arrow(arrow, archer), 1), "the arrow lands");
             arrow.discard();
             h.assertFalse(archer.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "an arrow is no blow: its shooter is not slowed");
+            husk.removeAllEffects();
+            p.invulnerableTime = 0;
+            Bosses2Tests.raiseShield(h, p, husk);
+            float before = p.getHealth();
+            p.hurt(p.damageSources().mobAttack(husk), 1);
+            CoreTests.eq(h, before, p.getHealth(), "the shield blocked the blow whole");
+            h.assertFalse(husk.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "a blocked blow did not land: its attacker is left alone");
+            p.stopUsingItem();
+            p.invulnerableTime = 0;
+            p.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(4);
+            p.setAbsorptionAmount(4);
+            p.hurt(p.damageSources().mobAttack(husk), 1);
+            h.assertTrue(p.getHealth() == before && p.getAbsorptionAmount() < 4, "the absorption took the blow whole");
+            h.assertTrue(husk.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "a blow the absorption took landed: its attacker is slowed");
         } finally {
             husk.discard();
             archer.discard();
@@ -188,6 +208,15 @@ public final class ArmorPowerTests {
             p.invulnerableTime = 0;
             h.assertTrue(boss.strike(p, 1), "the boss's blow lands");
             CoreTests.eq(h, 2 * PowerValues.MAGMA_ARMOR_SECONDS * 20, boss.getRemainingFireTicks(), "fire reaches a boss");
+            boss.clearFire();
+            husk.clearFire();
+            p.invulnerableTime = 0;
+            h.assertTrue(boss.strikeHazard(p, 1), "the boss's hazard lands");
+            h.assertTrue(boss.getRemainingFireTicks() <= 0, "a hazard is no blow of its boss: it does not burn it");
+            p.invulnerableTime = 0;
+            Bosses2Tests.raiseShield(h, p, husk);
+            p.hurt(p.damageSources().mobAttack(husk), 1);
+            h.assertTrue(husk.getRemainingFireTicks() <= 0, "a blocked blow did not land: its attacker is left alone");
         } finally {
             husk.discard();
             burning.discard();
@@ -227,7 +256,9 @@ public final class ArmorPowerTests {
      * 30 % of 200; one: about 10 %), rolled once per projectile (its next impact keeps the answer, with no second step); a
      * dodge cancels the impact and steps the wearer 2 blocks sideways, across the flight, with its look (an arc in the
      * Colossus's colour); a dodged homing bullet bursts, an undodged one is left to its hit; with walls on both sides there
-     * is no safe step, so no dodge; inside a warning zone no dodge either (B.15). The wearer's random is seeded.
+     * is no safe step, so no dodge; never through a fence, never into a warning zone (with one on one side always to the
+     * other, with one on both none), never for a glider; a refused side never moves the wearer; inside a warning zone no
+     * dodge either (B.15), a kept one neither. The wearer's random is seeded.
      */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
     public static void colossusArmorDodgesProjectilesWithAStep(GameTestHelper h) {
@@ -290,7 +321,43 @@ public final class ArmorPowerTests {
                 h.setBlock(new BlockPos(8, y, 6), Blocks.AIR);
                 h.setBlock(new BlockPos(8, y, 10), Blocks.AIR);
             }
+            // a fence on one side (half a block over the ground, under the eyes): never through it
+            h.setBlock(new BlockPos(8, 2, 9), Blocks.OAK_FENCE);
+            int[] fenced = sides(h, p, archer, start);
+            h.assertTrue(fenced[0] > 0 && fenced[1] == 0, "a fence to the south: every step goes north: " + Arrays.toString(fenced));
+            h.setBlock(new BlockPos(8, 2, 9), Blocks.AIR);
+            // a warning zone on one side, then on both, the wearer in neither
+            WarningZone south = Fx.warn(h.getLevel(), Telegraph.circle(start.add(0, 0, ArmorPowers.DODGE_STEP), 1), 40, 0xFFFFFF);
+            int[] warned = sides(h, p, archer, start);
+            h.assertTrue(warned[0] > 0 && warned[1] == 0, "a warning zone to the south: every step goes north: " + Arrays.toString(warned));
+            WarningZone north = Fx.warn(h.getLevel(), Telegraph.circle(start.add(0, 0, -ArmorPowers.DODGE_STEP), 1), 40, 0xFFFFFF);
+            CoreTests.eq(h, "[0, 0]", Arrays.toString(sides(h, p, archer, start)), "warning zones on both sides: no dodge");
+            GearScoreTests.near(h, 0, p.position().distanceTo(start), 1e-6, "and the wearer has not moved");
+            south.discard();
+            north.discard();
+            // water on both sides: no room to land there, and the refused sides never move the wearer (no position packet)
+            h.setBlock(new BlockPos(8, 2, 6), Blocks.WATER);
+            h.setBlock(new BlockPos(8, 2, 10), Blocks.WATER);
+            int packets = positionPackets(p);
+            CoreTests.eq(h, "[0, 0]", Arrays.toString(sides(h, p, archer, start)), "water on both sides: no dodge");
+            CoreTests.eq(h, packets, positionPackets(p), "refused sides send the wearer nowhere");
+            h.setBlock(new BlockPos(8, 2, 6), Blocks.AIR);
+            h.setBlock(new BlockPos(8, 2, 10), Blocks.AIR);
+            p.startFallFlying();
+            CoreTests.eq(h, "[0, 0]", Arrays.toString(sides(h, p, archer, start)), "a glider: no step, no dodge");
+            p.stopFallFlying();
+            h.assertTrue(sides(h, p, archer, start)[0] > 0, "on its feet again: it dodges");
+            Projectile kept = null;
+            for (int i = 0; i < 1000 && kept == null; i++) {
+                Projectile shot = shot(h, archer, start, false);
+                if (impact(shot, p).isCanceled()) kept = shot;
+                else shot.discard();
+            }
+            h.assertTrue(kept != null, "a dodged projectile");
+            p.teleportTo(start.x, start.y, start.z);
             Fx.warn(h.getLevel(), Telegraph.circle(start, 2), 40, 0xFFFFFF);
+            h.assertFalse(impact(kept, p).isCanceled(), "a dodge kept from before gives way to a warning zone");
+            kept.discard();
             int zoned = 0;
             for (int i = 0; i < 100; i++) {
                 Projectile shot = shot(h, archer, start, false);
@@ -336,8 +403,11 @@ public final class ArmorPowerTests {
      * 15 % (three count); a boss's blow may be dodged, never its hazard, an arrow, magic or a fixed cost (starvation, the
      * Zenith's fall rescue); a dodge sends the mist; a respawn forgets the roll (the same source is rolled again). Never
      * inside a warning zone, the roll forced to dodge: a boss's zone shown over the wearer bars it, and so does that zone
-     * just after its impact (it discards itself on its impact tick: the boss's record keeps it 2 ticks), and past those 2
-     * ticks the forced roll dodges again. Seeded; the cleanup runs however the test ends.
+     * just after its impact (it discards itself on its impact tick: the boss's record keeps it 2 ticks), at any height over
+     * it, and past those 2 ticks the forced roll dodges again (SentinelConstructTests.chargeRuns: a real attack's zone
+     * until its recovery). A hit inside another hit's listener never makes the outer one roll again. A dodged blow of a
+     * boss's move counts for that move's further tries of 10 ticks, with one mist, but never in a zone and never for the
+     * next move. Seeded; the cleanup runs however the test ends.
      */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
     public static void nebulaArmorDodgesBlowsOncePerHit(GameTestHelper h) {
@@ -386,13 +456,19 @@ public final class ArmorPowerTests {
         CoreTests.eq(h, before, p.getHealth(), "and no health lost");
         NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(p, false));
         reseed(p, three, false);
-        h.assertFalse(p.isInvulnerableTo(dodged), "after a respawn the same source is rolled again (and this roll misses)");
+        DamageSource missed = dodged;
+        h.assertFalse(p.isInvulnerableTo(missed), "after a respawn the same source is rolled again (and this roll misses)");
         reseed(p, three, true);
         h.assertTrue(p.isInvulnerableTo(boss.damageSources().mobAttack(boss)), "the roll forced: a boss's blow outside its zones is dodged");
         boss.telegraph(Telegraph.circle(p.position(), 2), boss.stageColor(), 3);
         h.assertTrue(ArmorPowers.inWarningZone(p), "the wearer stands in the boss's warning zone");
         reseed(p, three, true);
         h.assertFalse(p.isInvulnerableTo(boss.damageSources().mobAttack(boss)), "inside its warning zone: never, the roll forced");
+        Vec3 stood = p.position();
+        p.teleportTo(stood.x, stood.y + 4, stood.z);
+        reseed(p, three, true);
+        h.assertFalse(p.isInvulnerableTo(boss.damageSources().mobAttack(boss)), "4 blocks over it: never either (a blow may strike its column)");
+        p.teleportTo(stood.x, stood.y, stood.z);
         CoreTests.eq(h, 0, dodges(h, p, () -> boss.damageSources().mobAttack(boss), 300), "never inside the zone");
         h.runAfterDelay(4, () -> {
             h.assertTrue(h.getLevel().getEntitiesOfClass(WarningZone.class, p.getBoundingBox().inflate(4)).isEmpty(), "the zone is gone (its impact came)");
@@ -403,6 +479,78 @@ public final class ArmorPowerTests {
         h.runAfterDelay(9, () -> {
             reseed(p, three, true);
             h.assertTrue(p.isInvulnerableTo(boss.damageSources().mobAttack(boss)), "past its impact's 2 ticks: dodged again");
+            reseed(p, three, true);
+            h.assertTrue(p.isInvulnerableTo(missed), "a source that missed ticks ago is rolled again: no answer is held past its tick");
+            // a hit inside another hit: the outer one, missed by its roll, keeps that answer (a second roll would dodge it)
+            float[] afterInner = {0};
+            Husk other = husk(h, 6, 7);
+            DamageSource outer = p.damageSources().mobAttack(husk);
+            Consumer<LivingIncomingDamageEvent> nested = e -> {
+                if (e.getSource() != outer) return;
+                reseed(p, three, false);
+                p.hurt(p.damageSources().mobAttack(other), 1);
+                afterInner[0] = p.getHealth();
+                reseed(p, three, true);
+            };
+            NeoForge.EVENT_BUS.addListener(LivingIncomingDamageEvent.class, nested);
+            try {
+                p.setHealth(p.getMaxHealth());
+                p.invulnerableTime = 0;
+                reseed(p, three, false);
+                h.assertTrue(p.hurt(outer, 8), "the outer hit lands");
+            } finally {
+                NeoForge.EVENT_BUS.unregister(nested);
+                other.discard();
+            }
+            h.assertTrue(afterInner[0] < p.getMaxHealth() && p.getHealth() < afterInner[0], "both took health: the inner to " + afterInner[0]
+                    + ", the outer to " + p.getHealth());
+            // one dodge counts for a boss's move and its target: the move reads it as swallowed and strikes again
+            p.setHealth(p.getMaxHealth());
+            boss.forceAttack(BossAttack.of("test_blows").windup(1).active(20).recovery(5).noAnimation(), p); // it stands still: its run never ends
+            PlayerFx.Sent earlier = PlayerFx.sentBy(p).getLast();
+            p.invulnerableTime = 0; // before every blow here: one refused is dodged, not swallowed
+            reseed(p, three, true);
+            h.assertFalse(boss.strike(p, 1), "the move's blow is dodged");
+            PlayerFx.Sent mist = PlayerFx.sentBy(p).getLast();
+            h.assertTrue(mist != earlier && mist.spec().material() == Fx2.Material.NEBULA, "with its mist");
+            for (int i = 0; i < 3; i++) {
+                p.invulnerableTime = 0;
+                reseed(p, three, false);
+                h.assertFalse(boss.strike(p, 1), "tried again: the same dodge");
+            }
+            h.assertTrue(PlayerFx.sentBy(p).getLast() == mist, "one dodge, one mist");
+            boss.telegraph(Telegraph.circle(p.position(), 2), boss.stageColor(), 3);
+            p.invulnerableTime = 0;
+            h.assertTrue(boss.strike(p, 1), "never in a zone the move shows, the dodge kept");
+            boss.forceAttack(BossAttack.of("test_blows").windup(1).active(20).recovery(5).noAnimation(), p); // the first cut short: its zone bars no more
+            p.invulnerableTime = 0;
+            reseed(p, three, false);
+            h.assertTrue(boss.strike(p, 1), "another move's blow is rolled anew (and this roll misses)");
+            p.invulnerableTime = 0;
+            reseed(p, three, true);
+            h.assertFalse(boss.strike(p, 1), "and may be dodged itself");
+        });
+        h.runAfterDelay(9 + ArmorPowers.DODGE_HOLDS, () -> {
+            p.invulnerableTime = 0;
+            reseed(p, three, false);
+            h.assertFalse(boss.strike(p, 1), "10 ticks later: still the same dodge");
+        });
+        h.runAfterDelay(10 + ArmorPowers.DODGE_HOLDS, () -> {
+            p.invulnerableTime = 0;
+            reseed(p, three, false);
+            h.assertTrue(boss.strike(p, 1), "past them the move's next blow is rolled anew (and this roll misses)");
+            boss.telegraph(Telegraph.circle(p.position(), 2), boss.stageColor(), 2);
+        });
+        // its zone's hit came more than 20 ticks ago, but its attack still runs: the record stays, a newer zone's shown after it
+        h.runAfterDelay(36 + ArmorPowers.DODGE_HOLDS, () -> {
+            boss.telegraph(Telegraph.circle(h.absoluteVec(new Vec3(12.5, 2, 2.5)), 1), boss.stageColor(), 2);
+            p.invulnerableTime = 0;
+            reseed(p, three, true);
+            h.assertTrue(boss.strike(p, 1), "while its attack runs a zone bars the dodge however long ago its impact came");
+            boss.forceAttack(BossAttack.of("test_blows").windup(1).active(20).recovery(5).noAnimation(), p);
+            p.invulnerableTime = 0;
+            reseed(p, three, true);
+            h.assertFalse(boss.strike(p, 1), "that attack cut short: its zone bars nothing any more");
             h.succeed();
         });
     }
@@ -633,6 +781,44 @@ public final class ArmorPowerTests {
             if (first) n++;
         }
         return n;
+    }
+
+    /**
+     * The dodges among 100 fresh arrows flying east at the wearer on {@code start}: {those with a step north, south}, the
+     * wearer put back after each.
+     */
+    private static int[] sides(GameTestHelper h, ServerPlayer p, LivingEntity archer, Vec3 start) {
+        int[] n = {0, 0};
+        for (int i = 0; i < 100; i++) {
+            Projectile shot = shot(h, archer, start, false);
+            if (impact(shot, p).isCanceled()) {
+                n[p.getZ() < start.z ? 0 : 1]++;
+                p.teleportTo(start.x, start.y, start.z);
+            }
+            shot.discard();
+        }
+        return n;
+    }
+
+    /** How many position packets (a teleport's) the player was sent (its connection keeps every packet). */
+    private static int positionPackets(ServerPlayer p) {
+        return (int) ((EmbeddedChannel) p.connection.getConnection().channel()).outboundMessages().stream()
+                .filter(m -> m instanceof ClientboundPlayerPositionPacket).count();
+    }
+
+    /** How many of the Nebula's mists are among the player's last effects (its dodges). */
+    static int mists(ServerPlayer p) {
+        return (int) PlayerFx.sentBy(p).stream().filter(s -> s.spec().kind() == Fx2.Kind.POOL && s.spec().material() == Fx2.Material.NEBULA).count();
+    }
+
+    /** Three Nebula Leviathan splitters worn: its dodge at the cap. */
+    static void wearNebula(ServerPlayer p) {
+        BuildTestKit.wear(p, socketed(Empire.HELMET.get(), "nebula_leviathan", "nebula_leviathan", "nebula_leviathan"));
+    }
+
+    /** {@link #reseed}: the next blow at a wearer of three Nebula splitters is dodged, where a dodge works at all. */
+    static void forceDodge(ServerPlayer p) {
+        reseed(p, 3 * PowerValues.NEBULA_DODGE, true);
     }
 
     /** Seeds the player's random so that its next roll against {@code chance} dodges ({@code dodge}) or misses. */

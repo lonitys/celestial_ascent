@@ -271,10 +271,47 @@ public final class SentinelConstructTests {
         });
     }
 
+    /**
+     * The charge rams its target. Its target wears three Nebula splitters, every roll of the dodge forced to come up: the
+     * line's zone goes at the impact, the ram arrives at least 3 ticks later and still lands at its first try, with no mist
+     * (ruling B.19: a dodge never works against what a warning zone announced). The zone bars the dodge into the
+     * recovery's third tick (its first and the 2 ticks of grace); on the next one a blow nothing announced is dodged again.
+     */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)
     public static void chargeRuns(GameTestHelper h) {
-        attackRuns(h, "charge", 1, FAR, false, true, null, (b, p) ->
-                h.assertTrue(b.getZ() < h.absoluteVec(Vec3.atBottomCenterOf(ON)).z - 5, "it rammed toward its target, at z " + b.getZ()));
+        SentinelConstruct[] boss = {null};
+        int[] missed = {0};
+        long[] hitAt = {-1}, over = {-1};
+        h.onEachTick(() -> {
+            if (boss[0] == null || !(boss[0].getTarget() instanceof ServerPlayer p)) return;
+            ArmorPowerTests.forceDodge(p);
+            if (hitAt[0] < 0 && p.getLastDamageSource() != null && p.getLastDamageSource().getEntity() == boss[0]) hitAt[0] = h.getTick();
+            if (over[0] < 0 && boss[0].inRecovery()) { // seen on the last active tick: the recovery's first comes next
+                over[0] = h.getTick();
+                long arrived = hitAt[0] - (START + 1 + boss[0].attack("charge").impactTick());
+                h.assertTrue(hitAt[0] > 0 && arrived >= 3, "the ram hit its target 3 ticks or more after its zone went: " + arrived);
+                CoreTests.eq(h, missed[0], boss[0].swallowedStrikes(), "at its first try, the dodge's roll forced");
+                CoreTests.eq(h, 0, ArmorPowerTests.mists(p), "with no mist");
+            }
+            long since = over[0] < 0 ? -1 : h.getTick() - over[0];
+            if (since == 3) {
+                p.invulnerableTime = 0;
+                h.assertTrue(boss[0].strike(p, 1), "the recovery's third tick, the grace's last: still barred");
+            } else if (since == 4) {
+                p.invulnerableTime = 0;
+                ArmorPowerTests.forceDodge(p);
+                h.assertFalse(boss[0].strike(p, 1), "past the grace: a blow nothing announced is dodged");
+                CoreTests.eq(h, 1, ArmorPowerTests.mists(p), "in the mist");
+            }
+        });
+        attackRuns(h, "charge", 1, FAR, false, true, b -> {
+            ArmorPowerTests.wearNebula((ServerPlayer) b.getTarget());
+            missed[0] = b.swallowedStrikes();
+            boss[0] = b;
+        }, (b, p) -> {
+            h.assertTrue(b.getZ() < h.absoluteVec(Vec3.atBottomCenterOf(ON)).z - 5, "it rammed toward its target, at z " + b.getZ());
+            CoreTests.eq(h, 1, ArmorPowerTests.mists(p), "one dodge, after the ram");
+        });
     }
 
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = ATTACKS)

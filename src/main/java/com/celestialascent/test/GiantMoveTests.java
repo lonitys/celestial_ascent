@@ -245,7 +245,8 @@ public final class GiantMoveTests {
      * the target (8 from it toward C, 5 up) the tick before the attack, where his flight would bring him, so the first
      * line runs from over the seam inside island 1. A player under a line takes 18 once a line (the target, where the
      * first two meet, twice: 36, within R2); one on island 4, under none, nothing; a flier 8 over the second line takes
-     * it (each cut's column reaches up his body, 15 over the floor here), one 16 over it, above that, nothing; he ends
+     * it (each cut's column reaches up his body, 15 over the floor here), so does one beside it whose Nebula dodge is
+     * forced to come up (ruling B.19), one 16 over it, above that, nothing; he ends
      * over island 2's centre, 5 above its floor.
      * <p>Then the giant grasp, begun as he hovers over the seam between islands 2 and 3: its centre is not that seam but
      * island 2's floor nearest it, a block inside its edge (its ring drawn there), and its pull runs toward it across the
@@ -268,12 +269,16 @@ public final class GiantMoveTests {
         ServerPlayer low = AscendantKitTests.victim(h, new Vec3(12.5, 2, 8.5));
         ServerPlayer high = AscendantKitTests.victim(h, new Vec3(13.5, 2, 8.5));
         ServerPlayer edge = AscendantKitTests.victim(h, new Vec3(14.5, 2, 8.5));
-        for (ServerPlayer p : List.of(low, high)) {
+        ServerPlayer dodger = AscendantKitTests.victim(h, new Vec3(7.5, 2, 8.5));
+        for (ServerPlayer p : List.of(low, high, dodger)) {
             p.getAbilities().mayfly = true;
             p.getAbilities().flying = true;
             p.onUpdateAbilities();
         }
         AscendantKitTests.target(h, k, target);
+        ArmorPowerTests.wearNebula(dodger);
+        h.onEachTick(() -> ArmorPowerTests.forceDodge(dodger));
+        float[] onDodger = TrialArenaMechanicsTests.tracker(h, k, dodger);
         float[] onTarget = TrialArenaMechanicsTests.tracker(h, k, target);
         float[] on2 = TrialArenaMechanicsTests.tracker(h, k, onSecond);
         float[] on3 = TrialArenaMechanicsTests.tracker(h, k, onThird);
@@ -288,6 +293,7 @@ public final class GiantMoveTests {
             onThird.teleportTo(level, mid.x, mid.y, mid.z, 0, 0);
             aside.teleportTo(level, c.getX() + 0.5, c.getY(), c.getZ() - 17.5, 0, 0);      // island 4
             low.teleportTo(level, c.getX() + 0.5, c.getY() + 8, c.getZ() + 6.5, 0, 0);     // 8 over the second line
+            dodger.teleportTo(level, c.getX() + 0.5, c.getY() + 8, c.getZ() + 6.5, 0, 0);  // beside the first flier
             high.teleportTo(level, c.getX() + 0.5, c.getY() + 16, c.getZ() + 6.5, 0, 0);   // 16 over it, above its column
             edge.teleportTo(level, c.getX() + 3.5, c.getY(), c.getZ() - 17.5, 0, 0);       // island 4, until the grasp
         });
@@ -306,6 +312,8 @@ public final class GiantMoveTests {
             AscendantKitTests.near(h, 0, onAside[0], "nobody under no line");
             AscendantKitTests.near(h, AscendantDamage.BLINK_GIANT, onLow[0], "a flier 8 over the second line: its column reaches up his body");
             AscendantKitTests.near(h, 0, onHigh[0], "a flier 16 over the second line, above its column's 15");
+            h.assertTrue(onDodger[0] > 0 && ArmorPowerTests.mists(dodger) == 0, "a flier 8 over the line with the Nebula's dodge, its roll forced:"
+                    + " the line's zone bars it at any height: " + onDodger[0]);
             AscendedMoveTests.struckBy(h, onThird, false, "the blink's cut");
             h.assertTrue(k.position().distanceTo(islandTwo.add(0, 5, 0)) < 0.01, "over island 2's centre at the end: " + k.position().subtract(Vec3.atLowerCornerOf(c)));
             Vec3 over = floor.add(ZenithArena.islandCentre(2).x, FinaleMotion.HOVER_HEIGHT, 0.5); // over the seam between islands 2 and 3

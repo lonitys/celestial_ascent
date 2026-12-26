@@ -200,6 +200,15 @@ public final class Telegraph {
         };
     }
 
+    /**
+     * Whether a point lies over or under the zone: inside the outline ({@link #contains}'s), whatever its height. No hit
+     * test of the zone's own: a player's dodge asks it (CelestialBoss#zoneCovers), as a blow may strike the zone's whole
+     * column.
+     */
+    public boolean containsFlat(Vec3 p) {
+        return contains(new Vec3(p.x, origin.y, p.z));
+    }
+
     private static double sq(double v) {
         return v * v;
     }

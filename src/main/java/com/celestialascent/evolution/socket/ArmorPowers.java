@@ -13,12 +13,15 @@ import com.celestialascent.core.Fx2;
 import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.evolution.build.Build;
 import com.celestialascent.stars.Stars;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -26,17 +29,20 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
-import net.minecraft.world.level.ClipContext;
-import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.attachment.AttachmentType;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -48,7 +54,7 @@ import java.util.function.Supplier;
  * that count (decision B.5). The Storm Titan's speed, the Void Sovereign's health and the First Ascendant's health and
  * speed are the table's player modifiers (PowerId.playerModifiers, answer Q1), so the Storm and the Void have no entry
  * here. A power never slows a boss; fire may burn one (spec §4.3). A dodge (the Nebula's, the Colossus's) is rolled once
- * per hit and never lets a boss hazard or a fixed cost miss (decision B.15).
+ * per hit and never lets a boss hazard, a fixed cost or what a warning zone announced miss (decision B.15).
  */
 public final class ArmorPowers {
     private ArmorPowers() {}
@@ -57,16 +63,31 @@ public final class ArmorPowers {
     public static final double DODGE_STEP = 2;
     /** The Nebula's mist and the Colossus's step: how long each look lasts, in ticks (PlayerFx.MAX_LIFE at most). */
     public static final int MIST_TICKS = 16, STEP_TICKS = 12;
-    /** How long after a boss zone's impact its area still bars a dodge, in ticks (its delayed hits land after it is gone). */
+    /**
+     * How long a boss's zone still bars a dodge past its impact and past its attack's active part, whichever came later, in
+     * ticks (its delayed hits land after it is gone: {@link CelestialBoss#zoneCovers}).
+     */
     public static final int ZONE_GRACE = 2;
+    /**
+     * How long a dodged blow of a boss counts for the same attack's further tries of it, in ticks: as long as the damage
+     * immunity of a hit that landed would have swallowed them.
+     */
+    public static final int DODGE_HOLDS = 10;
 
     /** Each wearer's last heal by the Tide Titan's and by the Sun Herald's power. */
     private static final PlayerStamps TIDE_HEALED = new PlayerStamps(), HERALD_HEALED = new PlayerStamps();
 
-    /** A wearer's last Nebula roll: the hit's source and tick, and the answer (vanilla asks invulnerableTo more than once a hit). */
-    private record Roll(DamageSource source, long tick, boolean dodged) {}
+    /**
+     * Each wearer's Nebula answers of this tick, one a hit (its damage source, by identity): vanilla asks invulnerableTo more
+     * than once a hit, and a hit another hit's listener deals in between never makes the outer one roll again. Emptied at
+     * the end of every tick, so it holds no attacker past it.
+     */
+    private static final Map<UUID, Map<DamageSource, Boolean>> NEBULA_ROLLS = new HashMap<>();
 
-    private static final Map<UUID, Roll> NEBULA_ROLLS = new HashMap<>();
+    /** The last blow of a boss a wearer dodged: the boss (its entity id), its attack run ({@link CelestialBoss#attackRun}), when. */
+    private record Dodged(int boss, int run, long at) {}
+
+    private static final Map<UUID, Dodged> BOSS_DODGED = new HashMap<>();
 
     /**
      * On a projectile: each wearer it reached and whether that wearer dodged it. A dodged projectile flies on and may reach
@@ -77,7 +98,11 @@ public final class ArmorPowers {
             () -> AttachmentType.<Map<UUID, Boolean>>builder(() -> new HashMap<>()).build());
 
     static {
-        Build.onForget(NEBULA_ROLLS::remove);
+        Build.onForget(id -> {
+            NEBULA_ROLLS.remove(id);
+            BOSS_DODGED.remove(id);
+        });
+        NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, e -> NEBULA_ROLLS.clear());
     }
 
     /** The armour powers that have hooks. */
@@ -86,7 +111,7 @@ public final class ArmorPowers {
         out.put(PowerId.FROST_TITAN_ARMOR, new SocketPower() {
             @Override
             public void postDamage(ServerPlayer p, LivingDamageEvent.Post e, int n) {
-                LivingEntity a = attacker(p, e.getSource());
+                LivingEntity a = attacker(p, e);
                 if (a != null && !AbilityTargets.boss(a)) { // never a boss (decision B.12)
                     a.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, PowerValues.FROST_ARMOR_TICKS * n, 0), p);
                 }
@@ -101,7 +126,7 @@ public final class ArmorPowers {
         out.put(PowerId.MAGMA_TITAN_ARMOR, new SocketPower() {
             @Override
             public void postDamage(ServerPlayer p, LivingDamageEvent.Post e, int n) {
-                LivingEntity a = attacker(p, e.getSource());
+                LivingEntity a = attacker(p, e);
                 if (a != null && !a.fireImmune()) a.igniteForSeconds(PowerValues.MAGMA_ARMOR_SECONDS * n); // a boss too (spec §4.3)
             }
         });
@@ -115,12 +140,15 @@ public final class ArmorPowers {
             @Override
             public void projectileImpact(ServerPlayer p, ProjectileImpactEvent e, int n) {
                 Projectile shot = e.getProjectile();
-                if (e.isCanceled() || shot.getOwner() == p || inWarningZone(p)) return; // never in a warning zone (B.15)
+                if (e.isCanceled() || shot.getOwner() == p) return;
                 Map<UUID, Boolean> rolls = shot.getData(DODGES);
                 Boolean dodged = rolls.get(p.getUUID());
+                // Never in a warning zone (B.15), a dodge kept from an earlier impact neither; the zones are looked for last.
                 if (dodged == null) {
-                    dodged = p.getRandom().nextFloat() < PowerValues.COLOSSUS_DODGE * n && step(p, shot);
+                    dodged = p.getRandom().nextFloat() < PowerValues.COLOSSUS_DODGE * n && !inWarningZone(p) && step(p, shot);
                     rolls.put(p.getUUID(), dodged);
+                } else if (dodged && inWarningZone(p)) {
+                    return;
                 }
                 if (!dodged) return;
                 e.setCanceled(true);
@@ -144,13 +172,19 @@ public final class ArmorPowers {
             @Override
             public boolean invulnerableTo(ServerPlayer p, DamageSource source, int n) {
                 if (!dodgeable(p, source)) return false;
-                long now = p.level().getGameTime();
-                Roll last = NEBULA_ROLLS.get(p.getUUID());
-                if (last != null && last.source() == source && last.tick() == now) return last.dodged();
-                // never in a warning zone (B.15); asked once a hit, the answer kept with the roll
-                boolean dodged = !inWarningZone(p) && p.getRandom().nextFloat() < PowerValues.NEBULA_DODGE * n;
-                NEBULA_ROLLS.put(p.getUUID(), new Roll(source, now, dodged));
-                if (dodged) mist(p);
+                Map<DamageSource, Boolean> rolls = NEBULA_ROLLS.computeIfAbsent(p.getUUID(), id -> new IdentityHashMap<>());
+                Boolean answered = rolls.get(source);
+                if (answered != null) return answered;
+                boolean again = triesAgain(p, source);
+                // never in a warning zone (B.15): looked for last, only for a blow that would miss
+                boolean dodged = (again || p.getRandom().nextFloat() < PowerValues.NEBULA_DODGE * n) && !inWarningZone(p);
+                rolls.put(source, dodged);
+                if (dodged && !again) {
+                    if (source.getEntity() instanceof CelestialBoss b) {
+                        BOSS_DODGED.put(p.getUUID(), new Dodged(b.getId(), b.attackRun(), p.level().getGameTime()));
+                    }
+                    mist(p);
+                }
                 return dodged;
             }
         });
@@ -169,8 +203,26 @@ public final class ArmorPowers {
         return out;
     }
 
-    /** The living attacker of a blow (it dealt the hit itself: no projectile's shooter), or null; never the wearer. */
-    private static @Nullable LivingEntity attacker(ServerPlayer p, DamageSource src) {
+    /**
+     * Whether a boss's blow is the one the wearer dodged, tried again: a move that marks its target only once its strike
+     * landed reads a dodged blow as swallowed and strikes again on its next ticks. One dodge counts for that move and that
+     * wearer: the same boss's same attack run within {@link #DODGE_HOLDS} ticks. A blow of no attack is always a new one.
+     */
+    private static boolean triesAgain(ServerPlayer p, DamageSource src) {
+        Dodged last = BOSS_DODGED.get(p.getUUID());
+        return last != null && last.run() != 0 && src.getEntity() instanceof CelestialBoss b && b.getId() == last.boss()
+                && b.attackRun() == last.run() && p.level().getGameTime() - last.at() <= DODGE_HOLDS;
+    }
+
+    /**
+     * The living attacker of a blow that landed (it dealt the hit itself: no projectile's shooter), or null; never the
+     * wearer. A boss's hazard ({@link BossHazardDamage}) names its boss but is no blow of it, and a hit a shield blocked
+     * whole did not land; one the wearer's absorption took did, as for vanilla's Thorns.
+     */
+    private static @Nullable LivingEntity attacker(ServerPlayer p, LivingDamageEvent.Post e) {
+        DamageSource src = e.getSource();
+        if (src.is(BossHazardDamage.TYPE)) return null;
+        if (e.getNewDamage() <= 0 && e.getReduction(DamageContainer.Reduction.ABSORPTION) <= 0) return null;
         return src.getEntity() instanceof LivingEntity a && a != p && src.getDirectEntity() == a && a.isAlive() ? a : null;
     }
 
@@ -205,20 +257,27 @@ public final class ArmorPowers {
         return src.getEntity() instanceof LivingEntity a && a != p && src.getDirectEntity() == a;
     }
 
-    /**
-     * Whether the wearer stands in a warning zone this tick, where no dodge works (decision B.15, the coordinator's ruling):
-     * a zone shown now whose area covers it (any boss's, an arena's), or a boss's zone whose impact came at most
-     * {@link #ZONE_GRACE} ticks ago (a zone discards itself on its impact tick, before the delayed hits it announced land:
-     * CelestialBoss.zoneCovers keeps the record). A blow or a projectile nothing announced may still be dodged. Both scans
-     * reach Telegraph.MAX_REACH (a zone's farthest edge from its origin; a boss's zones lie in its arena); the Nebula asks
-     * once a hit (its roll's memo keeps the answer).
-     */
+    /** {@link #inWarningZone(ServerPlayer, Vec3)} where the wearer stands. */
     public static boolean inWarningZone(ServerPlayer p) {
-        Vec3 at = p.position();
-        for (WarningZone z : p.level().getEntitiesOfClass(WarningZone.class, p.getBoundingBox().inflate(Telegraph.MAX_REACH))) {
-            if (z.telegraph().contains(at)) return true;
+        return inWarningZone(p, p.position());
+    }
+
+    /**
+     * Whether {@code at} lies in a warning zone this tick, where no dodge works and none steps to (decision B.15, the
+     * coordinator's rulings): a zone shown now (any boss's, an arena's), or a boss's zone whose impact has come, until its
+     * attack's recovery begins (or the attack ends) and {@link #ZONE_GRACE} ticks more: a zone discards itself on its
+     * impact tick, before all it announced has struck (CelestialBoss.zoneCovers keeps the record). By its outline alone,
+     * at any height, as some blows strike a zone's whole column. So a dodge never works against what a zone announced; now
+     * and then one is refused that nothing announced (a blow high over a zone, a sweep's part already passed): the safe
+     * side. A blow or a projectile nothing announced may still be dodged. Both scans reach Telegraph.MAX_REACH (a zone's
+     * farthest edge from its origin; a boss's zones lie in its arena); a dodge asks only once its roll came up.
+     */
+    public static boolean inWarningZone(ServerPlayer p, Vec3 at) {
+        AABB reach = new AABB(at, at).inflate(Telegraph.MAX_REACH);
+        for (WarningZone z : p.level().getEntitiesOfClass(WarningZone.class, reach)) {
+            if (z.telegraph().containsFlat(at)) return true;
         }
-        for (CelestialBoss b : p.level().getEntitiesOfClass(CelestialBoss.class, p.getBoundingBox().inflate(Telegraph.MAX_REACH))) {
+        for (CelestialBoss b : p.level().getEntitiesOfClass(CelestialBoss.class, reach)) {
             if (b.zoneCovers(at, ZONE_GRACE)) return true;
         }
         return false;
@@ -244,10 +303,11 @@ public final class ArmorPowers {
 
     /**
      * A short step sideways, across the projectile's flight, to a safe spot (one side, else the other): whether it stepped.
-     * Never for a rider, a mount carrying a passenger or a sleeper (no dodge then); a glider finds no safe ground below.
+     * Never for a rider, a mount carrying a passenger, a sleeper or a glider (near the ground it would be set down on it
+     * and stopped): no dodge then.
      */
     private static boolean step(ServerPlayer p, Projectile shot) {
-        if (p.isPassenger() || p.isVehicle() || p.isSleeping()) return false; // a rider's vehicle would put it back
+        if (p.isPassenger() || p.isVehicle() || p.isSleeping() || p.isFallFlying()) return false; // a rider's vehicle would put it back
         Vec3 flight = shot.getDeltaMovement();
         Vec3 side = new Vec3(-flight.z, 0, flight.x);
         if (side.lengthSqr() < 1e-6) side = Vec3.directionFromRotation(0, p.getYRot() + 90); // straight down: the wearer's side
@@ -264,17 +324,43 @@ public final class ArmorPowers {
     }
 
     /**
-     * Steps to {@code to} if it is safe: inside the world border, safe ground there (SafePush.safeGround: no void, lava,
-     * fire or magma), nothing between the eyes' heights, then vanilla's random teleport (ground below, no collision, no
-     * liquid; else it stays where it was).
+     * Steps to {@code to} (at the height of {@code from}) if it is safe: inside the world border, safe ground there
+     * (SafePush.safeGround: no void, lava, fire or magma), the way there free for the body, room where it comes down, in no
+     * warning zone; then vanilla's random teleport. Everything is asked first, so a refused side never moves the wearer
+     * (the random teleport itself goes there and back, which stops the client's movement).
      */
     private static boolean stepTo(ServerPlayer p, Vec3 from, Vec3 to) {
         ServerLevel level = p.serverLevel();
         if (!level.getWorldBorder().isWithinBounds(to.x, to.z) || !SafePush.safeGround(level, to.x, to.z, from.y)) return false;
-        Vec3 eye = new Vec3(0, p.getEyeHeight(), 0);
-        if (level.clip(new ClipContext(from.add(eye), to.add(eye), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getType()
-                != HitResult.Type.MISS) return false;
-        return p.randomTeleport(to.x, from.y, to.z, true);
+        if (!wayFree(p, to.subtract(from)) || !roomToLand(p, to) || inWarningZone(p, to)) return false;
+        return p.randomTeleport(to.x, to.y, to.z, true);
+    }
+
+    /**
+     * Whether nothing collides with the wearer's body anywhere on a level step {@code way}: its box at every half of its own
+     * width along it, so no fence, wall or pane in between is stepped through (they stand under the eyes).
+     */
+    private static boolean wayFree(ServerPlayer p, Vec3 way) {
+        int parts = Mth.ceil(way.length() / (p.getBbWidth() / 2));
+        for (int i = 1; i <= parts; i++) {
+            if (!p.level().noCollision(p, p.getBoundingBox().move(way.scale((double) i / parts)))) return false;
+        }
+        return true;
+    }
+
+    /** Whether vanilla's random teleport to {@code to} will keep: its own search for the ground under it, no collision and no liquid there. */
+    private static boolean roomToLand(ServerPlayer p, Vec3 to) {
+        ServerLevel level = p.serverLevel();
+        BlockPos.MutableBlockPos below = BlockPos.containing(to).mutable();
+        double y = to.y;
+        while (below.getY() > level.getMinBuildHeight()) {
+            if (level.getBlockState(below.move(Direction.DOWN)).blocksMotion()) {
+                AABB there = p.getBoundingBox().move(to.x - p.getX(), y - p.getY(), to.z - p.getZ());
+                return level.noCollision(p, there) && !level.containsAnyLiquid(there);
+            }
+            y--;
+        }
+        return false;
     }
 
     /**
