@@ -4,6 +4,8 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.SetId;
+import com.celestialascent.ascendant.Ascendant;
+import com.celestialascent.ascendant.finale.RealmSeal;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
@@ -24,6 +26,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
@@ -161,7 +164,9 @@ public final class SwordPerkTests {
      * a second as that player's side hit, at the wound's first tick and then every second, 3 times in its 3 s; a
      * main-target hit while it bleeds makes it last 3 s again and keeps the rhythm (no extra bleed at the new hit); the
      * bleeds leave the real hit's last hurt as it was; a sweep victim does not bleed, nor does a main target whose
-     * absorption took the hit whole (no health taken, no wound); a boss bleeds too, through its hurt.
+     * absorption took the hit whole (no health taken, no wound); a boss bleeds too, through its hurt. The wound belongs to
+     * its Bleeding: a target that refuses effects (a realm seal) keeps none, and once the bleeding ran out a Bleeding with
+     * no attacker (as a command gives it) bleeds as no player.
      * Timed by the husk's own ticks: the steps start once the husk and the boss tick. The cleanup runs however the test
      * ends (TrialTestKit.afterTest), a timeout too.
      */
@@ -175,6 +180,9 @@ public final class SwordPerkTests {
         boss.setNoAi(true);
         boss.skipIntro();
         BuildTestKit.hold(p, BuildTestKit.piece(sword(), 3, PerkId.BLEED));
+        RealmSeal seal = Ascendant.REALM_SEAL.get().create(h.getLevel()); // takes no effect; never added to the level
+        BleedingEffect.bleed(seal, p);
+        h.assertFalse(seal.hasEffect(BleedingEffect.BLEEDING) || BleedingEffect.wounded(seal), "a target that refuses effects keeps no wound");
         float[] bossShare = {0};
         TrialTestKit.afterTest(h, () -> { // passed, failed or timed out
             wounded.discard();
@@ -215,6 +223,12 @@ public final class SwordPerkTests {
                     CoreTests.eq(h, 4f, wounded.lastHurt, "the bleeds left the real hit's last hurt");
                     CoreTests.eq(h, 16f, sweep.getHealth(), "the sweep victim: its hit alone");
                     h.assertTrue(boss.getHealth() / boss.getMaxHealth() < bossShare[0], "the boss lost to its bleeds");
+                    h.assertFalse(BleedingEffect.wounded(wounded), "the wound ended with its Bleeding");
+                    wounded.addEffect(new MobEffectInstance(BleedingEffect.BLEEDING, PerkValues.BLEED_TICKS, 0)); // as /effect gives it
+                })
+                .thenExecuteAfter(25, () -> {
+                    h.assertTrue(BleedingEffect.attacker(wounded) == null, "a Bleeding with no attacker names none");
+                    CoreTests.eq(h, 7f, wounded.getHealth(), "and bleeds as no player, never as the one before");
                 })
                 .thenSucceed();
     }
@@ -309,6 +323,17 @@ public final class SwordPerkTests {
         try {
             float wave = PerkValues.STAR_BLADE * CelestialWeapon.damage(BuildTestKit.piece(sword(), 5, PerkId.STAR_BLADE));
             GearScoreTests.near(h, 8, wave, 1e-6, "half the Imperial sword's 16 at stage V");
+            // CelestialWeapon.damage is the item's own attack damage (its main-hand base modifier plus the player's 1), for
+            // every set, kind and stage: no enchantment, set bonus or effect on these stacks.
+            for (SetId set : SetId.values()) for (WeaponKind kind : WeaponKind.values()) for (int stage = 1; stage <= 5; stage++) {
+                ItemStack s = BuildTestKit.at(Weapons.get(set, kind).get(), stage);
+                double[] base = {Double.NaN};
+                s.forEachModifier(EquipmentSlot.MAINHAND, (attr, m) -> {
+                    if (attr.value() == Attributes.ATTACK_DAMAGE.value() && m.id().equals(Item.BASE_ATTACK_DAMAGE_ID)) base[0] = m.amount();
+                });
+                GearScoreTests.near(h, 1 + base[0], CelestialWeapon.damage(s), 1e-6, set + " " + kind + " at stage " + stage
+                        + ": CelestialWeapon.damage is the item's own attack damage");
+            }
             BuildTestKit.hold(p, BuildTestKit.piece(sword(), 5, PerkId.STAR_BLADE));
             threeHits(p, struck);
             CoreTests.eq(h, 20f, inLane.getHealth(), "three hits: no wave yet");
@@ -321,6 +346,17 @@ public final class SwordPerkTests {
             CoreTests.eq(h, 20f, aside.getHealth(), "a husk beside the lane: untouched");
             CoreTests.eq(h, 20f, beyond.getHealth(), "a husk past the lane's 6 blocks: untouched");
             CoreTests.eq(h, 1L, streaks(p), "one streak of light");
+            // The sword out of the main hand forgets the count (its unequip): the first tick records the hand, the second
+            // sees it empty. Three hits before, one after: no wave.
+            threeHits(p, struck);
+            p.doTick();
+            p.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+            p.doTick();
+            BuildTestKit.hold(p, BuildTestKit.piece(sword(), 5, PerkId.STAR_BLADE));
+            struck.invulnerableTime = 0;
+            BuildTestKit.meleeHit(p, struck, 1);
+            GearScoreTests.near(h, 20 - wave, inLane.getHealth(), 1e-4, "three hits, the sword away and back, one hit: no wave");
+            CoreTests.eq(h, 1L, streaks(p), "and no second streak");
 
             ImperialStageTests.wearImperial(q, 3);
             BuildTestKit.hold(q, BuildTestKit.piece(sword(), 5, PerkId.STAR_BLADE));

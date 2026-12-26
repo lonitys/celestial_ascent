@@ -266,6 +266,9 @@ public final class BuildHitTests {
             GearScoreTests.near(h, 1, Build.bossFactor(seal, hit), 1e-9, "and without a build at x1");
             GearScoreTests.near(h, 1, Build.pushFactor(p), 1e-9, "no build, no change to a push");
             GearScoreTests.near(h, 1, Build.pushFactor(z), 1e-9, "a zombie has none");
+            GearScoreTests.near(h, 1, Build.clampPushFactor(2), 1e-9, "a part's factor of 2: a boss's push as it is, never stronger");
+            GearScoreTests.near(h, Build.PUSH_FACTOR_FLOOR, Build.clampPushFactor(0.3), 1e-9, "a product under the floor: half");
+            GearScoreTests.near(h, 0.75, Build.clampPushFactor(0.75), 1e-9, "one in between: as it is");
             h.assertTrue(Build.player(FakePlayerFactory.getMinecraft(h.getLevel())) == null && Build.player(p) == p && Build.player(z) == null,
                     "a FakePlayer and a zombie have no build");
         } finally {

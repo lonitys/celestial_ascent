@@ -103,6 +103,12 @@ public final class SwordPerks {
         public void afterHit(ServerPlayer p, LivingEntity target, LivingDamageEvent.Post e, Hit hit, int n) {
             if (STAR_HITS.bump(p, target) % PerkValues.STAR_BLADE_EVERY == 0) starWave(p, target);
         }
+
+        /** The sword left the main hand: its count goes, as Focus's does with the helmet. */
+        @Override
+        public void unequip(ServerPlayer p) {
+            STAR_HITS.clear(p);
+        }
     };
 
     private static final Perk SOUL_HARVEST = new Perk() {

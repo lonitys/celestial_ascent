@@ -62,7 +62,11 @@ public interface Hooks {
     /** A knockback, before BossKnockback's; {@code byBoss} when a boss or its side deals it. */
     default void knockback(ServerPlayer p, LivingKnockBackEvent e, boolean byBoss, int n) {}
 
-    /** A factor on a boss's push (SafePush), multiplied over the build. */
+    /**
+     * A factor on a boss's push (SafePush), multiplied over the build: each part returns one in (0, 1] (it weakens a push,
+     * never strengthens it); Build.pushFactor holds the product within [Build.PUSH_FACTOR_FLOOR, Build.PUSH_FACTOR_CEILING],
+     * so a build at most halves a push and never makes it stronger.
+     */
     default double pushFactor(ServerPlayer p, int n) {
         return 1;
     }

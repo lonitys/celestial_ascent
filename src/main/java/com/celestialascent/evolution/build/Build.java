@@ -485,8 +485,14 @@ public final class Build {
     public static final double PUSH_FACTOR_FLOOR = 0.5;
 
     /**
-     * The factor on a boss's push of {@code victim} (SafePush): the product of its build's parts, at least
-     * {@link #PUSH_FACTOR_FLOOR}; 1 for anything but a player.
+     * The most {@link #pushFactor} there is: a build only weakens a boss's push, never strengthens it (a stronger push
+     * would also throw the Ender Colossus's victim past the home it is thrown toward).
+     */
+    public static final double PUSH_FACTOR_CEILING = 1;
+
+    /**
+     * The factor on a boss's push of {@code victim} (SafePush): the product of its build's parts, within
+     * [{@link #PUSH_FACTOR_FLOOR}, {@link #PUSH_FACTOR_CEILING}]; 1 for anything but a player.
      */
     public static double pushFactor(@Nullable Entity victim) {
         ServerPlayer p = player(victim);
@@ -495,6 +501,11 @@ public final class Build {
         if (b.isEmpty()) return 1;
         double[] f = {1};
         b.forEach((h, n) -> f[0] *= h.pushFactor(p, n));
-        return Math.max(PUSH_FACTOR_FLOOR, f[0]);
+        return clampPushFactor(f[0]);
+    }
+
+    /** A product of the parts' push factors held within [{@link #PUSH_FACTOR_FLOOR}, {@link #PUSH_FACTOR_CEILING}]. */
+    public static double clampPushFactor(double product) {
+        return Math.min(PUSH_FACTOR_CEILING, Math.max(PUSH_FACTOR_FLOOR, product));
     }
 }

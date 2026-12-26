@@ -1346,8 +1346,10 @@ public final class EnderColossusTests {
      * A player whose build cuts a boss's push (the coordinator's ruling B.17), held over the gap with home 5 blocks off
      * across it: the throw that would reach home's ground, cut to 0.675 (Bulwark and Firm Stance) or to half (Roots,
      * sneaking), would come down in the gap, so the ground is checked at the cut reach, finds none on the way, and the
-     * player is let go at the Colossus's feet. Test players have no physics: where each lands is followed from the
-     * velocity it was given, and both are gone in the tick they were thrown (no other test's boss sees them).
+     * player is let go at the Colossus's feet. A sneaking Roots wearer held over the platform's far side, where the cut
+     * reach finds ground, is thrown half the reach toward home, 3 blocks, not the whole 6. Test players
+     * have no physics: where each lands is followed from the velocity it was given, and all three are gone in the tick
+     * they were thrown (no other test's boss sees them).
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 120, batch = MECHANICS, skyAccess = true)
     public static void ambushThrowLandsOnGround(GameTestHelper h) {
@@ -1374,11 +1376,25 @@ public final class EnderColossusTests {
             boss.throwVictimNow(pig[0]);
             ServerPlayer braced = Bosses2Tests.survivalPlayer(h, new Vec3(7.5, 13, 5.5));
             ServerPlayer rooted = Bosses2Tests.survivalPlayer(h, new Vec3(9.5, 13, 5.5));
+            ServerPlayer near = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 13, 14.5));
             try {
                 BuildTestKit.wear(braced, BuildTestKit.piece(Empire.LEGGINGS.get(), 2, PerkId.FIRM_STANCE),
                         BuildTestKit.piece(Empire.CHESTPLATE.get(), 3, PerkId.BULWARK));
                 BuildTestKit.wear(rooted, BuildTestKit.piece(Empire.LEGGINGS.get(), 5, PerkId.ROOTS));
                 rooted.setShiftKeyDown(true);
+                // Held over the platform's far side, 14 from home: the reach 6 halved finds ground 3 blocks on (z 11.5),
+                // and uncut the whole 6 (z 8.5) would too; a throw at the speed of the uncut reach would come down there,
+                // on ground SafePush.pull keeps (none of its shares is the half).
+                BuildTestKit.wear(near, BuildTestKit.piece(Empire.LEGGINGS.get(), 5, PerkId.ROOTS));
+                near.setShiftKeyDown(true);
+                CoreTests.eq(h, 0.5, com.celestialascent.evolution.build.Build.pushFactor(near), "a sneaking Roots wearer: half a boss's push");
+                double nearZ = near.getZ();
+                boss.throwVictimNow(near);
+                Vec3 nearLands = throwLanding(near, h.absoluteVec(new Vec3(0, 10, 0)).y);
+                h.assertTrue(h.getLevel().getBlockState(BlockPos.containing(nearLands.x, h.absoluteVec(new Vec3(0, 9.5, 0)).y, nearLands.z))
+                        .is(Blocks.STONE_BRICKS), "a sneaking Roots wearer over ground lands on the platform: " + h.relativeVec(nearLands));
+                h.assertTrue(Math.abs(nearZ - nearLands.z - 3) <= 0.4,
+                        "thrown the cut reach toward home, 3 blocks (uncut: 6): " + (nearZ - nearLands.z));
                 for (ServerPlayer v : List.of(braced, rooted)) {
                     String who = v == braced ? "a Bulwark and Firm Stance wearer" : "a sneaking Roots wearer";
                     h.assertTrue(com.celestialascent.evolution.build.Build.pushFactor(v) < 0.7, who + ": its build cuts a boss's push");
@@ -1390,7 +1406,8 @@ public final class EnderColossusTests {
                 }
             } finally {
                 rooted.setShiftKeyDown(false);
-                CoreTests.removePlayers(h, braced, rooted);
+                near.setShiftKeyDown(false);
+                CoreTests.removePlayers(h, braced, rooted, near);
             }
         });
         h.runAfterDelay(60, () -> {
