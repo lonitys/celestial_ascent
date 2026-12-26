@@ -202,6 +202,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private AttackRun run;
     /** Warning zones spawned through {@link #telegraph}, while they live. */
     private final List<OwnedZone> telegraphs = new ArrayList<>();
+    /** Each zone this boss showed and the game time its hit came (its end), kept a little while for {@link #zoneCovers}. */
+    private final java.util.ArrayDeque<ZoneHit> zoneHits = new java.util.ArrayDeque<>();
+    private record ZoneHit(Telegraph area, long hitAt, AttackRun run) {}
+    /** How long zoneHits keeps a zone past its hit, in ticks (more than any grace a caller asks). */
+    private static final int ZONE_HIT_RECORD = 20;
 
     /**
      * One run of an attack: marked when it ends before its last tick, so its zones and delayed hits are dropped, and the
@@ -2052,6 +2057,21 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return ownedZone(t, color, ticks, false, null);
     }
 
+    /**
+     * Whether {@code pos} lies in one of this boss's warning zones ({@link #telegraph}, its channels, {@link #arenaZone}):
+     * one shown now, or one whose hit came at most {@code ticks} ticks ago (a zone discards itself on its impact tick, before
+     * the delayed hits it announced land, {@link #later}), unless its attack ended early (its hits never come). A query: a
+     * player's socket dodge asks it, as no dodge works inside a warning zone (evolution.socket.ArmorPowers.inWarningZone).
+     */
+    public boolean zoneCovers(Vec3 pos, int ticks) {
+        long now = level().getGameTime();
+        for (OwnedZone o : telegraphs) if (!o.zone().isRemoved() && o.zone().telegraph().contains(pos)) return true;
+        for (ZoneHit z : zoneHits) {
+            if (now >= z.hitAt() && now - z.hitAt() <= ticks && (z.run() == null || !z.run().endedEarly) && z.area().contains(pos)) return true;
+        }
+        return false;
+    }
+
     private WarningZone ownedZone(Telegraph t, int color, int ticks, boolean channel) {
         return ownedZone(t, color, ticks, channel, currentRunOwner());
     }
@@ -2064,6 +2084,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             telegraphs.removeIf(o -> o.zone().isRemoved());
             long now = level().getGameTime();
             telegraphs.add(new OwnedZone(zone, owner, t.isSteady() ? now : now + zone.life(), channel));
+            zoneHits.removeIf(z -> now - z.hitAt() > ZONE_HIT_RECORD);
+            zoneHits.addLast(new ZoneHit(zone.telegraph(), now + zone.life(), owner));
         }
         return zone;
     }

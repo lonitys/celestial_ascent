@@ -9889,6 +9889,7 @@ public final class Showcase {
         c2BootsFrames();
         c2StarBladeFrames();
         c2BattleaxeFrames();
+        c2ArmorPowerFrames();
         STEPS.add(new Step(10, p -> {
             p.closeContainer();
             if (p.serverLevel().getBlockEntity(C1_STATION) instanceof com.celestialascent.core.station.StationBlockEntity st) st.items.clearContent(); // no drop
@@ -10072,6 +10073,50 @@ public final class Showcase {
 
     private static ItemStack c2Splitters(String boss, int n) {
         return com.celestialascent.boss.ascension.AscensionItems.splitter(Sockets.id(boss), n);
+    }
+
+    /**
+     * The armour socket powers' looks by day, on a perk frame's ground (c2PerkStage), each frame shootable alone: the
+     * Nebula Leviathan's mist round a wearer of three of its splitters whose husk's blow it dodged (the blow asked again
+     * until a roll dodges it: no hit, so no hurt flash), and the Ender Colossus's step away from an arrow (arrows posted at
+     * the wearer from behind until one is dodged: the step goes east or west, across the flight). The wearer stands at
+     * 0 200 -6 facing north, its husk 1.5 ahead; each frame from behind the player and above, the view turned off the
+     * husk, so the mist shows round the wearer and the step's two spots lie across the view.
+     */
+    private static void c2ArmorPowerFrames() {
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            c2PerkStage(p, 40, ItemStack.EMPTY, new double[]{0, -7.5});
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, c2Socketed(c2Piece(com.celestialascent.empire.Empire.HELMET.get(), 5),
+                    "nebula_leviathan", "nebula_leviathan", "nebula_leviathan"));
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, c2Socketed(c2Piece(com.celestialascent.empire.Empire.CHESTPLATE.get(), 5),
+                    "ender_colossus", "ender_colossus", "ender_colossus"));
+            cmd(p, "tp @s 0 200 -6 150 40");
+        });
+        step(6, "c2_nebula_mist", 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            var husk = c2Nearest(p);
+            for (int i = 0; husk != null && i < 400; i++) {
+                if (p.isInvulnerableTo(p.damageSources().mobAttack(husk))) break; // a dodge sends the mist
+            }
+        });
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            cmd(p, CLEAR);
+            cmd(p, "tp @s 0 200 -6 160 35");
+        });
+        step(4, "c2_colossus_teleport", 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            for (int i = 0; i < 200; i++) {
+                var arrow = new net.minecraft.world.entity.projectile.Arrow(p.serverLevel(), p.getX(), p.getY() + 1, p.getZ() + 3,
+                        new ItemStack(net.minecraft.world.item.Items.ARROW), null);
+                arrow.setDeltaMovement(0, 0, -1); // from behind, flying north at the wearer: the step goes east or west
+                boolean dodged = net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.ProjectileImpactEvent(arrow,
+                        new net.minecraft.world.phys.EntityHitResult(p))).isCanceled();
+                arrow.discard();
+                if (dodged) break;
+            }
+        });
+        step(10, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            for (var slot : C1_SLOTS) p.setItemSlot(slot, ItemStack.EMPTY);
+            c2PerkFramesDone(p);
+        });
     }
 
     /**
