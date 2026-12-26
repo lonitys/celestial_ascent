@@ -1597,6 +1597,9 @@ before you judge a shot. Back up the shots you report.
 - **`run/world/playerdata` keeps every saved mock player.** A fixed or repeated profile UUID reloads an earlier run's
   player with its position and inventory (Task 33's seeded profiles crashed the second run on a GeckoLib packet to such
   a player). Give mock players fresh random UUIDs, or delete the saved file first.
+- **A test player knows no mod's payloads but GeckoLib's two animation packets** (C2, `test/TestConnections`): it joins
+  without the handshake, so NeoForge throws on any other one sent to it ("may not be sent to the client!"), and whether
+  it tracks a boss at all depends on which chunks its first batch holds. Ask `hasChannel` before you send one of ours.
 
 **Editing files (B1)**
 - Edit with the Edit tool or byte-safe UTF-8 tools (Python reading and writing bytes, inserted text encoded as UTF-8):
