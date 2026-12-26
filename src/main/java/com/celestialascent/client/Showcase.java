@@ -375,7 +375,7 @@ public final class Showcase {
         STEPS.add(new Step(5, p -> client(() -> GuideScreen.Contents.maxRowsForShowcase = 0), null, 0, 0, CameraType.FIRST_PERSON));
         String[][] spreads = {{"intro", null}, {"economy", null}, {"titans", "titans"}, {"titans", "titan_fight"}, {"titans", "titan_armor"}, {"dragon", null},
                 {"empire", "empire"}, {"empire", "imperial_armor"}, {"stargate", null}, {"stars", "celestials"}, {"stars", "stellar_armor"},
-                {"abyss", "abyss"}, {"abyss", "void_armor"}, {"ascendant", null}, {"evolution", null}, {"weapons", null}, {"weapons", "forge"}, {"weapons", "counters"}, {"constellations", null}, {"projecte", null}};
+                {"abyss", "abyss"}, {"abyss", "void_armor"}, {"ascendant", null}, {"evolution", null}, {"builds", null}, {"builds", "evolution_sockets"}, {"weapons", null}, {"weapons", "forge"}, {"weapons", "counters"}, {"constellations", null}, {"projecte", null}};
         for (String[] sp : spreads) codex("codex_" + sp[0] + (sp[1] == null ? "" : "_" + sp[1]), null, sp[0], sp[1]);
         // The boss fights chapter page by page, in English and in German (longer words: other line breaks, more pages);
         // a spread past its end repeats the last one (the log names the count).

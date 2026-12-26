@@ -660,11 +660,11 @@ public final class StageFiveTests {
             Empire.HELMET.get().appendHoverText(at(Empire.HELMET.get(), st, 0), Item.TooltipContext.EMPTY, piece, TooltipFlag.NORMAL);
             for (Component line : piece) {
                 for (Component part : line.getSiblings()) {
-                    if (part.getContents() instanceof TranslatableContents tc && tc.getKey().equals("tooltip.celestialascent.stage_ward")) wards.add(st + ": " + tc.getArgs()[0]);
+                    if (part.getContents() instanceof TranslatableContents tc && tc.getKey().startsWith("tooltip.celestialascent.stage_ward")) wards.add(st + ": " + tc.getArgs()[0]);
                 }
             }
         }
-        CoreTests.eq(h, List.of("4: 2", "5: 4"), wards, "the stage ward's line from stage IV, the piece's share");
+        CoreTests.eq(h, List.of("4: 2", "5: 4"), wards, "the stage ward from stage IV, the piece's share: a line of its own, at stage V on the stage's");
         Item imperialSword = Weapons.get(SetId.IMPERIAL, WeaponKind.SWORD).get(), titanSword = Weapons.get(SetId.TITAN, WeaponKind.SWORD).get();
         CoreTests.eq(h, List.of("message.celestialascent.decimal2", 4, 2, 5), decimal(abilityArg(at(imperialSword, 5, 0), "ability.ender_strike", 1)),
                 "the Ender Strike's 4.25 s at stage V");

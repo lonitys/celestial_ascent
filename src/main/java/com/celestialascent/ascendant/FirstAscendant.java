@@ -1228,6 +1228,7 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
      * Whether he flies now: his ascended form (the AI's flying rule is off for him then). For the tests. Server only: the
      * ascended state is not synced.
      */
+    @Override
     public boolean flies() {
         return canFlyToTarget();
     }

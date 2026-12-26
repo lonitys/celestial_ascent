@@ -975,6 +975,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Flying bosses skip the "pillar up" anti-cheese teleport and the AI's flying rule (they chase instead). */
     protected boolean canFlyToTarget() { return false; }
 
+    /** Whether it is in flight now, so that a push throws it off no ground ({@link SafePush#flies}). Asked on the server. */
+    public boolean flies() { return false; }
+
     /**
      * The AI's hiding rule ({@link BossAi}): the target has been out of sight for {@link BossAi#HIDDEN_TICKS} ticks within
      * {@link BossAi#HIDDEN_RANGE} blocks, and is still hidden now that the boss is free (no attack runs). By default the

@@ -63,23 +63,23 @@ public class CelestialArmorItem extends ArmorItem implements GeoItem {
         // From stage II on two pages (evolution.build.BuildTooltip): the piece, and with Shift held its set.
         boolean paged = com.celestialascent.evolution.build.BuildTooltip.paged(stack);
         if (!paged || flag.hasShiftDown()) setLines(stack, lines);
-        else lines.add(setName(stack));
+        else lines.add(com.celestialascent.evolution.build.BuildTooltip.beside(setName(stack), com.celestialascent.evolution.build.BuildTooltip.hint(stack)));
         if (!paged || !flag.hasShiftDown()) {
             ArmorStages.tooltip(stack, lines, paged);
             // Stages IV and V: this piece's share of the stage ward (evolution.StageWard), which the armour caps leave alone.
+            // At stage V of a page short of room the stage's line has it already.
             double ward = com.celestialascent.evolution.StageValues.ward(ArmorStages.stage(stack));
-            if (ward > 0) {
+            if (ward > 0 && !(paged && ArmorStages.stage(stack) >= ArmorStages.MAX_STAGE)) {
                 lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.stage_ward", Math.round(ward * 100)))
                         .withStyle(ChatFormatting.AQUA));
             }
             // C2: the piece's perks and sockets, after its stage's lines (ArmorStages.tooltip's first two stay where tests pin them).
             com.celestialascent.evolution.build.BuildTooltip.append(stack, lines);
-            if (paged) lines.add(com.celestialascent.evolution.build.BuildTooltip.hint(stack));
         }
         super.appendHoverText(stack, ctx, lines, flag);
     }
 
-    /** The set the piece belongs to, for the piece's own page. */
+    /** The set the piece belongs to, for the piece's own page: its first line, with the hint at the page behind Shift. */
     protected Component setName(ItemStack stack) {
         return Component.translatable("tooltip.celestialascent.set_name." + set.key).withStyle(ChatFormatting.GOLD);
     }

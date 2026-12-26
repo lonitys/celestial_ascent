@@ -85,7 +85,7 @@ public class LangGenDe extends LanguageProvider {
         de("container.celestialascent.shop_manage", "Laden verwalten");
         de("gui.celestialascent.balance", "Guthaben: %s");
         de("gui.celestialascent.carried", "Dabei: %s");
-        de("gui.celestialascent.withdraw", "1 × %s abheben (%s)\nShift-Klick: 10 abheben");
+        de("gui.celestialascent.withdraw", "1 × %s abheben (%s)\nUmschalt-Klick: 10 abheben");
         de("gui.celestialascent.deposit_all", "Alle Münzen einzahlen");
         de("gui.celestialascent.price", "Preis pro Bündel");
         de("gui.celestialascent.bundle", "Bündel: %s");

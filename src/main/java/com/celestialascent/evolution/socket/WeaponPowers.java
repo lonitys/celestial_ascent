@@ -154,26 +154,38 @@ public final class WeaponPowers {
         StellarAbilities.blindFor(p, target, PowerValues.NEBULA_BLIND_TICKS * n);
     }
 
-    /** A Tide hit on a player, for that hit's own knockback: whom it hit (the entity id), when, the push (blocks a tick). */
-    private record TideHit(int target, long at, double push) {}
+    /**
+     * A Tide hit on a player, for that swing's own knockbacks: who hit whom (entity ids), when, the push (blocks a tick);
+     * once the first knockback has come, the velocity the target had before it and the push's share of its strength.
+     */
+    private record TideHit(int by, int target, long at, double push, @Nullable Vec3 before, double share) {}
 
-    /** The last Tide hit on a player whose knockback has not come yet, or null. */
+    /** The last Tide hit on a player whose knockbacks have not both come yet, or null. */
     private static @Nullable TideHit tideHit;
 
     /**
-     * The Tide push on a player, in the knockback of the hit itself, which follows the hit's damage in the same hurt: more
+     * The Tide push on a player, in the knockback of the swing itself, which follows the hit's damage in the same hurt: more
      * strength, as much of it as is safe ({@link SafePush#strengthOnTop}; the player's knockback resistance cuts it with the
      * rest). Not the tick after, as on anything else: the server's velocity of a player is stale then, and sending it would
-     * replace the knockback the player's own game is flying. Asked for every knockback, before the victim's parts
-     * (BuildEvents.knockback).
+     * replace the knockback the player's own game is flying. A sprint, the Knockback enchantment or a weapon's own knockback
+     * brings a second one, which halves the velocity the first gave: then the push leaves the first
+     * ({@link SafePush#withoutPush}) and joins the second whole, so what is judged safe is the velocity the swing ends with,
+     * and with no safe share it is the plain swing's. Only for the attacker's own knockback: a Tide hit inside the target's
+     * hurt cooldown brings none, and another attacker's may follow in the same tick. Asked for every knockback, before the
+     * victim's parts (BuildEvents.knockback).
      */
     public static void tideKnockback(LivingKnockBackEvent e) {
         TideHit tide = tideHit;
         LivingEntity target = e.getEntity();
         if (tide == null || tide.target() != target.getId() || target.level().isClientSide()) return;
         tideHit = null;
-        if (tide.at() != target.level().getGameTime()) return;
-        e.setStrength(SafePush.strengthOnTop(target, e.getStrength(), tide.push(), e.getRatioX(), e.getRatioZ()));
+        LivingEntity by = target.getLastHurtByMob(); // set before the knockback of the same hurt
+        if (tide.at() != target.level().getGameTime() || by == null || by.getId() != tide.by()) return;
+        if (tide.before() != null) target.setDeltaMovement(SafePush.withoutPush(target, tide.before(), tide.share()));
+        Vec3 before = target.getDeltaMovement();
+        float plain = e.getStrength(), with = SafePush.strengthOnTop(target, plain, tide.push(), e.getRatioX(), e.getRatioZ());
+        e.setStrength(with);
+        if (tide.before() == null) tideHit = new TideHit(tide.by(), tide.target(), tide.at(), tide.push(), before, with > 0 ? 1 - (double) plain / with : 0);
     }
 
     /**
@@ -192,7 +204,7 @@ public final class WeaponPowers {
         ServerLevel level = p.serverLevel();
         level.playSound(null, target.blockPosition(), SoundEvents.GENERIC_SPLASH, SoundSource.PLAYERS, 0.6f, 1.2f);
         if (target instanceof Player) {
-            tideHit = new TideHit(target.getId(), level.getGameTime(), PowerValues.TIDE_PUSH * n);
+            tideHit = new TideHit(p.getId(), target.getId(), level.getGameTime(), PowerValues.TIDE_PUSH * n, null, 0);
             return;
         }
         Scheduler.later(level, 1, () -> {

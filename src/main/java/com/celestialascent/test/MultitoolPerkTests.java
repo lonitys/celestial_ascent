@@ -24,6 +24,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Display;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -348,7 +349,8 @@ public final class MultitoolPerkTests {
     /**
      * Vein Finder (decision E): a broken ore mines the ores of the same block connected to it, at most 16 with it, each as
      * the player mines it; the vein wins over the 3x3 that is on (the stone around it stays, and the vein's own breaks
-     * start no 3x3: the shared guard); a stone mines its 3x3 as before.
+     * start no 3x3: the shared guard); a stone mines its 3x3 as before. The ore sense looks after the mining: of a whole
+     * vein mined and another ore beside it only the other ore glows, and no glowing copy hangs in the hole.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TOOL)
     public static void veinFinderMinesTheVeinNotTheArea(GameTestHelper h) {
@@ -368,6 +370,14 @@ public final class MultitoolPerkTests {
             CoreTests.eq(h, PerkValues.VEIN_FINDER_MAX, tool.getDamageValue() - worn, "each ore mined as the player mines it");
             p.gameMode.destroyBlock(h.absolutePos(new BlockPos(11, 4, WALL_Z)));
             CoreTests.eq(h, 25 - 9, count(h, 11, 4, 2, Blocks.STONE), "a stone: the 3x3 mines it as before");
+            wall(h, 11, 4, 2, Blocks.STONE);
+            BuildTestKit.hold(p, BuildTestKit.piece(tool(SetId.STELLAR), 5, PerkId.VEIN_FINDER)); // the first with the ore sense
+            for (int x = 10; x <= 12; x++) h.setBlock(new BlockPos(x, 4, WALL_Z), Blocks.DIAMOND_ORE);
+            h.setBlock(new BlockPos(12, 5, WALL_Z), Blocks.IRON_ORE);
+            lookAt(h, p, 11, 4);
+            p.gameMode.destroyBlock(h.absolutePos(new BlockPos(11, 4, WALL_Z)));
+            CoreTests.eq(h, 0, count(h, 11, 4, 2, Blocks.DIAMOND_ORE), "the whole vein is mined");
+            CoreTests.eq(h, List.of("iron_ore"), glowing(h, 11, 4, 2), "after it only the ore left beside it glows: no copy of the vein's in the hole");
         } finally {
             CoreTests.removePlayers(h, p);
         }
@@ -511,6 +521,17 @@ public final class MultitoolPerkTests {
         int n = 0;
         for (int x = cx - r; x <= cx + r; x++) for (int y = cy - r; y <= cy + r; y++) if (h.getBlockState(new BlockPos(x, y, WALL_Z)).is(block)) n++;
         return n;
+    }
+
+    /** The blocks that stand where a glowing copy of an ore hangs in the wall's square: air for one left in a hole. */
+    private static List<String> glowing(GameTestHelper h, int cx, int cy, int r) {
+        AABB square = AABB.encapsulatingFullBlocks(h.absolutePos(new BlockPos(cx - r, cy - r, WALL_Z)), h.absolutePos(new BlockPos(cx + r, cy + r, WALL_Z)))
+                .move(-0.5, -0.5, -0.5); // a copy has no size and hangs at its block's lowest corner
+        List<String> out = new ArrayList<>();
+        for (Display.BlockDisplay d : h.getLevel().getEntitiesOfClass(Display.BlockDisplay.class, square)) {
+            out.add(BuiltInRegistries.BLOCK.getKey(h.getLevel().getBlockState(d.blockPosition()).getBlock()).getPath());
+        }
+        return out;
     }
 
     /** The player's eyes 3 blocks in front of the wall's block (cx, cy), looking at it along +z (its pick finds that face). */

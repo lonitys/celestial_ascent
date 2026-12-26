@@ -10,6 +10,7 @@ import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -53,7 +54,10 @@ public final class WeaponTooltip {
         if (shift) return;
         ArmorStages.tooltip(s, lines, paged);
         BuildTooltip.append(s, lines); // C2: its perks and sockets, after the stage's lines
-        if (paged) lines.add(BuildTooltip.hint(s));
+        if (!paged) return;
+        List<Component> behind = new ArrayList<>();
+        abilities(s, w, behind);
+        if (!behind.isEmpty()) lines.add(BuildTooltip.hint(s)); // a titan sword or battleaxe without an element has nothing to show there
     }
 
     /** What the weapon does: its abilities at its stage, the bosses it is strong against and those that resist it. */

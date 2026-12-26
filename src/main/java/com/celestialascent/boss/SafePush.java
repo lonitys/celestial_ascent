@@ -1,6 +1,5 @@
 package com.celestialascent.boss;
 
-import com.celestialascent.ascendant.FirstAscendant;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
@@ -74,6 +73,8 @@ public final class SafePush {
     public static final int LONG_FLIGHT_TICKS = 100;
     /** A push lands on ground if there is ground under its landing point at most this many blocks below its launch. */
     public static final int GROUND_DROP = 3;
+    /** Horizontal speed (blocks a tick) below which a living thing on the ground stands still (vanilla drops it to 0). */
+    public static final double REST_SPEED = 0.003;
     /** Shares of a push's horizontal part tried in turn, strongest first; the last is the smallest push there is. */
     private static final double[] SCALES = {1, 0.75, 0.5, 0.3, 0.15};
 
@@ -114,8 +115,13 @@ public final class SafePush {
      */
     public static Vec3 nearLanding(LivingEntity e, Vec3 v) {
         if (!e.onGround()) return landing(e, v);
-        BlockPos below = BlockPos.containing(e.getX(), e.getBoundingBox().minY - 0.5000001, e.getZ());
-        return flight(e, v, e.level().getBlockState(below).getFriction(e.level(), below, e) * AIR_DRAG);
+        return flight(e, v, groundDrag(e, e.getX(), e.getBoundingBox().minY, e.getZ()));
+    }
+
+    /** Share of its horizontal speed {@code e} keeps a tick standing at {@code x, y, z}: the friction of the block under it, times 0.91. */
+    private static double groundDrag(LivingEntity e, double x, double y, double z) {
+        BlockPos below = BlockPos.containing(x, y - 0.5000001, z);
+        return e.level().getBlockState(below).getFriction(e.level(), below, e) * AIR_DRAG;
     }
 
     /**
@@ -270,31 +276,35 @@ public final class SafePush {
             ratioX = (Math.random() - Math.random()) * 0.01;
             ratioZ = (Math.random() - Math.random()) * 0.01;
         }
-        Vec3 away = new Vec3(ratioX, 0, ratioZ).normalize().scale(strength);
-        return new Vec3(v.x / 2 - away.x, e.onGround() ? Math.min(0.4, v.y / 2 + strength) : v.y, v.z / 2 - away.z);
+        return knocked(e, v, new Vec3(ratioX, 0, ratioZ).normalize().scale(-strength));
+    }
+
+    /** What a knockback of {@code by} (horizontal) makes of {@code e}'s velocity {@code v}: vanilla halves it and lifts one on ground. */
+    private static Vec3 knocked(LivingEntity e, Vec3 v, Vec3 by) {
+        return new Vec3(v.x / 2 + by.x, e.onGround() ? Math.min(0.4, v.y / 2 + by.horizontalDistance()) : v.y, v.z / 2 + by.z);
     }
 
     // ---- a player's push
 
     /**
-     * Whether {@code e} flies, monster or not, so that a push throws it off no ground: the First Ascendant in his ascended
-     * flight, a {@link FlyingMob} (a Ghast, a Phantom), a flying boss (a {@link FlyingBoss}, the Wither, the Ender Dragon), a
+     * Whether {@code e} flies, monster or not, so that a push throws it off no ground: a boss in flight
+     * ({@link CelestialBoss#flies}), a {@link FlyingMob} (a Ghast, a Phantom), the Wither, the Ender Dragon, a
      * Vex (the Void wraiths), a Blaze, one a {@link FlyingMoveControl} moves (the storm wisps, the shield drones, a parrot),
      * or one that never falls ({@link #falls}). The one list of fliers: the Astral Seraph's weapon power asks it too
      * (evolution.socket.WeaponPowers.flying).
      */
     public static boolean flies(LivingEntity e) {
-        if (e instanceof FirstAscendant first) return first.flies();
-        if (e instanceof FlyingMob || e instanceof FlyingBoss || e instanceof Vex || e instanceof Blaze || e instanceof WitherBoss
-                || e instanceof EnderDragon) return true;
+        if (e instanceof CelestialBoss boss && boss.flies()) return true;
+        if (e instanceof FlyingMob || e instanceof Vex || e instanceof Blaze || e instanceof WitherBoss || e instanceof EnderDragon) return true;
         return e instanceof Mob m && m.getMoveControl() instanceof FlyingMoveControl || !falls(e);
     }
 
     /**
      * {@code e}'s velocity with a player's {@code push} on top of it (the Tide weapon power's): all of it on one that
      * {@link #flies}, with no landing check (over a drop none would ever pass); else the strongest share of the push
-     * (1, 3/4, 1/2, 0.3, 0.15) with which it still lands on safe ground, its own velocity untouched; none when no share
-     * does. So the push itself sends nothing into the void, lava or fire, and the hit it comes with is never made weaker.
+     * (1, 3/4, 1/2, 0.3, 0.15) with which it still lands on safe ground and comes to rest on it ({@link #restsSafe}), its own
+     * velocity untouched; none when no share does. So the push itself sends nothing into the void, lava or fire, not by the
+     * slide after the landing either, and the hit it comes with is never made weaker.
      */
     public static Vec3 onTop(LivingEntity e, Vec3 push) {
         Vec3 now = e.getDeltaMovement();
@@ -312,11 +322,59 @@ public final class SafePush {
         return (float) (strength + more * safeShare(e, plain, pushed.subtract(plain)));
     }
 
+    /**
+     * {@code e}'s velocity with the push taken out of the knockback it has just had: {@code before} is its velocity before
+     * that knockback, {@code share} the push's share of the event's strength. Whatever cut the strength after the push joined
+     * it (the target's build, its resistance) cut both alike. Unchanged if the knockback moved nothing.
+     */
+    public static Vec3 withoutPush(LivingEntity e, Vec3 before, double share) {
+        Vec3 now = e.getDeltaMovement();
+        return now.equals(before) ? now : knocked(e, before, new Vec3(now.x - before.x / 2, 0, now.z - before.z / 2).scale(1 - share));
+    }
+
     /** The share of {@code push} that goes on top of {@code e}'s velocity {@code now} ({@link #onTop}): 0 to 1. */
     private static double safeShare(LivingEntity e, Vec3 now, Vec3 push) {
         if (flies(e)) return 1;
-        for (double s : SCALES) if (landsOnGround(e, now.add(push.scale(s)))) return s;
+        for (double s : SCALES) {
+            Vec3 v = now.add(push.scale(s));
+            if (landsOnGround(e, v) && restsSafe(e, v)) return s;
+        }
         return 0;
+    }
+
+    /**
+     * Whether {@code e} with the velocity {@code v} comes to rest on safe ground: its real flight ({@link #nearLanding}), then
+     * its slide, every tick on the ground judged by {@link #safeGround}. On the ground it keeps the share of its speed the
+     * block under it leaves it ({@link #groundDrag}): a strong push slides about 2 blocks after its landing, on ice many
+     * more. Where the ground steps down it falls on to the lower one. Without collisions, as {@link #flight}; one that is not
+     * at rest after {@link #LONG_FLIGHT_TICKS} ticks is judged where it is.
+     */
+    private static boolean restsSafe(LivingEntity e, Vec3 v) {
+        double floor = landingLevel(e);
+        double g = e.getGravity(), falling = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
+        double x = e.getX(), y = e.getY(), z = e.getZ(), vx = v.x, vy = v.y, vz = v.z;
+        boolean ground = e.onGround();
+        for (int t = 0; t < LONG_FLIGHT_TICKS; t++) {
+            double pull = vy <= 0 ? falling : g, drag = ground ? groundDrag(e, x, y, z) : AIR_DRAG;
+            x += vx;
+            y += vy;
+            z += vz;
+            vx *= drag;
+            vy = (vy - pull) * VERTICAL_DRAG;
+            vz *= drag;
+            ground = y <= floor;
+            if (!ground) continue;
+            if (!safeGround(e.level(), x, z, floor)) return false;
+            if (vx * vx + vz * vz < REST_SPEED * REST_SPEED) return true;
+            y = floor;
+            vy = 0;
+            double under = ZoneGround.groundY(e.level(), Mth.floor(x), Mth.floor(z), floor - 2, GROUND_DROP + 4);
+            if (under < floor) {
+                floor = under;
+                ground = false;
+            }
+        }
+        return safeGround(e.level(), x, z, floor);
     }
 
     // ---- a fall from the sky: all the way down

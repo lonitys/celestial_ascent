@@ -7,6 +7,7 @@ import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.finale.RealmSeal;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.empire.Empire;
@@ -46,6 +47,7 @@ import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -59,6 +61,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Queue;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -125,8 +128,11 @@ public final class WeaponPowerTests {
      * and a realm seal get neither. Measured against the same hit of a sword without splitters (NoAi mobs keep their
      * speed, 0.98 of it a tick). The push never makes the hit weaker (ruling B.20): a Vex high over the ground takes it
      * whole, a husk at a ledge keeps the plain knockback and gains nothing, one with less room gains the share that fits.
+     * Judged where the target comes to rest, not where it first touches the ground: a husk hit in the air slides on, on ice
+     * far, and none slides over an edge ({@link #slidesStaySafe} with Slow Falling and a step down).
      * On a player the push comes in the hit's own knockback: one motion packet, the plain one's or stronger, and none after
-     * it; at a ledge the plain one. The on-hit powers act on a player as on a monster.
+     * it; at a ledge the plain one. A sprint hit's second knockback carries it whole ({@link #tideSprints}). The on-hit
+     * powers act on a player as on a monster.
      */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
     public static void tideWeaponPushesWithAWave(GameTestHelper h) {
@@ -136,8 +142,11 @@ public final class WeaponPowerTests {
         Vex high = still(h.spawn(EntityType.VEX, new BlockPos(5, 20, 4))), highPlain = still(h.spawn(EntityType.VEX, new BlockPos(5, 20, 10)));
         SentinelConstruct boss = boss(h, 11, 7);
         ServerPlayer[] by = new ServerPlayer[4], struck = new ServerPlayer[4];
+        ServerPlayer r = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 7, 2.5));
+        Husk slides = walker(h, 6, 2), onIce = walker(h, 5, 12), far = walker(h, 3, 12);
         Runnable cleanUp = () -> {
-            for (LivingEntity e : List.of(pushed, plain, ledge, ledgePlain, narrow, high, highPlain)) e.discard();
+            for (LivingEntity e : List.of(pushed, plain, ledge, ledgePlain, narrow, high, highPlain, slides, onIce, far)) e.discard();
+            CoreTests.removePlayers(h, r);
             CoreTests.cleanUp(h, boss, p);
             CoreTests.removePlayers(h, q);
             for (int i = 0; i < 4; i++) for (ServerPlayer x : new ServerPlayer[]{by[i], struck[i]}) if (x != null) CoreTests.removePlayers(h, x);
@@ -146,13 +155,21 @@ public final class WeaponPowerTests {
         try {
             // 7 up: under the test's barrier roof, the floor too far below to land on
             for (int z : new int[]{4, 10}) h.setBlock(new BlockPos(8, 6, z), Blocks.STONE);
-            for (int x = 11; x <= 12; x++) h.setBlock(new BlockPos(x, 6, 1), Blocks.STONE);
-            Vec3 edge = h.absoluteVec(new Vec3(8.9, 7, 4.5)), edgePlain = h.absoluteVec(new Vec3(8.9, 7, 10.5)), strip = h.absoluteVec(new Vec3(11.5, 7, 1.5));
+            strip(h, 10, 12, 1, Blocks.STONE);
+            Vec3 edge = h.absoluteVec(new Vec3(8.9, 7, 4.5)), edgePlain = h.absoluteVec(new Vec3(8.9, 7, 10.5)), strip = h.absoluteVec(new Vec3(10, 7, 1.5));
             ledge.moveTo(edge.x, edge.y, edge.z);
             ledgePlain.moveTo(edgePlain.x, edgePlain.y, edgePlain.z);
             narrow.moveTo(strip.x, strip.y, strip.z);
             narrow.setDeltaMovement(0.4, 0, 0);
-            GearScoreTests.near(h, 0.4 + 0.75 * 1.2, SafePush.onTop(narrow, new Vec3(1.2, 0, 0)).x, 1e-9, "room for part of it: the strongest share that lands safe, on top of its motion");
+            narrow.setOnGround(true);
+            GearScoreTests.near(h, 0.4 + 0.75 * 1.2, SafePush.onTop(narrow, new Vec3(1.2, 0, 0)).x, 1e-9, "room for part of it: the strongest share that comes to rest safe, on top of its motion");
+            slidesStaySafe(h, onIce);
+            strip(h, 0, 12, 12, Blocks.ICE);
+            strip(h, 2, 9, 2, Blocks.STONE);
+            BuildTestKit.hold(r, sword("tide_titan", "tide_titan", "tide_titan"));
+            struckInTheAir(h, r, slides, new Vec3(6, 7.57, 2.5));
+            struckInTheAir(h, r, onIce, new Vec3(5, 7.57, 12.5));
+            struckInTheAir(h, r, far, new Vec3(3, 2.57, 12.5));
             BuildTestKit.hold(p, sword("tide_titan", "tide_titan"));
             BuildTestKit.hold(q, plainSword());
             int fx = PlayerFx.sentBy(p).size();
@@ -189,6 +206,7 @@ public final class WeaponPowerTests {
             h.assertTrue(sent.get(1).get(0).y >= sent.get(0).get(0).y, "no less lift");
             CoreTests.eq(h, sent.get(0).get(0), sent.get(3).get(0), "at a ledge: the plain knockback, nothing more");
             h.assertTrue(struck[1].hasEffect(MobEffects.MOVEMENT_SLOWDOWN) && struck[1].hasEffect(MobEffects.BLINDNESS), "the other on-hit powers act on a player too");
+            tideSprints(h);
         } catch (RuntimeException e) {
             cleanUp.run();
             throw e;
@@ -204,11 +222,80 @@ public final class WeaponPowerTests {
                 h.assertTrue(ledgePlain.getDeltaMovement().x > 0.3, "a plain hit at the ledge: " + ledgePlain.getDeltaMovement());
                 GearScoreTests.near(h, ledgePlain.getDeltaMovement().x, ledge.getDeltaMovement().x, 1e-9, "a husk at a ledge: the plain knockback, and nothing gained");
                 for (int i = 0; i < 4; i++) CoreTests.eq(h, sent.get(i), motions(struck[i]), "no motion packet after the hit's own");
+            } catch (RuntimeException e) {
+                cleanUp.run();
+                throw e;
+            }
+        });
+        h.runAfterDelay(60, () -> {
+            try {
+                Vec3 stone = h.relativeVec(slides.position()), ice = h.relativeVec(onIce.position()), free = h.relativeVec(far.position());
+                h.assertTrue(stone.y >= 7 && stone.x < 10.3, "three copies on a husk in the air, 4 blocks from an edge: it stays on: " + stone);
+                h.assertTrue(stone.x > 6 + 2.6, "and is still pushed farther than the plain hit's 2.2: " + stone);
+                h.assertTrue(ice.y >= 7 && ice.x < 13.3, "8 blocks from an edge, on ice: it stays on: " + ice);
+                h.assertTrue(ice.x > 5 + 4.5, "and is still pushed farther than the plain hit's 4: " + ice);
+                h.assertTrue(free.x > 3 + 6.5, "far from any edge: the full push, landing and slide: " + free);
             } finally {
                 cleanUp.run();
             }
             h.succeed();
         });
+    }
+
+    /**
+     * The share of a strong push that is safe for a husk in the air, asked without a flight: Slow Falling carries it far
+     * enough to slide over the edge, and a step down on the way is a fall to the lower ground, not a slide over it. The
+     * strip at the height 6 and the lower ground are built for it in the row 12 and cleared of what the flights do not use.
+     */
+    private static void slidesStaySafe(GameTestHelper h, Husk k) {
+        Vec3 push = new Vec3(0.9, 0, 0);
+        k.setDeltaMovement(0.4, 0, 0);
+        k.setOnGround(false);
+        strip(h, 0, 12, 12, Blocks.STONE);
+        Vec3 at = h.absoluteVec(new Vec3(2.7, 7.57, 12.5));
+        k.moveTo(at.x, at.y, at.z);
+        GearScoreTests.near(h, 1.3, SafePush.onTop(k, push).x, 1e-9, "10.3 blocks from the edge: the whole push");
+        k.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 200));
+        GearScoreTests.near(h, 0.4 + 0.75 * 0.9, SafePush.onTop(k, push).x, 1e-9, "with Slow Falling: it would land before the edge and slide over it");
+        k.removeEffect(MobEffects.SLOW_FALLING);
+        strip(h, 8, 12, 12, Blocks.AIR);
+        for (int x = 8; x <= 9; x++) h.setBlock(new BlockPos(x, 5, 12), Blocks.STONE);
+        at = h.absoluteVec(new Vec3(1.8, 7.57, 12.5));
+        k.moveTo(at.x, at.y, at.z);
+        GearScoreTests.near(h, 0.4 + 0.75 * 0.9, SafePush.onTop(k, push).x, 1e-9, "a step down 2 blocks before the edge: it would fly off the step, over the lower ground");
+        for (int x = 8; x <= 9; x++) h.setBlock(new BlockPos(x, 5, 12), Blocks.AIR);
+    }
+
+    /**
+     * Sprint hits with the Tide splitters on a player: the second knockback, which halves the first, carries the whole push,
+     * so a copy adds its 0.3 to the plain sprint hit's speed; 5.5 blocks from an edge, where the plain velocity still lands
+     * safe and no share of the push does, the plain one to the bit; and a Tide hit without a knockback (the target's hurt cooldown)
+     * leaves nothing to another attacker's in the same tick.
+     */
+    private static void tideSprints(GameTestHelper h) {
+        ServerPlayer a = Bosses2Tests.survivalPlayer(h, new Vec3(7, 2, 1.5)), b = Bosses2Tests.survivalPlayer(h, new Vec3(12, 2, 1.5));
+        ServerPlayer struck = Bosses2Tests.survivalPlayer(h, new Vec3(9.5, 2, 1.5));
+        try {
+            Vec3 free = new Vec3(7.5, 2, 1.5), edge = new Vec3(4.5, 7, 2.5);
+            ItemStack one = sword("tide_titan"), three = sword("tide_titan", "tide_titan", "tide_titan");
+            Vec3 plain = sprinted(h, a, struck, free, plainSword());
+            GearScoreTests.near(h, 0.4 / 2 + 0.5, plain.x, 1e-3, "a plain sprint hit: two knockbacks, the second halves the first");
+            GearScoreTests.near(h, plain.x + 0.3, sprinted(h, a, struck, free, one).x, 1e-3, "one copy: 0.3 more, on a sprint hit too");
+            GearScoreTests.near(h, plain.x + 0.9, sprinted(h, a, struck, free, three).x, 1e-3, "three copies: 0.9 more");
+            CoreTests.eq(h, sprinted(h, a, struck, edge, plainSword()), sprinted(h, a, struck, edge, three),
+                    "5.5 blocks from an edge: the velocity the swing ends with is judged, and is the plain one");
+            ready(h, struck, free);
+            struck.hurt(h.getLevel().damageSources().generic(), 1);
+            struck.setDeltaMovement(Vec3.ZERO);
+            struck.hurtMarked = false; // no packet of that hurt: the server's velocity stays what the swings make it
+            swing(h, a, struck, -1.5, three, false);
+            CoreTests.eq(h, Vec3.ZERO, struck.getDeltaMovement(), "a hit inside the hurt cooldown brings no knockback");
+            b.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(30);
+            swing(h, b, struck, 1.5, plainSword(), true);
+            GearScoreTests.near(h, -0.5, struck.getDeltaMovement().x, 1e-3, "another attacker's knockback in the same tick is its own");
+        } finally {
+            CoreTests.removePlayers(h, a, b, struck);
+        }
     }
 
     /**
@@ -410,6 +497,7 @@ public final class WeaponPowerTests {
             for (LivingEntity f : fliers) {
                 h.assertTrue(WeaponPowers.flying(f), "a flier: " + f.getType());
                 GearScoreTests.near(h, 2 * PowerValues.SERAPH_FLYING, Build.percent(p, f, src), 1e-6, "+20 % on " + f.getType());
+                if (f instanceof CelestialBoss boss) h.assertTrue(boss.flies(), "a flying boss says so itself: " + f.getType());
             }
             for (LivingEntity g : grounded) {
                 h.assertFalse(WeaponPowers.flying(g), "no flying monster: " + g.getType());
@@ -691,18 +779,40 @@ public final class WeaponPowerTests {
      * {@link #motions} has this swing's packets alone.
      */
     private static void duel(GameTestHelper h, ServerPlayer by, ServerPlayer struck, Vec3 at, ItemStack weapon) {
+        ready(h, struck, at);
+        swing(h, by, struck, -1.5, weapon, false);
+        h.assertTrue(struck.getHealth() < 100, "the swing lands");
+    }
+
+    /** {@link #duel} with a sprint hit; returns the one motion the struck player was sent. */
+    private static Vec3 sprinted(GameTestHelper h, ServerPlayer by, ServerPlayer struck, Vec3 at, ItemStack weapon) {
+        ready(h, struck, at);
+        swing(h, by, struck, -1.5, weapon, true);
+        CoreTests.eq(h, 1, motions(struck).size(), "a sprint hit: one motion packet, " + motions(struck));
+        return motions(struck).get(0);
+    }
+
+    /** The player to be struck, on the ground at {@code at} (relative) with 100 health, no hurt cooldown and no packet kept. */
+    private static void ready(GameTestHelper h, ServerPlayer struck, Vec3 at) {
         Bosses2Tests.hurtable(struck);
         struck.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
         struck.setHealth(100);
-        BuildTestKit.hold(by, weapon);
-        BuildTestKit.apply(by);
-        BuildTestKit.charge(by);
-        Vec3 to = h.absoluteVec(at), from = h.absoluteVec(at.add(-1.5, 0, 0));
-        by.moveTo(from.x, from.y, from.z, -90, 0);
+        struck.invulnerableTime = 0;
+        Vec3 to = h.absoluteVec(at);
         struck.moveTo(to.x, to.y, to.z, 0, 0);
         struck.setDeltaMovement(0, -0.0784, 0); // what the server keeps of a player on the ground
         struck.setOnGround(true);
-        ((EmbeddedChannel) struck.connection.getConnection().channel()).outboundMessages().clear();
+        sentTo(struck).clear();
+    }
+
+    /** A real, fully charged swing of {@code by}, {@code dx} blocks beside its target along x, sprinting or not, PvP on for it. */
+    private static void swing(GameTestHelper h, ServerPlayer by, ServerPlayer struck, double dx, ItemStack weapon, boolean sprint) {
+        beside(by, struck, dx); // the charge ticks it: not touching the other, or it would push it
+        BuildTestKit.hold(by, weapon);
+        BuildTestKit.apply(by);
+        BuildTestKit.charge(by);
+        beside(by, struck, dx);
+        by.setSprinting(sprint);
         var server = h.getLevel().getServer();
         boolean pvp = server.isPvpAllowed();
         server.setPvpAllowed(true);
@@ -711,13 +821,21 @@ public final class WeaponPowerTests {
         } finally {
             server.setPvpAllowed(pvp);
         }
-        h.assertTrue(struck.getHealth() < 100, "the swing lands");
+    }
+
+    private static void beside(ServerPlayer by, ServerPlayer struck, double dx) {
+        by.moveTo(struck.getX() + dx, struck.getY(), struck.getZ(), dx < 0 ? -90 : 90, 0);
+    }
+
+    /** Every packet the player was sent since the last clear. */
+    private static Queue<Object> sentTo(ServerPlayer p) {
+        return ((EmbeddedChannel) p.connection.getConnection().channel()).outboundMessages();
     }
 
     /** The motions of itself the player was sent (its connection keeps every packet): what its own game flies on. */
     private static List<Vec3> motions(ServerPlayer p) {
         List<Vec3> out = new ArrayList<>();
-        for (Object o : ((EmbeddedChannel) p.connection.getConnection().channel()).outboundMessages()) {
+        for (Object o : sentTo(p)) {
             if (o instanceof ClientboundSetEntityMotionPacket m && m.getId() == p.getId()) out.add(new Vec3(m.getXa(), m.getYa(), m.getZa()));
         }
         return out;
@@ -728,6 +846,29 @@ public final class WeaponPowerTests {
         Husk k = h.spawn(EntityType.HUSK, new BlockPos(x, 2, z));
         k.setNoAi(true);
         return k;
+    }
+
+    /** A husk that wants nothing but moves as a living one does (a NoAi one keeps its velocity and stays where it is). */
+    private static Husk walker(GameTestHelper h, int x, int z) {
+        Husk k = h.spawn(EntityType.HUSK, new BlockPos(x, 2, z));
+        k.goalSelector.removeAllGoals(g -> true);
+        k.targetSelector.removeAllGoals(g -> true);
+        return k;
+    }
+
+    /** {@code r}'s weapon hits {@code k}, in the air at {@code at} (relative), from the west: {@code k} flies east. */
+    private static void struckInTheAir(GameTestHelper h, ServerPlayer r, Husk k, Vec3 at) {
+        Vec3 to = h.absoluteVec(at);
+        k.moveTo(to.x, to.y, to.z);
+        k.setDeltaMovement(Vec3.ZERO);
+        k.setOnGround(false);
+        r.moveTo(to.x - 1.5, to.y, to.z, -90, 0);
+        BuildTestKit.meleeHit(r, k, 1);
+    }
+
+    /** A strip of blocks at the height 6, one wide, from {@code x0} to {@code x1} in the row {@code z}. */
+    private static void strip(GameTestHelper h, int x0, int x1, int z, Block block) {
+        for (int x = x0; x <= x1; x++) h.setBlock(new BlockPos(x, 6, z), block);
     }
 
     /** No armour: a hit's damage is what it took. */

@@ -42,7 +42,7 @@ public class TitanArmorItem extends CelestialArmorItem {
 
     @Override
     protected Component setName(ItemStack stack) {
-        return Component.empty().append(super.setName(stack)).append(Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY)).append(elementLine(stack));
+        return com.celestialascent.evolution.build.BuildTooltip.beside(super.setName(stack), elementLine(stack));
     }
 
     /** "Element: Frost" in its colour, or that the piece has none. */

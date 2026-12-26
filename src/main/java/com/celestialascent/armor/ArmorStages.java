@@ -140,7 +140,8 @@ public final class ArmorStages {
 
     /**
      * {@link #tooltip(ItemStack, List)}; with {@code shared}, for a page short of room (evolution.build.BuildTooltip.paged),
-     * the stage and its resonance (or "Fully evolved") share a line, and so do the station and the materials.
+     * the stage shares its line: with its resonance; at full resonance with the station and the materials alone, as "Ready"
+     * says that it is full; at stage V with "Fully evolved" and an armour piece's ward.
      */
     public static void tooltip(ItemStack s, List<Component> lines, boolean shared) {
         int st = stage(s);
@@ -149,20 +150,25 @@ public final class ArmorStages {
                 .withStyle(st >= MAX_STAGE ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.AQUA);
         if (st >= MAX_STAGE) {
             stageLines(lines, stage, Component.literal(" ").append(Component.translatable("tooltip.celestialascent.max_stage")).withStyle(ChatFormatting.DARK_PURPLE), shared);
+            if (shared && s.getItem() instanceof CelestialArmorItem) {
+                Component ward = Component.translatable("tooltip.celestialascent.stage_ward_short", Math.round(StageValues.ward(st) * 100)).withStyle(ChatFormatting.AQUA);
+                lines.add(com.celestialascent.evolution.build.BuildTooltip.beside(lines.removeLast(), ward));
+            }
             return;
         }
         int res = resonance(s), need = required(s);
         // Clamped: a hand-made stack may hold more resonance than its stage needs.
         int filled = net.minecraft.util.Mth.clamp(Math.round(20f * res / need), 0, 20);
+        EvolutionCosts.Step next = res >= need ? EvolutionCosts.step(s) : null;
         Component bar = Component.literal("|".repeat(filled)).withStyle(ChatFormatting.LIGHT_PURPLE)
                 .append(Component.literal("|".repeat(20 - filled)).withStyle(ChatFormatting.DARK_GRAY));
-        stageLines(lines, stage, Component.literal(" ").append(bar).append(Component.literal(" ")).append(
+        if (!shared || next == null) stageLines(lines, stage, Component.literal(" ").append(bar).append(Component.literal(" ")).append(
                 Component.translatable("tooltip.celestialascent.resonance", res, need).withStyle(ChatFormatting.GRAY)), shared);
-        EvolutionCosts.Step next = res >= need ? EvolutionCosts.step(s) : null;
         if (next != null) {
             Component station = new ItemStack(next.stationBlock().get()).getHoverName();
             MutableComponent ready = Component.literal(" ").append(Component.translatable("tooltip.celestialascent.ready", station)).withStyle(ChatFormatting.GREEN);
-            lines.add(ready);
+            if (shared) stageLines(lines, stage, ready, true);
+            else lines.add(ready);
             boolean first = true;
             for (StationRecipe.Mat m : next.mats()) {
                 ItemStack[] options = m.ingredient().getItems();
@@ -193,7 +199,7 @@ public final class ArmorStages {
         }
     }
 
-    /** The stage and its state (its resonance, or that it is the last): a line each, or one. */
+    /** The stage and its state (its resonance, that it is ready or the last): a line each, or one. */
     private static void stageLines(List<Component> lines, Component stage, Component state, boolean shared) {
         if (shared) {
             lines.add(Component.empty().append(stage).append(Component.literal(" ·").withStyle(ChatFormatting.DARK_GRAY)).append(state));

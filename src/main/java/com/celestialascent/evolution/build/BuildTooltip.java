@@ -24,8 +24,9 @@ import java.util.Map;
 /**
  * The builds' tooltip lines (decisions J.1, J.2; ruling B.23). From the stage at which a piece has build lines (II) its
  * tooltip has two pages ({@link #paged}), as one with the set's lines and the build's is taller than the screen at the
- * default GUI scale: the piece itself (its stage, its ward, its perks and sockets: {@link #append}, then {@link #hint}),
- * and with Shift held its set or, for a weapon, its abilities. Perks share a line, and so do equal stones: the stones in
+ * default GUI scale: the piece itself (its stage, its ward, its perks and sockets: {@link #append}), and with Shift held
+ * its set or, for a weapon, its abilities. What Shift shows ({@link #hint}) stands beside an armour piece's set name, which
+ * is its page's first line (ruling B.26: no row of its own), and is a weapon's last line, if it has such a page. Perks share a line, and so do equal stones: the stones in
  * the boss's colour, the boss, the power the piece's side gives. A boss's splitter names its two powers. Copies over the
  * cap are marked by the client's tooltip event with the local player's gear ({@link #markOverCap}): counted in
  * {@link Build#SLOTS} order, a piece's sockets in socket order. No line ends with a period.
@@ -36,7 +37,7 @@ public final class BuildTooltip {
     /** A socket's stone (a splitter in it) and an open socket left empty. */
     public static final String STONE = "◆", EMPTY_STONE = "◇";
     private static final String K = "tooltip.celestialascent.";
-    /** Between two perks of a line. */
+    /** Between two perks, or two texts, of a line. */
     private static final String DOT = " · ";
 
     /**
@@ -47,10 +48,15 @@ public final class BuildTooltip {
         return PerkKind.of(s) != null && Stages.evolves(s) && Stages.stage(s) >= Perks.FIRST_STAGE;
     }
 
-    /** The first page's last line: what the page behind Shift holds. */
+    /** What the page behind Shift holds: on an armour piece's page beside the set's name, on a weapon's the last line. */
     public static Component hint(ItemStack s) {
         PerkKind kind = PerkKind.of(s);
         return Component.translatable(K + (kind != null && kind.worn() ? "page.armor" : "page.weapon")).withStyle(ChatFormatting.DARK_GRAY);
+    }
+
+    /** Two texts on one line, each in its own colour, a dark grey dot between them. */
+    public static Component beside(Component first, Component second) {
+        return Component.empty().append(first).append(Component.literal(DOT).withStyle(ChatFormatting.DARK_GRAY)).append(second);
     }
 
     /**
@@ -110,20 +116,21 @@ public final class BuildTooltip {
      * The line of a power's {@code stones} equal stones on a piece, the last {@code over} of them past the cap: the stones
      * in the boss's colour, the boss (with several stones "each", as the text gives one copy's numbers) and the power's
      * text. The stones past the cap are dark grey and struck through, and the line ends with how many they are; with every
-     * stone past it the whole line is, and ends with "no effect".
+     * stone past it so is the boss, and why ("over the cap of 3, no effect") stands in the place of the text of a power that
+     * does nothing.
      */
     public static Component powerLine(PowerId power, int stones, int over) {
-        boolean none = over >= stones;
-        MutableComponent text = Component.translatable(K + (stones == 1 ? "socket.line" : "socket.each"),
-                Component.translatable("entity.celestialascent." + power.bossPath), Component.translatable(power.lineKey()));
-        MutableComponent line = Component.literal(" ");
-        if (!none) line.append(Component.literal(STONE.repeat(stones - over)).withColor(power.color()));
-        if (over > 0) line.append(past(Component.literal(STONE.repeat(Math.min(over, stones)))));
-        line.append(" ").append(none ? past(text) : text.withStyle(ChatFormatting.GRAY));
-        if (over > 0) {
-            line.append(" ").append((none ? Component.translatable(K + "socket.over_cap", Build.MAX_COPIES)
-                    : Component.translatable(K + "socket.some_over_cap", over, Build.MAX_COPIES)).withStyle(ChatFormatting.RED));
+        MutableComponent boss = Component.translatable("entity.celestialascent." + power.bossPath), line = Component.literal(" ");
+        if (over >= stones) {
+            Component why = Component.translatable(K + "socket.over_cap", Build.MAX_COPIES).withStyle(ChatFormatting.RED);
+            return line.append(past(Component.literal(STONE.repeat(stones)))).append(" ")
+                    .append(Component.translatable(K + "socket.line", past(boss), why).withStyle(ChatFormatting.DARK_GRAY));
         }
+        line.append(Component.literal(STONE.repeat(stones - over)).withColor(power.color()));
+        if (over > 0) line.append(past(Component.literal(STONE.repeat(over))));
+        line.append(" ").append(Component.translatable(K + (stones == 1 ? "socket.line" : "socket.each"), boss, Component.translatable(power.lineKey()))
+                .withStyle(ChatFormatting.GRAY));
+        if (over > 0) line.append(" ").append(Component.translatable(K + "socket.some_over_cap", over, Build.MAX_COPIES).withStyle(ChatFormatting.RED));
         return line;
     }
 
