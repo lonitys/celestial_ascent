@@ -42,12 +42,15 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * The multitool's perks (spec §3.2; decisions E "Multitool" and "General", B.7): Quick Hands, Fortune's Favor, Long Reach,
@@ -233,7 +236,9 @@ public final class MultitoolPerkTests {
      * (its logs touch at least 3 leaves that grew, LeavesBlock.PERSISTENT false) fells the logs of the same block connected to it, up and
      * sideways from the break, never down (the stump stays), each mined as the player mines it, at most 128 with it; a log
      * wall without leaves, the same tree with placed leaves, and a log of a grown tree broken while sneaking break alone; a
-     * birch log beside the oak and the leaves stay.
+     * birch log beside the oak and the leaves stay. A grown tree that looks built (the coordinator's ruling B.18: planks
+     * against its trunk, a stripped log in it) is no tree: the broken log alone. On a Lumberjack multitool with the 3x3 on,
+     * a log wall, where no tree is felled, is mined as the 3x3 mines stone; sneaking, one log.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TOOL)
     public static void lumberjackFellsOnlyAGrownTree(GameTestHelper h) {
@@ -274,6 +279,27 @@ public final class MultitoolPerkTests {
             }
             CoreTests.eq(h, 150 - PerkValues.LUMBERJACK_MAX, stand, "150 logs of a grown tree: at most 128 with the one broken");
             CoreTests.eq(h, PerkValues.LUMBERJACK_MAX, tool.getDamageValue() - worn, "each through destroyBlock");
+            tree(h, 6, 14, true);
+            for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(7, y, 14), Blocks.OAK_PLANKS); // a plank wall against the trunk
+            breakAt(h, p, 6, 2, 14);
+            CoreTests.eq(h, 4, logs(h, 6, 14, 3), "a grown tree against a plank wall: the broken log alone");
+            h.assertBlockPresent(Blocks.AIR, new BlockPos(6, 2, 14));
+            tree(h, 2, 14, true);
+            h.setBlock(new BlockPos(2, 5, 14), Blocks.STRIPPED_OAK_LOG);
+            breakAt(h, p, 2, 2, 14);
+            CoreTests.eq(h, 3, logs(h, 2, 14, 3), "a stripped log in a grown tree: the broken log alone");
+            ItemStack area = BuildTestKit.piece(tool(SetId.IMPERIAL), 4, PerkId.LUMBERJACK);
+            area.set(Weapons.AREA_MINING.get(), true);
+            BuildTestKit.hold(p, area);
+            wall(h, 12, 7, 1, Blocks.OAK_LOG);
+            lookAt(h, p, 12, 7);
+            breakAt(h, p, 12, 7, WALL_Z);
+            CoreTests.eq(h, 0, count(h, 12, 7, 1, Blocks.OAK_LOG), "the 3x3 on: a log wall, where no tree is felled, mined as stone is");
+            wall(h, 12, 7, 1, Blocks.OAK_LOG);
+            p.setShiftKeyDown(true);
+            breakAt(h, p, 12, 7, WALL_Z);
+            p.setShiftKeyDown(false);
+            CoreTests.eq(h, 8, count(h, 12, 7, 1, Blocks.OAK_LOG), "the 3x3 on, sneaking: one log");
         } finally {
             p.setShiftKeyDown(false);
             CoreTests.removePlayers(h, p);
@@ -313,7 +339,8 @@ public final class MultitoolPerkTests {
     /**
      * Magnet (decision E): a mined block's drops go into the inventory and its XP comes as orbs at the holder's feet
      * (none at the block); every tick loose items and orbs within 6 blocks fly to the holder at MAGNET_PULL, but an item
-     * the holder threw, another player's owned item and one 8 blocks off stay; with the multitool not held, nothing flies.
+     * the holder threw, another player's owned item, one not yet free to pick up, one without gravity (a boss's drops held
+     * on their safe spot) and one 8 blocks off stay; with the multitool not held, nothing flies.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TOOL)
     public static void magnetBringsDropsAndPullsLooseItems(GameTestHelper h) {
@@ -334,19 +361,23 @@ public final class MultitoolPerkTests {
             CoreTests.eq(h, 1, xp(level, p.blockPosition()), "but at the holder's feet");
             Vec3 at = p.position();
             ItemEntity close = loose(level, at.add(0, 0, 4)), far = loose(level, at.add(0, 0, 8)), thrown = loose(level, at.add(3, 0, 0));
-            ItemEntity owned = loose(level, at.add(-3, 0, 1));
+            ItemEntity owned = loose(level, at.add(-3, 0, 1)), delayed = loose(level, at.add(2, 0, -2)), held = loose(level, at.add(-2, 1, -2));
+            delayed.setPickUpDelay(40);
+            held.setNoGravity(true);
             thrown.setThrower(p);
             owned.setTarget(java.util.UUID.randomUUID()); // another player's own item (a boss's loot share)
             ExperienceOrb orb = new ExperienceOrb(level, at.x - 3, at.y, at.z, 3);
             orb.setDeltaMovement(Vec3.ZERO);
             level.addFreshEntity(orb);
-            made.addAll(List.of(close, far, thrown, owned, orb));
+            made.addAll(List.of(close, far, thrown, owned, delayed, held, orb));
             BuildTestKit.tick(p);
             GearScoreTests.near(h, -MultitoolPerks.MAGNET_PULL, close.getDeltaMovement().z, 1e-9, "a loose item 4 blocks off flies to the holder");
             GearScoreTests.near(h, MultitoolPerks.MAGNET_PULL, orb.getDeltaMovement().x, 1e-9, "an orb too");
             GearScoreTests.near(h, 0, far.getDeltaMovement().length(), 1e-9, "8 blocks off: left alone");
             GearScoreTests.near(h, 0, thrown.getDeltaMovement().length(), 1e-9, "an item the holder threw: left alone");
             GearScoreTests.near(h, 0, owned.getDeltaMovement().length(), 1e-9, "another player's owned item: left alone");
+            GearScoreTests.near(h, 0, delayed.getDeltaMovement().length(), 1e-9, "an item not yet free to pick up: left alone");
+            GearScoreTests.near(h, 0, held.getDeltaMovement().length(), 1e-9, "an item without gravity (a boss's held drops): left alone");
             close.setDeltaMovement(Vec3.ZERO);
             p.getInventory().selected = 2; // an empty hotbar slot
             BuildTestKit.tick(p);
@@ -362,7 +393,10 @@ public final class MultitoolPerkTests {
      * Decision E "General": WeaponAbilities.broke runs at LOW (after every refusal at NORMAL) and does nothing for a
      * cancelled break, so a refused centre mines and resonates nothing around it; a block broken inside a multi-block break
      * (MultiBreak.breakAll) starts no 3x3 of its own (the shared guard, off again after it); an allowed break mines the 3x3
-     * and resonates its ore as before.
+     * and resonates its ore as before. Inside a multi-block break each block keeps its own refusals: one whose BreakEvent
+     * a listener cancels and one the player could not mine at all (a BreakSpeed refusal, as protection mods refuse: no
+     * destroy progress) stay while the rest go, and an unbreakable block is never broken. (Spawn protection and the world
+     * border, MultiBreak's mayInteract, cannot be driven on a GameTest server: checked in the code.)
      */
     @GameTest(template = CoreTests.FLOOR, batch = TOOL)
     public static void aRefusedBreakMinesNothingAroundIt(GameTestHelper h) {
@@ -395,6 +429,29 @@ public final class MultitoolPerkTests {
             p.gameMode.destroyBlock(centre);
             CoreTests.eq(h, 0, count(h, 4, 4, 1, Blocks.STONE), "an allowed break: the 3x3 as before");
             CoreTests.eq(h, ArmorStages.ORE_RESONANCE, ArmorStages.resonance(p.getMainHandItem()), "and the ore's resonance");
+            wall(h, 11, 4, 1, Blocks.STONE);
+            BlockPos cancelled = h.absolutePos(new BlockPos(10, 5, WALL_Z)), slowed = h.absolutePos(new BlockPos(12, 3, WALL_Z));
+            Consumer<BlockEvent.BreakEvent> refuse = e -> {
+                if (e.getPos().equals(cancelled)) e.setCanceled(true);
+            };
+            Consumer<PlayerEvent.BreakSpeed> noSpeed = e -> {
+                if (e.getPosition().filter(slowed::equals).isPresent()) e.setCanceled(true);
+            };
+            NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, BlockEvent.BreakEvent.class, refuse);
+            NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, PlayerEvent.BreakSpeed.class, noSpeed);
+            try {
+                lookAt(h, p, 11, 4);
+                breakAt(h, p, 11, 4, WALL_Z);
+            } finally {
+                NeoForge.EVENT_BUS.unregister(refuse);
+                NeoForge.EVENT_BUS.unregister(noSpeed);
+            }
+            CoreTests.eq(h, 2, count(h, 11, 4, 1, Blocks.STONE), "inside the 3x3: a refused block and one with no destroy progress stay, the rest goes");
+            h.assertBlockPresent(Blocks.STONE, new BlockPos(10, 5, WALL_Z));
+            h.assertBlockPresent(Blocks.STONE, new BlockPos(12, 3, WALL_Z));
+            h.setBlock(new BlockPos(11, 4, WALL_Z), Blocks.BEDROCK);
+            CoreTests.eq(h, 0, MultiBreak.breakAll(p, List.of(h.absolutePos(new BlockPos(11, 4, WALL_Z)))), "an unbreakable block is never broken");
+            h.assertBlockPresent(Blocks.BEDROCK, new BlockPos(11, 4, WALL_Z));
         } finally {
             CoreTests.removePlayers(h, p);
         }

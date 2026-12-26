@@ -23,6 +23,8 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.item.enchantment.ItemEnchantments;
 import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.BaseTorchBlock;
+import net.minecraft.world.level.block.LanternBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
@@ -48,7 +50,7 @@ import java.util.UUID;
  * context, and only block loot reads Fortune), never with Silk Touch. Smelting smelts an ore's drops before the direct
  * drops (the drops hook is HIGH). Tunneler, Lumberjack (a grown tree only) and Vein Finder break more blocks through
  * weapons.MultiBreak (its one nesting guard, each block through destroyBlock); vein and tree win over every area for ores
- * and logs, and the 3x3 of WeaponAbilities steps aside wherever one of them takes a break ({@link #takesOver}). Magnet
+ * and a tree's logs, and the 3x3 of WeaponAbilities steps aside wherever one of them takes a break ({@link #takesOver}). Magnet
  * brings the drops and their XP to the holder and pulls loose items and orbs while the multitool is held. On one
  * multitool Smelting comes before Magnet: the dispatch runs a stack's perks in PerkId order, so the ingot and the recipe's
  * XP reach the holder.
@@ -74,11 +76,44 @@ public final class MultitoolPerks {
     }
 
     /**
-     * Whether a perk of {@code tool} mines this break instead of the multitool's 3x3: Vein Finder on an ore, Lumberjack on a
-     * log, Tunneler while sneaking. A query; WeaponAbilities.broke reads it.
+     * Whether a perk of {@code tool} mines this break at {@code pos} instead of the multitool's 3x3: Vein Finder on an ore;
+     * Lumberjack on a log it fells as a tree ({@link #tree}), or on any log while sneaking (one log on purpose), so the 3x3
+     * mines a log wall or build as it mines stone; Tunneler while sneaking. A pure query; WeaponAbilities.broke reads it.
      */
-    public static boolean takesOver(Player p, ItemStack tool, BlockState state) {
-        return veinOrTree(tool, state) || p.isShiftKeyDown() && Perks.reachedPerks(tool).contains(PerkId.TUNNELER);
+    public static boolean takesOver(Player p, ServerLevel level, BlockPos pos, ItemStack tool, BlockState state) {
+        List<PerkId> perks = Perks.reachedPerks(tool);
+        if (perks.contains(PerkId.VEIN_FINDER) && state.is(Tags.Blocks.ORES)) return true;
+        if (perks.contains(PerkId.LUMBERJACK) && state.is(BlockTags.LOGS) && (p.isShiftKeyDown() || tree(level, pos, state) != null)) return true;
+        return p.isShiftKeyDown() && perks.contains(PerkId.TUNNELER);
+    }
+
+    /**
+     * The logs Lumberjack fells from a break of the log {@code state} at {@code pos} (the broken one not counted), or null
+     * when this log is no grown tree's: the logs of its own block connected to it, up and sideways (MultiBreak.connected,
+     * at most LUMBERJACK_MAX with it), touching TREE_LEAVES grown leaves and nothing that looks built ({@link #grownTree}).
+     * A broken stripped log or wood is a build. A pure query: the 3x3's step aside and Lumberjack itself both ask it.
+     */
+    static @Nullable List<BlockPos> tree(ServerLevel level, BlockPos pos, BlockState state) {
+        if (!state.is(BlockTags.LOGS) || stripped(state)) return null;
+        List<BlockPos> logs = MultiBreak.connected(level, pos, state.getBlock(), PerkValues.LUMBERJACK_MAX, true);
+        return grownTree(level, pos, logs) ? logs : null;
+    }
+
+    /**
+     * What a player builds with and no tree grows beside its logs (a log group touching one is a build, never felled):
+     * planks, wooden slabs and stairs, doors, trapdoors, fences, gates, signs, beds, glass and panes, chests, torches and
+     * lanterns.
+     */
+    public static boolean builtNear(BlockState s) {
+        return s.is(BlockTags.PLANKS) || s.is(BlockTags.WOODEN_SLABS) || s.is(BlockTags.WOODEN_STAIRS) || s.is(BlockTags.DOORS)
+                || s.is(BlockTags.TRAPDOORS) || s.is(BlockTags.FENCES) || s.is(BlockTags.FENCE_GATES) || s.is(BlockTags.ALL_SIGNS)
+                || s.is(BlockTags.BEDS) || s.is(Tags.Blocks.GLASS_BLOCKS) || s.is(Tags.Blocks.GLASS_PANES) || s.is(Tags.Blocks.CHESTS)
+                || s.getBlock() instanceof BaseTorchBlock || s.getBlock() instanceof LanternBlock;
+    }
+
+    /** A stripped log or wood: no tree grows one, so a log group with one in it or beside it is a build. */
+    private static boolean stripped(BlockState s) {
+        return s.is(Tags.Blocks.STRIPPED_LOGS) || s.is(Tags.Blocks.STRIPPED_WOODS);
     }
 
     /** Whether the tool's vein or tree takes this block: Vein Finder on an ore, Lumberjack on a log. */
@@ -142,8 +177,8 @@ public final class MultitoolPerks {
     };
 
     /**
-     * A grown tree only (never a player's build: a log group must touch grown leaves): not while sneaking (one log on
-     * purpose), the connected logs up and sideways from the break, felled only if they touch TREE_LEAVES grown leaves.
+     * A grown tree only (never a player's build: a log group must touch grown leaves and nothing built, {@link #tree}): not
+     * while sneaking (one log on purpose), the connected logs up and sideways from the break; else the log breaks alone.
      */
     private static final Perk LUMBERJACK = new Perk() {
         @Override
@@ -151,8 +186,8 @@ public final class MultitoolPerks {
             if (!e.getState().is(BlockTags.LOGS) || p.isShiftKeyDown()) return;
             ServerLevel level = spreads(p, e);
             if (level == null) return;
-            List<BlockPos> logs = MultiBreak.connected(level, e.getPos(), e.getState().getBlock(), PerkValues.LUMBERJACK_MAX, true);
-            if (grownTree(level, e.getPos(), logs)) MultiBreak.breakAll(p, logs);
+            List<BlockPos> logs = tree(level, e.getPos(), e.getState());
+            if (logs != null) MultiBreak.breakAll(p, logs);
         }
     };
 
@@ -196,10 +231,11 @@ public final class MultitoolPerks {
     /**
      * What Magnet pulls: an orb, or an item free to pick up that the holder did not throw itself and that is no other
      * player's own (a boss's loot share, its trophy: CelestialBoss.dropOwned sets the item's target, whom alone it lets
-     * pick it up).
+     * pick it up); never one without gravity (a boss's drops held on their safe spot: pulled, they would drift on over the
+     * void once the pull stops).
      */
     private static boolean pulled(ServerPlayer p, Entity e) {
-        if (!e.isAlive()) return false;
+        if (!e.isAlive() || e.isNoGravity()) return false;
         if (e instanceof ItemEntity item) {
             UUID ownedBy = item.getTarget(); // the one player who may pick it up, or null: anyone
             return !item.hasPickUpDelay() && item.getOwner() != p && (ownedBy == null || ownedBy.equals(p.getUUID()));
@@ -218,7 +254,9 @@ public final class MultitoolPerks {
 
     /**
      * Whether a log group (the broken log and {@code logs}) is a grown tree: at least TREE_LEAVES leaves that grew
-     * (LeavesBlock.PERSISTENT false; a player's placed leaves are persistent) within 1 block of its logs, in loaded chunks.
+     * (LeavesBlock.PERSISTENT false; a player's placed leaves are persistent, and so counts a mod's leaves without the
+     * property) within 1 block of its logs, and no stripped log or wood and nothing built ({@link #builtNear}) within 1
+     * block of any of them, in loaded chunks. At most LUMBERJACK_MAX x 26 reads.
      */
     private static boolean grownTree(ServerLevel level, BlockPos start, List<BlockPos> logs) {
         Set<BlockPos> leaves = new HashSet<>();
@@ -231,14 +269,13 @@ public final class MultitoolPerks {
                         BlockPos at = log.offset(dx, dy, dz);
                         if (!level.isLoaded(at)) continue;
                         BlockState s = level.getBlockState(at);
-                        if (s.getBlock() instanceof LeavesBlock && !s.getValue(LeavesBlock.PERSISTENT) && leaves.add(at) && leaves.size() >= TREE_LEAVES) {
-                            return true;
-                        }
+                        if (stripped(s) || builtNear(s)) return false;
+                        if (s.getBlock() instanceof LeavesBlock && !s.getOptionalValue(LeavesBlock.PERSISTENT).orElse(true)) leaves.add(at);
                     }
                 }
             }
         }
-        return false;
+        return leaves.size() >= TREE_LEAVES;
     }
 
     /** Whether the tool has Silk Touch (a gameplay query). */

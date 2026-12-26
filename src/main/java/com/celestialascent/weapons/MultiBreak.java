@@ -23,7 +23,8 @@ import java.util.UUID;
  * and trees (evolution.perk.MultitoolPerks). One nesting guard for all of them: a block broken inside one ({@link #nested})
  * starts none of its own, so an area never chains into the next and a vein never mines a 3x3 around each of its ores. Every
  * block goes through the player's own destroyBlock: its BreakEvent (the arena's and a boss's refusals hold block by block,
- * a refused one is skipped), the tool's wear, its drops through BlockDropsEvent, an ore's resonance. Server thread only.
+ * a refused one is skipped), the tool's wear, its drops through BlockDropsEvent, an ore's resonance; and before it what
+ * vanilla asks only of the first block (breakAll). Server thread only.
  */
 public final class MultiBreak {
     private MultiBreak() {}
@@ -37,17 +38,25 @@ public final class MultiBreak {
     }
 
     /**
-     * Breaks each position as {@code p} mines it, inside the guard (never inside another break: then nothing); a position
-     * that is air by now is skipped; stops when the main hand holds no CelestialWeapon any more (the tool broke). How many
-     * broke.
+     * Breaks each position as {@code p} mines it, inside the guard (never inside another break: then nothing). Each block
+     * is held to what vanilla checks only for the block a player starts mining: a position the player may not touch
+     * (spawn protection, the world border: {@code mayInteract}), an unbreakable block and one the player could not mine
+     * at all (no destroy progress: a {@code BreakSpeed} refusal, as protection mods use) are skipped, and so is one that is
+     * air by now. Stops when the main hand holds no CelestialWeapon any more, or when its tool has a single use left: that
+     * last use is for the block the player mines itself, which vanilla breaks after this event, so the tool never breaks
+     * inside a multi-block break and the player's own block keeps its drops. How many broke.
      */
     public static int breakAll(ServerPlayer p, List<BlockPos> positions) {
         if (positions.isEmpty() || !BREAKING.add(p.getUUID())) return 0;
         int broken = 0;
         try {
+            ServerLevel level = p.serverLevel();
             for (BlockPos pos : positions) {
-                if (CelestialWeapon.of(p.getMainHandItem()) == null) break;
-                if (p.level().getBlockState(pos).isAir()) continue;
+                ItemStack tool = p.getMainHandItem();
+                if (CelestialWeapon.of(tool) == null || tool.isDamageableItem() && tool.getMaxDamage() - tool.getDamageValue() <= 1) break;
+                BlockState s = level.getBlockState(pos);
+                if (s.isAir() || !level.mayInteract(p, pos) || s.getDestroySpeed(level, pos) < 0) continue;
+                if (s.getDestroyProgress(p, level, pos) <= 0) continue;
                 if (p.gameMode.destroyBlock(pos)) broken++;
             }
         } finally {

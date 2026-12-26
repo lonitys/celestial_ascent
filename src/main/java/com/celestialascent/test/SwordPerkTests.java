@@ -166,7 +166,8 @@ public final class SwordPerkTests {
      * bleeds leave the real hit's last hurt as it was; a sweep victim does not bleed, nor does a main target whose
      * absorption took the hit whole (no health taken, no wound); a boss bleeds too, through its hurt. The wound belongs to
      * its Bleeding: a target that refuses effects (a realm seal) keeps none, and once the bleeding ran out a Bleeding with
-     * no attacker (as a command gives it) bleeds as no player.
+     * no attacker (as a command gives it) bleeds as no player; a wound taken off with its Bleeding (milk, /effect clear)
+     * goes with it.
      * Timed by the husk's own ticks: the steps start once the husk and the boss tick. The cleanup runs however the test
      * ends (TrialTestKit.afterTest), a timeout too.
      */
@@ -229,6 +230,10 @@ public final class SwordPerkTests {
                 .thenExecuteAfter(25, () -> {
                     h.assertTrue(BleedingEffect.attacker(wounded) == null, "a Bleeding with no attacker names none");
                     CoreTests.eq(h, 7f, wounded.getHealth(), "and bleeds as no player, never as the one before");
+                    BleedingEffect.bleed(wounded, p);
+                    h.assertTrue(BleedingEffect.wounded(wounded), "a new wound");
+                    wounded.removeEffect(BleedingEffect.BLEEDING);
+                    h.assertFalse(BleedingEffect.wounded(wounded), "Bleeding taken off (milk, /effect clear): its wound goes with it");
                 })
                 .thenSucceed();
     }
