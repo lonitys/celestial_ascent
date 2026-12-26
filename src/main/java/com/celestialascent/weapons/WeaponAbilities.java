@@ -314,13 +314,14 @@ public final class WeaponAbilities {
 
     /**
      * A block a multitool broke: ore resonance for every ore (one of an area's, a vein's or a tree's too); then, for the
-     * block the player mined itself (not one of a multi-block break's, MultiBreak.nested), the ore sense and the 3x3 when
-     * it is switched on, unless a perk of the tool mines this break instead (evolution.perk.MultitoolPerks.takesOver: a
-     * vein, a tree it fells, Tunneler's wider area; never for a machine's FakePlayer, which has no build, so no perk runs
-     * for it).
+     * block the player mined itself (not one of a multi-block break's, MultiBreak.nested), the ore sense and the blocks it
+     * mines besides: a perk's (evolution.perk.MultitoolPerks.moreBlocks: a vein, a tree it fells, Tunneler's wider area;
+     * never for a machine's FakePlayer, which has no build), else the 3x3 when it is switched on.
+     * Which blocks those are is decided once, here, from the world as it is before the first of them goes, and this is the
+     * only listener that mines any. A second one would judge a world the first has mined already (a build whose only plank
+     * the 3x3 took looks like a tree), and which of two runs first differs between a jar and the dev folder.
      * LOW and never for a refused break: every refusal at NORMAL (TrialEvents: the arena, a boss's fixed edit) comes
-     * first, so a refused centre mines and resonates nothing. The dispatch's own breakBlock is LOW too; neither depends on
-     * the other's order.
+     * first, so a refused centre mines and resonates nothing.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void broke(BlockEvent.BreakEvent e) {
@@ -334,10 +335,11 @@ public final class WeaponAbilities {
             ArmorStages.resonateHeld(p, tool, ArmorStages.ORE_RESONANCE);
             if (!nested && has(tool, Ability.ORE_SENSE)) senseOres(level, e.getPos(), oreRadius(stage(tool)));
         }
-        if (!nested && areaOn(tool) && tool.isCorrectToolForDrops(state) && (com.celestialascent.evolution.build.Build.player(p) == null
-                || !com.celestialascent.evolution.perk.MultitoolPerks.takesOver(p, level, e.getPos(), tool, state))) { // a FakePlayer has no build, no perk takes its break
-            MultiBreak.breakAll(p, MultiBreak.area(p, level, e.getPos(), state, 1));
-        }
+        if (nested || !tool.isCorrectToolForDrops(state)) return;
+        List<BlockPos> more = com.celestialascent.evolution.build.Build.player(p) == null ? null // a FakePlayer has no build, no perk takes its break
+                : com.celestialascent.evolution.perk.MultitoolPerks.moreBlocks(p, level, e.getPos(), tool, state);
+        if (more == null && areaOn(tool)) more = MultiBreak.area(p, level, e.getPos(), state, 1);
+        if (more != null) MultiBreak.breakAll(p, more);
     }
 
     /** Whether a multitool's 3x3 is there and switched on (Imperial and later; sneak + right click in the air). */

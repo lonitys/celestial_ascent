@@ -231,8 +231,10 @@ public class TitanAbilities implements ArmorAbility {
                 Vec3 away = new Vec3(e.getX() - c.x, 0, e.getZ() - c.z);
                 away = away.lengthSqr() < 1e-6 ? new Vec3(1, 0, 0) : away.normalize();
                 double s = primal ? 1.2 : 0.6;
-                // On top of the hit's own knockback (which lifts): the two made safe together (never into the void or lava).
-                e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(away.x * s, 0, away.z * s)));
+                // On top of the hit's own knockback (which lifts): the two made safe together (never into the void or lava);
+                // one that flies takes them whole, as no landing holds for it (ruling B.20).
+                Vec3 pushed = e.getDeltaMovement().add(away.x * s, 0, away.z * s);
+                e.setDeltaMovement(SafePush.flies(e) ? pushed : SafePush.of(e, pushed));
                 e.hasImpulse = true;
                 e.hurtMarked = true;
             }

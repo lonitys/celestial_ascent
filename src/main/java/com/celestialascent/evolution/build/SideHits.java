@@ -24,8 +24,9 @@ import java.util.List;
 
 /**
  * The extra hits of perks and socket powers (decision C.8): Bleed's ticks, Star Blade's wave, Quake, Whirlwind, Stomper,
- * the Storm weapon's bolt. One damage type, {@code celestialascent:build_side_hit}: through the hurt cooldown and without
- * knockback (answer Q5; armour applies), the player its cause, so a kill, a boss's poise and its loot share are the
+ * the Storm weapon's bolt. One damage type, {@code celestialascent:build_side_hit}: through the hurt cooldown, without
+ * knockback (answer Q5; armour applies) and without a motion packet to a player it hits ({@code #minecraft:no_impact}: the
+ * server's velocity of a player is stale), the player its cause, so a kill, a boss's poise and its loot share are the
  * player's (each reads the causing entity), and no direct entity: no source position, so a raised shield neither blocks it
  * nor, against a battleaxe in the player's hand, is disabled by it. Vanilla's hurt sets the target's cooldown and last hurt
  * even for such a hit (LivingEntity.hurt), which would swallow or cut the next real swing: {@link #hit} puts both back. A

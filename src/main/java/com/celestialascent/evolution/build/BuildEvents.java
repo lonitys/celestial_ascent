@@ -8,6 +8,7 @@ import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.evolution.perk.Perks;
 import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.evolution.socket.Sockets;
+import com.celestialascent.evolution.socket.WeaponPowers;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
@@ -40,7 +41,6 @@ import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
 import java.util.Collections;
@@ -165,18 +165,6 @@ public final class BuildEvents {
         if (!b.isEmpty()) b.forEach((h, n) -> h.effectApplicable(p, e, n));
     }
 
-    /**
-     * A block broken (LOW, after every refusal at NORMAL; WeaponAbilities.broke is LOW too, and neither reads the other's
-     * work; a cancelled break never gets here).
-     */
-    @SubscribeEvent(priority = EventPriority.LOW)
-    public static void breakBlock(BlockEvent.BreakEvent e) {
-        ServerPlayer p = Build.player(e.getPlayer());
-        if (p == null) return;
-        Build b = Build.of(p);
-        if (!b.isEmpty()) b.forEach((h, n) -> h.breakBlock(p, e, n));
-    }
-
     /** A broken block's drops, before the multitool's direct drops (HIGH: WeaponAbilities.drops is NORMAL). */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void drops(BlockDropsEvent e) {
@@ -269,9 +257,11 @@ public final class BuildEvents {
 
     /**
      * A dodge: the hit does not land (refused here, never by cancelling the incoming event, ArmorAbility's rule). Never for
-     * the fixed costs or damage that bypasses invulnerability (R22; decision B.15).
+     * the fixed costs or damage that bypasses invulnerability (R22; decision B.15). At LOW, after the worn set's own
+     * immunity (ArmorSets.onInvulnerabilityCheck, NORMAL): a hit that never lands anyway rolls no dodge, shows no mist and
+     * moves nobody.
      */
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void invulnerable(EntityInvulnerabilityCheckEvent e) {
         if (e.isInvulnerable()) return;
         if (e.getSource().is(DamageTypeTags.BYPASSES_INVULNERABILITY) || e.getSource().is(DamageTypeTags.BYPASSES_EFFECTS)) return;
@@ -334,9 +324,13 @@ public final class BuildEvents {
         if (hit.main()) SideHits.during(target, () -> b.forEach((h, n) -> h.afterHit(p, target, e, hit, n)));
     }
 
-    /** A knockback of a player, before BossKnockback (LOWEST) reads the strength the others left. */
+    /**
+     * A knockback of a player, before BossKnockback (LOWEST) reads the strength the others left: first what a Tide hit adds
+     * to it (WeaponPowers.tideKnockback), then the player's own parts, which cut the whole.
+     */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void knockback(LivingKnockBackEvent e) {
+        WeaponPowers.tideKnockback(e);
         ServerPlayer p = Build.player(e.getEntity());
         if (p == null) return;
         Build b = Build.of(p);

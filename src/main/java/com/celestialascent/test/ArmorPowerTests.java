@@ -50,7 +50,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.EntityInvulnerabilityCheckEvent;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
@@ -407,9 +409,11 @@ public final class ArmorPowerTests {
      * it, and past those 2 ticks the forced roll dodges again (SentinelConstructTests.chargeRuns: a real attack's zone
      * until its recovery). A hit inside another hit's listener never makes the outer one roll again. A dodged blow of a
      * boss's move counts for that move's further tries of 10 ticks, with one mist, but never in a zone and never for the
-     * next move. Seeded; the cleanup runs however the test ends.
+     * next move. An attack cut short takes its filling zones and its channels along, their hits never come and neither bars
+     * a dodge any more; a steady zone outlives it, as its hit does, and bars it until 2 ticks past its impact. A hit the
+     * worn set refuses anyway (the Void set's dash) is never rolled: no mist. Seeded; the cleanup runs however the test ends.
      */
-    @GameTest(template = CoreTests.FLOOR, batch = POWERS)
+    @GameTest(template = CoreTests.FLOOR, batch = POWERS, timeoutTicks = 120)
     public static void nebulaArmorDodgesBlowsOncePerHit(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
         Husk husk = husk(h, 6, 4);
@@ -421,6 +425,27 @@ public final class ArmorPowerTests {
             CoreTests.cleanUp(h, boss, p);
         });
         float three = 3 * PowerValues.NEBULA_DODGE;
+        ServerPlayer dasher = Bosses2Tests.survivalPlayer(h, new Vec3(1.5, 2, 13.5));
+        TrialTestKit.afterTest(h, () -> CoreTests.removePlayers(h, dasher));
+        VoidStageTests.wearVoid(dasher, 5);
+        BuildTestKit.sockets(dasher.getItemBySlot(EquipmentSlot.HEAD), "nebula_leviathan", "nebula_leviathan", "nebula_leviathan");
+        forceDodge(dasher);
+        h.assertTrue(Build.of(dasher).copies(PowerId.NEBULA_LEVIATHAN_ARMOR) == 3 && dasher.isInvulnerableTo(dasher.damageSources().mobAttack(husk))
+                && mists(dasher) == 1, "three splitters in a Void helmet, the roll forced: a dodge, with its mist");
+        Consumer<EntityInvulnerabilityCheckEvent> refuses = e -> {
+            if (e.getEntity() == dasher) e.setInvulnerable(true);
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.NORMAL, false, EntityInvulnerabilityCheckEvent.class, refuses);
+        forceDodge(dasher);
+        boolean refused = dasher.isInvulnerableTo(dasher.damageSources().mobAttack(husk));
+        NeoForge.EVENT_BUS.unregister(refuses);
+        h.assertTrue(refused && mists(dasher) == 1 && dasher.getRandom().nextFloat() < three,
+                "refused by another listener, one registered after the build's: the build asks last, no roll and no mist");
+        ArmorSets.onKey(dasher, 0);
+        forceDodge(dasher);
+        h.assertTrue(dasher.isInvulnerableTo(dasher.damageSources().mobAttack(husk)), "during the set's dash: refused by the set");
+        CoreTests.eq(h, 1, mists(dasher), "so nothing is dodged: no mist");
+        h.assertTrue(dasher.getRandom().nextFloat() < three, "and nothing was rolled");
         Bosses2Tests.hurtable(p);
         p.getRandom().setSeed(29);
         BuildTestKit.wear(p, socketed(Empire.HELMET.get(), "nebula_leviathan"));
@@ -551,6 +576,33 @@ public final class ArmorPowerTests {
             p.invulnerableTime = 0;
             reseed(p, three, true);
             h.assertFalse(boss.strike(p, 1), "that attack cut short: its zone bars nothing any more");
+        });
+        // zones of 3 ticks whose attack is cut short at once, each asked on its impact tick
+        BossAttack blows = BossAttack.of("test_blows").windup(1).active(20).recovery(5).noAnimation();
+        int cut = 40 + ArmorPowers.DODGE_HOLDS;
+        h.runAfterDelay(cut, () -> {
+            boss.telegraph(Telegraph.circle(p.position(), 2), boss.stageColor(), 3);
+            boss.telegraphChannel(Telegraph.circle(p.position(), 2), 3);
+            boss.forceAttack(blows, p);
+        });
+        h.runAfterDelay(cut + 3, () -> {
+            reseed(p, three, true);
+            h.assertTrue(p.isInvulnerableTo(boss.damageSources().mobAttack(boss)), "a filling zone and a channel, their attack cut short: on their last tick a dodge works");
+            boss.telegraph(Telegraph.circle(p.position(), 2).steady(), boss.stageColor(), 3);
+            boss.forceAttack(blows, p);
+        });
+        h.runAfterDelay(cut + 6, () -> {
+            boss.telegraph(Telegraph.circle(h.absoluteVec(new Vec3(12.5, 2, 2.5)), 1), boss.stageColor(), 10); // a new zone elsewhere: the old record must stay
+            reseed(p, three, true);
+            h.assertFalse(p.isInvulnerableTo(boss.damageSources().mobAttack(boss)), "a steady zone, its attack cut short: on its impact tick, no dodge");
+        });
+        h.runAfterDelay(cut + 6 + ArmorPowers.ZONE_GRACE, () -> {
+            reseed(p, three, true);
+            h.assertFalse(p.isInvulnerableTo(boss.damageSources().mobAttack(boss)), "nor in its 2 ticks after");
+        });
+        h.runAfterDelay(cut + 7 + ArmorPowers.ZONE_GRACE, () -> {
+            reseed(p, three, true);
+            h.assertTrue(p.isInvulnerableTo(boss.damageSources().mobAttack(boss)), "past them a dodge works again");
             h.succeed();
         });
     }

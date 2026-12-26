@@ -13,7 +13,6 @@ import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
-import net.neoforged.neoforge.event.level.BlockEvent;
 
 /**
  * What a perk or a socket power may do (decision C.3): one method per event of the build's dispatch (BuildEvents), each
@@ -131,9 +130,6 @@ public interface Hooks {
     default void kill(ServerPlayer p, LivingEntity victim, int n) {}
 
     // ---- mining, with the main hand's tool
-
-    /** A block broken (not a cancelled break). */
-    default void breakBlock(ServerPlayer p, BlockEvent.BreakEvent e, int n) {}
 
     /** A broken block's drops, before the multitool's direct drops. */
     default void drops(ServerPlayer p, BlockDropsEvent e, int n) {}

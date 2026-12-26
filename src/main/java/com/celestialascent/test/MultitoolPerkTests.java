@@ -49,7 +49,9 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /**
@@ -76,8 +78,10 @@ public final class MultitoolPerkTests {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 1, 4.5));
         BlockState stone = Blocks.STONE.defaultBlockState();
         try {
+            // MultitoolPerks.moreBlocks answers for these three, each in a test of its own below
+            Set<PerkId> mining = EnumSet.of(PerkId.TUNNELER, PerkId.LUMBERJACK, PerkId.VEIN_FINDER);
             for (PerkId id : PerkId.of(PerkKind.MULTITOOL)) {
-                h.assertTrue(Parts.hasBehaviour(id) || id.itemModifier() != null, "the multitool's " + id + " acts");
+                h.assertTrue(Parts.hasBehaviour(id) || id.itemModifier() != null || mining.contains(id), "the multitool's " + id + " acts");
             }
             ItemStack plain = BuildTestKit.at(tool(SetId.TITAN), 2), fast = BuildTestKit.piece(tool(SetId.TITAN), 2, PerkId.EFFICIENCY);
             BuildTestKit.hold(p, plain);
@@ -237,8 +241,11 @@ public final class MultitoolPerkTests {
      * sideways from the break, never down (the stump stays), each mined as the player mines it, at most 128 with it; a log
      * wall without leaves, the same tree with placed leaves, and a log of a grown tree broken while sneaking break alone; a
      * birch log beside the oak and the leaves stay. A grown tree that looks built (the coordinator's ruling B.18: planks
-     * against its trunk, a stripped log in it) is no tree: the broken log alone. On a Lumberjack multitool with the 3x3 on,
-     * a log wall, where no tree is felled, is mined as the 3x3 mines stone; sneaking, one log.
+     * against its trunk, a stripped log in it) is no tree: the broken log alone; a torch on the ground builds nothing
+     * (ruling B.22), one on a wall does, a lantern too. On a Lumberjack multitool with the 3x3 on, a log wall, where no
+     * tree is felled, is mined as the 3x3 mines stone; sneaking, one log. One break is judged once, before anything is
+     * mined, and mined in one way: a grown tree falls and the 3x3 round its break stays; a build whose only plank the 3x3
+     * takes loses the 3x3 alone.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TOOL)
     public static void lumberjackFellsOnlyAGrownTree(GameTestHelper h) {
@@ -300,6 +307,37 @@ public final class MultitoolPerkTests {
             breakAt(h, p, 12, 7, WALL_Z);
             p.setShiftKeyDown(false);
             CoreTests.eq(h, 8, count(h, 12, 7, 1, Blocks.OAK_LOG), "the 3x3 on, sneaking: one log");
+            for (Block b : List.of(Blocks.TORCH, Blocks.SOUL_TORCH, Blocks.REDSTONE_TORCH)) {
+                h.assertFalse(MultitoolPerks.builtNear(b.defaultBlockState()), "on the ground, no build: " + b);
+            }
+            for (Block b : List.of(Blocks.WALL_TORCH, Blocks.SOUL_WALL_TORCH, Blocks.REDSTONE_WALL_TORCH, Blocks.LANTERN, Blocks.SOUL_LANTERN)) {
+                h.assertTrue(MultitoolPerks.builtNear(b.defaultBlockState()), "a build's light: " + b);
+            }
+            clear(h, 9, 14, 9, 14);
+            for (int x = 11; x <= 13; x++) h.setBlock(new BlockPos(x, 1, 12), Blocks.DIRT);
+            for (int y = 2; y <= 5; y++) h.setBlock(new BlockPos(12, y, 12), Blocks.OAK_LOG);
+            for (BlockPos at : List.of(new BlockPos(12, 6, 12), new BlockPos(11, 5, 12), new BlockPos(13, 5, 12))) h.setBlock(at, grown);
+            h.setBlock(new BlockPos(13, 2, 12), Blocks.STONE);
+            h.setBlock(new BlockPos(11, 2, 12), Blocks.TORCH);
+            worn = area.getDamageValue();
+            lookAt(h, p, 12, 2, 12);
+            breakAt(h, p, 12, 2, 12);
+            for (int y = 2; y <= 5; y++) h.assertBlockPresent(Blocks.AIR, new BlockPos(12, y, 12)); // the torch beside it builds nothing
+            for (int x = 11; x <= 13; x++) h.assertBlockPresent(Blocks.DIRT, new BlockPos(x, 1, 12)); // the 3x3 mined nothing round it
+            h.assertBlockPresent(Blocks.STONE, new BlockPos(13, 2, 12));
+            CoreTests.eq(h, 4, area.getDamageValue() - worn, "the 3x3 on, a grown tree: the wear is its 4 logs' alone");
+            clear(h, 9, 14, 9, 14);
+            for (int x = 11; x <= 12; x++) for (int y = 1; y <= 6; y++) for (int z = 12; z <= 13; z++) h.setBlock(new BlockPos(x, y, z), Blocks.OAK_LOG);
+            for (BlockPos at : List.of(new BlockPos(11, 7, 12), new BlockPos(12, 7, 12), new BlockPos(11, 7, 13), new BlockPos(12, 7, 13))) h.setBlock(at, grown);
+            h.setBlock(new BlockPos(10, 2, 12), Blocks.OAK_PLANKS); // its only plank, inside the 3x3
+            lookAt(h, p, 11, 2, 12);
+            breakAt(h, p, 11, 2, 12);
+            h.assertBlockPresent(Blocks.AIR, new BlockPos(10, 2, 12));
+            int left = 0;
+            for (int x = 11; x <= 12; x++) for (int y = 1; y <= 6; y++) for (int z = 12; z <= 13; z++) {
+                if (h.getBlockState(new BlockPos(x, y, z)).is(Blocks.OAK_LOG)) left++;
+            }
+            CoreTests.eq(h, 18, left, "a leafy build, its plank in the 3x3: the 3x3 mines its 6 logs and the plank, the rest stands");
         } finally {
             p.setShiftKeyDown(false);
             CoreTests.removePlayers(h, p);
@@ -477,8 +515,18 @@ public final class MultitoolPerkTests {
 
     /** The player's eyes 3 blocks in front of the wall's block (cx, cy), looking at it along +z (its pick finds that face). */
     private static void lookAt(GameTestHelper h, ServerPlayer p, int cx, int cy) {
-        Vec3 at = h.absoluteVec(new Vec3(cx + 0.5, cy + 0.5 - p.getEyeHeight(), WALL_Z - 3.0));
+        lookAt(h, p, cx, cy, WALL_Z);
+    }
+
+    /** The player's eyes 3 blocks in front of the block (cx, cy, cz), looking at it along +z. */
+    private static void lookAt(GameTestHelper h, ServerPlayer p, int cx, int cy, int cz) {
+        Vec3 at = h.absoluteVec(new Vec3(cx + 0.5, cy + 0.5 - p.getEyeHeight(), cz - 3.0));
         p.moveTo(at.x, at.y, at.z, 0, 0);
+    }
+
+    /** Air over the floor in these columns. */
+    private static void clear(GameTestHelper h, int x0, int x1, int z0, int z1) {
+        for (int x = x0; x <= x1; x++) for (int y = 1; y <= 8; y++) for (int z = z0; z <= z1; z++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
     }
 
     /** Builds the 7x7 stone wall again, mines its middle with {@code tool} (sneaking or not) and counts the blocks gone. */

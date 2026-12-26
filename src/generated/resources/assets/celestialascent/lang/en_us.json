@@ -1109,7 +1109,7 @@
   "socket.celestialascent.magma_titan.armor": "Attackers burn for 2 s",
   "socket.celestialascent.magma_titan.weapon": "Hits set the target on fire for 3 s",
   "socket.celestialascent.nebula_leviathan.armor": "5%% chance to dodge a melee hit in a burst of mist",
-  "socket.celestialascent.nebula_leviathan.weapon": "Hits blind the target for 1 s (not bosses)",
+  "socket.celestialascent.nebula_leviathan.weapon": "Hits blind the target for 1 s, at most every 5 s (not bosses)",
   "socket.celestialascent.sentinel_construct.armor": "You take 1.25%% less damage",
   "socket.celestialascent.sentinel_construct.weapon": "Hits ignore 5%% of the target's armor",
   "socket.celestialascent.storm_titan.armor": "+5%% speed",

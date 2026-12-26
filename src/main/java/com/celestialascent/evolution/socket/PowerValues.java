@@ -27,6 +27,8 @@ public final class PowerValues {
     public static final float SERAPH_FLYING = 0.10f;
     public static final float NEBULA_DODGE = 0.05f;
     public static final int NEBULA_BLIND_TICKS = 20;
+    /** At most one blind on the same target in this time (ruling B.21: "briefly"), counted from the last this power gave it. */
+    public static final int NEBULA_BLIND_EVERY = 100;
     /** Health (half a heart) every {@link #HERALD_HEAL_EVERY} ticks in daylight under the open sky. */
     public static final float HERALD_HEAL = 1;
     public static final int HERALD_HEAL_EVERY = 160;

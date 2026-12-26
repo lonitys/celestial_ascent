@@ -22,9 +22,11 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Spider;
+import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.food.FoodData;
 import net.minecraft.world.level.Explosion;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.level.ExplosionKnockbackEvent;
@@ -150,7 +152,8 @@ public final class LeggingsPerkTests {
     /**
      * Breakthrough (decision E; R12): while the server sees a sprint, a small monster within 1.5 blocks is pushed
      * sideways, square to the wearer's facing and away from its path, by a safe horizontal push of 0.6. Nothing while
-     * walking; a monster wider than a block stays, and so does one beyond 1.5 blocks. At most every 10 ticks.
+     * walking; a monster wider than a block stays, and so does one beyond 1.5 blocks. At most every 10 ticks. One that
+     * flies takes the push whole however high it is (ruling B.20); a walker at a ledge is not pushed off it.
      */
     @GameTest(template = CoreTests.FLOOR, batch = LEGS)
     public static void breakthroughPushesSmallMonstersAside(GameTestHelper h) {
@@ -159,12 +162,17 @@ public final class LeggingsPerkTests {
         Zombie far = ArmorPerkKit.zombie(h, new BlockPos(12, 2, 12));
         Spider big = h.spawn(EntityType.SPIDER, new BlockPos(5, 2, 6));
         big.setNoAi(true);
+        Vex vex = h.spawn(EntityType.VEX, new BlockPos(13, 2, 1));
+        vex.setNoAi(true);
+        ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(1.5, 2, 13.5));
         Vec3 sideAt = side.position();
         Runnable cleanUp = () -> {
             side.discard();
             far.discard();
             big.discard();
+            vex.discard();
             p.setSprinting(false);
+            CoreTests.removePlayers(h, q);
             CoreTests.removePlayers(h, p);
         };
         try {
@@ -192,6 +200,19 @@ public final class LeggingsPerkTests {
                 side.setDeltaMovement(Vec3.ZERO);
                 BuildTestKit.tick(p);
                 h.assertTrue(side.getDeltaMovement().x > 0, "10 ticks on: again");
+                // High over the floor, no landing in reach: a flier takes the push whole (ruling B.20), a walker at a ledge none.
+                h.setBlock(new BlockPos(9, 6, 9), Blocks.STONE); // under the test's barrier roof
+                Vec3 high = h.absoluteVec(new Vec3(9.95, 7, 9.5)), wearer = h.absoluteVec(new Vec3(9.2, 7, 8.8));
+                side.moveTo(high.x, high.y, high.z);
+                side.setDeltaMovement(Vec3.ZERO);
+                vex.moveTo(high.x, high.y, high.z);
+                vex.setDeltaMovement(Vec3.ZERO);
+                BuildTestKit.wear(q, legs(3, PerkId.BREAKTHROUGH));
+                q.moveTo(wearer.x, wearer.y, wearer.z, 0, 0);
+                q.setSprinting(true);
+                BuildTestKit.tick(q);
+                GearScoreTests.near(h, PerkValues.BREAKTHROUGH_PUSH, vex.getDeltaMovement().x, 1e-6, "a Vex high over the ground: pushed whole");
+                GearScoreTests.near(h, 0, side.getDeltaMovement().horizontalDistance(), 1e-9, "a zombie at a ledge: not pushed off it");
             } finally {
                 cleanUp.run();
             }

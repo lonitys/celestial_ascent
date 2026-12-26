@@ -345,7 +345,7 @@ final class BuildLang {
         power(PowerId.ASTRAL_SERAPH_ARMOR, "You take 15%% less fall damage", "Du nimmst 15 %% weniger Fallschaden");
         power(PowerId.ASTRAL_SERAPH_WEAPON, "+10%% damage against flying monsters", "+10 %% Schaden gegen fliegende Monster");
         power(PowerId.NEBULA_LEVIATHAN_ARMOR, "5%% chance to dodge a melee hit in a burst of mist", "5 %% Chance, einem Nahkampftreffer in einer Nebelwolke auszuweichen");
-        power(PowerId.NEBULA_LEVIATHAN_WEAPON, "Hits blind the target for 1 s (not bosses)", "Treffer blenden das Ziel 1 s lang (keine Bosse)");
+        power(PowerId.NEBULA_LEVIATHAN_WEAPON, "Hits blind the target for 1 s, at most every 5 s (not bosses)", "Treffer blenden das Ziel 1 s lang, höchstens alle 5 s (keine Bosse)");
         power(PowerId.SUN_HERALD_ARMOR, "In daylight under the open sky, half a heart of healing every 8 s", "Bei Tageslicht unter freiem Himmel ein halbes Herz Heilung alle 8 s");
         power(PowerId.SUN_HERALD_WEAPON, "+10%% damage against undead", "+10 %% Schaden gegen Untote");
         power(PowerId.VOID_SOVEREIGN_ARMOR, "+2 max health", "+2 maximale Lebenspunkte");

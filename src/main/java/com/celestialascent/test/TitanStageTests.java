@@ -3,6 +3,7 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
@@ -19,9 +20,11 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -76,7 +79,8 @@ public final class TitanStageTests {
      * Titan Stride (set stage IV): a sprinting landing hits every monster within 3 blocks for 2 with each worn element's touch
      * (frost slows, tide pushes away and level, magma burns; storm adds 1 in the same hit); at most once a second; never
      * without a sprint, from a fall under half a block, below stage IV, or for an Ascendant wearer (amendment 2); an
-     * un-infused set strikes with a plain ring.
+     * un-infused set strikes with a plain ring. High over the ground a flier takes the tide's push whole, and a walker at a
+     * ledge stops on it.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TITAN)
     public static void titanStrideLandsWithTheWornElements(GameTestHelper h) {
@@ -84,7 +88,10 @@ public final class TitanStageTests {
         ServerPlayer ascendant = Bosses2Tests.survivalPlayer(h, new Vec3(5.5, 2, 4.5));
         ServerPlayer storm = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 6.5));
         ServerPlayer plain = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 2.5));
-        Zombie near = zombie(h, 6, 4), far = zombie(h, 12, 4);
+        ServerPlayer high = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 20, 10.5));
+        Zombie near = zombie(h, 6, 4), far = zombie(h, 12, 4), ledge = zombie(h, 14, 14);
+        Vex vex = h.spawn(EntityType.VEX, new BlockPos(14, 2, 12));
+        vex.setNoAi(true);
         try {
             wearTitan(p, 3, Element.FROST, Element.MAGMA, Element.FROST, Element.TIDE);
             p.setSprinting(true);
@@ -131,8 +138,23 @@ public final class TitanStageTests {
             land(plain);
             GearScoreTests.near(h, 13, near.getHealth(), 1e-4, "an un-infused set's stride: 2");
             h.assertTrue(PlayerFx.sentBy(plain).stream().anyMatch(s -> s.spec().kind() == Fx2.Kind.POOL), "and a plain ring: never unseen");
+            // High over the test's barrier roof, no landing in reach: a flier keeps the hit's knockback and takes the tide's push whole
+            // (ruling B.20); a walker at a ledge is stopped on it, as ever.
+            h.setBlock(new BlockPos(8, 19, 10), Blocks.STONE);
+            Vec3 edge = h.absoluteVec(new Vec3(8.05, 20, 10.5)), air = h.absoluteVec(new Vec3(12.5, 20, 10.5));
+            ledge.moveTo(edge.x, edge.y, edge.z);
+            vex.moveTo(air.x, air.y, air.z);
+            h.assertFalse(SafePush.landsOnGround(vex, new Vec3(1, 0, 0)), "no landing in the Vex's reach");
+            wearTitan(high, 4, Element.TIDE);
+            high.setSprinting(true);
+            land(high);
+            GearScoreTests.near(h, 0.4 + 0.6, vex.getDeltaMovement().x, 1e-6, "a Vex high over the ground: the knockback and the push, whole");
+            h.assertTrue(ledge.getHealth() < ledge.getMaxHealth(), "the zombie at the ledge is struck");
+            GearScoreTests.near(h, 0, ledge.getDeltaMovement().horizontalDistance(), 1e-9, "and stopped at the ledge");
         } finally {
-            CoreTests.removePlayers(h, p, ascendant, storm, plain);
+            vex.discard();
+            h.setBlock(new BlockPos(8, 19, 10), Blocks.AIR);
+            CoreTests.removePlayers(h, p, ascendant, storm, plain, high);
         }
         h.succeed();
     }

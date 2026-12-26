@@ -204,14 +204,15 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private final List<OwnedZone> telegraphs = new ArrayList<>();
     /** Each zone this boss showed and the game time its hit came (its end), kept for {@link #zoneCovers} while it may ask. */
     private final java.util.ArrayDeque<ZoneHit> zoneHits = new java.util.ArrayDeque<>();
-    private record ZoneHit(Telegraph area, long hitAt, AttackRun run) {
+    private record ZoneHit(Telegraph area, long hitAt, AttackRun run, boolean outlives) {
         /**
          * Whether the zone, its hit come, still counts at {@code now}: until {@code grace} ticks past its hit and, for an
-         * attack's zone, past the end of that attack's active part (its strikes may go on in the zone until then); never
-         * once its attack ended early.
+         * attack's zone, past the end of that attack's active part (its strikes may go on in the zone until then). Once its
+         * attack ended early a zone never counts, but one that outlives its attack (a steady one, no channel: its damage
+         * comes through {@link #laterUnlessDead}) as one of no attack, {@code grace} ticks past its hit.
          */
         boolean counts(long now, int grace) {
-            if (run == null) return now - hitAt <= grace;
+            if (run == null || run.endedEarly && outlives) return now - hitAt <= grace;
             return !run.endedEarly && now - Math.max(hitAt, run.activeUntil) <= grace;
         }
     }
@@ -2085,9 +2086,11 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
      * impact tick, while its attack may go on striking in it (a charge down its line, a wave, a hit tried again, the
      * delayed hits of {@link #later}): it still counts until its attack's recovery begins (or the attack ends), and
      * {@code ticks} ticks past that or past its hit, whichever came later; one of no attack, {@code ticks} ticks past its
-     * hit. None once its attack ended early (its hits never come). A query: a player's socket dodge asks it, as no dodge
-     * works against what a warning zone announced (evolution.socket.ArmorPowers.inWarningZone); it may count a zone a
-     * little too long (a sweep's part already passed), never too short.
+     * hit. Once its attack ended early, none (its hits never come), but a steady one, which outlives its attack as its hit
+     * does (chain_lightning's next circle), {@code ticks} ticks past its hit. A query: a player's socket dodge asks it, as
+     * no dodge works against what a warning zone announced (evolution.socket.ArmorPowers.inWarningZone); it may count a
+     * zone a little too long (a sweep's part already passed, a steady one whose own strikes stop with its attack), never
+     * too short.
      */
     public boolean zoneCovers(Vec3 pos, int ticks) {
         long now = level().getGameTime();
@@ -2123,7 +2126,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             long now = level().getGameTime();
             telegraphs.add(new OwnedZone(zone, owner, t.isSteady() ? now : now + zone.life(), channel));
             zoneHits.removeIf(z -> !z.counts(now, ZONE_HIT_RECORD));
-            zoneHits.addLast(new ZoneHit(zone.telegraph(), now + zone.life(), owner));
+            zoneHits.addLast(new ZoneHit(zone.telegraph(), now + zone.life(), owner, t.isSteady() && !channel));
         }
         return zone;
     }

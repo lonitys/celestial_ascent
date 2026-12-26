@@ -2,10 +2,12 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.AbilityTargets;
+import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.finale.RealmSeal;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
@@ -17,15 +19,18 @@ import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.evolution.socket.PowerValues;
 import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.evolution.socket.WeaponPowers;
+import com.celestialascent.stars.StellarAbilities;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Titans;
 import com.celestialascent.weapons.BossCounters;
 import com.celestialascent.weapons.WeaponAbilities;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.Weapons;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
@@ -41,9 +46,12 @@ import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.damagesource.DamageContainer;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -69,11 +77,11 @@ public final class WeaponPowerTests {
     /** The two boss caps, end to end: a boss and players of their own (decision L.2). */
     static final String CAPS = "c2_caps";
 
-    /** Frost Titan (decisions F, B.5, B.12): a hit slows its target for 2 s a copy (two: 4 s of Slowness I); never a boss; magic is no hit of the weapon, and a hit the absorption took whole does nothing (every on-hit power). */
+    /** Frost Titan (decisions F, B.5, B.12): a hit slows its target for 2 s a copy (two: 4 s of Slowness I); never a boss; magic is no hit of the weapon, and a hit the absorption took whole does nothing (every on-hit power); a real swing's sweep hurts the husk beside its target and slows only the target. */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
     public static void frostWeaponSlowsButNoBoss(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
-        Husk husk = husk(h, 6, 4), other = husk(h, 6, 7), guarded = husk(h, 3, 7);
+        Husk husk = husk(h, 6, 4), other = husk(h, 6, 7), guarded = husk(h, 3, 7), struck = tough(husk(h, 6, 1)), beside = tough(husk(h, 6, 2));
         guarded.getAttribute(Attributes.MAX_ABSORPTION).setBaseValue(20);
         guarded.setAbsorptionAmount(20);
         SentinelConstruct boss = boss(h, 11, 11);
@@ -91,7 +99,18 @@ public final class WeaponPowerTests {
             BuildTestKit.meleeHit(p, guarded, 4);
             h.assertTrue(guarded.getAbsorptionAmount() < 20, "the absorption took the hit whole");
             h.assertFalse(guarded.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "a hit that dealt no damage slows nothing");
+            BuildTestKit.apply(p);
+            BuildTestKit.charge(p);
+            Vec3 at = h.absoluteVec(new Vec3(5.0, 2, 1.5));
+            p.moveTo(at.x, at.y, at.z, -90, 0);
+            h.assertTrue(p.onGround() && p.getAttackStrengthScale(0.5f) > Build.CHARGED_SCALE, "on the ground and fully charged, as a sweep needs");
+            p.attack(struck);
+            h.assertTrue(struck.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "a real swing: its target is slowed");
+            h.assertTrue(beside.getHealth() < beside.getMaxHealth(), "its sweep hurts the husk beside it");
+            h.assertFalse(beside.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "which no on-hit power touches");
         } finally {
+            struck.discard();
+            beside.discard();
             husk.discard();
             other.discard();
             guarded.discard();
@@ -102,23 +121,38 @@ public final class WeaponPowerTests {
 
     /**
      * Tide Titan (decisions F, B.5, B.12): a hit pushes its target 0.3 a copy (two: 0.6), horizontal, away from the
-     * attacker, through SafePush, the tick after the hit (inside it, vanilla's knockback would halve it), with a small
-     * water wave; a boss gets neither. Measured against the same hit of a sword without splitters (NoAi mobs keep their
-     * speed, 0.98 of it a tick).
+     * attacker, the tick after the hit (inside it, vanilla's knockback would halve it), with a small water wave; a boss
+     * and a realm seal get neither. Measured against the same hit of a sword without splitters (NoAi mobs keep their
+     * speed, 0.98 of it a tick). The push never makes the hit weaker (ruling B.20): a Vex high over the ground takes it
+     * whole, a husk at a ledge keeps the plain knockback and gains nothing, one with less room gains the share that fits.
+     * On a player the push comes in the hit's own knockback: one motion packet, the plain one's or stronger, and none after
+     * it; at a ledge the plain one. The on-hit powers act on a player as on a monster.
      */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
     public static void tideWeaponPushesWithAWave(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 4.5));
         ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 10.5));
-        Husk pushed = husk(h, 5, 4), plain = husk(h, 5, 10);
+        Husk pushed = husk(h, 5, 4), plain = husk(h, 5, 10), ledge = husk(h, 8, 4), ledgePlain = husk(h, 8, 10), narrow = husk(h, 12, 1);
+        Vex high = still(h.spawn(EntityType.VEX, new BlockPos(5, 20, 4))), highPlain = still(h.spawn(EntityType.VEX, new BlockPos(5, 20, 10)));
         SentinelConstruct boss = boss(h, 11, 7);
+        ServerPlayer[] by = new ServerPlayer[4], struck = new ServerPlayer[4];
         Runnable cleanUp = () -> {
-            pushed.discard();
-            plain.discard();
+            for (LivingEntity e : List.of(pushed, plain, ledge, ledgePlain, narrow, high, highPlain)) e.discard();
             CoreTests.cleanUp(h, boss, p);
             CoreTests.removePlayers(h, q);
+            for (int i = 0; i < 4; i++) for (ServerPlayer x : new ServerPlayer[]{by[i], struck[i]}) if (x != null) CoreTests.removePlayers(h, x);
         };
+        List<List<Vec3>> sent = new ArrayList<>();
         try {
+            // 7 up: under the test's barrier roof, the floor too far below to land on
+            for (int z : new int[]{4, 10}) h.setBlock(new BlockPos(8, 6, z), Blocks.STONE);
+            for (int x = 11; x <= 12; x++) h.setBlock(new BlockPos(x, 6, 1), Blocks.STONE);
+            Vec3 edge = h.absoluteVec(new Vec3(8.9, 7, 4.5)), edgePlain = h.absoluteVec(new Vec3(8.9, 7, 10.5)), strip = h.absoluteVec(new Vec3(11.5, 7, 1.5));
+            ledge.moveTo(edge.x, edge.y, edge.z);
+            ledgePlain.moveTo(edgePlain.x, edgePlain.y, edgePlain.z);
+            narrow.moveTo(strip.x, strip.y, strip.z);
+            narrow.setDeltaMovement(0.4, 0, 0);
+            GearScoreTests.near(h, 0.4 + 0.75 * 1.2, SafePush.onTop(narrow, new Vec3(1.2, 0, 0)).x, 1e-9, "room for part of it: the strongest share that lands safe, on top of its motion");
             BuildTestKit.hold(p, sword("tide_titan", "tide_titan"));
             BuildTestKit.hold(q, plainSword());
             int fx = PlayerFx.sentBy(p).size();
@@ -129,7 +163,32 @@ public final class WeaponPowerTests {
                     "the push's look: a water wave");
             int bossFx = PlayerFx.sentBy(p).size();
             BuildTestKit.meleeHit(p, boss, 1);
-            CoreTests.eq(h, bossFx, PlayerFx.sentBy(p).size(), "no wave on a boss");
+            RealmSeal seal = Ascendant.REALM_SEAL.get().create(h.getLevel()); // never added to the level
+            DamageSource src = p.damageSources().playerAttack(p);
+            Parts.power(PowerId.TIDE_TITAN_WEAPON).afterHit(p, seal, new LivingDamageEvent.Post(seal, new DamageContainer(src, 4)), Build.hitOf(p, seal, src), 2);
+            CoreTests.eq(h, bossFx, PlayerFx.sentBy(p).size(), "no wave on a boss, nor on a realm seal");
+            BuildTestKit.meleeHit(p, ledge, 1);
+            BuildTestKit.meleeHit(q, ledgePlain, 1);
+            h.assertFalse(SafePush.landsOnGround(high, new Vec3(1, 0, 0)), "over the test's barrier roof: no landing in the Vex's reach");
+            BuildTestKit.meleeHit(p, high, 1);
+            BuildTestKit.meleeHit(q, highPlain, 1);
+            h.setBlock(new BlockPos(11, 6, 14), Blocks.STONE);
+            Vec3[] at = {new Vec3(2.5, 1, 1.5), new Vec3(2.5, 1, 7.5), new Vec3(2.5, 1, 13.5), new Vec3(11.9, 7, 14.5)};
+            ItemStack[] with = {plainSword(), sword("tide_titan", "frost_titan", "nebula_leviathan"), sword("tide_titan", "tide_titan", "tide_titan"),
+                    sword("tide_titan", "tide_titan", "tide_titan")};
+            for (int i = 0; i < 4; i++) {
+                by[i] = Bosses2Tests.survivalPlayer(h, at[i].add(-1.5, 0, 0));
+                struck[i] = Bosses2Tests.survivalPlayer(h, at[i]);
+                duel(h, by[i], struck[i], at[i], with[i]);
+                sent.add(motions(struck[i]));
+                CoreTests.eq(h, 1, sent.get(i).size(), "a player struck: one motion packet, " + sent.get(i));
+            }
+            GearScoreTests.near(h, 0.4, sent.get(0).get(0).x, 1e-3, "a plain sword: vanilla's knockback");
+            GearScoreTests.near(h, 0.4 + 0.3, sent.get(1).get(0).x, 1e-3, "one copy: 0.3 more in the same knockback");
+            GearScoreTests.near(h, 0.4 + 0.9, sent.get(2).get(0).x, 1e-3, "three copies: 0.9 more");
+            h.assertTrue(sent.get(1).get(0).y >= sent.get(0).get(0).y, "no less lift");
+            CoreTests.eq(h, sent.get(0).get(0), sent.get(3).get(0), "at a ledge: the plain knockback, nothing more");
+            h.assertTrue(struck[1].hasEffect(MobEffects.MOVEMENT_SLOWDOWN) && struck[1].hasEffect(MobEffects.BLINDNESS), "the other on-hit powers act on a player too");
         } catch (RuntimeException e) {
             cleanUp.run();
             throw e;
@@ -140,6 +199,11 @@ public final class WeaponPowerTests {
                 h.assertTrue(extra >= 0.55 && extra <= 0.61, "the next tick: two copies push 0.6 more, away from the attacker: " + extra);
                 GearScoreTests.near(h, plain.getDeltaMovement().z, pushed.getDeltaMovement().z, 1e-9, "straight away from it");
                 h.assertTrue(boss.getDeltaMovement().horizontalDistance() < 0.01, "a boss is never pushed: " + boss.getDeltaMovement());
+                double flown = high.getDeltaMovement().x - highPlain.getDeltaMovement().x;
+                h.assertTrue(highPlain.getDeltaMovement().x > 0.3 && flown >= 0.55 && flown <= 0.61, "a Vex high over the ground: the plain knockback and the whole push: " + flown);
+                h.assertTrue(ledgePlain.getDeltaMovement().x > 0.3, "a plain hit at the ledge: " + ledgePlain.getDeltaMovement());
+                GearScoreTests.near(h, ledgePlain.getDeltaMovement().x, ledge.getDeltaMovement().x, 1e-9, "a husk at a ledge: the plain knockback, and nothing gained");
+                for (int i = 0; i < 4; i++) CoreTests.eq(h, sent.get(i), motions(struck[i]), "no motion packet after the hit's own");
             } finally {
                 cleanUp.run();
             }
@@ -153,7 +217,8 @@ public final class WeaponPowerTests {
      * (alwaysStorm, the showcase's switch) the bolt strikes the tick after the hit, never inside it, for 2 damage as a side
      * hit (its last hurt as the hit left it) with its look, a bolt; a boss is struck too. A target the main hit kills dies
      * once (no bolt on the dead), and one the bolt kills dies once too: exactly one LivingDeathEvent each (inside the hit,
-     * the bolt's kill would fire a second, as vanilla's hurt dies again after the hit).
+     * the bolt's kill would fire a second, as vanilla's hurt dies again after the hit). A bolt on a player sends no motion
+     * packet: the hit's knockback is the only one.
      */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
     public static void stormWeaponCallsABolt(GameTestHelper h) {
@@ -164,9 +229,11 @@ public final class WeaponPowerTests {
         h.assertTrue(one >= 900 && one <= 1100, "one copy: about 10 % of 10000 rolls: " + one);
         h.assertTrue(three >= 2850 && three <= 3150, "three copies: about 30 %: " + three);
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        ServerPlayer by = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 1, 1.5)), struck = Bosses2Tests.survivalPlayer(h, new Vec3(4, 1, 1.5));
         Husk husk = bare(husk(h, 6, 4)), killed = bare(husk(h, 6, 7)), bolted = bare(husk(h, 3, 7));
         SentinelConstruct boss = boss(h, 11, 11);
         int[] deaths = {0, 0};
+        boolean pvp = h.getLevel().getServer().isPvpAllowed();
         Consumer<LivingDeathEvent> count = e -> {
             if (e.getEntity() == killed) deaths[0]++;
             if (e.getEntity() == bolted) deaths[1]++;
@@ -177,7 +244,10 @@ public final class WeaponPowerTests {
             WeaponPowers.alwaysStorm = false;
             for (Husk k : List.of(husk, killed, bolted)) k.discard();
             CoreTests.cleanUp(h, boss, p);
+            CoreTests.removePlayers(h, by, struck);
+            h.getLevel().getServer().setPvpAllowed(pvp);
         });
+        h.getLevel().getServer().setPvpAllowed(true); // the bolt a tick after the swing needs it too
         float[] seen = new float[2];
         int[] fx = new int[1];
         BuildTestKit.hold(p, sword("storm_titan", "storm_titan"));
@@ -196,7 +266,13 @@ public final class WeaponPowerTests {
         bolted.setHealth(5);
         BuildTestKit.meleeHit(p, bolted, 4);
         GearScoreTests.near(h, 1, bolted.getHealth(), 1e-4, "and leaves another at 1, for the bolt");
-        h.runAfterDelay(2, () -> {
+        duel(h, by, struck, new Vec3(4, 1, 1.5), sword("storm_titan"));
+        List<Vec3> knocked = motions(struck);
+        CoreTests.eq(h, 1, knocked.size(), "a player struck: the hit's knockback, one motion packet");
+        float left = struck.getHealth();
+        h.runAfterDelay(3, () -> { // the bolt at 1, a packet it marked sent at 2 and flushed to the channel by 3
+            h.assertTrue(struck.getHealth() < left, "the bolt strikes the player");
+            CoreTests.eq(h, knocked, motions(struck), "and sends no motion of its own");
             CoreTests.eq(h, 1, deaths[0], "the main hit's kill: exactly one death event");
             CoreTests.eq(h, 1, deaths[1], "the bolt's kill: exactly one death event");
             GearScoreTests.near(h, seen[0] - PowerValues.STORM_DAMAGE, husk.getHealth(), 1e-4, "the next tick: the bolt's 2 damage, a side hit");
@@ -354,31 +430,61 @@ public final class WeaponPowerTests {
     }
 
     /**
-     * Nebula Leviathan (decisions F, B.5, B.12): a hit blinds its target for 1 s a copy (two: 2 s) as the Supernova does
-     * (Blindness, its target dropped, no new one taken while it lasts); never a boss.
+     * Nebula Leviathan (decisions F, B.5, B.12, ruling B.21): a hit blinds its target for 1 s a copy (two: 2 s) as the
+     * Supernova does (Blindness, its target dropped, no new one taken while it lasts); never a boss. The same target at most
+     * once every 5 s, whoever hits it, counted from the last blind it gave: a hit in between leaves the blind as it is, and
+     * when it ends the monster takes its target again. A Supernova in between blinds all the same. A shorter blind never
+     * cuts a longer one that holds (StellarAbilities.blindFor).
      */
-    @GameTest(template = CoreTests.FLOOR, batch = POWERS)
+    @GameTest(template = CoreTests.FLOOR, batch = POWERS, timeoutTicks = 200)
     public static void nebulaWeaponBlindsButNoBoss(GameTestHelper h) {
-        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
-        Husk husk = husk(h, 6, 4);
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5)), q = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 6.5));
+        Husk husk = tough(husk(h, 6, 4)), held = husk(h, 1, 13);
         SentinelConstruct boss = boss(h, 11, 11);
-        try {
-            BuildTestKit.hold(p, sword("nebula_leviathan", "nebula_leviathan"));
-            husk.setTarget(p);
-            BuildTestKit.meleeHit(p, husk, 1);
-            MobEffectInstance blind = husk.getEffect(MobEffects.BLINDNESS);
-            h.assertTrue(blind != null, "the husk hit is blinded");
-            CoreTests.eq(h, 2 * PowerValues.NEBULA_BLIND_TICKS, blind.getDuration(), "two copies: 2 s");
-            h.assertTrue(husk.getTarget() == null, "its target dropped");
-            husk.setTarget(p);
-            h.assertTrue(husk.getTarget() == null, "no new target while it is blind");
-            BuildTestKit.meleeHit(p, boss, 1);
-            h.assertFalse(boss.hasEffect(MobEffects.BLINDNESS), "never a boss");
-        } finally {
+        TrialTestKit.afterTest(h, () -> {
             husk.discard();
+            held.discard();
             CoreTests.cleanUp(h, boss, p);
-        }
-        h.succeed();
+            CoreTests.removePlayers(h, q);
+        });
+        BuildTestKit.hold(p, sword("nebula_leviathan", "nebula_leviathan"));
+        BuildTestKit.hold(q, sword("nebula_leviathan"));
+        husk.setTarget(p);
+        BuildTestKit.meleeHit(p, husk, 1);
+        MobEffectInstance blind = husk.getEffect(MobEffects.BLINDNESS);
+        h.assertTrue(blind != null, "the husk hit is blinded");
+        int ticks = 2 * PowerValues.NEBULA_BLIND_TICKS;
+        CoreTests.eq(h, ticks, blind.getDuration(), "two copies: 2 s");
+        h.assertTrue(husk.getTarget() == null, "its target dropped");
+        husk.setTarget(p);
+        h.assertTrue(husk.getTarget() == null, "no new target while it is blind");
+        BuildTestKit.meleeHit(p, boss, 1);
+        h.assertFalse(boss.hasEffect(MobEffects.BLINDNESS), "never a boss");
+        StellarAbilities.blindFor(p, held, 30);
+        StellarAbilities.blindFor(p, held, 5);
+        h.runAfterDelay(20, () -> {
+            held.setTarget(p);
+            h.assertTrue(held.getTarget() == null, "a blind of 5 ticks leaves one of 30 its end");
+            for (ServerPlayer x : List.of(p, q)) hitAgain(x, husk);
+            h.assertTrue(husk.getEffect(MobEffects.BLINDNESS).getDuration() <= ticks - 19, "hit again 1 s on, by either: the blind is not renewed");
+        });
+        h.runAfterDelay(ticks + 2, () -> {
+            h.assertFalse(husk.hasEffect(MobEffects.BLINDNESS), "2 s on it sees again");
+            hitAgain(p, husk);
+            h.assertFalse(husk.hasEffect(MobEffects.BLINDNESS), "and the next hit does not blind it");
+            husk.setTarget(p);
+            CoreTests.eq(h, p, husk.getTarget(), "it takes its target again");
+            StellarStageTests.wearStellar(q, 5);
+            ArmorSets.onKey(q, 0);
+            h.assertTrue(husk.hasEffect(MobEffects.BLINDNESS) && husk.getTarget() == null, "a Supernova in between blinds it all the same");
+        });
+        h.runAfterDelay(PowerValues.NEBULA_BLIND_EVERY + 2, () -> husk.removeEffect(MobEffects.BLINDNESS)); // the Supernova's own 3 s
+        h.runAfterDelay(PowerValues.NEBULA_BLIND_EVERY + 3, () -> {
+            hitAgain(p, husk);
+            h.assertTrue(husk.hasEffect(MobEffects.BLINDNESS), "5 s after the first blind (a refused hit starts no new gap, nor does the Supernova): blind again");
+            CoreTests.eq(h, ticks, husk.getEffect(MobEffects.BLINDNESS).getDuration(), "2 s once more");
+            h.succeed();
+        });
     }
 
     /**
@@ -572,6 +678,50 @@ public final class WeaponPowerTests {
     }
 
     // ---- helpers
+
+    /** The held weapon's hit again, the target's hurt cooldown over. */
+    private static void hitAgain(ServerPlayer p, LivingEntity target) {
+        target.invulnerableTime = 0;
+        BuildTestKit.meleeHit(p, target, 1);
+    }
+
+    /**
+     * A real, fully charged swing of {@code by} with {@code weapon}, from the west, at another player who stands at
+     * {@code at} (relative) and has 100 health, PvP on for it. What the struck player was sent before is dropped, so
+     * {@link #motions} has this swing's packets alone.
+     */
+    private static void duel(GameTestHelper h, ServerPlayer by, ServerPlayer struck, Vec3 at, ItemStack weapon) {
+        Bosses2Tests.hurtable(struck);
+        struck.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
+        struck.setHealth(100);
+        BuildTestKit.hold(by, weapon);
+        BuildTestKit.apply(by);
+        BuildTestKit.charge(by);
+        Vec3 to = h.absoluteVec(at), from = h.absoluteVec(at.add(-1.5, 0, 0));
+        by.moveTo(from.x, from.y, from.z, -90, 0);
+        struck.moveTo(to.x, to.y, to.z, 0, 0);
+        struck.setDeltaMovement(0, -0.0784, 0); // what the server keeps of a player on the ground
+        struck.setOnGround(true);
+        ((EmbeddedChannel) struck.connection.getConnection().channel()).outboundMessages().clear();
+        var server = h.getLevel().getServer();
+        boolean pvp = server.isPvpAllowed();
+        server.setPvpAllowed(true);
+        try {
+            by.attack(struck);
+        } finally {
+            server.setPvpAllowed(pvp);
+        }
+        h.assertTrue(struck.getHealth() < 100, "the swing lands");
+    }
+
+    /** The motions of itself the player was sent (its connection keeps every packet): what its own game flies on. */
+    private static List<Vec3> motions(ServerPlayer p) {
+        List<Vec3> out = new ArrayList<>();
+        for (Object o : ((EmbeddedChannel) p.connection.getConnection().channel()).outboundMessages()) {
+            if (o instanceof ClientboundSetEntityMotionPacket m && m.getId() == p.getId()) out.add(new Vec3(m.getXa(), m.getYa(), m.getZa()));
+        }
+        return out;
+    }
 
     /** A husk that stands still (a husk, not a zombie: the sun never burns it). */
     private static Husk husk(GameTestHelper h, int x, int z) {

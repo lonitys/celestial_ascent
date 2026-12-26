@@ -1236,6 +1236,10 @@ Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in 
 25. **A set's stage IV/V ability checks the worn set**, not only the set stage. `AscendantAbilities` holds its own Titan,
     Imperial, Stellar and Void instances, and `ArmorStages.setStage` is the Ascendant set's stage there: a lower set's
     new ability gated by the stage alone reaches every Ascendant wearer.
+26. **Two listeners of the mod on one event at one priority must not depend on each other's order** (C2). The jar registers
+    the `@EventBusSubscriber` classes in another order than the dev folder, so the GameTests see only one of the two. Give
+    them different priorities, or make them one listener (`WeaponAbilities.broke`: what a multitool's break mines is
+    decided once, before the first extra block goes).
 
 ---
 

@@ -44,7 +44,7 @@ public enum PowerId {
     ASTRAL_SERAPH_ARMOR("astral_seraph", Side.ARMOR, pct(SERAPH_FALL)),
     ASTRAL_SERAPH_WEAPON("astral_seraph", Side.WEAPON, pct(SERAPH_FLYING)),
     NEBULA_LEVIATHAN_ARMOR("nebula_leviathan", Side.ARMOR, pct(NEBULA_DODGE)),
-    NEBULA_LEVIATHAN_WEAPON("nebula_leviathan", Side.WEAPON, secs(NEBULA_BLIND_TICKS)),
+    NEBULA_LEVIATHAN_WEAPON("nebula_leviathan", Side.WEAPON, secs(NEBULA_BLIND_TICKS), secs(NEBULA_BLIND_EVERY)),
     SUN_HERALD_ARMOR("sun_herald", Side.ARMOR, secs(HERALD_HEAL_EVERY)),
     SUN_HERALD_WEAPON("sun_herald", Side.WEAPON, pct(HERALD_UNDEAD)),
     VOID_SOVEREIGN_ARMOR("void_sovereign", Side.ARMOR, null, List.of(Attr.add(Attributes.MAX_HEALTH, "health", VOID_HEALTH)), num(VOID_HEALTH)),

@@ -1109,7 +1109,7 @@
   "socket.celestialascent.magma_titan.armor": "Angreifer brennen 2 s lang",
   "socket.celestialascent.magma_titan.weapon": "Treffer setzen das Ziel 3 s lang in Brand",
   "socket.celestialascent.nebula_leviathan.armor": "5 %% Chance, einem Nahkampftreffer in einer Nebelwolke auszuweichen",
-  "socket.celestialascent.nebula_leviathan.weapon": "Treffer blenden das Ziel 1 s lang (keine Bosse)",
+  "socket.celestialascent.nebula_leviathan.weapon": "Treffer blenden das Ziel 1 s lang, höchstens alle 5 s (keine Bosse)",
   "socket.celestialascent.sentinel_construct.armor": "Du nimmst 1,25 %% weniger Schaden",
   "socket.celestialascent.sentinel_construct.weapon": "Treffer ignorieren 5 %% der Rüstung des Ziels",
   "socket.celestialascent.storm_titan.armor": "+5 %% Tempo",

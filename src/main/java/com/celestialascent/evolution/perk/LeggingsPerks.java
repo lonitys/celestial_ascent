@@ -141,7 +141,7 @@ public final class LeggingsPerks {
      * E's 0.6, a speed: about 1.3 blocks on the ground, as the Titan set's tide touch). Only a small one counts (its hitbox
      * at most BREAKTHROUGH_MAX_WIDTH wide and BREAKTHROUGH_MAX_HEIGHT tall) and never a boss. The push is square to the
      * wearer's facing and away from its path, on top of the monster's own velocity, horizontal and made safe (SafePush,
-     * R12).
+     * R12); one that flies takes it whole ({@link SafePush#flies}, ruling B.20).
      */
     private static void breakthrough(ServerPlayer p) {
         if (!p.isSprinting()) return;
@@ -154,7 +154,8 @@ public final class LeggingsPerks {
             if (AbilityTargets.boss(e) || e.getBbWidth() > PerkValues.BREAKTHROUGH_MAX_WIDTH || e.getBbHeight() > PerkValues.BREAKTHROUGH_MAX_HEIGHT) continue;
             double side = new Vec3(e.getX() - p.getX(), 0, e.getZ() - p.getZ()).dot(left) >= 0 ? 1 : -1;
             Vec3 push = left.scale(side * PerkValues.BREAKTHROUGH_PUSH);
-            e.setDeltaMovement(SafePush.of(e, e.getDeltaMovement().add(push.x, 0, push.z)));
+            Vec3 pushed = e.getDeltaMovement().add(push.x, 0, push.z);
+            e.setDeltaMovement(SafePush.flies(e) ? pushed : SafePush.of(e, pushed));
             e.hasImpulse = true;
             e.hurtMarked = true;
         }

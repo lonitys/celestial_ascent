@@ -20,7 +20,7 @@ import java.util.concurrent.CompletableFuture;
  * ({@link SunFireDamage}) knock nobody back and pass every shield. The sun fire is deliberately not in
  * {@code #minecraft:is_fire}, so Fire Resistance does not erase it. The Zenith's fall rescue cost
  * ({@link ZenithFallDamage}, B3a) knocks nobody back and passes shields, armor, enchantments and effects. A build's side
- * hit ({@link SideHits}, C2) knocks nobody back and passes the hurt cooldown; armour applies.
+ * hit ({@link SideHits}, C2) knocks nobody back, sends a player no motion and passes the hurt cooldown; armour applies.
  */
 public final class DamageTypeTagGen extends TagsProvider<DamageType> {
     public DamageTypeTagGen(PackOutput out, CompletableFuture<HolderLookup.Provider> lookup, ExistingFileHelper files) {
@@ -37,5 +37,8 @@ public final class DamageTypeTagGen extends TagsProvider<DamageType> {
         tag(DamageTypeTags.BYPASSES_EFFECTS).add(ZenithFallDamage.TYPE);
         // C2: a build's side hit lands through the hurt cooldown (its helper restores the cooldown after it, SideHits.hit).
         tag(DamageTypeTags.BYPASSES_COOLDOWN).add(SideHits.TYPE);
+        // Nor does it mark its target for a motion packet (LivingEntity.hurt: markHurt): a player would get the server's
+        // stale velocity of it, which stops the knockback of the hit before it.
+        tag(DamageTypeTags.NO_IMPACT).add(SideHits.TYPE);
     }
 }
