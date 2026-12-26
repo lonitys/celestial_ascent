@@ -73,6 +73,7 @@ public final class WeaponTooltip {
             if (!resisted.isEmpty()) lines.add(Component.translatable(K + "resisted_by", bosses(resisted)).withStyle(ChatFormatting.RED));
         }
         ArmorStages.tooltip(s, lines);
+        com.celestialascent.evolution.build.BuildTooltip.append(s, lines); // C2: its perks and sockets, after the stage's lines
     }
 
     private static Component line(String key, Object... args) {

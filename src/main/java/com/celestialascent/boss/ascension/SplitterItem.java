@@ -52,10 +52,11 @@ public class SplitterItem extends Item {
         return Component.translatable("item.celestialascent.ascension_splitter.boss", bosses);
     }
 
-    /** What it is for, a line each: tier III to V summons of its boss, then two of the same boss take a piece of its set to stage IV. */
+    /** What it is for, a line each: tier III to V summons of its boss, then two of the same boss take a piece of its set to stage IV; a boss's splitter then names its socket powers (evolution.build.BuildTooltip.splitter). */
     @Override
     public void appendHoverText(ItemStack stack, Item.TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("tooltip.celestialascent.ascension_splitter.tiers").withStyle(ChatFormatting.GRAY));
         lines.add(Component.translatable("tooltip.celestialascent.ascension_splitter").withStyle(ChatFormatting.GRAY));
+        com.celestialascent.evolution.build.BuildTooltip.splitter(stack, lines); // a boss's splitter: its two socket powers
     }
 }

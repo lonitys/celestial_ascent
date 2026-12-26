@@ -15,6 +15,7 @@ import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkValues;
 import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.evolution.socket.PowerValues;
+import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.evolution.socket.WeaponPowers;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Titans;
@@ -261,8 +262,8 @@ public final class WeaponPowerTests {
     }
 
     /**
-     * Ender Colossus (decisions F, B.4, B.5): +0.5 attack reach a copy as the main hand's item modifier, one a socket
-     * (item-kind ids), three: +1.5; nothing from the off hand; on armour its splitter is the dodge and no reach. Ten
+     * Ender Colossus (decisions F, B.4, B.5): +0.5 attack reach a copy as the main hand's item modifier, one for
+     * all its copies (an item-kind id), three: +1.5, one taken out: +1; nothing from the off hand; on armour its splitter is the dodge and no reach. Ten
      * weapon powers have hooks; the Colossus's is the table's modifier.
      */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
@@ -275,12 +276,19 @@ public final class WeaponPowerTests {
             BuildTestKit.apply(p);
             GearScoreTests.near(h, base + 3 * PowerValues.COLOSSUS_REACH, p.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE), 1e-9, "three copies: +1.5");
             List<ResourceLocation> ids = new ArrayList<>();
+            double[] sum = {0};
             sword.forEachModifier(EquipmentSlot.MAINHAND, (attribute, m) -> {
-                if (m.id().getPath().contains("ender_colossus")) ids.add(m.id());
+                if (!m.id().getPath().contains("ender_colossus")) return;
+                ids.add(m.id());
+                sum[0] += m.amount();
             });
-            CoreTests.eq(h, List.of(Build.modifierId("ender_colossus_weapon_reach_0"), Build.modifierId("ender_colossus_weapon_reach_1"),
-                    Build.modifierId("ender_colossus_weapon_reach_2")), ids, "one item modifier a socket");
-            h.assertTrue(ids.stream().noneMatch(Build::isPlayerModifier), "item-kind ids");
+            CoreTests.eq(h, List.of(Build.modifierId("ender_colossus_weapon_reach")), ids, "one item modifier for the three copies");
+            GearScoreTests.near(h, 3 * PowerValues.COLOSSUS_REACH, sum[0], 1e-9, "with their sum");
+            h.assertTrue(ids.stream().noneMatch(Build::isPlayerModifier), "an item-kind id");
+            Sockets.remove(sword, 1);
+            BuildTestKit.apply(p);
+            GearScoreTests.near(h, base + 2 * PowerValues.COLOSSUS_REACH, p.getAttributeValue(Attributes.ENTITY_INTERACTION_RANGE), 1e-9,
+                    "one taken out: the same modifier with the two left");
             p.getInventory().setItem(0, ItemStack.EMPTY);
             p.setItemSlot(EquipmentSlot.OFFHAND, sword);
             BuildTestKit.apply(p);

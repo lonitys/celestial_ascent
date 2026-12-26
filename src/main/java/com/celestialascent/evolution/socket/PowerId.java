@@ -25,7 +25,7 @@ import static com.celestialascent.evolution.socket.PowerValues.*;
  * The 22 boss powers (spec §4.2): each ladder boss's splitter gives one power in an armour piece's socket and another in a
  * weapon's, in BossReference.BOSSES order, the armour power first. A boss's two powers are two powers: each counts at most
  * 3 times across the build (decision B.4). An entry is data: its boss and side, the numbers its line shows, and its
- * declared modifiers (a weapon power's item modifier, applied per socket; an armour power's player modifiers, times its
+ * declared modifiers (a weapon power's item modifier, times its sockets; an armour power's player modifiers, times its
  * counted copies, answer Q1). What it does is its side's hooks (evolution.build.Parts). Lines: datagen.BuildLang.
  */
 public enum PowerId {
@@ -103,7 +103,7 @@ public enum PowerId {
         return CelestialBoss.accentColor(bossPath);
     }
 
-    /** A weapon power's item modifier for one copy (applied per socket in the main hand), or null. */
+    /** A weapon power's item modifier for one copy (the held weapon gives it once, times its copies there), or null. */
     public @Nullable Attr itemModifier() {
         return item;
     }

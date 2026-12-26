@@ -43,6 +43,7 @@ import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,8 +66,8 @@ public final class BuildEvents {
 
     /**
      * The table's unconditional item modifiers (PerkId.itemModifier, PowerId.itemModifier) on the piece, in its kind's slot
-     * group, under the build's ids: a perk's once, a weapon power's once per socket (its index in the id). Both sides: the
-     * tooltip and the client's own attributes read them.
+     * group, under the build's ids: a perk's once, a weapon power's once, its copies summed (so the item's attribute lines
+     * name it once, with the whole amount). Both sides: the tooltip and the client's own attributes read them.
      */
     @SubscribeEvent
     public static void itemAttributes(ItemAttributeModifierEvent e) {
@@ -82,10 +83,12 @@ public final class BuildEvents {
         if (kind.worn()) return;
         List<ResourceLocation> sockets = Sockets.of(s);
         for (int i = 0; i < sockets.size(); i++) {
+            if (sockets.indexOf(sockets.get(i)) < i) continue; // counted with its first copy
             PowerId power = PowerId.of(sockets.get(i), PowerId.Side.WEAPON);
             Attr a = power == null ? null : power.itemModifier();
             if (a != null) {
-                e.addModifier(a.attribute(), new AttributeModifier(Build.modifierId(power.key() + "_" + a.name() + "_" + i), a.amount(), a.operation()), group);
+                int copies = Collections.frequency(sockets, sockets.get(i));
+                e.addModifier(a.attribute(), new AttributeModifier(Build.modifierId(power.key() + "_" + a.name()), a.amount() * copies, a.operation()), group);
             }
         }
     }

@@ -66,5 +66,11 @@ public final class WeaponsClient {
             e.getToolTip().add(Math.min(1, e.getToolTip().size()),
                     Component.translatable("tooltip.celestialascent.oiled", time).withStyle(ChatFormatting.GOLD));
         }
+
+        /** A socketed copy over the cap of 3 is marked while the local player wears or holds it (BuildTooltip.markOverCap). */
+        @SubscribeEvent
+        public static void overCap(ItemTooltipEvent e) {
+            if (e.getEntity() != null) com.celestialascent.evolution.build.BuildTooltip.markOverCap(e.getEntity(), e.getItemStack(), e.getToolTip());
+        }
     }
 }

@@ -82,6 +82,8 @@ public class CelestialArmorItem extends ArmorItem implements GeoItem {
             lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.stage_ward", Math.round(ward * 100)))
                     .withStyle(ChatFormatting.AQUA));
         }
+        // C2: the piece's perks and sockets, after its stage's lines (ArmorStages.tooltip's first two stay where tests pin them).
+        com.celestialascent.evolution.build.BuildTooltip.append(stack, lines);
         super.appendHoverText(stack, ctx, lines, flag);
     }
 

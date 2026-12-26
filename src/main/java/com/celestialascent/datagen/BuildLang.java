@@ -24,6 +24,7 @@ final class BuildLang {
         sideHitsEn(add);
         stationEn(add);
         effectsEn(add);
+        tooltipEn(add);
     }
 
     static void de(BiConsumer<String, String> de) {
@@ -33,6 +34,7 @@ final class BuildLang {
         sideHitsDe(de);
         stationDe(de);
         effectsDe(de);
+        tooltipDe(de);
     }
 
     // ---- coins (the price and the shortfall come formatted for their reader)
@@ -362,5 +364,33 @@ final class BuildLang {
     private static void effectsDe(BiConsumer<String, String> de) {
         de.accept("effect.celestialascent.bleeding", "Blutung");
         de.accept("effect.celestialascent.armor_broken", "Rüstungsbruch");
+    }
+
+    // ---- tooltips (a piece's perks and stones, a splitter's powers; no line ends with a period)
+
+    private static void tooltipEn(BiConsumer<String, String> add) {
+        add.accept("tooltip.celestialascent.perk.chosen", "Perk %s: %s");
+        add.accept("tooltip.celestialascent.perk.empty", "Perk %s: choose one at a station");
+        add.accept("tooltip.celestialascent.perk.pending", "Next perk (%s): %s");
+        add.accept("tooltip.celestialascent.socket.line", "%s: %s");
+        add.accept("tooltip.celestialascent.socket.empty", "Empty socket");
+        add.accept("tooltip.celestialascent.socket.unknown", "A splitter of an unknown boss: no power");
+        add.accept("tooltip.celestialascent.socket.over_cap", "over the cap of %s: no effect");
+        add.accept("tooltip.celestialascent.socket.splitter", "In a core socket (stage III and up):");
+        add.accept("tooltip.celestialascent.socket.on_armor", "On armor: %s");
+        add.accept("tooltip.celestialascent.socket.on_weapon", "On a weapon: %s");
+    }
+
+    private static void tooltipDe(BiConsumer<String, String> de) {
+        de.accept("tooltip.celestialascent.perk.chosen", "Perk %s: %s");
+        de.accept("tooltip.celestialascent.perk.empty", "Perk %s: an einer Station wählen");
+        de.accept("tooltip.celestialascent.perk.pending", "Nächster Perk (%s): %s");
+        de.accept("tooltip.celestialascent.socket.line", "%s: %s");
+        de.accept("tooltip.celestialascent.socket.empty", "Leerer Sockel");
+        de.accept("tooltip.celestialascent.socket.unknown", "Ein Aufstiegssplitter eines unbekannten Bosses: keine Kraft");
+        de.accept("tooltip.celestialascent.socket.over_cap", "über der Grenze von %s: ohne Wirkung");
+        de.accept("tooltip.celestialascent.socket.splitter", "In einem Kernsockel (ab Stufe III):");
+        de.accept("tooltip.celestialascent.socket.on_armor", "Auf Rüstung: %s");
+        de.accept("tooltip.celestialascent.socket.on_weapon", "Auf einer Waffe: %s");
     }
 }
