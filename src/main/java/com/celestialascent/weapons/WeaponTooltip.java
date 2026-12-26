@@ -2,16 +2,22 @@ package com.celestialascent.weapons;
 
 import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.armor.SetId;
+import com.celestialascent.evolution.build.BuildTooltip;
 import com.celestialascent.titans.Element;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 
 import java.util.List;
 import java.util.Set;
 
-/** Tooltip of a weapon or tool: element, abilities at its stage, the bosses it counters, evolution. */
+/**
+ * Tooltip of a weapon or tool: element, abilities at its stage, the bosses it counters, evolution, perks and sockets. From
+ * stage II on two pages (evolution.build.BuildTooltip): the element, the evolution and the build; with Shift held the
+ * abilities and the bosses.
+ */
 public final class WeaponTooltip {
     private WeaponTooltip() {}
 
@@ -34,15 +40,25 @@ public final class WeaponTooltip {
         return String.valueOf(Math.round(v * 100));
     }
 
-    public static void append(ItemStack s, List<Component> lines) {
+    public static void append(ItemStack s, List<Component> lines, TooltipFlag flag) {
         CelestialWeapon w = CelestialWeapon.of(s);
         if (w == null) return;
-        int st = WeaponAbilities.stage(s);
-        if (CelestialWeapon.infusable(s)) {
+        boolean paged = BuildTooltip.paged(s), shift = paged && flag.hasShiftDown();
+        if (!shift && CelestialWeapon.infusable(s)) {
             Element e = CelestialWeapon.element(s);
             lines.add(e == null ? Component.translatable(K + "no_element").withStyle(ChatFormatting.DARK_GRAY)
                     : Component.translatable(K + "element", Component.translatable("element.celestialascent." + e.key)).withColor(e.color));
         }
+        if (!paged || shift) abilities(s, w, lines);
+        if (shift) return;
+        ArmorStages.tooltip(s, lines, paged);
+        BuildTooltip.append(s, lines); // C2: its perks and sockets, after the stage's lines
+        if (paged) lines.add(BuildTooltip.hint(s));
+    }
+
+    /** What the weapon does: its abilities at its stage, the bosses it is strong against and those that resist it. */
+    private static void abilities(ItemStack s, CelestialWeapon w, List<Component> lines) {
+        int st = WeaponAbilities.stage(s);
         Set<WeaponAbilities.Ability> abilities = WeaponAbilities.abilities(s);
         if (w.kind() == WeaponKind.MULTITOOL) {
             lines.add(line("ability.multitool"));
@@ -72,8 +88,6 @@ public final class WeaponTooltip {
             List<String> resisted = BossCounters.resistedBy(s);
             if (!resisted.isEmpty()) lines.add(Component.translatable(K + "resisted_by", bosses(resisted)).withStyle(ChatFormatting.RED));
         }
-        ArmorStages.tooltip(s, lines);
-        com.celestialascent.evolution.build.BuildTooltip.append(s, lines); // C2: its perks and sockets, after the stage's lines
     }
 
     private static Component line(String key, Object... args) {

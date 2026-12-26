@@ -67,7 +67,7 @@ public final class WeaponsClient {
                     Component.translatable("tooltip.celestialascent.oiled", time).withStyle(ChatFormatting.GOLD));
         }
 
-        /** A socketed copy over the cap of 3 is marked while the local player wears or holds it (BuildTooltip.markOverCap). */
+        /** The stones past the cap of 3 are marked while the local player wears or holds the piece (BuildTooltip.markOverCap). */
         @SubscribeEvent
         public static void overCap(ItemTooltipEvent e) {
             if (e.getEntity() != null) com.celestialascent.evolution.build.BuildTooltip.markOverCap(e.getEntity(), e.getItemStack(), e.getToolTip());

@@ -369,28 +369,50 @@ final class BuildLang {
     // ---- tooltips (a piece's perks and stones, a splitter's powers; no line ends with a period)
 
     private static void tooltipEn(BiConsumer<String, String> add) {
-        add.accept("tooltip.celestialascent.perk.chosen", "Perk %s: %s");
-        add.accept("tooltip.celestialascent.perk.empty", "Perk %s: choose one at a station");
+        add.accept("tooltip.celestialascent.perk.chosen", "Perks: %s");
+        add.accept("tooltip.celestialascent.perk.empty", "Choose at a station: perk %s");
+        add.accept("tooltip.celestialascent.perk.empty_many", "Choose at a station: perks %s");
         add.accept("tooltip.celestialascent.perk.pending", "Next perk (%s): %s");
         add.accept("tooltip.celestialascent.socket.line", "%s: %s");
+        add.accept("tooltip.celestialascent.socket.each", "%s, each: %s");
         add.accept("tooltip.celestialascent.socket.empty", "Empty socket");
+        add.accept("tooltip.celestialascent.socket.empty_many", "Empty sockets");
         add.accept("tooltip.celestialascent.socket.unknown", "A splitter of an unknown boss: no power");
         add.accept("tooltip.celestialascent.socket.over_cap", "over the cap of %s: no effect");
+        add.accept("tooltip.celestialascent.socket.some_over_cap", "%s over the cap of %s");
         add.accept("tooltip.celestialascent.socket.splitter", "In a core socket (stage III and up):");
         add.accept("tooltip.celestialascent.socket.on_armor", "On armor: %s");
         add.accept("tooltip.celestialascent.socket.on_weapon", "On a weapon: %s");
+        add.accept("tooltip.celestialascent.page.armor", "Hold Shift: set bonuses");
+        add.accept("tooltip.celestialascent.page.weapon", "Hold Shift: abilities");
+        add.accept("tooltip.celestialascent.set_name.titan", "Titan Set");
+        add.accept("tooltip.celestialascent.set_name.imperial", "Imperial Set");
+        add.accept("tooltip.celestialascent.set_name.stellar", "Stellar Set");
+        add.accept("tooltip.celestialascent.set_name.void", "Void Set");
+        add.accept("tooltip.celestialascent.set_name.ascendant", "Ascendant Set");
     }
 
     private static void tooltipDe(BiConsumer<String, String> de) {
-        de.accept("tooltip.celestialascent.perk.chosen", "Perk %s: %s");
-        de.accept("tooltip.celestialascent.perk.empty", "Perk %s: an einer Station wählen");
+        de.accept("tooltip.celestialascent.perk.chosen", "Perks: %s");
+        de.accept("tooltip.celestialascent.perk.empty", "An einer Station wählen: Perk %s");
+        de.accept("tooltip.celestialascent.perk.empty_many", "An einer Station wählen: Perks %s");
         de.accept("tooltip.celestialascent.perk.pending", "Nächster Perk (%s): %s");
         de.accept("tooltip.celestialascent.socket.line", "%s: %s");
+        de.accept("tooltip.celestialascent.socket.each", "%s, je Stein: %s");
         de.accept("tooltip.celestialascent.socket.empty", "Leerer Sockel");
+        de.accept("tooltip.celestialascent.socket.empty_many", "Leere Sockel");
         de.accept("tooltip.celestialascent.socket.unknown", "Ein Aufstiegssplitter eines unbekannten Bosses: keine Kraft");
         de.accept("tooltip.celestialascent.socket.over_cap", "über der Grenze von %s: ohne Wirkung");
+        de.accept("tooltip.celestialascent.socket.some_over_cap", "%s über der Grenze von %s");
         de.accept("tooltip.celestialascent.socket.splitter", "In einem Kernsockel (ab Stufe III):");
         de.accept("tooltip.celestialascent.socket.on_armor", "Auf Rüstung: %s");
         de.accept("tooltip.celestialascent.socket.on_weapon", "Auf einer Waffe: %s");
+        de.accept("tooltip.celestialascent.page.armor", "Umschalt halten: Set-Boni");
+        de.accept("tooltip.celestialascent.page.weapon", "Umschalt halten: Fähigkeiten");
+        de.accept("tooltip.celestialascent.set_name.titan", "Titanenset");
+        de.accept("tooltip.celestialascent.set_name.imperial", "Imperiales Set");
+        de.accept("tooltip.celestialascent.set_name.stellar", "Stellares Set");
+        de.accept("tooltip.celestialascent.set_name.void", "Leerenset");
+        de.accept("tooltip.celestialascent.set_name.ascendant", "Aufgestiegenes Set");
     }
 }

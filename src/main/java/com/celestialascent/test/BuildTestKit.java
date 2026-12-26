@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.TooltipFlag;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
@@ -21,6 +22,24 @@ import java.util.List;
 /** The shared helpers of the builds' tests (perks and sockets): gear at a stage with its choices and splitters, worn and held. */
 final class BuildTestKit {
     private BuildTestKit() {}
+
+    /** A plain tooltip with Shift held, as the client's flag tells it (the tooltip's second page, BuildTooltip.paged). */
+    static final TooltipFlag SHIFT = new TooltipFlag() {
+        @Override
+        public boolean isAdvanced() {
+            return false;
+        }
+
+        @Override
+        public boolean isCreative() {
+            return false;
+        }
+
+        @Override
+        public boolean hasShiftDown() {
+            return true;
+        }
+    };
 
     /** A boss's id by its path, as a socket holds it. */
     static ResourceLocation boss(String path) {

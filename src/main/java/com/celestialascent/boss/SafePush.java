@@ -192,9 +192,9 @@ public final class SafePush {
     /**
      * Ground that burns whoever lands on it, so no landing spot: what is in {@link #UNSAFE_LANDING} (lava, fire and soul
      * fire, magma, the Sun Herald's sun fire, campfires; datagen's {@code BlockTagGen} fills it), but not an unlit
-     * campfire, and any lava fluid.
+     * campfire, and any lava fluid. (The Ender Colossus's dodge asks it for the spot it steps to, evolution.socket.ArmorPowers.)
      */
-    private static boolean burns(BlockGetter level, BlockPos pos) {
+    public static boolean burns(BlockGetter level, BlockPos pos) {
         BlockState state = level.getBlockState(pos);
         if (state.getFluidState().is(FluidTags.LAVA)) return true;
         if (!state.is(UNSAFE_LANDING)) return false;

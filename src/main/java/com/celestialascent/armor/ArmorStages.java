@@ -133,14 +133,22 @@ public final class ArmorStages {
 
     // ------------------------------------------------------------------ tooltip
 
-    /** Stage, resonance bar and what the next evolution needs. */
+    /** Stage, resonance bar and what the next evolution needs, a line each. */
     public static void tooltip(ItemStack s, List<Component> lines) {
+        tooltip(s, lines, false);
+    }
+
+    /**
+     * {@link #tooltip(ItemStack, List)}; with {@code shared}, for a page short of room (evolution.build.BuildTooltip.paged),
+     * the stage and its resonance (or "Fully evolved") share a line, and so do the station and the materials.
+     */
+    public static void tooltip(ItemStack s, List<Component> lines, boolean shared) {
         int st = stage(s);
         if (st < 1) return;
-        lines.add(Component.translatable("tooltip.celestialascent.stage", Numerals.roman(st))
-                .withStyle(st >= MAX_STAGE ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.AQUA));
+        Component stage = Component.translatable("tooltip.celestialascent.stage", Numerals.roman(st))
+                .withStyle(st >= MAX_STAGE ? ChatFormatting.LIGHT_PURPLE : ChatFormatting.AQUA);
         if (st >= MAX_STAGE) {
-            lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.max_stage")).withStyle(ChatFormatting.DARK_PURPLE));
+            stageLines(lines, stage, Component.literal(" ").append(Component.translatable("tooltip.celestialascent.max_stage")).withStyle(ChatFormatting.DARK_PURPLE), shared);
             return;
         }
         int res = resonance(s), need = required(s);
@@ -148,21 +156,26 @@ public final class ArmorStages {
         int filled = net.minecraft.util.Mth.clamp(Math.round(20f * res / need), 0, 20);
         Component bar = Component.literal("|".repeat(filled)).withStyle(ChatFormatting.LIGHT_PURPLE)
                 .append(Component.literal("|".repeat(20 - filled)).withStyle(ChatFormatting.DARK_GRAY));
-        lines.add(Component.literal(" ").append(bar).append(Component.literal(" ")).append(
-                Component.translatable("tooltip.celestialascent.resonance", res, need).withStyle(ChatFormatting.GRAY)));
+        stageLines(lines, stage, Component.literal(" ").append(bar).append(Component.literal(" ")).append(
+                Component.translatable("tooltip.celestialascent.resonance", res, need).withStyle(ChatFormatting.GRAY)), shared);
         EvolutionCosts.Step next = res >= need ? EvolutionCosts.step(s) : null;
         if (next != null) {
             Component station = new ItemStack(next.stationBlock().get()).getHoverName();
-            lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent.ready", station)).withStyle(ChatFormatting.GREEN));
+            MutableComponent ready = Component.literal(" ").append(Component.translatable("tooltip.celestialascent.ready", station)).withStyle(ChatFormatting.GREEN);
+            lines.add(ready);
+            boolean first = true;
             for (StationRecipe.Mat m : next.mats()) {
                 ItemStack[] options = m.ingredient().getItems();
                 if (options.length == 0) continue;
                 // Every item the slot takes (two splitters of any listed boss, any core), each named once; splitters that
                 // differ only by boss as one name with the bosses joined.
-                MutableComponent line = Component.literal("   " + m.count() + " × ");
+                MutableComponent line = Component.literal((!shared ? "   " : first ? " · " : ", ") + m.count() + " × ").withStyle(ChatFormatting.GRAY);
+                first = false;
+                if (shared) ready.append(line);
+                else lines.add(line);
                 Component splitters = SplitterItem.nameOfAny(options);
                 if (splitters != null) {
-                    lines.add(line.append(splitters).withStyle(ChatFormatting.GRAY));
+                    line.append(splitters);
                     continue;
                 }
                 List<String> named = new ArrayList<>();
@@ -173,11 +186,20 @@ public final class ArmorStages {
                     line.append(o.getHoverName());
                     named.add(key);
                 }
-                lines.add(line.withStyle(ChatFormatting.GRAY));
             }
         } else {
             String hint = !(s.getItem() instanceof CelestialWeapon w) ? "resonance_hint" : w.kind() == WeaponKind.MULTITOOL ? "resonance_hint_tool" : "resonance_hint_weapon";
             lines.add(Component.literal(" ").append(Component.translatable("tooltip.celestialascent." + hint)).withStyle(ChatFormatting.DARK_GRAY));
+        }
+    }
+
+    /** The stage and its state (its resonance, or that it is the last): a line each, or one. */
+    private static void stageLines(List<Component> lines, Component stage, Component state, boolean shared) {
+        if (shared) {
+            lines.add(Component.empty().append(stage).append(Component.literal(" ·").withStyle(ChatFormatting.DARK_GRAY)).append(state));
+        } else {
+            lines.add(stage);
+            lines.add(state);
         }
     }
 

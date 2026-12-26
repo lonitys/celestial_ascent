@@ -26,18 +26,17 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.attachment.AttachmentType;
-import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
@@ -69,8 +68,8 @@ public final class ArmorPowers {
      */
     public static final int ZONE_GRACE = 2;
     /**
-     * How long a dodged blow of a boss counts for the same attack's further tries of it, in ticks: as long as the damage
-     * immunity of a hit that landed would have swallowed them.
+     * How long a dodged blow counts for its attacker's further tries of it, in ticks: as long as the damage immunity of a
+     * hit that landed would have swallowed them (the next one lands {@value} ticks later, and is rolled anew).
      */
     public static final int DODGE_HOLDS = 10;
 
@@ -84,10 +83,11 @@ public final class ArmorPowers {
      */
     private static final Map<UUID, Map<DamageSource, Boolean>> NEBULA_ROLLS = new HashMap<>();
 
-    /** The last blow of a boss a wearer dodged: the boss (its entity id), its attack run ({@link CelestialBoss#attackRun}), when. */
-    private record Dodged(int boss, int run, long at) {}
+    /** The last blow of an attacker a wearer dodged: its attack run (a boss's, {@link CelestialBoss#attackRun}; else 0) and when. */
+    private record Dodged(int run, long at) {}
 
-    private static final Map<UUID, Dodged> BOSS_DODGED = new HashMap<>();
+    /** Each wearer's dodged blows by their attacker's entity id; one older than {@link #DODGE_HOLDS} goes as they are read. */
+    private static final Map<UUID, Map<Integer, Dodged>> DODGED = new HashMap<>();
 
     /**
      * On a projectile: each wearer it reached and whether that wearer dodged it. A dodged projectile flies on and may reach
@@ -100,9 +100,13 @@ public final class ArmorPowers {
     static {
         Build.onForget(id -> {
             NEBULA_ROLLS.remove(id);
-            BOSS_DODGED.remove(id);
+            DODGED.remove(id);
         });
-        NeoForge.EVENT_BUS.addListener(ServerTickEvent.Post.class, e -> NEBULA_ROLLS.clear());
+    }
+
+    /** Forgets every wearer's Nebula answers: the tick whose hits they were for is over (BuildEvents). */
+    public static void forgetRolls() {
+        NEBULA_ROLLS.clear();
     }
 
     /** The armour powers that have hooks. */
@@ -175,14 +179,14 @@ public final class ArmorPowers {
                 Map<DamageSource, Boolean> rolls = NEBULA_ROLLS.computeIfAbsent(p.getUUID(), id -> new IdentityHashMap<>());
                 Boolean answered = rolls.get(source);
                 if (answered != null) return answered;
-                boolean again = triesAgain(p, source);
-                // never in a warning zone (B.15): looked for last, only for a blow that would miss
-                boolean dodged = (again || p.getRandom().nextFloat() < PowerValues.NEBULA_DODGE * n) && !inWarningZone(p);
+                boolean again = triesAgain(p, source.getEntity());
+                if (!again && swallowed(p, source)) return false; // vanilla's to refuse: nothing to dodge, nothing rolled
+                // never what was announced (B.15, B.24): looked for last, only for a blow that would miss
+                boolean dodged = (again || p.getRandom().nextFloat() < PowerValues.NEBULA_DODGE * n) && !announced(p, source.getEntity());
                 rolls.put(source, dodged);
                 if (dodged && !again) {
-                    if (source.getEntity() instanceof CelestialBoss b) {
-                        BOSS_DODGED.put(p.getUUID(), new Dodged(b.getId(), b.attackRun(), p.level().getGameTime()));
-                    }
+                    DODGED.computeIfAbsent(p.getUUID(), id -> new HashMap<>()).put(source.getEntity().getId(),
+                            new Dodged(run(source.getEntity()), p.level().getGameTime()));
                     mist(p);
                 }
                 return dodged;
@@ -204,14 +208,36 @@ public final class ArmorPowers {
     }
 
     /**
-     * Whether a boss's blow is the one the wearer dodged, tried again: a move that marks its target only once its strike
-     * landed reads a dodged blow as swallowed and strikes again on its next ticks. One dodge counts for that move and that
-     * wearer: the same boss's same attack run within {@link #DODGE_HOLDS} ticks. A blow of no attack is always a new one.
+     * Whether an attacker's blow is the one the wearer dodged, tried again: a boss's move that marks its target only once
+     * its strike landed reads a dodged blow as swallowed and strikes again on its next ticks, and a slime strikes on every
+     * tick it touches. One dodge counts for them all: the same attacker's (a boss's of the same attack run) for
+     * {@link #DODGE_HOLDS} ticks. Drops the wearer's older ones.
      */
-    private static boolean triesAgain(ServerPlayer p, DamageSource src) {
-        Dodged last = BOSS_DODGED.get(p.getUUID());
-        return last != null && last.run() != 0 && src.getEntity() instanceof CelestialBoss b && b.getId() == last.boss()
-                && b.attackRun() == last.run() && p.level().getGameTime() - last.at() <= DODGE_HOLDS;
+    private static boolean triesAgain(ServerPlayer p, Entity attacker) {
+        Map<Integer, Dodged> dodged = DODGED.get(p.getUUID());
+        if (dodged == null) return false;
+        long now = p.level().getGameTime();
+        dodged.values().removeIf(d -> now - d.at() >= DODGE_HOLDS);
+        Dodged last = dodged.get(attacker.getId());
+        return last != null && last.run() == run(attacker);
+    }
+
+    /** A boss's attack run ({@link CelestialBoss#attackRun}), 0 for any other attacker. */
+    private static int run(Entity attacker) {
+        return attacker instanceof CelestialBoss b ? b.attackRun() : 0;
+    }
+
+    /**
+     * Whether the wearer's damage immunity would swallow the blow (vanilla's own check in LivingEntity.hurt): it never
+     * lands, so a dodge has nothing to roll for. A stronger one, which would land for the difference, is left to vanilla too.
+     */
+    private static boolean swallowed(ServerPlayer p, DamageSource src) {
+        return p.invulnerableTime > 10 && !src.is(DamageTypeTags.BYPASSES_COOLDOWN);
+    }
+
+    /** Whether the blow was announced: the wearer stands in a warning zone, or the boss says so of the blow (its chains' yank). */
+    private static boolean announced(ServerPlayer p, Entity attacker) {
+        return attacker instanceof CelestialBoss b && b.announced(p) || inWarningZone(p);
     }
 
     /**
@@ -249,7 +275,9 @@ public final class ArmorPowers {
      * A blow the Nebula's mist may dodge (decision B.15): a melee hit of a living attacker ({@code mob_attack}, its
      * no-aggro form, a player's attack) with the attacker as its direct entity, so a boss's blows too (CelestialBoss.strike);
      * never a boss's hazard (CelestialBoss.strikeHazard), a projectile (the Colossus's dodge) or magic. The fixed costs
-     * never reach a dodge: the dispatch asks no part for damage that bypasses effects or invulnerability.
+     * never reach a dodge: the dispatch asks no part for damage that bypasses effects or invulnerability. The roll hangs on
+     * vanilla's question {@code isInvulnerableTo}, so another mod that asks it for such a source outside a hit rolls, and
+     * may see a dodge, too.
      */
     public static boolean dodgeable(ServerPlayer p, DamageSource src) {
         if (src.is(BossHazardDamage.TYPE) || src.is(DamageTypeTags.IS_PROJECTILE)) return false;
@@ -325,8 +353,8 @@ public final class ArmorPowers {
 
     /**
      * Steps to {@code to} (at the height of {@code from}) if it is safe: inside the world border, safe ground there
-     * (SafePush.safeGround: no void, lava, fire or magma), the way there free for the body, room where it comes down, in no
-     * warning zone; then vanilla's random teleport. Everything is asked first, so a refused side never moves the wearer
+     * (SafePush.safeGround: no void, lava, fire or magma), the way there free for the body, room and no fire where it comes
+     * down ({@link #roomToLand}), in no warning zone; then vanilla's random teleport. Everything is asked first, so a refused side never moves the wearer
      * (the random teleport itself goes there and back, which stops the client's movement).
      */
     private static boolean stepTo(ServerPlayer p, Vec3 from, Vec3 to) {
@@ -348,17 +376,21 @@ public final class ArmorPowers {
         return true;
     }
 
-    /** Whether vanilla's random teleport to {@code to} will keep: its own search for the ground under it, no collision and no liquid there. */
+    /**
+     * Whether vanilla's random teleport to {@code to} will keep, and set the wearer down well: its own search for the ground
+     * under it, at most SafePush.GROUND_DROP blocks down, no collision and no liquid there, and neither that ground nor
+     * anything the body stands in burns (SafePush.burns). SafePush.safeGround alone does not tell: it looks from two blocks
+     * over the feet and takes the first ground it meets, which for a push is the wall it runs into, but for a step under a
+     * low ceiling (a tunnel's, leaves) the ceiling, with fire or a drop below it.
+     */
     private static boolean roomToLand(ServerPlayer p, Vec3 to) {
         ServerLevel level = p.serverLevel();
-        BlockPos.MutableBlockPos below = BlockPos.containing(to).mutable();
-        double y = to.y;
-        while (below.getY() > level.getMinBuildHeight()) {
-            if (level.getBlockState(below.move(Direction.DOWN)).blocksMotion()) {
-                AABB there = p.getBoundingBox().move(to.x - p.getX(), y - p.getY(), to.z - p.getZ());
-                return level.noCollision(p, there) && !level.containsAnyLiquid(there);
-            }
-            y--;
+        BlockPos.MutableBlockPos ground = BlockPos.containing(to).mutable();
+        for (int drop = 0; drop <= SafePush.GROUND_DROP; drop++) {
+            if (!level.getBlockState(ground.move(Direction.DOWN)).blocksMotion()) continue;
+            AABB there = p.getBoundingBox().move(to.x - p.getX(), to.y - drop - p.getY(), to.z - p.getZ());
+            return !SafePush.burns(level, ground) && level.noCollision(p, there) && !level.containsAnyLiquid(there)
+                    && BlockPos.betweenClosedStream(there.deflate(1e-7)).noneMatch(at -> SafePush.burns(level, at));
         }
         return false;
     }

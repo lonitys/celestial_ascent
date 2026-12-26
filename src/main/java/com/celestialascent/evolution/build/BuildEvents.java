@@ -6,6 +6,7 @@ import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.evolution.socket.ArmorPowers;
 import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.evolution.socket.WeaponPowers;
@@ -42,6 +43,7 @@ import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
+import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.util.Collections;
 import java.util.HashMap;
@@ -91,6 +93,12 @@ public final class BuildEvents {
                 e.addModifier(a.attribute(), new AttributeModifier(Build.modifierId(power.key() + "_" + a.name()), a.amount() * copies, a.operation()), group);
             }
         }
+    }
+
+    /** The end of a server tick: the hits of it are over, and so are the answers a dodge gave for them (ArmorPowers). */
+    @SubscribeEvent
+    public static void tickEnd(ServerTickEvent.Post e) {
+        ArmorPowers.forgetRolls();
     }
 
     /** A part that left the build (a piece taken off or swapped, the main hand changed): its unequip. */

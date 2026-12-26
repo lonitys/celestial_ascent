@@ -35,13 +35,20 @@ public class TitanArmorItem extends CelestialArmorItem {
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lines, TooltipFlag flag) {
-        Element e = element(stack);
-        if (e != null) {
-            lines.add(Component.translatable("tooltip.celestialascent.element", Component.translatable("element.celestialascent." + e.key))
-                    .withColor(e.color));
-        } else {
-            lines.add(Component.translatable("tooltip.celestialascent.no_element").withStyle(ChatFormatting.DARK_GRAY));
-        }
+        // With two pages (evolution.build.BuildTooltip) the element stands beside the set's name on the piece's own.
+        if (!com.celestialascent.evolution.build.BuildTooltip.paged(stack)) lines.add(elementLine(stack));
         super.appendHoverText(stack, ctx, lines, flag);
+    }
+
+    @Override
+    protected Component setName(ItemStack stack) {
+        return Component.empty().append(super.setName(stack)).append(Component.literal(" · ").withStyle(ChatFormatting.DARK_GRAY)).append(elementLine(stack));
+    }
+
+    /** "Element: Frost" in its colour, or that the piece has none. */
+    private static Component elementLine(ItemStack stack) {
+        Element e = element(stack);
+        return e == null ? Component.translatable("tooltip.celestialascent.no_element").withStyle(ChatFormatting.DARK_GRAY)
+                : Component.translatable("tooltip.celestialascent.element", Component.translatable("element.celestialascent." + e.key)).withColor(e.color);
     }
 }

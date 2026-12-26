@@ -81,7 +81,7 @@ public class CelestialMultitoolItem extends DiggerItem implements CelestialWeapo
 
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lines, TooltipFlag flag) {
-        WeaponTooltip.append(stack, lines);
+        WeaponTooltip.append(stack, lines, flag);
         super.appendHoverText(stack, ctx, lines, flag);
     }
 }

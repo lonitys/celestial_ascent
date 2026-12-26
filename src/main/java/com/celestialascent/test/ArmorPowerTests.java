@@ -35,6 +35,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -47,7 +48,9 @@ import net.minecraft.world.entity.projectile.ShulkerBullet;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -260,7 +263,9 @@ public final class ArmorPowerTests {
      * Colossus's colour); a dodged homing bullet bursts, an undodged one is left to its hit; with walls on both sides there
      * is no safe step, so no dodge; never through a fence, never into a warning zone (with one on one side always to the
      * other, with one on both none), never for a glider; a refused side never moves the wearer; inside a warning zone no
-     * dodge either (B.15), a kept one neither. The wearer's random is seeded.
+     * dodge either (B.15), a kept one neither. Under a ceiling two blocks over the feet the step is judged where it lands:
+     * onto a safe floor or at most 3 blocks down, never onto magma, into fire or down a deep drop. The wearer's random is
+     * seeded.
      */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
     public static void colossusArmorDodgesProjectilesWithAStep(GameTestHelper h) {
@@ -349,6 +354,35 @@ public final class ArmorPowerTests {
             CoreTests.eq(h, "[0, 0]", Arrays.toString(sides(h, p, archer, start)), "a glider: no step, no dodge");
             p.stopFallFlying();
             h.assertTrue(sides(h, p, archer, start)[0] > 0, "on its feet again: it dodges");
+            // a ceiling two blocks over the feet on both sides (a tunnel's): the floor under it decides
+            Block floor = h.getBlockState(new BlockPos(8, 1, 6)).getBlock();
+            bothSides(h, 4, Blocks.STONE);
+            int[] tunnel = sides(h, p, archer, start);
+            h.assertTrue(tunnel[0] > 0 && tunnel[1] > 0, "a safe floor under a low ceiling: it steps to both sides: " + Arrays.toString(tunnel));
+            bothSides(h, 1, Blocks.MAGMA_BLOCK);
+            CoreTests.eq(h, "[0, 0]", Arrays.toString(sides(h, p, archer, start)), "magma under a low ceiling: no step");
+            bothSides(h, 1, Blocks.NETHERRACK);
+            bothSides(h, 2, Blocks.FIRE);
+            CoreTests.eq(h, "[0, 0]", Arrays.toString(sides(h, p, archer, start)), "fire under a low ceiling: no step");
+            GearScoreTests.near(h, 0, p.position().distanceTo(start), 1e-6, "and the wearer has not moved");
+            bothSides(h, 2, Blocks.AIR);
+            bothSides(h, 1, floor);
+            bothSides(h, 4, Blocks.AIR);
+            // a pillar over the test's own ceiling, 18 blocks of air beside it, leaves two blocks over the feet
+            Vec3 ledge = start.add(0, 28, 0);
+            h.setBlock(new BlockPos(8, 29, 8), Blocks.STONE);
+            bothSides(h, 32, Blocks.OAK_LEAVES);
+            p.teleportTo(ledge.x, ledge.y, ledge.z);
+            CoreTests.eq(h, "[0, 0]", Arrays.toString(sides(h, p, archer, ledge)), "no floor for 18 blocks under the leaves: no step");
+            bothSides(h, 25, Blocks.STONE);
+            CoreTests.eq(h, "[0, 0]", Arrays.toString(sides(h, p, archer, ledge)), "ground 4 blocks lower: no step");
+            GearScoreTests.near(h, 0, p.position().distanceTo(ledge), 1e-6, "and the wearer has not moved");
+            bothSides(h, 26, Blocks.STONE);
+            int[] ledged = sides(h, p, archer, ledge);
+            h.assertTrue(ledged[0] > 0 && ledged[1] > 0, "ground 3 blocks lower: it steps down to it: " + Arrays.toString(ledged));
+            for (int y : new int[]{25, 26, 32}) bothSides(h, y, Blocks.AIR);
+            h.setBlock(new BlockPos(8, 29, 8), Blocks.AIR);
+            p.teleportTo(start.x, start.y, start.z);
             Projectile kept = null;
             for (int i = 0; i < 1000 && kept == null; i++) {
                 Projectile shot = shot(h, archer, start, false);
@@ -409,7 +443,9 @@ public final class ArmorPowerTests {
      * it, and past those 2 ticks the forced roll dodges again (SentinelConstructTests.chargeRuns: a real attack's zone
      * until its recovery). A hit inside another hit's listener never makes the outer one roll again. A dodged blow of a
      * boss's move counts for that move's further tries of 10 ticks, with one mist, but never in a zone and never for the
-     * next move. An attack cut short takes its filling zones and its channels along, their hits never come and neither bars
+     * next move; two bosses in turn each keep their own answer; a slime, which strikes on every tick it touches, misses
+     * about 15 % of its blows ({@link #slimeTouches}). A blow the damage immunity swallows is neither rolled nor dodged.
+     * An attack cut short takes its filling zones and its channels along, their hits never come and neither bars
      * a dodge any more; a steady zone outlives it, as its hit does, and bars it until 2 ticks past its impact. A hit the
      * worn set refuses anyway (the Void set's dash) is never rolled: no mist. Seeded; the cleanup runs however the test ends.
      */
@@ -452,6 +488,18 @@ public final class ArmorPowerTests {
         int one = dodges(h, p, () -> p.damageSources().mobAttack(husk), 1000);
         h.assertTrue(one >= 25 && one <= 75, "one copy: about 5 % of 1000 blows: " + one);
         BuildTestKit.wear(p, socketed(Empire.HELMET.get(), "nebula_leviathan", "nebula_leviathan", "nebula_leviathan"));
+        slimeTouches(h, p);
+        Build.forget(p.getUUID());
+        forceDodge(p);
+        int hazes = mists(p);
+        p.invulnerableTime = 11;
+        h.assertFalse(p.isInvulnerableTo(p.damageSources().mobAttack(husk)), "during the damage immunity: vanilla's to refuse, no dodge");
+        h.assertTrue(mists(p) == hazes && p.getRandom().nextFloat() < three, "nothing rolled, no mist");
+        forceDodge(p);
+        p.invulnerableTime = 10;
+        h.assertTrue(p.isInvulnerableTo(p.damageSources().mobAttack(husk)), "once it would land: dodged");
+        p.invulnerableTime = 0;
+        p.getRandom().setSeed(31);
         int thrice = dodges(h, p, () -> p.damageSources().mobAttack(husk), 1000);
         h.assertTrue(thrice >= 110 && thrice <= 190, "three copies: about 15 %: " + thrice);
         BuildTestKit.wear(p, socketed(Empire.CHESTPLATE.get(), "nebula_leviathan", "nebula_leviathan", "nebula_leviathan"),
@@ -495,6 +543,7 @@ public final class ArmorPowerTests {
         h.assertFalse(p.isInvulnerableTo(boss.damageSources().mobAttack(boss)), "4 blocks over it: never either (a blow may strike its column)");
         p.teleportTo(stood.x, stood.y, stood.z);
         CoreTests.eq(h, 0, dodges(h, p, () -> boss.damageSources().mobAttack(boss), 300), "never inside the zone");
+        h.assertFalse(p.isInvulnerableTo(missed), "the husk's blow again: it misses (an answer for this tick)");
         h.runAfterDelay(4, () -> {
             h.assertTrue(h.getLevel().getEntitiesOfClass(WarningZone.class, p.getBoundingBox().inflate(4)).isEmpty(), "the zone is gone (its impact came)");
             boss.telegraph(Telegraph.circle(h.absoluteVec(new Vec3(12.5, 2, 2.5)), 1), boss.stageColor(), 10); // a new zone elsewhere: the old record must stay
@@ -507,6 +556,7 @@ public final class ArmorPowerTests {
             reseed(p, three, true);
             h.assertTrue(p.isInvulnerableTo(missed), "a source that missed ticks ago is rolled again: no answer is held past its tick");
             // a hit inside another hit: the outer one, missed by its roll, keeps that answer (a second roll would dodge it)
+            Build.forget(p.getUUID()); // the husk's dodged blow of this tick
             float[] afterInner = {0};
             Husk other = husk(h, 6, 7);
             DamageSource outer = p.damageSources().mobAttack(husk);
@@ -544,6 +594,28 @@ public final class ArmorPowerTests {
                 h.assertFalse(boss.strike(p, 1), "tried again: the same dodge");
             }
             h.assertTrue(PlayerFx.sentBy(p).getLast() == mist, "one dodge, one mist");
+            // a second boss strikes in between: its blow is rolled for itself, and each boss's tries keep their own answer
+            SentinelConstruct second = boss(h, 2, 11);
+            try {
+                second.forceAttack(BossAttack.of("test_blows").windup(1).active(20).recovery(5).noAnimation(), p);
+                reseed(p, three, false);
+                h.assertTrue(second.strike(p, 1), "another boss's blow is rolled anew (and this roll misses)");
+                p.invulnerableTime = 0;
+                reseed(p, three, false);
+                h.assertFalse(boss.strike(p, 1), "the first one's again: still its dodge");
+                h.assertTrue(PlayerFx.sentBy(p).getLast() == mist, "with no other mist");
+                reseed(p, three, true);
+                h.assertFalse(second.strike(p, 1), "the second one's next is dodged too");
+                PlayerFx.Sent other2 = PlayerFx.sentBy(p).getLast();
+                h.assertTrue(other2 != mist, "with a mist of its own");
+                for (SentinelConstruct b : List.of(boss, second, boss)) {
+                    reseed(p, three, false);
+                    h.assertFalse(b.strike(p, 1), "both bosses in turn: each its own dodge");
+                }
+                h.assertTrue(PlayerFx.sentBy(p).getLast() == other2, "and no further mist");
+            } finally {
+                second.discard();
+            }
             boss.telegraph(Telegraph.circle(p.position(), 2), boss.stageColor(), 3);
             p.invulnerableTime = 0;
             h.assertTrue(boss.strike(p, 1), "never in a zone the move shows, the dodge kept");
@@ -555,15 +627,15 @@ public final class ArmorPowerTests {
             reseed(p, three, true);
             h.assertFalse(boss.strike(p, 1), "and may be dodged itself");
         });
+        h.runAfterDelay(8 + ArmorPowers.DODGE_HOLDS, () -> {
+            p.invulnerableTime = 0;
+            reseed(p, three, false);
+            h.assertFalse(boss.strike(p, 1), "9 ticks later: still the same dodge");
+        });
         h.runAfterDelay(9 + ArmorPowers.DODGE_HOLDS, () -> {
             p.invulnerableTime = 0;
             reseed(p, three, false);
-            h.assertFalse(boss.strike(p, 1), "10 ticks later: still the same dodge");
-        });
-        h.runAfterDelay(10 + ArmorPowers.DODGE_HOLDS, () -> {
-            p.invulnerableTime = 0;
-            reseed(p, three, false);
-            h.assertTrue(boss.strike(p, 1), "past them the move's next blow is rolled anew (and this roll misses)");
+            h.assertTrue(boss.strike(p, 1), "10 ticks later, when a landed hit's immunity is over, it is rolled anew (and this roll misses)");
             boss.telegraph(Telegraph.circle(p.position(), 2), boss.stageColor(), 2);
         });
         // its zone's hit came more than 20 ticks ago, but its attack still runs: the record stays, a newer zone's shown after it
@@ -769,6 +841,50 @@ public final class ArmorPowerTests {
 
     // ---- helpers
 
+    /**
+     * 2000 ticks of a slime's touch at a wearer of three Nebula splitters: it strikes on every tick, and one blow in 10 ticks
+     * would land (vanilla's immunity). About 15 % of those 200 are avoided, each with one mist: never rolled again on the
+     * ticks between. All in one server tick, the clock moved on by hand and set back (nothing else ticks meanwhile).
+     */
+    private static void slimeTouches(GameTestHelper h, ServerPlayer p) {
+        ServerLevelData clock = (ServerLevelData) h.getLevel().getLevelData();
+        long start = clock.getGameTime();
+        Slime slime = h.spawn(EntityType.SLIME, new BlockPos(4, 2, 4));
+        slime.setSize(2, true);
+        int hits = 0, mists = 0;
+        try {
+            p.getRandom().setSeed(41);
+            PlayerFx.Sent last = PlayerFx.sentBy(p).isEmpty() ? null : PlayerFx.sentBy(p).getLast();
+            for (int t = 0; t < 2000; t++) {
+                clock.setGameTime(start + t);
+                if (p.invulnerableTime > 0) p.invulnerableTime--;
+                p.setHealth(p.getMaxHealth());
+                slime.playerTouch(p);
+                if (p.getHealth() < p.getMaxHealth()) hits++;
+                List<PlayerFx.Sent> sent = PlayerFx.sentBy(p);
+                if (!sent.isEmpty() && sent.getLast() != last) {
+                    last = sent.getLast();
+                    mists++;
+                }
+                ArmorPowers.forgetRolls();
+            }
+        } finally {
+            clock.setGameTime(start);
+            slime.discard();
+            Build.forget(p.getUUID());
+            p.invulnerableTime = 0;
+            p.setHealth(p.getMaxHealth());
+        }
+        CoreTests.eq(h, 200, hits + mists, "a slime's 200 blows in 2000 ticks: each lands (" + hits + ") or is avoided with one mist (" + mists + ")");
+        h.assertTrue(mists >= 15 && mists <= 48, "about 15 % of them are avoided: " + mists);
+    }
+
+    /** Sets the block at height {@code y} two blocks north and south of the Colossus test's wearer: where its step goes. */
+    private static void bothSides(GameTestHelper h, int y, Block block) {
+        h.setBlock(new BlockPos(8, y, 6), block);
+        h.setBlock(new BlockPos(8, y, 10), block);
+    }
+
     /** A husk that stands still (a husk, not a zombie: the sun never burns it). */
     private static Husk husk(GameTestHelper h, int x, int z) {
         Husk k = h.spawn(EntityType.HUSK, new BlockPos(x, 2, z));
@@ -823,10 +939,14 @@ public final class ArmorPowerTests {
         return NeoForge.EVENT_BUS.post(new LivingFallEvent(p, 13, 1)).getDamageMultiplier();
     }
 
-    /** How many of {@code tries} fresh hits of {@code source} the player dodges, each asked twice as a hit asks: one answer. */
+    /**
+     * How many of {@code tries} fresh hits of {@code source} the player dodges, each asked twice as a hit asks: one answer.
+     * Each is a blow of its own: the dodge before it is forgotten.
+     */
     private static int dodges(GameTestHelper h, ServerPlayer p, Supplier<DamageSource> source, int tries) {
         int n = 0;
         for (int i = 0; i < tries; i++) {
+            Build.forget(p.getUUID());
             DamageSource s = source.get();
             boolean first = p.isInvulnerableTo(s);
             h.assertTrue(first == p.isInvulnerableTo(s), "asked again for the same hit: the same answer");

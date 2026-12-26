@@ -17,15 +17,18 @@ import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The builds' tooltip lines (decisions J.1, J.2): after a piece's stage lines, its perks (each reached stage's choice; a
- * reached stage without one, to choose at a station; the pending pick of the next stage) and its sockets (a stone in the
- * boss's colour, the boss, the power the piece's side gives; an open socket left empty); a boss's splitter names its two
- * powers. A copy over the cap is marked by the client's tooltip event with the local player's gear ({@link #markOverCap}):
- * the copies counted in {@link Build#SLOTS} order, a piece's sockets in socket order. No line ends with a period.
+ * The builds' tooltip lines (decisions J.1, J.2; ruling B.23). From the stage at which a piece has build lines (II) its
+ * tooltip has two pages ({@link #paged}), as one with the set's lines and the build's is taller than the screen at the
+ * default GUI scale: the piece itself (its stage, its ward, its perks and sockets: {@link #append}, then {@link #hint}),
+ * and with Shift held its set or, for a weapon, its abilities. Perks share a line, and so do equal stones: the stones in
+ * the boss's colour, the boss, the power the piece's side gives. A boss's splitter names its two powers. Copies over the
+ * cap are marked by the client's tooltip event with the local player's gear ({@link #markOverCap}): counted in
+ * {@link Build#SLOTS} order, a piece's sockets in socket order. No line ends with a period.
  */
 public final class BuildTooltip {
     private BuildTooltip() {}
@@ -33,36 +36,100 @@ public final class BuildTooltip {
     /** A socket's stone (a splitter in it) and an open socket left empty. */
     public static final String STONE = "◆", EMPTY_STONE = "◇";
     private static final String K = "tooltip.celestialascent.";
+    /** Between two perks of a line. */
+    private static final String DOT = " · ";
 
-    /** A piece's perk and socket lines (nothing for gear without perks). */
+    /**
+     * Whether a piece's tooltip has two pages: gear with perks at stage II and up, which always has a build line (its
+     * reached stages' perks, or that they are still to choose). Stage I gear and everything else has the one page with all.
+     */
+    public static boolean paged(ItemStack s) {
+        return PerkKind.of(s) != null && Stages.evolves(s) && Stages.stage(s) >= Perks.FIRST_STAGE;
+    }
+
+    /** The first page's last line: what the page behind Shift holds. */
+    public static Component hint(ItemStack s) {
+        PerkKind kind = PerkKind.of(s);
+        return Component.translatable(K + (kind != null && kind.worn() ? "page.armor" : "page.weapon")).withStyle(ChatFormatting.DARK_GRAY);
+    }
+
+    /**
+     * A piece's perk and socket lines (nothing for gear without perks): the reached stages' perks in stage order on one
+     * line, the reached stages without one together on the next, the next stage's pending pick; then a line a power, its
+     * stones together ({@link #powerLine}), each splitter of an unknown boss, and the open sockets left empty on one line.
+     */
     public static void append(ItemStack s, List<Component> lines) {
         PerkKind kind = PerkKind.of(s);
         if (kind == null || !Stages.evolves(s)) return;
-        int stage = Stages.stage(s);
-        for (int st = Perks.FIRST_STAGE; st <= stage; st++) {
+        MutableComponent chosen = Component.empty();
+        List<String> open = new ArrayList<>();
+        for (int st = Perks.FIRST_STAGE; st <= Stages.stage(s); st++) {
             PerkId id = Perks.perk(s, st);
-            lines.add(id == null ? line("perk.empty", ChatFormatting.YELLOW, Numerals.roman(st))
-                    : line("perk.chosen", ChatFormatting.GOLD, Numerals.roman(st), Component.translatable(id.nameKey())));
+            if (id == null) {
+                open.add(Numerals.roman(st));
+            } else {
+                if (!chosen.getSiblings().isEmpty()) chosen.append(DOT);
+                chosen.append(Component.translatable(id.nameKey()));
+            }
         }
+        if (!chosen.getSiblings().isEmpty()) lines.add(line("perk.chosen", ChatFormatting.GOLD, chosen));
+        if (!open.isEmpty()) lines.add(line(open.size() == 1 ? "perk.empty" : "perk.empty_many", ChatFormatting.YELLOW, String.join(", ", open)));
         PerkId next = Perks.pendingPerk(s);
         if (next != null) lines.add(line("perk.pending", ChatFormatting.DARK_AQUA, Numerals.roman(next.stage), Component.translatable(next.nameKey())));
-        int socketed = Sockets.of(s).size();
-        for (int i = 0; i < socketed; i++) lines.add(socketLine(s, i));
-        for (int i = socketed; i < Sockets.open(s); i++) {
-            lines.add(Component.literal(" " + EMPTY_STONE + " ").append(Component.translatable(K + "socket.empty")).withStyle(ChatFormatting.DARK_GRAY));
+        powers(s).forEach((power, sockets) -> lines.add(powerLine(power, sockets.size(), 0)));
+        for (ResourceLocation boss : Sockets.of(s)) {
+            if (PowerId.of(boss, side(kind)) != null) continue;
+            lines.add(Component.literal(" " + STONE + " ").append(Component.translatable(K + "socket.unknown")).withStyle(ChatFormatting.DARK_GRAY));
+        }
+        int empty = Sockets.open(s) - Sockets.of(s).size();
+        if (empty > 0) {
+            lines.add(Component.literal(" " + EMPTY_STONE.repeat(empty) + " ")
+                    .append(Component.translatable(K + (empty == 1 ? "socket.empty" : "socket.empty_many"))).withStyle(ChatFormatting.DARK_GRAY));
         }
     }
 
-    /** Socket {@code index}'s line: the stone in the boss's colour, the boss, the power the piece's side gives. */
-    public static Component socketLine(ItemStack s, int index) {
-        ResourceLocation boss = Sockets.of(s).get(index);
+    /** The side of a boss's splitter a piece of this kind takes. */
+    private static PowerId.Side side(PerkKind kind) {
+        return kind.worn() ? PowerId.Side.ARMOR : PowerId.Side.WEAPON;
+    }
+
+    /** A piece's powers in the order of their first stones, each with the indices of its sockets. */
+    private static Map<PowerId, List<Integer>> powers(ItemStack s) {
+        Map<PowerId, List<Integer>> out = new LinkedHashMap<>();
         PerkKind kind = PerkKind.of(s);
-        PowerId power = kind == null ? null : PowerId.of(boss, kind.worn() ? PowerId.Side.ARMOR : PowerId.Side.WEAPON);
-        if (power == null) {
-            return Component.literal(" " + STONE + " ").append(Component.translatable(K + "socket.unknown")).withStyle(ChatFormatting.DARK_GRAY);
+        if (kind == null) return out;
+        List<ResourceLocation> sockets = Sockets.of(s);
+        for (int i = 0; i < sockets.size(); i++) {
+            PowerId power = PowerId.of(sockets.get(i), side(kind));
+            if (power != null) out.computeIfAbsent(power, p -> new ArrayList<>()).add(i);
         }
-        return stoned(power, Component.translatable(K + "socket.line", Component.translatable("entity.celestialascent." + power.bossPath),
-                Component.translatable(power.lineKey())));
+        return out;
+    }
+
+    /**
+     * The line of a power's {@code stones} equal stones on a piece, the last {@code over} of them past the cap: the stones
+     * in the boss's colour, the boss (with several stones "each", as the text gives one copy's numbers) and the power's
+     * text. The stones past the cap are dark grey and struck through, and the line ends with how many they are; with every
+     * stone past it the whole line is, and ends with "no effect".
+     */
+    public static Component powerLine(PowerId power, int stones, int over) {
+        boolean none = over >= stones;
+        MutableComponent text = Component.translatable(K + (stones == 1 ? "socket.line" : "socket.each"),
+                Component.translatable("entity.celestialascent." + power.bossPath), Component.translatable(power.lineKey()));
+        MutableComponent line = Component.literal(" ");
+        if (!none) line.append(Component.literal(STONE.repeat(stones - over)).withColor(power.color()));
+        if (over > 0) line.append(past(Component.literal(STONE.repeat(Math.min(over, stones)))));
+        line.append(" ").append(none ? past(text) : text.withStyle(ChatFormatting.GRAY));
+        if (over > 0) {
+            line.append(" ").append((none ? Component.translatable(K + "socket.over_cap", Build.MAX_COPIES)
+                    : Component.translatable(K + "socket.some_over_cap", over, Build.MAX_COPIES)).withStyle(ChatFormatting.RED));
+        }
+        return line;
+    }
+
+    /** What the cap leaves without effect: dark grey, struck through. */
+    private static MutableComponent past(MutableComponent text) {
+        return text.withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.STRIKETHROUGH);
     }
 
     /** A boss's splitter: where it goes and its two powers (after its two lines); nothing for a plain splitter. */
@@ -96,10 +163,9 @@ public final class BuildTooltip {
             ItemStack piece = p.getItemBySlot(slot);
             PerkKind kind = PerkKind.of(piece);
             if (kind != null && kind.slot() == slot) {
-                PowerId.Side side = kind.worn() ? PowerId.Side.ARMOR : PowerId.Side.WEAPON;
                 List<ResourceLocation> sockets = Sockets.of(piece);
                 for (int i = 0; i < sockets.size(); i++) {
-                    PowerId power = PowerId.of(sockets.get(i), side);
+                    PowerId power = PowerId.of(sockets.get(i), side(kind));
                     if (power != null && seen.merge(power, 1, Integer::sum) > Build.MAX_COPIES && slot == at) out.add(i);
                 }
             }
@@ -110,18 +176,13 @@ public final class BuildTooltip {
 
     /** Marks the over-cap stones of {@code s} in its tooltip (the client's tooltip event, with the local player). */
     public static void markOverCap(Player p, ItemStack s, List<Component> lines) {
-        // from the last on: a power's copies over the cap are its last ones on the piece, their lines like its others'
-        for (int i : overCap(p, s).reversed()) {
-            Component line = socketLine(s, i);
-            int at = lines.lastIndexOf(line);
-            if (at >= 0) lines.set(at, overCapLine(line));
-        }
-    }
-
-    /** A stone's line struck through, "over the cap of 3: no effect" after it. */
-    private static Component overCapLine(Component line) {
-        return Component.empty().append(line.copy().withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.STRIKETHROUGH)).append(" ")
-                .append(Component.translatable(K + "socket.over_cap", Build.MAX_COPIES).withStyle(ChatFormatting.RED));
+        List<Integer> over = overCap(p, s);
+        if (over.isEmpty()) return;
+        powers(s).forEach((power, sockets) -> {
+            int past = (int) sockets.stream().filter(over::contains).count();
+            int at = past == 0 ? -1 : lines.indexOf(powerLine(power, sockets.size(), 0)); // not on the page behind Shift
+            if (at >= 0) lines.set(at, powerLine(power, sockets.size(), past));
+        });
     }
 
     private static Component line(String key, ChatFormatting style, Object... args) {

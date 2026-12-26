@@ -609,7 +609,7 @@ public final class StageFiveTests {
 
     /**
      * Spec §1.7: the numerals I–V from one helper: the tooltip's stage line, the station's message, the set-stage lines'
-     * argument; stage V is the last ("fully evolved"); every set-stage line has one %s in both languages and no lone %
+     * argument (behind Shift from stage II); stage V is the last ("fully evolved"); every set-stage line has one %s in both languages and no lone %
      * (a line with an argument writes a percent sign as %%; a lone one makes the game show the raw template), and so has
      * the stage ward's line, shown from stage IV with the piece's share. The weapons' decimals come in the reader's
      * language (WeaponTooltip.num): the Ender Strike's 4.25 s at stage V and Tide's 1.5 at stage II as ints of a
@@ -632,7 +632,7 @@ public final class StageFiveTests {
         Component msg = StationBlockEntity.evolvedMessage(at(Empire.HELMET.get(), 4, 0));
         CoreTests.eq(h, "IV", ((TranslatableContents) msg.getContents()).getArgs()[1], "the station's message names stage IV");
         List<Component> item = new ArrayList<>();
-        Empire.HELMET.get().appendHoverText(at(Empire.HELMET.get(), 5, 0), Item.TooltipContext.EMPTY, item, TooltipFlag.NORMAL);
+        Empire.HELMET.get().appendHoverText(at(Empire.HELMET.get(), 5, 0), Item.TooltipContext.EMPTY, item, BuildTestKit.SHIFT);
         List<Object> setStageArgs = new ArrayList<>();
         for (Component line : item) {
             for (Component part : line.getSiblings()) {
@@ -677,10 +677,10 @@ public final class StageFiveTests {
         h.succeed();
     }
 
-    /** The {@code index}-th argument of a weapon's tooltip line with this key ("ability.tide"), or null. */
+    /** The {@code index}-th argument of a weapon's tooltip line with this key ("ability.tide"), Shift held (its abilities' page from stage II), or null. */
     private static Object abilityArg(ItemStack weapon, String key, int index) {
         List<Component> lines = new ArrayList<>();
-        WeaponTooltip.append(weapon, lines);
+        WeaponTooltip.append(weapon, lines, BuildTestKit.SHIFT);
         for (Component line : lines) {
             for (Component part : line.getSiblings()) {
                 if (part.getContents() instanceof TranslatableContents tc && tc.getKey().equals("tooltip.celestialascent." + key)) return tc.getArgs()[index];
