@@ -42,7 +42,7 @@ public final class BuildJeiTests {
      * Decision J.4: the Sockets pages are the 11 ladder bosses' armour powers in BossReference.BOSSES order; on each, in
      * English and German, the boss's name fits beside the slot and the small text (its armour power, its weapon power,
      * the note, wrapped as Font.split wraps) ends inside the page (SocketsLayout). Every evolving armour piece and weapon
-     * has exactly one kind's perk page: its first line the kind's own key, then the kind's 8 perks in stage order, each its
+     * has exactly one kind's perk page: its first line the kind's own key, an empty row, then the kind's 8 perks in stage order, each its
      * numeral, its name key and its text key. Every key in both languages with the same arguments.
      */
     @GameTest(template = CoreTests.FLOOR, batch = JEI)
@@ -84,10 +84,12 @@ public final class BuildJeiTests {
             }
             List<Component> page = PerkPages.page(kind);
             List<PerkId> ids = PerkId.of(kind);
-            CoreTests.eq(h, 1 + ids.size(), page.size(), kind + ": its first line and its 8 perks");
+            CoreTests.eq(h, 2 + ids.size(), page.size(), kind + ": its first line, an empty row and its 8 perks");
             CoreTests.eq(h, PerkPages.PREFIX + kind.key(), ((TranslatableContents) page.get(0).getContents()).getKey(), kind + "'s first line");
+            String gap = page.get(1).getString();
+            h.assertTrue(gap.isBlank() && !gap.isEmpty(), kind + ": the empty row holds a space (JEI drops a component without text)");
             for (int i = 0; i < ids.size(); i++) {
-                TranslatableContents t = (TranslatableContents) page.get(i + 1).getContents();
+                TranslatableContents t = (TranslatableContents) page.get(i + 2).getContents();
                 Object[] args = t.getArgs();
                 CoreTests.eq(h, PerkPages.ENTRY, t.getKey(), ids.get(i) + "'s entry");
                 CoreTests.eq(h, Numerals.roman(ids.get(i).stage), args[0], ids.get(i) + "'s numeral");

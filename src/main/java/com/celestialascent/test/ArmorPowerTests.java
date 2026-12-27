@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.AscendantAbilities;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.PlayerStamps;
@@ -17,23 +18,32 @@ import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.evolution.StageWard;
 import com.celestialascent.evolution.build.Build;
+import com.celestialascent.evolution.build.BuildEvents;
 import com.celestialascent.evolution.build.Parts;
 import com.celestialascent.evolution.socket.ArmorPowers;
 import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.evolution.socket.PowerValues;
+import com.celestialascent.titans.Element;
+import com.celestialascent.titans.Titans;
+import com.celestialascent.weapons.WeaponAbilities;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.Weapons;
+import com.celestialascent.zenith.FallRescue;
 import com.celestialascent.zenith.ZenithFallDamage;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.Holder;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -48,8 +58,12 @@ import net.minecraft.world.entity.projectile.ShulkerBullet;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.Unbreakable;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.SnowLayerBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -63,11 +77,13 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.DoubleConsumer;
 import java.util.function.Supplier;
 
 /**
@@ -264,7 +280,8 @@ public final class ArmorPowerTests {
      * is no safe step, so no dodge; never through a fence, never into a warning zone (with one on one side always to the
      * other, with one on both none), never for a glider; a refused side never moves the wearer; inside a warning zone no
      * dodge either (B.15), a kept one neither. Under a ceiling two blocks over the feet the step is judged where it lands:
-     * onto a safe floor or at most 3 blocks down, never onto magma, into fire or down a deep drop. The wearer's random is
+     * onto a safe floor or at most 3 blocks down, never onto magma, into fire or down a deep drop. Where it lands on floors
+     * lower than a full block, over what is low and beside what hurts: {@link #stepsLevelFirst}. The wearer's random is
      * seeded.
      */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
@@ -382,6 +399,7 @@ public final class ArmorPowerTests {
             h.assertTrue(ledged[0] > 0 && ledged[1] > 0, "ground 3 blocks lower: it steps down to it: " + Arrays.toString(ledged));
             for (int y : new int[]{25, 26, 32}) bothSides(h, y, Blocks.AIR);
             h.setBlock(new BlockPos(8, 29, 8), Blocks.AIR);
+            stepsLevelFirst(h, p, archer);
             p.teleportTo(start.x, start.y, start.z);
             Projectile kept = null;
             for (int i = 0; i < 1000 && kept == null; i++) {
@@ -444,7 +462,9 @@ public final class ArmorPowerTests {
      * until its recovery). A hit inside another hit's listener never makes the outer one roll again. A dodged blow of a
      * boss's move counts for that move's further tries of 10 ticks, with one mist, but never in a zone and never for the
      * next move; two bosses in turn each keep their own answer; a slime, which strikes on every tick it touches, misses
-     * about 15 % of its blows ({@link #slimeTouches}). A blow the damage immunity swallows is neither rolled nor dodged.
+     * about 15 % of its blows ({@link #slimeTouches}). A blow the damage immunity swallows is neither rolled nor dodged; a
+     * stronger one, which lands in it for the difference, is dodged as any other ({@link #strongBlows}), stronger by its
+     * final amount ({@link #comparedWhenFinal}), with the Four Seals after it ({@link #sealsAfterTheDodge}).
      * An attack cut short takes its filling zones and its channels along, their hits never come and neither bars
      * a dodge any more; a steady zone outlives it, as its hit does, and bars it until 2 ticks past its impact. A hit the
      * worn set refuses anyway (the Void set's dash) is never rolled: no mist. Seeded; the cleanup runs however the test ends.
@@ -489,6 +509,9 @@ public final class ArmorPowerTests {
         h.assertTrue(one >= 25 && one <= 75, "one copy: about 5 % of 1000 blows: " + one);
         BuildTestKit.wear(p, socketed(Empire.HELMET.get(), "nebula_leviathan", "nebula_leviathan", "nebula_leviathan"));
         slimeTouches(h, p);
+        strongBlows(h, p, boss);
+        comparedWhenFinal(h);
+        sealsAfterTheDodge(h);
         Build.forget(p.getUUID());
         forceDodge(p);
         int hazes = mists(p);
@@ -879,10 +902,321 @@ public final class ArmorPowerTests {
         h.assertTrue(mists >= 15 && mists <= 48, "about 15 % of them are avoided: " + mists);
     }
 
+    /**
+     * 800 blows of 16, one in every 40 ticks, at a wearer of three Nebula splitters among four husks that each strike for 3
+     * every 20 ticks: most come in the hurt cooldown a husk's blow opened and would land for the difference. About 15 % of
+     * them are dodged, each with one mist, no health lost, no knockback and the cooldown as it was (ruling B.28); a husk's
+     * blow the cooldown swallows is never rolled. A blow announced from outside a zone lands in the cooldown too, the roll
+     * forced, and a plain one of the same boss is dodged there. The clock set back after a dodge: that dodge counts no more.
+     * In one server tick, as {@link #slimeTouches}.
+     */
+    private static void strongBlows(GameTestHelper h, ServerPlayer p, SentinelConstruct boss) {
+        ServerLevelData clock = (ServerLevelData) h.getLevel().getLevelData();
+        long start = clock.getGameTime();
+        Husk strong = husk(h, 4, 6);
+        List<Husk> others = new ArrayList<>();
+        for (int i = 0; i < 4; i++) others.add(husk(h, 6, 5 + i));
+        p.getItemBySlot(EquipmentSlot.HEAD).set(DataComponents.UNBREAKABLE, new Unbreakable(false));
+        int dodged = 0, cooled = 0, dodgedThere = 0, swallowed = 0;
+        try {
+            Build.forget(p.getUUID());
+            p.invulnerableTime = 0;
+            p.getRandom().setSeed(99);
+            for (int t = 0; t < 800 * 40; t++) {
+                clock.setGameTime(start + t);
+                if (p.invulnerableTime > 0) p.invulnerableTime--;
+                for (int i = 0; i < 4; i++) {
+                    if ((t + i * 7) % 20 != 0) continue;
+                    boolean cooling = p.invulnerableTime > AscendantAbilities.HURT_COOLDOWN; // after a blow of 3 or of 16
+                    PlayerFx.Sent last = lastSent(p);
+                    p.setHealth(p.getMaxHealth());
+                    p.hurt(p.damageSources().mobAttack(others.get(i)), 3);
+                    if (!cooling) continue;
+                    swallowed++;
+                    h.assertTrue(p.getHealth() == p.getMaxHealth() && lastSent(p) == last, "a blow no stronger than the last one, in its cooldown: no mist");
+                }
+                if (t % 40 == t / 40 % 20) { // at every point of the husks' rhythm in turn, 21 ticks apart or more
+                    int cooldown = p.invulnerableTime;
+                    boolean cooling = cooldown > AscendantAbilities.HURT_COOLDOWN;
+                    float held = p.lastHurt;
+                    PlayerFx.Sent last = lastSent(p);
+                    p.setHealth(p.getMaxHealth());
+                    p.setDeltaMovement(Vec3.ZERO);
+                    boolean landed = p.hurt(p.damageSources().mobAttack(strong), 16);
+                    PlayerFx.Sent sent = lastSent(p);
+                    if (cooling) cooled++;
+                    h.assertTrue(landed == p.getHealth() < p.getMaxHealth() && landed == (sent == last), "a blow of 16 lands, or it is dodged with a mist: landed "
+                            + landed + ", health " + p.getHealth());
+                    if (!landed) {
+                        dodged++;
+                        if (cooling) dodgedThere++;
+                        h.assertTrue(sent.spec().material() == Fx2.Material.NEBULA, "the Nebula's mist");
+                        h.assertTrue(p.invulnerableTime == cooldown && p.lastHurt == held && p.getDeltaMovement().equals(Vec3.ZERO),
+                                "a dodged blow leaves the cooldown as it was and gives no knockback");
+                    }
+                }
+                ArmorPowers.forgetRolls();
+            }
+            h.assertTrue(p.damageContainers.isEmpty(), "no damage left on the stack, " + p.damageContainers.size());
+            h.assertTrue(cooled > 400 && swallowed > 1600, "most of the 800 came in a cooldown (" + cooled + "), and most of the husks' (" + swallowed + ")");
+            h.assertTrue(dodged >= 80 && dodged <= 160, "about 15 % of the 800 are dodged: " + dodged);
+            h.assertTrue(dodgedThere * 100 >= cooled * 9 && dodgedThere * 100 <= cooled * 21, "in a cooldown too: " + dodgedThere + " of " + cooled);
+
+            clock.setGameTime(start);
+            cooldownOf(p, 1);
+            forceDodge(p);
+            h.assertTrue(boss.strikeAnnounced(p, 8) && p.getHealth() < p.getMaxHealth(), "in a cooldown an announced blow lands, the roll forced");
+            cooldownOf(p, 1);
+            forceDodge(p);
+            h.assertFalse(boss.strike(p, 8), "a plain one is dodged there");
+            CoreTests.eq(h, p.getMaxHealth(), p.getHealth(), "with no health lost");
+
+            Build.forget(p.getUUID());
+            p.invulnerableTime = 0;
+            clock.setGameTime(start + 100);
+            forceDodge(p);
+            h.assertTrue(p.isInvulnerableTo(p.damageSources().mobAttack(strong)), "a dodge");
+            reseed(p, 3 * PowerValues.NEBULA_DODGE, false);
+            h.assertTrue(p.isInvulnerableTo(p.damageSources().mobAttack(strong)), "its attacker's next try: the same dodge");
+            clock.setGameTime(start);
+            reseed(p, 3 * PowerValues.NEBULA_DODGE, false);
+            h.assertFalse(p.isInvulnerableTo(p.damageSources().mobAttack(strong)), "the clock set back 100 ticks: rolled anew (and this roll misses)");
+        } finally {
+            clock.setGameTime(start);
+            strong.discard();
+            for (Husk k : others) k.discard();
+            Build.forget(p.getUUID());
+            p.invulnerableTime = 0;
+            p.setHealth(p.getMaxHealth());
+        }
+    }
+
+    /**
+     * Whether a blow in the hurt cooldown is stronger than the hit it holds is asked of the amount vanilla will compare: one
+     * that is stronger only until the stage ward and the build's ward have both cut it is never rolled; one that is stronger
+     * only with the Tide weapon's flat damage on a wet target is dodged. So the place that asks (the seals' listener) comes
+     * after all three.
+     */
+    private static void comparedWhenFinal(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 6.5)), by = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 6.5));
+        Husk husk = husk(h, 13, 4);
+        MinecraftServer server = h.getLevel().getServer();
+        boolean pvp = server.isPvpAllowed();
+        BlockPos water = new BlockPos(12, 2, 6);
+        float three = 3 * PowerValues.NEBULA_DODGE;
+        try {
+            EventPriority asked = GuideTests.priority(AscendantAbilities.class, "seals");
+            for (EventPriority before : List.of(GuideTests.priority(StageWard.class, "onIncomingDamage"), GuideTests.priority(BuildEvents.class, "victimWard"),
+                    GuideTests.priority(WeaponAbilities.class, "incoming"))) {
+                h.assertTrue(before.ordinal() < asked.ordinal(), "the wards and the Tide's damage (" + before + ") before the dodge (" + asked + ")");
+            }
+            Bosses2Tests.hurtable(p);
+            BuildTestKit.wear(p, socketed(Empire.HELMET.get(), "nebula_leviathan", "nebula_leviathan", "nebula_leviathan"),
+                    socketed(Empire.CHESTPLATE.get(), "sentinel_construct", "sentinel_construct", "sentinel_construct"));
+            h.setBlock(water, Blocks.WATER);
+            p.doTick();
+            h.assertTrue(p.isInWaterOrRain(), "the wearer stands in the water");
+            float held = 4, stage = 1 - (float) StageWard.ward(p), build = 1 - 3 * PowerValues.SENTINEL_WARD;
+            float cut = held * 0.999f / (stage * build);
+            h.assertTrue(cut * stage > held && cut * build > held, "either ward alone leaves more than the cooldown holds: " + cut);
+            int mists = mists(p);
+            cooldownOf(p, held);
+            forceDodge(p);
+            p.hurt(p.damageSources().mobAttack(husk), cut);
+            h.assertTrue(mists(p) == mists && p.getRandom().nextFloat() < three, "both wards leave it no stronger: never rolled, no mist");
+            CoreTests.eq(h, p.getMaxHealth(), p.getHealth(), "vanilla drops it");
+
+            ItemStack tide = new ItemStack(Weapons.get(SetId.TITAN, WeaponKind.SWORD).get());
+            tide.set(Titans.ELEMENT.get(), Element.TIDE);
+            BuildTestKit.hold(by, tide);
+            float dry = held - 1;
+            h.assertTrue((dry + WeaponAbilities.TIDE_WET_BONUS) * stage * build > held, "stronger with the Tide's damage, whatever is taken off after it");
+            server.setPvpAllowed(true);
+            cooldownOf(p, held);
+            forceDodge(p);
+            h.assertFalse(p.hurt(p.damageSources().playerAttack(by), dry), "a Tide sword's blow on the wet wearer, stronger only with its flat damage: dodged");
+            CoreTests.eq(h, mists + 1, mists(p), "with its mist");
+            CoreTests.eq(h, p.getMaxHealth(), p.getHealth(), "and no health lost");
+            cooldownOf(p, held);
+            reseed(p, three, false);
+            h.assertTrue(p.hurt(p.damageSources().playerAttack(by), dry) && p.getHealth() < p.getMaxHealth(), "the roll missed: it lands");
+        } finally {
+            server.setPvpAllowed(pvp);
+            h.setBlock(water, Blocks.AIR);
+            husk.discard();
+            CoreTests.removePlayers(h, p, by);
+        }
+    }
+
+    /**
+     * A full stage V Ascendant set with three Nebula splitters: a stronger blow dodged in the hurt cooldown spends no seal,
+     * one that would land there does; and what a seal took counts for the cooldown: a blow no stronger than it is not rolled.
+     * (The set's own roll, its bolt at an attacker, comes before the dodge's: {@link #afterTheBolt}.)
+     */
+    private static void sealsAfterTheDodge(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(12.5, 2, 6.5));
+        Husk one = husk(h, 13, 4), two = husk(h, 13, 8), three = husk(h, 11, 8);
+        try {
+            Bosses2Tests.hurtable(p);
+            TitanStageTests.wearAscendant(p, 5);
+            BuildTestKit.sockets(p.getItemBySlot(EquipmentSlot.HEAD), "nebula_leviathan", "nebula_leviathan", "nebula_leviathan");
+            ArmorSets.syncBonuses(p);
+            AscendantStageTests.tick(p);
+            CoreTests.eq(h, 0b1111, AscendantStageTests.seals(p), "four seals ready");
+            FallRescue.pay(p); // a fixed cost no seal takes and no dodge avoids opens the cooldown
+            float health = p.getHealth();
+            h.assertTrue(p.invulnerableTime > AscendantAbilities.HURT_COOLDOWN && health < p.getMaxHealth(), "a cooldown");
+            int mists = mists(p);
+            afterTheBolt(p, true);
+            h.assertFalse(p.hurt(p.damageSources().mobAttack(one), 60), "a stronger blow in it, the roll forced: dodged");
+            CoreTests.eq(h, mists + 1, mists(p), "with its mist");
+            CoreTests.eq(h, 0b1111, AscendantStageTests.seals(p), "and no seal spent");
+            CoreTests.eq(h, health, p.getHealth(), "no health lost");
+            afterTheBolt(p, false);
+            p.hurt(p.damageSources().mobAttack(two), 60);
+            CoreTests.eq(h, 0b1110, AscendantStageTests.seals(p), "one the roll misses spends a seal");
+            CoreTests.eq(h, health, p.getHealth(), "which takes it");
+            afterTheBolt(p, true);
+            p.hurt(p.damageSources().mobAttack(three), 50);
+            CoreTests.eq(h, mists + 1, mists(p), "a weaker one after it, though stronger than what vanilla's cooldown holds: no mist");
+            h.assertTrue(p.getRandom().nextFloat() < 3 * PowerValues.NEBULA_DODGE, "nor rolled");
+            CoreTests.eq(h, 0b1110, AscendantStageTests.seals(p), "and no seal spent");
+            CoreTests.eq(h, health, p.getHealth(), "nor health lost");
+        } finally {
+            CoreTests.removePlayers(h, p);
+            for (Husk k : List.of(one, two, three)) k.discard();
+        }
+    }
+
+    /**
+     * Seeds the player's random so that a blow's first roll, the bolt a worn Ascendant set may strike its attacker with (25 %,
+     * TitanAbilities.onHurt), misses and the next one dodges ({@code dodge}) or misses against three Nebula splitters.
+     */
+    private static void afterTheBolt(ServerPlayer p, boolean dodge) {
+        for (long seed = 0; ; seed++) {
+            p.getRandom().setSeed(seed);
+            if (p.getRandom().nextFloat() >= 0.25f && p.getRandom().nextFloat() < 3 * PowerValues.NEBULA_DODGE == dodge) {
+                p.getRandom().setSeed(seed);
+                return;
+            }
+        }
+    }
+
+    /** At full health in the hurt cooldown of a hit of {@code held}, as vanilla opens it. */
+    private static void cooldownOf(ServerPlayer p, float held) {
+        Build.forget(p.getUUID());
+        p.setHealth(p.getMaxHealth());
+        p.invulnerableTime = 20;
+        p.lastHurt = held;
+    }
+
+    /** The last effect the player was sent, or null. */
+    private static PlayerFx.Sent lastSent(ServerPlayer p) {
+        List<PlayerFx.Sent> sent = PlayerFx.sentBy(p);
+        return sent.isEmpty() ? null : sent.getLast();
+    }
+
     /** Sets the block at height {@code y} two blocks north and south of the Colossus test's wearer: where its step goes. */
     private static void bothSides(GameTestHelper h, int y, Block block) {
         h.setBlock(new BlockPos(8, y, 6), block);
         h.setBlock(new BlockPos(8, y, 10), block);
+    }
+
+    /** Sets a strip of floor at height {@code y} under the wearer of {@link #stepsLevelFirst} and both its steps. */
+    private static void strip(GameTestHelper h, int y, Block block) {
+        for (int z = 6; z <= 10; z++) h.setBlock(new BlockPos(8, y, z), block);
+    }
+
+    /**
+     * The Colossus's step on a strip of floor in the open air (over the test's own ceiling), ruling B.27. On floors lower
+     * than a full block (bottom slabs, closed trapdoors, soul sand, a dirt path), one block thick over a room 3 or 2 blocks
+     * high: always level, never into the room; from a slab onto closed trapdoors: down onto them. Over what is low there (a
+     * carpet, two snow layers, a slab, an unlit campfire) it steps up onto it, if there is room over it; over a slab in
+     * between it comes down on the floor behind it; a block higher than a step's height refuses it. To the side where the
+     * body would touch what hurts or holds it (berries, a cactus, a wither rose, powder snow, a cobweb, an end portal, a lit
+     * campfire), or a boat in the way: no step.
+     */
+    private static void stepsLevelFirst(GameTestHelper h, ServerPlayer p, LivingEntity archer) {
+        int y = 24;
+        for (int room = 3; room >= 2; room--) {
+            strip(h, y - room - 1, Blocks.STONE);
+            for (Block low : List.of(Blocks.OAK_SLAB, Blocks.OAK_TRAPDOOR, Blocks.SOUL_SAND, Blocks.DIRT_PATH)) {
+                strip(h, y, low);
+                steps(h, p, archer, y, 0, "a floor of " + low + " over a room " + room + " high");
+            }
+            strip(h, y, Blocks.OAK_TRAPDOOR);
+            h.setBlock(new BlockPos(8, y, 8), Blocks.OAK_SLAB);
+            steps(h, p, archer, y, 3 / 16.0 - 0.5, "from a slab onto trapdoors over a room " + room + " high");
+            strip(h, y - room - 1, Blocks.AIR);
+        }
+        strip(h, y, Blocks.STONE);
+        BlockState snow = Blocks.SNOW.defaultBlockState().setValue(SnowLayerBlock.LAYERS, 2);
+        BlockState unlit = Blocks.CAMPFIRE.defaultBlockState().setValue(CampfireBlock.LIT, false);
+        BlockPos north = new BlockPos(8, y + 1, 6), south = new BlockPos(8, y + 1, 10);
+        for (BlockState low : List.of(Blocks.WHITE_CARPET.defaultBlockState(), snow, Blocks.OAK_SLAB.defaultBlockState(), unlit)) {
+            h.setBlock(north, low);
+            h.setBlock(south, low);
+            BlockPos at = h.absolutePos(north);
+            steps(h, p, archer, y, low.getCollisionShape(h.getLevel(), at).max(Direction.Axis.Y), "from a bare floor up onto " + low);
+        }
+        bothSides(h, y + 1, Blocks.OAK_SLAB);
+        bothSides(h, y + 3, Blocks.STONE);
+        Vec3 bare = stand(h, p, y);
+        CoreTests.eq(h, "[0, 0]", Arrays.toString(sides(h, p, archer, bare)), "a ceiling two blocks over the floor, a slab on it: no room, no step");
+        bothSides(h, y + 1, Blocks.WHITE_CARPET);
+        steps(h, p, archer, y, 1 / 16.0, "a carpet under that ceiling");
+        bothSides(h, y + 3, Blocks.AIR);
+        bothSides(h, y + 1, Blocks.STONE);
+        CoreTests.eq(h, "[0, 0]", Arrays.toString(sides(h, p, archer, bare)), "a block higher than a step on both sides: no step");
+        bothSides(h, y + 1, Blocks.AIR);
+        for (int z : new int[]{7, 9}) h.setBlock(new BlockPos(8, y + 1, z), Blocks.OAK_SLAB);
+        steps(h, p, archer, y, 0, "over a slab in between onto the floor behind it");
+        for (int z : new int[]{7, 9}) h.setBlock(new BlockPos(8, y + 1, z), Blocks.AIR);
+
+        strip(h, y - 1, Blocks.STONE);
+        for (Block on : List.of(Blocks.SWEET_BERRY_BUSH, Blocks.WITHER_ROSE, Blocks.COBWEB, Blocks.CAMPFIRE)) onlyNorth(h, p, archer, y, south, on);
+        for (Block in : List.of(Blocks.CACTUS, Blocks.POWDER_SNOW, Blocks.END_PORTAL)) onlyNorth(h, p, archer, y, south.below(), in);
+        Entity boat = h.spawn(EntityType.BOAT, new Vec3(8.5, y + 1, 10.5));
+        int[] past = sides(h, p, archer, bare);
+        boat.discard();
+        h.assertTrue(past[0] > 0 && past[1] == 0, "a boat to the south: every step goes north: " + Arrays.toString(past));
+        strip(h, y, Blocks.AIR);
+        strip(h, y - 1, Blocks.AIR);
+    }
+
+    /** With {@code block} to the south of the wearer on the strip at {@code y}, there or sunk in it: every step goes north. */
+    private static void onlyNorth(GameTestHelper h, ServerPlayer p, LivingEntity archer, int y, BlockPos south, Block block) {
+        BlockState was = h.getBlockState(south);
+        h.setBlock(south, block);
+        int[] n = sides(h, p, archer, stand(h, p, y));
+        h.assertTrue(h.getBlockState(south).is(block), block + " still there");
+        h.assertTrue(n[0] > 0 && n[1] == 0, block + " to the south: every step goes north: " + Arrays.toString(n));
+        h.setBlock(south, was);
+    }
+
+    /** The wearer on the strip at {@code y} steps to both sides, each time {@code up} blocks higher, and stands there. */
+    private static void steps(GameTestHelper h, ServerPlayer p, LivingEntity archer, int y, double up, String what) {
+        Vec3 from = stand(h, p, y);
+        int[] n = sides(h, p, archer, from, to -> {
+            GearScoreTests.near(h, up, to - from.y, 1e-6, what + ": the step's height");
+            h.assertTrue(stands(h, p), what + ": it stands there");
+        });
+        h.assertTrue(n[0] > 0 && n[1] > 0, what + ": steps to both sides: " + Arrays.toString(n));
+    }
+
+    /** Puts the player onto the middle of the strip at {@code y}; where it stands. */
+    private static Vec3 stand(GameTestHelper h, ServerPlayer p, int y) {
+        BlockPos under = new BlockPos(8, y, 8);
+        double top = h.getBlockState(under).getCollisionShape(h.getLevel(), h.absolutePos(under)).max(Direction.Axis.Y);
+        Vec3 at = h.absoluteVec(new Vec3(8.5, y + top, 8.5));
+        p.teleportTo(at.x, at.y, at.z);
+        h.assertTrue(stands(h, p), "the wearer stands on " + h.getBlockState(under));
+        return at;
+    }
+
+    /** Whether something carries the player where it is, its body in no block. */
+    private static boolean stands(GameTestHelper h, ServerPlayer p) {
+        return h.getLevel().noCollision(p) && !h.getLevel().noCollision(p, p.getBoundingBox().move(0, -0.01, 0));
     }
 
     /** A husk that stands still (a husk, not a zombie: the sun never burns it). */
@@ -960,11 +1294,17 @@ public final class ArmorPowerTests {
      * wearer put back after each.
      */
     private static int[] sides(GameTestHelper h, ServerPlayer p, LivingEntity archer, Vec3 start) {
+        return sides(h, p, archer, start, y -> {});
+    }
+
+    /** {@link #sides}, each step's height told to {@code height} while the wearer is there. */
+    private static int[] sides(GameTestHelper h, ServerPlayer p, LivingEntity archer, Vec3 start, DoubleConsumer height) {
         int[] n = {0, 0};
         for (int i = 0; i < 100; i++) {
             Projectile shot = shot(h, archer, start, false);
             if (impact(shot, p).isCanceled()) {
                 n[p.getZ() < start.z ? 0 : 1]++;
+                height.accept(p.getY());
                 p.teleportTo(start.x, start.y, start.z);
             }
             shot.discard();

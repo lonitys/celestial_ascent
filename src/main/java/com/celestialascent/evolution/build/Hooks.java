@@ -20,8 +20,8 @@ import net.neoforged.neoforge.event.level.BlockDropsEvent;
  * 1 for a perk, a power's counted copies (1 to {@link Build#MAX_COPIES}), by which a power scales its values (decision
  * B.5). Server side unless the player is a plain Player. {@link #percent}, {@link #pierce} and {@link #lifesteal} are
  * queries: they change nothing, a counter moves in {@link #afterHit} or {@link #kill}; the dispatch asks them only for a
- * melee hit of the player (Build.melee: never a side hit, a projectile or magic). {@link #invulnerableTo} and
- * {@link #ward} are never asked for damage that bypasses invulnerability or effects (the fixed costs).
+ * melee hit of the player (Build.melee: never a side hit, a projectile or magic). {@link #invulnerableTo},
+ * {@link #dodgesInCooldown} and {@link #ward} are never asked for damage that bypasses invulnerability or effects (the fixed costs).
  */
 public interface Hooks {
     // ---- the holder: its tick, its modifiers, its equipment
@@ -44,6 +44,15 @@ public interface Hooks {
 
     /** Whether the hit does not land at all (a dodge); may be asked more than once a hit. */
     default boolean invulnerableTo(ServerPlayer p, DamageSource source, int n) {
+        return false;
+    }
+
+    /**
+     * Whether a hit in the holder's hurt cooldown does not land after all (a dodge): one stronger than the hit the cooldown
+     * holds, which vanilla would land for the difference. Asked once a hit, when its amount is final
+     * (BuildEvents.dodgeInCooldown): {@link #invulnerableTo} is asked before any amount is known.
+     */
+    default boolean dodgesInCooldown(ServerPlayer p, DamageSource source, int n) {
         return false;
     }
 

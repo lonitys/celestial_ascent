@@ -1,5 +1,7 @@
 package com.celestialascent.evolution.socket;
 
+import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.AscendantAbilities;
 import com.celestialascent.armor.AbilityTargets;
 import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.PlayerStamps;
@@ -16,22 +18,28 @@ import com.celestialascent.stars.Stars;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.DamageTypeTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.entity.projectile.ShulkerBullet;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
@@ -44,6 +52,7 @@ import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -72,6 +81,14 @@ public final class ArmorPowers {
      * hit that landed would have swallowed them (the next one lands {@value} ticks later, and is rolled anew).
      */
     public static final int DODGE_HOLDS = 10;
+
+    /**
+     * {@code celestialascent:unsafe_step}: blocks the step never ends in or on, all of {@link SafePush#UNSAFE_LANDING} and what
+     * hurts or holds whoever only touches it (berries, a cactus, a wither rose, powder snow, a cobweb, an end portal). A tag
+     * of its own: a push may well come down beside a cactus.
+     */
+    public static final TagKey<Block> UNSAFE_STEP = TagKey.create(Registries.BLOCK,
+            ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "unsafe_step"));
 
     /** Each wearer's last heal by the Tide Titan's and by the Sun Herald's power. */
     private static final PlayerStamps TIDE_HEALED = new PlayerStamps(), HERALD_HEALED = new PlayerStamps();
@@ -176,20 +193,13 @@ public final class ArmorPowers {
             @Override
             public boolean invulnerableTo(ServerPlayer p, DamageSource source, int n) {
                 if (!dodgeable(p, source)) return false;
-                Map<DamageSource, Boolean> rolls = NEBULA_ROLLS.computeIfAbsent(p.getUUID(), id -> new IdentityHashMap<>());
-                Boolean answered = rolls.get(source);
-                if (answered != null) return answered;
-                boolean again = triesAgain(p, source.getEntity());
-                if (!again && swallowed(p, source)) return false; // vanilla's to refuse: nothing to dodge, nothing rolled
-                // never what was announced (B.15, B.24): looked for last, only for a blow that would miss
-                boolean dodged = (again || p.getRandom().nextFloat() < PowerValues.NEBULA_DODGE * n) && !announced(p, source.getEntity());
-                rolls.put(source, dodged);
-                if (dodged && !again) {
-                    DODGED.computeIfAbsent(p.getUUID(), id -> new HashMap<>()).put(source.getEntity().getId(),
-                            new Dodged(run(source.getEntity()), p.level().getGameTime()));
-                    mist(p);
-                }
-                return dodged;
+                if (inCooldown(p, source) && !answered(p, source) && !triesAgain(p, source.getEntity())) return false;
+                return dodges(p, source, n);
+            }
+
+            @Override
+            public boolean dodgesInCooldown(ServerPlayer p, DamageSource source, int n) {
+                return dodgeable(p, source) && dodges(p, source, n);
             }
         });
         out.put(PowerId.SUN_HERALD_ARMOR, new SocketPower() {
@@ -208,16 +218,44 @@ public final class ArmorPowers {
     }
 
     /**
+     * The Nebula's answer to a blow that would land (one it may dodge at all, {@link #dodgeable}), {@code n} copies counted: the
+     * one it has given this tick, else a roll, else the dodge of the same attacker's last blow ({@link #triesAgain}); never
+     * against what was announced (B.15, B.24: looked for last, only for a blow that would miss). A new dodge is kept
+     * ({@link #DODGED}) and shows its mist. The one roll for a blow outside the hurt cooldown and for a stronger one in it.
+     */
+    private static boolean dodges(ServerPlayer p, DamageSource source, int n) {
+        Entity attacker = source.getEntity();
+        Map<DamageSource, Boolean> rolls = NEBULA_ROLLS.computeIfAbsent(p.getUUID(), id -> new IdentityHashMap<>());
+        Boolean answered = rolls.get(source);
+        if (answered != null) return answered;
+        boolean again = triesAgain(p, attacker);
+        boolean dodged = (again || p.getRandom().nextFloat() < PowerValues.NEBULA_DODGE * n) && !announced(p, attacker);
+        rolls.put(source, dodged);
+        if (dodged && !again) {
+            DODGED.computeIfAbsent(p.getUUID(), id -> new HashMap<>()).put(attacker.getId(), new Dodged(run(attacker), p.level().getGameTime()));
+            mist(p);
+        }
+        return dodged;
+    }
+
+    /** Whether the Nebula has answered for this very hit this tick. */
+    private static boolean answered(ServerPlayer p, DamageSource source) {
+        Map<DamageSource, Boolean> rolls = NEBULA_ROLLS.get(p.getUUID());
+        return rolls != null && rolls.containsKey(source);
+    }
+
+    /**
      * Whether an attacker's blow is the one the wearer dodged, tried again: a boss's move that marks its target only once
      * its strike landed reads a dodged blow as swallowed and strikes again on its next ticks, and a slime strikes on every
      * tick it touches. One dodge counts for them all: the same attacker's (a boss's of the same attack run) for
-     * {@link #DODGE_HOLDS} ticks. Drops the wearer's older ones.
+     * {@link #DODGE_HOLDS} ticks. Drops the wearer's older ones, and one from later than now (a clock set back), as
+     * PlayerStamps counts such a stamp as none.
      */
     private static boolean triesAgain(ServerPlayer p, Entity attacker) {
         Map<Integer, Dodged> dodged = DODGED.get(p.getUUID());
         if (dodged == null) return false;
         long now = p.level().getGameTime();
-        dodged.values().removeIf(d -> now - d.at() >= DODGE_HOLDS);
+        dodged.values().removeIf(d -> now < d.at() || now - d.at() >= DODGE_HOLDS);
         Dodged last = dodged.get(attacker.getId());
         return last != null && last.run() == run(attacker);
     }
@@ -228,11 +266,13 @@ public final class ArmorPowers {
     }
 
     /**
-     * Whether the wearer's damage immunity would swallow the blow (vanilla's own check in LivingEntity.hurt): it never
-     * lands, so a dodge has nothing to roll for. A stronger one, which would land for the difference, is left to vanilla too.
+     * Whether a blow comes in the wearer's hurt cooldown (vanilla's own check in LivingEntity.hurt), which swallows it unless it
+     * is stronger than the hit it holds. Its amount is not known when {@code isInvulnerableTo} is asked, so nothing is rolled
+     * there (ruling B.24): a blow that never lands leaves nothing to dodge. A stronger one, which lands for the difference,
+     * gets its roll once its amount is known (ruling B.28, {@link SocketPower#dodgesInCooldown}).
      */
-    private static boolean swallowed(ServerPlayer p, DamageSource src) {
-        return p.invulnerableTime > 10 && !src.is(DamageTypeTags.BYPASSES_COOLDOWN);
+    private static boolean inCooldown(ServerPlayer p, DamageSource src) {
+        return p.invulnerableTime > AscendantAbilities.HURT_COOLDOWN && !src.is(DamageTypeTags.BYPASSES_COOLDOWN);
     }
 
     /** Whether the blow was announced: the wearer stands in a warning zone, or the boss says so of the blow (its chains' yank). */
@@ -353,52 +393,88 @@ public final class ArmorPowers {
 
     /**
      * Steps to {@code to} (at the height of {@code from}) if it is safe: inside the world border, safe ground there
-     * (SafePush.safeGround: no void, lava, fire or magma), the way there free for the body, room and no fire where it comes
-     * down ({@link #roomToLand}), in no warning zone; then vanilla's random teleport. Everything is asked first, so a refused side never moves the wearer
-     * (the random teleport itself goes there and back, which stops the client's movement).
+     * (SafePush.safeGround: no void, lava, fire or magma), the way there free for the body and a spot to stand on at its end
+     * ({@link #landing}), nothing that hurts and no liquid at that spot ({@link #harmless}), in no warning zone. The look of
+     * vanilla's random teleport goes with it (its particles). Everything is asked first, so a refused side never moves the
+     * wearer (a teleport there and back would stop the client's movement).
      */
     private static boolean stepTo(ServerPlayer p, Vec3 from, Vec3 to) {
         ServerLevel level = p.serverLevel();
         if (!level.getWorldBorder().isWithinBounds(to.x, to.z) || !SafePush.safeGround(level, to.x, to.z, from.y)) return false;
-        if (!wayFree(p, to.subtract(from)) || !roomToLand(p, to) || inWarningZone(p, to)) return false;
-        return p.randomTeleport(to.x, to.y, to.z, true);
+        Vec3 spot = landing(p, to.subtract(from));
+        if (spot == null || !harmless(p, spot) || inWarningZone(p, spot)) return false;
+        p.teleportTo(spot.x, spot.y, spot.z);
+        level.broadcastEntityEvent(p, EntityEvent.TELEPORT);
+        return true;
+    }
+
+    /** How far under the feet ground still carries the wearer, in blocks: what lies in it is touched too ({@link #harmless}). */
+    private static final double CARRIED = 0.05;
+
+    /**
+     * Where a step {@code way} (level) of the wearer comes down (ruling B.27), or null where it can't go: level, if its body
+     * gets there and something carries it; over what is low in its way (a carpet, snow, a slab) raised by as little as it
+     * takes ({@link #rise}); and only from where nothing carries it down to the first thing that does, at most
+     * SafePush.GROUND_DROP blocks under the block its feet are in. Found with the body itself, as it would really fall:
+     * a floor lower than a full block (bottom slabs, closed trapdoors, soul sand, a dirt path) lies in the feet's own block,
+     * where a search from the block below, as vanilla's random teleport makes it, misses it and goes on into the room under
+     * it. SafePush.safeGround alone does not tell either: it looks from two blocks over the feet and takes the first ground
+     * it meets, which for a push is the wall it runs into, but for a step under a low ceiling (a tunnel's, leaves) the
+     * ceiling, with fire or a drop below it.
+     */
+    private static @Nullable Vec3 landing(ServerPlayer p, Vec3 way) {
+        double up = rise(p, way);
+        if (Double.isNaN(up)) return null;
+        double reach = up + p.getY() - Mth.floor(p.getY()) + SafePush.GROUND_DROP;
+        AABB over = p.getBoundingBox().move(way.x, up, way.z);
+        double down = -Entity.collideBoundingBox(p, new Vec3(0, -reach - CARRIED, 0), over, p.level(), List.of()).y;
+        return down > reach + 1e-6 ? null : p.position().add(way.x, up - down, way.z);
     }
 
     /**
-     * Whether nothing collides with the wearer's body anywhere on a level step {@code way}: its box at every half of its own
-     * width along it, so no fence, wall or pane in between is stepped through (they stand under the eyes).
+     * How far the wearer's body must be raised to get through a level step {@code way}: 0 if it is free ({@link #wayFree}); else
+     * the lowest top of a block in it, at most the wearer's own step height, over which it is; NaN if none is (a wall, a
+     * fence, no room under a ceiling, an entity in the way).
      */
-    private static boolean wayFree(ServerPlayer p, Vec3 way) {
+    private static double rise(ServerPlayer p, Vec3 way) {
+        if (wayFree(p, way, 0)) return 0;
+        AABB body = p.getBoundingBox();
+        TreeSet<Double> tops = new TreeSet<>();
+        for (VoxelShape s : p.level().getBlockCollisions(p, body.minmax(body.move(way)))) {
+            for (double y : s.getCoords(Direction.Axis.Y)) if (y > body.minY && y <= body.minY + p.maxUpStep()) tops.add(y - body.minY);
+        }
+        for (double up : tops) if (wayFree(p, way, up)) return up;
+        return Double.NaN;
+    }
+
+    /**
+     * Whether nothing collides with the wearer's body anywhere on a step {@code way}, raised by {@code up}: its box at every
+     * half of its own width along it (raised, where it stands too), so no fence, wall or pane in between is stepped through
+     * (they stand under the eyes).
+     */
+    private static boolean wayFree(ServerPlayer p, Vec3 way, double up) {
         int parts = Mth.ceil(way.length() / (p.getBbWidth() / 2));
-        for (int i = 1; i <= parts; i++) {
-            if (!p.level().noCollision(p, p.getBoundingBox().move(way.scale((double) i / parts)))) return false;
+        for (int i = up > 0 ? 0 : 1; i <= parts; i++) {
+            if (!p.level().noCollision(p, p.getBoundingBox().move(way.scale((double) i / parts).add(0, up, 0)))) return false;
         }
         return true;
     }
 
     /**
-     * Whether vanilla's random teleport to {@code to} will keep, and set the wearer down well: its own search for the ground
-     * under it, at most SafePush.GROUND_DROP blocks down, no collision and no liquid there, and neither that ground nor
-     * anything the body stands in burns (SafePush.burns). SafePush.safeGround alone does not tell: it looks from two blocks
-     * over the feet and takes the first ground it meets, which for a push is the wall it runs into, but for a step under a
-     * low ceiling (a tunnel's, leaves) the ceiling, with fire or a drop below it.
+     * Whether the wearer may stand at {@code spot}: room for its body (no entity there either), no liquid, and neither the
+     * ground under it nor any block it touches is one of {@link #UNSAFE_STEP}.
      */
-    private static boolean roomToLand(ServerPlayer p, Vec3 to) {
+    private static boolean harmless(ServerPlayer p, Vec3 spot) {
         ServerLevel level = p.serverLevel();
-        BlockPos.MutableBlockPos ground = BlockPos.containing(to).mutable();
-        for (int drop = 0; drop <= SafePush.GROUND_DROP; drop++) {
-            if (!level.getBlockState(ground.move(Direction.DOWN)).blocksMotion()) continue;
-            AABB there = p.getBoundingBox().move(to.x - p.getX(), to.y - drop - p.getY(), to.z - p.getZ());
-            return !SafePush.burns(level, ground) && level.noCollision(p, there) && !level.containsAnyLiquid(there)
-                    && BlockPos.betweenClosedStream(there.deflate(1e-7)).noneMatch(at -> SafePush.burns(level, at));
-        }
-        return false;
+        AABB there = p.getBoundingBox().move(spot.subtract(p.position()));
+        return level.noCollision(p, there) && !level.containsAnyLiquid(there)
+                && BlockPos.betweenClosedStream(there.expandTowards(0, -CARRIED, 0).deflate(1e-7)).noneMatch(at -> SafePush.unsafe(level, at, UNSAFE_STEP));
     }
 
     /**
      * The step's look, in the Colossus's colour: a crackling arc from where the wearer stood to where it stands, at chest
-     * height, and a spot of light on the ground it left (vanilla's teleport particles trail between the two, the random
-     * teleport's own); an Enderman's teleport.
+     * height, and a spot of light on the ground it left (vanilla's teleport particles trail between the two, the entity
+     * event's of a random teleport); an Enderman's teleport.
      */
     private static void stepLook(ServerPlayer p, Vec3 from, Vec3 to) {
         int color = PowerId.ENDER_COLOSSUS_ARMOR.color();

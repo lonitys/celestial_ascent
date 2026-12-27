@@ -31,10 +31,14 @@ public final class PerkPages {
         return out;
     }
 
-    /** The page: what the kind's perks are, then each of its eight perks in stage order. */
+    /** An empty row on JEI's page. A space: JEI drops a component without any text. */
+    public static final Component EMPTY_ROW = Component.literal(" ");
+
+    /** The page: what the kind's perks are, an empty row, then each of its eight perks in stage order. */
     public static List<Component> page(PerkKind kind) {
         List<Component> out = new ArrayList<>();
         out.add(Component.translatable(PREFIX + kind.key()));
+        out.add(EMPTY_ROW);
         for (PerkId id : PerkId.of(kind)) {
             out.add(Component.translatable(ENTRY, Numerals.roman(id.stage), Component.translatable(id.nameKey()), Component.translatable(id.descKey())));
         }

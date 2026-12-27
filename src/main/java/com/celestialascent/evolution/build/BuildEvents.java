@@ -1,6 +1,7 @@
 package com.celestialascent.evolution.build;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.abyss.AscendantAbilities;
 import com.celestialascent.boss.BossKnockback;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.evolution.perk.PerkId;
@@ -277,6 +278,28 @@ public final class BuildEvents {
         if (p == null) return;
         Build b = Build.of(p);
         if (!b.isEmpty() && b.any((h, n) -> h.invulnerableTo(p, e.getSource(), n))) e.setInvulnerable(true);
+    }
+
+    /**
+     * A dodge of a hit in the player's hurt cooldown (ruling B.28): one that still lands there, for what it has over the hit the
+     * cooldown holds (AscendantAbilities.landsInCooldown), and that a part dodges ({@link Hooks#dodgesInCooldown}). Its amount
+     * goes to 0, so vanilla drops it in its own cooldown: no health, no knockback, and the cooldown holds what it held; never
+     * by cancelling the event (NeoForge would keep the hit on its damage stack, ArmorAbility's rule). The same exceptions as
+     * {@link #invulnerable}.
+     *
+     * <p>No listener of its own: AscendantAbilities.seals calls it first, at LOW, so the order of the two is structural and a
+     * dodged hit spends no seal. Not beside {@link #victimWard}: other cuts of a player's hit (the pieces' stage ward,
+     * Starward, the Steadfast potion) and the Tide weapon's flat damage sit at NORMAL too, and before all of them have run a
+     * hit no stronger than the last one may look stronger.
+     */
+    public static void dodgeInCooldown(LivingIncomingDamageEvent e) {
+        ServerPlayer p = Build.player(e.getEntity());
+        if (p == null) return;
+        DamageSource src = e.getSource();
+        if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) || src.is(DamageTypeTags.BYPASSES_EFFECTS)) return;
+        if (!AscendantAbilities.landsInCooldown(p, src, e.getAmount())) return;
+        Build b = Build.of(p);
+        if (!b.isEmpty() && b.any((h, n) -> h.dodgesInCooldown(p, src, n))) e.setAmount(0);
     }
 
     /**

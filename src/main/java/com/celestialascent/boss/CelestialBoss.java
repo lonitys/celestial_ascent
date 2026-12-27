@@ -3360,7 +3360,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * {@link #strike} for a blow the boss announced though its target stands in no zone's outline: the Void Sovereign's
      * chains show a ring and yank whoever is beyond it. No player's dodge works against it, as none works in a zone
-     * ({@link #announced}, which evolution.socket.ArmorPowers asks); else it is strike's blow, with its answer.
+     * ({@link #announced}, which evolution.socket.ArmorPowers asks); else it is strike's blow, with its answer. Its mark names
+     * the target, not the blow: a plain {@link #strike} at the same target from inside it (a listener's) counts as announced too.
      */
     public boolean strikeAnnounced(LivingEntity e, float damage) {
         LivingEntity outer = announcedTo;
