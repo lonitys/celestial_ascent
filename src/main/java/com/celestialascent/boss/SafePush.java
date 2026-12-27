@@ -1,5 +1,6 @@
 package com.celestialascent.boss;
 
+import com.celestialascent.evolution.perk.BootsPerks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
@@ -139,6 +140,16 @@ public final class SafePush {
         return flight(e, v, groundDrag(e, BlockPos.containing(e.getX(), e.getBoundingBox().minY - FRICTION_DEPTH, e.getZ())));
     }
 
+    /**
+     * The gravity that brings {@code e} down: its gravity attribute's. A player Air Step holds up for a moment
+     * (BootsPerks.hovers) has none, but any push with a lift ends the hover, so it is judged by the gravity it falls with
+     * then. With none its flight would never come down, and a push would pass that lands it in the gap it hovers over, for
+     * ground far behind it.
+     */
+    public static double gravity(LivingEntity e) {
+        return BootsPerks.hovers(e) ? e.getAttributeBaseValue(Attributes.GRAVITY) : e.getGravity();
+    }
+
     /** Share of its horizontal speed {@code e} keeps a tick on the block at {@code below}: that block's friction, times 0.91. */
     private static double groundDrag(LivingEntity e, BlockPos below) {
         return e.level().getBlockState(below).getFriction(e.level(), below, e) * AIR_DRAG;
@@ -157,7 +168,7 @@ public final class SafePush {
 
     private static Vec3 flight(LivingEntity e, Vec3 v, double firstDrag) {
         double level = landingLevel(e);
-        double g = e.getGravity(), falling = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
+        double g = gravity(e), falling = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
         double x = e.getX(), y = e.getY(), z = e.getZ(), vx = v.x, vy = v.y, vz = v.z;
         for (int t = 0; t < LONG_FLIGHT_TICKS; t++) {
             double pull = vy <= 0 ? falling : g; // vanilla picks Slow Falling's gravity by the speed it starts the tick with
@@ -396,7 +407,7 @@ public final class SafePush {
     private static boolean restsSafe(LivingEntity e, Vec3 v) {
         Level level = e.level();
         double floor = landingLevel(e);
-        double g = e.getGravity(), falling = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
+        double g = gravity(e), falling = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
         double vx = v.x, vy = v.y, vz = v.z;
         AABB body = e.getBoundingBox();
         boolean ground = e.onGround();
@@ -555,7 +566,7 @@ public final class SafePush {
      * never lands either: a safe descent ({@link BossAi#groundTarget}) is never started for it.
      */
     public static boolean falls(LivingEntity e) {
-        return e.getGravity() > 0 && !(e instanceof FlyingMob);
+        return gravity(e) > 0 && !(e instanceof FlyingMob);
     }
 
     /** Ticks of a fall {@link #descent} follows at most: a minute (Slow Falling floats down from the build limit in less). */
@@ -591,7 +602,7 @@ public final class SafePush {
      */
     public static @Nullable Vec3 descent(LivingEntity e, Vec3 v, boolean slowFalling) {
         Level level = e.level();
-        double g = e.getGravity(), falling = slowFalling ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
+        double g = gravity(e), falling = slowFalling ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
         double x = e.getX(), y = e.getY(), z = e.getZ(), vx = v.x, vy = v.y, vz = v.z;
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int t = 0; t < DESCENT_TICKS; t++) {

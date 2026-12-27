@@ -3,26 +3,32 @@ package com.celestialascent.evolution.perk;
 import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.ascendant.SkyBinding;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.effects.GroundedEffect;
 import com.celestialascent.evolution.build.Build;
 import com.celestialascent.evolution.build.BuildStamps;
 import com.celestialascent.evolution.build.SideHits;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
 
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * The boots' perks (spec §3.2, §3.3; decisions E, B.13; answer Q2).
@@ -55,6 +61,16 @@ public final class BootsPerks {
     private static final double STOMPER_RING_BAND = 1.2;
     /** Air Step: a leave of the ground with a block this near under the feet is a step down, no edge. */
     private static final double AIR_STEP_DROP = 1.05;
+    /**
+     * Air Step: a hover starts less than this many ticks after the wearer last stood on the ground, and none does so soon
+     * after a jump. The client's fall comes a tick or two after the last ground the server saw, later when a packet is late.
+     */
+    private static final int AIR_STEP_WINDOW = 4;
+    /** Air Step: how far under the feet of a hovering wearer the ground it has come down on is looked for. */
+    private static final double HOVER_GROUND = 1.0E-3;
+    /** Air Step's gravity modifier, by its build player-level name. */
+    private static final String HOVER_GRAVITY = PerkId.AIR_STEP.key() + "_gravity";
+    private static final ResourceLocation HOVER_GRAVITY_ID = Build.playerModifierId(HOVER_GRAVITY);
 
     /** Double Jump: each wearer's last jump in the air, its cooldown (a cooldown may outlive a death: a PlayerStamps). */
     private static final PlayerStamps DOUBLE_JUMPED = new PlayerStamps();
@@ -64,6 +80,12 @@ public final class BootsPerks {
     private static final BuildStamps ON_GROUND = new BuildStamps();
     /** Air Step: each wearer's last jump from the ground (LivingJumpEvent). */
     private static final BuildStamps JUMPED = new BuildStamps();
+    /** Air Step: the share of its speed across the ground each wearer last stood on leaves it a tick (Sure Footing's friction counts). */
+    private static final Map<UUID, Double> GROUND_DRAG = new HashMap<>();
+
+    static {
+        Build.onForget(GROUND_DRAG::remove);
+    }
 
     /** The boots' perks that have a behaviour, for evolution.build.Parts (Double Jump's is its payload's: doubleJump). */
     public static Map<PerkId, Perk> perks() {
@@ -102,7 +124,7 @@ public final class BootsPerks {
             @Override
             public void playerModifiers(ServerPlayer p, int n, Build.Modifiers out) {
                 if (HOVER.within(p, p.level().getGameTime(), PerkValues.AIR_STEP_TICKS)) {
-                    out.add(Attributes.GRAVITY, PerkId.AIR_STEP.key() + "_gravity", -1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+                    out.add(Attributes.GRAVITY, HOVER_GRAVITY, -1, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
                 }
             }
         });
@@ -173,33 +195,47 @@ public final class BootsPerks {
     }
 
     /**
-     * Air Step: on the first tick off the ground (it stood there this tick or the last) without a jump (none this tick or
-     * the last), past a drop (no block within {@link #AIR_STEP_DROP} under its feet: a step down a stair or a block is no
-     * edge), the wearer hovers. Its GRAVITY is x0 for {@link PerkValues#AIR_STEP_TICKS} ticks (the player modifier above),
-     * once per leave of the ground, and its speed up or down becomes 0: without gravity it would keep the fall it has
-     * begun, or the rise of the blow that threw it off. Its speed across stays ({@link #speedAcross}). A landing ends it,
-     * and so does a bound sky, Grounded or a push upwards on the way (with no gravity it would rise until the hover's end).
-     * The client follows the synced attribute and the motion one round trip later, both sent together. A real tick syncs
-     * the player's modifiers before the parts' tick, so this syncs them itself when the hover starts or ends early: the
-     * modifier is on the tick that decided it.
+     * Air Step: when its client falls off the ground without a jump, past a drop (no block within {@link #AIR_STEP_DROP}
+     * under its feet: a step down a stair or a block is no edge), the wearer hovers. Its GRAVITY is x0 for
+     * {@link PerkValues#AIR_STEP_TICKS} ticks (the player modifier above), once per leave of the ground, and its speed down
+     * becomes 0: without gravity it would keep the fall it has begun. Its speed across stays ({@link #speedAcross}).
+     *
+     * <p>Only the client's own movement (ServerPlayer.getKnownMovement) tells a fall from a jump. The server moves the
+     * wearer too, right after each packet, and that move leaves the ground a tick before the client does: on the client's
+     * last tick of ground the server has it in the air already, and a jump may still come, which the server then takes for
+     * no jump (it posts no LivingJumpEvent for one in the air). So a hover starts only once the client falls. While the
+     * wearer rises (a jump the server did not see, a launch, a blow) none starts, and it stands on no ground any more: the
+     * way down from there starts none either. On a ladder, or down through scaffolding, it climbs: no hover.
+     *
+     * <p>A landing ends the hover. Without gravity the server's own move never touches the ground, so onGround() stays
+     * false then: the ground is looked for right under the feet. A bound sky, Grounded or a push upwards on the way end it
+     * too (with no gravity it would rise until the hover's end). The client follows the synced attribute and the motion one
+     * round trip later, both sent together: it has fallen about a quarter of a block by then in single player. A real tick
+     * syncs the player's modifiers before the parts' tick, so this syncs them itself when the hover starts or ends early:
+     * the modifier is on the tick that decided it.
      */
     private static void airStep(ServerPlayer p) {
         long now = p.level().getGameTime();
         boolean hovering = HOVER.within(p, now, PerkValues.AIR_STEP_TICKS);
-        if (p.onGround()) {
+        if (p.onGround() || hovering && !p.level().noCollision(p, p.getBoundingBox().move(0, -HOVER_GROUND, 0))) {
             ON_GROUND.stamp(p, now);
+            BlockPos under = p.getBlockPosBelowThatAffectsMyMovement();
+            GROUND_DRAG.put(p.getUUID(), friction(p, p.level().getBlockState(under).getFriction(p.level(), under, p)) * SafePush.AIR_DRAG);
             if (hovering) endHover(p);
             return;
         }
+        Vec3 known = p.getKnownMovement(), push = p.getDeltaMovement();
         if (hovering) {
-            if (!mayMoveInAir(p) || p.getDeltaMovement().y > 0) endHover(p);
+            if (!mayMoveInAir(p) || push.y > 0) endHover(p);
             return;
         }
-        if (ON_GROUND.within(p, now, 2) && !JUMPED.within(p, now, 2) && mayMoveInAir(p)
+        if (known.y > 0 || push.y > 0) ON_GROUND.clear(p);
+        if (known.y >= 0) return; // its client has not fallen: it stands on its last block still, or rises
+        if (ON_GROUND.within(p, now, AIR_STEP_WINDOW) && !JUMPED.within(p, now, AIR_STEP_WINDOW) && mayMoveInAir(p) && !p.onClimbable()
                 && p.level().noCollision(p, p.getBoundingBox().move(0, -AIR_STEP_DROP, 0))) {
             ON_GROUND.clear(p);
             HOVER.stamp(p, now);
-            Vec3 across = speedAcross(p);
+            Vec3 across = speedAcross(p, known, push);
             p.setDeltaMovement(across.x, 0, across.z);
             p.hurtMarked = true;
             p.hasImpulse = true; // the gravity goes out with the motion, not at the next update
@@ -209,18 +245,26 @@ public final class BootsPerks {
 
     /**
      * The speed a wearer leaves the ground with, as its client has it: the motion Air Step sends takes the place of all the
-     * client's own. The server keeps no walking speed of a player, only the client's last movement
-     * (ServerPlayer.getKnownMovement), and the client has slowed that by its ground's friction since (sent back whole, a
-     * sprinter would leap ahead at the edge). A push of this tick, still to be sent (hurtMarked), or one the client has yet
-     * to answer, faster than its own movement, wins: it would be lost otherwise.
+     * client's own. The server keeps no walking speed of a player, only the client's last movement {@code known}, and the
+     * client has slowed that since as LivingEntity.travel does (sent back whole, a sprinter would leap ahead at the edge): by
+     * the ground it left when that was its first move off it, else by the air (two moves came in one tick). The first falls
+     * by one tick of its gravity, the second by nearly two. A push of this tick, still to be sent (hurtMarked), or one the
+     * client has yet to answer, faster than its own movement, wins: it would be lost otherwise.
      */
-    private static Vec3 speedAcross(ServerPlayer p) {
-        Vec3 known = p.getKnownMovement(), push = p.getDeltaMovement();
-        AABB from = p.getBoundingBox().move(known.reverse());
-        float ground = p.level().findSupportingBlock(p, new AABB(from.minX, from.minY - 1.0E-5, from.minZ, from.maxX, from.minY, from.maxZ))
-                .map(at -> friction(p, p.level().getBlockState(at).getFriction(p.level(), at, p))).orElse(1F);
-        Vec3 own = known.scale(ground * 0.91F); // as LivingEntity.travel slows it: by the ground's friction, and by 0.91 anywhere
+    private static Vec3 speedAcross(ServerPlayer p, Vec3 known, Vec3 push) {
+        double g = p.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(p.getGravity(), SafePush.SLOW_FALLING_GRAVITY) : p.getGravity();
+        boolean first = known.y > -1.5 * g;
+        Vec3 own = known.scale(first ? GROUND_DRAG.getOrDefault(p.getUUID(), SafePush.AIR_DRAG) : SafePush.AIR_DRAG);
         return p.hurtMarked || push.horizontalDistanceSqr() > own.horizontalDistanceSqr() ? push : own;
+    }
+
+    /**
+     * Whether Air Step holds {@code e} up now: its gravity is 0 for a moment, but it is no flier. Whatever follows a fall of
+     * it asks for the gravity it falls with after ({@link SafePush#gravity}).
+     */
+    public static boolean hovers(LivingEntity e) {
+        AttributeInstance gravity = e instanceof Player ? e.getAttribute(Attributes.GRAVITY) : null;
+        return gravity != null && gravity.hasModifier(HOVER_GRAVITY_ID);
     }
 
     private static void endHover(ServerPlayer p) {

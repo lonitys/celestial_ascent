@@ -1131,7 +1131,7 @@ public class NebulaLeviathan extends FlyingBoss {
     public static Vec3 landing(LivingEntity e, double y) {
         Vec3 v = e.getDeltaMovement();
         double px = e.getX(), py = e.getY(), pz = e.getZ(), vx = v.x, vy = v.y, vz = v.z;
-        double g = e.getGravity(), gDown = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SafePush.SLOW_FALLING_GRAVITY) : g;
+        double g = SafePush.gravity(e), gDown = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SafePush.SLOW_FALLING_GRAVITY) : g;
         for (int k = 0; k < LAND_LOOKAHEAD; k++) {
             double prev = py;
             px += vx;

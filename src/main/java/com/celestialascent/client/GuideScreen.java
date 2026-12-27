@@ -599,6 +599,7 @@ public class GuideScreen extends Screen {
         List<FormattedCharSequence> lines = new ArrayList<>();
         List<Integer> parts = new ArrayList<>();
         font.getSplitter().splitLines(Units.keep(text), width, Style.EMPTY, (line, goesOn) -> {
+            if (goesOn && line.getString().isEmpty()) return; // a space before a line break, after a full line: no line of its own
             if (!goesOn) parts.add(0); // the text's start, or a line break before it
             if (!line.getString().isEmpty()) parts.set(parts.size() - 1, parts.getLast() + 1);
             FormattedCharSequence drawn = Language.getInstance().getVisualOrder(line);
