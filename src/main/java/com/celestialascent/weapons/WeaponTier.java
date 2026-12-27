@@ -34,8 +34,9 @@ public record WeaponTier(SetId set, int swordDamage, float speed, int durability
         return ALL.get(set);
     }
 
-    /** Total damage of a melee kind of this tier at stage I (a ranged kind's: weapons.ranged.RangedValues). */
+    /** Total damage of a melee kind of this tier at stage I; throws for a ranged kind (weapons.ranged.RangedValues has its damage). */
     public int damage(WeaponKind kind) {
+        if (kind.ranged()) throw new IllegalArgumentException(kind.key + ": a ranged kind's damage is RangedValues'");
         return swordDamage + kind.damageOffset;
     }
 

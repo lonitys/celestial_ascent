@@ -107,8 +107,8 @@ public class CelestialCrossbowItem extends CrossbowItem implements CelestialWeap
     }
 
     /**
-     * Crafting repair builds a new stack: never for a piece above stage I or with perks or sockets (BuildGuards.repairable),
-     * nor for an unbreakable one, which has nothing to repair and would lose its enchantments.
+     * Crafting repair builds a new stack: only for a plain stage I piece (BuildGuards.repairable: no element, resonance, perks
+     * or sockets), and never for an unbreakable one, which has nothing to repair and would lose its enchantments.
      */
     @Override
     public boolean isRepairable(ItemStack stack) {

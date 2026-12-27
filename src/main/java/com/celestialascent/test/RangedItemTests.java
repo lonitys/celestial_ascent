@@ -13,11 +13,15 @@ import com.celestialascent.evolution.EvolutionCosts;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.build.BuildTooltip;
 import com.celestialascent.evolution.perk.PerkKind;
+import com.celestialascent.evolution.perk.PerkOption;
+import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.Enchants;
 import com.celestialascent.weapons.WeaponKind;
+import com.celestialascent.weapons.WeaponTier;
 import com.celestialascent.weapons.Weapons;
 import com.celestialascent.weapons.ranged.RangedValues;
 import net.minecraft.core.BlockPos;
@@ -37,8 +41,11 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.inventory.AnvilMenu;
+import net.minecraft.world.inventory.GrindstoneMenu;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -49,6 +56,7 @@ import net.minecraft.world.item.crafting.CraftingBookCategory;
 import net.minecraft.world.item.crafting.CraftingInput;
 import net.minecraft.world.item.crafting.RepairItemRecipe;
 import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentInstance;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.Tags;
@@ -326,20 +334,121 @@ public final class RangedItemTests {
         h.succeed();
     }
 
-    /** The crafting grid repairs two worn ones at stage I, and refuses one above it (BuildGuards.repairable) and the unbreakable ones. */
+    /**
+     * The crafting grid repairs two worn ones at stage I, and refuses one above it, an infused one or one with resonance
+     * (BuildGuards.repairable; the grid would lose all of it) and the unbreakable ones; so does the grindstone with one in its
+     * bottom slot, and with an infused one on top.
+     */
     @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
     public static void craftingRepairOnlyAtStageOne(GameTestHelper h) {
-        RepairItemRecipe repair = new RepairItemRecipe(CraftingBookCategory.MISC);
         for (SetId set : SetId.values()) for (WeaponKind kind : RANGED) {
             String what = set.key + "_" + kind.key;
-            ItemStack a = new ItemStack(item(set, kind)), b = a.copy();
-            a.setDamageValue(50);
-            b.setDamageValue(50);
-            CoreTests.eq(h, set != SetId.ASCENDANT, repair.matches(CraftingInput.of(2, 1, List.of(a, b)), h.getLevel()), what + ": two worn ones");
+            ItemStack a = worn(new ItemStack(item(set, kind))), b = a.copy();
+            CoreTests.eq(h, set != SetId.ASCENDANT, gridRepairs(h, a, b), what + ": two worn ones");
+            CoreTests.eq(h, set != SetId.ASCENDANT, !ground(h, a, b).isEmpty(), what + ": two worn ones in the grindstone");
             for (int stage = 2; stage <= 5; stage++) {
                 b.set(Stages.STAGE.get(), stage);
-                h.assertFalse(repair.matches(CraftingInput.of(2, 1, List.of(a, b)), h.getLevel()), what + " at stage " + stage + ": refused");
+                h.assertFalse(gridRepairs(h, a, b), what + " at stage " + stage + ": refused");
             }
+            for (int resonance : new int[]{1, 599}) {
+                ItemStack resonating = a.copy();
+                resonating.set(Stages.RESONANCE.get(), resonance);
+                h.assertFalse(gridRepairs(h, a, resonating) || gridRepairs(h, resonating, resonating.copy()), what + " with " + resonance + " resonance: refused");
+                h.assertTrue(ground(h, a, resonating).isEmpty(), what + " with " + resonance + " resonance: not the grindstone's bottom piece");
+            }
+        }
+        for (WeaponKind kind : RANGED) for (Element el : Element.values()) {
+            String what = kind.key + " of " + el.key;
+            ItemStack infused = worn(Weapons.infuse(new ItemStack(kind == WeaponKind.BOW ? Items.BOW : Items.CROSSBOW), item(SetId.TITAN, kind), el));
+            h.assertTrue(CelestialWeapon.element(infused) == el && infused.isDamageableItem(), what + ": forged, it wears: " + infused.getComponentsPatch());
+            h.assertFalse(gridRepairs(h, infused, infused.copy()), what + ": two forged ones are refused");
+            h.assertTrue(ground(h, infused, infused.copy()).isEmpty(), what + ": nor does the grindstone merge them");
+            h.assertTrue(ground(h, infused, worn(new ItemStack(item(SetId.TITAN, kind)))).isEmpty(), what + ": nor one on top of a plain one");
+        }
+        h.succeed();
+    }
+
+    /**
+     * An anvil uses up its right-hand item, and a bow or crossbow wears, so it takes a second one there: never an evolved one
+     * (above stage I, perks, sockets). A stage I one repairs an evolved one on the left; an enchanted book and the set's
+     * material work on an evolved one as on any.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void theAnvilRefusesAnEvolvedRightItem(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        p.giveExperienceLevels(100);
+        try {
+            for (WeaponKind kind : RANGED) {
+                Item item = item(SetId.IMPERIAL, kind);
+                ItemStack plain = worn(new ItemStack(item));
+                for (int stage = 2; stage <= 5; stage++) {
+                    h.assertTrue(forged(p, plain, worn(BuildTestKit.at(item, stage))).isEmpty(), kind.key + " at stage " + stage + " on the right: refused");
+                }
+                h.assertTrue(forged(p, plain, worn(BuildTestKit.perks(new ItemStack(item), PerkOption.B))).isEmpty(), kind.key + " with a perk on the right: refused");
+                h.assertTrue(forged(p, plain, worn(BuildTestKit.sockets(new ItemStack(item), "sun_herald"))).isEmpty(), kind.key + " with a socket on the right: refused");
+                ItemStack evolved = worn(BuildTestKit.sockets(BuildTestKit.perks(BuildTestKit.at(item, 4), PerkOption.B), "sun_herald"));
+                ItemStack second = forged(p, evolved, plain.copy());
+                h.assertTrue(second.is(item) && second.getDamageValue() < evolved.getDamageValue(), kind.key + ": a stage I one repairs an evolved one: " + second);
+                ItemStack book = EnchantedBookItem.createForEnchantment(new EnchantmentInstance(
+                        h.getLevel().registryAccess().registryOrThrow(Registries.ENCHANTMENT).getHolderOrThrow(Enchantments.UNBREAKING), 3));
+                ItemStack read = forged(p, evolved, book);
+                h.assertTrue(read.is(item) && read.isEnchanted(), kind.key + ": a book: " + read);
+                ItemStack mended = forged(p, evolved, h.getLevel().registryAccess().registryOrThrow(Registries.ITEM).getTag(ArmorTiers.repairTag(SetId.IMPERIAL))
+                        .orElseThrow().get(0).value().getDefaultInstance());
+                h.assertTrue(mended.is(item) && mended.getDamageValue() < evolved.getDamageValue(), kind.key + ": the set's material: " + mended);
+                for (ItemStack s : List.of(second, read, mended)) {
+                    h.assertTrue(Stages.stage(s) == 4 && Perks.has(s) && Sockets.has(s), kind.key + ": the left one's build stays: " + s.getComponentsPatch());
+                }
+            }
+        } finally {
+            CoreTests.removePlayers(h, p);
+        }
+        h.succeed();
+    }
+
+    private static ItemStack worn(ItemStack s) {
+        s.setDamageValue(50);
+        return s;
+    }
+
+    private static boolean gridRepairs(GameTestHelper h, ItemStack a, ItemStack b) {
+        return new RepairItemRecipe(CraftingBookCategory.MISC).matches(CraftingInput.of(2, 1, List.of(a, b)), h.getLevel());
+    }
+
+    /** What a grindstone gives for {@code top} and {@code bottom}. */
+    private static ItemStack ground(GameTestHelper h, ItemStack top, ItemStack bottom) {
+        ServerPlayer p = h.makeMockServerPlayerInLevel();
+        try {
+            GrindstoneMenu menu = new GrindstoneMenu(0, p.getInventory());
+            menu.getSlot(0).set(top.copy());
+            menu.getSlot(1).set(bottom.copy());
+            return menu.getSlot(2).getItem();
+        } finally {
+            CoreTests.removePlayers(h, p);
+        }
+    }
+
+    /** What an anvil gives {@code p} for {@code left} and {@code right}. */
+    private static ItemStack forged(ServerPlayer p, ItemStack left, ItemStack right) {
+        AnvilMenu menu = new AnvilMenu(0, p.getInventory());
+        menu.getSlot(0).set(left.copy());
+        menu.getSlot(1).set(right.copy());
+        return menu.getSlot(2).getItem();
+    }
+
+    /** The tier's own table is the melee kinds'; a ranged kind's damage is asked of the weapon (CelestialWeapon.damage). */
+    @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
+    public static void theTiersTableIsForMeleeKinds(GameTestHelper h) {
+        for (SetId set : SetId.values()) for (WeaponKind kind : WeaponKind.values()) {
+            String what = set.key + "_" + kind.key;
+            boolean threw = false;
+            try {
+                WeaponTier.of(set).damage(kind);
+            } catch (IllegalArgumentException e) {
+                threw = true;
+            }
+            CoreTests.eq(h, kind.ranged(), threw, what + ": no answer from the melee table");
+            h.assertTrue(CelestialWeapon.damage(new ItemStack(item(set, kind))) > 0, what + ": the weapon answers");
         }
         h.succeed();
     }

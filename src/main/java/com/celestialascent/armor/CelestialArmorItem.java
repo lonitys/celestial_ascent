@@ -52,7 +52,7 @@ public class CelestialArmorItem extends ArmorItem implements GeoItem {
         return "";
     }
 
-    /** Crafting repair builds a new stack: never for a piece above stage I or with perks or sockets (BuildGuards.repairable). */
+    /** Crafting repair builds a new stack: only for a plain stage I piece (BuildGuards.repairable). */
     @Override
     public boolean isRepairable(ItemStack stack) {
         return super.isRepairable(stack) && com.celestialascent.evolution.build.BuildGuards.repairable(stack);
