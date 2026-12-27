@@ -11,9 +11,9 @@ import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 
 /**
  * The hook of a boss's final damage step (B1 spec §2): a boss's hit, at its final damage (after armor, enchantments,
- * effects and the other listeners), goes through {@link CelestialBoss#finalDamage}: the boss's own cut (the Astral
- * Seraph's ward, the Magma Titan's shell), then the safety net's window. Their order is structural, inside that one
- * method. It runs inside {@code LivingEntity.actuallyHurt}, before the health is set, so the loot share (credited
+ * effects and the other listeners), goes through {@link CelestialBoss#finalDamage}: the bonus of the attacker's build, the
+ * boss's own cut (the Astral Seraph's ward, the Magma Titan's shell), then the safety net's window. Their order is
+ * structural, inside that one method. It runs inside {@code LivingEntity.actuallyHurt}, before the health is set, so the loot share (credited
  * there, after the health is set) counts only what got through; the 8 % per-hit cap ({@code CelestialBoss.hurt})
  * comes before it.
  * <p>

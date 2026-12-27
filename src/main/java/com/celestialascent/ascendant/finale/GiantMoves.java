@@ -474,7 +474,7 @@ public final class GiantMoves extends FinaleMoves {
      * does not, while a flier straight above or below him gets away with its plain flight: creative flight keeps only 0.6
      * of its vertical speed a tick, so the pull's vertical part settles at 1.5 times itself, at most 0.013 a tick, under a
      * tenth of a flier's own climb or dive (0.15). On the ground: toward {@code ground} (the grasp's centre, on an island's
-     * floor), this tick's pull made safe ({@link SafePush#of}); the pull's tick then keeps the victim's whole velocity on
+     * floor), this tick's pull made safe ({@link SafePush#pull}); the pull's tick then keeps the victim's whole velocity on
      * its ground ({@link SafePush#keptOnGround}), so it never draws a standing player off solid ground. None for a glider
      * or a passenger (its vehicle is pulled), nor within 1.5 of the centre. Public for the tests.
      */
@@ -487,7 +487,7 @@ public final class GiantMoves extends FinaleMoves {
         }
         Vec3 to = new Vec3(ground.x - e.getX(), 0, ground.z - e.getZ());
         if (to.lengthSqr() < 1.5 * 1.5) return Vec3.ZERO;
-        Vec3 v = SafePush.of(e, to.normalize().scale(s));
+        Vec3 v = SafePush.pull(e, to.normalize().scale(s));
         return new Vec3(v.x, 0, v.z);
     }
 

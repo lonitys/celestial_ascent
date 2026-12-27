@@ -433,6 +433,20 @@ public final class WeaponTests {
         // Imperial: 3x3 but drops on the ground; titan: no 3x3 at all.
         h.assertTrue(!WeaponAbilities.has(weapon(SetId.IMPERIAL, WeaponKind.MULTITOOL), WeaponAbilities.Ability.DIRECT_DROPS), "imperial keeps drops");
         h.assertTrue(!WeaponAbilities.has(weapon(SetId.TITAN, WeaponKind.MULTITOOL), WeaponAbilities.Ability.AREA_MINING), "titan has no 3x3");
+        // Two uses left: one extra block, then the 3x3 stops, so the tool never breaks inside it; its last use is the
+        // player's own block, which keeps its drop (vanilla's last block).
+        for (int x = 1; x <= 3; x++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, 6), Blocks.STONE);
+        p.getInventory().clearContent();
+        ItemStack worn = weapon(SetId.VOID, WeaponKind.MULTITOOL);
+        worn.set(Weapons.AREA_MINING.get(), true);
+        worn.setDamageValue(worn.getMaxDamage() - 2);
+        p.setItemInHand(InteractionHand.MAIN_HAND, worn);
+        p.gameMode.destroyBlock(h.absolutePos(new BlockPos(2, 2, 6)));
+        int stone = 0;
+        for (int x = 1; x <= 3; x++) for (int y = 1; y <= 3; y++) if (h.getBlockState(new BlockPos(x, y, 6)).is(Blocks.STONE)) stone++;
+        CoreTests.eq(h, 7, stone, "two uses left: one extra block, then the 3x3 stops");
+        CoreTests.eq(h, 2, p.getInventory().countItem(Items.COBBLESTONE), "the extra block's drop and the centre's own: the tool was whole for it");
+        h.assertTrue(p.getMainHandItem().isEmpty(), "the last use went to the player's own block, as in vanilla");
         CoreTests.removePlayers(h, p);
         h.succeed();
     }

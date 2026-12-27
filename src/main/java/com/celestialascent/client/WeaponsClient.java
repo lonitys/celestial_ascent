@@ -66,5 +66,11 @@ public final class WeaponsClient {
             e.getToolTip().add(Math.min(1, e.getToolTip().size()),
                     Component.translatable("tooltip.celestialascent.oiled", time).withStyle(ChatFormatting.GOLD));
         }
+
+        /** The stones past the cap of 3 are marked while the local player wears or holds the piece (BuildTooltip.markOverCap). */
+        @SubscribeEvent
+        public static void overCap(ItemTooltipEvent e) {
+            if (e.getEntity() != null) com.celestialascent.evolution.build.BuildTooltip.markOverCap(e.getEntity(), e.getItemStack(), e.getToolTip());
+        }
     }
 }

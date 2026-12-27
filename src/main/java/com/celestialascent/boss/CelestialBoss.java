@@ -14,6 +14,7 @@ import com.celestialascent.boss.difficulty.ScalingNotice;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.ModConfig;
+import com.celestialascent.evolution.build.Build;
 import com.celestialascent.progress.Constellations;
 import com.celestialascent.progress.Progress;
 import net.minecraft.core.BlockPos;
@@ -202,13 +203,38 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private AttackRun run;
     /** Warning zones spawned through {@link #telegraph}, while they live. */
     private final List<OwnedZone> telegraphs = new ArrayList<>();
+    /** Each zone this boss showed and the game time its hit came (its end), kept for {@link #zoneCovers} while it may ask. */
+    private final java.util.ArrayDeque<ZoneHit> zoneHits = new java.util.ArrayDeque<>();
+    private record ZoneHit(Telegraph area, long hitAt, AttackRun run, boolean outlives) {
+        /**
+         * Whether the zone, its hit come, still counts at {@code now}: until {@code grace} ticks past its hit and, for an
+         * attack's zone, past the end of that attack's active part (its strikes may go on in the zone until then). Once its
+         * attack ended early a zone never counts, but one that outlives its attack (a steady one, no channel: its damage
+         * comes through {@link #laterUnlessDead}) as one of no attack, {@code grace} ticks past its hit.
+         */
+        boolean counts(long now, int grace) {
+            if (run == null || run.endedEarly && outlives) return now - hitAt <= grace;
+            return !run.endedEarly && now - Math.max(hitAt, run.activeUntil) <= grace;
+        }
+    }
+    /** How long zoneHits keeps a zone past its hit and its attack's active part, in ticks (more than any grace a caller asks). */
+    private static final int ZONE_HIT_RECORD = 20;
 
     /**
      * One run of an attack: marked when it ends before its last tick, so its zones and delayed hits are dropped, and the
      * effects started for it ({@link #attackFx}), stopped then.
      */
     private static final class AttackRun {
+        /** Its number among this boss's runs, from 1 ({@link #attackRun}). */
+        final int number;
         boolean endedEarly;
+        /** The game time of the first tick past its active part: its recovery's first, or the one after its end; none yet. */
+        long activeUntil = Long.MAX_VALUE;
+
+        AttackRun(int number) {
+            this.number = number;
+        }
+
         final List<com.celestialascent.core.Fx2.Handle> effects = new ArrayList<>();
     }
 
@@ -950,6 +976,9 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /** Flying bosses skip the "pillar up" anti-cheese teleport and the AI's flying rule (they chase instead). */
     protected boolean canFlyToTarget() { return false; }
 
+    /** Whether it is in flight now, so that a push throws it off no ground ({@link SafePush#flies}). Asked on the server. */
+    public boolean flies() { return false; }
+
     /**
      * The AI's hiding rule ({@link BossAi}): the target has been out of sight for {@link BossAi#HIDDEN_TICKS} ticks within
      * {@link BossAi#HIDDEN_RANGE} blocks, and is still hidden now that the boss is free (no attack runs). By default the
@@ -1571,6 +1600,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
                 // new run then starts at its own tick 0.
                 if (run == ticking) {
                     attackTick++;
+                    // Its last active tick done (a recovery comes next, or its end): what its zones announced has struck.
+                    if (inRecovery() && run.activeUntil == Long.MAX_VALUE) run.activeUntil = level().getGameTime() + 1;
                     if (attackTick >= current.duration()) endAttack(target);
                 }
             }
@@ -1720,7 +1751,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     private void startAttack(BossAttack a, LivingEntity target, int fromTick) {
         current = a;
         attackTick = fromTick;
-        run = new AttackRun();
+        run = new AttackRun(++runs);
         impactGameTime = level().getGameTime() + 1 + a.impactTick() - fromTick;
         entityData.set(ATTACKING, true);
         if (a.animated) triggerAnim("attack", fromTick > 0 ? a.id + BossAttack.CHAIN_SUFFIX : a.id);
@@ -2052,6 +2083,40 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return ownedZone(t, color, ticks, false, null);
     }
 
+    /**
+     * Whether {@code pos} lies in the outline of one of this boss's warning zones ({@link #telegraph}, its channels,
+     * {@link #arenaZone}), at any height ({@link Telegraph#containsFlat}: some blows strike a zone's whole column,
+     * {@link #enemiesInColumn(Telegraph, double)}): one shown now, or one whose hit has come. A zone discards itself on its
+     * impact tick, while its attack may go on striking in it (a charge down its line, a wave, a hit tried again, the
+     * delayed hits of {@link #later}): it still counts until its attack's recovery begins (or the attack ends), and
+     * {@code ticks} ticks past that or past its hit, whichever came later; one of no attack, {@code ticks} ticks past its
+     * hit. Once its attack ended early, none (its hits never come), but a steady one, which outlives its attack as its hit
+     * does (chain_lightning's next circle), {@code ticks} ticks past its hit. A query: a player's socket dodge asks it, as
+     * no dodge works against what a warning zone announced (evolution.socket.ArmorPowers.inWarningZone); it may count a
+     * zone a little too long (a sweep's part already passed, a steady one whose own strikes stop with its attack), never
+     * too short.
+     */
+    public boolean zoneCovers(Vec3 pos, int ticks) {
+        long now = level().getGameTime();
+        for (OwnedZone o : telegraphs) if (!o.zone().isRemoved() && o.zone().telegraph().containsFlat(pos)) return true;
+        for (ZoneHit z : zoneHits) if (now >= z.hitAt() && z.counts(now, ticks) && z.area().containsFlat(pos)) return true;
+        return false;
+    }
+
+    /**
+     * The number of the attack run whose part runs now (a {@link #later} part its attack's, even past the attack's end), or
+     * 0 between attacks. Each run has its own. A query: a move that marks its target only once {@link #strike} returned true
+     * tries a refused blow again on its next ticks, and a player's dodge of that blow counts for those tries too
+     * (evolution.socket.ArmorPowers).
+     */
+    public int attackRun() {
+        AttackRun owner = currentRunOwner();
+        return owner == null ? 0 : owner.number;
+    }
+
+    /** How many attack runs it has started ({@link AttackRun#number}). */
+    private int runs;
+
     private WarningZone ownedZone(Telegraph t, int color, int ticks, boolean channel) {
         return ownedZone(t, color, ticks, channel, currentRunOwner());
     }
@@ -2064,6 +2129,8 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             telegraphs.removeIf(o -> o.zone().isRemoved());
             long now = level().getGameTime();
             telegraphs.add(new OwnedZone(zone, owner, t.isSteady() ? now : now + zone.life(), channel));
+            zoneHits.removeIf(z -> !z.counts(now, ZONE_HIT_RECORD));
+            zoneHits.addLast(new ZoneHit(zone.telegraph(), now + zone.life(), owner, t.isSteady() && !channel));
         }
         return zone;
     }
@@ -3071,17 +3138,21 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return super.isInvulnerableTo(src);
     }
 
+    /** The share of its max health a single hit takes at most (one-shot weapons, exploits), a build's bonus on it included. */
+    public static final float HIT_CAP = 0.08f;
+
     /**
      * Scales and caps damage (see below). In a scene, or dying, the boss ignores every damage that does not bypass
      * invulnerability, without a hurt sound. Its minions' damage (their hits, their projectiles) never reaches it. Only
      * damage with an attacker entity (a player, a projectile's or a pet's owner, owned TNT) counts toward its poise: lava,
      * fire and unowned magic never stagger it, nor do its allies ({@link #isAlly}: its own reflected arrow).
      * <p>
-     * In this order: the 8 % per-hit cap here, on the hit as dealt (before armor); armor, enchantments and effects; the
-     * boss's own cut ({@link #reduceFinalDamage}: the Astral Seraph's ward, the Magma Titan's shell); then the safety
-     * net's window on what is left ({@link #paceDamage}). The last two are one step ({@link #finalDamage}), inside
-     * {@code super.hurt}. The poise and the ranged rule count what the net held back too: a stagger stays possible
-     * under every preset, and the boss still answers an archer whose arrows the net holds back.
+     * In this order: the 8 % per-hit cap here ({@link #HIT_CAP}), on the hit as dealt (before armor); armor, enchantments
+     * and effects; the bonus of the attacker's build ({@link #withBuild}); the boss's own cut ({@link #reduceFinalDamage}:
+     * the Astral Seraph's ward, the Magma Titan's shell); then the safety net's window on what is left
+     * ({@link #paceDamage}). The last three are one step ({@link #finalDamage}), inside {@code super.hurt}. The poise and
+     * the ranged rule count what the net held back too: a stagger stays possible under every preset, and the boss still
+     * answers an archer whose arrows the net holds back.
      */
     @Override
     public boolean hurt(DamageSource src, float amount) {
@@ -3095,7 +3166,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             // An exhausted boss takes more damage of every kind, also before the cap.
             if (isStaggered()) amount *= STAGGER_DAMAGE;
             // A single hit can never take more than 8% of max health (one-shot weapons, exploits).
-            amount = Math.min(amount, getMaxHealth() * 0.08f * damageScale) / damageScale;
+            amount = Math.min(amount, getMaxHealth() * HIT_CAP * damageScale) / damageScale;
         }
         float before = getHealth();
         float outer = absorbedThisHit; // a hit dealt from within another (a damage listener's) keeps that one's count
@@ -3169,15 +3240,32 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * A hit's final damage step (B1 spec §2), called by {@link com.celestialascent.boss.difficulty.SafetyNet} at the
      * lowest priority of {@code LivingDamageEvent.Pre}, after the 8 % per-hit cap ({@link #hurt}), armor, enchantments,
-     * effects and the other listeners: first the boss's own cut ({@link #reduceFinalDamage}), then the safety net's
-     * window on what is left ({@link #paceDamage}). One method, so the order is structural, never a matter of how
-     * listeners were registered: a shell takes every whole hit, and the net meters what the boss would really lose.
-     * Server side; a client's damage passes unchanged.
+     * effects and the other listeners: first the bonus of the attacker's build ({@link #withBuild}), then the boss's own
+     * cut ({@link #reduceFinalDamage}), then the safety net's window on what is left ({@link #paceDamage}). One method, so
+     * the order is structural, never a matter of how listeners were registered: a shell takes every whole hit, its bonus
+     * included, and the net meters what the boss would really lose. Server side; a client's damage passes unchanged.
      *
      * @return the health the boss loses (before absorption)
      */
     public float finalDamage(DamageSource src, float damage) {
-        return level().isClientSide ? damage : paceDamage(src, reduceFinalDamage(src, damage));
+        return level().isClientSide ? damage : paceDamage(src, reduceFinalDamage(src, withBuild(src, damage)));
+    }
+
+    /**
+     * A hit's final damage with the bonus of its player's build (perks, socket powers; ruling B.29): times
+     * {@link Build#bossFactor}, so a build takes at most 1.30 times the health of the same hit without it. Not in
+     * {@link #hurt}: armor takes a smaller share off a bigger hit, so before it the same factor took up to 1.46 times. The
+     * bonus lifts a hit to at most {@link #HIT_CAP} of the max health, and never lowers one that is above that already
+     * (another mod's listener).
+     * <p>
+     * The factor is still the swing's here: its marks (main target, crit, charge) stand for the tick, and its counters
+     * (Focus, Armorbreaker) move only once a hit has landed. In the hurt cooldown vanilla compares the hits without the
+     * bonus, which counts on the difference that lands.
+     */
+    private float withBuild(DamageSource src, float damage) {
+        float factor = Build.bossFactor(this, src);
+        if (factor == 1 || !(damage > 0)) return damage;
+        return Math.max(damage, Math.min(damage * factor, getMaxHealth() * HIT_CAP));
     }
 
     /**
@@ -3290,6 +3378,30 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     public boolean strike(LivingEntity e, float damage) {
         return strike(e, damage, false);
     }
+
+    /**
+     * {@link #strike} for a blow the boss announced though its target stands in no zone's outline: the Void Sovereign's
+     * chains show a ring and yank whoever is beyond it. No player's dodge works against it, as none works in a zone
+     * ({@link #announced}, which evolution.socket.ArmorPowers asks); else it is strike's blow, with its answer. Its mark names
+     * the target, not the blow: a plain {@link #strike} at the same target from inside it (a listener's) counts as announced too.
+     */
+    public boolean strikeAnnounced(LivingEntity e, float damage) {
+        LivingEntity outer = announcedTo;
+        announcedTo = e;
+        try {
+            return strike(e, damage);
+        } finally {
+            announcedTo = outer;
+        }
+    }
+
+    /** Whether the blow this boss deals {@code e} right now is one it announced ({@link #strikeAnnounced}). A query. */
+    public boolean announced(LivingEntity e) {
+        return announcedTo == e;
+    }
+
+    /** The target of the {@link #strikeAnnounced} running now, or null. */
+    private LivingEntity announcedTo;
 
     /**
      * {@link #strike} for a hazard: the boss's {@link BossHazardDamage} instead of {@code mob_attack}, which no shield

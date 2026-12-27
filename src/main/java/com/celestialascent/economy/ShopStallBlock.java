@@ -59,7 +59,7 @@ public class ShopStallBlock extends FacingBlock implements EntityBlock {
                     be.setOwner(sp);
                     sp.displayClientMessage(Component.translatable("message.celestialascent.stall_rented"), true);
                 } else {
-                    sp.displayClientMessage(Component.translatable("message.celestialascent.stall_unclaimed", Coins.format(ShopStallBlockEntity.RENT)), true);
+                    sp.displayClientMessage(Component.translatable("message.celestialascent.stall_unclaimed", Coins.format(ShopStallBlockEntity.RENT, sp)), true);
                 }
                 return InteractionResult.CONSUME;
             }

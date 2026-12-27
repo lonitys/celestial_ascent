@@ -89,7 +89,7 @@ public class ImperialAbilities implements ArmorAbility {
             // Arrival shockwave: nearby monsters are thrown back.
             level.sendParticles(ParticleTypes.DRAGON_BREATH, target.x, target.y + 0.3, target.z, 60, 1.5, 0.2, 1.5, 0.02);
             for (var e : level.getEntitiesOfClass(LivingEntity.class, p.getBoundingBox().inflate(3), e -> e != p && e instanceof Enemy)) {
-                e.hurt(p.damageSources().playerAttack(p), 6);
+                com.celestialascent.evolution.build.Build.abilityHits(() -> e.hurt(p.damageSources().playerAttack(p), 6)); // no swing's main target
                 Vec3 away = e.position().subtract(target).normalize();
                 e.push(away.x * 1.2, 0.4, away.z * 1.2);
             }

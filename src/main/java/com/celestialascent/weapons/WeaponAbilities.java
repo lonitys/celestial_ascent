@@ -11,7 +11,7 @@ import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -40,6 +40,7 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.common.Tags;
@@ -49,15 +50,14 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * What the weapons do. Sword and battleaxe: titan elements, Ender Strike (Imperial), falling stars on critical
@@ -311,71 +311,81 @@ public final class WeaponAbilities {
 
     // ------------------------------------------------------------------ multitool
 
-    private static final Set<UUID> AREA_BREAKING = new HashSet<>();
-    /** Ore positions that glow right now, with the tick their glow ends (one glow per ore). */
-    private static final Map<BlockPos, Long> GLOWING = new HashMap<>();
+    /** An ore's glow: the tick it ends, and its copy's entity id (not the entity: its level may be unloaded before that). */
+    private record Glow(long end, int copy) {}
 
-    @SubscribeEvent
+    /** The ores that glow right now (one glow per ore). */
+    private static final Map<GlobalPos, Glow> GLOWING = new HashMap<>();
+
+    /**
+     * A block a multitool broke: ore resonance for every ore (one of an area's, a vein's or a tree's too); then, for the
+     * block the player mined itself (not one of a multi-block break's, MultiBreak.nested), the blocks it mines besides: a
+     * perk's (evolution.perk.MultitoolPerks.moreBlocks: a vein, a tree it fells, Tunneler's wider area; never for a machine's
+     * FakePlayer, which has no build), else the 3x3 when it is switched on; last the ore sense, so that no ore it mined
+     * itself glows on in the hole. A wrong tool mines nothing besides, and its ore sense works. An ore that glows from an
+     * earlier break loses its glow as it goes, whatever tool the player mines it with ({@link #unlight}).
+     * Which blocks those are is decided once, here, from the world as it is before the first of them goes, and this is the
+     * only listener that mines any. A second one would judge a world the first has mined already (a build whose only plank
+     * the 3x3 took looks like a tree), and which of two runs first differs between a jar and the dev folder.
+     * LOW and never for a refused break: every refusal at NORMAL (TrialEvents: the arena, a boss's fixed edit) comes
+     * first, so a refused centre mines and resonates nothing.
+     */
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void broke(BlockEvent.BreakEvent e) {
-        if (!(e.getPlayer() instanceof ServerPlayer p) || !(e.getLevel() instanceof ServerLevel level)) return;
+        if (e.isCanceled() || !(e.getPlayer() instanceof ServerPlayer p) || !(e.getLevel() instanceof ServerLevel level)) return;
+        unlight(level, e.getPos());
         ItemStack tool = p.getMainHandItem();
         CelestialWeapon w = CelestialWeapon.of(tool);
         if (w == null || w.kind() != WeaponKind.MULTITOOL) return;
         BlockState state = e.getState();
-        boolean nested = AREA_BREAKING.contains(p.getUUID());
-        if (state.is(Tags.Blocks.ORES)) {
-            ArmorStages.resonateHeld(p, tool, ArmorStages.ORE_RESONANCE);
-            if (!nested && has(tool, Ability.ORE_SENSE)) senseOres(level, e.getPos(), oreRadius(stage(tool)));
+        boolean ore = state.is(Tags.Blocks.ORES);
+        if (ore) ArmorStages.resonateHeld(p, tool, ArmorStages.ORE_RESONANCE);
+        if (MultiBreak.nested(p)) return;
+        int sense = ore && has(tool, Ability.ORE_SENSE) ? oreRadius(stage(tool)) : 0; // read before the mining, which may use the tool up
+        if (tool.isCorrectToolForDrops(state)) {
+            List<BlockPos> more = com.celestialascent.evolution.build.Build.player(p) == null ? null // a FakePlayer has no build, no perk takes its break
+                    : com.celestialascent.evolution.perk.MultitoolPerks.moreBlocks(p, level, e.getPos(), tool, state);
+            if (more == null && areaOn(tool)) more = MultiBreak.area(p, level, e.getPos(), state, 1);
+            if (more != null) MultiBreak.breakAll(p, more);
         }
-        if (!nested && has(tool, Ability.AREA_MINING) && tool.getOrDefault(Weapons.AREA_MINING.get(), false) && tool.isCorrectToolForDrops(state)) {
-            AREA_BREAKING.add(p.getUUID());
-            try {
-                mineArea(p, level, e.getPos(), state);
-            } finally {
-                AREA_BREAKING.remove(p.getUUID());
-            }
-        }
+        if (sense > 0) senseOres(level, e.getPos(), sense);
     }
 
-    /** Breaks the 8 blocks around {@code center} in the plane of the face being mined (as if mined one by one). */
-    static void mineArea(ServerPlayer p, ServerLevel level, BlockPos center, BlockState centerState) {
-        HitResult hit = p.pick(p.blockInteractionRange() + 1, 0, false);
-        Direction face = hit instanceof BlockHitResult bh && bh.getType() == HitResult.Type.BLOCK && bh.getBlockPos().equals(center)
-                ? bh.getDirection() : Direction.orderedByNearest(p)[0];
-        float centerHardness = centerState.getDestroySpeed(level, center);
-        for (int a = -1; a <= 1; a++) {
-            for (int b = -1; b <= 1; b++) {
-                if (a == 0 && b == 0) continue;
-                BlockPos pos = switch (face.getAxis()) {
-                    case X -> center.offset(0, a, b);
-                    case Y -> center.offset(a, 0, b);
-                    case Z -> center.offset(a, b, 0);
-                };
-                BlockState s = level.getBlockState(pos);
-                if (s.isAir()) continue;
-                float hardness = s.getDestroySpeed(level, pos);
-                // Never unbreakable blocks, and nothing much harder than the block mined (no obsidian around stone).
-                if (hardness < 0 || hardness > centerHardness * 3 + 1 || !p.getMainHandItem().isCorrectToolForDrops(s)) continue;
-                if (CelestialWeapon.of(p.getMainHandItem()) == null) return; // the tool broke
-                p.gameMode.destroyBlock(pos);
-            }
-        }
+    /** Whether a multitool's 3x3 is there and switched on (Imperial and later; sneak + right click in the air). */
+    public static boolean areaOn(ItemStack tool) {
+        return has(tool, Ability.AREA_MINING) && tool.getOrDefault(Weapons.AREA_MINING.get(), false);
     }
 
     /** Every ore within the radius glows through walls for 5 seconds (block display copies with an outline). */
     static void senseOres(ServerLevel level, BlockPos center, int radius) {
         long now = level.getGameTime();
-        GLOWING.values().removeIf(end -> end <= now);
+        GLOWING.values().removeIf(glow -> glow.end() <= now);
         int shown = 0;
         for (BlockPos pos : BlockPos.betweenClosed(center.offset(-radius, -radius, -radius), center.offset(radius, radius, radius))) {
             if (pos.equals(center) || pos.distSqr(center) > (double) radius * radius) continue;
             BlockState s = level.getBlockState(pos);
-            if (!s.is(Tags.Blocks.ORES) || GLOWING.containsKey(pos)) continue;
-            BlockPos at = pos.immutable();
-            GLOWING.put(at, now + ORE_GLOW_TICKS);
-            Fx.glowBlock(level, at, s, oreColor(s), ORE_GLOW_TICKS);
+            if (!s.is(Tags.Blocks.ORES)) continue;
+            GlobalPos at = GlobalPos.of(level.dimension(), pos.immutable());
+            if (GLOWING.containsKey(at)) continue;
+            GLOWING.put(at, new Glow(now + ORE_GLOW_TICKS, Fx.glowBlock(level, at.pos(), s, oreColor(s), ORE_GLOW_TICKS).getId()));
             if (++shown >= 128) break;
         }
+    }
+
+    /** The glow of an ore that goes ends with it: its copy would hang in the hole for the rest of its 5 seconds. */
+    private static void unlight(ServerLevel level, BlockPos pos) {
+        Glow glow = GLOWING.isEmpty() ? null : GLOWING.remove(GlobalPos.of(level.dimension(), pos));
+        Entity copy = glow == null ? null : level.getEntity(glow.copy());
+        if (copy != null) copy.discard();
+    }
+
+    /**
+     * The glows end with their world: in single player the next one runs in the same game and may have an earlier clock, on
+     * which an ore at the same position would count as lit until that clock has passed the old glow's end.
+     */
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent e) {
+        GLOWING.clear();
     }
 
     /** Outline colour of an ore: the colour of what it drops. */
@@ -399,6 +409,14 @@ public final class WeaponAbilities {
     @SubscribeEvent
     public static void drops(BlockDropsEvent e) {
         if (!(e.getBreaker() instanceof ServerPlayer p) || !has(e.getTool(), Ability.DIRECT_DROPS)) return;
+        intoInventory(p, e);
+    }
+
+    /**
+     * A broken block's drops into {@code p}'s inventory (the direct drops, and the Magnet perk's): what does not fit stays in
+     * the event and drops as usual; a soft pickup sound when anything went in.
+     */
+    public static void intoInventory(ServerPlayer p, BlockDropsEvent e) {
         boolean any = false;
         for (var it = e.getDrops().iterator(); it.hasNext(); ) {
             ItemStack s = it.next().getItem();

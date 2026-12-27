@@ -60,6 +60,11 @@ import org.jetbrains.annotations.Nullable;
  * knockback), so nothing is made safe twice. An explosion's knockback adds a raw vector too: {@link #onExplosionKnockback}
  * makes it safe when a boss is behind the explosion.
  *
+ * <p>The victim's build (evolution.build.Build: Bulwark, Firm Stance, Roots) cuts each of them once. A knockback event
+ * is cut by the build's knockback hooks, at a higher priority than this listener, so {@link SafePush#knockback} adds no
+ * cut of its own. Every push set through {@link SafePush#of}, an explosion's here among them (no knockback event fires
+ * for it), takes the build's push factor ({@link SafePush#factored}, at least half).
+ *
  * <p>Like vanilla's knockback, the safe one reaches a player's own screen only when {@code hurt} marked the player
  * ({@code hurtMarked}, set before the knockback for every hit but one a shield blocks whole); the listener leaves that
  * mark as {@code hurt} set it, so a fully blocked hit still never pushes the blocker on screen. Server only.
@@ -120,8 +125,8 @@ public final class BossKnockback {
      * An explosion a boss is behind knocks back safely: one whose source is a boss or a boss minion or is owned by one (a
      * wind charge or a fireball the ward reflected; {@code Explosion.getIndirectSourceEntity}: the source itself when it
      * is living, a projectile's owner, a TNT's igniter). Its knockback is added to the victim's velocity raw (no knockback event); the listener sets it
-     * so that the velocity it leaves is {@link SafePush#of} the one it would. Its knockback reaches a player's client as
-     * that changed vector.
+     * so that the velocity it leaves is {@link SafePush#of} the one it would: cut by the victim's build (its push factor,
+     * the only cut an explosion meets) and made safe. Its knockback reaches a player's client as that changed vector.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onExplosionKnockback(ExplosionKnockbackEvent e) {

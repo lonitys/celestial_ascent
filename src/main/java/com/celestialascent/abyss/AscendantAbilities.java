@@ -13,6 +13,7 @@ import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.empire.ImperialAbilities;
+import com.celestialascent.evolution.build.BuildEvents;
 import com.celestialascent.stars.StellarAbilities;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.TitanAbilities;
@@ -218,6 +219,17 @@ public class AscendantAbilities implements ArmorAbility {
         return src.is(DamageTypeTags.DAMAGES_HELMET) && !p.getItemBySlot(EquipmentSlot.HEAD).isEmpty() ? amount * HELMET_CUT : amount;
     }
 
+    /**
+     * Whether a hit of {@code amount} comes in the player's hurt cooldown and still lands, for what it has over the hit the
+     * cooldown holds: compared as vanilla compares it, it is bigger than vanilla's lastHurt and what a seal took of a hit in
+     * that cooldown ({@link #ABSORBED}, which {@link #seals} takes off it). A query (evolution.build.BuildEvents.dodgeInCooldown).
+     */
+    public static boolean landsInCooldown(ServerPlayer p, DamageSource src, float amount) {
+        if (src.is(DamageTypeTags.BYPASSES_COOLDOWN) || p.invulnerableTime <= HURT_COOLDOWN) return false;
+        float sealed = ABSORBED_AT.within(p, p.level().getGameTime(), HURT_COOLDOWN) ? ABSORBED.getOrDefault(p.getUUID(), 0f) : 0;
+        return asVanillaCompares(p, src, amount) - sealed > p.lastHurt;
+    }
+
     /** Ends the seals' record of a hit ({@link #ABSORBED_AT}, {@link #ABSORBED}): its cooldown is over. */
     private static void forget(ServerPlayer p) {
         ABSORBED_AT.clear(p);
@@ -240,9 +252,15 @@ public class AscendantAbilities implements ArmorAbility {
      * </ul>
      * The same exceptions as the stage ward: damage that bypasses invulnerability, and fixed costs that bypass effects (the
      * Zenith fall rescue), pass. The seal is spent and back {@link #SEAL_RECHARGE} ticks later; a spent seal flashes.
+     *
+     * <p>A dodge of the player's build in the cooldown comes first, as this listener's first line (BuildEvents.dodgeInCooldown):
+     * it leaves an amount of 0, which spends no seal. It is asked here and nowhere earlier because only here the amount is the
+     * one vanilla compares with its lastHurt: the stage ward, the build's ward and the Tide weapon's flat damage on a wet
+     * target all change it at NORMAL, in no set order.
      */
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void seals(LivingIncomingDamageEvent e) {
+        BuildEvents.dodgeInCooldown(e);
         if (!(e.getEntity() instanceof ServerPlayer p)) return;
         DamageSource src = e.getSource();
         long now = p.level().getGameTime();

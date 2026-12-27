@@ -107,6 +107,8 @@ def validate():
     run(check_png, 'textures/item/celestial_oil.png', (16, 16))
     run(check_png, 'textures/mob_effect/steadfast.png', (18, 18))
     run(check_png, 'textures/mob_effect/grounded.png', (18, 18))
+    run(check_png, 'textures/mob_effect/bleeding.png', (18, 18))
+    run(check_png, 'textures/mob_effect/armor_broken.png', (18, 18))
     for n in MODELS:
         run(check_model, n)
     for n in ('frost_altar', 'tide_altar', 'storm_altar', 'magma_altar'):

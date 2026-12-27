@@ -135,12 +135,14 @@ public final class ArmorSets {
 
     /**
      * Applies or removes set attribute bonuses so they match the sets the player wears: the full set's ({@link #fullSet})
-     * and every 2-piece bonus of a set worn with two or more pieces ({@link #pairedSets}), as the player tick does when they
-     * change; calling it again changes nothing. For test.BenchGear: mock players never tick.
+     * and every 2-piece bonus of a set worn with two or more pieces ({@link #pairedSets}); and the build's player-level
+     * modifiers (evolution.build.Build.syncPlayer), as the player tick does when they change; calling it again changes
+     * nothing. For test.BenchGear: mock players never tick.
      */
     public static void syncBonuses(ServerPlayer p) {
         syncBonuses(p, fullSet(p));
         syncPairBonuses(p, pairedSets(p));
+        com.celestialascent.evolution.build.Build.syncPlayer(p); // the build's player modifiers (perks, socket powers) with them
     }
 
     /** Applies or removes set attribute bonuses so they match {@code set}. */
@@ -194,6 +196,8 @@ public final class ArmorSets {
                 p.onUpdateAbilities();
             }
         }
+        // The build's player modifiers (its socket powers' health among them) before a relogged health comes back (R10).
+        com.celestialascent.evolution.build.Build.syncPlayer(p);
         restoreHealth(p);
         for (ArmorAbility a : abilities(set)) a.tick(p);
         for (ArmorAbility a : pairAbilities(pairs)) a.tick(p);

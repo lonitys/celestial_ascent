@@ -231,7 +231,12 @@ public final class EvolutionCosts {
      */
     public static boolean resetsStage(ItemStack base, @Nullable StationRecipe r) {
         if (r == null || base.isEmpty() || Stages.stage(base) <= 1) return false;
-        return Stages.stage(r.result().apply(base.copy())) < Stages.stage(base);
+        return resultResetsStage(base, r.result().apply(base.copy()));
+    }
+
+    /** {@link #resetsStage} for a recipe's result already made from a copy of {@code base} (the station's tick makes it once). */
+    public static boolean resultResetsStage(ItemStack base, ItemStack result) {
+        return !base.isEmpty() && Stages.stage(base) > 1 && Stages.stage(result) < Stages.stage(base);
     }
 
     /** A piece at a stage with full resonance, ready to evolve (titan pieces infused with an element): for recipe viewers. */

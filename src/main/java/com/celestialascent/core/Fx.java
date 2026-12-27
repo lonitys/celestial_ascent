@@ -316,7 +316,7 @@ public final class Fx {
      * A copy of a block at its own position with a coloured outline that shows through walls (ore sense),
      * removed after {@code lifeTicks}.
      */
-    public static void glowBlock(ServerLevel level, net.minecraft.core.BlockPos pos, BlockState state, int glowColor, int lifeTicks) {
+    public static Display.BlockDisplay glowBlock(ServerLevel level, net.minecraft.core.BlockPos pos, BlockState state, int glowColor, int lifeTicks) {
         Display.BlockDisplay d = new Display.BlockDisplay(EntityType.BLOCK_DISPLAY, level);
         d.setBlockState(state);
         d.setPos(pos.getX(), pos.getY(), pos.getZ());
@@ -327,6 +327,7 @@ public final class Fx {
         d.setViewRange(1.5f);
         spawn(level, d);
         Scheduler.later(level, lifeTicks, d::discard);
+        return d;
     }
 
     /** Ring of particles. */

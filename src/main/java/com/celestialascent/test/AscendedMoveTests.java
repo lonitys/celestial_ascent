@@ -19,6 +19,8 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.List;
+
 /** The ascended form's moves (spec §2.4; decision G): Wing Gale, Crown Dive and their combo. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -78,7 +80,8 @@ public final class AscendedMoveTests {
 
     /**
      * Wing Gale: its cone on the floor under him, warned to the impact; it strikes the grounded target and a flier in its
-     * column (24 each), never one beside it; the flier is pushed away 0.9 a tick, the grounded one thrown by the gale's own
+     * column (24 each), never one beside it; the flier is pushed away 0.9 a tick (a flier in Firm Stance leggings 0.9 of it:
+     * its build's cut, SafePush.factored, ruling B.17), the grounded one thrown by the gale's own
      * push (at least SafePush's first share of 1.35, never more; a lift of 0.45), not by the blow's knockback (about 0.4
      * each way): the floor round the template is flat, so SafePush keeps the push whole (it shortens it over a gap: the
      * arena proof on the islands). Off a throne its cone is not drawn over the gaps (Telegraph.throughGaps): its column
@@ -90,9 +93,14 @@ public final class AscendedMoveTests {
         ServerPlayer target = AscendantKitTests.victim(h, new Vec3(8.5, 2, 12.5));
         ServerPlayer flier = AscendantKitTests.victim(h, new Vec3(8.5, 6, 10.5));
         ServerPlayer aside = AscendantKitTests.victim(h, new Vec3(14.5, 2, 4.5));
-        flier.getAbilities().mayfly = true;
-        flier.getAbilities().flying = true;
-        flier.onUpdateAbilities();
+        ServerPlayer braced = AscendantKitTests.victim(h, new Vec3(7.5, 6, 11.5)); // in the cone's column too, 8 degrees off its axis
+        for (ServerPlayer f : List.of(flier, braced)) {
+            f.getAbilities().mayfly = true;
+            f.getAbilities().flying = true;
+            f.onUpdateAbilities();
+        }
+        BuildTestKit.wear(braced, BuildTestKit.piece(com.celestialascent.empire.Empire.LEGGINGS.get(), 2,
+                com.celestialascent.evolution.perk.PerkId.FIRM_STANCE));
         FirstAscendant k = hovering(h, target);
         float[] onTarget = TrialArenaMechanicsTests.tracker(h, k, target);
         float[] onFlier = TrialArenaMechanicsTests.tracker(h, k, flier);
@@ -111,6 +119,8 @@ public final class AscendedMoveTests {
             AscendantKitTests.near(h, 0, onAside[0], "nobody beside the cone");
             struckBy(h, target, false, "the gale");
             h.assertTrue(flier.getDeltaMovement().z > AscendedMoves.GALE_PUSH_AIR - 0.05, "the flier pushed away in full: " + flier.getDeltaMovement());
+            DifficultyWiringTests.near(h, (1 - com.celestialascent.evolution.perk.PerkValues.FIRM_STANCE) * AscendedMoves.GALE_PUSH_AIR,
+                    braced.getDeltaMovement().horizontalDistance(), 1e-6, "a flier in Firm Stance leggings: the gale's push cut to 0.9");
             Vec3 thrown = target.getDeltaMovement();
             h.assertTrue(thrown.z >= 0.75 * AscendedMoves.GALE_PUSH_GROUND, "the grounded one thrown away by the gale's push, not the blow's knockback: " + thrown);
             h.assertTrue(Math.abs(thrown.y - AscendedMoves.GALE_LIFT) < 1e-3, "and lifted by the gale's lift: " + thrown);

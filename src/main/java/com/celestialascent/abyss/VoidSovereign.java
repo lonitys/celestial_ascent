@@ -1222,12 +1222,12 @@ public class VoidSovereign extends CelestialBoss {
     /**
      * The chain yanks its victim back toward the Sovereign and hurts it: a flier is dragged down (grounded), one on the
      * ground thrown back toward it, about to {@code CHAIN_LENGTH - 3} blocks from it, never into the void
-     * ({@link SafePush}).
+     * ({@link SafePush}). The chains' ring announced the blow, though it strikes whoever is outside it.
      */
     private void yank(Chain c, long now) {
         LivingEntity e = c.victim;
         c.lastYank = now;
-        strike(e, CHAIN_DAMAGE);
+        strikeAnnounced(e, CHAIN_DAMAGE);
         if (airborne(e)) {
             BossAi.groundTarget(this, e);
         } else {
@@ -1235,7 +1235,7 @@ public class VoidSovereign extends CelestialBoss {
             double d = in.length();
             if (d > 1e-3) {
                 double speed = Mth.clamp((d - (CHAIN_LENGTH - 3)) / 6.9, 0.4, 1.4); // about 6.9 times its speed before it lands
-                e.setDeltaMovement(SafePush.of(e, new Vec3(in.x / d * speed, 0.4, in.z / d * speed)));
+                e.setDeltaMovement(SafePush.pull(e, new Vec3(in.x / d * speed, 0.4, in.z / d * speed)));
                 e.hasImpulse = true;
                 e.hurtMarked = true;
             }

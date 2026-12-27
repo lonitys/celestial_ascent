@@ -73,9 +73,15 @@ public class CelestialMultitoolItem extends DiggerItem implements CelestialWeapo
         return r != null ? r : super.use(level, player, hand);
     }
 
+    /** Crafting repair builds a new stack: never for a piece above stage I or with perks or sockets (BuildGuards.repairable). */
+    @Override
+    public boolean isRepairable(ItemStack stack) {
+        return super.isRepairable(stack) && com.celestialascent.evolution.build.BuildGuards.repairable(stack);
+    }
+
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lines, TooltipFlag flag) {
-        WeaponTooltip.append(stack, lines);
+        WeaponTooltip.append(stack, lines, flag);
         super.appendHoverText(stack, ctx, lines, flag);
     }
 }

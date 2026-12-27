@@ -20,14 +20,21 @@ import java.util.Map;
  * (assets/minecraft/font/include/space.json and default.json, and their bitmaps), the way the client's bitmap provider
  * measures them: a glyph's width is its rightmost non-transparent column, scaled to the provider's height, plus one
  * pixel of spacing; the first provider that has a character wins. Characters only the unifont fallback has count
- * {@link #FALLBACK} (a full-width glyph, pessimistic). Lines wrap as {@code Font.split} wraps them: at spaces, never
- * past the width, the space at the break dropped. For GameTests that check text fits a fixed box (the JEI pages).
+ * {@link #FALLBACK} (a full-width glyph, pessimistic), but for the no-break space U+00A0, which unifont draws as a blank
+ * glyph of advance {@link #NO_BREAK_SPACE}. Lines wrap as {@code Font.split} wraps them: at spaces (U+0020 only: a word
+ * joined by U+00A0 stays whole), never past the width, the space at the break dropped. For GameTests that check text
+ * fits a fixed box (the JEI pages).
  */
 public final class FontWidths {
     private FontWidths() {}
 
     /** Width of a character no bitmap of the default font has (unifont's full width). */
     public static final int FALLBACK = 9;
+    /**
+     * The advance of U+00A0, which no bitmap or space provider of the default font defines: unifont's blank 8-bit glyph,
+     * 9 wide by UnihexProvider's count of an empty glyph, so an advance of 9 / 2 + 1.
+     */
+    public static final int NO_BREAK_SPACE = 5;
 
     private static Map<Integer, Integer> advances;
 
@@ -58,6 +65,7 @@ public final class FontWidths {
                 }
             }
         }
+        out.putIfAbsent(0x00A0, NO_BREAK_SPACE);
         advances = out;
         return out;
     }

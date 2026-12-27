@@ -583,7 +583,7 @@ public final class BossAi {
 
     /** Ticks {@code t} takes to float down from rest to the height {@code ground} with Slow Falling (each one a move). */
     private static int floatDownTicks(LivingEntity t, double ground) {
-        double g = t.getGravity(), falling = Math.min(g, SafePush.SLOW_FALLING_GRAVITY), y = t.getY(), vy = 0;
+        double g = SafePush.gravity(t), falling = Math.min(g, SafePush.SLOW_FALLING_GRAVITY), y = t.getY(), vy = 0;
         int ticks = 0;
         while (ticks < SafePush.DESCENT_TICKS) {
             double pull = vy <= 0 ? falling : g;

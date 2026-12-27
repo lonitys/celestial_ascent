@@ -85,7 +85,7 @@ public class LangGenDe extends LanguageProvider {
         de("container.celestialascent.shop_manage", "Laden verwalten");
         de("gui.celestialascent.balance", "Guthaben: %s");
         de("gui.celestialascent.carried", "Dabei: %s");
-        de("gui.celestialascent.withdraw", "1 × %s abheben (%s)\nShift-Klick: 10 abheben");
+        de("gui.celestialascent.withdraw", "1 × %s abheben (%s)\nUmschalt-Klick: 10 abheben");
         de("gui.celestialascent.deposit_all", "Alle Münzen einzahlen");
         de("gui.celestialascent.price", "Preis pro Bündel");
         de("gui.celestialascent.bundle", "Bündel: %s");
@@ -352,6 +352,7 @@ public class LangGenDe extends LanguageProvider {
         ascension();
         trial();
         zenith();
+        BuildLang.de(LangGenDe::de);
 
         // ---- attack hints ----
         de("message.celestialascent.hint.absolute_zero", "Bleib in Bewegung oder erfriere!");
@@ -747,7 +748,7 @@ public class LangGenDe extends LanguageProvider {
         de("trial.celestialascent.cost.seals", "%s Aufstiegssiegel");
         de("trial.celestialascent.cost.boss_splitter", "1 Aufstiegssplitter (%s)");
         de("trial.celestialascent.cost.boss_splitters", "%s Aufstiegssplitter (%s)");
-        de("trial.celestialascent.delivered", "Was dir die Prüfung oder eine Beschwörung schuldete, ist bei dir: eine Rückerstattung nach einem Serverstopp oder Belohnungen, die nicht ins Inventar passten.");
+        de("trial.celestialascent.delivered", "Was dir die Prüfung, eine Beschwörung oder eine Station schuldete, ist bei dir: eine Rückerstattung nach einem Serverstopp, Belohnungen, die nicht ins Inventar passten, oder die Aufstiegssplitter eines aufgewerteten Teils.");
         de("block.celestialascent.trial_stone", "Prüfungsstein");
         de("block.celestialascent.trial_bricks", "Prüfungsziegel");
         de("block.celestialascent.trial_lamp", "Prüfungslampe");

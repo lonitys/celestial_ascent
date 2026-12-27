@@ -9,6 +9,12 @@ import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.core.Content;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Travel;
+import com.celestialascent.core.station.StationButtons;
+import com.celestialascent.core.station.StationLayout;
+import com.celestialascent.evolution.perk.PerkId;
+import com.celestialascent.evolution.perk.PerkOption;
+import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.progress.Constellations;
 import com.celestialascent.progress.Progress;
 import com.celestialascent.trial.Rush;
@@ -35,6 +41,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
@@ -248,6 +257,12 @@ public final class Showcase {
         if (!ONLY.isEmpty() && STEPS.subList(c1From, STEPS.size()).stream().noneMatch(s -> s.shot() != null && s.shot().matches(ONLY))) {
             STEPS.subList(c1From, STEPS.size()).clear();
         }
+        // C2's steps without a shot set up its frames for any filter: a filter that picks none of its frames skips them all
+        int c2From = STEPS.size();
+        c2Shots();
+        if (!ONLY.isEmpty() && STEPS.subList(c2From, STEPS.size()).stream().noneMatch(s -> s.shot() != null && s.shot().matches(ONLY))) {
+            STEPS.subList(c2From, STEPS.size()).clear();
+        }
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},
@@ -362,7 +377,7 @@ public final class Showcase {
         STEPS.add(new Step(5, p -> client(() -> GuideScreen.Contents.maxRowsForShowcase = 0), null, 0, 0, CameraType.FIRST_PERSON));
         String[][] spreads = {{"intro", null}, {"economy", null}, {"titans", "titans"}, {"titans", "titan_fight"}, {"titans", "titan_armor"}, {"dragon", null},
                 {"empire", "empire"}, {"empire", "imperial_armor"}, {"stargate", null}, {"stars", "celestials"}, {"stars", "stellar_armor"},
-                {"abyss", "abyss"}, {"abyss", "void_armor"}, {"ascendant", null}, {"evolution", null}, {"weapons", null}, {"weapons", "forge"}, {"weapons", "counters"}, {"constellations", null}, {"projecte", null}};
+                {"abyss", "abyss"}, {"abyss", "void_armor"}, {"ascendant", null}, {"evolution", null}, {"builds", null}, {"builds", "evolution_sockets"}, {"weapons", null}, {"weapons", "forge"}, {"weapons", "counters"}, {"constellations", null}, {"projecte", null}};
         for (String[] sp : spreads) codex("codex_" + sp[0] + (sp[1] == null ? "" : "_" + sp[1]), null, sp[0], sp[1]);
         // The boss fights chapter page by page, in English and in German (longer words: other line breaks, more pages);
         // a spread past its end repeats the last one (the log names the count).
@@ -9836,6 +9851,744 @@ public final class Showcase {
         STEPS.add(new Step(1, p -> {}, "c1_jei_imperial_forge_iv_1", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(20, p -> {}, "c1_jei_imperial_forge_iv_2", 0, 30, CameraType.FIRST_PERSON));
         STEPS.add(new Step(10, p -> client(() -> Minecraft.getInstance().setScreen(null)), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    // ------------------------------------------------------------------ C2: the builds
+
+    /**
+     * C2: the station's tabs in English, then in German: the Evolve tab's card waiting for the next stage's pick and after
+     * it; the Perks tab (stages chosen, free, pending and greyed; a re-choice's cost after its first click; a free stage's
+     * tooltip; a re-choice the player cannot pay for, its refusal in the screen's box); the Sockets tab (a socket with its stone, its boss and the Remove cost, an empty one, one not open yet; a
+     * socket's tooltip with its power); the upgrade's confirm before and after it; the edit note at a station of another
+     * set. Every station shot is named c2_station_* (_de in German), so -PshowcaseOnly='c2_station.*' runs exactly these;
+     * each frame can be shot alone: what it shows is set up in steps without a shot before it. C2's other frames come
+     * after the station's, before the last cleanup step.
+     */
+    private static void c2Shots() {
+        STEPS.add(new Step(60, p -> {
+            cmd(p, "tick unfreeze");
+            cmd(p, "gamemode creative");
+            cmd(p, "execute in minecraft:overworld run tp @s 0 202 -8 0 0");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        step(40, null, 0, 0, "kill @e[type=!minecraft:player]", "fill -24 200 -12 24 212 24 minecraft:air",
+                "fill -24 199 -12 24 199 24 minecraft:polished_deepslate", "effect clear @s", "clear @s", "time set 6000", "weather clear");
+        c2StationFrames("");
+        // the server learns the language too (as the options screen tells it): it writes its lines, a refusal's coins among
+        // them, in the reader's language (Coins.format)
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore == null) languageBefore = Minecraft.getInstance().options.languageCode;
+            language("de_de");
+            Minecraft.getInstance().options.broadcastOptions();
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        c2StationFrames("_de");
+        STEPS.add(new Step(10, p -> client(() -> {
+            if (languageBefore != null) language(languageBefore);
+            languageBefore = null;
+            Minecraft.getInstance().options.broadcastOptions();
+        }), null, 0, 0, CameraType.FIRST_PERSON));
+        c2BootsFrames();
+        c2StarBladeFrames();
+        c2BattleaxeFrames();
+        c2ArmorPowerFrames();
+        c2WeaponPowerFrames();
+        c2Rest(); // the armour perks' looks, the tooltips, the moves, the Codex, JEI
+        STEPS.add(new Step(10, p -> {
+            p.closeContainer();
+            if (p.serverLevel().getBlockEntity(C1_STATION) instanceof com.celestialascent.core.station.StationBlockEntity st) st.items.clearContent(); // no drop
+            p.serverLevel().setBlockAndUpdate(C1_STATION, net.minecraft.world.level.block.Blocks.AIR.defaultBlockState());
+            cmd(p, "clear @s");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** One language's station frames ({@code suffix} "" or "_de"; c2Shots switches the language around them). */
+    private static void c2StationFrames(String suffix) {
+        // Evolve: an Imperial chestplate at stage III, ready, with stage IV's cost in its slots: the card asks for the pick
+        STEPS.add(new Step(10, p -> c1Station(p, "imperial_forge", com.celestialascent.evolution.EvolutionCosts.sample(com.celestialascent.empire.Empire.CHESTPLATE.get(), null, 3),
+                c2Splitters("sentinel_construct", 2), new ItemStack(com.celestialascent.empire.Empire.COLOSSUS_CORE.get()),
+                new ItemStack(com.celestialascent.empire.Empire.IMPERIAL_PLATING.get(), 3)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(19, p -> client(() -> b2bMouse(0, 0)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_evolve_pick" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // ... picked (A, as the card's cell sends it): the note says it stays free to change, the arrow runs
+        STEPS.add(new Step(5, p -> c2Press(p, StationButtons.pick(PerkOption.A)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(20, p -> {}, "c2_station_evolve_picked" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // Perks: an Imperial helmet at stage IV, II and III chosen, IV empty (a free choice), V picked; then II's other perk
+        // clicked (the button with the re-choice's cost); then the mouse over IV's first perk (its tooltip)
+        STEPS.add(new Step(10, p -> c1Station(p, "imperial_forge", c2Piece(com.celestialascent.empire.Empire.HELMET.get(), 4, PerkOption.A, PerkOption.B,
+                PerkOption.NONE, PerkOption.B)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> {
+            c2ClickTab(StationButtons.TAB_PERKS);
+            b2bMouse(0, 0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_perks" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> client(() -> {
+            c2Click(StationLayout.cellX(PerkOption.B) + StationLayout.CELL_W / 2.0, StationLayout.rowY(2) + StationLayout.ROW_H / 2.0);
+            b2bMouse(0, 0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_perks_rechoose" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // the candidate clicked again, as a player drops it (no band, no cyan outline left), then the mouse over IV's first perk
+        STEPS.add(new Step(5, p -> client(() -> {
+            c2Click(StationLayout.cellX(PerkOption.B) + StationLayout.CELL_W / 2.0, StationLayout.rowY(2) + StationLayout.ROW_H / 2.0);
+            c2Mouse(StationLayout.cellX(PerkOption.A) + StationLayout.CELL_W / 2.0, StationLayout.rowY(4) + StationLayout.ROW_H / 2.0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_perks_tooltip" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // The refusal box: II's other perk and its Re-choose pressed on the screen by a survival player who cannot pay (no
+        // coins carried, the bank emptied for the press): the server refuses it on the action bar, and the screen shows the
+        // shortfall in its box. Then creative again, flying, and the bank as it was, so the later frames are unchanged.
+        STEPS.add(new Step(5, p -> {
+            var bank = com.celestialascent.economy.Bank.get(p.server);
+            c2BankBefore = bank.balance(p.getUUID());
+            if (c2BankBefore > 0) bank.withdraw(p.getUUID(), c2BankBefore);
+            cmd(p, "gamemode survival");
+        }, null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> {
+            c2Click(StationLayout.cellX(PerkOption.B) + StationLayout.CELL_W / 2.0, StationLayout.rowY(2) + StationLayout.ROW_H / 2.0);
+            c2Click(StationLayout.MID_X + StationLayout.MID_W / 2.0, StationLayout.MID_Y + StationLayout.MID_H / 2.0);
+            b2bMouse(0, 0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_refusal" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> {
+            cmd(p, "gamemode creative");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+            if (c2BankBefore > 0) com.celestialascent.economy.Bank.get(p.server).deposit(p.getUUID(), c2BankBefore);
+            c2BankBefore = 0;
+        }, null, 0, 30, CameraType.FIRST_PERSON));
+        // Sockets: an Imperial chestplate at stage IV with a Sentinel Construct splitter: a filled socket with its Remove cost,
+        // an empty one, the third not open yet; then the mouse over the filled one (its armour power)
+        STEPS.add(new Step(10, p -> c1Station(p, "imperial_forge", c2Socketed(c2Piece(com.celestialascent.empire.Empire.CHESTPLATE.get(), 4, PerkOption.A, PerkOption.B),
+                "sentinel_construct")), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> {
+            c2ClickTab(StationButtons.TAB_SOCKETS);
+            b2bMouse(0, 0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_sockets" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> client(() -> c2Mouse(StationLayout.SOCKET_TEXT_X + 20, StationLayout.socketY(0) + 4)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_sockets_tooltip" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // Sockets with a splitter on the cursor: two tab clicks keep it (the screen's own presses throw nothing; logged), and
+        // the first empty frame lights up under the mouse (a click there inserts it)
+        STEPS.add(new Step(5, p -> {
+            p.containerMenu.setCarried(c2Splitters("tide_titan", 1));
+            p.containerMenu.broadcastChanges();
+        }, null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> client(() -> {
+            c2ClickTab(StationButtons.TAB_PERKS);
+            c2ClickTab(StationButtons.TAB_SOCKETS);
+            c2Mouse(StationLayout.SOCKET_FRAME_X + StationLayout.FRAME / 2.0, StationLayout.socketY(1) + StationLayout.FRAME / 2.0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> com.mojang.logging.LogUtils.getLogger().info("[Showcase] c2 carried after two tab clicks: {}",
+                p.containerMenu.getCarried()), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_sockets_carried" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // The upgrade's confirm: a Frost Titan helmet at stage III with two perks and a Frost Titan splitter, with the Imperial
+        // helmet's materials: the card waits for the confirm; then confirmed (as its button sends it), the arrow running
+        STEPS.add(new Step(10, p -> {
+            ItemStack helmet = c2Socketed(c2Piece(com.celestialascent.titans.Titans.HELMET.get(), 3, PerkOption.A, PerkOption.B), "frost_titan");
+            helmet.set(com.celestialascent.titans.Titans.ELEMENT.get(), com.celestialascent.titans.Element.FROST);
+            c1Station(p, "imperial_forge", helmet, new ItemStack(com.celestialascent.empire.Empire.IMPERIAL_PLATING.get(), 4),
+                    new ItemStack(com.celestialascent.empire.Empire.ENDER_GEAR.get(), 2));
+        }, null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(19, p -> client(() -> b2bMouse(0, 0)), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_confirm" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(5, p -> c2Press(p, StationButtons.CONFIRM_UPGRADE), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> {}, "c2_station_confirmed" + suffix, 0, 30, CameraType.FIRST_PERSON));
+        // At a station of another set: an Imperial chestplate in the Titan Forge; its Perks tab says where it is edited
+        STEPS.add(new Step(10, p -> c1Station(p, "titan_forge", c2Piece(com.celestialascent.empire.Empire.CHESTPLATE.get(), 3, PerkOption.A)), null, 0, 30,
+                CameraType.FIRST_PERSON));
+        STEPS.add(new Step(10, p -> client(() -> {
+            c2ClickTab(StationButtons.TAB_PERKS);
+            b2bMouse(0, 0);
+        }), null, 0, 30, CameraType.FIRST_PERSON));
+        STEPS.add(new Step(1, p -> {}, "c2_station_wrong_station" + suffix, 0, 30, CameraType.FIRST_PERSON));
+    }
+
+    /**
+     * Stomper (a boots perk), by day: a player in Imperial boots at stage IV with Stomper lands from 7 blocks with three
+     * still husks within its 3 blocks behind it. The frame 5 ticks after the landing shows the ring of dust out at the
+     * husks and the stones thrown up. The player is in survival (a creative player's landing sends no fall event), and the
+     * landing's damage multiplier is 0: the fall event fires with its 7 blocks, so Stomper strikes, but the landing hurts
+     * nothing (no red flash, no tilt of the hurt camera). It stands at the south end of the floor facing north, so the
+     * station block lies behind the camera. Its setup closes the station screen the station frames left open, and its
+     * last step puts back what c2Shots' setup made (creative, flying, the start).
+     */
+    private static void c2BootsFrames() {
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_FRONT, p -> {
+            p.closeContainer();
+            cmd(p, "kill @e[type=!minecraft:player]");
+            cmd(p, "time set 6000");
+            cmd(p, "gamemode survival");
+            cmd(p, "tp @s 0 200 14 180 10");
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.FEET,
+                    c2Piece(com.celestialascent.empire.Empire.BOOTS.get(), 4, PerkOption.A, PerkOption.A, PerkOption.A)); // Light Foot, Spring, Stomper
+            for (int k = -1; k <= 1; k++) cmd(p, "summon husk " + (k * 1.8) + " 200 16 {NoAI:1b,Rotation:[180f,0f],PersistenceRequired:1b}");
+        });
+        step(5, "c2_stomper", 180, 10, CameraType.THIRD_PERSON_FRONT,
+                p -> p.causeFallDamage(7f, 0f, p.damageSources().fall())); // a 7-block landing (LivingFallEvent): 4 to each husk, none to the player
+        step(10, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            cmd(p, "kill @e[type=minecraft:husk]");
+            cmd(p, "effect clear @s");
+            cmd(p, "clear @s");
+            cmd(p, "gamemode creative");
+            cmd(p, "tp @s 0 202 -8 0 0");
+            p.getAbilities().flying = true;
+            p.onUpdateAbilities();
+        });
+    }
+
+    /** The showcase player's bank balance while the refusal frame has it emptied (given back right after it). */
+    private static long c2BankBefore;
+
+    /** A button pressed on the server's open station menu, as a client's press reaches it (the menu's changes sent). */
+    private static void c2Press(ServerPlayer p, int id) {
+        if (p.containerMenu instanceof com.celestialascent.core.station.StationMenu m && m.clickMenuButton(p, id)) m.broadcastChanges();
+    }
+
+    /** A left click on the open station screen at a place of its panel (StationLayout's coordinates; client thread). */
+    private static void c2Click(double x, double y) {
+        if (!(Minecraft.getInstance().screen instanceof StationScreen screen)) return;
+        double sx = screen.getGuiLeft() + x, sy = screen.getGuiTop() + y;
+        screen.mouseClicked(sx, sy, 0);
+        screen.mouseReleased(sx, sy, 0);
+    }
+
+    /** A click on a tab of the open station screen (client thread): the screen's own switch, its menu and the server's. */
+    private static void c2ClickTab(int tab) {
+        c2Click(StationLayout.tabX(tab) + StationLayout.TAB_W / 2.0, StationLayout.TAB_Y + StationLayout.TAB_H / 2.0);
+    }
+
+    /** The mouse over a place of the open station screen's panel (client thread). */
+    private static void c2Mouse(double x, double y) {
+        if (Minecraft.getInstance().screen instanceof StationScreen screen) b2bMouse(screen.getGuiLeft() + x, screen.getGuiTop() + y);
+    }
+
+    /** A piece at {@code stage} with these choices from stage II on (NONE leaves a stage empty). */
+    private static ItemStack c2Piece(Item item, int stage, PerkOption... fromStageTwo) {
+        ItemStack s = new ItemStack(item);
+        s.set(com.celestialascent.evolution.Stages.STAGE.get(), stage);
+        for (int i = 0; i < fromStageTwo.length; i++) Perks.set(s, Perks.FIRST_STAGE + i, fromStageTwo[i]);
+        return s;
+    }
+
+    /** {@code s} with these bosses' splitters in its open sockets, in order. */
+    private static ItemStack c2Socketed(ItemStack s, String... bosses) {
+        for (String b : bosses) Sockets.insert(s, Sockets.id(b));
+        return s;
+    }
+
+    private static ItemStack c2Splitters(String boss, int n) {
+        return com.celestialascent.boss.ascension.AscensionItems.splitter(Sockets.id(boss), n);
+    }
+
+    /**
+     * The armour socket powers' looks by day, on a perk frame's ground (c2PerkStage), each frame shootable alone: the
+     * Nebula Leviathan's mist round a wearer of three of its splitters whose husk's blow it dodged (the blow asked again
+     * until a roll dodges it: no hit, so no hurt flash), and the Ender Colossus's step away from an arrow (arrows posted at
+     * the wearer from behind until one is dodged: the step goes east or west, across the flight). The wearer stands at
+     * 0 200 -6 facing north, its husk 1.5 ahead; each frame from behind the player and above, the view turned off the
+     * husk, so the mist shows round the wearer and the step's two spots lie across the view.
+     */
+    private static void c2ArmorPowerFrames() {
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            c2PerkStage(p, 40, ItemStack.EMPTY, new double[]{0, -7.5});
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, c2Socketed(c2Piece(com.celestialascent.empire.Empire.HELMET.get(), 5),
+                    "nebula_leviathan", "nebula_leviathan", "nebula_leviathan"));
+            p.setItemSlot(net.minecraft.world.entity.EquipmentSlot.CHEST, c2Socketed(c2Piece(com.celestialascent.empire.Empire.CHESTPLATE.get(), 5),
+                    "ender_colossus", "ender_colossus", "ender_colossus"));
+            cmd(p, "tp @s 0 200 -6 150 40");
+        });
+        step(6, "c2_nebula_mist", 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            var husk = c2Nearest(p);
+            for (int i = 0; husk != null && i < 400; i++) {
+                if (p.isInvulnerableTo(p.damageSources().mobAttack(husk))) break; // a dodge sends the mist
+            }
+        });
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            cmd(p, CLEAR);
+            cmd(p, "tp @s 0 200 -6 160 35");
+        });
+        step(4, "c2_colossus_teleport", 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            for (int i = 0; i < 200; i++) {
+                var arrow = new net.minecraft.world.entity.projectile.Arrow(p.serverLevel(), p.getX(), p.getY() + 1, p.getZ() + 3,
+                        new ItemStack(net.minecraft.world.item.Items.ARROW), null);
+                arrow.setDeltaMovement(0, 0, -1); // from behind, flying north at the wearer: the step goes east or west
+                boolean dodged = net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.ProjectileImpactEvent(arrow,
+                        new net.minecraft.world.phys.EntityHitResult(p))).isCanceled();
+                arrow.discard();
+                if (dodged) break;
+            }
+        });
+        step(10, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            for (var slot : C1_SLOTS) p.setItemSlot(slot, ItemStack.EMPTY);
+            c2PerkFramesDone(p);
+        });
+    }
+
+    /**
+     * The weapon socket powers' looks, by day, each frame shootable alone: the Storm bolt (the roll forced, as the
+     * showcase forces the Storm weapon's arc) and the Tide wave, each from a hit of an Imperial sword with the splitters
+     * on a still husk north of the player, who then steps aside (first person, so nothing stands before it): the bolt comes down
+     * on the husk from above, the wave runs over it, away from where the player struck.
+     */
+    private static void c2WeaponPowerFrames() {
+        step(60, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> c2PerkStage(p, 0, ItemStack.EMPTY, new double[]{0, -9.5})); // long enough for the particles of a frame before it to fade
+        step(3, "c2_storm_bolt", 0, 0, CameraType.FIRST_PERSON, p -> {
+            c2Hold(p, "storm_titan");
+            com.celestialascent.evolution.socket.WeaponPowers.alwaysStorm = true;
+            var husk = c2Nearest(p);
+            if (husk != null) husk.hurt(p.damageSources().playerAttack(p), 1); // the bolt comes the next tick, its first flash surely lit until 2 after it
+            cmd(p, "tp @s 3 200 -1 160 -6");
+        });
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            com.celestialascent.evolution.socket.WeaponPowers.alwaysStorm = false;
+            cmd(p, CLEAR);
+            c2PerkStage(p, 0, ItemStack.EMPTY, new double[]{0, -9.5});
+        });
+        step(8, "c2_tide_wave", 0, 0, CameraType.FIRST_PERSON, p -> {
+            c2Hold(p, "tide_titan", "tide_titan");
+            var husk = c2Nearest(p);
+            if (husk != null) husk.hurt(p.damageSources().playerAttack(p), 1);
+            cmd(p, "tp @s 3.8 200 -8.2 118 20");
+        });
+        step(10, null, 0, 0, CameraType.FIRST_PERSON, p -> {
+            com.celestialascent.evolution.socket.WeaponPowers.alwaysStorm = false;
+            c2PerkFramesDone(p);
+        });
+    }
+
+    /** An Imperial sword at stage V with these splitters in the player's selected hotbar slot. */
+    private static void c2Hold(ServerPlayer p, String... bosses) {
+        ItemStack sword = c2Socketed(c2Piece(com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.IMPERIAL,
+                com.celestialascent.weapons.WeaponKind.SWORD).get(), 5), bosses);
+        p.getInventory().setItem(p.getInventory().selected, sword);
+    }
+
+    /**
+     * Star Blade's streak by day: the player, an Imperial sword at stage V with Star Blade, faces north among
+     * four husks: one 1.5 ahead (the one struck), two further on in the lane, one beside it. Four bare hits of the held sword
+     * on the first (its cooldown cleared before each, as the GameTest deals them): the 4th sends the wave north. Two frames,
+     * 3 and 6 ticks after it (the streak whole: its head arrives in 2.5 ticks, its tail follows from 7.5), from behind and
+     * above the player with its view turned off the lane (35 degrees west, then 40 east and higher), so the streak shows
+     * its length beside the player, over the struck husks (red) and past the one beside the lane. Each frame can be shot
+     * alone: the hits and the first view are in a step without a shot.
+     */
+    private static void c2StarBladeFrames() {
+        Item sword = com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.IMPERIAL, com.celestialascent.weapons.WeaponKind.SWORD).get();
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> c2PerkStage(p, 20,
+                c2Piece(sword, 5, PerkOption.NONE, PerkOption.NONE, PerkOption.NONE, PerkOption.A),
+                new double[]{0, -7.5}, new double[]{0, -10}, new double[]{0.3, -11.5}, new double[]{2.5, -9}));
+        step(2, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            var struck = c2Nearest(p);
+            if (struck == null) return;
+            for (int i = 0; i < 4; i++) {
+                struck.invulnerableTime = 0;
+                struck.hurt(p.damageSources().playerAttack(p), 1);
+            }
+            cmd(p, "tp @s 0 200 -6 145 40"); // the wave went north: the view turns 35 degrees west of the lane, from above
+        });
+        step(1, "c2_perk_star_blade", 0, 0, CameraType.THIRD_PERSON_BACK, p -> {});
+        step(3, "c2_perk_star_blade_2", 0, 0, CameraType.THIRD_PERSON_BACK, p -> cmd(p, "tp @s 0 200 -6 220 50")); // east of it
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, Showcase::c2PerkFramesDone);
+    }
+
+    /**
+     * A perk's frames' ground, by day: the screen closed, the floor's entities gone, the player in survival (Resistance V,
+     * no other effect, not sneaking) at 0 200 -6 facing north, {@code pitch} down, holding {@code weapon}, and a still husk
+     * facing it at each {x, z} of {@code husks} on the floor.
+     */
+    private static void c2PerkStage(ServerPlayer p, float pitch, ItemStack weapon, double[]... husks) {
+        p.closeContainer();
+        p.setShiftKeyDown(false);
+        cmd(p, CLEAR);
+        cmd(p, "clear @s");
+        cmd(p, "effect clear @s");
+        cmd(p, "time set 6000");
+        cmd(p, "weather clear");
+        cmd(p, "gamemode survival");
+        cmd(p, "effect give @s minecraft:resistance 600 4 true");
+        cmd(p, "tp @s 0 200 -6 180 " + pitch);
+        for (double[] at : husks) cmd(p, "summon husk " + at[0] + " 200 " + at[1] + " {NoAI:1b,Rotation:[0f,0f],PersistenceRequired:1b}");
+        p.getInventory().setItem(p.getInventory().selected, weapon);
+    }
+
+    /** The husk of a perk's frames nearest the player (the one it strikes), or null. */
+    private static net.minecraft.world.entity.monster.Zombie c2Nearest(ServerPlayer p) {
+        return c1Targets(p).stream().min(java.util.Comparator.comparingDouble(t -> t.distanceToSqr(p))).orElse(null);
+    }
+
+    /** After a perk's frames: the husks gone, the inventory and the effects cleared, the player back in creative flight. */
+    private static void c2PerkFramesDone(ServerPlayer p) {
+        p.setShiftKeyDown(false);
+        cmd(p, CLEAR);
+        cmd(p, "clear @s");
+        cmd(p, "effect clear @s");
+        cmd(p, "gamemode creative");
+        cmd(p, "tp @s 0 202 -8 0 0");
+        p.getAbilities().flying = true;
+        p.onUpdateAbilities();
+    }
+
+    /**
+     * Quake's shockwave and Whirlwind's spin by day, each on its own ground (c2PerkStage). An Imperial battleaxe at stage IV
+     * with Quake: a final crit marked on the husk 1.5 ahead, then a bare hit of the axe on it; the two husks within 3
+     * blocks of it take the shockwave (red), its front races out from the struck husk's feet and clods of earth fly up.
+     * Its two frames come 4 and 6 ticks after the hit, while the front is on its way (it lasts 7). Then one at stage V
+     * with Whirlwind: a sneaking real swing at the husk ahead; the three round the player take the spin, the wall of dust
+     * turns round its feet; its frames 5 and 9 ticks after. Each from behind the player and above, the view turned off the
+     * struck husk (the player's body would hide the effect's middle): first to the north-west, then to the north-east and
+     * higher. Each frame can be shot alone: the hits and the first view are in steps without a shot.
+     */
+    private static void c2BattleaxeFrames() {
+        Item axe = com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.IMPERIAL, com.celestialascent.weapons.WeaponKind.BATTLEAXE).get();
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> c2PerkStage(p, 25, c2Piece(axe, 4, PerkOption.NONE, PerkOption.NONE, PerkOption.A),
+                new double[]{0, -7.5}, new double[]{-1.8, -8.5}, new double[]{1.8, -8.5}));
+        step(3, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            var struck = c2Nearest(p);
+            if (struck == null) return;
+            com.celestialascent.evolution.build.Build.markCrit(p, struck); // a final crit on it this tick, as CriticalHitEvent marks it
+            struck.hurt(p.damageSources().playerAttack(p), 1);
+            cmd(p, "tp @s 0 200 -6 145 45"); // the view off the struck husk, to the north-west and from above
+        });
+        step(1, "c2_perk_quake", 0, 0, CameraType.THIRD_PERSON_BACK, p -> {});
+        step(2, "c2_perk_quake_2", 0, 0, CameraType.THIRD_PERSON_BACK, p -> cmd(p, "tp @s 0 200 -6 215 50")); // north-east of it
+        step(20, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> c2PerkStage(p, 35,
+                c2Piece(axe, 5, PerkOption.NONE, PerkOption.NONE, PerkOption.NONE, PerkOption.B),
+                new double[]{0, -7.5}, new double[]{-2, -6}, new double[]{2, -6}, new double[]{0, -4}));
+        step(4, null, 0, 0, CameraType.THIRD_PERSON_BACK, p -> {
+            var target = c2Nearest(p);
+            if (target == null) return;
+            p.setShiftKeyDown(true); // a sneaking swing (its AttackEntityEvent marks it so)
+            p.attack(target);
+            p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
+            cmd(p, "tp @s 0 200 -6 150 45");
+        });
+        step(1, "c2_perk_whirlwind", 0, 0, CameraType.THIRD_PERSON_BACK, p -> {});
+        step(4, "c2_perk_whirlwind_2", 0, 0, CameraType.THIRD_PERSON_BACK, p -> cmd(p, "tp @s 0 200 -6 210 55"));
+        step(5, null, 0, 0, CameraType.FIRST_PERSON, Showcase::c2PerkFramesDone);
+    }
+
+    // ---- C2's other frames: the looks, the tooltips, the moves, the Codex and JEI
+
+    /** The window's size before the tooltip frames, put back after them (null outside them). */
+    private static int[] c2WindowBefore;
+
+    /** A stack of an item at a stage (no stage component at stage I) with each of these perks chosen at its own stage (reached or pending). */
+    private static ItemStack c2Built(Item item, int stage, PerkId... perks) {
+        ItemStack s = new ItemStack(item);
+        if (stage > 1) s.set(com.celestialascent.evolution.Stages.STAGE.get(), stage);
+        for (PerkId id : perks) Perks.set(s, id.stage, id.option);
+        return s;
+    }
+
+    /** The Imperial item of a perk kind (JEI's perk page for that kind). */
+    private static Item c2KindItem(com.celestialascent.evolution.perk.PerkKind kind) {
+        return switch (kind) {
+            case HELMET -> com.celestialascent.empire.Empire.HELMET.get();
+            case CHESTPLATE -> com.celestialascent.empire.Empire.CHESTPLATE.get();
+            case LEGGINGS -> com.celestialascent.empire.Empire.LEGGINGS.get();
+            case BOOTS -> com.celestialascent.empire.Empire.BOOTS.get();
+            case SWORD -> c2Imperial(com.celestialascent.weapons.WeaponKind.SWORD);
+            case BATTLEAXE -> c2Imperial(com.celestialascent.weapons.WeaponKind.BATTLEAXE);
+            case MULTITOOL -> c2Imperial(com.celestialascent.weapons.WeaponKind.MULTITOOL);
+        };
+    }
+
+    /** An Imperial weapon of a kind. */
+    private static Item c2Imperial(com.celestialascent.weapons.WeaponKind kind) {
+        return com.celestialascent.weapons.Weapons.get(com.celestialascent.armor.SetId.IMPERIAL, kind).get();
+    }
+
+    /** A step without a shot that runs on the client thread. */
+    private static void c2Client(int ticks, Runnable r) {
+        STEPS.add(new Step(ticks, p -> client(r), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    /** A frame of a screen or a view that the steps before it set up. */
+    private static void c2Frame(String shot, CameraType camera) {
+        STEPS.add(new Step(1, p -> {}, shot, 0, 0, camera));
+    }
+
+    /** On the client: the language back to the one before the German frames. */
+    private static void c2LanguageBack() {
+        if (languageBefore != null) language(languageBefore);
+        languageBefore = null;
+    }
+
+    /** On the client: the player's own inventory (a survival player's: a creative one gets the creative screen). */
+    private static void c2Inventory() {
+        Minecraft mc = Minecraft.getInstance();
+        mc.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
+    }
+
+    /**
+     * On the client: the player's own inventory with its tooltips as Shift held shows them. The key itself cannot be held
+     * here (the game asks the window for it), so this screen, the showcase's own, asks the item for the page.
+     */
+    private static void c2InventoryShifted() {
+        Minecraft mc = Minecraft.getInstance();
+        mc.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player) {
+            @Override
+            protected List<net.minecraft.network.chat.Component> getTooltipFromContainerItem(ItemStack stack) {
+                return stack.getTooltipLines(Item.TooltipContext.of(mc.level), mc.player,
+                        new net.neoforged.neoforge.client.ClientTooltipFlag(false, false, true, false, false));
+            }
+        });
+    }
+
+    /** On the client: the mouse over a slot of the open inventory (its tooltip). */
+    private static void c2HoverSlot(int index) {
+        if (!(Minecraft.getInstance().screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen s)) return;
+        var slot = s.getMenu().slots.get(index);
+        b2bMouse(s.getGuiLeft() + slot.x + 8, s.getGuiTop() + slot.y + 8);
+    }
+
+    /** On the client: the jump key held or let go, as the keyboard does it. */
+    private static void c2Jump(boolean down) {
+        Minecraft.getInstance().options.keyJump.setDown(down);
+    }
+
+    /** Logs where the player is at a move's frame (its height tells a second jump from a first, a hover from a fall). */
+    private static void c2Height(ServerPlayer p, String shot) {
+        com.mojang.logging.LogUtils.getLogger().info("[Showcase] c2 {}: player at {} {} {}, on the ground {}", shot,
+                String.format(java.util.Locale.ROOT, "%.2f", p.getX()), String.format(java.util.Locale.ROOT, "%.2f", p.getY()),
+                String.format(java.util.Locale.ROOT, "%.2f", p.getZ()), p.onGround());
+    }
+
+    /**
+     * C2's frames after the station's and the hits': Hunter's Sight's glow and Second Skin's barrier; the two pages of a
+     * piece's tooltip and a splitter's, and the two effects' icons; Double Jump, Air Step and the Magma splitters' fire; the
+     * Codex's contents, its perks and sockets, and the weapons' pointer to them; JEI's Sockets category and each kind's
+     * perk page. Every frame is set up in steps without a shot before it, so each can be shot alone. Nothing here lies
+     * south of the player's view: the station block still stands there.
+     */
+    private static void c2Rest() {
+        c2Looks();
+        c2Tooltips();
+        c2Moves();
+        STEPS.add(new Step(10, Showcase::c2PerkFramesDone, null, 0, 0, CameraType.FIRST_PERSON));
+        // The Codex, English then German: the contents' second spread with the chapter's row, every spread of the chapter's
+        // two sections (the counts are the log's), the weapons chapter's spread with its pointer to them
+        for (boolean german : new boolean[]{false, true}) {
+            String suffix = german ? "_de" : "";
+            c2Codex("c2_codex_contents" + suffix, german, 0, () -> GuideScreen.openFrontSpread(1));
+            c2Codex("c2_codex_perks" + suffix, german, german ? 9 : 8, () -> GuideScreen.open("builds", "evolution_perks"));
+            c2Codex("c2_codex_sockets" + suffix, german, german ? 5 : 4, () -> GuideScreen.open("builds", "evolution_sockets"));
+            c2Codex("c2_codex_weapon_pointer" + suffix, german, 0, () -> GuideScreen.openSpread("weapons", 6));
+        }
+        c2Client(10, () -> {
+            c2LanguageBack();
+            Minecraft.getInstance().setScreen(null);
+        });
+        if (c2JeiLoaded()) c2Jei();
+    }
+
+    /**
+     * Two armour perks by day. Hunter's Sight (an Imperial helmet at stage II): the wearer looks at a husk 8 blocks ahead,
+     * then turns 20 degrees off it, so the frame from behind shows both: the husk it looked at keeps its white outline, the
+     * one beside, never under the crosshair, has none. Second Skin (an Imperial chestplate at stage IV): the barrier's two
+     * yellow hearts over the health bar, HUD on.
+     */
+    private static void c2Looks() {
+        STEPS.add(new Step(20, p -> {
+            c2PerkStage(p, 0, ItemStack.EMPTY, new double[]{8.5, -9.5}, new double[]{13.1, -8});
+            p.setItemSlot(EquipmentSlot.HEAD, c2Built(com.celestialascent.empire.Empire.HELMET.get(), 2, PerkId.HUNTERS_SIGHT));
+            cmd(p, "tp @s 8.5 200 -1.5 180 5");
+        }, null, 0, 0, CameraType.THIRD_PERSON_BACK));
+        STEPS.add(new Step(10, p -> cmd(p, "tp @s 8.5 200 -1.5 200 12"), null, 0, 0, CameraType.THIRD_PERSON_BACK));
+        c2Frame("c2_hunters_sight", CameraType.THIRD_PERSON_BACK);
+        STEPS.add(new Step(30, p -> {
+            c2PerkStage(p, 10, ItemStack.EMPTY);
+            p.setItemSlot(EquipmentSlot.CHEST, c2Built(com.celestialascent.empire.Empire.CHESTPLATE.get(), 4, PerkId.PADDING, PerkId.BULWARK,
+                    PerkId.SECOND_SKIN)); // its tick makes the room (+4 max absorption) and fills it
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        c2Frame("hud_c2_second_skin", CameraType.FIRST_PERSON);
+    }
+
+    /**
+     * The builds' tooltips in the player's own inventory, in a window of 1920x1080, whose "Auto" GUI scale leaves 480x270
+     * pixels: the smallest screen most players have. A worn Imperial helmet at stage IV, II and III chosen, IV still open, V
+     * picked, with two Sentinel Construct splitters: the boots hold two more and come first in the count, so its first is
+     * the third copy and its second past the cap; its own page, then (in English) its set's as Shift shows it. A Frost
+     * Titan splitter with its two powers. Then the Bleeding and Armor Broken icons beside the inventory, the window as before.
+     */
+    private static void c2Tooltips() {
+        STEPS.add(new Step(10, p -> {
+            c2PerkStage(p, 10, ItemStack.EMPTY);
+            cmd(p, "effect clear @s"); // no effect beside the inventory
+            p.setItemSlot(EquipmentSlot.HEAD, c2Socketed(c2Built(com.celestialascent.empire.Empire.HELMET.get(), 4, PerkId.HUNTERS_SIGHT, PerkId.VIGILANCE,
+                    PerkId.FOCUS), "sentinel_construct", "sentinel_construct"));
+            p.setItemSlot(EquipmentSlot.FEET, c2Socketed(c2Built(com.celestialascent.empire.Empire.BOOTS.get(), 4), "sentinel_construct", "sentinel_construct"));
+            p.getInventory().setItem(0, c2Splitters("frost_titan", 1));
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        c2Client(10, () -> {
+            var window = Minecraft.getInstance().getWindow();
+            if (c2WindowBefore == null) c2WindowBefore = new int[]{window.getScreenWidth(), window.getScreenHeight()};
+            window.setWindowed(1920, 1080);
+        });
+        int helmet = net.minecraft.world.inventory.InventoryMenu.ARMOR_SLOT_START, splitter = net.minecraft.world.inventory.InventoryMenu.USE_ROW_SLOT_START;
+        c2Client(10, () -> {
+            c2Inventory();
+            var window = Minecraft.getInstance().getWindow();
+            com.mojang.logging.LogUtils.getLogger().info("[Showcase] c2 tooltips: window {}x{}, GUI scale {} (option {}), {}x{} GUI pixels", window.getWidth(),
+                    window.getHeight(), window.getGuiScale(), Minecraft.getInstance().options.guiScale().get(), window.getGuiScaledWidth(), window.getGuiScaledHeight());
+        });
+        c2Client(9, () -> c2HoverSlot(helmet));
+        c2Frame("c2_tooltip_stones", CameraType.FIRST_PERSON);
+        c2Client(9, () -> c2HoverSlot(splitter));
+        c2Frame("c2_tooltip_splitter", CameraType.FIRST_PERSON);
+        c2Client(10, Showcase::c2InventoryShifted);
+        c2Client(9, () -> c2HoverSlot(helmet));
+        c2Frame("c2_tooltip_set", CameraType.FIRST_PERSON);
+        c2Client(10, () -> inGerman(Showcase::c2Inventory));
+        c2Client(9, () -> c2HoverSlot(helmet));
+        c2Frame("c2_tooltip_stones_de", CameraType.FIRST_PERSON);
+        c2Client(9, () -> c2HoverSlot(splitter));
+        c2Frame("c2_tooltip_splitter_de", CameraType.FIRST_PERSON);
+        c2Client(10, () -> {
+            Minecraft.getInstance().setScreen(null);
+            c2LanguageBack();
+            if (c2WindowBefore != null) Minecraft.getInstance().getWindow().setWindowed(c2WindowBefore[0], c2WindowBefore[1]);
+            c2WindowBefore = null;
+        });
+        STEPS.add(new Step(10, p -> {
+            c2PerkStage(p, 10, ItemStack.EMPTY);
+            cmd(p, "effect clear @s");
+            cmd(p, "effect give @s celestialascent:bleeding 30 0 true");
+            cmd(p, "effect give @s celestialascent:armor_broken 30 2 true");
+        }, null, 0, 0, CameraType.FIRST_PERSON));
+        c2Client(10, () -> {
+            c2EffectNames = true;
+            if (c2JeiLoaded()) c2SearchBefore = com.celestialascent.compat.jei.JeiShowcase.search("~");
+            c2Inventory();
+        });
+        c2Client(9, () -> b2bMouse(0, 0));
+        c2Frame("hud_c2_perk_effects", CameraType.FIRST_PERSON);
+        c2Client(5, () -> {
+            Minecraft.getInstance().setScreen(null);
+            c2EffectNames = false;
+            if (c2JeiLoaded() && c2SearchBefore != null) com.celestialascent.compat.jei.JeiShowcase.search(c2SearchBefore);
+            c2SearchBefore = null;
+        });
+    }
+
+    /** Whether the inventory shows its effects with their names (JEI shrinks them to their icons beside its item list). */
+    private static boolean c2EffectNames;
+    /** The search text of JEI's item list before the effects' frame, which empties the list (null outside it). */
+    private static String c2SearchBefore;
+
+    private static boolean c2JeiLoaded() {
+        return net.neoforged.fml.ModList.get().isLoaded("jei");
+    }
+
+    /** After JEI's listener: the effects in full for the frame that shows them. */
+    @SubscribeEvent(priority = net.neoforged.bus.api.EventPriority.LOWEST)
+    public static void showcaseEffects(net.neoforged.neoforge.client.event.ScreenEvent.RenderInventoryMobEffects e) {
+        if (ENABLED && c2EffectNames) e.setCompact(false);
+    }
+
+    /**
+     * Two boots perks and a weapon power by day, from behind the player. Double Jump (Imperial boots at stage V, with
+     * Spring): the jump key pressed on the floor, then again near the top, so the client sends its payload and the server
+     * jumps; the frame near the second jump's top, the feet over a wall of 3 blocks that a single jump with Spring (2.25)
+     * does not clear. Air Step: pushed west off a ledge of 3 blocks without a jump, seen from the side while it hovers past the
+     * edge. The Magma Titan's splitters (three in a sword): a husk struck by a real swing burns, its red flash gone.
+     */
+    private static void c2Moves() {
+        STEPS.add(new Step(20, p -> {
+            c2PerkStage(p, 26, ItemStack.EMPTY);
+            cmd(p, "fill -3 200 -7 3 202 -7 minecraft:polished_andesite");
+            cmd(p, "fill -3 201 -7 3 201 -7 minecraft:smooth_quartz");
+            cmd(p, "tp @s 0.5 200 -5.6 180 26");
+            p.setItemSlot(EquipmentSlot.FEET, c2Built(com.celestialascent.empire.Empire.BOOTS.get(), 5, PerkId.LIGHT_FOOT, PerkId.SPRING, PerkId.STOMPER,
+                    PerkId.DOUBLE_JUMP));
+        }, null, 0, 0, CameraType.THIRD_PERSON_BACK));
+        STEPS.add(new Step(3, p -> client(() -> c2Jump(true)), null, 0, 0, CameraType.THIRD_PERSON_BACK)); // from the floor
+        STEPS.add(new Step(4, p -> client(() -> c2Jump(false)), null, 0, 0, CameraType.THIRD_PERSON_BACK));
+        STEPS.add(new Step(3, p -> client(() -> c2Jump(true)), null, 0, 0, CameraType.THIRD_PERSON_BACK)); // in the air
+        STEPS.add(new Step(3, p -> client(() -> c2Jump(false)), null, 0, 0, CameraType.THIRD_PERSON_BACK));
+        STEPS.add(new Step(1, p -> c2Height(p, "c2_double_jump"), "c2_double_jump", 0, 0, CameraType.THIRD_PERSON_BACK));
+        STEPS.add(new Step(30, p -> {
+            cmd(p, "fill -3 200 -7 3 202 -7 minecraft:air");
+            c2PerkStage(p, 12, ItemStack.EMPTY);
+            cmd(p, "fill 3 200 -9 6 202 -3 minecraft:polished_andesite");
+            p.setItemSlot(EquipmentSlot.FEET, c2Built(com.celestialascent.empire.Empire.BOOTS.get(), 5, PerkId.LIGHT_FOOT, PerkId.SPRING, PerkId.STOMPER,
+                    PerkId.AIR_STEP));
+            cmd(p, "tp @s 3.4 203 -6 180 12");
+        }, null, 0, 0, CameraType.THIRD_PERSON_BACK));
+        STEPS.add(new Step(8, p -> {
+            p.setDeltaMovement(-0.5, 0, 0);
+            p.hurtMarked = true; // the motion goes to the client, which moves the player off the edge
+        }, null, 0, 0, CameraType.THIRD_PERSON_BACK));
+        STEPS.add(new Step(1, p -> c2Height(p, "c2_air_step"), "c2_air_step", 0, 0, CameraType.THIRD_PERSON_BACK));
+        STEPS.add(new Step(20, p -> {
+            cmd(p, "fill 3 200 -9 6 202 -3 minecraft:air");
+            c2PerkStage(p, 20, ItemStack.EMPTY, new double[]{0, -7.7});
+            c2Hold(p, "magma_titan", "magma_titan", "magma_titan");
+        }, null, 0, 0, CameraType.THIRD_PERSON_BACK));
+        STEPS.add(new Step(14, p -> {
+            var husk = c2Nearest(p);
+            if (husk == null) return;
+            p.attack(husk);
+            p.swing(net.minecraft.world.InteractionHand.MAIN_HAND, true);
+            cmd(p, "tp @s 0 200 -6 132 22"); // the view off the struck husk, to the north-west and from above
+        }, null, 0, 0, CameraType.THIRD_PERSON_BACK));
+        c2Frame("c2_magma_fire", CameraType.THIRD_PERSON_BACK);
+    }
+
+    /**
+     * A C2 Codex section's frames: the spread {@code open} opens ({@code shot}), then the {@code more} after it
+     * ({@code shot_next}, {@code shot_next_2}, ...), in German first if {@code german}. Each frame logs the spread it shows
+     * (GuideScreen.showcasePlace), so the counts can be checked against the Codex; every page turn is a step without a shot.
+     */
+    private static void c2Codex(String shot, boolean german, int more, Runnable open) {
+        c2Client(24, () -> {
+            if (german) inGerman(open);
+            else open.run();
+        });
+        STEPS.add(new Step(1, p -> c2Where(shot), shot, 0, 0, CameraType.FIRST_PERSON));
+        for (int k = 1; k <= more; k++) {
+            String next = shot + (k == 1 ? "_next" : "_next_" + k);
+            c2Client(24, () -> {
+                if (Minecraft.getInstance().screen instanceof GuideScreen g) g.keyPressed(org.lwjgl.glfw.GLFW.GLFW_KEY_RIGHT, 0, 0);
+            });
+            STEPS.add(new Step(1, p -> c2Where(next), next, 0, 0, CameraType.FIRST_PERSON));
+        }
+    }
+
+    /** Logs the Codex spread a C2 frame shows, with the language. */
+    private static void c2Where(String shot) {
+        client(() -> com.mojang.logging.LogUtils.getLogger().info("[Showcase] c2 {}: codex {} ({})", shot, GuideScreen.showcasePlace(),
+                Minecraft.getInstance().options.languageCode));
+    }
+
+    /**
+     * JEI's Sockets category (each boss's splitter with its two powers) in English and German, and each item kind's perk
+     * page on its Imperial item, the sword's in German too; the mouse off the page. JEI reads its information pages' text
+     * once, when it starts: a reload of the server's data starts it anew in the language of the moment. Only called with
+     * JEI loaded.
+     */
+    private static void c2Jei() {
+        c2JeiFrame("c2_jei_sockets", com.celestialascent.compat.jei.JeiShowcase::showSockets);
+        for (var kind : com.celestialascent.evolution.perk.PerkKind.values()) c2JeiFrame("c2_jei_perks_" + kind.key(), () -> c2PerkPage(kind));
+        c2Client(20, () -> inGerman(() -> {}));
+        STEPS.add(new Step(60, p -> cmd(p, "reload"), null, 0, 0, CameraType.FIRST_PERSON));
+        c2JeiFrame("c2_jei_sockets_de", com.celestialascent.compat.jei.JeiShowcase::showSockets);
+        c2JeiFrame("c2_jei_perks_sword_de", () -> c2PerkPage(com.celestialascent.evolution.perk.PerkKind.SWORD));
+        c2Client(10, () -> {
+            Minecraft.getInstance().setScreen(null);
+            c2LanguageBack();
+        });
+        STEPS.add(new Step(60, p -> cmd(p, "reload"), null, 0, 0, CameraType.FIRST_PERSON));
+    }
+
+    private static void c2JeiFrame(String shot, Runnable open) {
+        c2Client(20, open);
+        c2Client(19, () -> b2bMouse(0, 0));
+        c2Frame(shot, CameraType.FIRST_PERSON);
+    }
+
+    /** On the client: JEI's information page of a kind's Imperial item. */
+    private static void c2PerkPage(com.celestialascent.evolution.perk.PerkKind kind) {
+        com.celestialascent.compat.jei.JeiShowcase.showInfo(new ItemStack(c2KindItem(kind)));
     }
 
     // ------------------------------------------------------------------ the Storm Titan (Titans lane)

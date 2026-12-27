@@ -5,12 +5,17 @@ import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.economy.CoinTier;
 import com.celestialascent.economy.Economy;
 import com.celestialascent.empire.Empire;
+import com.celestialascent.evolution.build.BuildTexts;
+import com.celestialascent.evolution.perk.PerkId;
+import com.celestialascent.evolution.perk.PerkKind;
+import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.guide.GuideBook.Arg;
 import com.celestialascent.guide.GuideBook.Builder;
 import com.celestialascent.guide.GuideBook.Chapter;
 import com.celestialascent.guide.GuideBook.EntityArg;
 import com.celestialascent.guide.GuideBook.ItemArg;
 import com.celestialascent.guide.GuideBook.KeyArg;
+import com.celestialascent.guide.GuideBook.PerkArg;
 import com.celestialascent.guide.GuideBook.Stack;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
@@ -24,7 +29,7 @@ import java.util.function.Supplier;
 
 /**
  * The codex text. Every number here mirrors the game code (recipes, costs, health, cooldowns);
- * station recipes and crafting ids are checked by GuideTests.
+ * station recipes and crafting ids are checked by GuideTests. The lists of perks and powers are BuildTexts'.
  */
 public final class GuideChapters {
     private GuideChapters() {}
@@ -42,6 +47,17 @@ public final class GuideChapters {
 
     private static Arg e(Supplier<? extends EntityType<?>> type) {
         return new EntityArg(type);
+    }
+
+    /** The ladder's eleven bosses, in BossReference.BOSSES order: the socket powers' paragraphs name them. */
+    private static Arg[] ladder() {
+        return new Arg[]{e(Titans.FROST_TITAN), e(Titans.TIDE_TITAN), e(Titans.STORM_TITAN), e(Titans.MAGMA_TITAN), e(Empire.SENTINEL),
+                e(Empire.COLOSSUS), e(Stars.SERAPH), e(Stars.LEVIATHAN), e(Stars.HERALD), e(Abyss.VOID_SOVEREIGN), e(Ascendant.FIRST_ASCENDANT)};
+    }
+
+    /** A kind's eight perks in stage order: its paragraph names them. */
+    private static Arg[] perks(PerkKind kind) {
+        return PerkId.of(kind).stream().map(PerkArg::new).toArray(Arg[]::new);
     }
 
     private static final Arg ABILITY = new KeyArg("key.celestialascent.ability");
@@ -824,6 +840,70 @@ public final class GuideChapters {
                             "A full set counts as the lowest stage among its four pieces:\n\nTitan: II every element one level higher, III permanent Resistance, IV Titan Stride (a sprinting jump lands with a shockwave of your elements), V Primal Force (%s: all your elements at once).\n\nImperial: II blink 16 blocks every 4 s, III 20 every 3.2 s with a shockwave, IV 24 every 2.55 s, leaving an Afterimage that monsters chase, V 28 every 2.05 s, and %s calls two allied sentinels.\n\nStellar: II Regeneration II at night, III falling stars strike attackers, IV by day too, V the Supernova (%s).\n\nVoid: II dash every 3.2 s, III every 2.55 s, tearing through monsters, IV every 2.05 s, leaving a Void Rift, V every 1.65 s, and the Void Shroud.\n\nAscendant: from II on a farther blink and a faster dash with each stage up to stage V (as the Imperial and Void lines above), III allies near you regenerate, IV the Crown, V the Four Seals.",
                             "Ein volles Set zählt als die niedrigste Stufe seiner vier Teile:\n\nTitan: II jedes Element eine Stufe höher, III dauerhaft Resistenz, IV Titanenschritt (ein Sprintsprung landet mit einer Druckwelle deiner Elemente), V Urgewalt (%s: alle deine Elemente zugleich).\n\nImperial: II Blink 16 Blöcke alle 4 s, III 20 alle 3,2 s mit Druckwelle, IV 24 alle 2,55 s mit einem Nachbild, das Monster jagen, V 28 alle 2,05 s, und %s ruft zwei verbündete Wächter.\n\nStellar: II Regeneration II bei Nacht, III Sternschnuppen treffen Angreifer, IV auch am Tag, V die Supernova (%s).\n\nLeere: II Sprint alle 3,2 s, III alle 2,55 s, reißt Monster mit, IV alle 2,05 s mit einem Leerenriss, V alle 1,65 s, und der Leerenschleier.\n\nAufgestiegen: ab II mit jeder Stufe bis Stufe V ein weiterer Blink und ein schnellerer Sprint (wie in den Zeilen Imperial und Leere oben), III Verbündete in deiner Nähe regenerieren, IV die Krone, V die Vier Siegel.",
                             TOGGLE, TOGGLE, ABILITY)
+                    .tip("builds",
+                            "From stage II on, every stage also brings a perk, and from stage III on a core socket for a boss's Ascension Splitter. The next chapter, Perks & Sockets, has them all.",
+                            "Ab Stufe II bringt jede Stufe auch einen Perk und ab Stufe III einen Kernsockel für den Aufstiegssplitter eines Bosses. Das nächste Kapitel, Perks & Sockel, zeigt sie alle.")
+                    .build(),
+
+            // ------------------------------------------------------------------ perks and sockets
+            chapter("builds", com.celestialascent.boss.ascension.AscensionItems.SPLITTER, "Perks & Sockets", "Perks & Sockel")
+                    .anchor("evolution_perks")
+                    .h("perks", "Perks", "Perks")
+                    .p("perks.text",
+                            "From stage II on, every stage of a piece brings a perk: one of two. The Evolve tab of the station that completes the stage shows both: pick one first (the station waits for it), and change your pick for free until the stage is reached. A perk acts while you wear its piece or, for a weapon or the multitool, while you hold it in your main hand.\n\nIn the Perks tab you choose for free wherever a reached stage has no perk yet (on a piece from before there were perks). Changing a chosen perk costs 1,000 coins at stage II, 5,000 at stage III, 10,000 at stage IV and 50,000 at stage V, paid from the coins you carry or from your bank (one of the two must cover it on its own). Perks and sockets are changed at a station of the piece's own set or at the %s, even while the station's condition is not met.",
+                            "Ab Stufe II bringt jede Stufe eines Teils einen Perk: einen von zweien. Der Tab Entwickeln der Station, an der du die Stufe abschließt, zeigt beide: Wähle zuerst einen (die Station wartet darauf) und ändere deine Wahl kostenlos, bis die Stufe erreicht ist. Ein Perk wirkt, solange du sein Teil trägst; bei Waffen und dem Multiwerkzeug, solange du sie in der Haupthand hältst.\n\nIm Tab Perks wählst du kostenlos, wenn eine erreichte Stufe noch keinen Perk hat (bei einem Teil aus der Zeit vor den Perks). Einen gewählten Perk zu ändern kostet 1.000 Münzen auf Stufe II, 5.000 auf Stufe III, 10.000 auf Stufe IV und 50.000 auf Stufe V, bezahlt mit deinen mitgeführten Münzen oder von deinem Bankguthaben (eins von beiden muss es allein decken). Perks und Sockel änderst du an einer Station des Sets, zu dem das Teil gehört, oder am %s, auch wenn die Bedingung der Station gerade nicht erfüllt ist.",
+                            i(Abyss.ASCENSION_ALTAR))
+                    .h("perks.helmet", "Helmet", "Helm")
+                    .p("perks.helmet.list",
+                            BuildTexts.list(PerkKind.HELMET, BuildTexts.EN), BuildTexts.list(PerkKind.HELMET, BuildTexts.DE),
+                            perks(PerkKind.HELMET))
+                    .h("perks.chestplate", "Chestplate", "Harnisch")
+                    .p("perks.chestplate.list",
+                            BuildTexts.list(PerkKind.CHESTPLATE, BuildTexts.EN), BuildTexts.list(PerkKind.CHESTPLATE, BuildTexts.DE),
+                            perks(PerkKind.CHESTPLATE))
+                    .h("perks.leggings", "Leggings", "Beinschutz")
+                    .p("perks.leggings.list",
+                            BuildTexts.list(PerkKind.LEGGINGS, BuildTexts.EN), BuildTexts.list(PerkKind.LEGGINGS, BuildTexts.DE),
+                            perks(PerkKind.LEGGINGS))
+                    .h("perks.boots", "Boots", "Stiefel")
+                    .p("perks.boots.list",
+                            BuildTexts.list(PerkKind.BOOTS, BuildTexts.EN), BuildTexts.list(PerkKind.BOOTS, BuildTexts.DE),
+                            perks(PerkKind.BOOTS))
+                    .h("perks.sword", "Sword", "Schwert")
+                    .p("perks.sword.list",
+                            BuildTexts.list(PerkKind.SWORD, BuildTexts.EN), BuildTexts.list(PerkKind.SWORD, BuildTexts.DE),
+                            perks(PerkKind.SWORD))
+                    .h("perks.battleaxe", "Battleaxe", "Kampfaxt")
+                    .p("perks.battleaxe.list",
+                            BuildTexts.list(PerkKind.BATTLEAXE, BuildTexts.EN), BuildTexts.list(PerkKind.BATTLEAXE, BuildTexts.DE),
+                            perks(PerkKind.BATTLEAXE))
+                    .h("perks.multitool", "Multitool", "Multiwerkzeug")
+                    .p("perks.multitool.list",
+                            BuildTexts.list(PerkKind.MULTITOOL, BuildTexts.EN), BuildTexts.list(PerkKind.MULTITOOL, BuildTexts.DE),
+                            perks(PerkKind.MULTITOOL))
+                    .tip("perks.lumberjack",
+                            "Lumberjack fells only what grew: with planks, doors, fences, glass, wall torches, lanterns or the like right beside its logs, a trunk counts as built, and Lumberjack leaves it alone. Torches standing on the ground don't matter.",
+                            "Der Perk Baumfäller fällt nur, was gewachsen ist: Stehen Bretter, Türen, Zäune, Glas, Wandfackeln, Laternen oder Ähnliches direkt neben seinen Stämmen, gilt ein Baum als gebaut, und der Perk lässt ihn stehen. Fackeln, die auf dem Boden stehen, stören nicht.")
+                    .anchor("evolution_sockets")
+                    .h("sockets", "Sockets", "Sockel")
+                    .p("sockets.text",
+                            "Stage III opens a core socket, stage IV a second and stage V a third. In the station's Sockets tab, click the empty socket with an %s on the cursor to set it in. Taking it out again costs 10,000 coins (an Ender Aster); you get it back intact.\n\nA boss's splitter gives one power in armor and another in a weapon or the multitool. Armor powers act from every piece you wear, weapon powers only from what you hold in your main hand. Copies add up (three Frost Titan splitters in your armor slow an attacker for 3 s), but the same power counts at most 3 times across all your gear; the tooltip strikes through the copies beyond that, which do nothing. A boss's armor power and its weapon power are two different powers.\n\nUpgrading a piece with perks or splitters into the next set waits for your confirmation at the station: its perks are cleared, and you get its splitters back.",
+                            "Stufe III öffnet einen Kernsockel, Stufe IV einen zweiten und Stufe V einen dritten. Klicke im Tab Sockel der Station mit einem %s am Mauszeiger auf den leeren Sockel, um den Splitter einzusetzen. Ihn wieder herauszunehmen kostet 10.000 Münzen (einen Enderaster); du bekommst ihn unversehrt zurück.\n\nDer Aufstiegssplitter eines Bosses gibt in der Rüstung eine Kraft und in einer Waffe oder dem Multiwerkzeug eine andere. Rüstungskräfte wirken aus jedem Teil, das du trägst, Waffenkräfte nur aus dem, was du in der Haupthand hältst. Gleiche Kräfte addieren sich (drei Aufstiegssplitter des Frosttitanen in deiner Rüstung verlangsamen einen Angreifer 3 s lang), aber dieselbe Kraft zählt in deiner ganzen Ausrüstung höchstens 3-mal; was darüber hinausgeht, bewirkt nichts, und der Tooltip streicht es durch. Die Rüstungskraft und die Waffenkraft eines Bosses sind zwei verschiedene Kräfte.\n\nWertest du ein Teil mit Perks oder Aufstiegssplittern ins nächste Set auf, wartet die Station auf deine Bestätigung: Seine Perks werden gelöscht, seine Aufstiegssplitter bekommst du zurück.",
+                            i(com.celestialascent.boss.ascension.AscensionItems.SPLITTER))
+                    .h("sockets.armor", "On armor", "Auf Rüstung")
+                    .p("sockets.armor.list",
+                            BuildTexts.list(PowerId.Side.ARMOR, BuildTexts.EN), BuildTexts.list(PowerId.Side.ARMOR, BuildTexts.DE),
+                            ladder())
+                    .h("sockets.weapon", "On a weapon", "Auf einer Waffe")
+                    .p("sockets.weapon.list",
+                            BuildTexts.list(PowerId.Side.WEAPON, BuildTexts.EN), BuildTexts.list(PowerId.Side.WEAPON, BuildTexts.DE),
+                            ladder())
+                    .tip("sockets.limits",
+                            "Against a boss or another player, the percentage damage bonuses of all your perks and sockets together add at most +30%%, and their lifesteal heals at most 5%% of the damage you deal.",
+                            "Gegen einen Boss oder einen anderen Spieler bringen die prozentualen Schadensboni all deiner Perks und Sockel zusammen höchstens +30 %%, und ihr Lebensraub heilt höchstens 5 %% des Schadens, den du verursachst.")
+                    .tip("sockets.never",
+                            "Socket powers never slow, blind or push a boss, though their fire and lightning do reach it. And no power dodges what a warning zone has announced: step out of it.",
+                            "Sockelkräfte verlangsamen, blenden oder stoßen einen Boss nie, ihr Feuer und ihre Blitze treffen ihn aber. Und keine Kraft weicht dem aus, was eine Warnzone angekündigt hat: Raus aus der Zone!")
                     .build(),
 
             // ------------------------------------------------------------------ weapons and tools
@@ -872,6 +952,9 @@ public final class GuideChapters {
                     .p("evolution.gains",
                             "Swords and battleaxes gain, at stages II / III / IV / V: Titan +1 / +2 / +3 / +4, Imperial +1 / +2 / +4 / +6, Stellar +1 / +2 / +4 / +5, Void +1 / +2 / +4 / +5, Ascendant +1 / +2 / +3 / +4 damage (the multitool: +1 mining speed a stage); each stage strengthens the ability and changes the weapon's look; at stage V it glows.",
                             "Schwerter und Kampfäxte bekommen auf Stufe II / III / IV / V: Titan +1 / +2 / +3 / +4, Imperial +1 / +2 / +4 / +6, Stellar +1 / +2 / +4 / +5, Leere +1 / +2 / +4 / +5, Aufstieg +1 / +2 / +3 / +4 Schaden (das Multiwerkzeug: +1 Abbautempo je Stufe); jede Stufe stärkt die Fähigkeit und verändert das Aussehen der Waffe; auf Stufe V leuchtet sie.")
+                    .p("evolution.builds",
+                            "Weapons and multitools take perks and core sockets as armor does (see the chapter Perks & Sockets). Their perks and socket powers act while you hold them in your main hand; a splitter gives its weapon power here, not the armor one.",
+                            "Waffen und Multiwerkzeuge haben Perks und Kernsockel wie die Rüstung (siehe das Kapitel Perks & Sockel). Ihre Perks und Sockelkräfte wirken, solange du sie in der Haupthand hältst; ein Aufstiegssplitter gibt hier seine Waffenkraft, nicht die für Rüstung.")
                     .anchor("counters")
                     .h("counters", "Boss weaknesses", "Schwächen der Bosse")
                     .p("counters.text",

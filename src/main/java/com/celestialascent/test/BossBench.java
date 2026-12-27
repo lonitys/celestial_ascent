@@ -47,6 +47,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /**
@@ -289,13 +290,19 @@ public final class BossBench {
      * once one has not ended within {@link #MAX_TICKS}.
      */
     public static void fights(GameTestHelper h, String bossId, String preset, int players, int runs, Consumer<Median> done) {
+        fights(h, bossId, preset, players, runs, (boss, attackers) -> {}, done);
+    }
+
+    /** {@link #fights} that asks {@code ready} at every fight's start, the boss and its attackers prepared: it fails a wrong one there. */
+    static void fights(GameTestHelper h, String bossId, String preset, int players, int runs, BiConsumer<CelestialBoss, List<ServerPlayer>> ready,
+                       Consumer<Median> done) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         Arena arena = new Arena(h, h.absolutePos(AT), CHUNKS);
         List<Result> results = new ArrayList<>();
         Runnable[] next = new Runnable[1];
         next[0] = () -> {
             arena.sweep();
-            new Fight(h, arena, bossId, preset, players, results.size() + 1, r -> {
+            new Fight(h, arena, bossId, preset, players, results.size() + 1, ready, r -> {
                 LOGGER.info(r.line());
                 results.add(r);
                 arena.sweep();
@@ -481,6 +488,7 @@ public final class BossBench {
         private final Arena arena;
         private final String bossId, preset;
         private final int players, run;
+        private final BiConsumer<CelestialBoss, List<ServerPlayer>> prepared;
         private final Consumer<Result> done;
         private final List<ServerPlayer> attackers = new ArrayList<>();
         private CelestialBoss boss;
@@ -505,13 +513,15 @@ public final class BossBench {
         /** The fight's targets besides the boss (BenchCompat.side), or null: its swings go to them first. */
         private BenchCompat.Side side;
 
-        Fight(GameTestHelper h, Arena arena, String bossId, String preset, int players, int run, Consumer<Result> done) {
+        Fight(GameTestHelper h, Arena arena, String bossId, String preset, int players, int run, BiConsumer<CelestialBoss, List<ServerPlayer>> prepared,
+              Consumer<Result> done) {
             this.h = h;
             this.arena = arena;
             this.bossId = bossId;
             this.preset = preset;
             this.players = players;
             this.run = run;
+            this.prepared = prepared;
             this.done = done;
             this.seed = seed(bossId, preset, players, run);
         }
@@ -539,6 +549,7 @@ public final class BossBench {
             place();
             // After the attackers stand, so the boss's first scaling counts them and their gear.
             BenchCompat.prepare(boss, preset);
+            prepared.accept(boss, attackers);
             interval = fullStrengthTicks(attackers.get(0).getAttributeValue(Attributes.ATTACK_SPEED));
             ready = new int[players];
             side = BenchCompat.side(boss, attackers, preset, run);

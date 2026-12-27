@@ -117,7 +117,7 @@ public class ShopStallBlockEntity extends BlockEntity {
             ServerPlayer o = buyer.server.getPlayerList().getPlayer(owner);
             if (o != null) {
                 o.sendSystemMessage(Component.translatable("message.celestialascent.shop_sold",
-                        buyer.getDisplayName(), bundle, t.getHoverName(), Coins.format(price)));
+                        buyer.getDisplayName(), bundle, t.getHoverName(), Coins.format(price, o)));
             }
         }
         buyer.level().playSound(null, worldPosition, SoundEvents.VILLAGER_YES, SoundSource.BLOCKS, 0.6f, 1.2f);

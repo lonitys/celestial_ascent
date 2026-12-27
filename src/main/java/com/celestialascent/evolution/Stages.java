@@ -4,6 +4,8 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.CelestialArmorItem;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.core.CAReg;
+import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.component.DataComponentType;
@@ -81,19 +83,23 @@ public final class Stages {
     }
 
     /**
-     * The stack as the boss gear score sees it (B1 spec §2): at stage I. A stage is earned by kills (resonance, bosses above
-     * all), like the constellations, and climbing the ladder must never make a boss tougher, so nothing a stage adds counts
-     * (the weapons' damage, the armour's armour and toughness, whatever a later stage or another mod's handler reads from
-     * it). The stack itself when it carries no stage, else a copy without it: that covers every stage above I.
+     * The stack as the boss gear score sees it (B1 spec §2): at stage I, without perks or sockets. A stage is earned by kills
+     * (resonance, bosses above all), like the constellations, a perk by the stages, a socket's power by the bosses'
+     * splitters; climbing the ladder must never make a boss tougher, so nothing a stage, a perk or a socket adds counts (the
+     * weapons' damage, the armour's armour and toughness, a perk's health, whatever another handler reads from them). The
+     * stack itself when it carries none of the three, else a copy without them: every stage above I, every perk (a pending
+     * pick on a stage I piece too) and every socket.
      * <p>
-     * The contract for later stages: stage bonuses come from the STAGE component in an ItemAttributeModifierEvent handler
-     * (with ids {@link #isStageModifier} knows), never baked into the stack's ATTRIBUTE_MODIFIERS; otherwise the gear score
-     * would count them. A later copy step (perks, sockets) extends this one function.
+     * The contract: these bonuses come from the STAGE, PERKS and SOCKETS components, through an ItemAttributeModifierEvent
+     * handler or a player-level modifier, with ids {@link #isStageModifier} knows, never baked into the stack's
+     * ATTRIBUTE_MODIFIERS; otherwise the gear score would count them.
      */
     public static ItemStack asFirstStage(ItemStack s) {
-        if (!s.has(STAGE.get())) return s;
+        if (!s.has(STAGE.get()) && !Perks.has(s) && !Sockets.has(s)) return s;
         ItemStack out = s.copy();
         out.remove(STAGE.get());
+        Perks.clear(out);
+        Sockets.clear(out);
         return out;
     }
 
@@ -108,8 +114,9 @@ public final class Stages {
     /**
      * Whether an attribute modifier id is one a stage adds ({@code celestialascent:stage_...}), as
      * {@code Constellations.isModifier} tells the constellations' ids. The boss gear score drops these from a player's own
-     * modifiers even when the item now in the slot no longer provides them (an equipment change applies a tick late). Only
-     * an item's stage gives such an id: a later stage's modifiers keep the prefix.
+     * modifiers even when the item now in the slot no longer provides them (an equipment change applies a tick late). An
+     * item's stage gives such an id, and so does a build (evolution.build.Build.modifierId: a perk's or a socket power's,
+     * on the item or on the player), so the score leaves those out too.
      */
     public static boolean isStageModifier(ResourceLocation id) {
         return id.getNamespace().equals(CelestialAscent.MODID) && id.getPath().startsWith(STAGE_MODIFIER);

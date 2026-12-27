@@ -1159,12 +1159,15 @@ public final class VoidSovereignTests {
 
     /**
      * void_chains: a chained player more than 8 blocks off is yanked back toward the Sovereign and hurt, at most once
-     * every 20 ticks; a chained player who stays within 8 blocks is not hurt. In a batch of its own.
+     * every 20 ticks; a chained player who stays within 8 blocks is not hurt. The chains' ring announced the yank, though
+     * it strikes outside it: a wearer of three Nebula splitters, every roll forced, never dodges one (no mist). In a batch
+     * of its own.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 240, batch = "sovereign_chains_yank")
     public static void chainsYankAStrayBack(GameTestHelper h) {
         ServerPlayer stray = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 6.5));
         ServerPlayer close = Bosses2Tests.survivalPlayer(h, new Vec3(5.5, 2, 9.5));
+        ArmorPowerTests.wearNebula(stray);
         VoidSovereign boss = sovereign(h, AT, 1);
         boss.setNoAi(true);
         target(h, boss, stray);
@@ -1173,6 +1176,7 @@ public final class VoidSovereignTests {
         float[] closeHit = tracker(h, boss, close);
         BossAttack a = boss.attack("void_chains");
         Vec3[] yank = {null};
+        h.onEachTick(() -> ArmorPowerTests.forceDodge(stray)); // for the next tick's blow
         int locked = START + 1 + a.impactTick();
         h.runAfterDelay(START, () -> {
             strayHits.clear();
@@ -1200,6 +1204,10 @@ public final class VoidSovereignTests {
                 h.assertTrue(strayHits.get(k) - strayHits.get(k - 1) >= VoidSovereign.CHAIN_GAP, "yanks at least 20 ticks apart: " + strayHits);
             }
             CoreTests.eq(h, 0f, closeHit[0], "damage to the one who stayed close");
+            stray.invulnerableTime = 0;
+            ArmorPowerTests.forceDodge(stray);
+            h.assertTrue(stray.isInvulnerableTo(boss.damageSources().mobAttack(boss)) && ArmorPowerTests.mists(stray) == 1,
+                    "every yank was announced, so none was dodged; a plain blow there is, with the first mist: " + ArmorPowerTests.mists(stray));
             done(h, boss, stray, close);
             h.succeed();
         });

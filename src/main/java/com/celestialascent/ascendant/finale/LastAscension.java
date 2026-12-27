@@ -135,10 +135,13 @@ public final class LastAscension extends FinaleMoves {
         return out;
     }
 
-    /** A wave with no seal left: away from him, a flier in full, a grounded player made safe (SafePush.of), never down. */
+    /**
+     * A wave with no seal left: away from him, a flier in full (cut by its build alone, SafePush.factored), a grounded
+     * player cut and made safe (SafePush.of), never down.
+     */
     private void push(LivingEntity e) {
         Vec3 away = flat(host.position(), e.position());
-        if (FinaleMotion.aloft(e)) e.setDeltaMovement(away.x * PUSH_AIR, Math.max(e.getDeltaMovement().y, 0.1), away.z * PUSH_AIR);
+        if (FinaleMotion.aloft(e)) e.setDeltaMovement(SafePush.factored(e, new Vec3(away.x * PUSH_AIR, Math.max(e.getDeltaMovement().y, 0.1), away.z * PUSH_AIR)));
         else e.setDeltaMovement(SafePush.of(e, new Vec3(away.x * PUSH_GROUND, LIFT, away.z * PUSH_GROUND)));
         e.hasImpulse = true;
         e.hurtMarked = true;

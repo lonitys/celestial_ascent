@@ -1,5 +1,6 @@
 package com.celestialascent.boss;
 
+import com.celestialascent.evolution.perk.BootsPerks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
@@ -11,25 +12,52 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.FlyingMob;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.control.FlyingMoveControl;
+import net.minecraft.world.entity.animal.Chicken;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.BlockCollisions;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
+import net.minecraft.world.level.block.SlimeBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.world.level.material.FluidState;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForgeMod;
+import org.jetbrains.annotations.Nullable;
+
+import java.util.List;
 
 /**
  * Pushes that never throw anyone off solid ground into the void (the Stars sanctums float over it, the Ender Colossus
  * fights in The End), nor into lava, fire or onto a magma block (the Magma Titan's arena). A push is a velocity set on a
- * living thing; {@link #of} shortens it until it lands on safe ground, {@link #knockback} is vanilla's knockback made
+ * living thing; {@link #pull} shortens it until it lands on safe ground, {@link #knockback} is vanilla's knockback made
  * safe the same way.
+ *
+ * <p>A boss's push is {@link #of}: first cut by the victim's build ({@link #factored}: evolution.build.Build.pushFactor,
+ * Bulwark, Firm Stance, Roots while sneaking, never below half), then made safe by {@link #pull}. A pull (the giant's and
+ * the Void realm's grasp, the Sovereign's chain) and a knockback event's velocity go to {@link #pull} alone: no build cuts
+ * a pull, and the knockback event's own listeners already cut a knockback. A push set on a flier without a safety check
+ * (the First Ascendant's gale and his last wave, aloft) takes {@link #factored} alone; a throw aimed at checked ground (the
+ * Ender Colossus's) checks the ground at its factored reach and is set through {@link #pull}.
+ *
+ * <p>A player's push never makes a hit weaker (ruling B.20): {@link #onTop} adds as much of it as is safe to the motion its
+ * target has, and all of it to one that {@link #flies}, which no push can throw off its ground.
  *
  * <p>Where a push lands follows vanilla's flight (LivingEntity.travel): each tick the thing moves by its velocity, then
  * its vertical speed loses its gravity and keeps {@link #VERTICAL_DRAG} of it, and its horizontal speed keeps
@@ -51,12 +79,24 @@ public final class SafePush {
     public static final double VERTICAL_DRAG = 0.98;
     /** Share of its horizontal speed a living thing in the air keeps each tick. */
     public static final double AIR_DRAG = 0.91;
+    /** Share of its vertical speed a living thing in water keeps each tick (it sinks at a 16th of its gravity). */
+    private static final double WATER_DRAG = 0.8;
+    /** What flowing water adds to the speed of a living thing in it each tick. */
+    private static final double WATER_PUSH = 0.014;
+    /** Share of its falling speed a chicken in the air keeps each tick besides the drag (it flaps). */
+    private static final double CHICKEN_FALL = 0.6;
+    /** How far under the feet vanilla looks for the block whose friction and speed factor count, and for the one that bounces. */
+    private static final double FRICTION_DEPTH = 0.5000001, BOUNCE_DEPTH = 0.2;
+    /** How much smaller than the body the box is that vanilla's fluids ask, on every side. */
+    private static final double FLUID_MARGIN = 1e-3;
     /** Ticks of flight {@link #landing(Vec3, Vec3)} follows at most: one still higher than its launch then lands where it is. */
     public static final int FLIGHT_TICKS = 20;
     /** Ticks of flight {@link #landing(LivingEntity, Vec3)} follows at most (Slow Falling floats down for long). */
     public static final int LONG_FLIGHT_TICKS = 100;
     /** A push lands on ground if there is ground under its landing point at most this many blocks below its launch. */
     public static final int GROUND_DROP = 3;
+    /** Horizontal speed (blocks a tick) below which a living thing on the ground stands still (vanilla drops it to 0). */
+    public static final double REST_SPEED = 0.003;
     /** Shares of a push's horizontal part tried in turn, strongest first; the last is the smallest push there is. */
     private static final double[] SCALES = {1, 0.75, 0.5, 0.3, 0.15};
 
@@ -97,8 +137,23 @@ public final class SafePush {
      */
     public static Vec3 nearLanding(LivingEntity e, Vec3 v) {
         if (!e.onGround()) return landing(e, v);
-        BlockPos below = BlockPos.containing(e.getX(), e.getBoundingBox().minY - 0.5000001, e.getZ());
-        return flight(e, v, e.level().getBlockState(below).getFriction(e.level(), below, e) * AIR_DRAG);
+        return flight(e, v, groundDrag(e, BlockPos.containing(e.getX(), e.getBoundingBox().minY - FRICTION_DEPTH, e.getZ())));
+    }
+
+    /**
+     * The gravity that brings {@code e} down: its gravity attribute's. A player Air Step holds up for a moment
+     * (BootsPerks.hovers) has none, but every push or hit ends the hover (ruling B.31), so it is judged by the gravity it
+     * falls with then. With none its flight would never come down, and a push would pass that lands it in the gap it hovers
+     * over, for ground far behind it. Of a hovering player only the attribute's base value counts: no other modifier on it,
+     * and not the no-gravity flag.
+     */
+    public static double gravity(LivingEntity e) {
+        return BootsPerks.hovers(e) ? e.getAttributeBaseValue(Attributes.GRAVITY) : e.getGravity();
+    }
+
+    /** Share of its horizontal speed {@code e} keeps a tick on the block at {@code below}: that block's friction, times 0.91. */
+    private static double groundDrag(LivingEntity e, BlockPos below) {
+        return e.level().getBlockState(below).getFriction(e.level(), below, e) * AIR_DRAG;
     }
 
     /**
@@ -114,7 +169,7 @@ public final class SafePush {
 
     private static Vec3 flight(LivingEntity e, Vec3 v, double firstDrag) {
         double level = landingLevel(e);
-        double g = e.getGravity(), falling = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
+        double g = gravity(e), falling = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
         double x = e.getX(), y = e.getY(), z = e.getZ(), vx = v.x, vy = v.y, vz = v.z;
         for (int t = 0; t < LONG_FLIGHT_TICKS; t++) {
             double pull = vy <= 0 ? falling : g; // vanilla picks Slow Falling's gravity by the speed it starts the tick with
@@ -160,11 +215,16 @@ public final class SafePush {
      * (water running off an edge) does not decide: what is under it does. Not where the chunk is not loaded.
      */
     public static boolean safeGround(Level level, double x, double z, double y) {
-        int bx = Mth.floor(x), bz = Mth.floor(z), top = Mth.floor(y) + 2, depth = GROUND_DROP + 4;
+        int bx = Mth.floor(x), bz = Mth.floor(z), top = Mth.floor(y) + 2;
         if (!level.hasChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz))) return false;
+        return safeColumn(level, bx, bz, top, top - GROUND_DROP - 3);
+    }
+
+    /** {@link #safeGround}'s look down a column of a loaded chunk, from the block at {@code top} to the one at {@code bottom}. */
+    private static boolean safeColumn(Level level, int bx, int bz, int top, int bottom) {
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos(bx, top, bz);
-        for (int i = 0; i < depth; i++) {
-            p.setY(top - i);
+        for (int y = top; y >= bottom; y--) {
+            p.setY(y);
             if (burns(level, p)) return false;
             FluidState fluid = level.getFluidState(p);
             if (ZoneGround.standable(level, p) || fluid.is(FluidTags.WATER) && fluid.isSource()) return true;
@@ -177,10 +237,18 @@ public final class SafePush {
      * fire, magma, the Sun Herald's sun fire, campfires; datagen's {@code BlockTagGen} fills it), but not an unlit
      * campfire, and any lava fluid.
      */
-    private static boolean burns(BlockGetter level, BlockPos pos) {
+    public static boolean burns(BlockGetter level, BlockPos pos) {
+        return unsafe(level, pos, UNSAFE_LANDING);
+    }
+
+    /**
+     * Whether a block is one of {@code blocks}, a tag of unsafe ones, or any lava fluid; never an unlit campfire. (The Ender
+     * Colossus's dodge asks it with a tag of its own for the spot it steps to, evolution.socket.ArmorPowers.)
+     */
+    public static boolean unsafe(BlockGetter level, BlockPos pos, TagKey<Block> blocks) {
         BlockState state = level.getBlockState(pos);
         if (state.getFluidState().is(FluidTags.LAVA)) return true;
-        if (!state.is(UNSAFE_LANDING)) return false;
+        if (!state.is(blocks)) return false;
         return !(state.getBlock() instanceof CampfireBlock) || state.getValue(CampfireBlock.LIT);
     }
 
@@ -192,28 +260,60 @@ public final class SafePush {
             ResourceLocation.fromNamespaceAndPath(com.celestialascent.CelestialAscent.MODID, "unsafe_landing"));
 
     /**
-     * {@code push} for {@code e}, made safe: unchanged if it lands on safe ground ({@link #landsOnGround(LivingEntity,
-     * Vec3)} for a living thing, {@link #landsOnGround(Level, Vec3, Vec3)} for anything else); else its horizontal part
-     * shortened to the first share that does (3/4, 1/2, 0.3, 0.15); else none at all, so {@code e} only hops. The lift is
-     * kept. Never pushes anyone off solid ground into the void, nor into lava, fire or onto magma.
+     * A boss's push {@code push} for {@code e}, cut by the victim's build ({@link #factored}) and made safe
+     * ({@link #pull}). A pull, and the velocity of a knockback event, go to {@link #pull}: no factor cuts them.
      */
     public static Vec3 of(Entity e, Vec3 push) {
-        for (double s : SCALES) {
-            Vec3 v = s == 1 ? push : new Vec3(push.x * s, push.y, push.z * s);
-            if (e instanceof LivingEntity living ? landsOnGround(living, v) : landsOnGround(e.level(), e.position(), v)) return v;
-        }
-        return new Vec3(0, push.y, 0);
+        return pull(e, factored(e, push));
     }
 
     /**
-     * The velocity vanilla's knockback ({@code LivingEntity.knockback}) would give {@code e}, made safe by {@link #of}:
-     * {@code strength} (a float, as NeoForge's knockback event hands it on) less its knockback resistance, away from the
-     * direction {@code ratioX, ratioZ} (a random one when that is next to nothing), on top of half its velocity, with a
-     * lift (at most 0.4) when it stands on ground. Its velocity unchanged when the resistance takes it all. Fires no event
-     * and sets nothing: a knockback listener cancels the knockback and sets this as the velocity itself (and
-     * {@code hasImpulse}).
+     * A boss's push {@code push} for {@code e}, cut by the victim's build and not made safe: the build's factor
+     * (evolution.build.Build.pushFactor: Bulwark, Firm Stance, Roots while sneaking; at least 0.5; 1 for anything but a
+     * player with one; answers Q3 and Q4, ruling B.17) scales only the push's horizontal change,
+     * {@code cur + (push - cur) * f}, with {@code cur} the velocity {@code e} has. So a push on top of it
+     * ({@code getDeltaMovement().add(...)}) and a velocity set outright shrink alike, and the lift is kept. {@link #of}
+     * makes it safe; a push on a flier (the First Ascendant's aloft pushes) is set as it comes from here.
+     */
+    public static Vec3 factored(Entity e, Vec3 push) {
+        double f = com.celestialascent.evolution.build.Build.pushFactor(e);
+        if (f == 1) return push;
+        Vec3 cur = e.getDeltaMovement();
+        return new Vec3(cur.x + (push.x - cur.x) * f, push.y, cur.z + (push.z - cur.z) * f);
+    }
+
+    /**
+     * {@code v} for {@code e}, made safe: unchanged if it lands on safe ground ({@link #landsOnGround(LivingEntity, Vec3)}
+     * for a living thing, {@link #landsOnGround(Level, Vec3, Vec3)} for anything else); else its horizontal part shortened
+     * to the first share that does (3/4, 1/2, 0.3, 0.15); else none at all, so {@code e} only hops. The lift is kept. It
+     * never pushes anyone off solid ground into the void, nor into lava, fire or onto magma. No build's factor touches it.
+     * It serves a boss's pull (the giant's grasp, the Void realm's grasp, the Sovereign's chain, answer Q4),
+     * {@link #knockback}, whose strength the knockback event's listeners already set, the build's knockback parts among
+     * them, and a throw its boss already cut by the factor and aimed at ground it checked (the Ender Colossus's).
+     */
+    public static Vec3 pull(Entity e, Vec3 v) {
+        for (double s : SCALES) {
+            Vec3 w = s == 1 ? v : new Vec3(v.x * s, v.y, v.z * s);
+            if (e instanceof LivingEntity living ? landsOnGround(living, w) : landsOnGround(e.level(), e.position(), w)) return w;
+        }
+        return new Vec3(0, v.y, 0);
+    }
+
+    /**
+     * The velocity vanilla's knockback ({@code LivingEntity.knockback}) would give {@code e}, made safe by {@link #pull}
+     * (no build's factor: the event's strength already carries the build's knockback parts): {@code strength} (a float,
+     * as NeoForge's knockback event hands it on) less its knockback resistance, away from the direction
+     * {@code ratioX, ratioZ} (a random one when that is next to nothing), on top of half its velocity, with a lift (at
+     * most 0.4) when it stands on ground. Its velocity unchanged when the resistance takes it all. Fires no event and sets
+     * nothing: a knockback listener cancels the knockback and sets this as the velocity itself (and {@code hasImpulse}).
      */
     public static Vec3 knockback(LivingEntity e, double strength, double ratioX, double ratioZ) {
+        if ((float) strength * (1 - e.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE)) <= 0) return e.getDeltaMovement();
+        return pull(e, vanillaKnockback(e, strength, ratioX, ratioZ));
+    }
+
+    /** The velocity vanilla's knockback gives {@code e} ({@link #knockback}), not made safe. */
+    private static Vec3 vanillaKnockback(LivingEntity e, double strength, double ratioX, double ratioZ) {
         strength = (float) strength * (1 - e.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE));
         Vec3 v = e.getDeltaMovement();
         if (strength <= 0) return v;
@@ -221,8 +321,242 @@ public final class SafePush {
             ratioX = (Math.random() - Math.random()) * 0.01;
             ratioZ = (Math.random() - Math.random()) * 0.01;
         }
-        Vec3 away = new Vec3(ratioX, 0, ratioZ).normalize().scale(strength);
-        return of(e, new Vec3(v.x / 2 - away.x, e.onGround() ? Math.min(0.4, v.y / 2 + strength) : v.y, v.z / 2 - away.z));
+        return knocked(e, v, new Vec3(ratioX, 0, ratioZ).normalize().scale(-strength));
+    }
+
+    /** What a knockback of {@code by} (horizontal) makes of {@code e}'s velocity {@code v}: vanilla halves it and lifts one on ground. */
+    private static Vec3 knocked(LivingEntity e, Vec3 v, Vec3 by) {
+        return new Vec3(v.x / 2 + by.x, e.onGround() ? Math.min(0.4, v.y / 2 + by.horizontalDistance()) : v.y, v.z / 2 + by.z);
+    }
+
+    // ---- a player's push
+
+    /**
+     * Whether {@code e} flies, monster or not, so that a push throws it off no ground: a boss in flight
+     * ({@link CelestialBoss#flies}), a {@link FlyingMob} (a Ghast, a Phantom), the Wither, the Ender Dragon, a
+     * Vex (the Void wraiths), a Blaze, one a {@link FlyingMoveControl} moves (the storm wisps, the shield drones, a parrot),
+     * or one that never falls ({@link #falls}). The one list of fliers: the Astral Seraph's weapon power asks it too
+     * (evolution.socket.WeaponPowers.flying).
+     */
+    public static boolean flies(LivingEntity e) {
+        if (e instanceof CelestialBoss boss && boss.flies()) return true;
+        if (e instanceof FlyingMob || e instanceof Vex || e instanceof Blaze || e instanceof WitherBoss || e instanceof EnderDragon) return true;
+        return e instanceof Mob m && m.getMoveControl() instanceof FlyingMoveControl || !falls(e);
+    }
+
+    /**
+     * {@code e}'s velocity with a player's {@code push} on top of it (the Tide weapon power's): all of it on one that
+     * {@link #flies}, with no landing check (over a drop none would ever pass); else the strongest share of the push
+     * (1, 3/4, 1/2, 0.3, 0.15) with which it still lands on safe ground and comes to rest on it ({@link #restsSafe}), its own
+     * velocity untouched; none when no share does. So the push itself sends nothing into the void, lava or fire: not by the
+     * slide after the landing, not into a gap before the wall it runs into, not out from under a low roof. And the hit it
+     * comes with is never made weaker.
+     */
+    public static Vec3 onTop(LivingEntity e, Vec3 push) {
+        Vec3 now = e.getDeltaMovement();
+        return now.add(push.scale(safeShare(e, now, push)));
+    }
+
+    /**
+     * The strength of a knockback event on {@code e} with a player's push of {@code more} on top, as much of it as
+     * {@link #onTop} would add to the velocity the plain {@code strength} gives: for a target whose velocity must come with
+     * the knockback itself (a player's; its resistance then cuts the push as well).
+     */
+    public static float strengthOnTop(LivingEntity e, float strength, double more, double ratioX, double ratioZ) {
+        Vec3 plain = vanillaKnockback(e, strength, ratioX, ratioZ);
+        Vec3 pushed = vanillaKnockback(e, strength + more, ratioX, ratioZ);
+        return (float) (strength + more * safeShare(e, plain, pushed.subtract(plain)));
+    }
+
+    /**
+     * {@code e}'s velocity with the push taken out of the knockback it has just had: {@code before} is its velocity before
+     * that knockback, {@code share} the push's share of the event's strength. Whatever cut the strength after the push joined
+     * it (the target's build, its resistance) cut both alike. Unchanged if the knockback moved nothing.
+     */
+    public static Vec3 withoutPush(LivingEntity e, Vec3 before, double share) {
+        Vec3 now = e.getDeltaMovement();
+        return now.equals(before) ? now : knocked(e, before, new Vec3(now.x - before.x / 2, 0, now.z - before.z / 2).scale(1 - share));
+    }
+
+    /** The share of {@code push} that goes on top of {@code e}'s velocity {@code now} ({@link #onTop}): 0 to 1. */
+    private static double safeShare(LivingEntity e, Vec3 now, Vec3 push) {
+        if (flies(e)) return 1;
+        for (double s : SCALES) {
+            Vec3 v = now.add(push.scale(s));
+            if (landsOnGround(e, v) && restsSafe(e, v)) return s;
+        }
+        return 0;
+    }
+
+    /**
+     * Whether {@code e} with the velocity {@code v} comes to rest on safe ground: its own body followed tick by tick as
+     * vanilla moves it ({@link #moved}: a wall behind a gap, a low roof and a step stop it or lift it as they really would),
+     * its flight and then its slide. A strong push slides about 2 blocks after its landing, on ice many more
+     * ({@link #groundDrag}), on soul sand and honey hardly at all ({@link #blockSpeed}); slime and beds throw it up again
+     * ({@link #bounce}). All three are those of the block that carries it ({@link #support}), which at an edge is another than
+     * the one under its middle. Water keeps the water's share of its speed ({@link #waterFriction}) and a current carries it
+     * on ({@link #current}) as soon as its box is in it; a chicken comes down slower ({@link #CHICKEN_FALL}).
+     *
+     * <p>Every tick it touches the ground, or is no higher than the ground it last stood on, there must be safe ground under its
+     * middle at most {@link #GROUND_DROP} blocks below that ({@link #carries}); where the ground steps down it falls on to
+     * the lower one. Its box must never be in lava ({@link #fluidIn}), whatever carries it: off a low shore (soul sand, a slab)
+     * its edge would reach into it. One that is not at rest after {@link #LONG_FLIGHT_TICKS} ticks is judged where it is.
+     *
+     * <p>Left out, as rare: other entities in its way, Levitation, cobwebs, ladders, and a spider that climbs the wall it is
+     * pushed against.
+     */
+    private static boolean restsSafe(LivingEntity e, Vec3 v) {
+        Level level = e.level();
+        double floor = landingLevel(e);
+        double g = gravity(e), falling = e.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
+        double vx = v.x, vy = v.y, vz = v.z;
+        AABB body = e.getBoundingBox();
+        boolean ground = e.onGround();
+        BlockPos on = e.mainSupportingBlockPos.orElse(e.blockPosition());
+        TagKey<Fluid> in = fluidIn(level, body);
+        for (int t = 0; t < LONG_FLIGHT_TICKS; t++) {
+            Vec3 at = body.getBottomCenter();
+            boolean water = in == FluidTags.WATER;
+            double pull = vy <= 0 ? falling : g, drag = water ? waterFriction(e, ground) : ground ? groundDrag(e, under(on, at, FRICTION_DEPTH)) : AIR_DRAG;
+            Vec3 speed = water ? current(e, body).add(vx, vy, vz) : new Vec3(vx, vy, vz), way = moved(e, body, speed, ground);
+            body = body.move(way);
+            in = fluidIn(level, body);
+            if (in == FluidTags.LAVA) return false;
+            at = body.getBottomCenter();
+            ground = speed.y < 0 && way.y > speed.y;
+            on = ground ? support(e, body, way) : BlockPos.containing(at);
+            drag *= blockSpeed(e, on, at);
+            vx = way.x == speed.x ? speed.x * drag : 0;
+            vy = way.y == speed.y ? speed.y : ground ? -speed.y * bounce(e, on, at) : 0;
+            vz = way.z == speed.z ? speed.z * drag : 0;
+            vy = water ? vy * WATER_DRAG - pull / 16 : (vy - pull) * VERTICAL_DRAG;
+            if (e instanceof Chicken && !ground && vy < 0) vy *= CHICKEN_FALL;
+            if (water) floor = at.y;
+            if (!ground && at.y > floor) continue;
+            if (!carries(level, at, floor)) return false;
+            if (!ground) continue;
+            floor = at.y;
+            if (vx * vx + vz * vz < REST_SPEED * REST_SPEED) return true;
+        }
+        return carries(level, body.getBottomCenter(), floor);
+    }
+
+    /**
+     * How far {@code e} gets in a tick with its body at {@code body} and the velocity {@code v}, as vanilla's move has it
+     * (Entity.collide): up to the blocks in its way, and from the ground, or coming down on it, over what is no higher than its
+     * step. Blocks alone, no entities.
+     */
+    private static Vec3 moved(LivingEntity e, AABB body, Vec3 v, boolean ground) {
+        Vec3 way = Entity.collideBoundingBox(e, v, body, e.level(), List.of());
+        boolean lands = v.y < 0 && way.y > v.y;
+        if (way.x == v.x && way.z == v.z || !ground && !lands) return way;
+        double down = lands ? way.y : 0;
+        AABB from = body.move(0, down, 0);
+        double up = Entity.collideBoundingBox(e, new Vec3(0, e.maxUpStep(), 0), from, e.level(), List.of()).y;
+        Vec3 over = Entity.collideBoundingBox(e, new Vec3(v.x, 0, v.z), from.move(0, up, 0), e.level(), List.of());
+        if (over.horizontalDistanceSqr() <= way.horizontalDistanceSqr()) return way;
+        double back = Entity.collideBoundingBox(e, new Vec3(0, -up, 0), from.move(over.x, up, over.z), e.level(), List.of()).y;
+        return new Vec3(over.x, down + up + back, over.z);
+    }
+
+    /**
+     * Whether safe ground carries one whose feet's middle is {@code at}: down its column from its feet, never from over them
+     * (as {@link #safeGround} looks, which takes a low roof over a gap for ground), to {@link #GROUND_DROP} blocks below
+     * {@code floor}, the first block that matters is one it can stand on or a water source, not one that {@link #burns}.
+     */
+    private static boolean carries(Level level, Vec3 at, double floor) {
+        int bx = Mth.floor(at.x), bz = Mth.floor(at.z);
+        return level.hasChunk(SectionPos.blockToSectionCoord(bx), SectionPos.blockToSectionCoord(bz))
+                && safeColumn(level, bx, bz, Mth.floor(at.y + 1e-3), Mth.floor(floor + 1e-3) - GROUND_DROP - 1);
+    }
+
+    /** The blocks the box of {@code body} reaches into, from its feet to its head, as vanilla's fluids ask it. */
+    private static Iterable<BlockPos> inside(AABB body) {
+        AABB box = body.deflate(FLUID_MARGIN);
+        return BlockPos.betweenClosed(BlockPos.containing(box.minX, box.minY, box.minZ), BlockPos.containing(box.maxX, box.maxY, box.maxZ));
+    }
+
+    /** The fluid of the block at {@code p}, empty where its surface is under the feet of {@code body}. */
+    private static FluidState fluidAt(Level level, BlockPos p, AABB body) {
+        FluidState fluid = level.getFluidState(p);
+        return fluid.isEmpty() || p.getY() + fluid.getHeight(level, p) >= body.minY + FLUID_MARGIN ? fluid : Fluids.EMPTY.defaultFluidState();
+    }
+
+    /** What {@code body} is in as vanilla has it, with any part of its box and not its middle alone: lava, else water, else null. */
+    private static @Nullable TagKey<Fluid> fluidIn(Level level, AABB body) {
+        TagKey<Fluid> in = null;
+        for (BlockPos p : inside(body)) {
+            FluidState fluid = fluidAt(level, p, body);
+            if (fluid.is(FluidTags.LAVA)) return FluidTags.LAVA;
+            if (fluid.is(FluidTags.WATER)) in = FluidTags.WATER;
+        }
+        return in;
+    }
+
+    /** What a tick in the water {@code body} is in adds to {@code e}'s velocity: vanilla's push the way it flows. */
+    private static Vec3 current(LivingEntity e, AABB body) {
+        if (!e.isPushedByFluid()) return Vec3.ZERO;
+        Vec3 flow = Vec3.ZERO;
+        for (BlockPos p : inside(body)) {
+            FluidState fluid = fluidAt(e.level(), p, body);
+            if (fluid.is(FluidTags.WATER)) flow = flow.add(fluid.getFlow(e.level(), p));
+        }
+        return flow.normalize().scale(WATER_PUSH);
+    }
+
+    /**
+     * The block that carries {@code e} on the ground with its body at {@code body}, moved there by {@code way}, as vanilla picks
+     * it (Entity.checkSupportingBlock): of the blocks under its sole the nearest to its middle; with none (it has just left an
+     * edge), of those under the sole before that move; else the one at its middle.
+     */
+    private static BlockPos support(LivingEntity e, AABB body, Vec3 way) {
+        Vec3 at = body.getBottomCenter();
+        AABB sole = new AABB(body.minX, body.minY - 1e-6, body.minZ, body.maxX, body.minY, body.maxZ);
+        BlockPos on = nearest(e, sole, at);
+        if (on == null) on = nearest(e, sole.move(-way.x, 0, -way.z), at);
+        return on == null ? BlockPos.containing(at) : on;
+    }
+
+    /** The block {@code e} would collide with in {@code box} whose middle is nearest to {@code at}, or null (CollisionGetter.findSupportingBlock). */
+    private static @Nullable BlockPos nearest(LivingEntity e, AABB box, Vec3 at) {
+        BlockPos nearest = null;
+        double least = Double.MAX_VALUE;
+        for (BlockCollisions<BlockPos> hit = new BlockCollisions<>(e.level(), e, box, false, (p, shape) -> p); hit.hasNext(); ) {
+            BlockPos p = hit.next();
+            double d = p.distToCenterSqr(at);
+            if (d < least || d == least && (nearest == null || nearest.compareTo(p) < 0)) {
+                nearest = p.immutable();
+                least = d;
+            }
+        }
+        return nearest;
+    }
+
+    /** The block {@code depth} under the feet at {@code at}, in the column of the block {@code on} that carries them. */
+    private static BlockPos under(BlockPos on, Vec3 at, double depth) {
+        return on.atY(Mth.floor(at.y - depth));
+    }
+
+    /**
+     * The share of its speed across that the block {@code e} is in at {@code at}, or the one that carries it ({@code on}),
+     * leaves it besides the friction (vanilla's block speed factor: 0.4 on soul sand and honey, 1 on most blocks and in
+     * water; Soul Speed brings it back to 1).
+     */
+    private static double blockSpeed(LivingEntity e, BlockPos on, Vec3 at) {
+        BlockState in = e.level().getBlockState(BlockPos.containing(at));
+        float f = in.getBlock().getSpeedFactor();
+        if (f == 1 && !in.is(Blocks.WATER)) f = e.level().getBlockState(under(on, at, FRICTION_DEPTH)).getBlock().getSpeedFactor();
+        return f == 1 ? 1 : Mth.lerp(e.getAttributeValue(Attributes.MOVEMENT_EFFICIENCY), f, 1);
+    }
+
+    /**
+     * The share of its falling speed the block that carries {@code e} ({@code on}) throws it up again with, as vanilla has it
+     * for a living thing: slime all of it, a bed 0.66, any other block nothing; nothing for one that sneaks.
+     */
+    private static double bounce(LivingEntity e, BlockPos on, Vec3 at) {
+        if (e.isSuppressingBounce()) return 0;
+        Block under = e.level().getBlockState(under(on, at, BOUNCE_DEPTH)).getBlock();
+        return under instanceof SlimeBlock ? 1 : under instanceof BedBlock ? 0.66 : 0;
     }
 
     // ---- a fall from the sky: all the way down
@@ -233,7 +567,7 @@ public final class SafePush {
      * never lands either: a safe descent ({@link BossAi#groundTarget}) is never started for it.
      */
     public static boolean falls(LivingEntity e) {
-        return e.getGravity() > 0 && !(e instanceof FlyingMob);
+        return gravity(e) > 0 && !(e instanceof FlyingMob);
     }
 
     /** Ticks of a fall {@link #descent} follows at most: a minute (Slow Falling floats down from the build limit in less). */
@@ -267,10 +601,9 @@ public final class SafePush {
      * can stand on or a water source is where it comes down; lava, fire or a magma block is not safe, nor is falling out
      * of the world (the void), nor still falling after {@link #DESCENT_TICKS} ticks, nor an unloaded chunk.
      */
-    @org.jetbrains.annotations.Nullable
-    public static Vec3 descent(LivingEntity e, Vec3 v, boolean slowFalling) {
+    public static @Nullable Vec3 descent(LivingEntity e, Vec3 v, boolean slowFalling) {
         Level level = e.level();
-        double g = e.getGravity(), falling = slowFalling ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
+        double g = gravity(e), falling = slowFalling ? Math.min(g, SLOW_FALLING_GRAVITY) : g;
         double x = e.getX(), y = e.getY(), z = e.getZ(), vx = v.x, vy = v.y, vz = v.z;
         BlockPos.MutableBlockPos p = new BlockPos.MutableBlockPos();
         for (int t = 0; t < DESCENT_TICKS; t++) {
@@ -393,11 +726,7 @@ public final class SafePush {
      * ice), in the air 0.91.
      */
     public static double pullFriction(LivingEntity victim) {
-        if (victim.isInWater()) {
-            if (victim.hasEffect(MobEffects.DOLPHINS_GRACE)) return 0.96F;
-            float f = victim.isSprinting() ? 0.9F : 0.8F, efficiency = waterEfficiency(victim);
-            return efficiency > 0 ? f + (0.54600006F - f) * efficiency : f;
-        }
+        if (victim.isInWater()) return waterFriction(victim, victim.onGround());
         if (victim.isInLava()) return 0.5;
         if (victim.isFallFlying()) return 0.99F;
         if (victim.onGround()) return blockFriction(victim) * 0.91F;
@@ -444,7 +773,7 @@ public final class SafePush {
         float input = 0.98F;
         double speed = walk(victim) * (sprint ? 1 + SPRINT_SHARE : 1);
         if (victim.isInWater()) {
-            float push = 0.02F, efficiency = waterEfficiency(victim);
+            float push = 0.02F, efficiency = waterEfficiency(victim, victim.onGround());
             if (efficiency > 0) push += (float) ((speed - push) * efficiency);
             AttributeInstance swim = victim.getAttribute(NeoForgeMod.SWIM_SPEED);
             return push * (swim == null ? 1 : swim.getValue()) * input;
@@ -462,6 +791,13 @@ public final class SafePush {
         return 0.02F * input;
     }
 
+    /** {@link #pullFriction} in water, standing on its ground ({@code ground}) or not. */
+    private static double waterFriction(LivingEntity victim, boolean ground) {
+        if (victim.hasEffect(MobEffects.DOLPHINS_GRACE)) return 0.96F;
+        float f = victim.isSprinting() ? 0.9F : 0.8F, efficiency = waterEfficiency(victim, ground);
+        return efficiency > 0 ? f + (0.54600006F - f) * efficiency : f;
+    }
+
     /** The friction of the block under {@code victim} that moves it (vanilla's choice of block). */
     private static float blockFriction(LivingEntity victim) {
         BlockPos below = victim.getBlockPosBelowThatAffectsMyMovement();
@@ -469,9 +805,9 @@ public final class SafePush {
     }
 
     /** Its water movement efficiency (Depth Strider), halved off the ground, as vanilla's swim takes it. */
-    private static float waterEfficiency(LivingEntity victim) {
+    private static float waterEfficiency(LivingEntity victim, boolean ground) {
         float efficiency = (float) victim.getAttributeValue(Attributes.WATER_MOVEMENT_EFFICIENCY);
-        return victim.onGround() ? efficiency : efficiency * 0.5F;
+        return ground ? efficiency : efficiency * 0.5F;
     }
 
     /** Its movement speed without the sprint's share: its walk. */

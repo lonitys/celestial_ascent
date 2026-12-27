@@ -26,6 +26,9 @@ public abstract class FlyingBoss extends CelestialBoss {
     protected double flySpeed() { return 0.45; }
 
     @Override
+    public boolean flies() { return true; }
+
+    @Override
     protected boolean canFlyToTarget() { return true; }
 
     @Override

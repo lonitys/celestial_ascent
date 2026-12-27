@@ -15,11 +15,16 @@ import com.celestialascent.boss.difficulty.Preset;
 import com.celestialascent.empire.EnderColossus;
 import com.celestialascent.empire.HealingCrystal;
 import com.celestialascent.empire.SentinelConstruct;
+import com.celestialascent.evolution.perk.PerkKind;
+import com.celestialascent.evolution.perk.PerkOption;
+import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.stars.AstralSeraph;
 import com.celestialascent.titans.Element;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -43,7 +48,8 @@ import java.util.regex.Pattern;
  * hurt, the chores a group does in a real fight, and what the bench reads of B1 (the safety net, staggers, the gear
  * scaling). Everything {@link BossBench}, {@link BenchGear}, {@link BenchTests} and {@code BossReference} need that 1.1.0
  * lacks or has otherwise is here: the bench's 1.1.0 copy swaps this file for its own in the old code, the rest compiles there as it is
- * (its copy answers {@link #side} with null: no boss of 1.1.0 has targets besides itself).
+ * (its copy answers {@link #side} with null: no boss of 1.1.0 has targets besides itself). The tier bench's reference
+ * build of C2 ({@link #buildPreset}, {@link #buildGear}) lives here too, so those four files stay free of perks and sockets.
  */
 final class BenchCompat {
     private BenchCompat() {}
@@ -72,6 +78,24 @@ final class BenchCompat {
         return m.matches() ? AscensionTier.of(Integer.parseInt(m.group(2))) : null;
     }
 
+    /** The mark of the tier bench's reference build (C2): a tier preset, then this ({@link #buildPreset}). */
+    static final String BUILD_MARK = "_build";
+
+    /** Standard at a tier with gear at its stage and the reference build on it ({@link #buildGear}): {@code "standard_t5_build"}. */
+    static String buildPreset(AscensionTier t) {
+        return tierPreset(t) + BUILD_MARK;
+    }
+
+    /** Whether a preset asks for the reference build: a whole tier preset, then {@link #BUILD_MARK}. */
+    static boolean isBuild(String preset) {
+        return preset.endsWith(BUILD_MARK) && tierOf(withoutBuild(preset)) != null;
+    }
+
+    /** The preset without its build mark (any other name as it is). */
+    static String withoutBuild(String preset) {
+        return preset.endsWith(BUILD_MARK) ? preset.substring(0, preset.length() - BUILD_MARK.length()) : preset;
+    }
+
     /**
      * After the attackers stand: no intro, and the preset, which rescales at once (players and their gear). Only this boss
      * gets the bench's preset: the Ender Colossus's guards are bosses of their own type and take their tuning from the
@@ -80,17 +104,23 @@ final class BenchCompat {
      * ({@link AscensionBenchTests#gearStage}); a titan's row first changes into Titan gear of a neutral element
      * ({@link #titanGear}, C1). The stages stay out of the gear score, so they leave the boss's gear scaling as it is; the
      * Titan gear itself is scored as any gear (a titan sword over a row's netherite raises the boss's health a little).
+     * The build preset ({@link #buildPreset}, C2) then puts the reference build on that gear ({@link #buildGear}), which
+     * the gear score leaves out as well.
      */
     static void prepare(CelestialBoss boss, String preset) {
         boss.skipIntro();
+        boolean build = isBuild(preset);
+        if (build) preset = withoutBuild(preset);
         AscensionTier tier = tierOf(preset);
         if (tier != null) {
             int stage = AscensionBenchTests.gearStage(tier);
-            Element neutral = neutralElement(boss.bossId().getPath());
+            String path = boss.bossId().getPath();
+            Element neutral = neutralElement(path);
             for (Player p : boss.participants()) {
                 if (!(p instanceof ServerPlayer sp)) continue;
-                if (neutral != null) titanGear(sp, BossReference.row(boss.bossId().getPath()), neutral);
+                if (neutral != null) titanGear(sp, BossReference.row(path), neutral);
                 stageGear(sp, stage);
+                if (build) buildGear(sp, buildSplitter(path));
             }
             boss.setAscensionTier(tier);
             preset = preset.substring(0, preset.lastIndexOf(TIER_MARK)); // the name ends in the mark and one digit
@@ -141,6 +171,44 @@ final class BenchCompat {
         for (int i = 0; i < 9; i++) {
             ItemStack s = p.getInventory().getItem(i);
             if (ArmorStages.evolves(s)) s.set(ArmorStages.STAGE.get(), stage);
+        }
+        BenchGear.applyEquipment(p);
+    }
+
+    /**
+     * The splitter of a row's reference build (C2, decision K.2): the Frost and Magma Titans' rows (tide gear) the Tide
+     * Titan's, the Tide and Storm Titans' (frost gear) and the Sentinel Construct's and Ender Colossus's (Titan gear,
+     * frost weapons) the Frost Titan's, the Imperial rows' (Seraph, Leviathan, Herald) the Sentinel Construct's, the Void
+     * Sovereign's (Stellar) the Astral Seraph's, the First Ascendant's his own.
+     */
+    static ResourceLocation buildSplitter(String boss) {
+        String splitter = switch (boss) {
+            case "frost_titan", "magma_titan" -> "tide_titan";
+            case "tide_titan", "storm_titan", "sentinel_construct", "ender_colossus" -> "frost_titan";
+            case "astral_seraph", "nebula_leviathan", "sun_herald" -> "sentinel_construct";
+            case "void_sovereign" -> "astral_seraph";
+            case "first_ascendant" -> "first_ascendant";
+            default -> throw new IllegalArgumentException("no bench row for " + boss);
+        };
+        return Sockets.id(splitter);
+    }
+
+    /**
+     * C2's reference build on a tier attacker (decision K.2), after its stage ({@link #stageGear}): every evolving piece it
+     * wears and the weapon it holds (the row's sword, hotbar slot 0) get the A perk of every stage they have reached (II to
+     * their stage) and {@code splitter}'s splitter in every socket their stage opens (1, 2, 3 at stages III, IV, V); the
+     * rest of the hotbar (the battleaxe) stays without, since only the held weapon acts. Then the equipment again: the
+     * build's item modifiers (item-kind ids), and its player modifiers with the set bonuses ({@link #syncBonuses},
+     * player-kind ids).
+     */
+    static void buildGear(ServerPlayer p, ResourceLocation splitter) {
+        List<ItemStack> pieces = new ArrayList<>();
+        for (EquipmentSlot slot : List.of(EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET)) pieces.add(p.getItemBySlot(slot));
+        pieces.add(p.getMainHandItem());
+        for (ItemStack s : pieces) {
+            if (!ArmorStages.evolves(s) || PerkKind.of(s) == null) continue;
+            for (int stage = Perks.FIRST_STAGE; stage <= ArmorStages.stage(s); stage++) Perks.set(s, stage, PerkOption.A);
+            for (int free = Sockets.free(s); free > 0; free--) Sockets.insert(s, splitter);
         }
         BenchGear.applyEquipment(p);
     }
@@ -205,7 +273,11 @@ final class BenchCompat {
         FailedTestCleanup.holdGround(h, area);
     }
 
-    /** A full armor set's bonuses on, every other set's off, as ArmorSets' player tick does ({@link BenchGear#applyEquipment}). */
+    /**
+     * A full armor set's bonuses on, every other set's off, as ArmorSets' player tick does ({@link BenchGear#applyEquipment});
+     * with them a build's player modifiers (ArmorSets.syncBonuses runs Build.syncPlayer, under the player-kind ids
+     * Build.playerModifierId: the capped armour powers' health and speed), so the attackers, which never tick, have them.
+     */
     static void syncBonuses(ServerPlayer p) {
         ArmorSets.syncBonuses(p);
     }
