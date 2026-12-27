@@ -11,6 +11,7 @@ import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
@@ -309,15 +310,19 @@ public final class WeaponAbilities {
 
     // ------------------------------------------------------------------ multitool
 
-    /** Ore positions that glow right now, with the tick their glow ends (one glow per ore). */
-    private static final Map<BlockPos, Long> GLOWING = new HashMap<>();
+    /** An ore's glow: the tick it ends, and its copy's entity id (not the entity: its level may be unloaded before that). */
+    private record Glow(long end, int copy) {}
+
+    /** The ores that glow right now (one glow per ore). */
+    private static final Map<GlobalPos, Glow> GLOWING = new HashMap<>();
 
     /**
      * A block a multitool broke: ore resonance for every ore (one of an area's, a vein's or a tree's too); then, for the
      * block the player mined itself (not one of a multi-block break's, MultiBreak.nested), the blocks it mines besides: a
      * perk's (evolution.perk.MultitoolPerks.moreBlocks: a vein, a tree it fells, Tunneler's wider area; never for a machine's
      * FakePlayer, which has no build), else the 3x3 when it is switched on; last the ore sense, so that no ore it mined
-     * itself glows on in the hole. A wrong tool mines nothing besides, and its ore sense works.
+     * itself glows on in the hole. A wrong tool mines nothing besides, and its ore sense works. An ore that glows from an
+     * earlier break loses its glow as it goes, whatever tool the player mines it with ({@link #unlight}).
      * Which blocks those are is decided once, here, from the world as it is before the first of them goes, and this is the
      * only listener that mines any. A second one would judge a world the first has mined already (a build whose only plank
      * the 3x3 took looks like a tree), and which of two runs first differs between a jar and the dev folder.
@@ -327,6 +332,7 @@ public final class WeaponAbilities {
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void broke(BlockEvent.BreakEvent e) {
         if (e.isCanceled() || !(e.getPlayer() instanceof ServerPlayer p) || !(e.getLevel() instanceof ServerLevel level)) return;
+        unlight(level, e.getPos());
         ItemStack tool = p.getMainHandItem();
         CelestialWeapon w = CelestialWeapon.of(tool);
         if (w == null || w.kind() != WeaponKind.MULTITOOL) return;
@@ -352,17 +358,24 @@ public final class WeaponAbilities {
     /** Every ore within the radius glows through walls for 5 seconds (block display copies with an outline). */
     static void senseOres(ServerLevel level, BlockPos center, int radius) {
         long now = level.getGameTime();
-        GLOWING.values().removeIf(end -> end <= now);
+        GLOWING.values().removeIf(glow -> glow.end() <= now);
         int shown = 0;
         for (BlockPos pos : BlockPos.betweenClosed(center.offset(-radius, -radius, -radius), center.offset(radius, radius, radius))) {
             if (pos.equals(center) || pos.distSqr(center) > (double) radius * radius) continue;
             BlockState s = level.getBlockState(pos);
-            if (!s.is(Tags.Blocks.ORES) || GLOWING.containsKey(pos)) continue;
-            BlockPos at = pos.immutable();
-            GLOWING.put(at, now + ORE_GLOW_TICKS);
-            Fx.glowBlock(level, at, s, oreColor(s), ORE_GLOW_TICKS);
+            if (!s.is(Tags.Blocks.ORES)) continue;
+            GlobalPos at = GlobalPos.of(level.dimension(), pos.immutable());
+            if (GLOWING.containsKey(at)) continue;
+            GLOWING.put(at, new Glow(now + ORE_GLOW_TICKS, Fx.glowBlock(level, at.pos(), s, oreColor(s), ORE_GLOW_TICKS).getId()));
             if (++shown >= 128) break;
         }
+    }
+
+    /** The glow of an ore that goes ends with it: its copy would hang in the hole for the rest of its 5 seconds. */
+    private static void unlight(ServerLevel level, BlockPos pos) {
+        Glow glow = GLOWING.isEmpty() ? null : GLOWING.remove(GlobalPos.of(level.dimension(), pos));
+        Entity copy = glow == null ? null : level.getEntity(glow.copy());
+        if (copy != null) copy.discard();
     }
 
     /** Outline colour of an ore: the colour of what it drops. */

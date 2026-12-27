@@ -29,6 +29,7 @@ import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.Weapons;
 import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
@@ -41,12 +42,14 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -59,6 +62,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Queue;
@@ -129,12 +133,13 @@ public final class WeaponPowerTests {
      * speed, 0.98 of it a tick). The push never makes the hit weaker (ruling B.20): a Vex high over the ground takes it
      * whole, a husk at a ledge keeps the plain knockback and gains nothing, one with less room gains the share that fits.
      * Judged where the target comes to rest, not where it first touches the ground: a husk hit in the air slides on, on ice
-     * far, and none slides over an edge ({@link #slidesStaySafe} with Slow Falling and a step down).
+     * far, and none slides over an edge ({@link #slidesStaySafe} with Slow Falling and a step down); and followed as it really
+     * moves, so none falls into a gap before a wall, or off what bounces, brakes or carries it ({@link #ROWS}).
      * On a player the push comes in the hit's own knockback: one motion packet, the plain one's or stronger, and none after
      * it; at a ledge the plain one. A sprint hit's second knockback carries it whole ({@link #tideSprints}). The on-hit
      * powers act on a player as on a monster.
      */
-    @GameTest(template = CoreTests.FLOOR, batch = POWERS)
+    @GameTest(template = CoreTests.FLOOR, batch = POWERS, timeoutTicks = 140)
     public static void tideWeaponPushesWithAWave(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 4.5));
         ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 10.5));
@@ -152,6 +157,7 @@ public final class WeaponPowerTests {
             for (int i = 0; i < 4; i++) for (ServerPlayer x : new ServerPlayer[]{by[i], struck[i]}) if (x != null) CoreTests.removePlayers(h, x);
         };
         List<List<Vec3>> sent = new ArrayList<>();
+        List<Husk> onRows = rows(h);
         try {
             // 7 up: under the test's barrier roof, the floor too far below to land on
             for (int z : new int[]{4, 10}) h.setBlock(new BlockPos(8, 6, z), Blocks.STONE);
@@ -160,7 +166,7 @@ public final class WeaponPowerTests {
             ledge.moveTo(edge.x, edge.y, edge.z);
             ledgePlain.moveTo(edgePlain.x, edgePlain.y, edgePlain.z);
             narrow.moveTo(strip.x, strip.y, strip.z);
-            narrow.setDeltaMovement(0.4, 0, 0);
+            narrow.setDeltaMovement(0.4, -0.0784, 0); // as one that stands: with no fall speed the ground would not brake its second tick
             narrow.setOnGround(true);
             GearScoreTests.near(h, 0.4 + 0.75 * 1.2, SafePush.onTop(narrow, new Vec3(1.2, 0, 0)).x, 1e-9, "room for part of it: the strongest share that comes to rest safe, on top of its motion");
             slidesStaySafe(h, onIce);
@@ -227,6 +233,7 @@ public final class WeaponPowerTests {
                 throw e;
             }
         });
+        h.runAfterDelay(ROWS_STRUCK, () -> strikeRows(h, r, onRows));
         h.runAfterDelay(60, () -> {
             try {
                 Vec3 stone = h.relativeVec(slides.position()), ice = h.relativeVec(onIce.position()), free = h.relativeVec(far.position());
@@ -238,21 +245,167 @@ public final class WeaponPowerTests {
             } finally {
                 cleanUp.run();
             }
+        });
+        h.runAfterDelay(ROWS_STRUCK + 60, () -> {
+            for (int i = 0; i < ROWS.size(); i++) {
+                Row row = ROWS.get(i);
+                Husk k = onRows.get(i);
+                Vec3 at = h.relativeVec(k.position());
+                h.assertTrue(k.isAlive() && !k.isOnFire() && at.y > rowY(i) + top(row.floor) - 1e-3, row.what + ": it stays on: " + at.subtract(0, rowY(i), 0));
+            }
             h.succeed();
         });
     }
 
     /**
+     * What a {@link Row} has besides its floor and its gap: more of the floor behind it, a wall 4 high there, or stone one
+     * block higher; a roof 2 blocks over all of it; a slab on its last block before the gap.
+     */
+    private enum Shape { FLOOR, WALL, STEP, ROOF, SLAB }
+
+    /**
+     * A floor in the row's direction that ends at x 7, {@code wide} blocks of nothing (or {@code in} it, one block deep) and what
+     * is behind it; a husk {@code from} blocks before the edge, {@code up} over the floor, is struck with {@code copies} Tide
+     * splitters (0: it gets the velocity a player got there from three), {@code water}: with a block of water on the floor. In
+     * each the plain hit leaves it on, and the push takes it into the gap if it is judged by points instead of its body, or by
+     * its body without what the row names.
+     */
+    private record Row(String what, double from, double up, int copies, Block floor, boolean water, int wide, Block in, Shape shape) {
+        Row(String what, double from, double up, int copies, Block floor, int wide, Shape shape) {
+            this(what, from, up, copies, floor, false, wide, Blocks.AIR, shape);
+        }
+    }
+
+    /** Wider than any push: a cliff. */
+    private static final int CLIFF = 7;
+    /** Ticks until the rows' husks are struck: the water has run into its gaps by then. */
+    private static final int ROWS_STRUCK = 35;
+    /** The rows with water come first: the lowest ones, with nothing for it to run onto. */
+    private static final List<Row> ROWS = List.of(
+            new Row("shallow water running over the edge: the current takes on what comes to rest in it", 4.5, 0, 3, Blocks.STONE, true, 2, Blocks.AIR, Shape.WALL),
+            new Row("shallow water: it glides farther than on the ground", 5, 1.5, 3, Blocks.STONE, true, 2, Blocks.AIR, Shape.FLOOR),
+            new Row("a gap 2 wide before a wall", 2.5, 0, 3, Blocks.STONE, 2, Shape.WALL),
+            new Row("lava 2 wide before a wall", 2.5, 0, 3, Blocks.STONE, false, 2, Blocks.LAVA, Shape.WALL),
+            new Row("a gap 1 wide before a wall", 2.5, 0, 3, Blocks.STONE, 1, Shape.WALL),
+            new Row("a gap 3 wide before a wall", 2.5, 0, 3, Blocks.STONE, 3, Shape.WALL),
+            new Row("a gap 2 wide before a wall, with the velocity a player struck there is sent", 2.5, 0, 0, Blocks.STONE, 2, Shape.WALL),
+            new Row("a gap 1 wide before a wall, from farther: it stops at the wall, not a stride before it", 4, 1.5, 3, Blocks.STONE, 1, Shape.WALL),
+            new Row("a gap before a floor one block higher", 2, 0.57, 3, Blocks.STONE, 1, Shape.STEP),
+            new Row("a gap it would land right behind", 2.5, 0.57, 2, Blocks.STONE, 1, Shape.FLOOR),
+            new Row("a cliff under a roof: the roof is no ground", 2, 0, 3, Blocks.STONE, CLIFF, Shape.ROOF),
+            new Row("a slab on the last block before a cliff: it steps up on it, no wall", 4, 0.57, 3, Blocks.STONE, CLIFF, Shape.SLAB),
+            new Row("slime before a cliff: it bounces on", 4, 0.57, 2, Blocks.SLIME_BLOCK, CLIFF, Shape.FLOOR),
+            new Row("beds before a cliff: they bounce too", 4, 0.57, 2, Blocks.WHITE_BED, CLIFF, Shape.FLOOR),
+            new Row("honey before a gap: it brakes, so it falls short of the far side", 2, 0.57, 3, Blocks.HONEY_BLOCK, 1, Shape.FLOOR));
+
+    /** The height of a row's floor blocks: seven rows a storey, high over the test's roof. */
+    private static int rowY(int i) {
+        return 28 + 12 * (i / 7);
+    }
+
+    private static int rowZ(int i) {
+        return 1 + 2 * (i % 7);
+    }
+
+    /** How high a block carries what stands on it, 0 to 1. */
+    private static double top(Block floor) {
+        return floor.defaultBlockState().getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO).max(Direction.Axis.Y);
+    }
+
+    /** Where a row's husk is struck (relative). */
+    private static Vec3 rowSpot(int i) {
+        Row row = ROWS.get(i);
+        return new Vec3(7 - row.from, rowY(i) + top(row.floor) + row.up, rowZ(i) + 0.5);
+    }
+
+    /** Builds the {@link #ROWS}, each with its husk standing where it is to be struck; all gone after the test. */
+    private static List<Husk> rows(GameTestHelper h) {
+        List<Husk> husks = new ArrayList<>();
+        TrialTestKit.afterTest(h, () -> {
+            husks.forEach(LivingEntity::discard);
+            for (BlockPos p : BlockPos.betweenClosed(0, rowY(0) - 5, 0, 13, rowY(ROWS.size() - 1) + 5, 14)) {
+                if (!h.getBlockState(p).isAir()) h.getLevel().setBlock(h.absolutePos(p), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
+            }
+        });
+        for (int i = 0; i < ROWS.size(); i++) {
+            Row row = ROWS.get(i);
+            int far = 7 + row.wide;
+            boolean fluid = row.water || row.in != Blocks.AIR;
+            for (int x = 0; x <= 13; x++) {
+                BlockPos at = new BlockPos(x, rowY(i), rowZ(i));
+                boolean gap = x >= 7 && x < far, wall = row.shape == Shape.WALL && x >= far;
+                if (fluid) for (int y = gap ? -4 : 0; y <= 1; y++) { // held in: the gap is a pit then
+                    h.setBlock(at.offset(0, y, -1), Blocks.STONE);
+                    h.setBlock(at.offset(0, y, 1), Blocks.STONE);
+                }
+                if (fluid && gap) h.setBlock(at.below(row.water ? 5 : 1), Blocks.STONE);
+                if (fluid) for (int y = 1; y <= 4; y++) if (x == 6 || x == far) h.setBlock(at.below(y), Blocks.STONE);
+                h.setBlock(at, gap ? row.in : wall ? Blocks.STONE : row.floor);
+                if (wall) for (int y = 1; y <= 4; y++) h.setBlock(at.above(y), Blocks.STONE);
+                if (row.shape == Shape.STEP && x >= far) h.setBlock(at.above(), Blocks.STONE);
+                if (row.shape == Shape.ROOF) h.setBlock(at.above(3), Blocks.STONE);
+                if (row.shape == Shape.SLAB && x == 6) h.setBlock(at.above(), Blocks.STONE_SLAB);
+                if (row.water && !gap && !wall) h.setBlock(at.above(), x == 0 || x == 13 ? Blocks.STONE : Blocks.WATER);
+            }
+            Husk k = walker(h, 2, 7);
+            Vec3 to = h.absoluteVec(rowSpot(i).subtract(0, row.up, 0));
+            k.moveTo(to.x, to.y, to.z);
+            husks.add(k);
+        }
+        return husks;
+    }
+
+    /** Strikes every row's husk from the west with its Tide splitters; the one without gets the velocity a player gets there. */
+    private static void strikeRows(GameTestHelper h, ServerPlayer r, List<Husk> husks) {
+        for (int i = 0; i < ROWS.size(); i++) {
+            Row row = ROWS.get(i);
+            Husk k = husks.get(i);
+            BuildTestKit.hold(r, sword(Collections.nCopies(row.copies == 0 ? 3 : row.copies, "tide_titan").toArray(String[]::new)));
+            if (row.up > 0) {
+                struckInTheAir(h, r, k, rowSpot(i));
+            } else if (row.copies > 0) {
+                k.setDeltaMovement(Vec3.ZERO);
+                r.moveTo(k.getX() - 1.5, k.getY(), k.getZ(), -90, 0);
+                BuildTestKit.meleeHit(r, k, 1);
+            } else {
+                ServerPlayer by = Bosses2Tests.survivalPlayer(h, rowSpot(i)), struck = Bosses2Tests.survivalPlayer(h, rowSpot(i));
+                try {
+                    duel(h, by, struck, rowSpot(i), r.getMainHandItem().copy());
+                    k.setDeltaMovement(motions(struck).get(0));
+                } finally {
+                    CoreTests.removePlayers(h, by, struck);
+                }
+            }
+        }
+    }
+
+    /**
      * The share of a strong push that is safe for a husk in the air, asked without a flight: Slow Falling carries it far
-     * enough to slide over the edge, and a step down on the way is a fall to the lower ground, not a slide over it. The
-     * strip at the height 6 and the lower ground are built for it in the row 12 and cleared of what the flights do not use.
+     * enough to slide over the edge, and a step down on the way is a fall to the lower ground, not a slide over it; slime
+     * throws it up but not while it sneaks, and honey brakes it but not with full movement efficiency. The strip at the
+     * height 6 and the lower ground are built for it in the row 12 and cleared of what the flights do not use.
      */
     private static void slidesStaySafe(GameTestHelper h, Husk k) {
         Vec3 push = new Vec3(0.9, 0, 0);
         k.setDeltaMovement(0.4, 0, 0);
         k.setOnGround(false);
+        strip(h, 0, 12, 12, Blocks.SLIME_BLOCK);
+        Vec3 at = h.absoluteVec(new Vec3(4.25, 7.57, 12.5));
+        k.moveTo(at.x, at.y, at.z);
+        GearScoreTests.near(h, 0.4 + 0.5 * 0.9, SafePush.onTop(k, push).x, 1e-9, "on slime: it would bounce over the edge");
+        k.setShiftKeyDown(true);
+        GearScoreTests.near(h, 1.3, SafePush.onTop(k, push).x, 1e-9, "sneaking: slime does not throw it up");
+        k.setShiftKeyDown(false);
+        strip(h, 0, 12, 12, Blocks.HONEY_BLOCK);
+        at = h.absoluteVec(new Vec3(6.5, 7.57, 12.5));
+        k.moveTo(at.x, at.y, at.z);
+        GearScoreTests.near(h, 1.3, SafePush.onTop(k, push).x, 1e-9, "on honey: it brakes before the edge");
+        AttributeInstance soulSpeed = k.getAttribute(Attributes.MOVEMENT_EFFICIENCY);
+        soulSpeed.setBaseValue(1);
+        GearScoreTests.near(h, 0.4 + 0.75 * 0.9, SafePush.onTop(k, push).x, 1e-9, "with Soul Speed's movement efficiency: no brake, so less of the push");
+        soulSpeed.setBaseValue(0);
         strip(h, 0, 12, 12, Blocks.STONE);
-        Vec3 at = h.absoluteVec(new Vec3(2.7, 7.57, 12.5));
+        at = h.absoluteVec(new Vec3(2.7, 7.57, 12.5));
         k.moveTo(at.x, at.y, at.z);
         GearScoreTests.near(h, 1.3, SafePush.onTop(k, push).x, 1e-9, "10.3 blocks from the edge: the whole push");
         k.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 200));
@@ -262,7 +415,10 @@ public final class WeaponPowerTests {
         for (int x = 8; x <= 9; x++) h.setBlock(new BlockPos(x, 5, 12), Blocks.STONE);
         at = h.absoluteVec(new Vec3(1.8, 7.57, 12.5));
         k.moveTo(at.x, at.y, at.z);
-        GearScoreTests.near(h, 0.4 + 0.75 * 0.9, SafePush.onTop(k, push).x, 1e-9, "a step down 2 blocks before the edge: it would fly off the step, over the lower ground");
+        GearScoreTests.near(h, 1.3, SafePush.onTop(k, push).x, 1e-9, "a step down 2 blocks before the edge: it slides down it and comes to rest on the lower ground");
+        at = h.absoluteVec(new Vec3(2.6, 7.57, 12.5));
+        k.moveTo(at.x, at.y, at.z);
+        GearScoreTests.near(h, 0.4 + 0.75 * 0.9, SafePush.onTop(k, push).x, 1e-9, "a little nearer: it would fly off the step, over the lower ground");
         for (int x = 8; x <= 9; x++) h.setBlock(new BlockPos(x, 5, 12), Blocks.AIR);
     }
 

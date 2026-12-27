@@ -350,7 +350,8 @@ public final class MultitoolPerkTests {
      * Vein Finder (decision E): a broken ore mines the ores of the same block connected to it, at most 16 with it, each as
      * the player mines it; the vein wins over the 3x3 that is on (the stone around it stays, and the vein's own breaks
      * start no 3x3: the shared guard); a stone mines its 3x3 as before. The ore sense looks after the mining: of a whole
-     * vein mined and another ore beside it only the other ore glows, and no glowing copy hangs in the hole.
+     * vein mined and another ore beside it only the other ore glows, and no glowing copy hangs in the hole; nor does one an
+     * earlier break lit, once its ore is mined (the block itself, one of a vein's, or with another tool).
      */
     @GameTest(template = CoreTests.FLOOR, batch = TOOL)
     public static void veinFinderMinesTheVeinNotTheArea(GameTestHelper h) {
@@ -378,6 +379,18 @@ public final class MultitoolPerkTests {
             p.gameMode.destroyBlock(h.absolutePos(new BlockPos(11, 4, WALL_Z)));
             CoreTests.eq(h, 0, count(h, 11, 4, 2, Blocks.DIAMOND_ORE), "the whole vein is mined");
             CoreTests.eq(h, List.of("iron_ore"), glowing(h, 11, 4, 2), "after it only the ore left beside it glows: no copy of the vein's in the hole");
+            wall(h, 11, 4, 2, Blocks.STONE);
+            for (int x = 10; x <= 12; x++) h.setBlock(new BlockPos(x, 3, WALL_Z), Blocks.DIAMOND_ORE);
+            for (int x : new int[]{9, 11, 13}) h.setBlock(new BlockPos(x, 6, WALL_Z), Blocks.COAL_ORE);
+            h.setBlock(new BlockPos(12, 5, WALL_Z), Blocks.IRON_ORE);
+            p.gameMode.destroyBlock(h.absolutePos(new BlockPos(12, 5, WALL_Z)));
+            CoreTests.eq(h, List.of("coal_ore", "coal_ore", "coal_ore", "diamond_ore", "diamond_ore", "diamond_ore"), glowing(h, 11, 4, 2).stream().sorted().toList(),
+                    "an ore mined beside a vein lights it; the ore's own glow, lit by the break before, goes with it");
+            p.gameMode.destroyBlock(h.absolutePos(new BlockPos(11, 3, WALL_Z)));
+            CoreTests.eq(h, List.of("coal_ore", "coal_ore", "coal_ore"), glowing(h, 11, 4, 2), "the lit vein mined: its copies go with it, the others glow on");
+            BuildTestKit.hold(p, new ItemStack(Items.NETHERITE_PICKAXE));
+            p.gameMode.destroyBlock(h.absolutePos(new BlockPos(11, 6, WALL_Z)));
+            CoreTests.eq(h, List.of("coal_ore", "coal_ore"), glowing(h, 11, 4, 2), "one mined with another tool: its copy too");
         } finally {
             CoreTests.removePlayers(h, p);
         }
