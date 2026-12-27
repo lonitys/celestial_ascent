@@ -103,6 +103,19 @@ public final class JeiShowcase {
         if (runtime != null) runtime.getRecipesGui().showTypes(List.of(TradeCategory.type(profession)));
     }
 
+    /** Sets the item list's search text and returns the one before it (null without JEI's runtime): a text no item has empties the list. */
+    public static String search(String text) {
+        if (runtime == null) return null;
+        String before = runtime.getIngredientFilter().getFilterText();
+        runtime.getIngredientFilter().setFilterText(text);
+        return before;
+    }
+
+    /** The Sockets category (each boss's splitter with its two powers), on its first page. */
+    public static void showSockets() {
+        if (runtime != null) runtime.getRecipesGui().showTypes(List.of(SocketsCategory.TYPE));
+    }
+
     /** The information page of a stack, opened directly on JEI's info category. */
     public static void showInfo(ItemStack stack) {
         showIn(runtime == null ? null : runtime.getRecipeManager().getRecipeCategory(RecipeTypes.INFORMATION), stack);

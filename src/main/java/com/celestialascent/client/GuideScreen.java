@@ -142,6 +142,16 @@ public class GuideScreen extends Screen {
                 Minecraft.getInstance().options.languageCode);
     }
 
+    /**
+     * The open codex's place, as "builds 2/6" (its chapter's id, the spread shown, the chapter's spreads) or "front 1";
+     * null when no codex is open (dev showcase: its log names the spread each shot shows).
+     */
+    public static String showcasePlace() {
+        if (!(Minecraft.getInstance().screen instanceof GuideScreen s)) return null;
+        if (s.chapter < 0) return "front " + (s.spread + 1);
+        return GuideChapters.ALL.get(s.chapter).id() + " " + (s.spread + 1) + "/" + s.layout(s.chapter).spreads();
+    }
+
     @Override
     protected void init() {
         left = (width - BOOK_W) / 2;

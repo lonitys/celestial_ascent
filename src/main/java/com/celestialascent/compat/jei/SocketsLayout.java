@@ -17,14 +17,14 @@ public final class SocketsLayout {
     public static final List<PowerId> PAGES = PowerId.of(PowerId.Side.ARMOR);
 
     /**
-     * The page's size: the widest German name ("Erster Aufgestiegener", 115 of 132 pixels beside the slot) and the longest
+     * The page's size: the widest German name ("Erster Aufgestiegener", 115 of 129 pixels beside the slot) and the longest
      * German page (5 lines of its two powers, 2 of the note) ending at 77.75.
      */
     public static final int WIDTH = 170, HEIGHT = 80;
     /** The splitter's slot (an item's top left corner; its background reaches one pixel further out). */
     public static final int SLOT_X = 4, SLOT_Y = 4;
-    /** The stone and the boss's name at full size, level with the slot's middle. */
-    public static final int STONE_X = 26, NAME_X = 34, NAME_Y = 9;
+    /** The stone and, a space after it, the boss's name at full size, level with the slot's middle. */
+    public static final int STONE_X = 26, NAME_X = 37, NAME_Y = 9;
     /** Scale of the small text, and where it starts: below the slot. */
     public static final float SMALL = 0.75f;
     public static final int TEXT_X = 4, TEXT_TOP = SLOT_Y + 18 + 4;
