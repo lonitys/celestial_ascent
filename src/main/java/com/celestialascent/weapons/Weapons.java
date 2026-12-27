@@ -9,12 +9,14 @@ import com.celestialascent.core.Content;
 import com.celestialascent.core.station.StationRecipe;
 import com.celestialascent.core.station.StationType;
 import com.celestialascent.empire.Empire;
+import com.celestialascent.evolution.Stages;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.weapons.ranged.CelestialBowItem;
+import com.celestialascent.weapons.ranged.CelestialCrossbowItem;
 import com.mojang.serialization.Codec;
 import net.minecraft.core.component.DataComponentType;
-import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.resources.ResourceLocation;
@@ -43,9 +45,9 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * Weapons and tools: a sword, a battleaxe and a multitool for each of the five tiers. They are forged at the
- * tier's station like the armor (netherite -> titan -> imperial -> stellar -> void -> ascendant, each step costing
- * what that tier's helmet costs) and evolve like it (ArmorStages).
+ * Weapons and tools: a sword, a battleaxe, a multitool, a bow and a crossbow for each of the five tiers. They are forged at
+ * the tier's station like the armor (netherite, or a plain bow or crossbow -> titan -> imperial -> stellar -> void ->
+ * ascendant, each step costing what that tier's helmet costs) and evolve like it (ArmorStages).
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class Weapons {
@@ -56,7 +58,7 @@ public final class Weapons {
     }
 
     // ---- tags ------------------------------------------------------------------------------
-    /** All 15 weapons and tools (enchantments use it). */
+    /** All 25 weapons and tools (enchantments use it). */
     public static final TagKey<Item> WEAPONS = TagKey.create(Registries.ITEM, id("weapons"));
     /** Items the weapon enchantments (Celestial Bane, Stage Breaker) go on: swords, axes and these weapons. */
     public static final TagKey<Item> WEAPON_ENCHANTABLE = TagKey.create(Registries.ITEM, id("enchantable/celestial_weapon"));
@@ -85,6 +87,8 @@ public final class Weapons {
                     case SWORD -> () -> new CelestialSwordItem(set);
                     case BATTLEAXE -> () -> new CelestialBattleaxeItem(set);
                     case MULTITOOL -> () -> new CelestialMultitoolItem(set);
+                    case BOW -> () -> new CelestialBowItem(set);
+                    case CROSSBOW -> () -> new CelestialCrossbowItem(set);
                 };
                 // In the creative tab each tier's weapons follow its armor.
                 kinds.put(kind, Content.customItemAfter(set.key + "_" + kind.key, make, after.get(set)));
@@ -97,7 +101,7 @@ public final class Weapons {
         return ITEMS.get(set).get(kind);
     }
 
-    /** All 15 items in tier order (sword, battleaxe, multitool per tier). */
+    /** All 25 items in tier order (sword, battleaxe, multitool, bow, crossbow per tier). */
     public static List<Item> all() {
         List<Item> out = new ArrayList<>();
         for (SetId set : SetId.values()) for (WeaponKind kind : WeaponKind.values()) out.add(get(set, kind).get());
@@ -120,12 +124,14 @@ public final class Weapons {
         return Ingredient.of(Titans.CORES.values().stream().map(c -> (ItemLike) c.get()).toArray(ItemLike[]::new));
     }
 
-    /** The netherite item each kind starts from. */
-    public static Item netherite(WeaponKind kind) {
+    /** The vanilla item each kind starts from: its netherite one, or, as no netherite bow or crossbow exists, the plain one. */
+    public static Item base(WeaponKind kind) {
         return switch (kind) {
             case SWORD -> Items.NETHERITE_SWORD;
             case BATTLEAXE -> Items.NETHERITE_AXE;
             case MULTITOOL -> Items.NETHERITE_PICKAXE;
+            case BOW -> Items.BOW;
+            case CROSSBOW -> Items.CROSSBOW;
         };
     }
 
@@ -153,10 +159,10 @@ public final class Weapons {
     public static void recipes() {
         SetId[] sets = SetId.values();
         for (WeaponKind kind : WeaponKind.values()) {
-            Item titan = get(SetId.TITAN, kind).get(), base = netherite(kind);
+            Item titan = get(SetId.TITAN, kind).get(), base = base(kind);
             if (kind.fights()) {
                 for (Element el : Element.values()) {
-                    // Netherite + core + 4 shards -> infused titan weapon (keeps enchantments and name), like titan armor.
+                    // The vanilla item + core + 4 shards -> infused titan weapon (keeps enchantments and name), like titan armor.
                     Titans.FORGE.add(StationRecipe.of(s -> s.is(base), List.of(mat(Titans.CORES.get(el).get(), 1), mat(Titans.TITAN_SHARD.get(), 4)),
                             s -> infuse(s, titan, el), () -> List.of(new ItemStack(base))));
                     // Re-infuse with another element: core + 2 shards.
@@ -175,10 +181,10 @@ public final class Weapons {
         }
     }
 
-    /** Netherite (or another titan weapon) -> titan weapon of an element: components carry over, repaired. */
+    /** The vanilla item (or another titan weapon) -> titan weapon of an element: components carry over, repaired. */
     public static ItemStack infuse(ItemStack base, Item result, Element e) {
         ItemStack out = new ItemStack(result.builtInRegistryHolder(), 1, base.getComponentsPatch());
-        out.remove(DataComponents.DAMAGE);
+        Stages.repair(out);
         out.set(Titans.ELEMENT.get(), e);
         return out;
     }
@@ -192,12 +198,16 @@ public final class Weapons {
 
     // ---- stats -------------------------------------------------------------------------------
 
-    /** Evolution stages add damage (evolution.StageValues, per weapon family: II +1, III +2; the multitool gets mining speed instead), Tide adds knockback. */
+    /**
+     * Evolution stages add damage (evolution.StageValues, per weapon family: II +1, III +2; the multitool gets mining speed
+     * instead), Tide adds knockback. Nothing for a bow or crossbow: these are attributes of a melee hit, and replaceModifier
+     * would add the damage to an item that has none.
+     */
     @SubscribeEvent
     public static void attributes(ItemAttributeModifierEvent e) {
         ItemStack s = e.getItemStack();
         CelestialWeapon w = CelestialWeapon.of(s);
-        if (w == null) return;
+        if (w == null || w.kind().ranged()) return;
         int stage = ArmorStages.stage(s);
         if (stage >= 2 && w.kind().fights()) {
             double total = WeaponTier.of(w.set()).damage(w.kind()) + com.celestialascent.evolution.StageValues.weaponDamage(w.set(), stage);

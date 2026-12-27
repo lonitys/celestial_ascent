@@ -15,7 +15,8 @@ import java.util.Map;
  * Weapon and tool stats of one ladder tier (the spec's table). Mines what netherite mines; repaired with the
  * armor set's repair material (tag celestialascent:repairs/&lt;set&gt;).
  *
- * @param swordDamage total sword damage shown in the tooltip (battleaxe +2, multitool -2)
+ * @param swordDamage total sword damage shown in the tooltip (battleaxe +2, multitool -2; an arrow's and a bolt's come from
+ *                    it too: weapons.ranged.RangedValues)
  * @param durability  0 = unbreakable
  */
 public record WeaponTier(SetId set, int swordDamage, float speed, int durability, int enchantability) implements Tier {
@@ -33,7 +34,7 @@ public record WeaponTier(SetId set, int swordDamage, float speed, int durability
         return ALL.get(set);
     }
 
-    /** Total damage of a weapon kind of this tier at stage I. */
+    /** Total damage of a melee kind of this tier at stage I (a ranged kind's: weapons.ranged.RangedValues). */
     public int damage(WeaponKind kind) {
         return swordDamage + kind.damageOffset;
     }

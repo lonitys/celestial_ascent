@@ -47,7 +47,7 @@ public enum PerkKind {
         return "perk.celestialascent.kind." + key();
     }
 
-    /** The kind of an evolving armour piece or weapon; null for anything else. */
+    /** The kind of an evolving armour piece or weapon; null for a bow or crossbow, which have no perks, and anything else. */
     public static @Nullable PerkKind of(Item item) {
         if (item instanceof CelestialArmorItem a) {
             return switch (a.getType()) {
@@ -63,6 +63,7 @@ public enum PerkKind {
                 case SWORD -> SWORD;
                 case BATTLEAXE -> BATTLEAXE;
                 case MULTITOOL -> MULTITOOL;
+                case BOW, CROSSBOW -> null;
             };
         }
         return null;

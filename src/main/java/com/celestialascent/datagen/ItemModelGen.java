@@ -40,12 +40,18 @@ public class ItemModelGen extends ItemModelProvider {
 
     /**
      * Weapons: held like tools, one sprite per evolution stage (textures/item/weapons/&lt;id&gt;_&lt;stage&gt;.png) picked by
-     * the item property celestialascent:stage. Titan swords and battleaxes add a gem layer tinted with the element.
+     * the item property celestialascent:stage. Titan swords and battleaxes add a gem layer tinted with the element. Bows and
+     * crossbows take vanilla's idle look.
      */
     private void weapons() {
         ResourceLocation stage = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "stage");
         for (net.minecraft.world.item.Item item : com.celestialascent.weapons.Weapons.all()) {
             String id = BuiltInRegistries.ITEM.getKey(item).getPath();
+            var kind = ((com.celestialascent.weapons.CelestialWeapon) item).kind();
+            if (kind.ranged()) {
+                withExistingParent(id, mcLoc("item/" + kind.key));
+                continue;
+            }
             boolean gem = com.celestialascent.weapons.CelestialWeapon.infusable(new net.minecraft.world.item.ItemStack(item));
             var base = weaponModel(id, id, 1, gem);
             for (int st = 2; st <= com.celestialascent.evolution.Stages.MAX_STAGE; st++) {

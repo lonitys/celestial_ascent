@@ -329,8 +329,10 @@ public final class SwordPerkTests {
             float wave = PerkValues.STAR_BLADE * CelestialWeapon.damage(BuildTestKit.piece(sword(), 5, PerkId.STAR_BLADE));
             GearScoreTests.near(h, 8, wave, 1e-6, "half the Imperial sword's 16 at stage V");
             // CelestialWeapon.damage is the item's own attack damage (its main-hand base modifier plus the player's 1), for
-            // every set, kind and stage: no enchantment, set bonus or effect on these stacks.
+            // every set, melee kind and stage: no enchantment, set bonus or effect on these stacks. A bow or crossbow has no
+            // attack damage (RangedItemTests).
             for (SetId set : SetId.values()) for (WeaponKind kind : WeaponKind.values()) for (int stage = 1; stage <= 5; stage++) {
+                if (kind.ranged()) continue;
                 ItemStack s = BuildTestKit.at(Weapons.get(set, kind).get(), stage);
                 double[] base = {Double.NaN};
                 s.forEachModifier(EquipmentSlot.MAINHAND, (attr, m) -> {

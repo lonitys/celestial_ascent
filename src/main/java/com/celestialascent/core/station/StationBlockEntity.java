@@ -23,6 +23,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import com.celestialascent.evolution.Stages;
+import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.evolution.perk.PerkOption;
 import com.celestialascent.evolution.perk.Perks;
 import com.celestialascent.evolution.EvolutionCosts;
@@ -233,11 +234,12 @@ public class StationBlockEntity extends BlockEntity implements com.celestialasce
 
     /**
      * Why the matched recipe, whose result for this base is {@code result}, waits (a WAIT_ value): a stage-up without the
-     * pick of the stage it reaches; an upgrade into the next set of a piece with a build, unconfirmed or confirmed.
+     * pick of the stage it reaches (a piece without perks, PerkKind.of null, has none to make: it never waits for one); an
+     * upgrade into the next set of a piece with a build, unconfirmed or confirmed.
      */
     private int waitFor(ItemStack base, ItemStack result) {
         int to = stageUp(base, result);
-        if (to > 0) return Perks.choice(base, to) == PerkOption.NONE ? WAIT_PICK : WAIT_NONE;
+        if (to > 0) return PerkKind.of(base) != null && Perks.choice(base, to) == PerkOption.NONE ? WAIT_PICK : WAIT_NONE;
         if (needsConfirm(base, result)) return confirmed(base) ? WAIT_CONFIRMED : WAIT_CONFIRM;
         return WAIT_NONE;
     }

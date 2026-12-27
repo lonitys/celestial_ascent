@@ -2,6 +2,7 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.weapons.CelestialWeapon;
+import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.Weapons;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -35,19 +36,26 @@ public final class WeaponLookTests {
     static final int STAR_X = 12, STAR_Y = 4, STAR_WHITE = 0xFFFFFFFF, STAR_GOLD = 0xFFF0CC60;
 
     /**
-     * Every one of the 15 weapons has a 16 by 16 sprite for each of the five stages (the titan sword and battleaxe, the
-     * only two, a gem layer too), and its item model overrides stage 2, 3, 4 and 5 in that order (the last match wins),
-     * each with its stage's model, which draws that stage's own sprite (and gem layer); stage I is the base model's. Stages
-     * IV and V each add something: a weapon's look (its layers together) differs from the stage before. Stage III's
-     * features stay: the Stellar sword's stage III star is still drawn at stages IV and V, where it lies on the glowing
-     * edge line in the set's gold.
+     * Every one of the 15 melee weapons and tools has a 16 by 16 sprite for each of the five stages (the titan sword and
+     * battleaxe, the only two, a gem layer too), and its item model overrides stage 2, 3, 4 and 5 in that order (the last
+     * match wins), each with its stage's model, which draws that stage's own sprite (and gem layer); stage I is the base
+     * model's. Stages IV and V each add something: a weapon's look (its layers together) differs from the stage before.
+     * Stage III's features stay: the Stellar sword's stage III star is still drawn at stages IV and V, where it lies on the
+     * glowing edge line in the set's gold. The ten bows and crossbows look like vanilla's: their models have only that
+     * parent.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
     public static void everyWeaponHasItsFiveSprites(GameTestHelper h) {
         List<String> problems = new ArrayList<>(), gems = new ArrayList<>();
-        int weapons = 0;
+        int weapons = 0, ranged = 0;
         for (Item item : Weapons.all()) {
             String id = BuiltInRegistries.ITEM.getKey(item).getPath();
+            WeaponKind kind = ((CelestialWeapon) item).kind();
+            if (kind.ranged()) {
+                CoreTests.eq(h, "{\"parent\":\"minecraft:item/" + kind.key + "\"}", json(h, ArmorLookTests.ASSETS + "models/item/" + id + ".json").toString(), id + "'s model");
+                ranged++;
+                continue;
+            }
             boolean gem = CelestialWeapon.infusable(new ItemStack(item));
             if (gem) gems.add(id);
             JsonObject model = json(h, ArmorLookTests.ASSETS + "models/item/" + id + ".json");
@@ -85,7 +93,8 @@ public final class WeaponLookTests {
             }
         }
         CoreTests.eq(h, List.of(), problems, "the weapons' sprites and models");
-        CoreTests.eq(h, 15, weapons, "the 15 weapons");
+        CoreTests.eq(h, 15, weapons, "the 15 melee weapons and tools");
+        CoreTests.eq(h, 10, ranged, "the ten bows and crossbows");
         h.succeed();
     }
 

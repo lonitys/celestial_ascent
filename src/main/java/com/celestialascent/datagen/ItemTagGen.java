@@ -32,19 +32,28 @@ public class ItemTagGen extends ItemTagsProvider {
                 java.util.List.of(com.celestialascent.stars.Stars.HELMET.get(), com.celestialascent.stars.Stars.CHESTPLATE.get(), com.celestialascent.stars.Stars.LEGGINGS.get(), com.celestialascent.stars.Stars.BOOTS.get()),
                 java.util.List.of(com.celestialascent.abyss.Abyss.VOID_HELMET.get(), com.celestialascent.abyss.Abyss.VOID_CHESTPLATE.get(), com.celestialascent.abyss.Abyss.VOID_LEGGINGS.get(), com.celestialascent.abyss.Abyss.VOID_BOOTS.get()),
                 java.util.List.of(com.celestialascent.abyss.Abyss.ASC_HELMET.get(), com.celestialascent.abyss.Abyss.ASC_CHESTPLATE.get(), com.celestialascent.abyss.Abyss.ASC_LEGGINGS.get(), com.celestialascent.abyss.Abyss.ASC_BOOTS.get()));
-        // Weapons and tools: vanilla tool tags so enchantments and tool checks apply (the multitool is all three tools).
+        // Weapons and tools: vanilla tool tags so enchantments and tool checks apply (the multitool is all three tools; no
+        // vanilla tool tag holds bows, so a bow and a crossbow go into the enchantable tags themselves).
         var weapons = tag(com.celestialascent.weapons.Weapons.WEAPONS);
         for (var tier : com.celestialascent.armor.SetId.values()) {
             var sword = com.celestialascent.weapons.Weapons.get(tier, com.celestialascent.weapons.WeaponKind.SWORD).get();
             var axe = com.celestialascent.weapons.Weapons.get(tier, com.celestialascent.weapons.WeaponKind.BATTLEAXE).get();
             var multi = com.celestialascent.weapons.Weapons.get(tier, com.celestialascent.weapons.WeaponKind.MULTITOOL).get();
-            weapons.add(sword, axe, multi);
+            var bow = com.celestialascent.weapons.Weapons.get(tier, com.celestialascent.weapons.WeaponKind.BOW).get();
+            var crossbow = com.celestialascent.weapons.Weapons.get(tier, com.celestialascent.weapons.WeaponKind.CROSSBOW).get();
+            weapons.add(sword, axe, multi, bow, crossbow);
             tag(ItemTags.SWORDS).add(sword);
             tag(ItemTags.AXES).add(axe, multi);
             tag(ItemTags.PICKAXES).add(multi);
             tag(ItemTags.SHOVELS).add(multi);
             tag(net.neoforged.neoforge.common.Tags.Items.MELEE_WEAPON_TOOLS).add(sword, axe);
             tag(net.neoforged.neoforge.common.Tags.Items.MINING_TOOL_TOOLS).add(multi);
+            tag(ItemTags.BOW_ENCHANTABLE).add(bow);
+            tag(ItemTags.CROSSBOW_ENCHANTABLE).add(crossbow);
+            tag(ItemTags.DURABILITY_ENCHANTABLE).add(bow, crossbow);
+            tag(net.neoforged.neoforge.common.Tags.Items.TOOLS_BOW).add(bow);
+            tag(net.neoforged.neoforge.common.Tags.Items.TOOLS_CROSSBOW).add(crossbow);
+            tag(net.neoforged.neoforge.common.Tags.Items.RANGED_WEAPON_TOOLS).add(bow, crossbow);
         }
         tag(com.celestialascent.weapons.Weapons.WEAPON_ENCHANTABLE).addTags(ItemTags.SWORDS, ItemTags.AXES, com.celestialascent.weapons.Weapons.WEAPONS);
         tag(com.celestialascent.weapons.Weapons.RESONANCE_ENCHANTABLE).addTags(ItemTags.ARMOR_ENCHANTABLE, com.celestialascent.weapons.Weapons.WEAPONS);
