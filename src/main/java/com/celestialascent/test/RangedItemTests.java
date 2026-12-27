@@ -396,6 +396,7 @@ public final class RangedItemTests {
         p.stopUsingItem();
         if (s.getItem() instanceof CrossbowItem) {
             h.assertTrue(CrossbowItem.isCharged(s), s + ": loaded");
+            ShotTestKit.forget(p);
             s.use(h.getLevel(), p, InteractionHand.MAIN_HAND);
             h.assertFalse(CrossbowItem.isCharged(s) || p.isUsingItem(), s + ": the next right-click shoots");
         }
@@ -414,7 +415,7 @@ public final class RangedItemTests {
         try {
             p.moveTo(p.getX(), p.getY(), p.getZ(), 0, -30);
             for (WeaponKind kind : RANGED) {
-                for (int held : kind == WeaponKind.BOW ? List.of(20, 10) : List.of(25)) {
+                for (int held : kind == WeaponKind.BOW ? List.of(20, 10) : List.of(30)) {
                     List<ItemStack> all = new ArrayList<>(List.of(new ItemStack(kind == WeaponKind.BOW ? Items.BOW : Items.CROSSBOW)));
                     for (SetId set : SetId.values()) all.add(new ItemStack(item(set, kind)));
                     List<Object> vanilla = null;
@@ -493,7 +494,7 @@ public final class RangedItemTests {
                 BuildTestKit.hold(p, s);
                 h.assertFalse(s.use(h.getLevel(), p, InteractionHand.MAIN_HAND).getResult().consumesAction() || p.isUsingItem(), set.key + ": a rocket is no ammunition");
                 p.getInventory().setItem(9, new ItemStack(Items.ARROW, 2));
-                CoreTests.eq(h, 1, shoot(h, p, s, 25).size(), set.key + ": it shoots the arrow");
+                CoreTests.eq(h, 1, shoot(h, p, s, 30).size(), set.key + ": it shoots the arrow");
                 CoreTests.eq(h, 3, p.getOffhandItem().getCount(), set.key + ": the rockets stay");
             }
             h.assertTrue(h.getLevel().getEntitiesOfClass(FireworkRocketEntity.class, p.getBoundingBox().inflate(6)).isEmpty(), "no rocket flew");

@@ -8,9 +8,13 @@ import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.WeaponTier;
 import com.celestialascent.weapons.WeaponTooltip;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.Level;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
@@ -60,6 +64,27 @@ public class CelestialBowItem extends BowItem implements CelestialWeapon {
     @Override
     public boolean isRepairable(ItemStack stack) {
         return super.isRepairable(stack) && stack.isDamageableItem() && BuildGuards.repairable(stack);
+    }
+
+    /** Drawn for {@code drawTicks} it is vanilla's 20 ticks: the mod's attack speed bonuses draw it faster. */
+    @Override
+    public void releaseUsing(ItemStack stack, Level level, LivingEntity shooter, int timeLeft) {
+        int all = getUseDuration(stack, shooter), held = all - timeLeft;
+        super.releaseUsing(stack, level, shooter, all - held * 20 / RangedValues.drawTicks(shooter));
+    }
+
+    @Override
+    protected Projectile createProjectile(Level level, LivingEntity shooter, ItemStack weapon, ItemStack ammo, boolean isCrit) {
+        Projectile projectile = super.createProjectile(level, shooter, weapon, ammo, isCrit);
+        Shot.mark(projectile, shooter, weapon);
+        return projectile;
+    }
+
+    /** Vanilla's velocity is the draw's power times 3 (BowItem.releaseUsing). */
+    @Override
+    protected void shootProjectile(LivingEntity shooter, Projectile projectile, int index, float velocity, float inaccuracy, float angle, @Nullable LivingEntity target) {
+        Shot.loose(projectile, index, velocity / 3f);
+        super.shootProjectile(shooter, projectile, index, velocity, inaccuracy, angle, target);
     }
 
     @Override

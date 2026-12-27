@@ -4,6 +4,7 @@
   "package": "com.celestialascent.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "CrossbowChargeMixin",
     "SureFootingFrictionMixin",
     "SureFootingWebMixin"
   ],
