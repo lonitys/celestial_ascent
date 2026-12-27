@@ -106,7 +106,7 @@ public interface Hooks {
 
     // ---- the holder as the attacker
 
-    /** A share added to the hit; the build's sum is capped at +30 % against a boss. */
+    /** A share added to the hit; the build's sum is capped at +30 % against a boss or another player ({@link Hit#capped}). */
     default float percent(ServerPlayer p, LivingEntity target, Hit hit, int n) {
         return 0;
     }
@@ -118,7 +118,7 @@ public interface Hooks {
 
     /**
      * A share of the damage dealt healed (at most the health the target had: never the overkill past a kill); the build's
-     * sum is capped at 5 % against a boss.
+     * sum is capped at 5 % against a boss or another player.
      */
     default float lifesteal(ServerPlayer p, LivingEntity target, Hit hit, int n) {
         return 0;

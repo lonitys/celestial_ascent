@@ -142,9 +142,10 @@ public final class SafePush {
 
     /**
      * The gravity that brings {@code e} down: its gravity attribute's. A player Air Step holds up for a moment
-     * (BootsPerks.hovers) has none, but any push with a lift ends the hover, so it is judged by the gravity it falls with
-     * then. With none its flight would never come down, and a push would pass that lands it in the gap it hovers over, for
-     * ground far behind it.
+     * (BootsPerks.hovers) has none, but every push or hit ends the hover (ruling B.31), so it is judged by the gravity it
+     * falls with then. With none its flight would never come down, and a push would pass that lands it in the gap it hovers
+     * over, for ground far behind it. Of a hovering player only the attribute's base value counts: no other modifier on it,
+     * and not the no-gravity flag.
      */
     public static double gravity(LivingEntity e) {
         return BootsPerks.hovers(e) ? e.getAttributeBaseValue(Attributes.GRAVITY) : e.getGravity();

@@ -5,8 +5,10 @@ import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.economy.CoinTier;
 import com.celestialascent.economy.Economy;
 import com.celestialascent.empire.Empire;
+import com.celestialascent.evolution.build.BuildTexts;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
+import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.guide.GuideBook.Arg;
 import com.celestialascent.guide.GuideBook.Builder;
 import com.celestialascent.guide.GuideBook.Chapter;
@@ -27,7 +29,7 @@ import java.util.function.Supplier;
 
 /**
  * The codex text. Every number here mirrors the game code (recipes, costs, health, cooldowns);
- * station recipes and crafting ids are checked by GuideTests.
+ * station recipes and crafting ids are checked by GuideTests. The lists of perks and powers are BuildTexts'.
  */
 public final class GuideChapters {
     private GuideChapters() {}
@@ -853,38 +855,31 @@ public final class GuideChapters {
                             i(Abyss.ASCENSION_ALTAR))
                     .h("perks.helmet", "Helmet", "Helm")
                     .p("perks.helmet.list",
-                            "%s: Monsters under your crosshair within 32 blocks glow for you for 5 s\n%s: Blindness and Nausea last half as long\n%s: Critical hits deal 10%% more damage\n%s: Projectiles from behind deal 25%% less damage\n%s: +10%% damage against targets under 30%% health\n%s: Under 30%% health you take 4%% less damage\n%s: Every 5th hit on the same target deals 50%% more damage\n%s: A hit that takes over 20%% of your max health gives you Resistance II for 2 s (at most every 30 s)",
-                            "%s: Monster unter deinem Fadenkreuz im Umkreis von 32 Blöcken leuchten 5 s lang für dich auf\n%s: Blindheit und Übelkeit halten nur halb so lange an\n%s: Kritische Treffer verursachen 10 %% mehr Schaden\n%s: Geschosse von hinten verursachen 25 %% weniger Schaden\n%s: +10 %% Schaden gegen Ziele unter 30 %% Leben\n%s: Unter 30 %% Leben nimmst du 4 %% weniger Schaden\n%s: Jeder 5. Treffer auf dasselbe Ziel verursacht 50 %% mehr Schaden\n%s: Ein Treffer, der dir über 20 %% deines maximalen Lebens nimmt, gibt dir 2 s lang Resistenz II (höchstens alle 30 s)",
+                            BuildTexts.list(PerkKind.HELMET, BuildTexts.EN), BuildTexts.list(PerkKind.HELMET, BuildTexts.DE),
                             perks(PerkKind.HELMET))
                     .h("perks.chestplate", "Chestplate", "Harnisch")
                     .p("perks.chestplate.list",
-                            "%s: A kill gives you 15%% more damage for 5 s\n%s: +2 max health\n%s: 3%% of your melee damage heals you\n%s: Bosses knock you back 25%% less\n%s: +5%% damage for each kill in the last 10 s (at most 3)\n%s: Every 20 s a barrier absorbs up to 4 damage\n%s: +10%% damage while you are above 80%% health\n%s: +4 max health; a hit that takes over 30%% of your max health deals 15%% less",
-                            "%s: Ein besiegter Gegner gibt dir 15 %% mehr Schaden für 5 s\n%s: +2 maximale Lebenspunkte\n%s: 3 %% deines Nahkampfschadens heilen dich\n%s: Bosse stoßen dich 25 %% weniger zurück\n%s: +5 %% Schaden für jeden besiegten Gegner der letzten 10 s (höchstens 3)\n%s: Alle 20 s fängt eine Barriere bis zu 4 Schaden ab\n%s: +10 %% Schaden, solange du über 80 %% Leben hast\n%s: +4 maximale Lebenspunkte; ein Treffer, der dir über 30 %% deines maximalen Lebens nimmt, verursacht 15 %% weniger",
+                            BuildTexts.list(PerkKind.CHESTPLATE, BuildTexts.EN), BuildTexts.list(PerkKind.CHESTPLATE, BuildTexts.DE),
                             perks(PerkKind.CHESTPLATE))
                     .h("perks.leggings", "Leggings", "Beinschutz")
                     .p("perks.leggings.list",
-                            "%s: +10%% speed while sprinting\n%s: You are knocked back 10%% less, by bosses' pushes too\n%s: Sprinting pushes small monsters aside\n%s: Your hunger drains 25%% slower\n%s: +10%% speed for 3 s after you take a hit\n%s: You take 15%% less damage while sneaking\n%s: +15%% speed while a boss fights near you\n%s: While sneaking: no knockback, bosses' pushes halved and 2%% less damage taken",
-                            "%s: +10 %% Tempo beim Sprinten\n%s: Du wirst 10 %% weniger zurückgestoßen, auch von den Stößen der Bosse\n%s: Beim Sprinten schiebst du kleine Monster beiseite\n%s: Dein Hunger nimmt 25 %% langsamer zu\n%s: +10 %% Tempo für 3 s, nachdem du getroffen wurdest\n%s: Beim Schleichen nimmst du 15 %% weniger Schaden\n%s: +15 %% Tempo, solange ein Boss in deiner Nähe kämpft\n%s: Beim Schleichen: kein Rückstoß, Stöße von Bossen halbiert und 2 %% weniger Schaden",
+                            BuildTexts.list(PerkKind.LEGGINGS, BuildTexts.EN), BuildTexts.list(PerkKind.LEGGINGS, BuildTexts.DE),
                             perks(PerkKind.LEGGINGS))
                     .h("perks.boots", "Boots", "Stiefel")
                     .p("perks.boots.list",
-                            "%s: +0.5 step height: you walk up full blocks\n%s: You take 50%% less fall damage\n%s: You jump 1 block higher\n%s: No sliding on ice, no slowing in soul sand, honey or cobwebs\n%s: Landing from 4 or more blocks deals monsters within 3 blocks 1 damage per block beyond 3 (at most 8)\n%s: No fall damage from falls of up to 8 blocks\n%s: Jump once more in the air (every 3 s)\n%s: Hover for 0.5 s when you step off an edge",
-                            "%s: +0,5 Schritthöhe: du gehst ganze Blöcke hinauf\n%s: Du nimmst 50 %% weniger Fallschaden\n%s: Du springst 1 Block höher\n%s: Kein Rutschen auf Eis, kein Abbremsen in Seelensand, Honig oder Spinnweben\n%s: Landest du aus 4 oder mehr Blöcken, erleiden Monster im Umkreis von 3 Blöcken 1 Schaden je Block über 3 (höchstens 8)\n%s: Kein Fallschaden bei Stürzen bis 8 Blöcke\n%s: Spring in der Luft ein zweites Mal (alle 3 s)\n%s: Schwebe 0,5 s lang, wenn du über eine Kante trittst",
+                            BuildTexts.list(PerkKind.BOOTS, BuildTexts.EN), BuildTexts.list(PerkKind.BOOTS, BuildTexts.DE),
                             perks(PerkKind.BOOTS))
                     .h("perks.sword", "Sword", "Schwert")
                     .p("perks.sword.list",
-                            "%s: +5%% damage\n%s: +5%% attack speed\n%s: Critical hits deal 15%% more damage\n%s: Hits make the target bleed: 1 damage a second for 3 s\n%s: +20%% damage against targets under 25%% health (bosses: +10%%)\n%s: Your sweep attack covers 50%% more ground\n%s: Every 4th hit sends a blade wave 6 blocks ahead (50%% of the sword's damage)\n%s: Each kill heals 2 hearts",
-                            "%s: +5 %% Schaden\n%s: +5 %% Angriffstempo\n%s: Kritische Treffer verursachen 15 %% mehr Schaden\n%s: Treffer lassen das Ziel bluten: 1 Schaden pro Sekunde für 3 s\n%s: +20 %% Schaden gegen Ziele unter 25 %% Leben (Bosse: +10 %%)\n%s: Dein Schwungangriff deckt 50 %% mehr Fläche ab\n%s: Jeder 4. Treffer schickt eine Klingenwelle 6 Blöcke nach vorn (50 %% des Schwertschadens)\n%s: Jeder besiegte Gegner heilt 2 Herzen",
+                            BuildTexts.list(PerkKind.SWORD, BuildTexts.EN), BuildTexts.list(PerkKind.SWORD, BuildTexts.DE),
                             perks(PerkKind.SWORD))
                     .h("perks.battleaxe", "Battleaxe", "Kampfaxt")
                     .p("perks.battleaxe.list",
-                            "%s: +5%% damage\n%s: +50%% mining speed on logs and wood\n%s: Hits ignore 10%% of the target's armor\n%s: Hits slow the target for 1 s (not bosses)\n%s: Critical hits send out a shockwave: 30%% of the axe's damage to monsters within 3 blocks\n%s: Hits take 2 armor off the target for 5 s (up to 3 times)\n%s: Fully charged blows deal 25%% more damage\n%s: Hit while sneaking to spin: 60%% of the axe's damage to monsters within 3 blocks (every 6 s)",
-                            "%s: +5 %% Schaden\n%s: +50 %% Abbautempo bei Stämmen und Holz\n%s: Treffer ignorieren 10 %% der Rüstung des Ziels\n%s: Treffer verlangsamen das Ziel 1 s lang (keine Bosse)\n%s: Kritische Treffer lösen eine Schockwelle aus: 30 %% des Axtschadens an Monster im Umkreis von 3 Blöcken\n%s: Treffer nehmen dem Ziel 2 Rüstungspunkte für 5 s (bis zu 3-mal)\n%s: Voll aufgeladene Schläge verursachen 25 %% mehr Schaden\n%s: Schlag beim Schleichen zu und dreh dich: 60 %% des Axtschadens an Monster im Umkreis von 3 Blöcken (alle 6 s)",
+                            BuildTexts.list(PerkKind.BATTLEAXE, BuildTexts.EN), BuildTexts.list(PerkKind.BATTLEAXE, BuildTexts.DE),
                             perks(PerkKind.BATTLEAXE))
                     .h("perks.multitool", "Multitool", "Multiwerkzeug")
                     .p("perks.multitool.list",
-                            "%s: +15%% mining speed\n%s: +1 Fortune level on the blocks you mine (not with Silk Touch)\n%s: +1 block of mining reach\n%s: Ores and raw ores drop smelted (not with Silk Touch)\n%s: Sneak to mine one ring wider: 3×3, or 5×5 where the 3×3 is on\n%s: Breaking a log of a grown tree fells the tree from there up and out, never down (up to 128 logs; sneak to break one)\n%s: Breaking an ore mines its whole vein (up to 16 blocks)\n%s: Drops and experience come straight to you; loose items and experience within 6 blocks fly to you",
-                            "%s: +15 %% Abbautempo\n%s: +1 Stufe Glück auf die Blöcke, die du abbaust (nicht mit Behutsamkeit)\n%s: +1 Block Abbaureichweite\n%s: Erze und Roherze fallen geschmolzen ab (nicht mit Behutsamkeit)\n%s: Beim Schleichen baust du einen Ring breiter ab: 3×3, oder 5×5, wo das 3×3 an ist\n%s: Ein abgebauter Stamm eines gewachsenen Baums bringt den Baum von dort aufwärts und seitwärts zu Fall, nie abwärts (bis zu 128 Stämme; schleichend nur einen)\n%s: Ein abgebautes Erz baut die ganze Ader ab (bis zu 16 Blöcke)\n%s: Beute und Erfahrung kommen direkt zu dir; lose Gegenstände und Erfahrung im Umkreis von 6 Blöcken fliegen zu dir",
+                            BuildTexts.list(PerkKind.MULTITOOL, BuildTexts.EN), BuildTexts.list(PerkKind.MULTITOOL, BuildTexts.DE),
                             perks(PerkKind.MULTITOOL))
                     .tip("perks.lumberjack",
                             "Lumberjack fells only what grew: with planks, doors, fences, glass, wall torches, lanterns or the like right beside its logs, a trunk counts as built, and Lumberjack leaves it alone. Torches standing on the ground don't matter.",
@@ -897,17 +892,15 @@ public final class GuideChapters {
                             i(com.celestialascent.boss.ascension.AscensionItems.SPLITTER))
                     .h("sockets.armor", "On armor", "Auf Rüstung")
                     .p("sockets.armor.list",
-                            "%s: Attackers are slowed for 1 s (not bosses)\n%s: In water or rain, half a heart of healing every 10 s\n%s: +5%% speed\n%s: Attackers burn for 2 s\n%s: You take 1.25%% less damage\n%s: 10%% chance to dodge a projectile with a short teleport\n%s: You take 15%% less fall damage\n%s: 5%% chance to dodge a melee hit in a burst of mist\n%s: In daylight under the open sky, half a heart of healing every 8 s\n%s: +2 max health\n%s: You take 1%% less damage, +1 max health, +3%% speed",
-                            "%s: Angreifer werden 1 s lang verlangsamt (keine Bosse)\n%s: In Wasser oder Regen ein halbes Herz Heilung alle 10 s\n%s: +5 %% Tempo\n%s: Angreifer brennen 2 s lang\n%s: Du nimmst 1,25 %% weniger Schaden\n%s: 10 %% Chance, einem Geschoss mit einem kurzen Teleport auszuweichen\n%s: Du nimmst 15 %% weniger Fallschaden\n%s: 5 %% Chance, einem Nahkampftreffer in einer Nebelwolke auszuweichen\n%s: Bei Tageslicht unter freiem Himmel ein halbes Herz Heilung alle 8 s\n%s: +2 maximale Lebenspunkte\n%s: Du nimmst 1 %% weniger Schaden, +1 maximaler Lebenspunkt, +3 %% Tempo",
+                            BuildTexts.list(PowerId.Side.ARMOR, BuildTexts.EN), BuildTexts.list(PowerId.Side.ARMOR, BuildTexts.DE),
                             ladder())
                     .h("sockets.weapon", "On a weapon", "Auf einer Waffe")
                     .p("sockets.weapon.list",
-                            "%s: Hits slow the target for 2 s (not bosses)\n%s: Hits push the target back with a small wave (not bosses)\n%s: 10%% chance of a lightning strike (2 damage)\n%s: Hits set the target on fire for 3 s\n%s: Hits ignore 5%% of the target's armor\n%s: +0.5 attack reach\n%s: +10%% damage against flying monsters\n%s: Hits blind the target for 1 s, at most every 5 s (not bosses)\n%s: +10%% damage against undead\n%s: 2%% of your melee damage heals you\n%s: +5%% damage",
-                            "%s: Treffer verlangsamen das Ziel 2 s lang (keine Bosse)\n%s: Treffer stoßen das Ziel mit einer kleinen Welle zurück (keine Bosse)\n%s: 10 %% Chance auf einen Blitzschlag (2 Schaden)\n%s: Treffer setzen das Ziel 3 s lang in Brand\n%s: Treffer ignorieren 5 %% der Rüstung des Ziels\n%s: +0,5 Angriffsreichweite\n%s: +10 %% Schaden gegen fliegende Monster\n%s: Treffer blenden das Ziel 1 s lang, höchstens alle 5 s (keine Bosse)\n%s: +10 %% Schaden gegen Untote\n%s: 2 %% deines Nahkampfschadens heilen dich\n%s: +5 %% Schaden",
+                            BuildTexts.list(PowerId.Side.WEAPON, BuildTexts.EN), BuildTexts.list(PowerId.Side.WEAPON, BuildTexts.DE),
                             ladder())
                     .tip("sockets.limits",
-                            "Against a boss, the percentage damage bonuses of all your perks and sockets together add at most +30%%, and their lifesteal heals at most 5%% of the damage you deal it.",
-                            "Gegen einen Boss bringen die prozentualen Schadensboni all deiner Perks und Sockel zusammen höchstens +30 %%, und ihr Lebensraub heilt höchstens 5 %% des Schadens, den du ihm zufügst.")
+                            "Against a boss or another player, the percentage damage bonuses of all your perks and sockets together add at most +30%%, and their lifesteal heals at most 5%% of the damage you deal.",
+                            "Gegen einen Boss oder einen anderen Spieler bringen die prozentualen Schadensboni all deiner Perks und Sockel zusammen höchstens +30 %%, und ihr Lebensraub heilt höchstens 5 %% des Schadens, den du verursachst.")
                     .tip("sockets.never",
                             "Socket powers never slow, blind or push a boss, though their fire and lightning do reach it. And no power dodges what a warning zone has announced: step out of it.",
                             "Sockelkräfte verlangsamen, blenden oder stoßen einen Boss nie, ihr Feuer und ihre Blitze treffen ihn aber. Und keine Kraft weicht dem aus, was eine Warnzone angekündigt hat: Raus aus der Zone!")

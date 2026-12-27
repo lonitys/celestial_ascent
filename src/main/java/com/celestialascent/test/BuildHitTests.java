@@ -94,8 +94,9 @@ public final class BuildHitTests {
             DamageSource qs = q.damageSources().playerAttack(q);
             h.assertTrue(Build.mainTarget(q, b, qs), "a bare hurt with no swing this tick: the main target");
             Hit hit = Build.hitOf(q, b, qs);
-            h.assertTrue(hit.melee() && hit.main() && !hit.crit() && !hit.charged() && !hit.sneaking() && !hit.boss(),
-                    "its hit: melee, main, no crit, no charge, no boss: " + hit);
+            h.assertTrue(hit.melee() && hit.main() && !hit.crit() && !hit.charged() && !hit.boss() && !hit.capped(),
+                    "its hit: melee, main, no crit, no charge, no boss, no caps: " + hit);
+            h.assertFalse(Build.sneakSwing(q, b), "and no sneaking swing");
             Build.abilityHits(() -> inside[0] = Build.mainTarget(q, b, qs));
             h.assertFalse(inside[0], "but not inside an ability's hits");
             HitCounter counter = new HitCounter();
@@ -123,7 +124,7 @@ public final class BuildHitTests {
     /**
      * Decision C.5: a final crit marks its target for the tick (a hit the event leaves no crit marks nothing); a swing is
      * fully charged when the attack strength is over 0.9 (Player.attack's own test), and its mark says whether the player
-     * sneaked; both show in the main-target hit's Hit.
+     * sneaked (Build.sneakSwing); the crit and the charge show in the main-target hit's Hit.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HITS)
     public static void aCriticalHitAndAFullChargeAreMarked(GameTestHelper h) {
@@ -143,7 +144,7 @@ public final class BuildHitTests {
             h.assertTrue(Build.charged(p, a), "after 25 ticks: fully charged");
             h.assertTrue(Build.sneakSwing(p, a), "and sneaking");
             Hit hit = Build.hitOf(p, a, p.damageSources().playerAttack(p));
-            h.assertTrue(hit.main() && hit.charged() && hit.sneaking(), "the swing's hit carries both: " + hit);
+            h.assertTrue(hit.main() && hit.charged(), "the swing's hit carries the charge: " + hit);
             h.assertFalse(Build.hitOf(p, b, p.damageSources().playerAttack(p)).charged(), "a sweep victim's does not");
         } finally {
             a.discard();
@@ -243,12 +244,14 @@ public final class BuildHitTests {
     /**
      * Decisions G.1 and G.2: the caps' arithmetic (+30 % on a boss, the sum as it is otherwise, never below x1; 5 % lifesteal
      * of a boss's damage), and their place: a player without a build hits at x1 anywhere, and no build changes bossHit (C1's
-     * pins stay): its factor counts after the boss's armour ({@link #countsAfterTheArmour}, {@link #liftsToTheCap}); a boss is AbilityTargets', and the First Ascendant's realm seals are capped as bosses; no build pushes back a
-     * push; a FakePlayer has no build.
+     * pins stay): its factor counts after the boss's armour ({@link #countsAfterTheArmour}, {@link #liftsToTheCap}); a boss
+     * is AbilityTargets', the First Ascendant's realm seals are capped as bosses, and a player meets the two caps without
+     * being a boss (ruling B.30); no build pushes back a push; a FakePlayer has no build.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HITS)
     public static void theBossFactorKeepsUnderItsCaps(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 10.5));
         SentinelConstruct boss = Empire.SENTINEL.get().create(h.getLevel());
         RealmSeal seal = Ascendant.REALM_SEAL.get().create(h.getLevel());
         Zombie z = zombie(h, new BlockPos(6, 2, 4));
@@ -281,7 +284,11 @@ public final class BuildHitTests {
             h.assertTrue(Build.hitOf(p, boss, hit).boss() && !Build.hitOf(p, z, hit).boss(), "a boss is AbilityTargets' boss");
             // The First Ascendant's realm seals: a skill check of three capped hits each, so a build's sum meets the boss caps.
             h.assertTrue(Build.capsAsBoss(seal) && !AbilityTargets.boss(seal), "a realm seal is capped as a boss, though it is none to the abilities");
-            h.assertTrue(Build.hitOf(p, seal, hit).boss(), "a hit on it carries the boss caps");
+            h.assertTrue(Build.hitOf(p, seal, hit).boss() && Build.hitOf(p, seal, hit).capped(), "a hit on it carries the boss caps");
+            // Ruling B.30: another player meets the two caps, and is no boss to anything else a hit asks.
+            h.assertTrue(Build.capsNumbers(q) && !Build.capsAsBoss(q), "a player meets the caps and is no boss");
+            h.assertTrue(Build.hitOf(p, q, hit).capped() && !Build.hitOf(p, q, hit).boss(), "a hit on it says so");
+            h.assertTrue(Build.capsNumbers(boss) && Build.capsNumbers(seal) && !Build.capsNumbers(z), "a boss and a seal do, a zombie does not");
             GearScoreTests.near(h, 1.30, Build.capped(0.45f, Build.capsAsBoss(seal)), 1e-6, "a build above +30 % hits a seal at x1.30 of a perk-free hit");
             GearScoreTests.near(h, 1, Build.bossFactor(seal, hit), 1e-9, "and without a build at x1");
             GearScoreTests.near(h, 1, Build.pushFactor(p), 1e-9, "no build, no change to a push");
@@ -295,7 +302,7 @@ public final class BuildHitTests {
             boss.discard();
             seal.discard();
             z.discard();
-            CoreTests.removePlayers(h, p);
+            CoreTests.removePlayers(h, p, q);
         }
         h.succeed();
     }

@@ -32,10 +32,10 @@ import java.util.function.Supplier;
 /**
  * The boss powers a splitter gives in a weapon's socket, the multitool's too (spec §4.2; decisions F, B.4, B.5, B.12,
  * B.14): only from the main hand, every value times the counted copies. The damage powers are queries the dispatch asks
- * for melee hits only (percent, pierce, lifesteal: inside +30 % and 5 % against a boss); the on-hit powers act on the
- * main target of a hit that dealt damage (afterHit): never a slow, a blind or a push on a boss or a realm seal (Hit.boss,
- * as the caps judge it); fire and lightning reach one. The Ender Colossus's reach is the table's item modifier, so it has no
- * entry here. Two extras land the tick after the hit: the Storm bolt (a side hit on the target being hit, from inside its own
+ * for melee hits only (percent, pierce, lifesteal: inside +30 % and 5 % against a boss or a player); the on-hit powers act
+ * on the main target of a hit that dealt damage (afterHit): never a slow, a blind or a push on a boss or a realm seal
+ * (Hit.boss; a player gets them); fire and lightning reach one. The Ender Colossus's reach is the table's item modifier, so
+ * it has no entry here. Two extras land the tick after the hit: the Storm bolt (a side hit on the target being hit, from inside its own
  * hurt, could kill it there and fire its death twice) and the Tide push (vanilla's knockback after the hit would halve it);
  * on a player the push comes in that knockback itself ({@link #tideKnockback}).
  */

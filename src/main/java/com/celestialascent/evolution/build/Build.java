@@ -316,9 +316,9 @@ public final class Build {
 
     // ---- hits (decisions C.4, C.5, G.1, G.2; answer Q6)
 
-    /** The most a build's percentage bonuses add to a hit on a boss (spec §3.3). */
+    /** The most a build's percentage bonuses add to a hit on a boss (spec §3.3) or on another player (ruling B.30). */
     public static final float BOSS_PERCENT_CAP = 0.30f;
-    /** The most a build's lifesteal heals of the damage dealt to a boss (spec §3.3). */
+    /** The most a build's lifesteal heals of the damage dealt to a boss (spec §3.3) or to another player (ruling B.30). */
     public static final float BOSS_LIFESTEAL_CAP = 0.05f;
     /** The most of a non-boss's armour a build's hits ignore (decision B.14: one combined pierce; the Void weapon keeps its own). */
     public static final float PIERCE_CAP = 0.5f;
@@ -421,18 +421,26 @@ public final class Build {
     /** The hit as the attacker hooks see it. */
     public static Hit hitOf(ServerPlayer p, LivingEntity target, DamageSource src) {
         boolean main = mainTarget(p, target, src);
-        return new Hit(src, melee(p, src), main, main && crit(p, target), main && charged(p, target), main && sneakSwing(p, target),
-                capsAsBoss(target));
+        return new Hit(src, melee(p, src), main, main && crit(p, target), main && charged(p, target), capsAsBoss(target), capsNumbers(target));
     }
 
     /**
-     * Whether a build's hits on {@code e} meet the caps a boss sets (+{@link #BOSS_PERCENT_CAP}, {@link #BOSS_LIFESTEAL_CAP}
-     * lifesteal): every boss (AbilityTargets.boss) and the First Ascendant's realm seals. A seal is no boss to the abilities
-     * (it takes no effect and no push), but it is a skill check sized in his reference gear's hits, three a seal within the
-     * charge: an uncapped build would bring it down in two.
+     * Whether {@code e} is a boss to a build's hits ({@link Hit#boss}): every boss (AbilityTargets.boss) and the First
+     * Ascendant's realm seals. A seal is no boss to the abilities (it takes no effect and no push), but it is a skill check
+     * sized in his reference gear's hits, three a seal within the charge: an uncapped build would bring it down in two.
      */
     public static boolean capsAsBoss(Entity e) {
         return AbilityTargets.boss(e) || e instanceof RealmSeal;
+    }
+
+    /**
+     * Whether a build's hits on {@code e} meet the two caps ({@link Hit#capped}: +{@link #BOSS_PERCENT_CAP} to the hit,
+     * {@link #BOSS_LIFESTEAL_CAP} lifesteal): a boss or a seal ({@link #capsAsBoss}), and every player (ruling B.30): the
+     * percentages are sized for monsters, and armour lets a player's extra damage through more than in proportion. A player
+     * is no boss otherwise.
+     */
+    public static boolean capsNumbers(Entity e) {
+        return capsAsBoss(e) || e instanceof Player;
     }
 
     /**
@@ -453,30 +461,34 @@ public final class Build {
     }
 
     /**
-     * 1 plus the sum, at most +{@link #BOSS_PERCENT_CAP} on a boss; a sum below 0 counts as 0, so a build never makes a hit
-     * weaker than without it.
+     * 1 plus the sum, at most +{@link #BOSS_PERCENT_CAP} where the caps hold ({@link #capsNumbers}); a sum below 0 counts as
+     * 0, so a build never makes a hit weaker than without it.
      */
-    public static float capped(float sum, boolean boss) {
+    public static float capped(float sum, boolean caps) {
         float s = Math.max(0, sum);
-        return 1 + (boss ? Math.min(BOSS_PERCENT_CAP, s) : s);
+        return 1 + (caps ? Math.min(BOSS_PERCENT_CAP, s) : s);
     }
 
     /**
      * The factor a build puts on a hit of {@code src} on {@code target}: 1 for damage that bypasses invulnerability, without
      * a player attacker (a FakePlayer has no build) and on the attacker itself; else {@link #capped} of {@link #percent},
-     * capped for every boss and realm seal ({@link #capsAsBoss}). A query: CelestialBoss.finalDamage applies it to a mod boss's
-     * hit after its armour (ruling B.29), BuildEvents' HIGH listener to every other target's before it.
+     * capped for every boss, realm seal and player ({@link #capsNumbers}). A query: CelestialBoss.finalDamage applies it to a
+     * mod boss's hit after its armour (ruling B.29); BuildEvents' HIGH listener applies the same to any other target's hit
+     * before it.
      */
     public static float bossFactor(LivingEntity target, DamageSource src) {
         if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return 1;
         ServerPlayer p = player(src.getEntity());
         if (p == null || p == target) return 1;
-        return capped(percent(p, target, src), capsAsBoss(target));
+        return capped(percent(p, target, src), capsNumbers(target));
     }
 
-    /** What lifesteal heals of {@code dealt}: the sum, at most {@link #BOSS_LIFESTEAL_CAP} on a boss; never from nothing. */
-    public static float lifestealHeal(float sum, float dealt, boolean boss) {
-        return (boss ? Math.min(BOSS_LIFESTEAL_CAP, sum) : sum) * Math.max(0, dealt);
+    /**
+     * What lifesteal heals of {@code dealt}: the sum, at most {@link #BOSS_LIFESTEAL_CAP} where the caps hold
+     * ({@link #capsNumbers}); never from nothing.
+     */
+    public static float lifestealHeal(float sum, float dealt, boolean caps) {
+        return (caps ? Math.min(BOSS_LIFESTEAL_CAP, sum) : sum) * Math.max(0, dealt);
     }
 
     /**

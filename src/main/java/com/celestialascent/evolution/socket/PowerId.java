@@ -26,7 +26,8 @@ import static com.celestialascent.evolution.socket.PowerValues.*;
  * weapon's, in BossReference.BOSSES order, the armour power first. A boss's two powers are two powers: each counts at most
  * 3 times across the build (decision B.4). An entry is data: its boss and side, the numbers its line shows, and its
  * declared modifiers (a weapon power's item modifier, times its sockets; an armour power's player modifiers, times its
- * counted copies, answer Q1). What it does is its side's hooks (evolution.build.Parts). Lines: datagen.BuildLang.
+ * counted copies, answer Q1). What it does is its side's hooks (evolution.build.Parts). Lines:
+ * evolution.build.BuildTexts.
  */
 public enum PowerId {
     FROST_TITAN_ARMOR("frost_titan", Side.ARMOR, secs(FROST_ARMOR_TICKS)),
@@ -38,7 +39,7 @@ public enum PowerId {
     MAGMA_TITAN_ARMOR("magma_titan", Side.ARMOR, num(MAGMA_ARMOR_SECONDS)),
     MAGMA_TITAN_WEAPON("magma_titan", Side.WEAPON, num(MAGMA_WEAPON_SECONDS)),
     SENTINEL_CONSTRUCT_ARMOR("sentinel_construct", Side.ARMOR, pct(SENTINEL_WARD)),
-    SENTINEL_CONSTRUCT_WEAPON("sentinel_construct", Side.WEAPON, pct(SENTINEL_PIERCE)),
+    SENTINEL_CONSTRUCT_WEAPON("sentinel_construct", Side.WEAPON, pct(SENTINEL_PIERCE), pct(SENTINEL_PIERCE)), // the armour ignored, the damage on a boss (decision B.14)
     ENDER_COLOSSUS_ARMOR("ender_colossus", Side.ARMOR, pct(COLOSSUS_DODGE)),
     ENDER_COLOSSUS_WEAPON("ender_colossus", Side.WEAPON, Attr.add(Attributes.ENTITY_INTERACTION_RANGE, "reach", COLOSSUS_REACH), List.of(), num(COLOSSUS_REACH)),
     ASTRAL_SERAPH_ARMOR("astral_seraph", Side.ARMOR, pct(SERAPH_FALL)),

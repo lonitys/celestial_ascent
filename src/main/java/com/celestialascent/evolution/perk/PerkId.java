@@ -29,7 +29,7 @@ import static com.celestialascent.evolution.perk.PerkOption.B;
  * The 56 perks (spec §3.2, with decisions B.7–B.9): each kind's A and B at each stage II to V, A mostly attack or active, B
  * mostly defence or utility. An entry is data: its kind, stage and option, the numbers its text shows, and the one
  * unconditional item modifier it may declare; what it does is its kind's hooks (evolution.build.Parts). Names and texts:
- * datagen.BuildLang, under {@link #nameKey} and {@link #descKey}.
+ * evolution.build.BuildTexts, under {@link #nameKey} and {@link #descKey}.
  */
 public enum PerkId {
     HUNTERS_SIGHT(HELMET, 2, A, null, num(PerkValues.HUNTERS_SIGHT_RANGE), secs(PerkValues.HUNTERS_SIGHT_TICKS)),
@@ -79,10 +79,10 @@ public enum PerkId {
 
     HEFT(BATTLEAXE, 2, A, null, pct(PerkValues.HEFT)),
     WOODCUTTER(BATTLEAXE, 2, B, null, pct(PerkValues.WOODCUTTER)),
-    CLEAVER(BATTLEAXE, 3, A, null, pct(PerkValues.CLEAVER)),
+    CLEAVER(BATTLEAXE, 3, A, null, pct(PerkValues.CLEAVER), pct(PerkValues.CLEAVER)), // the armour ignored, the damage on a boss (decision B.14)
     CONCUSSION(BATTLEAXE, 3, B, null, secs(PerkValues.CONCUSSION_TICKS)),
     QUAKE(BATTLEAXE, 4, A, null, pct(PerkValues.QUAKE), num(PerkValues.QUAKE_RADIUS)),
-    ARMORBREAKER(BATTLEAXE, 4, B, null, num(PerkValues.ARMORBREAKER), secs(PerkValues.ARMORBREAKER_TICKS), num(PerkValues.ARMORBREAKER_MAX)),
+    ARMORBREAKER(BATTLEAXE, 4, B, null, num(PerkValues.ARMORBREAKER), secs(PerkValues.ARMORBREAKER_TICKS), num(PerkValues.ARMORBREAKER_MAX), pct(PerkValues.ARMORBREAKER_BOSS)),
     EXECUTIONERS_AXE(BATTLEAXE, 5, A, null, pct(PerkValues.EXECUTIONERS_AXE)),
     WHIRLWIND(BATTLEAXE, 5, B, null, pct(PerkValues.WHIRLWIND), num(PerkValues.WHIRLWIND_RADIUS), secs(PerkValues.WHIRLWIND_COOLDOWN)),
 

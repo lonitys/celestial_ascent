@@ -225,8 +225,8 @@ public final class BuildEvents {
 
     /**
      * The build's percentage bonuses on a hit of a player on anything but a CelestialBoss (whose finalDamage applies them after
-     * its armour): capped at +30 % on a tagged boss (the Wither, the Dragon, other mods') and on a realm seal
-     * (Build.capsAsBoss), as they are on anything else, at HIGH beside BossCounters.otherBosses (never NORMAL, where the
+     * its armour): capped at +30 % on a tagged boss (the Wither, the Dragon, other mods'), on a realm seal and on another player
+     * (Build.capsNumbers), as they are on anything else, at HIGH beside BossCounters.otherBosses (never NORMAL, where the
      * Tide weapon's flat +2 sits). On a non-boss the build's pierce takes one share off the armour's reduction, at most
      * PIERCE_CAP.
      */
@@ -241,7 +241,7 @@ public final class BuildEvents {
         Build b = Build.of(p);
         if (b.isEmpty()) return;
         Hit hit = Build.hitOf(p, target, src);
-        float factor = Build.capped(Build.percent(b, p, target, hit), hit.boss());
+        float factor = Build.capped(Build.percent(b, p, target, hit), hit.capped());
         if (factor != 1) e.setAmount(e.getAmount() * factor);
         if (hit.boss()) return;
         float pierce = Math.min(Build.PIERCE_CAP, (float) b.sum((h, n) -> h.pierce(p, target, hit, n)));
@@ -330,8 +330,8 @@ public final class BuildEvents {
 
     /**
      * A hit taken: the victim's parts; then the attacker's lifesteal (melee hits only; of the health the hit took, never the
-     * overkill; at most 5 % of a boss's damage, decision G.2) and, on a main-target hit, its on-hit parts (while they run, no
-     * side hit may strike the target: SideHits.during).
+     * overkill; at most 5 % of it on a boss or another player, decision G.2, ruling B.30) and, on a main-target hit, its
+     * on-hit parts (while they run, no side hit may strike the target: SideHits.during).
      */
     @SubscribeEvent
     public static void post(LivingDamageEvent.Post e) {
@@ -349,7 +349,7 @@ public final class BuildEvents {
         Hit hit = Build.hitOf(p, target, e.getSource());
         if (hit.melee()) {
             float dealt = before == null ? e.getNewDamage() : Math.min(e.getNewDamage(), before);
-            float heal = Build.lifestealHeal((float) b.sum((h, n) -> h.lifesteal(p, target, hit, n)), dealt, hit.boss());
+            float heal = Build.lifestealHeal((float) b.sum((h, n) -> h.lifesteal(p, target, hit, n)), dealt, hit.capped());
             if (heal > 0) p.heal(heal);
         }
         if (hit.main()) SideHits.during(target, () -> b.forEach((h, n) -> h.afterHit(p, target, e, hit, n)));

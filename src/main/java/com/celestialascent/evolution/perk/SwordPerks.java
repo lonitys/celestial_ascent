@@ -21,7 +21,7 @@ import java.util.Map;
 
 /**
  * The sword's perks (spec §3.2, decision E "Sword"). Edge, Keen Edge (on a final crit) and Execution add to a hit's
- * percentage sum, which the dispatch caps at +30 % against a boss. Bleed wounds the main target ({@link BleedingEffect}).
+ * percentage sum, which the dispatch caps at +30 % against a boss or a player. Bleed wounds the main target ({@link BleedingEffect}).
  * Star Blade counts main-target hits on one target and every 4th sends a streak of light down a lane ahead (side hits, never
  * the target struck). Soul Harvest heals on a kill. Flow is the table's attack speed modifier alone; Scythe is the sword's
  * sweep box ({@link #sweepBox}, which CelestialSwordItem.getSweepHitBox reads), so its entry here has no hook.

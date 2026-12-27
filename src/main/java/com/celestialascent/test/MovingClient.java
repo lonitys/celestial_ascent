@@ -2,12 +2,15 @@ package com.celestialascent.test;
 
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.evolution.perk.BootsPerks;
+import io.netty.channel.embedded.EmbeddedChannel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ServerboundAcceptTeleportationPacket;
 import net.minecraft.network.protocol.game.ServerboundMovePlayerPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Block;
@@ -16,6 +19,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Queue;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
@@ -104,10 +108,29 @@ final class MovingClient {
         accept();
     }
 
-    /** The push the server has set reaches the client; {@code sooner}: it went out before the player's own tick (a packet's answer does). */
+    /**
+     * The push the server has set reaches the client, with the gravity it has now; {@code sooner}: it went out before the
+     * player's own tick (a packet's answer does, and what the scheduler set after the last tick).
+     */
     void send(int sooner) {
+        serverGravity = p.getAttributeValue(Attributes.GRAVITY);
         if (p.hurtMarked) sent.add(new Sent(t + roundTrip - sooner, p.getDeltaMovement(), serverGravity));
         p.hurtMarked = false;
+    }
+
+    /**
+     * A blow whose motion the server sends on its own, inside the call, and takes back from the player (Player.attack at a
+     * player): the client has it as an answer's.
+     */
+    void struck(Runnable blow) {
+        p.connection.resumeFlushing(); // the server holds a tick's packets back until its end
+        Queue<Object> out = ((EmbeddedChannel) p.connection.getConnection().channel()).outboundMessages();
+        out.clear();
+        blow.run();
+        double g = serverGravity = p.getAttributeValue(Attributes.GRAVITY);
+        for (Object o : out) {
+            if (o instanceof ClientboundSetEntityMotionPacket m && m.getId() == p.getId()) sent.add(new Sent(t + roundTrip - 1, new Vec3(m.getXa(), m.getYa(), m.getZa()), g));
+        }
     }
 
     /** One tick: the client's, its packets, the server's. */
@@ -165,6 +188,7 @@ final class MovingClient {
             vx = Math.clamp(vx, -0.15, 0.15);
             vy = Math.max(vy, -0.15);
         }
+        double pull = vy <= 0 && p.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(gravity, SafePush.SLOW_FALLING_GRAVITY) : gravity;
         double half = p.getBbWidth() / 2;
         Vec3 want = new Vec3(vx, vy, 0);
         Vec3 way = Entity.collideBoundingBox(p, want, new AABB(x - half, y, z - half, x + half, y + p.getBbHeight(), z + half), h.getLevel(), List.of());
@@ -172,6 +196,6 @@ final class MovingClient {
         x += way.x;
         y += way.y;
         vx = way.x == want.x ? vx * drag : 0;
-        vy = ((way.y == want.y ? vy : 0) - gravity) * 0.98;
+        vy = ((way.y == want.y ? vy : 0) - pull) * 0.98;
     }
 }

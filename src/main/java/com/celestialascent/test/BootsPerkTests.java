@@ -6,6 +6,7 @@ import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.ascendant.SkyBinding;
+import com.celestialascent.boss.BossKnockback;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.effects.GroundedEffect;
@@ -26,6 +27,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -48,6 +50,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /**
  * The boots' perks (spec §3.2, §3.3; decisions E, B.13, C.6, C.7, G.5; answer Q2), each on its own. The common mixins
@@ -87,12 +90,35 @@ public final class BootsPerkTests {
 
     /** {@code p} stands on the ground one tick and falls off it the next, as the server's ticks see a step off an edge. */
     private static void stepOff(ServerPlayer p) {
-        p.setOnGround(true);
-        BuildTestKit.tick(p);
+        stands(p);
         p.setKnownMovement(new Vec3(0, FIRST_FALL, 0));
         p.setDeltaMovement(0, FIRST_FALL, 0);
+        falls(p);
+        nextTick(p);
+    }
+
+    /** A tick of {@code p} on the ground, its fall forgotten, as after its client's packet from there. */
+    private static void stands(ServerPlayer p) {
+        p.setOnGround(true);
+        p.resetFallDistance();
+        nextTick(p);
+    }
+
+    /** {@code p}'s client has reported its first fall off the ground. */
+    private static void falls(ServerPlayer p) {
         p.setOnGround(false);
+        p.fallDistance = (float) -FIRST_FALL;
+    }
+
+    /** A real tick's order: the tracker has sent the last one's motion and taken its mark back, then {@code p} ticks. */
+    private static void nextTick(ServerPlayer p) {
+        p.hurtMarked = false;
         BuildTestKit.tick(p);
+    }
+
+    /** Whether {@code p}'s gravity is 0, Air Step's hover, or {@code plain}. */
+    private static void hovers(GameTestHelper h, ServerPlayer p, boolean want, double plain, String what) {
+        GearScoreTests.near(h, want ? 0 : plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, what);
     }
 
     private static void moves(GameTestHelper h, ServerPlayer p, Vec3 want, String what) {
@@ -378,11 +404,13 @@ public final class BootsPerkTests {
     /**
      * Air Step (decisions E, P5): off an edge without a jump, the wearer's gravity is 0 (the build's player modifier) for
      * 10 ticks; a landing ends it; leaving the ground by a jump gives none; a step down a block is no edge; 0.5 s on the
-     * hover is over, and the same fall gives no second one. It starts with the speed down at 0 and the speed across as the
-     * wearer's client has it, both sent: its last movement, slowed by the ground it stood on; a push of the same tick
-     * instead, and one it has yet to answer. A push upwards on the way ends it, and one thrown up at the edge gets none, nor
-     * on its way down. A push on the hovering wearer is judged by the gravity it falls with after, and it is no flier. Then
-     * the same with a client at the other end ({@link #airStepLanes}).
+     * hover is over, and the same fall gives no second one. It starts once the client has reported a fall, never on the
+     * packet of a landing, with the speed down at 0 and the speed across as the wearer's client has it, both sent: its last
+     * movement, slowed by the ground it stood on, or a push from the ground it has yet to answer. Every push or hit on the way
+     * ends it (ruling B.31): upwards, across, and a knockback whose mark is gone by the wearer's tick (a player's swing, the
+     * scheduler's); one pushed or thrown up at the edge gets none, nor on its way down. A push on the hovering wearer is judged
+     * by the gravity it falls with after, and it is no flier. Then the same with a client at the other end
+     * ({@link #airStepLanes}).
      */
     @GameTest(template = CoreTests.FLOOR, batch = BOOTS, timeoutTicks = 100)
     public static void airStepHoversOncePastAnEdge(GameTestHelper h) {
@@ -393,55 +421,75 @@ public final class BootsPerkTests {
         Runnable judgeLanes = airStepLanes(h);
         try {
             BuildTestKit.wear(p, boots(5, PerkId.LIGHT_FOOT, PerkId.SPRING, PerkId.STOMPER, PerkId.AIR_STEP));
-            p.setOnGround(true);
-            BuildTestKit.tick(p);
-            GearScoreTests.near(h, plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "on the ground: its gravity");
+            stands(p);
+            hovers(h, p, false, plain, "on the ground: its gravity");
             p.setKnownMovement(new Vec3(0.5, FIRST_FALL, 0.1));
             p.setDeltaMovement(0.01, -0.3, 0);
-            p.hurtMarked = p.hasImpulse = false;
             p.setOnGround(false);
-            BuildTestKit.tick(p);
-            GearScoreTests.near(h, 0, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "off an edge without a jump: no gravity, a hover");
+            nextTick(p);
+            hovers(h, p, false, plain, "the packet of a landing moves down too, but its client stands (no fall distance): no hover, though the server's own move is off the edge");
+            p.hasImpulse = false;
+            falls(p);
+            nextTick(p);
+            hovers(h, p, true, plain, "off an edge without a jump: no gravity, a hover");
             moves(h, p, new Vec3(0.5, 0, 0.1).scale(Blocks.STONE.getFriction() * 0.91F), "the fall gone, the speed across as its client has it");
             h.assertTrue(p.hurtMarked && p.hasImpulse, "the motion is sent, with the gravity");
             h.assertTrue(p.getAttribute(Attributes.GRAVITY).getModifier(Build.playerModifierId("air_step_gravity")) != null,
                     "under the build's player id");
-            BuildTestKit.tick(p);
-            GearScoreTests.near(h, 0, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "it holds");
+            nextTick(p);
+            hovers(h, p, true, plain, "it holds");
             pushedWhileItHovers(h, p);
-            p.setOnGround(true);
+            stands(p);
+            hovers(h, p, false, plain, "a landing ends it");
+            stepOff(p);
+            hovers(h, p, true, plain, "the next leave of the ground: a hover again");
+            p.setDeltaMovement(-0.2, 0.4, 0.1);
+            nextTick(p);
+            hovers(h, p, false, plain, "a push upwards on the way ends it");
+            stepOff(p);
+            p.setDeltaMovement(-0.6, 0, 0);
+            p.hurtMarked = true; // set in the level's tick, still to be sent
             BuildTestKit.tick(p);
-            GearScoreTests.near(h, plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "a landing ends it");
+            hovers(h, p, false, plain, "a push without a lift ends it too");
+            nextTick(p);
+            hovers(h, p, false, plain, "for good");
+            moves(h, p, new Vec3(-0.6, 0, 0), "and keeps its speed");
+            stepOff(p);
+            hovers(h, p, true, plain, "a hover once more");
+            p.knockback(0.4, 1, 0);
+            nextTick(p); // its mark is gone: a player's swing takes it back, the tracker takes the scheduler's
+            hovers(h, p, false, plain, "a knockback without its mark ends it");
+            stands(p);
             p.setDeltaMovement(-0.2, -0.1, 0.1);
-            p.hurtMarked = true; // a blow's push, still to be sent, slower than its run and the other way
-            p.setOnGround(false);
+            falls(p);
+            p.hurtMarked = true;
             BuildTestKit.tick(p);
-            moves(h, p, new Vec3(-0.2, 0, 0.1), "struck off the edge: the push across");
+            nextTick(p);
+            hovers(h, p, false, plain, "pushed off the edge: no hover");
+            moves(h, p, new Vec3(-0.2, -0.1, 0.1), "the push is left to it");
+            stands(p);
+            falls(p);
+            p.knockback(0.4, 1, 0);
+            nextTick(p);
+            hovers(h, p, false, plain, "nor knocked off it, the mark gone");
+            stands(p);
             p.setDeltaMovement(-0.2, 0.4, 0.1);
-            BuildTestKit.tick(p);
-            GearScoreTests.near(h, plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "a push upwards on the way ends it");
-            p.setOnGround(true);
-            BuildTestKit.tick(p);
-            p.setDeltaMovement(-0.2, 0.4, 0.1);
-            p.setOnGround(false);
-            BuildTestKit.tick(p);
+            falls(p);
+            nextTick(p);
             moves(h, p, new Vec3(-0.2, 0.4, 0.1), "thrown up at the edge: its rise is left to it");
             p.setDeltaMovement(-0.2, -0.1, 0.1);
-            BuildTestKit.tick(p);
-            GearScoreTests.near(h, plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "no hover on the way down either");
-            p.setOnGround(true);
-            BuildTestKit.tick(p);
-            p.setDeltaMovement(-0.9, 0, 0);
-            p.hurtMarked = false; // a push sent, its client has yet to answer: faster than its last movement
-            p.setOnGround(false);
-            BuildTestKit.tick(p);
+            nextTick(p);
+            hovers(h, p, false, plain, "no hover on the way down either");
+            stands(p);
+            p.setDeltaMovement(-0.9, 0, 0); // a push from the ground, sent: its client has yet to answer, faster than its last movement
+            falls(p);
+            nextTick(p);
             moves(h, p, new Vec3(-0.9, 0, 0), "a push on its way to the client is kept");
-            p.setOnGround(true);
-            BuildTestKit.tick(p);
+            stands(p);
             NeoForge.EVENT_BUS.post(new LivingEvent.LivingJumpEvent(p));
-            p.setOnGround(false);
-            BuildTestKit.tick(p);
-            GearScoreTests.near(h, plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "off the ground by a jump: no hover");
+            falls(p);
+            nextTick(p);
+            hovers(h, p, false, plain, "off the ground by a jump: no hover");
         } catch (RuntimeException e) {
             cleanUp.run();
             throw e;
@@ -470,7 +518,7 @@ public final class BootsPerkTests {
         });
         h.runAfterDelay(4 + PerkValues.AIR_STEP_TICKS, () -> {
             try {
-                BuildTestKit.tick(p);
+                nextTick(p);
                 GearScoreTests.near(h, plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "0.5 s on: over, and no second hover in the same fall");
             } finally {
                 cleanUp.run();
@@ -483,8 +531,8 @@ public final class BootsPerkTests {
     }
 
     /**
-     * A push on {@code p}, which hovers: with a lift it ends the hover, so it must come down on ground by the gravity
-     * {@code p} falls with then. Ground so far off that only a flight without gravity gets there does not let it pass.
+     * A push on {@code p}, which hovers: it ends the hover, so it must come down on ground by the gravity {@code p} falls with
+     * then. Ground so far off that only a flight without gravity gets there does not let it pass.
      */
     private static void pushedWhileItHovers(GameTestHelper h, ServerPlayer p) {
         Vec3 at = p.position(), push = new Vec3(0.6, 0.4, 0), high = h.absoluteVec(new Vec3(1.5, 24, 8.5));
@@ -514,16 +562,22 @@ public final class BootsPerkTests {
      * Air Step on the real path: each {@link MovingClient} on a lane of its own, high over the test, a round trip of 2 ticks
      * (single player) unless its name says 4. Walking and sprinting off an edge, once with a packet late: one hover, level,
      * the speed across kept. A jump on the client's last tick of ground, when the server has it in the air already: the whole
-     * jump, no hover, also under a roof it bumps its head on. Launches from flat ground (the Void set's dash, looking steeply
-     * up, and the Tide Titan's spout): as high as without the perk. A landing on the way ends the hover (a round trip of 7:
-     * its client has not heard of the hover yet). Down a ladder or scaffolding: none. A blink into the air out of a run: no
-     * drift. Returns the check of them all, for when {@link #LANE_TICKS} have passed.
+     * jump, no hover, also under a roof it bumps its head on, and the same right after a landing on the last bit of ground
+     * with the key held, at round trips of 1 to 4 ({@link #jumpsOn}). Pushed in the hover or as it starts, over a ledge with
+     * the void behind it ({@link #pushedOverALedge}): it lands on the ledge, as without the perk. Under Slow Falling: no
+     * hover. Launches from flat ground (the Void set's dash, looking steeply up, and the Tide Titan's spout): as high as
+     * without the perk. A landing on the way ends the hover (a round trip of 7: its client has not heard of the hover yet).
+     * Down a ladder or scaffolding: none. A blink into the air out of a run: no drift; it may hover once where it comes out
+     * (to the server it left the ground a moment ago and falls), which does no harm. Returns the check of them all, for when
+     * {@link #LANE_TICKS} have passed.
      */
     private static Runnable airStepLanes(GameTestHelper h) {
         List<MovingClient> lanes = new ArrayList<>();
         List<Runnable> checks = new ArrayList<>();
+        List<ServerPlayer> strikers = new ArrayList<>();
         TrialTestKit.afterTest(h, () -> {
             CoreTests.removePlayers(h, lanes.stream().map(c -> c.p).toArray(ServerPlayer[]::new));
+            CoreTests.removePlayers(h, strikers.toArray(ServerPlayer[]::new));
             for (BlockPos p : BlockPos.betweenClosed(0, laneY(0) - 9, 0, 15, laneY(lanes.size() - 1) + 4, 15)) {
                 if (!h.getBlockState(p).isAir()) h.getLevel().setBlock(h.absolutePos(p), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             }
@@ -585,6 +639,15 @@ public final class BootsPerkTests {
         scaffold.keys = c -> c.p.setShiftKeyDown(c.t >= 5);
         checks.add(() -> climbed(h, scaffold, "sneaking down through scaffolding"));
 
+        for (int trip = 1; trip <= 4; trip++) jumpsOn(h, lanes, checks, trip);
+        for (Push push : Push.values()) for (int below : new int[]{2, 3}) pushedOverALedge(h, lanes, strikers, checks, push, below);
+        MovingClient floats = lane(h, lanes, Blocks.STONE, 11, 2, false);
+        floats.p.addEffect(new MobEffectInstance(MobEffects.SLOW_FALLING, 200));
+        checks.add(() -> {
+            CoreTests.eq(h, 0, floats.hovers, "off an edge under Slow Falling: no hover, it falls slowly already");
+            h.assertTrue(floats.height() < -1 && floats.height() > -5, "and it does: " + floats.height());
+        });
+
         MovingClient[] dash = new MovingClient[2], spout = new MovingClient[2];
         for (int i = 0; i < 2; i++) { // with the perk, without it
             PerkId last = i == 0 ? PerkId.AIR_STEP : PerkId.DOUBLE_JUMP;
@@ -618,7 +681,10 @@ public final class BootsPerkTests {
             c.walks = false;
             c.teleport(to);
         };
-        checks.add(() -> GearScoreTests.near(h, h.absoluteVec(to).x, blinks.x, 1e-6, "a blink into the air out of a run: no drift"));
+        checks.add(() -> {
+            GearScoreTests.near(h, h.absoluteVec(to).x, blinks.x, 1e-6, "a blink into the air out of a run: no drift");
+            h.assertTrue(blinks.hovers <= 1, "at most one hover, where it comes out (harmless): " + blinks.hovers);
+        });
 
         h.onEachTick(() -> {
             for (MovingClient c : lanes) if (c.t < LANE_TICKS) c.tick();
@@ -626,6 +692,101 @@ public final class BootsPerkTests {
             if (landed[1] < 0 && lands.hovers == 1 && lands.p.getAttributeValue(Attributes.GRAVITY) > 0) landed[1] = lands.t - 1;
         });
         return () -> checks.forEach(Runnable::run);
+    }
+
+    /**
+     * Sprint jumps with the key held, with the perk and without it: the first comes down on the last 0.3 blocks of the
+     * platform and the next leaves from there. The packet of that landing still moves down, and the server's own move is past
+     * the edge already: it must not take it for a fall. The jump is as high as without the perk, and nothing hovers.
+     */
+    private static void jumpsOn(GameTestHelper h, List<MovingClient> lanes, List<Runnable> checks, int roundTrip) {
+        MovingClient[] pair = new MovingClient[2];
+        boolean[] last = new boolean[2]; // whether it jumped from the last bit
+        for (int i = 0; i < 2; i++) {
+            int one = i;
+            MovingClient c = pair[i] = lane(h, lanes, Blocks.STONE, 11.3, roundTrip, true);
+            if (i == 1) BuildTestKit.wear(c.p, withoutAirStep());
+            c.keys = k -> {
+                k.jumps = k.ground && k.t >= 2;
+                if (!k.jumps || !k.past(LANE_EDGE)) return;
+                last[one] = true;
+                k.apex = 0; // of this jump alone
+            };
+        }
+        String what = "a jump right after a landing on the last bit of ground, round trip " + roundTrip;
+        checks.add(() -> {
+            h.assertTrue(last[0] && last[1], what + ": the lanes come down there");
+            CoreTests.eq(h, 0, pair[0].hovers, what + ": no hover");
+            GearScoreTests.near(h, pair[1].apex, pair[0].apex, 1e-6, what + ": as high as without the perk");
+        });
+    }
+
+    /**
+     * How a lane's wearer is pushed west, without a lift: by a boss's knockback or a push made safe ({@link SafePush#of}) in the
+     * level's tick, by that knockback from the scheduler (after the players' ticks: the tracker sends it and takes its mark
+     * back before the next), by a player's swing (Player.attack does both itself), and by a push in the tick its hover would
+     * start.
+     */
+    private enum Push { KNOCKBACK, SAFE_PUSH, SCHEDULED, SWING, AT_THE_EDGE }
+
+    /**
+     * A walker off an edge, a ledge 3 wide {@code below} its ground and the void behind that, pushed on the tick after its
+     * client's first fall, when it hovers ({@link Push#AT_THE_EDGE}: on that fall's own tick), its keys let go; with the perk
+     * and without it. The hover ends with the push, so both come down on the ledge.
+     */
+    private static void pushedOverALedge(GameTestHelper h, List<MovingClient> lanes, List<ServerPlayer> strikers, List<Runnable> checks, Push push, int below) {
+        MovingClient[] pair = new MovingClient[2];
+        for (int i = 0; i < 2; i++) {
+            MovingClient c = pair[i] = lane(h, lanes, Blocks.STONE, 11, 2, false);
+            if (i == 1) BuildTestKit.wear(c.p, withoutAirStep());
+            int lane = lanes.size() - 1;
+            for (int x = LANE_EDGE - 3; x < LANE_EDGE; x++) h.setBlock(new BlockPos(x, laneY(lane) - below, laneZ(lane)), Blocks.STONE);
+            ServerPlayer by = push == Push.SWING ? Bosses2Tests.survivalPlayer(h, new Vec3(14.5, laneY(lane) + 1, laneZ(lane) + 0.5)) : null;
+            if (by != null) {
+                strikers.add(by);
+                Bosses2Tests.hurtable(c.p);
+            }
+            int[] fell = {0}; // ticks its client has been in the air
+            Consumer<MovingClient> now = k -> {
+                k.walks = false;
+                switch (push) {
+                    case KNOCKBACK, SCHEDULED -> BossKnockback.knockback(k.p, 0.4, 1, 0);
+                    case SAFE_PUSH, AT_THE_EDGE -> {
+                        k.p.setDeltaMovement(SafePush.of(k.p, new Vec3(-0.6, k.p.getDeltaMovement().y, 0)));
+                        k.p.hasImpulse = k.p.hurtMarked = true;
+                    }
+                    case SWING -> k.struck(() -> {
+                        by.moveTo(k.p.getX() + 1.5, k.p.getY(), k.p.getZ(), 90, 0);
+                        WeaponPowerTests.pvp(h, () -> by.attack(k.p));
+                    });
+                }
+            };
+            if (push == Push.SCHEDULED) {
+                c.keys = k -> {
+                    if (k.ground || ++fell[0] != 1) return;
+                    now.accept(k);
+                    k.send(1);
+                };
+            } else {
+                int at = push == Push.AT_THE_EDGE ? 1 : 2;
+                c.server = k -> {
+                    if (!k.ground && ++fell[0] == at) now.accept(k);
+                };
+            }
+        }
+        String what = "pushed over a ledge " + below + " below (" + push + ")";
+        checks.add(() -> {
+            CoreTests.eq(h, push == Push.AT_THE_EDGE ? 0 : 1, pair[0].hovers, what + ": the hovers it begins");
+            for (int i = 1; i >= 0; i--) {
+                h.assertTrue(pair[i].ground && Math.abs(pair[i].height() + below) < 1e-6,
+                        what + (i == 0 ? ": on the ledge, as without the perk: " : ", without the perk: on the ledge: ") + pair[i].height());
+            }
+        });
+    }
+
+    /** The lanes' boots with stage V's other perk. */
+    private static ItemStack withoutAirStep() {
+        return boots(5, PerkId.SOFT_LANDING, PerkId.SURE_FOOTING, PerkId.FEATHERFALL, PerkId.DOUBLE_JUMP);
     }
 
     /** One hover, its client at most {@code under} below the edge as it begins, level all along and as fast across as before it. */
@@ -698,13 +859,13 @@ public final class BootsPerkTests {
             stepOff(p);
             GearScoreTests.near(h, 0, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "a free sky, not Grounded: a hover");
             p.addEffect(new MobEffectInstance(GroundedEffect.GROUNDED, 100));
-            BuildTestKit.tick(p);
+            nextTick(p);
             GearScoreTests.near(h, plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "Grounded during the hover ends it");
             p.removeEffect(GroundedEffect.GROUNDED);
             stepOff(p);
             GearScoreTests.near(h, 0, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "a new leave of the ground: a hover again");
             SkyBinding.BOUND_FOR_TESTS.add(id);
-            BuildTestKit.tick(p);
+            nextTick(p);
             GearScoreTests.near(h, plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "a sky bound during the hover ends it");
         } finally {
             SkyBinding.BOUND_FOR_TESTS.remove(id);

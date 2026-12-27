@@ -112,8 +112,8 @@ public final class BuildCodexTests {
 
     /**
      * The Sockets section's paragraphs are its intro, the armour powers and the weapon powers, each under a heading, and two
-     * tips: the limits against a boss, and what no socket power does. The intro names the Sockets tab, the splitter (an item
-     * argument), the removal's 10,000 coins, the cap ("at most 3 times", "höchstens 3-mal") and three Frost copies' 3 s; the
+     * tips: the limits against a boss or another player, and what no socket power does. The intro names the Sockets tab, the
+     * splitter (an item argument), the removal's 10,000 coins, the cap ("at most 3 times", "höchstens 3-mal") and three Frost copies' 3 s; the
      * two power paragraphs take the 11 ladder bosses as entity arguments in BossReference.BOSSES order, each line "%s: " and
      * its power's line exactly, with its numbers; the first tip says +30 % and 5 % in each language's form, the 5 % of the
      * perks' and sockets' own lifesteal only (Void and Ascendant weapons heal by their own rule), the second that no socket
@@ -167,6 +167,7 @@ public final class BuildCodexTests {
                 }
             }
             String limits = src.get(G + "builds.sockets.limits")[lang];
+            need(problems, limits, "against whom (ruling B.30)", de ? "Gegen einen Boss oder einen anderen Spieler" : "Against a boss or another player");
             need(problems, limits, "whose lifesteal the 5 % cap", de ? "ihr Lebensraub" : "their lifesteal");
             need(problems, limits, "the +30 %", "+" + (de ? Shown.pct(Build.BOSS_PERCENT_CAP).de() : Shown.pct(Build.BOSS_PERCENT_CAP).en()));
             need(problems, limits, "the 5 %", de ? Shown.pct(Build.BOSS_LIFESTEAL_CAP).de() : Shown.pct(Build.BOSS_LIFESTEAL_CAP).en());

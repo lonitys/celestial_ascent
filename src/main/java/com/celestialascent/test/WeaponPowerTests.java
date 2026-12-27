@@ -36,6 +36,7 @@ import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.CombatRules;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
@@ -50,6 +51,7 @@ import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.monster.Vex;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -72,9 +74,9 @@ import java.util.function.Consumer;
 
 /**
  * The weapon socket powers (spec §3.3, §4.1-§4.3; decisions F, B.4, B.5, B.12, B.14, C.4, G.1, G.2): each from the main
- * hand only, its values times its copies; the damage powers on melee hits, inside +30 % against a boss; the on-hit
- * powers on the main target, never a slow, a blind or a push on a boss; lifesteal at most 5 % of a boss's damage. Husks
- * and vexes, not zombies, wherever a mob's health, fire or speed is read (the test floor lets the sun through).
+ * hand only, its values times its copies; the damage powers on melee hits, inside +30 % against a boss or a player (B.30);
+ * the on-hit powers on the main target, never a slow, a blind or a push on a boss; lifesteal at most 5 % of the damage a
+ * boss or a player takes. Husks and vexes, not zombies, wherever a mob's health, fire or speed is read (the test floor lets the sun through).
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -82,7 +84,7 @@ public final class WeaponPowerTests {
     private WeaponPowerTests() {}
 
     static final String POWERS = "c2_weapon_powers";
-    /** The two boss caps, end to end: a boss and players of their own (decision L.2). */
+    /** The two caps, end to end, on a boss and on another player: a boss and players of their own (decision L.2). */
     static final String CAPS = "c2_caps";
 
     /** Frost Titan (decisions F, B.5, B.12): a hit slows its target for 2 s a copy (two: 4 s of Slowness I); never a boss; magic is no hit of the weapon, and a hit the absorption took whole does nothing (every on-hit power); a real swing's sweep hurts the husk beside its target and slows only the target. */
@@ -942,7 +944,148 @@ public final class WeaponPowerTests {
         h.succeed();
     }
 
+    /**
+     * Ruling B.30: a build meets the damage cap on another player as on a boss. Real swings, PvP on, at a player in netherite
+     * with Protection IV who has 24 of 100 health left: the build of {@link #aBuildAddsAtMostThirtyPercentOnABoss} is +60 %
+     * there (Execution at its 20 %: a player is no boss), and the player loses what 1.30 times the swing costs through that
+     * armour, no more. A build under the cap counts in full, and a husk still takes the whole sum of the same swing.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = CAPS)
+    public static void aBuildAddsAtMostThirtyPercentOnAPlayer(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        ServerPlayer q = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 10.5));
+        ServerPlayer struck = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 4.5));
+        Husk husk = tough(husk(h, 7, 11)), plain = tough(husk(h, 11, 11));
+        Vec3 at = new Vec3(10.5, 1, 4.5);
+        float left = 24;
+        try {
+            BuildTestKit.wear(p, BuildTestKit.piece(Empire.HELMET.get(), 4, PerkId.WEAK_SPOT), BuildTestKit.piece(Empire.CHESTPLATE.get(), 5, PerkId.TITAN_HEART));
+            ItemStack over = BuildTestKit.sockets(BuildTestKit.piece(imperialSword(), 5, PerkId.EDGE, PerkId.EXECUTION),
+                    "first_ascendant", "first_ascendant", "first_ascendant");
+            float sum = PerkValues.EDGE + PerkValues.TITAN_HEART + PerkValues.WEAK_SPOT + PerkValues.EXECUTION + 3 * PowerValues.ASCENDANT_DAMAGE;
+            inNetherite(h, struck);
+            float with = swingTakes(h, p, struck, at, left, over);
+            GearScoreTests.near(h, sum, Build.percent(p, struck, p.damageSources().playerAttack(p)), 1e-5, "the build's sum on a player: +60 %");
+            GearScoreTests.near(h, 1 + Build.BOSS_PERCENT_CAP, Build.bossFactor(struck, p.damageSources().playerAttack(p)), 1e-5, "whoever asks for the hit's factor reads x1.30");
+            float raw = (float) p.getAttributeValue(Attributes.ATTACK_DAMAGE);
+            for (LivingEntity t : List.of(husk, plain)) {
+                t.getAttribute(Attributes.MAX_HEALTH).setBaseValue(300); // outlives the swing
+                t.setHealth(72);
+            }
+            swing(h, p, husk, -1.5, over, false);
+            swing(h, q, plain, -1.5, plainSword(), false);
+            GearScoreTests.near(h, 1 + sum, (72 - husk.getHealth()) / (72 - plain.getHealth()), 1e-3, "a husk takes the same swing's whole +60 %");
+            float without = hurtTakes(h, q, struck, at, left, raw), atCap = hurtTakes(h, q, struck, at, left, raw * (1 + Build.BOSS_PERCENT_CAP));
+            GearScoreTests.near(h, without, swingTakes(h, q, struck, at, left, plainSword()), 1e-3, "a swing without the build takes what the same bare hit takes");
+            h.assertTrue(without > 0 && atCap > without + 0.5f, "that armour lets both through: " + without + ", " + atCap);
+            GearScoreTests.near(h, atCap, with, 1e-3, "a player in netherite loses what x1.30 of the swing costs (without the build " + without + ")");
+            float under = 3 * PowerValues.ASCENDANT_DAMAGE;
+            GearScoreTests.near(h, hurtTakes(h, q, struck, at, 100, raw * (1 + under)),
+                    swingTakes(h, q, struck, at, 100, sword("first_ascendant", "first_ascendant", "first_ascendant")), 1e-3, "a build of +15 % counts in full");
+        } finally {
+            husk.discard();
+            plain.discard();
+            CoreTests.removePlayers(h, p, q, struck);
+        }
+        h.succeed();
+    }
+
+    /**
+     * Ruling B.30, the other number: lifesteal heals at most 5 % of what a player loses too. The Lifesteal perk (3 %) and three
+     * Void Sovereign weapon splitters (6 %) on a real swing at a player in netherite with Protection IV: 5 % of the health it
+     * took; the perk alone heals its 3 %; a husk still gives all 9 %.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = CAPS)
+    public static void lifestealHealsAtMostFivePercentOfAPlayersDamage(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        ServerPlayer struck = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 4.5));
+        Husk husk = tough(husk(h, 7, 11));
+        Vec3 at = new Vec3(10.5, 1, 4.5);
+        try {
+            BuildTestKit.wear(p, BuildTestKit.piece(Empire.CHESTPLATE.get(), 3, PerkId.LIFESTEAL));
+            p.getFoodData().setFoodLevel(10); // the swing's charge ticks it: no healing from food
+            inNetherite(h, struck);
+            float sum = PerkValues.LIFESTEAL + 3 * PowerValues.VOID_LIFESTEAL;
+            ItemStack three = sword("void_sovereign", "void_sovereign", "void_sovereign");
+            p.setHealth(10);
+            float took = swingTakes(h, p, struck, at, 100, three);
+            h.assertTrue(took > 1, "the swing takes health: " + took);
+            GearScoreTests.near(h, 10 + Build.BOSS_LIFESTEAL_CAP * took, p.getHealth(), 1e-3, "from a player: 5 % of what it lost, not 9 %");
+            p.setHealth(10);
+            took = swingTakes(h, p, struck, at, 100, plainSword());
+            GearScoreTests.near(h, 10 + PerkValues.LIFESTEAL * took, p.getHealth(), 1e-3, "the perk alone: its 3 %");
+            p.setHealth(10);
+            swing(h, p, husk, -1.5, three, false);
+            GearScoreTests.near(h, 10 + sum * (100 - husk.getHealth()), p.getHealth(), 1e-3, "from a husk: all 9 %");
+        } finally {
+            husk.discard();
+            CoreTests.removePlayers(h, p, struck);
+        }
+        h.succeed();
+    }
+
+    /**
+     * Ruling B.30's limit: a player meets the two caps and is no boss otherwise. Frost, Tide and Nebula splitters slow, push and
+     * blind a player, Concussion slows it; Cleaver and three Sentinel splitters stay a share of the armour's reduction (25 % of
+     * netherite's, before Protection IV) and add nothing to the sum.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = CAPS)
+    public static void aPlayerIsNoBossBeyondTheCaps(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
+        ServerPlayer struck = Bosses2Tests.survivalPlayer(h, new Vec3(10.5, 2, 4.5));
+        Vec3 at = new Vec3(6.5, 1, 4.5);
+        Item axe = Weapons.get(SetId.IMPERIAL, WeaponKind.BATTLEAXE).get();
+        try {
+            DamageSource src = p.damageSources().playerAttack(p);
+            h.assertFalse(Build.hitOf(p, struck, src).boss(), "a hit on a player is no hit on a boss");
+            duel(h, p, struck, at, sword("frost_titan", "tide_titan", "nebula_leviathan"));
+            h.assertTrue(struck.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "Frost slows a player");
+            h.assertTrue(struck.hasEffect(MobEffects.BLINDNESS), "Nebula blinds it");
+            GearScoreTests.near(h, 0.4 + PowerValues.TIDE_PUSH, motions(struck).get(0).x, 1e-3, "Tide pushes it: 0.3 more in the knockback");
+            struck.removeAllEffects();
+            duel(h, p, struck, at, BuildTestKit.piece(axe, 3, PerkId.CONCUSSION));
+            h.assertTrue(struck.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), "Concussion slows it");
+            struck.removeAllEffects();
+            inNetherite(h, struck);
+            float took = swingTakes(h, p, struck, at, 100,
+                    BuildTestKit.sockets(BuildTestKit.piece(axe, 5, PerkId.CLEAVER), "sentinel_construct", "sentinel_construct", "sentinel_construct"));
+            GearScoreTests.near(h, 0, Build.percent(p, struck, src), 1e-9, "a pierce adds nothing to the sum on a player");
+            float raw = (float) p.getAttributeValue(Attributes.ATTACK_DAMAGE);
+            float past = CombatRules.getDamageAfterAbsorb(struck, raw, src, struck.getArmorValue(), (float) struck.getAttributeValue(Attributes.ARMOR_TOUGHNESS));
+            float keep = 1 - PerkValues.CLEAVER - 3 * PowerValues.SENTINEL_PIERCE;
+            GearScoreTests.near(h, (raw - (raw - past) * keep) * (1 - 16 / 25f), took, 1e-2, "it takes a quarter off the armour's reduction");
+        } finally {
+            CoreTests.removePlayers(h, p, struck);
+        }
+        h.succeed();
+    }
+
     // ---- helpers
+
+    /** Full netherite, each piece with Protection IV, applied. */
+    private static void inNetherite(GameTestHelper h, ServerPlayer p) {
+        for (String piece : List.of("helmet", "chestplate", "leggings", "boots")) {
+            BuildTestKit.wear(p, BenchGear.enchanted(h.getLevel(), "minecraft:netherite_" + piece, Enchantments.PROTECTION, 4));
+        }
+        BuildTestKit.apply(p);
+    }
+
+    /** What a real, fully charged swing of {@code by} with {@code weapon} takes of another player with {@code health} of 100 left. */
+    private static float swingTakes(GameTestHelper h, ServerPlayer by, ServerPlayer struck, Vec3 at, float health, ItemStack weapon) {
+        ready(h, struck, at);
+        struck.setHealth(health);
+        swing(h, by, struck, -1.5, weapon, false);
+        return health - struck.getHealth();
+    }
+
+    /** What a bare melee hit of {@code amount} takes there, {@code by} without a build. */
+    private static float hurtTakes(GameTestHelper h, ServerPlayer by, ServerPlayer struck, Vec3 at, float health, float amount) {
+        ready(h, struck, at);
+        struck.setHealth(health);
+        BuildTestKit.hold(by, plainSword());
+        pvp(h, () -> BuildTestKit.meleeHit(by, struck, amount));
+        return health - struck.getHealth();
+    }
 
     /** The held weapon's hit again, the target's hurt cooldown over. */
     private static void hitAgain(ServerPlayer p, LivingEntity target) {
@@ -983,24 +1126,29 @@ public final class WeaponPowerTests {
     }
 
     /** A real, fully charged swing of {@code by}, {@code dx} blocks beside its target along x, sprinting or not, PvP on for it. */
-    private static void swing(GameTestHelper h, ServerPlayer by, ServerPlayer struck, double dx, ItemStack weapon, boolean sprint) {
+    private static void swing(GameTestHelper h, ServerPlayer by, LivingEntity struck, double dx, ItemStack weapon, boolean sprint) {
         beside(by, struck, dx); // the charge ticks it: not touching the other, or it would push it
         BuildTestKit.hold(by, weapon);
         BuildTestKit.apply(by);
         BuildTestKit.charge(by);
         beside(by, struck, dx);
         by.setSprinting(sprint);
+        pvp(h, () -> by.attack(struck));
+    }
+
+    /** Runs a hit with PvP on (the test server has it off). */
+    static void pvp(GameTestHelper h, Runnable hit) {
         var server = h.getLevel().getServer();
         boolean pvp = server.isPvpAllowed();
         server.setPvpAllowed(true);
         try {
-            by.attack(struck);
+            hit.run();
         } finally {
             server.setPvpAllowed(pvp);
         }
     }
 
-    private static void beside(ServerPlayer by, ServerPlayer struck, double dx) {
+    private static void beside(ServerPlayer by, LivingEntity struck, double dx) {
         by.moveTo(struck.getX() + dx, struck.getY(), struck.getZ(), dx < 0 ? -90 : 90, 0);
     }
 

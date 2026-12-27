@@ -2,7 +2,7 @@ package com.celestialascent.evolution.perk;
 
 /**
  * Every perk's numbers (spec §3.2; decisions E, B.6–B.9; answers Q2, Q3): shares as fractions (0.10 is 10 %), times in
- * ticks. The texts (datagen.BuildLang), the Codex and the tests read them from here.
+ * ticks. The texts (evolution.build.BuildTexts), the Codex and the tests read them from here.
  */
 public final class PerkValues {
     private PerkValues() {}

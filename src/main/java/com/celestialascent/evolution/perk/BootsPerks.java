@@ -12,7 +12,6 @@ import com.celestialascent.evolution.build.SideHits;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -24,6 +23,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
+import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
 
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -74,9 +74,9 @@ public final class BootsPerks {
 
     /** Double Jump: each wearer's last jump in the air, its cooldown (a cooldown may outlive a death: a PlayerStamps). */
     private static final PlayerStamps DOUBLE_JUMPED = new PlayerStamps();
-    /** Air Step: each wearer's hover, from its start; cleared when a landing or a jump ends it early, and at a respawn. */
+    /** Air Step: each wearer's hover, from its start; cleared when a landing, a jump or a push ends it early, and at a respawn. */
     private static final BuildStamps HOVER = new BuildStamps();
-    /** Air Step: the last tick each wearer stood on the ground. */
+    /** Air Step: the last tick each wearer stood on the ground; cleared by a hover's start and by a rise or a push. */
     private static final BuildStamps ON_GROUND = new BuildStamps();
     /** Air Step: each wearer's last jump from the ground (LivingJumpEvent). */
     private static final BuildStamps JUMPED = new BuildStamps();
@@ -119,6 +119,11 @@ public final class BootsPerks {
                 long now = p.level().getGameTime();
                 JUMPED.stamp(p, now);
                 if (HOVER.within(p, now, PerkValues.AIR_STEP_TICKS)) endHover(p);
+            }
+
+            @Override
+            public void knockback(ServerPlayer p, LivingKnockBackEvent e, boolean byBoss, int n) {
+                pushed(p);
             }
 
             @Override
@@ -200,19 +205,24 @@ public final class BootsPerks {
      * {@link PerkValues#AIR_STEP_TICKS} ticks (the player modifier above), once per leave of the ground, and its speed down
      * becomes 0: without gravity it would keep the fall it has begun. Its speed across stays ({@link #speedAcross}).
      *
-     * <p>Only the client's own movement (ServerPlayer.getKnownMovement) tells a fall from a jump. The server moves the
-     * wearer too, right after each packet, and that move leaves the ground a tick before the client does: on the client's
-     * last tick of ground the server has it in the air already, and a jump may still come, which the server then takes for
-     * no jump (it posts no LivingJumpEvent for one in the air). So a hover starts only once the client falls. While the
-     * wearer rises (a jump the server did not see, a launch, a blow) none starts, and it stands on no ground any more: the
-     * way down from there starts none either. On a ladder, or down through scaffolding, it climbs: no hover.
+     * <p>Only the client's own movement tells a fall from a jump. The server moves the wearer too, right after each packet,
+     * and that move leaves the ground a tick before the client does: on the client's last tick of ground the server has it
+     * in the air already, and a jump may still come, which the server then takes for no jump (it posts no LivingJumpEvent
+     * for one in the air). So a hover starts only once the client has reported a fall: the fall distance, which its packets
+     * alone change, and which one on the ground takes back. The packet of a landing still moves down, though its client
+     * stands and may jump next. (Under Slow Falling the game forgets the fall every tick: no hover, that wearer falls slowly
+     * already.) While the wearer rises (a jump the server did not see, a launch) or is pushed or hit ({@link #pushed}) none
+     * starts, and it stands on no ground any more: the way down from there starts none either. On a ladder, or down through
+     * scaffolding, it climbs: no hover.
      *
      * <p>A landing ends the hover. Without gravity the server's own move never touches the ground, so onGround() stays
-     * false then: the ground is looked for right under the feet. A bound sky, Grounded or a push upwards on the way end it
-     * too (with no gravity it would rise until the hover's end). The client follows the synced attribute and the motion one
-     * round trip later, both sent together: it has fallen about a quarter of a block by then in single player. A real tick
-     * syncs the player's modifiers before the parts' tick, so this syncs them itself when the hover starts or ends early:
-     * the modifier is on the tick that decided it.
+     * false then: the ground is looked for right under the feet. A bound sky, Grounded and every push or hit end it too
+     * (ruling B.31): one upwards would rise until the hover's end, and one across would carry the wearer ten ticks farther
+     * than {@link SafePush} judged it, over ground it was to land on. hurtMarked tells of it: whatever pushes a player sets
+     * it, and the tracker takes the hover's own mark back, with the motion, in the level's tick before the player's next.
+     * The client follows the synced attribute and the motion one round trip later, both sent together: it has fallen about a
+     * quarter of a block by then in single player. A real tick syncs the player's modifiers before the parts' tick, so this
+     * syncs them itself when the hover starts or ends early: the modifier is on the tick that decided it.
      */
     private static void airStep(ServerPlayer p) {
         long now = p.level().getGameTime();
@@ -226,11 +236,11 @@ public final class BootsPerks {
         }
         Vec3 known = p.getKnownMovement(), push = p.getDeltaMovement();
         if (hovering) {
-            if (!mayMoveInAir(p) || push.y > 0) endHover(p);
+            if (!mayMoveInAir(p) || push.y > 0 || p.hurtMarked) endHover(p);
             return;
         }
-        if (known.y > 0 || push.y > 0) ON_GROUND.clear(p);
-        if (known.y >= 0) return; // its client has not fallen: it stands on its last block still, or rises
+        if (known.y > 0 || push.y > 0 || p.hurtMarked) ON_GROUND.clear(p); // it rises or was pushed: no edge it stepped off
+        if (p.fallDistance <= 0) return; // its client reports no fall: it stands on its last block still, has just landed, or rises
         if (ON_GROUND.within(p, now, AIR_STEP_WINDOW) && !JUMPED.within(p, now, AIR_STEP_WINDOW) && mayMoveInAir(p) && !p.onClimbable()
                 && p.level().noCollision(p, p.getBoundingBox().move(0, -AIR_STEP_DROP, 0))) {
             ON_GROUND.clear(p);
@@ -248,14 +258,13 @@ public final class BootsPerks {
      * client's own. The server keeps no walking speed of a player, only the client's last movement {@code known}, and the
      * client has slowed that since as LivingEntity.travel does (sent back whole, a sprinter would leap ahead at the edge): by
      * the ground it left when that was its first move off it, else by the air (two moves came in one tick). The first falls
-     * by one tick of its gravity, the second by nearly two. A push of this tick, still to be sent (hurtMarked), or one the
-     * client has yet to answer, faster than its own movement, wins: it would be lost otherwise.
+     * by one tick of its gravity, the second by nearly two. A push it got on the ground (a boss's pull) and has yet to
+     * answer, faster than its own movement, wins: it would be lost otherwise.
      */
     private static Vec3 speedAcross(ServerPlayer p, Vec3 known, Vec3 push) {
-        double g = p.hasEffect(MobEffects.SLOW_FALLING) ? Math.min(p.getGravity(), SafePush.SLOW_FALLING_GRAVITY) : p.getGravity();
-        boolean first = known.y > -1.5 * g;
+        boolean first = known.y > -1.5 * p.getGravity();
         Vec3 own = known.scale(first ? GROUND_DRAG.getOrDefault(p.getUUID(), SafePush.AIR_DRAG) : SafePush.AIR_DRAG);
-        return p.hurtMarked || push.horizontalDistanceSqr() > own.horizontalDistanceSqr() ? push : own;
+        return push.horizontalDistanceSqr() > own.horizontalDistanceSqr() ? push : own;
     }
 
     /**
@@ -270,6 +279,17 @@ public final class BootsPerks {
     private static void endHover(ServerPlayer p) {
         HOVER.clear(p);
         Build.syncPlayer(p);
+    }
+
+    /**
+     * A knockback of the wearer ends its hover, and none starts from this leave of the ground. {@link #airStep} sees most
+     * pushes by their mark (hurtMarked), but not two knockbacks: a player's swing takes the mark back in the same call
+     * (Player.attack sends the motion itself), and the mark of a blow from core.Scheduler, which runs after the players'
+     * ticks, is gone by the next of them (the tracker has sent it).
+     */
+    private static void pushed(ServerPlayer p) {
+        ON_GROUND.clear(p);
+        if (HOVER.within(p, p.level().getGameTime(), PerkValues.AIR_STEP_TICKS)) endHover(p);
     }
 
     // ---- Stomper
