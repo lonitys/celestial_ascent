@@ -42,6 +42,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
@@ -157,7 +158,7 @@ public final class WeaponPowerTests {
             for (int i = 0; i < 4; i++) for (ServerPlayer x : new ServerPlayer[]{by[i], struck[i]}) if (x != null) CoreTests.removePlayers(h, x);
         };
         List<List<Vec3>> sent = new ArrayList<>();
-        List<Husk> onRows = rows(h);
+        List<Mob> onRows = rows(h);
         try {
             // 7 up: under the test's barrier roof, the floor too far below to land on
             for (int z : new int[]{4, 10}) h.setBlock(new BlockPos(8, 6, z), Blocks.STONE);
@@ -249,9 +250,10 @@ public final class WeaponPowerTests {
         h.runAfterDelay(ROWS_STRUCK + 60, () -> {
             for (int i = 0; i < ROWS.size(); i++) {
                 Row row = ROWS.get(i);
-                Husk k = onRows.get(i);
+                Mob k = onRows.get(i);
                 Vec3 at = h.relativeVec(k.position());
-                h.assertTrue(k.isAlive() && !k.isOnFire() && at.y > rowY(i) + top(row.floor) - 1e-3, row.what + ": it stays on: " + at.subtract(0, rowY(i), 0));
+                double lowest = rowY(i) + top(row.floor) - (row.shape == Shape.LEDGE ? 1 : 0);
+                h.assertTrue(k.isAlive() && !k.isOnFire() && at.y > lowest - 1e-3, row.what + ": it stays on: " + at.subtract(0, rowY(i), 0));
             }
             h.succeed();
         });
@@ -259,20 +261,30 @@ public final class WeaponPowerTests {
 
     /**
      * What a {@link Row} has besides its floor and its gap: more of the floor behind it, a wall 4 high there, or stone one
-     * block higher; a roof 2 blocks over all of it; a slab on its last block before the gap.
+     * block higher; a roof 2 blocks over all of it; a slab on its last block before the gap; its last two blocks one lower; a
+     * spring on its last block, which runs into the gap.
      */
-    private enum Shape { FLOOR, WALL, STEP, ROOF, SLAB }
+    private enum Shape { FLOOR, WALL, STEP, ROOF, SLAB, LEDGE, SPRING }
 
     /**
      * A floor in the row's direction that ends at x 7, {@code wide} blocks of nothing (or {@code in} it, one block deep) and what
-     * is behind it; a husk {@code from} blocks before the edge, {@code up} over the floor, is struck with {@code copies} Tide
-     * splitters (0: it gets the velocity a player got there from three), {@code water}: with a block of water on the floor. In
-     * each the plain hit leaves it on, and the push takes it into the gap if it is judged by points instead of its body, or by
-     * its body without what the row names.
+     * is behind it; a husk (or {@code who} else) {@code from} blocks before the edge, {@code up} over the floor, is struck with
+     * {@code copies} Tide splitters (0: it gets the velocity a player got there from three), {@code water}: with a block of
+     * water on the floor. In each the plain hit leaves it on, and the push takes it into the gap if it is judged by points
+     * instead of its body, or by its body without what the row names.
      */
-    private record Row(String what, double from, double up, int copies, Block floor, boolean water, int wide, Block in, Shape shape) {
+    private record Row(String what, double from, double up, int copies, Block floor, boolean water, int wide, Block in, Shape shape, EntityType<? extends Mob> who) {
+        Row(String what, double from, double up, int copies, Block floor, boolean water, int wide, Block in, Shape shape) {
+            this(what, from, up, copies, floor, water, wide, in, shape, EntityType.HUSK);
+        }
+
         Row(String what, double from, double up, int copies, Block floor, int wide, Shape shape) {
             this(what, from, up, copies, floor, false, wide, Blocks.AIR, shape);
+        }
+
+        /** Whether it holds a fluid, which must run nowhere else. */
+        boolean fluid() {
+            return water || in != Blocks.AIR || shape == Shape.SPRING;
         }
     }
 
@@ -284,8 +296,10 @@ public final class WeaponPowerTests {
     private static final List<Row> ROWS = List.of(
             new Row("shallow water running over the edge: the current takes on what comes to rest in it", 4.5, 0, 3, Blocks.STONE, true, 2, Blocks.AIR, Shape.WALL),
             new Row("shallow water: it glides farther than on the ground", 5, 1.5, 3, Blocks.STONE, true, 2, Blocks.AIR, Shape.FLOOR),
+            new Row("a spring on the last block: its current takes on what stands in it with its edge only", 3.8, 0, 1, Blocks.STONE, false, 2, Blocks.AIR, Shape.SPRING),
             new Row("a gap 2 wide before a wall", 2.5, 0, 3, Blocks.STONE, 2, Shape.WALL),
             new Row("lava 2 wide before a wall", 2.5, 0, 3, Blocks.STONE, false, 2, Blocks.LAVA, Shape.WALL),
+            new Row("soul sand before lava: it stops with its middle on the sand and its edge in the lava", 3.15, 0, 2, Blocks.SOUL_SAND, false, 2, Blocks.LAVA, Shape.WALL),
             new Row("a gap 1 wide before a wall", 2.5, 0, 3, Blocks.STONE, 1, Shape.WALL),
             new Row("a gap 3 wide before a wall", 2.5, 0, 3, Blocks.STONE, 3, Shape.WALL),
             new Row("a gap 2 wide before a wall, with the velocity a player struck there is sent", 2.5, 0, 0, Blocks.STONE, 2, Shape.WALL),
@@ -296,6 +310,8 @@ public final class WeaponPowerTests {
             new Row("a slab on the last block before a cliff: it steps up on it, no wall", 4, 0.57, 3, Blocks.STONE, CLIFF, Shape.SLAB),
             new Row("slime before a cliff: it bounces on", 4, 0.57, 2, Blocks.SLIME_BLOCK, CLIFF, Shape.FLOOR),
             new Row("beds before a cliff: they bounce too", 4, 0.57, 2, Blocks.WHITE_BED, CLIFF, Shape.FLOOR),
+            new Row("ice one block lower before a cliff: past the step the ice it left carries it on", 5, 0.57, 2, Blocks.ICE, CLIFF, Shape.LEDGE),
+            new Row("a chicken before a cliff: it falls slower and flies farther", 4.25, 0.35, 2, Blocks.GRASS_BLOCK, false, CLIFF, Blocks.AIR, Shape.FLOOR, EntityType.CHICKEN),
             new Row("honey before a gap: it brakes, so it falls short of the far side", 2, 0.57, 3, Blocks.HONEY_BLOCK, 1, Shape.FLOOR));
 
     /** The height of a row's floor blocks: seven rows a storey, high over the test's roof. */
@@ -318,48 +334,53 @@ public final class WeaponPowerTests {
         return new Vec3(7 - row.from, rowY(i) + top(row.floor) + row.up, rowZ(i) + 0.5);
     }
 
-    /** Builds the {@link #ROWS}, each with its husk standing where it is to be struck; all gone after the test. */
-    private static List<Husk> rows(GameTestHelper h) {
-        List<Husk> husks = new ArrayList<>();
+    /** Builds the {@link #ROWS}, each with its target standing where it is to be struck; all gone after the test. */
+    private static List<Mob> rows(GameTestHelper h) {
+        List<Mob> targets = new ArrayList<>();
         TrialTestKit.afterTest(h, () -> {
-            husks.forEach(LivingEntity::discard);
+            targets.forEach(LivingEntity::discard);
             for (BlockPos p : BlockPos.betweenClosed(0, rowY(0) - 5, 0, 13, rowY(ROWS.size() - 1) + 5, 14)) {
                 if (!h.getBlockState(p).isAir()) h.getLevel().setBlock(h.absolutePos(p), Blocks.AIR.defaultBlockState(), Block.UPDATE_CLIENTS);
             }
         });
         for (int i = 0; i < ROWS.size(); i++) {
             Row row = ROWS.get(i);
-            int far = 7 + row.wide;
-            boolean fluid = row.water || row.in != Blocks.AIR;
-            for (int x = 0; x <= 13; x++) {
-                BlockPos at = new BlockPos(x, rowY(i), rowZ(i));
-                boolean gap = x >= 7 && x < far, wall = row.shape == Shape.WALL && x >= far;
-                if (fluid) for (int y = gap ? -4 : 0; y <= 1; y++) { // held in: the gap is a pit then
-                    h.setBlock(at.offset(0, y, -1), Blocks.STONE);
-                    h.setBlock(at.offset(0, y, 1), Blocks.STONE);
-                }
-                if (fluid && gap) h.setBlock(at.below(row.water ? 5 : 1), Blocks.STONE);
-                if (fluid) for (int y = 1; y <= 4; y++) if (x == 6 || x == far) h.setBlock(at.below(y), Blocks.STONE);
-                h.setBlock(at, gap ? row.in : wall ? Blocks.STONE : row.floor);
-                if (wall) for (int y = 1; y <= 4; y++) h.setBlock(at.above(y), Blocks.STONE);
-                if (row.shape == Shape.STEP && x >= far) h.setBlock(at.above(), Blocks.STONE);
-                if (row.shape == Shape.ROOF) h.setBlock(at.above(3), Blocks.STONE);
-                if (row.shape == Shape.SLAB && x == 6) h.setBlock(at.above(), Blocks.STONE_SLAB);
-                if (row.water && !gap && !wall) h.setBlock(at.above(), x == 0 || x == 13 ? Blocks.STONE : Blocks.WATER);
-            }
-            Husk k = walker(h, 2, 7);
+            build(h, row, new BlockPos(0, rowY(i), rowZ(i)));
+            Mob k = walker(h, row.who, 2, 7);
             Vec3 to = h.absoluteVec(rowSpot(i).subtract(0, row.up, 0));
             k.moveTo(to.x, to.y, to.z);
-            husks.add(k);
+            targets.add(k);
         }
-        return husks;
+        return targets;
     }
 
-    /** Strikes every row's husk from the west with its Tide splitters; the one without gets the velocity a player gets there. */
-    private static void strikeRows(GameTestHelper h, ServerPlayer r, List<Husk> husks) {
+    /** A row's blocks, from {@code start} on. */
+    private static void build(GameTestHelper h, Row row, BlockPos start) {
+        int far = 7 + row.wide;
+        for (int x = 0; x <= 13; x++) {
+            BlockPos at = start.east(x);
+            boolean gap = x >= 7 && x < far, wall = row.shape == Shape.WALL && x >= far, low = row.shape == Shape.LEDGE && (x == 5 || x == 6);
+            if (row.fluid()) for (int y = gap ? -4 : 0; y <= 1; y++) { // held in: the gap is a pit then
+                h.setBlock(at.offset(0, y, -1), Blocks.STONE);
+                h.setBlock(at.offset(0, y, 1), Blocks.STONE);
+            }
+            if (row.fluid() && gap) h.setBlock(at.below(row.in == Blocks.AIR ? 5 : 1), Blocks.STONE);
+            if (row.fluid()) for (int y = 1; y <= 4; y++) if (x == 6 || x == far) h.setBlock(at.below(y), Blocks.STONE);
+            h.setBlock(low ? at.below() : at, gap ? row.in : wall ? Blocks.STONE : row.floor);
+            if (wall) for (int y = 1; y <= 4; y++) h.setBlock(at.above(y), Blocks.STONE);
+            if (row.shape == Shape.STEP && x >= far) h.setBlock(at.above(), Blocks.STONE);
+            if (row.shape == Shape.ROOF) h.setBlock(at.above(3), Blocks.STONE);
+            if (row.shape == Shape.SLAB && x == 6) h.setBlock(at.above(), Blocks.STONE_SLAB);
+            if (row.shape == Shape.SPRING && x == 6) h.setBlock(at.above(), Blocks.WATER);
+            if (row.water && !gap && !wall) h.setBlock(at.above(), x == 0 || x == 13 ? Blocks.STONE : Blocks.WATER);
+        }
+    }
+
+    /** Strikes every row's target from the west with its Tide splitters; the one without gets the velocity a player gets there. */
+    private static void strikeRows(GameTestHelper h, ServerPlayer r, List<Mob> targets) {
         for (int i = 0; i < ROWS.size(); i++) {
             Row row = ROWS.get(i);
-            Husk k = husks.get(i);
+            Mob k = targets.get(i);
             BuildTestKit.hold(r, sword(Collections.nCopies(row.copies == 0 ? 3 : row.copies, "tide_titan").toArray(String[]::new)));
             if (row.up > 0) {
                 struckInTheAir(h, r, k, rowSpot(i));
@@ -1006,14 +1027,18 @@ public final class WeaponPowerTests {
 
     /** A husk that wants nothing but moves as a living one does (a NoAi one keeps its velocity and stays where it is). */
     private static Husk walker(GameTestHelper h, int x, int z) {
-        Husk k = h.spawn(EntityType.HUSK, new BlockPos(x, 2, z));
+        return walker(h, EntityType.HUSK, x, z);
+    }
+
+    private static <T extends Mob> T walker(GameTestHelper h, EntityType<T> who, int x, int z) {
+        T k = h.spawn(who, new BlockPos(x, 2, z));
         k.goalSelector.removeAllGoals(g -> true);
         k.targetSelector.removeAllGoals(g -> true);
         return k;
     }
 
     /** {@code r}'s weapon hits {@code k}, in the air at {@code at} (relative), from the west: {@code k} flies east. */
-    private static void struckInTheAir(GameTestHelper h, ServerPlayer r, Husk k, Vec3 at) {
+    private static void struckInTheAir(GameTestHelper h, ServerPlayer r, Mob k, Vec3 at) {
         Vec3 to = h.absoluteVec(at);
         k.moveTo(to.x, to.y, to.z);
         k.setDeltaMovement(Vec3.ZERO);

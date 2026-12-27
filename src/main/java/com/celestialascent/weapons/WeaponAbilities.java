@@ -50,6 +50,7 @@ import net.neoforged.neoforge.event.entity.living.LivingIncomingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -376,6 +377,15 @@ public final class WeaponAbilities {
         Glow glow = GLOWING.isEmpty() ? null : GLOWING.remove(GlobalPos.of(level.dimension(), pos));
         Entity copy = glow == null ? null : level.getEntity(glow.copy());
         if (copy != null) copy.discard();
+    }
+
+    /**
+     * The glows end with their world: in single player the next one runs in the same game and may have an earlier clock, on
+     * which an ore at the same position would count as lit until that clock has passed the old glow's end.
+     */
+    @SubscribeEvent
+    public static void onServerStopped(ServerStoppedEvent e) {
+        GLOWING.clear();
     }
 
     /** Outline colour of an ore: the colour of what it drops. */

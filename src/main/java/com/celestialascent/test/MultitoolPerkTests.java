@@ -46,6 +46,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
+import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -351,7 +352,8 @@ public final class MultitoolPerkTests {
      * the player mines it; the vein wins over the 3x3 that is on (the stone around it stays, and the vein's own breaks
      * start no 3x3: the shared guard); a stone mines its 3x3 as before. The ore sense looks after the mining: of a whole
      * vein mined and another ore beside it only the other ore glows, and no glowing copy hangs in the hole; nor does one an
-     * earlier break lit, once its ore is mined (the block itself, one of a vein's, or with another tool).
+     * earlier break lit, once its ore is mined (the block itself, one of a vein's, or with another tool). An ore that glows
+     * is not lit twice, but no glow outlives its server: the next world's ores at the same positions light up.
      */
     @GameTest(template = CoreTests.FLOOR, batch = TOOL)
     public static void veinFinderMinesTheVeinNotTheArea(GameTestHelper h) {
@@ -391,6 +393,13 @@ public final class MultitoolPerkTests {
             BuildTestKit.hold(p, new ItemStack(Items.NETHERITE_PICKAXE));
             p.gameMode.destroyBlock(h.absolutePos(new BlockPos(11, 6, WALL_Z)));
             CoreTests.eq(h, List.of("coal_ore", "coal_ore"), glowing(h, 11, 4, 2), "one mined with another tool: its copy too");
+            BuildTestKit.hold(p, new ItemStack(tool(SetId.STELLAR)));
+            for (boolean stopped : new boolean[]{false, true}) {
+                if (stopped) WeaponAbilities.onServerStopped(new ServerStoppedEvent(h.getLevel().getServer()));
+                h.setBlock(new BlockPos(12, 5, WALL_Z), Blocks.IRON_ORE);
+                p.gameMode.destroyBlock(h.absolutePos(new BlockPos(12, 5, WALL_Z)));
+                CoreTests.eq(h, stopped ? 4 : 2, glowing(h, 11, 4, 2).size(), "the two ores left: " + (stopped ? "after the server's stop they are lit anew" : "lit already, not twice"));
+            }
         } finally {
             CoreTests.removePlayers(h, p);
         }
