@@ -12,7 +12,6 @@ import com.celestialascent.evolution.build.Parts;
 import com.celestialascent.evolution.perk.Perk;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkValues;
-import com.celestialascent.weapons.BossCounters;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -171,7 +170,7 @@ public final class HelmetPerkTests {
 
     /**
      * Headhunter (decision C.5): a final crit's hit deals 10 % more (crit perks add to the hit), only on the crit's target
-     * and never for magic. On a boss its share goes into bossHit.
+     * and never for magic. On a boss it takes 10 % more health, after its armour.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HELMET)
     public static void headhunterAddsToACriticalHit(GameTestHelper h) {
@@ -189,7 +188,7 @@ public final class HelmetPerkTests {
             GearScoreTests.near(h, 10 * (1 + PerkValues.HEADHUNTER), ArmorPerkKit.struck(p, a, 10), 1e-4, "the critical hit deals 10 % more");
             GearScoreTests.near(h, 10, ArmorPerkKit.struck(p, b, 10), 1e-4, "a hit that is no crit, as it is");
             BuildTestKit.crit(p, boss);
-            GearScoreTests.near(h, 1 + PerkValues.HEADHUNTER, BossCounters.bossHit(boss, melee), 1e-6, "on a boss: inside bossHit");
+            GearScoreTests.near(h, 1 + PerkValues.HEADHUNTER, ArmorPerkKit.gain(p, boss, 10), 1e-3, "on a boss with armour: 10 % more health");
         } finally {
             a.discard();
             b.discard();
@@ -234,7 +233,7 @@ public final class HelmetPerkTests {
 
     /**
      * Weak Spot (decision E): +10 % against a target under 30 % of its health (nothing above, nothing for magic), on the
-     * hit itself; bosses included, inside bossHit.
+     * hit itself; bosses included, on the health the hit takes after their armour.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HELMET)
     public static void weakSpotHitsTargetsUnderThirtyPercent(GameTestHelper h) {
@@ -253,9 +252,9 @@ public final class HelmetPerkTests {
             z.hurt(p.damageSources().indirectMagic(p, p), 2);
             GearScoreTests.near(h, 2, before - z.getHealth(), 1e-4, "magic on it: as it is (melee hits only)");
             GearScoreTests.near(h, 2 * (1 + PerkValues.WEAK_SPOT), ArmorPerkKit.struck(p, z, 2), 1e-4, "the hit on it deals 10 % more");
-            GearScoreTests.near(h, 1, BossCounters.bossHit(boss, melee), 1e-6, "a boss at full health: nothing");
+            GearScoreTests.near(h, 1, ArmorPerkKit.gain(p, boss, 10), 1e-3, "a boss at full health: nothing");
             boss.setHealth(boss.getMaxHealth() * 0.29f);
-            GearScoreTests.near(h, 1 + PerkValues.WEAK_SPOT, BossCounters.bossHit(boss, melee), 1e-6, "a boss under 30 %: +10 %, inside bossHit");
+            GearScoreTests.near(h, 1 + PerkValues.WEAK_SPOT, ArmorPerkKit.gain(p, boss, 10), 1e-3, "a boss under 30 %: 10 % more health");
         } finally {
             z.discard();
             CoreTests.cleanUp(h, boss, p);
@@ -341,11 +340,11 @@ public final class HelmetPerkTests {
                 boss.invulnerableTime = 0;
                 BuildTestKit.meleeHit(p, boss, 1);
             }
-            GearScoreTests.near(h, 1 + Build.BOSS_PERCENT_CAP, BossCounters.bossHit(boss, melee), 1e-6, "a boss's 5th hit: +50 % stops at +30 %");
+            GearScoreTests.near(h, 1 + Build.BOSS_PERCENT_CAP, Build.bossFactor(boss, melee), 1e-6, "a boss's 5th hit: +50 % stops at +30 %");
             BuildTestKit.swing(p, boss);
             ArmorPerkKit.struck(p, a, 1);
-            GearScoreTests.near(h, 1 + Build.BOSS_PERCENT_CAP, BossCounters.bossHit(boss, melee), 1e-6,
-                    "a sweep victim's hit counts nothing: the boss's 5th still waits");
+            GearScoreTests.near(h, 1 + Build.BOSS_PERCENT_CAP, ArmorPerkKit.gain(p, boss, 10), 1e-3,
+                    "a sweep victim's hit counts nothing: the boss's 5th still waits, and takes 30 % more health");
             boss.discard(); // no boss stays beside the batch's other players for the ticks the test waits
 
             // The set abilities' hits: a full set at stage III (its shockwave or its tear; no image, no rift), Focus on its helmet.

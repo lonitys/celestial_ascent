@@ -3,6 +3,7 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.armor.SetId;
+import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.ascension.AscensionTier;
 import com.celestialascent.boss.ascension.OneShotCap;
 import com.celestialascent.boss.difficulty.BossReference;
@@ -30,6 +31,7 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
@@ -74,7 +76,7 @@ import java.util.Map;
  * sword, the A perk of every stage it has reached and a boss's splitter in every socket (one boss per row,
  * {@link BenchCompat#buildSplitter}). Its fight is held to the goal and to a full build's own floor, {@link #BUILD_FLOOR}
  * ({@link #buildProblem}). The stage-only tier V fight is held to that floor at the cap as well: its ratio divided by the
- * most a build multiplies a boss hit by ({@link #AT_CAP}, +30 %, before the boss's armour) is at least {@link #BUILD_FLOOR}
+ * most a build multiplies a boss hit by ({@link #AT_CAP}, +30 %, after the boss's armour) is at least {@link #BUILD_FLOOR}
  * (C2's answer Q10). The bench lands no crits and no sweeps and makes its attackers whole every tick, so of a build it measures the damage perks
  * and powers of a bare hit, Titan Heart always on.
  * <p>
@@ -108,11 +110,10 @@ public final class AscensionBenchTests {
      */
     static final double BUILD_FLOOR = 0.85;
     /**
-     * The most a build multiplies a hit on a boss by, before the boss's armour: 1 + Build.BOSS_PERCENT_CAP, as the decimal
-     * it is (x1.30; the float 0.30f is 0.3000000119, which would put x1.105 a hair under its own edge). Vanilla's armour
-     * lets a larger share of a larger hit through, so the health a capped hit takes grows by more, x1.30 to x1.46 by the
-     * boss's armour (BALANCE.md, "Tier bench with the reference build"): the ratio over this is the check the decision set,
-     * not the shortest fight a build can make.
+     * The most a build multiplies the health a hit takes off a boss by, after the boss's armour (CelestialBoss.finalDamage,
+     * ruling B.29): 1 + Build.BOSS_PERCENT_CAP, as the decimal it is (x1.30; the float 0.30f is 0.3000000119, which would put
+     * x1.105 a hair under its own edge). So the stage-only ratio over this is what a build at the cap on every hit leaves of
+     * the fight (BALANCE.md, "Tier bench with the reference build").
      */
     static final double AT_CAP = Math.round((1 + (double) Build.BOSS_PERCENT_CAP) * 1000) / 1000.0;
     public static final String LOG_BUILD = "[BenchBuild]";
@@ -134,7 +135,8 @@ public final class AscensionBenchTests {
             out.add(BenchCompat.benchTest(survey, boss, AttackSurvey.TIER5_TIMEOUT, h -> AttackSurvey.run(h, boss, true)));
             String build = BossBench.BATCH_PREFIX + "tier_" + boss + "_build";
             out.add(BenchCompat.benchTest(build, boss, BossBench.timeout(runs),
-                    h -> BossBench.fights(h, boss, BenchCompat.buildPreset(AscensionTier.V), 1, runs, m -> checkBuild(h, m))));
+                    h -> BossBench.fights(h, boss, BenchCompat.buildPreset(AscensionTier.V), 1, runs, (b, attackers) -> buildIsOn(h, b, attackers),
+                            m -> checkBuild(h, m))));
         }
         return out;
     }
@@ -205,6 +207,17 @@ public final class AscensionBenchTests {
                     ticks, target, ratio, ratio / AT_CAP, AT_CAP, BUILD_FLOOR);
         }
         return null;
+    }
+
+    /**
+     * Fails a build fight at its start if an attacker's build does not count on the boss: without the build it would be the
+     * stage-only fight, whose ratio lies within a build's bounds as well, and pass.
+     */
+    static void buildIsOn(GameTestHelper h, CelestialBoss boss, List<ServerPlayer> attackers) {
+        for (ServerPlayer p : attackers) {
+            float factor = Build.bossFactor(boss, p.damageSources().playerAttack(p));
+            h.assertTrue(factor > 1, "a build fight without its build: a bare hit counts x" + factor);
+        }
     }
 
     /** Logs a build fight's median and its ratio to tier I; fails on a fight that did not end, a missed goal or a fight under {@link #BUILD_FLOOR}. */
@@ -424,7 +437,7 @@ public final class AscensionBenchTests {
      * the held sword at stage V with the A perk of stages II to V and a splitter in each of its three sockets, the battleaxe
      * on the hotbar without; tier I and the stage-only tier V without any (B1's bench and C1's run, decision K.1); the gear
      * scaling as without the build (decision H.4). On the bench's bare hit at full health the build adds Edge and Titan
-     * Heart inside bossHit; with the boss under 25 % Weak Spot and Execution come on top, and the sum stops at +30 %. The
+     * Heart to the factor of its final damage; with the boss under 25 % Weak Spot and Execution come on top, and the sum stops at +30 %. The
      * build's modifiers reach the attacker in their two kinds: the items' through the equipment (Spring), the player's
      * through syncBonuses (the First Ascendant row's capped armour health, three copies of twelve). The gear score is
      * checked on both routes: the Frost build guards the item route (the boss's gear scaling as without it), the First
@@ -454,6 +467,7 @@ public final class AscensionBenchTests {
             BenchGear.equip(p, row);
             BenchCompat.prepare(boss, BenchCompat.tierPreset(AscensionTier.V));
             h.assertTrue(noBuild(p), "tier V, stages alone (C1's run): no perks, no sockets");
+            h.assertTrue(refuses(h, boss, p), "a build fight with it fails at its start");
             double gearHealth = boss.gearMultipliers().health(), gearDamage = boss.gearMultipliers().damage();
             DamageSource hit = p.damageSources().playerAttack(p);
             float plain = BossCounters.bossHit(boss, hit);
@@ -479,17 +493,18 @@ public final class AscensionBenchTests {
             DifficultyWiringTests.near(h, gearHealth, boss.gearMultipliers().health(), 1e-9, "the gear scaling as without the build: health");
             DifficultyWiringTests.near(h, gearDamage, boss.gearMultipliers().damage(), 1e-9, "and damage");
             BossBench.restore(p); // as the bench does every tick: full health, so Titan Heart acts
+            h.assertFalse(refuses(h, boss, p), "a build fight starts with it");
             float sum = Build.percent(p, boss, hit);
             DifficultyWiringTests.near(h, PerkValues.EDGE + PerkValues.TITAN_HEART, sum, 1e-6,
                     "a bare hit at full health: Edge and Titan Heart (no crit, not a 5th hit, no kill)");
-            DifficultyWiringTests.near(h, plain * (1 + sum), BossCounters.bossHit(boss, hit), 1e-5, "inside bossHit");
+            DifficultyWiringTests.near(h, 1 + sum, Build.bossFactor(boss, hit), 1e-6, "the factor of the hit's final damage");
+            DifficultyWiringTests.near(h, plain, BossCounters.bossHit(boss, hit), 1e-6, "and nothing in bossHit");
             boss.setHealth(boss.getMaxHealth() * 0.2f);
             sum = Build.percent(p, boss, hit);
             DifficultyWiringTests.near(h, PerkValues.EDGE + PerkValues.TITAN_HEART + PerkValues.WEAK_SPOT + PerkValues.EXECUTION_BOSS, sum, 1e-6,
                     "the boss under 25 %: Weak Spot and Execution on top");
             h.assertTrue(sum > Build.BOSS_PERCENT_CAP, "the sum over +30 %: " + sum);
             DifficultyWiringTests.near(h, 1 + Build.BOSS_PERCENT_CAP, Build.bossFactor(boss, hit), 1e-6, "the build's factor stops at x1.30");
-            DifficultyWiringTests.near(h, plain * (1 + Build.BOSS_PERCENT_CAP), BossCounters.bossHit(boss, hit), 1e-5, "and bossHit with it");
             // the modifiers' two kinds: Spring's item modifier from the equipment, a row's capped armour powers on the player
             ResourceLocation spring = Build.modifierId("spring_jump");
             h.assertTrue(p.getAttribute(Attributes.JUMP_STRENGTH).getModifier(spring) != null && !Build.isPlayerModifier(spring),
@@ -522,6 +537,16 @@ public final class AscensionBenchTests {
             CoreTests.cleanUp(h, boss, p);
         }
         h.succeed();
+    }
+
+    /** Whether a build fight of this attacker fails at its start ({@link #buildIsOn}). */
+    private static boolean refuses(GameTestHelper h, CelestialBoss boss, ServerPlayer p) {
+        try {
+            buildIsOn(h, boss, List.of(p));
+            return false;
+        } catch (GameTestAssertException e) {
+            return true;
+        }
     }
 
     /** Whether nothing the player wears or holds on its hotbar has perks or sockets. */

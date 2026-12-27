@@ -14,6 +14,7 @@ import com.celestialascent.boss.difficulty.ScalingNotice;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.ModConfig;
+import com.celestialascent.evolution.build.Build;
 import com.celestialascent.progress.Constellations;
 import com.celestialascent.progress.Progress;
 import net.minecraft.core.BlockPos;
@@ -3137,17 +3138,21 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
         return super.isInvulnerableTo(src);
     }
 
+    /** The share of its max health a single hit takes at most (one-shot weapons, exploits), a build's bonus on it included. */
+    public static final float HIT_CAP = 0.08f;
+
     /**
      * Scales and caps damage (see below). In a scene, or dying, the boss ignores every damage that does not bypass
      * invulnerability, without a hurt sound. Its minions' damage (their hits, their projectiles) never reaches it. Only
      * damage with an attacker entity (a player, a projectile's or a pet's owner, owned TNT) counts toward its poise: lava,
      * fire and unowned magic never stagger it, nor do its allies ({@link #isAlly}: its own reflected arrow).
      * <p>
-     * In this order: the 8 % per-hit cap here, on the hit as dealt (before armor); armor, enchantments and effects; the
-     * boss's own cut ({@link #reduceFinalDamage}: the Astral Seraph's ward, the Magma Titan's shell); then the safety
-     * net's window on what is left ({@link #paceDamage}). The last two are one step ({@link #finalDamage}), inside
-     * {@code super.hurt}. The poise and the ranged rule count what the net held back too: a stagger stays possible
-     * under every preset, and the boss still answers an archer whose arrows the net holds back.
+     * In this order: the 8 % per-hit cap here ({@link #HIT_CAP}), on the hit as dealt (before armor); armor, enchantments
+     * and effects; the bonus of the attacker's build ({@link #withBuild}); the boss's own cut ({@link #reduceFinalDamage}:
+     * the Astral Seraph's ward, the Magma Titan's shell); then the safety net's window on what is left
+     * ({@link #paceDamage}). The last three are one step ({@link #finalDamage}), inside {@code super.hurt}. The poise and
+     * the ranged rule count what the net held back too: a stagger stays possible under every preset, and the boss still
+     * answers an archer whose arrows the net holds back.
      */
     @Override
     public boolean hurt(DamageSource src, float amount) {
@@ -3161,7 +3166,7 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
             // An exhausted boss takes more damage of every kind, also before the cap.
             if (isStaggered()) amount *= STAGGER_DAMAGE;
             // A single hit can never take more than 8% of max health (one-shot weapons, exploits).
-            amount = Math.min(amount, getMaxHealth() * 0.08f * damageScale) / damageScale;
+            amount = Math.min(amount, getMaxHealth() * HIT_CAP * damageScale) / damageScale;
         }
         float before = getHealth();
         float outer = absorbedThisHit; // a hit dealt from within another (a damage listener's) keeps that one's count
@@ -3235,15 +3240,32 @@ public abstract class CelestialBoss extends Monster implements GeoEntity {
     /**
      * A hit's final damage step (B1 spec §2), called by {@link com.celestialascent.boss.difficulty.SafetyNet} at the
      * lowest priority of {@code LivingDamageEvent.Pre}, after the 8 % per-hit cap ({@link #hurt}), armor, enchantments,
-     * effects and the other listeners: first the boss's own cut ({@link #reduceFinalDamage}), then the safety net's
-     * window on what is left ({@link #paceDamage}). One method, so the order is structural, never a matter of how
-     * listeners were registered: a shell takes every whole hit, and the net meters what the boss would really lose.
-     * Server side; a client's damage passes unchanged.
+     * effects and the other listeners: first the bonus of the attacker's build ({@link #withBuild}), then the boss's own
+     * cut ({@link #reduceFinalDamage}), then the safety net's window on what is left ({@link #paceDamage}). One method, so
+     * the order is structural, never a matter of how listeners were registered: a shell takes every whole hit, its bonus
+     * included, and the net meters what the boss would really lose. Server side; a client's damage passes unchanged.
      *
      * @return the health the boss loses (before absorption)
      */
     public float finalDamage(DamageSource src, float damage) {
-        return level().isClientSide ? damage : paceDamage(src, reduceFinalDamage(src, damage));
+        return level().isClientSide ? damage : paceDamage(src, reduceFinalDamage(src, withBuild(src, damage)));
+    }
+
+    /**
+     * A hit's final damage with the bonus of its player's build (perks, socket powers; ruling B.29): times
+     * {@link Build#bossFactor}, so a build takes at most 1.30 times the health of the same hit without it. Not in
+     * {@link #hurt}: armor takes a smaller share off a bigger hit, so before it the same factor took up to 1.46 times. The
+     * bonus lifts a hit to at most {@link #HIT_CAP} of the max health, and never lowers one that is above that already
+     * (another mod's listener).
+     * <p>
+     * The factor is still the swing's here: its marks (main target, crit, charge) stand for the tick, and its counters
+     * (Focus, Armorbreaker) move only once a hit has landed. In the hurt cooldown vanilla compares the hits without the
+     * bonus, which counts on the difference that lands.
+     */
+    private float withBuild(DamageSource src, float damage) {
+        float factor = Build.bossFactor(this, src);
+        if (factor == 1 || !(damage > 0)) return damage;
+        return Math.max(damage, Math.min(damage * factor, getMaxHealth() * HIT_CAP));
     }
 
     /**

@@ -5,6 +5,10 @@ import com.celestialascent.armor.AbilityTargets;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.ascendant.Ascendant;
 import com.celestialascent.ascendant.finale.RealmSeal;
+import com.celestialascent.boss.ArenaEditData;
+import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.boss.difficulty.BossReference;
+import com.celestialascent.boss.difficulty.BossTuning;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.evolution.Resonance;
@@ -13,29 +17,39 @@ import com.celestialascent.evolution.build.Build;
 import com.celestialascent.evolution.build.Hit;
 import com.celestialascent.evolution.build.HitCounter;
 import com.celestialascent.evolution.build.SideHits;
+import com.celestialascent.evolution.perk.PerkId;
+import com.celestialascent.evolution.perk.PerkValues;
+import com.celestialascent.stars.AstralSeraph;
+import com.celestialascent.stars.Stars;
+import com.celestialascent.titans.MagmaTitan;
 import com.celestialascent.weapons.BossCounters;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.Weapons;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
+import java.util.function.Consumer;
 
 /**
  * The build's hits (decisions C.4, C.5, C.8, G.1, G.2; answers Q5, Q6): which hit is a main target, the crit and charge
@@ -228,8 +242,8 @@ public final class BuildHitTests {
 
     /**
      * Decisions G.1 and G.2: the caps' arithmetic (+30 % on a boss, the sum as it is otherwise, never below x1; 5 % lifesteal
-     * of a boss's damage), and their place: a player without a build hits at x1 in bossHit (C1's pins stay) and anywhere
-     * else; a boss is AbilityTargets', and the First Ascendant's realm seals are capped as bosses; no build pushes back a
+     * of a boss's damage), and their place: a player without a build hits at x1 anywhere, and no build changes bossHit (C1's
+     * pins stay): its factor counts after the boss's armour ({@link #countsAfterTheArmour}, {@link #liftsToTheCap}); a boss is AbilityTargets', and the First Ascendant's realm seals are capped as bosses; no build pushes back a
      * push; a FakePlayer has no build.
      */
     @GameTest(template = CoreTests.FLOOR, batch = HITS)
@@ -254,6 +268,12 @@ public final class BuildHitTests {
             GearScoreTests.near(h, 1, Build.bossFactor(boss, hit), 1e-9, "no build: x1 on a boss");
             GearScoreTests.near(h, 1, Build.bossFactor(z, hit), 1e-9, "and on a zombie");
             GearScoreTests.near(h, 1, BossCounters.bossHit(boss, hit), 1e-9, "bossHit with an empty hand and no build: x1, as before");
+            BuildTestKit.wear(p, BuildTestKit.piece(Empire.CHESTPLATE.get(), 5, PerkId.TITAN_HEART));
+            GearScoreTests.near(h, 1 + PerkValues.TITAN_HEART, Build.bossFactor(boss, hit), 1e-6, "a build of +10 %");
+            GearScoreTests.near(h, 1, BossCounters.bossHit(boss, hit), 1e-9, "bossHit with it: still x1");
+            p.setItemSlot(EquipmentSlot.CHEST, ItemStack.EMPTY);
+            countsAfterTheArmour(h);
+            liftsToTheCap(h);
             GearScoreTests.near(h, 0, Build.percent(p, z, hit), 1e-9, "no build, no sum");
             // A side hit and magic are asked for no sum (the melee gate; it bites once a part has a percentage: the sword's Edge).
             GearScoreTests.near(h, 0, Build.percent(p, z, SideHits.source(p)), 1e-9, "a side hit is asked for no sum");
@@ -278,6 +298,143 @@ public final class BuildHitTests {
             CoreTests.removePlayers(h, p);
         }
         h.succeed();
+    }
+
+    /**
+     * Ruling B.29: on every boss a build at its cap takes 1.30 times the health of the same hit without it, whatever the
+     * boss's armour. The reference fighter's own hit of the bench at tier V, with the stages alone and with the reference
+     * build, the boss at 20 % health (Weak Spot and Execution bring every row's sum over the cap). The bosses are never in
+     * the level: no other test's player meets one.
+     */
+    private static void countsAfterTheArmour(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        try {
+            for (String id : BossReference.BOSSES) {
+                CelestialBoss boss = away(h, id);
+                h.assertTrue(boss.getArmorValue() > 0, id + " has armour");
+                float[] lost = new float[2];
+                for (int i = 0; i < 2; i++) {
+                    fighter(p, id, i == 1);
+                    lost[i] = loses(boss, () -> BossBench.hit(boss, p));
+                }
+                GearScoreTests.near(h, 1 + Build.BOSS_PERCENT_CAP, Build.bossFactor(boss, p.damageSources().playerAttack(p)), 1e-6, id + ": the factor at its cap");
+                h.assertTrue(lost[0] > 0 && lost[1] < boss.getMaxHealth() * 0.08f, id + ": both hits under 8 %: " + lost[0] + ", " + lost[1]);
+                GearScoreTests.near(h, 1.30, lost[1] / lost[0], 1.30 * 0.005, id + ": the health lost with the build over that without");
+            }
+        } finally {
+            CoreTests.removePlayers(h, p);
+        }
+    }
+
+    /**
+     * Ruling B.29's other half: a build lifts a hit to at most 8 % of the boss's max health and never lowers one above it
+     * (another mod's listener's); the Magma Titan's shell takes the hit with the bonus, and the Astral Seraph's ward cuts
+     * the lifted hit; in the hurt cooldown the hits compare without the bonus, which counts on the difference that lands.
+     * On bosses without armour, so a hit's share of the max health is plain, and without the safety net.
+     */
+    private static void liftsToTheCap(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(8.5, 2, 4.5));
+        DamageSource hit = p.damageSources().playerAttack(p);
+        try {
+            CelestialBoss boss = bare(h, "sentinel_construct");
+            float max = boss.getMaxHealth();
+            float[] seven = new float[2], over = new float[2], cooled = new float[2];
+            Consumer<LivingDamageEvent.Pre> raises = e -> {
+                if (e.getEntity() == boss) e.setNewDamage(0.12f * max);
+            };
+            for (int i = 0; i < 2; i++) {
+                fighter(p, "sentinel_construct", i == 1);
+                seven[i] = loses(boss, () -> deals(boss, hit, 0.07)) / max;
+                NeoForge.EVENT_BUS.addListener(LivingDamageEvent.Pre.class, raises);
+                try {
+                    over[i] = loses(boss, () -> deals(boss, hit, 0.07)) / max;
+                } finally {
+                    NeoForge.EVENT_BUS.unregister(raises);
+                }
+                loses(boss, () -> deals(boss, hit, 0.02));
+                float before = boss.getHealth();
+                h.assertFalse(deals(boss, hit, 0.02), "no stronger than the last one: vanilla drops it");
+                deals(boss, hit, 0.03);
+                cooled[i] = (before - boss.getHealth()) / max;
+            }
+            GearScoreTests.near(h, 0.07, seven[0], 1e-4, "a hit of 7 % without a build");
+            GearScoreTests.near(h, 0.08, seven[1], 1e-4, "with a build at x1.30: 8 %, not 9.1 %");
+            GearScoreTests.near(h, 0.12, over[0], 1e-4, "a hit another mod's listener raises to 12 %");
+            GearScoreTests.near(h, 0.12, over[1], 1e-4, "with the build: still 12 %, never lowered to 8 %");
+            GearScoreTests.near(h, 0.01, cooled[0], 1e-4, "3 % in the cooldown of 2 %: the 1 % it has over it");
+            GearScoreTests.near(h, 0.013, cooled[1], 1e-4, "with the build: x1.30 of that 1 %");
+
+            MagmaTitan magma = (MagmaTitan) bare(h, "magma_titan");
+            float[] shell = new float[2], titan = new float[2];
+            for (int i = 0; i < 2; i++) {
+                fighter(p, "magma_titan", i == 1);
+                CompoundTag tag = new CompoundTag();
+                magma.addAdditionalSaveData(tag);
+                tag.putFloat("ShellHp", magma.getMaxHealth());
+                tag.putFloat("ShellMax", magma.getMaxHealth());
+                tag.putLong("ShellUntil", h.getLevel().getGameTime() + 20);
+                magma.readAdditionalSaveData(tag);
+                titan[i] = loses(magma, () -> deals(magma, hit, 0.02));
+                shell[i] = magma.getMaxHealth() - magma.shellHealth();
+            }
+            h.assertTrue(shell[0] > 0 && magma.shellHolds(), "the shell took the hit: " + shell[0]);
+            GearScoreTests.near(h, 1.30, shell[1] / shell[0], 1e-3, "the shell takes the hit with the build's bonus");
+            GearScoreTests.near(h, 1.30, titan[1] / titan[0], 1e-3, "and so does the titan behind it");
+
+            AstralSeraph seraph = (AstralSeraph) bare(h, "astral_seraph");
+            h.assertTrue(seraph.arena().set(BlockPos.containing(seraph.position()).above(4), Stars.STAR_CRYSTAL.get().defaultBlockState(), AstralSeraph.PILLAR + 0,
+                    ArenaEditData.FOREVER) && seraph.shielded(), "a crystal pillar shields the seraph");
+            float[] warded = new float[2];
+            for (int i = 0; i < 2; i++) {
+                fighter(p, "astral_seraph", i == 1);
+                warded[i] = loses(seraph, () -> deals(seraph, hit, 0.07)) / seraph.getMaxHealth();
+            }
+            seraph.arena().restoreAll();
+            GearScoreTests.near(h, 0.07 * AstralSeraph.PILLAR_WARD, warded[0], 1e-4, "the ward's share of a hit of 7 %");
+            GearScoreTests.near(h, 0.08 * AstralSeraph.PILLAR_WARD, warded[1], 1e-4, "with the build the ward's share of the 8 % it is lifted to");
+        } finally {
+            CoreTests.removePlayers(h, p);
+        }
+    }
+
+    /** A boss in the test's middle that is never in the level, its intro over. */
+    private static CelestialBoss away(GameTestHelper h, String id) {
+        CelestialBoss boss = BossReferenceTests.create(h, id);
+        boss.moveTo(h.absoluteVec(new Vec3(8.5, 2, 8.5)));
+        boss.skipIntro();
+        return boss;
+    }
+
+    /** {@link #away} without armour and without the safety net. */
+    private static CelestialBoss bare(GameTestHelper h, String id) {
+        CelestialBoss boss = away(h, id);
+        boss.retune(BossTuning.DEFAULT.withGearScaling(0).withMinFightShare(0));
+        boss.getAttribute(Attributes.ARMOR).setBaseValue(0);
+        boss.getAttribute(Attributes.ARMOR_TOUGHNESS).setBaseValue(0);
+        return boss;
+    }
+
+    /** The bench's fighter for a boss at tier V, as BenchCompat.prepare dresses it: gear at stage V, with the reference build or without. */
+    private static void fighter(ServerPlayer p, String boss, boolean build) {
+        BenchGear.equip(p, BossReference.row(boss));
+        if (BenchCompat.neutralElement(boss) != null) BenchCompat.titanGear(p, BossReference.row(boss), BenchCompat.neutralElement(boss));
+        BenchCompat.stageGear(p, 5);
+        if (build) BenchCompat.buildGear(p, BenchCompat.buildSplitter(boss));
+        BossBench.restore(p);
+    }
+
+    /** A hit of this share of the boss's max health, whatever the held weapon is worth against it (its weakness: BossCounters.bossHit). */
+    private static boolean deals(CelestialBoss boss, DamageSource hit, double share) {
+        return boss.hurt(hit, (float) (share * boss.effectiveMaxHealth() / BossCounters.bossHit(boss, hit)));
+    }
+
+    /** The health {@code hit} takes from the boss at 20 % health, its hurt cooldown cleared first. */
+    private static float loses(CelestialBoss boss, Runnable hit) {
+        boss.setHealth(boss.getMaxHealth() * 0.2f);
+        boss.invulnerableTime = 0;
+        float before = boss.getHealth();
+        hit.run();
+        return before - boss.getHealth();
     }
 
     /** A zombie that stands still. */

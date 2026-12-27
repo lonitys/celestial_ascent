@@ -9,7 +9,6 @@ import com.celestialascent.evolution.build.Build;
 import com.celestialascent.evolution.build.Parts;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkValues;
-import com.celestialascent.weapons.BossCounters;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -33,7 +32,7 @@ import java.util.List;
 
 /**
  * The chestplate's perks (spec §3.2; decisions E, B.8, P3), each on its own: on a zombie, and on a boss where the perk
- * reaches one (inside bossHit; lifesteal under its cap).
+ * reaches one (its bonus on the health a hit takes after the boss's armour; lifesteal under its cap).
  */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
@@ -49,7 +48,7 @@ public final class ChestplatePerkTests {
 
     /**
      * Battle Lust (decision B.8): a kill gives +15 % on the melee hits of the next 5 s (none for magic); against a boss
-     * inside bossHit; a respawn forgets it (BuildStamps through Build.onForget); 5 s after a kill, nothing.
+     * 15 % more health; a respawn forgets it (BuildStamps through Build.onForget); 5 s after a kill, nothing.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CHEST, timeoutTicks = 200)
     public static void battleLustAfterAKill(GameTestHelper h) {
@@ -73,7 +72,7 @@ public final class ChestplatePerkTests {
             float before = target.getHealth();
             target.hurt(p.damageSources().indirectMagic(p, p), 4);
             GearScoreTests.near(h, 4, before - target.getHealth(), 1e-4, "magic: as it is (melee hits only)");
-            GearScoreTests.near(h, 1 + PerkValues.BATTLE_LUST, BossCounters.bossHit(boss, melee), 1e-6, "against a boss too, inside bossHit");
+            GearScoreTests.near(h, 1 + PerkValues.BATTLE_LUST, ArmorPerkKit.gain(p, boss, 10), 1e-3, "against a boss too: 15 % more health");
             boss.discard(); // no boss stays beside the batch's other players for the 5 s the test waits
             NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(p, false));
             GearScoreTests.near(h, 0, Build.percent(p, target, melee), 1e-9, "a respawn forgets the kill");
@@ -272,7 +271,7 @@ public final class ChestplatePerkTests {
 
     /**
      * Titan Heart (decision E): +10 % while the wearer has more than 80 % of its health (at 79 % nothing, at 81 % again),
-     * melee hits only, against a boss inside bossHit.
+     * melee hits only, against a boss 10 % more health.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CHEST)
     public static void titanHeartWhileAboveEightyPercent(GameTestHelper h) {
@@ -283,7 +282,7 @@ public final class ChestplatePerkTests {
             BuildTestKit.wear(p, chest(5, PerkId.TITAN_HEART));
             DamageSource melee = p.damageSources().playerAttack(p);
             GearScoreTests.near(h, PerkValues.TITAN_HEART, Build.percent(p, z, melee), 1e-6, "full health: +10 %");
-            GearScoreTests.near(h, 1 + PerkValues.TITAN_HEART, BossCounters.bossHit(boss, melee), 1e-6, "against a boss, inside bossHit");
+            GearScoreTests.near(h, 1 + PerkValues.TITAN_HEART, ArmorPerkKit.gain(p, boss, 10), 1e-3, "against a boss: 10 % more health");
             float before = z.getHealth();
             z.hurt(p.damageSources().indirectMagic(p, p), 4);
             GearScoreTests.near(h, 4, before - z.getHealth(), 1e-4, "magic: as it is (melee hits only)");

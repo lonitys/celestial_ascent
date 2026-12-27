@@ -224,8 +224,8 @@ public final class BuildEvents {
     }
 
     /**
-     * The build's percentage bonuses on a hit of a player on anything but a CelestialBoss (whose bossHit applies them before
-     * its 8 % cap): capped at +30 % on a tagged boss (the Wither, the Dragon, other mods') and on a realm seal
+     * The build's percentage bonuses on a hit of a player on anything but a CelestialBoss (whose finalDamage applies them after
+     * its armour): capped at +30 % on a tagged boss (the Wither, the Dragon, other mods') and on a realm seal
      * (Build.capsAsBoss), as they are on anything else, at HIGH beside BossCounters.otherBosses (never NORMAL, where the
      * Tide weapon's flat +2 sits). On a non-boss the build's pierce takes one share off the armour's reduction, at most
      * PIERCE_CAP.

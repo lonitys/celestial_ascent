@@ -658,8 +658,8 @@ public final class WeaponPowerTests {
     /**
      * Spec §3.3, decision G.1: a build's percentages add up, at most +30 % against a boss: Edge (5), Titan Heart (10, the
      * wearer above 80 %), Weak Spot (10, the target under 30 %), Execution (a boss under 25 %: 10) and three First Ascendant
-     * weapon splitters (15) are +50 %, so x1.30 inside bossHit (over the same sword without them), measured too as the health
-     * a Sentinel without armour loses from the same 10-point hit with and without the build, the 8 % cap still after it; a
+     * weapon splitters (15) are +50 %, so x1.30, none of it in bossHit (as the same sword without them), measured as the health
+     * a Sentinel without armour loses from the same 10-point hit with and without the build, at most 8 % with it too; a
      * tagged boss (the Wither) x1.30 too, and a First Ascendant realm seal loses x1.30 of a perk-free player's hit; a husk under 25 % takes it all with Execution's 20 %: x1.60, end to end.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CAPS)
@@ -693,11 +693,11 @@ public final class WeaponPowerTests {
             float onBoss = PerkValues.EDGE + PerkValues.TITAN_HEART + PerkValues.WEAK_SPOT + PerkValues.EXECUTION_BOSS + 3 * PowerValues.ASCENDANT_DAMAGE;
             GearScoreTests.near(h, onBoss, Build.percent(p, boss, ps), 1e-5, "the build's sum on a boss: +50 %");
             GearScoreTests.near(h, 1 + Build.BOSS_PERCENT_CAP, Build.bossFactor(boss, ps), 1e-5, "capped: x1.30");
-            GearScoreTests.near(h, 1 + Build.BOSS_PERCENT_CAP, BossCounters.bossHit(boss, ps) / BossCounters.bossHit(boss, qs), 1e-5,
-                    "inside bossHit: x1.30 over the same sword without the build");
+            GearScoreTests.near(h, BossCounters.bossHit(boss, qs), BossCounters.bossHit(boss, ps), 1e-9,
+                    "not in bossHit: the same as with the same sword without the build");
             float before = boss.getHealth();
             boss.hurt(ps, 100_000);
-            h.assertTrue(before - boss.getHealth() <= boss.getMaxHealth() * 0.08f + 1e-2, "and the 8 % cap after it: " + (before - boss.getHealth()));
+            h.assertTrue(before - boss.getHealth() <= boss.getMaxHealth() * 0.08f + 1e-2, "and at most 8 %: " + (before - boss.getHealth()));
             h.assertTrue(AbilityTargets.boss(wither), "the Wither is a boss");
             GearScoreTests.near(h, 1 + Build.BOSS_PERCENT_CAP, Build.bossFactor(wither, ps), 1e-5, "a tagged boss: x1.30 as well");
             float[] sealLost = new float[2];

@@ -54,6 +54,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 
 /**
  * The Tide Titan on the 2.0 framework: every attack runs to its end on a real titan and lands on a survival player in
@@ -1762,7 +1763,10 @@ public final class TideTitanTests {
      * and is then carried into a far chunk this test holds (forced, then let go, as {@code heldGroundKeepsItsReloadedMob}
      * does): that chunk unloads with it, the tide is watched without it, and with a slab put into its water, the reef
      * wall broken drains it on the next tick and dries the slab. The far chunk loaded again brings the titan back from
-     * disk with no tide left to watch. In a batch of its own.
+     * disk with no tide left to watch. The far chunk is asked for as the test begins, and what the chunk system's own
+     * threads still have to do for it is waited for in real time ({@link #settled}): the tide stands 600 ticks, which a
+     * test server runs through in a second or two. Once the chunk's entities are loaded, its unload needs no thread, only
+     * the next ticks. In a batch of its own.
      */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 1500, batch = "tide_orphan_real")
     public static void tideOrphanedByARealChunkUnload(GameTestHelper h) {
@@ -1780,6 +1784,8 @@ public final class TideTitanTests {
         ChunkPos chunk = new ChunkPos(farAt);
         Vec3 far = new Vec3(chunk.getMiddleBlockX() + 0.5, farAt.getY(), chunk.getMiddleBlockZ() + 0.5);
         FailedTestCleanup.holdGround(h, new AABB(far, far).inflate(24, 400, 24));
+        level.setChunkForced(chunk.x, chunk.z, true);
+        BooleanSupplier farRuns = () -> level.isPositionEntityTicking(BlockPos.containing(far)) && level.areEntitiesLoaded(chunk.toLong());
         int[] step = {0}, ticked = {0};
         long[] wait = {0}, until = {0};
         BlockPos[] gap = {null};
@@ -1791,12 +1797,11 @@ public final class TideTitanTests {
                         if (h.getTick() > impact + 200) h.fail("the tide did not rise");
                         return;
                     }
+                    settled(h, farRuns, "the far chunk did not load");
                     until[0] = now - 1 + TideTitan.TIDE_TICKS; // it rose on an earlier tick: its time is up before this
                     h.assertTrue(level.getFluidState(h.absolutePos(slab)).isSource(), "the slab's place is tide water");
                     level.setBlock(h.absolutePos(slab), Blocks.STONE_SLAB.defaultBlockState().setValue(BlockStateProperties.WATERLOGGED, true), Block.UPDATE_ALL);
                     gap[0] = boss[0].tideReef().get(0);
-                    level.setChunkForced(chunk.x, chunk.z, true);
-                    level.getChunk(chunk.x, chunk.z);
                     AiRuleTests.unpin(boss[0]);
                     boss[0].setTarget(null);
                     boss[0].setNoAi(true);
@@ -1836,6 +1841,7 @@ public final class TideTitanTests {
                     CoreTests.eq(h, List.of(), soaked(h, List.of(slab)), "the slab after the drain");
                     h.assertFalse(TideTitan.tideOrphaned(id), "the drained tide is let go");
                     level.setChunkForced(chunk.x, chunk.z, true);
+                    settled(h, farRuns, "the far chunk did not load again");
                     wait[0] = now + 600;
                     step[0] = 4;
                 }
@@ -1859,6 +1865,22 @@ public final class TideTitanTests {
                 default -> {}
             }
         });
+    }
+
+    /**
+     * Waits in real time, no game tick passing, until the chunk system has done its part: its threads need their time on a
+     * busy machine, however many ticks a test server runs meanwhile. The server blocks as vanilla's own waits do
+     * (managedBlock: its tasks and its chunks' go on, which read the entities back too), and what was read joins the level
+     * as on each tick. Fails after 30 s.
+     */
+    private static void settled(GameTestHelper h, BooleanSupplier done, String otherwise) {
+        ServerLevel level = h.getLevel();
+        long end = System.nanoTime() + 30_000_000_000L;
+        level.getServer().managedBlock(() -> {
+            level.entityManager.tick();
+            return done.getAsBoolean() || System.nanoTime() > end;
+        });
+        h.assertTrue(done.getAsBoolean(), otherwise);
     }
 
     /**

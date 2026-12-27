@@ -30,7 +30,8 @@ import java.util.Set;
  * {@code combat.weaknessMultiplier} (1.5), a resistance by {@code combat.resistanceMultiplier} (0.5); Ascendant
  * weapons do 1.25x against every boss and nothing resists them. Projectiles never count for these. For the mod's
  * bosses all of this (plus Celestial Oil and Stage Breaker, and the Ascendant set's Crown, which counts for any hit of
- * a player near its wearer, projectiles too) is applied in {@link CelestialBoss#hurt} before its 8% cap.
+ * a player near its wearer, projectiles too) is applied in {@link CelestialBoss#hurt} before its 8% cap. A player's build
+ * (perks, socket powers) is none of it: its bonus counts after the boss's armor ({@link CelestialBoss#finalDamage}).
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
 public final class BossCounters {
@@ -98,22 +99,19 @@ public final class BossCounters {
     /**
      * Everything that scales a hit on a mod boss before the 8% cap: on a player's melee hit weakness/resistance/Ascendant,
      * Celestial Oil and Stage Breaker; on any hit of a player near a wearer (melee, projectile or magic) the Ascendant set's
-     * Crown (abyss.AscendantAbilities.crownFactor); on any hit of a player with a build its perks' and socket powers'
-     * percentage bonuses, at most +30 % (evolution.build.Build.bossFactor; x1 without a build). 1 for damage that bypasses
-     * invulnerability.
+     * Crown (abyss.AscendantAbilities.crownFactor). Not a build's bonus: that one counts after the armor
+     * ({@link CelestialBoss#finalDamage}). 1 for damage that bypasses invulnerability.
      */
     public static float bossHit(CelestialBoss boss, DamageSource src) {
         if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return 1f;
         // An Ascendant set's Crown: another player near its wearer hits harder, any hit, still under the cap.
         float crown = AscendantAbilities.crownFactor(src);
-        // A player's build (perks, socket powers): its percentage bonuses, at most +30 % on a boss (spec §3.3), under the cap.
-        float build = com.celestialascent.evolution.build.Build.bossFactor(boss, src);
         ItemStack weapon = meleeWeapon(src);
-        if (weapon.isEmpty()) return crown * build;
+        if (weapon.isEmpty()) return crown;
         float m = multiplier(boss.bossId().getPath(), weapon);
         if (Consumables.oiled(weapon, boss.level().getGameTime())) m *= OIL_BONUS;
         m *= Enchants.stageBreaker(boss, weapon);
-        return m * crown * build;
+        return m * crown;
     }
 
     /** The Ender Dragon and the Wither (and other tagged bosses): Celestial Oil and the Ascendant bonus. */

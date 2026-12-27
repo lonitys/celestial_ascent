@@ -464,7 +464,8 @@ public final class Build {
     /**
      * The factor a build puts on a hit of {@code src} on {@code target}: 1 for damage that bypasses invulnerability, without
      * a player attacker (a FakePlayer has no build) and on the attacker itself; else {@link #capped} of {@link #percent},
-     * capped for every boss and realm seal ({@link #capsAsBoss}). A query: BossCounters.bossHit and the HIGH listener apply it.
+     * capped for every boss and realm seal ({@link #capsAsBoss}). A query: CelestialBoss.finalDamage applies it to a mod boss's
+     * hit after its armour (ruling B.29), BuildEvents' HIGH listener to every other target's before it.
      */
     public static float bossFactor(LivingEntity target, DamageSource src) {
         if (src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return 1;
