@@ -56,7 +56,7 @@ The plan's own adaptations (where the spec and the decisions are silent, or the 
 
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 
-  The commit identity comes from the user's `includeIf` for `C:\modwork` (`Bleron <bleronregja1@gmail.com>`); never change git config.
+  The commit identity comes from the user's `includeIf` for `C:\modwork` (`Bleron`); never change git config.
 - **Never:** push; run `./gradlew --stop` (the daemons are shared); use `git stash` (the stack is shared); amend or rewrite a commit (a correction is a new commit); use `sed -i` (Git Bash strips CRLF here); change `neo_version`, an existing content id or component id, existing loot, any boss's values, or B2a's tier math.
 - **Editing:** the Edit tool, or Python that reads and writes bytes and encodes what it inserts as UTF-8 (the plan's patch scripts do). Keep each file's line endings. Files from before B2a are CRLF in the working copy, among them `ArmorStages`, `ArmorSets`, `CelestialArmorItem`, `StageBones`, `StationBlockEntity`, `StationRecipe`, `StationScreen`, `WeaponAbilities`, `WeaponTooltip`, `Weapons`, `BossCounters`, `CelestialBoss`, `TitanAbilities`, `ImperialAbilities`, `StellarAbilities`, `VoidAbilities`, `AscendantAbilities`, `Empire`, `Abyss`, `Titans`, `Stars`, `ContentClient`, `Showcase`, `WeaponShowcase`, `Emc`, `LangGen`, `LangGenDe`, `ItemModelGen`, `EmcGen`, `CelestialAscent`, every `compat/jei/*`, `ArmorStageTests`, `WeaponTests`, `Bosses2Tests`, `BenchCompat`, `BALANCE.md`, `LANE-GUIDE.md`, and every `tools/art/*.py` and `tools/art/armor/*.py` (committed LF, CRLF in the working copy). LF: `AscensionTier`, `BossReference`, `BossMinion`, `GearScore`, `GuideChapters`, `SplitterItem`, `TrialItems`, `Ascendant`, `TrialTestKit`, `GuideTests`, `AscendantTextTests`, `AscensionBenchTests`, `BossReferenceTests`, `GearScoreTests`, and every file created by B2a or later. **New files are LF.** `git ls-files --eol <file>` tells. Check endings with Python byte counts (`b.count(b'\r\n')` against `b.count(b'\n')`), never with `grep -c $'\r$'` (Git Bash's grep strips the CR).
 - **Strict UTF-8:** every touched text file must strict-decode as UTF-8 before the commit (the encodings check below).
@@ -9512,7 +9512,7 @@ Expected: `STAGE PROOF OK (28 checks)` (all five sets against C1's base: stages 
 - [ ] **Step 5: The commit list**
 
 Run: `git log --oneline fb8621d0..HEAD > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t23/commits.txt; wc -l < /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t23/commits.txt`
-Expected: the coordinator's docs commit, one commit per task (22 before this one) and one per fix the reviews asked for; `git log fb8621d0..HEAD --format=%B | grep -c "^Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>$"` equals the count of commits made by the tasks and fixes; `git log fb8621d0..HEAD --format="%an %ae" | sort -u` prints only `Bleron bleronregja1@gmail.com`.
+Expected: the coordinator's docs commit, one commit per task (22 before this one) and one per fix the reviews asked for; `git log fb8621d0..HEAD --format=%B | grep -c "^Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>$"` equals the count of commits made by the tasks and fixes; `git log fb8621d0..HEAD --format="%an %ae" | sort -u` prints only `Bleron`.
 
 - [ ] **Step 6: preview14**
 

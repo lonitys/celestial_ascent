@@ -93,7 +93,7 @@ Facts the coordinator accepted with them: the grid 11 "forgot 2 stale arena-edit
 
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
 
-  The commit identity comes from the user's `includeIf` for `C:\modwork` (`Bleron <bleronregja1@gmail.com>`); never change git config. Review fixes are their own commits.
+  The commit identity comes from the user's `includeIf` for `C:\modwork` (`Bleron`); never change git config. Review fixes are their own commits.
 - **Never:** push; run `./gradlew --stop` (the daemons are shared); use `git stash` (the stack is shared); amend or rewrite a commit; use `sed -i` (Git Bash strips CRLF here); change `neo_version`, an existing content id or component id, existing loot, any boss's values, or B2a's tier math; `git checkout --` in a mutation step (R6).
 - **Editing:** the Edit tool, or Python that reads and writes bytes and encodes what it inserts as UTF-8. Keep each file's line endings. CRLF in the working copy (committed LF): every file from before B2a, among them `CelestialAscent`, `ArmorSets`, `ArmorStages`, `CelestialArmorItem`, `Empire`, `PylonBlock`, `Coins` and every `economy/*`, `BankScreen`, `QuestScreen`, `ShopScreen`, `ShopStallRenderer`, `ClientSetup`, `StationBlockEntity`, `StationMenu`, `StationScreen`, `StationType`, `StationRecipe`, `WeaponAbilities`, `BossCounters`, `Weapons`, `CelestialSwordItem`, `CelestialBattleaxeItem`, `CelestialMultitoolItem`, `CelestialWeapon`, `ImperialAbilities`, `VoidAbilities`, `SafePush`, `BossKnockback`, `Net`, `LangGen`, `LangGenDe`, `DataGen`, `DamageTypeTagGen`, `Showcase`, `WeaponShowcase`, `GuideScreen`, every `compat/jei/*`, `Bosses2Tests`, `BenchCompat`, `BossBench`, `BALANCE.md`, `LANE-GUIDE.md`, `accesstransformer.cfg`, and the art scripts. LF: `Stages` and every `evolution/*`, `PlayerStamps`, `SkyBinding`, `TrialAltarLayout`, `TrialAltarScreen`, `TrialFlow`, `PendingItems`, `GearScore`, `GuideChapters`, `CoreTests`, `GearScoreTests`, `StageFiveTests`, `AscendantTextTests`, `TrialMenuTests`, `TrialTestKit`, `TwoPieceTests`, `BenchGear`, `AscensionBenchTests`, `BossReference`, and every file created by B2a or later. **New files are LF.** `git ls-files --eol <file>` tells. Check endings with Python byte counts (`b.count(b'\r\n')` against `b.count(b'\n')`), never with `grep -c $'\r$'`.
 - **Strict UTF-8:** every touched text file must strict-decode as UTF-8 before the commit (the encodings check below).
@@ -21510,7 +21510,7 @@ Expected:
 - the commit count: the coordinator's plan commit, one commit per task (24 before this one), one per review fix, and one per fix of Step 2;
 - the coordinator's plan commit's subject (the oldest commit after `44ba2ecc`);
 - `24`, one per task before this one: the rest are the plan commit and review fixes (each named in `progress.md`);
-- only `Bleron bleronregja1@gmail.com`;
+- only `Bleron`;
 - exactly one trailer kind, `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`, as many times as the count.
 
 A commit without the trailer, or with another one, is a finding. Never amend: report it to the coordinator.
