@@ -4852,7 +4852,7 @@ From the task reviews; the decisions file's "During execution" holds them too.
 - The Void Shroud comes after the death's sound and its `ENTITY_DIE` game event (vanilla's hurt plays the sound, the event goes before NeoForge's death event): part of hooking the death. A Shroud sounds like a death, then the Enderman's call follows.
 - The Crown also boosts hits on the First Ascendant's realm seals (a player's hit near a wearer, as on any target).
 - With the dash at set stage V, its 12 invulnerable ticks every 33 give about 36 % uptime when it is pressed on cooldown.
-- A rollback to preview13 or 1.1.0 drops stage IV and V stacks when the save loads: their `armor_stage` of 4 or 5 is outside the old codec's range (1 to 3).
+- A rollback to preview13 or 1.1.0 puts stage IV and V stacks back to stage I when the save loads: their `armor_stage` of 4 or 5 is outside the old codec's range (1 to 3), and vanilla leaves out a component it cannot read and keeps the rest of the stack.
 - Imperial keeps 3 leg/boot coplanar warnings of its stage V lit shin and cuisse lines, on faces without texels in the overlap (`plane_scan.py`): harmless, a face with nothing to draw there cannot flicker.
 - The stage V rings' lights are shaded where they lie on the texture, not as they turn, so at each 4 s loop seam every light's shading jumps: barely visible (the lights are full bright and 1 to 3 px), and the same in every set.
 
@@ -4871,62 +4871,53 @@ Plan: `docs/superpowers/plans/2026-12-24-evolution-c2-builds.md` (its appendix A
 
 ### Anchors at the start of C2
 
-Base commit: `44ba2ecc` (C1 closed, preview14). Full suite: 1966 tests.
+Base commit: `44ba2ecc` (C1 closed, preview14). Full suite: 1966 tests. The table names each place by its class and method, with what C2 did there; a file without another root is under `src/main/java/com/celestialascent/`.
 
-| Symbol | File:line |
-|---|---|
-| Stages.asFirstStage | `src/main/java/com/celestialascent/evolution/Stages.java:93` |
-| Stages.modifierId | `src/main/java/com/celestialascent/evolution/Stages.java:104` |
-| GearScore.Equipped.itemOnly | `src/main/java/com/celestialascent/boss/difficulty/GearScore.java:177` |
-| CelestialAscent: the components loaded | `src/main/java/com/celestialascent/CelestialAscent.java:46` |
-| Empire.upgrade | `src/main/java/com/celestialascent/empire/Empire.java:152` |
-| Weapons.upgrade | `src/main/java/com/celestialascent/weapons/Weapons.java:187` |
-| Weapons.station | `src/main/java/com/celestialascent/weapons/Weapons.java:143` |
-| StationBlockEntity.data | `src/main/java/com/celestialascent/core/station/StationBlockEntity.java:43` |
-| StationBlockEntity.serverTick | `src/main/java/com/celestialascent/core/station/StationBlockEntity.java:135` |
-| StationMenu.client | `src/main/java/com/celestialascent/core/station/StationMenu.java:21` |
-| StationMenu.quickMoveStack | `src/main/java/com/celestialascent/core/station/StationMenu.java:58` |
-| StationScreen.renderLabels | `src/main/java/com/celestialascent/client/StationScreen.java:35` |
-| CelestialJeiPlugin.registerRecipes | `src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java:98` |
-| Coins.pay | `src/main/java/com/celestialascent/economy/Coins.java:81` |
-| Coins.format | `src/main/java/com/celestialascent/economy/Coins.java:92` |
-| PylonBlock.useWithoutItem | `src/main/java/com/celestialascent/empire/PylonBlock.java:148` |
-| TrialAltarLayout.eachLine | `src/main/java/com/celestialascent/trial/TrialAltarLayout.java:117` |
-| PendingItems.add | `src/main/java/com/celestialascent/trial/PendingItems.java:47` |
-| TrialFlow.deliverOwed | `src/main/java/com/celestialascent/trial/TrialFlow.java:571` |
-| AscensionItems.splitter | `src/main/java/com/celestialascent/boss/ascension/AscensionItems.java:81` |
-| BossReference.BOSSES | `src/main/java/com/celestialascent/boss/difficulty/BossReference.java:58` |
-| CelestialBoss.accentColor | `src/main/java/com/celestialascent/boss/CelestialBoss.java:429` |
-| CelestialBoss.hurt: bossHit | `src/main/java/com/celestialascent/boss/CelestialBoss.java:3094` |
-| BossCounters.bossHit | `src/main/java/com/celestialascent/weapons/BossCounters.java:103` |
-| ArmorSets.syncBonuses (public) | `src/main/java/com/celestialascent/armor/ArmorSets.java:141` |
-| ArmorSets.onTick: restoreHealth | `src/main/java/com/celestialascent/armor/ArmorSets.java:197` |
-| ImperialAbilities: the shockwave's hit | `src/main/java/com/celestialascent/empire/ImperialAbilities.java:92` |
-| VoidAbilities: the tear's hit | `src/main/java/com/celestialascent/abyss/VoidAbilities.java:265` |
-| WeaponAbilities.broke | `src/main/java/com/celestialascent/weapons/WeaponAbilities.java:319` |
-| WeaponAbilities.drops | `src/main/java/com/celestialascent/weapons/WeaponAbilities.java:400` |
-| SafePush.of | `src/main/java/com/celestialascent/boss/SafePush.java:200` |
-| BossKnockback.onKnockback | `src/main/java/com/celestialascent/boss/BossKnockback.java:141` |
-| SkyBinding.bound | `src/main/java/com/celestialascent/ascendant/SkyBinding.java:56` |
-| Net: the protocol | `src/main/java/com/celestialascent/core/Net.java:25` |
-| DamageTypeTagGen.addTags | `src/main/java/com/celestialascent/datagen/DamageTypeTagGen.java:29` |
-| DataGen: the damage types | `src/main/java/com/celestialascent/datagen/DataGen.java:33` |
-| LangGen: the delivered line | `src/main/java/com/celestialascent/datagen/LangGen.java:744` |
-| LangGen.addTranslations: zenith() | `src/main/java/com/celestialascent/datagen/LangGen.java:328` |
-| LangGenDe: zenith() | `src/main/java/com/celestialascent/datagen/LangGenDe.java:354` |
-| AscendantTextTests: the list's length | `src/main/java/com/celestialascent/test/AscendantTextTests.java:144` |
-| TrialTestKit: last grid id | `src/main/java/com/celestialascent/test/TrialTestKit.java:421` |
-| AscensionBenchTests.RATIO_FLOOR | `src/main/java/com/celestialascent/test/AscensionBenchTests.java:81` |
-| BenchCompat.prepare | `src/main/java/com/celestialascent/test/BenchCompat.java:84` |
-| TrialMenuTests: each win's coins | `src/main/java/com/celestialascent/test/TrialMenuTests.java:366` |
-| Showcase: the C1 gate | `src/main/java/com/celestialascent/client/Showcase.java:246` |
-| Showcase.C1_LONG | `src/main/java/com/celestialascent/client/Showcase.java:9803` |
-| accesstransformer: lastHurt | `src/main/resources/META-INF/accesstransformer.cfg:12` |
-| neoforge.mods.toml: dependencies | `src/main/templates/META-INF/neoforge.mods.toml:15` |
+| Symbol | File | What C2 did there |
+|---|---|---|
+| Stages.asFirstStage | `evolution/Stages.java` | a copy at stage I also loses its perks and sockets, so the gear score reads neither |
+| Stages.modifierId, isStageModifier | `evolution/Stages.java` | unchanged; a build modifier's id starts with the same `stage_` prefix (`Build.modifierId`, `Build.playerModifierId`) |
+| GearScore.Equipped.itemOnly | `boss/difficulty/GearScore.java` | unchanged; by that prefix it drops the build's modifiers as well |
+| CelestialAscent (constructor) | `CelestialAscent.java` | loads the two components (`Perks.PERKS`, `Sockets.SOCKETS`) and fills the registry (`Parts.init`) |
+| Empire.upgrade | `empire/Empire.java` | clears the perks and the sockets of the upgraded piece |
+| Weapons.upgrade | `weapons/Weapons.java` | unchanged; it goes through `Empire.upgrade` |
+| Weapons.station | `weapons/Weapons.java` | unchanged; the station where a set's pieces are edited (`StationEdits.home`) |
+| StationBlockEntity.data | `core/station/StationBlockEntity.java` | a fourth value, why the matched recipe waits (`waitReason`) |
+| StationBlockEntity.serverTick | `core/station/StationBlockEntity.java` | a stage-up waits for its pick, an upgrade of a piece with a build for a confirm; the splitters go back at the finish |
+| StationMenu.client, quickMoveStack | `core/station/StationMenu.java` | eight data values (`DATA_COUNT`), the tab, `clickMenuButton`; the materials' slots are open in the Evolve tab only |
+| StationScreen.renderLabels | `client/StationScreen.java` | the tabs, the two overlays, the pick and confirm card, the refusal box (their places: `core/station/StationLayout`) |
+| CelestialJeiPlugin.registerRecipes | `compat/jei/CelestialJeiPlugin.java` | the Sockets category, the perk pages, the screen's extra areas; the + button from the Evolve tab only |
+| Coins.pay | `economy/Coins.java` | unchanged; `canPay`, `shortfall`, `charge` and `shortfallMessage` stand beside it |
+| Coins.format | `economy/Coins.java` | groups the thousands by its reader's language |
+| PylonBlock.useWithoutItem | `empire/PylonBlock.java` | asks for the coins before it takes anything |
+| TrialAltarLayout.eachLine | `trial/TrialAltarLayout.java` | takes the language its amount is written for |
+| PendingItems.add | `trial/PendingItems.java` | unchanged; a station's splitters are owed through it too |
+| TrialFlow.deliverOwed | `trial/TrialFlow.java` | public, for `StationEdits` |
+| AscensionItems.splitter, bossOf | `boss/ascension/AscensionItems.java` | unchanged; `Sockets.bossOf` reads a splitter's boss through it |
+| BossReference.BOSSES | `boss/difficulty/BossReference.java` | unchanged; its order gives a boss's place in a removal's button id |
+| CelestialBoss.accentColor | `boss/CelestialBoss.java` | unchanged; a power's stone has its boss's colour (`PowerId.color`) |
+| CelestialBoss.hurt, finalDamage | `boss/CelestialBoss.java` | `finalDamage` applies the build's bonus first (`withBuild`, ruling B.29); the 8 % is a constant, `HIT_CAP`; `hurt` is unchanged |
+| BossCounters.bossHit | `weapons/BossCounters.java` | unchanged: no build in it (B.29) |
+| ArmorSets.syncBonuses, onTick | `armor/ArmorSets.java` | both sync the build's player modifiers (`Build.syncPlayer`), the tick before `restoreHealth` |
+| ImperialAbilities (the shockwave's hit), VoidAbilities (the tear's hit) | `empire/ImperialAbilities.java`, `abyss/VoidAbilities.java` | wrapped in `Build.abilityHits`: a melee hit, never a swing's main target |
+| WeaponAbilities.broke, drops | `weapons/WeaponAbilities.java` | the one listener that mines more than the broken block; `intoInventory` is public |
+| SafePush.of | `boss/SafePush.java` | scales the push by the victim's build first (`factored`); `pull` is the same without it |
+| BossKnockback.onKnockback, onExplosionKnockback | `boss/BossKnockback.java` | unchanged code; the first runs after the build's knockback hooks, the second takes the build's factor through `SafePush.of` |
+| SkyBinding.bound | `ascendant/SkyBinding.java` | `BOUND_FOR_TESTS`, read in development only |
+| Net | `core/Net.java` | protocol 9, the Double Jump payload |
+| DamageTypeTagGen, DataGen | `datagen/DamageTypeTagGen.java`, `datagen/DataGen.java` | the side hit's damage type and its three tags |
+| LangGen, LangGenDe | `datagen/LangGen.java`, `datagen/LangGenDe.java` | one call each into `BuildLang`; the line for owed items names a station |
+| AscendantTextTests.KEYS | `test/AscendantTextTests.java` | 68 keys (66 before): the First Ascendant splitter's two powers |
+| TrialTestKit (grid ids) | `test/TrialTestKit.java` | `K_C2_SKY_RUN` 182; the next free one is 183 |
+| AscensionBenchTests.RATIO_FLOOR | `test/AscensionBenchTests.java` | unchanged; the build's fight has a floor of its own, `BUILD_FLOOR` |
+| BenchCompat.prepare | `test/BenchCompat.java` | reads a `_build` preset (`buildPreset`, `buildGear`) |
+| Showcase.C1_LONG | `client/Showcase.java` | unchanged; C2's frames are `c2Shots` and `c2Rest` |
+| accesstransformer.cfg | `src/main/resources/META-INF/accesstransformer.cfg` | unchanged: C2 adds no line |
+| neoforge.mods.toml | `src/main/templates/META-INF/neoforge.mods.toml` | the `[[mixins]]` entry |
 
 ### Changed for existing gear
 
-The tasks add their lines here as they land (crafting repair, the coin format, the pylon, boss pushes on a Bulwark, Firm Stance or Roots wearer, a stage-up that waits for a pick); Task 24 completes the list.
+What C2 changes for what existed before it (gear, coins, blocks, boss pushes, messages, the Codex):
 
 - **Crafting repair of evolved gear** (the coordinator's answer Q7): the crafting grid no longer repairs a piece above stage I, or one with perks or sockets (each gear class's `isRepairable`, `BuildGuards.repairable`). Its vanilla recipe builds a new stack that keeps only curses: two evolved helmets came out as one stage I helmet without resonance or enchantments (stages II and III since 1.x, IV and V since C1). The anvil repairs as before. The grindstone no longer merges an evolved piece: one on top is vanilla's own refusal (`isRepairable`), one below is refused (it was consumed and repaired nothing); a piece alone is disenchanted as before. A socketed piece is refused wherever it would be consumed (the anvil's right slot, the grindstone's bottom slot).
 - **Coin amounts** (the coordinator's decision I.1): every amount groups its thousands by its reader's language, never by the machine's locale: a dot for German, a comma for every other language (a Swiss system showed 15'900, a French one 15 900). The client's screens and tooltips read the client's selected language; the server's messages (the pylon, the shop stall's rent and sales) the receiving player's. B3b's section recorded it as left for a later economy pass.
@@ -4935,10 +4926,16 @@ The tasks add their lines here as they land (crafting repair, the coin format, t
 - **An upgrade into the next set of a piece with a build waits for a confirm** (amendment B.3): a station no longer upgrades a piece with socketed splitters or a reached perk until a player presses "Confirm upgrade" in the Evolve tab; its progress stays at 0 meanwhile and nothing leaves the piece. The confirm holds for the base exactly as it was (any change clears it) and is kept in memory only: after a server restart the upgrade waits for a new confirm (P10). At the finish the splitters go to the player who confirmed (answer Q8: within 8 blocks into the inventory, else at the feet; anyone else owed them, an online player at once). A piece without a build upgrades as before. The pending-items line (`trial.celestialascent.delivered`) now names a station too.
 - **Boss pushes on a Bulwark, Firm Stance or Roots wearer** (answers Q3, Q4; the coordinator's ruling B.17): `SafePush.of` scales a push's horizontal change by the victim's build (`Build.pushFactor`: Bulwark ×0.75, Firm Stance ×0.9, Roots ×0.5 while sneaking; the product, never below 0.5: Bulwark and Firm Stance ×0.675, any build with Roots sneaking ×0.5); the lift stays. A boss's explosion fires no knockback event, so its knockback is cut by the factor alone (`BossKnockback.onExplosionKnockback`). The First Ascendant's pushes on a flier (his Wing Gale and his last wave, aloft) are set without a safety check and take the factor through `SafePush.factored`. The Ender Colossus's ambush throw is aimed at ground it checked: for a wearer it checks the ground at the cut reach and is set through `SafePush.pull` (cut after the check, a throw across a gap came down in it; Task 12's review, I1); with no ground on the way at the cut reach it lets go, as it always did: where it holds the victim when there is ground under it, else at its feet. The three pulls call the new `SafePush.pull`, with no factor: the giant's grasp (`GiantMoves.graspPull`), the Void realm's grasp (`VoidRealm.pull`) and the Sovereign's chain (`VoidSovereign.yank`). A boss's knockback event is cut once, by the perks' knockback hooks; its safe velocity (`SafePush.knockback`) now goes through `pull`. A player without a build is pushed, pulled and knocked back exactly as before.
 - **The multitool's 3x3 and a refused break** (decision E, "General"): `WeaponAbilities.broke` runs at LOW and does nothing for a cancelled break, so a centre the arena or a boss's fixed edit refuses (`TrialEvents.onBreak`, NORMAL) mines and resonates nothing around it. Before, in an order the listeners' registration decided, it could mine the ring around a refused centre (each ring block still checked by its own event) and resonate a refused ore. One nesting guard now serves every multi-block break (`weapons/MultiBreak`, the 3x3 and the multitool's perks): a block broken inside one starts none of its own.
+- **What the 3x3 leaves standing** (ruling B.18, `MultiBreak.breakAll`): each block of the ring now meets the checks vanilla makes for the first one alone. A block the player may not touch (`mayInteract`: spawn protection, the world border) and one it makes no progress on (a protection mod's refusal through `PlayerEvent.BreakSpeed`) stay, as unbreakable blocks always did. The ring stops with one use of the tool left. That use belongs to the player's own block, so the tool no longer breaks inside its own 3x3 and the last block keeps its drop.
+- **The multitool's ore glow** (`WeaponAbilities.broke`, `senseOres`, `unlight`): the ores are sensed after the extra blocks are mined, not before, so no ore of the 3x3 glows on in the air. An ore that goes takes its glow with it, whichever tool mined it, and the glows end with their server (`onServerStopped`: in single player the next world started with the last one's positions marked as lit).
+- **A player's push on a monster in flight** (ruling B.20): the Tide Titan set's strike (`TitanAbilities`) throws one that flies (`SafePush.flies`) by the whole push. Before, the landing check of a push on foot held it back wherever it had no ground under it. A walking target is made safe as before.
+- **The tooltip of gear from stage II up** (rulings B.23, B.26): it has two pages. The first shows the piece (its set's name, its stage and resonance on one line, its ward, its perks and its sockets); with Shift held the second shows the set's bonuses or the weapon's abilities, which used to follow the stage. Stage I gear reads as before. A boss's splitter names its two socket powers.
+- **The Codex** (`GuidePageFlow`, `GuideScreen`, `core/Units`): in every chapter a list breaks over a page only between its entries, a number stays on one line with its %, s or ✦, and a chapter's name wider than the contents' column is drawn smaller instead of cut. The mod has a chapter more, "Perks & Sockets", right after Armor Evolution.
+- **The network protocol** went from 8 to 9 with the Double Jump payload: client and server need the same preview.
 
 ### Decisions taken where the spec was silent
 
-The coordinator's decisions file holds the amendments (its §B), the architecture and the answers Q1–Q10; these are the plan's (the plan's header, P1–P11):
+The coordinator's decisions file holds the amendments (its §B), the architecture and the answers Q1–Q10; 1 to 11 are the plan's (P1–P11 in its header), the rest were taken while it was built:
 
 1. **American English names:** Armorbreaker and Fortune's Favor (the spec's working titles were British); the mod's English is American ("Armor Evolution").
 2. **One ward sum:** every victim cut a perk or power gives as a share (Iron Will, Rock, Roots, Vigilance, the Sentinel and First Ascendant armour wards) is summed and applied once, at NORMAL: the hit times max(0, 1 − the sum). Like C1's stage ward it lets damage that bypasses invulnerability or effects through. Unbending's heavy-hit cut is separate, after armour (LivingDamageEvent.Pre).
@@ -5174,3 +5171,161 @@ table). Stage I gear has no perks or sockets, so nothing of C2 reaches these fig
 | Sun Herald | 4787 → 4787 | 0 | 6503 → 6503 | 0 |
 | Void Sovereign | 9207 → 9207 | 0 | 11333 → 11343 | +10 (+0.1 %) |
 | First Ascendant | 11904 → 11904 | 0 | 18511 → 18511 | 0 |
+
+### The coordinator's answers and decisions
+
+The decisions file (`docs/superpowers/plans/2026-12-24-evolution-c2-decisions.md`) holds the amendments B.1 to B.16, the answers and the rulings in full. Where a ruling changed an answer or an amendment, the line below says what holds now. "Decision N" is the numbered list above.
+
+The answers to the planner's questions:
+
+- **Q1, modifiers that would escape the count of 3:** the Void Sovereign's and the First Ascendant's armour health are player modifiers. An item modifier is used only where one item alone can never pass the count (the main hand's powers, every perk). `Build.syncPlayer` runs before a relogged health comes back, from `ArmorSets.onTick` and from `syncBonuses`.
+- **Q2, Featherfall:** the landing's distance less 5 in `LivingFallEvent`, never below 0, nothing while Grounded.
+- **Q3, Firm Stance:** it also takes 10 % off a boss's push through `Build.pushFactor`; with Bulwark a push is ×0.9 × 0.75.
+- **Q4, pulls:** the factor scales only the horizontal change, `cur + (v − cur) × f` (`SafePush.factored`). The three pulls (`GiantMoves.graspPull`, `VoidRealm.pull`, `VoidSovereign.yank`) and the Ender Colossus's aimed throw call `SafePush.pull`, which leaves it out.
+- **Q5, the side hit's damage type** (`celestialascent:build_side_hit`) is in `#minecraft:bypasses_cooldown`, `#minecraft:no_knockback` and `#minecraft:no_impact`. Armour applies. The third tag keeps a hit on a player from sending the server's stale velocity, which stopped the knockback of the hit before it.
+- **Q6, the main target:** a melee hit on the target this tick's swing marked, or any melee hit of a player without a swing mark this tick (`Build.mainTarget`). Never inside `Build.abilityHits`: the blink's shockwave and the dash's tear.
+- **Q7, crafting repair** refuses a stack above stage I, or with perks or sockets ("Changed for existing gear").
+- **Q8, an upgrade's splitters** go to the player who confirmed it (`StationEdits.returnSplitters`): within 8 blocks of the station into the inventory, or at the feet when it is full; anyone farther away, dead or offline is owed them through `PendingItems`, and one online gets them at once through `TrialFlow.deliverOwed` where it can hand them over (not in an arena, not dead).
+- **Q9, the station's condition** (the night sky, the pylons) gates recipes and stage-ups only. Picking, choosing, inserting and removing ignore it.
+- **Q10, the bench:** the stage-only tier V fight is checked at the +30 % cap too; the build's fight is checked against the goal and `BUILD_FLOOR` ("Tier bench with the reference build").
+
+Settled while the plan was written:
+
+- **Two kinds of modifier id:** an item's is `Build.modifierId` (`stage_build_<name>`), the player's `Build.playerModifierId` (`stage_build_player_<name>`). `Build.syncPlayer` sets and removes only the second kind.
+- **The melee gate:** `Hooks.percent`, `pierce` and `lifesteal` are asked for the player's melee hits alone (`Build.melee`). A side hit, a projectile or magic gets none of the three.
+- **A knockback event is cut once,** by `Hooks.knockback` (Bulwark only from a boss, Firm Stance always). `SafePush.knockback` takes the event as it is left; the victim's factor in `SafePush.of` is for a boss's push that is no knockback event.
+- **A respawn forgets a part's state** as a logout does (`Build.forget`). What must outlive a death is a `PlayerStamps` stamp or saved data.
+- **A multipart entity is one target:** the marks and the counters compare `Build.whole` (the Ender Dragon for its parts).
+- **Side hits and pushes from a hit's own hook wait a tick** (the Storm bolt, the Tide push). A kill inside the target's own `LivingDamageEvent.Post` posts its death twice, and vanilla's knockback, which follows the hit, halves a push.
+- **The multitool's II A is "Quick Hands" / "Flinke Hände":** the id `EFFICIENCY` and its lang key stay, but the name of a vanilla enchantment is not used twice.
+- **German terms:** "Perk"/"Perks", "Sockel", "Aufwertung" for an upgrade into the next set, "Aufstiegssplitter" (never "Splitter" alone).
+- **Perks without a part in `Parts`:** the data-only ones; `HUNTERS_SIGHT` (`client/HuntersSight`) and `DOUBLE_JUMP` (`client/DoubleJumpClient` and the payload), whose key and look need the client; `TUNNELER`, `LUMBERJACK` and `VEIN_FINDER`, which `WeaponAbilities.broke` asks through `MultitoolPerks.moreBlocks`. `Parts.hasBehaviour` is false for all of them.
+- **A weapon's own damage** (Star Blade 50 %, Quake 30 %, Whirlwind 60 %) is `CelestialWeapon.damage`: the weapon at its stage, without Sharpness, set bonuses or Strength.
+
+Rulings during execution:
+
+- **B.17:** Roots also halves a boss's push while its wearer sneaks, and `Build.pushFactor` never goes below `PUSH_FACTOR_FLOOR` 0.5: a build weakens a push, it never cancels one. The First Ascendant's pushes on fliers take the factor, and a throw aimed at checked ground checks the cut reach (decision 37).
+- **B.18:** Lumberjack never fells what looks built, and every multi-block break skips the blocks vanilla would refuse the player (decision 40).
+- **B.19:** a dodge never works against what a warning zone announced, at any height over the zone, until its attack's recovery begins, plus 2 ticks. Frost and Magma answer only blows that landed, no hazard. One dodge covers a boss's same attack run for less than 10 ticks (decision 41).
+- **B.20:** a player's push never makes a hit weaker. What flies takes it whole; what walks takes the strongest share with which it comes to rest on safe ground, on top of the motion it has (decision 42).
+- **B.21:** the Nebula weapon power blinds the same target once in 5 s at most, 1 s a copy (decision 42).
+- **B.22:** a standing torch marks no build for Lumberjack; wall torches and lanterns do (decision 40).
+- **B.23:** gear from stage II up has two tooltip pages, the second behind Shift (decision 43).
+- **B.24:** the Void Sovereign's chain yank counts as announced, though it strikes outside its ring. A dodge holds for the same attacker of any kind, and nothing is rolled for a blow the hurt cooldown swallows (decision 41).
+- **B.25:** perks and sockets have a Codex chapter of their own (`builds`), right after Armor Evolution.
+- **B.26:** the armour page's first line carries the hint at Shift, the stage's line its resonance, readiness or ward, so no page without enchantments is taller than 270 pixels in any column of the inventory (decision 43).
+- **B.27:** the Ender Colossus's step lands level first, then on a low step up, only then up to 3 blocks lower, and never in or on the tag `unsafe_step` (decision 41).
+- **B.28:** a blow in the hurt cooldown that is stronger than the last one is rolled for the Nebula's dodge like any other, once its amount is final. The dodge sets the amount to 0 and never cancels the event (decision 41).
+- **B.29:** "at most +30 % against a boss" counts in health lost: `CelestialBoss.finalDamage` applies the build's bonus after armour, and `BossCounters.bossHit` knows nothing of it (decision 44).
+- **Listener order:** two of the mod's listeners on one event at one priority never depend on which runs first, as the jar registers classes in another order than the dev folder (LANE-GUIDE rule 26).
+- **Air Step** starts only when the wearer's client itself falls (decision 33).
+
+### What C2 built
+
+Paths are under `src/main/java/com/celestialascent/` unless they name another root. LANE-GUIDE §3.18 has the surfaces and the rules for using them.
+
+- **Perks, `evolution/perk/`:** `PerkOption`, `PerkChoices` (the value of the component `celestialascent:perks`) and `Perks` (its reads and writes); `PerkKind`, `PerkId` (the 56 perks) and `PerkValues` (their numbers); `Perk` and one class per kind with its perks' behaviour, `HelmetPerks`, `ChestplatePerks`, `LeggingsPerks`, `BootsPerks`, `SwordPerks`, `BattleaxePerks`, `MultitoolPerks`; `DoubleJump` (the payload); `BleedingEffect` and `ArmorBrokenEffect`.
+- **Sockets, `evolution/socket/`:** `Sockets` (the component `celestialascent:sockets`), `PowerId` (the 22 powers) and `PowerValues`, `SocketPower`, `ArmorPowers` and `WeaponPowers`.
+- **The build, `evolution/build/`:** `Build` (what a player wears and holds, read fresh for every event; the modifiers, the marks, the caps), `BuildEvents` (the one dispatch), `Hooks` (what a part may implement), `Parts` (the registry), `Hit`, `HitCounter`, `BuildStamps`, `SideHits` (extra hits and their damage type), `Attr` and `Shown` (declared modifiers and shown numbers), `BuildGuards` (crafting repair, anvil, grindstone), `BuildTooltip` (the two pages).
+- **The station, `core/station/`:** `StationButtons` (the button ids), `StationEdits` (the server's checks and edits, the splitters' return), `StationLayout` (the screen's geometry), with the tabs, waits and confirms in `StationMenu`, `StationBlockEntity` and `client/StationScreen`. The art is `textures/gui/station_tabs.png` from `tools/art/gen_station_tabs.py`.
+- **The client:** `client/HuntersSight`, `client/DoubleJumpClient`, and the refusal box's hook in `ClientSetup`.
+- **The mod's first mixins:** `mixin/client/HuntersSightMixin`, `mixin/SureFootingFrictionMixin`, `mixin/SureFootingWebMixin`, in `src/main/resources/celestialascent.mixins.json`. C2 adds no access transformer line: Clear Head refuses the effect in `MobEffectEvent.Applicable` and adds a halved copy.
+- **Shared code that grew:** `SafePush` (`factored`, `pull`, `onTop`, `strengthOnTop`, `withoutPush`, `flies`, `gravity`, `unsafe`), `CelestialBoss` (`HIT_CAP`, the build's bonus in `finalDamage`, `zoneCovers`, `attackRun`, `strikeAnnounced`, `flies`), `Telegraph.containsFlat`, `StellarAbilities.blindFor`, `weapons/MultiBreak`, `CelestialWeapon.damage`, `economy/Coins`, `core/Units`.
+- **Texts and recipe viewers:** every C2 text in both languages is in `datagen/BuildLang.java`; the Codex chapter `builds` in `guide/GuideChapters`; `compat/jei/SocketsCategory`, `SocketsLayout`, `PerkPages` and `StationGuiHandler`.
+- **The bench and the showcase:** the reference build in `test/BenchCompat`, its floor and cap checks in `test/AscensionBenchTests`; 90 frames in `Showcase.c2Shots` and `c2Rest`.
+
+### Tests
+
+| Class | Batch | Tests | Task |
+|---|---|---|---|
+| `BuildDataTests` | `c2_data` | 6 | 2 |
+| `CoinsTests` | `c2_coins` | 3 | 3 |
+| `BuildTableTests` | `c2_table` | 2 | 4 |
+| `BuildTests` | `c2_build` | 4 | 5 |
+| `BuildHitTests` | `c2_hits`, `c2_hits_boss` | 4 | 6 |
+| `StationMenuTests` | `c2_station` | 6 | 7 |
+| `StationUpgradeTests` | `c2_station_upgrade`, `c2_station_upgrade_confirm` | 5 | 8 |
+| `StationScreenTests` | `c2_screen` | 1 | 9 |
+| `HelmetPerkTests` | `c2_helmet` | 8 | 10 |
+| `ChestplatePerkTests` | `c2_chest` | 8 | 11 |
+| `LeggingsPerkTests` | `c2_hunting`, `c2_legs` | 8 | 12 |
+| `BootsPerkTests` | `c2_boots`, `c2_boots_zenith` | 10 | 13 |
+| `SwordPerkTests` | `c2_sword`, `c2_sword_boss` | 8 | 14 |
+| `BattleaxePerkTests` | `c2_axe`, `c2_axe_boss` | 8 | 15 |
+| `MultitoolPerkTests` | `c2_tool` | 9 | 16 |
+| `ArmorPowerTests` | `c2_armor_powers` | 12 | 17 |
+| `WeaponPowerTests` | `c2_caps`, `c2_weapon_powers` | 13 | 18 |
+| `BuildTooltipTests` | `c2_tooltip` | 2 | 19 |
+| `BuildCodexTests` | `c2_codex` | 2 | 20 |
+| `BuildJeiTests` | `c2_jei` | 1 | 21 |
+| `AscensionBenchTests` | `c2_bench_build` | 1 | 22 |
+
+121 new tests: the suite went from 1966 to 2087. The bench grew by 11 (132 to 143), outside the suite (the reference build's fights, `bench_tier_<boss>_build`).
+
+- **What the tests need to know:** the perks and powers that act on a real swing or a crit are tested with `BuildTestKit.swing` and `crit`, which mark the tick as `Player.attack` does; Air Step with `MovingClient`, a player whose own game moves it a round trip away; the +30 % on a real `CelestialBoss` with armour (`BuildHitTests.theBossFactorKeepsUnderItsCaps`, `WeaponPowerTests.aBuildAddsAtMostThirtyPercentOnABoss`); the blink's shockwave and the dash's tear as no main target in `HelmetPerkTests.focusEveryFifthHitOnOneTarget` and `SwordPerkTests.starBladeSendsAWaveEveryFourthHit`.
+- **Changed, of other parts:**
+  - `AscendantTextTests`: the two powers of the First Ascendant's splitter (66 to 68 keys).
+  - `AscendedMoveTests`, `EnderColossusTests`, `LastAscensionTests`: a wearer whose build cuts the push (B.17).
+  - `GiantMoveTests`, `SentinelConstructTests`, `VoidSovereignTests`: a wearer whose every dodge roll is forced, against announced attacks (B.19, B.24).
+  - `TitanStageTests`: a flier takes the tide's push whole (B.20).
+  - `WeaponTests`: the 3x3 stops with one use of the tool left.
+  - `StageFiveTests`: the set's lines behind Shift, the ward's short form at stage V (B.23, B.26).
+  - `TrialMenuTests`: coin amounts in the reader's language.
+  - `GuideTests`: lists break between their entries, a number stays with its unit.
+  - `AscensionBenchTests`, `BenchCompat`, `BossBench`, `FinaleBenchTests`: the reference build, its floor and its fights.
+  - `TideTitanTests`: `tideOrphanedByARealChunkUnload` waits in real time for the chunk system's own threads. It failed now and then on a busy machine.
+  - `FontWidths`: the width of the no-break space. `TrialTestKit`: the grid id 182.
+- **New for every test:** `TestConnections` lets a test player receive GeckoLib's two animation packets. Without it, a test player that tracks a boss throws on the boss's animation trigger, and whether it tracks one depends on time.
+
+### Notes for D and E
+
+- **D (weapons, bows, shields):**
+  - **Ranged weapons are the first thing players ask for, and C2 has no answer for them yet.** Three things are open:
+    - A perk list of their own. `PerkKind` has seven kinds, and its texts, station rows, Codex headings and JEI pages follow from the kind; the sword's perks (sweep, crit, "every 4th hit") do not fit a bow.
+    - Which hits count as the weapon's own. `Build.melee` takes only a `playerAttack` the player deals itself, so an arrow gets no percentage, no pierce and no lifesteal, and `Build.mainTarget` is false for it: none of the on-hit perks and powers acts. A ranged kind needs its own answer in those two methods, and the arrow has to remember the weapon that shot it, since the main hand may have changed when it lands.
+    - The sockets' weapon powers on projectiles: whether an arrow brings the bolt, the wave or the blind, and how often. The caps hold either way (+30 % and 5 % lifesteal against a boss, `Build.bossFactor`, `Build.lifestealHeal`).
+  - **The slots:** `Build.SLOTS` is the four armour slots and the main hand. A shield, or anything else held in the off hand, needs a slot there and in the tooltip's count over the cap (`BuildTooltip.overCap`).
+  - **A look for sockets on the 3D model** (spec §6.5): `Sockets.of(stack)` gives the boss ids in frame order, and `PowerId.color` the boss's colour. The tooltip's stones are text ("◆"); the mod has no `ClientTooltipComponent`.
+  - **A model changes no number:** the stage's values come from `StageValues` and `Weapons.attributes`, a build's from `Build.modifierId` and `Build.playerModifierId`.
+- **E (the ports, 2.0.0 on 21 targets: Forge 1.20.1 to 26.2 and NeoForge 1.20.4 to 26.2):**
+  - **The components** `celestialascent:perks` and `celestialascent:sockets` are persistent and synced, and are loaded in the mod's constructor. A port keeps their ids and their codecs' fields. `perks` has four fields `ii`, `iii`, `iv`, `v`, each optional; a value without any pick is never stored. `sockets` is a list of at most 3 ids; an unknown one is kept and `Sockets.takeAll` returns it as a splitter. A target without data components (before 1.20.5) keeps both in the stack's NBT, as its port keeps the stage.
+  - **The mixins** are this branch's first. Eleven of the 1.1.0 ports already have mixins of their own, for what their loader lacks: every Forge target but 1.21.1, and NeoForge 1.20.4, each in a `celestialascent.mixins.json`. C2's three go into the port's own file beside them.
+
+    | Mixin | Where | What it calls |
+    |---|---|---|
+    | `client.HuntersSightMixin` | `Minecraft.shouldEntityAppearGlowing`, at `RETURN` (`@ModifyReturnValue`) | `HuntersSight.glows` |
+    | `SureFootingFrictionMixin` | the `BlockState.getFriction` call in `LivingEntity.travel` (`@ModifyExpressionValue`) | `BootsPerks.friction` |
+    | `SureFootingWebMixin` | the head of `Player.makeStuckInBlock`, cancellable | `BootsPerks.ignoresStuck` |
+
+    Each calls one public static method. A port rewrites the injection point for its Minecraft version and keeps the method, which the GameTests call directly. A new mixin needs a coordinator decision (LANE-GUIDE rule 30).
+    - **Names:** NeoForge 21.1 runs on Mojang's names in production, so this branch has no refmap. Forge 1.20.1 and 1.20.4 run on SRG names: their ports have a refmap (MixinGradle in `build.gradle`, `refmap` in the config) and an access transformer in SRG names. The newer Forge ports and NeoForge 1.20.4 have neither.
+    - **Registration:** NeoForge 21.1 reads `[[mixins]]` in `neoforge.mods.toml`. Forge reads the jar manifest's `MixinConfigs` attribute, as the ports' build files set it. Forge 1.21.1 has no mixins yet and needs that set up.
+    - **MixinExtras** (`@ModifyReturnValue`, `@ModifyExpressionValue`) comes with NeoForge 21.1.219 as 0.5.0, and with the Forge versions the ports of 1.21.10, 1.21.11, 26.1.2 and 26.2 build against. The Forge ports of 1.20.1, 1.20.4, 1.21.1, 1.21.3, 1.21.4, 1.21.5 and 1.21.8 have none: there the mod bundles and starts it, or uses `@Redirect` and `@Inject` instead. The other NeoForge versions are not checked.
+    - **Starting a real client is part of every port.** The config says `required: true`, so a wrong injection point or a missing refmap stops the client at its start, and no GameTest sees the client's mixin. Search its log for `Mixin apply failed` and `InvalidInjectionException`.
+  - **The payload** `celestialascent:double_jump`, client to server, has no fields; `Net`'s protocol is "9". The server checks everything again (`BootsPerks.doubleJump`). A loader without NeoForge's payload registrar sends it over its own channel.
+  - **The station:** `StationMenu.clickMenuButton` takes `StationButtons`' ids, sent with `handleInventoryButtonClick`: 0–2 the tabs, 10–11 the pick, 20–27 a free choice, 30–37 a re-choice, 40–42 an insert, 60 the confirm, 100–207 a removal, 97 ids in use. A removal's id is `100 + ((filled − 1) × 3 + frame) × 12 + boss`: the number of filled sockets the screen saw, the frame, and the boss's place in `BossReference.BOSSES` (11 for any other), so a press made before the last answer came is refused. The menu's `ContainerData` has eight values: progress, its maximum, the condition, why the recipe waits, and the viewer's bank balance in four 16-bit parts. **On Forge 1.20.1 and 1.20.4 (and NeoForge 1.20.4, the same Minecraft) the packet carries the id in one signed byte** (`ServerboundContainerButtonClickPacket`; a `VarInt` in 1.21.1), so the ids above 127, most of the removals, arrive as negative numbers and do nothing. Those targets need a payload of their own for the buttons, or `id & 0xFF` before `StationButtons.decode`.
+  - **The screen:** its tabs and its card lie outside the panel, so `StationScreen` overrides `hasClickedOutside` and gives JEI its extra areas (`compat/jei/StationGuiHandler`). JEI's + button works from the Evolve tab only.
+  - **The GUI art** is one new texture, `textures/gui/station_tabs.png`; the five station textures and JEI's crop of them are unchanged. The two effect icons come from `tools/art/gen_effects.py`.
+  - **NeoForge events new to the mod with C2:** `GetEnchantmentLevelEvent`, `PlayerEvent.BreakSpeed`, `AttackEntityEvent`, `LivingEquipmentChangeEvent`, `LivingEvent.LivingJumpEvent`, `MobEffectEvent.Added` and `Applicable`, `AnvilUpdateEvent`, `GrindstoneEvent.OnPlaceItem`, and on the client `ClientChatReceivedEvent.System`. Forge has no `GetEnchantmentLevelEvent`. On 1.20.1 and 1.20.4 the multitool can override `IForgeItem.getEnchantmentLevel` for Fortune's Favor; from 1.21.1 on Forge has neither, so it takes a mixin or a loot modifier there. Forge and NeoForge 1.20.4 have no `EntityInvulnerabilityCheckEvent` and no `LivingIncomingDamageEvent` either: C2's dodge, ward, bonus and pierce go where those ports already put what 1.1.0 does in the two events.
+  - **Order within an event matters,** whatever the loader calls its priorities; each listener's javadoc in `BuildEvents` gives its reason. Among them: the build's bonus and pierce at HIGH, before the flat additions at NORMAL (the Tide weapon's +2); the player's knockback hooks at HIGH, before `BossKnockback` (LOWEST) turns the rest into motion; the ward at NORMAL; `BuildEvents.invulnerable` at LOW, after the worn set's own immunity; `BuildEvents.dodgeInCooldown` as the first line of `AscendantAbilities.seals`; `WeaponAbilities.broke` at LOW, after a protection's refusal.
+  - **Data:** the damage type `build_side_hit` with its three tags, the block tag `unsafe_step`, the effects `bleeding` and `armor_broken`, and three attachments that are never saved: `bleeding_wound`, `colossus_dodges`, `nebula_blinded`.
+  - **Access transformer:** C2 adds no line.
+
+### Known limits
+
+- **Hunter's Sight** is a glow on the wearer's own client. Nobody else sees it, and the server marks nothing.
+- **The bench underestimates a real build** ("Tier bench with the reference build"): it lands no crits and no sweeps, so Headhunter, Keen Edge, Quake, Scythe and Whirlwind never act there. It also heals its attackers every tick, so Titan Heart is always on. The +30 % cap holds either way.
+- **Fortune's Favor** adds its level to every Fortune query of the multitool, as `GetEnchantmentLevelEvent` does not say what the level is for. Only block loot reads Fortune.
+- **What the server decides comes a round trip late:** Air Step, Double Jump and the conditional speeds (Charge, Nimble, Hunting Fever). An Air Step hover sits lower the slower the connection is, and a push without any lift leaves the hover on, so it carries up to ten ticks farther than it was judged (decision 33).
+- **The Tide push's simulation** leaves out Levitation, cobwebs, ladders, spiders that climb a wall, other entities in the way, and slime's own brake on what hardly bounces any more (decision 42).
+- **A boss's push under a low roof:** `SafePush.safeGround` looks for ground from two blocks over the landing height, so it takes a roof two blocks high over a gap for ground. That concerns the pushes of bosses alone (a player's looks from the feet down), and no arena of the mod has such a roof.
+- **A dodged blow in the hurt cooldown** (ruling B.28) still sets off the worn set's `ArmorAbility.onHurt`, since that runs before the blow's amount is final. A blow the cooldown swallows has always done the same.
+- **An upgrade's confirm** is kept in memory only. After a restart or a chunk's unload the upgrade waits for a new one; nothing has left the piece.
+- **A machine's fake player** has no build: no perk or power acts for it, except Fortune's Favor, which belongs to the stack.
+- **A part's per-player state** (Focus's and Star Blade's counts, Armorbreaker's stacks on a boss, the short windows) starts over at a respawn and at a logout. The cooldowns kept as `PlayerStamps` outlive a death.
+- **Firm Stance and Roots at full knockback resistance:** a full set at stage V has a resistance of 1 and takes no vanilla knockback anyway, so there both act through `Build.pushFactor` alone.
+- **The Ascendant set ignites** whatever its wearer hits, side hits included (`AscendantAbilities`, since C1), so a perk's extra hit sets its target on fire too.
+- **The tooltip of gear with four enchantments** may be taller than the screen when the piece lies in the middle columns of the inventory (up to 305 of 270 pixels in German), and so may its page behind Shift (decision 43).
+- **The older showcase frames** `gui_<station>` show the station screens as they were before the tabs.
+- **A rollback to preview14 or earlier** takes the perks and the sockets off every piece when the world loads, and the splitters in the sockets are lost with them: the components are unknown there. The piece itself stays, with its stage, name and enchantments; the log says "Tried to load invalid item" for it. Only what lies in a Trial's stash (`TrialStash`: a player who died in a run and has not respawned yet) is lost whole, as its codec reads such a stack as an empty slot.
+- **Client and server need the same preview** from this one on: the network protocol went from 8 to 9.

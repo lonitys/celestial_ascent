@@ -1,8 +1,10 @@
 # C2 "Builds": coordinator decisions, answers and rulings
 
+> **Rulings B.17 to B.29 during execution changed parts of this; BALANCE's C2 section is the record** (`docs/bosses2/BALANCE.md`, "C2: Builds").
+
 The binding decisions behind `2026-12-24-evolution-c2-builds.md`, as given to the planner and the plan writers. References to `maps/...`, `planner_notes.md` and `api_additions_*.md` point at the coordinator's working notes, which are not in the repo; every fact they carry is restated in the plan.
 
-Sections: 1. the decisions (A–N), 2. the answers to the planner's questions (Q1–Q10), 3. the rulings made while the plan was written and reviewed.
+Sections: 1. the decisions (A–N), 2. the answers to the planner's questions (Q1–Q10), 3. the rulings made while the plan was written and reviewed, 4. the rulings during execution (B.17 to B.29).
 
 ---
 
@@ -498,3 +500,27 @@ Task list accepted as proposed: 25 tasks, 121 new tests, 1966 → 2087.
 6. The api additions of every part (api_additions_B, C1, C2, D, E) are merged into api.md as "added by Task N".
 7. Breakthrough's 0.6 is a push SPEED (≈1.3 blocks on the ground), a coordinator ruling (review C1 I2); decisions.md E's "0.6 blocks" wording is superseded.
 8. Task 10's subset regex must include c2_hits_boss (review C1 I1); any later subset regex that names c2_hits must too.
+
+---
+
+## 4. Rulings during execution
+
+They win over everything above.
+
+- **B.17 (after Task 12's review):** knockback resistance multiplies after the knockback event, and every full set at stage V has KR ≥ 1.0. So Roots' "no knockback while sneaking" alone does nothing in its own stage-V use. Roots therefore also halves bosses' pushes while sneaking (`Build.pushFactor` ×0.5). `Build.pushFactor` has a floor of 0.5: a perk may weaken a boss push down to half, never cancel it (§3.3). The texts are EN "While sneaking: no knockback, bosses' pushes halved and 2%% less damage taken" and DE "Beim Schleichen: kein Rückstoß, Stöße von Bossen halbiert und 2 %% weniger Schaden". Aimed throws (the Ender Colossus) check their landing at the factored reach. Aloft pushes take the factor too.
+- **B.18 (after Task 16's review):** Lumberjack never fells a group that looks built. That means a stripped log or stripped wood in it or broken, or any of its logs next to (26-neighbourhood) planks, wooden slabs or stairs, doors, trapdoors, fences, gates, signs, beds, glass, panes, chests, torches or lanterns. Then the broken log breaks alone. The multi-breaks skip what vanilla refuses for the first block (`mayInteract`, unbreakable, destroy progress 0). On a Lumberjack multitool the 3x3 mines logs wherever no tree is felled.
+- **B.19 (after Task 17's review):** a dodge never works against what a warning zone announced. A zone bars it while shown, then until its attack run's recovery begins or the run ends, plus `ZONE_GRACE` ticks, and at any height over the zone (outline only). The Colossus's step never ends in a zone. Frost and Magma answer only blows that landed: no boss hazards, no hit a shield blocked whole; a hit absorption took counts.
+- **B.19, completed (after Task 19):** a dodged boss blow covers the same boss's same attack run for 10 ticks (`DODGE_HOLDS`), never inside a zone. A steady zone whose attack was cut short still bars for its plain grace, since its hit still comes (Storm's `chain_lightning`).
+- **B.20 (after Task 18's review):** a player's push on a monster never makes a hit weaker. Fliers take it whole, with no landing check; on the ground the strongest safe share of the push is added to the motion the target has; if none is safe, nothing is added. The Tide splitter follows all of it; Breakthrough and the Titan strike only the part for fliers.
+- **B.21 (after Task 18's review):** the Nebula weapon power blinds the same target at most once every 5 s (1 s a copy), since the spec says "briefly" and 1 s on every hit is a permanent blind. The Supernova is untouched.
+- **B.22 (after Task 18's review, narrows B.18):** a standing torch does not mark a build; wall torches and lanterns still do.
+- **B.23 (after Task 19's review):** gear with build lines (stage II and up) has two tooltip pages. Normal: the piece (stage, ward, perks, sockets with their texts). Shift held: the set or the weapon's abilities. Equal stones share a line. Limits: 270 pixels at 480x270 with four enchantments, 240 at 427x240 without. Stage I gear is unchanged.
+- **B.24 (after Task 19's review):** the Void Sovereign's chain yank counts as announced although it strikes outside its ring: no dodge. One dodge counts for the same attacker (any mob) within the hold, and nothing is rolled while the hurt cooldown would swallow the blow.
+- **B.25 (after Task 20's review, replaces J.3's place):** Perks and Sockets get a Codex chapter of their own (id `builds`, "Perks & Sockets" / "Perks & Sockel") right after Armor Evolution, with a heading per kind of gear.
+- **Listener rule (after Task 18's review):** two of the mod's listeners on one event at one priority must not depend on each other's order (a jar registers classes in another order than the dev folder). What a multitool's break does is decided once, before the first extra block goes. The coordinator checked every same-priority pair: only the multi-break (fixed) and the dodge against a set's immunity (`BuildEvents.invulnerable` to LOW) depended on it.
+- **B.26 (after Task 21, completes B.23):** an armour piece's page starts with "<set name> · Hold Shift: set bonuses" on one line, so no page needs a row more than the screen has, full resonance included. The piece's page without enchantments must also fit 480x270 in every inventory column, not only over worn armour.
+- **B.26, completed (after Task 21's review):** the hint reads "Shift: set bonuses" / "Umschalt: Set-Boni"; at full resonance the ready text replaces the bar on the stage line; at stage V the ward joins the stage line in a short form; a power with every stone over the cap shows no power text; no hint where nothing is behind Shift.
+- **B.27 (after Task 21's review):** the Ender Colossus's step lands level first, then on a low step up (`maxUpStep`), only then up to 3 blocks lower. It never ends in or on anything that hurts (own tag `unsafe_step`; `unsafe_landing` stays the pushes').
+- **B.28 (after Task 21's review, narrows B.24):** a blow stronger than the last one, which the hurt cooldown lets through for the difference, gets the Nebula's roll like any other, where its amount is known; the dodge sets the amount to 0 and never cancels the event. A blow the cooldown swallows still rolls nothing.
+- **B.29 (after Task 22's bench):** "at most +30 % against a boss" is meant literally: in health lost. Until now the build's factor multiplied the raw hit, and armour lets a larger share of a larger hit through, so a hit at the cap took x1.30 to x1.457. The build's factor on a `CelestialBoss` therefore leaves `BossCounters.bossHit` and is applied in `CelestialBoss.finalDamage`, after armour, enchantments, effects and the other listeners, before the boss's own cut (ward, shell) and the safety net. With the bonus a hit still never takes more than 8 % of max health. Weakness, oil, Stage Breaker, the Crown and the stagger bonus stay before the cap and the armour, as they were before C2. Anything but a `CelestialBoss` (the Wither, the Ender Dragon, realm seals, monsters) stays as it is, in the HIGH listener.
+- **Known limit (after Task 22):** the tooltip of gear with four enchantments may be taller than the screen in the middle inventory columns (up to 305 of 270 pixels in German), and so may its Shift page there. Accepted; BALANCE names it.

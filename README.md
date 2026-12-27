@@ -98,7 +98,7 @@ Ascendant weapons do x1.25 against every boss. Only the main-hand melee hit coun
 
 ## The Celestial Codex
 
-Every player gets the **Celestial Codex** the first time they join (craft another from a book and an amethyst shard). Its first page shows your next step, worked out from the bosses you have defeated, and a click takes you to the right chapter. Thirteen chapters explain every step with the real crafting and station recipes. The whole mod, codex included, is translated into German.
+Every player gets the **Celestial Codex** the first time they join (craft another from a book and an amethyst shard). Its first page shows your next step, worked out from the bosses you have defeated, and a click takes you to the right chapter. Its chapters explain every step with the real crafting and station recipes. The whole mod, codex included, is translated into German.
 
 ## Existing worlds
 

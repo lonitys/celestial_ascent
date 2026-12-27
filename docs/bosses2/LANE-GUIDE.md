@@ -19,7 +19,7 @@ moved in your worktree, search for the method or field name.
 1. [Lane coordination](#1-lane-coordination)
 2. [Order of work for one boss](#2-order-of-work-for-one-boss)
 3. [Framework API cheat sheet](#3-framework-api-cheat-sheet)
-4. [Hard rules](#4-hard-rules) (25)
+4. [Hard rules](#4-hard-rules) (34)
 5. [Animation checklist](#5-animation-checklist)
 6. [Test checklist](#6-test-checklist)
 7. [Showcase checklist](#7-showcase-checklist)
@@ -401,7 +401,7 @@ kinds (beam, ...) and materials at the end of `Fx2.Kind` / `Fx2.Material`, never
 gets an id it does not know drops that effect and logs it once (`Kind.byId` is null), so an old client never draws a new
 kind as an old one; `isSheet()` names the sheet kinds, so a new kind is no sheet unless it says so. Every id is
 pinned by `Fx2Tests.kindAndMaterialIdsAreSafe` (stage c appended one material, `CLOUD`, id 6). Bump the payload
-registrar version (`core/Net.java`, now `"7"` after B1's flags byte in `BossStagePayload`) whenever a payload's layout or decoding changes.
+registrar version (`core/Net.java`, now `"9"` with C2's Double Jump) whenever a payload is new or its layout or decoding changes.
 
 **What the framework does for you.** `fx` sends the spec to every player tracking the boss. An effect longer than
 `BossFx.LONG` (40) ticks is sent again, with the ticks it has run, to a player who starts tracking the boss later, so a
@@ -1112,7 +1112,7 @@ Rules:
 - a stage IV/V armour part follows rule 24: bones `stage4_`/`stage5_` after every other bone, packed by `Model.pack_banded` (stages I–III exactly as `pack()`, the IV/V cubes in a band below, the atlas height doubled), its glow through `_glowmask`, its stage V trim a 1-texel line in the set's glow colour (`mats.rim_line`; the Titan set's on its parts' own faces, `mats.edge_glow`), more than 0.05 px off every neighbouring face (a leg/boot pair without texels on both faces in the overlap is only a warning: Imperial keeps three, its stage V lit shin and cuisse lines).
 
 The art toolkit (`tools/art/`):
-- `tools/art/proof/regen_all.sh` reruns every generator C1's art reaches (16 `exit` lines when all pass) and fails loudly (exit 1) if one fails, since a crashed generator leaves old files the hashes would call unchanged: always chain it, `bash tools/art/proof/regen_all.sh > LOG && ./gradlew runData && python -I tools/art/proof/hashes.py OUT`;
+- `tools/art/proof/regen_all.sh` reruns every generator C1's and C2's art reaches (18 `exit` lines when all pass) and fails loudly (exit 1) if one fails, since a crashed generator leaves old files the hashes would call unchanged: always chain it, `bash tools/art/proof/regen_all.sh > LOG && ./gradlew runData && python -I tools/art/proof/hashes.py OUT`;
 - `tools/art/proof/hashes.py OUT` is strict: every folder it hashes must exist and be readable (a missing one stops it); it compares one working copy with itself, before and after, never two checkouts; datagen's `.cache` is left out;
 - `tools/art/armor/stage_proof.py` takes one pre-art base per set (`set=BASE`: titan=e1b91112, imperial=ecc9c807, stellar=242f5be5, void=0091372b, ascendant=84fe8330, each the commit before that set's stage IV/V art) and refuses a base whose geo already has stage IV/V bones;
 - `tools/art/armor/plane_scan.py` holds the one-sided-plane check, the coplanar check (a stage IV/V pair moving as one, planes within 0.05 px: a failure), the leg/boot pairs (a failure where both faces have texels in the overlap, else a warning) and the rest-pose warnings (head, body and legs lined up as a player standing still holds them); stage I–III's own pairs are frozen;
@@ -1120,6 +1120,60 @@ The art toolkit (`tools/art/`):
 - `mats.rim_line(lit, spark)` draws the stage V glow lines (a line cube over a part; its `edges`, `caps`, `faces`), `mats.edge_glow` a border on a part's own faces;
 - `gen_weapons.check_ornaments` checks each tier ornament by where its pixels land, not by how many change: stage III's ornament still drawn at IV and V, every spot a later stage adds landing on a pixel;
 - `tools/art/build_all.validate()` checks every `fx_*` texture's size (a square power of two, a multiple of 16), as the block atlas needs.
+
+### 3.18 Evolution 2.0, part two (C2: `evolution/perk/`, `evolution/socket/`, `evolution/build/`, the station's tabs)
+
+Spec: `docs/superpowers/specs/2026-12-20-evolution-2-design.md` (§3, §4, §5). What was built, its numbers, the decisions
+with their reasons, the known limits and the notes for the ports: `docs/bosses2/BALANCE.md`, "C2: Builds". The plan's
+documents (`docs/superpowers/plans/2026-12-24-evolution-c2-*.md`) are older than the rulings made while it was built.
+
+C2 adds a choice of two perks at each of stages II to V for every evolving piece (56 perks, seven kinds of gear), up to
+three boss splitters in a piece's sockets (a power on armour and one on a weapon for each of the 11 bosses), three tabs in
+every station, the mod's first mixins and one payload (protocol 9). A **build** is what a player wears and holds of all
+that. A **part** is one perk's or one power's behaviour.
+
+| Piece | What it gives |
+|---|---|
+| `evolution/perk/Perks`, `PerkChoices`, `PerkOption` | the component `celestialascent:perks`, a pick a stage; `choice`, `set`, `clear`, `reached`, `nextStage`, `emptyReached`, `perk`, `reachedPerks`, `pendingPerk`, `rechooseCost`. A pick of a stage not reached yet is pending: it does nothing |
+| `evolution/socket/Sockets` | the component `celestialascent:sockets`, at most 3 boss ids, unknown ones kept; `open` (1, 2, 3 at stages III, IV, V), `free`, `insert`, `remove`, `takeAll`, `bossOf`, `REMOVE_COST` |
+| `evolution/perk/PerkId`, `PerkKind`, `PerkValues`; `evolution/socket/PowerId`, `PowerValues` | the one table of every perk and power: kind, stage, option, numbers, declared modifiers (`Attr`), the numbers its text shows (`Shown`). The tooltip, the Codex, JEI, the station and the tests read it |
+| `evolution/build/Build` | `of(player)`: the build, read fresh from the items for every event; `copies`, `forEach`, `sum`, `any`. The player's modifiers: `syncPlayer`, `PLAYER_ATTRIBUTES`, `modifierId`, `playerModifierId`. A part's state: `onForget`, `forget`. The hit: `hitOf`, `melee`, `mainTarget`, `abilityHits`, `whole`. The caps: `bossFactor`, `capped`, `capsAsBoss`, `lifestealHeal`, `BOSS_PERCENT_CAP`, `BOSS_LIFESTEAL_CAP`, `PIERCE_CAP`. A boss's push: `pushFactor`, between `PUSH_FACTOR_FLOOR` 0.5 and `PUSH_FACTOR_CEILING` 1. `player(e)`: the player a build may belong to, null for a FakePlayer |
+| `evolution/build/Hooks`, `Parts`, `BuildEvents` | what a part may implement (every method empty by default); the registry, one line per kind and side; the one dispatch, which reads the build and calls the parts. `Hooks.dodgesInCooldown` is the dodge of a blow that lands in the hurt cooldown for its difference |
+| `evolution/build/Hit`, `HitCounter`, `BuildStamps` | the hit as the attacker's hooks see it; main-target hits per player and target (Focus, Star Blade); short per-player times that a respawn forgets |
+| `evolution/build/SideHits` | `hit`, `hitAll`, `around`: every extra hit of a part, with a damage type of its own (`build_side_hit`) and the target's hurt cooldown given back |
+| `evolution/build/BuildGuards` | crafting repair refuses a piece above stage I or with perks or sockets; the grindstone refuses one in its bottom slot; the anvil refuses sockets in its right slot |
+| `evolution/build/BuildTooltip` | the two pages of gear from stage II up (`paged`, `hint`): the piece, and behind Shift its set's bonuses or the weapon's abilities. `append`, `powerLine`, `splitter`, `overCap` and `markOverCap` |
+| `evolution/socket/ArmorPowers` | `dodgeable`, `inWarningZone`, `daylight`; `ZONE_GRACE` (2 ticks a zone still bars a dodge after its attack), `DODGE_HOLDS` (10 ticks a dodge covers the same attacker), `UNSAFE_STEP` (the tag the Ender Colossus's step avoids) |
+| `evolution/perk/MultitoolPerks`, `weapons/MultiBreak` | `moreBlocks`: what a break mines besides its own block (null: no perk takes it, the 3x3 may). `breakAll`: the one place that breaks extra blocks, with vanilla's refusals and one guard against nesting |
+| `core/station/StationButtons`, `StationEdits`, `StationLayout` | the button ids and their encoders; every check and edit on the server (`mayEdit`, `picksHere`, `REFUSALS`, `returnSplitters`); the screen's geometry without a screen, which the fit tests read |
+| `boss/SafePush` | `of`: a boss's push, cut by the victim's build (`factored`) and made safe; `pull`: made safe without the cut; `onTop`, `strengthOnTop`, `withoutPush`: a player's push on top of a hit, never weaker than the hit alone; `flies`: who takes such a push whole; `gravity`: the gravity a body falls with once a hover ends; `burns`, `unsafe`: what a block does to whoever lands on it |
+| `boss/CelestialBoss` | `zoneCovers(pos, ticks)`: whether a warning zone announced what strikes there; `attackRun()`: which attack runs now (0: none); `strikeAnnounced`: a blow that counts as announced outside its zone; `flies()`; `HIT_CAP` (8 % of the max health a hit) |
+| `economy/Coins` | `format(amount, language)` and `format(amount, reader)`; `canPay`, `shortfall`, `charge`, `shortfallMessage` |
+| `core/Units.keep` | a number and its %, s or ✦ on one line, for whatever wraps text itself |
+| `datagen/BuildLang`; `guide/GuideChapters` (`builds`) | every C2 text in both languages; the Codex chapter "Perks & Sockets" |
+
+Writing a perk or a power:
+- It is a `Hooks` implementation in its kind's class (`HelmetPerks` to `MultitoolPerks`, `ArmorPowers`, `WeaponPowers`) and reaches the dispatch through that class's map in `Parts`. It has no listener of its own (rule 27). A perk acts while its piece is worn or, for a weapon, in the main hand, from the moment its stage is reached. Armour's sockets give armour powers, the main hand's weapon powers.
+- `n` is the count: 1 for a perk, 1 to 3 for a power, whose values grow with it (B.4, B.5).
+- `percent`, `pierce` and `lifesteal` are questions, asked only for the player's melee hits (`Build.melee`), as often as a test or the bench likes: they change nothing. What counts or triggers belongs in `afterHit`, which only a main target gets, or in `kill`.
+- `afterHit` also comes for a hit that took no health. A part that needs damage checks `getNewDamage() > 0`.
+- From inside `afterHit` a part neither side-hits nor pushes the struck target; it does so a tick later (`Scheduler.later`, rule 28).
+- Armour, toughness and knockback resistance past vanilla's caps are a `ward` or a `pushFactor`, never an attribute (B.6). A ward lets through what bypasses invulnerability or effects.
+- No slow, blind, push or pull on a boss (`AbilityTargets.boss`, B.12).
+- A dodge never works against a boss's hazard or against what a warning zone announced (`ArmorPowers.dodgeable`, `inWarningZone`). A boss's blow that lands outside its zone but was announced goes through `strikeAnnounced`.
+- A fall perk does nothing while its wearer is Grounded (B.13). Double Jump and Air Step do nothing under a bound sky either (`SkyBinding.bound`).
+- A part's state for a player goes with `Build.onForget` (a logout, a respawn); `BuildStamps` and `HitCounter` do that themselves. A cooldown that must outlive a death is a `PlayerStamps`. State in a static map that outlives a server is cleared at `ServerStoppedEvent`.
+- What a client sends is one round trip old, and the server's own move of a player is not the client's: `ServerPlayer.getKnownMovement` is what the client last did. A velocity set for a player (`hurtMarked`) stops whatever the client was flying, so set the whole of it.
+- A cost is refused with `Coins.canPay` and `shortfallMessage` and paid with `Coins.charge`. A server's text formats an amount for its reader.
+- A new lang key that names the First Ascendant, the Zenith or the Spark joins `AscendantTextTests.KEYS`. In German: "Perk", "Sockel", "Aufwertung" for an upgrade into the next set, "Aufstiegssplitter" (never "Splitter" alone).
+- Its frames go into `Showcase.c2Rest` or beside the other looks in `c2Shots`, each one able to run alone (`-PshowcaseOnly`).
+
+Testing it:
+- `BuildTestKit`: pieces at a stage with perks and sockets (`at`, `perks`, `sockets`, `piece`), `wear`, `hold`, `apply`, `tick`, a real swing's marks (`swing`, `crit`, `charge`), `meleeHit`, and `SHIFT` for a tooltip's second page. `ArmorPerkKit`: a victim's or a boss's loss of health and the knockback of a hit. `StationTestKit`: a placed station, its menu, `click`, `press`, `runTicks`.
+- A mock player never ticks: a build needs none, a player modifier comes with `BuildTestKit.apply` or `tick`, a payload is tested through its server method.
+- `MovingClient` is a player whose own game moves it by vanilla's rules, a set round trip away from the server. Every test about falling, jumping, hovering or being pushed in the air uses it: `setOnGround` on a mock player shows neither the client's lag nor that the server's own move leaves the ground a tick before the client does.
+- A push judged by `SafePush` is tested with the real body: hit the target, let it move, and look where it lies.
+- A test that reads a mob's health or fire over several ticks takes husks, vexes or bosses. The test floor lets the sky's light through, and zombies burn by day.
 
 ---
 
@@ -1242,6 +1296,42 @@ Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in 
     the `@EventBusSubscriber` classes in another order than the dev folder, so the GameTests see only one of the two. Give
     them different priorities, or make them one listener (`WeaponAbilities.broke`: what a multitool's break mines is
     decided once, before the first extra block goes).
+27. **A perk or socket power has no listener of its own** (C2). It implements `Hooks` in its kind's class, and the one
+    dispatch (`BuildEvents`) calls it with the build it reads from the items for that event (`Build.of`, nothing kept from
+    the last tick). Mock players and the bench's attackers never tick, and a part with a listener of its own would need
+    its own copy of the slot rules, the count of 3 and the FakePlayer check. Exempt: a client's key and look
+    (`HuntersSight`, `DoubleJumpClient`), and an effect's own end (`BleedingEffect`).
+28. **Every extra hit of a perk or power goes through `SideHits.hit`** (C2). Its damage type passes the hurt cooldown and
+    moves nobody, and the target's `invulnerableTime` and `lastHurt` come back after it. A raw `hurt` inside a target's
+    cooldown deals only what it has over the last hit, or starts the cooldown anew and swallows the player's next swing.
+    A side hit on the struck target, or a push of it, waits for the next tick: inside that target's
+    `LivingDamageEvent.Post` a kill posts its death twice, and vanilla's knockback, which follows, halves a push.
+29. **A build's bonus against a boss is a `Hooks.percent` or `pierce` share, its healing a `lifesteal` share** (C2).
+    `Build.bossFactor` holds the sum at +30 %, `Build.lifestealHeal` the healing at 5 % of the damage. On a
+    `CelestialBoss` the factor is applied in `CelestialBoss.finalDamage`, after the armour, so a hit takes at most 1.3
+    times the health, and never more than 8 % of the boss's maximum with it. Any other target gets it at HIGH
+    (`BuildEvents.attackerBonus`). A multiplier of a part's own escapes these caps (spec §3.3).
+30. **A new mixin needs a coordinator decision** (C2). There are three: Hunter's Sight, and Sure Footing's friction and
+    cobwebs. Each calls exactly one public static method, which the tests call directly. The config is
+    `required: true`: a wrong injection point stops the game at its start, and no GameTest starts a client. So whoever
+    touches a mixin, and every port, starts a real client once and searches its log for `Mixin apply failed` and
+    `InvalidInjectionException`. This branch needs no refmap, as NeoForge 21.1 runs on Mojang's names; what each other
+    target needs is in BALANCE, "C2: Builds", *Notes for D and E*.
+31. **A payload's server side checks everything again, and a new payload raises `Net`'s protocol** (`"9"` with C2's Double
+    Jump). The client asks and decides nothing. A test player has no channel for the mod's payloads, so a test calls the
+    server method.
+32. **A boss pushes with `SafePush.of`; a pull whose landing must be safe goes through `SafePush.pull`, a knockback
+    event through `SafePush.knockback`** (C2). Only `of` cuts the push by the victim's build (`Build.pushFactor`:
+    Bulwark, Firm Stance, Roots). A knockback event is cut once, by the parts' `Hooks.knockback`. A pull cut by a build
+    would no longer be the pull that was tuned against a sprinting player. A throw aimed at ground that was checked
+    multiplies its reach by `Build.pushFactor` before the check and goes through `pull` (`EnderColossus.throwVictim`). A
+    push set without a landing check, on a flier, takes `SafePush.factored`.
+33. **A build's modifier has one of two ids** (C2): an item's `Build.modifierId` (`stage_build_<name>`, through
+    `ItemAttributeModifierEvent`), the player's `Build.playerModifierId` (`stage_build_player_<name>`, set and removed by
+    `Build.syncPlayer` alone, on `Build.PLAYER_ATTRIBUTES` only). The gear score skips both by their `stage_` prefix and
+    reads every item at stage I without perks and sockets (`Stages.asFirstStage`), so a build never makes a boss tougher.
+34. **No C2 name goes into `BossBench`, `BenchGear`, `BenchTests` or `BossReference`.** They also compile in 1.1.0, whose
+    copy of the bench swaps only `BenchCompat`: the reference build lives there (`buildPreset`, `buildGear`).
 
 ---
 
@@ -1351,8 +1441,8 @@ Model your `<Boss>Tests` on `test/FrostTitanTests.java`. Per boss:
 - [ ] **`AnimationTests.animationSetsComplete`** passes strictly once `fullAnimationSet()` is true; **`TimingsTests`**
       passes (rewrite the files after timing changes).
 - [ ] **No raw push on an enemy**: `grep -n "push(\|setDeltaMovement(" src/main/java/.../<lane>/` finds no velocity set
-      or added on an enemy that does not go through `SafePush` (`SafePush.of` on the combined velocity, or
-      `walkablePull` for a pull).
+      or added on an enemy that does not go through `SafePush` (`SafePush.of` on the combined velocity;
+      `walkablePull` or `sprintablePull` for a pull, and `SafePush.pull` where its landing must be safe).
 - [ ] **The suite 3 times in a row**, all passing.
 
 Rules for writing them:
@@ -1432,6 +1522,9 @@ Rules for writing them:
   batch of its own: test players of the same batch count as participants of every boss within 64 blocks. A test that
   measures raw damage or health shares pins `boss.retune(BossTuning.legacy())`. Run a subset with
   `./gradlew runGameTestServer -PtestOnly='<regex on batch:name>'`.
+- **The suite in parts:** several servers at once, each with a run folder of its own and its share of the batches through
+  `-PtestOnly`, take a quarter of one server's time. Add up the tests each one kept and compare the sum with the suite's
+  count, so that no batch is left out, and never let two servers share a world.
 - **Loose Void Wraiths need a player nearby** (B1 Task 32): `VoidWraith.removeWhenFarAway` is true, so a wraith with no
   player within 128 blocks despawns at once, and in the full suite the grid can put every other test's player that far
   off. A test with wraiths stands a player of its own by them (`BalanceTests.sovereignWithWraiths`: a survival player).
@@ -1493,7 +1586,8 @@ before you judge a shot. Back up the shots you report.
 - An ending attack's `onEnd` cannot start another attack (chain them in a combo).
 - A stage change's shockwave sets players' velocity: do not mistake it for your attack's push in tests.
 - The stage-change shockwave never pushes players into the void; your own pushes must do the same (trap 10 / void):
-  pass them through `SafePush.of(e, push)`, which shortens a push that would land without ground under it.
+  pass them through `SafePush.of(e, push)`, which shortens a push that would land without ground under it. It cuts the
+  push by the victim's build first (rule 32).
 - `SafePush` counts what is in the block tag `celestialascent:unsafe_landing` under a landing point as unsafe, like the
   void: lava, fire and soul fire, magma, the Sun Herald's sun fire and lit campfires (phase 3: a tag, so `boss/` names no
   lane's block; a lane adds its own burning block in `BlockTagGen`). A push toward them is shortened the same way
@@ -1530,7 +1624,8 @@ before you judge a shot. Back up the shots you report.
   lie over lava or the void. `WalkablePullTests` runs the model. A pull meant to be sprinted out of, not walked out of
   (the Tide Titan's undertow), uses `SafePush.sprintablePull` instead (phase 3 step B): the same with the victim's
   push sprinting (`ownPush(victim, true)`), so on land it keeps up to 0.0953 and off land it settles at 0.9 of a
-  sprinter's push there.
+  sprinter's push there. Where a pull must not end over a gap either, its velocity goes through `SafePush.pull` (the
+  giant's and the Void realm's grasps), never `of`, which a build cuts (rule 32).
 - `currentAttack()`, `currentWindow()`, `inRecovery()` are server only (null / false on the client).
 - **A teleport is a blink only when announced** (phase 3 step B). The client snaps a boss to its next position only
   after a `BLINK_EVENT` (`CelestialBoss.snapsOnLerp`); every other move glides as vanilla's, however far (a boss sends

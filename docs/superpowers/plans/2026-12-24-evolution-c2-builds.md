@@ -1,5 +1,7 @@
 # C2 "Builds" Implementation Plan
 
+> **Rulings B.17 to B.29 during execution changed parts of this; BALANCE's C2 section is the record** (`docs/bosses2/BALANCE.md`, "C2: Builds").
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build C2 of Celestial Ascent 2.0 (Evolution 2.0, part two): a perk choice at every stage-up (56 perks, 2 per stage for each of the 7 item kinds), core sockets (an Ascension Splitter per socket, 1/2/3 at stages III/IV/V, a power per boss on armour and on a weapon, at most 3 copies of a power), the station's three tabs (Evolve with the pending pick and the upgrade confirm, Perks, Sockets), the two follow-ups (the locale-free coin format, the pylon that took items it was not paid for), the tooltips, the Codex and JEI, the re-measured tier bench with a reference build, the showcase, and preview15.
