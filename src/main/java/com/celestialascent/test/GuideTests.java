@@ -1109,6 +1109,10 @@ public final class GuideTests {
      * The codex's page rules ({@link com.celestialascent.guide.GuidePageFlow}), with made-up text sizes: a heading never
      * ends a page, also when a tip card taller than a page comes right under it, when a tip fits on a page alone but not
      * with its heading, and when a heading follows a heading; and across every real chapter at several text sizes.
+     *
+     * <p>A list breaks only between its entries, wherever on a page it starts and right under a heading too; only an entry
+     * taller than its room (15 lines under a heading, 20 anywhere) splits, two lines left behind. Paragraphs with blank
+     * lines between them break as running text, and no page starts with a blank line. Units.keep binds a number to its unit.
      */
     @GameTest(template = CoreTests.FLOOR)
     public static void codexHeadingsKeepTheirText(GameTestHelper h) {
@@ -1118,43 +1122,68 @@ public final class GuideTests {
         // A tip card taller than a page right under a heading: the heading keeps the card's top and two lines.
         GuideBook.Text tallTip = new GuideBook.Text("tall_tip", List.of(), true);
         for (int fill = 1; fill <= 12; fill++) {
-            checkHeadings(h, "tall tip under a heading, " + fill + " lines before", List.of(filler, heading, tallTip),
-                    Map.of(filler, fill, heading, 1, tallTip, 20), pageH);
+            checkFlow(h, "tall tip under a heading, " + fill + " lines before", List.of(filler, heading, tallTip),
+                    Map.of(filler, List.of(fill), tallTip, List.of(20)), pageH);
         }
         // A tip that fits on a page alone (147 pixels) but not together with its heading.
         GuideBook.Text bigTip = new GuideBook.Text("big_tip", List.of(), true);
         for (int fill = 1; fill <= 12; fill++) {
-            checkHeadings(h, "page-sized tip under a heading, " + fill + " lines before", List.of(filler, heading, bigTip),
-                    Map.of(filler, fill, heading, 1, bigTip, 14), pageH);
+            checkFlow(h, "page-sized tip under a heading, " + fill + " lines before", List.of(filler, heading, bigTip),
+                    Map.of(filler, List.of(fill), bigTip, List.of(14)), pageH);
         }
         // A heading followed by a heading, anywhere down the page.
         GuideBook.Heading second = new GuideBook.Heading("second");
         GuideBook.Text after = new GuideBook.Text("after", List.of(), false);
         for (int fill = 1; fill <= 14; fill++) {
-            checkHeadings(h, "heading after a heading, " + fill + " lines before", List.of(filler, heading, second, after),
-                    Map.of(filler, fill, heading, 1, second, 2, after, 3), pageH);
+            checkFlow(h, "heading after a heading, " + fill + " lines before", List.of(filler, heading, second, after),
+                    Map.of(filler, List.of(fill), second, List.of(2), after, List.of(3)), pageH);
         }
-        // Every real chapter, at several made-up sizes (lines from the key's length): no heading ends a page.
+        // A list (its entries' lines; 0: a blank line, which sets paragraphs apart), anywhere down the page, and under a heading.
+        GuideBook.Text list = new GuideBook.Text("list", List.of(), false);
+        for (List<Integer> parts : List.of(List.of(3, 3, 3, 3), List.of(1, 5, 2, 7, 3), List.of(15, 2), List.of(2, 20, 2), List.of(6, 0, 3, 5, 5),
+                List.of(9, 0, 4, 0, 12, 0, 3))) {
+            for (int fill = 1; fill <= 15; fill++) {
+                checkFlow(h, "a text of " + parts + " after " + fill + " lines", List.of(filler, list), Map.of(filler, List.of(fill), list, parts), pageH);
+                checkFlow(h, "a text of " + parts + " under a heading after " + fill + " lines", List.of(filler, heading, list),
+                        Map.of(filler, List.of(fill), list, parts), pageH);
+            }
+        }
+        CoreTests.eq(h, "10\u00A0% mehr, 0,5\u00A0s lang (1\u00A0s); 1.000\u00A0\u2726, 5 sockets, bis 5", com.celestialascent.core.Units.keep("10 % mehr, 0,5 s lang (1 s); 1.000 \u2726, 5 sockets, bis 5"),
+                "a number keeps its unit");
+        net.minecraft.network.chat.Component pieces = net.minecraft.network.chat.Component.literal("Nur 10 ").append(net.minecraft.network.chat.Component.literal("% Schaden").withStyle(net.minecraft.ChatFormatting.RED));
+        net.minecraft.network.chat.MutableComponent kept = com.celestialascent.core.Units.keep(pieces);
+        CoreTests.eq(h, "Nur 10\u00A0% Schaden", kept.getString(), "over two pieces too, as a translated %% comes");
+        h.assertTrue(kept.getSiblings().getLast().getStyle().getColor() != null, "each piece keeps its style");
+        // Every real chapter, at several made-up sizes (a tip's lines and a part's from their lengths): no heading ends a page.
+        Map<String, String[]> strings = GuideBook.strings();
         for (int scale = 1; scale <= 5; scale++) {
+            int by = scale;
             for (GuideBook.Chapter c : GuideChapters.ALL) {
                 // The inscriptions chapter as a player sees it: with every inscription read, and with none.
                 for (java.util.Set<String> read : List.of(com.celestialascent.guide.LoreEntries.entries().keySet(), java.util.Set.<String>of())) {
                     List<GuideBook.Element> elements = com.celestialascent.guide.LoreEntries.expand(c, read);
-                    Map<GuideBook.Element, Integer> sizes = new java.util.IdentityHashMap<>();
+                    Map<GuideBook.Element, List<Integer>> sizes = new java.util.IdentityHashMap<>();
                     for (GuideBook.Element e : elements) {
-                        if (e instanceof GuideBook.Heading hd) sizes.put(e, 1 + hd.key().length() % 2);
-                        if (e instanceof GuideBook.Text t) sizes.put(e, 1 + (t.key().length() * scale) % (t.tip() ? 18 : 12));
+                        if (e instanceof GuideBook.Heading hd) sizes.put(e, List.of(1 + hd.key().length() % 2));
+                        if (e instanceof GuideBook.Text t && t.tip()) sizes.put(e, List.of(1 + (t.key().length() * scale) % 18));
+                        if (e instanceof GuideBook.Text t && !t.tip()) {
+                            sizes.put(e, java.util.Arrays.stream(strings.get(t.key())[0].split("\n")).map(part -> part.isEmpty() ? 0 : 1 + (part.length() * by) % 12).toList());
+                        }
                     }
-                    checkHeadings(h, c.id() + " at size " + scale + (read.isEmpty() ? "" : " (all read)"), elements, sizes, pageH);
+                    checkFlow(h, c.id() + " at size " + scale + (read.isEmpty() ? "" : " (all read)"), elements, sizes, pageH);
                 }
             }
         }
         h.succeed();
     }
 
-    /** Lays the elements out with the given line counts; fails if a heading ends a page or loses its tip card's start. */
-    private static void checkHeadings(GameTestHelper h, String what, List<GuideBook.Element> elements, Map<GuideBook.Element, Integer> lines,
-                                      int pageH) {
+    /**
+     * Lays the elements out with the given lines (a heading's, 1 without a number, or each part's of a text; 0: a blank line).
+     * Fails if a heading ends a page or loses its tip card's start; if a list's entry or a paragraph of up to 4 lines is on
+     * two pages though it fits on one (right under a heading: on the heading's), or a longer one leaves a line alone
+     * behind; and if a blank line is anything but a gap.
+     */
+    private static void checkFlow(GameTestHelper h, String what, List<GuideBook.Element> elements, Map<GuideBook.Element, List<Integer>> sizes, int pageH) {
         com.celestialascent.guide.GuidePageFlow.Flow flow = com.celestialascent.guide.GuidePageFlow.flow(elements,
                 new com.celestialascent.guide.GuidePageFlow.Measure() {
                     @Override
@@ -1164,24 +1193,46 @@ public final class GuideTests {
 
                     @Override
                     public int headingLines(GuideBook.Heading hd) {
-                        return lines.getOrDefault(hd, 1);
+                        return sizes.getOrDefault(hd, List.of(1)).get(0);
                     }
 
                     @Override
-                    public int textLines(GuideBook.Text t) {
-                        return lines.getOrDefault(t, 1);
+                    public List<Integer> textLines(GuideBook.Text t) {
+                        return sizes.get(t);
                     }
                 }, pageH);
         List<com.celestialascent.guide.GuidePageFlow.Piece> pieces = flow.pieces();
+        Map<Integer, Map<Integer, Integer>> pages = new java.util.HashMap<>(); // each paragraph line's page, by element and line
         for (int i = 0; i < pieces.size(); i++) {
             var pc = pieces.get(i);
             h.assertTrue(pc.y() + pc.height() <= pageH || pc.y() == 0, what + ": " + pc + " runs past its page");
+            if (pc.kind() == com.celestialascent.guide.GuidePageFlow.Kind.LINE) pages.computeIfAbsent(pc.element(), k -> new java.util.HashMap<>()).put(pc.part(), pc.page());
             if (pc.kind() != com.celestialascent.guide.GuidePageFlow.Kind.HEADING || i + 1 >= pieces.size()) continue;
             var next = pieces.get(i + 1);
             h.assertTrue(next.page() == pc.page(), what + ": the heading " + pc + " ends its page (next: " + next + ")");
             if (next.kind() == com.celestialascent.guide.GuidePageFlow.Kind.TIP_TOP && i + 3 < pieces.size()) {
                 h.assertTrue(pieces.get(i + 3).page() == pc.page(), what + ": the heading keeps two lines of its tip card");
             }
+        }
+        int heading = 0; // the pixels of the heading right over the element
+        for (int i = 0; i < elements.size(); i++) {
+            if (elements.get(i) instanceof GuideBook.Anchor) continue;
+            if (elements.get(i) instanceof GuideBook.Text t && !t.tip()) {
+                List<Integer> parts = sizes.get(t);
+                Map<Integer, Integer> page = pages.get(i);
+                CoreTests.eq(h, parts.stream().mapToInt(Integer::intValue).sum(), page.size(), what + ": every line of " + t.key() + " has its place, a blank one none");
+                int first = 0;
+                for (int k = 0; k < parts.size(); first += Math.max(1, parts.get(k)), k++) {
+                    int n = parts.get(k), from = first;
+                    if (n == 0) continue;
+                    boolean entry = k > 0 && parts.get(k - 1) > 0 || k + 1 < parts.size() && parts.get(k + 1) > 0;
+                    int room = k == 0 && heading > 0 ? pageH - heading - 2 : pageH;
+                    long behind = java.util.stream.IntStream.range(first, first + n).filter(line -> page.get(line).equals(page.get(from))).count();
+                    h.assertTrue(n <= 4 || entry && n * com.celestialascent.guide.GuidePageFlow.LINE <= room ? behind == n : behind >= 2,
+                            what + ": " + behind + " of the " + n + " lines of part " + k + " of " + t.key() + " are on the page it starts on");
+                }
+            }
+            heading = elements.get(i) instanceof GuideBook.Heading hd ? com.celestialascent.guide.GuidePageFlow.headingHeight(sizes.getOrDefault(hd, List.of(1)).get(0)) : 0;
         }
     }
 }

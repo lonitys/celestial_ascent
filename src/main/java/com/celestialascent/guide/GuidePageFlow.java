@@ -19,7 +19,11 @@ import java.util.Map;
  *   <li>A tip card stays on one page whenever it fits on one. Right under a heading it stays whole only if heading and
  *       card fit on one page together; a taller card splits under the heading, which keeps the card's top and two of
  *       its lines (a card moved away whole would leave its heading alone).</li>
- *   <li>A short paragraph (up to 4 lines) moves whole; a long one splits but leaves at least two lines behind.</li>
+ *   <li>A short paragraph (up to 4 lines) moves whole; a long one splits but leaves at least two lines behind. A text of
+ *       several paragraphs (a blank line between them) breaks as that many texts do, its blank lines being gaps.</li>
+ *   <li>A list (a text with plain line breaks) breaks only between its entries, so no page starts inside one or ends with
+ *       its first words; only an entry taller than a page splits, as a long paragraph does. A heading right over a list
+ *       keeps its first entry whole.</li>
  *   <li>Item rows (at most six icons, balanced: seven become 4 + 3) stay together when they fit.</li>
  * </ul>
  */
@@ -37,8 +41,12 @@ public final class GuidePageFlow {
         /** Lines of a heading. */
         int headingLines(GuideBook.Heading h);
 
-        /** Lines of a text: a tip at the card's inner width, a paragraph at the page's width. */
-        int textLines(GuideBook.Text t);
+        /**
+         * Lines of a text, a tip at the card's inner width, a paragraph at the page's width: one number for each part
+         * between its line breaks (one part: running text; more: a list's entries, or paragraphs with a blank line, 0,
+         * between them).
+         */
+        List<Integer> textLines(GuideBook.Text t);
     }
 
     /** What a piece is. */
@@ -77,6 +85,21 @@ public final class GuidePageFlow {
         return rows == 0 ? 0 : (n + rows - 1) / rows;
     }
 
+    /** All lines of a text's parts, a blank one counted. */
+    private static int lines(List<Integer> parts) {
+        return parts.stream().mapToInt(n -> Math.max(1, n)).sum();
+    }
+
+    /**
+     * The first lines of a text's part {@code i}, in pixels, that share a page: all of a list's entry (a plain line break
+     * before or after it) if {@code room} holds it, all of a short paragraph, else two.
+     */
+    private static int together(List<Integer> parts, int i, int room) {
+        int n = parts.get(i);
+        boolean entry = i > 0 && parts.get(i - 1) > 0 || i + 1 < parts.size() && parts.get(i + 1) > 0;
+        return (n <= 4 || entry && n * LINE <= room ? n : 2) * LINE;
+    }
+
     /** Lays a chapter's elements out on pages of {@code pageH} pixels. */
     public static Flow flow(List<GuideBook.Element> elements, Measure m, int pageH) {
         Pager p = new Pager(pageH);
@@ -91,7 +114,8 @@ public final class GuidePageFlow {
                     p.gap(2);
                 }
                 case GuideBook.Text t -> {
-                    int lines = m.textLines(t);
+                    List<Integer> parts = m.textLines(t);
+                    int lines = lines(parts);
                     if (t.tip()) {
                         boolean underHeading = p.afterHeading;
                         p.gap(2);
@@ -103,9 +127,17 @@ public final class GuidePageFlow {
                         p.add(Kind.TIP_BOTTOM, i, 0, TIP_BOTTOM, 0);
                         p.gap(5);
                     } else {
-                        int need = lines * LINE;
-                        if (need > p.room() && (lines <= 4 || p.room() < 2 * LINE)) p.ensure(need);
-                        for (int k = 0; k < lines; k++) p.add(Kind.LINE, i, k, LINE, 0);
+                        boolean underHeading = p.afterHeading; // which kept the first part's room
+                        int line = 0;
+                        for (int part = 0; part < parts.size(); part++) {
+                            if (parts.get(part) == 0) {
+                                p.gap(LINE);
+                                line++;
+                                continue;
+                            }
+                            if (part > 0 || !underHeading) p.ensure(together(parts, part, pageH));
+                            for (int k = 0; k < parts.get(part); k++) p.add(Kind.LINE, i, line++, LINE, 0);
+                        }
                         p.gap(4);
                     }
                 }
@@ -141,14 +173,14 @@ public final class GuidePageFlow {
                     continue;
                 }
                 case GuideBook.Text t -> {
-                    int lines = m.textLines(t);
+                    List<Integer> parts = m.textLines(t);
                     if (t.tip()) {
-                        int card = tipCard(lines);
+                        int card = tipCard(lines(parts));
                         // The gap after the heading (2, added by the caller), the card's gap (2) and the card: whole if it
                         // fits on a page with the heading, else its top and two lines.
                         return headingH + 2 + 2 + card <= pageH ? 2 + card : 2 + TIP_TOP + 2 * LINE;
                     }
-                    return lines <= 4 ? lines * LINE : 2 * LINE;
+                    return together(parts, 0, pageH - headingH - 2);
                 }
                 case GuideBook.Items it -> {
                     return itemRows(it.stacks().size()) * ITEM_ROW;
@@ -193,10 +225,6 @@ public final class GuidePageFlow {
                 page++;
                 y = 0;
             }
-        }
-
-        int room() {
-            return pageH - y;
         }
 
         /** Adds a piece, also requiring {@code keep} pixels after it on the same page (headings). */

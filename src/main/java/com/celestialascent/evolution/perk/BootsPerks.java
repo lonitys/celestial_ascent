@@ -16,6 +16,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.util.FakePlayer;
 import net.neoforged.neoforge.event.entity.living.LivingFallEvent;
@@ -175,9 +176,12 @@ public final class BootsPerks {
      * Air Step: on the first tick off the ground (it stood there this tick or the last) without a jump (none this tick or
      * the last), past a drop (no block within {@link #AIR_STEP_DROP} under its feet: a step down a stair or a block is no
      * edge), the wearer hovers. Its GRAVITY is x0 for {@link PerkValues#AIR_STEP_TICKS} ticks (the player modifier above),
-     * once per leave of the ground. A landing ends it, and so does a bound sky or Grounded on the way. The client follows
-     * the synced attribute one round trip later. A real tick syncs the player's modifiers before the parts' tick, so this
-     * syncs them itself when the hover starts or ends early: the modifier is on the tick that decided it.
+     * once per leave of the ground, and its speed up or down becomes 0: without gravity it would keep the fall it has
+     * begun, or the rise of the blow that threw it off. Its speed across stays ({@link #speedAcross}). A landing ends it,
+     * and so does a bound sky, Grounded or a push upwards on the way (with no gravity it would rise until the hover's end).
+     * The client follows the synced attribute and the motion one round trip later, both sent together. A real tick syncs
+     * the player's modifiers before the parts' tick, so this syncs them itself when the hover starts or ends early: the
+     * modifier is on the tick that decided it.
      */
     private static void airStep(ServerPlayer p) {
         long now = p.level().getGameTime();
@@ -188,15 +192,35 @@ public final class BootsPerks {
             return;
         }
         if (hovering) {
-            if (!mayMoveInAir(p)) endHover(p);
+            if (!mayMoveInAir(p) || p.getDeltaMovement().y > 0) endHover(p);
             return;
         }
         if (ON_GROUND.within(p, now, 2) && !JUMPED.within(p, now, 2) && mayMoveInAir(p)
                 && p.level().noCollision(p, p.getBoundingBox().move(0, -AIR_STEP_DROP, 0))) {
             ON_GROUND.clear(p);
             HOVER.stamp(p, now);
+            Vec3 across = speedAcross(p);
+            p.setDeltaMovement(across.x, 0, across.z);
+            p.hurtMarked = true;
+            p.hasImpulse = true; // the gravity goes out with the motion, not at the next update
             Build.syncPlayer(p);
         }
+    }
+
+    /**
+     * The speed a wearer leaves the ground with, as its client has it: the motion Air Step sends takes the place of all the
+     * client's own. The server keeps no walking speed of a player, only the client's last movement
+     * (ServerPlayer.getKnownMovement), and the client has slowed that by its ground's friction since (sent back whole, a
+     * sprinter would leap ahead at the edge). A push of this tick, still to be sent (hurtMarked), or one the client has yet
+     * to answer, faster than its own movement, wins: it would be lost otherwise.
+     */
+    private static Vec3 speedAcross(ServerPlayer p) {
+        Vec3 known = p.getKnownMovement(), push = p.getDeltaMovement();
+        AABB from = p.getBoundingBox().move(known.reverse());
+        float ground = p.level().findSupportingBlock(p, new AABB(from.minX, from.minY - 1.0E-5, from.minZ, from.maxX, from.minY, from.maxZ))
+                .map(at -> friction(p, p.level().getBlockState(at).getFriction(p.level(), at, p))).orElse(1F);
+        Vec3 own = known.scale(ground * 0.91F); // as LivingEntity.travel slows it: by the ground's friction, and by 0.91 anywhere
+        return p.hurtMarked || push.horizontalDistanceSqr() > own.horizontalDistanceSqr() ? push : own;
     }
 
     private static void endHover(ServerPlayer p) {

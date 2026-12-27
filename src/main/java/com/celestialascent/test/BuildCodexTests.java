@@ -3,7 +3,6 @@ package com.celestialascent.test;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.ascension.AscensionItems;
 import com.celestialascent.boss.difficulty.BossReference;
-import com.celestialascent.evolution.Numerals;
 import com.celestialascent.evolution.build.Build;
 import com.celestialascent.evolution.build.Shown;
 import com.celestialascent.evolution.perk.PerkId;
@@ -44,9 +43,9 @@ public final class BuildCodexTests {
      * paragraph; Armor Evolution keeps neither. The Perks section's paragraphs are its intro, then one a kind in PerkKind
      * order under a heading, the kind's name, then a tip on what Lumberjack takes for built (by its own name; wall torches
      * count, standing ones do not) and that it leaves it alone. The intro names the Evolve and the Perks tab (the station's
-     * own names) and the four re-choosing costs (English 1,000, German 1.000); each kind's paragraph is its 8 perks in stage
-     * order: "II Hunter's Sight: <its text>", exactly the language file's name and text, showing every number of its entry
-     * (Shown.en, Shown.de).
+     * own names) and the four re-choosing costs (English 1,000, German 1.000); each kind's paragraph takes its 8 perks in
+     * stage order as arguments (the codex writes "II Hunter's Sight" from the perk itself), each line "%s: " and its text
+     * exactly as the language file has it, showing every number of its entry (Shown.en, Shown.de).
      */
     @GameTest(template = CoreTests.FLOOR, batch = CODEX)
     public static void theCodexListsEveryPerkAsItsTextSaysIt(GameTestHelper h) {
@@ -66,7 +65,11 @@ public final class BuildCodexTests {
         for (PerkKind kind : PerkKind.values()) perkTexts.add(G + "builds.perks." + kind.key() + ".list");
         perkTexts.add(G + "builds.perks.lumberjack");
         CoreTests.eq(h, perkTexts, textsBetween(elements, "evolution_perks", "evolution_sockets"), "the Perks section: its intro, a paragraph a kind, the Lumberjack's tip");
-        for (PerkKind kind : PerkKind.values()) underHeading(h, elements, G + "builds.perks." + kind.key());
+        for (PerkKind kind : PerkKind.values()) {
+            underHeading(h, elements, G + "builds.perks." + kind.key());
+            CoreTests.eq(h, PerkId.of(kind).stream().map(GuideBook.PerkArg::new).toList(), text(elements, G + "builds.perks." + kind.key() + ".list").args(),
+                    kind + ": its perks, in order");
+        }
         h.assertTrue(text(elements, G + "builds.perks.lumberjack").tip(), "what Lumberjack takes for built is a tip");
         List<String> problems = new ArrayList<>();
         for (int lang = 0; lang < 2; lang++) {
@@ -96,7 +99,7 @@ public final class BuildCodexTests {
                 if (!name[lang].equals(file.get(kind.nameKey()))) problems.add(kind + (de ? " DE" : " EN") + ": its heading \"" + name[lang] + "\"");
                 for (int i = 0; i < ids.size(); i++) {
                     PerkId id = ids.get(i);
-                    String want = Numerals.roman(id.stage) + " " + file.get(id.nameKey()) + ": " + file.get(id.descKey());
+                    String want = "%s: " + file.get(id.descKey());
                     String line = lines[i];
                     if (!line.equals(want)) problems.add(id + (de ? " DE" : " EN") + ": the Codex says \"" + line + "\", the language file \"" + want + "\"");
                     for (Shown s : id.shown()) need(problems, line, id + (de ? " DE" : " EN") + " shows", de ? s.de() : s.en());
@@ -108,13 +111,14 @@ public final class BuildCodexTests {
     }
 
     /**
-     * The Sockets section's paragraphs are its intro, the armour powers and the weapon powers, each under a heading, and the
-     * limits' tip. The intro names the Sockets tab, the splitter (an item argument), the removal's 10,000 coins, the cap ("at
-     * most 3 times", "höchstens 3-mal") and three Frost copies' 3 s; the two power paragraphs take the 11 ladder bosses
-     * as entity arguments in BossReference.BOSSES order, each line "%s: " and its power's line exactly, with its numbers;
-     * the tip says +30 % and 5 % in each language's form, the 5 % of the perks' and sockets' own lifesteal only (Void and
-     * Ascendant weapons heal by their own rule), and that nothing dodges what a warning zone announced; the weapons chapter's
-     * evolution section points to the chapter by its name, right after its gains.
+     * The Sockets section's paragraphs are its intro, the armour powers and the weapon powers, each under a heading, and two
+     * tips: the limits against a boss, and what no socket power does. The intro names the Sockets tab, the splitter (an item
+     * argument), the removal's 10,000 coins, the cap ("at most 3 times", "höchstens 3-mal") and three Frost copies' 3 s; the
+     * two power paragraphs take the 11 ladder bosses as entity arguments in BossReference.BOSSES order, each line "%s: " and
+     * its power's line exactly, with its numbers; the first tip says +30 % and 5 % in each language's form, the 5 % of the
+     * perks' and sockets' own lifesteal only (Void and Ascendant weapons heal by their own rule), the second that no socket
+     * power slows, blinds or pushes a boss and nothing dodges what a warning zone announced; the weapons chapter's evolution
+     * section points to the chapter by its name, right after its gains.
      */
     @GameTest(template = CoreTests.FLOOR, batch = CODEX)
     public static void theCodexListsEveryPowerAsItsLineSaysIt(GameTestHelper h) {
@@ -122,13 +126,13 @@ public final class BuildCodexTests {
         List<Map<String, String>> langs = List.of(GuideTests.langFile("en_us"), GuideTests.langFile("de_de"));
         h.assertTrue(langs.get(0).containsKey(PowerId.FROST_TITAN_ARMOR.lineKey()), "the language files have the powers (run runData?)");
         List<GuideBook.Element> elements = chapter("builds").elements();
-        CoreTests.eq(h, List.of(G + "builds.sockets.text", G + "builds.sockets.armor.list", G + "builds.sockets.weapon.list", G + "builds.sockets.limits"),
-                textsBetween(elements, "evolution_sockets", null), "the Sockets section: intro, armour, weapon, limits");
+        CoreTests.eq(h, List.of(G + "builds.sockets.text", G + "builds.sockets.armor.list", G + "builds.sockets.weapon.list", G + "builds.sockets.limits",
+                G + "builds.sockets.never"), textsBetween(elements, "evolution_sockets", null), "the Sockets section: intro, armour, weapon, limits, what they never do");
         for (PowerId.Side side : PowerId.Side.values()) underHeading(h, elements, G + "builds.sockets." + side.key());
         GuideBook.Text intro = text(elements, G + "builds.sockets.text");
         h.assertTrue(intro.args().size() == 1 && intro.args().get(0) instanceof GuideBook.ItemArg item && item.item().get().asItem() == AscensionItems.SPLITTER.get(),
                 "the intro's argument: the Ascension Splitter");
-        h.assertTrue(text(elements, G + "builds.sockets.limits").tip(), "the limits are a tip");
+        for (String tip : List.of("limits", "never")) h.assertTrue(text(elements, G + "builds.sockets." + tip).tip(), "a tip: " + tip);
         List<String> problems = new ArrayList<>();
         for (PowerId.Side side : PowerId.Side.values()) {
             GuideBook.Text t = text(elements, G + "builds.sockets." + side.key() + ".list");
@@ -166,7 +170,9 @@ public final class BuildCodexTests {
             need(problems, limits, "whose lifesteal the 5 % cap", de ? "ihr Lebensraub" : "their lifesteal");
             need(problems, limits, "the +30 %", "+" + (de ? Shown.pct(Build.BOSS_PERCENT_CAP).de() : Shown.pct(Build.BOSS_PERCENT_CAP).en()));
             need(problems, limits, "the 5 %", de ? Shown.pct(Build.BOSS_LIFESTEAL_CAP).de() : Shown.pct(Build.BOSS_LIFESTEAL_CAP).en());
-            need(problems, limits, "no dodge in a zone", de ? "was eine Warnzone angekündigt hat" : "what a warning zone has announced");
+            String never = src.get(G + "builds.sockets.never")[lang];
+            need(problems, never, "a boss's immunity", de ? "verlangsamen, blenden oder stoßen einen Boss nie" : "never slow, blind or push a boss");
+            need(problems, never, "no dodge in a zone", de ? "was eine Warnzone angekündigt hat" : "what a warning zone has announced");
             need(problems, src.get(G + "weapons.evolution.builds")[lang], "the weapons' pointer names the chapter", src.get(G + "builds")[lang]);
         }
         List<GuideBook.Element> weapons = chapter("weapons").elements();

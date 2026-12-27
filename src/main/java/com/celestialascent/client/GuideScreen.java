@@ -3,6 +3,8 @@ package com.celestialascent.client;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorSets;
 import com.celestialascent.armor.SetId;
+import com.celestialascent.core.Units;
+import com.celestialascent.evolution.Numerals;
 import com.celestialascent.guide.GuideBook;
 import com.celestialascent.guide.GuideBook.Arg;
 import com.celestialascent.guide.GuideBook.Chapter;
@@ -23,11 +25,11 @@ import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.FormattedText;
 import net.minecraft.network.chat.HoverEvent;
-import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.FormattedCharSequence;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.Recipe;
@@ -67,7 +69,8 @@ public class GuideScreen extends Screen {
     private static final int INK_SOFT = 0x7A6446;
     private static final int HEADING = 0x2A2F55;
     private static final int LINK = 0x7A3E9D;
-    private static final int ENTITY = 0x8B2E2E;
+    /** The names a text is read by: the bosses', the perks'. */
+    private static final int NAME = 0x8B2E2E;
     private static final int KEY = 0x24577F;
     private static final int GOLD_LINE = 0xFFB08A3E;
     private static final int TIP_BG = 0xFFE9D8AE;
@@ -436,6 +439,9 @@ public class GuideScreen extends Screen {
         }
     }
 
+    /** The least size a chapter's name shrinks to in the contents. */
+    private static final float MIN_NAME_SCALE = 0.75f;
+
     /** One page of the contents ({@code page} 0 is the front's right page), on the left ({@code side} 0) or right page. */
     private void renderContents(GuiGraphics g, int mx, int my, int side, int page) {
         int n = GuideChapters.ALL.size();
@@ -458,7 +464,14 @@ public class GuideScreen extends Screen {
             g.renderItem(new ItemStack(c.icon().get()), 0, 0);
             g.pose().popPose();
             Component name = Component.translatable(c.titleKey()).withStyle(hov ? Style.EMPTY.withUnderlined(true) : Style.EMPTY);
-            g.drawString(font, ellipsize(name, PAGE_W - 16), x + 16, rowY + 1, hov ? LINK : INK, false);
+            // A name wider than its column is drawn smaller, on the same base line, and cut only below the least size.
+            int room = PAGE_W - 16;
+            float scale = Mth.clamp(room / (float) font.width(name), MIN_NAME_SCALE, 1f);
+            g.pose().pushPose();
+            g.pose().translate(x + 16, rowY + 1 + 7 * (1 - scale), 0);
+            g.pose().scale(scale, scale, 1f);
+            g.drawString(font, ellipsize(name, (int) (room / MIN_NAME_SCALE)), 0, 0, hov ? LINK : INK, false);
+            g.pose().popPose();
             int index = i;
             hits.add(new Hit(x, rowY - 1, x + PAGE_W, rowY + pitch - 1, () -> {
                 chapter = index;
@@ -519,11 +532,11 @@ public class GuideScreen extends Screen {
         List<FormattedCharSequence> title = font.split(Component.translatable(c.titleKey()).withStyle(ChatFormatting.BOLD), PAGE_W);
         // The inscriptions chapter shows the ruins' inscriptions this player has read (the rest as hints).
         List<Element> elements = com.celestialascent.guide.LoreEntries.expand(c, com.celestialascent.ruins.Lore.Sync.clientRead);
-        Map<Element, List<FormattedCharSequence>> lines = new java.util.IdentityHashMap<>();
-        java.util.function.Function<Element, List<FormattedCharSequence>> split = e -> lines.computeIfAbsent(e, x -> switch (x) {
-            case GuideBook.Heading h -> font.split(heading(h), PAGE_W);
-            case GuideBook.Text t -> font.split(text(t), t.tip() ? PAGE_W - 9 : PAGE_W);
-            default -> List.of();
+        Map<Element, Wrapped> texts = new java.util.IdentityHashMap<>();
+        java.util.function.Function<Element, Wrapped> split = e -> texts.computeIfAbsent(e, x -> switch (x) {
+            case GuideBook.Heading h -> wrap(heading(h), PAGE_W);
+            case GuideBook.Text t -> wrap(text(t), t.tip() ? PAGE_W - 9 : PAGE_W);
+            default -> throw new IllegalArgumentException("no text: " + x);
         });
         GuidePageFlow.Flow flow = GuidePageFlow.flow(elements, new GuidePageFlow.Measure() {
             @Override
@@ -533,12 +546,12 @@ public class GuideScreen extends Screen {
 
             @Override
             public int headingLines(GuideBook.Heading h) {
-                return split.apply(h).size();
+                return split.apply(h).lines().size();
             }
 
             @Override
-            public int textLines(GuideBook.Text t) {
-                return split.apply(t).size();
+            public List<Integer> textLines(GuideBook.Text t) {
+                return split.apply(t).parts();
             }
         }, PAGE_H);
         for (int i = 0; i < flow.pages(); i++) layout.pages.add(new ArrayList<>());
@@ -546,10 +559,10 @@ public class GuideScreen extends Screen {
             Element e = pc.element() < 0 ? null : elements.get(pc.element());
             Block b = switch (pc.kind()) {
                 case TITLE -> new TitleBlock(title);
-                case HEADING -> new HeadingBlock(split.apply(e));
-                case LINE -> new LineBlock(split.apply(e).get(pc.part()), 0, false);
+                case HEADING -> new HeadingBlock(split.apply(e).lines());
+                case LINE -> new LineBlock(split.apply(e).lines().get(pc.part()), 0, false);
                 case TIP_TOP -> new TipPad(true);
-                case TIP_LINE -> new LineBlock(split.apply(e).get(pc.part()), 6, true);
+                case TIP_LINE -> new LineBlock(split.apply(e).lines().get(pc.part()), 6, true);
                 case TIP_BOTTOM -> new TipPad(false);
                 case ITEM_ROW -> {
                     List<Stack> stacks = ((GuideBook.Items) e).stacks();
@@ -563,6 +576,25 @@ public class GuideScreen extends Screen {
         }
         layout.anchors.putAll(flow.anchors());
         return layout;
+    }
+
+    /** A text's lines, and how many each part between its line breaks takes (GuidePageFlow.Measure.textLines). */
+    private record Wrapped(List<FormattedCharSequence> lines, List<Integer> parts) {}
+
+    /**
+     * Wraps a text at {@code width} as Font.split does, with every number bound to its unit (Units.keep). The no-break
+     * space is drawn as the plain one: the font's own is a pixel wider, and a font without it draws a box.
+     */
+    private Wrapped wrap(Component text, int width) {
+        List<FormattedCharSequence> lines = new ArrayList<>();
+        List<Integer> parts = new ArrayList<>();
+        font.getSplitter().splitLines(Units.keep(text), width, Style.EMPTY, (line, goesOn) -> {
+            if (!goesOn) parts.add(0); // the text's start, or a line break before it
+            if (!line.getString().isEmpty()) parts.set(parts.size() - 1, parts.getLast() + 1);
+            FormattedCharSequence drawn = Language.getInstance().getVisualOrder(line);
+            lines.add(sink -> drawn.accept((i, style, c) -> sink.accept(i, style, c == Units.NO_BREAK ? ' ' : c)));
+        });
+        return new Wrapped(lines, parts);
     }
 
     private static Component heading(GuideBook.Heading h) {
@@ -580,7 +612,8 @@ public class GuideScreen extends Screen {
                 yield stack.getHoverName().copy().withStyle(s -> s.withColor(LINK)
                         .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_ITEM, new HoverEvent.ItemStackInfo(stack))));
             }
-            case GuideBook.EntityArg en -> en.type().get().getDescription().copy().withColor(ENTITY);
+            case GuideBook.EntityArg en -> en.type().get().getDescription().copy().withColor(NAME);
+            case GuideBook.PerkArg p -> Component.literal(Numerals.roman(p.perk().stage) + " ").append(Component.translatable(p.perk().nameKey())).withColor(NAME);
             case GuideBook.KeyArg k -> Component.keybind(k.mapping()).withStyle(ChatFormatting.BOLD).withColor(KEY);
         };
     }
@@ -733,7 +766,7 @@ public class GuideScreen extends Screen {
             var holder = minecraft.level == null ? null : minecraft.level.getRecipeManager().byKey(id).orElse(null);
             if (holder == null) {
                 Component missing = Component.translatable(GuideUi.MISSING_RECIPE);
-                g.drawString(font, missing, x + (PAGE_W - font.width(missing)) / 2, y + 24, ENTITY, false);
+                g.drawString(font, missing, x + (PAGE_W - font.width(missing)) / 2, y + 24, NAME, false);
                 return;
             }
             Recipe<?> recipe = holder.value();

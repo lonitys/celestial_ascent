@@ -2,6 +2,7 @@ package com.celestialascent.guide;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.core.station.StationType;
+import com.celestialascent.evolution.perk.PerkId;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.ItemLike;
@@ -45,13 +46,16 @@ public final class GuideBook {
     public record Stack(Supplier<? extends ItemLike> item, int count) {}
 
     /** Something that fills a %s slot in a translated sentence. */
-    public sealed interface Arg permits ItemArg, EntityArg, KeyArg {}
+    public sealed interface Arg permits ItemArg, EntityArg, PerkArg, KeyArg {}
 
     /** An item name, shown highlighted with the item's tooltip on hover. */
     public record ItemArg(Supplier<? extends ItemLike> item) implements Arg {}
 
     /** An entity's name (bosses), in the player's language. */
     public record EntityArg(Supplier<? extends EntityType<?>> type) implements Arg {}
+
+    /** A perk's stage and name ("II Hunter's Sight"), in the player's language. */
+    public record PerkArg(PerkId perk) implements Arg {}
 
     /** The key currently bound to a key mapping (for example "H"). */
     public record KeyArg(String mapping) implements Arg {}

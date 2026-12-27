@@ -83,6 +83,10 @@ public final class BootsPerkTests {
         BuildTestKit.tick(p);
     }
 
+    private static void moves(GameTestHelper h, ServerPlayer p, Vec3 want, String what) {
+        h.assertTrue(p.getDeltaMovement().distanceTo(want) < 1e-6, what + ": " + p.getDeltaMovement() + ", not " + want);
+    }
+
     /**
      * The height of a jump with {@code speed}, as LivingEntity.travel flies it: each tick it moves by its speed, then the
      * speed loses the gravity and keeps the vertical drag.
@@ -362,7 +366,9 @@ public final class BootsPerkTests {
     /**
      * Air Step (decisions E, P5): off an edge without a jump, the wearer's gravity is 0 (the build's player modifier) for
      * 10 ticks; a landing ends it; leaving the ground by a jump gives none; a step down a block is no edge; 0.5 s on the
-     * hover is over, and the same fall gives no second one.
+     * hover is over, and the same fall gives no second one. It starts with the speed up or down at 0 and the speed across
+     * as the wearer's client has it, both sent: its last movement, slowed by the stone it stood on; a push of the same tick
+     * instead (thrown up and off the edge, it does not rise), and one it has yet to answer. A push upwards on the way ends it.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BOOTS, timeoutTicks = 60)
     public static void airStepHoversOncePastAnEdge(GameTestHelper h) {
@@ -372,12 +378,18 @@ public final class BootsPerkTests {
         Runnable cleanUp = () -> CoreTests.removePlayers(h, p);
         try {
             BuildTestKit.wear(p, boots(5, PerkId.LIGHT_FOOT, PerkId.SPRING, PerkId.STOMPER, PerkId.AIR_STEP));
+            h.setBlock(new BlockPos(7, 5, 8), Blocks.STONE); // the ledge its last movement left
             p.setOnGround(true);
             BuildTestKit.tick(p);
             GearScoreTests.near(h, plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "on the ground: its gravity");
+            p.setKnownMovement(new Vec3(0.5, 0, 0.1));
+            p.setDeltaMovement(0.01, -0.3, 0);
+            p.hurtMarked = p.hasImpulse = false;
             p.setOnGround(false);
             BuildTestKit.tick(p);
             GearScoreTests.near(h, 0, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "off an edge without a jump: no gravity, a hover");
+            moves(h, p, new Vec3(0.5, 0, 0.1).scale(Blocks.STONE.getFriction() * 0.91F), "the fall gone, the speed across as its client has it");
+            h.assertTrue(p.hurtMarked && p.hasImpulse, "the motion is sent, with the gravity");
             h.assertTrue(p.getAttribute(Attributes.GRAVITY).getModifier(Build.playerModifierId("air_step_gravity")) != null,
                     "under the build's player id");
             BuildTestKit.tick(p);
@@ -385,6 +397,23 @@ public final class BootsPerkTests {
             p.setOnGround(true);
             BuildTestKit.tick(p);
             GearScoreTests.near(h, plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "a landing ends it");
+            p.setDeltaMovement(-0.2, 0.4, 0.1);
+            p.hurtMarked = true; // a blow's push, still to be sent, slower than its run and the other way
+            p.setOnGround(false);
+            BuildTestKit.tick(p);
+            moves(h, p, new Vec3(-0.2, 0, 0.1), "thrown off the edge: the push across, no rise");
+            p.setDeltaMovement(-0.2, 0.4, 0.1);
+            BuildTestKit.tick(p);
+            GearScoreTests.near(h, plain, p.getAttributeValue(Attributes.GRAVITY), 1e-9, "a push upwards on the way ends it");
+            p.setOnGround(true);
+            BuildTestKit.tick(p);
+            p.setDeltaMovement(-0.9, 0, 0);
+            p.hurtMarked = false; // a push sent, its client has yet to answer: faster than its last movement
+            p.setOnGround(false);
+            BuildTestKit.tick(p);
+            moves(h, p, new Vec3(-0.9, 0, 0), "a push on its way to the client is kept");
+            p.setOnGround(true);
+            BuildTestKit.tick(p);
             NeoForge.EVENT_BUS.post(new LivingEvent.LivingJumpEvent(p));
             p.setOnGround(false);
             BuildTestKit.tick(p);

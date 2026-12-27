@@ -1,5 +1,6 @@
 package com.celestialascent.core.station;
 
+import com.celestialascent.core.Units;
 import com.celestialascent.economy.Coins;
 import com.celestialascent.evolution.Numerals;
 import com.celestialascent.evolution.Stages;
@@ -400,11 +401,11 @@ public final class StationLayout {
     }
 
     /**
-     * {@code text} with every coin amount's "✦" bound to its number: the space Coins.format puts before it becomes U+00A0,
-     * as the font breaks a wrapped line only at U+0020, so no line starts with "✦" ("Kostet 1.000 ✦: ..." on two lines).
+     * {@code text} with every coin amount's "✦" bound to its number, as the codex binds a number to its unit (Units.keep), so
+     * no line starts with "✦" ("Kostet 1.000 ✦: ..." on two lines).
      */
     public static String keepCoins(String text) {
-        return text.replace(" ✦", "\u00A0✦");
+        return Units.keep(text);
     }
 
     /** "Remove: 10,000 ✦". */
