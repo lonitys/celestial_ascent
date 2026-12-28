@@ -18,6 +18,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
@@ -29,6 +30,7 @@ import net.neoforged.neoforge.client.event.RegisterDimensionSpecialEffectsEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL11;
 
 import java.util.List;
 
@@ -152,6 +154,9 @@ public final class SkyRenderer {
      * Endless star field with drifting nebula clouds. It is drawn right after the sky (afterSky, as the constellations): while
      * the sky itself is drawn, a shader pack answers for our shader with its sky's, which paints its own colour into every shape.
      * And with a pack it is drawn as lightning is: a pack's plain shader may fill each triangle with one colour (Complementary's).
+     * <p>Two kinds of packs keep the sky they paint themselves. Some paint it over the field (Solas, UShader). And some switch
+     * blending off, also for what they have no lightning shader for: they would take the faint nebulae for solid things and light
+     * them until the screen is white (iterationT). There the field is not drawn at all.
      */
     static final class FallenStarsEffects extends DimensionSpecialEffects {
         private static final int STARS = 2200;
@@ -199,6 +204,10 @@ public final class SkyRenderer {
             beginAdditive();
             boolean pack = GameRenderer.getPositionColorShader() != Minecraft.getInstance().gameRenderer.getShader("position_color"); // as in WeaponGlow
             if (pack) RenderSystem.setShader(GameRenderer::getRendertypeLightningShader);
+            if (pack && !blends(RenderSystem.getShader())) {
+                end();
+                return;
+            }
             BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             float dim = ZenithSky.factor(); // 1 everywhere but the Zenith in the Stars realm
             // Nebulae: large faint overlapping glows.
@@ -213,6 +222,14 @@ public final class SkyRenderer {
             MeshData mesh = b.build();
             if (mesh != null) BufferUploader.drawWithShader(mesh);
             end();
+        }
+
+        /** Whether a pack's shader leaves blending on: applied, as it is for every drawing, it sets the pack's own. */
+        private static boolean blends(ShaderInstance shader) {
+            shader.apply();
+            boolean on = GL11.glIsEnabled(GL11.GL_BLEND);
+            shader.clear();
+            return on;
         }
     }
 
