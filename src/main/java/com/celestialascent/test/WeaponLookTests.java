@@ -135,8 +135,7 @@ public final class WeaponLookTests {
      * look: the last of its model's overrides that fits, as the game picks it. A look is the 3D geometry of its stage and
      * draw, with what glows on it drawn without shade, and in the inventory the stage's 32 by 32 icon (a loaded crossbow's
      * shows its bolt). An icon has a gem layer if the weapon takes an element, and only then. Each stage's icon differs from
-     * the stage before, and a loaded crossbow's from the unloaded one's. A set with no geometry has vanilla's look: that parent
-     * alone.
+     * the stage before, and a loaded crossbow's from the unloaded one's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
     public static void everyBowAndCrossbowShowsItsStageAndDraw(GameTestHelper h) {
@@ -148,8 +147,8 @@ public final class WeaponLookTests {
             ranged++;
             String id = BuiltInRegistries.ITEM.getKey(item).getPath();
             JsonObject model = json(h, ArmorLookTests.ASSETS + "models/item/" + id + ".json");
-            if (!Files.exists(assets("models", "item", "weapon3d", id))) {
-                CoreTests.eq(h, "{\"parent\":\"minecraft:item/" + kind.key + "\"}", model.toString(), id + "'s model");
+            if (!model.has("overrides")) {
+                problems.add(id + ": one look for all its stages and draws");
                 continue;
             }
             boolean gem = CelestialWeapon.infusable(new ItemStack(item));
@@ -210,10 +209,11 @@ public final class WeaponLookTests {
 
     /**
      * Every geometry file of a 3D weapon (whatever lies in models/item/weapon3d) is one the game can load and keeps to the
-     * budget, and a weapon that has any has all: each stage, each draw, and for each what glows on it. A tinted face has the
-     * index the game tints (1), and there are some on every weapon that takes an element, on no other. All files of a stage have
-     * the same pose for each view, and draw with that stage's own texture, 128 by 128 with something on it. Each draw's shape
-     * (body and glow together) differs from the draw before, and from the same draw a stage before.
+     * budget. Every bow and crossbow has them all: each stage, each draw, and for each what glows on it; so has any other weapon
+     * that has one. A tinted face has the index the game tints (1), and there are some on every weapon that takes an element, on
+     * no other. All files of a stage have the same pose for each view, and draw with that stage's own texture, 128 by 128 with
+     * something on it. Each draw's shape (body and glow together) differs from the draw before, and from the same draw a stage
+     * before.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
     public static void everyWeaponGeometryIsWholeAndWithinTheBudget(GameTestHelper h) {
@@ -222,8 +222,12 @@ public final class WeaponLookTests {
         List<String[]> pairs = new ArrayList<>();
         for (Item item : Weapons.all()) {
             String id = BuiltInRegistries.ITEM.getKey(item).getPath();
-            if (!Files.exists(assets("models", "item", "weapon3d", id))) continue;
-            List<String> states = shown(((CelestialWeapon) item).kind()).stream().map(Shown::state).distinct().toList();
+            WeaponKind kind = ((CelestialWeapon) item).kind();
+            if (!Files.exists(assets("models", "item", "weapon3d", id))) {
+                if (kind.ranged()) problems.add(id + ": no 3D look");
+                continue;
+            }
+            List<String> states = shown(kind).stream().map(Shown::state).distinct().toList();
             for (int st = 1; st <= Stages.MAX_STAGE; st++) {
                 for (int i = 0; i < states.size(); i++) {
                     String name = id + "/" + st + "_" + states.get(i);
@@ -272,7 +276,6 @@ public final class WeaponLookTests {
         for (String name : found) if (!want.contains(name)) problems.add(name + ": no weapon's");
         CoreTests.eq(h, List.of(), problems, "the 3D weapons' geometry");
         CoreTests.eq(h, takesElement, tinted, "the 3D weapons with tinted faces");
-        h.assertTrue(!found.isEmpty(), "there are 3D weapons");
         h.succeed();
     }
 

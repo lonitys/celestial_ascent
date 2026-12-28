@@ -73,8 +73,8 @@ public class ItemModelGen extends ItemModelProvider {
 
     /**
      * A bow or crossbow: one 3D look for each stage and draw state (models/item/weapon3d, tools/art/weapons3d/build.py), picked
-     * by the item properties in one flat list, as an override's own overrides are never asked. A weapon that has none of these
-     * files takes vanilla's idle look (until every set has its own); one that has some but not all stops the run.
+     * by the item properties in one flat list, as an override's own overrides are never asked. A file of them that is missing
+     * stops the run.
      */
     private void ranged(String id, com.celestialascent.weapons.WeaponKind kind) {
         java.util.List<Draw> draws = kind == com.celestialascent.weapons.WeaponKind.BOW ? BOW : CROSSBOW;
@@ -87,11 +87,7 @@ public class ItemModelGen extends ItemModelProvider {
         }
         java.util.List<String> missing = files.stream().filter(f -> !existingFileHelper.exists(modLoc("item/weapon3d/" + id + "/" + f),
                 net.minecraft.server.packs.PackType.CLIENT_RESOURCES, ".json", "models")).toList();
-        if (missing.size() == files.size()) {
-            withExistingParent(id, mcLoc("item/" + kind.key));
-            return;
-        }
-        if (!missing.isEmpty()) throw new IllegalStateException(id + " has a 3D look, but not all of it. Missing in models/item/weapon3d/" + id + ": " + missing);
+        if (!missing.isEmpty()) throw new IllegalStateException(id + "'s 3D look is not whole. Missing in models/item/weapon3d/" + id + ": " + missing);
         var base = look(id, id, 1, "idle");
         for (int st = 1; st <= com.celestialascent.evolution.Stages.MAX_STAGE; st++) {
             boolean first = st == 1;
