@@ -13,6 +13,7 @@ import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.build.Build;
+import com.celestialascent.evolution.build.BuildEvents;
 import com.celestialascent.evolution.perk.BootsPerks;
 import com.celestialascent.evolution.perk.BowPerks;
 import com.celestialascent.evolution.perk.PerkId;
@@ -57,6 +58,7 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
@@ -389,6 +391,43 @@ public final class BowPerkTests {
         h.succeed();
     }
 
+    /**
+     * Volley is for a group. On a single target its two arrows add nothing: they meet it in the hurt cooldown of the shot's own,
+     * where vanilla refuses a hit that is no stronger, and bounce off. Beside it each deals half of the shot to whom it meets.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BOW)
+    public static void volleyAddsNothingOnASingleTarget(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        LivingEntity near = ShotTestKit.dummy(h, new Vec3(7.5, 2, 4.5)), far = ShotTestKit.dummy(h, new Vec3(7.5, 2, 9.5));
+        double beside = 8 * Math.tan(Math.toRadians(10));
+        LivingEntity left = ShotTestKit.dummy(h, new Vec3(7.5 + beside, 2, 9.5)), right = ShotTestKit.dummy(h, new Vec3(7.5 - beside, 2, 9.5));
+        try {
+            ItemStack s = bow(PerkId.VOLLEY);
+            for (int i = 0; i < 3; i++) count(h, p, s, 20);
+            List<AbstractArrow> arrows = flown(h, p, s);
+            CoreTests.eq(h, plain(), lost(near), "a single target loses what the shot's own arrow deals");
+            h.assertTrue(arrows.get(0).isRemoved() && arrows.stream().skip(1).allMatch(a -> Shot.of(a) == null), "all three met it, the other two bounced off");
+            CoreTests.eq(h, List.of(0f, 0f, 0f), List.of(lost(far), lost(left), lost(right)), "and nobody else");
+            near.discard();
+            for (int i = 0; i < 3; i++) count(h, p, s, 20);
+            flown(h, p, s);
+            float half = Math.round(plain() * RangedValues.VOLLEY);
+            CoreTests.eq(h, List.of(plain(), half, half), List.of(lost(far), lost(left), lost(right)), "a target and one on each side of it");
+        } finally {
+            List.of(near, far, left, right).forEach(Entity::discard);
+            ShotTestKit.done(h, p);
+        }
+        h.succeed();
+    }
+
+    /** A volley, five ticks after it was shot. */
+    private static List<AbstractArrow> flown(GameTestHelper h, ServerPlayer p, ItemStack s) {
+        List<AbstractArrow> arrows = shoot(h, p, s, InteractionHand.MAIN_HAND, 20);
+        CoreTests.eq(h, 3, arrows.size(), "a volley");
+        for (int i = 0; i < 5; i++) for (AbstractArrow a : arrows) if (!a.isRemoved()) ShotTestKit.tick(a);
+        return arrows;
+    }
+
     private static int gained(ItemStack s) {
         return Stages.resonance(s);
     }
@@ -605,7 +644,8 @@ public final class BowPerkTests {
     private static boolean tick(ServerPlayer p, boolean ground, double fallen) {
         p.setOnGround(ground);
         p.fallDistance = (float) fallen;
-        BuildTestKit.tick(p);
+        Build.syncPlayer(p);
+        BuildEvents.onTick(new PlayerTickEvent.Post(p));
         return glides(p);
     }
 
@@ -616,6 +656,12 @@ public final class BowPerkTests {
         p.getInventory().setItem(9, new ItemStack(Items.ARROW, 64));
         s.use(h.getLevel(), p, hand);
         h.assertTrue(p.isUsingItem(), "it draws " + s);
+    }
+
+    /** Back to where it started: the player's own ticks let it sink to the floor, and that is a landing. */
+    private static void up(GameTestHelper h, ServerPlayer p) {
+        p.moveTo(h.absoluteVec(new Vec3(7.5, 7, 7.5)));
+        p.setDeltaMovement(Vec3.ZERO);
     }
 
     /** A landing, and a new fall with the bow drawn. */
@@ -639,7 +685,9 @@ public final class BowPerkTests {
             h.assertFalse(tick(p, false, 1), "only held: none");
             draw(h, p, s, InteractionHand.MAIN_HAND);
             h.assertFalse(tick(p, true, 0), "drawn on the ground: none");
-            h.assertFalse(tick(p, false, 0), "rising: none");
+            p.setDeltaMovement(0, 0.42, 0);
+            h.assertFalse(tick(p, false, 0), "jumping off it: none");
+            p.setDeltaMovement(Vec3.ZERO);
             int glided = 0;
             for (int i = 0; i < 10; i++) if (tick(p, false, 1 + i)) glided++;
             CoreTests.eq(h, 10, glided, "drawing and falling: from the first tick on");
@@ -691,8 +739,17 @@ public final class BowPerkTests {
             draw(h, p, s, InteractionHand.MAIN_HAND);
             for (int i = 1; i < 4; i++) h.assertFalse(tick(p, false, i), "taken up again in the same fall: none");
             putAway(p);
+            for (int i = 4; i < 7; i++) tick(p, false, i);
             draw(h, p, s, InteractionHand.MAIN_HAND);
-            h.assertTrue(tick(p, false, 0.5), "taken up again having fallen less: there was a landing in between");
+            h.assertFalse(tick(p, false, 7), "nor after a while with something else in the hand");
+            up(h, p);
+            h.assertTrue(fallsAgain(h, p, s), "after a landing");
+            putAway(p);
+            tick(p, true, 0);
+            up(h, p);
+            for (int i = 1; i < 7; i++) tick(p, false, i);
+            draw(h, p, s, InteractionHand.MAIN_HAND);
+            h.assertTrue(tick(p, false, 7), "a landing with something else in the hand, then deep in the next fall: it starts");
 
             p.hurtMarked = true;
             h.assertFalse(tick(p, false, 1), "a push: over");
@@ -774,6 +831,56 @@ public final class BowPerkTests {
         });
     }
 
+    /**
+     * A push that comes before the glide rules it out as one that ends it, until the next landing: a knockback or a push while
+     * the player still rises, or between two shots of one fall. Their own Double Jump before it is none.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BOW)
+    public static void noGlideAfterAPush(GameTestHelper h) {
+        ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(7.5, 7, 7.5));
+        ItemStack s = bow(PerkId.SKYHUNTER);
+        Runnable knockback = () -> p.knockback(0.4, 1, 0), push = () -> p.hurtMarked = true;
+        try {
+            BuildTestKit.wear(p, BuildTestKit.piece(Empire.BOOTS.get(), 5, PerkId.DOUBLE_JUMP));
+            for (Runnable pushed : List.of(knockback, push)) {
+                up(h, p);
+                String what = pushed == push ? "a push " : "a knockback ";
+                h.assertFalse(tick(p, true, 0), "on the ground: none");
+                draw(h, p, s, InteractionHand.MAIN_HAND);
+                h.assertFalse(tick(p, false, 0), "rising: none");
+                pushed.run();
+                h.assertFalse(tick(p, false, 0), what + "while rising: none");
+                calm(p);
+                for (int i = 1; i < 4; i++) h.assertFalse(tick(p, false, i), what + "while rising: none in the fall after it");
+
+                h.assertTrue(fallsAgain(h, p, s), "after a landing");
+                p.stopUsingItem();
+                h.assertFalse(tick(p, false, 1), "shot");
+                pushed.run();
+                h.assertFalse(tick(p, false, 2), what + "between two shots: none");
+                calm(p);
+                draw(h, p, s, InteractionHand.MAIN_HAND);
+                for (int i = 3; i < 6; i++) h.assertFalse(tick(p, false, i), what + "between two shots: none in the rest of the fall");
+            }
+            h.assertFalse(tick(p, true, 0), "on the ground: none");
+            draw(h, p, s, InteractionHand.MAIN_HAND);
+            tick(p, false, 0);
+            h.assertTrue(BootsPerks.doubleJump(p), "a Double Jump");
+            h.assertFalse(tick(p, false, 0), "rising: none");
+            calm(p);
+            h.assertTrue(tick(p, false, 0.5), "and down again: it starts");
+        } finally {
+            CoreTests.removePlayers(h, p);
+        }
+        h.succeed();
+    }
+
+    /** The push has gone out to the client. */
+    private static void calm(ServerPlayer p) {
+        p.hurtMarked = false;
+        p.setDeltaMovement(Vec3.ZERO);
+    }
+
     // ------------------------------------------------------------------ the caps
 
     /**
@@ -825,12 +932,17 @@ public final class BowPerkTests {
 
     // ------------------------------------------------------------------ the arrow's way on the client
 
-    /** What {@code watcher}'s client was told of {@code a}: its copy of the arrow, as those packets make it. */
-    private static AbstractArrow told(GameTestHelper h, ServerPlayer watcher, AbstractArrow a, List<ArrowMotion> motions) {
+    /** The arrow's tracker, as the server makes it when the arrow comes into the world. */
+    private static ServerEntity tracker(GameTestHelper h, AbstractArrow a) {
+        return new ServerEntity(h.getLevel(), a, EntityType.ARROW.updateInterval(), true, packet -> {});
+    }
+
+    /** What {@code watcher}'s client is told of {@code a} by its tracker: its copy of the arrow, as those packets make it. */
+    private static AbstractArrow told(GameTestHelper h, ServerPlayer watcher, AbstractArrow a, ServerEntity tracker, List<ArrowMotion> motions) {
         watcher.connection.resumeFlushing(); // the server holds a tick's packets back until its end
         Queue<Object> out = ((EmbeddedChannel) watcher.connection.getConnection().channel()).outboundMessages();
         out.clear();
-        new ServerEntity(h.getLevel(), a, 20, true, packet -> {}).addPairing(watcher);
+        tracker.addPairing(watcher);
         AbstractArrow copy = new Arrow(EntityType.ARROW, h.getLevel());
         for (Object o : out) for (Object each : o instanceof ClientboundBundlePacket b ? b.subPackets() : List.of(o)) {
             if (each instanceof ClientboundAddEntityPacket add) copy.recreateFromPacket(add);
@@ -879,7 +991,7 @@ public final class BowPerkTests {
                 boolean cut = new ClientboundSetEntityMotionPacket(a).getZa() < a.getDeltaMovement().z - 0.001;
                 h.assertTrue(cut || yaw == 45, what + ": vanilla cuts it");
                 List<ArrowMotion> motions = new ArrayList<>();
-                AbstractArrow copy = told(h, watcher, a, motions);
+                AbstractArrow copy = told(h, watcher, a, tracker(h, a), motions);
                 CoreTests.eq(h, cut ? 1 : 0, motions.size(), what + ": its true motion is sent if vanilla cuts it");
                 double after5 = apart(a, copy, 5, repeat), after10 = apart(a, copy, 5, -1);
                 h.assertTrue(after5 < 0.05 && after10 < 0.05, what + ": as on the server after 5 and 10 ticks: " + after5 + ", " + after10);
@@ -889,12 +1001,40 @@ public final class BowPerkTests {
             AbstractArrow plain = shoot(h, p, bow()), vanilla = shoot(h, p, new ItemStack(Items.BOW)), foreign = shoot(h, p, gale);
             vanilla.setDeltaMovement(0, 0, 5);
             List<ArrowMotion> none = new ArrayList<>();
-            told(h, watcher, plain, none);
-            told(h, watcher, vanilla, none);
-            told(h, other, foreign, none);
+            told(h, watcher, plain, tracker(h, plain), none);
+            told(h, watcher, vanilla, tracker(h, vanilla), none);
+            told(h, other, foreign, tracker(h, foreign), none);
             CoreTests.eq(h, List.of(), none, "a slower one, a vanilla bow's, and a client without the mod: nothing");
         } finally {
             ShotTestKit.done(h, p, watcher, other);
+        }
+        h.succeed();
+    }
+
+    /**
+     * Whoever begins to track a fast arrow later, towards whom it flies, sees it where it is and not where vanilla last said it
+     * was, up to 20 ticks ago.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BOW)
+    public static void aLateWatcherSeesTheArrowInItsPlace(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h), watcher = Bosses2Tests.survivalPlayer(h, new Vec3(2.5, 2, 1.5));
+        NetworkRegistry.onMinecraftRegister(watcher.connection.getConnection(), Set.of(ArrowMotion.TYPE.id()));
+        try {
+            for (int late : new int[]{1, 5, 9, 15}) {
+                // 4.5 blocks a tick, or 5.85 with splitters: after 15 ticks still faster than vanilla says
+                AbstractArrow a = shoot(h, p, late < 15 ? bow(PerkId.GALE_ARROW) : BuildTestKit.sockets(bow(PerkId.GALE_ARROW), "ender_colossus", "ender_colossus", "ender_colossus"));
+                ServerEntity tracker = tracker(h, a);
+                a.setNoPhysics(true); // through the walls of the test
+                for (int i = 0; i < late; i++) a.tick();
+                List<ArrowMotion> motions = new ArrayList<>();
+                AbstractArrow copy = told(h, watcher, a, tracker, motions);
+                CoreTests.eq(h, 1, motions.size(), "tracked from tick " + late + " on: its true motion is sent");
+                GearScoreTests.near(h, 0, a.position().distanceTo(copy.position()), 0.05, "tracked from tick " + late + " on: where it appears");
+                GearScoreTests.near(h, 0, apart(a, copy, 5, -1), 0.05, "tracked from tick " + late + " on: five ticks later");
+                a.discard();
+            }
+        } finally {
+            ShotTestKit.done(h, p, watcher);
         }
         h.succeed();
     }

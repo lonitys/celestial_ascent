@@ -41,9 +41,10 @@ import java.util.function.Supplier;
  * @param mainHand shot from the main hand: only then do the weapon's perks and sockets act
  * @param sneaking whether the shooter sneaked
  * @param from     where it left the weapon
- * @param struck   the first creature the shot's own arrow hit
+ * @param struck   the creature the shot's own arrow hit first, or hits now for the first time
+ * @param landed   whether that hit has hurt it ({@link ShotDamage#landed}): until then the next creature may be the first
  */
-public record Shot(float power, boolean full, boolean extra, boolean mainHand, boolean sneaking, Vec3 from, Optional<UUID> struck) {
+public record Shot(float power, boolean full, boolean extra, boolean mainHand, boolean sneaking, Vec3 from, Optional<UUID> struck, boolean landed) {
     public static final Codec<Shot> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.FLOAT.fieldOf("power").forGetter(Shot::power),
             Codec.BOOL.fieldOf("full").forGetter(Shot::full),
@@ -51,16 +52,22 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
             Codec.BOOL.fieldOf("main_hand").forGetter(Shot::mainHand),
             Codec.BOOL.fieldOf("sneaking").forGetter(Shot::sneaking),
             Vec3.CODEC.fieldOf("from").forGetter(Shot::from),
-            UUIDUtil.CODEC.optionalFieldOf("struck").forGetter(Shot::struck)).apply(i, Shot::new));
+            UUIDUtil.CODEC.optionalFieldOf("struck").forGetter(Shot::struck),
+            Codec.BOOL.fieldOf("landed").forGetter(Shot::landed)).apply(i, Shot::new));
 
-    private static final Shot NONE = new Shot(1, false, true, false, false, Vec3.ZERO, Optional.empty());
+    private static final Shot NONE = new Shot(1, false, true, false, false, Vec3.ZERO);
     private static final Supplier<AttachmentType<Shot>> TYPE = CAReg.ATTACHMENTS.register("shot",
             () -> AttachmentType.builder(() -> NONE).serialize(CODEC).build());
     /** The very stack in the shooter's hand the arrow left ({@link #stack}); it goes with the running game. */
     private static final Supplier<AttachmentType<ItemStack>> STACK = CAReg.ATTACHMENTS.register("shot_stack",
             () -> AttachmentType.builder(() -> ItemStack.EMPTY).build());
-    /** Vanilla's base damage of an arrow (AbstractArrow.baseDamage). */
-    static final double VANILLA_BASE = 2;
+    /** Vanilla's base damage of an arrow (AbstractArrow.baseDamage), and the speed of its fastest, a crossbow's (CrossbowItem.getShootingPower). */
+    static final double VANILLA_BASE = 2, VANILLA_FASTEST = 3.15;
+
+    /** A shot that has hit nobody yet. */
+    public Shot(float power, boolean full, boolean extra, boolean mainHand, boolean sneaking, Vec3 from) {
+        this(power, full, extra, mainHand, sneaking, from, Optional.empty(), false);
+    }
 
     /** Loads the class, so its registrations are queued before the registers fire. */
     public static void init() {}
@@ -116,12 +123,22 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
     }
 
     /**
+     * A boss's ward has turned the arrow round: it is vanilla's now ({@link #forget}), and if it was a shot it comes back no
+     * faster than vanilla's fastest, so that vanilla's packets tell the archer how it flies.
+     */
+    public static void sentBack(AbstractArrow arrow) {
+        double speed = arrow.getDeltaMovement().length();
+        if (of(arrow) != null && speed > VANILLA_FASTEST) arrow.setDeltaMovement(arrow.getDeltaMovement().scale(VANILLA_FASTEST / speed));
+        forget(arrow);
+    }
+
+    /**
      * Marks an arrow that is being made ({@code ProjectileWeaponItem.createProjectile}) as a full shot of {@code weapon};
      * only a player's. {@link #loose} says how far the bow was drawn.
      */
     static void mark(Projectile projectile, LivingEntity shooter, ItemStack weapon) {
         if (!(shooter instanceof Player) || !(projectile instanceof AbstractArrow arrow)) return;
-        new Shot(1, true, false, weapon == shooter.getMainHandItem(), shooter.isShiftKeyDown(), arrow.position(), Optional.empty()).put(arrow);
+        new Shot(1, true, false, weapon == shooter.getMainHandItem(), shooter.isShiftKeyDown(), arrow.position()).put(arrow);
         arrow.setData(STACK, weapon);
     }
 
@@ -150,12 +167,12 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
         if (index == 0) first = arrow;
         Shot s = arrow.getData(TYPE);
         float power = Math.min(1, drawn);
-        new Shot(power, power >= 1, index > 0, s.mainHand, s.sneaking, s.from, s.struck).put(arrow);
+        new Shot(power, power >= 1, index > 0, s.mainHand, s.sneaking, s.from).put(arrow);
     }
 
     /** An extra arrow Volley shoots beside this one: half its damage, no main target of its own. */
     public Shot volley() {
-        return new Shot(power * RangedValues.VOLLEY, full, true, mainHand, sneaking, from, Optional.empty());
+        return new Shot(power * RangedValues.VOLLEY, full, true, mainHand, sneaking, from);
     }
 
     /** Makes {@code arrow}, made with the weapon of {@code own}, one that Volley shoots beside it: {@link #volley}, from the same stack. */
@@ -165,18 +182,19 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
     }
 
     /**
-     * This shot once its own arrow has hit {@code target}: the first creature it hits stays its struck one. It has one main hit
-     * there: where a bolt goes on into another part of the same creature (the Ender Dragon's), it is an extra one from then on.
+     * This shot as its own arrow hits {@code target}: the first creature it hurts stays its struck one. Where it hurt nobody (an
+     * Enderman was gone, the Ender Dragon's body was in the cooldown of another hit) and flies on, the next one is the first
+     * again. It has one main hit: where a bolt goes on into another part of the same creature, it is an extra one from then on.
      */
     Shot hitting(Entity target) {
         if (extra || !(Build.whole(target) instanceof LivingEntity whole)) return this;
-        if (struck.isPresent()) return main(target) ? new Shot(power, full, true, mainHand, sneaking, from, struck) : this;
-        return new Shot(power, full, false, mainHand, sneaking, from, Optional.of(whole.getUUID()));
+        if (landed) return main(target) ? new Shot(power, full, true, mainHand, sneaking, from, struck, true) : this;
+        return new Shot(power, full, false, mainHand, sneaking, from, Optional.of(whole.getUUID()), false);
     }
 
-    /** This shot with its main target still open: whom it struck was not hurt, and the arrow flies on. */
-    Shot missed() {
-        return new Shot(power, full, extra, mainHand, sneaking, from, Optional.empty());
+    /** This shot once its main hit has hurt whom it struck. */
+    Shot hurt() {
+        return new Shot(power, full, extra, mainHand, sneaking, from, struck, true);
     }
 
     /** Whether {@code target} is the shot's one main target: what its own arrow hit first, whichever hand held the weapon. */

@@ -175,14 +175,12 @@ public final class BowPerks {
 
     /**
      * A leave of the ground of a player with Skyhunter: the ticks they glided since, whether they do now, and whether it is over
-     * until they land. {@code fallen}: how far they had fallen when they put the bow away; no one asks for a landing after that,
-     * but whoever takes it up again having fallen less has landed.
+     * until they land ({@link #landed}).
      */
     private static final class Glide {
         final ResourceKey<Level> in;
         int ticks;
         boolean on, over;
-        float fallen;
 
         Glide(ResourceKey<Level> in) {
             this.in = in;
@@ -201,20 +199,16 @@ public final class BowPerks {
             if (g != null && g.on) out.add(Attributes.GRAVITY, GLIDE_GRAVITY, -PerkValues.SKYHUNTER, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
         }
 
-        /** A knockback ends the glide, as every push does ({@link #glide}); this one the tick may not see. */
+        /** A knockback rules a glide out, as every push does ({@link #glide}); this one the tick may not see. */
         @Override
         public void knockback(ServerPlayer p, LivingKnockBackEvent e, boolean byBoss, int n) {
-            Glide g = GLIDES.get(p.getUUID());
-            if (g != null && g.on) end(p, g);
+            end(p);
         }
 
         /** Not forgotten: taking the bow up again in the air starts no new glide. */
         @Override
         public void unequip(ServerPlayer p) {
-            Glide g = GLIDES.get(p.getUUID());
-            if (g == null) return;
-            end(p, g);
-            g.fallen = p.fallDistance;
+            if (GLIDES.containsKey(p.getUUID())) end(p);
         }
     };
 
@@ -224,21 +218,17 @@ public final class BowPerks {
      * does not act either (BootsPerks.mayMoveInAir: Grounded, a bound sky, flying, water), and while Air Step holds them it
      * waits. They fall by what their client reports, as there.
      *
-     * <p>A push or a hit ends it until the next landing, as it ends Air Step's hover (ruling B.31): SafePush judges where a push
-     * lands by the gravity without the glide. The holder's own Double Jump is none. A new level ends it as well.
+     * <p>A push or a hit in the air ends it until the next landing, also before it has begun, as it does with Air Step's hover
+     * (ruling B.31): SafePush judges where a push lands by the gravity without the glide. The holder's own Double Jump is none,
+     * their other moves are. A new level ends it as well.
      *
      * <p>It takes nothing off a fall's damage but the speed: vanilla counts the blocks a player falls, not how fast.
      */
     private static void glide(ServerPlayer p) {
-        Glide g = GLIDES.get(p.getUUID());
-        if (g != null && (p.onGround() || p.fallDistance < g.fallen)) {
-            GLIDES.remove(p.getUUID());
-            if (g.on) Build.syncPlayer(p);
-            g = null;
-        }
         if (p.onGround()) return;
-        if (g != null && (g.in != p.level().dimension() || g.on && pushed(p))) {
-            end(p, g);
+        Glide g = GLIDES.get(p.getUUID());
+        if (g != null && g.in != p.level().dimension() || pushed(p, g != null && g.on)) {
+            end(p);
             return;
         }
         boolean glides = (g == null || !g.over) && draws(p) && p.fallDistance > 0 && BootsPerks.mayMoveInAir(p) && !BootsPerks.hovers(p);
@@ -247,7 +237,7 @@ public final class BowPerks {
             GLIDES.put(p.getUUID(), g = new Glide(p.level().dimension()));
         }
         if (glides && g.ticks == PerkValues.SKYHUNTER_TICKS) {
-            end(p, g);
+            end(p);
             return;
         }
         if (glides) g.ticks++;
@@ -257,7 +247,16 @@ public final class BowPerks {
         Build.syncPlayer(p);
     }
 
-    private static void end(ServerPlayer p, Glide g) {
+    /** A player's tick, whatever they hold (BuildEvents.onTick): on the ground the glide of the fall before is forgotten. */
+    public static void landed(ServerPlayer p) {
+        if (!p.onGround()) return;
+        Glide g = GLIDES.remove(p.getUUID());
+        if (g != null && g.on) Build.syncPlayer(p);
+    }
+
+    /** No glide until the next landing. */
+    private static void end(ServerPlayer p) {
+        Glide g = GLIDES.computeIfAbsent(p.getUUID(), id -> new Glide(p.level().dimension()));
         g.over = true;
         if (!g.on) return;
         g.on = false;
@@ -269,9 +268,12 @@ public final class BowPerks {
         return p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND && p.getUseItem().getItem() instanceof CelestialBowItem;
     }
 
-    /** Whether someone else moved the player since their last tick (BootsPerks.airStep sees a push the same way). */
-    private static boolean pushed(ServerPlayer p) {
-        return (p.hurtMarked || p.getDeltaMovement().y > 0) && !BootsPerks.jumpedInAir(p);
+    /**
+     * Whether something but their Double Jump moved the player since their last tick (BootsPerks.airStep sees a push the same way).
+     * Upward motion says so only of one who {@code glides}: one who does not may have jumped off the ground.
+     */
+    private static boolean pushed(ServerPlayer p, boolean glides) {
+        return (p.hurtMarked || glides && p.getDeltaMovement().y > 0) && !BootsPerks.jumpedInAir(p);
     }
 
     /** Whether Skyhunter lowers the gravity of {@code e} now: only for a moment, so nobody judges a push by it (SafePush.gravity). */

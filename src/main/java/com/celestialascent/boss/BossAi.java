@@ -479,9 +479,9 @@ public final class BossAi {
         proj.setOwner(boss);
         // The shooter's bow goes with it: its Punch is a raw push in vanilla's arrow hit (no knockback event), and the
         // arrow's knockback is now the boss's, made safe (BossKnockback). A shot of our own bows and crossbows is one no
-        // more, or it would come back with the base damage its last hit needed.
+        // more, or it would come back with the base damage its last hit needed, and no faster than vanilla's.
         if (proj instanceof AbstractArrow arrow) {
-            Shot.forget(arrow);
+            Shot.sentBack(arrow);
             arrow.firedFromWeapon = null;
         }
         proj.hasImpulse = true;

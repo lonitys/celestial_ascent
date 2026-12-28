@@ -25,6 +25,7 @@ import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
+import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.tick.EntityTickEvent;
 import org.apache.commons.lang3.mutable.MutableFloat;
 import org.jetbrains.annotations.Nullable;
@@ -144,6 +145,14 @@ public final class ShotDamage {
         arrow.setCritArrow(false);
     }
 
+    /** A creature was hurt: if by a shot's main hit, that has landed, and whom the arrow meets from now on is no main target. */
+    @SubscribeEvent
+    public static void landed(LivingDamageEvent.Post e) {
+        AbstractArrow arrow = Shot.arrow(e.getSource());
+        Shot shot = Shot.of(arrow);
+        if (shot != null && !shot.landed() && shot.main(e.getEntity())) shot.hurt().put(arrow);
+    }
+
     /** Whether the arrow no longer flies the way it flew into what it hit: the target refused the hit, or a Breeze turned it. */
     private static boolean turned(AbstractArrow arrow, @Nullable Vec3 before) {
         return before != null && arrow.getDeltaMovement().dot(before) < 0;
@@ -153,8 +162,7 @@ public final class ShotDamage {
      * After its tick: an arrow that was turned back is a shot no more, or it would deal its full damage, at any speed, to
      * whoever it falls on, its shooter first. A piercing one can meet the next target in the tick it was turned in:
      * {@link #onImpact} asks as well. Neither is one that did not move: it sticks in a block, and one whose step ended inside
-     * the block sticks there without an impact. And an arrow that hit, pierces nothing and still flies on hurt no one (an
-     * Enderman was gone): its main target is still open.
+     * the block sticks there without an impact.
      */
     @SubscribeEvent
     public static void afterHit(EntityTickEvent.Post e) {
@@ -162,12 +170,6 @@ public final class ShotDamage {
         if (!(e.getEntity() instanceof AbstractArrow arrow) || arrow.level().isClientSide) return;
         Vec3 before = HITTING.isEmpty() ? null : HITTING.remove(arrow);
         boolean stuck = arrow.getX() == arrow.xo && arrow.getY() == arrow.yo && arrow.getZ() == arrow.zo;
-        if (stuck || turned(arrow, before)) {
-            Shot.forget(arrow);
-            return;
-        }
-        if (before == null || arrow.isRemoved() || arrow.getPierceLevel() > 0) return;
-        Shot shot = Shot.of(arrow);
-        if (shot != null) shot.missed().put(arrow);
+        if (stuck || turned(arrow, before)) Shot.forget(arrow);
     }
 }

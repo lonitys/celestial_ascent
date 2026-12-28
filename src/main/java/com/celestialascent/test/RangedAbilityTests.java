@@ -77,7 +77,6 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -136,7 +135,7 @@ public final class RangedAbilityTests {
             h.assertTrue(BossCounters.weapon(p.damageSources().arrow(plain, p)).isEmpty(), "a vanilla bow's arrow");
             AbstractArrow bare = EntityType.ARROW.create(h.getLevel());
             bare.setOwner(p);
-            new Shot(1, true, false, true, false, Vec3.ZERO, Optional.empty()).put(bare);
+            new Shot(1, true, false, true, false, Vec3.ZERO).put(bare);
             h.assertTrue(BossCounters.weapon(p.damageSources().arrow(bare, p)).isEmpty(), "an arrow without its weapon");
             ThrownTrident trident = new ThrownTrident(h.getLevel(), p, new ItemStack(Items.TRIDENT));
             h.assertTrue(BossCounters.weapon(p.damageSources().trident(trident, p)).isEmpty(), "a trident");

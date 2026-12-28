@@ -5,6 +5,7 @@ import com.celestialascent.abyss.AscendantAbilities;
 import com.celestialascent.boss.BossKnockback;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.evolution.Resonance;
+import com.celestialascent.evolution.perk.BowPerks;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.evolution.perk.Perks;
@@ -69,7 +70,9 @@ public final class BuildEvents {
     @SubscribeEvent(priority = EventPriority.LOW)
     public static void onTick(PlayerTickEvent.Post e) {
         ServerPlayer p = Build.player(e.getEntity());
-        if (p != null) Build.tick(p);
+        if (p == null) return;
+        BowPerks.landed(p);
+        Build.tick(p);
     }
 
     /**

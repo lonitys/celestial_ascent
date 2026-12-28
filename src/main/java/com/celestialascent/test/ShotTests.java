@@ -5,6 +5,7 @@ import com.celestialascent.abyss.Abyss;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.evolution.perk.PerkId;
+import com.celestialascent.evolution.perk.Perks;
 import com.celestialascent.progress.Constellations;
 import com.celestialascent.titans.Titans;
 import com.celestialascent.weapons.Enchants;
@@ -125,7 +126,7 @@ public final class ShotTests {
             AbstractArrow a = ShotTestKit.shoot(h, p, s, InteractionHand.MAIN_HAND, 8, new ItemStack(Items.ARROW)).get(0); // 16 ticks are a full draw here
             CoreTests.eq(h, 11f, ShotTestKit.damage(a, target), "(13 + 5 of Power + 8.7 of the set) x 0.417");
             a = ShotTestKit.shoot(h, p, new ItemStack(Weapons.get(SetId.TITAN, WeaponKind.BOW).get()), InteractionHand.MAIN_HAND, 3, new ItemStack(Items.ARROW)).get(0);
-            new Shot(0.001f, false, false, true, false, Vec3.ZERO, Optional.empty()).put(a);
+            new Shot(0.001f, false, false, true, false, Vec3.ZERO).put(a);
             CoreTests.eq(h, 1f, ShotTestKit.damage(a, target), "never less than 1");
         } finally {
             ShotTestKit.done(h, p);
@@ -185,13 +186,14 @@ public final class ShotTests {
             p.setShiftKeyDown(true);
             AbstractArrow a = ShotTestKit.shoot(h, p, ShotTestKit.enchant(h, weapon(SetId.VOID, WeaponKind.CROSSBOW, 4), Enchantments.PIERCING, 3));
             Shot shot = Shot.of(a);
-            CoreTests.eq(h, new Shot(1, true, false, true, true, a.position(), Optional.empty()), shot, "what it remembers");
+            CoreTests.eq(h, new Shot(1, true, false, true, true, a.position()), shot, "what it remembers");
             GearScoreTests.near(h, 0, a.position().distanceTo(p.getEyePosition()), 0.2, "it left the weapon at the shooter's eyes");
             a = reload(h, a);
             CoreTests.eq(h, shot, Shot.of(a), "the same after a reload");
             CoreTests.eq(h, 32f, ShotTestKit.damage(a, near, new Vec3(0, 0, 3)), "its damage after the reload");
             a = reload(h, a);
-            CoreTests.eq(h, Optional.of(near.getUUID()), Shot.of(a).struck(), "whom it hit first, after another");
+            h.assertTrue(Shot.of(a).landed(), "after another it knows that its main hit has landed");
+            CoreTests.eq(h, Optional.of(near.getUUID()), Shot.of(a).struck(), "and whom it hit");
             CoreTests.eq(h, 32f, ShotTestKit.damage(a, far, new Vec3(0, 0, 1)), "the second target's damage");
             h.assertTrue(Shot.of(a).main(near) && !Shot.of(a).main(far), "its main target stays the first");
         } finally {
@@ -546,7 +548,7 @@ public final class ShotTests {
             AbstractArrow a = ShotTestKit.shoot(h, p, weapon(SetId.TITAN, WeaponKind.BOW, 1));
             CoreTests.eq(h, 0f, ShotTestKit.damage(a, enderman, new Vec3(0, 0, 3)), "the Enderman's loss");
             h.assertTrue(!a.isRemoved() && Shot.of(a) != null, "the arrow flies on");
-            CoreTests.eq(h, Optional.empty(), Shot.of(a).struck(), "whom it struck");
+            h.assertFalse(Shot.of(a).landed(), "its main hit is still to come");
             CoreTests.eq(h, 13f, ShotTestKit.damage(a, target, new Vec3(0, 0, 3)), "the next one's loss");
             h.assertTrue(Shot.of(a).main(target) && !Shot.of(a).main(enderman), "the next one is its main target");
         } finally {
@@ -554,6 +556,42 @@ public final class ShotTests {
             ShotTestKit.done(h, p);
         }
         h.succeed();
+    }
+
+    /**
+     * An arrow or a bolt of ours that a ward sends back flies as fast as vanilla's fastest, a plain crossbow's bolt, at most, so
+     * vanilla's packet tells the archer how it comes: a Gale Arrow, and a bolt with three Colossus splitters. A slower one comes
+     * back as fast as it was, and one that is not ours as it always did.
+     */
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 100, batch = SHOT_BOSS)
+    public static void aWardSendsNoShotBackFasterThanVanillas(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        CelestialBoss boss = h.spawn(Titans.FROST_TITAN.get(), new BlockPos(8, 2, 12));
+        boss.skipIntro();
+        boss.setNoAi(true);
+        ItemStack gale = weapon(SetId.TITAN, WeaponKind.BOW, 5);
+        Perks.set(gale, PerkId.GALE_ARROW.stage, PerkId.GALE_ARROW.option);
+        ItemStack splitters = BuildTestKit.sockets(weapon(SetId.TITAN, WeaponKind.CROSSBOW, 5), "ender_colossus", "ender_colossus", "ender_colossus");
+        BossClock.of(h, boss).at(2, () -> {
+            try {
+                h.assertTrue(boss.ai().raiseWard(), "the ward rises");
+                List<ItemStack> shots = List.of(gale, splitters, weapon(SetId.TITAN, WeaponKind.CROSSBOW, 5), weapon(SetId.TITAN, WeaponKind.BOW, 5), new ItemStack(Items.BOW));
+                List<Double> there = List.of(4.5, 4.095, 3.15, 3.0, 5.0), back = List.of(3.15, 3.15, 3.15, 3.0, 5.0);
+                for (int i = 0; i < shots.size(); i++) {
+                    String what = shots.get(i) + ", " + there.get(i) + " a tick";
+                    AbstractArrow a = ShotTestKit.shoot(h, p, shots.get(i));
+                    if (i < 4) GearScoreTests.near(h, there.get(i), a.getDeltaMovement().length(), 0.1, what + ": so fast it flies");
+                    ShotTestKit.hit(a, boss, new Vec3(0, 0, there.get(i)));
+                    h.assertTrue(a.getOwner() == boss && a.getDeltaMovement().z < 0, what + ": sent back");
+                    GearScoreTests.near(h, back.get(i) * 0.99, a.getDeltaMovement().horizontalDistance(), 1e-3, what + ": its way back, a tick on");
+                    a.discard();
+                }
+            } finally {
+                ShotTestKit.arrows(h, p).forEach(AbstractArrow::discard);
+                CoreTests.cleanUp(h, boss, p);
+            }
+            h.succeed();
+        });
     }
 
     /**
@@ -656,7 +694,7 @@ public final class ShotTests {
         try {
             AbstractArrow a = ShotTestKit.shoot(h, p, weapon(SetId.TITAN, WeaponKind.BOW, 1));
             Shot main = Shot.of(a), volley = main.volley();
-            CoreTests.eq(h, new Shot(0.5f, true, true, true, false, main.from(), Optional.empty()), volley, "what it remembers");
+            CoreTests.eq(h, new Shot(0.5f, true, true, true, false, main.from()), volley, "what it remembers");
             volley.put(a);
             CoreTests.eq(h, 7f, ShotTestKit.damage(a, target), "half of 13, a half up");
             CoreTests.eq(h, Optional.empty(), Shot.of(a).struck(), "an extra arrow marks no target");

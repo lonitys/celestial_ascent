@@ -549,6 +549,77 @@ public final class RangedBuildTests {
         h.succeed();
     }
 
+    /**
+     * A hit that did nothing is no main hit, whether the bolt pierces or not: an Enderman that steps aside, and a part of the
+     * Ender Dragon in the hurt cooldown of the bolt before. The next one it hurts is its main target, and the only one.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BUILD)
+    public static void aHitThatDidNothingIsNoMainHit(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        LivingEntity next = ShotTestKit.dummy(h, AT), last = ShotTestKit.dummy(h, new Vec3(3.5, 2, 9.5));
+        List<Entity> gone = new ArrayList<>(List.of(next, last));
+        EnderDragon dragon = EntityType.ENDER_DRAGON.create(h.getLevel());
+        gone.add(dragon);
+        Vec3 up = h.absoluteVec(new Vec3(7.5, 60, 7.5));
+        dragon.moveTo(up.x, up.y, up.z, 0, 0);
+        dragon.setNoAi(true);
+        h.getLevel().addFreshEntity(dragon);
+        int[] hits = {0};
+        SocketPower counts = new SocketPower() {
+            @Override
+            public void afterHit(ServerPlayer by, LivingEntity struck, LivingDamageEvent.Post e, Hit hit, int n) {
+                hits[0]++;
+            }
+        };
+        float full = plain(WeaponKind.CROSSBOW);
+        try {
+            BuildTestKit.withPower(PowerId.FROST_TITAN_WEAPON, counts, () -> {
+                for (int piercing : new int[]{0, 3}) {
+                    hits[0] = 0;
+                    ItemStack s = weapon(WeaponKind.CROSSBOW, "frost_titan");
+                    if (piercing > 0) ShotTestKit.enchant(h, s, Enchantments.PIERCING, piercing);
+                    AbstractArrow a = ShotTestKit.shoot(h, p, s);
+                    LivingEntity aside = h.spawnWithNoFreeWill(EntityType.ENDERMAN, new Vec3(11.5, 2, 5.5));
+                    gone.add(aside);
+                    CoreTests.eq(h, 0f, ShotTestKit.damage(a, aside, FLIES), "an Enderman steps aside");
+                    CoreTests.eq(h, 0, hits[0], "no main hit");
+                    CoreTests.eq(h, full, ShotTestKit.damage(a, next, FLIES), "whom the bolt with Piercing " + piercing + " meets next");
+                    CoreTests.eq(h, 1, hits[0], "with Piercing " + piercing + " it is the main target");
+                    if (piercing > 0) {
+                        CoreTests.eq(h, full, ShotTestKit.damage(a, last, FLIES), "and the one after it");
+                        CoreTests.eq(h, 1, hits[0], "is none");
+                    }
+                    aside.discard();
+                }
+
+                EnderDragonPart body = null, head = null;
+                for (EnderDragonPart part : dragon.getSubEntities()) {
+                    part.setPos(up.x, up.y + 20, up.z);
+                    if (part.name.equals("body")) body = part;
+                    if (part.name.equals("head")) head = part;
+                }
+                body.setPos(h.absoluteVec(AT));
+                head.setPos(h.absoluteVec(new Vec3(7.5, 2, 13)));
+                AbstractArrow before = ShotTestKit.shoot(h, p, weapon(WeaponKind.CROSSBOW)),
+                        a = ShotTestKit.shoot(h, p, ShotTestKit.enchant(h, weapon(WeaponKind.CROSSBOW, "frost_titan"), Enchantments.PIERCING, 4));
+                ShotTestKit.hit(before, body, FLIES);
+                hits[0] = 0;
+                float health = dragon.getHealth();
+                ShotTestKit.hit(a, body, FLIES);
+                CoreTests.eq(h, List.of(health, 0f), List.of(dragon.getHealth(), (float) hits[0]), "the dragon's body in the cooldown of the bolt before: nothing");
+                ShotTestKit.hit(a, head, FLIES);
+                h.assertTrue(dragon.getHealth() < health - full / 2, "its head: the bolt's damage");
+                CoreTests.eq(h, 1, hits[0], "the main hit");
+                CoreTests.eq(h, full, ShotTestKit.damage(a, last, FLIES), "whom it meets next");
+                CoreTests.eq(h, 1, hits[0], "is no main target");
+            });
+        } finally {
+            gone.forEach(Entity::discard);
+            ShotTestKit.done(h, p);
+        }
+        h.succeed();
+    }
+
     /** A husk that stands still, takes a knockback and keeps its speed. */
     private static Husk standing(GameTestHelper h, Vec3 at) {
         Husk k = ShotTestKit.dummy(h.spawnWithNoFreeWill(EntityType.HUSK, at));

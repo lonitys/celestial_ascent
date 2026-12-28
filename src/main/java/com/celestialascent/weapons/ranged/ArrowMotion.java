@@ -2,6 +2,7 @@ package com.celestialascent.weapons.ranged;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.core.CAReg;
+import io.netty.buffer.ByteBuf;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
@@ -25,20 +26,22 @@ import java.util.function.Supplier;
  * motion (ClientboundAddEntityPacket, ClientboundSetEntityMotionPacket) cut each axis at {@link #LIMIT} blocks a tick, and
  * from there the client flies the arrow by itself: too slow, and off its way, since each axis is cut alone. A Gale Arrow, or
  * a bolt with three Colossus splitters, is faster than that. Whoever begins to track such an arrow gets its motion from here,
- * right after vanilla's packets. Vanilla sends the motion again every 20 ticks and when an arrow has pierced someone, cut
- * once more: the client knows how fast the arrow flew and puts back what was cut ({@link #fly}). Nothing is sent for a slower
- * arrow or one that is no shot of ours, and nothing changes for them.
+ * right after vanilla's packets, and where it is: vanilla says where it was when it last told anyone, up to 20 ticks ago. In
+ * flight vanilla sends the motion again every 20 ticks, cut once more: the client knows how fast the arrow flew and puts back
+ * what was cut ({@link #fly}). A bolt that pierces someone has bounced off on the client by then, as every one does in vanilla,
+ * and flies on with the cut motion. Nothing is sent for a slower arrow or one that is no shot of ours, and nothing changes for
+ * them.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
-public record ArrowMotion(int arrow, Vec3 motion) implements CustomPacketPayload {
+public record ArrowMotion(int arrow, Vec3 at, Vec3 motion) implements CustomPacketPayload {
     /** Vanilla's limit on each axis, and what a cut axis arrives as at least (it is sent in steps of 1/8000). */
     private static final double LIMIT = 3.9, CUT = LIMIT - 1 / 4000.0;
 
     public static final Type<ArrowMotion> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "arrow_motion"));
+    private static final StreamCodec<ByteBuf, Vec3> VEC = StreamCodec.composite(
+            ByteBufCodecs.DOUBLE, Vec3::x, ByteBufCodecs.DOUBLE, Vec3::y, ByteBufCodecs.DOUBLE, Vec3::z, Vec3::new);
     public static final StreamCodec<RegistryFriendlyByteBuf, ArrowMotion> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.VAR_INT, ArrowMotion::arrow,
-            ByteBufCodecs.DOUBLE, m -> m.motion.x, ByteBufCodecs.DOUBLE, m -> m.motion.y, ByteBufCodecs.DOUBLE, m -> m.motion.z,
-            (id, x, y, z) -> new ArrowMotion(id, new Vec3(x, y, z)));
+            ByteBufCodecs.VAR_INT, ArrowMotion::arrow, VEC, ArrowMotion::at, VEC, ArrowMotion::motion, ArrowMotion::new);
 
     /** On a client's arrow that is faster than the limit: the motion it had after its last tick. */
     private static final Supplier<AttachmentType<Vec3>> FLEW = CAReg.ATTACHMENTS.register("arrow_flew",
@@ -60,16 +63,19 @@ public record ArrowMotion(int arrow, Vec3 motion) implements CustomPacketPayload
     @SubscribeEvent
     public static void tracked(PlayerEvent.StartTracking e) {
         if (!(e.getTarget() instanceof AbstractArrow arrow) || !fast(arrow.getDeltaMovement()) || Shot.of(arrow) == null) return;
-        if (e.getEntity() instanceof ServerPlayer p && p.connection.hasChannel(TYPE)) PacketDistributor.sendToPlayer(p, new ArrowMotion(arrow.getId(), arrow.getDeltaMovement()));
+        if (!(e.getEntity() instanceof ServerPlayer p) || !p.connection.hasChannel(TYPE)) return;
+        PacketDistributor.sendToPlayer(p, new ArrowMotion(arrow.getId(), arrow.position(), arrow.getDeltaMovement()));
     }
 
     public static void handle(ArrowMotion m, IPayloadContext ctx) {
         if (ctx.player().level().getEntity(m.arrow) instanceof AbstractArrow arrow) m.apply(arrow);
     }
 
-    /** The client's {@code arrow} flies as the server's does. */
+    /** The client's {@code arrow} is where the server's is and flies as it does. */
     public void apply(AbstractArrow arrow) {
+        arrow.setPos(at);
         arrow.shoot(motion.x, motion.y, motion.z, (float) motion.length(), 0); // turns it too: vanilla turned it by the cut motion
+        arrow.setOldPosAndRot();
         arrow.setData(FLEW, motion);
     }
 
