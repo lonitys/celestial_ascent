@@ -72,6 +72,12 @@ public class CelestialCrossbowItem extends CrossbowItem implements CelestialWeap
         return super.isRepairable(stack) && stack.isDamageableItem() && BuildGuards.repairable(stack);
     }
 
+    /** The hand dips for another weapon only, not for each point of durability or a component that changes while it loads. */
+    @Override
+    public boolean shouldCauseReequipAnimation(ItemStack before, ItemStack now, boolean slotChanged) {
+        return slotChanged || !ItemStack.isSameItem(before, now);
+    }
+
     /** The loaded bolt right under the name, as vanilla shows it, then the weapon's own lines. */
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lines, TooltipFlag flag) {

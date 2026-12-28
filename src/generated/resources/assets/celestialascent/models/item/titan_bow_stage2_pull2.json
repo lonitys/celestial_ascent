@@ -1,0 +1,33 @@
+{
+  "base": {
+    "parent": "celestialascent:item/weapon3d/titan_bow/2_pull2",
+    "children": {
+      "body": {
+        "parent": "celestialascent:item/weapon3d/titan_bow/2_pull2"
+      },
+      "glow": {
+        "parent": "celestialascent:item/weapon3d/titan_bow/2_pull2_glow",
+        "render_type": "neoforge:item_unlit"
+      }
+    },
+    "item_render_order": [
+      "body",
+      "glow"
+    ],
+    "loader": "neoforge:composite"
+  },
+  "gui_light": "front",
+  "loader": "neoforge:separate_transforms",
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "celestialascent:item/weapons/titan_bow_2",
+        "layer1": "celestialascent:item/weapons/titan_bow_gem_2"
+      }
+    }
+  },
+  "textures": {
+    "particle": "celestialascent:item/weapon3d/titan_bow_2"
+  }
+}

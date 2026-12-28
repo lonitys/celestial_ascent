@@ -1,0 +1,33 @@
+{
+  "base": {
+    "parent": "celestialascent:item/weapon3d/titan_crossbow/5_arrow",
+    "children": {
+      "body": {
+        "parent": "celestialascent:item/weapon3d/titan_crossbow/5_arrow"
+      },
+      "glow": {
+        "parent": "celestialascent:item/weapon3d/titan_crossbow/5_arrow_glow",
+        "render_type": "neoforge:item_unlit"
+      }
+    },
+    "item_render_order": [
+      "body",
+      "glow"
+    ],
+    "loader": "neoforge:composite"
+  },
+  "gui_light": "front",
+  "loader": "neoforge:separate_transforms",
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "celestialascent:item/weapons/titan_crossbow_5_arrow",
+        "layer1": "celestialascent:item/weapons/titan_crossbow_gem_5_arrow"
+      }
+    }
+  },
+  "textures": {
+    "particle": "celestialascent:item/weapon3d/titan_crossbow_5"
+  }
+}

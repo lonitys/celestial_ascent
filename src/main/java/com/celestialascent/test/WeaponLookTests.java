@@ -1,6 +1,7 @@
 package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.evolution.Stages;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.Weapons;
@@ -12,6 +13,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -21,12 +23,23 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.TreeSet;
+import java.util.function.BiConsumer;
+import java.util.stream.Stream;
 
-/** The weapons' look at stages IV and V (spec §1.6): a sprite per stage, the titan blades' gem layers, the models' overrides. */
+/**
+ * The weapons' look at every stage: the melee weapons' sprites, the titan blades' gem layers and the models' overrides (spec
+ * §1.6), and the bows' and crossbows' 3D models, icons and draws.
+ */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class WeaponLookTests {
@@ -41,21 +54,15 @@ public final class WeaponLookTests {
      * match wins), each with its stage's model, which draws that stage's own sprite (and gem layer); stage I is the base
      * model's. Stages IV and V each add something: a weapon's look (its layers together) differs from the stage before.
      * Stage III's features stay: the Stellar sword's stage III star is still drawn at stages IV and V, where it lies on the
-     * glowing edge line in the set's gold. The ten bows and crossbows look like vanilla's: their models have only that
-     * parent.
+     * glowing edge line in the set's gold.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
     public static void everyWeaponHasItsFiveSprites(GameTestHelper h) {
         List<String> problems = new ArrayList<>(), gems = new ArrayList<>();
-        int weapons = 0, ranged = 0;
+        int weapons = 0;
         for (Item item : Weapons.all()) {
             String id = BuiltInRegistries.ITEM.getKey(item).getPath();
-            WeaponKind kind = ((CelestialWeapon) item).kind();
-            if (kind.ranged()) {
-                CoreTests.eq(h, "{\"parent\":\"minecraft:item/" + kind.key + "\"}", json(h, ArmorLookTests.ASSETS + "models/item/" + id + ".json").toString(), id + "'s model");
-                ranged++;
-                continue;
-            }
+            if (((CelestialWeapon) item).kind().ranged()) continue;
             boolean gem = CelestialWeapon.infusable(new ItemStack(item));
             if (gem) gems.add(id);
             JsonObject model = json(h, ArmorLookTests.ASSETS + "models/item/" + id + ".json");
@@ -94,8 +101,219 @@ public final class WeaponLookTests {
         }
         CoreTests.eq(h, List.of(), problems, "the weapons' sprites and models");
         CoreTests.eq(h, 15, weapons, "the 15 melee weapons and tools");
+        h.succeed();
+    }
+
+    /** What a bow or crossbow is seen doing: its geometry's name for it, and the item properties at that moment. */
+    private record Shown(String state, float pulling, float pull, float charged) {}
+
+    /** On both sides of each of vanilla's marks (its bow.json and crossbow.json). */
+    private static final List<Shown> BOW = List.of(new Shown("idle", 0, 0, 0), new Shown("pull0", 1, 0, 0), new Shown("pull0", 1, 0.64f, 0),
+            new Shown("pull1", 1, 0.65f, 0), new Shown("pull1", 1, 0.89f, 0), new Shown("pull2", 1, 0.9f, 0), new Shown("pull2", 1, 1.5f, 0));
+    private static final List<Shown> CROSSBOW = List.of(new Shown("idle", 0, 0, 0), new Shown("pull0", 1, 0, 0), new Shown("pull0", 1, 0.57f, 0),
+            new Shown("pull1", 1, 0.58f, 0), new Shown("pull1", 1, 0.99f, 0), new Shown("pull2", 1, 1, 0), new Shown("arrow", 0, 0, 1));
+
+    private static List<Shown> shown(WeaponKind kind) {
+        return kind == WeaponKind.BOW ? BOW : CROSSBOW;
+    }
+
+    /**
+     * Each of the ten bows and crossbows shows, at each of the five stages and at each moment of its draw, that stage's own
+     * look: the last of its model's overrides that fits, as the game picks it. A look is the 3D geometry of its stage and
+     * draw, with what glows on it drawn without shade, and in the inventory the stage's 32 by 32 icon (a loaded crossbow's
+     * shows its bolt). An icon has a gem layer if the weapon takes an element, and only then. Each stage's icon differs from
+     * the stage before. A set with no geometry has vanilla's look: that parent alone.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
+    public static void everyBowAndCrossbowShowsItsStageAndDraw(GameTestHelper h) {
+        List<String> problems = new ArrayList<>();
+        int ranged = 0;
+        for (Item item : Weapons.all()) {
+            WeaponKind kind = ((CelestialWeapon) item).kind();
+            if (!kind.ranged()) continue;
+            ranged++;
+            String id = BuiltInRegistries.ITEM.getKey(item).getPath();
+            JsonObject model = json(h, ArmorLookTests.ASSETS + "models/item/" + id + ".json");
+            if (!Files.exists(assets("models", "item", "weapon3d", id))) {
+                CoreTests.eq(h, "{\"parent\":\"minecraft:item/" + kind.key + "\"}", model.toString(), id + "'s model");
+                continue;
+            }
+            boolean gem = CelestialWeapon.infusable(new ItemStack(item));
+            for (int st = 1; st <= Stages.MAX_STAGE; st++) {
+                for (Shown s : shown(kind)) {
+                    String where = id + " at stage " + st + ", " + s, name = picked(model, id, st, s);
+                    JsonObject look = json(h, ArmorLookTests.ASSETS + "models/item/" + name + ".json");
+                    String geometry = CelestialAscent.MODID + ":item/weapon3d/" + id + "/" + st + "_" + s.state();
+                    if (!inHand(geometry).equals(look.get("base"))) problems.add(where + ": " + name + " is not " + geometry + " in a hand");
+                    String icon = st + (s.state().equals("arrow") ? "_arrow" : "");
+                    JsonObject flat = look.getAsJsonObject("perspectives").getAsJsonObject("gui").getAsJsonObject("textures");
+                    if (!SPRITES.concat(id + "_" + icon).equals(texture(flat, "layer0"))) problems.add(where + ": layer0 is " + texture(flat, "layer0"));
+                    if (!Objects.equals(gem ? SPRITES.concat(id + "_gem_" + icon) : null, texture(flat, "layer1"))) problems.add(where + ": layer1 is " + texture(flat, "layer1"));
+                    for (JsonElement layer : flat.asMap().values()) {
+                        BufferedImage im = ArmorLookTests.png(h, file("textures", layer.getAsString(), ".png"));
+                        if (im.getWidth() != 32 || im.getHeight() != 32) problems.add(layer + ": not 32 by 32");
+                    }
+                }
+                if (st > 1 && Arrays.equals(look(h, id, st - 1, gem), look(h, id, st, gem))) problems.add(id + ": stage " + st + "'s icon looks like stage " + (st - 1) + "'s");
+            }
+        }
+        CoreTests.eq(h, List.of(), problems, "the bows' and crossbows' looks");
         CoreTests.eq(h, 10, ranged, "the ten bows and crossbows");
         h.succeed();
+    }
+
+    /** The model a bow or crossbow shows: of its overrides whose every value is reached the last, or its own (ItemOverrides). */
+    private static String picked(JsonObject model, String id, int stage, Shown s) {
+        Map<String, Float> now = Map.of(CelestialAscent.MODID + ":stage", (float) stage, "minecraft:pulling", s.pulling(), "minecraft:pull", s.pull(),
+                "minecraft:charged", s.charged());
+        String name = id;
+        for (JsonElement o : model.getAsJsonArray("overrides")) {
+            boolean fits = o.getAsJsonObject().getAsJsonObject("predicate").entrySet().stream()
+                    .allMatch(p -> now.getOrDefault(p.getKey(), Float.NEGATIVE_INFINITY) >= p.getValue().getAsFloat());
+            if (fits) name = o.getAsJsonObject().get("model").getAsString().replace(CelestialAscent.MODID + ":item/", "");
+        }
+        return name;
+    }
+
+    /** What a look's base must be: the geometry's display, its body, and what glows on it. */
+    private static JsonObject inHand(String geometry) {
+        return JsonParser.parseString("""
+                {"parent": "%1$s", "loader": "neoforge:composite", "item_render_order": ["body", "glow"],
+                 "children": {"body": {"parent": "%1$s"}, "glow": {"parent": "%1$s_glow", "render_type": "neoforge:item_unlit"}}}
+                """.formatted(geometry)).getAsJsonObject();
+    }
+
+    /**
+     * How many elements and faces a 3D weapon may have, what glows on it included (an element whose faces glow in part lies in
+     * both files and counts once). The last stage may have more.
+     */
+    static final int ELEMENTS = 125, FACES = 650, LAST_ELEMENTS = 140, LAST_FACES = 720;
+
+    /**
+     * Every geometry file of a 3D weapon (whatever lies in models/item/weapon3d) is one the game can load and keeps to the
+     * budget, and a weapon that has any has all: each stage, each draw, and for each what glows on it. A tinted face has the
+     * index the game tints (1), and there are some on every weapon that takes an element, on no other.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
+    public static void everyWeaponGeometryIsWholeAndWithinTheBudget(GameTestHelper h) {
+        List<String> problems = new ArrayList<>();
+        Set<String> want = new TreeSet<>(), tinted = new TreeSet<>(), takesElement = new TreeSet<>();
+        for (Item item : Weapons.all()) {
+            String id = BuiltInRegistries.ITEM.getKey(item).getPath();
+            if (!Files.exists(assets("models", "item", "weapon3d", id))) continue;
+            for (int st = 1; st <= Stages.MAX_STAGE; st++) {
+                for (Shown s : shown(((CelestialWeapon) item).kind())) {
+                    for (String part : List.of("", "_glow")) want.add(id + "/" + st + "_" + s.state() + part);
+                }
+            }
+            if (CelestialWeapon.infusable(new ItemStack(item))) takesElement.add(id);
+        }
+        Map<String, Set<String>> elements = new TreeMap<>();
+        Map<String, Integer> faces = new TreeMap<>();
+        Set<String> found = new TreeSet<>();
+        for (String path : files("models", "item", "weapon3d")) {
+            String name = path.replaceFirst("\\.json$", "");
+            found.add(name);
+            JsonObject model = json(h, ArmorLookTests.ASSETS + "models/item/weapon3d/" + path);
+            String whole = name.replaceFirst("_glow$", "");
+            for (JsonElement e : model.getAsJsonArray("elements")) {
+                JsonObject element = e.getAsJsonObject();
+                String wrong = wrong(element, model.getAsJsonObject("textures"), name.endsWith("_glow"));
+                if (wrong != null) problems.add(name + ": " + wrong + " in " + e);
+                elements.computeIfAbsent(whole, k -> new TreeSet<>()).add(element.get("from") + " " + element.get("to") + " " + element.get("rotation"));
+                faces.merge(whole, element.getAsJsonObject("faces").size(), Integer::sum);
+                if (element.getAsJsonObject("faces").asMap().values().stream().anyMatch(f -> f.getAsJsonObject().has("tintindex"))) tinted.add(whole.substring(0, whole.indexOf('/')));
+            }
+        }
+        elements.forEach((name, all) -> {
+            boolean last = name.contains("/" + Stages.MAX_STAGE + "_");
+            if (all.size() > (last ? LAST_ELEMENTS : ELEMENTS) || faces.get(name) > (last ? LAST_FACES : FACES)) problems.add(name + ": " + all.size() + " elements, " + faces.get(name) + " faces");
+        });
+        for (String name : want) if (!found.contains(name)) problems.add(name + ": missing");
+        for (String name : found) if (!want.contains(name)) problems.add(name + ": no weapon's");
+        CoreTests.eq(h, List.of(), problems, "the 3D weapons' geometry");
+        CoreTests.eq(h, takesElement, tinted, "the 3D weapons with tinted faces");
+        h.assertTrue(!found.isEmpty(), "there are 3D weapons");
+        h.succeed();
+    }
+
+    /** What the game would refuse, or draw wrongly, in an element of a geometry file, or null. */
+    private static String wrong(JsonObject element, JsonObject textures, boolean glow) {
+        for (int i = 0; i < 3; i++) {
+            float from = element.getAsJsonArray("from").get(i).getAsFloat(), to = element.getAsJsonArray("to").get(i).getAsFloat();
+            if (from < -16 || to > 32 || from > to) return "coordinates";
+        }
+        if (element.has("rotation")) {
+            JsonObject turn = element.getAsJsonObject("rotation");
+            float angle = Math.abs(turn.get("angle").getAsFloat());
+            if (angle != 0 && angle != 22.5f && angle != 45 || !List.of("x", "y", "z").contains(turn.get("axis").getAsString())) return "rotation";
+        }
+        if (glow != (element.has("light_emission") && element.get("light_emission").getAsInt() == 15)) return "light";
+        if (element.getAsJsonObject("faces").isEmpty()) return "no face";
+        for (JsonElement f : element.getAsJsonObject("faces").asMap().values()) {
+            JsonObject face = f.getAsJsonObject();
+            for (JsonElement uv : face.getAsJsonArray("uv")) if (uv.getAsFloat() < 0 || uv.getAsFloat() > 16) return "uv";
+            if (!textures.has(face.get("texture").getAsString().substring(1))) return "texture";
+            if (face.has("tintindex") && face.get("tintindex").getAsInt() != 1) return "tint";
+        }
+        return null;
+    }
+
+    /** Every model file of the mod names only models and textures of the mod's that exist (vanilla's are not looked for). */
+    @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
+    public static void everyModelNamesFilesThatExist(GameTestHelper h) {
+        Set<String> missing = new TreeSet<>();
+        int[] named = new int[1];
+        for (String path : files("models")) {
+            named(json(h, ArmorLookTests.ASSETS + "models/" + path), (folder, name) -> {
+                named[0]++;
+                String file = folder.equals("models") ? file(folder, name, ".json") : file(folder, name, ".png");
+                if (WeaponLookTests.class.getResource(file) == null) missing.add(path + ": " + file);
+            });
+        }
+        CoreTests.eq(h, Set.of(), missing, "files that a model names and that do not exist");
+        h.assertTrue(named[0] > 1000, "the models name " + named[0] + " models and textures");
+        h.succeed();
+    }
+
+    /** Every model and texture of the mod's that a model file names, at any depth: (models or textures, its name). */
+    private static void named(JsonElement in, BiConsumer<String, String> out) {
+        if (in.isJsonArray()) in.getAsJsonArray().forEach(e -> named(e, out));
+        if (!in.isJsonObject()) return;
+        for (var e : in.getAsJsonObject().entrySet()) {
+            boolean model = (e.getKey().equals("parent") || e.getKey().equals("model")) && e.getValue().isJsonPrimitive();
+            if (model && ours(e.getValue())) out.accept("models", e.getValue().getAsString());
+            if (e.getKey().equals("textures")) {
+                e.getValue().getAsJsonObject().asMap().values().stream().filter(WeaponLookTests::ours).forEach(t -> out.accept("textures", t.getAsString()));
+            } else {
+                named(e.getValue(), out);
+            }
+        }
+    }
+
+    private static boolean ours(JsonElement name) {
+        return name.getAsString().startsWith(CelestialAscent.MODID + ":");
+    }
+
+    /** The file of a model or texture of the mod's, by its full name. */
+    private static String file(String folder, String name, String type) {
+        return ArmorLookTests.ASSETS + folder + "/" + name.substring(name.indexOf(':') + 1) + type;
+    }
+
+    /** A file or folder of the mod's assets. */
+    private static Path assets(String... path) {
+        return ModList.get().getModFileById(CelestialAscent.MODID).getFile()
+                .findResource(Stream.concat(Stream.of("assets", CelestialAscent.MODID), Stream.of(path)).toArray(String[]::new));
+    }
+
+    /** Every file below a folder of the mod's assets, by its path from there. */
+    private static List<String> files(String... folder) {
+        Path root = assets(folder);
+        try (Stream<Path> all = Files.walk(root)) {
+            return all.filter(Files::isRegularFile).map(p -> root.relativize(p).toString().replace('\\', '/')).sorted().toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Where a weapon model's textures point: the weapon sprites' folder. */
@@ -122,10 +340,7 @@ public final class WeaponLookTests {
     /** A weapon's look at a stage: every pixel of its layers, one after the other. */
     static int[] look(GameTestHelper h, String id, int stage, boolean gem) {
         List<String> layers = layers(id, stage, gem);
-        int[] px = new int[16 * 16 * layers.size()];
-        for (int i = 0; i < layers.size(); i++) {
-            ArmorLookTests.png(h, ArmorLookTests.ASSETS + "textures/item/weapons/" + layers.get(i) + ".png").getRGB(0, 0, 16, 16, px, i * 256, 16);
-        }
-        return px;
+        return layers.stream().map(layer -> ArmorLookTests.png(h, ArmorLookTests.ASSETS + "textures/item/weapons/" + layer + ".png"))
+                .flatMapToInt(im -> Arrays.stream(im.getRGB(0, 0, im.getWidth(), im.getHeight(), null, 0, im.getWidth()))).toArray();
     }
 }
