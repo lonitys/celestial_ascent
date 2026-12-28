@@ -2,17 +2,29 @@ package com.celestialascent.test;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.evolution.Stages;
+import com.celestialascent.evolution.perk.PerkChoices;
+import com.celestialascent.evolution.perk.PerkOption;
+import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.evolution.socket.Sockets;
+import com.celestialascent.titans.Element;
+import com.celestialascent.titans.Titans;
 import com.celestialascent.weapons.CelestialWeapon;
+import com.celestialascent.weapons.Consumables;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.Weapons;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ChargedProjectiles;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -34,6 +46,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 /**
@@ -122,7 +135,8 @@ public final class WeaponLookTests {
      * look: the last of its model's overrides that fits, as the game picks it. A look is the 3D geometry of its stage and
      * draw, with what glows on it drawn without shade, and in the inventory the stage's 32 by 32 icon (a loaded crossbow's
      * shows its bolt). An icon has a gem layer if the weapon takes an element, and only then. Each stage's icon differs from
-     * the stage before. A set with no geometry has vanilla's look: that parent alone.
+     * the stage before, and a loaded crossbow's from the unloaded one's. A set with no geometry has vanilla's look: that parent
+     * alone.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
     public static void everyBowAndCrossbowShowsItsStageAndDraw(GameTestHelper h) {
@@ -143,7 +157,7 @@ public final class WeaponLookTests {
                 for (Shown s : shown(kind)) {
                     String where = id + " at stage " + st + ", " + s, name = picked(model, id, st, s);
                     JsonObject look = json(h, ArmorLookTests.ASSETS + "models/item/" + name + ".json");
-                    String geometry = CelestialAscent.MODID + ":item/weapon3d/" + id + "/" + st + "_" + s.state();
+                    String geometry = GEOMETRY + id + "/" + st + "_" + s.state();
                     if (!inHand(geometry).equals(look.get("base"))) problems.add(where + ": " + name + " is not " + geometry + " in a hand");
                     String icon = st + (s.state().equals("arrow") ? "_arrow" : "");
                     JsonObject flat = look.getAsJsonObject("perspectives").getAsJsonObject("gui").getAsJsonObject("textures");
@@ -155,6 +169,7 @@ public final class WeaponLookTests {
                     }
                 }
                 if (st > 1 && Arrays.equals(look(h, id, st - 1, gem), look(h, id, st, gem))) problems.add(id + ": stage " + st + "'s icon looks like stage " + (st - 1) + "'s");
+                if (kind == WeaponKind.CROSSBOW && Arrays.equals(look(h, id, st, gem), look(h, layers(id, st + "_arrow", gem)))) problems.add(id + ": stage " + st + "'s loaded icon looks unloaded");
             }
         }
         CoreTests.eq(h, List.of(), problems, "the bows' and crossbows' looks");
@@ -179,7 +194,7 @@ public final class WeaponLookTests {
     private static JsonObject inHand(String geometry) {
         return JsonParser.parseString("""
                 {"parent": "%1$s", "loader": "neoforge:composite", "item_render_order": ["body", "glow"],
-                 "children": {"body": {"parent": "%1$s"}, "glow": {"parent": "%1$s_glow", "render_type": "neoforge:item_unlit"}}}
+                 "children": {"body": {"parent": "%1$s"}, "glow": {"parent": "%1$s_glow", "render_type": "celestialascent:weapon_glow"}}}
                 """.formatted(geometry)).getAsJsonObject();
     }
 
@@ -189,33 +204,54 @@ public final class WeaponLookTests {
      */
     static final int ELEMENTS = 125, FACES = 650, LAST_ELEMENTS = 140, LAST_FACES = 720;
 
+    /** Wherever a 3D weapon is shown in 3D; in the inventory it is the flat icon. */
+    private static final Set<String> VIEWS = Set.of("thirdperson_righthand", "thirdperson_lefthand", "firstperson_righthand", "firstperson_lefthand",
+            "head", "ground", "fixed");
+
     /**
      * Every geometry file of a 3D weapon (whatever lies in models/item/weapon3d) is one the game can load and keeps to the
      * budget, and a weapon that has any has all: each stage, each draw, and for each what glows on it. A tinted face has the
-     * index the game tints (1), and there are some on every weapon that takes an element, on no other.
+     * index the game tints (1), and there are some on every weapon that takes an element, on no other. All files of a stage have
+     * the same pose for each view, and draw with that stage's own texture, 128 by 128 with something on it. Each draw's shape
+     * (body and glow together) differs from the draw before, and from the same draw a stage before.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
     public static void everyWeaponGeometryIsWholeAndWithinTheBudget(GameTestHelper h) {
         List<String> problems = new ArrayList<>();
         Set<String> want = new TreeSet<>(), tinted = new TreeSet<>(), takesElement = new TreeSet<>();
+        List<String[]> pairs = new ArrayList<>();
         for (Item item : Weapons.all()) {
             String id = BuiltInRegistries.ITEM.getKey(item).getPath();
             if (!Files.exists(assets("models", "item", "weapon3d", id))) continue;
+            List<String> states = shown(((CelestialWeapon) item).kind()).stream().map(Shown::state).distinct().toList();
             for (int st = 1; st <= Stages.MAX_STAGE; st++) {
-                for (Shown s : shown(((CelestialWeapon) item).kind())) {
-                    for (String part : List.of("", "_glow")) want.add(id + "/" + st + "_" + s.state() + part);
+                for (int i = 0; i < states.size(); i++) {
+                    String name = id + "/" + st + "_" + states.get(i);
+                    for (String part : List.of("", "_glow")) want.add(name + part);
+                    if (i > 0) pairs.add(new String[]{name, id + "/" + st + "_" + states.get(i - 1)});
+                    if (st > 1) pairs.add(new String[]{name, id + "/" + (st - 1) + "_" + states.get(i)});
                 }
+                BufferedImage im = ArmorLookTests.png(h, file("textures", GEOMETRY + id + "_" + st, ".png"));
+                if (im.getWidth() != 128 || im.getHeight() != 128) problems.add(id + "_" + st + ": its texture is not 128 by 128");
+                if (Arrays.stream(im.getRGB(0, 0, im.getWidth(), im.getHeight(), null, 0, im.getWidth())).allMatch(p -> p >>> 24 == 0)) problems.add(id + "_" + st + ": its texture is empty");
             }
             if (CelestialWeapon.infusable(new ItemStack(item))) takesElement.add(id);
         }
         Map<String, Set<String>> elements = new TreeMap<>();
         Map<String, Integer> faces = new TreeMap<>();
+        Map<String, JsonObject> poses = new TreeMap<>();
         Set<String> found = new TreeSet<>();
         for (String path : files("models", "item", "weapon3d")) {
             String name = path.replaceFirst("\\.json$", "");
             found.add(name);
             JsonObject model = json(h, ArmorLookTests.ASSETS + "models/item/weapon3d/" + path);
-            String whole = name.replaceFirst("_glow$", "");
+            String whole = name.replaceFirst("_glow$", ""), stage = whole.replaceFirst("_[^_]*$", "");
+            String views = views(model.getAsJsonObject("display"));
+            if (views != null) problems.add(name + ": " + views);
+            else if (!model.get("display").equals(poses.computeIfAbsent(stage, k -> model.getAsJsonObject("display")))) problems.add(name + ": not posed as its stage's other files");
+            for (var t : model.getAsJsonObject("textures").entrySet()) {
+                if (!t.getValue().getAsString().equals(GEOMETRY + stage.replace('/', '_'))) problems.add(name + ": " + t.getKey() + " is " + t.getValue());
+            }
             for (JsonElement e : model.getAsJsonArray("elements")) {
                 JsonObject element = e.getAsJsonObject();
                 String wrong = wrong(element, model.getAsJsonObject("textures"), name.endsWith("_glow"));
@@ -229,12 +265,28 @@ public final class WeaponLookTests {
             boolean last = name.contains("/" + Stages.MAX_STAGE + "_");
             if (all.size() > (last ? LAST_ELEMENTS : ELEMENTS) || faces.get(name) > (last ? LAST_FACES : FACES)) problems.add(name + ": " + all.size() + " elements, " + faces.get(name) + " faces");
         });
+        for (String[] p : pairs) {
+            if (elements.containsKey(p[0]) && elements.get(p[0]).equals(elements.get(p[1]))) problems.add(p[0] + ": the shape of " + p[1]);
+        }
         for (String name : want) if (!found.contains(name)) problems.add(name + ": missing");
         for (String name : found) if (!want.contains(name)) problems.add(name + ": no weapon's");
         CoreTests.eq(h, List.of(), problems, "the 3D weapons' geometry");
         CoreTests.eq(h, takesElement, tinted, "the 3D weapons with tinted faces");
         h.assertTrue(!found.isEmpty(), "there are 3D weapons");
         h.succeed();
+    }
+
+    /** What is wrong with a geometry file's poses (null: it has none), or null: one for each of the {@link #VIEWS}, none of size 0. */
+    private static String views(JsonObject display) {
+        if (display == null || !display.keySet().equals(VIEWS)) return "poses for " + (display == null ? "nothing" : display.keySet());
+        for (var view : display.entrySet()) {
+            JsonObject pose = view.getValue().getAsJsonObject();
+            for (String part : List.of("rotation", "translation", "scale")) {
+                if (!pose.has(part) || pose.getAsJsonArray(part).size() != 3) return view.getKey() + " has no " + part;
+            }
+            for (JsonElement scale : pose.getAsJsonArray("scale")) if (scale.getAsFloat() <= 0) return view.getKey() + " has scale " + scale;
+        }
+        return null;
     }
 
     /** What the game would refuse, or draw wrongly, in an element of a geometry file, or null. */
@@ -257,6 +309,61 @@ public final class WeaponLookTests {
             if (face.has("tintindex") && face.get("tintindex").getAsInt() != 1) return "tint";
         }
         return null;
+    }
+
+    /**
+     * The hand dips when another weapon comes into it, one of the same kind at another stage or of another element too: their
+     * models look different, and without the dip one would turn into the other in the hand. It does not for what changes on a
+     * weapon while it is held, drawn or loaded; stage I is the same with its component and without.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
+    public static void theHandDipsForAnotherLookOnly(GameTestHelper h) {
+        Map<String, Consumer<ItemStack>> changes = Map.of("wear", s -> s.setDamageValue(s.getDamageValue() + 1), "a loaded bolt",
+                s -> s.set(DataComponents.CHARGED_PROJECTILES, ChargedProjectiles.of(new ItemStack(Items.ARROW))), "resonance", s -> s.set(Stages.RESONANCE.get(), 7),
+                "oil", s -> s.set(Consumables.OIL.get(), 1200L), "a perk", s -> s.set(Perks.PERKS.get(), new PerkChoices(PerkOption.A, PerkOption.NONE, PerkOption.NONE, PerkOption.NONE)),
+                "a socket", s -> s.set(Sockets.SOCKETS.get(), List.of(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "frost_titan"))),
+                "an enchantment's glint", s -> s.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true), "a name", s -> s.set(DataComponents.CUSTOM_NAME, Component.literal("Whisper")));
+        List<String> problems = new ArrayList<>();
+        int ranged = 0;
+        for (Item item : Weapons.all()) {
+            if (!((CelestialWeapon) item).kind().ranged()) continue;
+            ranged++;
+            boolean element = CelestialWeapon.infusable(new ItemStack(item));
+            if (dips(new ItemStack(item), look(item, 1, null))) problems.add(item + ": dips for stage I's component");
+            for (int st = 1; st <= Stages.MAX_STAGE; st++) {
+                ItemStack held = look(item, st, element ? Element.FROST : null);
+                String what = item + " at stage " + st;
+                if (dips(held, held.copy())) problems.add(what + ": dips for its own copy");
+                if (!held.getItem().shouldCauseReequipAnimation(held, held.copy(), true)) problems.add(what + ": no dip for another slot");
+                changes.forEach((name, change) -> {
+                    ItemStack now = held.copy();
+                    change.accept(now);
+                    h.assertTrue(!ItemStack.matches(held, now), what + ": " + name + " changes it");
+                    if (dips(held, now)) problems.add(what + ": dips for " + name);
+                });
+                for (int other = 1; other <= Stages.MAX_STAGE; other++) {
+                    if (other != st && !dips(held, look(item, other, element ? Element.FROST : null))) problems.add(what + ": no dip for stage " + other);
+                }
+                if (element && (!dips(held, look(item, st, Element.MAGMA)) || !dips(held, look(item, st, null)))) problems.add(what + ": no dip for another element, or none");
+                for (Item other : Weapons.all()) {
+                    if (other != item && !dips(look(item, st, null), look(other, st, null))) problems.add(what + ": no dip for " + other);
+                }
+            }
+        }
+        CoreTests.eq(h, List.of(), problems, "when the hand dips");
+        CoreTests.eq(h, 10, ranged, "the ten bows and crossbows");
+        h.succeed();
+    }
+
+    private static boolean dips(ItemStack before, ItemStack now) {
+        return before.getItem().shouldCauseReequipAnimation(before, now, false);
+    }
+
+    private static ItemStack look(Item item, int stage, Element element) {
+        ItemStack s = new ItemStack(item);
+        s.set(Stages.STAGE.get(), stage);
+        if (element != null) s.set(Titans.ELEMENT.get(), element);
+        return s;
     }
 
     /** Every model file of the mod names only models and textures of the mod's that exist (vanilla's are not looked for). */
@@ -318,6 +425,8 @@ public final class WeaponLookTests {
 
     /** Where a weapon model's textures point: the weapon sprites' folder. */
     static final String SPRITES = CelestialAscent.MODID + ":item/weapons/";
+    /** Where a 3D weapon's geometry points for its texture, and its item model for its geometry. */
+    private static final String GEOMETRY = CelestialAscent.MODID + ":item/weapon3d/";
 
     static JsonObject json(GameTestHelper h, String path) {
         try (InputStream in = ArmorLookTests.open(h, path)) {
@@ -334,12 +443,20 @@ public final class WeaponLookTests {
 
     /** A weapon's sprites at a stage: its own, and its gem layer for the two that have one. */
     static List<String> layers(String id, int stage, boolean gem) {
-        return gem ? List.of(id + "_" + stage, id + "_gem_" + stage) : List.of(id + "_" + stage);
+        return layers(id, String.valueOf(stage), gem);
+    }
+
+    /** The same by the sprites' name ending: the stage, for a loaded crossbow with {@code _arrow}. */
+    private static List<String> layers(String id, String ending, boolean gem) {
+        return gem ? List.of(id + "_" + ending, id + "_gem_" + ending) : List.of(id + "_" + ending);
     }
 
     /** A weapon's look at a stage: every pixel of its layers, one after the other. */
     static int[] look(GameTestHelper h, String id, int stage, boolean gem) {
-        List<String> layers = layers(id, stage, gem);
+        return look(h, layers(id, stage, gem));
+    }
+
+    private static int[] look(GameTestHelper h, List<String> layers) {
         return layers.stream().map(layer -> ArmorLookTests.png(h, ArmorLookTests.ASSETS + "textures/item/weapons/" + layer + ".png"))
                 .flatMapToInt(im -> Arrays.stream(im.getRGB(0, 0, im.getWidth(), im.getHeight(), null, 0, im.getWidth()))).toArray();
     }

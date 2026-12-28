@@ -73,23 +73,31 @@ public class ItemModelGen extends ItemModelProvider {
 
     /**
      * A bow or crossbow: one 3D look for each stage and draw state (models/item/weapon3d, tools/art/weapons3d/build.py), picked
-     * by the item properties in one flat list, as an override's own overrides are never asked. A set that has none drawn takes
-     * vanilla's idle look; a stage that has none, the stage before it.
+     * by the item properties in one flat list, as an override's own overrides are never asked. A weapon that has none of these
+     * files takes vanilla's idle look (until every set has its own); one that has some but not all stops the run.
      */
     private void ranged(String id, com.celestialascent.weapons.WeaponKind kind) {
-        java.util.List<Integer> drawn = java.util.stream.IntStream.rangeClosed(1, com.celestialascent.evolution.Stages.MAX_STAGE)
-                .filter(st -> existingFileHelper.exists(modLoc("item/weapon3d/" + id + "/" + st + "_idle"), net.minecraft.server.packs.PackType.CLIENT_RESOURCES, ".json", "models"))
-                .boxed().toList();
-        if (drawn.isEmpty()) {
+        java.util.List<Draw> draws = kind == com.celestialascent.weapons.WeaponKind.BOW ? BOW : CROSSBOW;
+        java.util.List<String> files = new java.util.ArrayList<>();
+        for (int st = 1; st <= com.celestialascent.evolution.Stages.MAX_STAGE; st++) {
+            for (String part : new String[]{"", "_glow"}) {
+                files.add(st + "_idle" + part);
+                for (Draw d : draws) files.add(st + "_" + d.state() + part);
+            }
+        }
+        java.util.List<String> missing = files.stream().filter(f -> !existingFileHelper.exists(modLoc("item/weapon3d/" + id + "/" + f),
+                net.minecraft.server.packs.PackType.CLIENT_RESOURCES, ".json", "models")).toList();
+        if (missing.size() == files.size()) {
             withExistingParent(id, mcLoc("item/" + kind.key));
             return;
         }
-        var base = look(id, id, drawn.getFirst(), "idle");
-        for (int st : drawn) {
-            boolean first = st == drawn.getFirst();
+        if (!missing.isEmpty()) throw new IllegalStateException(id + " has a 3D look, but not all of it. Missing in models/item/weapon3d/" + id + ": " + missing);
+        var base = look(id, id, 1, "idle");
+        for (int st = 1; st <= com.celestialascent.evolution.Stages.MAX_STAGE; st++) {
+            boolean first = st == 1;
             String name = first ? id : id + "_stage" + st;
             if (!first) base.override().predicate(STAGE, st).model(look(name, id, st, "idle")).end();
-            for (Draw d : kind == com.celestialascent.weapons.WeaponKind.BOW ? BOW : CROSSBOW) {
+            for (Draw d : draws) {
                 var o = base.override();
                 if (!first) o.predicate(STAGE, st);
                 o.predicate(mcLoc(d.property()), 1);
@@ -101,7 +109,8 @@ public class ItemModelGen extends ItemModelProvider {
 
     /**
      * One look: in a hand, a frame and on the ground the body and what glows on it (without the light by direction, which would
-     * leave its sides dark), in the inventory the flat icon (a loaded crossbow's shows its bolt).
+     * leave its sides dark, and through a shader pack's own shader: client.WeaponGlow), in the inventory the flat icon (a loaded
+     * crossbow's shows its bolt).
      */
     private net.neoforged.neoforge.client.model.generators.ItemModelBuilder look(String name, String id, int st, String state) {
         String geometry = "item/weapon3d/" + id + "/" + st + "_" + state;
@@ -109,7 +118,7 @@ public class ItemModelGen extends ItemModelProvider {
         var body = getExistingFile(modLoc(geometry));
         var in3d = nested().parent(body).customLoader(net.neoforged.neoforge.client.model.generators.loaders.CompositeModelBuilder::begin)
                 .child("body", nested().parent(body))
-                .child("glow", nested().parent(getExistingFile(modLoc(geometry + "_glow"))).renderType("neoforge:item_unlit")).end();
+                .child("glow", nested().parent(getExistingFile(modLoc(geometry + "_glow"))).renderType(modLoc("weapon_glow"))).end();
         var flat = nested().parent(getExistingFile(mcLoc("item/generated"))).texture("layer0", modLoc("item/weapons/" + id + "_" + icon));
         if (existingFileHelper.exists(modLoc("item/weapons/" + id + "_gem_" + icon), TEXTURE)) flat.texture("layer1", modLoc("item/weapons/" + id + "_gem_" + icon));
         return getBuilder(name).guiLight(net.minecraft.client.renderer.block.model.BlockModel.GuiLight.FRONT)
