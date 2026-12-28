@@ -1,6 +1,7 @@
 package com.celestialascent.boss;
 
 import com.celestialascent.evolution.perk.BootsPerks;
+import com.celestialascent.evolution.perk.BowPerks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.Registries;
@@ -142,13 +143,13 @@ public final class SafePush {
 
     /**
      * The gravity that brings {@code e} down: its gravity attribute's. A player Air Step holds up for a moment
-     * (BootsPerks.hovers) has none, but every push or hit ends the hover (ruling B.31), so it is judged by the gravity it
-     * falls with then. With none its flight would never come down, and a push would pass that lands it in the gap it hovers
-     * over, for ground far behind it. Of a hovering player only the attribute's base value counts: no other modifier on it,
-     * and not the no-gravity flag.
+     * (BootsPerks.hovers) has none, and one who glides with Skyhunter (BowPerks.glides) a fifth, but every push or hit ends
+     * both (ruling B.31), so it is judged by the gravity it falls with then. With none its flight would never come down, and
+     * a push would pass that lands it in the gap it hovers over, for ground far behind it. Of such a player only the
+     * attribute's base value counts: no other modifier on it, and not the no-gravity flag.
      */
     public static double gravity(LivingEntity e) {
-        return BootsPerks.hovers(e) ? e.getAttributeBaseValue(Attributes.GRAVITY) : e.getGravity();
+        return BootsPerks.hovers(e) || BowPerks.glides(e) ? e.getAttributeBaseValue(Attributes.GRAVITY) : e.getGravity();
     }
 
     /** Share of its horizontal speed {@code e} keeps a tick on the block at {@code below}: that block's friction, times 0.91. */

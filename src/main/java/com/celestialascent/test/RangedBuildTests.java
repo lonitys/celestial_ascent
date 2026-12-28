@@ -1175,13 +1175,14 @@ public final class RangedBuildTests {
             for (WeaponKind kind : RANGED) {
                 List<Component> lines = new ArrayList<>();
                 BuildTooltip.append(BuildTestKit.sockets(BuildTestKit.at(RangedItemTests.item(SetId.TITAN, kind), 5), "ender_colossus", "frost_titan"), lines);
-                CoreTests.eq(h, 3, lines.size(), kind.key + ": two powers and an empty socket: " + lines);
+                CoreTests.eq(h, 4, lines.size(), kind.key + ": the open picks, two powers and an empty socket: " + lines);
+                h.assertTrue(keys(lines.remove(0)).contains("tooltip.celestialascent.perk.empty_many"), kind.key + ": the open picks first");
                 h.assertTrue(keys(lines.get(0)).contains(PowerId.ENDER_COLOSSUS_WEAPON.rangedLineKey()) && !keys(lines.get(0)).contains(PowerId.ENDER_COLOSSUS_WEAPON.lineKey()), kind.key + ": the arrow's speed: " + lines.get(0));
                 h.assertTrue(keys(lines.get(1)).contains(PowerId.FROST_TITAN_WEAPON.lineKey()), kind.key + ": the Frost Titan's: " + lines.get(1));
                 h.assertTrue(keys(lines.get(2)).contains("tooltip.celestialascent.socket.empty"), kind.key + ": " + lines.get(2));
                 lines.clear();
                 BuildTooltip.append(BuildTestKit.at(RangedItemTests.item(SetId.TITAN, kind), 2), lines);
-                CoreTests.eq(h, List.of(), lines, kind.key + " at stage II: no socket yet");
+                CoreTests.eq(h, List.of("tooltip.celestialascent.perk.empty"), lines.stream().flatMap(l -> keys(l).stream()).toList(), kind.key + " at stage II: no socket yet, one open pick");
                 ItemStack four = weapon(kind, "frost_titan", "frost_titan", "frost_titan");
                 BuildTestKit.hold(p, four);
                 CoreTests.eq(h, List.of(), BuildTooltip.overCap(p, four), kind.key + ": three copies are none too many");

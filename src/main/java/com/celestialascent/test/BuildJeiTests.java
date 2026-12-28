@@ -10,7 +10,6 @@ import com.celestialascent.evolution.Numerals;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.evolution.socket.PowerId;
-import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.Weapons;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -43,9 +42,9 @@ public final class BuildJeiTests {
      * Decision J.4: the Sockets pages are the 11 ladder bosses' armour powers in BossReference.BOSSES order; on each, in
      * English and German, the boss's name fits beside the slot and the small text (its armour power, its weapon power, that
      * one's own line for a bow or crossbow where it has one, the note, wrapped as Font.split wraps) ends inside the page
-     * (SocketsLayout). Every evolving armour piece and weapon (but the bows and crossbows, which have no perks) has exactly one
-     * kind's perk page: its first line the kind's own key, an empty row, then the kind's 8 perks in stage order, each its
-     * numeral, its name key and its text key. Every key in both languages with the same arguments.
+     * (SocketsLayout). Every evolving armour piece and weapon has exactly one kind's perk page: its first line the kind's own
+     * key, an empty row, then the kind's 8 perks in stage order, each its numeral, its name key and its text key. Every key in
+     * both languages with the same arguments.
      */
     @GameTest(template = CoreTests.FLOOR, batch = JEI)
     public static void jeiSocketPagesFitAndPerkPagesListEveryPerk(GameTestHelper h) {
@@ -102,8 +101,7 @@ public final class BuildJeiTests {
                 CoreTests.eq(h, ids.get(i).descKey(), ((TranslatableContents) ((Component) args[2]).getContents()).getKey(), ids.get(i) + "'s text key");
             }
         }
-        long weapons = Weapons.all().stream().filter(i -> !(((CelestialWeapon) i).kind().ranged())).count();
-        CoreTests.eq(h, ArmorStages.pieces().size() + (int) weapons, paged.size(), "every evolving piece and weapon with perks has its kind's page");
+        CoreTests.eq(h, ArmorStages.pieces().size() + Weapons.all().size(), paged.size(), "every evolving piece and weapon has its kind's page");
         h.succeed();
     }
 

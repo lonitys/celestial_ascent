@@ -605,8 +605,8 @@ public final class WeaponPowerTests {
 
     /**
      * Ender Colossus (decisions F, B.4, B.5): +0.5 attack reach a copy as the main hand's item modifier, one for
-     * all its copies (an item-kind id), three: +1.5, one taken out: +1; nothing from the off hand; on armour its splitter is the dodge and no reach. Ten
-     * weapon powers have hooks; the Colossus's is the table's modifier.
+     * all its copies (an item-kind id), three: +1.5, one taken out: +1; nothing from the off hand; on armour its splitter is the dodge and no reach. Every
+     * weapon power has hooks; the Colossus's is a bow's, a sword has the table's modifier.
      */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
     public static void colossusWeaponAddsReach(GameTestHelper h) {
@@ -643,9 +643,7 @@ public final class WeaponPowerTests {
             CoreTests.eq(h, 0, Build.of(p).copies(PowerId.ENDER_COLOSSUS_WEAPON), "not the weapon power");
             Set<PowerId> hooked = EnumSet.noneOf(PowerId.class);
             for (PowerId id : PowerId.of(PowerId.Side.WEAPON)) if (Parts.hasBehaviour(id)) hooked.add(id);
-            Set<PowerId> all = EnumSet.copyOf(PowerId.of(PowerId.Side.WEAPON));
-            all.remove(PowerId.ENDER_COLOSSUS_WEAPON);
-            CoreTests.eq(h, all, hooked, "every weapon power but the Colossus's has hooks");
+            CoreTests.eq(h, EnumSet.copyOf(PowerId.of(PowerId.Side.WEAPON)), hooked, "every weapon power has hooks, the Colossus's for a bow");
         } finally {
             CoreTests.removePlayers(h, p);
         }

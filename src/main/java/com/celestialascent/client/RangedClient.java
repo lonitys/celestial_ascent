@@ -12,7 +12,7 @@ import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 public final class RangedClient {
     private RangedClient() {}
 
-    /** Drawing a bow of ours leaves 60 % of the walking speed: the input grows here, right before vanilla takes 0.2 of it. */
+    /** Drawing a bow of ours leaves 60 % of the walking speed, all of it with Light Step: here the input grows, before vanilla takes 0.2 of it. */
     @SubscribeEvent
     public static void walkWhileDrawing(MovementInputUpdateEvent e) {
         float factor = RangedValues.walkFactor(e.getEntity(), e.getInput().leftImpulse, e.getInput().forwardImpulse);

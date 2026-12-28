@@ -881,6 +881,14 @@ public final class GuideChapters {
                     .p("perks.multitool.list",
                             BuildTexts.list(PerkKind.MULTITOOL, BuildTexts.EN), BuildTexts.list(PerkKind.MULTITOOL, BuildTexts.DE),
                             perks(PerkKind.MULTITOOL))
+                    .h("perks.bow", "Bow", "Bogen")
+                    .p("perks.bow.list",
+                            BuildTexts.list(PerkKind.BOW, BuildTexts.EN), BuildTexts.list(PerkKind.BOW, BuildTexts.DE),
+                            perks(PerkKind.BOW))
+                    .h("perks.crossbow", "Crossbow", "Armbrust")
+                    .p("perks.crossbow.list",
+                            BuildTexts.list(PerkKind.CROSSBOW, BuildTexts.EN), BuildTexts.list(PerkKind.CROSSBOW, BuildTexts.DE),
+                            perks(PerkKind.CROSSBOW))
                     .tip("perks.lumberjack",
                             "Lumberjack fells only what grew: with planks, doors, fences, glass, wall torches, lanterns or the like right beside its logs, a trunk counts as built, and Lumberjack leaves it alone. Torches standing on the ground don't matter.",
                             "Der Perk Baumfäller fällt nur, was gewachsen ist: Stehen Bretter, Türen, Zäune, Glas, Wandfackeln, Laternen oder Ähnliches direkt neben seinen Stämmen, gilt ein Baum als gebaut, und der Perk lässt ihn stehen. Fackeln, die auf dem Boden stehen, stören nicht.")

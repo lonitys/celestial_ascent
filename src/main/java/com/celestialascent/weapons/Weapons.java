@@ -13,6 +13,7 @@ import com.celestialascent.evolution.Stages;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
+import com.celestialascent.weapons.ranged.ArrowMotion;
 import com.celestialascent.weapons.ranged.CelestialBowItem;
 import com.celestialascent.weapons.ranged.CelestialCrossbowItem;
 import com.celestialascent.weapons.ranged.Shot;
@@ -223,6 +224,7 @@ public final class Weapons {
 
     public static void init() {
         Shot.init();
+        ArrowMotion.init();
         // Weapons are made at stations and take their EMC from those recipes (see compat.Emc), so no fixed values here.
     }
 }

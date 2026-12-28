@@ -3,12 +3,15 @@ package com.celestialascent.weapons.ranged;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.evolution.StageValues;
+import com.celestialascent.evolution.perk.PerkId;
+import com.celestialascent.evolution.perk.Perks;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.WeaponTier;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -45,7 +48,10 @@ public final class RangedValues {
     private static final int DRAW = 20, VANILLA_LOAD = 25, LOAD = 30;
     /** Seconds vanilla's load takes before the enchantments (CrossbowItem.getChargeDuration). */
     private static final float VANILLA_LOAD_SECONDS = VANILLA_LOAD / 20f;
-    /** The part of the walking speed a drawn bow of ours leaves; vanilla leaves 0.2 to anyone who uses an item (LocalPlayer.aiStep). */
+    /**
+     * The part of the walking speed a drawn bow of ours leaves, without Light Step; vanilla leaves 0.2 to anyone who uses an
+     * item (LocalPlayer.aiStep).
+     */
     private static final float DRAW_WALK = 0.6f, USE_WALK = 0.2f;
 
     /**
@@ -121,13 +127,14 @@ public final class RangedValues {
 
     /**
      * What a player's walking input ({@code left}, {@code forward}) is multiplied by before vanilla slows it for using an item:
-     * while they draw a bow of ours, so that 60 % of the speed is left, not 20 %, in every direction: vanilla shortens an
-     * input that is longer than 1, as a diagonal one, only after it slowed it, so here it counts as 1 long at most. 1 for a
-     * rider, whose input vanilla does not slow, and for anyone else.
+     * while they draw a bow of ours, so that 60 % of the speed is left, not 20 %, or all of it if the bow is in the main hand
+     * and has Light Step, in every direction: vanilla shortens an input that is longer than 1, as a diagonal one, only after it
+     * slowed it, so here it counts as 1 long at most. 1 for a rider, whose input vanilla does not slow, and for anyone else.
      */
     public static float walkFactor(LivingEntity e, float left, float forward) {
         if (!e.isUsingItem() || e.isPassenger() || !(e.getUseItem().getItem() instanceof CelestialBowItem)) return 1;
-        return DRAW_WALK / USE_WALK / Math.max(1, (float) Mth.length(left, forward));
+        boolean light = e.getUsedItemHand() == InteractionHand.MAIN_HAND && Perks.reachedPerks(e.getUseItem()).contains(PerkId.LIGHT_STEP);
+        return (light ? 1 : DRAW_WALK) / USE_WALK / Math.max(1, (float) Mth.length(left, forward));
     }
 
     /** How many sword hits' damage a full shot of the kind deals: what a sword's bonus is multiplied by for an arrow or a bolt. */

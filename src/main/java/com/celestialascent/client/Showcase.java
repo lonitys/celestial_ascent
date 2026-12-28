@@ -10290,6 +10290,8 @@ public final class Showcase {
             case SWORD -> c2Imperial(com.celestialascent.weapons.WeaponKind.SWORD);
             case BATTLEAXE -> c2Imperial(com.celestialascent.weapons.WeaponKind.BATTLEAXE);
             case MULTITOOL -> c2Imperial(com.celestialascent.weapons.WeaponKind.MULTITOOL);
+            case BOW -> c2Imperial(com.celestialascent.weapons.WeaponKind.BOW);
+            case CROSSBOW -> c2Imperial(com.celestialascent.weapons.WeaponKind.CROSSBOW);
         };
     }
 

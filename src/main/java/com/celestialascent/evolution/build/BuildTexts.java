@@ -94,6 +94,8 @@ public final class BuildTexts {
         kind(PerkKind.SWORD, "Sword", "Schwert");
         kind(PerkKind.BATTLEAXE, "Battleaxe", "Kampfaxt");
         kind(PerkKind.MULTITOOL, "Multitool", "Multiwerkzeug");
+        kind(PerkKind.BOW, "Bow", "Bogen");
+        kind(PerkKind.CROSSBOW, "Crossbow", "Armbrust");
 
         // ---- the perks (spec §3.2; the names are final)
         perk(PerkId.HUNTERS_SIGHT, "Hunter's Sight", "Monsters under your crosshair within 32 blocks glow for you for 5 s",
@@ -214,6 +216,40 @@ public final class BuildTexts {
                 "Adernfinder", "Ein abgebautes Erz baut die ganze Ader ab (bis zu 16 Blöcke)");
         perk(PerkId.MAGNET, "Magnet", "Drops and experience come straight to you; loose items and experience within 6 blocks fly to you",
                 "Magnet", "Beute und Erfahrung kommen direkt zu dir; lose Gegenstände und Erfahrung im Umkreis von 6 Blöcken fliegen zu dir");
+
+        perk(PerkId.TAUT_STRING, "Taut String", "+5%% damage",
+                "Straffe Sehne", "+5 %% Schaden");
+        perk(PerkId.LIGHT_STEP, "Light Step", "You walk at full speed while drawing the bow",
+                "Leichter Schritt", "Du gehst mit vollem Tempo, während du den Bogen spannst");
+        perk(PerkId.EAGLE_EYE, "Eagle Eye", "+1%% damage for each block between you and the target (at most +15%%)",
+                "Adlerauge", "+1 %% Schaden für jeden Block zwischen dir und dem Ziel (höchstens +15 %%)");
+        perk(PerkId.SWIFT_ESCAPE, "Swift Escape", "A hit gives you +15%% speed for 2 s",
+                "Rückzug", "Ein Treffer gibt dir +15 %% Tempo für 2 s");
+        perk(PerkId.VOLLEY, "Volley", "Every 4th full shot sends two more arrows to the left and right (50%% of the damage each)",
+                "Salve", "Jeder 4. voll gespannte Schuss schickt zwei weitere Pfeile nach links und rechts (je 50 %% des Schadens)");
+        perk(PerkId.GALE_ARROW, "Gale Arrow", "Your arrows fly 50%% faster",
+                "Windpfeil", "Deine Pfeile fliegen 50 %% schneller");
+        perk(PerkId.COMET_ARROW, "Comet Arrow", "Every 5th hit with a full shot bursts: 60%% of its damage to the other monsters within 3 blocks",
+                "Kometenpfeil", "Jeder 5. Treffer mit voll gespanntem Bogen explodiert: 60 %% seines Schadens an die anderen Monster im Umkreis von 3 Blöcken");
+        perk(PerkId.SKYHUNTER, "Skyhunter", "You fall slowly while drawing the bow in the air (up to 2 s)",
+                "Himmelsjäger", "Du fällst langsam, während du den Bogen in der Luft spannst (bis zu 2 s)");
+
+        perk(PerkId.HEAVY_BOLT, "Heavy Bolt", "+5%% damage",
+                "Schwerer Bolzen", "+5 %% Schaden");
+        perk(PerkId.QUICK_CRANK, "Quick Crank", "The crossbow loads 5%% faster",
+                "Schnelle Kurbel", "Die Armbrust lädt 5 %% schneller");
+        perk(PerkId.ARMOR_PIERCER, "Armor Piercer", "Bolts ignore 10%% of the target's armor (bosses: +10%% damage)",
+                "Panzerstecher", "Bolzen ignorieren 10 %% der Rüstung des Ziels (Bosse: +10 %% Schaden)");
+        perk(PerkId.NAIL_BOLT, "Nail Bolt", "Hits nail the target to the ground for 1 s, at most every 5 s (not bosses or players)",
+                "Nagelbolzen", "Treffer nageln das Ziel 1 s lang am Boden fest, höchstens alle 5 s (keine Bosse und Spieler)");
+        perk(PerkId.BLAST_BOLT, "Blast Bolt", "Every hit bursts: 35%% of its damage to the other monsters within 2.5 blocks",
+                "Sprengbolzen", "Jeder Treffer explodiert: 35 %% seines Schadens an die anderen Monster im Umkreis von 2,5 Blöcken");
+        perk(PerkId.RUNNING_RELOAD, "Running Reload", "You walk at full speed while loading the crossbow",
+                "Laufend laden", "Du gehst mit vollem Tempo, während du die Armbrust lädst");
+        perk(PerkId.SIEGE_BOLT, "Siege Bolt", "Bolts you shoot while sneaking deal 25%% more damage",
+                "Rammbolzen", "Bolzen, die du beim Schleichen verschießt, verursachen 25 %% mehr Schaden");
+        perk(PerkId.COVER, "Cover", "You take 20%% less damage while loading the crossbow",
+                "Deckung", "Du nimmst 20 %% weniger Schaden, während du die Armbrust lädst");
 
         // ---- the boss powers (spec §4.2): one socketed copy's line, English and German
         power(PowerId.FROST_TITAN_ARMOR, "Attackers are slowed for 1 s (not bosses)", "Angreifer werden 1 s lang verlangsamt (keine Bosse)");

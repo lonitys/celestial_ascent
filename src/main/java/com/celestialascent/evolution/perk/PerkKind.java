@@ -10,8 +10,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.Locale;
 
 /**
- * The seven kinds of gear with perks of their own, the same in every set (spec decision 4): the four armour pieces, worn,
- * and the three weapons, held in the main hand.
+ * The nine kinds of gear with perks of their own, the same in every set (spec decision 4): the four armour pieces, worn,
+ * and the five weapons, held in the main hand.
  */
 public enum PerkKind {
     HELMET(EquipmentSlot.HEAD),
@@ -20,7 +20,9 @@ public enum PerkKind {
     BOOTS(EquipmentSlot.FEET),
     SWORD(EquipmentSlot.MAINHAND),
     BATTLEAXE(EquipmentSlot.MAINHAND),
-    MULTITOOL(EquipmentSlot.MAINHAND);
+    MULTITOOL(EquipmentSlot.MAINHAND),
+    BOW(EquipmentSlot.MAINHAND),
+    CROSSBOW(EquipmentSlot.MAINHAND);
 
     private final EquipmentSlot slot;
 
@@ -28,7 +30,7 @@ public enum PerkKind {
         this.slot = slot;
     }
 
-    /** "helmet", ..., "multitool". */
+    /** "helmet", ..., "crossbow". */
     public String key() {
         return name().toLowerCase(Locale.ROOT);
     }
@@ -47,7 +49,7 @@ public enum PerkKind {
         return "perk.celestialascent.kind." + key();
     }
 
-    /** The kind of an evolving armour piece or weapon; null for a bow or crossbow, which have no perks, and anything else. */
+    /** The kind of an evolving armour piece or weapon; null for anything else. */
     public static @Nullable PerkKind of(Item item) {
         if (item instanceof CelestialArmorItem a) {
             return switch (a.getType()) {
@@ -63,7 +65,8 @@ public enum PerkKind {
                 case SWORD -> SWORD;
                 case BATTLEAXE -> BATTLEAXE;
                 case MULTITOOL -> MULTITOOL;
-                case BOW, CROSSBOW -> null;
+                case BOW -> BOW;
+                case CROSSBOW -> CROSSBOW;
             };
         }
         return null;

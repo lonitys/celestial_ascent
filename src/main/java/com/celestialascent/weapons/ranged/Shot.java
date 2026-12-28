@@ -158,6 +158,12 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
         return new Shot(power * RangedValues.VOLLEY, full, true, mainHand, sneaking, from, Optional.empty());
     }
 
+    /** Makes {@code arrow}, made with the weapon of {@code own}, one that Volley shoots beside it: {@link #volley}, from the same stack. */
+    void beside(AbstractArrow own, AbstractArrow arrow) {
+        volley().put(arrow);
+        arrow.setData(STACK, stack(own));
+    }
+
     /**
      * This shot once its own arrow has hit {@code target}: the first creature it hits stays its struck one. It has one main hit
      * there: where a bolt goes on into another part of the same creature (the Ender Dragon's), it is an extra one from then on.

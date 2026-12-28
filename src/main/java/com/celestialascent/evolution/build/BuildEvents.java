@@ -23,6 +23,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
 import net.neoforged.bus.api.EventPriority;
@@ -75,7 +76,7 @@ public final class BuildEvents {
      * The table's unconditional item modifiers (PerkId.itemModifier, PowerId.itemModifier) on the piece, in its kind's slot
      * group, under the build's ids: a perk's once, a weapon power's once, its copies summed (so the item's attribute lines
      * name it once, with the whole amount); a power's never on a bow or crossbow, where the one that has any is an arrow's
-     * speed (WeaponPowers.arrowSpeed). Both sides: the tooltip and the client's own attributes read them.
+     * speed ({@link #arrowSpeed}). Both sides: the tooltip and the client's own attributes read them.
      */
     @SubscribeEvent
     public static void itemAttributes(ItemAttributeModifierEvent e) {
@@ -221,6 +222,18 @@ public final class BuildEvents {
         if (p == null) return;
         Build b = Build.of(p, p.damageSources().arrow(arrow, p));
         if (!b.isEmpty()) b.forEach((h, n) -> h.shot(p, arrow, shot, n));
+    }
+
+    /**
+     * An arrow or bolt of ours has the velocity it leaves the weapon with: the parts' factors on it. Both items ask here, for
+     * every arrow of a shot, before the Ender Arrow. Its damage does not ask how fast it flies (ShotDamage).
+     */
+    public static void arrowSpeed(LivingEntity shooter, Projectile projectile) {
+        ServerPlayer p = Build.player(shooter);
+        if (p == null || !(projectile instanceof AbstractArrow arrow) || Shot.of(arrow) == null) return;
+        double[] f = {1};
+        Build.of(p, p.damageSources().arrow(arrow, p)).forEach((h, n) -> f[0] *= h.arrowSpeed(p, n));
+        if (f[0] != 1) arrow.setDeltaMovement(arrow.getDeltaMovement().scale(f[0]));
     }
 
     /**

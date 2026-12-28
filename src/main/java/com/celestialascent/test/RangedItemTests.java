@@ -12,6 +12,7 @@ import com.celestialascent.empire.Empire;
 import com.celestialascent.evolution.EvolutionCosts;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.build.BuildTooltip;
+import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.evolution.perk.PerkOption;
 import com.celestialascent.evolution.perk.Perks;
@@ -64,8 +65,11 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The ten bows and crossbows as items: what their set gives them, that they are no melee weapons, their tags and
@@ -454,31 +458,39 @@ public final class RangedItemTests {
     }
 
     /**
-     * A weapon without a perk kind copes everywhere the build asks for one: the station's stage-up runs without a pick (there
-     * is none to make), no build line and no second page in the tooltip at any stage, no perk page in JEI.
+     * A bow and a crossbow evolve as every weapon does: the station's stage-up waits for the pick of the stage it reaches and
+     * runs once it is made; a tooltip has a second page from stage II on, a loaded bolt still under the name; JEI's page of
+     * the kind lists the weapon of every set. A piece whose kind has no perks would wait for no pick.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ITEMS)
-    public static void aWeaponWithoutPerksCopes(GameTestHelper h) {
+    public static void aBowsStageUpWaitsForItsPick(GameTestHelper h) {
         ServerPlayer p = Bosses2Tests.survivalPlayer(h, new Vec3(4.5, 2, 4.5));
         StationBlockEntity be = StationTestKit.station(h, Empire.IMPERIAL_FORGE.get(), new BlockPos(2, 1, 2));
         try {
             for (WeaponKind kind : RANGED) {
                 Item item = item(SetId.IMPERIAL, kind);
-                h.assertTrue(PerkKind.of(item) == null, kind.key + ": no perks");
+                PerkKind perks = PerkKind.of(item);
+                CoreTests.eq(h, kind == WeaponKind.BOW ? PerkKind.BOW : PerkKind.CROSSBOW, perks, kind.key + "'s perks");
                 ItemStack base = EvolutionCosts.sample(item, null, 1);
                 List<StationRecipe.Mat> mats = EvolutionCosts.matsFor(base);
                 be.items.clearContent();
                 be.items.setItem(0, base);
                 for (int i = 0; i < mats.size(); i++) be.items.setItem(i + 1, mats.get(i).ingredient().getItems()[0].copyWithCount(mats.get(i).count()));
                 StationTestKit.runTicks(h, be, 1);
-                CoreTests.eq(h, StationBlockEntity.WAIT_NONE, be.waitReason(), kind.key + ": its stage-up waits for no pick");
+                CoreTests.eq(h, StationBlockEntity.WAIT_PICK, be.waitReason(), kind.key + ": its stage-up waits for its pick");
+                StationTestKit.runTicks(h, be, be.type.processTicks);
+                h.assertTrue(be.items.getItem(be.outputSlot()).isEmpty(), kind.key + ": and does not run");
+                Perks.set(base, 2, PerkOption.B);
+                StationTestKit.runTicks(h, be, 1);
+                CoreTests.eq(h, StationBlockEntity.WAIT_NONE, be.waitReason(), kind.key + ": picked, it waits no more");
                 StationTestKit.runTicks(h, be, be.type.processTicks);
                 ItemStack out = be.items.getItem(be.outputSlot());
                 h.assertTrue(out.is(item) && Stages.stage(out) == 2, kind.key + " evolved at the station: " + out);
+                CoreTests.eq(h, List.of(PerkId.of(perks, 2, PerkOption.B)), Perks.reachedPerks(out), kind.key + ": with the perk picked");
                 for (int stage = 1; stage <= 5; stage++) {
                     ItemStack s = BuildTestKit.at(item, stage);
                     if (kind == WeaponKind.CROSSBOW) s.set(DataComponents.CHARGED_PROJECTILES, bolts());
-                    h.assertFalse(BuildTooltip.paged(s), kind.key + " at stage " + stage + ": one page");
+                    CoreTests.eq(h, stage > 1, BuildTooltip.paged(s), kind.key + " at stage " + stage + ": a second page");
                     List<Component> lines = s.getTooltipLines(Item.TooltipContext.of(h.getLevel()), p, TooltipFlag.NORMAL);
                     h.assertTrue(lines.size() > 3, kind.key + " at stage " + stage + ": its tooltip: " + lines);
                     if (kind == WeaponKind.CROSSBOW) h.assertTrue(lines.get(1).getContents() instanceof TranslatableContents t
@@ -486,7 +498,14 @@ public final class RangedItemTests {
                 }
             }
             for (PerkKind kind : PerkKind.values()) {
-                h.assertTrue(PerkPages.items(kind).stream().noneMatch(i -> i instanceof ProjectileWeaponItem), kind + "'s JEI page lists no bow");
+                WeaponKind ranged = kind == PerkKind.BOW ? WeaponKind.BOW : kind == PerkKind.CROSSBOW ? WeaponKind.CROSSBOW : null;
+                Set<Item> of = new HashSet<>();
+                if (ranged != null) for (SetId set : SetId.values()) of.add(item(set, ranged));
+                CoreTests.eq(h, of, PerkPages.items(kind).stream().filter(i -> i instanceof ProjectileWeaponItem).collect(Collectors.toSet()), "the bows on the JEI page of " + kind);
+            }
+            for (PerkOption picked : PerkOption.values()) {
+                h.assertFalse(StationBlockEntity.waitsForPick(null, picked), "a kind without perks waits for no pick: " + picked);
+                CoreTests.eq(h, picked == PerkOption.NONE, StationBlockEntity.waitsForPick(PerkKind.BOW, picked), "a bow's: " + picked);
             }
         } finally {
             be.items.clearContent();

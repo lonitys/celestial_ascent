@@ -130,4 +130,37 @@ public final class PerkValues {
     public static final int LUMBERJACK_MAX = 128;
     public static final int VEIN_FINDER_MAX = 16;
     public static final double MAGNET_RADIUS = 6;
+
+    // ---- bow (the damage of Volley's arrows: weapons.ranged.RangedValues)
+    public static final float TAUT_STRING = 0.05f;
+    /** For each full block between the bow and the target, up to {@link #EAGLE_EYE_MAX}. */
+    public static final float EAGLE_EYE = 0.01f;
+    public static final float EAGLE_EYE_MAX = 0.15f;
+    public static final double SWIFT_ESCAPE = 0.15;
+    public static final int SWIFT_ESCAPE_TICKS = 40;
+    public static final int VOLLEY_EVERY = 4;
+    /** Degrees Volley's two arrows fly to the left and right of the shot's own. */
+    public static final float VOLLEY_ANGLE = 10;
+    /** The share an arrow's speed grows by. */
+    public static final double GALE_ARROW = 0.5;
+    public static final int COMET_EVERY = 5;
+    /** A share of the shot's damage. */
+    public static final float COMET = 0.60f;
+    public static final double COMET_RADIUS = 3;
+    /** The share of gravity taken off. */
+    public static final double SKYHUNTER = 0.8;
+    public static final int SKYHUNTER_TICKS = 40;
+
+    // ---- crossbow
+    public static final float HEAVY_BOLT = 0.05f;
+    public static final double QUICK_CRANK = 0.05;
+    public static final float ARMOR_PIERCER = 0.10f;
+    public static final int NAIL_BOLT_TICKS = 20;
+    /** Ticks between two nails in the same target. */
+    public static final int NAIL_BOLT_EVERY = 100;
+    /** A share of the shot's damage. */
+    public static final float BLAST_BOLT = 0.35f;
+    public static final double BLAST_BOLT_RADIUS = 2.5;
+    public static final float SIEGE_BOLT = 0.25f;
+    public static final float COVER = 0.20f;
 }

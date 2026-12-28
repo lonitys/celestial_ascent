@@ -259,6 +259,8 @@ final class BuildLang {
         add.accept("jei.celestialascent.info.perks.sword", "Sword perks: from stage II on, every stage brings one of two perks. You choose it at the station of the sword's set or at the Ascension Altar. It acts while you hold the sword in your main hand.");
         add.accept("jei.celestialascent.info.perks.battleaxe", "Battleaxe perks: from stage II on, every stage brings one of two perks. You choose it at the station of the battleaxe's set or at the Ascension Altar. It acts while you hold the battleaxe in your main hand.");
         add.accept("jei.celestialascent.info.perks.multitool", "Multitool perks: from stage II on, every stage brings one of two perks. You choose it at the station of the multitool's set or at the Ascension Altar. It acts while you hold the multitool in your main hand.");
+        add.accept("jei.celestialascent.info.perks.bow", "Bow perks: from stage II on, every stage brings one of two perks. You choose it at the station of the bow's set or at the Ascension Altar. It acts while you hold the bow in your main hand, and on the arrows you shot from there.");
+        add.accept("jei.celestialascent.info.perks.crossbow", "Crossbow perks: from stage II on, every stage brings one of two perks. You choose it at the station of the crossbow's set or at the Ascension Altar. It acts while you hold the crossbow in your main hand, and on the bolts you shot from there.");
     }
 
     private static void jeiDe(BiConsumer<String, String> de) {
@@ -272,5 +274,7 @@ final class BuildLang {
         de.accept("jei.celestialascent.info.perks.sword", "Perks des Schwerts: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem das Schwert gehört, oder am Aufstiegsaltar. Er wirkt, solange du das Schwert in der Haupthand hältst.");
         de.accept("jei.celestialascent.info.perks.battleaxe", "Perks der Kampfaxt: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem die Kampfaxt gehört, oder am Aufstiegsaltar. Er wirkt, solange du die Kampfaxt in der Haupthand hältst.");
         de.accept("jei.celestialascent.info.perks.multitool", "Perks des Multiwerkzeugs: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem das Multiwerkzeug gehört, oder am Aufstiegsaltar. Er wirkt, solange du das Multiwerkzeug in der Haupthand hältst.");
+        de.accept("jei.celestialascent.info.perks.bow", "Perks des Bogens: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem der Bogen gehört, oder am Aufstiegsaltar. Er wirkt, solange du den Bogen in der Haupthand hältst, und auf die Pfeile, die du von dort verschossen hast.");
+        de.accept("jei.celestialascent.info.perks.crossbow", "Perks der Armbrust: Ab Stufe II bringt jede Stufe einen von zwei Perks. Du wählst ihn an der Station des Sets, zu dem die Armbrust gehört, oder am Aufstiegsaltar. Er wirkt, solange du die Armbrust in der Haupthand hältst, und auf die Bolzen, die du von dort verschossen hast.");
     }
 }

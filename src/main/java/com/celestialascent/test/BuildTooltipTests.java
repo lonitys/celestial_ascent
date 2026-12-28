@@ -260,7 +260,7 @@ public final class BuildTooltipTests {
             Language.inject(en);
             CoreTests.removePlayers(h, p);
         }
-        h.assertTrue(pages == 2 * (35 + 4 * 4) * 3 * 7 * 2, "every set's four pieces, the titan ones in every element, and three weapons were measured: " + pages);
+        h.assertTrue(pages == 2 * (45 + 4 * 4) * 3 * 7 * 2, "every set's four pieces, the titan ones in every element, and five weapons were measured: " + pages);
         h.assertTrue(tall.isEmpty(), tall.size() + " pages taller than the screen: " + tall.stream().limit(5).toList());
     }
 

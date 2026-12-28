@@ -3,8 +3,8 @@ package com.celestialascent.weapons.ranged;
 import com.celestialascent.armor.ArmorTiers;
 import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
+import com.celestialascent.evolution.build.BuildEvents;
 import com.celestialascent.evolution.build.BuildGuards;
-import com.celestialascent.evolution.socket.WeaponPowers;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.WeaponTier;
@@ -89,7 +89,7 @@ public class CelestialCrossbowItem extends CrossbowItem implements CelestialWeap
     protected void shootProjectile(LivingEntity shooter, Projectile projectile, int index, float velocity, float inaccuracy, float angle, @Nullable LivingEntity target) {
         Shot.loose(projectile, index, 1);
         super.shootProjectile(shooter, projectile, index, velocity, inaccuracy, angle, target);
-        WeaponPowers.arrowSpeed(shooter, projectile);
+        BuildEvents.arrowSpeed(shooter, projectile);
         RangedAbilities.enderArrow(shooter, projectile);
     }
 

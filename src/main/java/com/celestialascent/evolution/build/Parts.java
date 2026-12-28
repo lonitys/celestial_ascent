@@ -36,6 +36,7 @@ public final class Parts {
         PERKS.putAll(com.celestialascent.evolution.perk.SwordPerks.perks());
         PERKS.putAll(com.celestialascent.evolution.perk.BattleaxePerks.perks());
         PERKS.putAll(com.celestialascent.evolution.perk.MultitoolPerks.perks());
+        PERKS.putAll(com.celestialascent.evolution.perk.BowPerks.perks());
         POWERS.putAll(com.celestialascent.evolution.socket.ArmorPowers.powers());
         POWERS.putAll(com.celestialascent.evolution.socket.WeaponPowers.powers());
     }

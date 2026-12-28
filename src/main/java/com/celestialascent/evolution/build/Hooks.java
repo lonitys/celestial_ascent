@@ -146,6 +146,14 @@ public interface Hooks {
      */
     default void shot(ServerPlayer p, AbstractArrow arrow, Shot shot, int n) {}
 
+    /**
+     * A factor on the speed of every arrow the holder shoots from their Celestial bow or crossbow, extra ones too, multiplied
+     * over the build. Asked as each leaves the weapon; a weapon's parts are asked only for the main hand.
+     */
+    default double arrowSpeed(ServerPlayer p, int n) {
+        return 1;
+    }
+
     /** The holder killed {@code victim}: with an arrow, the parts of the weapon that shot it hear of it, not the held one's. */
     default void kill(ServerPlayer p, LivingEntity victim, int n) {}
 

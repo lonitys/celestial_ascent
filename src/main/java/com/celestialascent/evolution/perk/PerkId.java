@@ -3,6 +3,7 @@ package com.celestialascent.evolution.perk;
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.build.Attr;
 import com.celestialascent.evolution.build.Shown;
+import com.celestialascent.weapons.ranged.RangedValues;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import org.jetbrains.annotations.Nullable;
 
@@ -17,7 +18,9 @@ import static com.celestialascent.evolution.build.Shown.pct;
 import static com.celestialascent.evolution.build.Shown.secs;
 import static com.celestialascent.evolution.perk.PerkKind.BATTLEAXE;
 import static com.celestialascent.evolution.perk.PerkKind.BOOTS;
+import static com.celestialascent.evolution.perk.PerkKind.BOW;
 import static com.celestialascent.evolution.perk.PerkKind.CHESTPLATE;
+import static com.celestialascent.evolution.perk.PerkKind.CROSSBOW;
 import static com.celestialascent.evolution.perk.PerkKind.HELMET;
 import static com.celestialascent.evolution.perk.PerkKind.LEGGINGS;
 import static com.celestialascent.evolution.perk.PerkKind.MULTITOOL;
@@ -26,10 +29,10 @@ import static com.celestialascent.evolution.perk.PerkOption.A;
 import static com.celestialascent.evolution.perk.PerkOption.B;
 
 /**
- * The 56 perks (spec §3.2, with decisions B.7–B.9): each kind's A and B at each stage II to V, A mostly attack or active, B
- * mostly defence or utility. An entry is data: its kind, stage and option, the numbers its text shows, and the one
- * unconditional item modifier it may declare; what it does is its kind's hooks (evolution.build.Parts). Names and texts:
- * evolution.build.BuildTexts, under {@link #nameKey} and {@link #descKey}.
+ * The 72 perks (spec §3.2, with decisions B.7–B.9; the bow's and the crossbow's: the ranged spec §3): each kind's A and B at
+ * each stage II to V, A mostly attack or active, B mostly defence or utility. Append only. An entry is data: its kind, stage
+ * and option, the numbers its text shows, and the one unconditional item modifier it may declare; what it does is its kind's
+ * hooks (evolution.build.Parts). Names and texts: evolution.build.BuildTexts, under {@link #nameKey} and {@link #descKey}.
  */
 public enum PerkId {
     HUNTERS_SIGHT(HELMET, 2, A, null, num(PerkValues.HUNTERS_SIGHT_RANGE), secs(PerkValues.HUNTERS_SIGHT_TICKS)),
@@ -93,7 +96,25 @@ public enum PerkId {
     TUNNELER(MULTITOOL, 4, A, null),
     LUMBERJACK(MULTITOOL, 4, B, null, num(PerkValues.LUMBERJACK_MAX)),
     VEIN_FINDER(MULTITOOL, 5, A, null, num(PerkValues.VEIN_FINDER_MAX)),
-    MAGNET(MULTITOOL, 5, B, null, num(PerkValues.MAGNET_RADIUS));
+    MAGNET(MULTITOOL, 5, B, null, num(PerkValues.MAGNET_RADIUS)),
+
+    TAUT_STRING(BOW, 2, A, null, pct(PerkValues.TAUT_STRING)),
+    LIGHT_STEP(BOW, 2, B, null),
+    EAGLE_EYE(BOW, 3, A, null, pct(PerkValues.EAGLE_EYE), pct(PerkValues.EAGLE_EYE_MAX)),
+    SWIFT_ESCAPE(BOW, 3, B, null, pct(PerkValues.SWIFT_ESCAPE), secs(PerkValues.SWIFT_ESCAPE_TICKS)),
+    VOLLEY(BOW, 4, A, null, num(PerkValues.VOLLEY_EVERY), pct(RangedValues.VOLLEY)),
+    GALE_ARROW(BOW, 4, B, null, pct(PerkValues.GALE_ARROW)),
+    COMET_ARROW(BOW, 5, A, null, num(PerkValues.COMET_EVERY), pct(PerkValues.COMET), num(PerkValues.COMET_RADIUS)),
+    SKYHUNTER(BOW, 5, B, null, secs(PerkValues.SKYHUNTER_TICKS)),
+
+    HEAVY_BOLT(CROSSBOW, 2, A, null, pct(PerkValues.HEAVY_BOLT)),
+    QUICK_CRANK(CROSSBOW, 2, B, null, pct(PerkValues.QUICK_CRANK)),
+    ARMOR_PIERCER(CROSSBOW, 3, A, null, pct(PerkValues.ARMOR_PIERCER), pct(PerkValues.ARMOR_PIERCER)), // the armour ignored, the damage on a boss
+    NAIL_BOLT(CROSSBOW, 3, B, null, secs(PerkValues.NAIL_BOLT_TICKS), secs(PerkValues.NAIL_BOLT_EVERY)),
+    BLAST_BOLT(CROSSBOW, 4, A, null, pct(PerkValues.BLAST_BOLT), num(PerkValues.BLAST_BOLT_RADIUS)),
+    RUNNING_RELOAD(CROSSBOW, 4, B, null),
+    SIEGE_BOLT(CROSSBOW, 5, A, null, pct(PerkValues.SIEGE_BOLT)),
+    COVER(CROSSBOW, 5, B, null, pct(PerkValues.COVER));
 
     /** Every name, in English and German, fits this many pixels of the vanilla font (the Perks tab's two options a row). */
     public static final int NAME_MAX_WIDTH = 90;

@@ -26,7 +26,6 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
-import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.attachment.AttachmentType;
@@ -44,8 +43,8 @@ import java.util.function.Supplier;
  * damage powers are queries the dispatch asks for every hit of the weapon (percent, pierce: also on whom an arrow pierced
  * and an extra one hit) or for a shot's main one (lifesteal), inside +30 % and 5 % against a boss or a player; the on-hit
  * powers act on the main target of a hit that dealt damage (afterHit): never a slow, a blind or a push on a boss or a realm
- * seal (Hit.boss; a player gets them); fire and lightning reach one. The Ender Colossus's reach is the table's item modifier,
- * so it has no entry here; on a bow or crossbow it is {@link #arrowSpeed}. Two extras land the tick after the hit: the Storm
+ * seal (Hit.boss; a player gets them); fire and lightning reach one. The Ender Colossus's reach is the table's item modifier;
+ * its hook is what a bow or crossbow has in its place, the arrow's speed. Two extras land the tick after the hit: the Storm
  * bolt (a side hit on the target being hit, from inside its own hurt, could kill it there and fire its death twice) and the
  * Tide push (vanilla's knockback after the hit would halve it); on a player the push comes in that knockback itself
  * ({@link #tideKnockback}).
@@ -73,6 +72,12 @@ public final class WeaponPowers {
         out.put(PowerId.TIDE_TITAN_WEAPON, onHit((p, target, hit, n) -> {
             if (!hit.boss()) tidePush(p, target, hit, n);
         }));
+        out.put(PowerId.ENDER_COLOSSUS_WEAPON, new SocketPower() {
+            @Override
+            public double arrowSpeed(ServerPlayer p, int n) {
+                return 1 + PowerValues.COLOSSUS_ARROW_SPEED * n;
+            }
+        });
         out.put(PowerId.STORM_TITAN_WEAPON, onHit((p, target, hit, n) -> {
             if (storms(p.getRandom(), n)) stormBolt(p, target);
         }));
@@ -138,17 +143,6 @@ public final class WeaponPowers {
     /** A flying monster (the Astral Seraph's weapon power, decision F): a monster, and one that {@link SafePush#flies}. */
     public static boolean flying(LivingEntity e) {
         return e instanceof Enemy && SafePush.flies(e);
-    }
-
-    /**
-     * The Ender Colossus's power on a bow or crossbow, in the place of the reach: every arrow of the shot flies 10 % faster a
-     * copy. Its damage does not ask how fast it flies (ShotDamage). Called once it has the velocity it leaves the weapon with.
-     */
-    public static void arrowSpeed(LivingEntity shooter, Projectile projectile) {
-        ServerPlayer p = Build.player(shooter);
-        if (p == null || Shot.of(projectile) == null) return;
-        int n = Build.of(p, p.damageSources().arrow((AbstractArrow) projectile, p)).copies(PowerId.ENDER_COLOSSUS_WEAPON);
-        if (n > 0) projectile.setDeltaMovement(projectile.getDeltaMovement().scale(1 + PowerValues.COLOSSUS_ARROW_SPEED * n));
     }
 
     /** An undead (the Sun Herald's weapon power): the vanilla entity tag. */

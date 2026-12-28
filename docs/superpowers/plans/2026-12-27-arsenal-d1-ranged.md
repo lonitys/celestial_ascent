@@ -155,11 +155,11 @@ default void shot(ServerPlayer p, AbstractArrow arrow, Shot shot, int n) {}   //
 |---|---|---|---|
 | HEAVY_BOLT | II A | +5 % | Schwerer Bolzen |
 | QUICK_CRANK | II B | loads 5 % faster, at least 1 tick | Schnelle Kurbel |
-| ARMOR_PIERCER | III A | pierce 10 % (a boss: +10 % in the sum, as the Cleaver) | Panzerbrecher |
+| ARMOR_PIERCER | III A | pierce 10 % (a boss: +10 % in the sum, as the Cleaver) | Panzerstecher |
 | NAIL_BOLT | III B | Slowness VII for 20 ticks and no jump, once per target every 100 ticks; no boss, seal or player | Nagelbolzen |
 | BLAST_BOLT | IV A | every main hit: 35 % of the shot's total as side hits within 2.5 blocks, not the target | Sprengbolzen |
 | RUNNING_RELOAD | IV B | full walking speed while loading | Laufend laden |
-| SIEGE_BOLT | V A | +25 % if `shot.sneaking()` | Belagerungsbolzen |
+| SIEGE_BOLT | V A | +25 % if `shot.sneaking()` | Rammbolzen |
 | COVER | V B | ward 20 % while loading | Deckung |
 
 - [ ] One test per perk and its limits (`d1_crossbow`, `d1_crossbow_boss`); Quick Crank with Quick Charge III and Ascendant speed together stays above `BOLT_GAP`.
