@@ -360,12 +360,13 @@ public final class SafePush {
     /**
      * The strength of a knockback event on {@code e} with a player's push of {@code more} on top, as much of it as
      * {@link #onTop} would add to the velocity the plain {@code strength} gives: for a target whose velocity must come with
-     * the knockback itself (a player's; its resistance then cuts the push as well).
+     * the knockback itself (a player's; its resistance then cuts the push as well). {@code after}: what throws it on right
+     * after this knockback (an arrow's Punch), which counts to where it lands.
      */
-    public static float strengthOnTop(LivingEntity e, float strength, double more, double ratioX, double ratioZ) {
+    public static float strengthOnTop(LivingEntity e, float strength, double more, double ratioX, double ratioZ, Vec3 after) {
         Vec3 plain = vanillaKnockback(e, strength, ratioX, ratioZ);
         Vec3 pushed = vanillaKnockback(e, strength + more, ratioX, ratioZ);
-        return (float) (strength + more * safeShare(e, plain, pushed.subtract(plain)));
+        return (float) (strength + more * safeShare(e, plain.add(after), pushed.subtract(plain)));
     }
 
     /**

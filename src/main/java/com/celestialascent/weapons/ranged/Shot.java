@@ -2,6 +2,7 @@ package com.celestialascent.weapons.ranged;
 
 import com.celestialascent.core.CAReg;
 import com.celestialascent.evolution.build.Build;
+import com.celestialascent.evolution.build.BuildEvents;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
@@ -93,6 +94,11 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
         return src.is(DamageTypes.ARROW) ? of(src.getDirectEntity()) : null;
     }
 
+    /** The arrow of ours that deals this damage, or null. */
+    public static @Nullable AbstractArrow arrow(DamageSource src) {
+        return of(src) == null ? null : (AbstractArrow) src.getDirectEntity();
+    }
+
     /** Makes {@code arrow} this shot's, in place of what it was. */
     public void put(AbstractArrow arrow) {
         arrow.setData(TYPE, this);
@@ -119,9 +125,29 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
         arrow.setData(STACK, weapon);
     }
 
+    /** The shot's own arrow of the weapon that shoots right now ({@link #shooting}), once it has left it; or null. */
+    private static @Nullable AbstractArrow first;
+
+    /**
+     * A weapon of ours shoots ({@code ProjectileWeaponItem.shoot}, {@code all} its arrows): when they are in the world the
+     * shooter's build hears of a full shot (BuildEvents.shot). An arrow another mod kept out of the world is none.
+     */
+    static void shooting(LivingEntity shooter, Runnable all) {
+        AbstractArrow outer = first;
+        first = null;
+        try {
+            all.run();
+            Shot shot = of(first);
+            if (shot != null && shot.full && first.isAddedToLevel()) BuildEvents.shot(shooter, first, shot);
+        } finally {
+            first = outer;
+        }
+    }
+
     /** The {@code index}th arrow of a shot leaves the weapon (every one after the first is an extra one) at this share of a full draw. */
     static void loose(Projectile projectile, int index, float drawn) {
         if (!(projectile instanceof AbstractArrow arrow) || !arrow.hasData(TYPE)) return;
+        if (index == 0) first = arrow;
         Shot s = arrow.getData(TYPE);
         float power = Math.min(1, drawn);
         new Shot(power, power >= 1, index > 0, s.mainHand, s.sneaking, s.from, s.struck).put(arrow);

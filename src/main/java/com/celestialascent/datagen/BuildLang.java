@@ -174,7 +174,10 @@ final class BuildLang {
 
     /** Every power's line in one language; a missing entry fails datagen. */
     private static void powers(BiConsumer<String, String> add, int lang) {
-        for (PowerId id : PowerId.values()) add.accept(id.lineKey(), BuildTexts.text(id, lang));
+        for (PowerId id : PowerId.values()) {
+            add.accept(id.lineKey(), BuildTexts.text(id, lang));
+            if (!id.rangedLineKey().equals(id.lineKey())) add.accept(id.rangedLineKey(), BuildTexts.rangedText(id, lang));
+        }
     }
 
     // ---- the perks' effects (the sword's Bleed; the battleaxe's Armorbreaker)
@@ -206,6 +209,7 @@ final class BuildLang {
         add.accept("tooltip.celestialascent.socket.splitter", "In a core socket (stage III and up):");
         add.accept("tooltip.celestialascent.socket.on_armor", "On armor: %s");
         add.accept("tooltip.celestialascent.socket.on_weapon", "On a weapon: %s");
+        add.accept("tooltip.celestialascent.socket.on_ranged", "On a bow or crossbow: %s");
         add.accept("tooltip.celestialascent.stage_ward_short", "Ward: %s%%");
         add.accept("tooltip.celestialascent.page.armor", "Shift: set bonuses");
         add.accept("tooltip.celestialascent.page.weapon", "Shift: abilities");
@@ -231,6 +235,7 @@ final class BuildLang {
         de.accept("tooltip.celestialascent.socket.splitter", "In einem Kernsockel (ab Stufe III):");
         de.accept("tooltip.celestialascent.socket.on_armor", "Auf Rüstung: %s");
         de.accept("tooltip.celestialascent.socket.on_weapon", "Auf einer Waffe: %s");
+        de.accept("tooltip.celestialascent.socket.on_ranged", "Auf Bogen oder Armbrust: %s");
         de.accept("tooltip.celestialascent.stage_ward_short", "Schutz: %s %%");
         de.accept("tooltip.celestialascent.page.armor", "Umschalt: Set-Boni");
         de.accept("tooltip.celestialascent.page.weapon", "Umschalt: Fähigkeiten");

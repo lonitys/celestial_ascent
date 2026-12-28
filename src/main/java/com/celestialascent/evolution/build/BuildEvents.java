@@ -12,6 +12,8 @@ import com.celestialascent.evolution.socket.ArmorPowers;
 import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.evolution.socket.Sockets;
 import com.celestialascent.evolution.socket.WeaponPowers;
+import com.celestialascent.weapons.CelestialWeapon;
+import com.celestialascent.weapons.ranged.Shot;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
@@ -20,6 +22,7 @@ import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.EntityHitResult;
 import net.neoforged.bus.api.EventPriority;
@@ -71,7 +74,8 @@ public final class BuildEvents {
     /**
      * The table's unconditional item modifiers (PerkId.itemModifier, PowerId.itemModifier) on the piece, in its kind's slot
      * group, under the build's ids: a perk's once, a weapon power's once, its copies summed (so the item's attribute lines
-     * name it once, with the whole amount). Both sides: the tooltip and the client's own attributes read them.
+     * name it once, with the whole amount); a power's never on a bow or crossbow, where the one that has any is an arrow's
+     * speed (WeaponPowers.arrowSpeed). Both sides: the tooltip and the client's own attributes read them.
      */
     @SubscribeEvent
     public static void itemAttributes(ItemAttributeModifierEvent e) {
@@ -84,7 +88,7 @@ public final class BuildEvents {
             Attr a = id.itemModifier();
             if (a != null) e.addModifier(a.attribute(), new AttributeModifier(Build.modifierId(id.key() + "_" + a.name()), a.amount(), a.operation()), group);
         }
-        if (kind.worn()) return;
+        if (kind.worn() || CelestialWeapon.ranged(s)) return;
         List<ResourceLocation> sockets = Sockets.of(s);
         for (int i = 0; i < sockets.size(); i++) {
             if (sockets.indexOf(sockets.get(i)) < i) continue; // counted with its first copy
@@ -147,15 +151,17 @@ public final class BuildEvents {
     }
 
     /**
-     * A kill by the holder (a death another listener cancelled, the Void Shroud's, never reaches this). What the parts of the
-     * held weapon kill in turn is its own kill, whatever set off this one (Resonance.byArrow).
+     * A kill by the holder (a death another listener cancelled, the Void Shroud's, never reaches this): an arrow's is told to
+     * the weapon it was shot from ({@link Build#of(Player, DamageSource)}), any other to the held one. What the parts kill in
+     * turn is the same weapon's: the arrow's, or the player's own, whatever set off this kill (Resonance.byArrow). Nobody
+     * hears of an arrow's kill in a world its shooter has left.
      */
     @SubscribeEvent
     public static void kill(LivingDeathEvent e) {
         ServerPlayer p = Build.player(e.getSource().getEntity());
-        if (p == null || p == e.getEntity()) return;
-        Build b = Build.of(p);
-        if (!b.isEmpty()) Resonance.byArrow(null, () -> b.forEach((h, n) -> h.kill(p, e.getEntity(), n)));
+        if (p == null || p == e.getEntity() || p.level() != e.getEntity().level()) return;
+        Build b = Build.of(p, e.getSource());
+        if (!b.isEmpty()) Resonance.byArrow(Shot.arrow(e.getSource()), () -> b.forEach((h, n) -> h.kill(p, e.getEntity(), n)));
     }
 
     @SubscribeEvent
@@ -207,6 +213,17 @@ public final class BuildEvents {
     // ---- hits
 
     /**
+     * A full shot of the holder's Celestial bow or crossbow, its own arrow in the world (Shot.shooting): told to the worn
+     * armour and, shot from the main hand, to the weapon.
+     */
+    public static void shot(LivingEntity shooter, AbstractArrow arrow, Shot shot) {
+        ServerPlayer p = Build.player(shooter);
+        if (p == null) return;
+        Build b = Build.of(p, p.damageSources().arrow(arrow, p));
+        if (!b.isEmpty()) b.forEach((h, n) -> h.shot(p, arrow, shot, n));
+    }
+
+    /**
      * A real swing (Player.attack, before its hit): this tick's main target; the parts that react to a swing (Whirlwind).
      * At LOWEST, after every other listener: an attack another mod cancels (a claim's protection) leaves no mark and no spin.
      */
@@ -228,11 +245,11 @@ public final class BuildEvents {
     }
 
     /**
-     * The build's percentage bonuses on a hit of a player on anything but a CelestialBoss (whose finalDamage applies them after
-     * its armour): capped at +30 % on a tagged boss (the Wither, the Dragon, other mods'), on a realm seal and on another player
-     * (Build.capsNumbers), as they are on anything else, at HIGH beside BossCounters.otherBosses (never NORMAL, where the
-     * Tide weapon's flat +2 sits). On a non-boss the build's pierce takes one share off the armour's reduction, at most
-     * PIERCE_CAP.
+     * The build's percentage bonuses on a hit of a player's own weapon, melee or an arrow, on anything but a CelestialBoss
+     * (whose finalDamage applies them after its armour): capped at +30 % on a tagged boss (the Wither, the Dragon, other
+     * mods'), on a realm seal and on another player (Build.capsNumbers), as they are on anything else, at HIGH beside
+     * BossCounters.otherBosses (never NORMAL, where the Tide weapon's flat +2 sits). On a non-boss the build's pierce takes one
+     * share off the armour's reduction, at most PIERCE_CAP.
      */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void attackerBonus(LivingIncomingDamageEvent e) {
@@ -241,8 +258,8 @@ public final class BuildEvents {
         DamageSource src = e.getSource();
         ServerPlayer p = Build.player(src.getEntity());
         if (p == null || p == target || src.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) return;
-        if (!Build.melee(p, src)) return; // a side hit, a projectile, magic: no sum, no pierce (decision C.4)
-        Build b = Build.of(p);
+        if (!Build.own(p, src)) return; // a side hit, another projectile, magic: no sum, no pierce (decision C.4)
+        Build b = Build.of(p, src);
         if (b.isEmpty()) return;
         Hit hit = Build.hitOf(p, target, src);
         float factor = Build.capped(Build.percent(b, p, target, hit), hit.capped());
@@ -307,7 +324,7 @@ public final class BuildEvents {
     }
 
     /**
-     * The health each target had when a player's melee hit reached it (LivingDamageEvent.Pre), by entity id, for that hit's
+     * The health each target had when a hit of a player's own weapon reached it (LivingDamageEvent.Pre), by entity id, for that hit's
      * lifesteal at Post: Pre and Post of one hit come from one actuallyHurt, its health unchanged between them until the
      * hit is taken, so lifesteal never counts the overkill past a kill. Post takes the entry out again, and an entity that
      * leaves its level takes its own (another mod's entity whose hurt posts Pre without Post leaves none behind).
@@ -323,7 +340,7 @@ public final class BuildEvents {
     @SubscribeEvent
     public static void pre(LivingDamageEvent.Pre e) {
         ServerPlayer attacker = Build.player(e.getSource().getEntity());
-        if (attacker != null && attacker != e.getEntity() && Build.melee(attacker, e.getSource())) {
+        if (attacker != null && attacker != e.getEntity() && Build.own(attacker, e.getSource())) {
             HEALTH_BEFORE.put(e.getEntity().getId(), e.getEntity().getHealth());
         }
         ServerPlayer p = Build.player(e.getEntity());
@@ -333,9 +350,11 @@ public final class BuildEvents {
     }
 
     /**
-     * A hit taken: the victim's parts; then the attacker's lifesteal (melee hits only; of the health the hit took, never the
-     * overkill; at most 5 % of it on a boss or another player, decision G.2, ruling B.30) and, on a main-target hit, its
-     * on-hit parts (while they run, no side hit may strike the target: SideHits.during).
+     * A hit taken: the victim's parts; then, if it was one of the attacker's own weapon, their lifesteal (of every melee hit,
+     * of a shot's main one; of the health the hit took, never the overkill; at most 5 % of it on a boss or another player,
+     * decision G.2, ruling B.30) and, on a main-target hit, their on-hit parts (while they run, no side hit may strike the
+     * target: SideHits.during). What those kill because of an arrow is the arrow's kill (Resonance.byArrow). An arrow that
+     * lands in a world its shooter has left has no one here to heal or to act for.
      */
     @SubscribeEvent
     public static void post(LivingDamageEvent.Post e) {
@@ -347,16 +366,18 @@ public final class BuildEvents {
         }
         ServerPlayer p = Build.player(e.getSource().getEntity());
         if (p == null || p == target) return;
-        Float before = Build.melee(p, e.getSource()) ? HEALTH_BEFORE.remove(target.getId()) : null;
-        Build b = Build.of(p);
+        if (!Build.own(p, e.getSource())) return;
+        Float before = HEALTH_BEFORE.remove(target.getId());
+        if (p.level() != target.level()) return;
+        Build b = Build.of(p, e.getSource());
         if (b.isEmpty()) return;
         Hit hit = Build.hitOf(p, target, e.getSource());
-        if (hit.melee()) {
+        if (hit.melee() || hit.main()) {
             float dealt = before == null ? e.getNewDamage() : Math.min(e.getNewDamage(), before);
             float heal = Build.lifestealHeal((float) b.sum((h, n) -> h.lifesteal(p, target, hit, n)), dealt, hit.capped());
             if (heal > 0) p.heal(heal);
         }
-        if (hit.main()) SideHits.during(target, () -> b.forEach((h, n) -> h.afterHit(p, target, e, hit, n)));
+        if (hit.main()) Resonance.byArrow(Shot.arrow(e.getSource()), () -> SideHits.during(target, () -> b.forEach((h, n) -> h.afterHit(p, target, e, hit, n))));
     }
 
     /**

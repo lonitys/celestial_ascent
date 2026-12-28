@@ -4,8 +4,11 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.evolution.build.Attr;
 import com.celestialascent.evolution.build.Shown;
+import com.celestialascent.weapons.CelestialWeapon;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -25,8 +28,8 @@ import static com.celestialascent.evolution.socket.PowerValues.*;
  * The 22 boss powers (spec §4.2): each ladder boss's splitter gives one power in an armour piece's socket and another in a
  * weapon's, in BossReference.BOSSES order, the armour power first. A boss's two powers are two powers: each counts at most
  * 3 times across the build (decision B.4). An entry is data: its boss and side, the numbers its line shows, and its
- * declared modifiers (a weapon power's item modifier, times its sockets; an armour power's player modifiers, times its
- * counted copies, answer Q1). What it does is its side's hooks (evolution.build.Parts). Lines:
+ * declared modifiers (a weapon power's item modifier, times its sockets, on no bow or crossbow; an armour power's player
+ * modifiers, times its counted copies, answer Q1). What it does is its side's hooks (evolution.build.Parts). Lines:
  * evolution.build.BuildTexts.
  */
 public enum PowerId {
@@ -61,6 +64,11 @@ public enum PowerId {
 
         public String key() {
             return name().toLowerCase(Locale.ROOT);
+        }
+
+        /** The side of a piece whose sockets act in {@code slot} (Build.slot). */
+        public static Side of(EquipmentSlot slot) {
+            return slot == EquipmentSlot.MAINHAND ? WEAPON : ARMOR;
         }
     }
 
@@ -99,6 +107,16 @@ public enum PowerId {
         return "socket.celestialascent." + bossPath + "." + side.key();
     }
 
+    /** The line of this power on a bow or crossbow: the Ender Colossus's is another there, an arrow's speed for the reach. */
+    public String rangedLineKey() {
+        return this == ENDER_COLOSSUS_WEAPON ? "socket.celestialascent." + bossPath + ".ranged" : lineKey();
+    }
+
+    /** The line of this power on {@code s}. */
+    public String lineKey(ItemStack s) {
+        return CelestialWeapon.ranged(s) ? rangedLineKey() : lineKey();
+    }
+
     /** The boss's accent colour (its warning zones, boss bar, the splitter's tint). */
     public int color() {
         return CelestialBoss.accentColor(bossPath);
@@ -116,6 +134,11 @@ public enum PowerId {
 
     public List<Shown> shown() {
         return shown;
+    }
+
+    /** The numbers {@link #rangedLineKey}'s text shows. */
+    public List<Shown> rangedShown() {
+        return this == ENDER_COLOSSUS_WEAPON ? List.of(pct(COLOSSUS_ARROW_SPEED)) : shown;
     }
 
     /** The same boss's power on the other side. */

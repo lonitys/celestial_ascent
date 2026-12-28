@@ -29,6 +29,12 @@ public interface CelestialWeapon {
         return s.getItem() instanceof CelestialWeapon w ? w : null;
     }
 
+    /** Whether {@code s} is a bow or crossbow of ours. */
+    static boolean ranged(ItemStack s) {
+        CelestialWeapon w = of(s);
+        return w != null && w.kind().ranged();
+    }
+
     /** Titan weapons carry an element; the titan multitool and later tiers do not. */
     static boolean infusable(ItemStack s) {
         CelestialWeapon w = of(s);

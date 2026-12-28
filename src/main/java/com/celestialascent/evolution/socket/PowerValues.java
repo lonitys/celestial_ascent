@@ -23,6 +23,8 @@ public final class PowerValues {
     public static final float SENTINEL_PIERCE = 0.05f;
     public static final float COLOSSUS_DODGE = 0.10f;
     public static final double COLOSSUS_REACH = 0.5;
+    /** On a bow or crossbow instead of the reach: how much faster its arrows fly. */
+    public static final float COLOSSUS_ARROW_SPEED = 0.10f;
     public static final float SERAPH_FALL = 0.15f;
     public static final float SERAPH_FLYING = 0.10f;
     public static final float NEBULA_DODGE = 0.05f;

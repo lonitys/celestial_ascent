@@ -89,7 +89,7 @@ import java.util.function.Consumer;
 public final class RangedAbilityTests {
     private RangedAbilityTests() {}
 
-    private static final String ABILITIES = "d1_abilities", BOSS = "d1_abilities_boss";
+    private static final String ABILITIES = "d1_abilities", BOSS = "d1_abilities_boss", ALLIES = "d1_abilities_allies";
     private static final List<WeaponKind> RANGED = RangedItemTests.RANGED;
     private static final Vec3 AT = new Vec3(7.5, 2, 7.5);
 
@@ -912,7 +912,9 @@ public final class RangedAbilityTests {
         try {
             int cz = SectionPos.blockToSectionCoord(p.getBlockZ()), x = p.getBlockX(), cx = SectionPos.blockToSectionCoord(x);
             while (level.hasChunk(cx, cz + 1)) cz++;
-            p.moveTo(x, p.getY() + 40, SectionPos.sectionToBlockCoord(cz, 14), 0, 0);
+            // From the outermost chunk that ticks, 34 blocks before the edge: the last two may still load and hide an arrow.
+            CoreTests.untilTheyTick(level, cx, cz - 2, 0);
+            p.moveTo(x, p.getY() + 40, SectionPos.sectionToBlockCoord(cz - 2, 14), 0, 0);
             p.setYHeadRot(0);
             h.assertFalse(jumps(h, p, bow), "a look out of the loaded world");
             h.assertFalse(level.hasChunk(cx, cz + 1), "the chunk it looks into is still not loaded");
@@ -1011,9 +1013,10 @@ public final class RangedAbilityTests {
 
     /**
      * Between two players it is as with the sword: one they may fight is slowed, burned and thrown; an ally is hit by no
-     * element, no star and no Ender Arrow: the arrow flies through. The star and Storm's arc hurt no player at all.
+     * element, no star and no Ender Arrow: the arrow flies through. The star and Storm's arc hurt no player at all. A batch of its
+     * own: all test players have one name, so its team would make allies of another test's for as long as it runs.
      */
-    @GameTest(template = CoreTests.FLOOR, batch = ABILITIES)
+    @GameTest(template = CoreTests.FLOOR, batch = ALLIES)
     public static void alliesAreSpared(GameTestHelper h) {
         ServerPlayer p = enderArcher(h), other = ShotTestKit.dummy(Bosses2Tests.survivalPlayer(h, AT));
         LivingEntity husk = ShotTestKit.dummy(h, new Vec3(7.5, 2, 9));

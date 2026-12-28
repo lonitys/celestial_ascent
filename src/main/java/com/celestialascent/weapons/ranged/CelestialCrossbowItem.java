@@ -4,12 +4,14 @@ import com.celestialascent.armor.ArmorTiers;
 import com.celestialascent.armor.PlayerStamps;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.evolution.build.BuildGuards;
+import com.celestialascent.evolution.socket.WeaponPowers;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.WeaponTier;
 import com.celestialascent.weapons.WeaponTooltip;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.LivingEntity;
@@ -87,7 +89,13 @@ public class CelestialCrossbowItem extends CrossbowItem implements CelestialWeap
     protected void shootProjectile(LivingEntity shooter, Projectile projectile, int index, float velocity, float inaccuracy, float angle, @Nullable LivingEntity target) {
         Shot.loose(projectile, index, 1);
         super.shootProjectile(shooter, projectile, index, velocity, inaccuracy, angle, target);
+        WeaponPowers.arrowSpeed(shooter, projectile);
         RangedAbilities.enderArrow(shooter, projectile);
+    }
+
+    @Override
+    protected void shoot(ServerLevel level, LivingEntity shooter, InteractionHand hand, ItemStack weapon, List<ItemStack> ammo, float velocity, float inaccuracy, boolean isCrit, @Nullable LivingEntity target) {
+        Shot.shooting(shooter, () -> super.shoot(level, shooter, hand, weapon, ammo, velocity, inaccuracy, isCrit, target));
     }
 
     @Override

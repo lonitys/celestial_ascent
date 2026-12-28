@@ -183,7 +183,7 @@ public final class WeaponAbilities {
         int st = stage(weapon);
         if (abilities.contains(Ability.FROST)) target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, frostTicks(st), 1), p);
         if (abilities.contains(Ability.MAGMA)) target.igniteForSeconds(magmaSeconds(st));
-        AbstractArrow arrow = Shot.of(e.getSource()) == null ? null : (AbstractArrow) e.getSource().getDirectEntity();
+        AbstractArrow arrow = Shot.arrow(e.getSource());
         // an arrow that came down on its own shooter gives them nothing; one whose shooter has left this world has no one here to act for
         if (p == target || p.level() != target.level()) return;
         if (abilities.contains(Ability.STORM) && (alwaysArc || p.getRandom().nextFloat() < STORM_CHANCE)) {

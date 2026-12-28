@@ -5,20 +5,28 @@ import com.celestialascent.boss.SafePush;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Scheduler;
+import com.celestialascent.evolution.Resonance;
+import com.celestialascent.evolution.build.Build;
 import com.celestialascent.evolution.build.Hit;
 import com.celestialascent.evolution.build.SideHits;
 import com.celestialascent.stars.StellarAbilities;
+import com.celestialascent.weapons.ranged.Shot;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.EntityTypeTags;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -31,13 +39,15 @@ import java.util.function.Supplier;
 
 /**
  * The boss powers a splitter gives in a weapon's socket, the multitool's too (spec §4.2; decisions F, B.4, B.5, B.12,
- * B.14): only from the main hand, every value times the counted copies. The damage powers are queries the dispatch asks
- * for melee hits only (percent, pierce, lifesteal: inside +30 % and 5 % against a boss or a player); the on-hit powers act
- * on the main target of a hit that dealt damage (afterHit): never a slow, a blind or a push on a boss or a realm seal
- * (Hit.boss; a player gets them); fire and lightning reach one. The Ender Colossus's reach is the table's item modifier, so
- * it has no entry here. Two extras land the tick after the hit: the Storm bolt (a side hit on the target being hit, from inside its own
- * hurt, could kill it there and fire its death twice) and the Tide push (vanilla's knockback after the hit would halve it);
- * on a player the push comes in that knockback itself ({@link #tideKnockback}).
+ * B.14): only from the main hand, every value times the counted copies, on a swing as on an arrow of a bow or crossbow. The
+ * damage powers are queries the dispatch asks for every hit of the weapon (percent, pierce: also on whom an arrow pierced
+ * and an extra one hit) or for a shot's main one (lifesteal), inside +30 % and 5 % against a boss or a player; the on-hit
+ * powers act on the main target of a hit that dealt damage (afterHit): never a slow, a blind or a push on a boss or a realm
+ * seal (Hit.boss; a player gets them); fire and lightning reach one. The Ender Colossus's reach is the table's item modifier,
+ * so it has no entry here; on a bow or crossbow it is {@link #arrowSpeed}. Two extras land the tick after the hit: the Storm
+ * bolt (a side hit on the target being hit, from inside its own hurt, could kill it there and fire its death twice) and the
+ * Tide push (vanilla's knockback after the hit would halve it); on a player the push comes in that knockback itself
+ * ({@link #tideKnockback}).
  */
 public final class WeaponPowers {
     private WeaponPowers() {}
@@ -60,7 +70,7 @@ public final class WeaponPowers {
             if (!hit.boss()) target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, PowerValues.FROST_WEAPON_TICKS * n, 0), p);
         }));
         out.put(PowerId.TIDE_TITAN_WEAPON, onHit((p, target, hit, n) -> {
-            if (!hit.boss()) tidePush(p, target, n);
+            if (!hit.boss()) tidePush(p, target, hit, n);
         }));
         out.put(PowerId.STORM_TITAN_WEAPON, onHit((p, target, hit, n) -> {
             if (storms(p.getRandom(), n)) stormBolt(p, target);
@@ -129,6 +139,17 @@ public final class WeaponPowers {
         return e instanceof Enemy && SafePush.flies(e);
     }
 
+    /**
+     * The Ender Colossus's power on a bow or crossbow, in the place of the reach: every arrow of the shot flies 10 % faster a
+     * copy. Its damage does not ask how fast it flies (ShotDamage). Called once it has the velocity it leaves the weapon with.
+     */
+    public static void arrowSpeed(LivingEntity shooter, Projectile projectile) {
+        ServerPlayer p = Build.player(shooter);
+        if (p == null || Shot.of(projectile) == null) return;
+        int n = Build.of(p, p.damageSources().arrow((AbstractArrow) projectile, p)).copies(PowerId.ENDER_COLOSSUS_WEAPON);
+        if (n > 0) projectile.setDeltaMovement(projectile.getDeltaMovement().scale(1 + PowerValues.COLOSSUS_ARROW_SPEED * n));
+    }
+
     /** An undead (the Sun Herald's weapon power): the vanilla entity tag. */
     public static boolean undead(LivingEntity e) {
         return e.getType().is(EntityTypeTags.UNDEAD);
@@ -155,24 +176,26 @@ public final class WeaponPowers {
     }
 
     /**
-     * A Tide hit on a player, for that swing's own knockbacks: who hit whom (entity ids), when, the push (blocks a tick);
-     * once the first knockback has come, the velocity the target had before it and the push's share of its strength.
+     * A Tide hit on a player, for that hit's own knockbacks: who hit whom (entity ids), when, the push (blocks a tick); of an
+     * arrow, which gives one knockback alone, the throw Punch adds right after it ({@code punch}; else null); of a swing, once
+     * the first knockback has come, the velocity the target had before it and the push's share of its strength.
      */
-    private record TideHit(int by, int target, long at, double push, @Nullable Vec3 before, double share) {}
+    private record TideHit(int by, int target, long at, double push, @Nullable Vec3 punch, @Nullable Vec3 before, double share) {}
 
     /** The last Tide hit on a player whose knockbacks have not both come yet, or null. */
     private static @Nullable TideHit tideHit;
 
     /**
-     * The Tide push on a player, in the knockback of the swing itself, which follows the hit's damage in the same hurt: more
+     * The Tide push on a player, in the knockback of the hit itself, which follows its damage in the same hurt: more
      * strength, as much of it as is safe ({@link SafePush#strengthOnTop}; the player's knockback resistance cuts it with the
      * rest). Not the tick after, as on anything else: the server's velocity of a player is stale then, and sending it would
      * replace the knockback the player's own game is flying. A sprint, the Knockback enchantment or a weapon's own knockback
      * brings a second one, which halves the velocity the first gave: then the push leaves the first
      * ({@link SafePush#withoutPush}) and joins the second whole, so what is judged safe is the velocity the swing ends with,
-     * and with no safe share it is the plain swing's. Only for the attacker's own knockback: a Tide hit inside the target's
-     * hurt cooldown brings none, and another attacker's may follow in the same tick. Asked for every knockback, before the
-     * victim's parts (BuildEvents.knockback).
+     * and with no safe share it is the plain swing's. An arrow has no second one: it is over with the first, along the
+     * arrow's flight, and Punch's throw after it counts to what is safe. Only for the attacker's own knockback: a Tide hit
+     * inside the target's hurt cooldown brings none, and another attacker's may follow in the same tick. Asked for every
+     * knockback, before the victim's parts (BuildEvents.knockback).
      */
     public static void tideKnockback(LivingKnockBackEvent e) {
         TideHit tide = tideHit;
@@ -183,17 +206,39 @@ public final class WeaponPowers {
         if (tide.at() != target.level().getGameTime() || by == null || by.getId() != tide.by()) return;
         if (tide.before() != null) target.setDeltaMovement(SafePush.withoutPush(target, tide.before(), tide.share()));
         Vec3 before = target.getDeltaMovement();
-        float plain = e.getStrength(), with = SafePush.strengthOnTop(target, plain, tide.push(), e.getRatioX(), e.getRatioZ());
+        float plain = e.getStrength();
+        float with = SafePush.strengthOnTop(target, plain, tide.push(), e.getRatioX(), e.getRatioZ(), tide.punch() == null ? Vec3.ZERO : tide.punch());
         e.setStrength(with);
-        if (tide.before() == null) tideHit = new TideHit(tide.by(), tide.target(), tide.at(), tide.push(), before, with > 0 ? 1 - (double) plain / with : 0);
+        if (tide.punch() == null && tide.before() == null) {
+            tideHit = new TideHit(tide.by(), tide.target(), tide.at(), tide.push(), null, before, with > 0 ? 1 - (double) plain / with : 0);
+        }
+    }
+
+    /** What vanilla's Punch throws a target by, a level, right after the arrow's knockback, and its lift (AbstractArrow.doKnockback). */
+    private static final double PUNCH = 0.6, PUNCH_LIFT = 0.1;
+
+    /**
+     * What Tide leaves away for Punch on a player, at level 0 and more a level. Punch comes whole on top of the arrow's
+     * knockback, Knockback on a sword only after half of the first is gone: with all of Tide an arrow would throw a player up
+     * to 4 blocks farther than a sword with both.
+     */
+    private static final double PUNCH_CUT = 0.3, PUNCH_CUT_LEVEL = 0.15;
+
+    /** A Tide arrow's hit on a player: the push, less for Punch, and the throw Punch will add. */
+    private static TideHit tideArrow(ServerPlayer p, LivingEntity target, AbstractArrow arrow, DamageSource src, double push) {
+        double punch = EnchantmentHelper.modifyKnockback(p.serverLevel(), Shot.weapon(arrow), target, src, 0);
+        if (punch > 0) push = Math.max(0, push - PUNCH_CUT - PUNCH_CUT_LEVEL * punch);
+        Vec3 thrown = punch <= 0 ? Vec3.ZERO : arrow.getDeltaMovement().multiply(1, 0, 1).normalize()
+                .scale(PUNCH * punch * Math.max(0, 1 - target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE))).add(0, PUNCH_LIFT, 0);
+        return new TideHit(p.getId(), target.getId(), p.level().getGameTime(), push, thrown, null, 0);
     }
 
     /**
-     * The Tide push: 0.3 a copy, horizontal, away from the attacker, on top of the motion the target has the tick after the
-     * hit ({@link SafePush#onTop}: never into the void, lava or fire, and never less than the hit's own knockback); a
+     * The Tide push: 0.3 a copy, horizontal, away from where the attacker stands, on top of the motion the target has the tick
+     * after the hit ({@link SafePush#onTop}: never into the void, lava or fire, and never less than the hit's own knockback); a
      * player gets it with that knockback ({@link #tideKnockback}); a small water wave at once.
      */
-    private static void tidePush(ServerPlayer p, LivingEntity target, int n) {
+    private static void tidePush(ServerPlayer p, LivingEntity target, Hit hit, int n) {
         Vec3 away = new Vec3(target.getX() - p.getX(), 0, target.getZ() - p.getZ());
         if (away.lengthSqr() < 1e-6) return;
         away = away.normalize();
@@ -204,7 +249,9 @@ public final class WeaponPowers {
         ServerLevel level = p.serverLevel();
         level.playSound(null, target.blockPosition(), SoundEvents.GENERIC_SPLASH, SoundSource.PLAYERS, 0.6f, 1.2f);
         if (target instanceof Player) {
-            tideHit = new TideHit(p.getId(), target.getId(), level.getGameTime(), PowerValues.TIDE_PUSH * n, null, 0);
+            AbstractArrow arrow = Shot.arrow(hit.source());
+            tideHit = arrow != null ? tideArrow(p, target, arrow, hit.source(), PowerValues.TIDE_PUSH * n)
+                    : new TideHit(p.getId(), target.getId(), level.getGameTime(), PowerValues.TIDE_PUSH * n, null, null, 0);
             return;
         }
         Scheduler.later(level, 1, () -> {
@@ -218,12 +265,12 @@ public final class WeaponPowers {
     /** The Storm bolt: the tick after the hit, a bolt from the sky onto the target and 2 damage as a side hit (a boss too). */
     private static void stormBolt(ServerPlayer p, LivingEntity target) {
         ServerLevel level = p.serverLevel();
-        Scheduler.later(level, 1, () -> {
+        Scheduler.later(level, 1, Resonance.keeping(() -> {
             if (!target.isAlive() || p.isRemoved() || p.level() != target.level()) return;
             Vec3 at = target.position();
             PlayerFx.send(p, Fx2.bolt(at.add(0, BOLT_HEIGHT, 0), at, BOLT_TICKS).color(STORM_COLOR));
             level.playSound(null, target.blockPosition(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.PLAYERS, 0.7f, 1.5f);
             SideHits.hit(p, target, PowerValues.STORM_DAMAGE);
-        });
+        }));
     }
 }

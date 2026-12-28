@@ -66,7 +66,7 @@ public final class SwordPerks {
         return m;
     }
 
-    /** The dispatch asks percent only for melee hits (its melee gate): no side hit, projectile or magic gets it. */
+    /** A sword's perks are in the build of its own melee hits only (Build.of): no side hit, arrow or magic gets it. */
     private static final Perk EDGE = new Perk() {
         @Override
         public float percent(ServerPlayer p, LivingEntity target, Hit hit, int n) {

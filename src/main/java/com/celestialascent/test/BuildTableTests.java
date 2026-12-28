@@ -191,6 +191,7 @@ public final class BuildTableTests {
                 continue;
             }
             text(problems, id + "", d, dd, id.shown());
+            text(problems, id + " on a bow", en.getOrDefault(id.rangedLineKey(), ""), de.getOrDefault(id.rangedLineKey(), ""), id.rangedShown());
         }
         for (PerkKind k : PerkKind.values()) {
             if (en.getOrDefault(k.nameKey(), "").isBlank() || de.getOrDefault(k.nameKey(), "").isBlank()) problems.add("kind name: " + k);

@@ -7,8 +7,8 @@ import java.util.List;
 /**
  * The JEI Sockets page's layout, without the client or JEI (BuildJeiTests checks every page fits in both languages): the
  * boss's splitter top left, its stone and its name beside it; below, in small text over the full width, its armour power,
- * its weapon power and a note on sockets, a little apart. The fit is measured for the default font; a resource pack's
- * font or Force Unicode may differ.
+ * its weapon power (and what that is on a bow or crossbow, where it is something else) and a note on sockets, a little apart.
+ * The fit is measured for the default font; a resource pack's font or Force Unicode may differ.
  */
 public final class SocketsLayout {
     private SocketsLayout() {}
@@ -32,6 +32,7 @@ public final class SocketsLayout {
     public static final int LINE = 9, GAP = 3;
     /** The two powers' lines (the tooltip's own keys, one argument: the power's line) and the note. */
     public static final String ARMOR_KEY = "tooltip.celestialascent.socket.on_armor", WEAPON_KEY = "tooltip.celestialascent.socket.on_weapon",
+            RANGED_KEY = "tooltip.celestialascent.socket.on_ranged",
             NOTE_KEY = "jei.celestialascent.sockets.note";
 
     /** The room for the boss's name, right of the stone. */

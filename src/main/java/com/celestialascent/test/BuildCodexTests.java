@@ -161,9 +161,11 @@ public final class BuildCodexTests {
                 }
                 for (int i = 0; i < powers.size(); i++) {
                     PowerId id = powers.get(i);
-                    String want = "%s: " + file.get(id.lineKey());
+                    boolean twice = !id.rangedLineKey().equals(id.lineKey()); // the Ender Colossus's, another one on a bow
+                    String want = "%s: " + file.get(id.lineKey()) + (twice ? (de ? "; auf Bogen oder Armbrust: " : "; on a bow or crossbow: ") + file.get(id.rangedLineKey()) : "");
                     if (!lines[i].equals(want)) problems.add(id + (de ? " DE" : " EN") + ": the Codex says \"" + lines[i] + "\", the language file \"" + want + "\"");
                     for (Shown s : id.shown()) need(problems, lines[i], id + (de ? " DE" : " EN") + " shows", de ? s.de() : s.en());
+                    for (Shown s : id.rangedShown()) need(problems, lines[i], id + (de ? " DE" : " EN") + " shows for a bow", de ? s.de() : s.en());
                 }
             }
             String limits = src.get(G + "builds.sockets.limits")[lang];

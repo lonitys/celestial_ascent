@@ -64,7 +64,7 @@ public final class BuildTooltipTests {
     /** Every C2 tooltip key (BuildLang's tooltip section). */
     static final List<String> KEYS = List.of(K + "perk.chosen", K + "perk.empty", K + "perk.empty_many", K + "perk.pending", K + "socket.line",
             K + "socket.each", K + "socket.empty", K + "socket.empty_many", K + "socket.unknown", K + "socket.over_cap", K + "socket.some_over_cap",
-            K + "socket.splitter", K + "socket.on_armor", K + "socket.on_weapon", K + "page.armor", K + "page.weapon", K + "stage_ward_short", K + "set_name.titan",
+            K + "socket.splitter", K + "socket.on_armor", K + "socket.on_weapon", K + "socket.on_ranged", K + "page.armor", K + "page.weapon", K + "stage_ward_short", K + "set_name.titan",
             K + "set_name.imperial", K + "set_name.stellar", K + "set_name.void", K + "set_name.ascendant");
 
     /**

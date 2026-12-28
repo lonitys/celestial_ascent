@@ -12,6 +12,7 @@ import com.celestialascent.economy.Coins;
 import com.celestialascent.evolution.EvolutionCosts;
 import com.celestialascent.evolution.Numerals;
 import com.celestialascent.evolution.Stages;
+import com.celestialascent.evolution.build.Build;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.evolution.perk.PerkOption;
@@ -476,9 +477,8 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
         if (f < filled.size()) {
             ResourceLocation boss = filled.get(f);
             out.add(Component.literal(bossName(boss)).withColor(bossColor(boss)).getVisualOrderText());
-            PerkKind kind = PerkKind.of(base);
-            PowerId power = PowerId.of(boss, kind != null && kind.worn() ? PowerId.Side.ARMOR : PowerId.Side.WEAPON);
-            if (power != null) out.addAll(font.split(Component.translatable(power.lineKey()).withStyle(ChatFormatting.GRAY), TIP_WIDTH));
+            PowerId power = PowerId.of(boss, PowerId.Side.of(Build.slot(base)));
+            if (power != null) out.addAll(font.split(Component.translatable(power.lineKey(base)).withStyle(ChatFormatting.GRAY), TIP_WIDTH));
             else out.add(Component.literal(boss.toString()).withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText()); // no power: its id
         } else if (f < Sockets.open(base)) {
             String key = f == filled.size() ? "gui.celestialascent.station.socket_empty" : "gui.celestialascent.station.socket_next";

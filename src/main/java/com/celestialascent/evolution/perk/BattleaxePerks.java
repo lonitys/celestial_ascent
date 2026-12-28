@@ -29,8 +29,8 @@ import java.util.UUID;
  * Concussion slows the main target, never a boss. Concussion and Armorbreaker act only on a hit that dealt damage (as Bleed
  * wounds). Quake (a final crit) and Whirlwind (a sneaking swing) strike the monsters
  * around as side hits, never the target struck. Armorbreaker lays Armor Broken ({@link ArmorBrokenEffect}) on a monster;
- * on a boss it changes no armour and counts the attacker's own stacks there. The dispatch asks percent and pierce only for
- * melee hits (its melee gate).
+ * on a boss it changes no armour and counts the attacker's own stacks there. A battleaxe's perks are in the build of its own
+ * melee hits only (Build.of).
  */
 public final class BattleaxePerks {
     private BattleaxePerks() {}

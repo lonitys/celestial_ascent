@@ -1098,7 +1098,7 @@ public final class WeaponPowerTests {
      * {@code at} (relative) and has 100 health, PvP on for it. What the struck player was sent before is dropped, so
      * {@link #motions} has this swing's packets alone.
      */
-    private static void duel(GameTestHelper h, ServerPlayer by, ServerPlayer struck, Vec3 at, ItemStack weapon) {
+    static void duel(GameTestHelper h, ServerPlayer by, ServerPlayer struck, Vec3 at, ItemStack weapon) {
         ready(h, struck, at);
         swing(h, by, struck, -1.5, weapon, false);
         h.assertTrue(struck.getHealth() < 100, "the swing lands");
@@ -1113,7 +1113,7 @@ public final class WeaponPowerTests {
     }
 
     /** The player to be struck, on the ground at {@code at} (relative) with 100 health, no hurt cooldown and no packet kept. */
-    private static void ready(GameTestHelper h, ServerPlayer struck, Vec3 at) {
+    static void ready(GameTestHelper h, ServerPlayer struck, Vec3 at) {
         Bosses2Tests.hurtable(struck);
         struck.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
         struck.setHealth(100);
@@ -1158,7 +1158,7 @@ public final class WeaponPowerTests {
     }
 
     /** The motions of itself the player was sent (its connection keeps every packet): what its own game flies on. */
-    private static List<Vec3> motions(ServerPlayer p) {
+    static List<Vec3> motions(ServerPlayer p) {
         List<Vec3> out = new ArrayList<>();
         for (Object o : sentTo(p)) {
             if (o instanceof ClientboundSetEntityMotionPacket m && m.getId() == p.getId()) out.add(new Vec3(m.getXa(), m.getYa(), m.getZa()));

@@ -1,9 +1,11 @@
 package com.celestialascent.evolution.build;
 
+import com.celestialascent.weapons.ranged.Shot;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.event.enchanting.GetEnchantmentLevelEvent;
 import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
@@ -20,7 +22,8 @@ import net.neoforged.neoforge.event.level.BlockDropsEvent;
  * 1 for a perk, a power's counted copies (1 to {@link Build#MAX_COPIES}), by which a power scales its values (decision
  * B.5). Server side unless the player is a plain Player. {@link #percent}, {@link #pierce} and {@link #lifesteal} are
  * queries: they change nothing, a counter moves in {@link #afterHit} or {@link #kill}; the dispatch asks them only for a
- * melee hit of the player (Build.melee: never a side hit, a projectile or magic). {@link #invulnerableTo},
+ * hit of the player's own weapon, a melee hit or an arrow of their Celestial bow or crossbow ({@link Hit#ranged}; Build.own:
+ * never a side hit, another projectile or magic). A part that is for one of the two asks the hit. {@link #invulnerableTo},
  * {@link #dodgesInCooldown} and {@link #ward} are never asked for damage that bypasses invulnerability or effects (the fixed costs).
  */
 public interface Hooks {
@@ -118,24 +121,31 @@ public interface Hooks {
 
     /**
      * A share of the damage dealt healed (at most the health the target had: never the overkill past a kill); the build's
-     * sum is capped at 5 % against a boss or another player.
+     * sum is capped at 5 % against a boss or another player. Asked for every melee hit and for a shot's main one.
      */
     default float lifesteal(ServerPlayer p, LivingEntity target, Hit hit, int n) {
         return 0;
     }
 
     /**
-     * A main-target hit landed (an on-hit effect). Also for a hit that took nothing (absorbed, or held back whole by a
-     * safety net: {@code e.getNewDamage()} is 0); a part that reacts only to damage dealt checks {@code e.getNewDamage() > 0}.
-     * Never a side hit on {@code target} from here (SideHits.hit refuses it: a nested kill would post its death twice);
-     * one goes the next tick (Scheduler.later).
+     * A main-target hit landed (an on-hit effect): of a swing, or a shot's ({@link Hit#main}). Also for a hit that took nothing
+     * (absorbed, or held back whole by a safety net: {@code e.getNewDamage()} is 0); a part that reacts only to damage dealt
+     * checks {@code e.getNewDamage() > 0}. Never a side hit on {@code target} from here (SideHits.hit refuses it: a nested kill
+     * would post its death twice); one goes the next tick (Scheduler.later with Resonance.keeping, so that its kill is still
+     * the same weapon's).
      */
     default void afterHit(ServerPlayer p, LivingEntity target, LivingDamageEvent.Post e, Hit hit, int n) {}
 
     /** A real swing at a living target (AttackEntityEvent), before its hit. */
     default void swing(ServerPlayer p, LivingEntity target, int n) {}
 
-    /** The holder killed {@code victim}. */
+    /**
+     * The holder's full shot is on its way: {@code arrow}, the shot's own one, has its speed and place and is in the world. Not
+     * for a half draw, nor for the extra arrows of the same shot. A weapon's parts hear of it only from the main hand.
+     */
+    default void shot(ServerPlayer p, AbstractArrow arrow, Shot shot, int n) {}
+
+    /** The holder killed {@code victim}: with an arrow, the parts of the weapon that shot it hear of it, not the held one's. */
     default void kill(ServerPlayer p, LivingEntity victim, int n) {}
 
     // ---- mining, with the main hand's tool

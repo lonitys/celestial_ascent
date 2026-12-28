@@ -25,7 +25,9 @@ public final class BuildTexts {
     // name and text in English, name and text in German; a kind's name and a power's line: English, German
     private static final Map<PerkId, String[]> PERKS = new EnumMap<>(PerkId.class);
     private static final Map<PerkKind, String[]> KINDS = new EnumMap<>(PerkKind.class);
-    private static final Map<PowerId, String[]> POWERS = new EnumMap<>(PowerId.class);
+    private static final Map<PowerId, String[]> POWERS = new EnumMap<>(PowerId.class), RANGED = new EnumMap<>(PowerId.class);
+    /** Between a power's text and the one it has on a bow or crossbow, in the Codex's list. */
+    private static final String[] ON_RANGED = {"; on a bow or crossbow: ", "; auf Bogen oder Armbrust: "};
 
     public static String name(PerkId id, int lang) {
         return of(PERKS, id)[2 * lang];
@@ -43,14 +45,22 @@ public final class BuildTexts {
         return of(POWERS, id)[lang];
     }
 
+    /** What a weapon power says on a bow or crossbow (PowerId.rangedLineKey): the same, unless it does something else there. */
+    public static String rangedText(PowerId id, int lang) {
+        return RANGED.containsKey(id) ? RANGED.get(id)[lang] : text(id, lang);
+    }
+
     /** The Codex's list of a kind's eight perks, in stage order: a line each, "%s: " (its name) and its text. */
     public static String list(PerkKind kind, int lang) {
         return lines(PerkId.of(kind), id -> text(id, lang));
     }
 
-    /** The Codex's list of a side's eleven powers, in ladder order: a line each, "%s: " (its boss) and its text. */
+    /**
+     * The Codex's list of a side's eleven powers, in ladder order: a line each, "%s: " (its boss) and its text, with the one on
+     * a bow or crossbow after it where that is another.
+     */
     public static String list(PowerId.Side side, int lang) {
-        return lines(PowerId.of(side), id -> text(id, lang));
+        return lines(PowerId.of(side), id -> text(id, lang) + (RANGED.containsKey(id) ? ON_RANGED[lang] + rangedText(id, lang) : ""));
     }
 
     private static <T> String lines(List<T> ids, Function<T, String> text) {
@@ -218,6 +228,7 @@ public final class BuildTexts {
         power(PowerId.SENTINEL_CONSTRUCT_WEAPON, "Hits ignore 5%% of the target's armor (bosses: +5%% damage)", "Treffer ignorieren 5 %% der Rüstung des Ziels (Bosse: +5 %% Schaden)");
         power(PowerId.ENDER_COLOSSUS_ARMOR, "10%% chance to dodge a projectile with a short teleport", "10 %% Chance, einem Geschoss mit einem kurzen Teleport auszuweichen");
         power(PowerId.ENDER_COLOSSUS_WEAPON, "+0.5 attack reach", "+0,5 Angriffsreichweite");
+        RANGED.put(PowerId.ENDER_COLOSSUS_WEAPON, new String[]{"+10%% arrow speed", "+10 %% Pfeilgeschwindigkeit"});
         power(PowerId.ASTRAL_SERAPH_ARMOR, "You take 15%% less fall damage", "Du nimmst 15 %% weniger Fallschaden");
         power(PowerId.ASTRAL_SERAPH_WEAPON, "+10%% damage against flying monsters", "+10 %% Schaden gegen fliegende Monster");
         power(PowerId.NEBULA_LEVIATHAN_ARMOR, "5%% chance to dodge a melee hit in a burst of mist", "5 %% Chance, einem Nahkampftreffer in einer Nebelwolke auszuweichen");
@@ -225,7 +236,7 @@ public final class BuildTexts {
         power(PowerId.SUN_HERALD_ARMOR, "In daylight under the open sky, half a heart of healing every 8 s", "Bei Tageslicht unter freiem Himmel ein halbes Herz Heilung alle 8 s");
         power(PowerId.SUN_HERALD_WEAPON, "+10%% damage against undead", "+10 %% Schaden gegen Untote");
         power(PowerId.VOID_SOVEREIGN_ARMOR, "+2 max health", "+2 maximale Lebenspunkte");
-        power(PowerId.VOID_SOVEREIGN_WEAPON, "2%% of your melee damage heals you", "2 %% deines Nahkampfschadens heilen dich");
+        power(PowerId.VOID_SOVEREIGN_WEAPON, "2%% of the weapon's damage heals you", "2 %% des Waffenschadens heilen dich");
         power(PowerId.FIRST_ASCENDANT_ARMOR, "You take 1%% less damage, +1 max health, +3%% speed", "Du nimmst 1 %% weniger Schaden, +1 maximaler Lebenspunkt, +3 %% Tempo");
         power(PowerId.FIRST_ASCENDANT_WEAPON, "+5%% damage", "+5 %% Schaden");
     }

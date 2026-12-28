@@ -94,6 +94,9 @@ public final class Resonance {
      * Runs {@code hits}, what {@code arrow} sets off besides its own hit (a falling star, Storm's arc, a burst of its bow's
      * build): what they kill is the arrow's kill and feeds its bow, whichever way they hurt, a side hit ({@link SideHits}) or
      * magic. With null they are the player's own, as a sword's are, also inside another arrow's.
+     *
+     * <p>Every part of a build runs inside this already when an arrow's hit or kill calls it (BuildEvents: afterHit and kill),
+     * a perk's as a socket power's, so none calls it itself. Only what comes later than the hit does: {@link #keeping}.
      */
     public static void byArrow(@Nullable AbstractArrow arrow, Runnable hits) {
         AbstractArrow outer = calling;
@@ -105,9 +108,22 @@ public final class Resonance {
         }
     }
 
-    /** The arrow of ours whose kill it is, or null: the one that hit, or the one that set off what killed. */
+    /**
+     * {@code later}, what the hit under way sets off some ticks after it (Scheduler.later), as the kill of the same arrow, if it
+     * is one's hit, as it would be now.
+     */
+    public static Runnable keeping(Runnable later) {
+        AbstractArrow arrow = calling;
+        return () -> byArrow(arrow, later);
+    }
+
+    /**
+     * The arrow of ours whose kill it is, or null: the one that hit, or the one that set off what killed, if its own shooter
+     * did (what they set off may make another player kill something).
+     */
     private static @Nullable AbstractArrow arrowOf(DamageSource src) {
-        return Shot.of(src) != null ? (AbstractArrow) src.getDirectEntity() : calling;
+        AbstractArrow shot = Shot.arrow(src);
+        return shot != null ? shot : calling != null && calling.getOwner() == src.getEntity() ? calling : null;
     }
 
     /**
