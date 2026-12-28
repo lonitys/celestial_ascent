@@ -6,6 +6,7 @@ import com.celestialascent.titans.Element;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.Consumables;
 import com.celestialascent.weapons.Weapons;
+import com.celestialascent.weapons.ranged.CelestialBowItem;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.item.ItemProperties;
@@ -18,6 +19,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import net.neoforged.neoforge.client.event.RegisterColorHandlersEvent;
+import net.neoforged.neoforge.client.extensions.common.RegisterClientExtensionsEvent;
 import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 /**
@@ -41,6 +43,11 @@ public final class WeaponsClient {
                 RangedLook.properties(item);
             }
         });
+    }
+
+    @SubscribeEvent
+    public static void hands(RegisterClientExtensionsEvent e) {
+        for (Item item : Weapons.all()) if (item instanceof CelestialBowItem) e.registerItem(RangedLook.HAND, item);
     }
 
     @SubscribeEvent
