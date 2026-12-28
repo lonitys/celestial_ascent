@@ -27,7 +27,7 @@ from PIL import Image  # noqa: E402
 
 import elkit as K  # noqa: E402
 
-SETS = ("titan", "imperial", "stellar")
+SETS = ("titan", "imperial", "stellar", "void", "ascendant")
 LOOK = (0x6A, 0xC8, 0xFF)                                         # the previews' element colour
 VANILLA = {"bow": {"idle": "bow", "pull0": "bow_pulling_0", "pull1": "bow_pulling_1", "pull2": "bow_pulling_2"},
            "crossbow": {"idle": "crossbow_standby", "pull0": "crossbow_pulling_0", "pull1": "crossbow_pulling_1",
@@ -71,7 +71,7 @@ def weapon(name, kind, spec, stage):
     flat = K.Sheet({s: spec["make"](stage, s, icon=True) for s in spec["icons"].values()}, spec["shaders"], up=spec["up"], size=256)
     icons = {}
     for end, s in spec["icons"].items():
-        base, gem = icons[end] = K.icon(flat, s, spec["yaw"], spec["fill"][stage - 1])
+        base, gem = icons[end] = K.icon(flat, s, spec["yaw"], spec["fill"][stage - 1], **({"outline": spec["line"]} if "line" in spec else {}))
         save(base, K.ASSETS, "textures", "item", "weapons", f"{name}_{kind}_{stage}{end}.png")
         layer = os.path.join(K.ASSETS, "textures", "item", "weapons", f"{name}_{kind}_gem_{stage}{end}.png")
         if np.asarray(gem)[..., 3].any():

@@ -424,7 +424,8 @@ def crossbow_display(stage):
 # ============================================================================================ what build.py draws
 
 STAGES = (1, 2, 3, 4, 5)
+LINE = (20, 10, 32)                                               # round the icons, as on the set's other weapons
 KINDS = {
-    "bow": dict(states=BOW_STATES, make=bow, display=bow_display, up="y", icons={"": "idle"}, yaw=0, fill=(.82, .91, 1, 1, 1)),
-    "crossbow": dict(states=CROSSBOW_STATES, make=crossbow, display=crossbow_display, up="z", icons={"": "idle", "_arrow": "arrow"}, yaw=0, fill=(.86, .93, 1, 1, 1)),
+    "bow": dict(states=BOW_STATES, make=bow, display=bow_display, up="y", icons={"": "idle"}, line=LINE, yaw=0, fill=(.82, .91, 1, 1, 1)),
+    "crossbow": dict(states=CROSSBOW_STATES, make=crossbow, display=crossbow_display, up="z", icons={"": "idle", "_arrow": "arrow"}, line=LINE, yaw=0, fill=(.86, .93, 1, 1, 1)),
 }

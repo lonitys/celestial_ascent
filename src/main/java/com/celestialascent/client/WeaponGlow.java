@@ -1,7 +1,11 @@
 package com.celestialascent.client;
 
 import com.celestialascent.CelestialAscent;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.BufferUploader;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.MeshData;
+import com.mojang.blaze3d.vertex.VertexBuffer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
@@ -16,14 +20,17 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.ClientHooks;
 import net.neoforged.neoforge.client.event.RegisterNamedRenderTypesEvent;
 
+import java.util.Optional;
+
 /**
  * The render type of what glows on a 3D weapon, named {@code celestialascent:weapon_glow} in its models (datagen.ItemModelGen):
- * NeoForge's {@code neoforge:item_unlit}, except that its shader is chosen anew at every draw.
+ * NeoForge's {@code neoforge:item_unlit}, except that it asks at every draw whether a shader pack is on.
  * <p>
- * While a shader pack is on, Iris draws nothing with a shader it does not know, and NeoForge's is one. The shaders it knows are
- * vanilla's: their getters in GameRenderer then answer with the pack's. So the weapon glows through the emissive entity shader,
- * as the armour does (GeckoLib's AutoGlowingGeoLayer), whenever its getter answers with another shader than the game's own.
- * Nothing of Iris is named here, and without a pack nothing changes: a pack switched on or off counts from the next frame.
+ * While one is, Iris draws nothing with a shader it does not know, and NeoForge's is one. The shaders it knows are vanilla's:
+ * their getters in GameRenderer then answer with the pack's. So whenever the emissive entity shader's getter answers with
+ * another shader than the game's own, the same quads are drawn twice, as the armour is (GeckoLib's AutoGlowingGeoLayer): with
+ * the pack's plain entity shader, then with its emissive one. The second alone would only add light to what is behind them, and
+ * a free crystal would take on the colour of the sky. Nothing of Iris is named here, and without a pack nothing changes.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
 public final class WeaponGlow {
@@ -33,7 +40,7 @@ public final class WeaponGlow {
     private static final String EMISSIVE = "rendertype_entity_translucent_emissive";
 
     /** NeoForgeRenderTypes.getUnlitTranslucent with its quads unsorted, but for the shader. */
-    private static final RenderType TYPE = RenderType.create(CelestialAscent.MODID + "_weapon_glow", DefaultVertexFormat.NEW_ENTITY,
+    private static final RenderType STATES = RenderType.create(CelestialAscent.MODID + "_weapon_glow", DefaultVertexFormat.NEW_ENTITY,
             VertexFormat.Mode.QUADS, 256, true, false, RenderType.CompositeState.builder()
                     .setShaderState(new RenderStateShard.ShaderStateShard(WeaponGlow::shader))
                     .setTextureState(new RenderStateShard.TextureStateShard(TextureAtlas.LOCATION_BLOCKS, false, false))
@@ -43,10 +50,39 @@ public final class WeaponGlow {
                     .setOverlayState(RenderStateShard.OVERLAY)
                     .createCompositeState(true));
 
-    private static ShaderInstance shader() {
+    private static final RenderType TYPE = new RenderType(STATES.toString(), STATES.format(), STATES.mode(), STATES.bufferSize(),
+            STATES.affectsCrumbling(), false, STATES::setupRenderState, STATES::clearRenderState) {
+        @Override
+        public void draw(MeshData mesh) {
+            ShaderInstance emissive = packsEmissive();
+            if (emissive == null) {
+                super.draw(mesh);
+                return;
+            }
+            VertexBuffer buffer = mesh.drawState().format().getImmediateDrawVertexBuffer(); // drawWithShader uploads the mesh to it
+            setupRenderState();
+            BufferUploader.drawWithShader(mesh);
+            if (emissive != RenderSystem.getShader()) { // they are one and the same in the pack's shadow pass
+                buffer.drawWithShader(RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(), emissive);
+            }
+            clearRenderState();
+        }
+
+        @Override
+        public Optional<RenderType> outline() {
+            return STATES.outline();
+        }
+    };
+
+    /** The shader pack's emissive entity shader, or null without a pack. */
+    private static ShaderInstance packsEmissive() {
         ShaderInstance emissive = GameRenderer.getRendertypeEntityTranslucentEmissiveShader();
-        boolean replaced = emissive != Minecraft.getInstance().gameRenderer.getShader(EMISSIVE);
-        return replaced ? emissive : ClientHooks.ClientEvents.getEntityTranslucentUnlitShader();
+        return emissive == Minecraft.getInstance().gameRenderer.getShader(EMISSIVE) ? null : emissive;
+    }
+
+    /** The shader of the first drawing, without a pack the only one. */
+    private static ShaderInstance shader() {
+        return packsEmissive() == null ? ClientHooks.ClientEvents.getEntityTranslucentUnlitShader() : GameRenderer.getRendertypeEntityTranslucentShader();
     }
 
     @SubscribeEvent

@@ -43,7 +43,7 @@ public class ItemModelGen extends ItemModelProvider {
 
     /**
      * Weapons: a 3D look for each evolution stage ({@link #looks}). Until its set is drawn, a melee weapon has a flat sprite for
-     * each stage and is held like vanilla's tools, and a bow or crossbow has vanilla's idle look.
+     * each stage and is held like vanilla's tools.
      */
     private void weapons() {
         for (net.minecraft.world.item.Item item : com.celestialascent.weapons.Weapons.all()) {
@@ -55,7 +55,6 @@ public class ItemModelGen extends ItemModelProvider {
                 case SWORD, BATTLEAXE, MULTITOOL -> java.util.List.of();
             };
             if (in3d(id, draws)) looks(id, draws);
-            else if (kind.ranged()) withExistingParent(id, mcLoc("item/" + kind.key));
             else sprites(id);
         }
     }
@@ -83,7 +82,8 @@ public class ItemModelGen extends ItemModelProvider {
 
     /**
      * Whether a weapon has its geometry files (models/item/weapon3d, tools/art/weapons3d/build.py), a body and a glow for each stage
-     * and each of its states: idle and its {@code draws}. One that has some but not all stops the run.
+     * and each of its states: idle and its {@code draws}. Only a melee weapon may have none of them (until its set is drawn); one
+     * that is missing any other way stops the run.
      */
     private boolean in3d(String id, java.util.List<Draw> draws) {
         java.util.List<String> files = new java.util.ArrayList<>();
@@ -95,8 +95,8 @@ public class ItemModelGen extends ItemModelProvider {
         }
         java.util.List<String> missing = files.stream().filter(f -> !existingFileHelper.exists(modLoc("item/weapon3d/" + id + "/" + f),
                 net.minecraft.server.packs.PackType.CLIENT_RESOURCES, ".json", "models")).toList();
-        if (missing.size() == files.size()) return false;
-        if (!missing.isEmpty()) throw new IllegalStateException(id + " has a 3D look, but not all of it. Missing in models/item/weapon3d/" + id + ": " + missing);
+        if (draws.isEmpty() && missing.size() == files.size()) return false;
+        if (!missing.isEmpty()) throw new IllegalStateException(id + "'s 3D look is not whole. Missing in models/item/weapon3d/" + id + ": " + missing);
         return true;
     }
 
