@@ -1,6 +1,7 @@
 package com.celestialascent.evolution.socket;
 
 import com.celestialascent.armor.PlayerFx;
+import com.celestialascent.boss.BossKnockback;
 import com.celestialascent.boss.SafePush;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.Fx2;
@@ -177,10 +178,10 @@ public final class WeaponPowers {
 
     /**
      * A Tide hit on a player, for that hit's own knockbacks: who hit whom (entity ids), when, the push (blocks a tick); of an
-     * arrow, which gives one knockback alone, the throw Punch adds right after it ({@code punch}; else null); of a swing, once
-     * the first knockback has come, the velocity the target had before it and the push's share of its strength.
+     * arrow, which gives one knockback alone, its id ({@code arrow}; a swing's: -1) and the throw Punch adds right after it; of
+     * a swing, once the first knockback has come, the velocity the target had before it and the push's share of its strength.
      */
-    private record TideHit(int by, int target, long at, double push, @Nullable Vec3 punch, @Nullable Vec3 before, double share) {}
+    private record TideHit(int by, int target, long at, double push, int arrow, Vec3 punch, @Nullable Vec3 before, double share) {}
 
     /** The last Tide hit on a player whose knockbacks have not both come yet, or null. */
     private static @Nullable TideHit tideHit;
@@ -193,9 +194,9 @@ public final class WeaponPowers {
      * brings a second one, which halves the velocity the first gave: then the push leaves the first
      * ({@link SafePush#withoutPush}) and joins the second whole, so what is judged safe is the velocity the swing ends with,
      * and with no safe share it is the plain swing's. An arrow has no second one: it is over with the first, along the
-     * arrow's flight, and Punch's throw after it counts to what is safe. Only for the attacker's own knockback: a Tide hit
-     * inside the target's hurt cooldown brings none, and another attacker's may follow in the same tick. Asked for every
-     * knockback, before the victim's parts (BuildEvents.knockback).
+     * arrow's flight, and Punch's throw after it counts to what is safe. Only for the attacker's own knockback, an arrow's only
+     * inside its own hurt: a Tide hit inside the target's hurt cooldown brings none, and another one may follow in the same
+     * tick. Asked for every knockback, before the victim's parts (BuildEvents.knockback).
      */
     public static void tideKnockback(LivingKnockBackEvent e) {
         TideHit tide = tideHit;
@@ -204,13 +205,15 @@ public final class WeaponPowers {
         tideHit = null;
         LivingEntity by = target.getLastHurtByMob(); // set before the knockback of the same hurt
         if (tide.at() != target.level().getGameTime() || by == null || by.getId() != tide.by()) return;
+        AbstractArrow arrow = BossKnockback.taking(target) instanceof DamageSource src ? Shot.arrow(src) : null;
+        if (tide.arrow() >= 0 && (arrow == null || arrow.getId() != tide.arrow())) return;
         if (tide.before() != null) target.setDeltaMovement(SafePush.withoutPush(target, tide.before(), tide.share()));
         Vec3 before = target.getDeltaMovement();
         float plain = e.getStrength();
-        float with = SafePush.strengthOnTop(target, plain, tide.push(), e.getRatioX(), e.getRatioZ(), tide.punch() == null ? Vec3.ZERO : tide.punch());
+        float with = SafePush.strengthOnTop(target, plain, tide.push(), e.getRatioX(), e.getRatioZ(), tide.punch());
         e.setStrength(with);
-        if (tide.punch() == null && tide.before() == null) {
-            tideHit = new TideHit(tide.by(), tide.target(), tide.at(), tide.push(), null, before, with > 0 ? 1 - (double) plain / with : 0);
+        if (tide.arrow() < 0 && tide.before() == null) {
+            tideHit = new TideHit(tide.by(), tide.target(), tide.at(), tide.push(), -1, Vec3.ZERO, before, with > 0 ? 1 - (double) plain / with : 0);
         }
     }
 
@@ -230,7 +233,7 @@ public final class WeaponPowers {
         if (punch > 0) push = Math.max(0, push - PUNCH_CUT - PUNCH_CUT_LEVEL * punch);
         Vec3 thrown = punch <= 0 ? Vec3.ZERO : arrow.getDeltaMovement().multiply(1, 0, 1).normalize()
                 .scale(PUNCH * punch * Math.max(0, 1 - target.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE))).add(0, PUNCH_LIFT, 0);
-        return new TideHit(p.getId(), target.getId(), p.level().getGameTime(), push, thrown, null, 0);
+        return new TideHit(p.getId(), target.getId(), p.level().getGameTime(), push, arrow.getId(), thrown, null, 0);
     }
 
     /**
@@ -251,7 +254,7 @@ public final class WeaponPowers {
         if (target instanceof Player) {
             AbstractArrow arrow = Shot.arrow(hit.source());
             tideHit = arrow != null ? tideArrow(p, target, arrow, hit.source(), PowerValues.TIDE_PUSH * n)
-                    : new TideHit(p.getId(), target.getId(), level.getGameTime(), PowerValues.TIDE_PUSH * n, null, null, 0);
+                    : new TideHit(p.getId(), target.getId(), level.getGameTime(), PowerValues.TIDE_PUSH * n, -1, Vec3.ZERO, null, 0);
             return;
         }
         Scheduler.later(level, 1, () -> {

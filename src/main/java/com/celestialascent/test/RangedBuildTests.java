@@ -45,6 +45,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.boss.EnderDragonPart;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.monster.Husk;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
@@ -129,9 +131,9 @@ public final class RangedBuildTests {
 
     /**
      * An arrow's hit as the parts see it: the shooter's own, no melee hit and never a crit, fully charged if the shot was, its
-     * main target the first creature the shot's own arrow struck. What the player swings at in the same tick changes
-     * nothing of it, nor it anything of the swing. An extra arrow and one from the off hand have no main target; an arrow of
-     * a vanilla bow, one that is no shot any more and another player's are no hit of the build's.
+     * main target the first creature the shot's own arrow struck, whichever hand shot it. What the player swings at in the
+     * same tick changes nothing of it, nor it anything of the swing. An extra arrow has no main target; an arrow of a vanilla
+     * bow, one that is no shot any more and another player's are no hit of the build's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BUILD)
     public static void theHitOfAnArrow(GameTestHelper h) {
@@ -162,7 +164,7 @@ public final class RangedBuildTests {
             AbstractArrow off = offHand(h, p, weapon(WeaponKind.BOW));
             ShotTestKit.damage(off, target, FLIES);
             hit = Build.hitOf(p, target, source(p, off));
-            h.assertTrue(hit.own() && !hit.main() && hit.charged(), "from the off hand: no main target: " + hit);
+            h.assertTrue(hit.own() && hit.main() && hit.charged() && !hit.shot().mainHand(), "from the off hand: a main target too: " + hit);
 
             AbstractArrow inside = ShotTestKit.shoot(h, p, weapon(WeaponKind.BOW));
             Build.abilityHits(() -> {
@@ -366,9 +368,9 @@ public final class RangedBuildTests {
 
     /**
      * The worn armour's perks on arrows. Titan Heart, Weak Spot, Battle Lust and Bloodrush count on every arrow, one from the
-     * off hand too, and an arrow's kill feeds the latter two. Focus counts the main hits of shots: neither an extra arrow nor
-     * one from the off hand counts or takes its bonus. Headhunter never does (an arrow is no critical hit), nor Lifesteal,
-     * which is a share of melee damage.
+     * off hand too, and an arrow's kill feeds the latter two. Focus counts the main hits of shots, whichever hand holds the
+     * bow, whose own sockets sleep in the off hand all the same; an extra arrow neither counts nor takes its bonus. Headhunter
+     * never acts (an arrow is no critical hit), nor Lifesteal, which is a share of melee damage.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BUILD)
     public static void theArmoursPerksOnArrows(GameTestHelper h) {
@@ -418,8 +420,13 @@ public final class RangedBuildTests {
                 for (int i = 1; i <= 5; i++) {
                     float want = full * (i == PerkValues.FOCUS_EVERY ? 1 + PerkValues.FOCUS : 1);
                     GearScoreTests.near(h, Math.floor(full * RangedValues.VOLLEY + 0.5), loses(extra(ShotTestKit.shoot(h, p, weapon(kind))), i == 2 ? other : target, 1000), 1e-3, kind.key + ": Focus, an extra arrow before hit " + i);
-                    GearScoreTests.near(h, full, loses(offHand(h, p, weapon(kind)), i == 3 ? other : target, 1000), 1e-3, kind.key + ": Focus, one from the off hand before hit " + i);
                     GearScoreTests.near(h, want, loses(ShotTestKit.shoot(h, p, weapon(kind)), target, 1000), 1e-3, kind.key + ": Focus, hit " + i);
+                }
+                p.setHealth(10);
+                for (int i = 1; i <= 5; i++) {
+                    float want = full * (i == PerkValues.FOCUS_EVERY ? 1 + PerkValues.FOCUS : 1);
+                    GearScoreTests.near(h, want, loses(offHand(h, p, weapon(kind, "first_ascendant", "void_sovereign", "frost_titan")), target, 1000), 1e-3, kind.key + ": Focus, hit " + i + " from the off hand");
+                    h.assertTrue(p.getHealth() == 10 && !target.hasEffect(MobEffects.MOVEMENT_SLOWDOWN), kind.key + ": nothing of the off-hand weapon's own sockets on hit " + i);
                 }
                 Build.forget(p.getUUID());
                 p.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
@@ -487,6 +494,60 @@ public final class RangedBuildTests {
     }
 
     // ------------------------------------------------------------------ Tide
+
+    /**
+     * A bolt that pierces one part of the Ender Dragon and hits another has one main hit on it: what the parts do on a hit, and
+     * their healing, once. Both hits deal what they did; a creature behind it is no main target either.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BUILD)
+    public static void oneMainHitOnTheDragon(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        LivingEntity behind = ShotTestKit.dummy(h, new Vec3(3.5, 2, 9.5));
+        EnderDragon dragon = EntityType.ENDER_DRAGON.create(h.getLevel());
+        Vec3 up = h.absoluteVec(new Vec3(7.5, 60, 7.5));
+        dragon.moveTo(up.x, up.y, up.z, 0, 0);
+        dragon.setNoAi(true);
+        h.getLevel().addFreshEntity(dragon);
+        int[] hits = {0};
+        SocketPower counts = new SocketPower() {
+            @Override
+            public void afterHit(ServerPlayer by, LivingEntity struck, LivingDamageEvent.Post e, Hit hit, int n) {
+                hits[0]++;
+            }
+        };
+        try {
+            EnderDragonPart body = null, head = null;
+            for (EnderDragonPart part : dragon.getSubEntities()) {
+                part.setPos(up.x, up.y + 20, up.z);
+                if (part.name.equals("body")) body = part;
+                if (part.name.equals("head")) head = part;
+            }
+            EnderDragonPart first = body, second = head;
+            first.setPos(h.absoluteVec(AT));
+            second.setPos(h.absoluteVec(new Vec3(7.5, 2, 13)));
+            AbstractArrow a = ShotTestKit.shoot(h, p, ShotTestKit.enchant(h, weapon(WeaponKind.CROSSBOW, "frost_titan", "void_sovereign"), Enchantments.PIERCING, 4));
+            float full = plain(WeaponKind.CROSSBOW), health = dragon.getHealth(), onBody = full / 4 + 1;
+            p.setHealth(5);
+            BuildTestKit.withPower(PowerId.FROST_TITAN_WEAPON, counts, () -> {
+                ShotTestKit.hit(a, first, FLIES);
+                GearScoreTests.near(h, onBody, health - dragon.getHealth(), 1e-3, "a quarter and 1 on the body");
+                CoreTests.eq(h, 1, hits[0], "its main hit");
+                float healed = p.getHealth();
+                GearScoreTests.near(h, 5 + onBody * PowerValues.VOID_LIFESTEAL, healed, 1e-3, "which heals");
+                ShotTestKit.hit(a, second, FLIES);
+                GearScoreTests.near(h, full, health - dragon.getHealth(), 1e-3, "the head makes it the whole");
+                CoreTests.eq(h, 1, hits[0], "but no second main hit");
+                CoreTests.eq(h, healed, p.getHealth(), "and no second healing");
+                h.assertFalse(a.isRemoved(), "the bolt flies on");
+                CoreTests.eq(h, full, ShotTestKit.damage(a, behind, FLIES), "whom it meets next");
+                CoreTests.eq(h, 1, hits[0], "no main target");
+            });
+        } finally {
+            dragon.discard();
+            ShotTestKit.done(h, p);
+        }
+        h.succeed();
+    }
 
     /** A husk that stands still, takes a knockback and keeps its speed. */
     private static Husk standing(GameTestHelper h, Vec3 at) {
@@ -576,6 +637,8 @@ public final class RangedBuildTests {
             struck.setDeltaMovement(Vec3.ZERO);
             ShotTestKit.withPvp(h, () -> ShotTestKit.hit(late, struck, FLIES));
             CoreTests.eq(h, Vec3.ZERO, struck.getDeltaMovement(), "inside the hurt cooldown: no knockback");
+            struck.knockback(0.5, 0, -1);
+            GearScoreTests.near(h, 0.5, struck.getDeltaMovement().z, 1e-3, "nor is anything left for the next one by the same player");
 
             // 7 up: under the test's barrier roof, the floor too far below to land on
             for (int z = 0; z <= 6; z++) h.setBlock(new BlockPos(7, 6, z), Blocks.STONE);

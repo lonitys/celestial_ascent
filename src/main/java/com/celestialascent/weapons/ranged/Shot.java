@@ -158,9 +158,13 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
         return new Shot(power * RangedValues.VOLLEY, full, true, mainHand, sneaking, from, Optional.empty());
     }
 
-    /** This shot once its own arrow has hit {@code target}: the first creature it hits stays its struck one. */
+    /**
+     * This shot once its own arrow has hit {@code target}: the first creature it hits stays its struck one. It has one main hit
+     * there: where a bolt goes on into another part of the same creature (the Ender Dragon's), it is an extra one from then on.
+     */
     Shot hitting(Entity target) {
-        if (extra || struck.isPresent() || !(Build.whole(target) instanceof LivingEntity whole)) return this;
+        if (extra || !(Build.whole(target) instanceof LivingEntity whole)) return this;
+        if (struck.isPresent()) return main(target) ? new Shot(power, full, true, mainHand, sneaking, from, struck) : this;
         return new Shot(power, full, false, mainHand, sneaking, from, Optional.of(whole.getUUID()));
     }
 
@@ -169,9 +173,9 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
         return new Shot(power, full, extra, mainHand, sneaking, from, Optional.empty());
     }
 
-    /** Whether {@code target} is the shot's one main target: what its own arrow, shot from the main hand, hit first. */
+    /** Whether {@code target} is the shot's one main target: what its own arrow hit first, whichever hand held the weapon. */
     public boolean main(Entity target) {
-        return !extra && mainHand && struck.filter(Build.whole(target).getUUID()::equals).isPresent();
+        return !extra && struck.filter(Build.whole(target).getUUID()::equals).isPresent();
     }
 
     /**

@@ -252,7 +252,7 @@ public final class ShotTests {
         h.succeed();
     }
 
-    /** Shot from the off hand an arrow deals its own weapon's damage too, but it has no main target. */
+    /** Shot from the off hand an arrow deals its own weapon's damage too, and it has its main target. */
     @GameTest(template = CoreTests.FLOOR, batch = SHOT)
     public static void anOffHandShot(GameTestHelper h) {
         ServerPlayer p = ShotTestKit.archer(h);
@@ -265,7 +265,7 @@ public final class ShotTests {
                 AbstractArrow a = ShotTestKit.shoot(h, p, s, InteractionHand.OFF_HAND, ShotTestKit.fullTicks(p, s), new ItemStack(Items.ARROW)).get(0);
                 h.assertFalse(Shot.of(a).mainHand(), kind.key + ": from the off hand");
                 CoreTests.eq(h, (float) RangedValues.damage(SetId.VOID, kind, 1), ShotTestKit.damage(a, target), kind.key + ": its own damage");
-                h.assertFalse(Shot.of(a).main(target), kind.key + ": no main target");
+                h.assertTrue(Shot.of(a).main(target), kind.key + ": its main target");
                 p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
                 a = ShotTestKit.shoot(h, p, s);
                 h.assertTrue(Shot.of(a).mainHand(), kind.key + ": from the main hand");

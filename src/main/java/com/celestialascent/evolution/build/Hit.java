@@ -10,9 +10,9 @@ import org.jetbrains.annotations.Nullable;
  * or neither (a side hit, magic: then nothing else is true of it but the target's two answers).
  *
  * <p>Of a melee hit: the main target of a real swing ({@code main}, the rule of {@link Build#mainTarget}), a critical hit, a
- * fully charged blow (each only on a main-target hit; a sneaking swing is {@link Build#sneakSwing}). Of a shot: the first
- * creature its own arrow hit, shot from the main hand ({@code main}, {@link Shot#main}: one pierced after it, an extra
- * arrow's and one from the off hand have none), a full draw ({@code charged}), never a critical hit.
+ * fully charged blow (each only on a main-target hit; a sneaking swing is {@link Build#sneakSwing}). Of a shot, whichever
+ * hand held the weapon: the first creature its own arrow hit ({@code main}, {@link Shot#main}: one pierced after it and an
+ * extra arrow's are none), a full draw ({@code charged}), never a critical hit.
  *
  * <p>Two questions about the target, never one for the other. {@code boss} ({@link Build#capsAsBoss}: every boss and the
  * realm seals): a pierce counts in the percentage sum, a perk's boss value holds, and nothing slows, pushes or blinds it.

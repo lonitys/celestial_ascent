@@ -128,7 +128,7 @@ Two new perk kinds, bow and crossbow. The rules, costs and station are C's.
 - All weapon powers act on arrows and bolts, with C's values, stacking and caps.
 - **One main target a shot:** the first creature the shot's own arrow hits. Pierced creatures, Multishot's outer arrows and Volley's extra arrows deal damage but set off no on-hit power or perk, like a sweep's victims.
 - **Ender Colossus:** a ranged weapon has no use for +0.5 reach. There its power is +10 % arrow speed per copy, with its own text.
-- **Tide Titan** pushes away from the shooter. On another player the push comes in the arrow's own knockback, and Punch makes it smaller: both together throw no farther than the sword's Tide with Knockback.
+- **Tide Titan** pushes away from the shooter. On another player the push comes in the arrow's own knockback, and Punch makes it smaller: both together throw no farther than the sword's Tide with Knockback, or than Punch alone.
 
 ## 6. Resonance
 A monster killed by an arrow feeds the weapon that shot it: the matching one in the main hand, the off hand or the inventory, in this order. If it is gone, nothing is fed. Boss kills feed the held weapon, as today.

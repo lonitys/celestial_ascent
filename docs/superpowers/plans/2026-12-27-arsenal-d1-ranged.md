@@ -53,7 +53,7 @@ static final int BOLT_GAP = 15;
 record Shot(float power, boolean full, boolean extra, boolean mainHand, boolean sneaking, Vec3 from, Optional<UUID> struck)
 static @Nullable Shot of(@Nullable Entity projectile);           // null for any arrow that is not from our bows
 static @Nullable Shot of(DamageSource src);                      // ARROW type, direct entity one of our arrows
-boolean main(Entity target);                                     // !extra && mainHand && struck is this target
+boolean main(Entity target);                                     // !extra && struck is this target; the off-hand weapon gives no parts, the armour does
 
 // weapons/ranged/ShotDamage.java
 static float total(AbstractArrow arrow, Shot shot, ItemStack weapon, Entity target);

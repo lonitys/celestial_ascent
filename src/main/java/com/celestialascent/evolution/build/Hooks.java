@@ -128,7 +128,8 @@ public interface Hooks {
     }
 
     /**
-     * A main-target hit landed (an on-hit effect): of a swing, or a shot's ({@link Hit#main}). Also for a hit that took nothing
+     * A main-target hit landed (an on-hit effect): of a swing, or a shot's ({@link Hit#main}; one from the off hand calls the
+     * worn armour's parts, never the weapon's). Also for a hit that took nothing
      * (absorbed, or held back whole by a safety net: {@code e.getNewDamage()} is 0); a part that reacts only to damage dealt
      * checks {@code e.getNewDamage() > 0}. Never a side hit on {@code target} from here (SideHits.hit refuses it: a nested kill
      * would post its death twice); one goes the next tick (Scheduler.later with Resonance.keeping, so that its kill is still
