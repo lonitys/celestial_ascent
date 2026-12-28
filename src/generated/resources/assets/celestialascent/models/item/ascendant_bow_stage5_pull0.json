@@ -1,0 +1,32 @@
+{
+  "base": {
+    "parent": "celestialascent:item/weapon3d/ascendant_bow/5_pull0",
+    "children": {
+      "body": {
+        "parent": "celestialascent:item/weapon3d/ascendant_bow/5_pull0"
+      },
+      "glow": {
+        "parent": "celestialascent:item/weapon3d/ascendant_bow/5_pull0_glow",
+        "render_type": "neoforge:item_unlit"
+      }
+    },
+    "item_render_order": [
+      "body",
+      "glow"
+    ],
+    "loader": "neoforge:composite"
+  },
+  "gui_light": "front",
+  "loader": "neoforge:separate_transforms",
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "celestialascent:item/weapons/ascendant_bow_5"
+      }
+    }
+  },
+  "textures": {
+    "particle": "celestialascent:item/weapon3d/ascendant_bow_5"
+  }
+}
