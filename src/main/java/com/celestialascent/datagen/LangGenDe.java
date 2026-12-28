@@ -447,6 +447,9 @@ public class LangGenDe extends LanguageProvider {
         de("tooltip.celestialascent.ability.ender_strike", "Enderstoß: Rechtsklick, %s Blöcke sprinten und zuschlagen (%s s)");
         de("tooltip.celestialascent.ability.falling_star", "Nächtliche Krits rufen eine Sternschnuppe: %s Schaden (alle %s s)");
         de("tooltip.celestialascent.ability.falling_star_any", "Krits rufen eine Sternschnuppe, Tag und Nacht: %s Schaden (%s s)");
+        de("tooltip.celestialascent.ability.ender_arrow", "Enderpfeil: Voller Schuss springt zum Ziel, bis zu %s Blöcke weit (%s s)");
+        de("tooltip.celestialascent.ability.falling_star_shot", "Volle Schüsse rufen nachts eine Sternschnuppe: %s Schaden (alle %s s)");
+        de("tooltip.celestialascent.ability.falling_star_shot_any", "Volle Schüsse rufen eine Sternschnuppe, Tag und Nacht: %s Schaden (%s s)");
         de("tooltip.celestialascent.ability.void", "Leere: %s %% ignorieren Rüstung, heilt %s %% des Schadens");
         de("tooltip.celestialascent.ability.area_mining", "Schleichen + Rechtsklick in die Luft: 3×3-Abbau (%s)");
         de("tooltip.celestialascent.on", "an");

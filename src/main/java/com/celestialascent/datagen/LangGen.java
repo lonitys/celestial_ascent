@@ -421,6 +421,9 @@ public class LangGen extends LanguageProvider {
         add("tooltip.celestialascent.ability.ender_strike", "Ender Strike: right-click to dash %s blocks and strike (%s s)");
         add("tooltip.celestialascent.ability.falling_star", "Night crits call a falling star: %s damage (every %s s)");
         add("tooltip.celestialascent.ability.falling_star_any", "Crits call a falling star, day or night: %s damage (%s s)");
+        add("tooltip.celestialascent.ability.ender_arrow", "Ender Arrow: a full shot jumps to your target, up to %s blocks (%s s)");
+        add("tooltip.celestialascent.ability.falling_star_shot", "Full shots at night call a falling star: %s damage (every %s s)");
+        add("tooltip.celestialascent.ability.falling_star_shot_any", "Full shots call a falling star, day or night: %s damage (%s s)");
         add("tooltip.celestialascent.ability.void", "Void: %s%% of hits ignore armor, heal %s%% of damage");
         add("tooltip.celestialascent.ability.area_mining", "Sneak + right-click in the air: 3×3 mining (%s)");
         add("tooltip.celestialascent.on", "on");

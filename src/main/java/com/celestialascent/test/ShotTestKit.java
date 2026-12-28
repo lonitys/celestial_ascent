@@ -94,7 +94,7 @@ final class ShotTestKit {
 
     /** The player's arrows in the world, the shot's own first, and never one that is in the world no more. */
     static List<AbstractArrow> arrows(GameTestHelper h, ServerPlayer p) {
-        return h.getLevel().getEntitiesOfClass(AbstractArrow.class, p.getBoundingBox().inflate(20), a -> a.getOwner() == p && !a.isRemoved()).stream()
+        return h.getLevel().getEntitiesOfClass(AbstractArrow.class, p.getBoundingBox().inflate(64), a -> a.getOwner() == p && !a.isRemoved()).stream()
                 .sorted(Comparator.comparing(a -> Shot.of(a) != null && Shot.of(a).extra())).toList();
     }
 

@@ -23,6 +23,7 @@ import org.jetbrains.annotations.Nullable;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** The numbers of the bows and crossbows; no state. */
 public final class RangedValues {
@@ -37,6 +38,8 @@ public final class RangedValues {
     public static final float VOLLEY = 0.5f;
     /** Ticks between two bolts of one player, whichever crossbows of ours they come from. */
     public static final int BOLT_GAP = 15;
+    /** Ticks a shot takes besides the draw or the load, with the button held down: vanilla waits 4 ticks before it uses an item again. */
+    private static final int BOW_PAUSE = 2, CROSSBOW_PAUSE = 3;
 
     /** Ticks of vanilla's full draw (BowItem.getPowerForTime) and load (CrossbowItem.getChargeDuration), and of our load. */
     private static final int DRAW = 20, VANILLA_LOAD = 25, LOAD = 30;
@@ -54,9 +57,14 @@ public final class RangedValues {
     }
 
     static Bonus bonus(@Nullable LivingEntity shooter, Holder<Attribute> attribute) {
+        return bonus(shooter, attribute, id -> true);
+    }
+
+    /** {@link #bonus(LivingEntity, Holder)} of the modifiers {@code counted} takes. */
+    static Bonus bonus(@Nullable LivingEntity shooter, Holder<Attribute> attribute, Predicate<ResourceLocation> counted) {
         AttributeInstance on = shooter == null ? null : shooter.getAttribute(attribute);
         if (on == null) return Bonus.NONE;
-        List<AttributeModifier> ours = on.getModifiers().stream().filter(m -> m.id().getNamespace().equals(CelestialAscent.MODID)).toList();
+        List<AttributeModifier> ours = on.getModifiers().stream().filter(m -> m.id().getNamespace().equals(CelestialAscent.MODID) && counted.test(m.id())).toList();
         if (ours.isEmpty()) return Bonus.NONE;
         Set<ResourceLocation> held = new HashSet<>();
         for (EquipmentSlot hand : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
@@ -77,13 +85,13 @@ public final class RangedValues {
     }
 
     /** {@code ticks} at the shooter's attack speed bonus (its share; the mod gives no flat one), at least 1. */
-    private static int faster(int ticks, @Nullable LivingEntity shooter) {
-        return Math.max(1, Math.round(ticks / Math.max(0.1f, bonus(shooter, Attributes.ATTACK_SPEED).times())));
+    private static int faster(int ticks, Bonus speed) {
+        return Math.max(1, Math.round(ticks / Math.max(0.1f, speed.times())));
     }
 
     /** Ticks a full draw of a bow of ours takes: vanilla's 20, less with the mod's attack speed bonuses. Without a shooter, the plain 20. */
     public static int drawTicks(@Nullable LivingEntity shooter) {
-        return faster(DRAW, shooter);
+        return faster(DRAW, bonus(shooter, Attributes.ATTACK_SPEED));
     }
 
     /**
@@ -91,11 +99,19 @@ public final class RangedValues {
      * Charge I to III), less with the mod's attack speed bonuses. Without a shooter (a tooltip), the weapon's own.
      */
     public static int loadTicks(ItemStack crossbow, @Nullable LivingEntity shooter) {
+        return loadTicks(crossbow, shooter != null ? shooter.getRandom() : RandomSource.create(0), bonus(shooter, Attributes.ATTACK_SPEED));
+    }
+
+    private static int loadTicks(ItemStack crossbow, RandomSource random, Bonus speed) {
         MutableFloat seconds = new MutableFloat(VANILLA_LOAD_SECONDS);
-        RandomSource random = shooter != null ? shooter.getRandom() : RandomSource.create(0);
         EnchantmentHelper.runIterationOnItem(crossbow, (enchantment, level) -> enchantment.value().modifyCrossbowChargeTime(random, level, seconds));
         int vanilla = Mth.floor(Math.max(0, seconds.floatValue()) * 20);
-        return faster(Mth.floor(LOAD - (VANILLA_LOAD - vanilla) / 2f), shooter);
+        return faster(Mth.floor(LOAD - (VANILLA_LOAD - vanilla) / 2f), speed);
+    }
+
+    /** Full shots a second with {@code weapon} at this attack speed bonus, shot after shot: one in 22 ticks from a plain bow, in 33 from a crossbow. */
+    static double perSecond(ItemStack weapon, RandomSource random, Bonus speed) {
+        return 20.0 / (weapon.getItem() instanceof CelestialCrossbowItem ? loadTicks(weapon, random, speed) + CROSSBOW_PAUSE : faster(DRAW, speed) + BOW_PAUSE);
     }
 
     /** What CrossbowItem.getChargeDuration answers: our crossbows' own ticks, vanilla's for any other (CrossbowChargeMixin). */

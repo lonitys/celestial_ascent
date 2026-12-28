@@ -85,6 +85,7 @@ public class CelestialBowItem extends BowItem implements CelestialWeapon {
     protected void shootProjectile(LivingEntity shooter, Projectile projectile, int index, float velocity, float inaccuracy, float angle, @Nullable LivingEntity target) {
         Shot.loose(projectile, index, velocity / 3f);
         super.shootProjectile(shooter, projectile, index, velocity, inaccuracy, angle, target);
+        RangedAbilities.enderArrow(shooter, projectile);
     }
 
     @Override

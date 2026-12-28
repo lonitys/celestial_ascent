@@ -87,6 +87,7 @@ public class CelestialCrossbowItem extends CrossbowItem implements CelestialWeap
     protected void shootProjectile(LivingEntity shooter, Projectile projectile, int index, float velocity, float inaccuracy, float angle, @Nullable LivingEntity target) {
         Shot.loose(projectile, index, 1);
         super.shootProjectile(shooter, projectile, index, velocity, inaccuracy, angle, target);
+        RangedAbilities.enderArrow(shooter, projectile);
     }
 
     @Override

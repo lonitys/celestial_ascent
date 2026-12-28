@@ -263,6 +263,7 @@ public final class Showcase {
         if (!ONLY.isEmpty() && STEPS.subList(c2From, STEPS.size()).stream().noneMatch(s -> s.shot() != null && s.shot().matches(ONLY))) {
             STEPS.subList(c2From, STEPS.size()).clear();
         }
+        ArrowShowcase.build(); // the bows' and crossbows' abilities (d1_ender_*)
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},

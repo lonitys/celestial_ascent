@@ -55,6 +55,9 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
     private static final Shot NONE = new Shot(1, false, true, false, false, Vec3.ZERO, Optional.empty());
     private static final Supplier<AttachmentType<Shot>> TYPE = CAReg.ATTACHMENTS.register("shot",
             () -> AttachmentType.builder(() -> NONE).serialize(CODEC).build());
+    /** The very stack in the shooter's hand the arrow left ({@link #stack}); it goes with the running game. */
+    private static final Supplier<AttachmentType<ItemStack>> STACK = CAReg.ATTACHMENTS.register("shot_stack",
+            () -> AttachmentType.builder(() -> ItemStack.EMPTY).build());
     /** Vanilla's base damage of an arrow (AbstractArrow.baseDamage). */
     static final double VANILLA_BASE = 2;
 
@@ -75,6 +78,14 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
     public static ItemStack weapon(AbstractArrow arrow) {
         ItemStack weapon = arrow.getWeaponItem();
         return weapon == null ? ItemStack.EMPTY : weapon;
+    }
+
+    /**
+     * The shooter's own stack the arrow left, not the copy: the same object as long as nobody moved it in the inventory. Empty
+     * after a reload.
+     */
+    public static ItemStack stack(AbstractArrow arrow) {
+        return arrow.getExistingData(STACK).orElse(ItemStack.EMPTY);
     }
 
     /** The shot whose arrow deals this damage, or null. */
@@ -105,6 +116,7 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
     static void mark(Projectile projectile, LivingEntity shooter, ItemStack weapon) {
         if (!(shooter instanceof Player) || !(projectile instanceof AbstractArrow arrow)) return;
         new Shot(1, true, false, weapon == shooter.getMainHandItem(), shooter.isShiftKeyDown(), arrow.position(), Optional.empty()).put(arrow);
+        arrow.setData(STACK, weapon);
     }
 
     /** The {@code index}th arrow of a shot leaves the weapon (every one after the first is an extra one) at this share of a full draw. */

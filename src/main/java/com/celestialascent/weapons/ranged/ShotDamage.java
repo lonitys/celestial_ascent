@@ -5,8 +5,11 @@ import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.Enchants;
 import com.celestialascent.weapons.WeaponKind;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -15,6 +18,7 @@ import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -27,6 +31,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.Map;
 import java.util.WeakHashMap;
+import java.util.function.Predicate;
 
 /**
  * The damage of a {@link Shot}: a number of its weapon, not of its speed. Vanilla's arrow deals its speed times its base
@@ -52,20 +57,34 @@ public final class ShotDamage {
      * a half up, rounded once and here; at least 1.
      */
     public static float total(AbstractArrow arrow, Shot shot, ItemStack weapon, Entity target) {
-        CelestialWeapon w = CelestialWeapon.of(weapon);
-        float factor = RangedValues.factor(w.kind());
         RangedValues.Bonus bonus = RangedValues.bonus(arrow.getOwner() instanceof LivingEntity shooter ? shooter : null, Attributes.ATTACK_DAMAGE);
-        double sum = CelestialWeapon.damage(weapon) + bonus.flat() * factor;
-        if (arrow.level() instanceof ServerLevel level) sum += enchantments(level, arrow, weapon, target, factor);
-        sum *= bonus.times() * shot.power();
-        if (w.kind() == WeaponKind.CROSSBOW && target instanceof Player) sum *= RangedValues.PLAYER_BOLT;
+        double sum = full(arrow.level(), source(arrow), weapon, target, bonus) * shot.power();
+        if (CelestialWeapon.of(weapon).kind() == WeaponKind.CROSSBOW && target instanceof Player) sum *= RangedValues.PLAYER_BOLT;
         return (float) Math.max(1, Math.floor(sum + 0.5));
     }
 
+    /** A full shot's damage with this bonus, not rounded. */
+    private static double full(Level level, DamageSource src, ItemStack weapon, Entity target, RangedValues.Bonus bonus) {
+        float factor = RangedValues.factor(CelestialWeapon.of(weapon).kind());
+        double sum = CelestialWeapon.damage(weapon) + bonus.flat() * factor;
+        if (level instanceof ServerLevel sl) sum += enchantments(sl, src, weapon, target, factor);
+        return sum * bonus.times();
+    }
+
+    /**
+     * What {@code weapon} deals to {@code target} a second, full shot after full shot ({@link #total}, not rounded, times
+     * {@link RangedValues#perSecond}), whether or not {@code p} holds it. {@code counted}: which of the mod's modifiers on
+     * {@code p}'s attack damage and speed count.
+     */
+    public static double perSecond(Player p, ItemStack weapon, Entity target, Predicate<ResourceLocation> counted) {
+        DamageSource src = new DamageSource(p.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DamageTypes.ARROW), null, p);
+        return full(target.level(), src, weapon, target, RangedValues.bonus(p, Attributes.ATTACK_DAMAGE, counted))
+                * RangedValues.perSecond(weapon, p.getRandom(), RangedValues.bonus(p, Attributes.ATTACK_SPEED, counted));
+    }
+
     /** What the weapon's enchantments add to a full shot: Power its own number, every other what it adds to a sword's hit, by the factor. */
-    private static double enchantments(ServerLevel level, AbstractArrow arrow, ItemStack weapon, Entity target, float factor) {
+    private static double enchantments(ServerLevel level, DamageSource src, ItemStack weapon, Entity target, float factor) {
         float sword = RangedValues.sword(CelestialWeapon.of(weapon).set(), Math.max(1, ArmorStages.stage(weapon)));
-        DamageSource src = source(arrow);
         // Celestial Bane leaves our shots to us (Shot.NotAShot): it is asked without the arrow.
         DamageSource handheld = new DamageSource(src.typeHolder(), null, src.getEntity());
         double[] sum = {0};
