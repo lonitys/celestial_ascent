@@ -126,6 +126,10 @@ public final class Showcase {
     static final String CLEAR = "tp @e[type=!player] 0 -500 0";
 
     private static void build() {
+        if (ONLY.startsWith("d1_") && !ONLY.startsWith("d1_ender")) { // the bows and crossbows (d1_*) build their own stage: alone they need nothing of the rest
+            RangedShowcase.build(ONLY.startsWith("d1_stage"));
+            return;
+        }
         String stage = "fill -24 199 -12 24 199 24 minecraft:smooth_quartz";
         // Go there first and hover so the chunks load before the stage is built.
         STEPS.add(new Step(120, p -> {
@@ -264,6 +268,7 @@ public final class Showcase {
             STEPS.subList(c2From, STEPS.size()).clear();
         }
         ArrowShowcase.build(); // the bows' and crossbows' abilities (d1_ender_*)
+        if (ONLY.isEmpty()) RangedShowcase.build(false); // the bows and crossbows (d1_*)
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
         Object[][] stages = {{"frost_titan", 5, 12, 200}, {"tide_titan", 5, 12, 200}, {"storm_titan", 5, 12, 200}, {"magma_titan", 5, 12, 200},

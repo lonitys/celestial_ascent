@@ -124,6 +124,11 @@ public class CelestialCrossbowItem extends CrossbowItem implements CelestialWeap
         return super.isRepairable(stack) && stack.isDamageableItem() && BuildGuards.repairable(stack);
     }
 
+    @Override
+    public boolean shouldCauseReequipAnimation(ItemStack before, ItemStack now, boolean slotChanged) {
+        return CelestialWeapon.dips(before, now, slotChanged);
+    }
+
     /** The loaded bolt right under the name, as vanilla shows it, then the weapon's own lines. */
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext ctx, List<Component> lines, TooltipFlag flag) {

@@ -1,0 +1,33 @@
+{
+  "base": {
+    "parent": "celestialascent:item/weapon3d/titan_crossbow/4_pull2",
+    "children": {
+      "body": {
+        "parent": "celestialascent:item/weapon3d/titan_crossbow/4_pull2"
+      },
+      "glow": {
+        "parent": "celestialascent:item/weapon3d/titan_crossbow/4_pull2_glow",
+        "render_type": "celestialascent:weapon_glow"
+      }
+    },
+    "item_render_order": [
+      "body",
+      "glow"
+    ],
+    "loader": "neoforge:composite"
+  },
+  "gui_light": "front",
+  "loader": "neoforge:separate_transforms",
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "celestialascent:item/weapons/titan_crossbow_4",
+        "layer1": "celestialascent:item/weapons/titan_crossbow_gem_4"
+      }
+    }
+  },
+  "textures": {
+    "particle": "celestialascent:item/weapon3d/titan_crossbow_4"
+  }
+}

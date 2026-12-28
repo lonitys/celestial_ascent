@@ -3,3 +3,5 @@
 # are changed when only line endings change.
 src/generated/**/.cache/* text eol=lf
 src/generated/**/*.json text eol=lf
+# The 3D weapons' geometry too (tools/art/weapons3d/build.py)
+src/main/resources/assets/celestialascent/models/item/weapon3d/** text eol=lf

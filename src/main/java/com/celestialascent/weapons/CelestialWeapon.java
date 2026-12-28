@@ -48,6 +48,16 @@ public interface CelestialWeapon {
     }
 
     /**
+     * Whether the hand dips as {@code now} takes the place of {@code before} in it: for a weapon that looks another, by its item,
+     * stage or element. Nothing else that changes on a held weapon counts (its wear, resonance, loaded bolts, oil and the like),
+     * or it would dip in the middle of a draw. A stage and an element change in a station only, never in the hand.
+     */
+    static boolean dips(ItemStack before, ItemStack now, boolean slotChanged) {
+        return slotChanged || !ItemStack.isSameItem(before, now) || element(before) != element(now)
+                || com.celestialascent.evolution.Stages.stage(before) != com.celestialascent.evolution.Stages.stage(now);
+    }
+
+    /**
      * The weapon's own attack damage at its evolution stage, as its tooltip shows it: the tier's damage for its kind and,
      * for a sword or battleaxe, the stage's bonus (evolution.StageValues, the total Weapons.attributes writes; the multitool
      * gets mining speed instead); for a bow or crossbow, which has no attack damage, a full shot's (RangedValues.damage). No
