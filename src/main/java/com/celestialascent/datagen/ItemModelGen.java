@@ -42,24 +42,34 @@ public class ItemModelGen extends ItemModelProvider {
     }
 
     /**
-     * Weapons: held like tools, one sprite per evolution stage (textures/item/weapons/&lt;id&gt;_&lt;stage&gt;.png) picked by
-     * the item property celestialascent:stage. Titan swords and battleaxes add a gem layer tinted with the element. Bows and
-     * crossbows are 3D ({@link #ranged}).
+     * Weapons: a 3D look for each evolution stage ({@link #looks}). Until its set is drawn, a melee weapon has a flat sprite for
+     * each stage and is held like vanilla's tools, and a bow or crossbow has vanilla's idle look.
      */
     private void weapons() {
         for (net.minecraft.world.item.Item item : com.celestialascent.weapons.Weapons.all()) {
             String id = BuiltInRegistries.ITEM.getKey(item).getPath();
             var kind = ((com.celestialascent.weapons.CelestialWeapon) item).kind();
-            if (kind.ranged()) {
-                ranged(id, kind);
-                continue;
-            }
-            boolean gem = com.celestialascent.weapons.CelestialWeapon.infusable(new net.minecraft.world.item.ItemStack(item));
-            var base = weaponModel(id, id, 1, gem);
-            for (int st = 2; st <= com.celestialascent.evolution.Stages.MAX_STAGE; st++) {
-                base.override().predicate(STAGE, st).model(weaponModel(id + "_stage" + st, id, st, gem)).end();
-            }
+            java.util.List<Draw> draws = switch (kind) {
+                case BOW -> BOW;
+                case CROSSBOW -> CROSSBOW;
+                case SWORD, BATTLEAXE, MULTITOOL -> java.util.List.of();
+            };
+            if (in3d(id, draws)) looks(id, draws);
+            else if (kind.ranged()) withExistingParent(id, mcLoc("item/" + kind.key));
+            else sprites(id);
         }
+    }
+
+    /** One sprite for each stage (textures/item/weapons/&lt;id&gt;_&lt;stage&gt;.png), picked by the item property celestialascent:stage. */
+    private void sprites(String id) {
+        var base = sprite(id, id, 1);
+        for (int st = 2; st <= com.celestialascent.evolution.Stages.MAX_STAGE; st++) {
+            base.override().predicate(STAGE, st).model(sprite(id + "_stage" + st, id, st)).end();
+        }
+    }
+
+    private net.neoforged.neoforge.client.model.generators.ItemModelBuilder sprite(String name, String id, int st) {
+        return withExistingParent(name, mcLoc("item/handheld")).texture("layer0", modLoc("item/weapons/" + id + "_" + st));
     }
 
     /** A look a bow or crossbow has beside its idle one: the geometry's name and the vanilla item properties that pick it. */
@@ -72,12 +82,10 @@ public class ItemModelGen extends ItemModelProvider {
             new Draw("pull0", "pulling", 0), new Draw("pull1", "pulling", 0.58f), new Draw("pull2", "pulling", 1), new Draw("arrow", "charged", 0));
 
     /**
-     * A bow or crossbow: one 3D look for each stage and draw state (models/item/weapon3d, tools/art/weapons3d/build.py), picked
-     * by the item properties in one flat list, as an override's own overrides are never asked. A weapon that has none of these
-     * files takes vanilla's idle look (until every set has its own); one that has some but not all stops the run.
+     * Whether a weapon has its geometry files (models/item/weapon3d, tools/art/weapons3d/build.py), a body and a glow for each stage
+     * and each of its states: idle and its {@code draws}. One that has some but not all stops the run.
      */
-    private void ranged(String id, com.celestialascent.weapons.WeaponKind kind) {
-        java.util.List<Draw> draws = kind == com.celestialascent.weapons.WeaponKind.BOW ? BOW : CROSSBOW;
+    private boolean in3d(String id, java.util.List<Draw> draws) {
         java.util.List<String> files = new java.util.ArrayList<>();
         for (int st = 1; st <= com.celestialascent.evolution.Stages.MAX_STAGE; st++) {
             for (String part : new String[]{"", "_glow"}) {
@@ -87,11 +95,16 @@ public class ItemModelGen extends ItemModelProvider {
         }
         java.util.List<String> missing = files.stream().filter(f -> !existingFileHelper.exists(modLoc("item/weapon3d/" + id + "/" + f),
                 net.minecraft.server.packs.PackType.CLIENT_RESOURCES, ".json", "models")).toList();
-        if (missing.size() == files.size()) {
-            withExistingParent(id, mcLoc("item/" + kind.key));
-            return;
-        }
+        if (missing.size() == files.size()) return false;
         if (!missing.isEmpty()) throw new IllegalStateException(id + " has a 3D look, but not all of it. Missing in models/item/weapon3d/" + id + ": " + missing);
+        return true;
+    }
+
+    /**
+     * One 3D look for each stage and state, picked by the item properties in one flat list, as an override's own overrides are
+     * never asked.
+     */
+    private void looks(String id, java.util.List<Draw> draws) {
         var base = look(id, id, 1, "idle");
         for (int st = 1; st <= com.celestialascent.evolution.Stages.MAX_STAGE; st++) {
             boolean first = st == 1;
@@ -135,11 +148,5 @@ public class ItemModelGen extends ItemModelProvider {
             if (r.ordinal() == 0) continue;
             base.override().predicate(rush, r.ordinal()).model(withExistingParent("rush_trophy_" + r.key(), modLoc("block/rush_trophy_" + r.key()))).end();
         }
-    }
-
-    private net.neoforged.neoforge.client.model.generators.ItemModelBuilder weaponModel(String name, String id, int st, boolean gem) {
-        var b = withExistingParent(name, mcLoc("item/handheld")).texture("layer0", modLoc("item/weapons/" + id + "_" + st));
-        if (gem) b.texture("layer1", modLoc("item/weapons/" + id + "_gem_" + st));
-        return b;
     }
 }

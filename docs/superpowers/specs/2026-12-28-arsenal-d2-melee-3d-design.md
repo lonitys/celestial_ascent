@@ -25,7 +25,7 @@ Agreed with the user on 2026-12-27: D2 gives the 15 existing weapons 3D models i
 **Stages,** as D1: I is plain but already the set's own shape. II adds the gem and the first light, III a second pair of ornaments, IV glowing edges and lit rims, V parts that float free. III to IV and IV to V are at least as clear as at the bows. A weapon grows little in length (about a quarter from I to V), more in ornament and light.
 
 ## 3. In the hand
-- **First person:** at rest and through the whole swing the crosshair stays free. At rest no weapon comes nearer to it than vanilla's netherite sword, axe or pickaxe does, and none covers more than about a fifth more of the picture.
+- **First person:** at rest the crosshair is free. In a swing vanilla's own weapons pass before it for a moment; ours hide it for at most about 5 points of the swing longer than their vanilla counterpart (netherite sword, axe, pickaxe). At rest no weapon comes nearer to it than vanilla's netherite sword, axe or pickaxe does, and none covers more than about a fifth more of the picture.
 - **Third person:** the hand is at the grip. No tip goes into the ground when standing; at V loose parts may touch it.
 - **Both hands, ground, item frame, armour stand, head slot:** as for the bows. In a frame the whole weapon is inside, loose parts at V may stick out.
 - The hand dips for another look only (`CelestialWeapon.dips`), as D1's bows do. Wear, resonance, oil, perks and sockets do not make it dip.

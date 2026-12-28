@@ -18,12 +18,17 @@ spade) and a soft glow ring hugging the silhouette (Roles.halo: a light, translu
 it reads as light on a dark background and stays soft on a light one; on titan blades it sits white on the tinted layer,
 so it takes the element's colour at full brightness). Stages I-III are drawn exactly as before.
 
-Outputs textures/item/weapons/<tier>_<kind>_<stage>.png (+ _gem_<stage> for titan sword/battleaxe),
-textures/item/celestial_oil.png, textures/mob_effect/steadfast.png and preview/weapons.png.
+Outputs textures/item/weapons/<tier>_<kind>_<stage>.png (+ _gem_<stage> for titan sword/battleaxe) for the weapons that have no
+3D look yet (weapons3d/build.py writes the others' icons, from their models), textures/item/celestial_oil.png,
+textures/mob_effect/steadfast.png and preview/weapons.png.
 """
 import math
+import sys
 
 from common import *
+
+sys.path.append(os.path.join(HERE, 'weapons3d'))
+import build  # noqa: E402
 
 AXIS = 15  # s of the weapon's axis: the diagonal from (1,14) to (14,1)
 TIERS = ['titan', 'imperial', 'stellar', 'void', 'ascendant']
@@ -659,7 +664,9 @@ NEUTRAL = (0xCF, 0xE8, 0xFF)
 
 
 def main():
+    """A weapon that has a 3D look takes its icon from its model (weapons3d/build.py): its sprite is only drawn on the sheet here."""
     check_ornaments()
+    from_models = build.drawn()
     sprites = {}
     extra = []
     for tier in TIERS:
@@ -667,9 +674,10 @@ def main():
             for stg in STAGES:
                 base, gem = render(tier, kind, stg)
                 name = f'{tier}_{kind}'
-                base.save(f'textures/item/weapons/{name}_{stg}.png')
-                if gem is not None:
-                    gem.save(f'textures/item/weapons/{name}_gem_{stg}.png')
+                if name not in from_models:
+                    base.save(f'textures/item/weapons/{name}_{stg}.png')
+                    if gem is not None:
+                        gem.save(f'textures/item/weapons/{name}_gem_{stg}.png')
                 sprites[(tier, kind, stg)] = tint(base, gem, NEUTRAL)
                 if tier == 'titan' and stg == 3 and gem is not None:
                     extra += [tint(base, gem, rgb) for rgb in ELEMENTS.values()]
