@@ -773,3 +773,42 @@ def grid(rows, pad=4, bg=(30, 32, 40, 255)):
             x += i.width + pad
         y += max(i.height for i in r) + pad
     return out
+
+
+# ============================================================================================ more to build with
+
+def toward(deg):
+    """A direction in the x-y plane, ``deg`` from +Y toward -X (any multiple of 22.5): a box's own axis and its legal turn."""
+    deg = (deg + 180) % 360 - 180
+    if -45 <= deg <= 45:
+        return (0, 1, 0), deg
+    if 45 < deg <= 135:
+        return (-1, 0, 0), deg - 90
+    if -135 <= deg < -45:
+        return (1, 0, 0), deg + 90
+    return (0, -1, 0), deg - 180 if deg > 0 else deg + 180
+
+
+def slat(P, p, deg, run, side, z, mat, **kw):
+    """A box in the x-y plane that runs from ``p`` toward ``deg``: ``run`` = (from, to) along that way, ``side`` = (from, to)
+    across it (at 0 degrees from -X to +X, the string's side), ``z`` = (from, to). It knows which way it grows (``grow``; None: it
+    does not)."""
+    along, ang = toward(deg)
+    k, sign = (0, along[0]) if along[0] else (1, along[1])
+    lo, hi = np.array([p[0], p[1], z[0]], float), np.array([p[0], p[1], z[1]], float)
+    a, b = np.array(run, float) * sign, np.array(side, float) * (sign if k else -sign)
+    lo[k], hi[k] = p[k] + a.min(), p[k] + a.max()
+    lo[1 - k], hi[1 - k] = p[1 - k] + b.min(), p[1 - k] + b.max()
+    if kw.setdefault("grow", (k, sign)) is None:
+        del kw["grow"]
+    return P.box(lo, hi, mat, ang=ang + 0.0, org=(p[0], p[1], (z[0] + z[1]) / 2), axis="z", **kw)
+
+
+def recoloured(shader, old, new):
+    """A shader of another set in this one's colours: each colour of its palette ``old`` becomes ``new``'s of the same rank."""
+    def painted(c):
+        rgb, a, g = shader(c)
+        rgb = np.broadcast_to(rgb, (c.N, 3))
+        i = np.abs(rgb[:, None] - np.asarray(old)[None]).sum(-1).argmin(1)
+        return np.asarray(new, float)[np.round(i * (len(new) - 1) / (len(old) - 1)).astype(int)], a, g
+    return painted

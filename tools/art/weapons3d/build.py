@@ -21,7 +21,7 @@ from PIL import Image  # noqa: E402
 
 import elkit as K  # noqa: E402
 
-SETS = ("titan", "void", "ascendant")
+SETS = ("titan", "imperial", "stellar", "void", "ascendant")
 LOOK = (0x6A, 0xC8, 0xFF)                                         # the previews' element colour
 VANILLA = {"bow": {"idle": "bow", "pull0": "bow_pulling_0", "pull1": "bow_pulling_1", "pull2": "bow_pulling_2"},
            "crossbow": {"idle": "crossbow_standby", "pull0": "crossbow_pulling_0", "pull1": "crossbow_pulling_1",
