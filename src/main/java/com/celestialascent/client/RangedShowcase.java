@@ -185,7 +185,31 @@ final class RangedShowcase {
         hold("d1_stage_dark_first_crossbow_loaded", () -> loaded(weapon("titan_crossbow", "frost", last)), 0);
         around("d1_stage_dark_third_bow", () -> weapon("titan_bow", "frost", last), true, FRONT_RIGHT);
         around("d1_stage_dark_third_crossbow", () -> weapon("titan_crossbow", "frost", last), false, FRONT_RIGHT);
+        backgrounds("d1_stage_dark");
         day(true);
+        backgrounds("d1_stage_day");
+    }
+
+    /** The last stage's four elements before nothing but the sky, before nothing but grass, and Magma in the first person. */
+    private static void backgrounds(String shot) {
+        int last = Stages.MAX_STAGE;
+        for (int k = 1; k <= 2; k++) {
+            int kinds = k;
+            String of = kinds == 1 ? "_bow" : "_crossbow";
+            add(20, shot + "_sky" + of, CameraType.FIRST_PERSON, p -> {
+                standRow(p, kinds, last, false);
+                cmd(p, "execute as @e[type=armor_stand] at @s run tp @s ~ ~4 ~");
+                cmd(p, "tp @s 0.5 200 -0.5 0 -34");
+            });
+            add(20, shot + "_grass" + of, CameraType.FIRST_PERSON, p -> {
+                standRow(p, kinds, last, false);
+                cmd(p, "setblock 0 203 1 minecraft:barrier");
+                cmd(p, "tp @s 0.5 204 1.5 0 58");
+            });
+            add(1, SETUP, CameraType.FIRST_PERSON, p -> cmd(p, "setblock 0 203 1 minecraft:air"));
+        }
+        hold(shot + "_magma_bow_full", () -> weapon("titan_bow", "magma", last), 34);
+        hold(shot + "_magma_crossbow_loaded", () -> loaded(weapon("titan_crossbow", "magma", last)), 0);
     }
 
     // ------------------------------------------------------------------ steps
