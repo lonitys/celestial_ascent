@@ -104,11 +104,14 @@ public final class RangedValues {
     }
 
     /**
-     * What a player's walking input is multiplied by before vanilla slows it for using an item: while they draw a bow of ours,
-     * so that 60 % of the speed is left, not 20 %. 1 for a rider, whose input vanilla does not slow, and for anyone else.
+     * What a player's walking input ({@code left}, {@code forward}) is multiplied by before vanilla slows it for using an item:
+     * while they draw a bow of ours, so that 60 % of the speed is left, not 20 %, in every direction: vanilla shortens an
+     * input that is longer than 1, as a diagonal one, only after it slowed it, so here it counts as 1 long at most. 1 for a
+     * rider, whose input vanilla does not slow, and for anyone else.
      */
-    public static float walkFactor(LivingEntity e) {
-        return e.isUsingItem() && !e.isPassenger() && e.getUseItem().getItem() instanceof CelestialBowItem ? DRAW_WALK / USE_WALK : 1;
+    public static float walkFactor(LivingEntity e, float left, float forward) {
+        if (!e.isUsingItem() || e.isPassenger() || !(e.getUseItem().getItem() instanceof CelestialBowItem)) return 1;
+        return DRAW_WALK / USE_WALK / Math.max(1, (float) Mth.length(left, forward));
     }
 
     /** How many sword hits' damage a full shot of the kind deals: what a sword's bonus is multiplied by for an arrow or a bolt. */

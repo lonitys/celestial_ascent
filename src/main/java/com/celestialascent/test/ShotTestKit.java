@@ -118,9 +118,15 @@ final class ShotTestKit {
         a.setDeltaMovement(v);
     }
 
-    /** {@link #aim}, and the tick in which it hits, as the server runs it: vanilla's own search, impact event and hit. */
+    /** {@link #aim}, and the tick in which it hits: vanilla's own search, impact event and hit. */
     static void hit(AbstractArrow a, Entity target, Vec3 v) {
         aim(a, target, v);
+        tick(a);
+    }
+
+    /** One tick of the arrow, as the server runs it (ServerLevel.tickNonPassenger). */
+    static void tick(AbstractArrow a) {
+        a.setOldPosAndRot();
         a.tick();
         EventHooks.fireEntityTickPost(a);
     }

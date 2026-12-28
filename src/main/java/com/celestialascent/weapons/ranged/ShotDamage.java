@@ -89,35 +89,38 @@ public final class ShotDamage {
     /**
      * The base damage with which vanilla's formula, ceil(speed x enchantments(base)), deals {@code total} to the target. The
      * enchantments may add and multiply, so what they do to nothing and to the wanted number says what to put in. Half a
-     * point under the total, so that no rounding error of the product carries it over the next whole number. Never negative:
-     * where the enchantments alone deal more at this speed, their damage stands.
+     * point under the total, so that no rounding error of the product carries it over the next whole number. Negative where the
+     * enchantments alone deal more than that at this speed; no one but the hit sees it.
      */
     private static double base(ServerLevel level, AbstractArrow arrow, ItemStack weapon, Entity target, float total) {
         float want = (total - 0.5f) / Math.max((float) arrow.getDeltaMovement().length(), LEAST_SPEED);
         DamageSource src = source(arrow);
         float none = EnchantmentHelper.modifyDamage(level, weapon, target, src, 0);
         float times = (EnchantmentHelper.modifyDamage(level, weapon, target, src, want) - none) / want;
-        return times > 0 ? Math.max(0, (want - none) / times) : want;
+        return times > 0 ? (want - none) / times : want;
     }
 
     /**
      * A shot hits. Last of all listeners and only if none of them cancelled it (a ward, a dodge): the creature is marked as
      * struck, if it is the first, before anyone asks what the hit deals; then the arrow gets its damage. In a block a shot
      * ends: vanilla takes its crit and its piercing there too, and it would keep its last hit's base damage for whoever it
-     * falls on when the block goes.
+     * falls on when the block goes. So does one that got an owner who is no player (a boss that sends it back); one whose
+     * owner is not there at the moment stays a shot.
      */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onImpact(ProjectileImpactEvent e) {
         if (!(e.getProjectile() instanceof AbstractArrow arrow) || !(arrow.level() instanceof ServerLevel level)) return;
         Shot shot = Shot.of(arrow);
         if (shot == null) return;
-        if (!(e.getRayTraceResult() instanceof EntityHitResult hit) || turned(arrow, HITTING.putIfAbsent(arrow, arrow.getDeltaMovement()))) {
+        Entity owner = arrow.getOwner();
+        if (!(e.getRayTraceResult() instanceof EntityHitResult hit) || owner != null && !(owner instanceof Player)
+                || turned(arrow, HITTING.putIfAbsent(arrow, arrow.getDeltaMovement()))) {
             Shot.forget(arrow);
             return;
         }
         shot = shot.hitting(hit.getEntity());
         shot.put(arrow);
-        ItemStack weapon = arrow.getWeaponItem();
+        ItemStack weapon = Shot.weapon(arrow);
         arrow.setBaseDamage(base(level, arrow, weapon, hit.getEntity(), total(arrow, shot, weapon, hit.getEntity())));
         arrow.setCritArrow(false);
     }
@@ -128,14 +131,24 @@ public final class ShotDamage {
     }
 
     /**
-     * After the tick of its hit: an arrow that was turned back is a shot no more, or it would deal its full damage, at any
-     * speed, to whoever it falls on, its shooter first. A piercing one can meet the next target in the tick it was turned in:
-     * {@link #onImpact} asks as well.
+     * After its tick: an arrow that was turned back is a shot no more, or it would deal its full damage, at any speed, to
+     * whoever it falls on, its shooter first. A piercing one can meet the next target in the tick it was turned in:
+     * {@link #onImpact} asks as well. Neither is one that did not move: it sticks in a block, and one whose step ended inside
+     * the block sticks there without an impact. And an arrow that hit, pierces nothing and still flies on hurt no one (an
+     * Enderman was gone): its main target is still open.
      */
     @SubscribeEvent
     public static void afterHit(EntityTickEvent.Post e) {
         // The client's copy of an arrow equals the server's (Entity.equals): it must not take its entry.
-        if (!(e.getEntity() instanceof AbstractArrow arrow) || arrow.level().isClientSide || HITTING.isEmpty()) return;
-        if (turned(arrow, HITTING.remove(arrow))) Shot.forget(arrow);
+        if (!(e.getEntity() instanceof AbstractArrow arrow) || arrow.level().isClientSide) return;
+        Vec3 before = HITTING.isEmpty() ? null : HITTING.remove(arrow);
+        boolean stuck = arrow.getX() == arrow.xo && arrow.getY() == arrow.yo && arrow.getZ() == arrow.zo;
+        if (stuck || turned(arrow, before)) {
+            Shot.forget(arrow);
+            return;
+        }
+        if (before == null || arrow.isRemoved() || arrow.getPierceLevel() > 0) return;
+        Shot shot = Shot.of(arrow);
+        if (shot != null) shot.missed().put(arrow);
     }
 }

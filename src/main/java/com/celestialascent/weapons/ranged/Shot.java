@@ -30,9 +30,9 @@ import java.util.function.Supplier;
 
 /**
  * What an arrow or bolt a player shot from a Celestial bow or crossbow remembers, besides vanilla's own copy of its weapon
- * ({@link AbstractArrow#getWeaponItem}). It is saved with the arrow. An arrow is a shot until it sticks in a block, bounces
- * off or is turned back ({@link #forget}); from then on it is vanilla's. A mob's arrow never is one: it keeps the damage
- * vanilla gives mobs, whatever they hold.
+ * ({@link #weapon}). It is saved with the arrow. An arrow is a shot until it sticks in a block, bounces off, is turned back
+ * or gets an owner who is no player ({@link #forget}); from then on it is vanilla's. A mob's arrow never is one: it keeps the
+ * damage vanilla gives mobs, whatever they hold.
  *
  * @param power    the share of a full shot's damage it deals: how far the bow was drawn, half of that for a Volley arrow
  * @param full     from a fully drawn bow, or a bolt
@@ -63,9 +63,18 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
 
     /** The projectile's shot; null for everything that is no arrow of ours (or none any more, {@link #forget}). */
     public static @Nullable Shot of(@Nullable Entity projectile) {
-        if (!(projectile instanceof AbstractArrow arrow) || arrow.getWeaponItem() == null) return null;
-        CelestialWeapon w = CelestialWeapon.of(arrow.getWeaponItem());
+        if (!(projectile instanceof AbstractArrow arrow)) return null;
+        CelestialWeapon w = CelestialWeapon.of(weapon(arrow));
         return w != null && w.kind().ranged() ? arrow.getExistingDataOrNull(TYPE) : null;
+    }
+
+    /**
+     * The weapon that shot the arrow, as it was then (a copy); empty for an arrow without one. The one place that asks:
+     * before 1.20.5 an arrow does not remember its weapon, so a port to those keeps the stack in the shot and answers it here.
+     */
+    public static ItemStack weapon(AbstractArrow arrow) {
+        ItemStack weapon = arrow.getWeaponItem();
+        return weapon == null ? ItemStack.EMPTY : weapon;
     }
 
     /** The shot whose arrow deals this damage, or null. */
@@ -115,6 +124,11 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
     Shot hitting(Entity target) {
         if (extra || struck.isPresent() || !(Build.whole(target) instanceof LivingEntity whole)) return this;
         return new Shot(power, full, false, mainHand, sneaking, from, Optional.of(whole.getUUID()));
+    }
+
+    /** This shot with its main target still open: whom it struck was not hurt, and the arrow flies on. */
+    Shot missed() {
+        return new Shot(power, full, extra, mainHand, sneaking, from, Optional.empty());
     }
 
     /** Whether {@code target} is the shot's one main target: what its own arrow, shot from the main hand, hit first. */

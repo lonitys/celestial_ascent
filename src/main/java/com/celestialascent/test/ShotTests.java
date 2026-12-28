@@ -30,6 +30,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.horse.Horse;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Pillager;
 import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.entity.monster.breeze.Breeze;
@@ -40,6 +41,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.component.ChargedProjectiles;
 import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
@@ -387,7 +390,7 @@ public final class ShotTests {
             h.assertFalse(EventHooks.onProjectileImpact(a, new EntityHitResult(dragon.getSubEntities()[2])), "the impact goes on");
             CoreTests.eq(h, Optional.of(dragon.getUUID()), Shot.of(a).struck(), "whom it struck");
             h.assertTrue(Shot.of(a).main(dragon) && Shot.of(a).main(dragon.getSubEntities()[0]), "the dragon and each part of it are its main target");
-            CoreTests.eq(h, 31f, ShotDamage.total(a, Shot.of(a), a.getWeaponItem(), dragon.getSubEntities()[2]), "13 and Celestial Bane V's 18");
+            CoreTests.eq(h, 31f, ShotDamage.total(a, Shot.of(a), Shot.weapon(a), dragon.getSubEntities()[2]), "13 and Celestial Bane V's 18");
         } finally {
             ShotTestKit.done(h, p);
         }
@@ -416,7 +419,7 @@ public final class ShotTests {
         h.runAfterDelay(1, () -> { // the one tick in which the server lets them hit
             try {
                 for (AbstractArrow a : turned) {
-                    String what = a.getWeaponItem() + " at " + a.position();
+                    String what = Shot.weapon(a) + " at " + a.position();
                     h.assertTrue(!a.isRemoved() && a.getDeltaMovement().z < 0, what + ": it flies back, " + a.getDeltaMovement());
                     h.assertTrue(Shot.of(a) == null && !a.isCritArrow() && a.getBaseDamage() == 2, what + ": a plain arrow now, " + a.getBaseDamage());
                     CoreTests.eq(h, 3f, ShotTestKit.damage(a, next, new Vec3(0, 0, 1.5)), what + ": vanilla's damage");
@@ -470,6 +473,84 @@ public final class ShotTests {
                 a.discard();
             }
         } finally {
+            ShotTestKit.done(h, p);
+        }
+        h.succeed();
+    }
+
+    /**
+     * An arrow whose step ends inside a wall sticks there without an impact: a bolt that pierced something right before the wall,
+     * an arrow whose hit another listener cancelled (as a dodge does). Vanilla drops the block both would have hit. In the next
+     * tick it is a plain arrow, and falls as one when the wall goes.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = SHOT)
+    public static void anArrowInsideAWallIsPlain(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        LivingEntity before = ShotTestKit.dummy(h, AT), below = ShotTestKit.dummy(h, new Vec3(3.5, 2, 4.5));
+        Consumer<ProjectileImpactEvent> dodge = e -> {
+            if (Shot.of(e.getProjectile()) != null && ((AbstractArrow) e.getProjectile()).getPierceLevel() == 0) e.setCanceled(true);
+        };
+        NeoForge.EVENT_BUS.addListener(EventPriority.LOW, false, ProjectileImpactEvent.class, dodge);
+        try {
+            for (WeaponKind kind : RANGED) {
+                wall(h, Blocks.STONE);
+                ItemStack s = weapon(SetId.ASCENDANT, kind, 5);
+                if (kind == WeaponKind.CROSSBOW) ShotTestKit.enchant(h, s, Enchantments.PIERCING, 1);
+                AbstractArrow a = ShotTestKit.shoot(h, p, s);
+                CoreTests.eq(h, kind == WeaponKind.CROSSBOW ? 36f : 0f, ShotTestKit.damage(a, before, new Vec3(0, 0, 3)), kind.key + ": pierced or dodged");
+                h.assertTrue(h.getLevel().getBlockState(a.blockPosition()).is(Blocks.STONE) && Shot.of(a) != null, kind.key + ": its step ends inside the wall, at " + a.position());
+                ShotTestKit.tick(a);
+                h.assertTrue(Shot.of(a) == null && a.getBaseDamage() == 2 && !a.isCritArrow(), kind.key + ": stuck, a plain arrow, " + a.getBaseDamage());
+                wall(h, Blocks.AIR);
+                ShotTestKit.tick(a); // it comes loose
+                CoreTests.eq(h, 1f, ShotTestKit.damage(a, below, new Vec3(0, -0.5, 0)), kind.key + ": vanilla's damage where it falls");
+                a.discard();
+            }
+        } finally {
+            NeoForge.EVENT_BUS.unregister(dodge);
+            wall(h, Blocks.AIR);
+            ShotTestKit.done(h, p);
+        }
+        h.succeed();
+    }
+
+    /** A wall two blocks thick right behind {@link #AT}. */
+    private static void wall(GameTestHelper h, Block block) {
+        for (BlockPos pos : BlockPos.betweenClosed(6, 2, 8, 8, 4, 9)) h.setBlock(pos, block);
+    }
+
+    /** An arrow another creature made its own (a parry) is no player's shot any more: it deals vanilla's damage. */
+    @GameTest(template = CoreTests.FLOOR, batch = SHOT)
+    public static void anArrowWithANewOwner(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        LivingEntity target = ShotTestKit.dummy(h, AT), parry = ShotTestKit.dummy(h, new Vec3(3.5, 2, 11.5));
+        try {
+            for (WeaponKind kind : RANGED) {
+                AbstractArrow a = ShotTestKit.shoot(h, p, weapon(SetId.ASCENDANT, kind, 5));
+                a.setOwner(parry);
+                CoreTests.eq(h, 6f, ShotTestKit.damage(a, target, new Vec3(0, 0, 3)), kind.key + ": the creature's arrow");
+            }
+        } finally {
+            ShotTestKit.done(h, p);
+        }
+        h.succeed();
+    }
+
+    /** An Enderman that steps aside is no main target: the arrow flies on, and whom it hits next is the shot's first. */
+    @GameTest(template = CoreTests.FLOOR, batch = SHOT)
+    public static void anEndermansDodgeCountsForNoHit(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        LivingEntity target = ShotTestKit.dummy(h, new Vec3(11.5, 2, 11.5));
+        EnderMan enderman = h.spawnWithNoFreeWill(EntityType.ENDERMAN, new Vec3(7.5, 2, 5.5));
+        try {
+            AbstractArrow a = ShotTestKit.shoot(h, p, weapon(SetId.TITAN, WeaponKind.BOW, 1));
+            CoreTests.eq(h, 0f, ShotTestKit.damage(a, enderman, new Vec3(0, 0, 3)), "the Enderman's loss");
+            h.assertTrue(!a.isRemoved() && Shot.of(a) != null, "the arrow flies on");
+            CoreTests.eq(h, Optional.empty(), Shot.of(a).struck(), "whom it struck");
+            CoreTests.eq(h, 13f, ShotTestKit.damage(a, target, new Vec3(0, 0, 3)), "the next one's loss");
+            h.assertTrue(Shot.of(a).main(target) && !Shot.of(a).main(enderman), "the next one is its main target");
+        } finally {
+            enderman.discard();
             ShotTestKit.done(h, p);
         }
         h.succeed();
@@ -645,7 +726,8 @@ public final class ShotTests {
 
     /**
      * What the walking input is multiplied by while a bow of ours is drawn (RangedClient): 3, so that vanilla's 0.2 for
-     * anyone who uses an item leaves 60 %. Nothing for a rider (vanilla slows none, and the input drives the horse), a
+     * anyone who uses an item leaves 60 %, in every direction: vanilla cuts an input longer than 1 (two keys at once) only
+     * after that. Nothing for a rider (vanilla slows none, and the input drives the horse), a
      * vanilla bow, our crossbow, or a bow only held.
      */
     @GameTest(template = CoreTests.FLOOR, batch = SHOT)
@@ -655,16 +737,20 @@ public final class ShotTests {
             p.getInventory().setItem(9, new ItemStack(Items.ARROW, 5));
             for (InteractionHand hand : InteractionHand.values()) for (ItemStack s : List.of(weapon(SetId.TITAN, WeaponKind.BOW, 1), new ItemStack(Items.BOW), weapon(SetId.TITAN, WeaponKind.CROSSBOW, 1))) {
                 p.setItemInHand(hand, s);
-                CoreTests.eq(h, 1f, RangedValues.walkFactor(p), s + " only held in " + hand);
+                CoreTests.eq(h, 1f, RangedValues.walkFactor(p, 0, 1), s + " only held in " + hand);
                 s.use(h.getLevel(), p, hand);
                 h.assertTrue(p.isUsingItem(), s + " in use in " + hand);
                 boolean ours = s.is(RangedItemTests.item(SetId.TITAN, WeaponKind.BOW));
-                CoreTests.eq(h, ours ? 3f : 1f, RangedValues.walkFactor(p), s + " in use in " + hand);
+                CoreTests.eq(h, ours ? 3f : 1f, RangedValues.walkFactor(p, 0, 1), s + " in use in " + hand);
+                for (float[] keys : new float[][]{{1, 0}, {0, -1}, {1, 1}, {-1, 1}, {0.3f, 0.3f}, {0, 0}}) { // the fifth: sneaking
+                    double length = Math.hypot(keys[0], keys[1]), left = length * RangedValues.walkFactor(p, keys[0], keys[1]) * 0.2;
+                    GearScoreTests.near(h, ours ? 0.6 * Math.min(1, length) : 0.2 * length, left, 1e-6, s + ", the input " + keys[0] + ", " + keys[1]);
+                }
                 if (ours) {
                     Horse horse = h.spawnWithNoFreeWill(EntityType.HORSE, new Vec3(3.5, 2, 1.5));
                     p.startRiding(horse, true);
                     h.assertTrue(p.isUsingItem() && p.isPassenger(), "drawing on horseback");
-                    CoreTests.eq(h, 1f, RangedValues.walkFactor(p), "a rider's input");
+                    CoreTests.eq(h, 1f, RangedValues.walkFactor(p, 1, 1), "a rider's input");
                     p.stopRiding();
                     horse.discard();
                 }

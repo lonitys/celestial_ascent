@@ -175,17 +175,25 @@ public final class ShotEnchantTests {
     }
 
     /**
-     * Where the enchantments alone deal more than the total at the arrow's speed (a Power V arrow at 10 blocks a tick), the
-     * base damage is 0 and vanilla's formula has the last word: never less than the total, never a negative base.
+     * The total is exact at any speed, also where vanilla's own part for Power (2.5 times the speed at V) is more than the
+     * whole: a fast arrow from a fast flier. An arrow that is no shot any more has vanilla's base damage again.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ENCHANT)
-    public static void theBaseDamageIsNeverNegative(GameTestHelper h) {
+    public static void theTotalIsExactAtAnySpeed(GameTestHelper h) {
         ServerPlayer p = ShotTestKit.archer(h);
-        LivingEntity target = ShotTestKit.dummy(h, AT);
+        LivingEntity target = ShotTestKit.dummy(h, AT), second = ShotTestKit.dummy(h, new Vec3(3.5, 2, 7.5));
         try {
-            AbstractArrow a = ShotTestKit.shoot(h, p, ShotTestKit.enchant(h, weapon(SetId.TITAN, WeaponKind.BOW, 1), Enchantments.POWER, 5));
-            CoreTests.eq(h, 25f, ShotTestKit.damage(a, target, new Vec3(0, 0, 10)), "2.5 of Power x 10, for a total of 18");
-            CoreTests.eq(h, 0.0, a.getBaseDamage(), "its base damage");
+            for (int stage : new int[]{1, 4}) for (int speed : new int[]{3, 6, 9, 12}) {
+                String what = "stage " + stage + " at " + speed + " blocks a tick";
+                float want = RangedValues.damage(SetId.TITAN, WeaponKind.BOW, stage) + 5;
+                ItemStack s = ShotTestKit.enchant(h, weapon(SetId.TITAN, WeaponKind.BOW, stage), Enchantments.POWER, 5);
+                AbstractArrow a = ShotTestKit.shoot(h, p, ShotTestKit.enchant(h, s, Enchantments.PIERCING, 1));
+                CoreTests.eq(h, want, ShotTestKit.damage(a, target, new Vec3(0, 0, speed)), what);
+                CoreTests.eq(h, want, ShotTestKit.damage(a, second, new Vec3(0, 0, 1)), what + ", slow on the second it pierces");
+                Shot.forget(a);
+                CoreTests.eq(h, 2.0, a.getBaseDamage(), what + ": its base damage as a plain arrow");
+                a.discard();
+            }
         } finally {
             ShotTestKit.done(h, p);
         }
