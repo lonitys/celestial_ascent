@@ -48,6 +48,8 @@ final class RangedShowcase {
 
     /** The stage shown where one stage stands for all. */
     private static final int STAGE = 3;
+    /** Whose weapons and armour are shown (the environment variable {@code CA_RANGED_SET}); the ids below name the Titan's. */
+    private static final String SET = System.getenv().getOrDefault("CA_RANGED_SET", "titan");
     private static final String[] ELEMENTS = {"frost", "tide", "storm", "magma"};
     private static final double Z = 0.5;
 
@@ -186,9 +188,9 @@ final class RangedShowcase {
     }
 
     private static ItemStack weapon(String id, String element, int stage) {
-        ItemStack s = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, id)));
+        ItemStack s = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, id.replace("titan_", SET + "_"))));
         s.set(ArmorStages.STAGE.get(), stage);
-        if (element != null) s.set(Titans.ELEMENT.get(), Element.valueOf(element.toUpperCase(java.util.Locale.ROOT)));
+        if (element != null && SET.equals("titan")) s.set(Titans.ELEMENT.get(), Element.valueOf(element.toUpperCase(java.util.Locale.ROOT)));
         return s;
     }
 
@@ -337,8 +339,8 @@ final class RangedShowcase {
     }
 
     private static String item(String id, String element, String more, int stage) {
-        return "{id:\"" + id + "\",count:1,components:{" + (id.startsWith("minecraft") ? "" : "\"celestialascent:armor_stage\":" + stage
-                + (element == null ? "" : ",\"celestialascent:element\":\"" + element + "\"")) + more + "}}";
+        return "{id:\"" + id.replace("titan_", SET + "_") + "\",count:1,components:{" + (id.startsWith("minecraft") ? "" : "\"celestialascent:armor_stage\":" + stage
+                + (element == null || !SET.equals("titan") ? "" : ",\"celestialascent:element\":\"" + element + "\"")) + more + "}}";
     }
 
     private static final String BOLT = "\"minecraft:charged_projectiles\":[{id:\"minecraft:arrow\",count:1}]";
