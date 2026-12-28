@@ -2,6 +2,7 @@ package com.celestialascent.evolution.perk;
 
 import com.celestialascent.armor.AbilityTargets;
 import com.celestialascent.armor.PlayerFx;
+import com.celestialascent.boss.SafePush;
 import com.celestialascent.core.CAReg;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.evolution.build.Hit;
@@ -104,9 +105,9 @@ public final class CrossbowPerks {
     /**
      * Nails a monster that is no boss to the ground: Slowness VII and no jump for {@link PerkValues#NAIL_BOLT_TICKS} ticks, at
      * most once every {@link PerkValues#NAIL_BOLT_EVERY} on the same one, whoever shoots it: two archers hold it no longer than
-     * one. A violet spot lies under one that stands, for as long. The bolt that nails it does not throw it back
-     * ({@link #knockback}), or it would spend half the time in the air. One that flies or swims is only slowed; a leap that is
-     * no jump (a spider's) is not held.
+     * one. A violet spot lies under one that stands, for as long. The bolt that nails it does not push it ({@link #nailedNow}),
+     * or it would spend half the time in the air. One that swims is only slowed, one that flies at most that, and it is pushed
+     * as ever; a leap that is no jump (a spider's) is not held.
      */
     private static void nail(ServerPlayer p, LivingEntity target) {
         long now = p.level().getGameTime();
@@ -119,10 +120,18 @@ public final class CrossbowPerks {
         PlayerFx.send(p, Fx2.pool(ground, target.getBbWidth() / 2 + NAIL_SPOT, PerkValues.NAIL_BOLT_TICKS).material(Fx2.Material.VOID));
     }
 
+    /**
+     * Whether a hit has nailed {@code target} to the ground in this very tick: nothing of that hit pushes it, neither its
+     * knockback nor what comes with it (WeaponPowers.tidePush). Never one that flies, which no nail holds.
+     */
+    public static boolean nailedNow(LivingEntity target) {
+        Long at = target.getExistingDataOrNull(NAILED);
+        return at != null && at == target.level().getGameTime() && !SafePush.flies(target);
+    }
+
     /** A creature's knockback (BuildEvents.knockback), which follows the damage in the same hurt: none from the hit that nails it. */
     public static void knockback(LivingKnockBackEvent e) {
-        Long at = e.getEntity().getExistingDataOrNull(NAILED);
-        if (at != null && at == e.getEntity().level().getGameTime()) e.setCanceled(true);
+        if (nailedNow(e.getEntity())) e.setCanceled(true);
     }
 
     /** A creature jumps from the ground (BuildEvents.jump): one that is nailed there does not get off it. */

@@ -875,6 +875,46 @@ public final class BowPerkTests {
         h.succeed();
     }
 
+    /**
+     * Skyhunter and Air Step in one fall, on clients two ticks from their server that walk off an edge with the bow drawn: Air
+     * Step holds them once, and then they glide for 40 ticks, as neither the motion its hover sends nor its end is a push. A
+     * real push while it holds them ends both, until the next landing.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BOW, skyAccess = true, timeoutTicks = 200)
+    public static void airStepIsNoPush(GameTestHelper h) {
+        MovingClient[] pair = new MovingClient[2]; // left alone, pushed in the hover's third tick
+        int[] glided = new int[2], hovered = new int[2];
+        TrialTestKit.afterTest(h, () -> {
+            for (MovingClient c : pair) if (c != null) CoreTests.removePlayers(h, c.p);
+            for (int i = 0; i < 2; i++) for (int x = 11; x <= 15; x++) h.setBlock(new BlockPos(x, 60, 4 + 6 * i), Blocks.AIR);
+        });
+        for (int i = 0; i < 2; i++) {
+            int lane = i;
+            for (int x = 11; x <= 15; x++) h.setBlock(new BlockPos(x, 60, 4 + 6 * i), Blocks.STONE);
+            MovingClient c = pair[i] = new MovingClient(h, new Vec3(13.5, 61, 4.5 + 6 * i), Blocks.STONE, 2, false);
+            BuildTestKit.wear(c.p, BuildTestKit.piece(Empire.BOOTS.get(), 5, PerkId.AIR_STEP));
+            c.server = k -> {
+                if (k.t == 2) draw(h, k.p, bow(PerkId.SKYHUNTER), InteractionHand.MAIN_HAND);
+                if (BowPerks.glides(k.p)) glided[lane]++;
+                if (!BootsPerks.hovers(k.p) || ++hovered[lane] != 3 || lane == 0) return;
+                k.p.setDeltaMovement(-0.6, 0, 0);
+                k.p.hasImpulse = k.p.hurtMarked = true;
+            };
+        }
+        h.onEachTick(() -> {
+            boolean falls = false;
+            for (MovingClient c : pair) {
+                if (c.height() <= -30) continue;
+                c.tick();
+                falls = true;
+            }
+            if (falls) return;
+            CoreTests.eq(h, List.of(1, 10, 40), List.of(pair[0].hovers, hovered[0], glided[0]), "hovers, ticks of it, ticks glided after it");
+            CoreTests.eq(h, List.of(1, 3, 0), List.of(pair[1].hovers, hovered[1], glided[1]), "pushed in its third tick");
+            h.succeed();
+        });
+    }
+
     /** The push has gone out to the client. */
     private static void calm(ServerPlayer p) {
         p.hurtMarked = false;

@@ -226,11 +226,11 @@ public final class BowPerks {
      * Skyhunter: while its holder draws the bow in the main hand and falls, their gravity is a fifth, for at most
      * {@link PerkValues#SKYHUNTER_TICKS} ticks between two landings; the ticks run only then. Where Air Step holds nobody up it
      * does not act either (BootsPerks.mayMoveInAir: Grounded, a bound sky, flying, water), and while Air Step holds them it
-     * waits. They fall by what their client reports, as there.
+     * waits, and goes on after it. They fall by what their client reports, as there.
      *
      * <p>A push or a hit in the air ends it until the next landing, also before it has begun, as it does with Air Step's hover
-     * (ruling B.31): SafePush judges where a push lands by the gravity without the glide. The holder's own Double Jump is none,
-     * their other moves are. A new level ends it as well.
+     * (ruling B.31): SafePush judges where a push lands by the gravity without the glide. The holder's own Double Jump and the
+     * motion Air Step sends are none, their other moves are. A new level ends it as well.
      *
      * <p>It takes nothing off a fall's damage but the speed: vanilla counts the blocks a player falls, not how fast.
      */
@@ -279,11 +279,13 @@ public final class BowPerks {
     }
 
     /**
-     * Whether something but their Double Jump moved the player since their last tick (BootsPerks.airStep sees a push the same way).
-     * Upward motion says so only of one who {@code glides}: one who does not may have jumped off the ground.
+     * Whether something but their Double Jump and Air Step moved the player since their last tick (BootsPerks.airStep sees a push
+     * the same way). Upward motion says so only of one who {@code glides}: one who does not may have jumped off the ground. Air
+     * Step marks the player itself as its hover starts, in this very tick; a push while it holds them has ended it by now, as the
+     * boots' tick comes before the weapon's.
      */
     private static boolean pushed(ServerPlayer p, boolean glides) {
-        return (p.hurtMarked || glides && p.getDeltaMovement().y > 0) && !BootsPerks.jumpedInAir(p);
+        return (p.hurtMarked || glides && p.getDeltaMovement().y > 0) && !BootsPerks.jumpedInAir(p) && !BootsPerks.hovers(p);
     }
 
     /** Whether Skyhunter lowers the gravity of {@code e} now: only for a moment, so nobody judges a push by it (SafePush.gravity). */

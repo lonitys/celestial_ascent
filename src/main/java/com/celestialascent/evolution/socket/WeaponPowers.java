@@ -10,6 +10,7 @@ import com.celestialascent.evolution.Resonance;
 import com.celestialascent.evolution.build.Build;
 import com.celestialascent.evolution.build.Hit;
 import com.celestialascent.evolution.build.SideHits;
+import com.celestialascent.evolution.perk.CrossbowPerks;
 import com.celestialascent.stars.StellarAbilities;
 import com.celestialascent.weapons.ranged.Shot;
 import net.minecraft.server.level.ServerLevel;
@@ -70,7 +71,7 @@ public final class WeaponPowers {
             if (!hit.boss()) target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, PowerValues.FROST_WEAPON_TICKS * n, 0), p);
         }));
         out.put(PowerId.TIDE_TITAN_WEAPON, onHit((p, target, hit, n) -> {
-            if (!hit.boss()) tidePush(p, target, hit, n);
+            if (!hit.boss() && !CrossbowPerks.nailedNow(target)) tidePush(p, target, hit, n); // a weapon's perks come before its sockets
         }));
         out.put(PowerId.ENDER_COLOSSUS_WEAPON, new SocketPower() {
             @Override

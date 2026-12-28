@@ -115,7 +115,7 @@ Two new perk kinds, bow and crossbow. The rules, costs and station are C's.
 
 **Limits:**
 - The +30 % cap against bosses and players covers all of them (`Build.bossFactor`).
-- Nail Bolt never touches a boss, a realm seal or a player; the hit that nails gives no knockback, every other hit pushes as before.
+- Nail Bolt never touches a boss, a realm seal or a player; the hit that nails a monster on the ground does not push it, neither with its knockback nor with a Tide splitter; every other hit pushes as before, and one that flies is always pushed.
 - Skyhunter does nothing while Grounded or where the sky is bound, as Air Step.
 - Volley adds nothing on a single target: its two arrows meet it in the hurt cooldown of the shot's own.
 - Bursts are side hits: no block damage, no bursts from bursts, never on the target itself.

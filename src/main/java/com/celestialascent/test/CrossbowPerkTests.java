@@ -25,6 +25,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.monster.Husk;
@@ -41,6 +42,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import org.slf4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /** The crossbow's eight perks on real loads and shots, with what each leaves alone. */
@@ -364,6 +366,76 @@ public final class CrossbowPerkTests {
             }
             h.succeed();
         });
+    }
+
+    /**
+     * The Tide weapon power's push comes with the hit but in no knockback event: three splitters do not push a monster with the
+     * bolt that nails it, and show no wave. The next bolt, which nails no more, throws it as one without the perk does.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = CROSSBOW, timeoutTicks = 160)
+    public static void aNailedMonsterStandsAgainstTide(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        Husk[] pair = {h.spawnWithNoFreeWill(EntityType.HUSK, new Vec3(4.5, 2, 4.5)), h.spawnWithNoFreeWill(EntityType.HUSK, new Vec3(10.5, 2, 4.5))}; // without the perk, with it
+        ItemStack[] bows = {crossbow(), crossbow(PerkId.NAIL_BOLT)};
+        Vec3[] stood = new Vec3[2];
+        double[][] most = new double[2][2];
+        for (int i = 0; i < 2; i++) {
+            pair[i].getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            BuildTestKit.sockets(bows[i], "tide_titan", "tide_titan", "tide_titan");
+        }
+        for (int round = 0; round < 2; round++) {
+            int r = round, at = 10 + 30 * r;
+            h.runAfterDelay(at, () -> {
+                for (int i = 0; i < 2; i++) {
+                    stood[i] = h.absoluteVec(new Vec3(4.5 + 6 * i, 2, 4.5));
+                    pair[i].moveTo(stood[i]);
+                    pair[i].setDeltaMovement(Vec3.ZERO);
+                    pair[i].setOnGround(true);
+                    int fx = PlayerFx.sentBy(p).size();
+                    ShotTestKit.damage(shoot(h, p, bows[i]), pair[i], FLIES);
+                    boolean wave = PlayerFx.sentBy(p).stream().skip(fx).anyMatch(f -> f.spec().kind() == Fx2.Kind.WAVE);
+                    CoreTests.eq(h, r == 1 || i == 0, wave, "round " + r + ", crossbow " + i + ": a wave");
+                }
+            });
+            for (int t = 1; t <= 20; t++) h.runAfterDelay(at + t, () -> {
+                for (int i = 0; i < 2; i++) most[r][i] = Math.max(most[r][i], pair[i].position().distanceTo(stood[i]));
+            });
+        }
+        h.runAfterDelay(62, () -> {
+            try {
+                String all = Arrays.deepToString(most);
+                h.assertTrue(most[0][0] > 3, "three splitters throw a monster: " + all);
+                h.assertTrue(most[0][1] < 0.2, "not the one they nail: " + all);
+                h.assertTrue(Math.abs(most[1][1] - most[1][0]) < 0.5 && most[1][1] > 3, "the next bolt throws both: " + all);
+            } finally {
+                for (Husk e : pair) e.discard();
+                ShotTestKit.done(h, p);
+            }
+            h.succeed();
+        });
+    }
+
+    /** What flies stands on no ground: a Phantom, a Vex and a Ghast are thrown back as by a plain bolt, one that nails or not; a Husk is not. */
+    @GameTest(template = CoreTests.FLOOR, batch = CROSSBOW)
+    public static void nailBoltThrowsWhatFlies(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        try {
+            for (EntityType<? extends Mob> type : List.of(EntityType.PHANTOM, EntityType.VEX, EntityType.GHAST, EntityType.HUSK)) {
+                double[] thrown = new double[2]; // without the perk, with it
+                for (int i = 0; i < 2; i++) {
+                    Mob e = h.spawnWithNoFreeWill(type, new Vec3(7.5, type == EntityType.HUSK ? 2 : 6, 9.5));
+                    e.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+                    ShotTestKit.damage(shoot(h, p, i == 0 ? crossbow() : crossbow(PerkId.NAIL_BOLT)), e, FLIES);
+                    thrown[i] = e.getDeltaMovement().horizontalDistance();
+                    e.discard();
+                }
+                h.assertTrue(thrown[0] > 0.3, type + ": a plain bolt throws it: " + thrown[0]);
+                GearScoreTests.near(h, type == EntityType.HUSK ? 0 : thrown[0], thrown[1], 0.01, type + ": Nail Bolt");
+            }
+        } finally {
+            ShotTestKit.done(h, p);
+        }
+        h.succeed();
     }
 
     // ------------------------------------------------------------------ IV: Blast Bolt, Running Reload
