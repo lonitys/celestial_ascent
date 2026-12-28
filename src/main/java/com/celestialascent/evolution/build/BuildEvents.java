@@ -6,6 +6,7 @@ import com.celestialascent.boss.BossKnockback;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.evolution.Resonance;
 import com.celestialascent.evolution.perk.BowPerks;
+import com.celestialascent.evolution.perk.CrossbowPerks;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.evolution.perk.Perks;
@@ -146,8 +147,10 @@ public final class BuildEvents {
         if (!b.isEmpty()) b.forEach((h, n) -> h.fall(p, e, n));
     }
 
+    /** A jump from the ground: first what Nail Bolt holds down (CrossbowPerks.jump), then a player's own parts. */
     @SubscribeEvent
     public static void jump(LivingEvent.LivingJumpEvent e) {
+        CrossbowPerks.jump(e);
         ServerPlayer p = Build.player(e.getEntity());
         if (p == null) return;
         Build b = Build.of(p);
@@ -397,11 +400,14 @@ public final class BuildEvents {
     }
 
     /**
-     * A knockback of a player, before BossKnockback (LOWEST) reads the strength the others left: first what a Tide hit adds
-     * to it (WeaponPowers.tideKnockback), then the player's own parts, which cut the whole.
+     * A knockback: none from a Nail Bolt that nails its target (CrossbowPerks.knockback). A player's, before BossKnockback
+     * (LOWEST) reads the strength the others left: first what a Tide hit adds to it (WeaponPowers.tideKnockback), then the
+     * player's own parts, which cut the whole.
      */
     @SubscribeEvent(priority = EventPriority.HIGH)
     public static void knockback(LivingKnockBackEvent e) {
+        CrossbowPerks.knockback(e);
+        if (e.isCanceled()) return;
         WeaponPowers.tideKnockback(e);
         ServerPlayer p = Build.player(e.getEntity());
         if (p == null) return;

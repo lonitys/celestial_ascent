@@ -163,9 +163,6 @@ public final class BuildTableTests {
         h.succeed();
     }
 
-    /** The crossbow's perks: their names, texts and picks are there, what they do is not. */
-    private static final Set<PerkId> PENDING = EnumSet.of(PerkId.HEAVY_BOLT, PerkId.QUICK_CRANK, PerkId.ARMOR_PIERCER, PerkId.NAIL_BOLT, PerkId.BLAST_BOLT,
-            PerkId.RUNNING_RELOAD, PerkId.SIEGE_BOLT, PerkId.COVER);
     /** Perks that act where neither a hook nor a modifier is asked: the client's glow, the second jump's key, the multitool's mining. */
     private static final Set<PerkId> ELSEWHERE = EnumSet.of(PerkId.HUNTERS_SIGHT, PerkId.DOUBLE_JUMP, PerkId.TUNNELER, PerkId.LUMBERJACK, PerkId.VEIN_FINDER);
 
@@ -174,7 +171,7 @@ public final class BuildTableTests {
     public static void everyPerkActs(GameTestHelper h) {
         Set<PerkId> idle = EnumSet.noneOf(PerkId.class);
         for (PerkId id : PerkId.values()) if (!Parts.hasBehaviour(id) && id.itemModifier() == null && !ELSEWHERE.contains(id)) idle.add(id);
-        CoreTests.eq(h, PENDING, idle, "the perks that do nothing");
+        CoreTests.eq(h, Set.of(), idle, "the perks that do nothing");
         h.succeed();
     }
 

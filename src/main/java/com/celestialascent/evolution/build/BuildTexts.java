@@ -240,8 +240,8 @@ public final class BuildTexts {
                 "Schnelle Kurbel", "Die Armbrust lädt 5 %% schneller");
         perk(PerkId.ARMOR_PIERCER, "Armor Piercer", "Bolts ignore 10%% of the target's armor (bosses: +10%% damage)",
                 "Panzerstecher", "Bolzen ignorieren 10 %% der Rüstung des Ziels (Bosse: +10 %% Schaden)");
-        perk(PerkId.NAIL_BOLT, "Nail Bolt", "Hits nail the target to the ground for 1 s, at most every 5 s (not bosses or players)",
-                "Nagelbolzen", "Treffer nageln das Ziel 1 s lang am Boden fest, höchstens alle 5 s (keine Bosse und Spieler)");
+        perk(PerkId.NAIL_BOLT, "Nail Bolt", "Hits nail a monster to the ground for 1 s, at most every 5 s (not bosses)",
+                "Nagelbolzen", "Treffer nageln ein Monster 1 s lang am Boden fest, höchstens alle 5 s (keine Bosse)");
         perk(PerkId.BLAST_BOLT, "Blast Bolt", "Every hit bursts: 35%% of its damage to the other monsters within 2.5 blocks",
                 "Sprengbolzen", "Jeder Treffer explodiert: 35 %% seines Schadens an die anderen Monster im Umkreis von 2,5 Blöcken");
         perk(PerkId.RUNNING_RELOAD, "Running Reload", "You walk at full speed while loading the crossbow",

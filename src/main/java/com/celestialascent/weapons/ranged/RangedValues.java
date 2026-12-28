@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.SetId;
 import com.celestialascent.evolution.StageValues;
 import com.celestialascent.evolution.perk.PerkId;
+import com.celestialascent.evolution.perk.PerkValues;
 import com.celestialascent.evolution.perk.Perks;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.WeaponTier;
@@ -102,10 +103,14 @@ public final class RangedValues {
 
     /**
      * Ticks the crossbow takes to load: 30, and half of what its enchantments take off vanilla's 25 (27, 25 and 22 with Quick
-     * Charge I to III), less with the mod's attack speed bonuses. Without a shooter (a tooltip), the weapon's own.
+     * Charge I to III), less with the mod's attack speed bonuses, and then less with its own Quick Crank, except in the off
+     * hand, where a weapon has no perks. Without a shooter (a tooltip), the weapon's own.
      */
     public static int loadTicks(ItemStack crossbow, @Nullable LivingEntity shooter) {
-        return loadTicks(crossbow, shooter != null ? shooter.getRandom() : RandomSource.create(0), bonus(shooter, Attributes.ATTACK_SPEED));
+        int ticks = loadTicks(crossbow, shooter != null ? shooter.getRandom() : RandomSource.create(0), bonus(shooter, Attributes.ATTACK_SPEED));
+        boolean offHand = shooter != null && crossbow == shooter.getOffhandItem();
+        if (offHand || !Perks.reachedPerks(crossbow).contains(PerkId.QUICK_CRANK)) return ticks;
+        return Math.max(1, ticks - Math.max(1, (int) Math.round(ticks * PerkValues.QUICK_CRANK)));
     }
 
     private static int loadTicks(ItemStack crossbow, RandomSource random, Bonus speed) {
@@ -115,7 +120,10 @@ public final class RangedValues {
         return faster(Mth.floor(LOAD - (VANILLA_LOAD - vanilla) / 2f), speed);
     }
 
-    /** Full shots a second with {@code weapon} at this attack speed bonus, shot after shot: one in 22 ticks from a plain bow, in 33 from a crossbow. */
+    /**
+     * Full shots a second with {@code weapon} at this attack speed bonus, shot after shot: one in 22 ticks from a plain bow, in
+     * 33 from a crossbow. No perk of it counts, as none does in a shot's damage (ShotDamage).
+     */
     static double perSecond(ItemStack weapon, RandomSource random, Bonus speed) {
         return 20.0 / (weapon.getItem() instanceof CelestialCrossbowItem ? loadTicks(weapon, random, speed) + CROSSBOW_PAUSE : faster(DRAW, speed) + BOW_PAUSE);
     }
@@ -128,13 +136,18 @@ public final class RangedValues {
     /**
      * What a player's walking input ({@code left}, {@code forward}) is multiplied by before vanilla slows it for using an item:
      * while they draw a bow of ours, so that 60 % of the speed is left, not 20 %, or all of it if the bow is in the main hand
-     * and has Light Step, in every direction: vanilla shortens an input that is longer than 1, as a diagonal one, only after it
-     * slowed it, so here it counts as 1 long at most. 1 for a rider, whose input vanilla does not slow, and for anyone else.
+     * and has Light Step; and all of it while they load a crossbow of ours in the main hand that has Running Reload. In every
+     * direction: vanilla shortens an input that is longer than 1, as a diagonal one, only after it slowed it, so here it counts
+     * as 1 long at most. 1 for a rider, whose input vanilla does not slow, and for anyone else.
      */
     public static float walkFactor(LivingEntity e, float left, float forward) {
-        if (!e.isUsingItem() || e.isPassenger() || !(e.getUseItem().getItem() instanceof CelestialBowItem)) return 1;
-        boolean light = e.getUsedItemHand() == InteractionHand.MAIN_HAND && Perks.reachedPerks(e.getUseItem()).contains(PerkId.LIGHT_STEP);
-        return (light ? 1 : DRAW_WALK) / USE_WALK / Math.max(1, (float) Mth.length(left, forward));
+        if (!e.isUsingItem() || e.isPassenger()) return 1;
+        ItemStack weapon = e.getUseItem();
+        boolean bow = weapon.getItem() instanceof CelestialBowItem;
+        if (!bow && !(weapon.getItem() instanceof CelestialCrossbowItem)) return 1;
+        boolean whole = e.getUsedItemHand() == InteractionHand.MAIN_HAND && Perks.reachedPerks(weapon).contains(bow ? PerkId.LIGHT_STEP : PerkId.RUNNING_RELOAD);
+        if (!bow && !whole) return 1;
+        return (whole ? 1 : DRAW_WALK) / USE_WALK / Math.max(1, (float) Mth.length(left, forward));
     }
 
     /** How many sword hits' damage a full shot of the kind deals: what a sword's bonus is multiplied by for an arrow or a bolt. */

@@ -140,15 +140,23 @@ public final class BowPerks {
 
     // ---- Comet Arrow
 
-    /** Ticks the comet's bubble takes to its radius, and its splinters live. */
-    private static final int COMET_FX_TICKS = 9, COMET_ICE_TICKS = 14;
-    /** The splinters of its ice: a deep blue, so that they stay a colour by day. */
-    private static final int COMET_ICE = 0x5C9CFF, COMET_ICE_COUNT = 12;
+    /** The splinters of a burst's ice: a deep blue, so that they stay a colour by day. */
+    private static final int BURST_ICE = 0x5C9CFF;
+
+    /**
+     * How a burst looks: the ticks its bubble takes to its radius, whether only the bubble's outline shows, so that it hides
+     * nothing inside, and how many splinters of ice it throws, for how long.
+     */
+    record Burst(int ticks, boolean outline, int ice, int iceTicks) {}
+
+    private static final Burst COMET_LOOK = new Burst(9, false, 12, 14);
 
     private static final Perk COMET_ARROW = new Perk() {
         @Override
         public void afterHit(ServerPlayer p, LivingEntity target, LivingDamageEvent.Post e, Hit hit, int n) {
-            if (hit.charged() && held(p, PerkId.COMET_ARROW) && nth(HITS, p, PerkValues.COMET_EVERY)) burst(p, target, e, hit, PerkValues.COMET, PerkValues.COMET_RADIUS);
+            if (hit.charged() && held(p, PerkId.COMET_ARROW) && nth(HITS, p, PerkValues.COMET_EVERY)) {
+                burst(p, target, e, hit, PerkValues.COMET, PerkValues.COMET_RADIUS, COMET_LOOK);
+            }
         }
 
         @Override
@@ -160,15 +168,17 @@ public final class BowPerks {
     /**
      * An arrow bursts in the target it struck: the other monsters within {@code radius} blocks of the target's middle, bosses
      * too, take {@code share} of what the shot deals to the target before its armour, as side hits. It breaks no block and sets
-     * nothing on fire. Its look: a bubble of nebula that grows out of the target's middle to the radius, and blue splinters of ice.
+     * nothing on fire. Its look: a bubble of nebula, or the violet outline of one, that grows out of the target's middle to the
+     * radius, and blue splinters of ice.
      */
-    static void burst(ServerPlayer p, LivingEntity target, LivingDamageEvent.Post e, Hit hit, float share, double radius) {
+    static void burst(ServerPlayer p, LivingEntity target, LivingDamageEvent.Post e, Hit hit, float share, double radius, Burst look) {
         AbstractArrow arrow = Shot.arrow(e.getSource());
         if (arrow == null || hit.shot() == null) return;
         Vec3 c = target.getBoundingBox().getCenter();
         SideHits.hitAll(p, SideHits.around(p, c, radius, target), share * ShotDamage.total(arrow, hit.shot(), Shot.weapon(arrow), target));
-        PlayerFx.send(p, Fx2.dome(c.subtract(0, radius, 0), radius, COMET_FX_TICKS).with(Fx2.SPHERE).with(Fx2.SPREAD).material(Fx2.Material.NEBULA));
-        PlayerFx.send(p, Fx2.debris(c, target.position(), radius, Fx2.Piece.ICE_SHARD, COMET_ICE_TICKS).count(COMET_ICE_COUNT).height(1).color(COMET_ICE));
+        Fx2.Spec bubble = Fx2.dome(c.subtract(0, radius, 0), radius, look.ticks).with(Fx2.SPHERE).with(Fx2.SPREAD);
+        PlayerFx.send(p, look.outline ? bubble.material(Fx2.Material.VOID).with(Fx2.RIM) : bubble.material(Fx2.Material.NEBULA));
+        PlayerFx.send(p, Fx2.debris(c, target.position(), radius, Fx2.Piece.ICE_SHARD, look.iceTicks).count(look.ice).height(1).color(BURST_ICE));
     }
 
     // ---- Skyhunter
