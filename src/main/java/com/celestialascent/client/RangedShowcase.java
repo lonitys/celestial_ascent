@@ -171,6 +171,23 @@ final class RangedShowcase {
             inv.setItem(33, new ItemStack(Items.CROSSBOW));
             inv.setItem(6, loaded(new ItemStack(Items.CROSSBOW)));
         });
+        dark();
+    }
+
+    /**
+     * The last stage at night, in the first person and from outside. With a shader pack on (Iris and a pack in the run folder)
+     * these and the day's show whether the glow is still drawn ({@link WeaponGlow}).
+     */
+    private static void dark() {
+        int last = Stages.MAX_STAGE;
+        day(false);
+        hold("d1_stage_dark_first_bow_idle", () -> weapon("titan_bow", "frost", last), 0);
+        hold("d1_stage_dark_first_bow_full", () -> weapon("titan_bow", "frost", last), 34);
+        hold("d1_stage_dark_first_crossbow_idle", () -> weapon("titan_crossbow", "frost", last), 0);
+        hold("d1_stage_dark_first_crossbow_loaded", () -> loaded(weapon("titan_crossbow", "frost", last)), 0);
+        around("d1_stage_dark_third_bow", () -> weapon("titan_bow", "frost", last), true, FRONT_RIGHT);
+        around("d1_stage_dark_third_crossbow", () -> weapon("titan_crossbow", "frost", last), false, FRONT_RIGHT);
+        day(true);
     }
 
     // ------------------------------------------------------------------ steps

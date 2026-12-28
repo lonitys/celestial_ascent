@@ -7,7 +7,7 @@
       },
       "glow": {
         "parent": "celestialascent:item/weapon3d/void_crossbow/4_pull1_glow",
-        "render_type": "neoforge:item_unlit"
+        "render_type": "celestialascent:weapon_glow"
       }
     },
     "item_render_order": [

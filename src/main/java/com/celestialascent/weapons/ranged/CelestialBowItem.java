@@ -62,10 +62,9 @@ public class CelestialBowItem extends BowItem implements CelestialWeapon {
         return super.isRepairable(stack) && stack.isDamageableItem() && BuildGuards.repairable(stack);
     }
 
-    /** The hand dips for another weapon only, not for each point of durability or a component that changes while it is drawn. */
     @Override
     public boolean shouldCauseReequipAnimation(ItemStack before, ItemStack now, boolean slotChanged) {
-        return slotChanged || !ItemStack.isSameItem(before, now);
+        return CelestialWeapon.dips(before, now, slotChanged);
     }
 
     @Override

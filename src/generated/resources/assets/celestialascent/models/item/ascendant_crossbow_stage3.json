@@ -7,7 +7,7 @@
       },
       "glow": {
         "parent": "celestialascent:item/weapon3d/ascendant_crossbow/3_idle_glow",
-        "render_type": "neoforge:item_unlit"
+        "render_type": "celestialascent:weapon_glow"
       }
     },
     "item_render_order": [
