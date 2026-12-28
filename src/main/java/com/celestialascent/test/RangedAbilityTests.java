@@ -7,7 +7,12 @@ import com.celestialascent.armor.SetId;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.GearScore;
 import com.celestialascent.core.Fx2;
+import com.celestialascent.empire.Empire;
+import com.celestialascent.evolution.Resonance;
 import com.celestialascent.evolution.Stages;
+import com.celestialascent.evolution.build.SideHits;
+import com.celestialascent.evolution.socket.PowerId;
+import com.celestialascent.evolution.socket.SocketPower;
 import com.celestialascent.progress.Constellations;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.FrostTitan;
@@ -47,6 +52,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.Wolf;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ThrownTrident;
+import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -345,6 +351,35 @@ public final class RangedAbilityTests {
             });
         } finally {
             ShotTestKit.done(h, p, other);
+        }
+        h.succeed();
+    }
+
+    /**
+     * A target in its hurt cooldown is thrown by nothing, and Tide's push does not wait for the next one the bolt meets: here
+     * its own shooter, whom none of the set's abilities touch.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ABILITIES)
+    public static void tidesPushIsForItsOwnTarget(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        p.moveTo(h.absoluteVec(new Vec3(3.5, 2, 9))); // room for the bolt before it
+        LivingEntity target = ShotTestKit.dummy(h, new Vec3(7.5, 2, 9));
+        Bosses2Tests.hurtable(p);
+        try {
+            ShotTestKit.withPvp(h, () -> {
+                for (boolean cooled : new boolean[]{false, true}) {
+                    AbstractArrow a = ShotTestKit.shoot(h, p, ShotTestKit.enchant(h, titan(WeaponKind.CROSSBOW, Element.TIDE, 5), Enchantments.PIERCING, 4));
+                    target.setHealth(1000);
+                    target.invulnerableTime = 0;
+                    if (cooled) target.hurt(p.damageSources().generic(), 1);
+                    ShotTestKit.hit(a, target, new Vec3(0, 0, 3));
+                    h.assertTrue(target.getHealth() < 990 && !a.isRemoved(), "the bolt hurts it and flies on");
+                    GearScoreTests.near(h, 0.4, thrown(p, () -> ShotTestKit.hit(a, p, new Vec3(0, 0, 3))).z, 1e-3, "its shooter, behind a target " + (cooled ? "in its hurt cooldown" : "it threw"));
+                    a.discard();
+                }
+            });
+        } finally {
+            ShotTestKit.done(h, p);
         }
         h.succeed();
     }
@@ -749,6 +784,92 @@ public final class RangedAbilityTests {
         h.succeed();
     }
 
+    /**
+     * It hits what is aimed at: with anything an arrow can hit in the line of sight before the target (a healing crystal of
+     * the Ender Colossus, an end crystal, a boat, an armour stand) it is a plain shot that hits that, and the timer does not
+     * start. Behind the target or beside the line such a thing changes nothing.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ABILITIES)
+    public static void enderArrowHitsWhatIsAimedAt(GameTestHelper h) {
+        ServerPlayer p = enderArcher(h);
+        LivingEntity target = ShotTestKit.dummy(h, new Vec3(7.5, 2, 12));
+        ItemStack bow = weapon(SetId.IMPERIAL, WeaponKind.BOW, 1);
+        try {
+            look(p, target);
+            for (EntityType<?> type : List.of(Empire.HEALING_CRYSTAL.get(), EntityType.END_CRYSTAL, EntityType.BOAT, EntityType.ARMOR_STAND)) {
+                Entity thing = type.create(h.getLevel());
+                onLine(p, thing, 5, 0);
+                h.getLevel().addFreshEntity(thing);
+                refused(h, p, target, bow, 20, "aimed at " + type);
+                if (type == Empire.HEALING_CRYSTAL.get() || type == EntityType.BOAT) {
+                    ShotTestKit.forget(p);
+                    AbstractArrow a = ShotTestKit.shoot(h, p, bow);
+                    for (int i = 0; i < 4 && !a.isRemoved(); i++) ShotTestKit.tick(a);
+                    h.assertTrue(a.isRemoved() && target.getHealth() == 1000, "the shot at " + type + " ends there");
+                    h.assertTrue(thing instanceof Boat boat ? boat.getDamage() > 0 : thing.isRemoved(), "it hits " + type);
+                }
+                if (thing.isRemoved()) {
+                    thing = type.create(h.getLevel());
+                    h.getLevel().addFreshEntity(thing);
+                }
+                onLine(p, thing, 12.5, 0);
+                h.assertTrue(jumps(h, p, bow), type + " behind the target");
+                onLine(p, thing, 5, 2.5);
+                h.assertTrue(jumps(h, p, bow), type + " beside the line");
+                thing.discard();
+            }
+        } finally {
+            ShotTestKit.done(h, p);
+        }
+        h.succeed();
+    }
+
+    /** Puts {@code e} with its middle on the look of {@code p}, {@code far} blocks along it and {@code side} blocks beside it. */
+    private static void onLine(ServerPlayer p, Entity e, double far, double side) {
+        Vec3 at = p.getEyePosition().add(p.getViewVector(1).scale(far)).add(side, 0, 0);
+        e.moveTo(at.x, at.y - e.getBbHeight() / 2, at.z, 0, 0);
+    }
+
+    /**
+     * It passes over a player whom the shooter may not harm, as an arrow does, and jumps to the monster behind; the sword's
+     * Ender Strike still sees that player. One they may fight is the target, one in creative stops the shot as they stop an
+     * arrow. An Enderman, which no arrow hits, is no target.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ABILITIES)
+    public static void enderArrowPassesAFellow(GameTestHelper h) {
+        ServerPlayer p = enderArcher(h), fellow = ShotTestKit.dummy(Bosses2Tests.survivalPlayer(h, new Vec3(7.5, 2, 6.5)));
+        LivingEntity target = ShotTestKit.dummy(h, new Vec3(7.5, 2, 11.5));
+        Bosses2Tests.hurtable(fellow);
+        ItemStack bow = weapon(SetId.IMPERIAL, WeaponKind.BOW, 1);
+        float full = RangedValues.damage(SetId.IMPERIAL, WeaponKind.BOW, 1);
+        try {
+            look(p, target);
+            h.assertTrue(WeaponAbilities.lookTarget(p, 24) == fellow, "the sword's look ends at the fellow");
+            AbstractArrow a = ShotTestKit.shoot(h, p, bow);
+            h.assertTrue(jumped(p, a) && a.getZ() > fellow.getZ() + 1, "without PvP it comes out behind the fellow: " + a.position());
+            CoreTests.eq(h, full, lost(a, target), "and hits the monster");
+            CoreTests.eq(h, 1000f, fellow.getHealth(), "not the fellow");
+            ShotTestKit.withPvp(h, () -> {
+                ShotTestKit.forget(p);
+                AbstractArrow b = ShotTestKit.shoot(h, p, bow);
+                h.assertTrue(jumped(p, b) && b.getZ() < fellow.getZ(), "with PvP it comes out before the player");
+                CoreTests.eq(h, full, lost(b, fellow), "and hits them");
+                fellow.setGameMode(GameType.CREATIVE);
+                refused(h, p, target, bow, 20, "with PvP, a player in creative before a monster");
+                fellow.setGameMode(GameType.SURVIVAL);
+            });
+            fellow.setPos(fellow.position().add(5, 0, 0));
+            LivingEntity enderman = ShotTestKit.dummy(h.spawnWithNoFreeWill(EntityType.ENDERMAN, new Vec3(7.5, 2, 8.5)));
+            refused(h, p, target, bow, 20, "an Enderman, a monster behind it");
+            target.setPos(target.position().add(5, 0, 0));
+            look(p, enderman);
+            refused(h, p, target, bow, 20, "an Enderman alone");
+        } finally {
+            ShotTestKit.done(h, p, fellow);
+        }
+        h.succeed();
+    }
+
     /** The shot as the player looks now is a plain one, and one at {@code open} right after it jumps: no timer had started. */
     private static void refused(GameTestHelper h, ServerPlayer p, LivingEntity open, ItemStack bow, int held, String what) {
         float yaw = p.getYRot(), pitch = p.getXRot();
@@ -1140,6 +1261,74 @@ public final class RangedAbilityTests {
         });
     }
 
+    /**
+     * Whatever an arrow sets off feeds its bow, whichever way it hurts: a side hit, magic or a blow. Without an arrow a side hit
+     * feeds the weapon in the hand.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = ABILITIES)
+    public static void whatAnArrowSetsOffFeedsTheBow(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        ItemStack bow = titan(WeaponKind.BOW, Element.FROST, 1), sword = titan(WeaponKind.SWORD, Element.FROST, 1);
+        try {
+            AbstractArrow a = ShotTestKit.shoot(h, p, bow);
+            BuildTestKit.hold(p, sword);
+            p.getInventory().setItem(20, bow);
+            Resonance.byArrow(a, () -> SideHits.hit(p, weak(h, AT), 50));
+            CoreTests.eq(h, List.of(7, 0), gained(bow, sword), "a side hit");
+            Resonance.byArrow(a, () -> weak(h, AT).hurt(p.damageSources().indirectMagic(p, p), 50));
+            CoreTests.eq(h, List.of(14, 0), gained(bow, sword), "magic");
+            Resonance.byArrow(a, () -> weak(h, AT).hurt(p.damageSources().playerAttack(p), 50));
+            CoreTests.eq(h, List.of(21, 0), gained(bow, sword), "a blow");
+            SideHits.hit(p, weak(h, AT), 50);
+            CoreTests.eq(h, List.of(21, 7), gained(bow, sword), "a side hit of no arrow");
+            Resonance.byArrow(a, () -> Resonance.byArrow(null, () -> SideHits.hit(p, weak(h, AT), 50)));
+            CoreTests.eq(h, List.of(21, 14), gained(bow, sword), "one of the player's own inside");
+        } finally {
+            ShotTestKit.done(h, p);
+        }
+        h.succeed();
+    }
+
+    /** What the held weapon's own parts kill on a kill feeds that weapon, also when an arrow's side hit did the kill. */
+    @GameTest(template = CoreTests.FLOOR, batch = ABILITIES)
+    public static void whatTheHeldWeaponsPartKillsFeedsIt(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        ItemStack bow = titan(WeaponKind.BOW, Element.FROST, 1), sword = BuildTestKit.sockets(titan(WeaponKind.SWORD, Element.FROST, 1), "frost_titan");
+        LivingEntity[] next = {null};
+        SocketPower burst = new SocketPower() {
+            @Override
+            public void kill(ServerPlayer by, LivingEntity victim, int n) {
+                LivingEntity beside = next[0];
+                next[0] = null;
+                if (beside != null) SideHits.hit(by, beside, 50);
+            }
+        };
+        try {
+            AbstractArrow a = ShotTestKit.shoot(h, p, bow);
+            BuildTestKit.hold(p, sword);
+            p.getInventory().setItem(20, bow);
+            BuildTestKit.withPower(PowerId.FROST_TITAN_WEAPON, burst, () -> {
+                LivingEntity beside = next[0] = weak(h, new Vec3(9.5, 2, 7.5));
+                Resonance.byArrow(a, () -> SideHits.hit(p, weak(h, AT), 50));
+                h.assertTrue(beside.isDeadOrDying(), "the sword's part kills too");
+                CoreTests.eq(h, List.of(7, 7), gained(bow, sword), "the arrow's kill to the bow, the one of the sword's part to the sword");
+                next[0] = weak(h, new Vec3(9.5, 2, 7.5));
+                BuildTestKit.meleeHit(p, weak(h, AT), 50);
+                CoreTests.eq(h, List.of(7, 21), gained(bow, sword), "a swing's kill and its part's");
+            });
+        } finally {
+            ShotTestKit.done(h, p);
+        }
+        h.succeed();
+    }
+
+    /** A husk with 1 health left: a kill is worth 7 resonance. */
+    private static LivingEntity weak(GameTestHelper h, Vec3 at) {
+        LivingEntity e = h.spawnWithNoFreeWill(EntityType.HUSK, at);
+        e.setHealth(1);
+        return e;
+    }
+
     /** A boss's death feeds the weapon in everyone's main hand, whoever's arrow killed it, as before. */
     @GameTest(template = CoreTests.FLOOR, timeoutTicks = 200, batch = BOSS)
     public static void aBossFeedsTheHeldWeapon(GameTestHelper h) {
@@ -1177,7 +1366,8 @@ public final class RangedAbilityTests {
 
     /**
      * A bow or crossbow on the hotbar counts with what it deals a second at stage I: its full shot, one every 22 ticks for a
-     * bow and every 33 for a crossbow. Beside the set's sword it changes nothing, in any set.
+     * bow and every 33 for a crossbow. In the off hand, where it shoots as well, it counts the same; a sword there does not.
+     * Beside the set's sword it changes nothing, in any set, wherever it is.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ABILITIES)
     public static void theGearScoreCountsBows(GameTestHelper h) {
@@ -1193,9 +1383,20 @@ public final class RangedAbilityTests {
                 GearScoreTests.near(h, swords[i] * 1.6, offense(h, p, boss, sword), 1e-3, set.key + " sword alone");
                 GearScoreTests.near(h, swords[i] * 1.6, offense(h, p, boss, sword, bow, crossbow), 1e-3, set.key + " sword beside both");
                 p.getInventory().clearContent();
-                p.setItemInHand(InteractionHand.OFF_HAND, bow);
-                GearScoreTests.near(h, 2, GearScore.offense(p, boss), 1e-3, set.key + " bow in the off hand: not on the hotbar, as a sword there");
-                p.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+                p.setItemInHand(InteractionHand.OFF_HAND, sword);
+                GearScoreTests.near(h, 2, GearScore.offense(p, boss), 1e-3, set.key + " sword in the off hand: not on the hotbar");
+                for (ItemStack s : new ItemStack[]{bow, crossbow}) {
+                    double want = s == bow ? arrow[i] * 20 / 22.0 : bolt[i] * 20 / 33.0;
+                    p.getInventory().clearContent();
+                    p.setItemInHand(InteractionHand.OFF_HAND, s);
+                    BuildTestKit.apply(p);
+                    GearScoreTests.near(h, want, GearScore.offense(p, boss), 1e-3, s + " in the off hand: as on the hotbar");
+                    p.getInventory().setItem(3, sword);
+                    GearScoreTests.near(h, Math.max(want, swords[i] * 1.6), GearScore.offense(p, boss), 1e-3, s + " in the off hand, the set's sword on the hotbar");
+                    h.assertTrue(swords[i] * 1.6 > want, set.key + ": the sword is worth more");
+                }
+                p.getInventory().clearContent();
+                BuildTestKit.apply(p);
                 ItemStack evolved = BuildTestKit.sockets(BuildTestKit.at(bow.getItem(), 5), "first_ascendant", "sun_herald");
                 GearScoreTests.near(h, arrow[i] * 20 / 22.0, offense(h, p, boss, evolved), 1e-3, set.key + " bow at stage V with sockets: as at stage I");
                 if (set == SetId.TITAN) evolved.set(Titans.ELEMENT.get(), Element.MAGMA);
@@ -1234,6 +1435,9 @@ public final class RangedAbilityTests {
             ShotTests.ascend(p);
             GearScoreTests.near(h, (20 + 6 * 1.45) * 20 / 18.0, offense(h, p, boss, bow), 1e-3, "a bow in Ascendant armour: +6 in sword hits, drawn in 16 ticks");
             GearScoreTests.near(h, (28 + 6 * 2) * 20 / 27.0, offense(h, p, boss, crossbow), 1e-3, "a crossbow there: loaded in 24");
+            p.getInventory().clearContent();
+            p.setItemInHand(InteractionHand.OFF_HAND, bow);
+            GearScoreTests.near(h, (20 + 6 * 1.45) * 20 / 18.0, GearScore.offense(p, boss), 1e-3, "the bow in the off hand there");
             double sword = offense(h, p, boss, weapon(SetId.ASCENDANT, WeaponKind.SWORD, 1));
             GearScoreTests.near(h, sword, offense(h, p, boss, weapon(SetId.ASCENDANT, WeaponKind.SWORD, 1), bow, crossbow), 1e-3, "there too the sword is worth more");
             for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) p.setItemSlot(slot, ItemStack.EMPTY);

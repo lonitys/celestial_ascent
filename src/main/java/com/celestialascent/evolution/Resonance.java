@@ -31,8 +31,8 @@ import java.util.List;
 
 /**
  * Resonance: fighting fills it. Monsters give a third of their health to the player who killed them, a boss half of its
- * health to everyone at the fight; the worn armour and the weapon in the main hand resonate, or for an arrow's kill the bow
- * it came from ({@link #weaponOf}) (multitools also from ores).
+ * health to everyone at the fight; the worn armour and the weapon in the main hand resonate, or for an arrow's kill, and for
+ * whatever that arrow set off ({@link #byArrow}), the bow it came from ({@link #weaponOf}) (multitools also from ores).
  * Once full, the next stage is completed at a station ({@link EvolutionCosts}).
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
@@ -87,12 +87,13 @@ public final class Resonance {
         p.level().playSound(null, p.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1f, 1.2f);
     }
 
-    /** The arrow whose falling star or arc hurts right now ({@link #byArrow}), or null. */
+    /** The arrow that set off what hurts right now ({@link #byArrow}), or null. */
     private static @Nullable AbstractArrow calling;
 
     /**
-     * Runs {@code hits}, what an ability of {@code arrow} hurts besides its own hit (a falling star, Storm's arc): what they
-     * kill is the arrow's kill. With null they are the player's own, as a sword's are.
+     * Runs {@code hits}, what {@code arrow} sets off besides its own hit (a falling star, Storm's arc, a burst of its bow's
+     * build): what they kill is the arrow's kill and feeds its bow, whichever way they hurt, a side hit ({@link SideHits}) or
+     * magic. With null they are the player's own, as a sword's are, also inside another arrow's.
      */
     public static void byArrow(@Nullable AbstractArrow arrow, Runnable hits) {
         AbstractArrow outer = calling;
@@ -104,10 +105,9 @@ public final class Resonance {
         }
     }
 
-    /** The arrow of ours whose kill it is, or null. Not a side hit of the player's build that such a kill sets off: that is the held weapon's. */
+    /** The arrow of ours whose kill it is, or null: the one that hit, or the one that set off what killed. */
     private static @Nullable AbstractArrow arrowOf(DamageSource src) {
-        if (Shot.of(src) != null) return (AbstractArrow) src.getDirectEntity();
-        return SideHits.is(src) ? null : calling;
+        return Shot.of(src) != null ? (AbstractArrow) src.getDirectEntity() : calling;
     }
 
     /**

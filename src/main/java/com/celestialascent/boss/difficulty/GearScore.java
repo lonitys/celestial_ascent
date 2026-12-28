@@ -33,7 +33,8 @@ import java.util.Map;
 
 /**
  * The gear score (B1 spec §2), taken per participant: offense, the best damage per second of a weapon on the hotbar against
- * this boss (melee, or full shots of a Celestial bow or crossbow), and defense, the effective health against the boss's typical hit as the world's difficulty scales it
+ * this boss (melee, or full shots of a Celestial bow or crossbow, which counts in the off hand too: it shoots from there),
+ * and defense, the effective health against the boss's typical hit as the world's difficulty scales it
  * ({@link #difficultyHit}). The mod's own bonuses are left out, so a player who brings the right element or tier, or
  * has climbed the ladder, never makes a boss tougher: the weakness and resistance multipliers, Celestial Oil,
  * Starward and the stage ward (they act in damage events, not in attributes or enchantment effects), the constellations
@@ -246,7 +247,10 @@ public final class GearScore {
         return sane(damage * speed);
     }
 
-    /** Offense: the best {@link #offenseWith} over the hotbar's slots, whichever is selected (an empty slot is the fist). */
+    /**
+     * Offense: the best {@link #offenseWith} over the hotbar's slots, whichever is selected (an empty slot is the fist), and
+     * a bow or crossbow of ours in the off hand.
+     */
     public static double offense(Player p, CelestialBoss boss) {
         Equipped damage = new Equipped(p, Attributes.ATTACK_DAMAGE), speed = new Equipped(p, Attributes.ATTACK_SPEED);
         DamageSource attack = p.damageSources().playerAttack(p);
@@ -254,6 +258,8 @@ public final class GearScore {
         for (int i = 0; i < Inventory.getSelectionSize(); i++) {
             best = Math.max(best, offenseWith(p, boss, p.getInventory().getItem(i), damage, speed, attack));
         }
+        CelestialWeapon off = CelestialWeapon.of(p.getOffhandItem());
+        if (off != null && off.kind().ranged()) best = Math.max(best, offenseWith(p, boss, p.getOffhandItem(), damage, speed, attack));
         return best;
     }
 

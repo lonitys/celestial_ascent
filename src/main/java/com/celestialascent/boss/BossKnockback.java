@@ -1,6 +1,7 @@
 package com.celestialascent.boss;
 
 import com.celestialascent.CelestialAscent;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -92,6 +93,12 @@ public final class BossKnockback {
         return e instanceof CelestialBoss || e instanceof BossMinion || (e instanceof Ally a && a.fightsForBoss());
     }
 
+    /** The damage {@code victim} is taking right now, inside its hurt (the top of NeoForge's damage stack), or null. */
+    @Nullable
+    public static DamageSource taking(LivingEntity victim) {
+        return victim.damageContainers.isEmpty() ? null : victim.damageContainers.peek().getSource();
+    }
+
     /**
      * Whether the knockback {@code victim} is getting now is a boss's or a boss minion's: the damage it is taking (the top
      * of its damage stack) has one of them as the attacker, who is also its last attacker this very tick; or
@@ -99,8 +106,8 @@ public final class BossKnockback {
      */
     public static boolean byBoss(LivingEntity victim) {
         if (victim == explicitVictim) return true;
-        if (victim.damageContainers.isEmpty()) return false;
-        Entity by = victim.damageContainers.peek().getSource().getEntity();
+        DamageSource src = taking(victim);
+        Entity by = src == null ? null : src.getEntity();
         return bossSide(by) && victim.getLastHurtByMob() == by && victim.getLastHurtByMobTimestamp() == victim.tickCount;
     }
 

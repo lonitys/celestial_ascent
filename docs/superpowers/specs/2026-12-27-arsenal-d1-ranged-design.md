@@ -80,7 +80,7 @@ Vanilla multiplies an arrow's enchantment damage by its speed, which would make 
 - **A reflected arrow** (the bosses' projectile ward) comes back with vanilla damage, not with the weapon's.
 
 ### 2.4 The gear score
-A bow or crossbow on the hotbar counts with its sustained damage at stage I, like a melee weapon. An archer without a sword then meets bosses scaled to their gear, instead of as if unarmed. Whoever carries the sword too sees no change, as the sword is worth more.
+A bow or crossbow on the hotbar, or in the off hand, from which it shoots as well, counts with its sustained damage at stage I, like a melee weapon. An archer without a sword then meets bosses scaled to their gear, instead of as if unarmed. Whoever carries the sword too sees no change, as the sword is worth more.
 
 ## 3. Set abilities
 Values are the sword's rows for the stage unless stated.

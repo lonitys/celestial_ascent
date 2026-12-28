@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.abyss.AscendantAbilities;
 import com.celestialascent.boss.BossKnockback;
 import com.celestialascent.boss.CelestialBoss;
+import com.celestialascent.evolution.Resonance;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.evolution.perk.Perks;
@@ -145,13 +146,16 @@ public final class BuildEvents {
         if (!b.isEmpty()) b.forEach((h, n) -> h.jump(p, n));
     }
 
-    /** A kill by the holder (a death another listener cancelled, the Void Shroud's, never reaches this). */
+    /**
+     * A kill by the holder (a death another listener cancelled, the Void Shroud's, never reaches this). What the parts of the
+     * held weapon kill in turn is its own kill, whatever set off this one (Resonance.byArrow).
+     */
     @SubscribeEvent
     public static void kill(LivingDeathEvent e) {
         ServerPlayer p = Build.player(e.getSource().getEntity());
         if (p == null || p == e.getEntity()) return;
         Build b = Build.of(p);
-        if (!b.isEmpty()) b.forEach((h, n) -> h.kill(p, e.getEntity(), n));
+        if (!b.isEmpty()) Resonance.byArrow(null, () -> b.forEach((h, n) -> h.kill(p, e.getEntity(), n)));
     }
 
     @SubscribeEvent

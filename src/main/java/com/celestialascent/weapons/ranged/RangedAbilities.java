@@ -1,8 +1,10 @@
 package com.celestialascent.weapons.ranged;
 
 import com.celestialascent.CelestialAscent;
+import com.celestialascent.armor.AbilityTargets;
 import com.celestialascent.armor.PlayerFx;
 import com.celestialascent.armor.PlayerStamps;
+import com.celestialascent.boss.BossKnockback;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.core.Fx2;
 import com.celestialascent.weapons.WeaponAbilities;
@@ -14,13 +16,18 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -68,14 +75,18 @@ public final class RangedAbilities {
 
     // ------------------------------------------------------------------ the hit
 
-    /** The arrow (its entity id) that has just hurt someone and whose hit's knockback Tide's push goes into; -1 for none. */
-    private static int pushing = -1;
+    /**
+     * The arrow that has just hurt someone and whom it hurt (their entity ids): the knockback of that hit takes Tide's push.
+     * A target in its hurt cooldown gets none, and what waits for it is not the next target's. No arrow: -1.
+     */
+    private static int pushing = -1, pushed;
 
     /** An arrow of ours has hurt {@code target}: called by {@link WeaponAbilities#damaged}, after the elements. */
     public static void hit(ServerPlayer p, LivingEntity target, AbstractArrow arrow, LivingDamageEvent.Post e) {
         ItemStack weapon = Shot.weapon(arrow);
         Set<Ability> abilities = WeaponAbilities.abilities(weapon);
         pushing = abilities.contains(Ability.TIDE) && e.getBlockedDamage() <= 0 ? arrow.getId() : -1; // a shield holds it off, as a sword's
+        pushed = target.getId();
         Shot shot = Shot.of(arrow);
         if (shot == null || shot.extra()) return;
         if (abilities.contains(Ability.VOID) && e.getNewDamage() > 0) p.heal(e.getNewDamage() * voidHeal(WeaponAbilities.stage(weapon)));
@@ -90,9 +101,10 @@ public final class RangedAbilities {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void push(LivingKnockBackEvent e) {
         LivingEntity target = e.getEntity();
-        // Only inside that very hurt: its damage container goes when it ends.
-        if (pushing < 0 || target.damageContainers.isEmpty()) return;
-        if (!(target.damageContainers.peek().getSource().getDirectEntity() instanceof AbstractArrow arrow) || arrow.getId() != pushing) return;
+        if (pushing < 0 || target.getId() != pushed) return;
+        // Only inside that very hurt.
+        DamageSource src = BossKnockback.taking(target);
+        if (src == null || !(src.getDirectEntity() instanceof AbstractArrow arrow) || arrow.getId() != pushing) return;
         pushing = -1;
         e.setStrength((e.getStrength() + (float) WeaponAbilities.tideKnockback(WeaponAbilities.stage(Shot.weapon(arrow)))) / 2);
     }
@@ -102,9 +114,10 @@ public final class RangedAbilities {
     /**
      * The Ender Arrow: a full shot at a target the shooter looks at comes out {@value #BEFORE} blocks before it, on the line of
      * sight and at the speed it left the weapon with, and hits it in its first tick; from there it is an arrow like any other
-     * (a raised ward sends it back). Called once the arrow has its velocity and before it enters the world. Without a target
-     * in reach that such a hit may hurt, with a block in between, on an extra arrow or before the player's timer has run out
-     * nothing happens, and the timer does not start.
+     * (a raised ward sends it back). It hits what is aimed at: what an arrow flies past, a player the shooter may not harm, it
+     * passes too, and with anything else an arrow can hit in between it is a plain shot. Called once the arrow has its velocity
+     * and before it enters the world. Without a target in reach that such a hit may hurt, with a block in between, on an extra
+     * arrow or before the player's timer has run out nothing happens, and the timer does not start.
      */
     public static void enderArrow(LivingEntity shooter, Projectile projectile) {
         if (!(shooter instanceof ServerPlayer p) || !(projectile instanceof AbstractArrow arrow)) return;
@@ -116,10 +129,10 @@ public final class RangedAbilities {
         if (!LAST_JUMP.ready(p, now, WeaponAbilities.enderCooldown(stage))) return;
         Vec3 eye = p.getEyePosition(), look = p.getViewVector(1);
         double reach = loaded(level, eye, look, enderRange(stage));
-        LivingEntity target = WeaponAbilities.lookTarget(p, reach);
+        LivingEntity target = WeaponAbilities.lookTarget(p, reach, e -> !past(p, e));
         if (target == null || !open(p, target, arrow)) return;
         Vec3 in = target.getBoundingBox().inflate(MARGIN).clip(eye, eye.add(look.scale(reach))).orElse(null);
-        if (in == null || in.distanceTo(eye) < BEFORE) return;
+        if (in == null || in.distanceTo(eye) < BEFORE || covered(p, eye, in, target)) return;
         Vec3 at = in.subtract(look.scale(BEFORE));
         if (!level.getWorldBorder().isWithinBounds(in.x, in.z) || !level.isPositionEntityTicking(BlockPos.containing(at))) return;
 
@@ -137,8 +150,20 @@ public final class RangedAbilities {
         }
     }
 
+    /** What does not stop an Ender Arrow of {@code p}: a player they may not harm, whom any arrow flies past, and their allies. */
+    private static boolean past(ServerPlayer p, Entity e) {
+        return e instanceof Player other && !p.canHarmPlayer(other) || p.isAlliedTo(e) || AbilityTargets.ally(e);
+    }
+
+    /** Whether an arrow would hit something else on its way to the target: a crystal, a boat, an armour stand. */
+    private static boolean covered(ServerPlayer p, Vec3 eye, Vec3 in, LivingEntity target) {
+        return ProjectileUtil.getEntityHitResult(p.level(), p, eye, in, new AABB(eye, in).inflate(1),
+                e -> e != target && !e.isSpectator() && e.canBeHitByProjectile() && !e.isPassengerOfSameVehicle(p) && !past(p, e)) != null;
+    }
+
     /** Whether an arrow of {@code p} may hurt what they look at (WeaponAbilities.lookTarget: alive, no ally, no spectator). */
     private static boolean open(ServerPlayer p, LivingEntity target, AbstractArrow arrow) {
+        if (target.getType() == EntityType.ENDERMAN) return false; // no arrow hurts one (AbstractArrow.onHitEntity)
         if (target instanceof Player other) return !other.getAbilities().invulnerable && p.canHarmPlayer(other);
         if (target instanceof OwnableEntity pet && p.getUUID().equals(pet.getOwnerUUID())) return false;
         if (target instanceof CelestialBoss boss && boss.inScene()) return false;

@@ -63,6 +63,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * What the weapons do. Sword and battleaxe: titan elements, Ender Strike (Imperial), falling stars on critical
@@ -296,6 +297,11 @@ public final class WeaponAbilities {
 
     /** The living thing the player looks at within range (blocks stop the look). */
     public static LivingEntity lookTarget(Player player, double range) {
+        return lookTarget(player, range, e -> true);
+    }
+
+    /** {@link #lookTarget(Player, double)}, past everything {@code also} refuses. */
+    public static LivingEntity lookTarget(Player player, double range, Predicate<Entity> also) {
         Level level = player.level();
         Vec3 eye = player.getEyePosition(), look = player.getViewVector(1f);
         Vec3 end = eye.add(look.scale(range));
@@ -303,7 +309,8 @@ public final class WeaponAbilities {
         if (block.getType() != HitResult.Type.MISS) end = block.getLocation();
         AABB box = player.getBoundingBox().expandTowards(look.scale(range)).inflate(1.0);
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(level, player, eye, end, box,
-                e -> e instanceof LivingEntity le && le.isAlive() && !e.isSpectator() && e.isPickable() && !(e instanceof ArmorStand) && !player.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e));
+                e -> e instanceof LivingEntity le && le.isAlive() && !e.isSpectator() && e.isPickable() && !(e instanceof ArmorStand) && !player.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e)
+                        && also.test(e));
         return hit != null && hit.getEntity() instanceof LivingEntity le ? le : null;
     }
 
