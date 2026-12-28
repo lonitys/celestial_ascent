@@ -27,10 +27,15 @@ import java.util.Optional;
  * NeoForge's {@code neoforge:item_unlit}, except that it asks at every draw whether a shader pack is on.
  * <p>
  * While one is, Iris draws nothing with a shader it does not know, and NeoForge's is one. The shaders it knows are vanilla's:
- * their getters in GameRenderer then answer with the pack's. So whenever the emissive entity shader's getter answers with
- * another shader than the game's own, the same quads are drawn twice, as the armour is (GeckoLib's AutoGlowingGeoLayer): with
- * the pack's plain entity shader, then with its emissive one. The second alone would only add light to what is behind them, and
- * a free crystal would take on the colour of the sky. Nothing of Iris is named here, and without a pack nothing changes.
+ * their getters in GameRenderer then answer with the pack's. So a pack is on whenever the emissive entity shader's getter
+ * answers with another shader than the game's own. What is drawn then depends on who draws:
+ * <ul>
+ * <li>Iris from 1.8.12 on calls {@code draw}, as the game itself does. The same quads are drawn twice, as the armour is
+ * (GeckoLib's AutoGlowingGeoLayer): with the pack's plain entity shader, then with its emissive one.</li>
+ * <li>Iris up to 1.8.8 (and Oculus) only sets up the states and draws the quads itself, once: with the emissive shader. So the
+ * weapon glows, but as that shader only adds light to what is behind, a free crystal takes on the colour of the sky by day.</li>
+ * </ul>
+ * No code of Iris is used here, and without a pack nothing changes.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
 public final class WeaponGlow {
@@ -50,6 +55,9 @@ public final class WeaponGlow {
                     .setOverlayState(RenderStateShard.OVERLAY)
                     .createCompositeState(true));
 
+    /** Whether {@code draw} below is setting up its first drawing, which a second with the emissive shader follows. */
+    private static boolean twice;
+
     private static final RenderType TYPE = new RenderType(STATES.toString(), STATES.format(), STATES.mode(), STATES.bufferSize(),
             STATES.affectsCrumbling(), false, STATES::setupRenderState, STATES::clearRenderState) {
         @Override
@@ -60,7 +68,12 @@ public final class WeaponGlow {
                 return;
             }
             VertexBuffer buffer = mesh.drawState().format().getImmediateDrawVertexBuffer(); // drawWithShader uploads the mesh to it
-            setupRenderState();
+            twice = true;
+            try {
+                setupRenderState();
+            } finally {
+                twice = false;
+            }
             BufferUploader.drawWithShader(mesh);
             if (emissive != RenderSystem.getShader()) { // they are one and the same in the pack's shadow pass
                 buffer.drawWithShader(RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(), emissive);
@@ -80,9 +93,11 @@ public final class WeaponGlow {
         return emissive == Minecraft.getInstance().gameRenderer.getShader(EMISSIVE) ? null : emissive;
     }
 
-    /** The shader of the first drawing, without a pack the only one. */
+    /** The shader the states are set up with: that of the only drawing, or of the first of {@code draw}'s two. */
     private static ShaderInstance shader() {
-        return packsEmissive() == null ? ClientHooks.ClientEvents.getEntityTranslucentUnlitShader() : GameRenderer.getRendertypeEntityTranslucentShader();
+        ShaderInstance emissive = packsEmissive();
+        if (emissive == null) return ClientHooks.ClientEvents.getEntityTranslucentUnlitShader();
+        return twice ? GameRenderer.getRendertypeEntityTranslucentShader() : emissive;
     }
 
     @SubscribeEvent
