@@ -1,0 +1,18 @@
+{
+"textures":{"t":"celestialascent:item/weapon3d/void_sword_1","particle":"celestialascent:item/weapon3d/void_sword_1"},
+"display":{
+  "thirdperson_righthand":{"rotation":[0.0,-90.0,10.0],"translation":[0.0,4.59,0.4],"scale":[0.85,0.85,0.85]},
+  "thirdperson_lefthand":{"rotation":[0.0,90.0,-10.0],"translation":[0.0,4.59,0.4],"scale":[0.85,0.85,0.85]},
+  "firstperson_righthand":{"rotation":[90.0,-78.0,70.0],"translation":[0.7,2.96,1.08],"scale":[0.6,0.6,0.6]},
+  "firstperson_lefthand":{"rotation":[-90.0,78.0,110.0],"translation":[0.7,2.96,1.08],"scale":[0.6,0.6,0.6]},
+  "ground":{"rotation":[0,0,-45],"translation":[0.29,1.15,0.0],"scale":[0.42,0.42,0.42]},
+  "head":{"rotation":[0,180,-45],"translation":[0,13,7],"scale":[1,1,1]},
+  "fixed":{"rotation":[0,180,-45],"translation":[-0.56,1.27,0.0],"scale":[0.82,0.82,0.82]}
+},
+"elements":[
+  {"name":"tear0 y+","from":[8.37,4.5,7.53],"to":[8.93,7.63,8.47],"rotation":{"angle":22.5,"axis":"z","origin":[8.65,4.7,8]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"north":{"uv":[9.375,0,9.125,1.625],"texture":"#t"},"south":{"uv":[9.125,0,9.375,1.625],"texture":"#t"},"west":{"uv":[4.125,0,4.625,1.625],"texture":"#t"},"east":{"uv":[3.625,0,4.125,1.625],"texture":"#t"}}},
+  {"name":"tear1 y+","from":[7.3253,7.0222,7.6],"to":[7.8853,10.3862,8.4],"rotation":{"angle":-22.5,"axis":"z","origin":[7.6053,7.2222,8]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"north":{"uv":[9.625,0,9.375,1.625],"texture":"#t"},"south":{"uv":[9.375,0,9.625,1.625],"texture":"#t"},"west":{"uv":[8.25,0,8.625,1.625],"texture":"#t"},"east":{"uv":[7.875,0,8.25,1.625],"texture":"#t"}}},
+  {"name":"tear2 y+","from":[8.4595,9.7606,7.53],"to":[9.0195,12.9686,8.47],"rotation":{"angle":22.5,"axis":"z","origin":[8.7395,9.9606,8]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"north":{"uv":[9.875,0,9.625,1.625],"texture":"#t"},"south":{"uv":[9.625,0,9.875,1.625],"texture":"#t"},"west":{"uv":[5.125,0,5.625,1.625],"texture":"#t"},"east":{"uv":[4.625,0,5.125,1.625],"texture":"#t"}}},
+  {"name":"tear3 y+","from":[7.385,12.3548,7.6],"to":[7.945,15.2508,8.4],"rotation":{"angle":-22.5,"axis":"z","origin":[7.665,12.5548,8]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"north":{"uv":[12.375,0,12.125,1.5],"texture":"#t"},"south":{"uv":[12.125,0,12.375,1.5],"texture":"#t"},"west":{"uv":[10.75,0,11.125,1.5],"texture":"#t"}}}
+]
+}

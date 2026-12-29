@@ -1,0 +1,24 @@
+{
+"textures":{"t":"celestialascent:item/weapon3d/void_multitool_3","particle":"celestialascent:item/weapon3d/void_multitool_3"},
+"display":{
+  "thirdperson_righthand":{"rotation":[0.0,-90.0,10.0],"translation":[0.0,4.28,0.45],"scale":[0.8,0.8,0.8]},
+  "thirdperson_lefthand":{"rotation":[0.0,90.0,-10.0],"translation":[0.0,4.28,0.45],"scale":[0.8,0.8,0.8]},
+  "firstperson_righthand":{"rotation":[119.76,-78.59,99.17],"translation":[2.15,2.28,0.82],"scale":[0.5,0.5,0.5]},
+  "firstperson_lefthand":{"rotation":[-60.24,78.59,80.83],"translation":[2.15,2.28,0.82],"scale":[0.5,0.5,0.5]},
+  "ground":{"rotation":[0,0,-45],"translation":[-0.19,0.31,0.0],"scale":[0.42,0.42,0.42]},
+  "head":{"rotation":[0,180,-45],"translation":[0,13,7],"scale":[1,1,1]},
+  "fixed":{"rotation":[0,180,-45],"translation":[0.36,-0.36,0.0],"scale":[0.82,0.82,0.82]}
+},
+"elements":[
+  {"name":"foot1 y-","from":[7.65,-5.9,7.65],"to":[8.35,-4.42,8.35],"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"down":{"uv":[3.5,6.125,3.875,6.5],"texture":"#t"},"north":{"uv":[0.375,5,0,5.75],"texture":"#t"},"south":{"uv":[0,5,0.375,5.75],"texture":"#t"},"west":{"uv":[0.375,5,0.75,5.75],"texture":"#t"},"east":{"uv":[15.625,4.5,16,5.25],"texture":"#t"}}},
+  {"name":"rift0","from":[7.415,12.268,7.7],"to":[8.585,16.132,8.3],"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[8.75,6.5,9.375,6.75],"texture":"#t"},"down":{"uv":[8.125,6.5,8.75,6.75],"texture":"#t"},"north":{"uv":[4.25,0,3.625,1.875],"texture":"#t"},"south":{"uv":[3.625,0,4.25,1.875],"texture":"#t"},"west":{"uv":[4.5,0,4.75,1.875],"texture":"#t"},"east":{"uv":[4.25,0,4.5,1.875],"texture":"#t"}}},
+  {"name":"rift1","from":[6.7,12.898,7.55],"to":[9.3,15.502,8.45],"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[4.75,5.625,6,6.125],"texture":"#t"},"down":{"uv":[2.75,5.625,4,6.125],"texture":"#t"},"north":{"uv":[12.5,0,11.25,1.25],"texture":"#t"},"south":{"uv":[11.25,0,12.5,1.25],"texture":"#t"},"west":{"uv":[5.25,1.75,5.75,3],"texture":"#t"},"east":{"uv":[4.75,1.75,5.25,3],"texture":"#t"}}},
+  {"name":"pick3 x-","from":[-2.5487,12.2752,7.69],"to":[-0.2487,13.0252,8.31],"rotation":{"angle":45,"axis":"z","origin":[-0.5487,12.6502,8]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[14.625,6.375,15.75,6.625],"texture":"#t"},"down":{"uv":[10,6.375,11.125,6.625],"texture":"#t"},"north":{"uv":[13.625,6.25,12.5,6.625],"texture":"#t"},"south":{"uv":[12.5,6.25,13.625,6.625],"texture":"#t"},"west":{"uv":[6.75,6.125,7,6.5],"texture":"#t"}}},
+  {"name":"cleft","from":[7.625,17.2,7.8],"to":[8.375,21.1,8.2],"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[10.5,6.625,10.875,6.875],"texture":"#t"},"north":{"uv":[3.125,0,2.75,2],"texture":"#t"},"south":{"uv":[2.75,0,3.125,2],"texture":"#t"},"west":{"uv":[3.375,0,3.625,2],"texture":"#t"},"east":{"uv":[3.125,0,3.375,2],"texture":"#t"}}},
+  {"name":"axe edge0 y+/keen","from":[11.56,11.0342,7.68],"to":[12.74,12.4142,8.32],"rotation":{"angle":-45,"axis":"z","origin":[11.9,11.0242,8]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"north":{"uv":[15,4.375,14.375,5.125],"texture":"#t"},"south":{"uv":[14.375,4.375,15,5.125],"texture":"#t"}}},
+  {"name":"axe edge1 y+/keen","from":[12.5499,12.0242,7.72],"to":[13.7299,13.5042,8.28],"rotation":{"angle":-22.5,"axis":"z","origin":[12.8899,12.0142,8]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"north":{"uv":[15.625,4.5,15,5.25],"texture":"#t"},"south":{"uv":[15,4.5,15.625,5.25],"texture":"#t"}}},
+  {"name":"axe edge2 y+/keen","from":[13.124,13.41,7.68],"to":[14.304,14.99,8.32],"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"north":{"uv":[9.375,4.625,8.75,5.375],"texture":"#t"},"south":{"uv":[8.75,4.625,9.375,5.375],"texture":"#t"}}},
+  {"name":"axe edge3 y+/keen","from":[13.124,15.01,7.72],"to":[14.304,16.49,8.28],"rotation":{"angle":22.5,"axis":"z","origin":[13.464,15,8]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"north":{"uv":[10,4.625,9.375,5.375],"texture":"#t"},"south":{"uv":[9.375,4.625,10,5.375],"texture":"#t"}}},
+  {"name":"axe edge4 y+/keen","from":[12.5499,16.3958,7.68],"to":[13.7299,17.7758,8.32],"rotation":{"angle":45,"axis":"z","origin":[12.8899,16.3858,8]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"north":{"uv":[8,4.75,7.375,5.5],"texture":"#t"},"south":{"uv":[7.375,4.75,8,5.5],"texture":"#t"}}}
+]
+}

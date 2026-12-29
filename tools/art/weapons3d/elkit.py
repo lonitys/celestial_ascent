@@ -267,6 +267,9 @@ class Sheet:
         if f == ("north" if k == 2 else "down") and (not e.ang or e.axis == "xyz"[k]) and abs(e.lo[k] + e.hi[k] - 16) < 1e-6:
             f = SWAP[k][f]
             turned.append(k)
+        if f == "west" and e.params.get("alike"):                 # a haft: its back looks as its front does
+            f = "east"
+            turned.append(0)
         return (part, f), turned
 
     @staticmethod
@@ -833,3 +836,103 @@ def recoloured(shader, old, new):
         i = np.abs(rgb[:, None] - np.asarray(old)[None]).sum(-1).argmin(1)
         return np.asarray(new, float)[np.round(i * (len(new) - 1) / (len(old) - 1)).astype(int)], a, g
     return painted
+
+
+# ============================================================================================ swords and tools
+
+# Upright as the bows are: the point or the head at +Y, an axe's edge toward -X (in the hand that is forward), the broad sides
+# +-Z. Vanilla's own display (item/handheld), for a sprite on its diagonal:
+HANDHELD = {"thirdperson_righthand": {"rotation": [0, -90, 55], "translation": [0, 4, 0.5], "scale": [0.85] * 3},
+            "firstperson_righthand": {"rotation": [0, -90, 25], "translation": [1.13, 3.2, 1.13], "scale": [0.68] * 3}}
+GRIP = 0.8                                                        # how high the middle of a vanilla sword's grip is, set upright
+
+
+def euler(m):
+    """The display rotation [x, y, z] of a matrix (x about the outside, z first), in degrees."""
+    y = math.asin(max(-1.0, min(1.0, m[0, 2])))
+    if abs(m[0, 2]) > 1 - 1e-9:                                   # a quarter turn about y: x and z turn about one axis
+        x, z = 0.0, math.atan2(m[1, 0], m[1, 1])
+    else:
+        x, z = math.atan2(-m[1, 2], m[2, 2]), math.atan2(-m[0, 1], m[0, 0])
+    return [round(v / RAD, 2) + 0.0 for v in (x, y, z)]
+
+
+def lying_middle(parts):
+    """The middle of what a weapon fills when it lies on its diagonal, as it does in a frame and on the ground."""
+    m = R(0, 0, -45)[:3, :3]
+    p = np.concatenate([e.corners() for e in parts]) @ m.T
+    return (p.min(0) + p.max(0)) / 2 @ m
+
+
+def handheld_display(mid, grip, first=0.68, third=0.85, ground=0.42, frame=0.82, turned=0.0, lean=0.0, move=(0, 0, 0)):
+    """Vanilla's handheld display, 45 less about z, for a weapon of any length: the middle of its grip (at the height ``grip``)
+    lies in the hand where a vanilla sword's does. In first person ``turned`` turns it about its own length, so that the broad side
+    faces the player more than the edge does, ``lean`` leans its top toward the middle of the screen, and ``move`` shifts it
+    (right, up, toward the player). The left hand is the right one's mirror image. Ground and frame as the bows, ``mid`` in the
+    middle there."""
+    d = bow_display(mid, first, third, ground, frame)
+
+    def pose(name, scale, turned=0.0, lean=0.0, by=(0, 0, 0)):
+        van = HANDHELD[name + "_righthand"]
+        r = R(0, 0, lean) @ R(*van["rotation"]) @ R(0, 0, -45) @ R(0, turned, 0)
+        at = np.array(van["translation"]) + (R(*van["rotation"]) @ R(0, 0, -45))[:3, 1] * (GRIP - 8) * van["scale"][0]
+        at = [round(float(v), 2) + 0.0 for v in at - r[:3, 1] * (grip - 8) * scale + np.array(by)]
+        left = np.diag([-1.0, 1, 1, 1]) @ r @ np.diag([1.0, 1, -1, 1])
+        x, y, z = euler(left)
+        d[name + "_righthand"] = {"rotation": euler(r), "translation": at, "scale": [scale] * 3}
+        d[name + "_lefthand"] = {"rotation": [x, 0.0 - y, 0.0 - z], "translation": at, "scale": [scale] * 3}
+    pose("thirdperson", third)
+    pose("firstperson", first, turned, lean, move)
+    return d
+
+
+def swing(t, left=False):
+    """The hand's transform at ``t`` of a swing, 0 to 1 (ItemInHandRenderer: applyItemArmTransform, applyItemArmAttackTransform)."""
+    k, q = -1 if left else 1, math.sqrt(t) * math.pi
+    f, g = math.sin(t * t * math.pi), math.sin(q)
+    return (T(k * -0.4 * g, 0.2 * math.sin(2 * q), -0.2 * math.sin(t * math.pi)) @ T(k * 0.56, -0.52, -0.72)
+            @ R(0, k * (45 - 20 * f), 0) @ R(0, 0, k * -20 * g) @ R(-80 * g, 0, 0) @ R(0, k * -45, 0))
+
+
+def held(quads, display, w=480, h=270, t=0.0, left=False, **kw):
+    """Quads of a weapon (or of a vanilla sprite) in first person at ``t`` of a swing."""
+    m = swing(t, left) @ shown(display["firstperson_lefthand" if left else "firstperson_righthand"], left)
+    return render(quads, m, w, h, focal=h / 2 / math.tan(FOV / 2 * RAD), **kw)
+
+
+def point(P, tip, deg, length, w, z, mat, name, fine=None, **kw):
+    """The point of a blade in the x-y plane, its ``tip`` toward ``deg`` (a multiple of 45): two slats of the width ``w`` whose
+    outer edges run back 22.5 degrees to either side, ``length`` from where they would meet, and a square on its corner before
+    them. ``fine``: a narrower pair of slats of that width before the first, for a sharper point. ``z`` = (from, to); the second slat of
+    a pair shows the first one's texels, and each part is a hair thinner than the last. The slats grow outward, so their light
+    lies on the edge. The square has two such edges, +X and +Y in its own frame (``corner``). What lies between the slats is for
+    the blade's ridge. Returns half the width at their ends."""
+    way = lambda g: turn("z", g) @ np.array([0.0, 1, 0])
+    k = 22.5 * RAD
+    last = fine or w
+    root = np.array([tip[0], tip[1], 0]) + way(deg) * last * (math.cos(k) - math.sin(k))     # where the two edges would meet
+    t = 0.0
+    for width, end, part in ((w, length, ""), (fine, w, " fine"))[:2 if fine else 1]:
+        for s in (1, -1):
+            along, _ = toward(deg + 180 + 22.5 * s)
+            a = 0 if along[0] else 1
+            out = 1 if (along[a] > 0) == (s < 0) else -1          # the side of the slat that looks outward
+            slat(P, root, deg + 180 + 22.5 * s, (width, end), (0, width) if s > 0 else (-width, 0), (z[0] + t, z[1] - t), mat,
+                 grow=(1 - a, out if a else -out), name=name + part + " b" * (s < 0), twin=None if s > 0 else (name + part, (1 - a,)), **kw)
+            t += 0.04
+    r = 0.6 * last
+    c = np.array([tip[0], tip[1], (z[0] + z[1]) / 2]) - way(deg) * r
+    P.mid(c, (r * math.sqrt(2), r * math.sqrt(2), z[1] - z[0] - 2 * t), mat, ang=45, name=name + " tip", grow=(1, 1), corner=True,
+          **{**kw, "rise": (0.5, 1)})
+    return length * math.sin(k)
+
+
+def tooth(P, base, run, w, z, mat, name, side=1, **kw):
+    """A shallow tooth on an edge that runs along the y axis: ``base`` its middle on the edge, ``run`` its length, ``side`` 1 for
+    +X, -1 for -X; its two flanks lie 22.5 degrees off the edge and are ``w`` wide. The second flank shows the first one's texels."""
+    out, leg = run / 2 * math.tan(22.5 * RAD), run / 2 / math.cos(22.5 * RAD)
+    apex = (base[0] + side * out, base[1])
+    for t, way in ((0, 22.5 * side), (0.04, 180 - 22.5 * side)):  # up and back to the edge, down and back to it
+        across = (-w, 0) if (t == 0) == (side > 0) else (0, w)
+        slat(P, apex, way, (-0.04, leg), across, (z[0] + t, z[1] - t), mat, grow=(0, side), name=name + " b" * (t > 0),
+             twin=(name, (1,)) if t else None, **kw)
