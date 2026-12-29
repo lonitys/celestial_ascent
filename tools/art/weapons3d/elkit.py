@@ -31,6 +31,7 @@ and down), and the mirror image of a part that asks for it (``twin``).
 
 Shaders are the armour's (mats.py): they get an armorlib ``Ctx``, whose light falls from +Y. A crossbow's top is +Z, so its
 sheet turns the Ctx first (``up="z"``); ``c.raw`` is the Ctx in the model's own frame, for what follows a part's growth."""
+import io
 import json
 import math
 import os
@@ -405,7 +406,7 @@ class Sheet:
                 continue
             d = els.get((id(e), layer))
             if d is None:
-                d = {"name": e.name + ("+" if layer else ""), "from": [num(v) for v in e.lo], "to": [num(v) for v in e.hi]}
+                d = {"from": [num(v) for v in e.lo], "to": [num(v) for v in e.hi]}
                 if e.ang:
                     d["rotation"] = {"angle": num(e.ang), "axis": e.axis, "origin": [num(v) for v in e.org]}
                 if light:
@@ -423,6 +424,26 @@ class Sheet:
 def num(v):
     v = round(float(v), 4)
     return int(v) if v.is_integer() else v
+
+
+def write_png(path, im):
+    """The picture, with a palette if it has at most 256 colours and that is smaller: texel for texel the same, and the game reads both."""
+    im = im.convert("RGBA")
+    pictures = [(im, {})]
+    argb = np.asarray(im).reshape(-1, 4)[:, [3, 0, 1, 2]]          # the clear colours first: only they need their alpha written down
+    colours, at = np.unique(argb, axis=0, return_inverse=True)
+    if len(colours) <= 256:
+        small = Image.fromarray(at.reshape(im.height, im.width).astype(np.uint8))
+        small.putpalette(colours[:, 1:].tobytes())
+        pictures.append((small, {"optimize": True, "transparency": colours[:, 0].tobytes().rstrip(b"\xff")}))
+    files = []
+    for picture, how in pictures:
+        b = io.BytesIO()
+        picture.save(b, "PNG", **how)
+        assert Image.open(io.BytesIO(b.getvalue())).convert("RGBA").tobytes() == im.tobytes(), path
+        files.append(b.getvalue())
+    with open(path, "wb") as f:
+        f.write(min(files, key=len))
 
 
 def write_model(path, m):

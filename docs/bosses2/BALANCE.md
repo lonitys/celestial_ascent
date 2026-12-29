@@ -5432,7 +5432,7 @@ Paths are under `src/main/java/com/celestialascent/` unless they name another ro
 **The look.**
 
 - **Budget** of a state, body and glow together: 125 elements and 650 faces (stages I to IV), 140 and 720 (V).
-- **Cost:** 2.2 MB in the jar, about 52 MB of memory, under 2 ms a frame with twenty stage V crossbows in view.
+- **Cost:** 1.9 MB in the jar (the PNGs with a palette, the geometry without the parts' names; 2.2 MB before that), about 52 MB of memory, under 2 ms a frame with twenty stage V crossbows in view.
 - **The glow under a shader pack:** the pack's entity shader and, over it, its emissive one at 35 %. By day the elements can be told apart, at night they still glow.
 - **The star field** is left out under packs that would paint it solid (Known limits).
 

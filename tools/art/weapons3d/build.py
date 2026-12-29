@@ -32,7 +32,7 @@ PULL = {"idle": None, "pull0": 0.4, "pull1": 0.75, "pull2": 1.0, "arrow": None}
 def save(im, *path):
     p = os.path.join(*path)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    im.save(p)
+    K.write_png(p, im)
 
 
 def weapon(name, kind, spec, stage):

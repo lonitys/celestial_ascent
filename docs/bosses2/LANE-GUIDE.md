@@ -1241,6 +1241,7 @@ Adding a weapon model:
 - New parts go at the end of the list: the noise follows a part's place, and an accepted stage would change its grain.
 - Where a description disagrees with the set's existing weapons and armour, those win.
 - The geometry files keep LF (`.gitattributes`), so a rebuild compares byte by byte.
+- Save pictures with `elkit.write_png`: a palette where that is smaller and reads back the same. The geometry has no `name`: the game drops it, and only Blockbench shows it.
 
 ---
 
