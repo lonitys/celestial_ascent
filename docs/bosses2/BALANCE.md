@@ -5350,3 +5350,156 @@ Paths are under `src/main/java/com/celestialascent/` unless they name another ro
 - **The commits:** the plan commit `77c845d0` and 52 commits after it, this one included, every one by Bleron, each with its trailer (`t25/commits.txt`).
 - **The preview jar:** `./gradlew jar -Pmod_version=2.0.0-preview15` built `build/libs/celestialascent-2.0.0-preview15.jar` (18,361,108 bytes; its `neoforge.mods.toml` says version 2.0.0-preview15 and names `celestialascent.mixins.json`). It was copied to `C:\modwork\ca_feature\preview\` with its notes for the user (`celestialascent-2.0.0-preview15-notes.md`: the perks, the sockets, the limits against bosses and players, what changed for existing gear, and that a rollback to preview14 takes the perks, the sockets and the splitters in them off every piece while the piece stays). `gradle.properties` is unchanged, and the jar is installed nowhere but in the scratch server below.
 - **A start with the finished jar** outside the development setup: a scratch NeoForge 21.1.219 server from the official installer, with this jar and GeckoLib 4.9.3 alone, came up (`Done (4.928s)!`) without one line at ERROR. Its debug log shows both common mixins going in (`SureFootingWebMixin` into `Player`, `SureFootingFrictionMixin` into `LivingEntity`). A Void sword at stage III, summoned as an item with two perks and a splitter in its socket, read back whole (`/data get entity`); a Sun Herald was summoned and killed; `stop` ended the server with exit code 0. The rollback was tried on copies of that world: preview14 keeps every piece with its stage, name and enchantments and takes off its perks and sockets, in a chest, a shulker box and a bundle alike; under preview13 stages IV and V fall back to stage I. The client's mixin (`HuntersSightMixin`) ran only in the development client so far.
+
+## D1: Bows and crossbows (the arsenal, part one)
+
+Plan: `docs/superpowers/plans/2026-12-27-arsenal-d1-ranged.md`. Spec: `docs/superpowers/specs/2026-12-27-arsenal-d1-ranged-design.md` (§2 the numbers, §7.2 the bench).
+
+### The ranged bench
+
+How fast the bow and the crossbow of a set kill a boss beside the set's sword (`RangedBenchTests`, in `BossBench`'s fights):
+
+```
+./gradlew runGameTestServer -Pbench -PtestOnly='^bench_ranged_'
+```
+
+- 30 tests, `bench_ranged_<boss>_<row>`: three bosses, one of each armour class, ten rows each. A test fights the row with the
+  sword, then the bow, then the crossbow, as many fights each as the boss has in the other benches (5, the Ender Colossus 49).
+  The tables below are one run on one server (26 minutes).
+- One line a weapon in the log, `[BenchRanged]`: `share` is the sword's median over the weapon's, `shareCrit` the same against
+  a sword with 30 % critical hits, `shareRate` the ratio of the health taken a tick with the healed part (no luck of a fight's
+  heals in it; it is never more than 2.3 points from `share`), `paused` the ticks a shot waited for a raised ward, `missed` the
+  shots whose own arrow did not hurt the boss, `netHeld` what the safety net held back.
+- In the suite stand three tests of it (batch `d1_ranged_bench`, 2 seconds): its arithmetic, its archer, and the pairs of perks below.
+- The bench now has 173 tests (143 and these 30). `BossBench` got one opening for it, `BossBench.Attack`: the ticks between two
+  hits, when an attacker waits, what a hit is. The sword's answers are its defaults.
+- **The older sword rows are as they were.** The tier bench, its build fights and B1's Standard solo fights (66 tests, 1122
+  fights, over four servers), twice with the old code and twice with the new: the two old runs agree with each other in 1087
+  fights to the last field, an old one with a new one in 1079 to 1094, the two new ones in 1074. What differs is what differs
+  between two runs of the same code ("Repeatability").
+
+**Setup.**
+
+- **One gear for the three weapons of a row:** the same armour, and all three on the hotbar, the one in use selected, so the
+  boss's gear scaling is the same (a test fails if it is not). Standard, solo, no crits, the bosses at tier I for stage I and at tier V
+  for stage V.
+- **The gear:** Frost Titan: Titan armour and weapons of tide, his neutral element, at stage I too. Ender Colossus: his reference
+  row (Titan, frost weapons). Void Sovereign: his reference row (Stellar). *Ascendant V*: Ascendant weapons in the full
+  Ascendant armour, against each of the three. The armour keeps its Protection IV.
+- **The shot** is a real one: drawn or loaded and shot through the item, then every arrow that left flies into the boss with
+  vanilla's own tick. Nothing about its damage is the bench's.
+- **The pace:** what the item takes to draw or load, and 2 ticks (bow) or 3 (crossbow) more to let go and press again: spec
+  §2.1's 22 and 33. The bench shoots at that pace even into the boss's hurt cooldown (an Ascendant shot's falling star starts
+  one); the sword waits for its end, as before. The gap of 15 ticks between two bolts never comes into play.
+
+  | Gear | Sword | Bow (draw) | Crossbow (load) |
+  |---|---|---|---|
+  | plain | 13 | 22 (20) | 33 (30) |
+  | Quick Charge III | | | 25 (22) |
+  | Flow / Quick Crank | 12 | | 31 (28) |
+  | Quick Charge III and Quick Crank | | | 24 (21) |
+  | Ascendant armour | 10 | 18 (16) | 27 (24) |
+  | Ascendant armour and Quick Crank | 10 | | 26 (23) |
+  | Ascendant armour, Quick Charge III, without and with Quick Crank | | | 21 (18), 20 (17) |
+- **A build:** the armour's reference build (C2) and, on the weapon, three First Ascendant splitters and the perks that are
+  worth most against a boss: sword Flow, Bleed, Execution, Star Blade; bow Taut String, Eagle Eye (from 10 blocks), Volley, Comet Arrow;
+  crossbow Quick Crank, Armor Piercer, Blast Bolt, Siege Bolt (sneaking). All three reach the +30 % a boss takes at most, so
+  Flow and Quick Crank, which are speed and stand outside it, are worth more than the 5 % of Edge and Heavy Bolt. With Edge and Keen Edge in place of
+  Flow and Bleed the sword's stage V build fights last 7 to 11 % longer.
+- **The sword with crits** is worked out, not fought: 70 % plain hits and 30 % at x1.5 of the attack damage (not of
+  Sharpness), each behind the boss's 8 % cap and armour, as the fight's boss has them.
+
+**The goal rows,** without enchantments (ticks the boss could be hurt until it died, medians; *Share* is the speed against the
+sword that never crits, which is what the goals of spec §7.2 mean; *crits* against the one with 30 %; *Held back* is what the
+safety net kept of the boss's health):
+
+| Boss | Row | Sword | Bow | Share | Crossbow | Share | Bow, crits | Crossbow, crits | Held back (sword / bow / crossbow) |
+|---|---|---|---|---|---|---|---|---|---|
+| Frost Titan | I | 1030 | 1103 | **93.4 %** | 1059 | **97.3 %** | 78.3 % | 81.6 % | - |
+| Ender Colossus | I | 5247 | 5393 | **97.3 %** | 5085 | **103.2 %** | 80.1 % | 85.0 % | - |
+| Void Sovereign | I | 11716 | 13621 | **86.0 %** | 14853 | **78.9 %** | 74.8 % | 68.6 % | - |
+| Frost Titan | V | 1173 | 1191 | **98.5 %** | 1158 | **101.3 %** | 81.6 % | 83.9 % | - |
+| Ender Colossus | V | 6804 | 6977 | **97.5 %** | 6735 | **101.0 %** | 80.6 % | 83.5 % | - |
+| Void Sovereign | V | 14281 | 16393 | **87.1 %** | 17493 | **81.6 %** | 75.8 % | 71.0 % | - |
+| Frost Titan | V, build | 843 | 905 | **93.1 %** | 809 | **104.2 %** | 77.2 % | 86.3 % | - |
+| Ender Colossus | V, build | 4539 | 5151 | **88.1 %** | 4560 | **99.5 %** | 72.8 % | 82.3 % | - |
+| Void Sovereign | V, build | 10306 | 12675 | **81.3 %** | 12620 | **81.7 %** | 70.7 % | 71.0 % | - |
+| Frost Titan | Ascendant V | 413 | 481 | **85.9 %** | 462 | **89.4 %** | 72.3 % | 75.3 % | - |
+| Ender Colossus | Ascendant V | 1403 | 1515 | **92.6 %** | 1525 | **92.0 %** | 79.2 % | 78.7 % | 11 % / 4 % / 8 % |
+| Void Sovereign | Ascendant V | 4113 | 4847 | **84.9 %** | 4981 | **82.6 %** | 73.8 % | 71.8 % | - |
+| Frost Titan | Ascendant V, build | 333 | 363 | **91.7 %** | 325 | **102.5 %** | 77.2 % | 86.3 % | 4 % / 0 % / 0 % |
+| Ender Colossus | Ascendant V, build | 1353 | 1461 | **92.6 %** | 1381 | **98.0 %** | 79.2 % | 83.8 % | 38 % / 29 % / 32 % |
+| Void Sovereign | Ascendant V, build | 3653 | 3945 | **92.6 %** | 3877 | **94.2 %** | 80.5 % | 81.9 % | 13 % / 3 % / 4 % |
+
+| Goal | Bow | Crossbow | |
+|---|---|---|---|
+| Own set (I, V, V with a build): each row 75 to 105 %, mean 80 to 95 % | 81 to 98 %, mean 91.4 % | 79 to 104 %, mean 94.3 % | met |
+| Full Ascendant armour: at least 75 % | 85 to 93 %, mean 90.1 % | 83 to 102 %, mean 93.1 % | met |
+| For information, against 30 % crits: own set | 71 to 82 %, mean 76.9 % | 69 to 86 %, mean 79.2 % | |
+| For information, against 30 % crits: Ascendant armour | 72 to 80 %, mean 77.0 % | 72 to 86 %, mean 79.6 % | |
+
+**Against the calculation** (spec §2.1, at the bench's 13 ticks a sword hit): the Frost Titan's rows and the Ender Colossus's at
+stage I come out within 4 points of it. The Colossus at tier V and the Void Sovereign come out lower, up to 50 points: they have
+more than the 1024 health the attribute holds, so the boss divides every hit (`damageScale`) before its armour sees it. Behind
+25 armour the smaller hits then all lose the same four fifths, and what is left is the plain ratio of the numbers: 16 against 11
+at 22 and 13 ticks is 86 %, 22 against 11 at 33 and 13 is 79 %. A big hit's advantage behind armour is one of the smaller bosses.
+
+**With enchantments** (Sharpness IV or V on the sword, as in the reference rows, as much Power on the bow, Quick Charge III on
+the crossbow; no goal of its own):
+
+| Boss | Row | Sword | Bow | Share | Crossbow | Share | Bow, crits | Crossbow, crits | Held back (sword / bow / crossbow) |
+|---|---|---|---|---|---|---|---|---|---|
+| Frost Titan | I | 796 | 795 | **100.1 %** | 853 | **93.3 %** | 86.7 % | 80.8 % | - |
+| Ender Colossus | I | 3457 | 3281 | **105.4 %** | 3728 | **92.7 %** | 90.3 % | 79.5 % | - |
+| Void Sovereign | I | 9207 | 10343 | **89.0 %** | 11228 | **82.0 %** | 79.6 % | 73.4 % | - |
+| Frost Titan | V | 978 | 949 | **103.1 %** | 928 | **105.4 %** | 87.6 % | 89.5 % | - |
+| Ender Colossus | V | 5024 | 4755 | **105.7 %** | 4822 | **104.2 %** | 89.9 % | 88.7 % | - |
+| Void Sovereign | V | 12035 | 13467 | **89.4 %** | 13403 | **89.8 %** | 79.3 % | 79.7 % | - |
+| Frost Titan | V, build | 687 | 707 | **97.2 %** | 627 | **109.6 %** | 82.6 % | 93.1 % | - |
+| Ender Colossus | V, build | 3441 | 3589 | **95.9 %** | 3483 | **98.8 %** | 81.6 % | 84.1 % | - |
+| Void Sovereign | V, build | 8667 | 10409 | **83.3 %** | 9891 | **87.6 %** | 73.9 % | 77.8 % | - |
+| Frost Titan | Ascendant V | 413 | 473 | **87.3 %** | 401 | **103.0 %** | 74.7 % | 88.1 % | - |
+| Ender Colossus | Ascendant V | 1403 | 1515 | **92.6 %** | 1452 | **96.6 %** | 80.5 % | 84.0 % | 13 % / 8 % / 18 % |
+| Void Sovereign | Ascendant V | 4023 | 4665 | **86.2 %** | 4255 | **94.5 %** | 76.1 % | 83.4 % | - |
+| Frost Titan | Ascendant V, build | 333 | 345 | **96.5 %** | 303 | **109.9 %** | 82.6 % | 94.0 % | 6 % / 0 % / 7 % |
+| Ender Colossus | Ascendant V, build | 1343 | 1461 | **91.9 %** | 1323 | **101.5 %** | 80.0 % | 88.3 % | 40 % / 34 % / 46 % |
+| Void Sovereign | Ascendant V, build | 3653 | 3927 | **93.0 %** | 3623 | **100.8 %** | 82.1 % | 89.0 % | 16 % / 7 % / 14 % |
+
+- Own set: bow 83 to 106 %, mean 96.6 %; crossbow 82 to 110 %, mean 95.9 %. Ascendant armour: bow 86 to 96 %, mean 91.2 %; crossbow 94 to 110 %, mean 101.0 %.
+- Over 105 %: Ender Colossus V, bow 105.7 %; Frost Titan V, build, crossbow 109.6 %; Frost Titan V, crossbow 105.4 %; Frost Titan Ascendant V, build, crossbow 109.9 %; Ender Colossus I, bow 105.4 %. Against a sword with 30 % crits none of them is above 95 %.
+- No shot waited for a ward in any of the fights (`paused=0`): the archer stands where the sword does. 2 of
+  187 718 shots did not hurt the boss.
+
+**The pairs of perks** (`noPerkOfAPairIsFarBetterEverywhere`, in the suite): a Titan weapon at stage V with one perk, 20 full
+shots over about ten blocks, the arrows really flown; damage a tick against its partner's. No perk may be more than 1.6 times as
+good as the other both on one boss and on a group of five monsters.
+
+| Weapon, stage | A against B | One boss | Five monsters |
+|---|---|---|---|
+| Bow II | Taut String, Light Step | x1.05 | x1.05 |
+| Bow III | Eagle Eye, Swift Escape | x1.10 | x1.10 |
+| Bow IV | Volley, Gale Arrow | x1.00 | x1.26 |
+| Bow V | Comet Arrow, Skyhunter | x1.00 | x1.48 |
+| Crossbow II | Heavy Bolt, Quick Crank | x0.99 | x0.99 |
+| Crossbow III | Armor Piercer, Nail Bolt | x1.10 | x1.00 |
+| Crossbow IV | Blast Bolt, Running Reload | x1.00 | x2.40 |
+| Crossbow V | Siege Bolt, Cover | x1.25 | x1.25 |
+
+Volley's x1.26 is two half shots on every fourth, each on a neighbour (half of 19 is rounded up to 10). On a single target its two arrows deal
+nothing: they meet it in the hurt cooldown of the shot's own.
+
+### Known limits
+
+- **The bench's sword** swings every 13 ticks, a real player's every 12: against that one every share without a speed bonus is about a
+  thirteenth lower. A sword player also has to leave the boss for its attacks, which an archer need not. Neither is in the numbers.
+- **The falling star** of an Ascendant weapon comes with a full shot, but with a sword only from a critical hit. So the
+  Ascendant rows give the bow and the crossbow their stars and the sword none, not even in the column with crits.
+- **The safety net** holds back a part of the boss's health where the gear is far above its boss (*Held back*). It slows the fastest weapon most, so
+  those shares lie nearer to 100 % than the weapons do.
+- **Far fights are not measured.** Beyond 12 blocks a boss closes in or raises its ward, at most 60 of every 260 ticks, so an
+  archer loses at most 23 % of the shots there.
+- **Volley is a perk for groups:** 0 % on a single target, half a shot on each neighbour it hits.
+- **An Ascendant V bolt with a full build kills a player in unenchanted netherite** (26 damage behind the armour, 20 health), as the set's
+  sword does with a jump crit. Without a build it leaves 0.9 health.
+- **Damage enchantments of other mods that roll a random number** are rolled more than once for a shot: `ShotDamage` asks for
+  what they add, then vanilla's arrow does. The hit can come out a little beside the number the first roll gave.

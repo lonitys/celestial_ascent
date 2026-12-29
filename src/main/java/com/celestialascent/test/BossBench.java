@@ -293,16 +293,41 @@ public final class BossBench {
         fights(h, bossId, preset, players, runs, (boss, attackers) -> {}, done);
     }
 
+    /** How the attackers of a fight hit its boss: the sword's way ({@link #SWORD}), unless the fight brings its own. */
+    interface Attack {
+        Attack SWORD = new Attack() {};
+
+        /** Ticks between two hits of an attacker, asked once, at the fight's start. */
+        default int interval(ServerPlayer p) {
+            return fullStrengthTicks(p.getAttributeValue(Attributes.ATTACK_SPEED));
+        }
+
+        /** Whether an attacker whose hit is ready keeps it this tick; the sword's waits for the boss's immunity. */
+        default boolean waits(CelestialBoss boss) {
+            return boss.invulnerableTime > IMMUNE_ABOVE;
+        }
+
+        default void hit(CelestialBoss boss, ServerPlayer p) {
+            BossBench.hit(boss, p);
+        }
+    }
+
     /** {@link #fights} that asks {@code ready} at every fight's start, the boss and its attackers prepared: it fails a wrong one there. */
     static void fights(GameTestHelper h, String bossId, String preset, int players, int runs, BiConsumer<CelestialBoss, List<ServerPlayer>> ready,
                        Consumer<Median> done) {
+        fights(h, bossId, preset, players, runs, ready, Attack.SWORD, done);
+    }
+
+    /** {@link #fights} with attackers that hit in their own way. */
+    static void fights(GameTestHelper h, String bossId, String preset, int players, int runs, BiConsumer<CelestialBoss, List<ServerPlayer>> ready,
+                       Attack attack, Consumer<Median> done) {
         h.getLevel().getServer().setDifficulty(Difficulty.NORMAL, true);
         Arena arena = new Arena(h, h.absolutePos(AT), CHUNKS);
         List<Result> results = new ArrayList<>();
         Runnable[] next = new Runnable[1];
         next[0] = () -> {
             arena.sweep();
-            new Fight(h, arena, bossId, preset, players, results.size() + 1, ready, r -> {
+            new Fight(h, arena, bossId, preset, players, results.size() + 1, ready, attack, r -> {
                 LOGGER.info(r.line());
                 results.add(r);
                 arena.sweep();
@@ -489,6 +514,7 @@ public final class BossBench {
         private final String bossId, preset;
         private final int players, run;
         private final BiConsumer<CelestialBoss, List<ServerPlayer>> prepared;
+        private final Attack attack;
         private final Consumer<Result> done;
         private final List<ServerPlayer> attackers = new ArrayList<>();
         private CelestialBoss boss;
@@ -497,7 +523,7 @@ public final class BossBench {
         /** The fight's seed ({@link #seed}) and how many entities it has seeded ({@link #constructed}). */
         private final long seed;
         private long made;
-        /** Ticks between an attacker's full-strength swings; the bench tick each may swing next; whose turn it is. */
+        /** Ticks between an attacker's hits ({@link Attack#interval}); the bench tick each may swing next; whose turn it is. */
         private int interval;
         private int[] ready;
         private int turn;
@@ -514,7 +540,7 @@ public final class BossBench {
         private BenchCompat.Side side;
 
         Fight(GameTestHelper h, Arena arena, String bossId, String preset, int players, int run, BiConsumer<CelestialBoss, List<ServerPlayer>> prepared,
-              Consumer<Result> done) {
+              Attack attack, Consumer<Result> done) {
             this.h = h;
             this.arena = arena;
             this.bossId = bossId;
@@ -522,6 +548,7 @@ public final class BossBench {
             this.players = players;
             this.run = run;
             this.prepared = prepared;
+            this.attack = attack;
             this.done = done;
             this.seed = seed(bossId, preset, players, run);
         }
@@ -550,7 +577,7 @@ public final class BossBench {
             // After the attackers stand, so the boss's first scaling counts them and their gear.
             BenchCompat.prepare(boss, preset);
             prepared.accept(boss, attackers);
-            interval = fullStrengthTicks(attackers.get(0).getAttributeValue(Attributes.ATTACK_SPEED));
+            interval = attack.interval(attackers.get(0));
             ready = new int[players];
             side = BenchCompat.side(boss, attackers, preset, run);
             later(h, 1, this::step);
@@ -602,16 +629,17 @@ public final class BossBench {
         }
 
         /**
-         * One full-strength hit if the boss's immunity allows one: the next ready attacker in turn swings. While the fight's
-         * side targets stand ({@link BenchCompat#side}), the swings go to them instead, none to the boss.
+         * One hit unless the attackers wait ({@link Attack#waits}: the sword's do while the boss's immunity allows no full
+         * hit): the next ready attacker in turn swings. While the fight's side targets stand ({@link BenchCompat#side}), the
+         * swings go to them instead, none to the boss.
          */
         private void swing() {
             if (side != null && side.swing(total, ready, interval)) return;
-            if (boss.invulnerableTime > IMMUNE_ABOVE) return;
             for (int k = 0; k < attackers.size(); k++) {
                 int i = (turn + k) % attackers.size();
                 if (total < ready[i]) continue;
-                hit(boss, attackers.get(i));
+                if (attack.waits(boss)) return;
+                attack.hit(boss, attackers.get(i));
                 ready[i] = total + interval;
                 turn = (i + 1) % attackers.size();
                 return;
