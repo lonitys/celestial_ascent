@@ -28,6 +28,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.ExperienceOrb;
 import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -1769,24 +1770,42 @@ public final class VoidSovereignTests {
 
     /**
      * A wraith whose Sovereign is gone without dying (its chunk unloaded: no {@code remove()}, trap 11) leaves on its
-     * next check, the chunks round where the Sovereign was being loaded; a wraith of the Abyss's own stays.
+     * next check, the chunks round where the Sovereign was being loaded; a wraith of the Abyss's own stays. While one of
+     * those chunks still loads its entities, a wraith waits for its Sovereign as after a restart, up to
+     * {@link VoidWraith#MAX_MISSED} checks. The GameTest grid loads them in wall-clock time, so the Sovereign goes only once
+     * they are there; a third wraith, whose Sovereign was last seen far off, shows the waiting.
      */
-    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 80, batch = MECHANICS)
+    @GameTest(template = CoreTests.FLOOR, timeoutTicks = 600, batch = MECHANICS)
     public static void wraithLeavesWithoutItsSovereign(GameTestHelper h) {
         VoidSovereign boss = sovereign(h, AT, 1);
         boss.setNoAi(true);
         VoidWraith own = h.spawn(Abyss.VOID_WRAITH.get(), new Vec3(4.5, 4, 4.5));
         VoidWraith wild = h.spawn(Abyss.VOID_WRAITH.get(), new Vec3(12.5, 4, 4.5));
-        own.setNoAi(true);
-        wild.setNoAi(true);
+        VoidWraith waits = h.spawn(Abyss.VOID_WRAITH.get(), new Vec3(8.5, 4, 4.5));
+        for (VoidWraith w : List.of(own, wild, waits)) w.setNoAi(true);
         own.setSovereign(boss);
-        h.runAfterDelay(3, () -> boss.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK));
-        h.runAfterDelay(3 + VoidWraith.CHECK_TICKS + 3, () -> {
-            h.assertTrue(own.isRemoved(), "its wraith left");
-            h.assertFalse(wild.isRemoved(), "a wild wraith stays");
-            wild.discard();
-            h.succeed();
-        });
+        waits.setSovereign(boss);
+        ServerLevel level = h.getLevel();
+        BlockPos far = BlockPos.containing(h.absoluteVec(new Vec3(8, 2, 3000)));
+        h.startSequence()
+                .thenIdle(3)
+                .thenWaitUntil(() -> h.assertTrue(ChunkPos.rangeClosed(boss.chunkPosition(), 1).allMatch(c -> level.areEntitiesLoaded(c.toLong())),
+                        "the chunks round the Sovereign are loaded"))
+                .thenExecute(() -> {
+                    boss.setRemoved(Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                    CompoundTag tag = waits.saveWithoutId(new CompoundTag());
+                    tag.put("SovereignPos", NbtUtils.writeBlockPos(far));
+                    waits.load(tag);
+                    h.assertFalse(level.areEntitiesLoaded(ChunkPos.asLong(far)), "nothing is loaded far off");
+                })
+                .thenExecuteAfter(VoidWraith.CHECK_TICKS + 3, () -> {
+                    h.assertTrue(own.isRemoved(), "its wraith left");
+                    h.assertFalse(wild.isRemoved(), "a wild wraith stays");
+                    h.assertFalse(waits.isRemoved(), "a wraith waits while its Sovereign's chunk is not loaded");
+                    wild.discard();
+                    waits.discard();
+                })
+                .thenSucceed();
     }
 
     /**
