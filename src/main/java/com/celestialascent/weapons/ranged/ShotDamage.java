@@ -2,6 +2,11 @@ package com.celestialascent.weapons.ranged;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.ArmorStages;
+import com.celestialascent.evolution.build.Build;
+import com.celestialascent.evolution.perk.PerkId;
+import com.celestialascent.evolution.perk.PerkValues;
+import com.celestialascent.evolution.socket.PowerId;
+import com.celestialascent.evolution.socket.PowerValues;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.Enchants;
 import com.celestialascent.weapons.WeaponKind;
@@ -11,6 +16,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
@@ -45,7 +51,7 @@ public final class ShotDamage {
     private ShotDamage() {}
 
     /** Damage of a full shot for each level of Power (vanilla's would be 0.5 times the arrow's speed). */
-    private static final float POWER = 1;
+    public static final float POWER = 1;
     /** Below this speed an arrow counts as this fast, so that its base damage stays a finite number. */
     private static final float LEAST_SPEED = 1e-6f;
     /** Shots that hit something this tick, and how they flew into it (into the first, of several they pierced). Server only. */
@@ -70,6 +76,22 @@ public final class ShotDamage {
         double sum = CelestialWeapon.damage(weapon) + bonus.flat() * factor;
         if (level instanceof ServerLevel sl) sum += enchantments(sl, src, weapon, target, factor);
         return sum * bonus.times();
+    }
+
+    /**
+     * What a full shot of {@code weapon} deals by itself, as its tooltip says it: its damage at its stage and Power's, and on
+     * both what its own perks and splitters add to every shot. What takes a certain target or shooter is not in it. Any side.
+     */
+    public static double plain(ItemStack weapon) {
+        double[] sum = {CelestialWeapon.damage(weapon)};
+        EnchantmentHelper.runIterationOnItem(weapon, (enchantment, lvl) -> {
+            if (enchantment.is(Enchantments.POWER)) sum[0] += POWER * lvl;
+        });
+        Build own = Build.ofStack(weapon, EquipmentSlot.MAINHAND);
+        double more = PowerValues.ASCENDANT_DAMAGE * own.copies(PowerId.FIRST_ASCENDANT_WEAPON);
+        if (own.has(PerkId.TAUT_STRING)) more += PerkValues.TAUT_STRING;
+        if (own.has(PerkId.HEAVY_BOLT)) more += PerkValues.HEAVY_BOLT;
+        return sum[0] * (1 + more);
     }
 
     /**

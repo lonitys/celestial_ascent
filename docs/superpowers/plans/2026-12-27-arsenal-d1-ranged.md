@@ -140,7 +140,7 @@ default void shot(ServerPlayer p, AbstractArrow arrow, Shot shot, int n) {}   //
 | SWIFT_ESCAPE | III B | +15 % speed for 40 ticks after a main hit | Rückzug |
 | VOLLEY | IV A | every 4th full shot: two extra arrows at ±10°, 50 %, not picked up, no arrow used | Salve |
 | GALE_ARROW | IV B | arrow speed × 1.5 | Windpfeil |
-| COMET_ARROW | V A | every 5th full main hit: 60 % of the shot's total as side hits within 3 blocks, not the target | Kometenpfeil |
+| COMET_ARROW | V A | every 5th full main hit: 60 % of the bow's damage (a full shot's, without perks and splitters) as side hits within 3 blocks, not the target | Kometenpfeil |
 | SKYHUNTER | V B | drawing in the air and falling: gravity −80 %, at most 40 ticks until the next landing; never while Grounded or under a bound sky | Himmelsjäger |
 
 - [ ] One test per perk, plus its limits (`d1_bow`); a loop over **all** PerkKinds that every perk has a behaviour or an item modifier (kinds.md §2, the silent `Parts` trap).
@@ -157,7 +157,7 @@ default void shot(ServerPlayer p, AbstractArrow arrow, Shot shot, int n) {}   //
 | QUICK_CRANK | II B | loads 5 % faster, at least 1 tick | Schnelle Kurbel |
 | ARMOR_PIERCER | III A | pierce 10 % (a boss: +10 % in the sum, as the Cleaver) | Panzerstecher |
 | NAIL_BOLT | III B | Slowness VII for 20 ticks and no jump, once per target every 100 ticks; no boss, seal or player | Nagelbolzen |
-| BLAST_BOLT | IV A | every main hit: 35 % of the shot's total as side hits within 2.5 blocks, not the target | Sprengbolzen |
+| BLAST_BOLT | IV A | every main hit: 35 % of the crossbow's damage (a full shot's, without perks and splitters) as side hits within 2.5 blocks, not the target | Sprengbolzen |
 | RUNNING_RELOAD | IV B | full walking speed while loading | Laufend laden |
 | SIEGE_BOLT | V A | +25 % if `shot.sneaking()` | Rammbolzen |
 | COVER | V B | ward 20 % while loading | Deckung |

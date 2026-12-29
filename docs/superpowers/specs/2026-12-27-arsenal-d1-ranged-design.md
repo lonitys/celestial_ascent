@@ -104,13 +104,13 @@ Two new perk kinds, bow and crossbow. The rules, costs and station are C's.
 | II | **Taut String:** +5 % damage | **Light Step:** full walking speed while drawing |
 | III | **Eagle Eye:** +1 % damage per block of distance, at most +15 % | **Swift Escape:** a hit gives +15 % speed for 2 s |
 | IV | **Volley:** every 4th full shot sends two more arrows, 50 % damage each, to the left and right | **Gale Arrow:** arrows fly 50 % faster |
-| V | **Comet Arrow:** every 5th full hit bursts, 60 % of the shot's damage to all other monsters within 3 blocks | **Skyhunter:** drawing in the air, you fall slowly for up to 2 s |
+| V | **Comet Arrow:** every 5th full hit bursts, 60 % of the bow's damage to all other monsters within 3 blocks | **Skyhunter:** drawing in the air, you fall slowly for up to 2 s |
 
 | Stage | Crossbow A | Crossbow B |
 |---|---|---|
 | II | **Heavy Bolt:** +5 % damage | **Quick Crank:** loads 5 % faster, at least one tick |
 | III | **Armor Piercer:** ignores 10 % of armour (on a boss: +10 % damage, as the Cleaver) | **Nail Bolt:** pins a monster to the ground for 1 s, the same one at most every 5 s |
-| IV | **Blast Bolt:** every hit bursts, 35 % to all other monsters within 2.5 blocks | **Running Reload:** full walking speed while loading |
+| IV | **Blast Bolt:** every hit bursts, 35 % of the crossbow's damage to all other monsters within 2.5 blocks | **Running Reload:** full walking speed while loading |
 | V | **Siege Bolt:** +25 % damage when shot sneaking | **Cover:** −20 % damage taken while loading |
 
 **Limits:**

@@ -481,14 +481,14 @@ public final class EvolutionCodexTests {
                         "(" + share + " %% des Schadens)", "in Brand (" + magma + " s)");
                 need(problems, imperial, "German Imperial rows", "bis zu " + range + " Blöcke", "(Abklingzeit " + cooldown + " s)");
                 need(problems, stellar, "German Stellar row", "auf das Ziel: " + star + " Schaden");
-                need(problems, voidP, "German Void rows", pierce + " %% jedes Treffers", "heilst " + heal + " %%");
+                need(problems, voidP, "German Void rows", "ignoriert " + pierce + " %% der Rüstung", "heilst " + heal + " %%");
                 need(problems, tool, "German ore radius", "im Umkreis von " + ore + " Blöcken");
             } else {
                 need(problems, titan, "English Titan rows", "(Slowness II, " + frost + " s)", "(+" + tide + ")", "arcs to " + storm + " enemies",
                         "for " + share + "%% of the damage", "burns (" + magma + " s)");
                 need(problems, imperial, "English Imperial rows", "up to " + range + " blocks", "(cooldown " + cooldown + " s)");
                 need(problems, stellar, "English Stellar row", "onto the target: " + star + " damage");
-                need(problems, voidP, "English Void rows", pierce + "%% of each hit", "heal " + heal + "%%");
+                need(problems, voidP, "English Void rows", "ignores " + pierce + "%% of the target's armor", "heal " + heal + "%%");
                 need(problems, tool, "English ore radius", "within " + ore + " blocks");
             }
             // the resonance of a weapon's stages, read through a weapon
@@ -497,11 +497,11 @@ public final class EvolutionCodexTests {
                 need(problems, text, what + " resonance", german ? "Stufe " + ROMAN[st - 1] + (st == 1 ? " braucht " : " ") + de(r)
                         : (st == 1 ? "Stage II needs " : "stage " + ROMAN[st - 1] + " ") + en(r));
             }
-            // the titan weapons' materials: the swords' and battleaxes' element, the multitool's exception (its slots are
+            // the titan weapons' materials: their element's, and the multitool's exception (its slots are
             // checked against EvolutionCosts with the armor's, theEvolutionChapterSaysTheCodesNumbers)
             need(problems, text, what + " titan materials", german
-                    ? "Titanenschwerter und -kampfäxte: Kerne ihres eigenen Elements und Aufstiegssplitter seines Titanen; das Titanen-Multiwerkzeug: beliebige Kerne und die Aufstiegssplitter eines beliebigen Titanen"
-                    : "titan swords and battleaxes: cores of their own element and splitters of its titan; the titan multitool: any cores and any one titan's splitters");
+                    ? "Titanenwaffen: Kerne ihres eigenen Elements und Aufstiegssplitter seines Titanen; das Titanen-Multiwerkzeug: beliebige Kerne und die Aufstiegssplitter eines beliebigen Titanen"
+                    : "titan weapons: cores of their own element and splitters of its titan; the titan multitool: any cores and any one titan's splitters");
         }
         // a titan sword takes its element's titan's splitters and cores at stage IV, as the armor does
         Item sword = Weapons.get(SetId.TITAN, WeaponKind.SWORD).get();
