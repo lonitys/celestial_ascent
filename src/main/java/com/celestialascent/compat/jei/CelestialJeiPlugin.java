@@ -16,6 +16,7 @@ import com.celestialascent.economy.CoinTier;
 import com.celestialascent.economy.Economy;
 import com.celestialascent.economy.Professions;
 import com.celestialascent.empire.Empire;
+import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.guide.Guide;
 import com.celestialascent.stars.Stars;
 import mezz.jei.api.IModPlugin;
@@ -113,7 +114,7 @@ public final class CelestialJeiPlugin implements IModPlugin {
         registration.addRecipes(AscensionCategory.TYPE, AscensionCategory.recipes());
         // C2: a page for each ladder boss's splitter in a socket; a perk page for each kind of gear, on every piece of it
         registration.addRecipes(SocketsCategory.TYPE, SocketsLayout.PAGES);
-        for (com.celestialascent.evolution.perk.PerkKind kind : com.celestialascent.evolution.perk.PerkKind.values()) {
+        for (PerkKind kind : PerkKind.values()) {
             registration.addItemStackInfo(PerkPages.items(kind).stream().map(ItemStack::new).toList(), PerkPages.page(kind).toArray(Component[]::new));
         }
         for (Profession p : professions()) registration.addRecipes(TradeCategory.type(p.name()), Professions.displays(p.profession()));
@@ -127,6 +128,7 @@ public final class CelestialJeiPlugin implements IModPlugin {
         info(registration, List.of(new ItemStack(Guide.CODEX.get())), "codex");
         info(registration, ArmorStages.pieces().stream().map(ItemStack::new).toList(), "armor");
         List<ItemStack> weapons = com.celestialascent.weapons.Weapons.all().stream().map(ItemStack::new).toList();
+        for (PerkKind kind : List.of(PerkKind.BOW, PerkKind.CROSSBOW)) info(registration, PerkPages.items(kind).stream().map(ItemStack::new).toList(), kind.key());
         info(registration, weapons, "weapons");
         info(registration, weapons, "weaknesses");
         info(registration, List.of(new ItemStack(com.celestialascent.weapons.Consumables.CELESTIAL_OIL.get())), "celestial_oil");

@@ -45,15 +45,17 @@ public final class RangedValues {
     /** Ticks a shot takes besides the draw or the load, with the button held down: vanilla waits 4 ticks before it uses an item again. */
     private static final int BOW_PAUSE = 2, CROSSBOW_PAUSE = 3;
 
-    /** Ticks of vanilla's full draw (BowItem.getPowerForTime) and load (CrossbowItem.getChargeDuration), and of our load. */
-    private static final int DRAW = 20, VANILLA_LOAD = 25, LOAD = 30;
+    /** Ticks of a full draw, vanilla's (BowItem.getPowerForTime), and of a load of ours. */
+    public static final int DRAW = 20, LOAD = 30;
+    /** Ticks of vanilla's load (CrossbowItem.getChargeDuration). */
+    private static final int VANILLA_LOAD = 25;
     /** Seconds vanilla's load takes before the enchantments (CrossbowItem.getChargeDuration). */
     private static final float VANILLA_LOAD_SECONDS = VANILLA_LOAD / 20f;
     /**
      * The part of the walking speed a drawn bow of ours leaves, without Light Step; vanilla leaves 0.2 to anyone who uses an
      * item (LocalPlayer.aiStep).
      */
-    private static final float DRAW_WALK = 0.6f, USE_WALK = 0.2f;
+    public static final float DRAW_WALK = 0.6f, USE_WALK = 0.2f;
 
     /**
      * What this mod gives a player's attack damage or speed beyond what they hold: {@code flat} points, and {@code times} the

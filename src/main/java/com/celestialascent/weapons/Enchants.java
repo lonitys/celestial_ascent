@@ -59,6 +59,8 @@ public final class Enchants {
      * damage (ShotDamage), so its effect leaves those out (Shot.NotAShot).
      */
     public static final ResourceKey<Enchantment> CELESTIAL_BANE = key("celestial_bane");
+    /** Its damage per level on a sword's hit; an arrow and a bolt get RangedValues.factor of it. */
+    public static final float BANE_DAMAGE = 2.5f;
     /** What Celestial Bane does not go with: vanilla's damage enchantments, as Sharpness, and Power. */
     public static final TagKey<Enchantment> BANE_EXCLUSIVE = TagKey.create(Registries.ENCHANTMENT,
             ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "exclusive_set/celestial_bane"));
@@ -98,7 +100,7 @@ public final class Enchants {
         register(ctx, CELESTIAL_BANE, Enchantment.enchantment(Enchantment.definition(items.getOrThrow(Weapons.WEAPON_ENCHANTABLE),
                         2, 5, Enchantment.dynamicCost(5, 8), Enchantment.dynamicCost(25, 8), 4, EquipmentSlotGroup.MAINHAND))
                 .exclusiveWith(enchantments.getOrThrow(BANE_EXCLUSIVE))
-                .withEffect(EnchantmentEffectComponents.DAMAGE, new AddValue(LevelBasedValue.perLevel(2.5f)),
+                .withEffect(EnchantmentEffectComponents.DAMAGE, new AddValue(LevelBasedValue.perLevel(BANE_DAMAGE)),
                         LootItemEntityPropertyCondition.hasProperties(LootContext.EntityTarget.THIS,
                                 EntityPredicate.Builder.entity().entityType(EntityTypePredicate.of(Weapons.BOSSES)))
                                 .and(() -> Shot.NotAShot.INSTANCE)));

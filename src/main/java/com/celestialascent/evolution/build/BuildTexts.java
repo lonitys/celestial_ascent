@@ -74,7 +74,7 @@ public final class BuildTexts {
     }
 
     private static void perk(PerkId id, String en, String enText, String de, String deText) {
-        PERKS.put(id, new String[]{en, enText, de, deText});
+        PERKS.put(id, new String[]{en, numbers(enText, id.shown(), EN), de, numbers(deText, id.shown(), DE)});
     }
 
     private static void kind(PerkKind kind, String en, String de) {
@@ -83,6 +83,17 @@ public final class BuildTexts {
 
     private static void power(PowerId id, String en, String de) {
         POWERS.put(id, new String[]{en, de});
+    }
+
+    /** What a weapon power says on a bow or crossbow, where that is another text. */
+    private static void ranged(PowerId id, String en, String de) {
+        RANGED.put(id, new String[]{numbers(en, id.rangedShown(), EN), numbers(de, id.rangedShown(), DE)});
+    }
+
+    /** {@code text} with {0}, {1}... replaced by the numbers its perk or power shows, in their order, as the language writes them. */
+    private static String numbers(String text, List<Shown> shown, int lang) {
+        for (int i = 0; i < shown.size(); i++) text = text.replace("{" + i + "}", lang == DE ? shown.get(i).de() : shown.get(i).en());
+        return text;
     }
 
     static {
@@ -217,39 +228,40 @@ public final class BuildTexts {
         perk(PerkId.MAGNET, "Magnet", "Drops and experience come straight to you; loose items and experience within 6 blocks fly to you",
                 "Magnet", "Beute und Erfahrung kommen direkt zu dir; lose Gegenstände und Erfahrung im Umkreis von 6 Blöcken fliegen zu dir");
 
-        perk(PerkId.TAUT_STRING, "Taut String", "+5%% damage",
-                "Straffe Sehne", "+5 %% Schaden");
+        // the bows' and crossbows' take their numbers from the perk (numbers below); an ordinal ("4th") is written out
+        perk(PerkId.TAUT_STRING, "Taut String", "+{0} damage",
+                "Straffe Sehne", "+{0} Schaden");
         perk(PerkId.LIGHT_STEP, "Light Step", "You walk at full speed while drawing the bow",
                 "Leichter Schritt", "Du gehst mit vollem Tempo, während du den Bogen spannst");
-        perk(PerkId.EAGLE_EYE, "Eagle Eye", "+1%% damage for each block between you and the target (at most +15%%)",
-                "Adlerauge", "+1 %% Schaden für jeden Block zwischen dir und dem Ziel (höchstens +15 %%)");
-        perk(PerkId.SWIFT_ESCAPE, "Swift Escape", "A hit gives you +15%% speed for 2 s",
-                "Rückzug", "Ein Treffer gibt dir +15 %% Tempo für 2 s");
-        perk(PerkId.VOLLEY, "Volley", "Every 4th full shot sends two more arrows to the left and right (50%% of the damage each)",
-                "Salve", "Jeder 4. voll gespannte Schuss schickt zwei weitere Pfeile nach links und rechts (je 50 %% des Schadens)");
-        perk(PerkId.GALE_ARROW, "Gale Arrow", "Your arrows fly 50%% faster",
-                "Windpfeil", "Deine Pfeile fliegen 50 %% schneller");
-        perk(PerkId.COMET_ARROW, "Comet Arrow", "Every 5th hit with a full shot bursts: 60%% of its damage to the other monsters within 3 blocks",
-                "Kometenpfeil", "Jeder 5. Treffer mit voll gespanntem Bogen explodiert: 60 %% seines Schadens an die anderen Monster im Umkreis von 3 Blöcken");
-        perk(PerkId.SKYHUNTER, "Skyhunter", "You fall slowly while drawing the bow in the air (up to 2 s)",
-                "Himmelsjäger", "Du fällst langsam, während du den Bogen in der Luft spannst (bis zu 2 s)");
+        perk(PerkId.EAGLE_EYE, "Eagle Eye", "+{0} damage for each block between you and the target (at most +{1})",
+                "Adlerauge", "+{0} Schaden für jeden Block zwischen dir und dem Ziel (höchstens +{1})");
+        perk(PerkId.SWIFT_ESCAPE, "Swift Escape", "A hit gives you +{0} speed for {1} s",
+                "Rückzug", "Ein Treffer gibt dir +{0} Tempo für {1} s");
+        perk(PerkId.VOLLEY, "Volley", "Every 4th full shot sends two more arrows to the left and right ({1} of the damage each)",
+                "Salve", "Jeder 4. voll gespannte Schuss schickt zwei weitere Pfeile nach links und rechts (je {1} des Schadens)");
+        perk(PerkId.GALE_ARROW, "Gale Arrow", "Your arrows fly {0} faster",
+                "Windpfeil", "Deine Pfeile fliegen {0} schneller");
+        perk(PerkId.COMET_ARROW, "Comet Arrow", "Every 5th hit with a full shot bursts: {1} of the bow's damage to the other monsters within {2} blocks",
+                "Kometenpfeil", "Jeder 5. Treffer mit voll gespanntem Bogen explodiert: {1} des Bogenschadens an die anderen Monster im Umkreis von {2} Blöcken");
+        perk(PerkId.SKYHUNTER, "Skyhunter", "You fall slowly while drawing the bow in the air (up to {0} s)",
+                "Himmelsjäger", "Du fällst langsam, während du den Bogen in der Luft spannst (bis zu {0} s)");
 
-        perk(PerkId.HEAVY_BOLT, "Heavy Bolt", "+5%% damage",
-                "Schwerer Bolzen", "+5 %% Schaden");
-        perk(PerkId.QUICK_CRANK, "Quick Crank", "The crossbow loads 5%% faster",
-                "Schnelle Kurbel", "Die Armbrust lädt 5 %% schneller");
-        perk(PerkId.ARMOR_PIERCER, "Armor Piercer", "Bolts ignore 10%% of the target's armor (bosses: +10%% damage)",
-                "Panzerstecher", "Bolzen ignorieren 10 %% der Rüstung des Ziels (Bosse: +10 %% Schaden)");
-        perk(PerkId.NAIL_BOLT, "Nail Bolt", "Hits nail a monster to the ground for 1 s, at most every 5 s (not bosses)",
-                "Nagelbolzen", "Treffer nageln ein Monster 1 s lang am Boden fest, höchstens alle 5 s (keine Bosse)");
-        perk(PerkId.BLAST_BOLT, "Blast Bolt", "Every hit bursts: 35%% of its damage to the other monsters within 2.5 blocks",
-                "Sprengbolzen", "Jeder Treffer explodiert: 35 %% seines Schadens an die anderen Monster im Umkreis von 2,5 Blöcken");
+        perk(PerkId.HEAVY_BOLT, "Heavy Bolt", "+{0} damage",
+                "Schwerer Bolzen", "+{0} Schaden");
+        perk(PerkId.QUICK_CRANK, "Quick Crank", "The crossbow loads {0} faster",
+                "Schnelle Kurbel", "Die Armbrust lädt {0} schneller");
+        perk(PerkId.ARMOR_PIERCER, "Armor Piercer", "Bolts ignore {0} of the target's armor (bosses: +{1} damage)",
+                "Panzerstecher", "Bolzen ignorieren {0} der Rüstung des Ziels (Bosse: +{1} Schaden)");
+        perk(PerkId.NAIL_BOLT, "Nail Bolt", "Hits nail a monster to the ground for {0} s, at most every {1} s (not bosses)",
+                "Nagelbolzen", "Treffer nageln ein Monster {0} s lang am Boden fest, höchstens alle {1} s (keine Bosse)");
+        perk(PerkId.BLAST_BOLT, "Blast Bolt", "Every hit bursts: {0} of the crossbow's damage to the other monsters within {1} blocks",
+                "Sprengbolzen", "Jeder Treffer explodiert: {0} des Armbrustschadens an die anderen Monster im Umkreis von {1} Blöcken");
         perk(PerkId.RUNNING_RELOAD, "Running Reload", "You walk at full speed while loading the crossbow",
                 "Laufend laden", "Du gehst mit vollem Tempo, während du die Armbrust lädst");
-        perk(PerkId.SIEGE_BOLT, "Siege Bolt", "Bolts you shoot while sneaking deal 25%% more damage",
-                "Rammbolzen", "Bolzen, die du beim Schleichen verschießt, verursachen 25 %% mehr Schaden");
-        perk(PerkId.COVER, "Cover", "You take 20%% less damage while loading the crossbow",
-                "Deckung", "Du nimmst 20 %% weniger Schaden, während du die Armbrust lädst");
+        perk(PerkId.SIEGE_BOLT, "Siege Bolt", "Bolts you shoot while sneaking deal {0} more damage",
+                "Rammbolzen", "Bolzen, die du beim Schleichen verschießt, verursachen {0} mehr Schaden");
+        perk(PerkId.COVER, "Cover", "You take {0} less damage while loading the crossbow",
+                "Deckung", "Du nimmst {0} weniger Schaden, während du die Armbrust lädst");
 
         // ---- the boss powers (spec §4.2): one socketed copy's line, English and German
         power(PowerId.FROST_TITAN_ARMOR, "Attackers are slowed for 1 s (not bosses)", "Angreifer werden 1 s lang verlangsamt (keine Bosse)");
@@ -264,7 +276,7 @@ public final class BuildTexts {
         power(PowerId.SENTINEL_CONSTRUCT_WEAPON, "Hits ignore 5%% of the target's armor (bosses: +5%% damage)", "Treffer ignorieren 5 %% der Rüstung des Ziels (Bosse: +5 %% Schaden)");
         power(PowerId.ENDER_COLOSSUS_ARMOR, "10%% chance to dodge a projectile with a short teleport", "10 %% Chance, einem Geschoss mit einem kurzen Teleport auszuweichen");
         power(PowerId.ENDER_COLOSSUS_WEAPON, "+0.5 attack reach", "+0,5 Angriffsreichweite");
-        RANGED.put(PowerId.ENDER_COLOSSUS_WEAPON, new String[]{"+10%% arrow speed", "+10 %% Pfeilgeschwindigkeit"});
+        ranged(PowerId.ENDER_COLOSSUS_WEAPON, "+{0} arrow speed", "+{0} Pfeilgeschwindigkeit");
         power(PowerId.ASTRAL_SERAPH_ARMOR, "You take 15%% less fall damage", "Du nimmst 15 %% weniger Fallschaden");
         power(PowerId.ASTRAL_SERAPH_WEAPON, "+10%% damage against flying monsters", "+10 %% Schaden gegen fliegende Monster");
         power(PowerId.NEBULA_LEVIATHAN_ARMOR, "5%% chance to dodge a melee hit in a burst of mist", "5 %% Chance, einem Nahkampftreffer in einer Nebelwolke auszuweichen");
