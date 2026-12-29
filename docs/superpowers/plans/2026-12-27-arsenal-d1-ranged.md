@@ -8,7 +8,11 @@
 
 **Tech stack:** NeoForge 21.1.219 (MC 1.21.1), Java 21, GeckoLib 4.9.3 (untouched here), MixinExtras, python + numpy/PIL for art.
 
-**Spec:** `docs/superpowers/specs/2026-12-27-arsenal-d1-ranged-design.md`. **Maps** (read the sections your task names): `C:\modwork\ca_feature\d1-notes\maps\kinds.md`, `hits.md`, `models.md`.
+**Spec:** `docs/superpowers/specs/2026-12-27-arsenal-d1-ranged-design.md`. **Maps** (read the sections your task names): `<notes>\maps\kinds.md`, `hits.md`, `models.md`.
+
+**Older than what was built.** The rulings made while building are not worked into this plan. What was built: the spec, BALANCE "D1" and LANE-GUIDE §3.19. Among the surfaces below, `Shot` has one more component (`landed`: its main hit has hurt whom it struck), `Hooks` has `arrowSpeed` besides `shot`, and `ArrowMotion` is new.
+
+`<notes>` is the folder of the building agents' notes, outside the repository.
 
 This plan pins surfaces, rules, numbers and tests, and leaves method bodies to the implementer. Where the real code differs from a name here, adapt and say so. Where the intent looks wrong, stop and report NEEDS_CONTEXT.
 
@@ -18,17 +22,17 @@ This plan pins surfaces, rules, numbers and tests, and leaves method bodies to t
 
 | Lane | Worktree | Branch | Tasks |
 |---|---|---|---|
-| Code | `C:\modwork\ca_feature\bosses2` | `feature/bosses-2` | 1–8, 12–14 |
-| Art | `C:\modwork\ca_feature\d1-art` | `feature/d1-art`, from Task 1's commit | 9–11 |
+| Code | `bosses2` | `feature/bosses-2` | 1–8, 12–14 |
+| Art | `d1-art` | `feature/d1-art`, from Task 1's commit | 9–11 |
 
 - The art lane owns: `tools/art/weapons3d/`, `models/item/weapon3d/`, `textures/item/weapon3d/`, the ten weapons' icons, `ItemModelGen`, `WeaponsClient`, `client/RangedLook`, `WeaponLookTests`. The code lane does not touch these after Task 1.
 - Everything else belongs to the code lane. Task 12 merges the art lane.
 
 ## Ground rules
 
-C2's ground rules hold (`C:\modwork\ca_feature\c2-notes\tasks\00_header.md`, "Ground rules for every agent" and "The encodings check"), with these changes:
-- **Scratch and logs:** `C:\modwork\ca_feature\d1-notes\tasks\tNN\`. Tools: `C:\modwork\ca_feature\d1-notes\tools\`.
-- **Full suite:** `python -I -X utf8 C:/modwork/ca_feature/d1-notes/tools/suite_par.py <worktree> <outdir> --expect <n>`, in the background; pass line `SUITE PASSED: <n> passed of <n> kept`. The base count is 2090. Each task reports its new count. Only one full suite at a time over both lanes: take the shared lock of `tools/lock.sh` first.
+C2's ground rules hold (`00_header.md` of its notes, "Ground rules for every agent" and "The encodings check"), with these changes:
+- **Scratch and logs:** `<notes>\tasks\tNN\`. Tools: `<notes>\tools\`.
+- **Full suite:** `python -I -X utf8 <notes>/tools/suite_par.py <worktree> <outdir> --expect <n>`, in the background; pass line `SUITE PASSED: <n> passed of <n> kept`. The base count is 2090. Each task reports its new count. Only one full suite at a time over both lanes: take the shared lock of `tools/lock.sh` first.
 - **Test names:** batches `d1_items`, `d1_shot`, `d1_enchant`, `d1_abilities`, `d1_build`, `d1_bow`, `d1_crossbow`, `d1_text`; a test with a living boss goes into `<batch>_boss`.
 - **Real shots in tests:** shoot through the item (`releaseUsing`, `use`) at least once per rule. A test may then place the arrow in front of its target, but never calls `hurt` with a home-made source.
 - **Commit trailer:** `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`. Never push, amend, stash, `sed -i`, `gradlew --stop`, or change git config. No e-mail address in any file.
@@ -191,7 +195,7 @@ default void shot(ServerPlayer p, AbstractArrow arrow, Shot shot, int n) {}   //
 
 **Files:** create `tools/art/weapons3d/{elkit,titan,build}.py`, `client/RangedLook.java`. Modify `ItemModelGen`, `WeaponsClient`, the two item classes (`shouldCauseReequipAnimation` only), `tools/art/build_all.py`, `proof/regen_all.sh`, `proof/hashes.py`, `WeaponLookTests`.
 
-- [ ] models.md §4 is the sketch; the prototype is in `C:\modwork\ca_feature\d1-notes\proto\`. Hash all assets before the first change.
+- [ ] models.md §4 is the sketch; the prototype is in `<notes>\proto\`. Hash all assets before the first change.
 - [ ] `elkit`: elements, limbs, string (one shared texture rectangle), mirror, uv packer, the armour's painters, checks (angles, coordinates, budget 120 elements, coplanar faces), a renderer for previews and for the 32×32 icons.
 - [ ] Glow in both forms: `light_emission: 15` and `neoforge_data`.
 - [ ] First **one** bow and **one** crossbow at stage III in the dev client: both hands, first and third person idle, drawing and loaded, item frame, ground, inventory, glint, night. Look gate 1. Then stages I–V of both, all four elements. Look gate 2.

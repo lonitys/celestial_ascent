@@ -401,7 +401,7 @@ kinds (beam, ...) and materials at the end of `Fx2.Kind` / `Fx2.Material`, never
 gets an id it does not know drops that effect and logs it once (`Kind.byId` is null), so an old client never draws a new
 kind as an old one; `isSheet()` names the sheet kinds, so a new kind is no sheet unless it says so. Every id is
 pinned by `Fx2Tests.kindAndMaterialIdsAreSafe` (stage c appended one material, `CLOUD`, id 6). Bump the payload
-registrar version (`core/Net.java`, now `"9"` with C2's Double Jump) whenever a payload is new or its layout or decoding changes.
+registrar version (`core/Net.java`, now `"10"` with D1's arrow motion) whenever a payload is new or its layout or decoding changes.
 
 **What the framework does for you.** `fx` sends the spec to every player tracking the boss. An effect longer than
 `BossFx.LONG` (40) ticks is sent again, with the ticks it has run, to a player who starts tracking the boss later, so a
@@ -1155,7 +1155,7 @@ that. A **part** is one perk's or one power's behaviour.
 Writing a perk or a power:
 - It is a `Hooks` implementation in its kind's class (`HelmetPerks` to `MultitoolPerks`, `ArmorPowers`, `WeaponPowers`) and reaches the dispatch through that class's map in `Parts`. It has no listener of its own (rule 27). A perk acts while its piece is worn or, for a weapon, in the main hand, from the moment its stage is reached. Armour's sockets give armour powers, the main hand's weapon powers.
 - `n` is the count: 1 for a perk, 1 to 3 for a power, whose values grow with it (B.4, B.5).
-- `percent`, `pierce` and `lifesteal` are questions, asked only for the player's melee hits (`Build.melee`), as often as a test or the bench likes: they change nothing. What counts or triggers belongs in `afterHit`, which only a main target gets, or in `kill`.
+- `percent`, `pierce` and `lifesteal` are questions, asked only for the hits of the player's own weapon (`Build.own`: a melee hit, or an arrow of a Celestial bow or crossbow they shot), as often as a test or the bench likes: they change nothing. What counts or triggers belongs in `afterHit`, which only a main target gets, or in `kill`.
 - `afterHit` also comes for a hit that took no health. A part that needs damage checks `getNewDamage() > 0`.
 - From inside `afterHit` a part neither side-hits nor pushes the struck target; it does so a tick later (`Scheduler.later`, rule 28).
 - Armour, toughness and knockback resistance past vanilla's caps are a `ward` or a `pushFactor`, never an attribute (B.6). A ward lets through what bypasses invulnerability or effects.
@@ -1176,6 +1176,70 @@ Testing it:
 - `MovingClient` is a player whose own game moves it by vanilla's rules, a set round trip away from the server. Every test about falling, jumping, hovering or being pushed in the air uses it: `setOnGround` on a mock player shows neither the client's lag nor that the server's own move leaves the ground a tick before the client does.
 - A push judged by `SafePush` is tested with the real body: hit the target, let it move, and look where it lies.
 - A test that reads a mob's health or fire over several ticks takes husks, vexes or bosses. The test floor lets the sky's light through, and zombies burn by day.
+
+### 3.19 Ranged weapons (D1: `weapons/ranged/`, `evolution/perk/BowPerks`, `CrossbowPerks`, `tools/art/weapons3d/`)
+
+Spec: `docs/superpowers/specs/2026-12-27-arsenal-d1-ranged-design.md`. Numbers, decisions and known limits:
+`docs/bosses2/BALANCE.md`, "D1: Bows and crossbows". The ports: `docs/ports/PORTING.md`, "2.0: D1".
+
+A **shot** is an arrow or bolt that a player shot from a Celestial bow or crossbow. It is a hit of its weapon, as a swing is
+one of the sword: with that weapon's damage, abilities, perks, sockets and resonance, as they were when it left.
+
+| Piece | What it gives |
+|---|---|
+| `weapons/ranged/Shot` | what an arrow remembers, saved with it: `power`, `full`, `extra`, `mainHand`, `sneaking`, `from`, `struck`, `landed`. `of(entity)`, `of(source)` and `arrow(source)`: the shot, or null for any other arrow. `weapon(arrow)`: the one place that knows the arrow's weapon (a copy); `stack(arrow)`: the very stack it left. `main(target)`: whether that is the shot's one main target. `forget`, `sentBack`: from here on it is vanilla's arrow. `volley()`: an extra one of half the damage. `NotAShot`: the loot condition for an enchantment `ShotDamage` counts itself |
+| `weapons/ranged/ShotDamage` | `total`: what a shot deals, rounded once; set as the arrow's base damage in `ProjectileImpactEvent` at LOWEST. `plain`: what the tooltip says. `perSecond`: what the gear score counts |
+| `weapons/ranged/RangedValues` | the numbers: `damage`, `factor` (×1.45, ×2), `drawTicks`, `loadTicks`, `walkFactor`, `BOLT_GAP`, `PLAYER_BOLT`, `VOLLEY`; `bonus`, the mod's own modifiers on attack damage and speed |
+| `weapons/ranged/RangedAbilities` | the set abilities where an arrow's differ from the sword's (Tide's push, the star, Void's healing), and `enderArrow` |
+| `weapons/ranged/ArrowMotion` | the payload that tells a client how an arrow faster than 3.9 blocks a tick on an axis really flies |
+| `evolution/perk/BowPerks`, `CrossbowPerks` | the 16 perks; `burst` (Comet Arrow, Blast Bolt), `glides` (Skyhunter), `nailedNow` and `ownStar` (Nail Bolt) |
+| `evolution/build/Hooks` | `shot`: a full shot's own arrow has left the weapon and is in the world. `arrowSpeed`: a factor on the speed, multiplied over the parts |
+| `evolution/build/Build` | `of(player, source)`: the build behind a hit, for an arrow the worn armour and its own weapon (from the off hand no weapon). `own`: a melee hit or a shot. `Hit.shot`, `ranged()`, `own()` |
+| `weapons/BossCounters.weapon(source)` | the weapon of any hit: the main hand's of a melee hit, the arrow's own of a shot, else empty; empty for a punch with a bow too |
+| `evolution/Resonance` | `byArrow(arrow, hits)`: what `hits` kill is the arrow's kill; `keeping(later)`: the same for what comes ticks later |
+| `mixin/CrossbowChargeMixin` | how long a crossbow loads, for the item, the hand and the model alike (`RangedValues.chargeDuration`) |
+| `client/RangedLook`, `WeaponGlow` | the draw and load states of the models, the zoom, the hands; the render type of what glows |
+
+Rules:
+- **Never read the main hand in a hit.** The player may hold something else when the arrow lands. Ask `BossCounters.weapon(source)` for the weapon and `Build.of(p, source)` for the build.
+- **An arrow's weapon is `Shot.weapon(arrow)`**, never `getWeaponItem()`: older Minecraft versions have no such method, and a port changes that one place.
+- **What counts for a shot is asked of the shot,** not of this tick's swing: `hit.main()`, `hit.charged()` (a full draw). It is never `crit`.
+- **A push goes through `SafePush` and respects the nail:** `CrossbowPerks.nailedNow(target)` before a push that a perk or a power gives with a hit. A boss and a realm seal are never pushed.
+- **What an arrow sets off feeds its weapon.** The dispatch runs every part inside `Resonance.byArrow`, so a part calls it itself nowhere. What a part does later (`Scheduler.later`) is wrapped in `Resonance.keeping`.
+- **Extra arrows** are made by `CelestialBowItem.volley`'s way: weapon, stack and `Shot` set together, `extra` before the Ender Arrow is asked. They deal damage and set off nothing.
+- **A speed factor never changes the damage.** Change the speed through `Hooks.arrowSpeed`; vanilla's formula is turned round for whatever speed the arrow has at the impact.
+- **A number in a text comes from the code** (`PerkValues`, `RangedValues`, `ShotDamage.plain`), never from the text.
+- **A bow perk that changes how its shooter falls** follows §3.18's rule: any push or hit ends it. Air Step's own `hurtMarked` is no push.
+- **Damage bonuses of the mod** on the player's attack damage and speed count for a shot by themselves: give the modifier an id of the mod's namespace.
+
+Traps (each was found the hard way):
+- A bolt that pierced a creature and then sticks in the wall behind it gets no impact event for the wall. `ShotDamage.afterHit` ends the shot of an arrow that did not move in its tick.
+- An Enderman's dodge, a dragon's part and a target in its hurt cooldown are impacts without a hit. `struck` counts only once `landed` says so.
+- A target in its hurt cooldown gets no knockback event. A mark left for "the knockback of this hit" must name its hit (`BossKnockback.taking`), or the next hit takes it.
+- `struck` is written at LOWEST of `ProjectileImpactEvent`: read it in the damage events, not in an impact listener. A part that acts on a block hit listens before LOWEST.
+- The client's copy of an arrow equals the server's (`Entity.equals` compares ids): a map keyed by arrows checks the side first.
+- Volley's two arrows meet a single target in the hurt cooldown of the shot's own: they deal nothing to it.
+- The falling star lands 10 ticks after its hit, as a hit of its own, on whoever stands there then.
+- A player who comes near later is told of a fast arrow by vanilla's cut packets again: `ArrowMotion.tracked` answers every new watcher.
+- In a bench or a test with a boss, the gear score remembers the best weapon the player held: put the weapons that are compared on the hotbar together.
+- Two listeners at one priority have no order (rule 26). The knockback's: Tide's push of the set at HIGHEST, the parts at HIGH, `BossKnockback` at LOWEST.
+
+Testing it:
+- `ShotTestKit`: `archer`, `dummy` (a husk with 1000 health and no give), `shoot` (a real shot through the item), `aim`, `hit` and `damage` (the real impact on a target), `withPvp`, `forget`, `done`. `BuildTestKit` for stages, perks and sockets, `MovingClient` for whatever an archer does in the air.
+- Shoot through the item at least once for every rule; never call `hurt` with a source made by hand.
+- A crossbow aims by the head, and a new player's head is up to 6 degrees off: `archer` turns it.
+- The bench: `RangedBenchTests` (`./gradlew runGameTestServer -Pbench -PtestOnly='^bench_ranged_'`).
+- The client has no GameTest. Whoever touches a look runs the `d1_*` showcase frames (`CA_RANGED_SET=<set>` picks the set), and once with a shader pack.
+
+Adding a weapon model:
+- `tools/art/weapons3d/<set>.py` gives `STAGES`, `SHADERS` (material to colours and what glows) and `KINDS` (for each kind `states`, `make(stage, state, icon)`, `display(stage)`, `up`, `icons`, `yaw`, `fill`, `line` for the icon's outline). `elkit.py` has the parts: `box`, `mid`, `limb`, `line`, `spike`, `decal`, `mirror`, `twin`.
+- Its name goes into `SETS` in `build.py`; then `python tools/art/weapons3d/build.py <set>` and `./gradlew runData`. The geometry, the texture, the icons, the overrides and the tests follow from the files. `runData` stops, and `WeaponLookTests` fails, for a set that is not whole.
+- The budget: 125 elements and 650 faces a state, 140 and 720 at stage V, body and glow together. The build tool refuses more.
+- Faces of neighbouring parts stand 0.05 or more apart, or they flicker. What only glows needs something solid inside, since the body alone has to be a whole weapon.
+- Only the Titan's parts take the element's tint. A crystal of another set gets `tint=None`.
+- New parts go at the end of the list: the noise follows a part's place, and an accepted stage would change its grain.
+- Where a description disagrees with the set's existing weapons and armour, those win.
+- The geometry files keep LF (`.gitattributes`), so a rebuild compares byte by byte.
 
 ---
 
@@ -1314,14 +1378,14 @@ Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in 
     `CelestialBoss` the factor is applied in `CelestialBoss.finalDamage`, after the armour, so a hit takes at most 1.3
     times the health, and never more than 8 % of the boss's maximum with it. Any other target gets it at HIGH
     (`BuildEvents.attackerBonus`). A multiplier of a part's own escapes these caps (spec §3.3).
-30. **A new mixin needs a coordinator decision** (C2). There are three: Hunter's Sight, and Sure Footing's friction and
-    cobwebs. Each calls exactly one public static method, which the tests call directly. The config is
+30. **A new mixin needs a coordinator decision** (C2). There are four: Hunter's Sight, Sure Footing's friction and
+    cobwebs, and how long a crossbow loads (D1's `CrossbowChargeMixin`). Each calls exactly one public static method, which the tests call directly. The config is
     `required: true`: a wrong injection point stops the game at its start, and no GameTest starts a client. So whoever
     touches a mixin, and every port, starts a real client once and searches its log for `Mixin apply failed` and
     `InvalidInjectionException`. This branch needs no refmap, as NeoForge 21.1 runs on Mojang's names; what each other
     target needs is in BALANCE, "C2: Builds", *Notes for D and E*.
-31. **A payload's server side checks everything again, and a new payload raises `Net`'s protocol** (`"9"` with C2's Double
-    Jump). The client asks and decides nothing. A test player has no channel for the mod's payloads, so a test calls the
+31. **A payload's server side checks everything again, and a new payload raises `Net`'s protocol** (`"10"` since D1's
+    `arrow_motion`). The client asks and decides nothing. A test player has no channel for the mod's payloads, so a test calls the
     server method.
 32. **A boss pushes with `SafePush.of`; a pull whose landing must be safe goes through `SafePush.pull`, a knockback
     event through `SafePush.knockback`** (C2). Only `of` cuts the push by the victim's build (`Build.pushFactor`:

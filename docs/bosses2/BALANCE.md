@@ -5199,7 +5199,7 @@ The answers to the planner's questions:
 Settled while the plan was written:
 
 - **Two kinds of modifier id:** an item's is `Build.modifierId` (`stage_build_<name>`), the player's `Build.playerModifierId` (`stage_build_player_<name>`). `Build.syncPlayer` sets and removes only the second kind.
-- **The melee gate:** `Hooks.percent`, `pierce` and `lifesteal` are asked for the player's melee hits alone (`Build.melee`). A side hit, a projectile or magic gets none of the three.
+- **The melee gate:** `Hooks.percent`, `pierce` and `lifesteal` are asked for the player's melee hits alone (`Build.melee`). A side hit, a projectile or magic gets none of the three. (Since D1 for the hits of the player's own weapon, `Build.own`: a melee hit, or an arrow of a Celestial bow or crossbow they shot.)
 - **A knockback event is cut once,** by `Hooks.knockback` (Bulwark only from a boss, Firm Stance always). `SafePush.knockback` takes the event as it is left; the victim's factor in `SafePush.of` is for a boss's push that is no knockback event.
 - **A respawn forgets a part's state** as a logout does (`Build.forget`). What must outlive a death is a `PlayerStamps` stamp or saved data.
 - **A multipart entity is one target:** the marks and the counters compare `Build.whole` (the Ender Dragon for its parts).
@@ -5289,7 +5289,7 @@ Paths are under `src/main/java/com/celestialascent/` unless they name another ro
 
 ### Notes for D and E
 
-- **D (weapons, bows, shields):**
+- **D (weapons, bows, shields):** (The bows' and crossbows' three open points below are answered: "D1: Bows and crossbows".)
   - **Ranged weapons are the first thing players ask for, and C2 has no answer for them yet.** Three things are open:
     - A perk list of their own. `PerkKind` has seven kinds, and its texts (each written once, in `BuildTexts`), station rows, Codex headings and JEI pages follow from the kind; the sword's perks (sweep, crit, "every 4th hit") do not fit a bow.
     - Which hits count as the weapon's own. `Build.melee` takes only a `playerAttack` the player deals itself, so an arrow gets no percentage, no pierce and no lifesteal, and `Build.mainTarget` is false for it: none of the on-hit perks and powers acts. A ranged kind needs its own answer in those two methods, and the arrow has to remember the weapon that shot it, since the main hand may have changed when it lands.
@@ -5355,6 +5355,88 @@ Paths are under `src/main/java/com/celestialascent/` unless they name another ro
 
 Plan: `docs/superpowers/plans/2026-12-27-arsenal-d1-ranged.md`. Spec: `docs/superpowers/specs/2026-12-27-arsenal-d1-ranged-design.md` (§2 the numbers, §7.2 the bench).
 
+### What D1 built
+
+Paths are under `src/main/java/com/celestialascent/` unless they name another root. LANE-GUIDE §3.19 has the surfaces and the rules for using them.
+
+- **The ten items,** `<set>_bow` and `<set>_crossbow` (25 weapons now): `weapons/ranged/` with `CelestialBowItem`, `CelestialCrossbowItem`, `RangedValues` (the numbers), `Shot` (what an arrow remembers), `ShotDamage` (its damage at the impact), `RangedAbilities` (the set abilities on arrows, the Ender Arrow), `ArrowMotion` (the payload for fast arrows).
+- **Perks:** `evolution/perk/BowPerks` and `CrossbowPerks`, two kinds and 16 perks more (72 in nine kinds). `Hooks` got `shot` and `arrowSpeed`, `Build` got `of(player, source)` and `own`.
+- **The mod's fourth mixin,** `mixin/CrossbowChargeMixin`: how long a crossbow loads.
+- **The look:** `tools/art/weapons3d/` writes 450 geometry files, 50 textures and 90 icon files; `client/RangedLook` (draw and load states, zoom, the hands), `client/WeaponGlow` (the render type of what glows), `client/SkyRenderer` (the star skies under a shader pack).
+- **Data:** the loot condition `not_a_shot`, the enchantment tag `exclusive_set/celestial_bane`, the attachments `shot` (saved with the arrow), `shot_stack` and `arrow_flew` (not saved).
+- **The network protocol** went from 9 to 10 with `arrow_motion`: client and server need the same preview.
+
+### The decisions and their numbers
+
+**Items.**
+
+- **Damage of a full shot:** the set's sword at the same stage ×1.45 for an arrow (a half up), ×2 for a bolt.
+
+  | Set | Arrow, I to V | Bolt, I to V |
+  |---|---|---|
+  | Titan | 13, 15, 16, 17, 19 | 18, 20, 22, 24, 26 |
+  | Imperial | 15, 16, 17, 20, 23 | 20, 22, 24, 28, 32 |
+  | Stellar | 16, 17, 19, 22, 23 | 22, 24, 26, 30, 32 |
+  | Void | 17, 19, 20, 23, 25 | 24, 26, 28, 32, 34 |
+  | Ascendant | 20, 22, 23, 25, 26 | 28, 30, 32, 34, 36 |
+- **A fixed number:** no random crit, no loss over distance, none more for a faster arrow. Rounded once, at least 1. A bow drawn in part deals vanilla's share of it.
+- **Draw 20 ticks, load 30** (vanilla's crossbow 25); Quick Charge I, II, III: 27, 25, 22. The mod's bonuses to attack speed count: in the Ascendant armour 16 and 24. The shortest load is 17 (with Quick Charge III and Quick Crank).
+- **Walking while drawing a bow:** 60 % of the speed in every direction (vanilla 20 %). Loading a crossbow: vanilla's 20 %.
+- **The gap** between two bolts of loaded crossbows: 15 ticks for a player, whichever of ours they carry.
+- **A bolt deals 75 % to a player.** An arrow deals its full damage.
+- **Power** is +1 a level. **Every other damage enchantment** is what it adds to a sword's hit, by the same ×1.45 and ×2 (Celestial Bane V: +18 and +25). Celestial Bane and Power exclude each other.
+- **The mod's bonuses to attack damage** count: a flat one by the same factors (the Ascendant set's +6), a percentage as it is (a constellation's +5 %). Strength does not, as in vanilla.
+- **Multishot's outer bolts** deal the full damage, but call no ability, perk or power that waits for a main target.
+- **Only a player's arrow is a shot.** A mob's deals vanilla's damage. One that sticks, bounces off or gets another owner is vanilla's from then on.
+- **A raised ward** sends an arrow back at vanilla's damage and at most 3.15 blocks a tick.
+- **Wear:** the bows and crossbows wear as vanilla's do; the Ascendant ones never. The older gear made at a station still does not (whether it shall is open).
+- **Repair:** the grid and the grindstone refuse a piece with an element or resonance, the anvil an evolved one in its right slot ("Changed for existing gear" of C2).
+- **A rocket already loaded** in the vanilla crossbow is shot once after the Titan Forge; ours load none.
+
+**Set abilities,** the sword's values of the stage unless a number says otherwise.
+
+- **Titan:** Frost slows for 60 to 140 ticks. Tide deals +2 to a wet target and pushes. Storm arcs in 20 % of the hits, to 2 to 6 targets for 30 to 70 %. Magma burns for 4 to 12 s.
+- **Imperial, the Ender Arrow:** a full shot reaches 24, 32, 40, 48, 56 blocks at once, every 160, 140, 120, 100, 85 ticks. The timer is its own, not the Ender Strike's.
+- **Stellar, the falling star:** every full shot's hit, at most one in 60 ticks (one timer with the sword's), 4 to 12 damage within 2 blocks, at night or in the Fallen Stars.
+- **Void:** ignores 20, 30, 40, 45, 50 % of the armour; heals half of the sword's 5, 8, 12, 14, 16 % of the damage, since an archer stands in safety.
+- **Ascendant:** Frost, Magma, the Ender Arrow, the star at any time of day, and Void.
+
+**Perks** (`PerkValues`; the +30 % cap against a boss and a player covers all of them).
+
+| Stage | Bow A | Bow B | Crossbow A | Crossbow B |
+|---|---|---|---|---|
+| II | Taut String: +5 % | Light Step: full walking speed while drawing | Heavy Bolt: +5 % | Quick Crank: loads 5 % faster, at least a tick |
+| III | Eagle Eye: +1 % a block, at most +15 % | Swift Escape: +15 % speed for 40 ticks | Armor Piercer: ignores 10 % of the armour | Nail Bolt: 20 ticks, the same monster every 100 |
+| IV | Volley: every 4th full shot two more arrows, 10 degrees to each side, 50 % each | Gale Arrow: ×1.5 speed | Blast Bolt: 35 % within 2.5 blocks | Running Reload: full walking speed while loading |
+| V | Comet Arrow: every 5th full hit 60 % within 3 blocks | Skyhunter: 80 % less gravity for up to 40 ticks | Siege Bolt: +25 % sneaking | Cover: 20 % less damage while loading |
+
+- **The share of a burst** (Comet Arrow, Blast Bolt) is of the weapon's damage, not of the hit's.
+- **The hit that nails** does not push the monster it nails: neither its knockback, nor a Tide splitter, nor the falling star it calls. Any other hit or star does, and the star pushes everybody else. A monster that flies is pushed as always, and a boss, a realm seal or a player is never nailed.
+- **Cover** adds up with the other wards.
+
+**Sockets.**
+
+- **C2's values, stacking and caps** hold for arrows. One main target a shot: the first creature its own arrow hurts.
+- **The Ender Colossus's splitter** gives a bow or crossbow +10 % arrow speed a copy instead of reach.
+- **The Tide splitter** on a player adds its 0.3 a copy inside the arrow's own knockback, less for Punch.
+- **From the off hand** the armour's perks and powers act, the weapon's own do not.
+- **Headhunter and lifesteal** do not count for arrows: every full shot would be a crit, and an archer stands in safety.
+- **A punch with a bow or crossbow** counts for no weapon.
+
+**Resonance and gear score.**
+
+- **A kill feeds the very stack that shot,** else its best match: main hand, off hand, inventory. What the arrow set off counts as its kill. A boss's kill feeds the held weapon.
+- **The gear score** counts a bow or crossbow on the hotbar or in the off hand with what it deals a second at stage I, without perks and sockets.
+
+**The look.**
+
+- **Budget** of a state, body and glow together: 125 elements and 650 faces (stages I to IV), 140 and 720 (V).
+- **Cost:** 2.2 MB in the jar, about 52 MB of memory, under 2 ms a frame with twenty stage V crossbows in view.
+- **The glow under a shader pack:** the pack's entity shader and, over it, its emissive one at 35 %. By day the elements can be told apart, at night they still glow.
+- **The star field** is left out under packs that would paint it solid (Known limits).
+
+*Two results are still to come here:* whether the armour's and the bosses' glow gets the same 35 % under a pack (being tried), and the bows' and crossbows' scenes for the gallery (being made; showcase classes only).
+
 ### The ranged bench
 
 How fast the bow and the crossbow of a set kill a boss beside the set's sword (`RangedBenchTests`, in `BossBench`'s fights):
@@ -5377,6 +5459,18 @@ How fast the bow and the crossbow of a set kill a boss beside the set's sword (`
   fights, over four servers), twice with the old code and twice with the new: the two old runs agree with each other in 1087
   fights to the last field, an old one with a new one in 1079 to 1094, the two new ones in 1074. What differs is what differs
   between two runs of the same code ("Repeatability").
+
+**For whom the numbers hold.** The share depends on the sword it is set against:
+
+| Against a sword that | Bow | Crossbow |
+|---|---|---|
+| never crits (what the goals of spec §7.2 mean), mean over the set's own armour | **91 %** | **94 %** |
+| crits on 30 % of its hits, the same rows | **77 %** | **79 %** |
+| never crits and has the perks Edge and Keen Edge, the highest row without enchantments (Frost Titan V, build) | 98.5 % | **113 %** |
+
+- A real sword player lands between the first two lines: some of the swings are jump crits, never all.
+- The third line is a sword built for crits that lands none: Keen Edge gives nothing to a plain hit. The same rows with it: crossbow 113 % (Frost Titan), 111 % (Ender Colossus), 87 % (Void Sovereign); with enchantments 119 %, 107 % and 94 %. The bench's sword has the perks that are worth most to it, Flow and Bleed, and against that one the crossbow's highest rows are 104 % and, with enchantments, 110 %.
+- So in these fights the crossbow is never ahead of the best sword build by more than a tenth, and a sword with 30 % crits is ahead of both weapons in every row.
 
 **Setup.**
 
@@ -5493,7 +5587,8 @@ nothing: they meet it in the hurt cooldown of the shot's own.
 - **The bench's sword** swings every 13 ticks, a real player's every 12: against that one every share without a speed bonus is about a
   thirteenth lower. A sword player also has to leave the boss for its attacks, which an archer need not. Neither is in the numbers.
 - **The falling star** of an Ascendant weapon comes with a full shot, but with a sword only from a critical hit. So the
-  Ascendant rows give the bow and the crossbow their stars and the sword none, not even in the column with crits.
+  Ascendant rows give the bow and the crossbow their stars and the sword none, not even in the column with crits. A Stellar
+  weapon's star needs the night and stands in no row.
 - **The safety net** holds back a part of the boss's health where the gear is far above its boss (*Held back*). It slows the fastest weapon most, so
   those shares lie nearer to 100 % than the weapons do.
 - **Far fights are not measured.** Beyond 12 blocks a boss closes in or raises its ward, at most 60 of every 260 ticks, so an
@@ -5503,3 +5598,43 @@ nothing: they meet it in the hurt cooldown of the shot's own.
   sword does with a jump crit. Without a build it leaves 0.9 health.
 - **Damage enchantments of other mods that roll a random number** are rolled more than once for a shot: `ShotDamage` asks for
   what they add, then vanilla's arrow does. The hit can come out a little beside the number the first roll gave.
+- **A nailed monster's mount** walks on, and carries its nailed rider with it: the nail holds the one the bolt hit.
+- **A bolt faster than 3.9 blocks a tick that pierces somebody** flies on more slowly on the client's screen than on the server, since vanilla cuts its motion again there. What it hits is the server's.
+- **If the shooter is in another dimension** when the arrow hits, only Frost and Magma act: no arc, healing, push or star.
+- **After a restart** an arrow still in the air no longer knows its very stack; the best match gets the resonance.
+- **Under a shader pack** (Iris 1.8.12 on 1.21.1; the weapons seen with BSL, Complementary and E-LITE, the star field with thirteen packs):
+  - Up to Iris 1.8.8, and with Oculus by its code, the glow is one pass instead of two: it glows, but by day a free-standing crystal takes on the colour of what is behind it.
+  - E-LITE ignores the 35 %: glowing parts are white there. The Ascendant crossbow stays pale by day under BSL, as its texture is nearly white.
+  - No star field with Solas, Prismarine, UShader, iterationT and Erbium, which paint their own sky; with Solas, UShader and Erbium no constellations either. Seraphic and Skygleam turn the pink nebula red.
+  - The Abyss is nearly black under Complementary, as it was before D1.
+  - Under BSL rain and blizzard (boss effects) are faint at night, and the orange warning cone looks yellow.
+
+### Tests
+
+| Class | Batch | Tests |
+|---|---|---|
+| `RangedItemTests` | `d1_items` | 15 |
+| `ShotTests` | `d1_shot`, `d1_shot_boss` | 25 |
+| `ShotEnchantTests` | `d1_enchant`, `d1_enchant_boss` | 7 |
+| `RangedAbilityTests` | `d1_abilities`, `d1_abilities_allies`, `d1_abilities_boss` | 32 |
+| `RangedBuildTests` | `d1_build`, `d1_build_boss` | 16 |
+| `BowPerkTests` | `d1_bow`, `d1_bow_boss` | 20 |
+| `CrossbowPerkTests` | `d1_crossbow`, `d1_crossbow_boss` | 15 |
+| `RangedTextTests` | `d1_text` | 9 |
+| `RangedBenchTests` | `d1_ranged_bench` | 3 |
+| `WeaponLookTests` | the armour looks' batch | 5 (4 new) |
+| `BuildTableTests` | `c2_table` | 3 (1 new) |
+
+147 new tests: the suite went from 2090 to 2237. The bench grew by 30 (143 to 173), outside the suite.
+
+- **Changed, of other parts:** `VoidSovereignTests.wraithLeavesWithoutItsSovereign` waits until the chunks round the Sovereign have loaded their entities. A wraith waits up to five checks for that, and the test grid loads them in wall-clock time; the test had counted ticks and failed now and then.
+
+### Notes for D2, D3 and E
+
+- **D2 (3D models for the other weapons):** the toolkit still has places that know bows and crossbows only: `WeaponLookTests.shown`, the tint in `WeaponsClient.colors` (a crystal instead of a gem for every 3D weapon), the state lists of `ItemModelGen.ranged`, `elkit.first_person`, `VANILLA` in `build.py`.
+- **D3 (shield, relics):** `Build.SLOTS` is still the four armour slots and the main hand. The off hand counts for a bow's shot only through `Shot.mainHand`.
+- **E (the ports):** `docs/ports/PORTING.md`, "2.0: D1".
+
+### Runs
+
+- **The full suite:** 2237 of 2237, in parts (8 servers at once). `runData` leaves the tree clean. The three runs in a row, the preview and the start with the finished jar come at the end of D1.
