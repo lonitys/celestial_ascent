@@ -5429,6 +5429,10 @@ Paths are under `src/main/java/com/celestialascent/` unless they name another ro
 - **A kill feeds the very stack that shot,** else its best match: main hand, off hand, inventory. What the arrow set off counts as its kill. A boss's kill feeds the held weapon.
 - **The gear score** counts a bow or crossbow on the hotbar or in the off hand with what it deals a second at stage I, without perks and sockets.
 
+**Changed for the older parts.**
+
+- **The First Ascendant's riposte** answers who strikes him in its 30 ticks. It still refuses every hit of a player, but no longer answers what an earlier one left behind: a falling star (a weapon's or the Stellar armour's), Bleed and every other side hit, Thorns. A projectile counts by when it was loosed, not by when it lands, so an archer has the same 8 ticks to stop as a swordsman. Everything else is a blow: a mace, another mod's weapon or spell, the player's own ability.
+
 **The look.**
 
 - **Budget** of a state, body and glow together: 125 elements and 650 faces (stages I to IV), 140 and 720 (V).
@@ -5626,8 +5630,9 @@ nothing: they meet it in the hurt cooldown of the shot's own.
 | `RangedBenchTests` | `d1_ranged_bench` | 3 |
 | `WeaponLookTests` | the armour looks' batch | 5 (4 new) |
 | `BuildTableTests` | `c2_table` | 3 (1 new) |
+| `RiposteTests` | `b3a_kit` | 7 |
 
-148 new tests: the suite went from 2090 to 2238. The bench grew by 30 (143 to 173), outside the suite.
+155 new tests: the suite went from 2090 to 2245. The bench grew by 30 (143 to 173), outside the suite.
 
 - **Changed, of other parts:** `VoidSovereignTests.wraithLeavesWithoutItsSovereign` waits until the chunks round the Sovereign have loaded their entities. A wraith waits up to five checks for that, and the test grid loads them in wall-clock time; the test had counted ticks and failed now and then.
 
@@ -5639,4 +5644,4 @@ nothing: they meet it in the hurt cooldown of the shot's own.
 
 ### Runs
 
-- **The full suite:** 2238 of 2238, in parts (8 servers at once). `runData` leaves the tree clean. The three runs in a row, the preview and the start with the finished jar come at the end of D1.
+- **The full suite:** 2245 of 2245, in parts (8 servers at once). `runData` leaves the tree clean. The three runs in a row, the preview and the start with the finished jar come at the end of D1.

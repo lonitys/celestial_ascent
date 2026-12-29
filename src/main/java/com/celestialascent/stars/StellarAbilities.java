@@ -14,6 +14,7 @@ import com.celestialascent.core.Fx2;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.Travel;
 import com.celestialascent.effects.GroundedEffect;
+import com.celestialascent.evolution.build.SideHits;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -195,7 +196,7 @@ public class StellarAbilities implements ArmorAbility {
         Fx.fall(level, at, Stars.STAR_CRYSTAL.get().defaultBlockState(), 1.0f, 12f, 10);
         Scheduler.later(level, 10, () -> {
             if (!attacker.isAlive()) return;
-            attacker.hurt(p.damageSources().indirectMagic(p, p), 8);
+            attacker.hurt(SideHits.star(p), 8);
             level.sendParticles(ParticleTypes.WAX_ON, at.x, at.y + 1, at.z, 25, 0.5, 0.6, 0.5, 0.3);
             level.playSound(null, attacker.blockPosition(), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.PLAYERS, 1f, 1.2f);
         });

@@ -8,6 +8,7 @@ import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.Travel;
 import com.celestialascent.evolution.Resonance;
+import com.celestialascent.evolution.build.SideHits;
 import com.celestialascent.evolution.perk.CrossbowPerks;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
@@ -264,7 +265,7 @@ public final class WeaponAbilities {
             AABB box = new AABB(at, at).inflate(STAR_RADIUS + 1);
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof Player) && !p.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e))) {
                 if (e.position().distanceTo(at) > STAR_RADIUS + e.getBbWidth() / 2) continue;
-                Runnable strike = () -> e.hurt(p.damageSources().indirectMagic(p, p), damage);
+                Runnable strike = () -> e.hurt(SideHits.star(p), damage);
                 if (e == hit) CrossbowPerks.ownStar(e, called, strike);
                 else strike.run();
             }
