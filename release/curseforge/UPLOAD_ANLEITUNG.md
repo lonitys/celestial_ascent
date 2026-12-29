@@ -127,7 +127,7 @@ Jede Änderung wird zuerst in der Hauptversion (NeoForge 1.21.1) gemacht und get
 Hochladen geht dann automatisch, alle 21 Dateien mit einem Befehl:
 
 Einmalig: API-Token im Author-Portal unter **API Tokens** erstellen und in
-`C:\Users\thesk\.gradle\gradle.properties` als `curseforge_token=…` speichern. Die Project ID steht in `upload.json`.
+`%USERPROFILE%\.gradle\gradle.properties` als `curseforge_token=…` speichern. Die Project ID steht in `upload.json`.
 
 Für jede neue Version:
 

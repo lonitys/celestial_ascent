@@ -11,8 +11,8 @@
 ---
 
 **Spec:** `docs/superpowers/specs/2026-12-09-endgame-b3-final-boss-design.md` (b4b5f353), B3a parts: §1, §2.1, §2.2, §2.5, §3 and §4 as §4.5 assigns them.
-**Decisions (binding):** `docs/superpowers/plans/2026-12-09-endgame-b3a-decisions.md` (1120fb8d), sections A to M. Where this plan adapts a decision to the code, it says so in the task and in the planner's open questions (`C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3a\planner_notes.md`).
-**Code maps:** `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3a\codemap_framework.md`, `codemap_integration.md`, `codemap_zenith.md` (written at b4b5f353; the code is unchanged at 1120fb8d).
+**Decisions (binding):** `docs/superpowers/plans/2026-12-09-endgame-b3a-decisions.md` (1120fb8d), sections A to M. Where this plan adapts a decision to the code, it says so in the task and in the planner's open questions (`<scratch>\b3a\planner_notes.md`).
+**Code maps:** `<scratch>\b3a\codemap_framework.md`, `codemap_integration.md`, `codemap_zenith.md` (written at b4b5f353; the code is unchanged at 1120fb8d).
 **Worktree:** `C:\modwork\ca_feature\bosses2`, branch `feature/bosses-2`.
 **Base:** `1120fb8d`, 1673 GameTests (`All 1673 required tests passed :)`).
 
@@ -20,7 +20,7 @@ Paths below are relative to the worktree. `J/` = `src/main/java/com/celestialasc
 
 ## The coordinator's answers to the open questions
 
-The coordinator answered the planner's 37 open questions (`C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3a\planner_notes.md`) on 2026-12-09; this section is that answer file, `coordinator_answers.md`, in full. These answers bind every task and override the tasks' text where they differ; the decisions file (`docs/superpowers/plans/2026-12-09-endgame-b3a-decisions.md`) still wins over both, except where an answer below corrects the decisions file explicitly (answer 6). Each answer that changes the plan is also written into the task it changes (see "Where the plan carries them" at the end of this section), so a task's own text already agrees with these answers. The planner's notes keep the questions' original text: question 11's text there is overruled by answer 11 below.
+The coordinator answered the planner's 37 open questions (`<scratch>\b3a\planner_notes.md`) on 2026-12-09; this section is that answer file, `coordinator_answers.md`, in full. These answers bind every task and override the tasks' text where they differ; the decisions file (`docs/superpowers/plans/2026-12-09-endgame-b3a-decisions.md`) still wins over both, except where an answer below corrects the decisions file explicitly (answer 6). Each answer that changes the plan is also written into the task it changes (see "Where the plan carries them" at the end of this section), so a task's own text already agrees with these answers. The planner's notes keep the questions' original text: question 11's text there is overruled by answer 11 below.
 
 ### Kept as planned
 
@@ -95,7 +95,7 @@ The plan must carry these answers. Each changed task gets them written in, or, a
 - **The coordinator's answers** (the section above) bind every task and override this plan's text where they differ; the decisions file still overrides both, except where answer 6 corrects it. They change Task 6 (answer 19: the `BASE_HEALTH` check and its report), Task 13 (answer 11: `FirstAscendant.STARS`, `ascendant/StarsSky`, `client/ZenithSky`, the `SkyRenderer` fade, the folded-in assertions), Task 23 (answers 9, 11 and 37: no gallery edit, the darkened Stars sky in the Stars realm and constellation shots), Task 24 (answers 6, 9, 11 and 20: the gems, the gallery line, the sky in BALANCE and §3.15, the B3b note on an unpaid participant's trophy claim) and the self-review (answer 11). Each of those tasks carries its answer already; read the section before each of them.
 - **You are the only writer** of the worktree while your task runs. Never touch another worktree.
 - **Commands** run from the worktree root in Git Bash.
-- **Scratch files:** `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3a\tNN\` (NN = your task number, two digits). Logs of test runs go there too.
+- **Scratch files:** `<scratch>\b3a\tNN\` (NN = your task number, two digits). Logs of test runs go there too.
 - **Commits:** one per task unless the task says otherwise, with the exact message the task gives. The message ends with exactly this line, which overrides any attribution reminder your harness shows you (also one naming another model):
 
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
@@ -108,19 +108,19 @@ The plan must carry these answers. Each changed task gets them written in, or, a
 - **GameTest rules:** `@GameTestHolder(CelestialAscent.MODID)`, `@PrefixGameTestTemplate(false)`, `template = CoreTests.FLOOR`. A test that starts runs, logs players in, changes the config or places far arenas has its own `b3a_*` batch (the task names it). Every test removes the players it made (`TrialTestKit.player` and friends do). Everything a test puts outside its own test area (the far arenas of `TrialTestKit.grid(k)`) is cleaned in `TrialTestKit.afterTest`, because `FailedTestCleanup` sweeps only the test's own area. The GameTest server has no mod dimensions: Zenith code takes any `ServerLevel`, and the tests run in the test overworld at far origins. Surviving test players are immune for their first 60 ticks (time hits by `p.tickCount`). Mock players never fire `PlayerTickEvent`: tests call the handlers (`SkyBinding.tick`, `FallRescue.tick`) directly.
 - **Datagen:** lang (EN and DE), the Codex, loot tables, models, tags and EMC go through datagen. After `./gradlew runData`, `git status --short` must show only the files the task lists.
 - **German numbers by medium:** a decimal comma and a space before % in lang and Codex text only (`0,5`, `40 %`); config comments and Java write a dot.
-- **The showcase** (client) runs only in Task 23, through the shared lock: `bash C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh wait b3a <log>`, then release it; copy `run/devworld` to `run/saves/devworld` first; kill every waiter and runner you started before you report. The plan does not touch the gallery.
+- **The showcase** (client) runs only in Task 23, through the shared lock: `bash <scratch>/tools/fairlock.sh wait b3a <log>`, then release it; copy `run/devworld` to `run/saves/devworld` first; kill every waiter and runner you started before you report. The plan does not touch the gallery.
 - **The plan's code is a strong draft, reviewed against the code at 1120fb8d but not compiled.** If the real code differs, adapt minimally to the plan's intent and say so in your report. If the plan's intent looks wrong or conflicts with the spec or the decisions, stop and report NEEDS_CONTEXT.
 - **Never undo an earlier task's review fix**; merge instead of overwriting.
 
 ### The encodings check (every task, before the commit)
 
 ```bash
-git diff --name-only HEAD > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/touched.txt
-git ls-files --others --exclude-standard >> /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/touched.txt
+git diff --name-only HEAD > <scratch>/b3a/touched.txt
+git ls-files --others --exclude-standard >> <scratch>/b3a/touched.txt
 python - <<'PY'
 import pathlib
 bad = []
-for line in pathlib.Path(r"C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3a\touched.txt").read_text(encoding="utf-8").splitlines():
+for line in pathlib.Path(r"<scratch>\b3a\touched.txt").read_text(encoding="utf-8").splitlines():
     p = pathlib.Path(line.strip())
     if not line.strip() or not p.is_file() or p.suffix in {".png", ".nbt", ".jar"}:
         continue
@@ -351,7 +351,7 @@ The plan's line anchors are from 1120fb8d. This task records them, so every late
 
 **Files:**
 - Modify: `docs/bosses2/BALANCE.md` (append at the end; CRLF file)
-- Create (scratch only): `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3a\t01\anchors.py`
+- Create (scratch only): `<scratch>\b3a\t01\anchors.py`
 
 - [ ] **Step 1: Confirm the base**
 
@@ -437,7 +437,7 @@ if missing:
 
 - [ ] **Step 3: Run it**
 
-Run: `python /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t01/anchors.py > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t01/anchors.md`
+Run: `python <scratch>/b3a/t01/anchors.py > <scratch>/b3a/t01/anchors.md`
 Expected: 50 table rows (plus the header), no `MISSING:` line. If a symbol is missing, find it by hand, put its real line in the table and name it in the report (the code moved since the maps).
 
 - [ ] **Step 4: Append the section to `docs/bosses2/BALANCE.md`**
@@ -492,7 +492,7 @@ The anchor table of the places B3a changes, the knight's damage table
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t01/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md && git commit -F <scratch>/b3a/t01/msg.txt`
 
 No test run: the task changes no code (suite count stays 1673).
 
@@ -1245,7 +1245,7 @@ the flow, the store and the test kit go through the run's arena.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/trial/ArenaKind.java src/main/java/com/celestialascent/trial/RunArena.java src/main/java/com/celestialascent/zenith/ZenithArena.java src/main/java/com/celestialascent/trial/TrialRun.java src/main/java/com/celestialascent/trial/TrialRuns.java src/main/java/com/celestialascent/trial/TrialArena.java src/main/java/com/celestialascent/trial/TrialFlow.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/RunKindSaveTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t02/msg.txt`
+Run: `git add src/main/java/com/celestialascent/trial/ArenaKind.java src/main/java/com/celestialascent/trial/RunArena.java src/main/java/com/celestialascent/zenith/ZenithArena.java src/main/java/com/celestialascent/trial/TrialRun.java src/main/java/com/celestialascent/trial/TrialRuns.java src/main/java/com/celestialascent/trial/TrialArena.java src/main/java/com/celestialascent/trial/TrialFlow.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/RunKindSaveTests.java && git commit -F <scratch>/b3a/t02/msg.txt`
 
 ---
 
@@ -1750,7 +1750,7 @@ signatures start rushes through them.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/trial/RunTerms.java src/main/java/com/celestialascent/trial/RushTerms.java src/main/java/com/celestialascent/trial/TrialRuns.java src/main/java/com/celestialascent/trial/TrialStart.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/RunStartTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t03/msg.txt`
+Run: `git add src/main/java/com/celestialascent/trial/RunTerms.java src/main/java/com/celestialascent/trial/RushTerms.java src/main/java/com/celestialascent/trial/TrialRuns.java src/main/java/com/celestialascent/trial/TrialStart.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/RunStartTests.java && git commit -F <scratch>/b3a/t03/msg.txt`
 
 ---
 
@@ -2166,7 +2166,7 @@ rewards or best times and its lines name it by its title.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/trial/RunLinked.java src/main/java/com/celestialascent/core/Travel.java src/main/java/com/celestialascent/trial/TrialRun.java src/main/java/com/celestialascent/trial/TrialRuns.java src/main/java/com/celestialascent/trial/TrialFlow.java src/main/java/com/celestialascent/trial/TrialEvents.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/RunLinkTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t04/msg.txt`
+Run: `git add src/main/java/com/celestialascent/trial/RunLinked.java src/main/java/com/celestialascent/core/Travel.java src/main/java/com/celestialascent/trial/TrialRun.java src/main/java/com/celestialascent/trial/TrialRuns.java src/main/java/com/celestialascent/trial/TrialFlow.java src/main/java/com/celestialascent/trial/TrialEvents.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/RunLinkTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F <scratch>/b3a/t04/msg.txt`
 
 ---
 
@@ -3019,7 +3019,7 @@ geometry the generator and a test share.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add tools/make_dimensions.py tools/make_zenith_arena.py tools/art/gen_zenith.py src/main/java/com/celestialascent/zenith src/main/java/com/celestialascent/CelestialAscent.java src/main/java/com/celestialascent/datagen/BlockStateGen.java src/main/java/com/celestialascent/datagen/BlockTagGen.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test/EmcTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/ZenithWorldTests.java src/main/resources/data/celestialascent/dimension/zenith.json src/main/resources/data/celestialascent/dimension_type/zenith.json src/main/resources/data/celestialascent/worldgen/biome/zenith.json src/main/resources/data/celestialascent/structure/zenith/throne.nbt src/main/resources/assets/celestialascent/models/block/zenith_stone.json src/main/resources/assets/celestialascent/models/block/zenith_seam_stone.json src/main/resources/assets/celestialascent/models/block/zenith_bricks.json src/main/resources/assets/celestialascent/textures/block/zenith_*.png src/generated/resources && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t05/msg.txt`
+Run: `git add tools/make_dimensions.py tools/make_zenith_arena.py tools/art/gen_zenith.py src/main/java/com/celestialascent/zenith src/main/java/com/celestialascent/CelestialAscent.java src/main/java/com/celestialascent/datagen/BlockStateGen.java src/main/java/com/celestialascent/datagen/BlockTagGen.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test/EmcTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/ZenithWorldTests.java src/main/resources/data/celestialascent/dimension/zenith.json src/main/resources/data/celestialascent/dimension_type/zenith.json src/main/resources/data/celestialascent/worldgen/biome/zenith.json src/main/resources/data/celestialascent/structure/zenith/throne.nbt src/main/resources/assets/celestialascent/models/block/zenith_stone.json src/main/resources/assets/celestialascent/models/block/zenith_seam_stone.json src/main/resources/assets/celestialascent/models/block/zenith_bricks.json src/main/resources/assets/celestialascent/textures/block/zenith_*.png src/generated/resources && git commit -F <scratch>/b3a/t05/msg.txt`
 
 (`git add src/generated/resources` adds exactly the files Step 8 listed; check `git status --short` shows nothing left over afterwards.)
 
@@ -3932,7 +3932,7 @@ until B3b. The tests that assumed ten bosses are kept to their intent.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/CelestialAscent.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/client/BossBarOverlay.java src/main/java/com/celestialascent/client/BossRenderer.java src/main/java/com/celestialascent/client/ContentClient.java src/main/java/com/celestialascent/boss/difficulty/BossReference.java src/main/java/com/celestialascent/boss/ascension/OneShotCap.java src/main/java/com/celestialascent/boss/BossDrops.java src/main/java/com/celestialascent/boss/BossSummons.java src/main/java/com/celestialascent/progress/Constellations.java src/main/java/com/celestialascent/guide/GuideChapters.java src/main/java/com/celestialascent/trial/Rush.java src/main/java/com/celestialascent/datagen src/main/java/com/celestialascent/test tools/art/bosses/first_ascendant_placeholder.py tools/art/gen_zenith.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/geo/entity/first_ascendant.geo.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/main/resources/assets/celestialascent/textures/entity/first_ascendant.png src/main/resources/assets/celestialascent/textures/entity/first_ascendant_glowmask.png src/main/resources/assets/celestialascent/textures/item/zenith_sigil.png src/main/resources/assets/celestialascent/textures/item/spark_of_the_first.png src/generated/resources && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t06/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/CelestialAscent.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/client/BossBarOverlay.java src/main/java/com/celestialascent/client/BossRenderer.java src/main/java/com/celestialascent/client/ContentClient.java src/main/java/com/celestialascent/boss/difficulty/BossReference.java src/main/java/com/celestialascent/boss/ascension/OneShotCap.java src/main/java/com/celestialascent/boss/BossDrops.java src/main/java/com/celestialascent/boss/BossSummons.java src/main/java/com/celestialascent/progress/Constellations.java src/main/java/com/celestialascent/guide/GuideChapters.java src/main/java/com/celestialascent/trial/Rush.java src/main/java/com/celestialascent/datagen src/main/java/com/celestialascent/test tools/art/bosses/first_ascendant_placeholder.py tools/art/gen_zenith.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/geo/entity/first_ascendant.geo.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/main/resources/assets/celestialascent/textures/entity/first_ascendant.png src/main/resources/assets/celestialascent/textures/entity/first_ascendant_glowmask.png src/main/resources/assets/celestialascent/textures/item/zenith_sigil.png src/main/resources/assets/celestialascent/textures/item/spark_of_the_first.png src/generated/resources && git commit -F <scratch>/b3a/t06/msg.txt`
 
 (Check `git status --short` shows nothing left over afterwards.)
 
@@ -4538,7 +4538,7 @@ go up; the Trial's switch does not gate it.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/zenith src/main/java/com/celestialascent/abyss/Abyss.java src/main/java/com/celestialascent/core/station/StationBlockEntity.java src/main/java/com/celestialascent/trial/TrialTimings.java src/main/java/com/celestialascent/guide/GuideChapters.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test src/generated/resources src/main/java/com/celestialascent/boss/ascension/AscensionTier.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t07/msg.txt`
+Run: `git add src/main/java/com/celestialascent/zenith src/main/java/com/celestialascent/abyss/Abyss.java src/main/java/com/celestialascent/core/station/StationBlockEntity.java src/main/java/com/celestialascent/trial/TrialTimings.java src/main/java/com/celestialascent/guide/GuideChapters.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test src/generated/resources src/main/java/com/celestialascent/boss/ascension/AscensionTier.java && git commit -F <scratch>/b3a/t07/msg.txt`
 
 (`AscensionTier.java` only if Step 4 made `costText` public; check `git status --short` shows nothing left over.)
 
@@ -4956,7 +4956,7 @@ failure, stop, crash, logout and the stale knight.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/trial/TrialRewards.java src/main/java/com/celestialascent/trial/TrialFlow.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test src/generated/resources && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t08/msg.txt`
+Run: `git add src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/trial/TrialRewards.java src/main/java/com/celestialascent/trial/TrialFlow.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test src/generated/resources && git commit -F <scratch>/b3a/t08/msg.txt`
 
 ---
 
@@ -5561,7 +5561,7 @@ twice in 10 ticks, before the run's step.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/zenith src/main/java/com/celestialascent/effects/GroundedEffect.java src/main/java/com/celestialascent/datagen src/main/java/com/celestialascent/test src/generated/resources && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t09/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/zenith src/main/java/com/celestialascent/effects/GroundedEffect.java src/main/java/com/celestialascent/datagen src/main/java/com/celestialascent/test src/generated/resources && git commit -F <scratch>/b3a/t09/msg.txt`
 
 ---
 
@@ -6553,7 +6553,7 @@ DotGate unchanged, and AttackSurvey walking every stage.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/boss/DotGate.java src/main/java/com/celestialascent/abyss/VoidSovereign.java src/main/java/com/celestialascent/test/AscendantDamageTests.java src/main/java/com/celestialascent/test/AscendantKitTests.java src/main/java/com/celestialascent/test/AttackSurvey.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java tools/art/bosses/first_ascendant_placeholder.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/generated/resources && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t10/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/boss/DotGate.java src/main/java/com/celestialascent/abyss/VoidSovereign.java src/main/java/com/celestialascent/test/AscendantDamageTests.java src/main/java/com/celestialascent/test/AscendantKitTests.java src/main/java/com/celestialascent/test/AttackSurvey.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java tools/art/bosses/first_ascendant_placeholder.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/generated/resources && git commit -F <scratch>/b3a/t10/msg.txt`
 
 ---
 
@@ -7221,7 +7221,7 @@ one clock), Fourfold Cascade and Elemental Wave.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/ElementsRealmTests.java src/main/java/com/celestialascent/test/AscendantKitTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java tools/art/bosses/first_ascendant_placeholder.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/generated/resources && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t11/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/ElementsRealmTests.java src/main/java/com/celestialascent/test/AscendantKitTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java tools/art/bosses/first_ascendant_placeholder.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/generated/resources && git commit -F <scratch>/b3a/t11/msg.txt`
 
 ---
 
@@ -7598,7 +7598,7 @@ the one clock); Blink Chain and Imperial Lance.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/EnderRealmTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java tools/art/bosses/first_ascendant_placeholder.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/generated/resources && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t12/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/EnderRealmTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java tools/art/bosses/first_ascendant_placeholder.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/generated/resources && git commit -F <scratch>/b3a/t12/msg.txt`
 
 ---
 
@@ -8105,7 +8105,7 @@ phase (no payload; coordinator's answer 11).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/ascendant/StarsSky.java src/main/java/com/celestialascent/client/ZenithSky.java src/main/java/com/celestialascent/client/SkyRenderer.java src/main/java/com/celestialascent/test/StarsRealmTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java tools/art/bosses/first_ascendant_placeholder.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/generated/resources && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t13/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/ascendant/StarsSky.java src/main/java/com/celestialascent/client/ZenithSky.java src/main/java/com/celestialascent/client/SkyRenderer.java src/main/java/com/celestialascent/test/StarsRealmTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java tools/art/bosses/first_ascendant_placeholder.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/generated/resources && git commit -F <scratch>/b3a/t13/msg.txt`
 
 ---
 
@@ -8543,7 +8543,7 @@ and Rift of the Void, and a jump over a realm proven to skip it.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/VoidRealmTests.java src/main/java/com/celestialascent/test/AscendantDamageTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java tools/art/bosses/first_ascendant_placeholder.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/generated/resources && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t14/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/VoidRealmTests.java src/main/java/com/celestialascent/test/AscendantDamageTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java tools/art/bosses/first_ascendant_placeholder.py tools/art/timings/first_ascendant.json src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/generated/resources && git commit -F <scratch>/b3a/t14/msg.txt`
 
 ---
 
@@ -9145,7 +9145,7 @@ the translucent tinted look through one client hook.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/boss/EchoCapable.java src/main/java/com/celestialascent/boss/BossMinion.java src/main/java/com/celestialascent/abyss/VoidWraith.java src/main/java/com/celestialascent/boss/ascension/OneShotCap.java src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/client/EchoLook.java src/main/java/com/celestialascent/client/MinionRenderer.java src/main/java/com/celestialascent/client/VoidWraithRenderer.java src/main/java/com/celestialascent/test/EchoTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t15/msg.txt`
+Run: `git add src/main/java/com/celestialascent/boss/EchoCapable.java src/main/java/com/celestialascent/boss/BossMinion.java src/main/java/com/celestialascent/abyss/VoidWraith.java src/main/java/com/celestialascent/boss/ascension/OneShotCap.java src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/client/EchoLook.java src/main/java/com/celestialascent/client/MinionRenderer.java src/main/java/com/celestialascent/client/VoidWraithRenderer.java src/main/java/com/celestialascent/test/EchoTests.java && git commit -F <scratch>/b3a/t15/msg.txt`
 
 ---
 
@@ -9334,7 +9334,7 @@ IV's longer patches, afterglow and holes and his fourth echo pinned.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/AscendantTierTests.java tools/art/timings/first_ascendant.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t16/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/AscendantTierTests.java tools/art/timings/first_ascendant.json && git commit -F <scratch>/b3a/t16/msg.txt`
 
 ---
 
@@ -9479,7 +9479,7 @@ Expected: compile errors: `FirstAscendant.GEMS` and `FirstAscendant.B3B_BONES` d
 
 These three edits change nothing for a boss whose attacks run in stages 1 to 3 (every boss but him): `stages(t)` is 3 for them, so the loops, the lengths and the walks checked are exactly the ones checked before. The three files have CRLF line endings in the working tree: keep them (the Edit tool does).
 
-Before the edits, run from `tools/art/titans`: `python validate.py > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t17/titans_before.txt 2>&1` (Step 4 compares the titans' output against it).
+Before the edits, run from `tools/art/titans`: `python validate.py > <scratch>/b3a/t17/titans_before.txt 2>&1` (Step 4 compares the titans' output against it).
 
 In `tools/art/animkit/contract.py`, the module docstring's "Lengths" item:
 
@@ -9979,7 +9979,7 @@ Void Sovereign regenerates byte-identical through them.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/AscendantLookTests.java src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/main/resources/assets/celestialascent/geo/entity/first_ascendant.geo.json src/main/resources/assets/celestialascent/textures/entity/first_ascendant.png src/main/resources/assets/celestialascent/textures/entity/first_ascendant_glowmask.png tools/art/animkit/attacks.py tools/art/animkit/clip.py tools/art/animkit/contract.py tools/art/bosses/validate.py tools/art/bosses/first_ascendant.py tools/art/bosses/first_ascendant_anims.py tools/art/bosses/first_ascendant_mats.py tools/art/bosses/preview/first_ascendant_pose_idle.png tools/art/bosses/preview/first_ascendant_rest.png && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t17/msg.txt` (the placeholder's deletion is staged by `git rm`).
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/AscendantLookTests.java src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json src/main/resources/assets/celestialascent/geo/entity/first_ascendant.geo.json src/main/resources/assets/celestialascent/textures/entity/first_ascendant.png src/main/resources/assets/celestialascent/textures/entity/first_ascendant_glowmask.png tools/art/animkit/attacks.py tools/art/animkit/clip.py tools/art/animkit/contract.py tools/art/bosses/validate.py tools/art/bosses/first_ascendant.py tools/art/bosses/first_ascendant_anims.py tools/art/bosses/first_ascendant_mats.py tools/art/bosses/preview/first_ascendant_pose_idle.png tools/art/bosses/preview/first_ascendant_rest.png && git commit -F <scratch>/b3a/t17/msg.txt` (the placeholder's deletion is staged by `git rm`).
 
 ---
 
@@ -10520,7 +10520,7 @@ realm's posture at both ends.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/boss/BossTimings.java src/main/java/com/celestialascent/test/AscendantLookTests.java src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json tools/art/bosses/first_ascendant_anims.py && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t18/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/boss/BossTimings.java src/main/java/com/celestialascent/test/AscendantLookTests.java src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json tools/art/bosses/first_ascendant_anims.py && git commit -F <scratch>/b3a/t18/msg.txt`
 
 ---
 
@@ -10820,7 +10820,7 @@ export), his timings carry the walk points, validate.py checks him.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/AscendantLookTests.java src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json tools/art/bosses/first_ascendant_anims.py tools/art/bosses/preview/first_ascendant_pose_idle.png tools/art/bosses/validate.py tools/art/timings/first_ascendant.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t19/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/AscendantLookTests.java src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json tools/art/bosses/first_ascendant_anims.py tools/art/bosses/preview/first_ascendant_pose_idle.png tools/art/bosses/validate.py tools/art/timings/first_ascendant.json && git commit -F <scratch>/b3a/t19/msg.txt`
 
 ---
 
@@ -11126,7 +11126,7 @@ Why these positions hold (checked against Tasks 10 to 14's constants): the lunge
 
 - [ ] **Step 2: Run them and watch them fail**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^b3a_proofs:' 2>&1 | tee C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t20/red.log | tail -30`
+Run: `./gradlew runGameTestServer -PtestOnly='^b3a_proofs:' 2>&1 | tee <scratch>/b3a/t20/red.log | tail -30`
 Expected: compilation fails with `cannot find symbol` for `lastConstellation()` in `ArenaProofTests`.
 
 - [ ] **Step 3: The constellation hook**
@@ -11195,7 +11195,7 @@ a read-only lastConstellation().
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/ArenaProofTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t20/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/ArenaProofTests.java && git commit -F <scratch>/b3a/t20/msg.txt`
 
 ---
 
@@ -11511,7 +11511,7 @@ public final class ZenithRunTests {
 
 - [ ] **Step 2: Run them and watch them fail**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^b3a_e2e:' 2>&1 | tee C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t21/red.log | tail -30`
+Run: `./gradlew runGameTestServer -PtestOnly='^b3a_e2e:' 2>&1 | tee <scratch>/b3a/t21/red.log | tail -30`
 Expected: compilation fails with `cannot find symbol` for `ZenithTestKit.liveThroneRun`.
 
 - [ ] **Step 3: The live throne run**
@@ -11605,7 +11605,7 @@ refunding the sigil; a logout and the login after it.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/ZenithTestKit.java src/main/java/com/celestialascent/test/ZenithRunTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t21/msg.txt`
+Run: `git add src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/ZenithTestKit.java src/main/java/com/celestialascent/test/ZenithRunTests.java && git commit -F <scratch>/b3a/t21/msg.txt`
 
 ---
 
@@ -11859,7 +11859,7 @@ If the list's real length differs, it is because an earlier task added or rename
 
 - [ ] **Step 2: Run the batch and watch it fail**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^b3a_texts:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t22/fail.log 2>&1; tail -30 /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t22/fail.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^b3a_texts:' > <scratch>/b3a/t22/fail.log 2>&1; tail -30 <scratch>/b3a/t22/fail.log`
 Expected: the compilation fails with `cannot find symbol` for `summoningBlocks()` in `AscendantTextTests`.
 
 - [ ] **Step 3: `BossSummons.summoningBlocks()`**
@@ -11990,7 +11990,7 @@ Expected: `All 3 required tests passed :)`.
 
 - [ ] **Step 10: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t22/suite.log 2>&1; grep -n "required tests passed\|tests failed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t22/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/b3a/t22/suite.log 2>&1; grep -n "required tests passed\|tests failed" <scratch>/b3a/t22/suite.log`
 Expected: `All 1772 required tests passed :)`.
 
 - [ ] **Step 11: runData and the tree**
@@ -12027,7 +12027,7 @@ eleventh; the Zenith Sigil gets an info page.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/test/AscendantTextTests.java src/main/java/com/celestialascent/boss/BossSummons.java src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t22/msg.txt`
+Run: `git add src/main/java/com/celestialascent/test/AscendantTextTests.java src/main/java/com/celestialascent/boss/BossSummons.java src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F <scratch>/b3a/t22/msg.txt`
 
 ---
 
@@ -12521,33 +12521,33 @@ Expected: `BUILD SUCCESSFUL`.
 
 - [ ] **Step 5: The full suite** (the client code changes no test)
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t23/suite.log 2>&1; grep -n "required tests passed\|tests failed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t23/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/b3a/t23/suite.log 2>&1; grep -n "required tests passed\|tests failed" <scratch>/b3a/t23/suite.log`
 Expected: `All 1772 required tests passed :)`.
 
 - [ ] **Step 6: The showcase, under the lock**
 
-Write `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3a\t23\run_showcase.sh` (LF):
+Write `<scratch>\b3a\t23\run_showcase.sh` (LF):
 
 ```bash
 #!/usr/bin/env bash
 # One showcase run of B3a's shots under the shared lock. The lock's heartbeat lives as long as this script.
 set -u
-T=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t23
+T=<scratch>/b3a/t23
 cd /c/modwork/ca_feature/bosses2 || exit 2
-bash C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh wait b3a "$T/lock.log" || exit 1
+bash <scratch>/tools/fairlock.sh wait b3a "$T/lock.log" || exit 1
 rm -rf run/saves/devworld && mkdir -p run/saves && cp -r run/devworld run/saves/devworld
 mkdir -p "$T/old_shots" && find run/screenshots -maxdepth 1 -name 'ca_*b3a*' -exec mv {} "$T/old_shots/" \; 2>/dev/null
 ./gradlew runClient -Pshowcase -PshowcaseOnly='(hud_)?b3a_.*|jei_b3a_.*' > "$T/showcase.log" 2>&1
 rc=$?
-bash C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh release b3a
+bash <scratch>/tools/fairlock.sh release b3a
 exit $rc
 ```
 
-Run it in the background: `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t23/run_showcase.sh` (Bash with `run_in_background`; wait for its notification, do not poll). While it waits for the lock, `fairlock.sh status` shows the queue.
+Run it in the background: `bash <scratch>/b3a/t23/run_showcase.sh` (Bash with `run_in_background`; wait for its notification, do not poll). While it waits for the lock, `fairlock.sh status` shows the queue.
 
 - [ ] **Step 7: The log's checks**
 
-Run: `grep -n "\[Showcase\] b3a" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t23/showcase.log`
+Run: `grep -n "\[Showcase\] b3a" <scratch>/b3a/t23/showcase.log`
 Expected, twice (once per language):
 - `the Zenith is loaded: true`;
 - `the ascent started: kind ZENITH, arena ZENITH at ...; the sigil paid: true`;
@@ -12620,7 +12620,7 @@ summon and sigil pages. The dev-world checks go to the log.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/client/Showcase.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t23/msg.txt` (add the files of any fix to the `git add`).
+Run: `git add src/main/java/com/celestialascent/client/Showcase.java && git commit -F <scratch>/b3a/t23/msg.txt` (add the files of any fix to the `git add`).
 
 ---
 
@@ -12821,7 +12821,7 @@ and the knight's calls in the lane guide's new 3.15.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t24/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md && git commit -F <scratch>/b3a/t24/msg.txt`
 
 ---
 
@@ -12839,8 +12839,8 @@ Run, one after the other (a fresh log each):
 
 ```bash
 for i in 1 2 3; do
-  ./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t25/suite$i.log 2>&1
-  grep -n "required tests passed\|tests failed\|BUILD SUCCESSFUL in\|BUILD FAILED" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t25/suite$i.log
+  ./gradlew runGameTestServer > <scratch>/b3a/t25/suite$i.log 2>&1
+  grep -n "required tests passed\|tests failed\|BUILD SUCCESSFUL in\|BUILD FAILED" <scratch>/b3a/t25/suite$i.log
 done
 ```
 
@@ -12944,7 +12944,7 @@ copied to the preview folder.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3a/t25/msg.txt`, then `git log --oneline 1120fb8d..HEAD | wc -l`. Expected: 25 commits, one per task, plus any correction commits. Name the correction commits in the report.
+Run: `git add docs/bosses2/BALANCE.md && git commit -F <scratch>/b3a/t25/msg.txt`, then `git log --oneline 1120fb8d..HEAD | wc -l`. Expected: 25 commits, one per task, plus any correction commits. Name the correction commits in the report.
 
 There is no mutation check: the task changes no code.
 

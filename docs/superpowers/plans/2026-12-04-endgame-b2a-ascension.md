@@ -32,7 +32,7 @@
 - **Lang and the Codex go through datagen.** New English strings go into `datagen/LangGen.java` (method `ascension()`), German into `datagen/LangGenDe.java` (method `ascension()`), Codex text into `guide/GuideChapters.java` and `guide/GuideUi.java`. Then `./gradlew runData` and commit `src/generated/resources/assets/celestialascent/lang/en_us.json` and `de_de.json` (and every other generated file the task names). After `runData`, `git status --short` must show only the files the task meant to change.
 - **German numbers:** a decimal comma and a space before the percent sign ("1,5", "40 %"; in a lang or Codex string with arguments the percent sign is doubled: "40 %%"). Config comments write every value a person types into the TOML with a dot ("1.2"): a comma there is a TOML parse error.
 - **The plan's code is a strong draft, not gospel.** If the real code differs (a renamed symbol, a moved line, an API that does not exist in NeoForge 21.1.219), adapt minimally to the plan's intent and say so in your report. If the plan's intent looks wrong or conflicts with the spec, stop and report NEEDS_CONTEXT. Where the plan gives a whole method of a file an earlier task already changed, merge instead of overwriting; never undo an earlier review fix (`git log --oneline 72a74324..HEAD` lists them).
-- **Showcase (client) runs** only where a task says so: copy `run/devworld` to `run/saves/devworld` first, take the shared lock `bash C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh wait b2a <log>` before `runClient` and release it after; kill every waiter and runner you started before you report.
+- **Showcase (client) runs** only where a task says so: copy `run/devworld` to `run/saves/devworld` first, take the shared lock `bash <scratch>/tools/fairlock.sh wait b2a <log>` before `runClient` and release it after; kill every waiter and runner you started before you report.
 
 ---
 
@@ -7329,7 +7329,7 @@ Expected: `BUILD SUCCESSFUL`.
 
 ```bash
 rm -rf run/saves/devworld && mkdir -p run/saves && cp -r run/devworld run/saves/devworld
-F=C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh
+F=<scratch>/tools/fairlock.sh
 bash -c "bash $F wait b2a run/b2a_showcase_lock.log && ./gradlew runClient -Pshowcase -PshowcaseOnly='hud_b2a_.*'; bash $F release b2a"
 ```
 
@@ -7603,7 +7603,7 @@ Expected: `All 120 required tests passed :)` (B1's 60 fights and 10 surveys unch
 
 ```bash
 rm -rf run/saves/devworld && mkdir -p run/saves && cp -r run/devworld run/saves/devworld
-F=C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh
+F=<scratch>/tools/fairlock.sh
 bash -c "bash $F wait b2a run/b2a_showcase_lock.log && ./gradlew runClient -Pshowcase -PshowcaseOnly='hud_(b1|b2a|boss2_scene)_.*'; bash $F release b2a"
 ```
 
