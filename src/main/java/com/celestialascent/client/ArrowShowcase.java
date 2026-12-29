@@ -107,7 +107,7 @@ final class ArrowShowcase {
     }
 
     /** One full shot as the server runs it, with the Ender Arrow's timer run out. */
-    private static void shoot(ServerPlayer p, ItemStack s) {
+    static void shoot(ServerPlayer p, ItemStack s) {
         PlayerStamps.stampEverywhere(p, p.level().getGameTime() - 1000);
         s.use(p.serverLevel(), p, InteractionHand.MAIN_HAND);
         s.releaseUsing(p.serverLevel(), p, s.getUseDuration(p) - 40);

@@ -127,6 +127,14 @@ final class RuinTour {
 
     // ------------------------------------------------------------------ finding and framing
 
+    /** For the steps of other tours: to the ruin {@code key}, its tour's site {@code k}; its main arena's altar, or null. */
+    static BlockPos visit(ServerPlayer p, String key, int k) {
+        tour = TOURS.stream().filter(t -> t.key().equals(key)).findFirst().orElseThrow();
+        int[] origin = tour.plan().origins()[k];
+        find(p, origin[0], origin[1]);
+        return altar;
+    }
+
     private static void find(ServerPlayer p, int ox, int oz) {
         Showcase.cmd(p, "effect clear @s");
         Showcase.cmd(p, "time set 6000");
