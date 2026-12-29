@@ -10,6 +10,7 @@ import com.celestialascent.empire.Empire;
 import com.celestialascent.empire.SentinelConstruct;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.weapons.WeaponAbilities;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.ranged.RangedValues;
 import com.celestialascent.weapons.ranged.Shot;
@@ -409,6 +410,65 @@ public final class CrossbowPerkTests {
                 h.assertTrue(Math.abs(most[1][1] - most[1][0]) < 0.5 && most[1][1] > 3, "the next bolt throws both: " + all);
             } finally {
                 for (Husk e : pair) e.discard();
+                ShotTestKit.done(h, p);
+            }
+            h.succeed();
+        });
+    }
+
+    /**
+     * The falling star a bolt calls lands 10 ticks after it, as a hit of its own: it hurts the monster that very bolt nailed,
+     * and does not push it. It throws whoever stands beside, and a star some other hit called throws a nailed one as well,
+     * whether that hit came in the nail's tick or later.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = CROSSBOW)
+    public static void aNailedMonsterStandsUnderItsStar(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h);
+        ItemStack stars = ShotTests.weapon(SetId.ASCENDANT, WeaponKind.CROSSBOW, 5);
+        Perks.set(stars, PerkId.NAIL_BOLT.stage, PerkId.NAIL_BOLT.option);
+        // under its own bolt's star; under another one called in the same tick; under one called 3 ticks later; beside the first
+        Husk[] all = new Husk[4];
+        Vec3[] stood = new Vec3[4];
+        float[] left = new float[4];
+        double[] most = new double[4];
+        AbstractArrow[] shot = {null};
+        for (int i = 0; i < 4; i++) {
+            Vec3 at = i == 3 ? new Vec3(2.5, 2, 8) : new Vec3(2.5 + 5 * i, 2, 6.5);
+            all[i] = h.spawnWithNoFreeWill(EntityType.HUSK, at);
+            all[i].getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+            all[i].setHealth(1000);
+            stood[i] = h.absoluteVec(at);
+        }
+        h.runAfterDelay(10, () -> {
+            for (int i = 0; i < 3; i++) {
+                ShotTestKit.forget(p);
+                shot[0] = shoot(h, p, i == 0 ? stars : crossbow(PerkId.NAIL_BOLT));
+                ShotTestKit.damage(shot[0], all[i], FLIES);
+                h.assertTrue(all[i].getEffect(MobEffects.MOVEMENT_SLOWDOWN).getAmplifier() == 6, i + " is nailed");
+            }
+            WeaponAbilities.starfall(p, all[1].position(), 12);
+        });
+        h.runAfterDelay(13, () -> { // the star of a later full shot on it, without that shot's own push
+            ShotTestKit.forget(p);
+            WeaponAbilities.star(p, all[2], stars, shot[0]);
+        });
+        h.runAfterDelay(19, () -> {
+            for (int i = 0; i < 4; i++) {
+                left[i] = all[i].getHealth();
+                h.assertTrue(all[i].position().distanceTo(stood[i]) < 0.2, i + " stands before the star");
+            }
+        });
+        for (int t = 1; t <= 18; t++) h.runAfterDelay(10 + t, () -> {
+            for (int i = 0; i < 4; i++) most[i] = Math.max(most[i], all[i].position().distanceTo(stood[i]));
+        });
+        h.runAfterDelay(30, () -> {
+            try {
+                String moved = Arrays.toString(most);
+                for (int i = 0; i < 4; i++) h.assertTrue(all[i].getHealth() < left[i] - 5, i + ": a star has hurt it");
+                h.assertTrue(most[0] < 0.2, "the star of the bolt that nailed it leaves it where it is: " + moved);
+                for (int i = 1; i < 4; i++) h.assertTrue(most[i] > 0.5, i + " is thrown by a star that is not its own: " + moved);
+            } finally {
+                for (Husk e : all) e.discard();
                 ShotTestKit.done(h, p);
             }
             h.succeed();

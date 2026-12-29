@@ -8,6 +8,7 @@ import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.Travel;
 import com.celestialascent.evolution.Resonance;
+import com.celestialascent.evolution.perk.CrossbowPerks;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
 import com.celestialascent.weapons.ranged.RangedAbilities;
@@ -225,21 +226,21 @@ public final class WeaponAbilities {
         if (!e.isCriticalHit() || !(e.getEntity() instanceof ServerPlayer p) || !(e.getTarget() instanceof LivingEntity target)) return;
         ItemStack weapon = p.getMainHandItem();
         CelestialWeapon w = CelestialWeapon.of(weapon);
-        if (w != null && !w.kind().ranged()) star(p, target.position(), weapon, null); // a bow's stars are its arrows'
+        if (w != null && !w.kind().ranged()) star(p, target, weapon, null); // a bow's stars are its arrows'
     }
 
     /**
-     * The falling star of {@code weapon}, a sword's crit or a full shot's hit, onto {@code at}: if it has one, the night is
-     * there (never asked of an Ascendant one) and the player's last star, from whichever weapon, is {@link #STAR_COOLDOWN}
-     * ticks ago. {@code arrow}: the shot that calls it, or null.
+     * The falling star of {@code weapon}, a sword's crit or a full shot's hit on {@code target}, onto where that stands: if it
+     * has one, the night is there (never asked of an Ascendant one) and the player's last star, from whichever weapon, is
+     * {@link #STAR_COOLDOWN} ticks ago. {@code arrow}: the shot that calls it, or null.
      */
-    public static void star(ServerPlayer p, Vec3 at, ItemStack weapon, @Nullable AbstractArrow arrow) {
+    public static void star(ServerPlayer p, LivingEntity target, ItemStack weapon, @Nullable AbstractArrow arrow) {
         if (!has(weapon, Ability.FALLING_STAR)) return;
         if (CelestialWeapon.of(weapon).set() != SetId.ASCENDANT && !starrySky(p.level())) return;
         long now = p.level().getGameTime();
         if (!LAST_STAR.ready(p, now, STAR_COOLDOWN)) return;
         LAST_STAR.stamp(p, now);
-        starfall(p, at, starDamage(stage(weapon)), arrow);
+        starfall(p, target.position(), starDamage(stage(weapon)), arrow, arrow == null ? null : target);
     }
 
     public static boolean starrySky(Level level) {
@@ -248,18 +249,24 @@ public final class WeaponAbilities {
 
     /** A star crystal falls onto {@code at} and hurts everything but players within 2 blocks when it lands. */
     public static void starfall(ServerPlayer p, Vec3 at, float damage) {
-        starfall(p, at, damage, null);
+        starfall(p, at, damage, null, null);
     }
 
-    /** {@link #starfall(ServerPlayer, Vec3, float)}, called by {@code arrow} (or null): what it kills is the arrow's kill. */
-    private static void starfall(ServerPlayer p, Vec3 at, float damage, @Nullable AbstractArrow arrow) {
+    /**
+     * {@link #starfall(ServerPlayer, Vec3, float)}, called by {@code arrow} with its hit on {@code hit} (or both null): what it
+     * kills is the arrow's kill, and it does not push whom that hit has nailed (CrossbowPerks.ownStar).
+     */
+    private static void starfall(ServerPlayer p, Vec3 at, float damage, @Nullable AbstractArrow arrow, @Nullable LivingEntity hit) {
         ServerLevel level = p.serverLevel();
+        long called = level.getGameTime();
         Fx.fall(level, at, Stars.STAR_CRYSTAL.get().defaultBlockState(), 1.0f, 12f, 10);
         Scheduler.later(level, 10, () -> Resonance.byArrow(arrow, () -> {
             AABB box = new AABB(at, at).inflate(STAR_RADIUS + 1);
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof Player) && !p.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e))) {
                 if (e.position().distanceTo(at) > STAR_RADIUS + e.getBbWidth() / 2) continue;
-                e.hurt(p.damageSources().indirectMagic(p, p), damage);
+                Runnable strike = () -> e.hurt(p.damageSources().indirectMagic(p, p), damage);
+                if (e == hit) CrossbowPerks.ownStar(e, called, strike);
+                else strike.run();
             }
             level.playSound(null, BlockPos.containing(at), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.PLAYERS, 1.2f, 0.9f);
             level.playSound(null, BlockPos.containing(at), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 0.8f, 0.7f);

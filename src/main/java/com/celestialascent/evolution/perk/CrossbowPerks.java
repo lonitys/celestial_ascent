@@ -20,6 +20,7 @@ import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
 import net.neoforged.neoforge.event.entity.living.LivingEvent;
 import net.neoforged.neoforge.event.entity.living.LivingKnockBackEvent;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.EnumMap;
 import java.util.Map;
@@ -106,8 +107,8 @@ public final class CrossbowPerks {
      * Nails a monster that is no boss to the ground: Slowness VII and no jump for {@link PerkValues#NAIL_BOLT_TICKS} ticks, at
      * most once every {@link PerkValues#NAIL_BOLT_EVERY} on the same one, whoever shoots it: two archers hold it no longer than
      * one. A violet spot lies under one that stands, for as long. The bolt that nails it does not push it ({@link #nailedNow}),
-     * or it would spend half the time in the air. One that swims is only slowed, one that flies at most that, and it is pushed
-     * as ever; a leap that is no jump (a spider's) is not held.
+     * nor does the falling star that bolt calls ({@link #ownStar}), or it would spend half the time in the air. One that swims
+     * is only slowed, one that flies at most that, and it is pushed as ever; a leap that is no jump (a spider's) is not held.
      */
     private static void nail(ServerPlayer p, LivingEntity target) {
         long now = p.level().getGameTime();
@@ -125,13 +126,38 @@ public final class CrossbowPerks {
      * knockback nor what comes with it (WeaponPowers.tidePush). Never one that flies, which no nail holds.
      */
     public static boolean nailedNow(LivingEntity target) {
-        Long at = target.getExistingDataOrNull(NAILED);
-        return at != null && at == target.level().getGameTime() && !SafePush.flies(target);
+        return nailedAt(target, target.level().getGameTime());
     }
 
-    /** A creature's knockback (BuildEvents.knockback), which follows the damage in the same hurt: none from the hit that nails it. */
+    private static boolean nailedAt(LivingEntity target, long time) {
+        Long at = target.getExistingDataOrNull(NAILED);
+        return at != null && at == time && !SafePush.flies(target);
+    }
+
+    /** The nailed one that the falling star its own bolt called is hurting ({@link #ownStar}), or null. The server thread only. */
+    @Nullable
+    private static LivingEntity starred;
+
+    /**
+     * The falling star that a shot's hit on {@code target} called at game time {@code called} lands on that target:
+     * {@code hurt} hurts it. If that hit nailed it, the star is still the hit's and does not push it. Every other star does,
+     * and this one everybody else.
+     */
+    public static void ownStar(LivingEntity target, long called, Runnable hurt) {
+        starred = nailedAt(target, called) ? target : null;
+        try {
+            hurt.run();
+        } finally {
+            starred = null;
+        }
+    }
+
+    /**
+     * A creature's knockback (BuildEvents.knockback), which follows the damage in the same hurt: none from the hit that nails it,
+     * nor from that hit's own star.
+     */
     public static void knockback(LivingKnockBackEvent e) {
-        if (nailedNow(e.getEntity())) e.setCanceled(true);
+        if (e.getEntity() == starred || nailedNow(e.getEntity())) e.setCanceled(true);
     }
 
     /** A creature jumps from the ground (BuildEvents.jump): one that is nailed there does not get off it. */

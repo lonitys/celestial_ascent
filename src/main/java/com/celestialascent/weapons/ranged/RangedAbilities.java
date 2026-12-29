@@ -90,7 +90,7 @@ public final class RangedAbilities {
         Shot shot = Shot.of(arrow);
         if (shot == null || shot.extra()) return;
         if (abilities.contains(Ability.VOID) && e.getNewDamage() > 0) p.heal(e.getNewDamage() * voidHeal(WeaponAbilities.stage(weapon)));
-        if (shot.full()) WeaponAbilities.star(p, target.position(), weapon, arrow);
+        if (shot.full()) WeaponAbilities.star(p, target, weapon, arrow);
     }
 
     /**
