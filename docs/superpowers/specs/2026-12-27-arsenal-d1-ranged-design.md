@@ -154,7 +154,7 @@ A monster killed by an arrow feeds the very weapon that shot it. If that was mov
 - **The build** gets a ranged branch in `Build.hitOf`: worn armour plus the arrow's stack. It never reads the swing marks.
 - **Perks** in `evolution/perk/BowPerks` and `CrossbowPerks`. Two new hooks: `Hooks.shot` (a full shot has left the weapon) and `Hooks.arrowSpeed` (a factor on its speed).
 - **Fast arrows:** vanilla's packets cut an arrow's motion at 3.9 blocks a tick on each axis, and Gale Arrow or three Colossus splitters are faster. The payload `celestialascent:arrow_motion` tells the client the true motion (`ArrowMotion`; the network protocol is 10).
-- **The client:** the draw and load states of the models, field of view, the hidden other hand, the walking speed while drawing (`MovementInputUpdateEvent`). The load time has one source for item, first and third person: a small mixin at the return of `CrossbowItem.getChargeDuration`.
+- **The client:** the draw and load states of the models, field of view, the hidden other hand, the walking speed while drawing (`MovementInputUpdateEvent`). The load time has one source for item, first and third person: a small mixin at the return of `CrossbowItem.getChargeDuration`. A second one, at the return of `AbstractArrow.shotFromCrossbow`, makes vanilla's advancements for kills with a crossbow count our bolts.
 
 ### 7.2 Bench
 A ranged run beside the sword's on the bosses of three armour classes (a titan, the Ender Colossus, the Void Sovereign), at stages I and V, same armour, no crits, within 12 blocks:

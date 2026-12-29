@@ -90,7 +90,7 @@ Weapons **evolve** like armor (resonance from kills with the weapon in your main
 | Astral Seraph, Nebula Leviathan, Sun Herald | Imperial weapons | |
 | Void Sovereign | Stellar weapons | |
 
-Ascendant weapons do x1.25 against every boss. Only the main-hand melee hit counts, and the 8% single-hit cap still applies after the multipliers.
+Ascendant weapons do x1.25 against every boss. What counts is the weapon that dealt the hit: the main hand's in melee, or the bow or crossbow the arrow was shot from. The 8% single-hit cap still applies after the multipliers.
 
 **Enchantments** (treasure only: boss loot at 35% and the Relic Dealer): Celestial Bane I-V (+2.5 damage per level against bosses, the dragon and the wither), Stage Breaker I-III (+20/35/50% for 6/8/10 s after a boss changes stage), Starward I-IV (armor, 6% less boss damage per level, at most 40%), Resonance I-III (+25% resonance per level).
 

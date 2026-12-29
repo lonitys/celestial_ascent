@@ -1198,6 +1198,7 @@ one of the sword: with that weapon's damage, abilities, perks, sockets and reson
 | `weapons/BossCounters.weapon(source)` | the weapon of any hit: the main hand's of a melee hit, the arrow's own of a shot, else empty; empty for a punch with a bow too |
 | `evolution/Resonance` | `byArrow(arrow, hits)`: what `hits` kill is the arrow's kill; `keeping(later)`: the same for what comes ticks later |
 | `mixin/CrossbowChargeMixin` | how long a crossbow loads, for the item, the hand and the model alike (`RangedValues.chargeDuration`) |
+| `mixin/CrossbowShotMixin` | a bolt of ours came from a crossbow (`Shot.fromCrossbow`), so vanilla's advancements for kills with one count it |
 | `client/RangedLook`, `WeaponGlow` | the draw and load states of the models, the zoom, the hands; the render type of what glows |
 
 Rules:
@@ -1378,8 +1379,9 @@ Each with its reason. Breaking one is a review failure. "Rule 4.n" elsewhere in 
     `CelestialBoss` the factor is applied in `CelestialBoss.finalDamage`, after the armour, so a hit takes at most 1.3
     times the health, and never more than 8 % of the boss's maximum with it. Any other target gets it at HIGH
     (`BuildEvents.attackerBonus`). A multiplier of a part's own escapes these caps (spec §3.3).
-30. **A new mixin needs a coordinator decision** (C2). There are four: Hunter's Sight, Sure Footing's friction and
-    cobwebs, and how long a crossbow loads (D1's `CrossbowChargeMixin`). Each calls exactly one public static method, which the tests call directly. The config is
+30. **A new mixin needs a coordinator decision** (C2). There are five: Hunter's Sight, Sure Footing's friction and
+    cobwebs, and D1's two for the crossbows, how long one loads (`CrossbowChargeMixin`) and whether an arrow came from one
+    (`CrossbowShotMixin`). Each calls exactly one public static method, which the tests call directly. The config is
     `required: true`: a wrong injection point stops the game at its start, and no GameTest starts a client. So whoever
     touches a mixin, and every port, starts a real client once and searches its log for `Mixin apply failed` and
     `InvalidInjectionException`. This branch needs no refmap, as NeoForge 21.1 runs on Mojang's names; what each other

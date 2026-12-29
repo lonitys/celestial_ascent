@@ -14,6 +14,7 @@ import com.celestialascent.weapons.Weapons;
 import com.celestialascent.weapons.ranged.RangedValues;
 import com.celestialascent.weapons.ranged.Shot;
 import com.celestialascent.weapons.ranged.ShotDamage;
+import net.minecraft.advancements.AdvancementHolder;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
@@ -760,6 +761,28 @@ public final class ShotTests {
             }
             h.succeed();
         });
+    }
+
+    /** Vanilla's advancements for a kill with a crossbow (Who's the Pillager Now?) count a bolt of ours, and no arrow of a bow. */
+    @GameTest(template = CoreTests.FLOOR, batch = SHOT)
+    public static void aBoltsKillIsACrossbows(GameTestHelper h) {
+        AdvancementHolder earned = h.getLevel().getServer().getAdvancements().get(ResourceLocation.withDefaultNamespace("adventure/whos_the_pillager_now"));
+        for (SetId set : SetId.values()) for (WeaponKind kind : List.of(WeaponKind.CROSSBOW, WeaponKind.BOW)) {
+            ServerPlayer p = ShotTestKit.archer(h);
+            Pillager pillager = h.spawnWithNoFreeWill(EntityType.PILLAGER, new Vec3(7.5, 2, 8.5));
+            pillager.setHealth(1);
+            try {
+                AbstractArrow arrow = ShotTestKit.shoot(h, p, weapon(set, kind, 1));
+                CoreTests.eq(h, kind == WeaponKind.CROSSBOW, arrow.shotFromCrossbow(), set + " " + kind + ": shot from a crossbow");
+                ShotTestKit.hit(arrow, pillager, new Vec3(0, 0, 3));
+                h.assertFalse(pillager.isAlive(), set + " " + kind + ": the pillager is dead");
+                CoreTests.eq(h, kind == WeaponKind.CROSSBOW, p.getAdvancements().getOrStartProgress(earned).isDone(), set + " " + kind + ": Who's the Pillager Now?");
+            } finally {
+                pillager.discard();
+                ShotTestKit.done(h, p);
+            }
+        }
+        h.succeed();
     }
 
     /**

@@ -240,7 +240,16 @@ A bow drawn faster than in 20 ticks moves the first-person hand through `IClient
 
 ### Loading a crossbow
 
-The mod's fourth mixin, `CrossbowChargeMixin`, changes the return value of `CrossbowItem.getChargeDuration` and calls `RangedValues.chargeDuration`. What BALANCE's C2 notes say of mixins (refmap, registration, MixinExtras, starting a real client) holds for it. Before 1.21 the method is `getChargeDuration(ItemStack)` and does not know the shooter: there a load does not get the Ascendant armour's speed, unless the port finds the shooter another way. The numbers a test expects change with it.
+The mixin `CrossbowChargeMixin` changes the return value of `CrossbowItem.getChargeDuration` and calls `RangedValues.chargeDuration`. What BALANCE's C2 notes say of mixins (refmap, registration, MixinExtras, starting a real client) holds for it. Before 1.21 the method is `getChargeDuration(ItemStack)` and does not know the shooter: there a load does not get the Ascendant armour's speed, unless the port finds the shooter another way. The numbers a test expects change with it.
+
+### Vanilla's crossbow advancements
+
+The mixin `CrossbowShotMixin` makes `AbstractArrow.shotFromCrossbow` true for a bolt of ours (`Shot.fromCrossbow`), so "Who's the Pillager Now?", "Two Birds, One Arrow" and "Arbalistic" count it. Read from the vanilla classes of the targets:
+
+- **Before 1.21** (seen on 1.20.4) the arrow keeps this as a flag of its own, and vanilla's `CrossbowItem.getArrow` sets it for every arrow a crossbow makes. A port whose crossbow shoots through that code needs no mixin; one that makes the arrow itself calls `setShotFromCrossbow(true)`.
+- **From 1.21.3 on** the method is gone. The trigger is `killed_by_arrow`, it is given the arrow's weapon, and the three advancements ask for the item `minecraft:crossbow` in `fired_from_weapon`. There a port has to hand the trigger a vanilla crossbow for a bolt of ours, where `AbstractArrow.onHitEntity` calls it.
+
+`ShotTests.aBoltsKillIsACrossbows` shows whether it works. "Ol' Betsy" asks for vanilla's item on every version: a known limit.
 
 ### The network
 

@@ -5361,7 +5361,7 @@ Paths are under `src/main/java/com/celestialascent/` unless they name another ro
 
 - **The ten items,** `<set>_bow` and `<set>_crossbow` (25 weapons now): `weapons/ranged/` with `CelestialBowItem`, `CelestialCrossbowItem`, `RangedValues` (the numbers), `Shot` (what an arrow remembers), `ShotDamage` (its damage at the impact), `RangedAbilities` (the set abilities on arrows, the Ender Arrow), `ArrowMotion` (the payload for fast arrows).
 - **Perks:** `evolution/perk/BowPerks` and `CrossbowPerks`, two kinds and 16 perks more (72 in nine kinds). `Hooks` got `shot` and `arrowSpeed`, `Build` got `of(player, source)` and `own`.
-- **The mod's fourth mixin,** `mixin/CrossbowChargeMixin`: how long a crossbow loads.
+- **Two mixins more** (five now): `mixin/CrossbowChargeMixin`, how long a crossbow loads, and `mixin/CrossbowShotMixin`, that a bolt of ours came from a crossbow.
 - **The look:** `tools/art/weapons3d/` writes 450 geometry files, 50 textures and 90 icon files; `client/RangedLook` (draw and load states, zoom, the hands), `client/WeaponGlow` (the render type of what glows), `client/SkyRenderer` (the star skies under a shader pack).
 - **Data:** the loot condition `not_a_shot`, the enchantment tag `exclusive_set/celestial_bane`, the attachments `shot` (saved with the arrow), `shot_stack` and `arrow_flew` (not saved).
 - **The network protocol** went from 9 to 10 with `arrow_motion`: client and server need the same preview.
@@ -5391,6 +5391,7 @@ Paths are under `src/main/java/com/celestialascent/` unless they name another ro
 - **A raised ward** sends an arrow back at vanilla's damage and at most 3.15 blocks a tick.
 - **Wear:** the bows and crossbows wear as vanilla's do; the Ascendant ones never. The older gear made at a station still does not (whether it shall is open).
 - **Repair:** the grid and the grindstone refuse a piece with an element or resonance, the anvil an evolved one in its right slot ("Changed for existing gear" of C2).
+- **Vanilla's advancements** count them as a bow and a crossbow, those for kills with a crossbow too ("Who's the Pillager Now?", "Two Birds, One Arrow", "Arbalistic"). "Ol' Betsy" does not (known limits).
 - **A rocket already loaded** in the vanilla crossbow is shot once after the Titan Forge; ours load none.
 
 **Set abilities,** the sword's values of the stage unless a number says otherwise.
@@ -5598,6 +5599,7 @@ nothing: they meet it in the hurt cooldown of the shot's own.
   sword does with a jump crit. Without a build it leaves 0.9 health.
 - **Damage enchantments of other mods that roll a random number** are rolled more than once for a shot: `ShotDamage` asks for
   what they add, then vanilla's arrow does. The hit can come out a little beside the number the first roll gave.
+- **Vanilla's advancement "Ol' Betsy"** (shoot a crossbow) asks for vanilla's own crossbow, so ours do not earn it.
 - **A nailed monster's mount** walks on, and carries its nailed rider with it: the nail holds the one the bolt hit.
 - **A bolt faster than 3.9 blocks a tick that pierces somebody** flies on more slowly on the client's screen than on the server, since vanilla cuts its motion again there. What it hits is the server's.
 - **If the shooter is in another dimension** when the arrow hits, only Frost and Magma act: no arc, healing, push or star.
@@ -5614,7 +5616,7 @@ nothing: they meet it in the hurt cooldown of the shot's own.
 | Class | Batch | Tests |
 |---|---|---|
 | `RangedItemTests` | `d1_items` | 15 |
-| `ShotTests` | `d1_shot`, `d1_shot_boss` | 25 |
+| `ShotTests` | `d1_shot`, `d1_shot_boss` | 26 |
 | `ShotEnchantTests` | `d1_enchant`, `d1_enchant_boss` | 7 |
 | `RangedAbilityTests` | `d1_abilities`, `d1_abilities_allies`, `d1_abilities_boss` | 32 |
 | `RangedBuildTests` | `d1_build`, `d1_build_boss` | 16 |
@@ -5625,7 +5627,7 @@ nothing: they meet it in the hurt cooldown of the shot's own.
 | `WeaponLookTests` | the armour looks' batch | 5 (4 new) |
 | `BuildTableTests` | `c2_table` | 3 (1 new) |
 
-147 new tests: the suite went from 2090 to 2237. The bench grew by 30 (143 to 173), outside the suite.
+148 new tests: the suite went from 2090 to 2238. The bench grew by 30 (143 to 173), outside the suite.
 
 - **Changed, of other parts:** `VoidSovereignTests.wraithLeavesWithoutItsSovereign` waits until the chunks round the Sovereign have loaded their entities. A wraith waits up to five checks for that, and the test grid loads them in wall-clock time; the test had counted ticks and failed now and then.
 
@@ -5637,4 +5639,4 @@ nothing: they meet it in the hurt cooldown of the shot's own.
 
 ### Runs
 
-- **The full suite:** 2237 of 2237, in parts (8 servers at once). `runData` leaves the tree clean. The three runs in a row, the preview and the start with the finished jar come at the end of D1.
+- **The full suite:** 2238 of 2238, in parts (8 servers at once). `runData` leaves the tree clean. The three runs in a row, the preview and the start with the finished jar come at the end of D1.

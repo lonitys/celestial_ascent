@@ -89,6 +89,14 @@ public record Shot(float power, boolean full, boolean extra, boolean mainHand, b
     }
 
     /**
+     * Whether a crossbow of ours shot the arrow. Vanilla asks for its own item there (AbstractArrow.shotFromCrossbow), and only
+     * for its advancements: a kill with ours counts for them as well (CrossbowShotMixin).
+     */
+    public static boolean fromCrossbow(AbstractArrow arrow) {
+        return weapon(arrow).getItem() instanceof CelestialCrossbowItem;
+    }
+
+    /**
      * The shooter's own stack the arrow left, not the copy: the same object as long as nobody moved it in the inventory. Empty
      * after a reload.
      */
