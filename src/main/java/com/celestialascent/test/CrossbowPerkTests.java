@@ -501,7 +501,7 @@ public final class CrossbowPerkTests {
     // ------------------------------------------------------------------ IV: Blast Bolt, Running Reload
 
     /**
-     * Blast Bolt: every main hit bursts: the other monsters within 2.5 blocks of the target take 35 % of the shot's damage; not
+     * Blast Bolt: every main hit bursts: the other monsters within 2.5 blocks of the target take 35 % of the crossbow's damage; not
      * the target itself, one farther off, a villager, a pet, a player or a realm seal. An extra bolt bursts nothing, and one that
      * pierces only at its main target. Whatever its shooter holds when it lands.
      */
@@ -737,7 +737,7 @@ public final class CrossbowPerkTests {
             h.assertTrue(boss.getHealth() < 1000 && 1000 - boss.getHealth() <= 0.35f * plain() + 1e-3, "the boss beside the target: " + (1000 - boss.getHealth()));
             target.setHealth(1000);
             struck(shoot(h, p, crossbow(PerkId.BLAST_BOLT)), boss);
-            GearScoreTests.near(h, 0.35 * plain(), lost(target), 1e-3, "at a boss: 35 % of the shot's damage before its armour");
+            GearScoreTests.near(h, 0.35 * plain(), lost(target), 1e-3, "at a boss: 35 % of the crossbow's damage");
         } finally {
             target.discard();
             ShotTestKit.arrows(h, p).forEach(Entity::discard);

@@ -6,9 +6,9 @@ import com.celestialascent.evolution.build.Build;
 import com.celestialascent.evolution.build.BuildStamps;
 import com.celestialascent.evolution.build.Hit;
 import com.celestialascent.evolution.build.SideHits;
+import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.ranged.CelestialBowItem;
 import com.celestialascent.weapons.ranged.Shot;
-import com.celestialascent.weapons.ranged.ShotDamage;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
@@ -167,15 +167,15 @@ public final class BowPerks {
 
     /**
      * An arrow bursts in the target it struck: the other monsters within {@code radius} blocks of the target's middle, bosses
-     * too, take {@code share} of what the shot deals to the target before its armour, as side hits. It breaks no block and sets
-     * nothing on fire. Its look: a bubble of nebula, or the violet outline of one, that grows out of the target's middle to the
-     * radius, and blue splinters of ice.
+     * too, take {@code share} of the weapon's own damage as side hits, as from the axe's Quake: what made the hit on the target
+     * stronger or weaker is that hit's alone. It breaks no block and sets nothing on fire. Its look: a bubble of nebula, or the
+     * violet outline of one, that grows out of the target's middle to the radius, and blue splinters of ice.
      */
     static void burst(ServerPlayer p, LivingEntity target, LivingDamageEvent.Post e, Hit hit, float share, double radius, Burst look) {
         AbstractArrow arrow = Shot.arrow(e.getSource());
         if (arrow == null || hit.shot() == null) return;
         Vec3 c = target.getBoundingBox().getCenter();
-        SideHits.hitAll(p, SideHits.around(p, c, radius, target), share * ShotDamage.total(arrow, hit.shot(), Shot.weapon(arrow), target));
+        SideHits.hitAll(p, SideHits.around(p, c, radius, target), share * CelestialWeapon.damage(Shot.weapon(arrow)));
         Fx2.Spec bubble = Fx2.dome(c.subtract(0, radius, 0), radius, look.ticks).with(Fx2.SPHERE).with(Fx2.SPREAD);
         PlayerFx.send(p, look.outline ? bubble.material(Fx2.Material.VOID).with(Fx2.RIM) : bubble.material(Fx2.Material.NEBULA));
         PlayerFx.send(p, Fx2.debris(c, target.position(), radius, Fx2.Piece.ICE_SHARD, look.iceTicks).count(look.ice).height(1).color(BURST_ICE));

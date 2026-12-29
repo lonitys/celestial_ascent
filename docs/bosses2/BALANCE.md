@@ -5587,6 +5587,10 @@ good as the other both on one boss and on a group of five monsters.
 Volley's x1.26 is two half shots on every fourth, each on a neighbour (half of 19 is rounded up to 10). On a single target its two arrows deal
 nothing: they meet it in the hurt cooldown of the shot's own.
 
+Comet Arrow's and Blast Bolt's x1.48 and x2.40 are those of a weapon without enchantments and without the Ascendant armour. A
+burst does not grow with either while the shot does: an Ascendant V bow and crossbow in that armour come to x1.36 and x2.05
+(worked out).
+
 ### Known limits
 
 - **The bench's sword** swings every 13 ticks, a real player's every 12: against that one every share without a speed bonus is about a
@@ -5623,7 +5627,7 @@ nothing: they meet it in the hurt cooldown of the shot's own.
 | `ShotTests` | `d1_shot`, `d1_shot_boss` | 26 |
 | `ShotEnchantTests` | `d1_enchant`, `d1_enchant_boss` | 7 |
 | `RangedAbilityTests` | `d1_abilities`, `d1_abilities_allies`, `d1_abilities_boss` | 32 |
-| `RangedBuildTests` | `d1_build`, `d1_build_boss` | 16 |
+| `RangedBuildTests` | `d1_build`, `d1_build_boss` | 17 |
 | `BowPerkTests` | `d1_bow`, `d1_bow_boss` | 20 |
 | `CrossbowPerkTests` | `d1_crossbow`, `d1_crossbow_boss` | 15 |
 | `RangedTextTests` | `d1_text` | 9 |
@@ -5632,7 +5636,7 @@ nothing: they meet it in the hurt cooldown of the shot's own.
 | `BuildTableTests` | `c2_table` | 3 (1 new) |
 | `RiposteTests` | `b3a_kit` | 7 |
 
-155 new tests: the suite went from 2090 to 2245. The bench grew by 30 (143 to 173), outside the suite.
+156 new tests: the suite went from 2090 to 2246. The bench grew by 30 (143 to 173), outside the suite.
 
 - **Changed, of other parts:** `VoidSovereignTests.wraithLeavesWithoutItsSovereign` waits until the chunks round the Sovereign have loaded their entities. A wraith waits up to five checks for that, and the test grid loads them in wall-clock time; the test had counted ticks and failed now and then.
 
@@ -5644,4 +5648,4 @@ nothing: they meet it in the hurt cooldown of the shot's own.
 
 ### Runs
 
-- **The full suite:** 2245 of 2245, in parts (8 servers at once). `runData` leaves the tree clean. The three runs in a row, the preview and the start with the finished jar come at the end of D1.
+- **The full suite:** 2246 of 2246, in parts (8 servers at once). `runData` leaves the tree clean. The three runs in a row, the preview and the start with the finished jar come at the end of D1.

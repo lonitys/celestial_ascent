@@ -144,7 +144,7 @@ public final class PerkValues {
     /** The share an arrow's speed grows by. */
     public static final double GALE_ARROW = 0.5;
     public static final int COMET_EVERY = 5;
-    /** A share of the shot's damage. */
+    /** A share of the weapon's own damage. */
     public static final float COMET = 0.60f;
     public static final double COMET_RADIUS = 3;
     /** The share of gravity taken off. */
@@ -158,7 +158,7 @@ public final class PerkValues {
     public static final int NAIL_BOLT_TICKS = 20;
     /** Ticks between two nails in the same target. */
     public static final int NAIL_BOLT_EVERY = 100;
-    /** A share of the shot's damage. */
+    /** A share of the weapon's own damage. */
     public static final float BLAST_BOLT = 0.35f;
     public static final double BLAST_BOLT_RADIUS = 2.5;
     public static final float SIEGE_BOLT = 0.25f;

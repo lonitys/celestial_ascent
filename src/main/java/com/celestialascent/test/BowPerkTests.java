@@ -514,7 +514,7 @@ public final class BowPerkTests {
 
     /**
      * Comet Arrow: every 5th full main hit, on whichever targets, bursts: the other monsters within 3 blocks of the target
-     * take 60 % of the shot's damage, bosses' or not; not the target itself, one farther off, a villager, a pet, a player or a
+     * take 60 % of the bow's damage, bosses' or not; not the target itself, one farther off, a villager, a pet, a player or a
      * realm seal. It sets nothing on fire and breaks nothing. A half draw's hit and an extra arrow's do not count.
      */
     @GameTest(template = CoreTests.FLOOR, batch = BOW)
@@ -619,7 +619,7 @@ public final class BowPerkTests {
             target.setHealth(1000);
             boss.invulnerableTime = 0;
             ShotTestKit.hit(shoot(h, p, s), boss, FLIES);
-            GearScoreTests.near(h, 0.6 * plain(), lost(target), 1e-3, "at a boss: 60 % of the shot's damage before its armour");
+            GearScoreTests.near(h, 0.6 * plain(), lost(target), 1e-3, "at a boss: 60 % of the bow's damage");
         } finally {
             target.discard();
             ShotTestKit.arrows(h, p).forEach(Entity::discard);

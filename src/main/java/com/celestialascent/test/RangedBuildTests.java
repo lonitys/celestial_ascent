@@ -16,6 +16,7 @@ import com.celestialascent.evolution.build.Hit;
 import com.celestialascent.evolution.build.SideHits;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkValues;
+import com.celestialascent.evolution.perk.Perks;
 import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.evolution.socket.PowerValues;
 import com.celestialascent.evolution.socket.SocketPower;
@@ -24,6 +25,7 @@ import com.celestialascent.evolution.socket.WeaponPowers;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
 import com.celestialascent.weapons.CelestialWeapon;
+import com.celestialascent.weapons.Enchants;
 import com.celestialascent.weapons.WeaponAbilities;
 import com.celestialascent.weapons.WeaponKind;
 import com.celestialascent.weapons.ranged.RangedValues;
@@ -1005,6 +1007,48 @@ public final class RangedBuildTests {
             }
             h.succeed();
         });
+    }
+
+    // ------------------------------------------------------------------ the bursts
+
+    private record Struck(LivingEntity who, ItemStack by) {}
+
+    /**
+     * A burst (Comet Arrow, Blast Bolt) deals its share of the weapon's own damage, as the axe's Quake: a monster beside the one
+     * struck loses exactly that, and nothing that made the hit itself stronger or weaker counts: not the Ascendant set's bonus,
+     * not Celestial Bane against the boss that was struck, not Power, not the bolt's three quarters against a player.
+     */
+    @GameTest(template = CoreTests.FLOOR, batch = BOSS)
+    public static void aBurstIsItsShareOfTheWeaponAlone(GameTestHelper h) {
+        ServerPlayer p = ShotTestKit.archer(h), q = Bosses2Tests.survivalPlayer(h, new Vec3(3.5, 2, 13.5));
+        Bosses2Tests.hurtable(q);
+        q.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+        SentinelConstruct boss = ArmorPerkKit.boss(h, new BlockPos(9, 2, 9));
+        LivingEntity one = ShotTestKit.dummy(h, new Vec3(12.5, 2, 13.5)), other = ShotTestKit.dummy(h, new Vec3(1.5, 2, 6.5));
+        try {
+            ShotTests.ascend(p);
+            for (WeaponKind kind : RANGED) {
+                boolean bow = kind == WeaponKind.BOW;
+                ItemStack plain = ShotTests.weapon(SetId.ASCENDANT, kind, 5);
+                Perks.set(plain, bow ? PerkId.COMET_ARROW.stage : PerkId.BLAST_BOLT.stage, bow ? PerkId.COMET_ARROW.option : PerkId.BLAST_BOLT.option);
+                ItemStack bane = ShotTestKit.enchant(h, plain.copy(), Enchants.CELESTIAL_BANE, 5), power = ShotTestKit.enchant(h, plain.copy(), Enchantments.POWER, 5);
+                float share = bow ? PerkValues.COMET * 26 : PerkValues.BLAST_BOLT * 36;
+                for (Struck hit : List.of(new Struck(boss, plain), new Struck(boss, bane), new Struck(one, power), new Struck(q, plain))) {
+                    LivingEntity struck = hit.who;
+                    if (bow) for (int i = 1; i < PerkValues.COMET_EVERY; i++) ShotTestKit.damage(ShotTestKit.shoot(h, p, hit.by), other, FLIES);
+                    LivingEntity beside = ShotTestKit.dummy(h, h.relativeVec(struck.position()).add(-struck.getBbWidth() / 2 - 1, 0, 0));
+                    AbstractArrow a = ShotTestKit.shoot(h, p, hit.by);
+                    ShotTestKit.withPvp(h, () -> h.assertTrue(loses(a, struck, struck.getMaxHealth()) > 0, kind.key + ": the hit on " + struck.getType()));
+                    float lost = beside.getMaxHealth() - beside.getHealth();
+                    beside.discard();
+                    GearScoreTests.near(h, share, lost, 1e-3, kind.key + ", " + hit.by.getEnchantments() + ", at " + struck.getType() + ": beside it");
+                }
+            }
+        } finally {
+            for (Entity e : List.of(one, other, boss)) e.discard();
+            ShotTestKit.done(h, p, q);
+        }
+        h.succeed();
     }
 
     // ------------------------------------------------------------------ the caps
