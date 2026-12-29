@@ -5362,7 +5362,7 @@ Paths are under `src/main/java/com/celestialascent/` unless they name another ro
 - **The ten items,** `<set>_bow` and `<set>_crossbow` (25 weapons now): `weapons/ranged/` with `CelestialBowItem`, `CelestialCrossbowItem`, `RangedValues` (the numbers), `Shot` (what an arrow remembers), `ShotDamage` (its damage at the impact), `RangedAbilities` (the set abilities on arrows, the Ender Arrow), `ArrowMotion` (the payload for fast arrows).
 - **Perks:** `evolution/perk/BowPerks` and `CrossbowPerks`, two kinds and 16 perks more (72 in nine kinds). `Hooks` got `shot` and `arrowSpeed`, `Build` got `of(player, source)` and `own`.
 - **Two mixins more** (five now): `mixin/CrossbowChargeMixin`, how long a crossbow loads, and `mixin/CrossbowShotMixin`, that a bolt of ours came from a crossbow.
-- **The look:** `tools/art/weapons3d/` writes 450 geometry files, 50 textures and 90 icon files; `client/RangedLook` (draw and load states, zoom, the hands), `client/WeaponGlow` (the render type of what glows), `client/SkyRenderer` (the star skies under a shader pack).
+- **The look:** `tools/art/weapons3d/` writes 450 geometry files, 50 textures and 90 icon files; `client/RangedLook` (draw and load states, zoom, the hands), `client/WeaponGlow` (the render type of what glows), `client/GlowLayer` (the same strength for armour and creatures), `client/SkyRenderer` (the star skies under a shader pack).
 - **Data:** the loot condition `not_a_shot`, the enchantment tag `exclusive_set/celestial_bane`, the attachments `shot` (saved with the arrow), `shot_stack` and `arrow_flew` (not saved).
 - **The network protocol** went from 9 to 10 with `arrow_motion`: client and server need the same preview.
 
@@ -5438,9 +5438,19 @@ Paths are under `src/main/java/com/celestialascent/` unless they name another ro
 - **Budget** of a state, body and glow together: 125 elements and 650 faces (stages I to IV), 140 and 720 (V).
 - **Cost:** 1.9 MB in the jar (the PNGs with a palette, the geometry without the parts' names; 2.2 MB before that), about 52 MB of memory, under 2 ms a frame with twenty stage V crossbows in view.
 - **The glow under a shader pack:** the pack's entity shader and, over it, its emissive one at 35 %. By day the elements can be told apart, at night they still glow.
+- **Armour, bosses and minions** glow the same way (`client/GlowLayer`): GeckoLib's own layer adds the pack's light at full strength, so they burned out to white, and free parts were see-through. Two passes instead of one over a model that glows, only while a pack is on; without one nothing changes. Glowing pixels burnt to white, with BSL by day:
+
+  | | Before | At 35 % |
+  |---|---|---|
+  | The five armour sets | 70 % | 46 % |
+  | Frost Titan | 60 % | 27 % |
+  | Void Sovereign | 41 % | 7 % |
+  | First Ascendant, as a knight | 71 % | 57 % |
+  | First Ascendant, ascended | 72 % | 30 % |
+  | Minions | 23 % | 6 % |
 - **The star field** is left out under packs that would paint it solid (Known limits).
 
-*Two results are still to come here:* whether the armour's and the bosses' glow gets the same 35 % under a pack (being tried), and the bows' and crossbows' scenes for the gallery (being made; showcase classes only).
+*One result is still to come here:* the bows' and crossbows' scenes for the gallery (being made; showcase classes only).
 
 ### The ranged bench
 
@@ -5603,8 +5613,19 @@ burst does not grow with either while the shot does: an Ascendant V bow and cros
 - **Far fights are not measured.** Beyond 12 blocks a boss closes in or raises its ward, at most 60 of every 260 ticks, so an
   archer loses at most 23 % of the shots there.
 - **Volley is a perk for groups:** 0 % on a single target, half a shot on each neighbour it hits.
-- **An Ascendant V bolt with a full build kills a player in unenchanted netherite** (26 damage behind the armour, 20 health), as the set's
-  sword does with a jump crit. Without a build it leaves 0.9 health.
+- **A player in unenchanted netherite dies from one hit** of an Ascendant V arrow, bolt or jump crit alike, if the attacker wears the
+  Ascendant armour. What it deals behind the armour (20 health):
+
+  | Ascendant V | No build | Full build | Full build, against Protection IV |
+  |---|---|---|---|
+  | Arrow, Power V | 30.4 | 42.0 | 15.1 |
+  | Bolt, at 75 % | 26.8 | 36.8 | 13.3 |
+  | Sword, jump crit, Sharpness V | 29.5 | 40.7 | 14.7 |
+
+  The rule that holds: nobody with Protection IV dies in one hit. 15.1 was the most in what was run (netherite, the Titan and the
+  Ascendant set at V).
+- **An older version of the mod** (2.0.0-preview15, 1.1.0) does not know these items: a world opened with it loses its bows and
+  crossbows, also those forged from a vanilla one. That is how the game treats an unknown item; it was not tried.
 - **Damage enchantments of other mods that roll a random number** are rolled more than once for a shot: `ShotDamage` asks for
   what they add, then vanilla's arrow does. The hit can come out a little beside the number the first roll gave.
 - **Vanilla's advancement "Ol' Betsy"** (shoot a crossbow) asks for vanilla's own crossbow, so ours do not earn it.
@@ -5614,6 +5635,7 @@ burst does not grow with either while the shot does: an Ascendant V bow and cros
 - **After a restart** an arrow still in the air no longer knows its very stack; the best match gets the resonance.
 - **Under a shader pack** (Iris 1.8.12 on 1.21.1; the weapons seen with BSL, Complementary and E-LITE, the star field with thirteen packs):
   - Up to Iris 1.8.8, and with Oculus by its code, the glow is one pass instead of two: it glows, but by day a free-standing crystal takes on the colour of what is behind it.
+  - Armour and creatures do not have that difference. They were tried with BSL and Complementary only. The Ascendant halo and the Stellar crown stay pale with BSL.
   - E-LITE ignores the 35 %: glowing parts are white there. The Ascendant crossbow stays pale by day under BSL, as its texture is nearly white.
   - No star field with Solas, Prismarine, UShader, iterationT and Erbium, which paint their own sky; with Solas, UShader and Erbium no constellations either. Seraphic and Skygleam turn the pink nebula red.
   - The Abyss is nearly black under Complementary, as it was before D1.

@@ -230,6 +230,19 @@ The model names the render type `celestialascent:weapon_glow` (`client/WeaponGlo
   Seen in a client: Iris 1.8.12 and 1.8.8 on 1.21.1. The emissive pass alone glows, but by day a free-standing crystal takes on the colour of what is behind it. An untried idea for those: the second drawing in `clearRenderState`, while the buffer is still bound.
 - **From 1.21.5 on** render pipelines replace a shader chosen while drawing. Glow and star sky both need another way there. Nobody has looked at it yet.
 
+### The glow of armour and creatures
+
+`client/GlowLayer` takes the place of GeckoLib's `AutoGlowingGeoLayer` in the renderers of armour, bosses and minions. While a shader pack is on it fills what glows with the pack's plain entity shader first, then adds 35 % of the light: GeckoLib cuts those pixels out of the texture, so the model has holes there. It needs no `draw`, so it does not matter how Iris or Oculus draw. Read in GeckoLib's jars and in the ports' sources, compiled on 1.21.1 only:
+
+| Target | GeckoLib | What to change |
+|---|---|---|
+| Forge 1.21.1 | 4.9.3 | nothing |
+| 1.21.3, 1.21.4 | 4.7.3, 4.8.5 | Nothing in the layer. But the getters of `GameRenderer` that `WeaponGlow` asks whether a pack is on went with 1.21.2 (GeckoLib uses `CoreShaders.RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE`), so `packAddsLight()` needs another way |
+| 1.20.1, 1.20.4 | 4.8.4, 4.4.4 | `GeoAnimatable` and `Color` are in `software.bernie.geckolib.core.*`. `getRenderType(T)` takes no buffer source. `reRender` ends in four floats (r, g, b, a) instead of one colour. `getEmissiveResource` is private: use `<texture>_glowmask.png` after `getRenderType` has registered it. The layer there never asks whether the entity is invisible or outlined and never reads the render colour: an echo's tint and alpha have to be handed on |
+| 1.21.5 and later | 5.x | **These ports already have a `client/GlowLayer` of their own,** which rebuilds GeckoLib 4's two textures. The merge gives an add/add conflict: keep the port's file and add the fill pass to it, with the texture its `glow(...)` returns. 5.1 and 5.2 still have `reRender`. From 5.3 on the fill is a second `buildRenderTask` (5.3) or `submitRenderTasks` (5.4 and later), in a lower order than the light, since one order keeps no order between render types. Whether a pack is on has no answer there yet |
+
+An echo minion, an invisible wearer and an outlined boss belong to the look of every port, besides day and night.
+
 ### The star skies
 
 `SkyRenderer` draws the star field of the Fallen Stars, the Zenith and the Trial at `RenderLevelStageEvent.Stage.AFTER_SKY`; `renderSky` only keeps vanilla's sky away. A target needs that stage after the sky pass and effects whose `renderSky` can return true. Where the stage comes before or inside the pass, a shader pack paints the nebulae as hard, flat shapes again.

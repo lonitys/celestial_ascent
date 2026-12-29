@@ -1200,6 +1200,7 @@ one of the sword: with that weapon's damage, abilities, perks, sockets and reson
 | `mixin/CrossbowChargeMixin` | how long a crossbow loads, for the item, the hand and the model alike (`RangedValues.chargeDuration`) |
 | `mixin/CrossbowShotMixin` | a bolt of ours came from a crossbow (`Shot.fromCrossbow`), so vanilla's advancements for kills with one count it |
 | `client/RangedLook`, `WeaponGlow` | the draw and load states of the models, the zoom, the hands; the render type of what glows |
+| `client/GlowLayer` | what glows on armour, bosses and minions, in place of GeckoLib's `AutoGlowingGeoLayer`: under a shader pack as strong as the weapons (`WeaponGlow.ADDED`). A new renderer with a glowmask uses it |
 
 Rules:
 - **Never read the main hand in a hit.** The player may hold something else when the arrow lands. Ask `BossCounters.weapon(source)` for the weapon and `Build.of(p, source)` for the build.
