@@ -31,7 +31,8 @@ import java.util.Optional;
  * answers with another shader than the game's own. What is drawn then depends on who draws:
  * <ul>
  * <li>Iris from 1.8.12 on calls {@code draw}, as the game itself does. The same quads are drawn twice, as the armour is
- * (GeckoLib's AutoGlowingGeoLayer): with the pack's plain entity shader, then with its emissive one.</li>
+ * (GeckoLib's AutoGlowingGeoLayer): with the pack's plain entity shader, then with its emissive one. Only a part of that
+ * second light is added, all of it burns out to white (BSL's by day).</li>
  * <li>Iris up to 1.8.8 (and Oculus) only sets up the states and draws the quads itself, once: with the emissive shader. So the
  * weapon glows, but as that shader only adds light to what is behind, a free crystal takes on the colour of the sky by day.</li>
  * </ul>
@@ -55,6 +56,9 @@ public final class WeaponGlow {
                     .setOverlayState(RenderStateShard.OVERLAY)
                     .createCompositeState(true));
 
+    /** The part of the pack's emissive light that is added. The alpha carries it, as packs bend the colours by curves of their own. */
+    private static final float ADDED = 0.35f;
+
     /** Whether {@code draw} below is setting up its first drawing, which a second with the emissive shader follows. */
     private static boolean twice;
 
@@ -76,7 +80,13 @@ public final class WeaponGlow {
             }
             BufferUploader.drawWithShader(mesh);
             if (emissive != RenderSystem.getShader()) { // they are one and the same in the pack's shadow pass
-                buffer.drawWithShader(RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(), emissive);
+                float[] c = RenderSystem.getShaderColor().clone();
+                RenderSystem.setShaderColor(c[0], c[1], c[2], c[3] * ADDED);
+                try {
+                    buffer.drawWithShader(RenderSystem.getModelViewMatrix(), RenderSystem.getProjectionMatrix(), emissive);
+                } finally {
+                    RenderSystem.setShaderColor(c[0], c[1], c[2], c[3]);
+                }
             }
             clearRenderState();
         }
