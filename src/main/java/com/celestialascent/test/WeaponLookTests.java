@@ -65,8 +65,7 @@ public final class WeaponLookTests {
      * The melee weapons and tools that have no 3D look yet and show a flat sprite, all of them: a set that is drawn leaves this
      * list, and any other weapon without its models fails the test below.
      */
-    static final Set<String> FLAT = Set.of("imperial_sword", "imperial_battleaxe", "imperial_multitool", "stellar_sword", "stellar_battleaxe", "stellar_multitool",
-            "void_sword", "void_battleaxe", "void_multitool", "ascendant_sword", "ascendant_battleaxe", "ascendant_multitool");
+    static final Set<String> FLAT = Set.of("imperial_sword", "imperial_battleaxe", "imperial_multitool", "stellar_sword", "stellar_battleaxe", "stellar_multitool");
 
     /**
      * Every one of the {@link #FLAT} weapons and tools has a 16 by 16 sprite for each of the five stages, and its item model

@@ -1,0 +1,16 @@
+{
+"textures":{"t":"celestialascent:item/weapon3d/ascendant_multitool_1","particle":"celestialascent:item/weapon3d/ascendant_multitool_1"},
+"display":{
+  "thirdperson_righthand":{"rotation":[0.0,-90.0,10.0],"translation":[0.0,4.28,0.45],"scale":[0.8,0.8,0.8]},
+  "thirdperson_lefthand":{"rotation":[0.0,90.0,-10.0],"translation":[0.0,4.28,0.45],"scale":[0.8,0.8,0.8]},
+  "firstperson_righthand":{"rotation":[119.76,-78.59,99.17],"translation":[2.12,2.42,0.88],"scale":[0.52,0.52,0.52]},
+  "firstperson_lefthand":{"rotation":[-60.24,78.59,80.83],"translation":[2.12,2.42,0.88],"scale":[0.52,0.52,0.52]},
+  "ground":{"rotation":[0,0,-45],"translation":[0.1,0.6,0.0],"scale":[0.42,0.42,0.42]},
+  "head":{"rotation":[0,180,-45],"translation":[0,13,7],"scale":[1,1,1]},
+  "fixed":{"rotation":[0,180,-45],"translation":[-0.19,0.19,0.0],"scale":[0.82,0.82,0.82]}
+},
+"elements":[
+  {"name":"spark","from":[7.625,12.125,9.42],"to":[8.375,12.875,9.92],"rotation":{"angle":45,"axis":"z","origin":[8,12.5,9.67]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[1.125,5.375,1.5,5.625],"texture":"#t"},"down":{"uv":[2.25,5.125,2.625,5.375],"texture":"#t"},"south":{"uv":[1.125,5,1.5,5.375],"texture":"#t"},"west":{"uv":[12.125,4.75,12.375,5.125],"texture":"#t"},"east":{"uv":[8.5,4.625,8.75,5],"texture":"#t"}}},
+  {"name":"spark#1","from":[7.625,12.125,6.08],"to":[8.375,12.875,6.58],"rotation":{"angle":45,"axis":"z","origin":[8,12.5,6.33]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[1.5,5.5,1.875,5.75],"texture":"#t"},"down":{"uv":[2.25,5.375,2.625,5.625],"texture":"#t"},"north":{"uv":[8.75,5.125,9.125,5.5],"texture":"#t"},"west":{"uv":[7.125,4.875,7.375,5.25],"texture":"#t"},"east":{"uv":[15.75,4.75,16,5.125],"texture":"#t"}}}
+]
+}
