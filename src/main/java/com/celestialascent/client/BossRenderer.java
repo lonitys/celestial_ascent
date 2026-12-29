@@ -14,7 +14,6 @@ import com.mojang.math.Axis;
 import net.minecraft.util.Mth;
 import software.bernie.geckolib.cache.object.GeoBone;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
-import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 
 /**
  * Renderer for any Celestial boss: geo/entity/&lt;name&gt;.geo.json, textures/entity/&lt;name&gt;.png
@@ -40,7 +39,7 @@ public class BossRenderer<T extends CelestialBoss> extends GeoEntityRenderer<T> 
         super(ctx, new HeadLookModel<>(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, name), CelestialBoss::headLooks));
         this.shadowRadius = shadow;
         this.baseShadow = shadow;
-        addRenderLayer(new AutoGlowingGeoLayer<>(this)); // glow masks follow the stage texture (<texture>_glowmask.png)
+        addRenderLayer(new GlowLayer<>(this)); // glow masks follow the stage texture (<texture>_glowmask.png)
         ResourceLocation base = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/" + name + ".png");
         this.stageTextures = stageTextures ? new ResourceLocation[]{base,
                 ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/" + name + "_stage2.png"),

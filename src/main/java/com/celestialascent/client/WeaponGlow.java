@@ -30,9 +30,9 @@ import java.util.Optional;
  * their getters in GameRenderer then answer with the pack's. So a pack is on whenever the emissive entity shader's getter
  * answers with another shader than the game's own. What is drawn then depends on who draws:
  * <ul>
- * <li>Iris from 1.8.12 on calls {@code draw}, as the game itself does. The same quads are drawn twice, as the armour is
- * (GeckoLib's AutoGlowingGeoLayer): with the pack's plain entity shader, then with its emissive one. Only a part of that
- * second light is added, all of it burns out to white (BSL's by day).</li>
+ * <li>Iris from 1.8.12 on calls {@code draw}, as the game itself does. The same quads are drawn twice, as
+ * {@link GlowLayer} does it for the armour and the creatures: with the pack's plain entity shader, then with its emissive one.
+ * Only a part of that second light is added, all of it burns out to white (BSL's by day).</li>
  * <li>Iris up to 1.8.8 (and Oculus) only sets up the states and draws the quads itself, once: with the emissive shader. So the
  * weapon glows, but as that shader only adds light to what is behind, a free crystal takes on the colour of the sky by day.</li>
  * </ul>
@@ -57,7 +57,7 @@ public final class WeaponGlow {
                     .createCompositeState(true));
 
     /** The part of the pack's emissive light that is added. The alpha carries it, as packs bend the colours by curves of their own. */
-    private static final float ADDED = 0.35f;
+    static final float ADDED = 0.35f;
 
     /** Whether {@code draw} below is setting up its first drawing, which a second with the emissive shader follows. */
     private static boolean twice;
@@ -101,6 +101,12 @@ public final class WeaponGlow {
     private static ShaderInstance packsEmissive() {
         ShaderInstance emissive = GameRenderer.getRendertypeEntityTranslucentEmissiveShader();
         return emissive == Minecraft.getInstance().gameRenderer.getShader(EMISSIVE) ? null : emissive;
+    }
+
+    /** Whether a shader pack is on and adds the light of what glows by a shader of its own (in its shadow pass it does not). */
+    public static boolean packAddsLight() {
+        ShaderInstance emissive = packsEmissive();
+        return emissive != null && emissive != GameRenderer.getRendertypeEntityTranslucentShader();
     }
 
     /** The shader the states are set up with: that of the only drawing, or of the first of {@code draw}'s two. */
