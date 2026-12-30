@@ -5449,8 +5449,7 @@ Paths are under `src/main/java/com/celestialascent/` unless they name another ro
   | First Ascendant, ascended | 72 % | 30 % |
   | Minions | 23 % | 6 % |
 - **The star field** is left out under packs that would paint it solid (Known limits).
-
-*One result is still to come here:* the bows' and crossbows' scenes for the gallery (being made; showcase classes only).
+- **The scenes for the gallery** are steps of the showcase (`client/RangedGallery`, filter `d1_(row|stages|draw|worn|ability|perk|boss|text)_.*`): 37 frames in the mod's own places, drawn at 3840x2160 and halved, the texts in German at 1920x1080. Four more with BSL (two by day, two at night) were taken with temporary steps and are not in the code.
 
 ### The ranged bench
 
@@ -5625,7 +5624,9 @@ burst does not grow with either while the shot does: an Ascendant V bow and cros
   The rule that holds: nobody with Protection IV dies in one hit. 15.1 was the most in what was run (netherite, the Titan and the
   Ascendant set at V).
 - **An older version of the mod** (2.0.0-preview15, 1.1.0) does not know these items: a world opened with it loses its bows and
-  crossbows, also those forged from a vanilla one. That is how the game treats an unknown item; it was not tried.
+  crossbows, also those forged from a vanilla one. That is how the game treats an unknown item (its log: "Tried to load invalid
+  item"). Tried with preview15 on the finished jar's world: only the bows and crossbows were gone, from a chest and out of a
+  shulker box; the box kept its other items, and every other piece its stage, perks, sockets, name and enchantments.
 - **Damage enchantments of other mods that roll a random number** are rolled more than once for a shot: `ShotDamage` asks for
   what they add, then vanilla's arrow does. The hit can come out a little beside the number the first roll gave.
 - **Vanilla's advancement "Ol' Betsy"** (shoot a crossbow) asks for vanilla's own crossbow, so ours do not earn it.
@@ -5670,4 +5671,10 @@ burst does not grow with either while the shot does: an Ascendant V bow and cros
 
 ### Runs
 
-- **The full suite:** 2246 of 2246, in parts (8 servers at once). `runData` leaves the tree clean. The three runs in a row, the preview and the start with the finished jar come at the end of D1.
+- **The full suite:** three full runs of every test on the closed tree (`f41675c3`), each "2246 passed of 2246 kept" (2090 and the 156 new tests). One ran in a single server (@@SINGLE@@), which shows a batch that leaves something behind for a later one. Two ran in parts (`suite_par.py`, each batch in exactly one of 6 and 8 servers at once; 250 and 197 s), which shows a test that leans on an earlier batch.
+- **The final review** of the whole of D1 by two readers found one important point (the First Ascendant's riposte punished a player for what an earlier hit had left behind) and five minor ones; the fixes are `c5004168` to `52ea11b5`, with nine tests of their own.
+- **runData** left the tree clean.
+- **Encodings:** every text file D1 changed (816, `git diff --name-only 5b0e0160 HEAD`) decodes as strict UTF-8, with no byte order mark and no U+FFFD. No working copy mixes line endings, and no committed blob has a CR.
+- **The art:** the byte proof (`regen_all.sh`, its 19 generators each `exit 0`, then runData) left all 2204 hashed files identical.
+- **The preview jar:** `./gradlew jar -Pmod_version=2.0.0-preview16` built `celestialascent-2.0.0-preview16.jar` (20,833,814 bytes; its `neoforge.mods.toml` says version 2.0.0-preview16 and names `celestialascent.mixins.json`), with notes for the user in German. `gradle.properties` is unchanged.
+- **A start with the finished jar** outside the development setup: a scratch NeoForge 21.1.219 server with this jar and GeckoLib 4.9.3 alone opened a world made in preview15 without one line at ERROR. Every piece in it kept its stage, perks, sockets, resonance, name and enchantments, in a chest, a shulker box and a bundle alike. An Ascendant crossbow at V with four perks and three splitters, a Titan bow and a Void bow in a shulker box read back whole; a skeleton held a Stellar bow; the First Ascendant was summoned and killed; `stop` ended the server with exit code 0. The log shows both crossbow mixins going in. The client side (models, shader packs, the arrow's payload) ran in the development client only.
