@@ -58,22 +58,18 @@ import java.util.stream.Stream;
 public final class WeaponLookTests {
     private WeaponLookTests() {}
 
-    /** The Stellar sword's stage III star (gen_weapons' ornament, white on the blade) and the set's gold it takes from IV. */
-    static final int STAR_X = 12, STAR_Y = 4, STAR_WHITE = 0xFFFFFFFF, STAR_GOLD = 0xFFF0CC60;
-
     /**
      * The melee weapons and tools that have no 3D look yet and show a flat sprite, all of them: a set that is drawn leaves this
      * list, and any other weapon without its models fails the test below.
      */
-    static final Set<String> FLAT = Set.of("imperial_sword", "imperial_battleaxe", "imperial_multitool", "stellar_sword", "stellar_battleaxe", "stellar_multitool",
-            "void_sword", "void_battleaxe", "void_multitool", "ascendant_sword", "ascendant_battleaxe", "ascendant_multitool");
+    static final Set<String> FLAT = Set.of("void_sword", "void_battleaxe", "void_multitool",
+            "ascendant_sword", "ascendant_battleaxe", "ascendant_multitool");
 
     /**
      * Every one of the {@link #FLAT} weapons and tools has a 16 by 16 sprite for each of the five stages, and its item model
      * overrides stage 2, 3, 4 and 5 in that order (the last match wins), each with its stage's model, which draws that stage's
      * own sprite and nothing else; stage I is the base model's. Stages IV and V each add something: a weapon's look differs from
-     * the stage before. Stage III's features stay: the Stellar sword's stage III star is still drawn at stages IV and V, where it
-     * lies on the glowing edge line in the set's gold.
+     * the stage before.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
     public static void everyFlatWeaponHasItsFiveSprites(GameTestHelper h) {
@@ -104,14 +100,6 @@ public final class WeaponLookTests {
                 if (Arrays.equals(look(h, id, st - 1, false), look(h, id, st, false))) problems.add(id + ": stage " + st + " looks like stage " + (st - 1));
             }
             weapons.add(id);
-        }
-        for (int st = 3; st <= 5; st++) {
-            BufferedImage im = ArmorLookTests.png(h, ArmorLookTests.ASSETS + "textures/item/weapons/stellar_sword_" + st + ".png");
-            int want = st == 3 ? STAR_WHITE : STAR_GOLD;
-            if (im.getRGB(STAR_X, STAR_Y) != want) {
-                problems.add("stellar_sword_" + st + ": the stage III star at (" + STAR_X + ", " + STAR_Y + ") is " + Integer.toHexString(im.getRGB(STAR_X, STAR_Y))
-                        + ", not " + Integer.toHexString(want));
-            }
         }
         CoreTests.eq(h, List.of(), problems, "the flat weapons' sprites and models");
         CoreTests.eq(h, new TreeSet<>(FLAT), weapons, "the flat weapons");

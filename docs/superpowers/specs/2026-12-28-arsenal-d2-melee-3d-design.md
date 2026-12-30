@@ -18,7 +18,7 @@ Agreed with the user on 2026-12-27: D2 gives the 15 existing weapons 3D models i
 |---|---|---|---|
 | Titan | a broad blade of stone and steel, its edge a row of crystal; the guard two stone blocks bound in iron | a boulder of a head split by a crystal wedge, iron bands round the haft | a stone hammer on one side, a crystal pick on the other, a steel spade edge on top |
 | Imperial | a straight court blade, purpur plates in gold rims, the fuller a rod of end light, an ender eye in the guard | a double blade like a crown, gold rims, an ender eye in its middle | a sentinel's machine tool: a gear at the head carries pick, blade and spade |
-| Stellar | a slim blade, slightly curved, with stars let into it, the guard a crescent | a crescent moon as its blade, a star on its back | a comet: the star is the hammer, its tail the pick |
+| Stellar | a slim blade, slightly curved, with stars let into it, the guard a crescent | a crescent moon as its blade, a star on its back | a comet: its star lies in the bend of a crescent moon, the axe; its tail is the pick, a half moon the spade |
 | Void | two jagged halves with a violet rift between them, a guard of thorns with the eye | the jaw's bone as its blade, teeth along the edge | hooks and fangs of bone, a rift in the head |
 | Ascendant | a blade of light in a golden frame, the guard two wings, a halo round its root | two wings as its blades, the seal ring in the middle | one wing as the pick, a prism as the hammer, gold spade |
 

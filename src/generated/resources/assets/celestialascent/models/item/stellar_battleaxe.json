@@ -1,5 +1,23 @@
 {
-  "parent": "minecraft:item/handheld",
+  "base": {
+    "parent": "celestialascent:item/weapon3d/stellar_battleaxe/1_idle",
+    "children": {
+      "body": {
+        "parent": "celestialascent:item/weapon3d/stellar_battleaxe/1_idle"
+      },
+      "glow": {
+        "parent": "celestialascent:item/weapon3d/stellar_battleaxe/1_idle_glow",
+        "render_type": "celestialascent:weapon_glow"
+      }
+    },
+    "item_render_order": [
+      "body",
+      "glow"
+    ],
+    "loader": "neoforge:composite"
+  },
+  "gui_light": "front",
+  "loader": "neoforge:separate_transforms",
   "overrides": [
     {
       "model": "celestialascent:item/stellar_battleaxe_stage2",
@@ -26,7 +44,15 @@
       }
     }
   ],
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "celestialascent:item/weapons/stellar_battleaxe_1"
+      }
+    }
+  },
   "textures": {
-    "layer0": "celestialascent:item/weapons/stellar_battleaxe_1"
+    "particle": "celestialascent:item/weapon3d/stellar_battleaxe_1"
   }
 }

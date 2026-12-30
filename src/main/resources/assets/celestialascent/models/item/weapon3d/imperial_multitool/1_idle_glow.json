@@ -1,0 +1,15 @@
+{
+"textures":{"t":"celestialascent:item/weapon3d/imperial_multitool_1","particle":"celestialascent:item/weapon3d/imperial_multitool_1"},
+"display":{
+  "thirdperson_righthand":{"rotation":[0.0,-90.0,10.0],"translation":[0.0,4.28,0.45],"scale":[0.8,0.8,0.8]},
+  "thirdperson_lefthand":{"rotation":[0.0,90.0,-10.0],"translation":[0.0,4.28,0.45],"scale":[0.8,0.8,0.8]},
+  "firstperson_righthand":{"rotation":[119.76,-78.59,99.17],"translation":[2.12,2.42,0.88],"scale":[0.52,0.52,0.52]},
+  "firstperson_lefthand":{"rotation":[-60.24,78.59,80.83],"translation":[2.12,2.42,0.88],"scale":[0.52,0.52,0.52]},
+  "ground":{"rotation":[0,0,-45],"translation":[-0.03,0.47,0.0],"scale":[0.42,0.42,0.42]},
+  "head":{"rotation":[0,180,-45],"translation":[0,13,7],"scale":[1,1,1]},
+  "fixed":{"rotation":[0,180,-45],"translation":[0.07,-0.07,0.0],"scale":[0.82,0.82,0.82]}
+},
+"elements":[
+  {"name":"pick light0","from":[-0.3951,10.1189,7.725],"to":[0.0049,10.6689,8.275],"rotation":{"angle":45,"axis":"z","origin":[0.4049,10.3939,8]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[9.875,5.875,10.125,6.125],"texture":"#t"},"down":{"uv":[2.5,5.75,2.75,6],"texture":"#t"},"north":{"uv":[8.75,5.75,8.5,6],"texture":"#t"},"south":{"uv":[8.5,5.75,8.75,6],"texture":"#t"},"west":{"uv":[2.5,6,2.75,6.25],"texture":"#t"}}}
+]
+}
