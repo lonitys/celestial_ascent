@@ -103,7 +103,10 @@ public final class WeaponLookTests {
                     String geometry = GEOMETRY + id + "/" + st + "_" + s.state();
                     if (!inHand(geometry).equals(look.get("base"))) problems.add(where + ": " + name + " is not " + geometry + " in a hand");
                     String icon = st + (s.state().equals("arrow") ? "_arrow" : "");
-                    if (!look.has("perspectives")) continue;
+                    if (!look.has("perspectives")) {
+                        problems.add(where + ": " + name + " has no icon of its own");
+                        continue;
+                    }
                     JsonObject sprites = look.getAsJsonObject("perspectives").getAsJsonObject("gui").getAsJsonObject("textures");
                     if (!SPRITES.concat(id + "_" + icon).equals(texture(sprites, "layer0"))) problems.add(where + ": layer0 is " + texture(sprites, "layer0"));
                     if (!Objects.equals(gem ? SPRITES.concat(id + "_gem_" + icon) : null, texture(sprites, "layer1"))) problems.add(where + ": layer1 is " + texture(sprites, "layer1"));
