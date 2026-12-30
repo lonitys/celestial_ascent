@@ -5722,3 +5722,12 @@ One texture of 128 × 128 a stage and a weapon, icons of 32 × 32.
 - **The multitool's crystals** keep the set's own light, the Titan's a white one: a multitool takes no element.
 - **The Void multitool's icons** at II and III differ only mildly.
 - **Other players' hands** were seen in one client with players added to its world, not with a second client on a server. Shader packs besides BSL and other game versions were not tried with these fifteen; they use the bows' glow, whose limits stand under D1.
+
+### Runs
+
+- **The full suite:** two full runs of every test on the closed tree (`90da51a4`), all 2245 tests passed in both, each in a single server (808 and 575 s). One test less than after D1: the one for the flat sprites went with them, and the look test reads all 25 weapons now.
+- **runData** left the tree clean.
+- **Encodings:** every text file D2 changed (252, `git diff --name-only 575dd37f HEAD`) decodes as strict UTF-8, with no byte order mark and no U+FFFD. No working copy mixes line endings, and no committed blob has a CR.
+- **The art:** the byte proof (`regen_all.sh`, its 19 generators each `exit 0`, then runData) left all 2443 hashed files identical.
+- **The preview jar:** `./gradlew jar -Pmod_version=2.0.0-preview17` built `celestialascent-2.0.0-preview17.jar` (21,612,392 bytes; its `neoforge.mods.toml` says version 2.0.0-preview17 and names `celestialascent.mixins.json`), with notes for the user in German. `gradle.properties` is unchanged.
+- **A start with the finished jar** outside the development setup: a scratch NeoForge 21.1.219 server with GeckoLib 4.9.3 opened a world of preview16 with this jar, and then with preview16's again, without one line at ERROR and with exit code 0 each time. The data of four chests (every kind of weapon, armour, a shulker box, a bundle; stages, elements, perks, sockets, resonance, names, enchantments and wear among them) read back the same to the letter after each change, as did a wither skeleton's battleaxe on the way back. The client side ran in the development client only.
