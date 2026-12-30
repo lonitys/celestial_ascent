@@ -23,8 +23,8 @@ import java.util.UUID;
  * The chestplate's perks (spec §3.2; decisions E, B.8).
  *
  * <p>Padding and Unbending's health are the table's item modifiers, so Padding is not in this map. The damage bonuses
- * are shares of the build's percentage sum (the dispatch asks them for melee hits only; at most +30 % against a boss or a
- * player), and Lifesteal is a share of the build's lifesteal (at most 5 % of the damage dealt to either). Bulwark cuts a
+ * are shares of the build's percentage sum (melee hits and arrows alike; at most +30 % against a boss or a player), and
+ * Lifesteal, of melee hits alone, is a share of the build's lifesteal (at most 5 % of the damage dealt to either). Bulwark cuts a
  * boss's knockback and its pushes (SafePush's victim factor). Second Skin is a player-level absorption room with its barrier.
  */
 public final class ChestplatePerks {
@@ -62,7 +62,7 @@ public final class ChestplatePerks {
         m.put(PerkId.LIFESTEAL, new Perk() {
             @Override
             public float lifesteal(ServerPlayer p, LivingEntity target, Hit hit, int n) {
-                return PerkValues.LIFESTEAL;
+                return hit.melee() ? PerkValues.LIFESTEAL : 0;
             }
         });
         m.put(PerkId.BULWARK, new Perk() {

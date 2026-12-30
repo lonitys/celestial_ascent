@@ -154,7 +154,7 @@ public final class Empire {
      */
     public static ItemStack upgrade(ItemStack base, Item result) {
         ItemStack out = new ItemStack(result.builtInRegistryHolder(), 1, base.getComponentsPatch());
-        out.remove(DataComponents.DAMAGE);
+        com.celestialascent.evolution.Stages.repair(out);
         com.celestialascent.armor.ArmorStages.reset(out); // a new set starts its evolution over
         com.celestialascent.evolution.perk.Perks.clear(out);
         com.celestialascent.evolution.socket.Sockets.clear(out);

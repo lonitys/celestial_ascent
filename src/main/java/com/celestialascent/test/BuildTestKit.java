@@ -2,9 +2,12 @@ package com.celestialascent.test;
 
 import com.celestialascent.evolution.Stages;
 import com.celestialascent.evolution.build.Build;
+import com.celestialascent.evolution.build.Parts;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkOption;
 import com.celestialascent.evolution.perk.Perks;
+import com.celestialascent.evolution.socket.PowerId;
+import com.celestialascent.evolution.socket.SocketPower;
 import com.celestialascent.evolution.socket.Sockets;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -16,8 +19,10 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.AttackEntityEvent;
 import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 
+import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /** The shared helpers of the builds' tests (perks and sockets): gear at a stage with its choices and splitters, worn and held. */
 final class BuildTestKit {
@@ -70,6 +75,29 @@ final class BuildTestKit {
         if (ids.isEmpty()) s.remove(Sockets.SOCKETS.get());
         else s.set(Sockets.SOCKETS.get(), List.copyOf(ids));
         return s;
+    }
+
+    /** Runs {@code r} with {@code probe} in the place of what a socket power does. */
+    static void withPower(PowerId id, SocketPower probe, Runnable r) {
+        Map<PowerId, SocketPower> powers = powers();
+        SocketPower was = powers.put(id, probe);
+        try {
+            r.run();
+        } finally {
+            if (was == null) powers.remove(id);
+            else powers.put(id, was);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<PowerId, SocketPower> powers() {
+        try {
+            Field f = Parts.class.getDeclaredField("POWERS");
+            f.setAccessible(true);
+            return (Map<PowerId, SocketPower>) f.get(null);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Puts each piece into its own armour slot. */

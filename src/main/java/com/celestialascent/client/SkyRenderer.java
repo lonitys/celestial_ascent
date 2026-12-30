@@ -18,6 +18,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.DimensionSpecialEffects;
 import net.minecraft.client.renderer.GameRenderer;
+import net.minecraft.client.renderer.ShaderInstance;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.Level;
@@ -29,6 +30,7 @@ import net.neoforged.neoforge.client.event.RegisterDimensionSpecialEffectsEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import org.lwjgl.opengl.GL30;
 
 import java.util.List;
 
@@ -108,10 +110,12 @@ public final class SkyRenderer {
     public static void afterSky(RenderLevelStageEvent e) {
         if (e.getStage() != RenderLevelStageEvent.Stage.AFTER_SKY) return;
         ClientLevel level = Minecraft.getInstance().level;
-        if (level == null || level.dimension() != Level.OVERWORLD) return;
+        if (level == null) return;
+        float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
+        if (level.effects() instanceof FallenStarsEffects stars) stars.draw(e.getRenderTick() + pt, e.getModelViewMatrix());
+        if (level.dimension() != Level.OVERWORLD) return;
         List<ResourceLocation> kills = ProgressSync.clientKills;
         if (kills.isEmpty()) return;
-        float pt = e.getPartialTick().getGameTimeDeltaPartialTick(false);
         float brightness = level.getStarBrightness(pt) * (1.0f - level.getRainLevel(pt)) * 1.6f;
         if (brightness <= 0.02f) return;
 
@@ -146,11 +150,21 @@ public final class SkyRenderer {
         e.register(Travel.ABYSS.location(), new AbyssEffects());
     }
 
-    /** Endless star field with drifting nebula clouds. */
+    /**
+     * Endless star field with drifting nebula clouds. It is drawn right after the sky (afterSky, as the constellations): while
+     * the sky itself is drawn, a shader pack answers for our shader with its sky's, which paints its own colour into every shape.
+     * And with a pack it is drawn as lightning is: a pack's plain shader may fill each triangle with one colour (Complementary's).
+     * Most packs have no lightning shader of their own, there it is drawn as an entity (BSL).
+     * <p>Two kinds of packs keep the sky they paint themselves. Some paint it over the field (Solas). And some take each shape for a
+     * solid thing and light it: the faint nebulae became white lumps (Erbium) or made the whole screen white (iterationT). Those are
+     * told by their plain shader, which they switch blending off for, and with them the field is not drawn at all.
+     */
     static final class FallenStarsEffects extends DimensionSpecialEffects {
         private static final int STARS = 2200;
         private final float[] az = new float[STARS], alt = new float[STARS], size = new float[STARS];
         private final int[] color = new int[STARS];
+        /** Whether this frame's sky was asked for and is not drawn yet. */
+        private boolean due;
 
         FallenStarsEffects() {
             super(Float.NaN, false, SkyType.NONE, false, false);
@@ -177,11 +191,24 @@ public final class SkyRenderer {
         @Override
         public boolean renderSky(ClientLevel level, int ticks, float partialTick, Matrix4f modelView, Camera camera,
                                  Matrix4f projection, boolean isFoggy, Runnable setupFog) {
+            due = true;
+            return true; // nothing of vanilla's
+        }
+
+        private void draw(float time, Matrix4f modelView) {
+            if (!due) return;
+            due = false;
             PoseStack pose = new PoseStack();
             pose.mulPose(modelView);
-            pose.mulPose(Axis.YP.rotationDegrees((ticks + partialTick) * 0.004f));
+            pose.mulPose(Axis.YP.rotationDegrees(time * 0.004f));
             Matrix4f m = pose.last().pose();
             beginAdditive();
+            boolean pack = GameRenderer.getPositionColorShader() != Minecraft.getInstance().gameRenderer.getShader("position_color"); // as in WeaponGlow
+            if (pack && !blends(RenderSystem.getShader())) {
+                end();
+                return;
+            }
+            if (pack) RenderSystem.setShader(GameRenderer::getRendertypeLightningShader);
             BufferBuilder b = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
             float dim = ZenithSky.factor(); // 1 everywhere but the Zenith in the Stars realm
             // Nebulae: large faint overlapping glows.
@@ -189,7 +216,6 @@ public final class SkyRenderer {
             for (int[] n : neb) {
                 for (int k = 0; k < 5; k++) glow(b, m, dir(n[0] + k * 5f, n[1] + (k % 3) * 4f - 4f), 26f + k * 6f, n[2], 0.16f * dim);
             }
-            float time = ticks + partialTick;
             for (int i = 0; i < STARS; i++) {
                 float tw = 0.65f + 0.35f * (float) Math.sin(time / (6f + (i % 7)) + i);
                 star(b, m, dir(az[i], alt[i]), size[i], color[i], Math.min(1f, 0.55f + size[i]) * tw * dim);
@@ -197,7 +223,17 @@ public final class SkyRenderer {
             MeshData mesh = b.build();
             if (mesh != null) BufferUploader.drawWithShader(mesh);
             end();
-            return true;
+        }
+
+        /**
+         * Whether a pack's shader leaves blending on: applied, as it is for every drawing, it sets the pack's own. The second buffer
+         * is asked, as a pack may keep it on for the first, the picture, and off for those it lights the picture by.
+         */
+        private static boolean blends(ShaderInstance shader) {
+            shader.apply();
+            boolean on = GL30.glIsEnabledi(GL30.GL_BLEND, 1);
+            shader.clear();
+            return on;
         }
     }
 

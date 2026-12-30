@@ -72,8 +72,18 @@ public final class Stages {
         ItemStack out = s.copy();
         out.set(STAGE.get(), Math.min(MAX_STAGE, stage(s) + 1));
         out.remove(RESONANCE.get());
-        out.remove(DataComponents.DAMAGE);
+        repair(out);
         return out;
+    }
+
+    /**
+     * Repairs what a station made. A bow or crossbow gets a damage of 0, as a new one has it, and wears on. From every other
+     * piece the component goes, as ever, and with it the wear: ItemStack.isDamageableItem asks for it, so a piece made at a
+     * station takes no damage any more.
+     */
+    public static void repair(ItemStack s) {
+        if (s.getItem() instanceof CelestialWeapon w && w.kind().ranged()) s.set(DataComponents.DAMAGE, 0);
+        else s.remove(DataComponents.DAMAGE);
     }
 
     /** Clears stage and resonance (an armour piece upgraded into the next set starts over). */

@@ -25,7 +25,9 @@ public final class BuildTexts {
     // name and text in English, name and text in German; a kind's name and a power's line: English, German
     private static final Map<PerkId, String[]> PERKS = new EnumMap<>(PerkId.class);
     private static final Map<PerkKind, String[]> KINDS = new EnumMap<>(PerkKind.class);
-    private static final Map<PowerId, String[]> POWERS = new EnumMap<>(PowerId.class);
+    private static final Map<PowerId, String[]> POWERS = new EnumMap<>(PowerId.class), RANGED = new EnumMap<>(PowerId.class);
+    /** Between a power's text and the one it has on a bow or crossbow, in the Codex's list. */
+    private static final String[] ON_RANGED = {"; on a bow or crossbow: ", "; auf Bogen oder Armbrust: "};
 
     public static String name(PerkId id, int lang) {
         return of(PERKS, id)[2 * lang];
@@ -43,14 +45,22 @@ public final class BuildTexts {
         return of(POWERS, id)[lang];
     }
 
+    /** What a weapon power says on a bow or crossbow (PowerId.rangedLineKey): the same, unless it does something else there. */
+    public static String rangedText(PowerId id, int lang) {
+        return RANGED.containsKey(id) ? RANGED.get(id)[lang] : text(id, lang);
+    }
+
     /** The Codex's list of a kind's eight perks, in stage order: a line each, "%s: " (its name) and its text. */
     public static String list(PerkKind kind, int lang) {
         return lines(PerkId.of(kind), id -> text(id, lang));
     }
 
-    /** The Codex's list of a side's eleven powers, in ladder order: a line each, "%s: " (its boss) and its text. */
+    /**
+     * The Codex's list of a side's eleven powers, in ladder order: a line each, "%s: " (its boss) and its text, with the one on
+     * a bow or crossbow after it where that is another.
+     */
     public static String list(PowerId.Side side, int lang) {
-        return lines(PowerId.of(side), id -> text(id, lang));
+        return lines(PowerId.of(side), id -> text(id, lang) + (RANGED.containsKey(id) ? ON_RANGED[lang] + rangedText(id, lang) : ""));
     }
 
     private static <T> String lines(List<T> ids, Function<T, String> text) {
@@ -64,7 +74,7 @@ public final class BuildTexts {
     }
 
     private static void perk(PerkId id, String en, String enText, String de, String deText) {
-        PERKS.put(id, new String[]{en, enText, de, deText});
+        PERKS.put(id, new String[]{en, numbers(enText, id.shown(), EN), de, numbers(deText, id.shown(), DE)});
     }
 
     private static void kind(PerkKind kind, String en, String de) {
@@ -73,6 +83,17 @@ public final class BuildTexts {
 
     private static void power(PowerId id, String en, String de) {
         POWERS.put(id, new String[]{en, de});
+    }
+
+    /** What a weapon power says on a bow or crossbow, where that is another text. */
+    private static void ranged(PowerId id, String en, String de) {
+        RANGED.put(id, new String[]{numbers(en, id.rangedShown(), EN), numbers(de, id.rangedShown(), DE)});
+    }
+
+    /** {@code text} with {0}, {1}... replaced by the numbers its perk or power shows, in their order, as the language writes them. */
+    private static String numbers(String text, List<Shown> shown, int lang) {
+        for (int i = 0; i < shown.size(); i++) text = text.replace("{" + i + "}", lang == DE ? shown.get(i).de() : shown.get(i).en());
+        return text;
     }
 
     static {
@@ -84,6 +105,8 @@ public final class BuildTexts {
         kind(PerkKind.SWORD, "Sword", "Schwert");
         kind(PerkKind.BATTLEAXE, "Battleaxe", "Kampfaxt");
         kind(PerkKind.MULTITOOL, "Multitool", "Multiwerkzeug");
+        kind(PerkKind.BOW, "Bow", "Bogen");
+        kind(PerkKind.CROSSBOW, "Crossbow", "Armbrust");
 
         // ---- the perks (spec §3.2; the names are final)
         perk(PerkId.HUNTERS_SIGHT, "Hunter's Sight", "Monsters under your crosshair within 32 blocks glow for you for 5 s",
@@ -205,6 +228,41 @@ public final class BuildTexts {
         perk(PerkId.MAGNET, "Magnet", "Drops and experience come straight to you; loose items and experience within 6 blocks fly to you",
                 "Magnet", "Beute und Erfahrung kommen direkt zu dir; lose Gegenstände und Erfahrung im Umkreis von 6 Blöcken fliegen zu dir");
 
+        // the bows' and crossbows' take their numbers from the perk (numbers below); an ordinal ("4th") is written out
+        perk(PerkId.TAUT_STRING, "Taut String", "+{0} damage",
+                "Straffe Sehne", "+{0} Schaden");
+        perk(PerkId.LIGHT_STEP, "Light Step", "You walk at full speed while drawing the bow",
+                "Leichter Schritt", "Du gehst mit vollem Tempo, während du den Bogen spannst");
+        perk(PerkId.EAGLE_EYE, "Eagle Eye", "+{0} damage for each block between you and the target (at most +{1})",
+                "Adlerauge", "+{0} Schaden für jeden Block zwischen dir und dem Ziel (höchstens +{1})");
+        perk(PerkId.SWIFT_ESCAPE, "Swift Escape", "A hit gives you +{0} speed for {1} s",
+                "Rückzug", "Ein Treffer gibt dir +{0} Tempo für {1} s");
+        perk(PerkId.VOLLEY, "Volley", "Every 4th full shot sends two more arrows to the left and right ({1} of the damage each)",
+                "Salve", "Jeder 4. voll gespannte Schuss schickt zwei weitere Pfeile nach links und rechts (je {1} des Schadens)");
+        perk(PerkId.GALE_ARROW, "Gale Arrow", "Your arrows fly {0} faster",
+                "Windpfeil", "Deine Pfeile fliegen {0} schneller");
+        perk(PerkId.COMET_ARROW, "Comet Arrow", "Every 5th hit with a full shot bursts: {1} of the bow's damage to the other monsters within {2} blocks",
+                "Kometenpfeil", "Jeder 5. Treffer mit voll gespanntem Bogen explodiert: {1} des Bogenschadens an die anderen Monster im Umkreis von {2} Blöcken");
+        perk(PerkId.SKYHUNTER, "Skyhunter", "You fall slowly while drawing the bow in the air (up to {0} s)",
+                "Himmelsjäger", "Du fällst langsam, während du den Bogen in der Luft spannst (bis zu {0} s)");
+
+        perk(PerkId.HEAVY_BOLT, "Heavy Bolt", "+{0} damage",
+                "Schwerer Bolzen", "+{0} Schaden");
+        perk(PerkId.QUICK_CRANK, "Quick Crank", "The crossbow loads {0} faster",
+                "Schnelle Kurbel", "Die Armbrust lädt {0} schneller");
+        perk(PerkId.ARMOR_PIERCER, "Armor Piercer", "Bolts ignore {0} of the target's armor (bosses: +{1} damage)",
+                "Panzerstecher", "Bolzen ignorieren {0} der Rüstung des Ziels (Bosse: +{1} Schaden)");
+        perk(PerkId.NAIL_BOLT, "Nail Bolt", "Hits nail a monster to the ground for {0} s, at most every {1} s (not bosses)",
+                "Nagelbolzen", "Treffer nageln ein Monster {0} s lang am Boden fest, höchstens alle {1} s (keine Bosse)");
+        perk(PerkId.BLAST_BOLT, "Blast Bolt", "Every hit bursts: {0} of the crossbow's damage to the other monsters within {1} blocks",
+                "Sprengbolzen", "Jeder Treffer explodiert: {0} des Armbrustschadens an die anderen Monster im Umkreis von {1} Blöcken");
+        perk(PerkId.RUNNING_RELOAD, "Running Reload", "You walk at full speed while loading the crossbow",
+                "Laufend laden", "Du gehst mit vollem Tempo, während du die Armbrust lädst");
+        perk(PerkId.SIEGE_BOLT, "Siege Bolt", "Bolts you shoot while sneaking deal {0} more damage",
+                "Rammbolzen", "Bolzen, die du beim Schleichen verschießt, verursachen {0} mehr Schaden");
+        perk(PerkId.COVER, "Cover", "You take {0} less damage while loading the crossbow",
+                "Deckung", "Du nimmst {0} weniger Schaden, während du die Armbrust lädst");
+
         // ---- the boss powers (spec §4.2): one socketed copy's line, English and German
         power(PowerId.FROST_TITAN_ARMOR, "Attackers are slowed for 1 s (not bosses)", "Angreifer werden 1 s lang verlangsamt (keine Bosse)");
         power(PowerId.FROST_TITAN_WEAPON, "Hits slow the target for 2 s (not bosses)", "Treffer verlangsamen das Ziel 2 s lang (keine Bosse)");
@@ -218,6 +276,7 @@ public final class BuildTexts {
         power(PowerId.SENTINEL_CONSTRUCT_WEAPON, "Hits ignore 5%% of the target's armor (bosses: +5%% damage)", "Treffer ignorieren 5 %% der Rüstung des Ziels (Bosse: +5 %% Schaden)");
         power(PowerId.ENDER_COLOSSUS_ARMOR, "10%% chance to dodge a projectile with a short teleport", "10 %% Chance, einem Geschoss mit einem kurzen Teleport auszuweichen");
         power(PowerId.ENDER_COLOSSUS_WEAPON, "+0.5 attack reach", "+0,5 Angriffsreichweite");
+        ranged(PowerId.ENDER_COLOSSUS_WEAPON, "+{0} arrow speed", "+{0} Pfeilgeschwindigkeit");
         power(PowerId.ASTRAL_SERAPH_ARMOR, "You take 15%% less fall damage", "Du nimmst 15 %% weniger Fallschaden");
         power(PowerId.ASTRAL_SERAPH_WEAPON, "+10%% damage against flying monsters", "+10 %% Schaden gegen fliegende Monster");
         power(PowerId.NEBULA_LEVIATHAN_ARMOR, "5%% chance to dodge a melee hit in a burst of mist", "5 %% Chance, einem Nahkampftreffer in einer Nebelwolke auszuweichen");
@@ -225,7 +284,7 @@ public final class BuildTexts {
         power(PowerId.SUN_HERALD_ARMOR, "In daylight under the open sky, half a heart of healing every 8 s", "Bei Tageslicht unter freiem Himmel ein halbes Herz Heilung alle 8 s");
         power(PowerId.SUN_HERALD_WEAPON, "+10%% damage against undead", "+10 %% Schaden gegen Untote");
         power(PowerId.VOID_SOVEREIGN_ARMOR, "+2 max health", "+2 maximale Lebenspunkte");
-        power(PowerId.VOID_SOVEREIGN_WEAPON, "2%% of your melee damage heals you", "2 %% deines Nahkampfschadens heilen dich");
+        power(PowerId.VOID_SOVEREIGN_WEAPON, "2%% of the weapon's damage heals you", "2 %% des Waffenschadens heilen dich");
         power(PowerId.FIRST_ASCENDANT_ARMOR, "You take 1%% less damage, +1 max health, +3%% speed", "Du nimmst 1 %% weniger Schaden, +1 maximaler Lebenspunkt, +3 %% Tempo");
         power(PowerId.FIRST_ASCENDANT_WEAPON, "+5%% damage", "+5 %% Schaden");
     }

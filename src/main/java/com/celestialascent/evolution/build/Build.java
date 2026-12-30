@@ -8,6 +8,8 @@ import com.celestialascent.evolution.perk.PerkKind;
 import com.celestialascent.evolution.perk.Perks;
 import com.celestialascent.evolution.socket.PowerId;
 import com.celestialascent.evolution.socket.Sockets;
+import com.celestialascent.weapons.CelestialWeapon;
+import com.celestialascent.weapons.ranged.Shot;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -22,6 +24,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.util.FakePlayer;
@@ -45,7 +48,8 @@ import java.util.function.ToDoubleBiFunction;
  * A player's build (spec §6.1, decision C.2): the perks of the stages each worn armour piece and the main hand's weapon
  * have reached, and the boss powers of their sockets (armour pieces' as armour powers, the main hand's as weapon powers),
  * each power counted at most {@link #MAX_COPIES} times. Read fresh from the items for every event ({@link #of}): no tick
- * fills it, so a player that never ticks (a GameTest's, the bench's attackers) has its build too. The dispatch
+ * fills it, so a player that never ticks (a GameTest's, the bench's attackers) has its build too. For an arrow's hit or kill
+ * the weapon is the one that shot it ({@link #of(Player, DamageSource)}), whatever the player holds by then. The dispatch
  * (BuildEvents) calls the parts' {@link Hooks}; the player-level modifiers are kept in step by {@link #syncPlayer}.
  */
 public final class Build {
@@ -77,11 +81,29 @@ public final class Build {
      * player without a piece with perks or sockets in its slots gets {@link #EMPTY} before anything is allocated.
      */
     public static Build of(Player p) {
+        return with(p, p.getMainHandItem());
+    }
+
+    /**
+     * The build behind what {@code src} does for {@code p}, a hit or a kill: the worn armour and the weapon that dealt it. For
+     * an arrow of {@code p}'s Celestial bow or crossbow that is the weapon it was shot from, as it was then, if it was shot
+     * from the main hand; from the off hand no weapon. For anything else it is the main hand's, but a punch with a bow or
+     * crossbow has none of its parts (nor its abilities, BossCounters.weapon). The one place that asks: no caller puts an
+     * arrow's build together itself.
+     */
+    public static Build of(Player p, DamageSource src) {
+        AbstractArrow arrow = shotBy(p, src);
+        if (arrow != null) return with(p, Shot.of(arrow).mainHand() ? Shot.weapon(arrow) : ItemStack.EMPTY);
+        return with(p, melee(p, src) && CelestialWeapon.ranged(p.getMainHandItem()) ? ItemStack.EMPTY : p.getMainHandItem());
+    }
+
+    /** The build of what {@code p} wears with {@code held} in the main hand. */
+    private static Build with(Player p, ItemStack held) {
         EnumMap<PerkId, EquipmentSlot> perks = null;
         EnumMap<PowerId, Integer> raw = null;
         for (int i = 0; i < SLOTS.size(); i++) {
             EquipmentSlot slot = SLOTS.get(i);
-            ItemStack s = p.getItemBySlot(slot);
+            ItemStack s = slot == EquipmentSlot.MAINHAND ? held : p.getItemBySlot(slot);
             if (!actsIn(s, slot)) continue;
             if (perks == null) {
                 perks = new EnumMap<>(PerkId.class);
@@ -102,20 +124,24 @@ public final class Build {
     }
 
     /**
-     * Whether a stack in {@code slot} gives parts: it has perks or sockets and is of the kind that acts there (an armour
-     * piece worn, a weapon in the main hand).
+     * The slot in which a piece's perks and sockets act: an armour piece's own, the main hand for a weapon of ours (one of a
+     * kind without perks has sockets all the same); null for anything else.
      */
-    private static boolean actsIn(ItemStack s, EquipmentSlot slot) {
-        if (s.isEmpty() || (!Perks.has(s) && !Sockets.has(s))) return false;
+    public static @Nullable EquipmentSlot slot(ItemStack s) {
         PerkKind kind = PerkKind.of(s);
-        return kind != null && kind.slot() == slot;
+        if (kind != null) return kind.slot();
+        return CelestialWeapon.of(s) != null ? EquipmentSlot.MAINHAND : null;
+    }
+
+    /** Whether a stack in {@code slot} gives parts: it has perks or sockets and acts there ({@link #slot}). */
+    private static boolean actsIn(ItemStack s, EquipmentSlot slot) {
+        return !s.isEmpty() && (Perks.has(s) || Sockets.has(s)) && slot(s) == slot;
     }
 
     /** A stack's parts in {@code slot}, for a stack {@link #actsIn} that slot. */
     private static void add(ItemStack s, EquipmentSlot slot, EnumMap<PerkId, EquipmentSlot> perks, EnumMap<PowerId, Integer> raw) {
-        PerkKind kind = PerkKind.of(s);
         for (PerkId id : Perks.reachedPerks(s)) perks.putIfAbsent(id, slot);
-        PowerId.Side side = kind.worn() ? PowerId.Side.ARMOR : PowerId.Side.WEAPON;
+        PowerId.Side side = PowerId.Side.of(slot);
         for (ResourceLocation boss : Sockets.of(s)) {
             PowerId power = PowerId.of(boss, side);
             if (power != null) raw.merge(power, 1, Integer::sum);
@@ -388,14 +414,27 @@ public final class Build {
     }
 
     /** A melee hit of the player: a playerAttack it deals itself (its held weapon's, the bench's too). */
-    public static boolean melee(ServerPlayer p, DamageSource src) {
+    public static boolean melee(Player p, DamageSource src) {
         return src.is(DamageTypes.PLAYER_ATTACK) && src.getEntity() == p && src.getDirectEntity() == p;
     }
 
+    /** The arrow of {@code p}'s own Celestial bow or crossbow that deals this damage, or null. */
+    private static @Nullable AbstractArrow shotBy(Player p, DamageSource src) {
+        return src.getEntity() == p ? Shot.arrow(src) : null;
+    }
+
     /**
-     * Whether a hit is the main target of a real swing (answer Q6): a melee hit outside {@link #abilityHits}, on the target
-     * this tick's swing marked, or any target when the player has no swing this tick (a bare hurt: the tests' and the
-     * bench's hits). A sweep victim shares its tick with a mark for another target, so it never is.
+     * Whether a hit is one of the player's own weapon: a melee hit, or an arrow of a Celestial bow or crossbow they shot. Only
+     * then the build adds to it. Never a side hit, magic, a vanilla bow's arrow or one that is no shot any more.
+     */
+    public static boolean own(ServerPlayer p, DamageSource src) {
+        return melee(p, src) || shotBy(p, src) != null;
+    }
+
+    /**
+     * Whether a hit is the main target of a real swing (answer Q6; a shot's is {@link Shot#main}): a melee hit outside
+     * {@link #abilityHits}, on the target this tick's swing marked, or any target when the player has no swing this tick (a bare hurt:
+     * the tests' and the bench's hits). A sweep victim shares its tick with a mark for another target, so it never is.
      */
     public static boolean mainTarget(ServerPlayer p, Entity target, DamageSource src) {
         if (abilityDepth > 0 || !melee(p, src)) return false;
@@ -418,10 +457,12 @@ public final class Build {
         return abilityDepth > 0;
     }
 
-    /** The hit as the attacker hooks see it. */
+    /** The hit as the attacker hooks see it. A shot answers for itself: neither this tick's swing nor {@link #abilityHits} is asked. */
     public static Hit hitOf(ServerPlayer p, LivingEntity target, DamageSource src) {
+        Shot shot = Shot.of(shotBy(p, src));
+        if (shot != null) return new Hit(src, false, shot, shot.main(target), false, shot.full(), capsAsBoss(target), capsNumbers(target));
         boolean main = mainTarget(p, target, src);
-        return new Hit(src, melee(p, src), main, main && crit(p, target), main && charged(p, target), capsAsBoss(target), capsNumbers(target));
+        return new Hit(src, melee(p, src), null, main, main && crit(p, target), main && charged(p, target), capsAsBoss(target), capsNumbers(target));
     }
 
     /**
@@ -444,16 +485,16 @@ public final class Build {
     }
 
     /**
-     * The sum of the build's percentage bonuses on a melee hit (against a boss its pierce too, decision B.14); 0 for any other
-     * source (a side hit, a projectile, magic: decision C.4). Uncapped, changes nothing.
+     * The sum of the build's percentage bonuses on a hit of the player's own weapon (against a boss its pierce too, decision
+     * B.14); 0 for any other source ({@link #own}: a side hit, magic: decision C.4). Uncapped, changes nothing.
      */
     public static float percent(ServerPlayer p, LivingEntity target, DamageSource src) {
-        if (!melee(p, src)) return 0;
-        Build b = of(p);
+        if (!own(p, src)) return 0;
+        Build b = of(p, src);
         return b.isEmpty() ? 0 : percent(b, p, target, hitOf(p, target, src));
     }
 
-    /** {@link #percent} of a melee hit whose build and Hit the caller has read already (the dispatch reads each once a hit). */
+    /** {@link #percent} of an own hit whose build and Hit the caller has read already (the dispatch reads each once a hit). */
     static float percent(Build b, ServerPlayer p, LivingEntity target, Hit hit) {
         double sum = b.sum((h, n) -> h.percent(p, target, hit, n));
         if (hit.boss()) sum += b.sum((h, n) -> h.pierce(p, target, hit, n));

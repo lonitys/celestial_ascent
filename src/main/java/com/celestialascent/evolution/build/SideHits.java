@@ -3,6 +3,8 @@ package com.celestialascent.evolution.build;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.armor.AbilityTargets;
 import com.celestialascent.core.Scheduler;
+import com.celestialascent.evolution.Resonance;
+import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.data.worldgen.BootstrapContext;
 import net.minecraft.resources.ResourceKey;
@@ -12,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageScaling;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
@@ -30,8 +33,10 @@ import java.util.List;
  * player's (each reads the causing entity), and no direct entity: no source position, so a raised shield neither blocks it
  * nor, against a battleaxe in the player's hand, is disabled by it. Vanilla's hurt sets the target's cooldown and last hurt
  * even for such a hit (LivingEntity.hurt), which would swallow or cut the next real swing: {@link #hit} puts both back. A
- * side hit is no melee hit (no damage perk, no on-hit part, outside the +30 %); on a CelestialBoss it goes through its
- * hurt and meets its 8 % cap. Data-driven: datagen writes the type (DataGen) and its tags (DamageTypeTagGen).
+ * side hit is no hit of the player's own weapon, no melee hit and no shot, also when an arrow's hit set it off (no damage
+ * perk, no on-hit part, outside the +30 %); its kill then feeds the arrow's bow ({@link Resonance#byArrow}). On a
+ * CelestialBoss it goes through its hurt and meets its 8 % cap. Data-driven: datagen writes the type (DataGen) and its tags
+ * (DamageTypeTagGen).
  */
 public final class SideHits {
     private SideHits() {}
@@ -54,6 +59,29 @@ public final class SideHits {
     /** A side hit of {@code p}: the player as its cause, no direct entity (and so no source position a shield would face). */
     public static DamageSource source(ServerPlayer p) {
         return new DamageSource(p.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(TYPE), null, p);
+    }
+
+    /**
+     * The magic of a falling star that {@code p}'s weapon or armour called some ticks ago: vanilla's indirect magic, and told
+     * from the magic of what the player does now ({@link #leftBehind}).
+     */
+    public static DamageSource star(ServerPlayer p) {
+        return new Star(p.damageSources().indirectMagic(p, p).typeHolder(), p);
+    }
+
+    private static final class Star extends DamageSource {
+        private Star(Holder<DamageType> magic, ServerPlayer p) {
+            super(magic, p, p);
+        }
+    }
+
+    /**
+     * Whether {@code src} hurts for something that lies back, or that its player never did by hand: any side hit, a falling
+     * star, Thorns. For a boss that answers whoever strikes him now: nobody is to blame for these. Everything else is a blow,
+     * with whatever weapon, spell or ability of whichever mod.
+     */
+    public static boolean leftBehind(DamageSource src) {
+        return is(src) || src instanceof Star || src.is(DamageTypes.THORNS);
     }
 
     public static boolean is(DamageSource src) {
@@ -88,7 +116,7 @@ public final class SideHits {
             if (!FMLEnvironment.production) {
                 throw new IllegalStateException("a side hit on " + target + " from its own hit's afterHit: it goes the next tick (Scheduler.later)");
             }
-            if (p.level() instanceof ServerLevel level) Scheduler.later(level, 1, () -> hit(p, target, amount));
+            if (p.level() instanceof ServerLevel level) Scheduler.later(level, 1, Resonance.keeping(() -> hit(p, target, amount)));
             return false;
         }
         int cooldown = target.invulnerableTime;

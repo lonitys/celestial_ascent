@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.economy.CoinTier;
 import com.celestialascent.economy.Professions;
+import com.celestialascent.weapons.ranged.Shot;
 import net.minecraft.advancements.critereon.EntityPredicate;
 import net.minecraft.advancements.critereon.EntityTypePredicate;
 import net.minecraft.core.Holder;
@@ -15,6 +16,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EquipmentSlotGroup;
 import net.minecraft.world.entity.player.Player;
@@ -52,8 +54,16 @@ public final class Enchants {
         return ResourceKey.create(Registries.ENCHANTMENT, ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, name));
     }
 
-    /** +2.5 damage per level against bosses (tag celestialascent:bosses). */
+    /**
+     * +2.5 damage per level against bosses (tag celestialascent:bosses). A shot of our bows and crossbows counts it in its own
+     * damage (ShotDamage), so its effect leaves those out (Shot.NotAShot).
+     */
     public static final ResourceKey<Enchantment> CELESTIAL_BANE = key("celestial_bane");
+    /** Its damage per level on a sword's hit; an arrow and a bolt get RangedValues.factor of it. */
+    public static final float BANE_DAMAGE = 2.5f;
+    /** What Celestial Bane does not go with: vanilla's damage enchantments, as Sharpness, and Power. */
+    public static final TagKey<Enchantment> BANE_EXCLUSIVE = TagKey.create(Registries.ENCHANTMENT,
+            ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "exclusive_set/celestial_bane"));
     /** For 6/8/10 s after a boss changes stage, hits on it do +20/35/50%. */
     public static final ResourceKey<Enchantment> STAGE_BREAKER = key("stage_breaker");
     /** 6% less damage per level from mod-boss attacks, at most 40% across all pieces. */
@@ -89,10 +99,11 @@ public final class Enchants {
         HolderGetter<Enchantment> enchantments = ctx.lookup(Registries.ENCHANTMENT);
         register(ctx, CELESTIAL_BANE, Enchantment.enchantment(Enchantment.definition(items.getOrThrow(Weapons.WEAPON_ENCHANTABLE),
                         2, 5, Enchantment.dynamicCost(5, 8), Enchantment.dynamicCost(25, 8), 4, EquipmentSlotGroup.MAINHAND))
-                .exclusiveWith(enchantments.getOrThrow(EnchantmentTags.DAMAGE_EXCLUSIVE))
-                .withEffect(EnchantmentEffectComponents.DAMAGE, new AddValue(LevelBasedValue.perLevel(2.5f)),
+                .exclusiveWith(enchantments.getOrThrow(BANE_EXCLUSIVE))
+                .withEffect(EnchantmentEffectComponents.DAMAGE, new AddValue(LevelBasedValue.perLevel(BANE_DAMAGE)),
                         LootItemEntityPropertyCondition.hasProperties(LootContext.EntityTarget.THIS,
-                                EntityPredicate.Builder.entity().entityType(EntityTypePredicate.of(Weapons.BOSSES)))));
+                                EntityPredicate.Builder.entity().entityType(EntityTypePredicate.of(Weapons.BOSSES)))
+                                .and(() -> Shot.NotAShot.INSTANCE)));
         register(ctx, STAGE_BREAKER, Enchantment.enchantment(Enchantment.definition(items.getOrThrow(Weapons.WEAPON_ENCHANTABLE),
                 2, 3, Enchantment.dynamicCost(10, 10), Enchantment.dynamicCost(40, 10), 4, EquipmentSlotGroup.MAINHAND)));
         register(ctx, STARWARD, Enchantment.enchantment(Enchantment.definition(items.getOrThrow(ItemTags.ARMOR_ENCHANTABLE),

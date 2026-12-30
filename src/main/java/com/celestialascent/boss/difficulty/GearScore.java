@@ -3,6 +3,8 @@ package com.celestialascent.boss.difficulty;
 import com.celestialascent.armor.ArmorStages;
 import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.progress.Constellations;
+import com.celestialascent.weapons.CelestialWeapon;
+import com.celestialascent.weapons.ranged.ShotDamage;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
@@ -30,8 +32,9 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The gear score (B1 spec §2), taken per participant: offense, the best melee damage per second on the hotbar against
- * this boss, and defense, the effective health against the boss's typical hit as the world's difficulty scales it
+ * The gear score (B1 spec §2), taken per participant: offense, the best damage per second of a weapon on the hotbar against
+ * this boss (melee, or full shots of a Celestial bow or crossbow, which counts in the off hand too: it shoots from there),
+ * and defense, the effective health against the boss's typical hit as the world's difficulty scales it
  * ({@link #difficultyHit}). The mod's own bonuses are left out, so a player who brings the right element or tier, or
  * has climbed the ladder, never makes a boss tougher: the weakness and resistance multipliers, Celestial Oil,
  * Starward and the stage ward (they act in damage events, not in attributes or enchantment effects), the constellations
@@ -39,7 +42,7 @@ import java.util.Map;
  * constellations (each item counts at stage I: {@link ArmorStages#asFirstStage}). What is intrinsic to the gear counts:
  * its base stats, its enchantments, a full armor set's bonuses and the 2-piece bonuses of every set worn in pairs
  * (ArmorSets, fixed per set), as the reference counts them.
- * Ranged and magic damage are not in attributes (the safety net covers them).
+ * Other ranged damage and magic are not in attributes (the safety net covers them).
  * <p>
  * Equipment is read from the items ({@link #withEquipment}), not from the attribute alone: a mock player never ticks, so
  * its items' modifiers are never applied, and the offense needs each hotbar item as if it were in the main hand.
@@ -221,6 +224,9 @@ public final class GearScore {
      * Strength included), plus the weapon's enchantment damage against this boss (ServerPlayer.getEnchantedDamage, i.e.
      * EnchantmentHelper.modifyDamage with a player attack: Sharpness, Smite, Celestial Bane), times the attack speed with
      * it, at most {@link #MAX_HITS_PER_SECOND}. Critical hits and an item's own bonus (the mace's fall damage) are left out.
+     * A Celestial bow or crossbow counts with its shots instead ({@link ShotDamage#perSecond}): at stage I like every item,
+     * its enchantments and the set bonuses as they count on an arrow, no constellation; effects such as Strength do nothing
+     * for an arrow.
      */
     public static double offenseWith(Player p, CelestialBoss boss, ItemStack weapon) {
         return offenseWith(p, boss, weapon, new Equipped(p, Attributes.ATTACK_DAMAGE), new Equipped(p, Attributes.ATTACK_SPEED),
@@ -229,6 +235,10 @@ public final class GearScore {
 
     private static double offenseWith(Player p, CelestialBoss boss, ItemStack weapon, Equipped damageAttr, Equipped speedAttr,
                                       DamageSource attack) {
+        CelestialWeapon w = CelestialWeapon.of(weapon);
+        if (w != null && w.kind().ranged()) {
+            return sane(ShotDamage.perSecond(p, ArmorStages.asFirstStage(weapon), boss, id -> !Constellations.isModifier(id) && !ArmorStages.isStageModifier(id)));
+        }
         double damage = damageAttr.value(EquipmentSlot.MAINHAND, weapon);
         double speed = Math.min(MAX_HITS_PER_SECOND, speedAttr.value(EquipmentSlot.MAINHAND, weapon));
         if (boss.level() instanceof ServerLevel sl) {
@@ -237,7 +247,10 @@ public final class GearScore {
         return sane(damage * speed);
     }
 
-    /** Offense: the best {@link #offenseWith} over the hotbar's slots, whichever is selected (an empty slot is the fist). */
+    /**
+     * Offense: the best {@link #offenseWith} over the hotbar's slots, whichever is selected (an empty slot is the fist), and
+     * a bow or crossbow of ours in the off hand.
+     */
     public static double offense(Player p, CelestialBoss boss) {
         Equipped damage = new Equipped(p, Attributes.ATTACK_DAMAGE), speed = new Equipped(p, Attributes.ATTACK_SPEED);
         DamageSource attack = p.damageSources().playerAttack(p);
@@ -245,6 +258,8 @@ public final class GearScore {
         for (int i = 0; i < Inventory.getSelectionSize(); i++) {
             best = Math.max(best, offenseWith(p, boss, p.getInventory().getItem(i), damage, speed, attack));
         }
+        CelestialWeapon off = CelestialWeapon.of(p.getOffhandItem());
+        if (off != null && off.kind().ranged()) best = Math.max(best, offenseWith(p, boss, p.getOffhandItem(), damage, speed, attack));
         return best;
     }
 

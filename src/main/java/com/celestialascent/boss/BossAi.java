@@ -4,6 +4,7 @@ import com.celestialascent.CelestialAscent;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.effects.GroundedEffect;
+import com.celestialascent.weapons.ranged.Shot;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -477,8 +478,12 @@ public final class BossAi {
         }
         proj.setOwner(boss);
         // The shooter's bow goes with it: its Punch is a raw push in vanilla's arrow hit (no knockback event), and the
-        // arrow's knockback is now the boss's, made safe (BossKnockback).
-        if (proj instanceof AbstractArrow arrow) arrow.firedFromWeapon = null;
+        // arrow's knockback is now the boss's, made safe (BossKnockback). A shot of our own bows and crossbows is one no
+        // more, or it would come back with the base damage its last hit needed, and no faster than vanilla's.
+        if (proj instanceof AbstractArrow arrow) {
+            Shot.sentBack(arrow);
+            arrow.firedFromWeapon = null;
+        }
         proj.hasImpulse = true;
         boss.level().playSound(null, proj.getX(), proj.getY(), proj.getZ(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.HOSTILE, 1.6f, 1.6f);
         boss.level().broadcastEntityEvent(boss, WARD_HIT_EVENT);

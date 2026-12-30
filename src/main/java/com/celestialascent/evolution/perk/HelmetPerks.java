@@ -20,8 +20,8 @@ import java.util.Map;
  * The helmet's perks (spec §3.2; decision E, Helmet).
  *
  * <p>Hunter's Sight has no part on the server: it is the wearer's own client glow (client.HuntersSight, asked by the
- * mod's client mixin), so it is not in this map. The damage bonuses are shares of the build's percentage sum: the
- * dispatch asks them for melee hits only, and their sum stops at +30 % against a boss or a player (decisions G.1, B.30).
+ * mod's client mixin), so it is not in this map. The damage bonuses are shares of the build's percentage sum, of melee hits
+ * and arrows alike (an arrow is never a critical hit), which stops at +30 % against a boss or a player (decisions G.1, B.30).
  * The cuts are wards in the build's one sum (decision B.6). Both are queries that change nothing; Focus counts in afterHit.
  */
 public final class HelmetPerks {

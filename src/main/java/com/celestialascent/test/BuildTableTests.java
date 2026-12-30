@@ -6,6 +6,7 @@ import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.boss.difficulty.BossReference;
 import com.celestialascent.empire.Empire;
 import com.celestialascent.evolution.build.Attr;
+import com.celestialascent.evolution.build.Parts;
 import com.celestialascent.evolution.build.Shown;
 import com.celestialascent.evolution.perk.PerkId;
 import com.celestialascent.evolution.perk.PerkKind;
@@ -55,7 +56,7 @@ public final class BuildTableTests {
     static final String TABLE = "c2_table";
 
     /**
-     * Spec §3.2: each of the seven kinds has an A and a B perk at each stage II to V (56 in all, with lower-case keys and
+     * Spec §3.2: each of the nine kinds has an A and a B perk at each stage II to V (72 in all, with lower-case keys and
      * their name and text keys); §4.2: each ladder boss an armour and a weapon power, in BossReference.BOSSES order. Only
      * the eight unconditional perks declare an item modifier, only the Colossus weapon power one, only the Storm, Void and
      * First Ascendant armour powers player modifiers (answer Q1), each with its attribute, name, operation and amount, and
@@ -63,7 +64,7 @@ public final class BuildTableTests {
      */
     @GameTest(template = CoreTests.FLOOR, batch = TABLE)
     public static void everyKindHasTwoPerksAtEveryStage(GameTestHelper h) {
-        CoreTests.eq(h, 56, PerkId.values().length, "56 perks");
+        CoreTests.eq(h, 72, PerkId.values().length, "72 perks");
         Set<String> keys = new HashSet<>();
         for (PerkKind kind : PerkKind.values()) {
             CoreTests.eq(h, 8, PerkId.of(kind).size(), kind + ": 8 perks");
@@ -94,7 +95,9 @@ public final class BuildTableTests {
         CoreTests.eq(h, PerkKind.BOOTS, PerkKind.of(Titans.BOOTS.get()), "Titan boots");
         CoreTests.eq(h, PerkKind.BATTLEAXE, PerkKind.of(Weapons.get(SetId.STELLAR, WeaponKind.BATTLEAXE).get()), "a Stellar battleaxe");
         CoreTests.eq(h, PerkKind.MULTITOOL, PerkKind.of(Weapons.get(SetId.TITAN, WeaponKind.MULTITOOL).get()), "a Titan multitool");
-        h.assertTrue(PerkKind.of(Items.DIAMOND_SWORD) == null && PerkKind.of(ItemStack.EMPTY) == null, "vanilla gear has no perks");
+        CoreTests.eq(h, PerkKind.BOW, PerkKind.of(Weapons.get(SetId.VOID, WeaponKind.BOW).get()), "a Void bow");
+        CoreTests.eq(h, PerkKind.CROSSBOW, PerkKind.of(Weapons.get(SetId.ASCENDANT, WeaponKind.CROSSBOW).get()), "an Ascendant crossbow");
+        h.assertTrue(PerkKind.of(Items.DIAMOND_SWORD) == null && PerkKind.of(Items.BOW) == null && PerkKind.of(ItemStack.EMPTY) == null, "vanilla gear has no perks");
         CoreTests.eq(h, EquipmentSlot.FEET, PerkKind.BOOTS.slot(), "boots on the feet");
         CoreTests.eq(h, EquipmentSlot.MAINHAND, PerkKind.SWORD.slot(), "a sword in the main hand");
         Set<PerkId> items = EnumSet.noneOf(PerkId.class);
@@ -160,6 +163,18 @@ public final class BuildTableTests {
         h.succeed();
     }
 
+    /** Perks that act where neither a hook nor a modifier is asked: the client's glow, the second jump's key, the multitool's mining. */
+    private static final Set<PerkId> ELSEWHERE = EnumSet.of(PerkId.HUNTERS_SIGHT, PerkId.DOUBLE_JUMP, PerkId.TUNNELER, PerkId.LUMBERJACK, PerkId.VEIN_FINDER);
+
+    /** Every perk of every kind does something: it has a behaviour or an item modifier, or acts elsewhere (its own test says how). */
+    @GameTest(template = CoreTests.FLOOR, batch = TABLE)
+    public static void everyPerkActs(GameTestHelper h) {
+        Set<PerkId> idle = EnumSet.noneOf(PerkId.class);
+        for (PerkId id : PerkId.values()) if (!Parts.hasBehaviour(id) && id.itemModifier() == null && !ELSEWHERE.contains(id)) idle.add(id);
+        CoreTests.eq(h, Set.of(), idle, "the perks that do nothing");
+        h.succeed();
+    }
+
     /**
      * Every perk's name and text and every power's line exists in English and German (the German of its own), each name
      * within 90 px of the vanilla font (PerkId.NAME_MAX_WIDTH), each text showing the numbers of its table entry in its
@@ -191,6 +206,7 @@ public final class BuildTableTests {
                 continue;
             }
             text(problems, id + "", d, dd, id.shown());
+            text(problems, id + " on a bow", en.getOrDefault(id.rangedLineKey(), ""), de.getOrDefault(id.rangedLineKey(), ""), id.rangedShown());
         }
         for (PerkKind k : PerkKind.values()) {
             if (en.getOrDefault(k.nameKey(), "").isBlank() || de.getOrDefault(k.nameKey(), "").isBlank()) problems.add("kind name: " + k);

@@ -15,16 +15,24 @@
           }
         },
         "requirements": {
-          "condition": "minecraft:entity_properties",
-          "entity": "this",
-          "predicate": {
-            "type": "#celestialascent:bosses"
-          }
+          "condition": "minecraft:all_of",
+          "terms": [
+            {
+              "condition": "minecraft:entity_properties",
+              "entity": "this",
+              "predicate": {
+                "type": "#celestialascent:bosses"
+              }
+            },
+            {
+              "condition": "celestialascent:not_a_shot"
+            }
+          ]
         }
       }
     ]
   },
-  "exclusive_set": "#minecraft:exclusive_set/damage",
+  "exclusive_set": "#celestialascent:exclusive_set/celestial_bane",
   "max_cost": {
     "base": 25,
     "per_level_above_first": 8

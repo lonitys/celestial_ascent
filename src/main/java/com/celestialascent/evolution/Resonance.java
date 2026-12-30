@@ -6,28 +6,33 @@ import com.celestialascent.boss.CelestialBoss;
 import com.celestialascent.evolution.build.SideHits;
 import com.celestialascent.weapons.CelestialWeapon;
 import com.celestialascent.weapons.Enchants;
+import com.celestialascent.weapons.ranged.Shot;
 import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Resonance: fighting fills it. Monsters give a third of their health to the player who killed them, a boss half of its
- * health to everyone at the fight; the worn armour and the weapon in the main hand resonate (multitools also from ores).
+ * health to everyone at the fight; the worn armour and the weapon in the main hand resonate, or for an arrow's kill, and for
+ * whatever that arrow set off ({@link #byArrow}), the bow it came from ({@link #weaponOf}) (multitools also from ores).
  * Once full, the next stage is completed at a station ({@link EvolutionCosts}).
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
@@ -82,6 +87,69 @@ public final class Resonance {
         p.level().playSound(null, p.blockPosition(), SoundEvents.AMETHYST_BLOCK_RESONATE, SoundSource.PLAYERS, 1f, 1.2f);
     }
 
+    /** The arrow that set off what hurts right now ({@link #byArrow}), or null. */
+    private static @Nullable AbstractArrow calling;
+
+    /**
+     * Runs {@code hits}, what {@code arrow} sets off besides its own hit (a falling star, Storm's arc, a burst of its bow's
+     * build): what they kill is the arrow's kill and feeds its bow, whichever way they hurt, a side hit ({@link SideHits}) or
+     * magic. With null they are the player's own, as a sword's are, also inside another arrow's.
+     *
+     * <p>Every part of a build runs inside this already when an arrow's hit or kill calls it (BuildEvents: afterHit and kill),
+     * a perk's as a socket power's, so none calls it itself. Only what comes later than the hit does: {@link #keeping}.
+     */
+    public static void byArrow(@Nullable AbstractArrow arrow, Runnable hits) {
+        AbstractArrow outer = calling;
+        calling = arrow;
+        try {
+            hits.run();
+        } finally {
+            calling = outer;
+        }
+    }
+
+    /**
+     * {@code later}, what the hit under way sets off some ticks after it (Scheduler.later), as the kill of the same arrow, if it
+     * is one's hit, as it would be now.
+     */
+    public static Runnable keeping(Runnable later) {
+        AbstractArrow arrow = calling;
+        return () -> byArrow(arrow, later);
+    }
+
+    /**
+     * The arrow of ours whose kill it is, or null: the one that hit, or the one that set off what killed, if its own shooter
+     * did (what they set off may make another player kill something).
+     */
+    private static @Nullable AbstractArrow arrowOf(DamageSource src) {
+        AbstractArrow shot = Shot.arrow(src);
+        return shot != null ? shot : calling != null && calling.getOwner() == src.getEntity() ? calling : null;
+    }
+
+    /**
+     * The bow or crossbow {@code arrow} came from, in {@code p}'s main hand, off hand or inventory; empty when it is there no
+     * more. The very stack it left ({@link Shot#stack}), as long as that lies where it was. A click in the inventory or a
+     * reload makes another stack of it: then the one that is the arrow's copy of it in item, element, stage and enchantments
+     * (durability and resonance change while it flies) and has the least resonance not below the copy's, as a weapon only
+     * gains; of several equal ones the first in that order.
+     */
+    static ItemStack weaponOf(ServerPlayer p, AbstractArrow arrow) {
+        ItemStack left = Shot.stack(arrow), copy = Shot.weapon(arrow), best = ItemStack.EMPTY;
+        List<ItemStack> all = new ArrayList<>(List.of(p.getMainHandItem(), p.getOffhandItem()));
+        all.addAll(p.getInventory().items);
+        for (ItemStack s : all) {
+            if (s.isEmpty()) continue;
+            if (s == left) return s;
+            if (likeCopy(s, copy) && (best.isEmpty() || Stages.resonance(s) < Stages.resonance(best))) best = s;
+        }
+        return best;
+    }
+
+    private static boolean likeCopy(ItemStack s, ItemStack copy) {
+        return ItemStack.isSameItem(s, copy) && CelestialWeapon.element(s) == CelestialWeapon.element(copy) && Stages.stage(s) == Stages.stage(copy)
+                && s.getEnchantments().equals(copy.getEnchantments()) && Stages.resonance(s) >= Stages.resonance(copy);
+    }
+
     @SubscribeEvent
     public static void onKill(LivingDeathEvent e) {
         LivingEntity victim = e.getEntity();
@@ -97,8 +165,13 @@ public final class Resonance {
             earners.add(killer);
         }
         boolean boss = victim instanceof CelestialBoss || victim instanceof EnderDragon;
+        AbstractArrow arrow = boss ? null : arrowOf(e.getSource());
         for (ServerPlayer p : earners) {
             for (ItemStack s : addResonance(p, worth)) announceFull(p, s);
+            if (arrow != null) { // never the weapon held by now
+                resonateHeld(p, weaponOf(p, arrow), worth);
+                continue;
+            }
             // The weapon in the main hand: the one that landed the kill (a side hit of its build too, which names no direct
             // entity), or for bosses whatever each player fights with.
             ItemStack held = p.getMainHandItem();

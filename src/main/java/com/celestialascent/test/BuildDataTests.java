@@ -246,7 +246,7 @@ public final class BuildDataTests {
 
     /**
      * Answer Q7: the crafting grid's repair (RepairItemRecipe) builds a new stack that keeps only curses, so it refuses a
-     * piece above stage I or with perks or sockets (CelestialArmorItem's and the three weapon classes' isRepairable); two
+     * piece above stage I or with perks or sockets (CelestialArmorItem's and the five weapon classes' isRepairable); two
      * worn stage I pieces of each class repair as in vanilla, and so does one whose sockets list or perks value is empty
      * (set by hand: no build).
      */

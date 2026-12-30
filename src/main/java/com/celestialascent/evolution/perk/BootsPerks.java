@@ -174,6 +174,11 @@ public final class BootsPerks {
                 && !p.isFallFlying() && !p.isPassenger() && !p.isInFluidType() && !p.hasEffect(GroundedEffect.GROUNDED);
     }
 
+    /** Whether the player's last push, this tick or the one before, is their own Double Jump. */
+    static boolean jumpedInAir(ServerPlayer p) {
+        return !DOUBLE_JUMPED.ready(p, p.level().getGameTime(), 2);
+    }
+
     /** {@link #mayJumpInAir}, and a sky that is not bound (the Zenith's, SkyBinding.bound): only the server knows it. */
     public static boolean mayMoveInAir(ServerPlayer p) {
         return mayJumpInAir(p) && !SkyBinding.bound(p);

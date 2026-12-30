@@ -3,6 +3,7 @@ package com.celestialascent.datagen;
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.economy.CoinTier;
 import com.celestialascent.economy.Economy;
+import com.celestialascent.guide.WeaponNumbers;
 import com.celestialascent.titans.Element;
 import com.celestialascent.titans.Titans;
 import net.minecraft.data.PackOutput;
@@ -374,18 +375,28 @@ public class LangGen extends LanguageProvider {
         add("item.celestialascent.titan_sword", "Titan Sword");
         add("item.celestialascent.titan_battleaxe", "Titan Battleaxe");
         add("item.celestialascent.titan_multitool", "Titan Multitool");
+        add("item.celestialascent.titan_bow", "Titan Bow");
+        add("item.celestialascent.titan_crossbow", "Titan Crossbow");
         add("item.celestialascent.imperial_sword", "Imperial Sword");
         add("item.celestialascent.imperial_battleaxe", "Imperial Battleaxe");
         add("item.celestialascent.imperial_multitool", "Imperial Multitool");
+        add("item.celestialascent.imperial_bow", "Imperial Bow");
+        add("item.celestialascent.imperial_crossbow", "Imperial Crossbow");
         add("item.celestialascent.stellar_sword", "Stellar Sword");
         add("item.celestialascent.stellar_battleaxe", "Stellar Battleaxe");
         add("item.celestialascent.stellar_multitool", "Stellar Multitool");
+        add("item.celestialascent.stellar_bow", "Stellar Bow");
+        add("item.celestialascent.stellar_crossbow", "Stellar Crossbow");
         add("item.celestialascent.void_sword", "Void Sword");
         add("item.celestialascent.void_battleaxe", "Void Battleaxe");
         add("item.celestialascent.void_multitool", "Void Multitool");
+        add("item.celestialascent.void_bow", "Void Bow");
+        add("item.celestialascent.void_crossbow", "Void Crossbow");
         add("item.celestialascent.ascendant_sword", "Ascendant Sword");
         add("item.celestialascent.ascendant_battleaxe", "Ascendant Battleaxe");
         add("item.celestialascent.ascendant_multitool", "Ascendant Multitool");
+        add("item.celestialascent.ascendant_bow", "Ascendant Bow");
+        add("item.celestialascent.ascendant_crossbow", "Ascendant Crossbow");
         add("item.celestialascent.celestial_oil", "Celestial Oil");
         add("effect.celestialascent.steadfast", "Steadfastness");
         add("effect.celestialascent.grounded", "Grounded");
@@ -411,7 +422,12 @@ public class LangGen extends LanguageProvider {
         add("tooltip.celestialascent.ability.ender_strike", "Ender Strike: right-click to dash %s blocks and strike (%s s)");
         add("tooltip.celestialascent.ability.falling_star", "Night crits call a falling star: %s damage (every %s s)");
         add("tooltip.celestialascent.ability.falling_star_any", "Crits call a falling star, day or night: %s damage (%s s)");
-        add("tooltip.celestialascent.ability.void", "Void: %s%% of hits ignore armor, heal %s%% of damage");
+        add("tooltip.celestialascent.ability.ender_arrow", "Ender Arrow: a full shot jumps to your target, up to %s blocks (%s s)");
+        add("tooltip.celestialascent.ability.falling_star_shot", "Full shots at night call a falling star: %s damage (every %s s)");
+        add("tooltip.celestialascent.ability.falling_star_shot_any", "Full shots call a falling star, day or night: %s damage (%s s)");
+        add("tooltip.celestialascent.ability.void", "Void: hits ignore %s%% of the armor, %s%% of the damage heals you");
+        add("tooltip.celestialascent.shot.bow", "Full shot: %s damage, %s s to draw");
+        add("tooltip.celestialascent.shot.crossbow", "Shot: %s damage, %s s to load");
         add("tooltip.celestialascent.ability.area_mining", "Sneak + right-click in the air: 3×3 mining (%s)");
         add("tooltip.celestialascent.on", "on");
         add("tooltip.celestialascent.off", "off");
@@ -433,9 +449,12 @@ public class LangGen extends LanguageProvider {
         add("jei.celestialascent.drop_book", "%s%% chance: an enchanted book");
         add("jei.celestialascent.drop_book_low", "Celestial Bane, Stage Breaker, Starward or Resonance, lower half of their levels");
         add("jei.celestialascent.drop_book_high", "Celestial Bane, Stage Breaker, Starward or Resonance, up to their highest level");
-        add("jei.celestialascent.info.weapons", "Forged at the same stations as the armor, from netherite sword, axe or pickaxe upward, each step costing what that tier's helmet costs. Enchantments and names carry over.\n\nLike armor, weapons evolve through five stages: defeat monsters with them to fill their resonance (600, 1,800, 4,000, then 8,000), then complete the evolution where the tier's armor does (stage V at the Ascension Altar). Each stage adds damage (the multitool: mining speed), strengthens its ability and changes its look.");
-        add("jei.celestialascent.info.weaknesses", "Weak to (1.5x damage), resists (0.5x):\nFrost Titan: Magma weapons; resists Frost\nMagma Titan: Frost weapons; resists Magma\nTide Titan: Storm weapons; resists Tide\nStorm Titan: Tide weapons; resists Storm\nSentinel Construct, Ender Colossus: Storm weapons\nAstral Seraph, Nebula Leviathan, Sun Herald: Imperial weapons\nVoid Sovereign: Stellar weapons\n\nAscendant weapons do 1.25x against every boss. Only the weapon in your main hand counts, not projectiles. A single hit still takes at most 8% of a boss's health.");
-        add("jei.celestialascent.info.celestial_oil", "Right-click with the oil while your other hand holds a weapon or tool (any sword, axe, pickaxe, shovel, hoe, mace or trident works). For 5 minutes it does 25% more damage against bosses; it glints while the oil lasts and the tooltip shows the time left.\n\nCrafted from a Titan Shard, blaze powder and a glass bottle (makes 2).");
+        add("jei.celestialascent.info.weapons", "Forged at the same stations as the armor, starting from a netherite sword, axe or pickaxe, a bow or a crossbow, each step costing what that tier's helmet costs. Enchantments and names carry over.\n\nLike armor, weapons evolve through five stages: defeat monsters with them to fill their resonance (600, 1,800, 4,000, then 8,000), then complete the evolution where the tier's armor does (stage V at the Ascension Altar). Each stage adds damage (the multitool: mining speed), strengthens its ability and changes its look.");
+        // JEI's pages of one kind alone; {name}: a number of the code (guide.WeaponNumbers)
+        add("jei.celestialascent.info.bow", WeaponNumbers.en("The tooltip shows what a full shot deals, however far the arrow flies. A full draw takes {draw} s, and you walk at {walk}% of your speed while drawing.\n\nAn arrow is a hit of the bow it came from: its ability, enchantments, sockets, Celestial Oil and what its perks add to the damage count, even if you hold something else by then. From your off hand its perks and sockets do nothing.\n\nAs in normal Minecraft, arrows can't hurt an Enderman, the Wither below half its health or the Ender Dragon while it sits."));
+        add("jei.celestialascent.info.crossbow", WeaponNumbers.en("The tooltip shows what a shot deals, however far the bolt flies; a player takes {player_bolt}% of it. Loading takes {load} s (less with Quick Charge), and after a bolt the next one waits {gap} s, even from another crossbow. It shoots every kind of arrow, but no fireworks.\n\nA bolt is a hit of the crossbow it came from: its ability, enchantments, sockets, Celestial Oil and what its perks add to the damage count, even if you hold something else by then. From your off hand its perks and sockets do nothing.\n\nAs in normal Minecraft, bolts can't hurt an Enderman, the Wither below half its health or the Ender Dragon while it sits."));
+        add("jei.celestialascent.info.weaknesses", "Weak to (1.5x damage), resists (0.5x):\nFrost Titan: Magma weapons; resists Frost\nMagma Titan: Frost weapons; resists Magma\nTide Titan: Storm weapons; resists Tide\nStorm Titan: Tide weapons; resists Storm\nSentinel Construct, Ender Colossus: Storm weapons\nAstral Seraph, Nebula Leviathan, Sun Herald: Imperial weapons\nVoid Sovereign: Stellar weapons\n\nAscendant weapons do 1.25x against every boss. What counts is the weapon in your main hand or, for an arrow or bolt, the bow or crossbow of this mod you shot it with. A single hit still takes at most 8% of a boss's health.");
+        add("jei.celestialascent.info.celestial_oil", "Right-click with the oil while your other hand holds a weapon or tool (any sword, axe, pickaxe, shovel, hoe, mace or trident works; of bows and crossbows only this mod's). For 5 minutes it does 25% more damage against bosses; it glints while the oil lasts and the tooltip shows the time left.\n\nCrafted from a Titan Shard, blaze powder and a glass bottle (makes 2).");
         add("jei.celestialascent.info.steadfast", "Steadfastness takes 40% off the damage of boss ultimate attacks, the big stage-3 attacks your action bar warns you about. Other attacks are not affected.\n\nBrew a Titan Shard into an Awkward Potion (3:00); add redstone for 8:00. Splash and lingering versions work as usual.");
 
         // ---- codex ----

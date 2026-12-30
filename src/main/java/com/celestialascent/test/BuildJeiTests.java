@@ -40,10 +40,11 @@ public final class BuildJeiTests {
 
     /**
      * Decision J.4: the Sockets pages are the 11 ladder bosses' armour powers in BossReference.BOSSES order; on each, in
-     * English and German, the boss's name fits beside the slot and the small text (its armour power, its weapon power,
-     * the note, wrapped as Font.split wraps) ends inside the page (SocketsLayout). Every evolving armour piece and weapon
-     * has exactly one kind's perk page: its first line the kind's own key, an empty row, then the kind's 8 perks in stage order, each its
-     * numeral, its name key and its text key. Every key in both languages with the same arguments.
+     * English and German, the boss's name fits beside the slot and the small text (its armour power, its weapon power, that
+     * one's own line for a bow or crossbow where it has one, the note, wrapped as Font.split wraps) ends inside the page
+     * (SocketsLayout). Every evolving armour piece and weapon has exactly one kind's perk page: its first line the kind's own
+     * key, an empty row, then the kind's 8 perks in stage order, each its numeral, its name key and its text key. Every key in
+     * both languages with the same arguments.
      */
     @GameTest(template = CoreTests.FLOOR, batch = JEI)
     public static void jeiSocketPagesFitAndPerkPagesListEveryPerk(GameTestHelper h) {
@@ -51,7 +52,7 @@ public final class BuildJeiTests {
         h.assertTrue(SocketsLayout.PAGES.stream().allMatch(id -> id.side == PowerId.Side.ARMOR), "each page's power: the armour one (the weapon one is other())");
         int nameWidth = SocketsLayout.nameWidth(), wrap = SocketsLayout.textWrap();
         Map<String, Float> bottoms = new LinkedHashMap<>();
-        List<String> keys = new ArrayList<>(List.of("jei.celestialascent.sockets", SocketsLayout.NOTE_KEY, PerkPages.ENTRY));
+        List<String> keys = new ArrayList<>(List.of("jei.celestialascent.sockets", SocketsLayout.RANGED_KEY, SocketsLayout.NOTE_KEY, PerkPages.ENTRY));
         for (PerkKind kind : PerkKind.values()) keys.add(PerkPages.PREFIX + kind.key());
         for (String lang : List.of("en_us", "de_de")) {
             Map<String, String> text = GuideTests.langFile(lang);
@@ -63,7 +64,10 @@ public final class BuildJeiTests {
                 String a = String.format(Locale.ROOT, text.get(SocketsLayout.ARMOR_KEY), plain(text.get(armor.lineKey())));
                 String w = String.format(Locale.ROOT, text.get(SocketsLayout.WEAPON_KEY), plain(text.get(armor.other().lineKey())));
                 String note = String.format(Locale.ROOT, text.get(SocketsLayout.NOTE_KEY));
-                worst = Math.max(worst, SocketsLayout.textBottom(FontWidths.lines(a, wrap), FontWidths.lines(w, wrap), FontWidths.lines(note, wrap)));
+                PowerId weapon = armor.other();
+                String r = weapon.rangedLineKey().equals(weapon.lineKey()) ? null : String.format(Locale.ROOT, text.get(SocketsLayout.RANGED_KEY), plain(text.get(weapon.rangedLineKey())));
+                int first = FontWidths.lines(a, wrap), second = FontWidths.lines(w, wrap), last = FontWidths.lines(note, wrap);
+                worst = Math.max(worst, r == null ? SocketsLayout.textBottom(first, second, last) : SocketsLayout.textBottom(first, second, FontWidths.lines(r, wrap), last));
             }
             bottoms.put(lang, worst);
             for (String key : keys) h.assertFalse(text.getOrDefault(key, "").isBlank(), lang + " has " + key);

@@ -36,7 +36,7 @@
 - **German numbers:** a decimal comma and a space before the percent sign ("1,5", "50 %"; in a lang or Codex string the percent sign is doubled: "50 %%"). Config comments write every value with a dot. German terms: the boss rush is "Ansturm", the Trial "die Prüfung", the items "Aufstiegssiegel", "Aufstiegssplitter", "Prüfungsstern"; a tier is "Stufe".
 - **The plan's code is a strong draft, not gospel.** If the real code differs (a renamed symbol, a moved line, an API that does not exist in NeoForge 21.1.219), adapt minimally to the plan's intent and say so in your report. If the plan's intent looks wrong or conflicts with the spec or the decisions, stop and report NEEDS_CONTEXT. Where the plan gives a whole method of a file an earlier task already changed, merge instead of overwriting; never undo an earlier review fix (`git log --oneline <base>..HEAD` lists them).
 - **Art scripts** run from `tools/art` (`cd tools/art && python gen_trial.py`) and write into `src/main/resources/assets/celestialascent/textures/`; they are deterministic (seeded noise only). Block models are hand-made JSON in `src/main/resources/assets/celestialascent/models/block/`.
-- **Showcase (client) runs** only where a task says so: copy `run/devworld` to `run/saves/devworld` first, take the shared lock `bash C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh wait b2b <log>` before `runClient` and release it after; kill every waiter and runner you started before you report.
+- **Showcase (client) runs** only where a task says so: copy `run/devworld` to `run/saves/devworld` first, take the shared lock `bash <scratch>/tools/fairlock.sh wait b2b <log>` before `runClient` and release it after; kill every waiter and runner you started before you report.
 
 ---
 
@@ -9241,7 +9241,7 @@ Expected: `BUILD SUCCESSFUL` (the GameTests are not part of `build`; nothing els
 
 ```bash
 rm -rf run/saves/devworld && mkdir -p run/saves && cp -r run/devworld run/saves/devworld
-F=C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh
+F=<scratch>/tools/fairlock.sh
 bash -c "bash $F wait b2b run/b2b_showcase_lock.log && ./gradlew runClient -Pshowcase -PshowcaseOnly='hud_b2b_.*'; bash $F release b2b"
 ```
 
@@ -9571,7 +9571,7 @@ Expected: every Leviathan row passes as in B2a's closing run (BALANCE.md, B2a se
 
 ```bash
 rm -rf run/saves/devworld && mkdir -p run/saves && cp -r run/devworld run/saves/devworld
-F=C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh
+F=<scratch>/tools/fairlock.sh
 bash -c "bash $F wait b2b run/b2b_showcase_lock.log && ./gradlew runClient -Pshowcase -PshowcaseOnly='hud_b2b_.*'; bash $F release b2b"
 ```
 

@@ -1,5 +1,15 @@
 {
   "values": [
+    "celestialascent:titan_bow",
+    "celestialascent:titan_crossbow",
+    "celestialascent:imperial_bow",
+    "celestialascent:imperial_crossbow",
+    "celestialascent:stellar_bow",
+    "celestialascent:stellar_crossbow",
+    "celestialascent:void_bow",
+    "celestialascent:void_crossbow",
+    "celestialascent:ascendant_bow",
+    "celestialascent:ascendant_crossbow",
     "celestialascent:titan_helmet",
     "celestialascent:titan_chestplate",
     "celestialascent:titan_leggings",

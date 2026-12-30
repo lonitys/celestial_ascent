@@ -7,8 +7,13 @@ import com.celestialascent.armor.SetId;
 import com.celestialascent.core.Fx;
 import com.celestialascent.core.Scheduler;
 import com.celestialascent.core.Travel;
+import com.celestialascent.evolution.Resonance;
+import com.celestialascent.evolution.build.SideHits;
+import com.celestialascent.evolution.perk.CrossbowPerks;
 import com.celestialascent.stars.Stars;
 import com.celestialascent.titans.Element;
+import com.celestialascent.weapons.ranged.RangedAbilities;
+import com.celestialascent.weapons.ranged.Shot;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
@@ -30,6 +35,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
@@ -51,6 +57,7 @@ import net.neoforged.neoforge.event.entity.player.CriticalHitEvent;
 import net.neoforged.neoforge.event.level.BlockDropsEvent;
 import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -58,10 +65,12 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * What the weapons do. Sword and battleaxe: titan elements, Ender Strike (Imperial), falling stars on critical
- * hits (Stellar), armor pierce and lifesteal (Void), and all of them at once (Ascendant). Multitool: 3x3 mining
+ * hits (Stellar), armor pierce and lifesteal (Void), and all of them at once (Ascendant). Bow and crossbow: the same on
+ * the arrow's hit, with their own parts in {@link RangedAbilities}. Multitool: 3x3 mining
  * (Imperial+), ore sense (Stellar+), drops into the inventory (Void+). Values grow with the evolution stage.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID)
@@ -145,7 +154,7 @@ public final class WeaponAbilities {
         return abilities(s).contains(a);
     }
 
-    static int stage(ItemStack s) {
+    public static int stage(ItemStack s) {
         return Math.max(1, ArmorStages.stage(s));
     }
 
@@ -154,7 +163,7 @@ public final class WeaponAbilities {
     /** Tide: +2 damage on wet targets. Void: part of the hit ignores armor. */
     @SubscribeEvent
     public static void incoming(LivingIncomingDamageEvent e) {
-        ItemStack weapon = BossCounters.meleeWeapon(e.getSource());
+        ItemStack weapon = BossCounters.weapon(e.getSource());
         if (weapon.isEmpty() || CelestialWeapon.of(weapon) == null) return;
         Set<Ability> abilities = abilities(weapon);
         int st = stage(weapon);
@@ -166,18 +175,25 @@ public final class WeaponAbilities {
         }
     }
 
-    /** Frost slows, Magma burns, Storm arcs, Void heals the attacker. */
+    /** Frost slows, Magma burns, Storm arcs, Void heals the attacker; an arrow's own parts are {@link RangedAbilities#hit}. */
     @SubscribeEvent
     public static void damaged(LivingDamageEvent.Post e) {
-        ItemStack weapon = BossCounters.meleeWeapon(e.getSource());
+        ItemStack weapon = BossCounters.weapon(e.getSource());
         if (weapon.isEmpty() || CelestialWeapon.of(weapon) == null || !(e.getSource().getEntity() instanceof ServerPlayer p)) return;
         LivingEntity target = e.getEntity();
         Set<Ability> abilities = abilities(weapon);
         int st = stage(weapon);
         if (abilities.contains(Ability.FROST)) target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, frostTicks(st), 1), p);
         if (abilities.contains(Ability.MAGMA)) target.igniteForSeconds(magmaSeconds(st));
+        AbstractArrow arrow = Shot.arrow(e.getSource());
+        // an arrow that came down on its own shooter gives them nothing; one whose shooter has left this world has no one here to act for
+        if (p == target || p.level() != target.level()) return;
         if (abilities.contains(Ability.STORM) && (alwaysArc || p.getRandom().nextFloat() < STORM_CHANCE)) {
-            arc(p, target, e.getOriginalDamage() * stormShare(st), stormTargets(st));
+            Resonance.byArrow(arrow, () -> arc(p, target, e.getOriginalDamage() * stormShare(st), stormTargets(st)));
+        }
+        if (arrow != null) {
+            RangedAbilities.hit(p, target, arrow, e);
+            return;
         }
         if (abilities.contains(Ability.VOID) && e.getNewDamage() > 0) p.heal(e.getNewDamage() * voidHeal(st));
     }
@@ -210,13 +226,22 @@ public final class WeaponAbilities {
     public static void crit(CriticalHitEvent e) {
         if (!e.isCriticalHit() || !(e.getEntity() instanceof ServerPlayer p) || !(e.getTarget() instanceof LivingEntity target)) return;
         ItemStack weapon = p.getMainHandItem();
-        if (!has(weapon, Ability.FALLING_STAR)) return;
         CelestialWeapon w = CelestialWeapon.of(weapon);
-        if (w.set() != SetId.ASCENDANT && !starrySky(p.level())) return;
+        if (w != null && !w.kind().ranged()) star(p, target, weapon, null); // a bow's stars are its arrows'
+    }
+
+    /**
+     * The falling star of {@code weapon}, a sword's crit or a full shot's hit on {@code target}, onto where that stands: if it
+     * has one, the night is there (never asked of an Ascendant one) and the player's last star, from whichever weapon, is
+     * {@link #STAR_COOLDOWN} ticks ago. {@code arrow}: the shot that calls it, or null.
+     */
+    public static void star(ServerPlayer p, LivingEntity target, ItemStack weapon, @Nullable AbstractArrow arrow) {
+        if (!has(weapon, Ability.FALLING_STAR)) return;
+        if (CelestialWeapon.of(weapon).set() != SetId.ASCENDANT && !starrySky(p.level())) return;
         long now = p.level().getGameTime();
         if (!LAST_STAR.ready(p, now, STAR_COOLDOWN)) return;
         LAST_STAR.stamp(p, now);
-        starfall(p, target.position(), starDamage(stage(weapon)));
+        starfall(p, target.position(), starDamage(stage(weapon)), arrow, arrow == null ? null : target);
     }
 
     public static boolean starrySky(Level level) {
@@ -225,17 +250,28 @@ public final class WeaponAbilities {
 
     /** A star crystal falls onto {@code at} and hurts everything but players within 2 blocks when it lands. */
     public static void starfall(ServerPlayer p, Vec3 at, float damage) {
+        starfall(p, at, damage, null, null);
+    }
+
+    /**
+     * {@link #starfall(ServerPlayer, Vec3, float)}, called by {@code arrow} with its hit on {@code hit} (or both null): what it
+     * kills is the arrow's kill, and it does not push whom that hit has nailed (CrossbowPerks.ownStar).
+     */
+    private static void starfall(ServerPlayer p, Vec3 at, float damage, @Nullable AbstractArrow arrow, @Nullable LivingEntity hit) {
         ServerLevel level = p.serverLevel();
+        long called = level.getGameTime();
         Fx.fall(level, at, Stars.STAR_CRYSTAL.get().defaultBlockState(), 1.0f, 12f, 10);
-        Scheduler.later(level, 10, () -> {
+        Scheduler.later(level, 10, () -> Resonance.byArrow(arrow, () -> {
             AABB box = new AABB(at, at).inflate(STAR_RADIUS + 1);
             for (LivingEntity e : level.getEntitiesOfClass(LivingEntity.class, box, e -> e.isAlive() && !(e instanceof Player) && !p.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e))) {
                 if (e.position().distanceTo(at) > STAR_RADIUS + e.getBbWidth() / 2) continue;
-                e.hurt(p.damageSources().indirectMagic(p, p), damage);
+                Runnable strike = () -> e.hurt(SideHits.star(p), damage);
+                if (e == hit) CrossbowPerks.ownStar(e, called, strike);
+                else strike.run();
             }
             level.playSound(null, BlockPos.containing(at), SoundEvents.AMETHYST_CLUSTER_BREAK, SoundSource.PLAYERS, 1.2f, 0.9f);
             level.playSound(null, BlockPos.containing(at), SoundEvents.FIREWORK_ROCKET_BLAST, SoundSource.PLAYERS, 0.8f, 0.7f);
-        });
+        }));
     }
 
     // ------------------------------------------------------------------ right-click
@@ -269,6 +305,11 @@ public final class WeaponAbilities {
 
     /** The living thing the player looks at within range (blocks stop the look). */
     public static LivingEntity lookTarget(Player player, double range) {
+        return lookTarget(player, range, e -> true);
+    }
+
+    /** {@link #lookTarget(Player, double)}, past everything {@code also} refuses. */
+    public static LivingEntity lookTarget(Player player, double range, Predicate<Entity> also) {
         Level level = player.level();
         Vec3 eye = player.getEyePosition(), look = player.getViewVector(1f);
         Vec3 end = eye.add(look.scale(range));
@@ -276,7 +317,8 @@ public final class WeaponAbilities {
         if (block.getType() != HitResult.Type.MISS) end = block.getLocation();
         AABB box = player.getBoundingBox().expandTowards(look.scale(range)).inflate(1.0);
         EntityHitResult hit = ProjectileUtil.getEntityHitResult(level, player, eye, end, box,
-                e -> e instanceof LivingEntity le && le.isAlive() && !e.isSpectator() && e.isPickable() && !(e instanceof ArmorStand) && !player.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e));
+                e -> e instanceof LivingEntity le && le.isAlive() && !e.isSpectator() && e.isPickable() && !(e instanceof ArmorStand) && !player.isAlliedTo(e) && !com.celestialascent.armor.AbilityTargets.ally(e)
+                        && also.test(e));
         return hit != null && hit.getEntity() instanceof LivingEntity le ? le : null;
     }
 

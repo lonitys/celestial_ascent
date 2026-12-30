@@ -2,6 +2,7 @@ package com.celestialascent.datagen;
 
 import com.celestialascent.CelestialAscent;
 import com.celestialascent.guide.GuideBook;
+import com.celestialascent.guide.WeaponNumbers;
 import net.minecraft.data.PackOutput;
 import net.neoforged.neoforge.common.data.LanguageProvider;
 
@@ -400,18 +401,28 @@ public class LangGenDe extends LanguageProvider {
         de("item.celestialascent.titan_sword", "Titanen-Schwert");
         de("item.celestialascent.titan_battleaxe", "Titanen-Kampfaxt");
         de("item.celestialascent.titan_multitool", "Titanen-Multiwerkzeug");
+        de("item.celestialascent.titan_bow", "Titanen-Bogen");
+        de("item.celestialascent.titan_crossbow", "Titanen-Armbrust");
         de("item.celestialascent.imperial_sword", "Imperial-Schwert");
         de("item.celestialascent.imperial_battleaxe", "Imperial-Kampfaxt");
         de("item.celestialascent.imperial_multitool", "Imperial-Multiwerkzeug");
+        de("item.celestialascent.imperial_bow", "Imperial-Bogen");
+        de("item.celestialascent.imperial_crossbow", "Imperial-Armbrust");
         de("item.celestialascent.stellar_sword", "Stellar-Schwert");
         de("item.celestialascent.stellar_battleaxe", "Stellar-Kampfaxt");
         de("item.celestialascent.stellar_multitool", "Stellar-Multiwerkzeug");
+        de("item.celestialascent.stellar_bow", "Stellar-Bogen");
+        de("item.celestialascent.stellar_crossbow", "Stellar-Armbrust");
         de("item.celestialascent.void_sword", "Leeren-Schwert");
         de("item.celestialascent.void_battleaxe", "Leeren-Kampfaxt");
         de("item.celestialascent.void_multitool", "Leeren-Multiwerkzeug");
+        de("item.celestialascent.void_bow", "Leeren-Bogen");
+        de("item.celestialascent.void_crossbow", "Leeren-Armbrust");
         de("item.celestialascent.ascendant_sword", "Aufstiegs-Schwert");
         de("item.celestialascent.ascendant_battleaxe", "Aufstiegs-Kampfaxt");
         de("item.celestialascent.ascendant_multitool", "Aufstiegs-Multiwerkzeug");
+        de("item.celestialascent.ascendant_bow", "Aufstiegs-Bogen");
+        de("item.celestialascent.ascendant_crossbow", "Aufstiegs-Armbrust");
         de("item.celestialascent.celestial_oil", "Himmelsöl");
         de("effect.celestialascent.steadfast", "Standhaftigkeit");
         de("effect.celestialascent.grounded", "Geerdet");
@@ -437,7 +448,12 @@ public class LangGenDe extends LanguageProvider {
         de("tooltip.celestialascent.ability.ender_strike", "Enderstoß: Rechtsklick, %s Blöcke sprinten und zuschlagen (%s s)");
         de("tooltip.celestialascent.ability.falling_star", "Nächtliche Krits rufen eine Sternschnuppe: %s Schaden (alle %s s)");
         de("tooltip.celestialascent.ability.falling_star_any", "Krits rufen eine Sternschnuppe, Tag und Nacht: %s Schaden (%s s)");
-        de("tooltip.celestialascent.ability.void", "Leere: %s %% ignorieren Rüstung, heilt %s %% des Schadens");
+        de("tooltip.celestialascent.ability.ender_arrow", "Enderpfeil: Voller Schuss springt zum Ziel, bis zu %s Blöcke weit (%s s)");
+        de("tooltip.celestialascent.ability.falling_star_shot", "Volle Schüsse rufen nachts eine Sternschnuppe: %s Schaden (alle %s s)");
+        de("tooltip.celestialascent.ability.falling_star_shot_any", "Volle Schüsse rufen eine Sternschnuppe, Tag und Nacht: %s Schaden (%s s)");
+        de("tooltip.celestialascent.ability.void", "Leere: Treffer ignorieren %s %% der Rüstung, %s %% des Schadens heilen dich");
+        de("tooltip.celestialascent.shot.bow", "Voller Schuss: %s Schaden, %s s zum Spannen");
+        de("tooltip.celestialascent.shot.crossbow", "Schuss: %s Schaden, %s s zum Laden");
         de("tooltip.celestialascent.ability.area_mining", "Schleichen + Rechtsklick in die Luft: 3×3-Abbau (%s)");
         de("tooltip.celestialascent.on", "an");
         de("tooltip.celestialascent.off", "aus");
@@ -459,9 +475,11 @@ public class LangGenDe extends LanguageProvider {
         de("jei.celestialascent.drop_book", "%s %% Chance: ein verzaubertes Buch");
         de("jei.celestialascent.drop_book_low", "Himmelsbann, Stufenbrecher, Sternenwehr oder Resonanz, untere Hälfte ihrer Stufen");
         de("jei.celestialascent.drop_book_high", "Himmelsbann, Stufenbrecher, Sternenwehr oder Resonanz, bis zur höchsten Stufe");
-        de("jei.celestialascent.info.weapons", "Geschmiedet an denselben Stationen wie die Rüstung, vom Netheritschwert, der Netheritaxt oder -spitzhacke aufwärts; jeder Schritt kostet so viel wie der Helm dieser Stufe. Verzauberungen und Namen bleiben erhalten.\n\nWie Rüstung entwickeln sich Waffen in fünf Stufen: Besiege Monster damit, um ihre Resonanz zu füllen (600, 1.800, 4.000, dann 8.000), und schließe die Entwicklung dort ab, wo es die Rüstung ihrer Stufe tut (Stufe V am Aufstiegsaltar). Jede Stufe bringt mehr Schaden (beim Multiwerkzeug Abbautempo), stärkt die Fähigkeit und verändert das Aussehen.");
-        de("jei.celestialascent.info.weaknesses", "Schwach gegen (1,5-facher Schaden), widersteht (0,5-fach):\nFrosttitan: Magmawaffen; widersteht Frost\nMagmatitan: Frostwaffen; widersteht Magma\nGezeitentitan: Sturmwaffen; widersteht Gezeiten\nSturmtitan: Gezeitenwaffen; widersteht Sturm\nWächterkonstrukt, Ender-Koloss: Sturmwaffen\nAstralseraph, Nebelleviathan, Sonnenherold: Imperiale Waffen\nLeerenherrscher: Stellare Waffen\n\nAufstiegswaffen verursachen gegen jeden Boss 1,25-fachen Schaden. Es zählt nur die Waffe in deiner Haupthand, keine Geschosse. Ein einzelner Treffer nimmt einem Boss weiterhin höchstens 8 % seiner Lebenspunkte.");
-        de("jei.celestialascent.info.celestial_oil", "Rechtsklicke mit dem Öl, während die andere Hand eine Waffe oder ein Werkzeug hält (jedes Schwert, jede Axt, Spitzhacke, Schaufel, Hacke, jeder Streitkolben oder Dreizack geht). 5 Minuten lang verursacht sie 25 % mehr Schaden gegen Bosse; solange das Öl hält, glänzt sie, und der Tooltip zeigt die Restzeit.\n\nHergestellt aus einem Titanensplitter, Lohenstaub und einer Glasflasche (ergibt 2).");
+        de("jei.celestialascent.info.weapons", "Geschmiedet an denselben Stationen wie die Rüstung, angefangen mit einem Netheritschwert, einer Netheritaxt, einer Netheritspitzhacke, einem Bogen oder einer Armbrust; jeder Schritt kostet so viel wie der Helm dieser Stufe. Verzauberungen und Namen bleiben erhalten.\n\nWie Rüstung entwickeln sich Waffen in fünf Stufen: Besiege Monster damit, um ihre Resonanz zu füllen (600, 1.800, 4.000, dann 8.000), und schließe die Entwicklung dort ab, wo es die Rüstung ihrer Stufe tut (Stufe V am Aufstiegsaltar). Jede Stufe bringt mehr Schaden (beim Multiwerkzeug Abbautempo), stärkt die Fähigkeit und verändert das Aussehen.");
+        de("jei.celestialascent.info.bow", WeaponNumbers.de("Der Tooltip zeigt, wie viel Schaden ein voller Schuss verursacht, egal wie weit der Pfeil fliegt. Nach {draw} s ist der Bogen voll gespannt, und beim Spannen gehst du mit {walk} % deines Tempos.\n\nEin Pfeil ist ein Treffer des Bogens, aus dem er kommt: Seine Fähigkeit, Verzauberungen und Sockel, sein Himmelsöl und der Schaden aus seinen Perks zählen, auch wenn du dann schon etwas anderes in der Hand hältst. Aus der Nebenhand wirken seine Perks und Sockel nicht.\n\nWie im normalen Minecraft verletzen Pfeile keinen Enderman, keinen Wither unter der Hälfte seiner Lebenspunkte und keinen Enderdrachen, der gerade sitzt."));
+        de("jei.celestialascent.info.crossbow", WeaponNumbers.de("Der Tooltip zeigt, wie viel Schaden ein Schuss verursacht, egal wie weit der Bolzen fliegt; ein Spieler erleidet {player_bolt} % davon. Das Laden dauert {load} s (mit Schnellladen weniger), und nach einem Bolzen dauert es {gap} s bis zum nächsten, auch aus einer anderen Armbrust. Sie verschießt jede Art von Pfeil, aber keine Feuerwerksraketen.\n\nEin Bolzen ist ein Treffer der Armbrust, aus der er kommt: Ihre Fähigkeit, Verzauberungen und Sockel, ihr Himmelsöl und der Schaden aus ihren Perks zählen, auch wenn du dann schon etwas anderes in der Hand hältst. Aus der Nebenhand wirken ihre Perks und Sockel nicht.\n\nWie im normalen Minecraft verletzen Bolzen keinen Enderman, keinen Wither unter der Hälfte seiner Lebenspunkte und keinen Enderdrachen, der gerade sitzt."));
+        de("jei.celestialascent.info.weaknesses", "Schwach gegen (1,5-facher Schaden), widersteht (0,5-fach):\nFrosttitan: Magmawaffen; widersteht Frost\nMagmatitan: Frostwaffen; widersteht Magma\nGezeitentitan: Sturmwaffen; widersteht Gezeiten\nSturmtitan: Gezeitenwaffen; widersteht Sturm\nWächterkonstrukt, Ender-Koloss: Sturmwaffen\nAstralseraph, Nebelleviathan, Sonnenherold: Imperiale Waffen\nLeerenherrscher: Stellare Waffen\n\nAufstiegswaffen verursachen gegen jeden Boss 1,25-fachen Schaden. Es zählt die Waffe in deiner Haupthand, bei Pfeilen und Bolzen der Bogen oder die Armbrust dieser Mod, mit der du sie verschossen hast. Ein einzelner Treffer nimmt einem Boss weiterhin höchstens 8 % seiner Lebenspunkte.");
+        de("jei.celestialascent.info.celestial_oil", "Rechtsklicke mit dem Öl, während die andere Hand eine Waffe oder ein Werkzeug hält (jedes Schwert, jede Axt, Spitzhacke, Schaufel, Hacke, jeder Streitkolben oder Dreizack geht, von Bögen und Armbrüsten nur die dieser Mod). 5 Minuten lang verursacht sie 25 % mehr Schaden gegen Bosse; solange das Öl hält, glänzt sie, und der Tooltip zeigt die Restzeit.\n\nHergestellt aus einem Titanensplitter, Lohenstaub und einer Glasflasche (ergibt 2).");
         de("jei.celestialascent.info.steadfast", "Standhaftigkeit nimmt 40 % des Schadens von Ultimate-Angriffen der Bosse weg, den großen Angriffen der dritten Stufe, vor denen dich die Aktionsleiste warnt. Andere Angriffe sind nicht betroffen.\n\nBraue einen Titanensplitter in einen Seltsamen Trank (3:00); mit Redstone 8:00. Wurf- und Verweiltränke wirken wie gewohnt.");
 
         // ---- codex ----

@@ -11,7 +11,6 @@ import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.renderer.GeoEntityRenderer;
-import software.bernie.geckolib.renderer.layer.AutoGlowingGeoLayer;
 import software.bernie.geckolib.util.Color;
 
 /**
@@ -42,7 +41,7 @@ public class MinionRenderer<T extends BossMinion> extends GeoEntityRenderer<T> {
                 m -> !m.isEmerging() && !m.isDeadOrDying()));
         this.shadowRadius = shadow;
         this.guardianTexture = guardianLook ? ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "textures/entity/" + name + "_guardian.png") : null;
-        addRenderLayer(new AutoGlowingGeoLayer<>(this)); // <texture>_glowmask.png
+        addRenderLayer(new GlowLayer<>(this)); // <texture>_glowmask.png
     }
 
     @Override

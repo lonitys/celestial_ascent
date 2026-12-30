@@ -58,6 +58,31 @@
           "ingredients": [
             {
               "type": "projecte:item",
+              "id": "celestialascent:void_bow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:primordial_core"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:void_essence"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:ascendant_bow"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
               "id": "celestialascent:void_chestplate"
             },
             {
@@ -76,6 +101,31 @@
           "output": {
             "type": "projecte:item",
             "id": "celestialascent:ascendant_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:void_crossbow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:primordial_core"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:void_essence"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:ascendant_crossbow"
           }
         },
         {
@@ -226,6 +276,28 @@
           "ingredients": [
             {
               "type": "projecte:item",
+              "id": "celestialascent:titan_bow"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:imperial_plating"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 2,
+              "id": "celestialascent:ender_gear"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:imperial_bow"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
               "id": "celestialascent:titan_chestplate"
             },
             {
@@ -246,6 +318,28 @@
           "output": {
             "type": "projecte:item",
             "id": "celestialascent:imperial_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:titan_crossbow"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:imperial_plating"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 2,
+              "id": "celestialascent:ender_gear"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:imperial_crossbow"
           }
         },
         {
@@ -394,6 +488,27 @@
           "ingredients": [
             {
               "type": "projecte:item",
+              "id": "celestialascent:imperial_bow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:stellar_bow"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
               "id": "celestialascent:imperial_chestplate"
             },
             {
@@ -409,6 +524,27 @@
           "output": {
             "type": "projecte:item",
             "id": "celestialascent:stellar_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:imperial_crossbow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:star_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 16,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:stellar_crossbow"
           }
         },
         {
@@ -667,6 +803,90 @@
           "ingredients": [
             {
               "type": "projecte:item",
+              "id": "minecraft:bow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:frost_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_bow"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:bow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:magma_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_bow"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:bow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:storm_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_bow"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:bow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:tide_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_bow"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
               "id": "minecraft:netherite_chestplate"
             },
             {
@@ -745,6 +965,90 @@
           "output": {
             "type": "projecte:item",
             "id": "celestialascent:titan_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:crossbow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:frost_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_crossbow"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:crossbow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:magma_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_crossbow"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:crossbow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:storm_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_crossbow"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "minecraft:crossbow"
+            },
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:tide_core"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 4,
+              "id": "celestialascent:titan_shard"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:titan_crossbow"
           }
         },
         {
@@ -1131,6 +1435,28 @@
           "ingredients": [
             {
               "type": "projecte:item",
+              "id": "celestialascent:stellar_bow"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:void_essence"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:void_bow"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
               "id": "celestialascent:stellar_chestplate"
             },
             {
@@ -1147,6 +1473,28 @@
           "output": {
             "type": "projecte:item",
             "id": "celestialascent:void_chestplate"
+          }
+        },
+        {
+          "ingredients": [
+            {
+              "type": "projecte:item",
+              "id": "celestialascent:stellar_crossbow"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:void_essence"
+            },
+            {
+              "type": "projecte:item",
+              "amount": 8,
+              "id": "celestialascent:stardust"
+            }
+          ],
+          "output": {
+            "type": "projecte:item",
+            "id": "celestialascent:void_crossbow"
           }
         },
         {

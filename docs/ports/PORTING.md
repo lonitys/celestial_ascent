@@ -186,3 +186,95 @@ Each target has its own branch and its own worktree: `C:\modwork\ca_ports\<loade
   - `CityStructure` predicts the jigsaw start rotation with the same seeding as `GenerationContext.makeRandom`. If the target's `JigsawPlacement` draws the rotation differently, update the prediction. The `citySiteCheck` and `cityCoresHaveEverything` tests cover it.
 - Debug commands (`verify`, retrogen pregen/hut) are only registered when `!FMLEnvironment.production`.
 - JEI: compile against the API only, and add the full jar as `runtimeOnly` with transitive=false.
+
+## 2.0: D1, the bows and crossbows
+
+What is built: the spec `docs/superpowers/specs/2026-12-27-arsenal-d1-ranged-design.md`, LANE-GUIDE §3.19, BALANCE "D1". C2's notes for the ports (mixins, station packets, events) are in BALANCE, "Notes for D and E".
+
+All of this was read from the loaders' and the mods' sources and jars on 1.21.1; nothing was built or run on another target. What is not known is said so.
+
+### The item models
+
+The geometry (`models/item/weapon3d/`), the textures and the icons are valid on every target and stay as they are. Only the wrappers differ, and only `datagen/ItemModelGen` writes them. A wrapper puts the body and the glow file of a state together, picks the state (`overrides`) and shows the flat icon in the inventory.
+
+| Target | What it has | What `ItemModelGen` writes there |
+|---|---|---|
+| NeoForge 1.20.4, 1.21.1, 1.21.3 | `neoforge:composite`, `neoforge:separate_transforms`, named render types, `neoforge_data` | the same as on 1.21.1 |
+| Forge 1.20.1, 1.20.4, 1.21.1 | the same loaders with `forge:` ids; no `light_emission`, no `neoforge_data` | `forge:` ids, and a copy of its own of each `_glow` file with `forge_data {block_light 15, sky_light 15}` (Forge 1.21.1 reads it on faces only). Without the copy the glow follows the world's light |
+| Forge 1.21.3 | the same loaders, `light_emission` works | `forge:` ids only |
+| NeoForge 1.21.4 to 1.21.11 | no `separate_transforms`; `items/*.json`; from 1.21.5 `neoforge:composite` merges everything into one render type | `minecraft:select` on `display_context` (gui: the icon), else `minecraft:composite` of the body and a wrapper model with the glow as its parent and the unlit render type |
+| Forge 1.21.4 to 26.2, NeoForge 26.1.2 and 26.2 | the item wrapper ignores a model's render type (Forge from 1.21.5: concluded from a patch that is missing; NeoForge 26.x: not seen) | `minecraft:composite` of body and glow: bright through `light_emission`, but shaded by direction |
+
+- **Never put `forge_data` into the shared geometry files:** NeoForge 1.20.4 and 1.21.1 throw on it.
+- **From 1.21.4** the tints belong into `items/*.json` (`tints`; the second entry is the element, as for the ports' swords). The draw and load states need `using_item`, `charge_type` and a numeric property of the mod's own for the pull, since the pull depends on the shooter's speed (`RangedLook.fullDraw`).
+- **From 1.21.10** there is the display context `on_shelf`. The files have no transform for it: the wrapper needs one.
+- **1.21.11** has an atlas of its own for items, with the source folder `item`. The textures lie below it.
+- **The body alone is a whole weapon** at every stage, so a target that cannot draw the glow loses the glow only.
+- `WeaponLookTests` reads the wrappers and picks a state as the game does. It has to follow the format.
+
+### The glow
+
+The model names the render type `celestialascent:weapon_glow` (`client/WeaponGlow`, registered in `RegisterNamedRenderTypesEvent`).
+
+- **An unregistered render type gives no message.** The model silently takes the ordinary lit type, and the tests only read the name in the JSON. So a glowing bow **at night**, without a shader pack and with one, is part of the look of every port.
+- **It overrides `RenderType.draw`** and draws the uploaded vertex buffer a second time under a pack. The signatures of `draw` and of the buffer calls differed before 1.21. The unlit shader comes from `ClientHooks.ClientEvents`; where Forge keeps its own was not looked up.
+- **Which shader mod calls `draw`:**
+
+  | Version | What it does for each mesh | What the glow gets |
+  |---|---|---|
+  | Iris 1.8.12 and 1.8.14-beta.1 on 1.21.1 | `type.draw(mesh)` | both passes |
+  | Iris 1.8.8 on 1.21.1 and on 1.21.4, 1.8.1 on 1.21.3 | sets up the states, draws by itself | the emissive pass alone |
+  | Oculus 1.8.0 on Forge 1.20.1 | the same | the emissive pass alone |
+  | Iris for 1.21.5 and later | gives the mesh to a render pipeline | nothing this way |
+
+  Seen in a client: Iris 1.8.12 and 1.8.8 on 1.21.1. The emissive pass alone glows, but by day a free-standing crystal takes on the colour of what is behind it. An untried idea for those: the second drawing in `clearRenderState`, while the buffer is still bound.
+- **From 1.21.5 on** render pipelines replace a shader chosen while drawing. Glow and star sky both need another way there. Nobody has looked at it yet.
+
+### The glow of armour and creatures
+
+`client/GlowLayer` takes the place of GeckoLib's `AutoGlowingGeoLayer` in the renderers of armour, bosses and minions. While a shader pack is on it fills what glows with the pack's plain entity shader first, then adds 35 % of the light: GeckoLib cuts those pixels out of the texture, so the model has holes there. It needs no `draw`, so it does not matter how Iris or Oculus draw. Read in GeckoLib's jars and in the ports' sources, compiled on 1.21.1 only:
+
+| Target | GeckoLib | What to change |
+|---|---|---|
+| Forge 1.21.1 | 4.9.3 | nothing |
+| 1.21.3, 1.21.4 | 4.7.3, 4.8.5 | Nothing in the layer. But the getters of `GameRenderer` that `WeaponGlow` asks whether a pack is on went with 1.21.2 (GeckoLib uses `CoreShaders.RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE`), so `packAddsLight()` needs another way |
+| 1.20.1, 1.20.4 | 4.8.4, 4.4.4 | `GeoAnimatable` and `Color` are in `software.bernie.geckolib.core.*`. `getRenderType(T)` takes no buffer source. `reRender` ends in four floats (r, g, b, a) instead of one colour. `getEmissiveResource` is private: use `<texture>_glowmask.png` after `getRenderType` has registered it. The layer there never asks whether the entity is invisible or outlined and never reads the render colour: an echo's tint and alpha have to be handed on |
+| 1.21.5 and later | 5.x | **These ports already have a `client/GlowLayer` of their own,** which rebuilds GeckoLib 4's two textures. The merge gives an add/add conflict: keep the port's file and add the fill pass to it, with the texture its `glow(...)` returns. 5.1 and 5.2 still have `reRender`. From 5.3 on the fill is a second `buildRenderTask` (5.3) or `submitRenderTasks` (5.4 and later), in a lower order than the light, since one order keeps no order between render types. Whether a pack is on has no answer there yet |
+
+An echo minion, an invisible wearer and an outlined boss belong to the look of every port, besides day and night.
+
+### The star skies
+
+`SkyRenderer` draws the star field of the Fallen Stars, the Zenith and the Trial at `RenderLevelStageEvent.Stage.AFTER_SKY`; `renderSky` only keeps vanilla's sky away. A target needs that stage after the sky pass and effects whose `renderSky` can return true. Where the stage comes before or inside the pass, a shader pack paints the nebulae as hard, flat shapes again.
+
+### The hand
+
+A bow drawn faster than in 20 ticks moves the first-person hand through `IClientItemExtensions.applyForgeHandTransform` (`RangedLook.HAND`), registered in `RegisterClientExtensionsEvent`. Forge 1.20.1 has no such event: there the item gives its extension in `Item.initializeClient`. Which way the other Forge versions take was not looked up. Without it only the hand is late, not the shot.
+
+### Loading a crossbow
+
+The mixin `CrossbowChargeMixin` changes the return value of `CrossbowItem.getChargeDuration` and calls `RangedValues.chargeDuration`. What BALANCE's C2 notes say of mixins (refmap, registration, MixinExtras, starting a real client) holds for it. Before 1.21 the method is `getChargeDuration(ItemStack)` and does not know the shooter: there a load does not get the Ascendant armour's speed, unless the port finds the shooter another way. The numbers a test expects change with it.
+
+### Vanilla's crossbow advancements
+
+The mixin `CrossbowShotMixin` makes `AbstractArrow.shotFromCrossbow` true for a bolt of ours (`Shot.fromCrossbow`), so "Who's the Pillager Now?", "Two Birds, One Arrow" and "Arbalistic" count it. Read from the vanilla classes of the targets:
+
+- **Before 1.21** (seen on 1.20.4) the arrow keeps this as a flag of its own, and vanilla's `CrossbowItem.getArrow` sets it for every arrow a crossbow makes. A port whose crossbow shoots through that code needs no mixin; one that makes the arrow itself calls `setShotFromCrossbow(true)`.
+- **From 1.21.3 on** the method is gone. The trigger is `killed_by_arrow`, it is given the arrow's weapon, and the three advancements ask for the item `minecraft:crossbow` in `fired_from_weapon`. There a port has to hand the trigger a vanilla crossbow for a bolt of ours, where `AbstractArrow.onHitEntity` calls it.
+
+`ShotTests.aBoltsKillIsACrossbows` shows whether it works. "Ol' Betsy" asks for vanilla's item on every version: a known limit.
+
+### The network
+
+`Net`'s protocol is `"10"`. New is `celestialascent:arrow_motion`, server to client: the arrow's id (a VarInt), where it is and how it flies (three doubles each). `ArrowMotion.tracked` sends it to a client that begins to track an arrow faster than 3.9 blocks a tick on an axis. A loader without NeoForge's payload registrar sends it over its own channel, as `double_jump`. Whether newer versions still cut an arrow's motion at 3.9 was not checked; where they do not, the payload can go.
+
+### The arrow and its damage
+
+- **An arrow's weapon.** Before 1.20.5 an arrow does not remember what shot it. The port keeps the stack in the `Shot` and answers it in `Shot.weapon(arrow)`, the one place that asks.
+- **What an arrow carries:** `shot` is saved with it (the codec's fields `power`, `full`, `extra`, `main_hand`, `sneaking`, `from`, `struck`, `landed`), `shot_stack` and `arrow_flew` are not. A target without attachments keeps them its usual way.
+- **Making and shooting it.** `createProjectile`, `shootProjectile` and `shoot` of `ProjectileWeaponItem` do not exist on 1.20.x: bow and crossbow have their own code there, the crossbow's in static methods. The port has to mark each arrow (`Shot.mark`, `Shot.loose`), change its speed (`BuildEvents.arrowSpeed`), ask the Ender Arrow, and report the full shot once all arrows are in the world (`Shot.shooting`), in this order.
+- **The formula.** `ShotDamage.base` turns vanilla's `ceil(speed × enchantments(base))` round. Check vanilla's own `AbstractArrow.onHitEntity` on every target. On 1.20.x Power is added to the base when the arrow is shot, and no enchantment is asked at the hit.
+- **`not_a_shot`** is a loot condition in Celestial Bane's JSON, so that vanilla does not add what `ShotDamage` has counted. On 1.20.x the enchantments are Java classes and vanilla asks none of them for an arrow: there it is not needed. Bane's exclusive set is the tag `#celestialascent:exclusive_set/celestial_bane` (vanilla's damage enchantments and Power); on 1.20.x that is `checkCompatibility`.
+- **The hit inside its own knockback.** `BossKnockback.taking` reads NeoForge's `damageContainers`, which no other loader and no NeoForge before 21 has. It is the one place that asks which damage a creature is taking now; Tide's push and Nail Bolt depend on it.
+- **From 1.21.2 on** using an item returns another type, enchantability and repair material are data components, and a creature is hurt through `hurtServer`. The ports' swords already have this; the two item classes need it too.
+- **The tests** shoot through the item and fly the arrow's real tick, so they show most of these differences by themselves. They do not see the client: the look, the hand, the glow and the mixin's client side need a real start.

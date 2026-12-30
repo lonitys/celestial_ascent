@@ -23,7 +23,8 @@ import java.util.List;
 /**
  * JEI's "Sockets" (spec §5.3, decision J.4): one page a ladder boss ({@link SocketsLayout}): its splitter as the input (a
  * looked-up splitter finds its boss's page: the splitters are JEI subtypes by boss), its stone and name, what it gives in
- * an armour piece's socket and in a weapon's, a note on sockets. The five stations are its catalysts (the plugin).
+ * an armour piece's socket and in a weapon's (a bow's or crossbow's apart where it differs), a note on sockets. The five
+ * stations are its catalysts (the plugin).
  */
 final class SocketsCategory implements IRecipeCategory<PowerId> {
     static final RecipeType<PowerId> TYPE = RecipeType.create(CelestialAscent.MODID, "sockets", PowerId.class);
@@ -76,7 +77,11 @@ final class SocketsCategory implements IRecipeCategory<PowerId> {
         g.drawString(font, Component.translatable("entity.celestialascent." + armor.bossPath), SocketsLayout.NAME_X, SocketsLayout.NAME_Y, TEXT, false);
         int wrap = SocketsLayout.textWrap();
         float y = block(g, font, Component.translatable(SocketsLayout.ARMOR_KEY, Component.translatable(armor.lineKey())), SocketsLayout.TEXT_TOP, wrap, TEXT);
-        y = block(g, font, Component.translatable(SocketsLayout.WEAPON_KEY, Component.translatable(armor.other().lineKey())), y + SocketsLayout.GAP * SMALL, wrap, TEXT);
+        PowerId weapon = armor.other();
+        y = block(g, font, Component.translatable(SocketsLayout.WEAPON_KEY, Component.translatable(weapon.lineKey())), y + SocketsLayout.GAP * SMALL, wrap, TEXT);
+        if (!weapon.rangedLineKey().equals(weapon.lineKey())) {
+            y = block(g, font, Component.translatable(SocketsLayout.RANGED_KEY, Component.translatable(weapon.rangedLineKey())), y + SocketsLayout.GAP * SMALL, wrap, TEXT);
+        }
         block(g, font, Component.translatable(SocketsLayout.NOTE_KEY), y + SocketsLayout.GAP * SMALL, wrap, NOTE);
     }
 

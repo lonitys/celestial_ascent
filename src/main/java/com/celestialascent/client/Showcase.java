@@ -78,6 +78,26 @@ public final class Showcase {
     static final List<Step> STEPS = new ArrayList<>();
     private static int index = -1, timer = 0, startDelay = 100;
 
+    /** What the tour waits for before it counts the running step's ticks ({@link #await}), and for how many ticks at most. */
+    private static java.util.function.BooleanSupplier until;
+    private static int patience;
+    /**
+     * While true the HUD stays off, though {@code hideGui} is not set: the first person's hand alone (the game draws none with
+     * the GUI hidden). Every step starts without it.
+     */
+    static boolean handOnly;
+
+    /** From a step's action, on the client: its ticks count only once {@code done} says so, or after {@code most} ticks. */
+    static void await(java.util.function.BooleanSupplier done, int most) {
+        until = done;
+        patience = most;
+    }
+
+    @SubscribeEvent
+    public static void noHud(net.neoforged.neoforge.client.event.RenderGuiEvent.Pre e) {
+        if (handOnly) e.setCanceled(true);
+    }
+
     static void cmd(ServerPlayer p, String c) {
         MinecraftServer s = p.server;
         s.getCommands().performPrefixedCommand(p.createCommandSourceStack().withPermission(4).withSuppressedOutput(), c);
@@ -126,6 +146,12 @@ public final class Showcase {
     static final String CLEAR = "tp @e[type=!player] 0 -500 0";
 
     private static void build() {
+        if (ONLY.startsWith("d1_") && !ONLY.startsWith("d1_ender")) { // the bows and crossbows (d1_*) build their own stage: alone they need nothing of the rest
+            RangedShowcase.build(ONLY.startsWith("d1_stage") && !ONLY.startsWith("d1_stages"));
+            if (STEPS.stream().noneMatch(s -> s.shot() != null && s.shot().matches(ONLY))) STEPS.clear(); // only the gallery's
+            RangedGallery.build();
+            return;
+        }
         String stage = "fill -24 199 -12 24 199 24 minecraft:smooth_quartz";
         // Go there first and hover so the chunks load before the stage is built.
         STEPS.add(new Step(120, p -> {
@@ -262,6 +288,11 @@ public final class Showcase {
         c2Shots();
         if (!ONLY.isEmpty() && STEPS.subList(c2From, STEPS.size()).stream().noneMatch(s -> s.shot() != null && s.shot().matches(ONLY))) {
             STEPS.subList(c2From, STEPS.size()).clear();
+        }
+        ArrowShowcase.build(); // the bows' and crossbows' abilities (d1_ender_*)
+        if (ONLY.isEmpty()) { // the bows and crossbows (d1_*), and their frames for the gallery
+            RangedShowcase.build(false);
+            RangedGallery.build();
         }
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
@@ -7626,7 +7657,7 @@ public final class Showcase {
      * On the client thread: runs {@code open} in German, at once if the client is German already, else once the language
      * switch's resource reload is done (the tour waits for it); the language before is kept for the step that switches back.
      */
-    private static void inGerman(Runnable open) {
+    static void inGerman(Runnable open) {
         Minecraft mc = Minecraft.getInstance();
         if ("de_de".equals(mc.options.languageCode)) {
             open.run();
@@ -7660,6 +7691,10 @@ public final class Showcase {
         if (STEPS.isEmpty()) build();
         if (startDelay-- > 0) return;
         if (mc.getOverlay() != null) return; // resources reloading (a language switch): the tour waits
+        if (until != null) {
+            if (patience-- > 0 && !until.getAsBoolean()) return;
+            until = null;
+        }
         if (index >= 0 && --timer > 0) return;
         if (index >= 0) {
             Step done = STEPS.get(index);
@@ -7684,6 +7719,7 @@ public final class Showcase {
         MotionCheck.begin(step.shot());
         mc.getToasts().clear(); // advancement and recipe toasts would cover the shots
         mc.options.hideGui = step.shot() == null || !step.shot().startsWith("hud_"); // HUD shots keep the HUD
+        handOnly = false;
         mc.options.chatVisibility().set(net.minecraft.world.entity.player.ChatVisiblity.HIDDEN); // no chat in screenshots
         mc.options.fov().set(step.shot() != null && step.shot().startsWith("gallery_") ? 45 : 70); // gallery: tighter framing
         mc.options.setCameraType(step.camera());
@@ -8324,7 +8360,7 @@ public final class Showcase {
      * renderer scales to the GUI's for the screen's hover and tooltips. Only a real move of the mouse over the window
      * changes it again.
      */
-    private static void b2bMouse(double guiX, double guiY) {
+    static void b2bMouse(double guiX, double guiY) {
         Minecraft mc = Minecraft.getInstance();
         var w = mc.getWindow();
         double x = guiX * w.getScreenWidth() / w.getGuiScaledWidth(), y = guiY * w.getScreenHeight() / w.getGuiScaledHeight();
@@ -9504,7 +9540,7 @@ public final class Showcase {
     private static final BlockPos C1_STATION = new BlockPos(0, 200, 2);
 
     /** The player's own armour: a full set at a stage (titan pieces infused with one element each, helmet first). */
-    private static void c1Wear(ServerPlayer p, String set, int stage, String... elements) {
+    static void c1Wear(ServerPlayer p, String set, int stage, String... elements) {
         String[] pieces = {"helmet", "chestplate", "leggings", "boots"};
         for (int i = 0; i < 4; i++) {
             net.minecraft.world.item.ItemStack s = new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.get(
@@ -9573,16 +9609,20 @@ public final class Showcase {
 
     /** Opens a station set in front of the player (as openGui does) with these stacks in its slots: the base first, then the materials. */
     private static void c1Station(ServerPlayer p, String block, net.minecraft.world.item.ItemStack... stacks) {
+        cmd(p, "tp @s 0 200 0 0 30");
+        station(p, C1_STATION, block, stacks);
+    }
+
+    /** Opens a station set at a block near the player, with these stacks in its slots. */
+    static void station(ServerPlayer p, BlockPos at, String block, net.minecraft.world.item.ItemStack... stacks) {
         p.closeContainer();
         cmd(p, "clear @s");
-        BlockPos at = C1_STATION;
         if (p.serverLevel().getBlockEntity(at) instanceof com.celestialascent.core.station.StationBlockEntity old) old.items.clearContent(); // no drop
         p.serverLevel().setBlockAndUpdate(at, BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, block)).defaultBlockState());
         if (p.serverLevel().getBlockEntity(at) instanceof com.celestialascent.core.station.StationBlockEntity st) {
             st.items.clearContent();
             for (int i = 0; i < stacks.length; i++) st.items.setItem(i, stacks[i]);
         }
-        cmd(p, "tp @s 0 200 0 0 30");
         p.serverLevel().getBlockState(at).useWithoutItem(p.serverLevel(), p, new BlockHitResult(Vec3.atCenterOf(at), Direction.NORTH, at, false));
     }
 
@@ -10052,12 +10092,12 @@ public final class Showcase {
     }
 
     /** A click on a tab of the open station screen (client thread): the screen's own switch, its menu and the server's. */
-    private static void c2ClickTab(int tab) {
+    static void c2ClickTab(int tab) {
         c2Click(StationLayout.tabX(tab) + StationLayout.TAB_W / 2.0, StationLayout.TAB_Y + StationLayout.TAB_H / 2.0);
     }
 
     /** The mouse over a place of the open station screen's panel (client thread). */
-    private static void c2Mouse(double x, double y) {
+    static void c2Mouse(double x, double y) {
         if (Minecraft.getInstance().screen instanceof StationScreen screen) b2bMouse(screen.getGuiLeft() + x, screen.getGuiTop() + y);
     }
 
@@ -10070,12 +10110,12 @@ public final class Showcase {
     }
 
     /** {@code s} with these bosses' splitters in its open sockets, in order. */
-    private static ItemStack c2Socketed(ItemStack s, String... bosses) {
+    static ItemStack c2Socketed(ItemStack s, String... bosses) {
         for (String b : bosses) Sockets.insert(s, Sockets.id(b));
         return s;
     }
 
-    private static ItemStack c2Splitters(String boss, int n) {
+    static ItemStack c2Splitters(String boss, int n) {
         return com.celestialascent.boss.ascension.AscensionItems.splitter(Sockets.id(boss), n);
     }
 
@@ -10272,7 +10312,7 @@ public final class Showcase {
     private static int[] c2WindowBefore;
 
     /** A stack of an item at a stage (no stage component at stage I) with each of these perks chosen at its own stage (reached or pending). */
-    private static ItemStack c2Built(Item item, int stage, PerkId... perks) {
+    static ItemStack c2Built(Item item, int stage, PerkId... perks) {
         ItemStack s = new ItemStack(item);
         if (stage > 1) s.set(com.celestialascent.evolution.Stages.STAGE.get(), stage);
         for (PerkId id : perks) Perks.set(s, id.stage, id.option);
@@ -10289,6 +10329,8 @@ public final class Showcase {
             case SWORD -> c2Imperial(com.celestialascent.weapons.WeaponKind.SWORD);
             case BATTLEAXE -> c2Imperial(com.celestialascent.weapons.WeaponKind.BATTLEAXE);
             case MULTITOOL -> c2Imperial(com.celestialascent.weapons.WeaponKind.MULTITOOL);
+            case BOW -> c2Imperial(com.celestialascent.weapons.WeaponKind.BOW);
+            case CROSSBOW -> c2Imperial(com.celestialascent.weapons.WeaponKind.CROSSBOW);
         };
     }
 
@@ -10308,13 +10350,13 @@ public final class Showcase {
     }
 
     /** On the client: the language back to the one before the German frames. */
-    private static void c2LanguageBack() {
+    static void c2LanguageBack() {
         if (languageBefore != null) language(languageBefore);
         languageBefore = null;
     }
 
     /** On the client: the player's own inventory (a survival player's: a creative one gets the creative screen). */
-    private static void c2Inventory() {
+    static void c2Inventory() {
         Minecraft mc = Minecraft.getInstance();
         mc.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player));
     }
@@ -10323,7 +10365,7 @@ public final class Showcase {
      * On the client: the player's own inventory with its tooltips as Shift held shows them. The key itself cannot be held
      * here (the game asks the window for it), so this screen, the showcase's own, asks the item for the page.
      */
-    private static void c2InventoryShifted() {
+    static void c2InventoryShifted() {
         Minecraft mc = Minecraft.getInstance();
         mc.setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(mc.player) {
             @Override
@@ -10335,7 +10377,7 @@ public final class Showcase {
     }
 
     /** On the client: the mouse over a slot of the open inventory (its tooltip). */
-    private static void c2HoverSlot(int index) {
+    static void c2HoverSlot(int index) {
         if (!(Minecraft.getInstance().screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen s)) return;
         var slot = s.getMenu().slots.get(index);
         b2bMouse(s.getGuiLeft() + slot.x + 8, s.getGuiTop() + slot.y + 8);

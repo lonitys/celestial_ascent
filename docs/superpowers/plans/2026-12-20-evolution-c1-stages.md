@@ -12,13 +12,13 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-20-evolution-2-design.md` (commit `fb8621d0`), C1's parts: §1, §2, and §6.2 (C1 tests), §6.3 (C1 showcase), §6.4 (the tier bench's goal and floor), §6.6 (C1 row). C2 (perks, sockets, the station's tabs) is out of scope.
 **Decisions (binding):** `docs/superpowers/plans/2026-12-20-evolution-c1-decisions.md` (the coordinator's decisions A to H, with this plan's adaptations). Where they and the spec differ, the decisions win; the amendments are listed below.
-**Code maps:** `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\c1\maps\stages.md`, `abilities.md`, `art.md` (written at `fb8621d0`; the abilities map's line numbers inside the ability classes are off, the plan's are checked).
-**Planner's notes:** `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\c1\planner_notes.md` (the questions Q1–Q6, answered in `answers.md` beside it, and the adaptations with their reasons).
+**Code maps:** `<scratch>\c1\maps\stages.md`, `abilities.md`, `art.md` (written at `fb8621d0`; the abilities map's line numbers inside the ability classes are off, the plan's are checked).
+**Planner's notes:** `<scratch>\c1\planner_notes.md` (the questions Q1–Q6, answered in `answers.md` beside it, and the adaptations with their reasons).
 **Worktree:** `C:\modwork\ca_feature\bosses2`, branch `feature/bosses-2`.
 **Base:** `fb8621d0` (B3b closed, preview13, the Evolution 2.0 spec committed), 1912 GameTests (`All 1912 required tests passed :)`).
 **This plan's file in the repo:** `docs/superpowers/plans/2026-12-20-evolution-c1-stages.md` (the coordinator commits it with the decisions file before Task 1).
 
-Paths below are relative to the worktree. `J/` = `src/main/java/com/celestialascent/`, `T/` = `J/test/` (all GameTests live there), `E/` = `J/evolution/` (C1's new package), `A/` = `tools/art/`, `AR/` = `tools/art/armor/`, `S\` = `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\c1\` (Git Bash: `/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/`). Every path in a task's commands is written out in full.
+Paths below are relative to the worktree. `J/` = `src/main/java/com/celestialascent/`, `T/` = `J/test/` (all GameTests live there), `E/` = `J/evolution/` (C1's new package), `A/` = `tools/art/`, `AR/` = `tools/art/armor/`, `S\` = `<scratch>\c1\` (Git Bash: `<scratch>/c1/`). Every path in a task's commands is written out in full.
 
 ## Amendments to the spec (decisions §B)
 
@@ -71,16 +71,16 @@ The plan's own adaptations (where the spec and the decisions are silent, or the 
 - **Art (Tasks 12 to 18):** the cube geometry in Tasks 13–17 and the sprite rules in Task 18 are a working baseline that the planner ran in a scratch copy (validate 0 errors and 0 warnings, the stage proof OK, the plane scan clean; the numbers are in each task). You may refine shapes and colours as long as every bone name and prefix, every proof and every check stays as written; the checks are the contract. The armour tasks run every proof and the full suite first, then stop at the renders and wait for the coordinator's look before their commit (decision E.7; the coordinator's decision R5: the look approves a fully proven state); a change the coordinator asks for is made in the set script `tools/art/armor/<set>_armor.py` (the task's patch script is only the first draft), and the proofs and the suite run again. The weapon task commits and the coordinator's look follows. Tasks 13–17 go to the strongest implementer with a generous budget.
 - **The plan's code is a strong draft, reviewed against the code at `fb8621d0` and the earlier tasks' code as written here, but not compiled** (the art scripts and patch scripts were run in a scratch copy). If the real code differs (a name, a signature, a line moved by an earlier task), adapt minimally to the plan's intent and say so in your report. If the plan's intent looks wrong or conflicts with the spec or the decisions, stop and report NEEDS_CONTEXT.
 - **Never undo an earlier task's review fix**; merge instead of overwriting.
-- **The showcase** (client) runs only in Task 21, through the shared lock (`bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh wait c1 <log>`, then `release c1`; copy `run/devworld` to `run/saves/devworld` first; kill every waiter and runner you started before you report).
+- **The showcase** (client) runs only in Task 21, through the shared lock (`bash <scratch>/tools/fairlock.sh wait c1 <log>`, then `release c1`; copy `run/devworld` to `run/saves/devworld` first; kill every waiter and runner you started before you report).
 
 ### The encodings check (every task, before the commit)
 
 Task 1 copies B3b's tool to `S\tools\encodings.py` (it is unchanged: strict UTF-8, no BOM, no U+FFFD, one line ending per file, committed blobs without CR).
 
 ```bash
-git diff --name-only HEAD > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/tNN/touched.txt
-git ls-files --others --exclude-standard >> /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/tNN/touched.txt
-python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/tools/encodings.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/tNN/touched.txt
+git diff --name-only HEAD > <scratch>/c1/tNN/touched.txt
+git ls-files --others --exclude-standard >> <scratch>/c1/tNN/touched.txt
+python -I <scratch>/c1/tools/encodings.py <scratch>/c1/tNN/touched.txt
 ```
 
 Expected: `<n> text files: strict UTF-8, no BOM, no U+FFFD, no mixed line endings; committed blobs without CR: <m>` and no line starting `BAD`. "Encodings check (header), with `tNN`" in a task means this, with the task's number for `NN`.
@@ -225,7 +225,7 @@ Expected: HEAD is `fb8621d0 C: the Evolution 2.0 design (stages IV-V for all gea
 
 - [ ] **Step 2: The encodings tool**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/tools /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t01 && cp /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/encodings.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/tools/encodings.py && head -3 /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/tools/encodings.py`
+Run: `mkdir -p <scratch>/c1/tools <scratch>/c1/t01 && cp <scratch>/b3b/tools/encodings.py <scratch>/c1/tools/encodings.py && head -3 <scratch>/c1/tools/encodings.py`
 Expected: the tool's docstring (`"""Encodings check: every text file of a list ...`). If B3b's copy is gone, write it from the B3b plan's header (`docs/superpowers/plans/2026-12-14-endgame-b3b-ascended-form.md`, "The encodings check").
 
 Create `S\tools\to_crlf.py` (used where a task rewrites a CRLF file whole: write it with the Write tool, which writes LF, then run this on it):
@@ -326,7 +326,7 @@ if missing:
 
 - [ ] **Step 4: Run it**
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t01/anchors.py > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t01/anchors.md && grep -c "^| " /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t01/anchors.md && grep MISSING /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t01/anchors.md`
+Run: `python -I <scratch>/c1/t01/anchors.py > <scratch>/c1/t01/anchors.md && grep -c "^| " <scratch>/c1/t01/anchors.md && grep MISSING <scratch>/c1/t01/anchors.md`
 Expected: `54` (the 53 rows and the header), and no `MISSING:` line (grep exits 1). The planner's checks at `fb8621d0`: `ArmorStages.MAX_STAGE` at `:64`, `CelestialBoss.registerGoals` at `:1061`, `TrialTestKit: last grid id` at `:419`. A missing symbol: find it by hand, put its real line in the table and name it in the report.
 
 - [ ] **Step 5: The section "C1" in BALANCE.md**
@@ -338,7 +338,7 @@ Create `S\t01\section.py`, which appends the section (CRLF, like the file) with 
 import pathlib
 
 ROOT = pathlib.Path(r"C:\modwork\ca_feature\bosses2")
-SCRATCH = pathlib.Path(r"C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\c1\t01")
+SCRATCH = pathlib.Path(r"<scratch>\c1\t01")
 balance = ROOT / "docs/bosses2/BALANCE.md"
 anchors = (SCRATCH / "anchors.md").read_text(encoding="utf-8").strip()
 text = f"""
@@ -372,12 +372,12 @@ balance.write_bytes(data + add)
 print("appended", len(add), "bytes")
 ````
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t01/section.py && tail -n 3 docs/bosses2/BALANCE.md && python -I -c "b=open('docs/bosses2/BALANCE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))"`
+Run: `python -I <scratch>/c1/t01/section.py && tail -n 3 docs/bosses2/BALANCE.md && python -I -c "b=open('docs/bosses2/BALANCE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))"`
 Expected: `appended <n> bytes`, decision 4's last line, and two equal numbers (every line CRLF).
 
 - [ ] **Step 6: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t01/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t01/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t01/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t01/suite.log`
 Expected: `All 1912 required tests passed :)` (the base is green before any change).
 
 - [ ] **Step 7: Encodings check** (header), with `t01`. The tree: `git status --short` shows exactly ` M docs/bosses2/BALANCE.md`.
@@ -398,7 +398,7 @@ damage as the player's magic) in a new BALANCE section.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t01/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md && git commit -F <scratch>/c1/t01/msg.txt`
 
 ---
 
@@ -971,7 +971,7 @@ The `elemental` titan branch keeps today's order: per item, per stage, per eleme
 
 - [ ] **Step 7: `ArmorStages`, rewritten with its delegates**
 
-Replace the whole of `src/main/java/com/celestialascent/armor/ArmorStages.java` (Write tool, then `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/tools/to_crlf.py src/main/java/com/celestialascent/armor/ArmorStages.java` to keep it CRLF) by:
+Replace the whole of `src/main/java/com/celestialascent/armor/ArmorStages.java` (Write tool, then `python -I <scratch>/c1/tools/to_crlf.py src/main/java/com/celestialascent/armor/ArmorStages.java` to keep it CRLF) by:
 
 ```java
 package com.celestialascent.armor;
@@ -1198,7 +1198,7 @@ Expected: `All 8 required tests passed :)` (the new test and seven of `ArmorStag
 
 - [ ] **Step 11: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t02/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t02/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t02/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t02/suite.log`
 Expected: `All 1913 required tests passed :)`.
 
 - [ ] **Step 12: runData and the tree**
@@ -1226,7 +1226,7 @@ one-line delegates; ids, numbers and recipes unchanged, MAX_STAGE 3.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/armor/ArmorStages.java src/main/java/com/celestialascent/boss/ascension/AscensionTier.java src/main/java/com/celestialascent/weapons/Weapons.java src/main/java/com/celestialascent/test/EvolutionSplitTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t02/msg.txt`
+Run: `git add src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/armor/ArmorStages.java src/main/java/com/celestialascent/boss/ascension/AscensionTier.java src/main/java/com/celestialascent/weapons/Weapons.java src/main/java/com/celestialascent/test/EvolutionSplitTests.java && git commit -F <scratch>/c1/t02/msg.txt`
 
 ---
 
@@ -2104,7 +2104,7 @@ Expected: `All 17 required tests passed :)` (the 11 new ones, `stationCompletesE
 
 - [ ] **Step 11: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t03/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t03/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t03/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t03/suite.log`
 Expected: `All 1924 required tests passed :)`. If a test elsewhere pins a stage II/III blink or dash time (the planner found none: `grep -rn "DASH_COOLDOWN\|ImperialAbilities\." src/main/java/com/celestialascent/test`), report it with the line.
 
 - [ ] **Step 12: runData and the tree**
@@ -2136,7 +2136,7 @@ decimals.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A src/main/java/com/celestialascent src/generated/resources/assets/celestialascent/lang && git status --short && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t03/msg.txt`
+Run: `git add -A src/main/java/com/celestialascent src/generated/resources/assets/celestialascent/lang && git status --short && git commit -F <scratch>/c1/t03/msg.txt`
 Expected before the commit: the same list as Step 12, all staged.
 
 ---
@@ -2614,7 +2614,7 @@ Expected: `All 20 required tests passed :)`: the 4 new ones, Task 3's 11, `Guide
 
 - [ ] **Step 10: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t04/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t04/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t04/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t04/suite.log`
 Expected: `All 1928 required tests passed :)`. `JeiDataTests` and `EmcTests` read the examples; the examples' `mats` are unchanged, so they pass as before.
 
 - [ ] **Step 11: runData and the tree**
@@ -2642,7 +2642,7 @@ arrives" is gone.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A src/main/java/com/celestialascent src/generated/resources/assets/celestialascent/lang && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t04/msg.txt`
+Run: `git add -A src/main/java/com/celestialascent src/generated/resources/assets/celestialascent/lang && git commit -F <scratch>/c1/t04/msg.txt`
 
 ---
 
@@ -3245,7 +3245,7 @@ Expected: `All 38 required tests passed :)`: the 6 new ones, the `b1_items` batc
 
 - [ ] **Step 9: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t05/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t05/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t05/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t05/suite.log`
 Expected: `All 1934 required tests passed :)`. A test elsewhere that pins an Ascendant wearer's 40 health (the planner found only `BossReferenceTests`) or a 3-piece Imperial reach: report it with its line before changing it.
 
 - [ ] **Step 10: runData and the tree; Encodings check** (header), with `t05`.
@@ -3274,7 +3274,7 @@ is 44. Bosses2Tests.hurtable ends a test player's spawn protection.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A src/main/java/com/celestialascent src/generated/resources/assets/celestialascent/lang && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t05/msg.txt`
+Run: `git add -A src/main/java/com/celestialascent src/generated/resources/assets/celestialascent/lang && git commit -F <scratch>/c1/t05/msg.txt`
 
 ---
 
@@ -3561,7 +3561,7 @@ Expected: `All 2 required tests passed :)`.
 
 - [ ] **Step 7: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t06/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t06/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t06/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t06/suite.log`
 Expected: `All 1936 required tests passed :)`.
 
 - [ ] **Step 8: The tree; Encodings check** (header), with `t06`.
@@ -3586,7 +3586,7 @@ which monsters an ability hits.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/armor/AbilityTargets.java src/main/java/com/celestialascent/armor/PlayerAlly.java src/main/java/com/celestialascent/armor/PlayerFx.java src/main/java/com/celestialascent/test/PlayerFxTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t06/msg.txt`
+Run: `git add src/main/java/com/celestialascent/armor/AbilityTargets.java src/main/java/com/celestialascent/armor/PlayerAlly.java src/main/java/com/celestialascent/armor/PlayerFx.java src/main/java/com/celestialascent/test/PlayerFxTests.java && git commit -F <scratch>/c1/t06/msg.txt`
 
 ---
 
@@ -3922,7 +3922,7 @@ Expected: `All 10 required tests passed :)` (3 new, Task 5's six, `titanElementL
 
 - [ ] **Step 5: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t07/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t07/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t07/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t07/suite.log`
 Expected: `All 1939 required tests passed :)`.
 
 - [ ] **Step 6: The tree; Encodings check** (header), with `t07`.
@@ -3948,7 +3948,7 @@ damage through their own hurt.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/titans/TitanAbilities.java src/main/java/com/celestialascent/test/TitanStageTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t07/msg.txt`
+Run: `git add src/main/java/com/celestialascent/titans/TitanAbilities.java src/main/java/com/celestialascent/test/TitanStageTests.java && git commit -F <scratch>/c1/t07/msg.txt`
 
 ---
 
@@ -4914,7 +4914,7 @@ Expected: `All 12 required tests passed :)` (7 new, Task 6's two, the Ender Stri
 
 - [ ] **Step 10: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t08/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t08/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t08/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t08/suite.log`
 Expected: `All 1946 required tests passed :)`. The guard changes no boss's behaviour toward players, minions or other bosses (`AbilityTargets.ally` is false for all of them), and a minion's only new target is a player's decoy (no existing test leaves one): every boss and minion test passes unchanged.
 
 - [ ] **Step 11: runData and the tree; Encodings check** (header), with `t08`.
@@ -4943,7 +4943,7 @@ over allies.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A src/main/java/com/celestialascent src/generated/resources/assets/celestialascent/lang && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t08/msg.txt`
+Run: `git add -A src/main/java/com/celestialascent src/generated/resources/assets/celestialascent/lang && git commit -F <scratch>/c1/t08/msg.txt`
 
 ---
 
@@ -5230,7 +5230,7 @@ Expected: `All 9 required tests passed :)`.
 
 - [ ] **Step 5: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t09/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t09/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t09/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t09/suite.log`
 Expected: `All 1949 required tests passed :)`.
 
 - [ ] **Step 6: The tree; Encodings check** (header), with `t09`.
@@ -5255,7 +5255,7 @@ Stellar set; bosses take the damage through their own hurt.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/stars/StellarAbilities.java src/main/java/com/celestialascent/test/StellarStageTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t09/msg.txt`
+Run: `git add src/main/java/com/celestialascent/stars/StellarAbilities.java src/main/java/com/celestialascent/test/StellarStageTests.java && git commit -F <scratch>/c1/t09/msg.txt`
 
 ---
 
@@ -5609,7 +5609,7 @@ Expected: `All 17 required tests passed :)`: the 4 new ones, B2b's twelve death 
 
 - [ ] **Step 5: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t10/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t10/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t10/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t10/suite.log`
 Expected: `All 1953 required tests passed :)`.
 
 - [ ] **Step 6: The tree; Encodings check** (header), with `t10`.
@@ -5636,7 +5636,7 @@ Void set.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/abyss/VoidAbilities.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/VoidStageTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t10/msg.txt`
+Run: `git add src/main/java/com/celestialascent/abyss/VoidAbilities.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/VoidStageTests.java && git commit -F <scratch>/c1/t10/msg.txt`
 
 ---
 
@@ -6184,7 +6184,7 @@ Expected: `All 49 required tests passed :)`: the 5 new ones; `c1_imperial` 7, `c
 
 - [ ] **Step 7: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t11/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t11/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t11/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t11/suite.log`
 Expected: `All 1958 required tests passed :)`. The Crown changes no hit unless an Ascendant wearer at set stage IV stands near the attacker: no existing test has one.
 
 - [ ] **Step 8: The tree; Encodings check** (header), with `t11`.
@@ -6214,7 +6214,7 @@ set's own knockback resistance.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A src/main/java/com/celestialascent && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t11/msg.txt`
+Run: `git add -A src/main/java/com/celestialascent && git commit -F <scratch>/c1/t11/msg.txt`
 
 ---
 
@@ -6297,8 +6297,8 @@ echo "exit ${PIPESTATUS[0]}"
 echo DONE
 ```
 
-Run (before any other edit of this task): `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12 && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/before.sha`
-Expected: `<n> files`. Then the baseline determinism (art.md §4: never proven for the previews before): `bash tools/art/proof/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/regen0.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/regen0.log && ./gradlew runData && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/regen0.sha && diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/regen0.sha && echo IDENTICAL && git status --short -- src tools`
+Run (before any other edit of this task): `mkdir -p <scratch>/c1/t12 && python -I tools/art/proof/hashes.py <scratch>/c1/t12/before.sha`
+Expected: `<n> files`. Then the baseline determinism (art.md §4: never proven for the previews before): `bash tools/art/proof/regen_all.sh > <scratch>/c1/t12/regen0.log 2>&1; grep -c "exit 0" <scratch>/c1/t12/regen0.log && ./gradlew runData && python -I tools/art/proof/hashes.py <scratch>/c1/t12/regen0.sha && diff <scratch>/c1/t12/before.sha <scratch>/c1/t12/regen0.sha && echo IDENTICAL && git status --short -- src tools`
 Expected: `16`, then `IDENTICAL`, and the status shows one line, `?? tools/art/proof/` (this task's two new files, an untracked folder shown once). The planner found the armour build and `gen_weapons.py` (with its preview) deterministic in a scratch copy; the bosses' and titans' regen is B3b's, proven there. If anything differs on the unchanged base, stop and report it: the byte proof needs a deterministic baseline.
 
 - [ ] **Step 2: The content proof and the plane scan**
@@ -6661,7 +6661,7 @@ write(p, s)
 print("armorkit: paint_staged")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/stage_move.py tools/art/armor`
+Run: `python -I <scratch>/c1/t12/stage_move.py tools/art/armor`
 Expected: `moved titan` … `moved ascendant`, `armorlib: helpers and pack_banded`, `armorkit: paint_staged`.
 
 - [ ] **Step 4: The lit trim in `mats`**
@@ -6697,7 +6697,7 @@ p.write_bytes(s.replace("\n", "\r\n").encode("utf-8"))
 print("mats: edge_glow")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/mats_patch.py tools/art/armor/mats.py`
+Run: `python -I <scratch>/c1/t12/mats_patch.py tools/art/armor/mats.py`
 Expected: `mats: edge_glow`. No script uses it yet.
 
 - [ ] **Step 5: The stage sheets to stage V**
@@ -6758,12 +6758,12 @@ p.write_bytes(s.replace("\n", "\r\n").encode("utf-8"))
 print("patched", len(EDITS), "edits")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/preview_patch.py tools/art/armor/stage_preview.py`
+Run: `python -I <scratch>/c1/t12/preview_patch.py tools/art/armor/stage_preview.py`
 Expected: `patched 9 edits`.
 
 - [ ] **Step 6: The armour regen proves the move**
 
-Run: `cd tools/art/armor && python -B build_all.py > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/armor1.log 2>&1; echo exit $?; cd ../../.. && grep "error(s)" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/armor1.log && git status --short -- src tools`
+Run: `cd tools/art/armor && python -B build_all.py > <scratch>/c1/t12/armor1.log 2>&1; echo exit $?; cd ../../.. && grep "error(s)" <scratch>/c1/t12/armor1.log && git status --short -- src tools`
 Expected: `exit 0`, `0 error(s), 0 warning(s)`, and the status lists only the edited scripts (`armorlib.py`, `armorkit.py`, `mats.py`, `stage_preview.py`, the five `*_armor.py`) and this task's new tools: every geo, animation, texture, glowmask and preview rewrote byte-identical (decision E.3).
 
 - [ ] **Step 7: The failing tests**
@@ -6934,12 +6934,12 @@ Expected: `All 3 required tests passed :)` (the two new ones: `stagePartsLiveInT
 
 - [ ] **Step 11: The byte proof**
 
-Run: `bash tools/art/proof/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/after.sha && diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/after.sha && echo IDENTICAL && python -I tools/art/armor/plane_scan.py`
+Run: `bash tools/art/proof/regen_all.sh > <scratch>/c1/t12/regen.log 2>&1; grep -c "exit 0" <scratch>/c1/t12/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py <scratch>/c1/t12/after.sha && diff <scratch>/c1/t12/before.sha <scratch>/c1/t12/after.sha && echo IDENTICAL && python -I tools/art/armor/plane_scan.py`
 Expected: `16`, `IDENTICAL` (every asset, preview, timing and generated file as at the base), and the scan's `120 plane faces-pairs checked, 0 suspicious`. (Datagen's cache under `src/generated/resources/.cache/` is not in the hash: `hashes.py` prunes it.)
 
 - [ ] **Step 12: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t12/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t12/suite.log`
 Expected: `All 1960 required tests passed :)`.
 
 - [ ] **Step 13: The tree; Encodings check** (header), with `t12`. Also the endings: `python -I -c "import sys;[print(f, open(f,'rb').read().count(b'\r\n'), open(f,'rb').read().count(b'\n')) for f in sys.argv[1:]]" tools/art/armor/armorlib.py tools/art/armor/armorkit.py tools/art/armor/mats.py tools/art/armor/stage_preview.py tools/art/armor/titan_armor.py tools/art/armor/imperial_armor.py tools/art/armor/stellar_armor.py tools/art/armor/void_armor.py tools/art/armor/ascendant_armor.py src/main/java/com/celestialascent/client/StageBones.java`: the two numbers equal on every line.
@@ -6967,7 +6967,7 @@ leaves datagen's git-ignored cache out).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add tools/art/proof tools/art/armor src/main/java/com/celestialascent/evolution/Stages.java src/main/java/com/celestialascent/client/StageBones.java src/main/java/com/celestialascent/test/ArmorLookTests.java && git status --short && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t12/msg.txt`
+Run: `git add tools/art/proof tools/art/armor src/main/java/com/celestialascent/evolution/Stages.java src/main/java/com/celestialascent/client/StageBones.java src/main/java/com/celestialascent/test/ArmorLookTests.java && git status --short && git commit -F <scratch>/c1/t12/msg.txt`
 
 ---
 
@@ -6992,7 +6992,7 @@ The coordinates are a working baseline (header, "Art"): refine shapes and colour
 
 - [ ] **Step 1: The hashes before**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t13 && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t13/before.sha`
+Run: `mkdir -p <scratch>/c1/t13 && python -I tools/art/proof/hashes.py <scratch>/c1/t13/before.sha`
 Expected: `<n> files` (the same count as Task 12's last hash, plus whatever earlier art tasks added: none add files but Task 18).
 
 - [ ] **Step 2: The parts**
@@ -7099,7 +7099,7 @@ p.write_bytes(s.replace("\n", "\r\n").encode("utf-8"))
 print("titan: stages IV and V")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t13/titan45.py tools/art/armor/titan_armor.py`
+Run: `python -I <scratch>/c1/t13/titan45.py tools/art/armor/titan_armor.py`
 Expected: `titan: stages IV and V`.
 
 - [ ] **Step 3: Build, validate, prove**
@@ -7111,19 +7111,19 @@ If `validate.py` warns about a reach, pull the part in (or shorten it) and rebui
 
 - [ ] **Step 4: The renders for the coordinator**
 
-The committed sheets show every stage: `tools/art/armor/preview/titan_stages.png` (five columns: stage 1 with the stage bones hidden, then 2 to 5; rows front 3/4, back 3/4, side, helm 3/4, first-person arm) and `tools/art/armor/preview/titan_neutral_views.png` with the four `titan_<element>_views.png` (`frost`, `tide`, `storm`, `magma`; every bone shown). For the element textures, render the four themes' stage sheets into the scratch folder (not the repo): `cd tools/art/armor && python -B -c "import stage_preview as s; [s.stage_sheet('titan', v, out=r'C:\\Users\\thesk\\AppData\\Local\\Temp\\claude\\60eb67a2ef544695\\5ce1c9a8-253e-414c-a81f-e4fc326e3965\\scratchpad\\c1\\t13\\titan' + v + '_stages.png') for v in ('_frost', '_tide', '_storm', '_magma')]" && cd ../../..` (four `wrote ...` lines). The in-game day and night shots follow in Task 21.
+The committed sheets show every stage: `tools/art/armor/preview/titan_stages.png` (five columns: stage 1 with the stage bones hidden, then 2 to 5; rows front 3/4, back 3/4, side, helm 3/4, first-person arm) and `tools/art/armor/preview/titan_neutral_views.png` with the four `titan_<element>_views.png` (`frost`, `tide`, `storm`, `magma`; every bone shown). For the element textures, render the four themes' stage sheets into the scratch folder (not the repo): `cd tools/art/armor && python -B -c "import stage_preview as s; [s.stage_sheet('titan', v, out=r'<scratch>\\c1\\t13\\titan' + v + '_stages.png') for v in ('_frost', '_tide', '_storm', '_magma')]" && cd ../../..` (four `wrote ...` lines). The in-game day and night shots follow in Task 21.
 
 Run: `python -I -c "from PIL import Image; im=Image.open('tools/art/armor/preview/titan_stages.png'); print(im.size)"`
 Expected: `(1875, 1743)` (five columns of 375).
 
 - [ ] **Step 5: The byte proof**
 
-Run: `bash tools/art/proof/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t13/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t13/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t13/after.sha && diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t13/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t13/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
+Run: `bash tools/art/proof/regen_all.sh > <scratch>/c1/t13/regen.log 2>&1; grep -c "exit 0" <scratch>/c1/t13/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py <scratch>/c1/t13/after.sha && diff <scratch>/c1/t13/before.sha <scratch>/c1/t13/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
 Expected: `16`, then exactly these paths (in Windows form, as `hashes.py` writes them): the set's geo and animation, 10 textures and glowmasks, the 9 previews named in **Files**, `tools\art\armor\preview\lineup_all_sets.png` and `tools\art\armor\preview\first_person_arms.png`. Nothing else: no other set's file, no boss's, no weapon's, no generated file. If anything else differs, stop and report it.
 
 - [ ] **Step 6: The suite**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c1_look:' && ./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t13/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t13/suite.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c1_look:' && ./gradlew runGameTestServer > <scratch>/c1/t13/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t13/suite.log`
 Expected: `All 2 required tests passed :)` (`stagePartsLiveInTheBand` now checks the Titan set's band), then `All 1960 required tests passed :)`.
 
 - [ ] **Step 7: The coordinator's look (stop here)**
@@ -7152,7 +7152,7 @@ plane.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A tools/art/armor src/main/resources/assets/celestialascent && git status --short && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t13/msg.txt`
+Run: `git add -A tools/art/armor src/main/resources/assets/celestialascent && git status --short && git commit -F <scratch>/c1/t13/msg.txt`
 
 ---
 
@@ -7177,7 +7177,7 @@ The coordinates are a working baseline (header, "Art"): refine shapes and colour
 
 - [ ] **Step 1: The hashes before**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t14 && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t14/before.sha`
+Run: `mkdir -p <scratch>/c1/t14 && python -I tools/art/proof/hashes.py <scratch>/c1/t14/before.sha`
 Expected: `<n> files` (the same count as Task 12's last hash, plus whatever earlier art tasks added: none add files but Task 18).
 
 - [ ] **Step 2: The parts**
@@ -7281,7 +7281,7 @@ p.write_bytes(s.replace("\n", "\r\n").encode("utf-8"))
 print("imperial: stages IV and V")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t14/imperial45.py tools/art/armor/imperial_armor.py`
+Run: `python -I <scratch>/c1/t14/imperial45.py tools/art/armor/imperial_armor.py`
 Expected: `imperial: stages IV and V`.
 
 - [ ] **Step 3: Build, validate, prove**
@@ -7300,12 +7300,12 @@ Expected: `(1875, 1743)` (five columns of 375).
 
 - [ ] **Step 5: The byte proof**
 
-Run: `bash tools/art/proof/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t14/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t14/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t14/after.sha && diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t14/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t14/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
+Run: `bash tools/art/proof/regen_all.sh > <scratch>/c1/t14/regen.log 2>&1; grep -c "exit 0" <scratch>/c1/t14/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py <scratch>/c1/t14/after.sha && diff <scratch>/c1/t14/before.sha <scratch>/c1/t14/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
 Expected: `16`, then exactly these paths (in Windows form, as `hashes.py` writes them): the set's geo and animation, 2 texture and glowmask, the 5 previews named in **Files**, `tools\art\armor\preview\lineup_all_sets.png` and `tools\art\armor\preview\first_person_arms.png`. Nothing else: no other set's file, no boss's, no weapon's, no generated file. If anything else differs, stop and report it.
 
 - [ ] **Step 6: The suite**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c1_look:' && ./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t14/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t14/suite.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c1_look:' && ./gradlew runGameTestServer > <scratch>/c1/t14/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t14/suite.log`
 Expected: `All 2 required tests passed :)` (`stagePartsLiveInTheBand` now checks the Imperial set's band), then `All 1960 required tests passed :)`.
 
 - [ ] **Step 7: The coordinator's look (stop here)**
@@ -7334,7 +7334,7 @@ plane.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A tools/art/armor src/main/resources/assets/celestialascent && git status --short && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t14/msg.txt`
+Run: `git add -A tools/art/armor src/main/resources/assets/celestialascent && git status --short && git commit -F <scratch>/c1/t14/msg.txt`
 
 ---
 
@@ -7359,7 +7359,7 @@ The coordinates are a working baseline (header, "Art"): refine shapes and colour
 
 - [ ] **Step 1: The hashes before**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t15 && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t15/before.sha`
+Run: `mkdir -p <scratch>/c1/t15 && python -I tools/art/proof/hashes.py <scratch>/c1/t15/before.sha`
 Expected: `<n> files` (the same count as Task 12's last hash, plus whatever earlier art tasks added: none add files but Task 18).
 
 - [ ] **Step 2: The parts**
@@ -7459,7 +7459,7 @@ p.write_bytes(s.replace("\n", "\r\n").encode("utf-8"))
 print("stellar: stages IV and V")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t15/stellar45.py tools/art/armor/stellar_armor.py`
+Run: `python -I <scratch>/c1/t15/stellar45.py tools/art/armor/stellar_armor.py`
 Expected: `stellar: stages IV and V`.
 
 - [ ] **Step 3: Build, validate, prove**
@@ -7478,12 +7478,12 @@ Expected: `(1875, 1743)` (five columns of 375).
 
 - [ ] **Step 5: The byte proof**
 
-Run: `bash tools/art/proof/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t15/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t15/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t15/after.sha && diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t15/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t15/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
+Run: `bash tools/art/proof/regen_all.sh > <scratch>/c1/t15/regen.log 2>&1; grep -c "exit 0" <scratch>/c1/t15/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py <scratch>/c1/t15/after.sha && diff <scratch>/c1/t15/before.sha <scratch>/c1/t15/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
 Expected: `16`, then exactly these paths (in Windows form, as `hashes.py` writes them): the set's geo and animation, 2 texture and glowmask, the 5 previews named in **Files**, `tools\art\armor\preview\lineup_all_sets.png` and `tools\art\armor\preview\first_person_arms.png`. Nothing else: no other set's file, no boss's, no weapon's, no generated file. If anything else differs, stop and report it.
 
 - [ ] **Step 6: The suite**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c1_look:' && ./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t15/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t15/suite.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c1_look:' && ./gradlew runGameTestServer > <scratch>/c1/t15/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t15/suite.log`
 Expected: `All 2 required tests passed :)` (`stagePartsLiveInTheBand` now checks the Stellar set's band), then `All 1960 required tests passed :)`.
 
 - [ ] **Step 7: The coordinator's look (stop here)**
@@ -7512,7 +7512,7 @@ plane.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A tools/art/armor src/main/resources/assets/celestialascent && git status --short && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t15/msg.txt`
+Run: `git add -A tools/art/armor src/main/resources/assets/celestialascent && git status --short && git commit -F <scratch>/c1/t15/msg.txt`
 
 ---
 
@@ -7537,7 +7537,7 @@ The coordinates are a working baseline (header, "Art"): refine shapes and colour
 
 - [ ] **Step 1: The hashes before**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t16 && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t16/before.sha`
+Run: `mkdir -p <scratch>/c1/t16 && python -I tools/art/proof/hashes.py <scratch>/c1/t16/before.sha`
 Expected: `<n> files` (the same count as Task 12's last hash, plus whatever earlier art tasks added: none add files but Task 18).
 
 - [ ] **Step 2: The parts**
@@ -7631,7 +7631,7 @@ p.write_bytes(s.replace("\n", "\r\n").encode("utf-8"))
 print("void: stages IV and V")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t16/void45.py tools/art/armor/void_armor.py`
+Run: `python -I <scratch>/c1/t16/void45.py tools/art/armor/void_armor.py`
 Expected: `void: stages IV and V`.
 
 - [ ] **Step 3: Build, validate, prove**
@@ -7650,12 +7650,12 @@ Expected: `(1875, 1743)` (five columns of 375).
 
 - [ ] **Step 5: The byte proof**
 
-Run: `bash tools/art/proof/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t16/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t16/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t16/after.sha && diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t16/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t16/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
+Run: `bash tools/art/proof/regen_all.sh > <scratch>/c1/t16/regen.log 2>&1; grep -c "exit 0" <scratch>/c1/t16/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py <scratch>/c1/t16/after.sha && diff <scratch>/c1/t16/before.sha <scratch>/c1/t16/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
 Expected: `16`, then exactly these paths (in Windows form, as `hashes.py` writes them): the set's geo and animation, 2 texture and glowmask, the 5 previews named in **Files**, `tools\art\armor\preview\lineup_all_sets.png` and `tools\art\armor\preview\first_person_arms.png`. Nothing else: no other set's file, no boss's, no weapon's, no generated file. If anything else differs, stop and report it.
 
 - [ ] **Step 6: The suite**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c1_look:' && ./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t16/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t16/suite.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c1_look:' && ./gradlew runGameTestServer > <scratch>/c1/t16/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t16/suite.log`
 Expected: `All 2 required tests passed :)` (`stagePartsLiveInTheBand` now checks the Void set's band), then `All 1960 required tests passed :)`.
 
 - [ ] **Step 7: The coordinator's look (stop here)**
@@ -7684,7 +7684,7 @@ plane.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A tools/art/armor src/main/resources/assets/celestialascent && git status --short && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t16/msg.txt`
+Run: `git add -A tools/art/armor src/main/resources/assets/celestialascent && git status --short && git commit -F <scratch>/c1/t16/msg.txt`
 
 ---
 
@@ -7709,7 +7709,7 @@ The coordinates are a working baseline (header, "Art"): refine shapes and colour
 
 - [ ] **Step 1: The hashes before**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17 && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/before.sha`
+Run: `mkdir -p <scratch>/c1/t17 && python -I tools/art/proof/hashes.py <scratch>/c1/t17/before.sha`
 Expected: `<n> files` (the same count as Task 12's last hash, plus whatever earlier art tasks added: none add files but Task 18).
 
 - [ ] **Step 2: The parts**
@@ -7813,7 +7813,7 @@ p.write_bytes(s.replace("\n", "\r\n").encode("utf-8"))
 print("ascendant: stages IV and V")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/ascendant45.py tools/art/armor/ascendant_armor.py`
+Run: `python -I <scratch>/c1/t17/ascendant45.py tools/art/armor/ascendant_armor.py`
 Expected: `ascendant: stages IV and V`.
 
 - [ ] **Step 3: Build, validate, prove**
@@ -7832,7 +7832,7 @@ Expected: `(1875, 1743)` (five columns of 375).
 
 - [ ] **Step 5: The byte proof**
 
-Run: `bash tools/art/proof/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/after.sha && diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
+Run: `bash tools/art/proof/regen_all.sh > <scratch>/c1/t17/regen.log 2>&1; grep -c "exit 0" <scratch>/c1/t17/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py <scratch>/c1/t17/after.sha && diff <scratch>/c1/t17/before.sha <scratch>/c1/t17/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
 Expected: `16`, then exactly these paths (in Windows form, as `hashes.py` writes them): the set's geo and animation, 2 texture and glowmask, the 5 previews named in **Files**, `tools\art\armor\preview\lineup_all_sets.png` and `tools\art\armor\preview\first_person_arms.png`. Nothing else: no other set's file, no boss's, no weapon's, no generated file. If anything else differs, stop and report it.
 
 - [ ] **Step 6: The strict test: every set has its stage IV and V parts and its stage V glow**
@@ -7899,17 +7899,17 @@ With the fifth set done, add to `src/main/java/com/celestialascent/test/ArmorLoo
 
 - [ ] **Step 7: The suite**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c1_look:' && ./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/suite.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c1_look:' && ./gradlew runGameTestServer > <scratch>/c1/t17/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t17/suite.log`
 Expected: `All 3 required tests passed :)` (`stagePartsLiveInTheBand` now checks every set's band, and Step 6's test), then `All 1961 required tests passed :)`.
 
 Mutation check. Never `git checkout --` a set script here: it throws away the script's uncommitted state, refinements included (the coordinator's decision R6). Copy the script aside, rename the part in it, rebuild, see the strict test fail, copy it back:
 
 ```bash
-cp tools/art/armor/ascendant_armor.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/ascendant_armor.kept.py
+cp tools/art/armor/ascendant_armor.py <scratch>/c1/t17/ascendant_armor.kept.py
 python -I -c "import pathlib,sys;p=pathlib.Path(sys.argv[1]);b=p.read_bytes();assert b.count(b'stage5_litCuff')==1;p.write_bytes(b.replace(b'stage5_litCuff',b'stage4_litCuff'))" tools/art/armor/ascendant_armor.py
 ```
 
-Rerun Step 3 and run `./gradlew runGameTestServer -PtestOnly='^c1_look:everyset'`. Expected: FAIL, `ascendant: no stage 5 part on the boots`. Then `cp /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/ascendant_armor.kept.py tools/art/armor/ascendant_armor.py` and rerun Steps 3 and 5 (the byte proof lists the same paths as before the mutation, and `git diff --stat -- tools/art/armor/ascendant_armor.py` is what it was).
+Rerun Step 3 and run `./gradlew runGameTestServer -PtestOnly='^c1_look:everyset'`. Expected: FAIL, `ascendant: no stage 5 part on the boots`. Then `cp <scratch>/c1/t17/ascendant_armor.kept.py tools/art/armor/ascendant_armor.py` and rerun Steps 3 and 5 (the byte proof lists the same paths as before the mutation, and `git diff --stat -- tools/art/armor/ascendant_armor.py` is what it was).
 
 - [ ] **Step 8: The coordinator's look (stop here)**
 
@@ -7937,7 +7937,7 @@ plane.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A tools/art/armor src/main/resources/assets/celestialascent src/main/java/com/celestialascent/test/ArmorLookTests.java && git status --short && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t17/msg.txt`
+Run: `git add -A tools/art/armor src/main/resources/assets/celestialascent src/main/java/com/celestialascent/test/ArmorLookTests.java && git status --short && git commit -F <scratch>/c1/t17/msg.txt`
 
 ---
 
@@ -7959,7 +7959,7 @@ The planner ran the patch in a scratch copy at `fb8621d0`: every stage I–III s
 
 - [ ] **Step 1: The hashes before**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18 && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/before.sha`
+Run: `mkdir -p <scratch>/c1/t18 && python -I tools/art/proof/hashes.py <scratch>/c1/t18/before.sha`
 Expected: `<n> files`.
 
 - [ ] **Step 2: The failing test**
@@ -8156,7 +8156,7 @@ p.write_bytes(s.replace("\n", "\r\n").encode("utf-8"))
 print("patched", len(EDITS), "edits")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/weapons_patch.py tools/art/gen_weapons.py && cd tools/art && python -B gen_weapons.py && cd ../.. && git status --short -- src/main/resources tools/art`
+Run: `python -I <scratch>/c1/t18/weapons_patch.py tools/art/gen_weapons.py && cd tools/art && python -B gen_weapons.py && cd ../.. && git status --short -- src/main/resources tools/art`
 Expected: `patched 26 edits`, the preview's path, and the status: ` M tools/art/gen_weapons.py`, ` M tools/art/preview/weapons.png`, and `??` for the 34 new PNGs under `textures/item/weapons/` (30 `_4`/`_5` sprites, 4 `titan_{sword,battleaxe}_gem_{4,5}`). No stage I–III sprite, gem layer, `celestial_oil.png` or `steadfast.png` changed.
 
 In `tools/art/build_all.py` (Edit tool, CRLF) line 89 replace `            for st in (1, 2, 3):` by `            for st in (1, 2, 3, 4, 5):`, then run its checks alone (not the whole build, which regenerates every 16x art): `cd tools/art && python -B -c "import build_all, sys; e = build_all.validate(); print(e or 'OK'); sys.exit(1 if e else 0)" && cd ../..`
@@ -8202,17 +8202,17 @@ sheet.save(sys.argv[1])
 print("wrote", sys.argv[1])
 ```
 
-Run: `cd tools/art && python -B /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/tints.py "C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/titan_tints.png" && cd ../..`
+Run: `cd tools/art && python -B <scratch>/c1/t18/tints.py "<scratch>/c1/t18/titan_tints.png" && cd ../..`
 Expected: `wrote .../titan_tints.png` (six rows: sword III, IV, V, battleaxe III, IV, V; frost, tide, storm, magma, neutral). Report both sheets' paths; the coordinator's look follows the commit (decision E.7).
 
 - [ ] **Step 7: The byte proof**
 
-Run: `bash tools/art/proof/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/after.sha && diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u | wc -l`
+Run: `bash tools/art/proof/regen_all.sh > <scratch>/c1/t18/regen.log 2>&1; grep -c "exit 0" <scratch>/c1/t18/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py <scratch>/c1/t18/after.sha && diff <scratch>/c1/t18/before.sha <scratch>/c1/t18/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u | wc -l`
 Expected: `16`, then `80`: `tools\art\preview\weapons.png`, the 34 new sprites and gem layers, the 15 base models and the 30 new stage models. List them (drop `| wc -l`) and check that every one is of those four kinds; anything else: stop and report. (The item models' datagen cache under `src/generated/resources/.cache/` changes too, but `hashes.py` leaves that folder out, so it is not among the 80.)
 
 - [ ] **Step 8: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t18/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t18/suite.log`
 Expected: `All 1962 required tests passed :)`. (`ItemModelGen`'s strict texture check passed in Step 4: every override's sprite exists.)
 
 - [ ] **Step 9: The tree; Encodings check** (header), with `t18`.
@@ -8238,7 +8238,7 @@ sheet shows five stages; build_all checks them.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A tools/art src/main/resources/assets/celestialascent/textures/item/weapons src/generated/resources/assets/celestialascent/models/item src/main/java/com/celestialascent/datagen/ItemModelGen.java src/main/java/com/celestialascent/test/WeaponLookTests.java && git status --short && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t18/msg.txt`
+Run: `git add -A tools/art src/main/resources/assets/celestialascent/textures/item/weapons src/generated/resources/assets/celestialascent/models/item src/main/java/com/celestialascent/datagen/ItemModelGen.java src/main/java/com/celestialascent/test/WeaponLookTests.java && git status --short && git commit -F <scratch>/c1/t18/msg.txt`
 
 ---
 
@@ -8693,7 +8693,7 @@ Expected: `All 7 required tests passed :)`: the 2 new ones and the Codex's own t
 
 - [ ] **Step 7: The full suite**
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t19/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t19/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t19/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t19/suite.log`
 Expected: `All 1964 required tests passed :)`.
 
 - [ ] **Step 8: runData and the tree; Encodings check** (header), with `t19`.
@@ -8721,7 +8721,7 @@ family from StageValues, and checks both languages' formats.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/guide/GuideChapters.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/generated/resources/assets/celestialascent/lang src/main/java/com/celestialascent/test/EvolutionCodexTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t19/msg.txt`
+Run: `git add src/main/java/com/celestialascent/guide/GuideChapters.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/generated/resources/assets/celestialascent/lang src/main/java/com/celestialascent/test/EvolutionCodexTests.java && git commit -F <scratch>/c1/t19/msg.txt`
 
 ---
 
@@ -8907,7 +8907,7 @@ Mutation checks: (1) in `tierProblem` write `ratio < FLOOR - 0.1`: run `:tierben
 
 Commit nothing yet. Run (about 15–25 minutes; time it):
 
-`date +%T > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/run1.time; ./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/run1.log 2>&1; date +%T >> /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/run1.time; grep "\[BenchTier\]" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/run1.log | grep "tier=V "`
+`date +%T > <scratch>/c1/t20/run1.time; ./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)' > <scratch>/c1/t20/run1.log 2>&1; date +%T >> <scratch>/c1/t20/run1.time; grep "\[BenchTier\]" <scratch>/c1/t20/run1.log | grep "tier=V "`
 
 Expected: 11 `[BenchTier] boss=... tier=V stage=5 ... goal=<met|missed> floor=<ok|under>` lines, and the run's tests pass only if every boss meets both. Write the 11 ratios down (boss, V/I, goal, floor, the four tiers' stretches from the other `[BenchTier]` lines).
 
@@ -8924,7 +8924,7 @@ The search, smallest changes first, from the one global value Run 1 used (the sp
 2. Then the order: raise void and ascendant only as far as the order needs (never below their +3/+4); if a bench family's move would break the order with another bench family's (for example titan V above imperial V + 1), move the lower family up instead if its rows allow it (every one of its rows stays at or over x1.0), else that is BLOCKED.
 3. Rerun only tier V and tier I (about 5–8 minutes):
 
-`./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_[a-z_]+_5|fight_[a-z_]+_standard_1):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/tune<k>.log 2>&1; grep "\[BenchTier\]" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/tune<k>.log`
+`./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_[a-z_]+_5|fight_[a-z_]+_standard_1):' > <scratch>/c1/t20/tune<k>.log 2>&1; grep "\[BenchTier\]" <scratch>/c1/t20/tune<k>.log`
 
 Repeat until every row is in [x1.0, x1.5], or a family reaches its bound with a row still out (V +8 and a row over x1.5; V +4 and a row under x1.0): BLOCKED. **On BLOCKED, stop: report to the coordinator with every boss's V/I at each set of values tried, the stretch lines and the reason (the family and the bound), and do not commit.** Bosses are never changed in C1. A row that crosses an edge between two runs at the same values is the bench's noise (D.3): decide by the next run, never by retuning on one.
 
@@ -8935,13 +8935,13 @@ With weapon values other than the spec's:
 
 - [ ] **Step 7: The full tier run and the surveys, with the final values**
 
-Run (time it): `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/final.log 2>&1; grep "required tests passed\|\[BenchTier\]" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/final.log`
+Run (time it): `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)' > <scratch>/c1/t20/final.log 2>&1; grep "required tests passed\|\[BenchTier\]" <scratch>/c1/t20/final.log`
 Expected: `All 55 required tests passed :)` (44 tier fights and 11 tier I fights; report the real count) and 44 `[BenchTier]` lines, every tier V one `goal=met floor=ok`, every stretch at most 1.15. If this run misses where the tuning runs met (the bench is not deterministic across contexts, D.3), do not retune on this one run: report BLOCKED with both runs' ratios.
 
-Then: `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_survey_tier5_' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/survey.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/survey.log`
+Then: `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_survey_tier5_' > <scratch>/c1/t20/survey.log 2>&1; grep "required tests passed" <scratch>/c1/t20/survey.log`
 Expected: `All 11 required tests passed :)` (no hit above a boss's one-shot cap at tier V's worst case; the gear's stage changes no boss hit before armour).
 
-Then the B1 bench, once (decision D.3; about 15 minutes: B3b Task 25's whole `^bench_` run, 132 tests, took 20 minutes (BALANCE, "Bench (B3b Task 25)"), so do not take it for hung before 30): `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/b1.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/b1.log`
+Then the B1 bench, once (decision D.3; about 15 minutes: B3b Task 25's whole `^bench_` run, 132 tests, took 20 minutes (BALANCE, "Bench (B3b Task 25)"), so do not take it for hung before 30): `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_' > <scratch>/c1/t20/b1.log 2>&1; grep "required tests passed" <scratch>/c1/t20/b1.log`
 Expected: every `bench_fight_*` test passes (B1's checks: each median within 10 % of its target, the groups within their bands). Compare its Standard solo medians with BALANCE's last B1 table (the "Bench (B3b Task 25)" run and the B2a tier I columns) and write each row's difference down: stage I gear has no C1 change but the First Ascendant's row's +4 health (decision B.5), which moves no fight's length (a player's health is not a boss's).
 
 - [ ] **Step 8: BALANCE's C1 bench section**
@@ -8956,7 +8956,7 @@ Append to `docs/bosses2/BALANCE.md`'s C1 section (CRLF; a `S\t20\bench.py` like 
 
 - [ ] **Step 9: The suite**
 
-Run: `./gradlew runData && ./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/suite.log`
+Run: `./gradlew runData && ./gradlew runGameTestServer > <scratch>/c1/t20/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t20/suite.log`
 Expected: `All 1965 required tests passed :)`.
 
 - [ ] **Step 10: The tree; Encodings check** (header), with `t20`.
@@ -8982,7 +8982,7 @@ ascendant ...]. The tier V survey and B1's bench pass unchanged.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A src/main/java/com/celestialascent src/generated/resources/assets/celestialascent/lang docs/bosses2/BALANCE.md && git status --short && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t20/msg.txt`
+Run: `git add -A src/main/java/com/celestialascent src/generated/resources/assets/celestialascent/lang docs/bosses2/BALANCE.md && git status --short && git commit -F <scratch>/c1/t20/msg.txt`
 
 ---
 
@@ -9212,7 +9212,7 @@ In `src/main/java/com/celestialascent/client/WeaponShowcase.java` (Edit tool, CR
 
 - [ ] **Step 3: Compile and the suite**
 
-Run: `./gradlew compileJava && ./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t21/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t21/suite.log`
+Run: `./gradlew compileJava && ./gradlew runGameTestServer > <scratch>/c1/t21/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t21/suite.log`
 Expected: `BUILD SUCCESSFUL`, then `All 1965 required tests passed :)` (the anchors change no text: `./gradlew runData` then `git status --short src/generated` shows nothing).
 
 - [ ] **Step 4: The showcase run, through the lock**
@@ -9220,12 +9220,12 @@ Expected: `BUILD SUCCESSFUL`, then `All 1965 required tests passed :)` (the anch
 Run (Git Bash; one run, about 15 minutes for the filtered tour):
 
 ```bash
-mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t21/shots
-bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh wait c1 /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t21/lock.log
+mkdir -p <scratch>/c1/t21/shots
+bash <scratch>/tools/fairlock.sh wait c1 <scratch>/c1/t21/lock.log
 rm -rf run/saves/devworld && cp -r run/devworld run/saves/devworld
-./gradlew runClient -Pshowcase -PshowcaseOnly='c1_.*' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t21/client.log 2>&1
-bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh release c1
-cp run/screenshots/ca_c1_*.png /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t21/shots/ && ls /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t21/shots | wc -l
+./gradlew runClient -Pshowcase -PshowcaseOnly='c1_.*' > <scratch>/c1/t21/client.log 2>&1
+bash <scratch>/tools/fairlock.sh release c1
+cp run/screenshots/ca_c1_*.png <scratch>/c1/t21/shots/ && ls <scratch>/c1/t21/shots | wc -l
 ```
 
 Expected: the client exits by itself at the tour's end; `55` shots: 22 armour shots (2 times of day × (5 sets × front and back + the titan's elements)), 11 ability shots (the ten abilities, the Four Seals twice), 6 weapon shots (5 lineups and the wall), 10 English and 6 German Codex shots. Report the real count and any missing shot's name. Kill every waiter and client you started before you report (`ps`; `taskkill //PID <pid> //F` for a stray `java` of this run only).
@@ -9258,7 +9258,7 @@ and set stage pages in English and German (nine new anchors).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/client/WeaponShowcase.java src/main/java/com/celestialascent/guide/GuideChapters.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t21/msg.txt`
+Run: `git add src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/client/WeaponShowcase.java src/main/java/com/celestialascent/guide/GuideChapters.java && git commit -F <scratch>/c1/t21/msg.txt`
 
 ---
 
@@ -9434,7 +9434,7 @@ print("BALANCE and LANE-GUIDE updated")
 
 Check before running: the bench section of Task 20 already sits at BALANCE's end (this appends after it); in LANE-GUIDE, §3.16 ends right before `---` and `## 4. Hard rules`, and rule 23 ends with `are safe.` (`grep -n "are safe\.\|^## 4\. Hard rules" docs/bosses2/LANE-GUIDE.md`). The coordinator's answers Q1–Q6 and decisions R1–R7 are written in already (decisions 11, 13, 17, 18 and their own list); if the bench (Task 20) tuned the weapon families apart, check that R1's line and the LANE row match its final values.
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t22/docs.py && python -I -c "import sys;[print(f, open(f,'rb').read().count(b'\r\n'), open(f,'rb').read().count(b'\n')) for f in sys.argv[1:]]" docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md`
+Run: `python -I <scratch>/c1/t22/docs.py && python -I -c "import sys;[print(f, open(f,'rb').read().count(b'\r\n'), open(f,'rb').read().count(b'\n')) for f in sys.argv[1:]]" docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md`
 Expected: `BALANCE and LANE-GUIDE updated` and two equal numbers on each line.
 
 - [ ] **Step 2: Check the numbers against the repo**
@@ -9443,7 +9443,7 @@ The tests table's counts against the suite: `grep -c "@GameTest(" src/main/java/
 
 - [ ] **Step 3: The suite and the tree; Encodings check** (header), with `t22`.
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t22/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t22/suite.log && git status --short`
+Run: `./gradlew runGameTestServer > <scratch>/c1/t22/suite.log 2>&1; grep "required tests passed" <scratch>/c1/t22/suite.log && git status --short`
 Expected: `All 1965 required tests passed :)`; ` M docs/bosses2/BALANCE.md`, ` M docs/bosses2/LANE-GUIDE.md`.
 
 - [ ] **Step 4: Commit**
@@ -9464,7 +9464,7 @@ the worn set).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t22/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md && git commit -F <scratch>/c1/t22/msg.txt`
 
 ---
 
@@ -9481,10 +9481,10 @@ Run: `git add docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md && git commit -
 Run, three times one after another (each its own log):
 
 ```bash
-mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t23
+mkdir -p <scratch>/c1/t23
 for n in 1 2 3; do
-  ./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t23/suite_$n.log 2>&1
-  grep -n "required tests passed\|tests failed\|BUILD SUCCESSFUL in" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t23/suite_$n.log
+  ./gradlew runGameTestServer > <scratch>/c1/t23/suite_$n.log 2>&1
+  grep -n "required tests passed\|tests failed\|BUILD SUCCESSFUL in" <scratch>/c1/t23/suite_$n.log
 done
 ```
 
@@ -9498,8 +9498,8 @@ Expected: nothing.
 - [ ] **Step 3: Encodings over everything C1 changed**
 
 ```bash
-git diff --name-only fb8621d0..HEAD > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t23/files.txt
-python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/tools/encodings.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t23/files.txt
+git diff --name-only fb8621d0..HEAD > <scratch>/c1/t23/files.txt
+python -I <scratch>/c1/tools/encodings.py <scratch>/c1/t23/files.txt
 ```
 
 Expected: `<n> text files: strict UTF-8, no BOM, no U+FFFD, no mixed line endings; committed blobs without CR: <n>` and no line starting `BAD` (PNGs are skipped by extension). Also: `git diff fb8621d0..HEAD -- gradle.properties` prints nothing.
@@ -9511,7 +9511,7 @@ Expected: `STAGE PROOF OK (28 checks)` (all five sets against C1's base: stages 
 
 - [ ] **Step 5: The commit list**
 
-Run: `git log --oneline fb8621d0..HEAD > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t23/commits.txt; wc -l < /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t23/commits.txt`
+Run: `git log --oneline fb8621d0..HEAD > <scratch>/c1/t23/commits.txt; wc -l < <scratch>/c1/t23/commits.txt`
 Expected: the coordinator's docs commit, one commit per task (22 before this one) and one per fix the reviews asked for; `git log fb8621d0..HEAD --format=%B | grep -c "^Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>$"` equals the count of commits made by the tasks and fixes; `git log fb8621d0..HEAD --format="%an %ae" | sort -u` prints only `Bleron`.
 
 - [ ] **Step 6: preview14**
@@ -9551,7 +9551,7 @@ from the closed tree and copied to the preview folder.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/t23/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md && git commit -F <scratch>/c1/t23/msg.txt`
 
 - [ ] **Step 8: The report**
 

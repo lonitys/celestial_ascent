@@ -47,6 +47,7 @@ public final class WeaponTagGen {
             var treasure = tag(EnchantmentTags.TREASURE);
             for (var key : Enchants.ALL) treasure.add(key);
             tag(EnchantmentTags.DAMAGE_EXCLUSIVE).add(Enchants.CELESTIAL_BANE);
+            tag(Enchants.BANE_EXCLUSIVE).addTag(EnchantmentTags.DAMAGE_EXCLUSIVE).add(net.minecraft.world.item.enchantment.Enchantments.POWER);
             tag(EnchantmentTags.ARMOR_EXCLUSIVE).add(Enchants.STARWARD);
         }
     }

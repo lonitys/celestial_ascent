@@ -122,8 +122,8 @@ public final class StageFiveTests {
             Stars.SKY_ALTAR_TYPE, SetId.VOID, Abyss.INFUSER, SetId.ASCENDANT, Abyss.ASCENSION);
 
     /**
-     * Every evolving item (the 20 armour pieces and the 15 weapons; titan pieces and titan swords and battleaxes in each of
-     * the four elements: 53 cases) at stage {@code from} with full resonance: its step is at the right station (its set's
+     * Every evolving item (the 20 armour pieces and the 25 weapons; titan pieces and titan weapons but the multitool in each
+     * of the four elements: 69 cases) at stage {@code from} with full resonance: its step is at the right station (its set's
      * at III, the Ascension Altar at IV), and that station takes it one stage on with each slot's first listed material.
      * The problems found, empty when every case holds.
      */
@@ -149,7 +149,7 @@ public final class StageFiveTests {
                 if (evolveAt(want, base, mats) != from + 1) problems.add(name + ": its own materials do not take it to stage " + (from + 1));
             }
         }
-        if (cases != 53) problems.add(cases + " cases, not 53");
+        if (cases != 69) problems.add(cases + " cases, not 69");
         return problems;
     }
 

@@ -27,7 +27,8 @@ import java.util.Map;
  * default GUI scale: the piece itself (its stage, its ward, its perks and sockets: {@link #append}), and with Shift held
  * its set or, for a weapon, its abilities. What Shift shows ({@link #hint}) stands beside an armour piece's set name, which
  * is its page's first line (ruling B.26: no row of its own), and is a weapon's last line, if it has such a page. Perks share a line, and so do equal stones: the stones in
- * the boss's colour, the boss, the power the piece's side gives. A boss's splitter names its two powers. Copies over the
+ * the boss's colour, the boss, the power the piece's side gives (on a bow or crossbow in its own words, where it does
+ * something else there). A boss's splitter names its two powers. Copies over the
  * cap are marked by the client's tooltip event with the local player's gear ({@link #markOverCap}): counted in
  * {@link Build#SLOTS} order, a piece's sockets in socket order. No line ends with a period.
  */
@@ -60,13 +61,28 @@ public final class BuildTooltip {
     }
 
     /**
-     * A piece's perk and socket lines (nothing for gear without perks): the reached stages' perks in stage order on one
+     * A piece's perk and socket lines (nothing for gear with neither): the reached stages' perks in stage order on one
      * line, the reached stages without one together on the next, the next stage's pending pick; then a line a power, its
      * stones together ({@link #powerLine}), each splitter of an unknown boss, and the open sockets left empty on one line.
      */
     public static void append(ItemStack s, List<Component> lines) {
-        PerkKind kind = PerkKind.of(s);
-        if (kind == null || !Stages.evolves(s)) return;
+        EquipmentSlot slot = Build.slot(s);
+        if (slot == null || !Stages.evolves(s)) return;
+        if (PerkKind.of(s) != null) perks(s, lines);
+        powers(s).forEach((power, sockets) -> lines.add(powerLine(s, power, sockets.size(), 0)));
+        for (ResourceLocation boss : Sockets.of(s)) {
+            if (PowerId.of(boss, PowerId.Side.of(slot)) != null) continue;
+            lines.add(Component.literal(" " + STONE + " ").append(Component.translatable(K + "socket.unknown")).withStyle(ChatFormatting.DARK_GRAY));
+        }
+        int empty = Sockets.open(s) - Sockets.of(s).size();
+        if (empty > 0) {
+            lines.add(Component.literal(" " + EMPTY_STONE.repeat(empty) + " ")
+                    .append(Component.translatable(K + (empty == 1 ? "socket.empty" : "socket.empty_many"))).withStyle(ChatFormatting.DARK_GRAY));
+        }
+    }
+
+    /** The perks' lines of {@link #append}. */
+    private static void perks(ItemStack s, List<Component> lines) {
         MutableComponent chosen = Component.empty();
         List<String> open = new ArrayList<>();
         for (int st = Perks.FIRST_STAGE; st <= Stages.stage(s); st++) {
@@ -82,31 +98,16 @@ public final class BuildTooltip {
         if (!open.isEmpty()) lines.add(line(open.size() == 1 ? "perk.empty" : "perk.empty_many", ChatFormatting.YELLOW, String.join(", ", open)));
         PerkId next = Perks.pendingPerk(s);
         if (next != null) lines.add(line("perk.pending", ChatFormatting.DARK_AQUA, Numerals.roman(next.stage), Component.translatable(next.nameKey())));
-        powers(s).forEach((power, sockets) -> lines.add(powerLine(power, sockets.size(), 0)));
-        for (ResourceLocation boss : Sockets.of(s)) {
-            if (PowerId.of(boss, side(kind)) != null) continue;
-            lines.add(Component.literal(" " + STONE + " ").append(Component.translatable(K + "socket.unknown")).withStyle(ChatFormatting.DARK_GRAY));
-        }
-        int empty = Sockets.open(s) - Sockets.of(s).size();
-        if (empty > 0) {
-            lines.add(Component.literal(" " + EMPTY_STONE.repeat(empty) + " ")
-                    .append(Component.translatable(K + (empty == 1 ? "socket.empty" : "socket.empty_many"))).withStyle(ChatFormatting.DARK_GRAY));
-        }
-    }
-
-    /** The side of a boss's splitter a piece of this kind takes. */
-    private static PowerId.Side side(PerkKind kind) {
-        return kind.worn() ? PowerId.Side.ARMOR : PowerId.Side.WEAPON;
     }
 
     /** A piece's powers in the order of their first stones, each with the indices of its sockets. */
     private static Map<PowerId, List<Integer>> powers(ItemStack s) {
         Map<PowerId, List<Integer>> out = new LinkedHashMap<>();
-        PerkKind kind = PerkKind.of(s);
-        if (kind == null) return out;
+        EquipmentSlot slot = Build.slot(s);
+        if (slot == null) return out;
         List<ResourceLocation> sockets = Sockets.of(s);
         for (int i = 0; i < sockets.size(); i++) {
-            PowerId power = PowerId.of(sockets.get(i), side(kind));
+            PowerId power = PowerId.of(sockets.get(i), PowerId.Side.of(slot));
             if (power != null) out.computeIfAbsent(power, p -> new ArrayList<>()).add(i);
         }
         return out;
@@ -119,7 +120,16 @@ public final class BuildTooltip {
      * stone past it so is the boss, and why ("over the cap of 3, no effect") stands in the place of the text of a power that
      * does nothing.
      */
+    public static Component powerLine(ItemStack piece, PowerId power, int stones, int over) {
+        return powerLine(power, power.lineKey(piece), stones, over);
+    }
+
+    /** {@link #powerLine(ItemStack, PowerId, int, int)} on armour, a melee weapon or the multitool. */
     public static Component powerLine(PowerId power, int stones, int over) {
+        return powerLine(power, power.lineKey(), stones, over);
+    }
+
+    private static Component powerLine(PowerId power, String text, int stones, int over) {
         MutableComponent boss = Component.translatable("entity.celestialascent." + power.bossPath), line = Component.literal(" ");
         if (over >= stones) {
             Component why = Component.translatable(K + "socket.over_cap", Build.MAX_COPIES).withStyle(ChatFormatting.RED);
@@ -128,7 +138,7 @@ public final class BuildTooltip {
         }
         line.append(Component.literal(STONE.repeat(stones - over)).withColor(power.color()));
         if (over > 0) line.append(past(Component.literal(STONE.repeat(over))));
-        line.append(" ").append(Component.translatable(K + (stones == 1 ? "socket.line" : "socket.each"), boss, Component.translatable(power.lineKey()))
+        line.append(" ").append(Component.translatable(K + (stones == 1 ? "socket.line" : "socket.each"), boss, Component.translatable(text))
                 .withStyle(ChatFormatting.GRAY));
         if (over > 0) line.append(" ").append(Component.translatable(K + "socket.some_over_cap", over, Build.MAX_COPIES).withStyle(ChatFormatting.RED));
         return line;
@@ -139,7 +149,10 @@ public final class BuildTooltip {
         return text.withStyle(ChatFormatting.DARK_GRAY, ChatFormatting.STRIKETHROUGH);
     }
 
-    /** A boss's splitter: where it goes and its two powers (after its two lines); nothing for a plain splitter. */
+    /**
+     * A boss's splitter: where it goes and its two powers (after its two lines), and what the weapon's is on a bow or crossbow
+     * where that is something else; nothing for a plain splitter.
+     */
     public static void splitter(ItemStack splitter, List<Component> lines) {
         ResourceLocation boss = Sockets.bossOf(splitter);
         PowerId armor = boss == null ? null : PowerId.of(boss, PowerId.Side.ARMOR);
@@ -148,6 +161,9 @@ public final class BuildTooltip {
         lines.add(Component.translatable(K + "socket.splitter").withStyle(ChatFormatting.GRAY));
         lines.add(stoned(armor, Component.translatable(K + "socket.on_armor", Component.translatable(armor.lineKey()))));
         lines.add(stoned(weapon, Component.translatable(K + "socket.on_weapon", Component.translatable(weapon.lineKey()))));
+        if (!weapon.rangedLineKey().equals(weapon.lineKey())) {
+            lines.add(stoned(weapon, Component.translatable(K + "socket.on_ranged", Component.translatable(weapon.rangedLineKey()))));
+        }
     }
 
     /**
@@ -168,11 +184,10 @@ public final class BuildTooltip {
         Map<PowerId, Integer> seen = new EnumMap<>(PowerId.class);
         for (EquipmentSlot slot : Build.SLOTS) {
             ItemStack piece = p.getItemBySlot(slot);
-            PerkKind kind = PerkKind.of(piece);
-            if (kind != null && kind.slot() == slot) {
+            if (Build.slot(piece) == slot) {
                 List<ResourceLocation> sockets = Sockets.of(piece);
                 for (int i = 0; i < sockets.size(); i++) {
-                    PowerId power = PowerId.of(sockets.get(i), side(kind));
+                    PowerId power = PowerId.of(sockets.get(i), PowerId.Side.of(slot));
                     if (power != null && seen.merge(power, 1, Integer::sum) > Build.MAX_COPIES && slot == at) out.add(i);
                 }
             }
@@ -187,8 +202,8 @@ public final class BuildTooltip {
         if (over.isEmpty()) return;
         powers(s).forEach((power, sockets) -> {
             int past = (int) sockets.stream().filter(over::contains).count();
-            int at = past == 0 ? -1 : lines.indexOf(powerLine(power, sockets.size(), 0)); // not on the page behind Shift
-            if (at >= 0) lines.set(at, powerLine(power, sockets.size(), past));
+            int at = past == 0 ? -1 : lines.indexOf(powerLine(s, power, sockets.size(), 0)); // not on the page behind Shift
+            if (at >= 0) lines.set(at, powerLine(s, power, sockets.size(), past));
         });
     }
 

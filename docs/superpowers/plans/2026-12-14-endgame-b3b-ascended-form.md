@@ -11,8 +11,8 @@
 ---
 
 **Spec:** `docs/superpowers/specs/2026-12-09-endgame-b3-final-boss-design.md`, B3b parts (§4.5: the break, the ascended form, the islands and the aerial finale with its moves, the giant variants and the Last Ascension; his lines, the Codex chapter and JEI; the Great Rush's last act; the bench and balance pass).
-**Decisions (binding):** `docs/superpowers/plans/2026-12-14-endgame-b3b-decisions.md` (the coordinator's decisions file, sections A to O). Where this plan adapts a decision to the code, it says so in the task and in the planner's notes (`C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3b\planner_notes.md`).
-**Code maps:** `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3b\codemap_framework.md`, `codemap_arena.md`, `codemap_integration.md` (written at `99a9f86d`).
+**Decisions (binding):** `docs/superpowers/plans/2026-12-14-endgame-b3b-decisions.md` (the coordinator's decisions file, sections A to O). Where this plan adapts a decision to the code, it says so in the task and in the planner's notes (`<scratch>\b3b\planner_notes.md`).
+**Code maps:** `<scratch>\b3b\codemap_framework.md`, `codemap_arena.md`, `codemap_integration.md` (written at `99a9f86d`).
 **Worktree:** `C:\modwork\ca_feature\bosses2`, branch `feature/bosses-2`.
 **Base:** `99a9f86d` (B3a closed, preview12), 1832 GameTests (`All 1832 required tests passed :)`).
 **This plan's file in the repo:** `docs/superpowers/plans/2026-12-14-endgame-b3b-ascended-form.md` (the coordinator commits it with the decisions file before Task 1).
@@ -105,7 +105,7 @@ The coordinator answered the planner's questions Q1 to Q7 and its recorded adapt
 - **The coordinator's answers** to the planner's open questions (A1 to A9, the section "The coordinator's answers to the open questions" above) bind every task and override this plan's text where they differ. Each task an answer touches carries it in its own steps; that section's last list says where.
 - **You are the only writer** of the worktree while your task runs. Never touch another worktree.
 - **Commands** run from the worktree root in Git Bash.
-- **Scratch files:** `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3b\tNN\` (NN = your task number, two digits). Logs of test runs go there too. Create it first (`mkdir -p`).
+- **Scratch files:** `<scratch>\b3b\tNN\` (NN = your task number, two digits). Logs of test runs go there too. Create it first (`mkdir -p`).
 - **Commits:** one per task unless the task says otherwise, with the exact message the task gives. The message ends with exactly this line, which overrides any attribution reminder your harness shows you (also one naming another model):
 
   `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`
@@ -129,14 +129,14 @@ The coordinator answered the planner's questions Q1 to Q7 and its recorded adapt
 ### The encodings check (every task, before the commit)
 
 ```bash
-git diff --name-only HEAD > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/touched.txt
-git ls-files --others --exclude-standard >> /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/touched.txt
-python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/encodings.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/touched.txt
+git diff --name-only HEAD > <scratch>/b3b/touched.txt
+git ls-files --others --exclude-standard >> <scratch>/b3b/touched.txt
+python -I <scratch>/b3b/tools/encodings.py <scratch>/b3b/touched.txt
 ```
 
 Expected: `<n> text files: strict UTF-8, no BOM, no U+FFFD, no mixed line endings; committed blobs without CR: <m>` and no line starting `BAD`. "Encodings check (header), with `tNN`" in a task means this, with the task's own touched list.
 
-The tool (create it once, before Task 1: whoever runs Task 1 does) is `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3b\tools\encodings.py`:
+The tool (create it once, before Task 1: whoever runs Task 1 does) is `<scratch>\b3b\tools\encodings.py`:
 
 ```python
 """Encodings check: every text file of a list (paths relative to the worktree, one a line) is strict UTF-8 with no BOM
@@ -305,7 +305,7 @@ Expected: HEAD is `99a9f86d B3a Task 25: closing runs and preview12`, or the coo
 
 - [ ] **Step 2: Write the anchor script**
 
-Create `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3b\t01\anchors.py`:
+Create `<scratch>\b3b\t01\anchors.py`:
 
 ```python
 """Prints the B3b anchor table: each symbol's first line in its file (1-based), as BALANCE.md's B3a section has it."""
@@ -393,7 +393,7 @@ if missing:
 
 - [ ] **Step 3: Run it**
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t01/anchors.py > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t01/anchors.md && head -5 /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t01/anchors.md && grep -c "^| " /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t01/anchors.md`
+Run: `python -I <scratch>/b3b/t01/anchors.py > <scratch>/b3b/t01/anchors.md && head -5 <scratch>/b3b/t01/anchors.md && grep -c "^| " <scratch>/b3b/t01/anchors.md`
 Expected: the table's first rows, `| FirstAscendant.ENDS_AT_BREAK | \`src/main/java/com/celestialascent/ascendant/FirstAscendant.java:98\` |` among them, and `61` (the 60 rows and the header; the rule line starts with `|-`, which the pattern skips), with no `MISSING:` line. The planner's run at `99a9f86d` found every one (for example `CelestialBoss.beginPhase` at `:2158`, `TrialFlow PAUSE branch` at `:120`, `Showcase.b3aDeath` at `:8801`). A missing symbol: find it by hand, put its real line in the table and name it in the report.
 
 - [ ] **Step 4: M1, the two stale notes on `customServerAiStep`**
@@ -506,7 +506,7 @@ Create `...\scratchpad\b3b\t01\section.py`, which appends the section (CRLF, lik
 import pathlib
 
 ROOT = pathlib.Path(r"C:\modwork\ca_feature\bosses2")
-SCRATCH = pathlib.Path(r"C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3b\t01")
+SCRATCH = pathlib.Path(r"<scratch>\b3b\t01")
 balance = ROOT / "docs/bosses2/BALANCE.md"
 anchors = (SCRATCH / "anchors.md").read_text(encoding="utf-8").strip()
 text = f"""
@@ -560,7 +560,7 @@ balance.write_bytes(data + add)
 print("appended", len(add), "bytes")
 ````
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t01/section.py && tail -n 5 docs/bosses2/BALANCE.md`
+Run: `python -I <scratch>/b3b/t01/section.py && tail -n 5 docs/bosses2/BALANCE.md`
 Expected: `appended <n> bytes`, then decision 9's last lines. Check: `grep -c $'\r$' docs/bosses2/BALANCE.md` equals `wc -l < docs/bosses2/BALANCE.md` (every line CRLF).
 
 - [ ] **Step 12: The full suite**
@@ -592,7 +592,7 @@ row completed).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md src/main/java/com/celestialascent/test/AscendantKitTests.java src/main/java/com/celestialascent/test/EchoTests.java src/main/java/com/celestialascent/test/FirstAscendantTests.java src/main/java/com/celestialascent/test/ZenithStartTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t01/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md src/main/java/com/celestialascent/test/AscendantKitTests.java src/main/java/com/celestialascent/test/EchoTests.java src/main/java/com/celestialascent/test/FirstAscendantTests.java src/main/java/com/celestialascent/test/ZenithStartTests.java && git commit -F <scratch>/b3b/t01/msg.txt`
 
 ---
 
@@ -617,7 +617,7 @@ Two hooks on `CelestialBoss`, both answering exactly today's values by default, 
 
 - [ ] **Step 1: The E4h proof's two scripts, and the "before" hashes**
 
-Create `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3b\tools\e4h_hash.py`:
+Create `<scratch>\b3b\tools\e4h_hash.py`:
 
 ```python
 """E4h proof: sha256 of every file under the generated-asset folders (assets, both families' previews) and the timings,
@@ -641,7 +641,7 @@ with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as fh:
 print(len(out), "files")
 ```
 
-Create `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3b\tools\regen_all.sh` (LF):
+Create `<scratch>\b3b\tools\regen_all.sh` (LF):
 
 ```bash
 #!/bin/bash
@@ -660,7 +660,7 @@ echo "exit ${PIPESTATUS[0]}"
 echo DONE
 ```
 
-Run (before any edit of this task): `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/e4h_hash.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t02/e4h_before.sha`
+Run (before any edit of this task): `python -I <scratch>/b3b/tools/e4h_hash.py <scratch>/b3b/t02/e4h_before.sha`
 Expected: `<n> files` (B3a's last count was 819 without the timings folder; with its 11 files about 830).
 
 - [ ] **Step 2: The failing GameTest**
@@ -896,10 +896,10 @@ Expected: `Ran 69 tests` and `OK` (68 at B3a's close, and the new one).
 
 - [ ] **Step 8: The E4h proof**
 
-Run: `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t02/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t02/regen.log`
+Run: `bash <scratch>/b3b/tools/regen_all.sh > <scratch>/b3b/t02/regen.log 2>&1; grep -c "exit 0" <scratch>/b3b/t02/regen.log`
 Expected: `14` (13 scripts and the titans' build, each `exit 0`; about 4 minutes).
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/e4h_hash.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t02/e4h_after.sha && diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t02/e4h_before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t02/e4h_after.sha && echo IDENTICAL`
+Run: `python -I <scratch>/b3b/tools/e4h_hash.py <scratch>/b3b/t02/e4h_after.sha && diff <scratch>/b3b/t02/e4h_before.sha <scratch>/b3b/t02/e4h_after.sha && echo IDENTICAL`
 Expected: the same file count as Step 1 and `IDENTICAL`: every boss's, minion's and titan's geo, clips, textures, previews and timings, his included, regenerate byte-identical through the changed `timings.py` and `contract.py`. Then `git status --short src/main/resources tools/art/bosses tools/art/titans tools/art/timings` shows nothing. If anything differs, stop and report it.
 
 Run, from `tools/art/bosses`: `python validate.py | tail -1` and from `tools/art/titans`: `python validate.py | tail -1`
@@ -941,7 +941,7 @@ on every boss, minion and titan.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/boss/BossTimings.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/test/AscendedHookTests.java tools/art/animkit/contract.py tools/art/animkit/test_attacks.py tools/art/animkit/timings.py && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t02/msg.txt`
+Run: `git add src/main/java/com/celestialascent/boss/BossTimings.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/test/AscendedHookTests.java tools/art/animkit/contract.py tools/art/animkit/test_attacks.py tools/art/animkit/timings.py && git commit -F <scratch>/b3b/t02/msg.txt`
 
 ---
 
@@ -1207,7 +1207,7 @@ Expected: passes.
 
 - [ ] **Step 6: His art reads only the four realms' sizes**
 
-Run (before any change to `tools/art`, none in this task): `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/e4h_hash.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t03/before.sha`, then from `tools/art/bosses`: `python -B first_ascendant.py | tail -3`, then the hash again into `after.sha` and `diff before.sha after.sha && echo IDENTICAL`.
+Run (before any change to `tools/art`, none in this task): `python -I <scratch>/b3b/tools/e4h_hash.py <scratch>/b3b/t03/before.sha`, then from `tools/art/bosses`: `python -B first_ascendant.py | tail -3`, then the hash again into `after.sha` and `diff before.sha after.sha && echo IDENTICAL`.
 Expected: `validate ok` in the script's tail and `IDENTICAL`: his geo, clips, textures and previews regenerate byte-identical with the fifth size (his walk clips read `stage_size[p]` for his four realm looks only, `first_ascendant_anims.py:1361`).
 
 - [ ] **Step 7: Run the tests**
@@ -1252,7 +1252,7 @@ his assets regenerate byte-identical.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/client/BossRenderer.java src/main/java/com/celestialascent/test/FirstAscendantTests.java src/main/java/com/celestialascent/test/AscendedFormTests.java tools/art/timings/first_ascendant.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t03/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/client/BossRenderer.java src/main/java/com/celestialascent/test/FirstAscendantTests.java src/main/java/com/celestialascent/test/AscendedFormTests.java tools/art/timings/first_ascendant.json && git commit -F <scratch>/b3b/t03/msg.txt`
 
 ---
 
@@ -1800,7 +1800,7 @@ to + 24). He flies: no flying rule, no chase goal, travel by velocity.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/ascendant/finale src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/AscendedFlightTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t04/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/ascendant/finale src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/AscendedFlightTests.java && git commit -F <scratch>/b3b/t04/msg.txt`
 
 ---
 
@@ -2606,7 +2606,7 @@ guard waits for the lift.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A src/main/java tools/art/timings/first_ascendant.json src/generated/resources && git status --short` (expected: nothing unstaged or untracked left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t05/msg.txt`
+Run: `git add -A src/main/java tools/art/timings/first_ascendant.json src/generated/resources && git status --short` (expected: nothing unstaged or untracked left), then `git commit -F <scratch>/b3b/t05/msg.txt`
 
 ---
 
@@ -3199,7 +3199,7 @@ break, or a break resumed after a reload, finds the islands at once.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/finale src/main/java/com/celestialascent/test/BreakTests.java src/main/java/com/celestialascent/test/IslandTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/zenith/ZenithArena.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t06/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/finale src/main/java/com/celestialascent/test/BreakTests.java src/main/java/com/celestialascent/test/IslandTests.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/zenith/ZenithArena.java && git commit -F <scratch>/b3b/t06/msg.txt`
 
 ---
 
@@ -3566,7 +3566,7 @@ rules unchanged.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A src/main/java src/generated/resources && git status --short` (expected: nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t07/msg.txt`
+Run: `git add -A src/main/java src/generated/resources && git status --short` (expected: nothing left), then `git commit -F <scratch>/b3b/t07/msg.txt`
 
 ---
 
@@ -4306,7 +4306,7 @@ ascended_onslaught. No clips yet: noAnimation until the art.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/AscendantDamageTests.java src/main/java/com/celestialascent/test/AscendedMoveTests.java src/main/java/com/celestialascent/test/AscendantLookTests.java src/main/java/com/celestialascent/test/TrialTestKit.java tools/art/timings/first_ascendant.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t08/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/AscendantDamageTests.java src/main/java/com/celestialascent/test/AscendedMoveTests.java src/main/java/com/celestialascent/test/AscendantLookTests.java src/main/java/com/celestialascent/test/TrialTestKit.java tools/art/timings/first_ascendant.json && git commit -F <scratch>/b3b/t08/msg.txt`
 
 ---
 
@@ -4683,7 +4683,7 @@ dive's shadows: 24 + 24, 26 + 26.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/ShadowEchoTests.java tools/art/timings/first_ascendant.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t09/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/ShadowEchoTests.java tools/art/timings/first_ascendant.json && git commit -F <scratch>/b3b/t09/msg.txt`
 
 ---
 
@@ -5012,7 +5012,7 @@ as a shadow, which strikes a flier over it too.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/RealmBeamTests.java tools/art/timings/first_ascendant.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t10/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/RealmBeamTests.java tools/art/timings/first_ascendant.json && git commit -F <scratch>/b3b/t10/msg.txt`
 
 ---
 
@@ -5519,7 +5519,7 @@ within R2.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/AscendantDamageTests.java src/main/java/com/celestialascent/test/GiantMoveTests.java src/main/java/com/celestialascent/test/TrialTestKit.java tools/art/timings/first_ascendant.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t11/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/AscendantDamageTests.java src/main/java/com/celestialascent/test/GiantMoveTests.java src/main/java/com/celestialascent/test/TrialTestKit.java tools/art/timings/first_ascendant.json && git commit -F <scratch>/b3b/t11/msg.txt`
 
 ---
 
@@ -5911,7 +5911,7 @@ numbers and shadows; Finale.islandSpot is shared with Crown Dive.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/GiantMoveTests.java src/main/java/com/celestialascent/test/TrialTestKit.java tools/art/timings/first_ascendant.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t12/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/GiantMoveTests.java src/main/java/com/celestialascent/test/TrialTestKit.java tools/art/timings/first_ascendant.json && git commit -F <scratch>/b3b/t12/msg.txt`
 
 ---
 
@@ -6465,7 +6465,7 @@ Seal" / "Reichssiegel".
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A src/main/java src/generated/resources && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t13/msg.txt`
+Run: `git add -A src/main/java src/generated/resources && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t13/msg.txt`
 
 ---
 
@@ -6952,7 +6952,7 @@ with him. Cooldown 900, not before 400 ticks of his ascended form.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A src/main/java src/generated/resources tools/art/timings/first_ascendant.json && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t14/msg.txt`
+Run: `git add -A src/main/java src/generated/resources tools/art/timings/first_ascendant.json && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t14/msg.txt`
 
 ---
 
@@ -7167,7 +7167,7 @@ is, tier IV brings no echo into it and stretches the magma patch.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/test/FinaleTierTests.java src/main/java/com/celestialascent/test/TrialTestKit.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t15/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/test/FinaleTierTests.java src/main/java/com/celestialascent/test/TrialTestKit.java && git commit -F <scratch>/b3b/t15/msg.txt`
 
 
 ## Phase H: his ascended look and clips
@@ -7200,7 +7200,7 @@ The keyframes and the cube geometry below are a working baseline: the implemente
 
 - [ ] **Step 1: The "before" hashes and the toolkit's state**
 
-Run (before any edit): `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t16 && python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/e4h_hash.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t16/before.sha`
+Run (before any edit): `mkdir -p <scratch>/b3b/t16 && python -I <scratch>/b3b/tools/e4h_hash.py <scratch>/b3b/t16/before.sha`
 Expected: `<n> files` (Task 2's count; the timings folder changed only inside his file since).
 
 Run, from `tools/art/bosses`: `python -B validate.py 2>&1 | tail -5`
@@ -7783,10 +7783,10 @@ Expected: two lines, both ending `0 not glowing` (the dry run: `[3, 22, 1]: 704 
 
 - [ ] **Step 8: The E4h proof**
 
-Run: `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t16/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t16/regen.log`
+Run: `bash <scratch>/b3b/tools/regen_all.sh > <scratch>/b3b/t16/regen.log 2>&1; grep -c "exit 0" <scratch>/b3b/t16/regen.log`
 Expected: `14`.
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/e4h_hash.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t16/after.sha; diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t16/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t16/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
+Run: `python -I <scratch>/b3b/tools/e4h_hash.py <scratch>/b3b/t16/after.sha; diff <scratch>/b3b/t16/before.sha <scratch>/b3b/t16/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
 Expected: exactly these paths (one more file than before: the new preview):
 
 ```
@@ -7852,7 +7852,7 @@ boss, minion and titan regenerates byte-identical.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/ascendant/finale/Finale.java src/main/java/com/celestialascent/boss/BossTimings.java src/main/java/com/celestialascent/test/AscendantLookTests.java src/main/java/com/celestialascent/test/AscendedLookTests.java tools/art/animkit tools/art/bosses/validate.py tools/art/bosses/first_ascendant.py tools/art/bosses/first_ascendant_mats.py tools/art/bosses/first_ascendant_anims.py tools/art/bosses/preview src/main/resources/assets/celestialascent tools/art/timings/first_ascendant.json && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t16/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/ascendant/finale/Finale.java src/main/java/com/celestialascent/boss/BossTimings.java src/main/java/com/celestialascent/test/AscendantLookTests.java src/main/java/com/celestialascent/test/AscendedLookTests.java tools/art/animkit tools/art/bosses/validate.py tools/art/bosses/first_ascendant.py tools/art/bosses/first_ascendant_mats.py tools/art/bosses/first_ascendant_anims.py tools/art/bosses/preview src/main/resources/assets/celestialascent tools/art/timings/first_ascendant.json && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t16/msg.txt`
 
 
 ### Task 17: His fifth look: the hover, the flight, the break's clip, the death in the air
@@ -7876,7 +7876,7 @@ His looks become five (`lookStages` 5): the framework then plays `idle_p5` and `
 
 - [ ] **Step 1: The "before" hashes**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t17 && python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/e4h_hash.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t17/before.sha`
+Run: `mkdir -p <scratch>/b3b/t17 && python -I <scratch>/b3b/tools/e4h_hash.py <scratch>/b3b/t17/before.sha`
 Expected: `<n> files` (Task 16's count).
 
 - [ ] **Step 2: The failing GameTests**
@@ -8309,10 +8309,10 @@ Expected: the played summary lines for him and `0 errors, 0 warnings`.
 
 - [ ] **Step 7: The E4h proof**
 
-Run: `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t17/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t17/regen.log`
+Run: `bash <scratch>/b3b/tools/regen_all.sh > <scratch>/b3b/t17/regen.log 2>&1; grep -c "exit 0" <scratch>/b3b/t17/regen.log`
 Expected: `14`.
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/e4h_hash.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t17/after.sha; diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t17/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t17/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
+Run: `python -I <scratch>/b3b/tools/e4h_hash.py <scratch>/b3b/t17/after.sha; diff <scratch>/b3b/t17/before.sha <scratch>/b3b/t17/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
 Expected: exactly
 
 ```
@@ -8370,7 +8370,7 @@ phase4. Every other boss, minion and titan byte-identical.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/AscendantLookTests.java tools/art/bosses/first_ascendant_anims.py tools/art/bosses/first_ascendant.py tools/art/bosses/preview src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json tools/art/timings/first_ascendant.json && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t17/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant/FirstAscendant.java src/main/java/com/celestialascent/test/AscendantLookTests.java tools/art/bosses/first_ascendant_anims.py tools/art/bosses/first_ascendant.py tools/art/bosses/preview src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json tools/art/timings/first_ascendant.json && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t17/msg.txt`
 
 
 ### Task 18: The clips of his five ascended moves
@@ -8398,7 +8398,7 @@ The clips (server ticks; impact = windup):
 
 - [ ] **Step 1: The "before" hashes**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t18 && python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/e4h_hash.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t18/before.sha`
+Run: `mkdir -p <scratch>/b3b/t18 && python -I <scratch>/b3b/tools/e4h_hash.py <scratch>/b3b/t18/before.sha`
 
 - [ ] **Step 2: The failing test**
 
@@ -8615,10 +8615,10 @@ Expected: `0 errors, 0 warnings`.
 
 - [ ] **Step 6: The E4h proof**
 
-Run: `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t18/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t18/regen.log`
+Run: `bash <scratch>/b3b/tools/regen_all.sh > <scratch>/b3b/t18/regen.log 2>&1; grep -c "exit 0" <scratch>/b3b/t18/regen.log`
 Expected: `14`.
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/e4h_hash.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t18/after.sha; diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t18/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t18/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
+Run: `python -I <scratch>/b3b/tools/e4h_hash.py <scratch>/b3b/t18/after.sha; diff <scratch>/b3b/t18/before.sha <scratch>/b3b/t18/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
 Expected: exactly
 
 ```
@@ -8669,7 +8669,7 @@ Java. Every other boss, minion and titan byte-identical.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/AscendantLookTests.java tools/art/bosses/first_ascendant_anims.py src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json tools/art/timings/first_ascendant.json && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t18/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/AscendantLookTests.java tools/art/bosses/first_ascendant_anims.py src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json tools/art/timings/first_ascendant.json && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t18/msg.txt`
 
 
 ### Task 19: The four giants' clips; every attack of his has its own
@@ -8696,7 +8696,7 @@ The optional polish of decision H (removing his 11 sub-frame seam windows throug
 
 - [ ] **Step 1: The "before" hashes**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t19 && python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/e4h_hash.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t19/before.sha`
+Run: `mkdir -p <scratch>/b3b/t19 && python -I <scratch>/b3b/tools/e4h_hash.py <scratch>/b3b/t19/before.sha`
 
 - [ ] **Step 2: The failing test**
 
@@ -8929,10 +8929,10 @@ Expected: `0 errors, 0 warnings` (the walks' planted feet at 0.6 to 0.9 % in its
 
 - [ ] **Step 6: The E4h proof**
 
-Run: `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t19/regen.log 2>&1; grep -c "exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t19/regen.log`
+Run: `bash <scratch>/b3b/tools/regen_all.sh > <scratch>/b3b/t19/regen.log 2>&1; grep -c "exit 0" <scratch>/b3b/t19/regen.log`
 Expected: `14`.
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/e4h_hash.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t19/after.sha; diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t19/before.sha /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t19/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
+Run: `python -I <scratch>/b3b/tools/e4h_hash.py <scratch>/b3b/t19/after.sha; diff <scratch>/b3b/t19/before.sha <scratch>/b3b/t19/after.sha | grep "^[<>]" | sed 's/^. [0-9a-f]*  //' | sort -u`
 Expected: exactly his animation file and his timings, as in Task 18. If anything else differs, stop and report it.
 
 - [ ] **Step 7: The GameTests**
@@ -8976,7 +8976,7 @@ titan byte-identical.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/AscendantLookTests.java tools/art/bosses/first_ascendant_anims.py src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json tools/art/timings/first_ascendant.json && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t19/msg.txt`
+Run: `git add src/main/java/com/celestialascent/ascendant src/main/java/com/celestialascent/test/AscendantLookTests.java tools/art/bosses/first_ascendant_anims.py src/main/resources/assets/celestialascent/animations/entity/first_ascendant.animation.json tools/art/timings/first_ascendant.json && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t19/msg.txt`
 
 
 ---
@@ -9409,7 +9409,7 @@ islands.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/boss/SceneLines.java src/main/java/com/celestialascent/client/SceneOverlay.java src/main/java/com/celestialascent/ascendant/finale/Finale.java src/main/java/com/celestialascent/datagen src/main/java/com/celestialascent/test/AscendantTextTests.java src/main/java/com/celestialascent/test/SceneLineTests.java src/generated/resources && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t20/msg.txt`
+Run: `git add src/main/java/com/celestialascent/boss/SceneLines.java src/main/java/com/celestialascent/client/SceneOverlay.java src/main/java/com/celestialascent/ascendant/finale/Finale.java src/main/java/com/celestialascent/datagen src/main/java/com/celestialascent/test/AscendantTextTests.java src/main/java/com/celestialascent/test/SceneLineTests.java src/generated/resources && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t20/msg.txt`
 
 
 ### Task 21: The Codex chapter "The First Ascendant" and the next step
@@ -9681,7 +9681,7 @@ code, both languages, tested. The next step after the armour is him;
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/guide src/main/java/com/celestialascent/test/GuideTests.java src/main/java/com/celestialascent/test/FinaleCodexTests.java src/generated/resources && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t21/msg.txt`
+Run: `git add src/main/java/com/celestialascent/guide src/main/java/com/celestialascent/test/GuideTests.java src/main/java/com/celestialascent/test/FinaleCodexTests.java src/generated/resources && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t21/msg.txt`
 
 
 ### Task 22: The Great Rush takes him: its eleventh boss, its unlock, its old times dropped
@@ -10010,7 +10010,7 @@ a save from before drops its ten-boss Great Rush times once.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/trial src/main/java/com/celestialascent/datagen src/main/java/com/celestialascent/guide src/main/java/com/celestialascent/test src/generated/resources && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t22/msg.txt`
+Run: `git add src/main/java/com/celestialascent/trial src/main/java/com/celestialascent/datagen src/main/java/com/celestialascent/guide src/main/java/com/celestialascent/test src/generated/resources && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t22/msg.txt`
 
 
 ### Task 23: The Great Rush's last act in the Zenith
@@ -10641,7 +10641,7 @@ the Codex says where the last act is.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent src/generated/resources && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t23/msg.txt`
+Run: `git add src/main/java/com/celestialascent src/generated/resources && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t23/msg.txt`
 
 
 ---
@@ -10828,7 +10828,7 @@ his stage 5 since the break.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/test/BenchCompat.java src/main/java/com/celestialascent/test/BossBench.java src/main/java/com/celestialascent/test/FinaleBenchTests.java && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t24/msg.txt`
+Run: `git add src/main/java/com/celestialascent/test/BenchCompat.java src/main/java/com/celestialascent/test/BossBench.java src/main/java/com/celestialascent/test/FinaleBenchTests.java && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t24/msg.txt`
 
 
 ### Task 25: The bench run: his typical hit, his health, his target, his tiers
@@ -10997,7 +10997,7 @@ the bench's bias for his finale.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add -A src/main/java src/generated/resources docs/bosses2/BALANCE.md && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t25/msg.txt`
+Run: `git add -A src/main/java src/generated/resources docs/bosses2/BALANCE.md && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t25/msg.txt`
 
 
 ### Task 26: Arena proofs in the placed Zenith, a player answering each mechanic
@@ -11316,7 +11316,7 @@ leapt away.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t26/msg.txt`
+Run: `git add src/main/java/com/celestialascent && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t26/msg.txt`
 
 
 ### Task 27: End to end: a Zenith run through the real break to his real death
@@ -11629,7 +11629,7 @@ the floor restored with him. The same with cinematic scenes off: a
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/test && git status --short` (nothing left), then `git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t27/msg.txt`
+Run: `git add src/main/java/com/celestialascent/test && git status --short` (nothing left), then `git commit -F <scratch>/b3b/t27/msg.txt`
 
 
 ### Task 28: The showcase in the real Zenith
@@ -11926,33 +11926,33 @@ Imports this needs that `Showcase.java` may lack: `com.celestialascent.trial.Tri
 Run: `./gradlew compileJava`
 Expected: `BUILD SUCCESSFUL`.
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t28/suite.log 2>&1; grep -n "required tests passed\|tests failed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t28/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/b3b/t28/suite.log 2>&1; grep -n "required tests passed\|tests failed" <scratch>/b3b/t28/suite.log`
 Expected: `All 1896 required tests passed :)`.
 
 - [ ] **Step 4: The showcase, under the lock**
 
-Write `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3b\t28\run_showcase.sh` (LF):
+Write `<scratch>\b3b\t28\run_showcase.sh` (LF):
 
 ```bash
 #!/usr/bin/env bash
 # One showcase run of B3b's shots under the shared lock. The lock's heartbeat lives as long as this script.
 set -u
-T=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t28
+T=<scratch>/b3b/t28
 cd /c/modwork/ca_feature/bosses2 || exit 2
-bash C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh wait b3b "$T/lock.log" || exit 1
+bash <scratch>/tools/fairlock.sh wait b3b "$T/lock.log" || exit 1
 rm -rf run/saves/devworld && mkdir -p run/saves && cp -r run/devworld run/saves/devworld
 mkdir -p "$T/old_shots" && find run/screenshots -maxdepth 1 -name 'ca_*b3b*' -exec mv {} "$T/old_shots/" \; 2>/dev/null
 ./gradlew runClient -Pshowcase -PshowcaseOnly='(hud_)?b3b_.*' > "$T/showcase.log" 2>&1
 rc=$?
-bash C:/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh release b3b
+bash <scratch>/tools/fairlock.sh release b3b
 exit $rc
 ```
 
-Run it in the background: `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t28/run_showcase.sh` (Bash with `run_in_background`; wait for its notification, do not poll). While it waits for the lock, `fairlock.sh status` shows the queue.
+Run it in the background: `bash <scratch>/b3b/t28/run_showcase.sh` (Bash with `run_in_background`; wait for its notification, do not poll). While it waits for the lock, `fairlock.sh status` shows the queue.
 
 - [ ] **Step 5: The log's checks**
 
-Run: `grep -n "\[Showcase\] b3b" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t28/showcase.log`
+Run: `grep -n "\[Showcase\] b3b" <scratch>/b3b/t28/showcase.log`
 Expected, twice (once per language): `the Zenith is loaded: true`; `the ascent started: kind ZENITH, arena ZENITH at ...; the sigil paid: true`; `the sky bound on the camera: true ...`; `after the break: stage 4, flies true, scale 3.0, the sky free true, the sky bound on the camera false`; `the ascent ended; ... the sky bound: false`. Once: `the Last Ascension: running true, seals 4`; `the Great Rush started: true, its Zenith RunArena[kind=ZENITH, ...]`; `the last act: arena ZENITH, phase ARRIVING, next boss celestialascent:first_ascendant, the camera in celestialascent:zenith`. No `did not start` warning, no exception from `Showcase`.
 
 - [ ] **Step 6: Look at every shot**
@@ -12015,7 +12015,7 @@ last act arriving in the Zenith.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/client/Showcase.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t28/msg.txt` (add the files of any fix to the `git add`).
+Run: `git add src/main/java/com/celestialascent/client/Showcase.java && git commit -F <scratch>/b3b/t28/msg.txt` (add the files of any fix to the `git add`).
 
 
 ---
@@ -12039,7 +12039,7 @@ The coordinator's brief for this task lists the decisions the task reviews took 
 
 - [ ] **Step 2: The script**
 
-Create `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\b3b\t29\docs.py`:
+Create `<scratch>\b3b\t29\docs.py`:
 
 ````python
 """B3b Task 29: BALANCE's B3b section completed, LANE-GUIDE §3.16 inserted. CRLF in, CRLF out; strict UTF-8.
@@ -12155,7 +12155,7 @@ guide.write_bytes(g.encode("utf-8"))
 print("balance and lane guide written")
 ````
 
-Run, from the worktree: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t29/docs.py`
+Run, from the worktree: `python -I <scratch>/b3b/t29/docs.py`
 Expected: `balance and lane guide written`.
 
 - [ ] **Step 3: Check them**
@@ -12192,7 +12192,7 @@ the finale's cheat sheet in the lane guide with its hard rules.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t29/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md && git commit -F <scratch>/b3b/t29/msg.txt`
 
 
 ### Task 30: The closing: three suite runs, runData, encodings, preview13
@@ -12210,8 +12210,8 @@ Run, three times one after another (each its own log):
 ```bash
 cd /c/modwork/ca_feature/bosses2
 for n in 1 2 3; do
-  ./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t30/suite_$n.log 2>&1
-  grep -n "required tests passed\|tests failed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t30/suite_$n.log
+  ./gradlew runGameTestServer > <scratch>/b3b/t30/suite_$n.log 2>&1
+  grep -n "required tests passed\|tests failed" <scratch>/b3b/t30/suite_$n.log
 done
 ```
 
@@ -12227,8 +12227,8 @@ Expected: nothing (the generated files are as committed).
 Run (from the worktree):
 
 ```bash
-git diff --name-only 99a9f86d..HEAD > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t30/files.txt
-python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/tools/encodings.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t30/files.txt
+git diff --name-only 99a9f86d..HEAD > <scratch>/b3b/t30/files.txt
+python -I <scratch>/b3b/tools/encodings.py <scratch>/b3b/t30/files.txt
 ```
 
 Expected: `<n> text files: strict UTF-8, no BOM, no U+FFFD, no mixed line endings; committed blobs without CR: <n>` and no line starting `BAD`. (`tools/encodings.py` is the header's encodings check; it skips PNGs and other binaries by extension.)
@@ -12237,7 +12237,7 @@ Also: `git diff 99a9f86d..HEAD -- gradle.properties` prints nothing (the version
 
 - [ ] **Step 4: The commit list**
 
-Run: `git log --oneline 99a9f86d..HEAD > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t30/commits.txt; wc -l < /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t30/commits.txt`
+Run: `git log --oneline 99a9f86d..HEAD > <scratch>/b3b/t30/commits.txt; wc -l < <scratch>/b3b/t30/commits.txt`
 Expected: one commit per task (29 before this one) and one per fix the reviews asked for; each message's last line `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>` (`git log 99a9f86d..HEAD --format=%B | grep -c "^Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>$"` equals the count), each author `Bleron` (`git log 99a9f86d..HEAD --format=%an%x20%ae | sort -u` prints that one line).
 
 - [ ] **Step 5: preview13**
@@ -12269,7 +12269,7 @@ Append to BALANCE's B3b section (CRLF, through a scratch script as Task 29's; or
 
 with `<a>`, `<b>`, `<c>` and `<n>` from Steps 1 and 3 (written as numbers; a failed round before the three, if any, gets its own line as B3a's "Two rounds before them" has).
 
-Run: `git add docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/b3b/t30/msg.txt` with the message file:
+Run: `git add docs/bosses2/BALANCE.md && git commit -F <scratch>/b3b/t30/msg.txt` with the message file:
 
 ```
 B3b Task 30: the closing runs

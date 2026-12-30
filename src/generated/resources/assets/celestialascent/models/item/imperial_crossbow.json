@@ -1,0 +1,204 @@
+{
+  "base": {
+    "parent": "celestialascent:item/weapon3d/imperial_crossbow/1_idle",
+    "children": {
+      "body": {
+        "parent": "celestialascent:item/weapon3d/imperial_crossbow/1_idle"
+      },
+      "glow": {
+        "parent": "celestialascent:item/weapon3d/imperial_crossbow/1_idle_glow",
+        "render_type": "celestialascent:weapon_glow"
+      }
+    },
+    "item_render_order": [
+      "body",
+      "glow"
+    ],
+    "loader": "neoforge:composite"
+  },
+  "gui_light": "front",
+  "loader": "neoforge:separate_transforms",
+  "overrides": [
+    {
+      "model": "celestialascent:item/imperial_crossbow_pull0",
+      "predicate": {
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_pull1",
+      "predicate": {
+        "minecraft:pull": 0.58,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_pull2",
+      "predicate": {
+        "minecraft:pull": 1.0,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_arrow",
+      "predicate": {
+        "minecraft:charged": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage2",
+      "predicate": {
+        "celestialascent:stage": 2.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage2_pull0",
+      "predicate": {
+        "celestialascent:stage": 2.0,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage2_pull1",
+      "predicate": {
+        "celestialascent:stage": 2.0,
+        "minecraft:pull": 0.58,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage2_pull2",
+      "predicate": {
+        "celestialascent:stage": 2.0,
+        "minecraft:pull": 1.0,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage2_arrow",
+      "predicate": {
+        "celestialascent:stage": 2.0,
+        "minecraft:charged": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage3",
+      "predicate": {
+        "celestialascent:stage": 3.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage3_pull0",
+      "predicate": {
+        "celestialascent:stage": 3.0,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage3_pull1",
+      "predicate": {
+        "celestialascent:stage": 3.0,
+        "minecraft:pull": 0.58,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage3_pull2",
+      "predicate": {
+        "celestialascent:stage": 3.0,
+        "minecraft:pull": 1.0,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage3_arrow",
+      "predicate": {
+        "celestialascent:stage": 3.0,
+        "minecraft:charged": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage4",
+      "predicate": {
+        "celestialascent:stage": 4.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage4_pull0",
+      "predicate": {
+        "celestialascent:stage": 4.0,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage4_pull1",
+      "predicate": {
+        "celestialascent:stage": 4.0,
+        "minecraft:pull": 0.58,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage4_pull2",
+      "predicate": {
+        "celestialascent:stage": 4.0,
+        "minecraft:pull": 1.0,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage4_arrow",
+      "predicate": {
+        "celestialascent:stage": 4.0,
+        "minecraft:charged": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage5",
+      "predicate": {
+        "celestialascent:stage": 5.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage5_pull0",
+      "predicate": {
+        "celestialascent:stage": 5.0,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage5_pull1",
+      "predicate": {
+        "celestialascent:stage": 5.0,
+        "minecraft:pull": 0.58,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage5_pull2",
+      "predicate": {
+        "celestialascent:stage": 5.0,
+        "minecraft:pull": 1.0,
+        "minecraft:pulling": 1.0
+      }
+    },
+    {
+      "model": "celestialascent:item/imperial_crossbow_stage5_arrow",
+      "predicate": {
+        "celestialascent:stage": 5.0,
+        "minecraft:charged": 1.0
+      }
+    }
+  ],
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "celestialascent:item/weapons/imperial_crossbow_1"
+      }
+    }
+  },
+  "textures": {
+    "particle": "celestialascent:item/weapon3d/imperial_crossbow_1"
+  }
+}

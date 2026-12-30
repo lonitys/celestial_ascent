@@ -31,6 +31,7 @@ import com.celestialascent.boss.Hazard;
 import com.celestialascent.boss.Telegraph;
 import com.celestialascent.boss.WarningZone;
 import com.celestialascent.boss.ZoneGround;
+import com.celestialascent.evolution.build.SideHits;
 import com.celestialascent.trial.RunLinked;
 import com.celestialascent.trial.TrialRewards;
 import com.celestialascent.trial.TrialRun;
@@ -67,6 +68,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
@@ -701,6 +703,8 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     private Set<UUID> lungeHits = new HashSet<>();
     private boolean lungeStopped;
     private boolean riposteOpen, riposteLast;
+    /** The game time his riposte's window opened. */
+    private long riposteSince;
     private final Set<UUID> riposteHitters = new LinkedHashSet<>();
     /** Where his body can go ({@link KnightMotion}). */
     private final KnightMotion motion = new KnightMotion(this);
@@ -956,7 +960,10 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
                     hint("riposte_stance");
                     playSound(SoundEvents.BEACON_ACTIVATE, 2f, 1.6f);
                 })
-                .onImpact((b, t, i) -> riposteOpen = true)
+                .onImpact((b, t, i) -> {
+                    riposteOpen = true;
+                    riposteSince = level().getGameTime();
+                })
                 .onTick((b, t, i) -> {
                     if (i == RIPOSTE_WINDUP + RIPOSTE_WINDOW - 1) counter();
                 })
@@ -1094,19 +1101,30 @@ public class FirstAscendant extends CelestialBoss implements RunLinked, FinaleHo
     /**
      * The riposte (decision E6, CelestialBoss has no API for it: the Sentinel Construct's shield pattern, before super): in
      * the window a blow whose attacker is a player (melee, or a projectile's owner) is refused, no damage and no poise, its
-     * attacker recorded once. The blow only: a projectile is left to vanilla's refused hit, as the Sentinel Construct leaves
-     * it, so an arrow or a trident bounces off and keeps its item (a Loyalty trident comes home) and an ender pearl still
-     * takes its thrower. Damage without a player attacker, and anything that bypasses invulnerability, goes on as ever.
+     * attacker recorded once if they strike him now ({@link #strikesNow}). The blow only: a projectile is left to vanilla's
+     * refused hit, as the Sentinel Construct leaves it, so an arrow or a trident bounces off and keeps its item (a Loyalty
+     * trident comes home) and an ender pearl still takes its thrower. Damage without a player attacker, and anything that
+     * bypasses invulnerability, goes on as ever.
      */
     @Override
     public boolean hurt(DamageSource src, float amount) {
         if (riposteOpen && !level().isClientSide && !src.is(DamageTypeTags.BYPASSES_INVULNERABILITY) && !inScene()
                 && !isDeadOrDying() && src.getEntity() instanceof Player p && !isAlly(p)) {
-            riposteHitters.add(p.getUUID());
+            if (strikesNow(src)) riposteHitters.add(p.getUUID());
             playSound(SoundEvents.SHIELD_BLOCK, 1.5f, 1.4f);
             return false;
         }
         return super.hurt(src, amount);
+    }
+
+    /**
+     * Whether a player's damage in the open window is a blow struck in it: not what an earlier hit left behind
+     * ({@link SideHits#leftBehind}), and no projectile that was in the air before it opened (an arrow has ticked once for each
+     * tick since it was loosed). So whoever stops in his windup is not answered, an archer as little as a swordsman.
+     */
+    private boolean strikesNow(DamageSource src) {
+        if (SideHits.leftBehind(src)) return false;
+        return !(src.getDirectEntity() instanceof Projectile shot) || shot.tickCount <= level().getGameTime() - riposteSince;
     }
 
     /**

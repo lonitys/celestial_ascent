@@ -605,8 +605,8 @@ public final class WeaponPowerTests {
 
     /**
      * Ender Colossus (decisions F, B.4, B.5): +0.5 attack reach a copy as the main hand's item modifier, one for
-     * all its copies (an item-kind id), three: +1.5, one taken out: +1; nothing from the off hand; on armour its splitter is the dodge and no reach. Ten
-     * weapon powers have hooks; the Colossus's is the table's modifier.
+     * all its copies (an item-kind id), three: +1.5, one taken out: +1; nothing from the off hand; on armour its splitter is the dodge and no reach. Every
+     * weapon power has hooks; the Colossus's is a bow's, a sword has the table's modifier.
      */
     @GameTest(template = CoreTests.FLOOR, batch = POWERS)
     public static void colossusWeaponAddsReach(GameTestHelper h) {
@@ -643,9 +643,7 @@ public final class WeaponPowerTests {
             CoreTests.eq(h, 0, Build.of(p).copies(PowerId.ENDER_COLOSSUS_WEAPON), "not the weapon power");
             Set<PowerId> hooked = EnumSet.noneOf(PowerId.class);
             for (PowerId id : PowerId.of(PowerId.Side.WEAPON)) if (Parts.hasBehaviour(id)) hooked.add(id);
-            Set<PowerId> all = EnumSet.copyOf(PowerId.of(PowerId.Side.WEAPON));
-            all.remove(PowerId.ENDER_COLOSSUS_WEAPON);
-            CoreTests.eq(h, all, hooked, "every weapon power but the Colossus's has hooks");
+            CoreTests.eq(h, EnumSet.copyOf(PowerId.of(PowerId.Side.WEAPON)), hooked, "every weapon power has hooks, the Colossus's for a bow");
         } finally {
             CoreTests.removePlayers(h, p);
         }
@@ -1098,7 +1096,7 @@ public final class WeaponPowerTests {
      * {@code at} (relative) and has 100 health, PvP on for it. What the struck player was sent before is dropped, so
      * {@link #motions} has this swing's packets alone.
      */
-    private static void duel(GameTestHelper h, ServerPlayer by, ServerPlayer struck, Vec3 at, ItemStack weapon) {
+    static void duel(GameTestHelper h, ServerPlayer by, ServerPlayer struck, Vec3 at, ItemStack weapon) {
         ready(h, struck, at);
         swing(h, by, struck, -1.5, weapon, false);
         h.assertTrue(struck.getHealth() < 100, "the swing lands");
@@ -1113,7 +1111,7 @@ public final class WeaponPowerTests {
     }
 
     /** The player to be struck, on the ground at {@code at} (relative) with 100 health, no hurt cooldown and no packet kept. */
-    private static void ready(GameTestHelper h, ServerPlayer struck, Vec3 at) {
+    static void ready(GameTestHelper h, ServerPlayer struck, Vec3 at) {
         Bosses2Tests.hurtable(struck);
         struck.getAttribute(Attributes.MAX_HEALTH).setBaseValue(100);
         struck.setHealth(100);
@@ -1158,7 +1156,7 @@ public final class WeaponPowerTests {
     }
 
     /** The motions of itself the player was sent (its connection keeps every packet): what its own game flies on. */
-    private static List<Vec3> motions(ServerPlayer p) {
+    static List<Vec3> motions(ServerPlayer p) {
         List<Vec3> out = new ArrayList<>();
         for (Object o : sentTo(p)) {
             if (o instanceof ClientboundSetEntityMotionPacket m && m.getId() == p.getId()) out.add(new Vec3(m.getXa(), m.getYa(), m.getZa()));

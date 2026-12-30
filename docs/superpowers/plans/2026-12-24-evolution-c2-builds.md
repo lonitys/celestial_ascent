@@ -21,7 +21,7 @@
 **Base:** `44ba2ecc` (C1 closed, preview14), 1966 GameTests (`All 1966 required tests passed :)`), plus the coordinator's docs-only commit of this plan and its decisions.
 **This plan's file in the repo:** `docs/superpowers/plans/2026-12-24-evolution-c2-builds.md` (the coordinator commits it with the decisions file before Task 1).
 
-Paths below are relative to the worktree. `J/` = `src/main/java/com/celestialascent/`, `T/` = `J/test/` (all GameTests live there), `E/` = `J/evolution/`, `A/` = `tools/art/`, `S2\` = `C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\c2\` (Git Bash: `/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/`). Every path in a task's commands is written out in full.
+Paths below are relative to the worktree. `J/` = `src/main/java/com/celestialascent/`, `T/` = `J/test/` (all GameTests live there), `E/` = `J/evolution/`, `A/` = `tools/art/`, `S2\` = `<scratch>\c2\` (Git Bash: `<scratch>/c2/`). Every path in a task's commands is written out in full.
 
 ## Amendments to the spec (decisions §B)
 
@@ -107,7 +107,7 @@ Facts the coordinator accepted with them: the grid 11 "forgot 2 stale arena-edit
 - **The plan's code is a strong draft, not compiled.** The planner checked every name against the code at `44ba2ecc` and the decompiled sources (`S2\mcsrc`). If the real code differs (a name, a signature, a line moved by an earlier task), adapt minimally to the plan's intent and say so in your report; never change a surface `api.md` pins without the coordinator. If the plan's intent looks wrong or conflicts with the spec, the decisions, the answers or an amendment, stop and report NEEDS_CONTEXT.
 - **Never undo an earlier task's review fix**; merge instead of overwriting. Earlier fixes are in `S2\progress.md` and `git log --oneline <plan commit>..HEAD`.
 - **Look gates (R5, decision L.4):** the station art and screen (EN and DE, Task 9), the two effect icons (Bleeding, Task 14; Armor Broken, Task 15) and every Fx (Stomper, Task 13; Star Blade, Task 14; Quake and Whirlwind, Task 15; the Nebula mist and the Colossus teleport, Task 17; the Storm bolt and the Tide wave, Task 18) stop before the commit for the coordinator's look, after every proof and the full suite have run. Fx read by day (LANE-GUIDE §3.10).
-- **The showcase** (client) runs in Task 9 (the station frames), in every look-gate task for its own frames only (Tasks 13, 14, 15, 17, 18, through `S2\t09\run_showcase.sh '<regex>' tNN`), and in Task 23 for the rest and once for the whole `(hud_)?c2_.*` set (ruling 11). A task writes its showcase code before its full suite (so the suite runs the tree it commits) and runs the showcase after the suite. Every run goes through the shared lock (`bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh wait c2 <log>`, then `release c2`; copy `run/devworld` to `run/saves/devworld` first; kill every waiter and runner you started before you report).
+- **The showcase** (client) runs in Task 9 (the station frames), in every look-gate task for its own frames only (Tasks 13, 14, 15, 17, 18, through `S2\t09\run_showcase.sh '<regex>' tNN`), and in Task 23 for the rest and once for the whole `(hud_)?c2_.*` set (ruling 11). A task writes its showcase code before its full suite (so the suite runs the tree it commits) and runs the showcase after the suite. Every run goes through the shared lock (`bash <scratch>/tools/fairlock.sh wait c2 <log>`, then `release c2`; copy `run/devworld` to `run/saves/devworld` first; kill every waiter and runner you started before you report).
 - **Report:** status (DONE, DONE_WITH_CONCERNS, BLOCKED, NEEDS_CONTEXT), the commit SHA(s), what you built and every deviation with its reason, the tests run with their counts and the mutations with their results, the files changed, your self-review's findings.
 
 ### The encodings check (every task, before the commit)
@@ -115,9 +115,9 @@ Facts the coordinator accepted with them: the grid 11 "forgot 2 stale arena-edit
 Task 1 copies C1's tool to `S2\tools\encodings.py` (unchanged: strict UTF-8, no BOM, no U+FFFD, one line ending per file, committed blobs without CR).
 
 ```bash
-git diff --name-only HEAD > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tNN/touched.txt
-git ls-files --others --exclude-standard >> /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tNN/touched.txt
-python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/encodings.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tNN/touched.txt
+git diff --name-only HEAD > <scratch>/c2/tNN/touched.txt
+git ls-files --others --exclude-standard >> <scratch>/c2/tNN/touched.txt
+python -I <scratch>/c2/tools/encodings.py <scratch>/c2/tNN/touched.txt
 ```
 
 Expected: `<n> text files: strict UTF-8, no BOM, no U+FFFD, no mixed line endings; committed blobs without CR: <m>` and no line starting `BAD`. "Encodings check (header), with `tNN`" in a task means this, with the task's number for `NN`.
@@ -1102,7 +1102,7 @@ Expected: HEAD is the coordinator's docs-only commit of this plan and its decisi
 
 - [ ] **Step 2: The scratch tools**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t01 && cp /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/tools/encodings.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c1/tools/to_crlf.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/ && head -2 /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/encodings.py`
+Run: `mkdir -p <scratch>/c2/tools <scratch>/c2/t01 && cp <scratch>/c1/tools/encodings.py <scratch>/c1/tools/to_crlf.py <scratch>/c2/tools/ && head -2 <scratch>/c2/tools/encodings.py`
 Expected: the tool's docstring, `"""Encodings check: every text file of a list (paths relative to the worktree, one a line) is strict UTF-8 with no BOM`.
 
 `to_crlf.py` rewrites a file with CRLF throughout (for a CRLF file a task rewrites whole with a tool that writes LF): `python -I S2/tools/to_crlf.py FILE`.
@@ -1133,7 +1133,7 @@ path.write_bytes(out.encode("utf-8"))
 print("added", len(add.splitlines()), "lines under", heading)
 ```
 
-Use: write the entry (a `- **Lead:** text` line, continuation lines indented two spaces) to `S2\tNN\balance.txt`, then `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Changed for existing gear" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tNN/balance.txt`. Later sections ("### Known limits", "### Notes for D and E", ...) are added by Task 24; before that, entries go only under the three headings Task 1 writes.
+Use: write the entry (a `- **Lead:** text` line, continuation lines indented two spaces) to `S2\tNN\balance.txt`, then `python -I <scratch>/c2/tools/balance_add.py "### Changed for existing gear" <scratch>/c2/tNN/balance.txt`. Later sections ("### Known limits", "### Notes for D and E", ...) are added by Task 24; before that, entries go only under the three headings Task 1 writes.
 
 - [ ] **Step 3: The anchor script**
 
@@ -1213,7 +1213,7 @@ if missing:
 
 - [ ] **Step 4: Run it**
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t01/anchors.py > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t01/anchors.md && grep -c "^| " /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t01/anchors.md && grep MISSING /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t01/anchors.md`
+Run: `python -I <scratch>/c2/t01/anchors.py > <scratch>/c2/t01/anchors.md && grep -c "^| " <scratch>/c2/t01/anchors.md && grep MISSING <scratch>/c2/t01/anchors.md`
 Expected: `49` (the 48 rows and the header), and no `MISSING:` line (grep exits 1). The planner's run at `44ba2ecc`: `Stages.asFirstStage` at `:93`, `StationBlockEntity.serverTick` at `:135`, `Coins.format` at `:92`, `PylonBlock.useWithoutItem` at `:148`, `ArmorSets.onTick: restoreHealth` at `:197`, `TrialTestKit: last grid id` at `:421`, `Showcase: the C1 gate` at `:246`. A missing symbol: find it by hand, put its real line in the table and name it in the report.
 
 - [ ] **Step 5: The section "C2" in BALANCE.md**
@@ -1225,7 +1225,7 @@ Create `S2\t01\section.py`, which appends the section (CRLF, like the file) with
 import pathlib
 
 ROOT = pathlib.Path(r"C:\modwork\ca_feature\bosses2")
-SCRATCH = pathlib.Path(r"C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\c2\t01")
+SCRATCH = pathlib.Path(r"<scratch>\c2\t01")
 balance = ROOT / "docs/bosses2/BALANCE.md"
 anchors = (SCRATCH / "anchors.md").read_text(encoding="utf-8").strip()
 text = f"""
@@ -1270,12 +1270,12 @@ balance.write_bytes(data + add)
 print("appended", len(add), "bytes")
 ````
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t01/section.py && tail -n 2 docs/bosses2/BALANCE.md && python -I -c "b=open('docs/bosses2/BALANCE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))"`
+Run: `python -I <scratch>/c2/t01/section.py && tail -n 2 docs/bosses2/BALANCE.md && python -I -c "b=open('docs/bosses2/BALANCE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))"`
 Expected: `appended <n> bytes`, the grid 11 paragraph's end, and two equal numbers (every line CRLF).
 
 - [ ] **Step 6: The full suite**
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t01/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t01/suite.log; grep -c "forgot 2 stale arena-edit records" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t01/suite.log`
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t01/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t01/suite.log; grep -c "forgot 2 stale arena-edit records" <scratch>/c2/t01/suite.log`
 Expected: `All 1966 required tests passed :)` (the base is green before any change) and `1` (the grid 11 line, once). Record the wall time in `S2\t01\suite_time.txt`: Task 25 compares the three closing runs with it.
 
 - [ ] **Step 7: The tree; Encodings check** (header), with `t01`.
@@ -1300,7 +1300,7 @@ log line, the expected output of a test, in a new BALANCE section.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t01/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md && git commit -F <scratch>/c2/t01/msg.txt`
 
 ---
 
@@ -1325,11 +1325,11 @@ The two components and their helpers, nothing that reads them yet: `Perks` (a ch
 - Create: `src/main/java/com/celestialascent/test/BuildTestKit.java` (LF, the Task 2 part of `api.md` §10)
 - Test: `src/main/java/com/celestialascent/test/BuildDataTests.java` (new, LF, batch `c2_data`, 6 tests)
 
-After any edit of a CRLF file, run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py <file>` on it (the Edit tool may insert LF lines); the encodings check proves no file mixes endings.
+After any edit of a CRLF file, run `python -I <scratch>/c2/tools/to_crlf.py <file>` on it (the Edit tool may insert LF lines); the encodings check proves no file mixes endings.
 
 - [ ] **Step 1: The test kit and the failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t02`
+Run: `mkdir -p <scratch>/c2/t02`
 
 Create `src/main/java/com/celestialascent/test/BuildTestKit.java`:
 
@@ -1635,7 +1635,7 @@ public final class BuildDataTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_data:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t02/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t02/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_data:' > <scratch>/c2/t02/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t02/sub.log | head`
 Expected: compile errors: `PerkOption`, `PerkChoices`, `Perks`, `Sockets`, `BuildGuards` do not exist.
 
 - [ ] **Step 2: `PerkOption` and `PerkChoices`**
@@ -2083,7 +2083,7 @@ Run `to_crlf.py` on `Empire.java`, `CelestialAscent.java` and the four gear clas
 
 - [ ] **Step 7: Run the tests**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_data:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t02/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t02/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_data:' > <scratch>/c2/t02/sub.log 2>&1; grep "required tests" <scratch>/c2/t02/sub.log`
 Expected: `All 6 required tests passed :)`.
 
 Also run the tests that pin the gear score and the upgrade: `-PtestOnly='^(b1_items|c1_stages):|scoreleavesthestagesout|referencerowsmatchtherealitems'`. Expected: `All 25 required tests passed :)`.
@@ -2103,12 +2103,12 @@ Expected: no file under `src/generated` changed. The status shows exactly the ta
 
 - [ ] **Step 10: The full suite**
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t02/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t02/suite.log`
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t02/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t02/suite.log`
 Expected: `All 1972 required tests passed :)`.
 
 - [ ] **Step 11: BALANCE's "Changed for existing gear"**
 
-Write this entry to `S2\t02\balance.txt` and add it with `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Changed for existing gear" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t02/balance.txt` (Task 1's tool):
+Write this entry to `S2\t02\balance.txt` and add it with `python -I <scratch>/c2/tools/balance_add.py "### Changed for existing gear" <scratch>/c2/t02/balance.txt` (Task 1's tool):
 
 ```
 - **Crafting repair of evolved gear** (the coordinator's answer Q7): the crafting grid no longer repairs a piece above stage I, or one with perks or sockets (each gear class's `isRepairable`, `BuildGuards.repairable`). Its vanilla recipe builds a new stack that keeps only curses: two stage IV helmets came out as one stage I helmet without resonance or enchantments (since 1.x). The anvil repairs as before. The grindstone no longer merges an evolved piece: one on top is vanilla's own refusal (`isRepairable`), one below is refused (it was consumed and repaired nothing); a piece alone is disenchanted as before. A socketed piece is refused wherever it would be consumed (the anvil's right slot, the grindstone's bottom slot).
@@ -2135,7 +2135,7 @@ bottom item of a merge (consumed, it repaired nothing).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/CelestialAscent.java src/main/java/com/celestialascent/armor/CelestialArmorItem.java src/main/java/com/celestialascent/empire/Empire.java src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/weapons/CelestialBattleaxeItem.java src/main/java/com/celestialascent/weapons/CelestialMultitoolItem.java src/main/java/com/celestialascent/weapons/CelestialSwordItem.java src/main/java/com/celestialascent/test/BuildDataTests.java src/main/java/com/celestialascent/test/BuildTestKit.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t02/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/CelestialAscent.java src/main/java/com/celestialascent/armor/CelestialArmorItem.java src/main/java/com/celestialascent/empire/Empire.java src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/weapons/CelestialBattleaxeItem.java src/main/java/com/celestialascent/weapons/CelestialMultitoolItem.java src/main/java/com/celestialascent/weapons/CelestialSwordItem.java src/main/java/com/celestialascent/test/BuildDataTests.java src/main/java/com/celestialascent/test/BuildTestKit.java && git commit -F <scratch>/c2/t02/msg.txt`
 
 ---
 
@@ -2163,7 +2163,7 @@ Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/Celestia
 
 - [ ] **Step 1: The failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t03`
+Run: `mkdir -p <scratch>/c2/t03`
 
 Create `src/main/java/com/celestialascent/test/CoinsTests.java`:
 
@@ -2307,7 +2307,7 @@ public final class CoinsTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_coins:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t03/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t03/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_coins:' > <scratch>/c2/t03/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t03/sub.log | head`
 Expected: compile errors: `Coins.format(long, String)`, `localLanguage`, `canPay`, `shortfall`, `charge`, `shortfallMessage` do not exist.
 
 - [ ] **Step 2: `Coins`**
@@ -2492,7 +2492,7 @@ In `src/main/java/com/celestialascent/datagen/LangGen.java` (CRLF), in `addTrans
 Run: `./gradlew runData && git status --short && git diff --stat -- src/generated`
 Expected: `en_us.json` and `de_de.json` changed by one line each (`message.celestialascent.coins_short`), nothing else under `src/generated`.
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_coins:|trialscreentextsfit|pylonrestorationcostsandunlocksforge|shoppurchase|paymentmakeschange' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t03/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t03/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_coins:|trialscreentextsfit|pylonrestorationcostsandunlocksforge|shoppurchase|paymentmakeschange' > <scratch>/c2/t03/sub.log 2>&1; grep "required tests" <scratch>/c2/t03/sub.log`
 Expected: `All 7 required tests passed :)` (the three new ones, the Trial screen's fits, C1's pylon test, the shop's two payment tests). If the filter finds another count, list the tests the log names and check each is one of these.
 
 - [ ] **Step 7: Mutation checks**
@@ -2503,7 +2503,7 @@ Expected: `All 7 required tests passed :)` (the three new ones, the Trial screen
 
 - [ ] **Step 8: The full suite**
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t03/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t03/suite.log`
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t03/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t03/suite.log`
 Expected: `All 1975 required tests passed :)`.
 
 - [ ] **Step 9: BALANCE**
@@ -2536,7 +2536,7 @@ bank together covered the cost but neither alone.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/economy/Coins.java src/main/java/com/celestialascent/economy/ShopStallBlock.java src/main/java/com/celestialascent/economy/ShopStallBlockEntity.java src/main/java/com/celestialascent/client/ClientSetup.java src/main/java/com/celestialascent/client/TrialAltarScreen.java src/main/java/com/celestialascent/empire/PylonBlock.java src/main/java/com/celestialascent/trial/TrialAltarLayout.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test/CoinsTests.java src/main/java/com/celestialascent/test/TrialMenuTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t03/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/economy/Coins.java src/main/java/com/celestialascent/economy/ShopStallBlock.java src/main/java/com/celestialascent/economy/ShopStallBlockEntity.java src/main/java/com/celestialascent/client/ClientSetup.java src/main/java/com/celestialascent/client/TrialAltarScreen.java src/main/java/com/celestialascent/empire/PylonBlock.java src/main/java/com/celestialascent/trial/TrialAltarLayout.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test/CoinsTests.java src/main/java/com/celestialascent/test/TrialMenuTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F <scratch>/c2/t03/msg.txt`
 
 ---
 
@@ -2561,7 +2561,7 @@ One table that every later part reads: `PerkKind` (the seven kinds of gear), `Pe
 
 - [ ] **Step 1: The failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t04`
+Run: `mkdir -p <scratch>/c2/t04`
 
 Create `src/main/java/com/celestialascent/test/BuildTableTests.java`:
 
@@ -2741,7 +2741,7 @@ public final class BuildTableTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_table:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t04/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t04/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_table:' > <scratch>/c2/t04/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t04/sub.log | head`
 Expected: compile errors: `Shown`, `PerkId`, `PerkKind`, `PowerId` and the `Perks` readers do not exist.
 
 - [ ] **Step 2: `Shown` and `Attr`**
@@ -3659,7 +3659,7 @@ and in `everyLineOfHisIsInBothLanguages` change `CoreTests.eq(h, 66, KEYS.size()
 Run: `./gradlew runData && git diff --stat -- src/generated`
 Expected: `en_us.json` and `de_de.json` each grow by 141 keys (56 names, 56 texts, 7 kind names, 22 power lines), nothing else under `src/generated`. If datagen fails with `German translation problems` or `no text for`, fix the entry it names.
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_table|b3a_texts):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t04/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t04/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_table|b3a_texts):' > <scratch>/c2/t04/sub.log 2>&1; grep "required tests" <scratch>/c2/t04/sub.log`
 Expected: `All 5 required tests passed :)` (the 2 new ones and `b3a_texts`' 3, among them `everylineofhisisinbothlanguages` with 68 keys). If a name is over 90 px, the message names it and its width: shorten that name in both languages' lines of `BuildLang` and in no other place, then rerun runData. The planner measured every name with the vanilla font's widths: the widest are "Executioner's Axe" (90), "Geistesgegenwart" (88), "Presence of Mind" (87).
 
 - [ ] **Step 10: Mutation checks**
@@ -3670,7 +3670,7 @@ Expected: `All 5 required tests passed :)` (the 2 new ones and `b3a_texts`' 3, a
 
 - [ ] **Step 11: The full suite**
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t04/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t04/suite.log`
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t04/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t04/suite.log`
 Expected: `All 1977 required tests passed :)`.
 
 - [ ] **Step 12: BALANCE**
@@ -3701,7 +3701,7 @@ within 90 px; Perks reads a piece's reached and pending perks.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/AscendantTextTests.java src/main/java/com/celestialascent/test/BuildTableTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t04/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/AscendantTextTests.java src/main/java/com/celestialascent/test/BuildTableTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F <scratch>/c2/t04/msg.txt`
 
 ---
 
@@ -3726,7 +3726,7 @@ Modifiers: the table's unconditional item modifiers (Task 4) go through `ItemAtt
 
 - [ ] **Step 1: The test kit's part and the failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t05`
+Run: `mkdir -p <scratch>/c2/t05`
 
 In `src/main/java/com/celestialascent/test/BuildTestKit.java`, add the imports `com.celestialascent.evolution.build.Build` and `com.celestialascent.evolution.perk.PerkId`, and these methods:
 
@@ -4019,7 +4019,7 @@ public final class BuildTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_build:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t05/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t05/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_build:' > <scratch>/c2/t05/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t05/sub.log | head`
 Expected: compile errors: `Build` does not exist.
 
 - [ ] **Step 2: The hooks**
@@ -4709,7 +4709,7 @@ Run `to_crlf.py` on `ArmorSets.java` and `CelestialAscent.java`.
 
 - [ ] **Step 7: Run the tests**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_build|c2_data|c2_table|b1_items|c1_two_piece):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t05/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t05/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_build|c2_data|c2_table|b1_items|c1_two_piece):' > <scratch>/c2/t05/sub.log 2>&1; grep "required tests" <scratch>/c2/t05/sub.log`
 Expected: `All 31 required tests passed :)` (the 4 new ones, Task 2's 6 and Task 4's 2, the gear score's 13 in `b1_items`, C1's 6 two-piece tests, whose ticks now sync the build too).
 
 - [ ] **Step 8: Mutation checks**
@@ -4728,7 +4728,7 @@ Expected: nothing under `src/generated` changed; the status shows the seven new 
 
 - [ ] **Step 10: The full suite**
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t05/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t05/suite.log`
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t05/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t05/suite.log`
 Expected: `All 1981 required tests passed :)`.
 
 - [ ] **Step 11: Encodings check** (header), with `t05`.
@@ -4756,7 +4756,7 @@ wired.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/armor/ArmorSets.java src/main/java/com/celestialascent/CelestialAscent.java src/main/java/com/celestialascent/test/BuildTestKit.java src/main/java/com/celestialascent/test/BuildTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t05/msg.txt`
+Run: `git add src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/armor/ArmorSets.java src/main/java/com/celestialascent/CelestialAscent.java src/main/java/com/celestialascent/test/BuildTestKit.java src/main/java/com/celestialascent/test/BuildTests.java && git commit -F <scratch>/c2/t05/msg.txt`
 
 ---
 
@@ -4787,7 +4787,7 @@ Not provable here, since no part has behaviour yet: the `abilityHits` wraps and 
 
 - [ ] **Step 1: The test kit's part and the failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t06`
+Run: `mkdir -p <scratch>/c2/t06`
 
 In `src/main/java/com/celestialascent/test/BuildTestKit.java`, add the imports `net.minecraft.world.entity.LivingEntity`, `net.neoforged.neoforge.common.NeoForge`, `net.neoforged.neoforge.event.entity.player.AttackEntityEvent`, `net.neoforged.neoforge.event.entity.player.CriticalHitEvent`, and:
 
@@ -5046,7 +5046,7 @@ public final class BuildHitTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_hits|c2_hits_boss):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t06/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t06/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_hits|c2_hits_boss):' > <scratch>/c2/t06/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t06/sub.log | head`
 Expected: compile errors: `HitCounter`, `SideHits` and the `Build` hit members do not exist.
 
 - [ ] **Step 2: `Build`'s hit part**
@@ -5547,7 +5547,7 @@ Run `to_crlf.py` on every CRLF file this task edited.
 Run: `./gradlew runData && git status --short -- src/generated`
 Expected: `?? src/generated/resources/data/celestialascent/damage_type/build_side_hit.json`, `?? src/generated/resources/data/minecraft/tags/damage_type/bypasses_cooldown.json`, ` M` `no_knockback.json`, ` M` the two lang files (two keys each); nothing else.
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_hits|c2_hits_boss|c2_build|c1_crown_cap|c1_imperial|c1_void):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t06/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t06/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_hits|c2_hits_boss|c2_build|c1_crown_cap|c1_imperial|c1_void):' > <scratch>/c2/t06/sub.log 2>&1; grep "required tests" <scratch>/c2/t06/sub.log`
 Expected: `All 19 required tests passed :)`: the 4 new ones, Task 5's 4, the Crown's cap (1: bossHit x1.1 and x1.25 x 1.1 unchanged), the Imperial set's 7 and the Void set's 3 (the shockwave and the tear still hit). The weapon tests that pin `bossHit` (default batch) run in the full suite.
 
 - [ ] **Step 8: Mutation checks**
@@ -5559,7 +5559,7 @@ Expected: `All 19 required tests passed :)`: the 4 new ones, Task 5's 4, the Cro
 
 - [ ] **Step 9: The full suite**
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t06/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t06/suite.log`
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t06/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t06/suite.log`
 Expected: `All 1985 required tests passed :)`.
 
 - [ ] **Step 10: BALANCE**
@@ -5593,7 +5593,7 @@ target's cooldown and last hurt back.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/weapons/BossCounters.java src/main/java/com/celestialascent/empire/ImperialAbilities.java src/main/java/com/celestialascent/abyss/VoidAbilities.java src/main/java/com/celestialascent/datagen src/main/java/com/celestialascent/test/BuildTestKit.java src/main/java/com/celestialascent/test/BuildHitTests.java src/generated && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t06/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/weapons/BossCounters.java src/main/java/com/celestialascent/empire/ImperialAbilities.java src/main/java/com/celestialascent/abyss/VoidAbilities.java src/main/java/com/celestialascent/datagen src/main/java/com/celestialascent/test/BuildTestKit.java src/main/java/com/celestialascent/test/BuildHitTests.java src/generated && git commit -F <scratch>/c2/t06/msg.txt`
 
 ---
 
@@ -5622,7 +5622,7 @@ Shared-file changes: `StationMenu`, `StationBlockEntity` (the stations, LANE-GUI
 
 - [ ] **Step 1: The scratch folder**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t07 && git log --oneline -1 && git status --short`
+Run: `mkdir -p <scratch>/c2/t07 && git log --oneline -1 && git status --short`
 Expected: HEAD is Task 6's commit (or its review fix); an empty status.
 
 - [ ] **Step 2: The test kit and the failing tests**
@@ -6078,7 +6078,7 @@ public final class StationMenuTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_station:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t07/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t07/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_station:' > <scratch>/c2/t07/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t07/sub.log | head`
 Expected: compile errors: `StationButtons` does not exist; `tab()`, `waitReason()`, `bank()`, `blockEntity()`, `DATA_*` are not in `StationMenu`; `WAIT_*`, `waitReason()` are not in `StationBlockEntity`.
 
 - [ ] **Step 3: `StationButtons`**
@@ -6520,7 +6520,7 @@ public class StationMenu extends CAMenu {
 }
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/core/station/StationMenu.java`
+Run: `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/core/station/StationMenu.java`
 Expected: `CRLF src/main/java/com/celestialascent/core/station/StationMenu.java` (the tool prints one such line a file).
 
 - [ ] **Step 6: `StationBlockEntity`: the wait and the stage-up gate**
@@ -6682,7 +6682,7 @@ add
     }
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/core/station/StationBlockEntity.java`
+Run: `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/core/station/StationBlockEntity.java`
 Expected: `CRLF src/main/java/com/celestialascent/core/station/StationBlockEntity.java`.
 
 - [ ] **Step 7: The texts**
@@ -6728,7 +6728,7 @@ Expected: `en_us.json` and `de_de.json` changed by 10 lines each (the `message.c
 
 - [ ] **Step 9: Run the tests**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_station:|:stationkeepsslotsonreload$|:thestationshowsthenextcost$|:stationexamplesmatch$|:altarisasummoningblock$' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t07/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t07/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_station:|:stationkeepsslotsonreload$|:thestationshowsthenextcost$|:stationexamplesmatch$|:altarisasummoningblock$' > <scratch>/c2/t07/sub.log 2>&1; grep "required tests" <scratch>/c2/t07/sub.log`
 Expected: `All 10 required tests passed :)` (the 6 new ones; C1's slot reload, the next cost and the reset warning; JEI's examples, which call the recipes directly; the altar's NBT keys and slot order).
 
 - [ ] **Step 10: Mutation checks**
@@ -6745,7 +6745,7 @@ Copy each file to `S2\t07\` before its mutation and copy it back after (R6); rep
 
 - [ ] **Step 11: BALANCE**
 
-Write to `S2\t07\balance_changed.txt` and add it under `### Changed for existing gear` with `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Changed for existing gear" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t07/balance_changed.txt`:
+Write to `S2\t07\balance_changed.txt` and add it under `### Changed for existing gear` with `python -I <scratch>/c2/tools/balance_add.py "### Changed for existing gear" <scratch>/c2/t07/balance_changed.txt`:
 
 ```
 - **A stage-up waits for its perk** (amendment B.1): a station no longer takes a piece to stage II, III, IV or V until the piece has a pick for that stage; its progress stays at 0 and the Evolve tab says so. The pick is free and may be changed until the stage is reached; it is made at the station that does the stage-up (stage V: the Ascension Altar). A station that was part-way through a stage-up when the world first opens with C2 starts it again once the pick is made. Upgrades into the next set, infusions and the Sky Altar's star core charge do not wait. The gate is in `StationBlockEntity.serverTick`, not in the recipes, so JEI's pages and the recipe tests are as they were.
@@ -6759,7 +6759,7 @@ Write to `S2\t07\balance_decisions.txt` and add it under `### Decisions taken wh
 
 - [ ] **Step 12: The full suite**
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t07/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t07/suite.log`.
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t07/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t07/suite.log`.
 Expected: `All 1991 required tests passed :)`.
 
 - [ ] **Step 13: Encodings check** (header), with `t07`. The tree: `git status --short` shows exactly the files of Step 8 and ` M docs/bosses2/BALANCE.md`.
@@ -6784,7 +6784,7 @@ in the station's tick, progress 0, until the piece has its pick.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/core/station src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/StationMenuTests.java src/main/java/com/celestialascent/test/StationTestKit.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t07/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/core/station src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/StationMenuTests.java src/main/java/com/celestialascent/test/StationTestKit.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F <scratch>/c2/t07/msg.txt`
 
 ---
 
@@ -6810,7 +6810,7 @@ Shared-file changes: `StationBlockEntity` (the stations), `LangGen`/`LangGenDe` 
 
 - [ ] **Step 1: The failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t08`
+Run: `mkdir -p <scratch>/c2/t08`
 
 Create `src/main/java/com/celestialascent/test/StationUpgradeTests.java`:
 
@@ -7198,7 +7198,7 @@ public final class StationUpgradeTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_station_upgrade' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t08/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t08/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_station_upgrade' > <scratch>/c2/t08/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t08/sub.log | head`
 Expected: compile errors: `StationEdits.returnSplitters`, `RETURN_RADIUS` and `StationBlockEntity.confirmer()` do not exist.
 
 - [ ] **Step 2: `StationEdits`: the sockets, the confirm, the return**
@@ -7509,7 +7509,7 @@ with
     }
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/core/station/StationBlockEntity.java`
+Run: `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/core/station/StationBlockEntity.java`
 Expected: `CRLF src/main/java/com/celestialascent/core/station/StationBlockEntity.java` (the tool prints one such line a file).
 
 (`java.util.List` is imported at `StationBlockEntity.java:27` already. `EvolutionCosts.resetsStage` computes the recipe's result for a copy of the base: once more per tick, only while an upgrade's slots match.)
@@ -7570,7 +7570,7 @@ with
         de("trial.celestialascent.delivered", "Was dir die Prüfung, eine Beschwörung oder eine Station schuldete, ist bei dir: eine Rückerstattung nach einem Serverstopp, Belohnungen, die nicht ins Inventar passten, oder die Aufstiegssplitter eines aufgewerteten Teils.");
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java`
+Run: `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java`
 Expected: `CRLF src/main/java/com/celestialascent/datagen/LangGen.java` and `CRLF src/main/java/com/celestialascent/datagen/LangGenDe.java`.
 
 - [ ] **Step 6: Datagen**
@@ -7580,7 +7580,7 @@ Expected: `en_us.json` and `de_de.json` each with 8 lines added and 1 changed (`
 
 - [ ] **Step 7: Run the tests**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_station|:altarhandsthesigiltothestart$|^c2_data:anupgradereturns' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t08/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t08/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_station|:altarhandsthesigiltothestart$|^c2_data:anupgradereturns' > <scratch>/c2/t08/sub.log 2>&1; grep "required tests" <scratch>/c2/t08/sub.log`
 Expected: `All 13 required tests passed :)` (the 5 new ones, Task 7's 6, the altar handing the sigil on, Task 2's upgrade clearing perks and sockets). The Trial's delivery tests (they check the delivered line's key) run in the full suite.
 
 - [ ] **Step 8: Mutation checks**
@@ -7611,7 +7611,7 @@ Write to `S2\t08\balance_decisions.txt` and add it under `### Decisions taken wh
 
 - [ ] **Step 10: The full suite**
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t08/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t08/suite.log`.
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t08/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t08/suite.log`.
 Expected: `All 1996 required tests passed :)`.
 
 - [ ] **Step 11: Encodings check** (header), with `t08`. The tree: the files of Step 6 and ` M docs/bosses2/BALANCE.md`.
@@ -7637,7 +7637,7 @@ wrong station refuses every button.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/core/station src/main/java/com/celestialascent/trial/TrialFlow.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test/StationUpgradeTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t08/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/core/station src/main/java/com/celestialascent/trial/TrialFlow.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/datagen/LangGen.java src/main/java/com/celestialascent/datagen/LangGenDe.java src/main/java/com/celestialascent/test/StationUpgradeTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F <scratch>/c2/t08/msg.txt`
 
 ---
 
@@ -7668,7 +7668,7 @@ Shared-file changes: `CelestialJeiPlugin` (compat/jei: one override, the transfe
 
 - [ ] **Step 1: The failing test**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09`
+Run: `mkdir -p <scratch>/c2/t09`
 
 Create `src/main/java/com/celestialascent/test/StationScreenTests.java`:
 
@@ -7850,7 +7850,7 @@ public final class StationScreenTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_screen:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_screen:' > <scratch>/c2/t09/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t09/sub.log | head`
 Expected: compile errors: `StationLayout` does not exist.
 
 - [ ] **Step 2: `StationLayout`**
@@ -8208,7 +8208,7 @@ Expected: `en_us.json` and `de_de.json` each with 25 lines more, nothing else un
 
 - [ ] **Step 4: The art proof's first hash**
 
-Run: `python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/hash_before.txt && grep -c "station_tabs" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/hash_before.txt`
+Run: `python -I tools/art/proof/hashes.py <scratch>/c2/t09/hash_before.txt && grep -c "station_tabs" <scratch>/c2/t09/hash_before.txt`
 Expected: the folders' counts and the total, then `0` (no tab art yet; grep exits 1). The lang files of Step 3 are hashed as they are now, so the diff of Step 6 shows the art alone.
 
 - [ ] **Step 5: The tab art and its generator**
@@ -8350,14 +8350,14 @@ gen 2 gen_station_tabs.py
 Run (one chain, as the header says):
 
 ```bash
-bash tools/art/proof/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/hash_after.txt
-grep -c "^exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/regen.log
-diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/hash_before.txt /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/hash_after.txt
+bash tools/art/proof/regen_all.sh > <scratch>/c2/t09/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py <scratch>/c2/t09/hash_after.txt
+grep -c "^exit 0" <scratch>/c2/t09/regen.log
+diff <scratch>/c2/t09/hash_before.txt <scratch>/c2/t09/hash_after.txt
 ```
 
-Expected: `17`, and a diff of exactly one added line (`> <sha256>  src\main\resources\assets\celestialascent\textures\gui\station_tabs.png`; hashes.py writes Windows paths). Every other file of the hashed folders is byte-identical: the five station PNGs among them, so the JEI crop (u24 v12 124×62) too. A second run of the generator alone shows no difference (deterministic): `python -B tools/art/gen_station_tabs.py && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/hash_again.txt && diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/hash_after.txt /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/hash_again.txt` prints nothing. Then `git status --short tools src/main/resources` shows ` M tools/art/proof/regen_all.sh`, `?? tools/art/gen_station_tabs.py`, `?? src/main/resources/assets/celestialascent/textures/gui/station_tabs.png` and nothing else (C1's generators wrote back the same bytes; a preview folder they touch is git-ignored or unchanged).
+Expected: `17`, and a diff of exactly one added line (`> <sha256>  src\main\resources\assets\celestialascent\textures\gui\station_tabs.png`; hashes.py writes Windows paths). Every other file of the hashed folders is byte-identical: the five station PNGs among them, so the JEI crop (u24 v12 124×62) too. A second run of the generator alone shows no difference (deterministic): `python -B tools/art/gen_station_tabs.py && python -I tools/art/proof/hashes.py <scratch>/c2/t09/hash_again.txt && diff <scratch>/c2/t09/hash_after.txt <scratch>/c2/t09/hash_again.txt` prints nothing. Then `git status --short tools src/main/resources` shows ` M tools/art/proof/regen_all.sh`, `?? tools/art/gen_station_tabs.py`, `?? src/main/resources/assets/celestialascent/textures/gui/station_tabs.png` and nothing else (C1's generators wrote back the same bytes; a preview folder they touch is git-ignored or unchanged).
 
-Make the art sheet for the look: `python -I -c "from PIL import Image; im=Image.open(r'C:\modwork\ca_feature\bosses2\src\main\resources\assets\celestialascent\textures\gui\station_tabs.png'); im.crop((0,0,176,130)).resize((704,520),Image.NEAREST).save(r'C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\c2\t09\station_tabs_x4.png')"`
+Make the art sheet for the look: `python -I -c "from PIL import Image; im=Image.open(r'C:\modwork\ca_feature\bosses2\src\main\resources\assets\celestialascent\textures\gui\station_tabs.png'); im.crop((0,0,176,130)).resize((704,520),Image.NEAREST).save(r'<scratch>\c2\t09\station_tabs_x4.png')"`
 Expected: no output; `S2\t09\station_tabs_x4.png` exists (704×520).
 
 - [ ] **Step 7: `StationScreen`**
@@ -9033,7 +9033,7 @@ public class StationScreen extends AbstractContainerScreen<StationMenu> {
 }
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/StationScreen.java`
+Run: `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/StationScreen.java`
 Expected: `CRLF src/main/java/com/celestialascent/client/StationScreen.java` (the tool prints one such line a file).
 
 (Vanilla `AbstractContainerScreen.mouseReleased` throws the carried stack when `hasClickedOutside` says so, `mcsrc/.../AbstractContainerScreen.java:524`: the override keeps a release over a tab or the card from doing that; the screen's own presses never reach it.)
@@ -9122,12 +9122,12 @@ with
         }
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java`
+Run: `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java`
 Expected: `CRLF src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java`. (JEI 19.39's `BasicRecipeTransferHandler.transferRecipe` asks `getHandlingError` when `canHandle` is false and shows a non-null error, else an internal error: checked in the JEI jar's bytecode, `mezz.jei.library.transfer.BasicRecipeTransferHandler` in `jei-1.21.1-neoforge-19.39.0.372.jar`.)
 
 - [ ] **Step 9: Run the tests**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_screen:|^c2_station|:stationexamplesmatch$|:thestationshowsthenextcost$' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_screen:|^c2_station|:stationexamplesmatch$|:thestationshowsthenextcost$' > <scratch>/c2/t09/sub.log 2>&1; grep "required tests" <scratch>/c2/t09/sub.log`
 Expected: `All 14 required tests passed :)` (the fit test, Tasks 7 and 8's 11, JEI's examples, C1's next cost). A fit problem names its text, its width and its room: shorten that text in both languages' lines of `BuildLang` and in no other place (never widen a place without rechecking `places`), runData, rerun.
 
 - [ ] **Step 10: Mutation checks**
@@ -9341,8 +9341,8 @@ add
     }
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`
-Expected: `CRLF src/main/java/com/celestialascent/client/Showcase.java`. Then compile through a subset: `./gradlew runGameTestServer -PtestOnly='^c2_screen:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/sub2.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/sub2.log`. Expected: `All 1 required tests passed :)`.
+Run: `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`
+Expected: `CRLF src/main/java/com/celestialascent/client/Showcase.java`. Then compile through a subset: `./gradlew runGameTestServer -PtestOnly='^c2_screen:' > <scratch>/c2/t09/sub2.log 2>&1; grep "required tests" <scratch>/c2/t09/sub2.log`. Expected: `All 1 required tests passed :)`.
 
 Create `S2\t09\run_showcase.sh` (C1's `t23` runner with the lane `c2`):
 
@@ -9350,8 +9350,8 @@ Create `S2\t09\run_showcase.sh` (C1's `t23` runner with the lane `c2`):
 #!/bin/bash
 # One showcase run of the given c2_* shots through the shared lock (lane c2); wait, run and release in this one shell (the
 # lock's heartbeat lives as long as its caller).
-S=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09
-FL=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/tools/fairlock.sh
+S=<scratch>/c2/t09
+FL=<scratch>/tools/fairlock.sh
 ONLY="$1"
 TAG="${2:-run1}"
 cd /c/modwork/ca_feature/bosses2 || exit 1
@@ -9371,14 +9371,14 @@ ls "$S/shots_$TAG" | wc -l
 
 - [ ] **Step 13: The full suite** (of the tree the commit will hold: the showcase's code is in)
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/suite.log`.
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t09/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t09/suite.log`.
 Expected: `All 1997 required tests passed :)`.
 
 - [ ] **Step 14: Encodings check** (header), with `t09`. The tree: ` M` `StationScreen.java`, `CelestialJeiPlugin.java`, `BuildLang.java`, `Showcase.java`, `regen_all.sh`, `BALANCE.md`, the two lang files; `??` `StationLayout.java`, `StationGuiHandler.java`, `StationScreenTests.java`, `gen_station_tabs.py`, `station_tabs.png`.
 
 - [ ] **Step 15: The showcase run, the look**
 
-Run it in the background (Bash tool `run_in_background`): `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/run_showcase.sh 'c2_station.*' run1`
+Run it in the background (Bash tool `run_in_background`): `bash <scratch>/c2/t09/run_showcase.sh 'c2_station.*' run1`
 Expected when it ends: `22` (11 frames, English and German), and `client exit 0` in `S2\t09\lock.log`. Look at every shot yourself first (LANE-GUIDE §7):
 - the tabs sit on the panel's top edge, the active one joined to it, the labels readable (German "Entwickeln" whole); JEI's item list keeps off the tabs and the card;
 - `evolve_pick`: the card left of the panel with "Stage IV perk", the two names, the amber note; no progress; `evolve_picked`: A highlighted, the grey note, the arrow started;
@@ -9417,7 +9417,7 @@ showcase shoots the tabs in both languages (c2_station_*).
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/core/station/StationLayout.java src/main/java/com/celestialascent/client/StationScreen.java src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/compat/jei/StationGuiHandler.java src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/StationScreenTests.java tools/art/gen_station_tabs.py tools/art/proof/regen_all.sh src/main/resources/assets/celestialascent/textures/gui/station_tabs.png src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/core/station/StationLayout.java src/main/java/com/celestialascent/client/StationScreen.java src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/compat/jei/StationGuiHandler.java src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/StationScreenTests.java tools/art/gen_station_tabs.py tools/art/proof/regen_all.sh src/main/resources/assets/celestialascent/textures/gui/station_tabs.png src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F <scratch>/c2/t09/msg.txt`
 
 ---
 
@@ -9456,7 +9456,7 @@ Focus's test also proves the two `Build.abilityHits` wraps of Task 6, with a mut
 
 - [ ] **Step 1: The scratch folder, the test kit, the failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10`
+Run: `mkdir -p <scratch>/c2/t10`
 
 Create `src/main/java/com/celestialascent/test/ArmorPerkKit.java`:
 
@@ -9916,7 +9916,7 @@ The numbers the tests rely on:
 - **Iron Will.** The stage IV ward (2 %) cuts both hits alike.
 - **Focus.** Zombie `a` ends at 8 of 20 health (40 %) and `b` at 13, so Weak Spot on the same helmet never joins in. The count is taken off at 2 (not a multiple of 5), so a count left on would give no +50 % after four more. The blinker's and the dasher's sets are at stage III (the helmet at V for Focus), so the blink strikes with its shockwave and leaves no Afterimage, and the dash tears and leaves no rift. Their zombies stand within the shockwave's 3 blocks and the tear's 1.2, far from the other players' zombies and the boss. Each zombie's 4 hits of 1 leave a hurt cooldown that the shockwave's 6 and the tear's 5 pass, being bigger.
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_helmet:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_helmet:' > <scratch>/c2/t10/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t10/sub.log | head`
 Expected: compile errors: `package com.celestialascent.client` has no `HuntersSight`.
 
 - [ ] **Step 2: The mixin config and its mods.toml entry**
@@ -9949,7 +9949,7 @@ config="celestialascent.mixins.json"
 
 ```
 
-(the table, then one blank line). Then run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/templates/META-INF/neoforge.mods.toml`.
+(the table, then one blank line). Then run `python -I <scratch>/c2/tools/to_crlf.py src/main/templates/META-INF/neoforge.mods.toml`.
 
 - [ ] **Step 3: Clear Head's access transformer**
 
@@ -10129,7 +10129,7 @@ public abstract class HuntersSightMixin {
 
 - [ ] **Step 5: The first compile: MixinExtras, the config, the toml**
 
-Run: `./gradlew compileJava > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/compile.log 2>&1; grep -E "error:|BUILD" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/compile.log | head`
+Run: `./gradlew compileJava > <scratch>/c2/t10/compile.log 2>&1; grep -E "error:|BUILD" <scratch>/c2/t10/compile.log | head`
 Expected: `BUILD SUCCESSFUL`. The tests reach the perks only through `Parts.perk`, which returns `Perk.NONE` until Step 6, so everything compiles now; the helmet tests would fail at run time. Two failures mean stop:
 - `package com.llamalad7.mixinextras.injector does not exist`: MixinExtras is not on the compile classpath. Stop and report NEEDS_CONTEXT (decision C.6 allows no other library).
 - `cannot find symbol` for `org.spongepowered.asm.mixin.Mixin`: likewise.
@@ -10305,7 +10305,7 @@ Expected: `exit 1` (no line in the gear score, the gear scaling, the fight pace 
 
 - [ ] **Step 7: Run the tests**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_helmet|c2_build|c2_hits|c2_hits_boss):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/sub.log; grep -i "mixin" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/sub.log | grep -i -E "error|fail|invalid" | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_helmet|c2_build|c2_hits|c2_hits_boss):' > <scratch>/c2/t10/sub.log 2>&1; grep "required tests" <scratch>/c2/t10/sub.log; grep -i "mixin" <scratch>/c2/t10/sub.log | grep -i -E "error|fail|invalid" | head`
 Expected: `All 16 required tests passed :)` (the 8 new ones, Task 5's 4, Task 6's 3 in `c2_hits` and 1 in `c2_hits_boss`), and no mixin error line. The GameTest server is a dedicated server: it reads the config (a malformed one crashes the start) but never applies the client list. Say so in the report: the client mixin is compiled and listed here, and a real client first applies it in Task 13's showcase run, whose Step 12 greps the client log for mixin errors.
 
 - [ ] **Step 8: Mutation checks**
@@ -10318,7 +10318,7 @@ Expected: `All 16 required tests passed :)` (the 8 new ones, Task 5's 4, Task 6'
 6. In `src/main/java/com/celestialascent/empire/ImperialAbilities.java`, turn the shockwave's `com.celestialascent.evolution.build.Build.abilityHits(() -> e.hurt(p.damageSources().playerAttack(p), 6));` back into `e.hurt(p.damageSources().playerAttack(p), 6);` (Task 6's wrap gone). Run `^c2_helmet:focus`. Expected: FAIL, `the blink's shockwave is no main-target hit: the 5th still waits`. Restore, then `to_crlf.py` on the file.
 7. The same in `src/main/java/com/celestialascent/abyss/VoidAbilities.java` for the tear's `e.hurt(p.damageSources().playerAttack(p), 5)`. Run `^c2_helmet:focus`. Expected: FAIL, `the dash's tear is no main-target hit: the 5th still waits`. Restore, then `to_crlf.py` on the file.
 
-(Each: `./gradlew runGameTestServer -PtestOnly='<regex>' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/mut.log 2>&1; grep -E "failed|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/mut.log | head`. Restore from a copy made before the edit, never with `git checkout --`.)
+(Each: `./gradlew runGameTestServer -PtestOnly='<regex>' > <scratch>/c2/t10/mut.log 2>&1; grep -E "failed|required tests" <scratch>/c2/t10/mut.log | head`. Restore from a copy made before the edit, never with `git checkout --`.)
 
 - [ ] **Step 9: Datagen**
 
@@ -10331,12 +10331,12 @@ Expected: nothing under `src/generated` changed (every helmet text is Task 4's).
 
 Run it in the shell's background mode (Bash tool `run_in_background`), its log in the file, and wait for the notification before you read the result:
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c2/t10/suite.log 2>&1; grep "required tests passed" <scratch>/c2/t10/suite.log`
 Expected: `All 2005 required tests passed :)`.
 
 - [ ] **Step 11: BALANCE**
 
-Write to `S2\t10\balance.txt` and add it under `### Decisions taken where the spec was silent` with `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Decisions taken where the spec was silent" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/balance.txt`:
+Write to `S2\t10\balance.txt` and add it under `### Decisions taken where the spec was silent` with `python -I <scratch>/c2/tools/balance_add.py "### Decisions taken where the spec was silent" <scratch>/c2/t10/balance.txt`:
 
 ```
 - **Hunter's Sight** (decisions E, B.12): each client tick marks the entity under the wearer's crosshair within 32 blocks when it is a living monster (an Enemy, never a player's ally or teammate). A block or any other entity in the way stops the look. It glows on the wearer's screen for 5 s from the last look, as vanilla's outline in its team colour (white without a team), through the mod's first client mixin (`Minecraft.shouldEntityAppearGlowing`). No flag changes on the server: other players see nothing, and a boss glows on the wearer's screen alone.
@@ -10375,7 +10375,7 @@ of Mind gives Resistance II after a heavy hit, at most every 30 s.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md src/main/resources/celestialascent.mixins.json src/main/resources/META-INF/accesstransformer.cfg src/main/templates/META-INF/neoforge.mods.toml src/main/java/com/celestialascent/mixin src/main/java/com/celestialascent/client/HuntersSight.java src/main/java/com/celestialascent/evolution/perk/HelmetPerks.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/test/ArmorPerkKit.java src/main/java/com/celestialascent/test/HelmetPerkTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t10/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md src/main/resources/celestialascent.mixins.json src/main/resources/META-INF/accesstransformer.cfg src/main/templates/META-INF/neoforge.mods.toml src/main/java/com/celestialascent/mixin src/main/java/com/celestialascent/client/HuntersSight.java src/main/java/com/celestialascent/evolution/perk/HelmetPerks.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/test/ArmorPerkKit.java src/main/java/com/celestialascent/test/HelmetPerkTests.java && git commit -F <scratch>/c2/t10/msg.txt`
 
 **Shots for Task 23** (client: the GameTests cannot reach the client mixin):
 - `c2_hunters_sight`: by day, the local player wears an Imperial helmet at II with Hunter's Sight and looks at a zombie about 12 blocks away. The shot waits one client tick so the tracker marks it, and shows the zombie's white outline. It proves the client mixin and the tracker on a real client.
@@ -10411,7 +10411,7 @@ Battle Lust's kill is a stamp of the new `E/build/BuildStamps`: `PlayerStamps`' 
 
 - [ ] **Step 1: The kit's helpers and the failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t11`
+Run: `mkdir -p <scratch>/c2/t11`
 
 In `src/main/java/com/celestialascent/test/ArmorPerkKit.java`, add the imports `com.celestialascent.boss.BossKnockback` and `net.minecraft.world.phys.Vec3`, and before the class's closing brace:
 
@@ -10751,7 +10751,7 @@ The numbers the tests rely on:
 - **Unbending.** The chest at stage V carries a 4 % stage ward. A 12-point magic hit leaves 11.52, over 30 % of the perk's 24 max health (7.2): cut to 9.79. A 6-point one leaves 5.76, under both thresholds, so it is the same with or without the perk.
 - **Bulwark.** The Imperial chest at III gives a knockback resistance of 0.25 for both chests. A 0.5 knockback (horizontal 0.375, lift 0.4) lands on the floor, so `SafePush` keeps it whole.
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_chest:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t11/sub.log 2>&1; grep -E "error:|required tests|failed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t11/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_chest:' > <scratch>/c2/t11/sub.log 2>&1; grep -E "error:|required tests|failed" <scratch>/c2/t11/sub.log | head`
 Expected: it compiles. `Parts.perk` returns `Perk.NONE` for every chest perk, so the tests fail: `after a kill: +15 %`, `a melee hit: 3 % of its damage heals`, `a boss's knockback: a quarter less, once`, `one kill: +5 %`, `room for the barrier: +4 max absorption`, `full health: +10 %`, `a hit over 30 % of the max health: 15 % less`. Padding's test passes already (its modifier is Task 5's).
 
 - [ ] **Step 2: `BuildStamps`, `ChestplatePerks` and its line in `Parts`**
@@ -10985,7 +10985,7 @@ In `src/main/java/com/celestialascent/evolution/build/Parts.java`, add to `regis
 
 - [ ] **Step 3: Run the tests**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_chest|c2_helmet|c2_hits|c2_hits_boss|boss_knockback):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t11/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t11/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_chest|c2_helmet|c2_hits|c2_hits_boss|boss_knockback):' > <scratch>/c2/t11/sub.log 2>&1; grep "required tests" <scratch>/c2/t11/sub.log`
 Expected: `All 38 required tests passed :)`: the 8 new ones, Task 10's 8, Task 6's 3 in `c2_hits` and 1 in `c2_hits_boss`, and `boss_knockback`'s 18 (BossKnockback's own tests, unchanged for players without a build). Counted at `44ba2ecc` plus Parts A to C: if it differs, report the batch that differs.
 
 - [ ] **Step 4: Mutation checks**
@@ -10996,7 +10996,7 @@ Expected: `All 38 required tests passed :)`: the 8 new ones, Task 10's 8, Task 6
 4. In `unbending`, drop the threshold (cut every hit). Run `^c2_chest:unbending`. Expected: FAIL, `a lighter one: as it is`. Restore.
 5. In `secondSkin`, drop the first line (no wait for the room). Run `^c2_chest:secondskin`. Expected: FAIL, `the barrier: 4 absorption`: the first tick spends the barrier while the room is 0. Restore.
 
-(Each: `./gradlew runGameTestServer -PtestOnly='<regex>' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t11/mut.log 2>&1; grep -E "failed|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t11/mut.log | head`. Restore from a copy made before the edit.)
+(Each: `./gradlew runGameTestServer -PtestOnly='<regex>' > <scratch>/c2/t11/mut.log 2>&1; grep -E "failed|required tests" <scratch>/c2/t11/mut.log | head`. Restore from a copy made before the edit.)
 
 - [ ] **Step 5: Datagen**
 
@@ -11007,12 +11007,12 @@ Expected: nothing under `src/generated` changed. The status shows ` M` `Parts.ja
 
 Run it in the shell's background mode (Bash tool `run_in_background`), its log in the file, and wait for the notification before you read the result:
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t11/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t11/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c2/t11/suite.log 2>&1; grep "required tests passed" <scratch>/c2/t11/suite.log`
 Expected: `All 2013 required tests passed :)`.
 
 - [ ] **Step 7: BALANCE**
 
-Write to `S2\t11\balance.txt` and add it under `### Decisions taken where the spec was silent` with `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Decisions taken where the spec was silent" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t11/balance.txt`:
+Write to `S2\t11\balance.txt` and add it under `### Decisions taken where the spec was silent` with `python -I <scratch>/c2/tools/balance_add.py "### Decisions taken where the spec was silent" <scratch>/c2/t11/balance.txt`:
 
 ```
 - **Battle Lust and Bloodrush count every kill of the wearer** (any living thing `LivingDeathEvent` names it the killer of, a boss's minion mid-fight too). Battle Lust lasts 5 s from the last kill. Bloodrush counts the kills of the last 10 s, at most 3 (a fourth pushes out the oldest). A respawn forgets both (`BuildStamps`, `Build.onForget`).
@@ -11043,7 +11043,7 @@ Unbending's health are the table's item modifiers.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/evolution/build/BuildStamps.java src/main/java/com/celestialascent/evolution/perk/ChestplatePerks.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/test/ArmorPerkKit.java src/main/java/com/celestialascent/test/ChestplatePerkTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t11/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/evolution/build/BuildStamps.java src/main/java/com/celestialascent/evolution/perk/ChestplatePerks.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/test/ArmorPerkKit.java src/main/java/com/celestialascent/test/ChestplatePerkTests.java && git commit -F <scratch>/c2/t11/msg.txt`
 
 **Shots for Task 23:** `hud_c2_second_skin`, by day: the HUD of a player in an Imperial chestplate at IV with Second Skin, the barrier's two yellow hearts over the health bar. The other chestplate perks have no look of their own.
 
@@ -11087,7 +11087,7 @@ The shared change: `SafePush.of` scales a push's horizontal change by `Build.pus
 
 - [ ] **Step 1: The failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t12`
+Run: `mkdir -p <scratch>/c2/t12`
 
 Create `src/main/java/com/celestialascent/test/LeggingsPerkTests.java`:
 
@@ -11448,7 +11448,7 @@ The numbers the tests rely on:
 - **Rock.** The stage IV ward (2 %) cuts both hits alike.
 - **Firm Stance.** Pushes of 0.4 with a lift of 0.3 land on the floor (the player stands at its centre).
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_legs|c2_hunting):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t12/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t12/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_legs|c2_hunting):' > <scratch>/c2/t12/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t12/sub.log | head`
 Expected: compile error: `SafePush.pull` does not exist.
 
 - [ ] **Step 2: `SafePush`: the victim factor, `pull`, the knockback**
@@ -11738,7 +11738,7 @@ In `src/main/java/com/celestialascent/evolution/build/Parts.java`, add to `regis
 
 - [ ] **Step 5: Run the tests**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_legs|c2_hunting|c2_chest|safe_push|boss_knockback|walkable_pull|b3b_giants|b3a_void|sovereign_mechanics|sovereign_attacks):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t12/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t12/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_legs|c2_hunting|c2_chest|safe_push|boss_knockback|walkable_pull|b3b_giants|b3a_void|sovereign_mechanics|sovereign_attacks):' > <scratch>/c2/t12/sub.log 2>&1; grep "required tests" <scratch>/c2/t12/sub.log`
 Expected: `All 81 required tests passed :)`. Counted at `44ba2ecc` plus Parts A to C; if it differs, report the batch that differs:
 - the 8 new ones and Task 11's 8 (Bulwark still ×0.75, once);
 - `safe_push` 7, `boss_knockback` 18, `walkable_pull` 7;
@@ -11754,7 +11754,7 @@ Expected: `All 81 required tests passed :)`. Counted at `44ba2ecc` plus Parts A 
 6. In Roots' `knockback`, drop `if (p.isShiftKeyDown())`. Run `^c2_legs:roots`. Expected: FAIL, `standing: knocked back`. Restore.
 7. In `GiantMoves.graspPull`, call `SafePush.of` again. Run `^c2_legs:firmstance`. Expected: FAIL, `the giant's grasp is a pull: no build's factor`. Restore.
 
-(Each: `./gradlew runGameTestServer -PtestOnly='<regex>' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t12/mut.log 2>&1; grep -E "failed|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t12/mut.log | head`. Restore from a copy made before the edit; after restoring the CRLF files run `to_crlf.py` on them.)
+(Each: `./gradlew runGameTestServer -PtestOnly='<regex>' > <scratch>/c2/t12/mut.log 2>&1; grep -E "failed|required tests" <scratch>/c2/t12/mut.log | head`. Restore from a copy made before the edit; after restoring the CRLF files run `to_crlf.py` on them.)
 
 - [ ] **Step 7: Datagen**
 
@@ -11767,12 +11767,12 @@ Expected: nothing under `src/generated` changed. The status shows:
 
 Run it in the shell's background mode (Bash tool `run_in_background`), its log in the file, and wait for the notification before you read the result:
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t12/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t12/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c2/t12/suite.log 2>&1; grep "required tests passed" <scratch>/c2/t12/suite.log`
 Expected: `All 2021 required tests passed :)`.
 
 - [ ] **Step 9: BALANCE**
 
-Write to `S2\t12\changed.txt` and add it under `### Changed for existing gear` with `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Changed for existing gear" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t12/changed.txt`:
+Write to `S2\t12\changed.txt` and add it under `### Changed for existing gear` with `python -I <scratch>/c2/tools/balance_add.py "### Changed for existing gear" <scratch>/c2/t12/changed.txt`:
 
 ```
 - **Boss pushes on a Bulwark or Firm Stance wearer** (answers Q3, Q4): `SafePush.of` scales a push's horizontal change by the victim's build (`Build.pushFactor`: Bulwark ×0.75, Firm Stance ×0.9, both ×0.675); the lift stays. The three pulls call the new `SafePush.pull`, with no factor: the giant's grasp (`GiantMoves.graspPull`), the Void realm's grasp (`VoidRealm.pull`) and the Sovereign's chain (`VoidSovereign.yank`). A boss's knockback event is cut once, by the perks' knockback hooks; its safe velocity (`SafePush.knockback`) now goes through `pull`. A player without a build is pushed, pulled and knocked back exactly as before.
@@ -11816,7 +11816,7 @@ SafePush.pull, with no factor.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/evolution/perk/LeggingsPerks.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/boss/SafePush.java src/main/java/com/celestialascent/ascendant/finale/GiantMoves.java src/main/java/com/celestialascent/ascendant/realm/VoidRealm.java src/main/java/com/celestialascent/abyss/VoidSovereign.java src/main/java/com/celestialascent/test/LeggingsPerkTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t12/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md src/main/java/com/celestialascent/evolution/perk/LeggingsPerks.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/boss/SafePush.java src/main/java/com/celestialascent/ascendant/finale/GiantMoves.java src/main/java/com/celestialascent/ascendant/realm/VoidRealm.java src/main/java/com/celestialascent/abyss/VoidSovereign.java src/main/java/com/celestialascent/test/LeggingsPerkTests.java && git commit -F <scratch>/c2/t12/msg.txt`
 
 **Shots for Task 23:** none. The leggings' perks have no look of their own (a still cannot show a speed or a push). LANE-GUIDE's note on `SafePush.pull` (answer Q4) is Task 24's.
 
@@ -11865,7 +11865,7 @@ The test floor's stone is its layer y = 0: an entity stands on it at y = 1. A te
 
 - [ ] **Step 1: The grid id and the failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13`
+Run: `mkdir -p <scratch>/c2/t13`
 
 In `src/main/java/com/celestialascent/test/TrialTestKit.java`, after `static final int K_C1_SHROUD_RUN = 181;` add:
 
@@ -12365,7 +12365,7 @@ The numbers the tests rely on:
 - **Featherfall.** At stage IV its 2 % ward is irrelevant to "nothing" and "something".
 - **Zenith run.** `zenithRun` holds the run and its far ground; `worthy` players leave with the test (`TrialTestKit.playerOnFloor`).
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_boots|c2_boots_zenith):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_boots|c2_boots_zenith):' > <scratch>/c2/t13/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t13/sub.log | head`
 Expected: compile errors: `BootsPerks` and `SkyBinding.BOUND_FOR_TESTS` do not exist.
 
 - [ ] **Step 2: The bound-sky seam**
@@ -12786,10 +12786,10 @@ public final class DoubleJumpClient {
 
 - [ ] **Step 6: Compile, then the tests**
 
-Run: `./gradlew compileJava > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/compile.log 2>&1; grep -E "error:|BUILD" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/compile.log | head`
+Run: `./gradlew compileJava > <scratch>/c2/t13/compile.log 2>&1; grep -E "error:|BUILD" <scratch>/c2/t13/compile.log | head`
 Expected: `BUILD SUCCESSFUL`.
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_boots|c2_boots_zenith|c2_build|b3a_sky):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/sub.log; grep -i -E "mixin.*(error|fail|invalid)|InvalidInjection|Critical injection" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_boots|c2_boots_zenith|c2_build|b3a_sky):' > <scratch>/c2/t13/sub.log 2>&1; grep "required tests" <scratch>/c2/t13/sub.log; grep -i -E "mixin.*(error|fail|invalid)|InvalidInjection|Critical injection" <scratch>/c2/t13/sub.log | head`
 Expected: `All 21 required tests passed :)` (the 10 new ones, Task 5's 4, `b3a_sky`'s 7 unchanged by the seam; counted at `44ba2ecc` plus Parts A to C: if it differs, report the batch that differs), and no mixin error. The server applies both common mixins when it loads `LivingEntity` and `Player` (`defaultRequire` 1: a target not found stops the start).
 
 If the start fails with `Critical injection failure: @ModifyExpressionValue annotation on celestialascent$sureFooting could not find any targets`, the owner javac wrote is the interface. Set the target to `Lnet/neoforged/neoforge/common/extensions/IBlockStateExtension;getFriction(Lnet/minecraft/world/level/LevelReader;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)F` and say so in the report.
@@ -12806,7 +12806,7 @@ If the start fails with `Critical injection failure: @ModifyExpressionValue anno
 8. Take `"SureFootingFrictionMixin"` out of `celestialascent.mixins.json`'s common list (the method left as it is). Run `^c2_boots:surefooting`. Expected: FAIL, `the friction mixin: the wearer slows on ice as on plain ground`. Restore.
 9. In `mayJumpInAir`, drop `&& !p.isInLiquid()`. Run `^c2_boots:doublejump`. Expected: FAIL, `in water: no`. Restore.
 
-(Each: `./gradlew runGameTestServer -PtestOnly='<regex>' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/mut.log 2>&1; grep -E "failed|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/mut.log | head`. Restore from a copy made before the edit.)
+(Each: `./gradlew runGameTestServer -PtestOnly='<regex>' > <scratch>/c2/t13/mut.log 2>&1; grep -E "failed|required tests" <scratch>/c2/t13/mut.log | head`. Restore from a copy made before the edit.)
 
 - [ ] **Step 8: Datagen**
 
@@ -12819,12 +12819,12 @@ Expected: nothing under `src/generated` changed (the payload and the perks carry
 
 Run it in the shell's background mode (Bash tool `run_in_background`), its log in the file, and wait for the notification before you read the result:
 
-Run: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/suite.log 2>&1; grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/suite.log`
+Run: `./gradlew runGameTestServer > <scratch>/c2/t13/suite.log 2>&1; grep "required tests passed" <scratch>/c2/t13/suite.log`
 Expected: `All 2031 required tests passed :)`.
 
 - [ ] **Step 10: BALANCE**
 
-Write to `S2\t13\balance.txt` and add it under `### Decisions taken where the spec was silent` with `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Decisions taken where the spec was silent" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/balance.txt`:
+Write to `S2\t13\balance.txt` and add it under `### Decisions taken where the spec was silent` with `python -I <scratch>/c2/tools/balance_add.py "### Decisions taken where the spec was silent" <scratch>/c2/t13/balance.txt`:
 
 ```
 - **Double Jump**: the client sends its payload when the jump key is newly pressed in the air (read before the player's own tick, so a ground jump never counts), at most every 3 s. The server checks everything again and sets an upward speed of 0.5 on the client's own last horizontal movement (`ServerPlayer.getKnownMovement`: the server keeps no walking speed of a player), sent with `hurtMarked`. The client does not predict it, so the jump comes a round trip after the key.
@@ -12898,18 +12898,18 @@ Add this method right after `c2StationFrames`:
 
 (The pattern of C1's `c1_ability_titan_stride`: setup in a step without a shot, then the landing as the shot step's action, the shot 4 ticks on. Every frame can be shot alone: with `-PshowcaseOnly='c2_stomper'` the station frames' shot steps run nothing, their setup steps still run, and this block's setup closes their screen. The husks stand 2 blocks behind the player, where the ring reaches. The ring lives 12 ticks and the stones 14, so both show at 4.)
 
-Run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`, then compile through a subset: `./gradlew runGameTestServer -PtestOnly='^c2_boots:stomper' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/sub2.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/sub2.log`. Expected: `All 1 required tests passed :)`.
+Run `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`, then compile through a subset: `./gradlew runGameTestServer -PtestOnly='^c2_boots:stomper' > <scratch>/c2/t13/sub2.log 2>&1; grep "required tests" <scratch>/c2/t13/sub2.log`. Expected: `All 1 required tests passed :)`.
 
 Run the encodings check (header) with `t13` again.
 
-Then run only this frame through Task 9's runner and the c2 lock, in the background (Bash tool `run_in_background`): `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/run_showcase.sh 'c2_stomper' t13`
+Then run only this frame through Task 9's runner and the c2 lock, in the background (Bash tool `run_in_background`): `bash <scratch>/c2/t09/run_showcase.sh 'c2_stomper' t13`
 Expected when it ends: `1` (the one frame, in `S2\t09\shots_t13\`) and `client exit 0` in `S2\t09\lock.log`. Look at it yourself first (LANE-GUIDE §7):
 - a dusty ring on the ground round the player, out to the husks, reading by day;
 - the stones in the air;
 - the husks struck (their red flash may show);
 - no ring cut by the world border.
 
-Run: `grep -n -E "Mixin apply failed|InvalidInjectionException|celestialascent.mixins.json" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/client_t13.log | head`
+Run: `grep -n -E "Mixin apply failed|InvalidInjectionException|celestialascent.mixins.json" <scratch>/c2/t09/client_t13.log | head`
 Expected: no line. This run is the first real client to apply the mod's mixins: Task 10's client mixin (Hunter's Sight) and this task's two common ones. A line naming the config is a warning or an error about it: read it and report it.
 
 If the frame missed its moment (the ring not drawn yet, or faded), change the shot step's wait (3 to 6 ticks) and rerun only it the same way. Kill every waiter and runner you started (`ps`, then `kill` by PID of your own processes only).
@@ -12945,7 +12945,7 @@ shows Stomper's ring by day.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md src/main/resources/celestialascent.mixins.json src/main/java/com/celestialascent/mixin src/main/java/com/celestialascent/evolution/perk/BootsPerks.java src/main/java/com/celestialascent/evolution/perk/DoubleJump.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/client/DoubleJumpClient.java src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/core/Net.java src/main/java/com/celestialascent/ascendant/SkyBinding.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/BootsPerkTests.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t13/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md src/main/resources/celestialascent.mixins.json src/main/java/com/celestialascent/mixin src/main/java/com/celestialascent/evolution/perk/BootsPerks.java src/main/java/com/celestialascent/evolution/perk/DoubleJump.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/client/DoubleJumpClient.java src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/core/Net.java src/main/java/com/celestialascent/ascendant/SkyBinding.java src/main/java/com/celestialascent/test/TrialTestKit.java src/main/java/com/celestialascent/test/BootsPerkTests.java && git commit -F <scratch>/c2/t13/msg.txt`
 
 **Shots** (client: the payload's key, the client's own travel and the Fx are proven only there):
 - `c2_stomper`, by day: this task's frame (Step 12); Task 23's whole `(hud_)?c2_.*` run shoots it again.
@@ -12981,7 +12981,7 @@ The sword's eight perks. Edge (+5 % on every melee hit), Keen Edge (+15 % on a f
 - Test: `src/main/java/com/celestialascent/test/SwordPerkTests.java` (new, LF, batches `c2_sword` (7) and `c2_sword_boss` (1), 8 tests)
 - Generated: `src/generated/resources/assets/celestialascent/lang/en_us.json`, `de_de.json` (one key each); art: `src/main/resources/assets/celestialascent/textures/mob_effect/bleeding.png` (new), `tools/art/preview/effects.png` (changed)
 
-Scratch: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14`. After any edit of a CRLF file run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py <file>` on it.
+Scratch: `mkdir -p <scratch>/c2/t14`. After any edit of a CRLF file run `python -I <scratch>/c2/tools/to_crlf.py <file>` on it.
 
 - [ ] **Step 1: The failing tests**
 
@@ -13373,7 +13373,7 @@ public final class SwordPerkTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_sword|c2_sword_boss):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_sword|c2_sword_boss):' > <scratch>/c2/t14/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t14/sub.log | head`
 Expected: compile errors: `BleedingEffect` and `CelestialWeapon.damage` do not exist.
 
 - [ ] **Step 2: Bleeding**
@@ -13684,7 +13684,7 @@ Expected: under `src/generated` only ` M` `en_us.json` and `de_de.json`, one key
 
 - [ ] **Step 7: The art proof's first hash**
 
-Run: `python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/hash_before.txt && grep -c "bleeding" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/hash_before.txt`
+Run: `python -I tools/art/proof/hashes.py <scratch>/c2/t14/hash_before.txt && grep -c "bleeding" <scratch>/c2/t14/hash_before.txt`
 Expected: the folders' counts and the total, then `0` (no Bleeding icon yet; grep exits 1). The lang files of Step 6 are hashed as they are now, so the diff of Step 9 shows the art alone.
 
 - [ ] **Step 8: The Bleeding icon and its place in the art proof**
@@ -13764,16 +13764,16 @@ gen 2 gen_effects.py
 - [ ] **Step 9: The art proof** (one chain, as the header says)
 
 ```bash
-bash tools/art/proof/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/hash_after.txt
-grep -c "^exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/regen.log
-diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/hash_before.txt /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/hash_after.txt
+bash tools/art/proof/regen_all.sh > <scratch>/c2/t14/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py <scratch>/c2/t14/hash_after.txt
+grep -c "^exit 0" <scratch>/c2/t14/regen.log
+diff <scratch>/c2/t14/hash_before.txt <scratch>/c2/t14/hash_after.txt
 ```
 
-Expected: `18`, and a diff of exactly three lines: one added, `> <sha256>  src\main\resources\assets\celestialascent\textures\mob_effect\bleeding.png`, and the preview sheet the generator draws its icons on, changed (`<` and `>` for `tools\art\preview\effects.png`: it shows the new icon beside Grounded and Steadfast). `grounded.png` and every other file of the hashed folders stay byte-identical. A second run of the generator alone changes nothing (deterministic): `(cd tools/art && python -B gen_effects.py) && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/hash_again.txt && diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/hash_after.txt /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/hash_again.txt` prints only the preview's path. Then `(cd tools/art && python -B -c "import build_all; print(build_all.validate())")` prints `[]`, and `git status --short tools src/main/resources` shows ` M tools/art/gen_effects.py`, ` M tools/art/build_all.py`, ` M tools/art/proof/regen_all.sh`, ` M tools/art/preview/effects.png`, `?? src/main/resources/assets/celestialascent/textures/mob_effect/bleeding.png` and nothing else. If `grounded.png` differs, this machine's Pillow encodes it differently: stop and report it (do not commit a re-encoded `grounded.png`).
+Expected: `18`, and a diff of exactly three lines: one added, `> <sha256>  src\main\resources\assets\celestialascent\textures\mob_effect\bleeding.png`, and the preview sheet the generator draws its icons on, changed (`<` and `>` for `tools\art\preview\effects.png`: it shows the new icon beside Grounded and Steadfast). `grounded.png` and every other file of the hashed folders stay byte-identical. A second run of the generator alone changes nothing (deterministic): `(cd tools/art && python -B gen_effects.py) && python -I tools/art/proof/hashes.py <scratch>/c2/t14/hash_again.txt && diff <scratch>/c2/t14/hash_after.txt <scratch>/c2/t14/hash_again.txt` prints only the preview's path. Then `(cd tools/art && python -B -c "import build_all; print(build_all.validate())")` prints `[]`, and `git status --short tools src/main/resources` shows ` M tools/art/gen_effects.py`, ` M tools/art/build_all.py`, ` M tools/art/proof/regen_all.sh`, ` M tools/art/preview/effects.png`, `?? src/main/resources/assets/celestialascent/textures/mob_effect/bleeding.png` and nothing else. If `grounded.png` differs, this machine's Pillow encodes it differently: stop and report it (do not commit a re-encoded `grounded.png`).
 
 - [ ] **Step 10: The subset**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_sword|c2_sword_boss|c2_hits|c2_hits_boss|c1_imperial|c1_void):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_sword|c2_sword_boss|c2_hits|c2_hits_boss|c1_imperial|c1_void):' > <scratch>/c2/t14/sub.log 2>&1; grep "required tests" <scratch>/c2/t14/sub.log`
 Expected: `All 22 required tests passed :)` (8 + 4 + `c1_imperial`'s 7 + `c1_void`'s 3: the blink the Star Blade test drives, the dash's wrap; more if a review added tests to those batches).
 
 - [ ] **Step 11: Mutation checks**
@@ -13859,16 +13859,16 @@ and after `c2Splitters` (the last of Task 9's C2 helpers) add:
     }
 ```
 
-Run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`. The full suite (next step) compiles it.
+Run `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`. The full suite (next step) compiles it.
 
 - [ ] **Step 13: The full suite**
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/suite.log`.
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t14/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t14/suite.log`.
 Expected: `All 2039 required tests passed :)`. (The sword's sweep box also serves every C1 test that swings a sword: `getSweepHitBox` returns vanilla's box without Scythe.) Before it, `git diff --stat -- src/main/java/com/celestialascent/empire` prints nothing (mutation 6 restored).
 
 - [ ] **Step 14: BALANCE entry**
 
-Write to `S2\t14\balance.txt` and add under `### Decisions taken where the spec was silent` with `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Decisions taken where the spec was silent" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/balance.txt`:
+Write to `S2\t14\balance.txt` and add under `### Decisions taken where the spec was silent` with `python -I <scratch>/c2/tools/balance_add.py "### Decisions taken where the spec was silent" <scratch>/c2/t14/balance.txt`:
 
 ```
 - **The sword's perks** (C2 Task 14; the numbers are decision E's): Bleed bleeds 1 a second as a side hit of the player who made the wound, at the wound's first tick and then every 20 ticks, so 3 times in its 3 s; a main-target hit while it bleeds keeps that rhythm and makes it last 3 s again (a quick sword neither stops nor doubles it); a wound whose player left the level, or reloaded from disk, bleeds no more (`BleedingEffect`: the wound is an attachment beside the effect, not saved). Star Blade counts main-target hits on one target (`HitCounter`: a new target starts again; the bench's bare hits count) and strikes every monster whose feet stand in a lane 1.5 wide and 6 long from the player's feet along its yaw, never the target struck, for half the sword's own damage at its stage (`CelestialWeapon.damage`: no Sharpness, no set bonus, no Strength). Execution reads the target's health share before the hit, strictly under 25 %. Scythe grows the sweep box about its middle to √1.5 its width and depth (+50 % area, its height unchanged); `Player.attack`'s reach check (the entity reach, feet to feet) still decides each victim. Bleeding has an icon (`tools/art/gen_effects.py`): a player can bleed too (PvP, `/effect`).
@@ -13878,7 +13878,7 @@ Write to `S2\t14\balance.txt` and add under `### Decisions taken where the spec 
 
 - [ ] **Step 16: The frames, then the coordinator's look (stop here)**
 
-Run in the background (Bash tool `run_in_background`; the c2 showcase lock, Task 9's runner): `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/run_showcase.sh 'c2_perk_star_blade(_2)?' t14`
+Run in the background (Bash tool `run_in_background`; the c2 showcase lock, Task 9's runner): `bash <scratch>/c2/t09/run_showcase.sh 'c2_perk_star_blade(_2)?' t14`
 Expected when it ends: `2`, and `client exit 0` in `S2\t09\lock.log`; the shots in `S2\t09\shots_t14\`. Look at both yourself first (LANE-GUIDE §7): the streak runs from the player's side down the lane by day, pale star blue with its day band, flat at waist height, over the two lane husks (each shows the hit's red flash), not over the husk beside it; nothing of it past the lane's end. A frame that missed the streak (too early or late): change only its step's wait and rerun that frame alone, through the lock again. Kill every waiter and runner you started before you report (`ps`, then `kill` by PID of your own processes only).
 
 Report and wait; do not commit before the coordinator's OK (look gate, decision L.4, R5: the look approves a fully proven state):
@@ -13906,7 +13906,7 @@ the one struck. Soul Harvest heals 4 on a kill. Bleeding has an icon.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/weapons/CelestialSwordItem.java src/main/java/com/celestialascent/weapons/CelestialWeapon.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/SwordPerkTests.java src/main/java/com/celestialascent/client/Showcase.java tools/art/gen_effects.py tools/art/build_all.py tools/art/proof/regen_all.sh tools/art/preview/effects.png src/main/resources/assets/celestialascent/textures/mob_effect/bleeding.png docs/bosses2/BALANCE.md src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t14/msg.txt`
+Run: `git add src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/weapons/CelestialSwordItem.java src/main/java/com/celestialascent/weapons/CelestialWeapon.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/SwordPerkTests.java src/main/java/com/celestialascent/client/Showcase.java tools/art/gen_effects.py tools/art/build_all.py tools/art/proof/regen_all.sh tools/art/preview/effects.png src/main/resources/assets/celestialascent/textures/mob_effect/bleeding.png docs/bosses2/BALANCE.md src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F <scratch>/c2/t14/msg.txt`
 
 ---
 
@@ -13931,7 +13931,7 @@ The battleaxe's eight perks. Heft (+5 % on every melee hit) and Executioner's Ax
 - Test: `src/main/java/com/celestialascent/test/BattleaxePerkTests.java` (new, LF, batches `c2_axe` (6) and `c2_axe_boss` (2), 8 tests)
 - Generated: the two lang files (one key each); art: `src/main/resources/assets/celestialascent/textures/mob_effect/armor_broken.png` (new), `tools/art/preview/effects.png` (changed)
 
-Scratch: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15`. After any edit of a CRLF file run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py <file>` on it.
+Scratch: `mkdir -p <scratch>/c2/t15`. After any edit of a CRLF file run `python -I <scratch>/c2/tools/to_crlf.py <file>` on it.
 
 - [ ] **Step 1: The failing tests**
 
@@ -14286,7 +14286,7 @@ public final class BattleaxePerkTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_axe|c2_axe_boss):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_axe|c2_axe_boss):' > <scratch>/c2/t15/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t15/sub.log | head`
 Expected: compile errors: `ArmorBrokenEffect` does not exist.
 
 - [ ] **Step 2: Armor Broken**
@@ -14546,7 +14546,7 @@ Expected: under `src/generated` only ` M` `en_us.json` and `de_de.json`, one key
 
 - [ ] **Step 6: The art proof's first hash**
 
-Run: `python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/hash_before.txt && grep -c "armor_broken" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/hash_before.txt`
+Run: `python -I tools/art/proof/hashes.py <scratch>/c2/t15/hash_before.txt && grep -c "armor_broken" <scratch>/c2/t15/hash_before.txt`
 Expected: the folders' counts and the total, then `0` (no Armor Broken icon yet; grep exits 1). The lang files of Step 5 are hashed as they are now.
 
 - [ ] **Step 7: The Armor Broken icon**
@@ -14592,16 +14592,16 @@ In `tools/art/build_all.py` (CRLF), after the line `    run(check_png, 'textures
 - [ ] **Step 8: The art proof** (Task 14's chain again: `regen_all.sh` runs `gen_effects.py` since then)
 
 ```bash
-bash tools/art/proof/regen_all.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/hash_after.txt
-grep -c "^exit 0" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/regen.log
-diff /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/hash_before.txt /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/hash_after.txt
+bash tools/art/proof/regen_all.sh > <scratch>/c2/t15/regen.log && ./gradlew runData && python -I tools/art/proof/hashes.py <scratch>/c2/t15/hash_after.txt
+grep -c "^exit 0" <scratch>/c2/t15/regen.log
+diff <scratch>/c2/t15/hash_before.txt <scratch>/c2/t15/hash_after.txt
 ```
 
 Expected: `18` (no generator added: `regen_all.sh` keeps Task 14's 18 `exit` lines), and a diff of exactly three lines: one added, `> <sha256>  src\main\resources\assets\celestialascent\textures\mob_effect\armor_broken.png`, and the preview sheet changed (`<` and `>` for `tools\art\preview\effects.png`: it shows the new icon too). `grounded.png`, `bleeding.png` and every other hashed file stay byte-identical. Then `(cd tools/art && python -B -c "import build_all; print(build_all.validate())")` prints `[]`, and `git status --short tools src/main/resources` shows ` M tools/art/gen_effects.py`, ` M tools/art/build_all.py`, ` M tools/art/preview/effects.png`, `?? src/main/resources/assets/celestialascent/textures/mob_effect/armor_broken.png` and nothing else. If an existing icon differs, stop and report it.
 
 - [ ] **Step 9: The subset**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_axe|c2_axe_boss|c2_hits|c2_hits_boss):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_axe|c2_axe_boss|c2_hits|c2_hits_boss):' > <scratch>/c2/t15/sub.log 2>&1; grep "required tests" <scratch>/c2/t15/sub.log`
 Expected: `All 12 required tests passed :)` (the 8 new ones and Task 6's 4; more if a review added tests to those batches).
 
 - [ ] **Step 10: Mutation checks**
@@ -14658,16 +14658,16 @@ and after `c2PerkFramesDone` (Task 14's) add:
     }
 ```
 
-Run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`. The full suite (next step) compiles it.
+Run `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`. The full suite (next step) compiles it.
 
 - [ ] **Step 12: The full suite**
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/suite.log`.
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t15/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t15/suite.log`.
 Expected: `All 2047 required tests passed :)`.
 
 - [ ] **Step 13: BALANCE entry**
 
-Write to `S2\t15\balance.txt` and add under `### Decisions taken where the spec was silent` with `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Decisions taken where the spec was silent" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/balance.txt`:
+Write to `S2\t15\balance.txt` and add under `### Decisions taken where the spec was silent` with `python -I <scratch>/c2/tools/balance_add.py "### Decisions taken where the spec was silent" <scratch>/c2/t15/balance.txt`:
 
 ```
 - **The battleaxe's perks** (C2 Task 15; the numbers are decision E's): Woodcutter speeds every block in `#minecraft:logs` (logs, wood, stems, hyphae, stripped ones too) through the break-speed hook, which client and server both run. Concussion is Slowness I. Quake needs a final crit, so a jump each time, and has no cooldown of its own; it strikes around the target's feet. Whirlwind spins around the player on a sneaking swing at a living target, whether a monster is near or not, and its 6 s run from the spin (`PlayerStamps`: kept over a death). Armorbreaker on a monster: one stack more per main-target hit, at most 3, the full 5 s again (`ArmorBrokenEffect`, −2 armour a stack, the effect's own modifier `celestialascent:effect.armor_broken`); on a boss no effect and no armour change: the attacker's own stacks on that boss (a new boss starts again, a death or a logout forgets them), +2 % each inside the +30 % from the next hit on (B.14). Quake's 30 % and Whirlwind's 60 % are of the axe's own damage at its stage (`CelestialWeapon.damage`). Armor Broken has an icon (`tools/art/gen_effects.py`).
@@ -14677,7 +14677,7 @@ Write to `S2\t15\balance.txt` and add under `### Decisions taken where the spec 
 
 - [ ] **Step 15: The frames, then the coordinator's look (stop here)**
 
-Run in the background (Bash tool `run_in_background`; the c2 showcase lock, Task 9's runner): `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/run_showcase.sh 'c2_perk_(quake|whirlwind)(_2)?' t15`
+Run in the background (Bash tool `run_in_background`; the c2 showcase lock, Task 9's runner): `bash <scratch>/c2/t09/run_showcase.sh 'c2_perk_(quake|whirlwind)(_2)?' t15`
 Expected when it ends: `4`, and `client exit 0` in `S2\t09\lock.log`; the shots in `S2\t09\shots_t15\`. Look at them yourself first (LANE-GUIDE §7): Quake's ring of dust spreads round the struck husk's feet with rocks thrown from it, the two husks beside it hit (the red flash), readable by day on the deepslate; Whirlwind's wall of dust turns round the player, the three husks round it hit, the one struck by the swing itself. A frame that missed its moment: change only its step's wait and rerun that frame alone, through the lock again. Kill every waiter and runner you started before you report (`ps`, then `kill` by PID of your own processes only).
 
 Report and wait; do not commit before the coordinator's OK (look gate, decision L.4, R5):
@@ -14705,7 +14705,7 @@ Broken has an icon.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/BattleaxePerkTests.java src/main/java/com/celestialascent/client/Showcase.java tools/art/gen_effects.py tools/art/build_all.py tools/art/preview/effects.png src/main/resources/assets/celestialascent/textures/mob_effect/armor_broken.png docs/bosses2/BALANCE.md src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t15/msg.txt`
+Run: `git add src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/BattleaxePerkTests.java src/main/java/com/celestialascent/client/Showcase.java tools/art/gen_effects.py tools/art/build_all.py tools/art/preview/effects.png src/main/resources/assets/celestialascent/textures/mob_effect/armor_broken.png docs/bosses2/BALANCE.md src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F <scratch>/c2/t15/msg.txt`
 
 ---
 
@@ -14738,7 +14738,7 @@ The 3×3's private guard `AREA_BREAKING` and `mineArea` move into a new shared c
 - Modify: `docs/bosses2/BALANCE.md` (CRLF, through `balance_add.py`)
 - Test: `src/main/java/com/celestialascent/test/MultitoolPerkTests.java` (new, LF, batch `c2_tool`, 9 tests)
 
-Scratch: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t16`. After editing `WeaponAbilities.java` run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/weapons/WeaponAbilities.java`.
+Scratch: `mkdir -p <scratch>/c2/t16`. After editing `WeaponAbilities.java` run `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/weapons/WeaponAbilities.java`.
 
 - [ ] **Step 1: The failing tests**
 
@@ -15234,7 +15234,7 @@ public final class MultitoolPerkTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_tool:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t16/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t16/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_tool:' > <scratch>/c2/t16/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t16/sub.log | head`
 Expected: compile errors: `MultitoolPerks` and `MultiBreak` do not exist.
 
 - [ ] **Step 2: `MultiBreak`, the shared guard**
@@ -15704,7 +15704,7 @@ Expected: nothing under `src/generated` changed; the status shows `MultiBreak.ja
 
 - [ ] **Step 6: The subset**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_tool:|multitoolareaanddirectdrops|weaponresonanceandevolution' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t16/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t16/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_tool:|multitoolareaanddirectdrops|weaponresonanceandevolution' > <scratch>/c2/t16/sub.log 2>&1; grep "required tests" <scratch>/c2/t16/sub.log`
 Expected: `All 11 required tests passed :)` (the 9 new ones and `WeaponTests`' two multitool tests: the 3x3 with its direct drops, the ore resonance, both through the moved code).
 
 - [ ] **Step 7: Mutation checks**
@@ -15724,12 +15724,12 @@ Expected: `All 11 required tests passed :)` (the 9 new ones and `WeaponTests`' t
 
 - [ ] **Step 8: The full suite**
 
-Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t16/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t16/suite.log`.
+Run in the background (Bash tool `run_in_background`, its log a file): `./gradlew runGameTestServer > <scratch>/c2/t16/suite.log 2>&1`, and wait for its notification (never poll, never sleep); then `grep "required tests passed" <scratch>/c2/t16/suite.log`.
 Expected: `All 2056 required tests passed :)`. (The arena tests that break blocks, `TrialWorldTests` and the realms' edit guards, run with `broke` at LOW: they never hold a multitool, so `broke` returns for them as before.)
 
 - [ ] **Step 9: BALANCE entries**
 
-Write the first entry to `S2\t16\changed.txt` and add it under `### Changed for existing gear`, the second to `S2\t16\balance.txt` under `### Decisions taken where the spec was silent` (Task 1's `balance_add.py`, one call each: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Changed for existing gear" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t16/changed.txt` and `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Decisions taken where the spec was silent" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t16/balance.txt`):
+Write the first entry to `S2\t16\changed.txt` and add it under `### Changed for existing gear`, the second to `S2\t16\balance.txt` under `### Decisions taken where the spec was silent` (Task 1's `balance_add.py`, one call each: `python -I <scratch>/c2/tools/balance_add.py "### Changed for existing gear" <scratch>/c2/t16/changed.txt` and `python -I <scratch>/c2/tools/balance_add.py "### Decisions taken where the spec was silent" <scratch>/c2/t16/balance.txt`):
 
 ```
 - **The multitool's 3x3 and a refused break** (decision E, "General"): `WeaponAbilities.broke` runs at LOW and does nothing for a cancelled break, so a centre the arena or a boss's fixed edit refuses (`TrialEvents.onBreak`, NORMAL) mines and resonates nothing around it. Before, in an order the listeners' registration decided, it could mine the ring around a refused centre (each ring block still checked by its own event) and resonate a refused ore. One nesting guard now serves every multi-block break (`weapons/MultiBreak`, the 3x3 and the multitool's perks): a block broken inside one starts none of its own.
@@ -15764,7 +15764,7 @@ for a refused break, so a refused centre mines nothing around it.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/weapons/MultiBreak.java src/main/java/com/celestialascent/weapons/WeaponAbilities.java src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/test/MultitoolPerkTests.java docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t16/msg.txt`
+Run: `git add src/main/java/com/celestialascent/weapons/MultiBreak.java src/main/java/com/celestialascent/weapons/WeaponAbilities.java src/main/java/com/celestialascent/evolution src/main/java/com/celestialascent/test/MultitoolPerkTests.java docs/bosses2/BALANCE.md && git commit -F <scratch>/c2/t16/msg.txt`
 
 ---
 
@@ -15792,7 +15792,7 @@ No far ground (no grid id claimed). Batch `c2_armor_powers`, 12 tests; the playe
 
 - [ ] **Step 1: The failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t17`
+Run: `mkdir -p <scratch>/c2/t17`
 
 Create `src/main/java/com/celestialascent/test/ArmorPowerTests.java`:
 
@@ -16460,7 +16460,7 @@ public final class ArmorPowerTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_armor_powers:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t17/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t17/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_armor_powers:' > <scratch>/c2/t17/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t17/sub.log | head`
 Expected: compile errors: `ArmorPowers` does not exist.
 
 - [ ] **Step 2: `ArmorPowers`**
@@ -16795,7 +16795,7 @@ A warning zone discards itself on its impact tick (`WarningZone.tick`: `age >= l
     }
 ```
 
-Run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/boss/CelestialBoss.java`. (Nothing else in the boss changes: `telegraphs`, its cleanup and every zone stay as they are; `zoneHits` only grows by one entry a zone and drops entries 20 ticks past their hit.)
+Run `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/boss/CelestialBoss.java`. (Nothing else in the boss changes: `telegraphs`, its cleanup and every zone stay as they are; `zoneHits` only grows by one entry a zone and drops entries 20 ticks past their hit.)
 
 - [ ] **Step 3: `Parts`**
 
@@ -16863,11 +16863,11 @@ In `src/main/java/com/celestialascent/client/Showcase.java` (CRLF; shared), in T
     }
 ```
 
-Run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`. (`c2Piece`, `c2Socketed`, `c1Targets`, `C1_SLOTS`, `CLEAR` and the two `step` forms are Showcase's own, Task 9's and C1's. The next step's subset compiles it.)
+Run `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`. (`c2Piece`, `c2Socketed`, `c1Targets`, `C1_SLOTS`, `CLEAR` and the two `step` forms are Showcase's own, Task 9's and C1's. The next step's subset compiles it.)
 
 - [ ] **Step 4: Run the tests**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_armor_powers|c2_build|c2_hits|c2_hits_boss|c1_two_piece):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t17/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t17/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_armor_powers|c2_build|c2_hits|c2_hits_boss|c1_two_piece):' > <scratch>/c2/t17/sub.log 2>&1; grep "required tests" <scratch>/c2/t17/sub.log`
 Expected: `All 26 required tests passed :)` (the 12 new ones, Task 5's 4 and Task 6's 3 in `c2_hits` and 1 in `c2_hits_boss`, C1's 6 2-piece tests whose relog this task's Void test reuses; more if a review added tests to those batches; the boss's new `zoneCovers` is a query, which the full suite's boss tests run beside). A frequency band that misses by a little with the given seed: report the count and the seed; widen nothing on your own (the bands are about 3σ).
 
 - [ ] **Step 5: Mutation checks**
@@ -16892,7 +16892,7 @@ Expected: nothing under `src/generated` changed (the power lines exist since Tas
 
 - [ ] **Step 7: The full suite**
 
-Run in the shell's background mode (Bash tool `run_in_background`; wait for its notification, never poll or sleep): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t17/suite.log 2>&1`, then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t17/suite.log`
+Run in the shell's background mode (Bash tool `run_in_background`; wait for its notification, never poll or sleep): `./gradlew runGameTestServer > <scratch>/c2/t17/suite.log 2>&1`, then `grep "required tests passed" <scratch>/c2/t17/suite.log`
 Expected: `All 2068 required tests passed :)`.
 
 - [ ] **Step 8: BALANCE entry**
@@ -16910,7 +16910,7 @@ Write to `S2\t17\balance.txt`:
   - *Looks*: the mist is star dust and a spreading nebula ring in the Leviathan's colour (16 ticks), the step an arc and star dust at both ends in the Colossus's colour (12 ticks); both read by day (LANE-GUIDE §3.10).
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Decisions taken where the spec was silent" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t17/balance.txt`
+Run: `python -I <scratch>/c2/tools/balance_add.py "### Decisions taken where the spec was silent" <scratch>/c2/t17/balance.txt`
 Expected: `added 8 lines under ### Decisions taken where the spec was silent`.
 
 - [ ] **Step 9: Encodings check** (header), with `t17`. The tree: `git status --short` shows the task's five code files and `docs/bosses2/BALANCE.md`.
@@ -16918,7 +16918,7 @@ Expected: `added 8 lines under ### Decisions taken where the spec was silent`.
 - [ ] **Step 10: Look gate (the Nebula mist, the Colossus step): the frames, then stop**
 
 Every proof and the full suite have run. Shoot this task's two frames only, through Task 9's runner and the `c2` lock, in the background (Bash tool `run_in_background`):
-`bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/run_showcase.sh 'c2_(nebula_mist|colossus_teleport)' t17`
+`bash <scratch>/c2/t09/run_showcase.sh 'c2_(nebula_mist|colossus_teleport)' t17`
 Expected when it ends: `2` (the shots in `S2\t09\shots_t17\`) and `client exit 0` in `S2\t09\lock.log`. Look at both yourself first (LANE-GUIDE §7): by day, `c2_nebula_mist` shows violet star dust round the player and a violet ring spreading at its feet; `c2_colossus_teleport` shows the player 2 blocks east or west of where it stood, a crackling violet arc between the two spots and star dust at both ends (the vanilla portal particles too). A frame that missed its moment: lengthen its step's wait and rerun only it (`'c2_nebula_mist'`, tag `t17b`). Kill every waiter and runner you started before you report.
 
 Do not commit. Report to the coordinator: the shots folder, the subset's and the suite's counts, the mutations' results, and the two looks as built (`ArmorPowers.mist` and `stepLook`: each `PlayerFx.send` with its factory, sizes, material, colour and life). Wait for the coordinator's look. A change asked for is made in `mist` or `stepLook` (and their constants) only; then Steps 4, 7, 9 and this step's run go again before the commit.
@@ -16945,7 +16945,7 @@ and the Void and First Ascendant health stay player modifiers.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/evolution/socket/ArmorPowers.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/test/ArmorPowerTests.java docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t17/msg.txt`
+Run: `git add src/main/java/com/celestialascent/evolution/socket/ArmorPowers.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/boss/CelestialBoss.java src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/test/ArmorPowerTests.java docs/bosses2/BALANCE.md && git commit -F <scratch>/c2/t17/msg.txt`
 
 **Showcase frames:** this task adds `c2_nebula_mist` and `c2_colossus_teleport` (by day, no text, so no German twins) to `c2Shots()`; Task 23 runs them again with the whole `(hud_)?c2_.*` set.
 
@@ -16973,7 +16973,7 @@ The two boss caps are proven end to end (the +30 % through `BossCounters.bossHit
 
 - [ ] **Step 1: The failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t18`
+Run: `mkdir -p <scratch>/c2/t18`
 
 Create `src/main/java/com/celestialascent/test/WeaponPowerTests.java`:
 
@@ -17581,7 +17581,7 @@ public final class WeaponPowerTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_(weapon_powers|caps):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t18/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t18/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_(weapon_powers|caps):' > <scratch>/c2/t18/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t18/sub.log | head`
 Expected: compile errors: `WeaponPowers` does not exist.
 
 - [ ] **Step 2: `StellarAbilities.blindFor`** (api addition A3, see `api_additions_D.md`)
@@ -17626,7 +17626,7 @@ and add right after `nova`'s closing brace:
     }
 ```
 
-`nova` keeps its `long now` (its stamp uses it). The nova's behaviour is the same: its 60 ticks never meet its own 800-tick cooldown, and a later end kept only matters when the weapon power blinded the mob longer. Run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/stars/StellarAbilities.java`.
+`nova` keeps its `long now` (its stamp uses it). The nova's behaviour is the same: its 60 ticks never meet its own 800-tick cooldown, and a later end kept only matters when the weapon power blinded the mob longer. Run `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/stars/StellarAbilities.java`.
 
 - [ ] **Step 3: `WeaponPowers`**
 
@@ -17881,11 +17881,11 @@ and after the method `c2ArmorPowerFrames` add:
     }
 ```
 
-Run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`. (A filtered-out shot step runs nothing, so each frame's own step holds its sword and hits; `alwaysStorm` is set back by the steps after the bolt.)
+Run `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java`. (A filtered-out shot step runs nothing, so each frame's own step holds its sword and hits; `alwaysStorm` is set back by the steps after the bolt.)
 
 - [ ] **Step 5: Run the tests**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_weapon_powers|c2_caps|c2_armor_powers|c2_hits|c2_hits_boss|c1_stellar):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t18/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t18/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_weapon_powers|c2_caps|c2_armor_powers|c2_hits|c2_hits_boss|c1_stellar):' > <scratch>/c2/t18/sub.log 2>&1; grep "required tests" <scratch>/c2/t18/sub.log`
 Expected: `All 32 required tests passed :)` (the 13 new ones; Task 17's 12; Task 6's 3 hit tests and its boss hit test; C1's 3 Stellar set tests, whose Supernova now blinds through `blindFor`; more if a review added tests to those batches). If a `c2_caps` assertion on a perk's share fails, read the perk's hook in Part C's class (`SwordPerks`, `ChestplatePerks`, `HelmetPerks`) before anything else: the test reads `PerkValues`, and the conditions it sets (the wearer at full health, the targets at 20 %) are the decisions' (E).
 
 - [ ] **Step 6: Mutation checks**
@@ -17907,7 +17907,7 @@ Expected: nothing under `src/generated` changed; the status shows `WeaponPowers.
 
 - [ ] **Step 8: The full suite**
 
-Run in the shell's background mode (Bash tool `run_in_background`; wait for its notification, never poll or sleep): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t18/suite.log 2>&1`, then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t18/suite.log`
+Run in the shell's background mode (Bash tool `run_in_background`; wait for its notification, never poll or sleep): `./gradlew runGameTestServer > <scratch>/c2/t18/suite.log 2>&1`, then `grep "required tests passed" <scratch>/c2/t18/suite.log`
 Expected: `All 2081 required tests passed :)`.
 
 - [ ] **Step 9: BALANCE entry**
@@ -17925,7 +17925,7 @@ Write to `S2\t18\balance.txt`:
   - *Looks:* the Storm bolt from 7 blocks above the target in the Storm Titan's bolt colour (6 ticks), the Tide wave a small water wave over the target along the push (10 ticks and its break).
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Decisions taken where the spec was silent" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t18/balance.txt`
+Run: `python -I <scratch>/c2/tools/balance_add.py "### Decisions taken where the spec was silent" <scratch>/c2/t18/balance.txt`
 Expected: `added 8 lines under ### Decisions taken where the spec was silent`.
 
 - [ ] **Step 10: Encodings check** (header), with `t18`. The tree: the task's five code files and `docs/bosses2/BALANCE.md`.
@@ -17933,7 +17933,7 @@ Expected: `added 8 lines under ### Decisions taken where the spec was silent`.
 - [ ] **Step 11: Look gate (the Storm bolt, the Tide wave): the frames, then stop**
 
 Every proof and the full suite have run. Shoot this task's two frames only, through Task 9's runner and the `c2` lock, in the background (Bash tool `run_in_background`):
-`bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/run_showcase.sh 'c2_(storm_bolt|tide_wave)' t18`
+`bash <scratch>/c2/t09/run_showcase.sh 'c2_(storm_bolt|tide_wave)' t18`
 Expected when it ends: `2` (the shots in `S2\t09\shots_t18\`) and `client exit 0` in `S2\t09\lock.log`. Look at both yourself first (LANE-GUIDE §7): by day, `c2_storm_bolt` shows a blue-white bolt from the sky onto the husk; `c2_tide_wave` a small water wave running over the husk, away from the player. A frame that missed its moment (the bolt flickers 6 ticks): change its step's wait by a tick or two and rerun only it, tag `t18b`. Kill every waiter and runner you started before you report.
 
 Do not commit. Report to the coordinator: the shots folder, the counts, the mutations, and the two looks as built (`stormBolt` and `tidePush`: each `PlayerFx.send` with its factory, sizes, material, colour and life, and when it fires). Wait for the coordinator's look; a change asked for is made in `stormBolt` or `tidePush` only (and the constants beside them), then Steps 5, 8, 10 and this step's run go again before the commit.
@@ -17959,7 +17959,7 @@ end to end.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/evolution/socket/WeaponPowers.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/stars/StellarAbilities.java src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/test/WeaponPowerTests.java docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t18/msg.txt`
+Run: `git add src/main/java/com/celestialascent/evolution/socket/WeaponPowers.java src/main/java/com/celestialascent/evolution/build/Parts.java src/main/java/com/celestialascent/stars/StellarAbilities.java src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/test/WeaponPowerTests.java docs/bosses2/BALANCE.md && git commit -F <scratch>/c2/t18/msg.txt`
 
 **Showcase frames:** this task adds `c2_storm_bolt` (spec §6.3's lightning) and `c2_tide_wave` to `c2Shots()` (by day, no text, no German twins). For Task 23's list: `c2_magma_fire` (spec §6.3's fire: a husk burning after a hit of an Imperial sword with three Magma splitters, `c2Hold(p, "magma_titan", "magma_titan", "magma_titan")`, by day).
 
@@ -17985,7 +17985,7 @@ The over-cap mark needs the wearer's gear, which `appendHoverText` has not: `Bui
 
 - [ ] **Step 1: The failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t19`
+Run: `mkdir -p <scratch>/c2/t19`
 
 Create `src/main/java/com/celestialascent/test/BuildTooltipTests.java`:
 
@@ -18221,7 +18221,7 @@ public final class BuildTooltipTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_tooltip:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t19/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t19/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_tooltip:' > <scratch>/c2/t19/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t19/sub.log | head`
 Expected: compile errors: `BuildTooltip` does not exist.
 
 - [ ] **Step 2: `BuildTooltip`**
@@ -18442,7 +18442,7 @@ In `src/main/java/com/celestialascent/datagen/BuildLang.java`, add `tooltipEn(ad
 Run: `./gradlew runData && git diff --stat -- src/generated`
 Expected: `en_us.json` and `de_de.json` changed by 10 lines each, nothing else under `src/generated`.
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_tooltip|c1_stages|c1_display|b3a_texts):' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t19/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t19/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_tooltip|c1_stages|c1_display|b3a_texts):' > <scratch>/c2/t19/sub.log 2>&1; grep "required tests" <scratch>/c2/t19/sub.log`
 Expected: `All 21 required tests passed :)` (the 2 new ones; `c1_stages`' 12 and `c1_display`'s 4, among them `theNumeralsReadIToV` and `theMaterialsSayWhatTheyAreFor`, whose pinned lines stay; `b3a_texts`' 3, the First Ascendant's key list at 68; more if a review added tests to those batches).
 
 - [ ] **Step 6: Mutation checks**
@@ -18454,7 +18454,7 @@ Expected: `All 21 required tests passed :)` (the 2 new ones; `c1_stages`' 12 and
 
 - [ ] **Step 7: The full suite**
 
-Run in the shell's background mode (Bash tool `run_in_background`; wait for its notification, never poll or sleep): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t19/suite.log 2>&1`, then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t19/suite.log`
+Run in the shell's background mode (Bash tool `run_in_background`; wait for its notification, never poll or sleep): `./gradlew runGameTestServer > <scratch>/c2/t19/suite.log 2>&1`, then `grep "required tests passed" <scratch>/c2/t19/suite.log`
 Expected: `All 2083 required tests passed :)`.
 
 - [ ] **Step 8: BALANCE entry**
@@ -18465,7 +18465,7 @@ Write to `S2\t19\balance.txt`:
 - **The tooltip's build lines** (Task 19): after the stage's lines (and the stage ward's), one line a reached stage ("Perk II: Hunter's Sight", or "Perk IV: choose one at a station"), the pending pick ("Next perk (V): ..."), then a stone a socket (" ◆ <boss>: <power line>", the stone in the boss's colour, the name beside it because several colours are close) and " ◇ Empty socket" for each open one left empty. Names only: a perk's text is in the station's hover, the Codex and JEI. The over-cap mark counts every power's copies over the player's slots, feet, legs, chest, head, then the main hand (a piece's sockets in order), and strikes through the stones past the third on the hovered piece, only when that very stack is worn or held where it acts (a chest's or JEI's copy is never marked). A boss's splitter lists its armour and its weapon power after C1's two lines.
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/balance_add.py "### Decisions taken where the spec was silent" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t19/balance.txt`
+Run: `python -I <scratch>/c2/tools/balance_add.py "### Decisions taken where the spec was silent" <scratch>/c2/t19/balance.txt`
 Expected: `added 1 lines under ### Decisions taken where the spec was silent`.
 
 - [ ] **Step 9: Encodings check** (header), with `t19`. The tree: `git status --short` shows the task's files, the two lang files and `BALANCE.md`.
@@ -18488,7 +18488,7 @@ two powers after its two lines; a plain one is as before.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/evolution/build/BuildTooltip.java src/main/java/com/celestialascent/armor/CelestialArmorItem.java src/main/java/com/celestialascent/weapons/WeaponTooltip.java src/main/java/com/celestialascent/boss/ascension/SplitterItem.java src/main/java/com/celestialascent/client/WeaponsClient.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/BuildTooltipTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t19/msg.txt`
+Run: `git add src/main/java/com/celestialascent/evolution/build/BuildTooltip.java src/main/java/com/celestialascent/armor/CelestialArmorItem.java src/main/java/com/celestialascent/weapons/WeaponTooltip.java src/main/java/com/celestialascent/boss/ascension/SplitterItem.java src/main/java/com/celestialascent/client/WeaponsClient.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/BuildTooltipTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json docs/bosses2/BALANCE.md && git commit -F <scratch>/c2/t19/msg.txt`
 
 **Showcase shots this task needs (Task 23):** `c2_tooltip_stones` and `c2_tooltip_stones_de` (the inventory open, hovering a worn helmet at stage IV with two chosen perks, an empty stage, a pending pick and two Sentinel stones past the cap, the player wearing two more Sentinel pieces below it in the count: the marks show), `c2_tooltip_splitter` and `c2_tooltip_splitter_de` (a Frost Titan splitter's tooltip with its two powers).
 
@@ -18513,7 +18513,7 @@ No key names a boss (the paragraphs are keyed by kind and side), so `AscendantTe
 
 - [ ] **Step 1: The failing tests**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t20`
+Run: `mkdir -p <scratch>/c2/t20`
 
 Create `src/main/java/com/celestialascent/test/BuildCodexTests.java`:
 
@@ -18730,7 +18730,7 @@ public final class BuildCodexTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_codex:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t20/sub.log 2>&1; grep -E "error:|required tests|problems|no anchor|no paragraph" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t20/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_codex:' > <scratch>/c2/t20/sub.log 2>&1; grep -E "error:|required tests|problems|no anchor|no paragraph" <scratch>/c2/t20/sub.log | head`
 Expected: both fail: `Perks and Sockets right after the set stages` (no such anchors) and `the Sockets section: intro, armour, weapon, limits` (expected the four keys, but was `[]`).
 
 - [ ] **Step 2: The two sections**
@@ -18819,7 +18819,7 @@ Part B's tab names are EN "Evolve", "Perks", "Sockets" and DE "Entwickeln", "Per
 Run: `./gradlew runData && git diff --stat -- src/generated`
 Expected: `en_us.json` and `de_de.json` grow by 15 keys each (`evolution.perks`, `.perks.text`, seven kinds, `evolution.sockets`, `.sockets.text`, `.armor`, `.weapon`, `.limits`, `weapons.evolution.builds`), nothing else under `src/generated`.
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_codex|c1_codex|b3a_texts):|:codexheadingskeeptheirtext$|:codextextiscomplete$|:codexrecipesexist$' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t20/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t20/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_codex|c1_codex|b3a_texts):|:codexheadingskeeptheirtext$|:codextextiscomplete$|:codexrecipesexist$' > <scratch>/c2/t20/sub.log 2>&1; grep "required tests" <scratch>/c2/t20/sub.log`
 Expected: `All 10 required tests passed :)` (the 2 new ones, C1's 2 Codex number tests, `b3a_texts`' 3 with the First Ascendant's key list at 68, and the 3 named: the Codex's heading rule over every chapter, the new sections too, both languages' arguments, the recipes; more if a review added tests to those batches). A heading that ends a page in `codexheadingskeeptheirtext` names its chapter and size: split the longest kind paragraph's text in two `.p` blocks only if the page flow cannot keep the heading (report it).
 
 - [ ] **Step 4: Mutation checks**
@@ -18833,7 +18833,7 @@ After each mutation of a string, `runData` is not needed: the test reads `GuideB
 
 - [ ] **Step 5: The full suite**
 
-Run in the shell's background mode (Bash tool `run_in_background`; wait for its notification, never poll or sleep): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t20/suite.log 2>&1`, then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t20/suite.log`
+Run in the shell's background mode (Bash tool `run_in_background`; wait for its notification, never poll or sleep): `./gradlew runGameTestServer > <scratch>/c2/t20/suite.log 2>&1`, then `grep "required tests passed" <scratch>/c2/t20/suite.log`
 Expected: `All 2085 required tests passed :)`.
 
 - [ ] **Step 6: Encodings check** (header), with `t20`. The tree: `git status --short` shows `GuideChapters.java`, `BuildCodexTests.java` (new) and the two lang files. (No BALANCE entry: the section sets no number.)
@@ -18857,7 +18857,7 @@ language files and every number to the table, in English and German.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/guide/GuideChapters.java src/main/java/com/celestialascent/test/BuildCodexTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t20/msg.txt`
+Run: `git add src/main/java/com/celestialascent/guide/GuideChapters.java src/main/java/com/celestialascent/test/BuildCodexTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F <scratch>/c2/t20/msg.txt`
 
 **Showcase shots this task needs (Task 23):** `c2_codex_perks` with `_next`, `_next_2` and `_next_3` (the Perks section's spreads: its anchor `evolution_perks` belongs in a `C2_LONG` set as C1's `C1_LONG`), `c2_codex_perks_de` with its `_next` shots, `c2_codex_sockets` with `_next` and `c2_codex_sockets_de` with `_next` (anchor `evolution_sockets`, also in `C2_LONG`), `c2_codex_weapon_pointer` and `_de` (anchor `weapon_evolution`). Task 23 counts the spreads from the screen (the page flow decides them).
 
@@ -18882,7 +18882,7 @@ Task 9 left `CelestialJeiPlugin` with its GUI handler (`registerGuiHandlers`) an
 
 - [ ] **Step 1: The failing test**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t21`
+Run: `mkdir -p <scratch>/c2/t21`
 
 Create `src/main/java/com/celestialascent/test/BuildJeiTests.java`:
 
@@ -18995,7 +18995,7 @@ public final class BuildJeiTests {
 }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_jei:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t21/sub.log 2>&1; grep -E "error:|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t21/sub.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_jei:' > <scratch>/c2/t21/sub.log 2>&1; grep -E "error:|required tests" <scratch>/c2/t21/sub.log | head`
 Expected: compile errors: `SocketsLayout` and `PerkPages` do not exist.
 
 - [ ] **Step 2: The two pure classes**
@@ -19229,7 +19229,7 @@ In `src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java` (CRLF;
         stationBlocks().values().forEach(block -> registration.addRecipeCatalyst(block, SocketsCategory.TYPE)); // where splitters go in and out
 ```
 
-No subtype interpreter for gear (decision J.4). Run `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java`.
+No subtype interpreter for gear (decision J.4). Run `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java`.
 
 - [ ] **Step 4: The texts**
 
@@ -19272,7 +19272,7 @@ In `src/main/java/com/celestialascent/datagen/BuildLang.java`, add `jeiEn(add);`
 Run: `./gradlew runData && git diff --stat -- src/generated`
 Expected: `en_us.json` and `de_de.json` grow by 10 keys each, nothing else under `src/generated`.
 
-Run: `./gradlew runGameTestServer -PtestOnly='^(c2_jei|b3a_texts):|:jeiascensionpagesfit$|:jeisummonpagesfit$|:stationexamplesmatch$' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t21/sub.log 2>&1; grep "required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t21/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^(c2_jei|b3a_texts):|:jeiascensionpagesfit$|:jeisummonpagesfit$|:stationexamplesmatch$' > <scratch>/c2/t21/sub.log 2>&1; grep "required tests" <scratch>/c2/t21/sub.log`
 Expected: `All 7 required tests passed :)` (the new one; `b3a_texts`' 3 with the First Ascendant's key list, still 68; the 3 named JEI fits and data tests; more if a review added tests to those batches). A page that ends past 80 names its language and bottom: report it before you change `HEIGHT` (the fit is the layout's contract; the planner measured 77.75 in German).
 
 - [ ] **Step 6: Mutation checks**
@@ -19283,7 +19283,7 @@ Expected: `All 7 required tests passed :)` (the new one; `b3a_texts`' 3 with the
 
 - [ ] **Step 7: The full suite**
 
-Run in the shell's background mode (Bash tool `run_in_background`; wait for its notification, never poll or sleep): `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t21/suite.log 2>&1`, then `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t21/suite.log`
+Run in the shell's background mode (Bash tool `run_in_background`; wait for its notification, never poll or sleep): `./gradlew runGameTestServer > <scratch>/c2/t21/suite.log 2>&1`, then `grep "required tests passed" <scratch>/c2/t21/suite.log`
 Expected: `All 2086 required tests passed :)`. (The JEI classes themselves load only in a client with JEI: the GameTest server proves the pure layout and pages; Task 23's shots prove the category in game.)
 
 - [ ] **Step 8: Encodings check** (header), with `t21`. The tree: `git status --short` shows the three new JEI classes, `CelestialJeiPlugin.java`, `BuildLang.java`, `BuildJeiTests.java` (new) and the two lang files. (No BALANCE entry: the task sets no number.)
@@ -19305,7 +19305,7 @@ English and German.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/compat/jei/SocketsLayout.java src/main/java/com/celestialascent/compat/jei/PerkPages.java src/main/java/com/celestialascent/compat/jei/SocketsCategory.java src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/BuildJeiTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t21/msg.txt`
+Run: `git add src/main/java/com/celestialascent/compat/jei/SocketsLayout.java src/main/java/com/celestialascent/compat/jei/PerkPages.java src/main/java/com/celestialascent/compat/jei/SocketsCategory.java src/main/java/com/celestialascent/compat/jei/CelestialJeiPlugin.java src/main/java/com/celestialascent/datagen/BuildLang.java src/main/java/com/celestialascent/test/BuildJeiTests.java src/generated/resources/assets/celestialascent/lang/en_us.json src/generated/resources/assets/celestialascent/lang/de_de.json && git commit -F <scratch>/c2/t21/msg.txt`
 
 **Showcase frames for Task 23's list:** `c2_jei_sockets` and `c2_jei_sockets_de` (the Sockets category on the Frost Titan's page; `JeiShowcase.showSockets()` (Task 23 adds it) beside `showAscension`, through `SocketsCategory.TYPE`, same package), `c2_jei_perks_helmet` and `c2_jei_perks_sword_de` (an Imperial helmet's and a sword's information pages: `JeiShowcase.showInfo`, turned to the perk page).
 
@@ -19336,7 +19336,7 @@ Run: `git add src/main/java/com/celestialascent/compat/jei/SocketsLayout.java sr
 
 - [ ] **Step 1: The failing tests**
 
-Run first: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22`
+Run first: `mkdir -p <scratch>/c2/t22`
 
 In `src/main/java/com/celestialascent/test/AscensionBenchTests.java` (Edit tool, LF):
 
@@ -19533,7 +19533,7 @@ by
     }
 ```
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_bench_build:|:tierbencharithmetic$' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/step1.log 2>&1; grep -E "error:" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/step1.log | head`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_bench_build:|:tierbencharithmetic$' > <scratch>/c2/t22/step1.log 2>&1; grep -E "error:" <scratch>/c2/t22/step1.log | head`
 Expected: compile errors: `AT_CAP`, `BUILD_FLOOR`, `buildProblem`, `BenchCompat.buildPreset`, `isBuild`, `withoutBuild`, `buildSplitter` and `buildGear` do not exist.
 
 - [ ] **Step 2: The build in `BenchCompat`**
@@ -19657,7 +19657,7 @@ and after `import net.minecraft.gametest.framework.TestFunction;` add `import ne
 
 6. `syncBonuses`' javadoc becomes `/** A full armor set's bonuses on, every other set's off, as ArmorSets' player tick does ({@link BenchGear#applyEquipment}); with them a build's player modifiers (ArmorSets.syncBonuses runs Build.syncPlayer, under the player-kind ids Build.playerModifierId: the capped armour powers' health and speed), so the attackers, which never tick, have them. */`
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/test/BenchCompat.java && python -I -c "b=open('src/main/java/com/celestialascent/test/BenchCompat.java','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))"`
+Run: `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/test/BenchCompat.java && python -I -c "b=open('src/main/java/com/celestialascent/test/BenchCompat.java','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))"`
 Expected: two equal numbers (every line CRLF).
 
 - [ ] **Step 3: The checks in `AscensionBenchTests`**
@@ -19797,14 +19797,14 @@ and its javadoc becomes `/** The verdict on a tier's median against tier I: null
 
 - [ ] **Step 4: The suite's tests**
 
-Run: `./gradlew runGameTestServer -PtestOnly='^c2_bench_build:|:(tierbencharithmetic|tierpresetstagesthegear|titanrowsweartitangearfromtierii)$' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/sub.log 2>&1; grep "TestFilter\]\|required tests" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/sub.log`
+Run: `./gradlew runGameTestServer -PtestOnly='^c2_bench_build:|:(tierbencharithmetic|tierpresetstagesthegear|titanrowsweartitangearfromtierii)$' > <scratch>/c2/t22/sub.log 2>&1; grep "TestFilter\]\|required tests" <scratch>/c2/t22/sub.log`
 Expected: `[TestFilter] 4 of 2230 tests run` (2087 suite tests and 143 bench tests at the plan's counts; more if reviews added tests) and `All 4 required tests passed :)`.
 
 A failing `a bare hit at full health` or `the boss under 25 %` assertion means the A perks' `percent` differs from the plan's table on a bare hit (Tasks 11 and 14: Titan Heart, Edge; Task 10: Weak Spot; Task 14: Execution's boss share). Read which share is missing (`Build.percent` against `PerkValues`) and report NEEDS_CONTEXT. Do not change the expectation.
 
 - [ ] **Step 5: Mutation checks**
 
-Copy each file aside first (`cp FILE /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/keep_<name>`), make the change, run, copy back (R6):
+Copy each file aside first (`cp FILE <scratch>/c2/t22/keep_<name>`), make the change, run, copy back (R6):
 
 1. In `BenchCompat.buildGear`, delete `pieces.add(p.getMainHandItem());`. Run `-PtestOnly='^c2_bench_build:'`. Expected: FAIL, `1 celestialascent:titan_sword: the A perk of stages II to V: expected PerkChoices[ii=A, iii=A, iv=A, v=A] but was PerkChoices[ii=NONE, iii=NONE, iv=NONE, v=NONE]`. Restore.
 2. In `BenchCompat.buildSplitter`, map `"astral_seraph", "nebula_leviathan", "sun_herald"` to `"sun_herald"`. Run `^c2_bench_build:`. Expected: FAIL, `astral_seraph's splitter (decision K.2)`. Restore.
@@ -19828,10 +19828,10 @@ Commit nothing yet. Both runs are long, and a foreground call stops at 10 minute
 The tier run (one background command):
 
 ```bash
-S=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22; date +%T > $S/tier.time; ./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)' > $S/tier.log 2>&1; date +%T >> $S/tier.time
+S=<scratch>/c2/t22; date +%T > $S/tier.time; ./gradlew runGameTestServer -Pbench -PtestOnly='^bench_(tier_|fight_[a-z_]+_standard_1:)' > $S/tier.log 2>&1; date +%T >> $S/tier.time
 ```
 
-Then (foreground): `S=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22; grep "required tests\|TestFilter\]" $S/tier.log; grep -c "\[BenchTier\]" $S/tier.log; grep -c "\[BenchBuild\]" $S/tier.log`
+Then (foreground): `S=<scratch>/c2/t22; grep "required tests\|TestFilter\]" $S/tier.log; grep -c "\[BenchTier\]" $S/tier.log; grep -c "\[BenchBuild\]" $S/tier.log`
 
 Expected:
 - `[TestFilter] 66 of 2230 tests run`: 44 tier fights, 11 build fights and B1's 11 Standard solo fights. The 2230 is 2087 + 143 at the plan's counts; more if reviews added tests.
@@ -19841,13 +19841,13 @@ Expected:
 The B1 bench (one background command):
 
 ```bash
-S=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22; date +%T > $S/b1.time; ./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_' > $S/b1.log 2>&1; date +%T >> $S/b1.time
+S=<scratch>/c2/t22; date +%T > $S/b1.time; ./gradlew runGameTestServer -Pbench -PtestOnly='^bench_fight_' > $S/b1.log 2>&1; date +%T >> $S/b1.time
 ```
 
-Then (foreground): `grep "required tests\|TestFilter\]" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/b1.log`
+Then (foreground): `grep "required tests\|TestFilter\]" <scratch>/c2/t22/b1.log`
 Expected: `[TestFilter] 66 of 2230 tests run`, then `All 66 required tests passed :)`. It takes about 15 minutes; do not take it for hung before 30.
 
-To rerun the build fights alone (for a second look only, never to retune), in the background too: `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_tier_[a-z_]+_build:' > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/build_only.log 2>&1` (11 tests; without `-Pbench` the filter keeps no test and the run throws).
+To rerun the build fights alone (for a second look only, never to retune), in the background too: `./gradlew runGameTestServer -Pbench -PtestOnly='^bench_tier_[a-z_]+_build:' > <scratch>/c2/t22/build_only.log 2>&1` (11 tests; without `-Pbench` the filter keeps no test and the run throws).
 
 - [ ] **Step 8: The report, and the stop rule (decision K.5)**
 
@@ -19864,7 +19864,7 @@ import re
 import subprocess
 import sys
 
-S = pathlib.Path(r"C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\c2\t22")
+S = pathlib.Path(r"<scratch>\c2\t22")
 ROOT = pathlib.Path(r"C:\modwork\ca_feature\bosses2")
 BALANCE = ROOT / "docs/bosses2/BALANCE.md"
 BOSSES = ["frost_titan", "tide_titan", "storm_titan", "magma_titan", "sentinel_construct", "ender_colossus",
@@ -20143,14 +20143,14 @@ if __name__ == "__main__":
     main()
 ````
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/bench_report.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/tier.log /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/b1.log > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/report.txt; cat /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/report.txt`
+Run: `python -I <scratch>/c2/t22/bench_report.py <scratch>/c2/t22/tier.log <scratch>/c2/t22/b1.log > <scratch>/c2/t22/report.txt; cat <scratch>/c2/t22/report.txt`
 Expected: four tables of 11 rows each, no `PROBLEMS:` line, and the summary lines. A gearH that differs between a row's stage-only and build fights is a problem line (decision H.4).
 
 **The stop rule (decision K.5).** Stop here if `report.txt` has a `PROBLEMS:` line: a run that did not pass, a row whose stage-only fight misses the goal, the floor or the worst case at the cap, or a row whose build fight misses the goal or `BUILD_FLOOR`. Report BLOCKED to the coordinator with `report.txt` (every row's numbers), the failing rows, and each run's `[BenchMedian]` lines for those rows (`grep "\[BenchMedian\].*boss=<row>" tier.log`). Change no value. Never touch a boss value, and tune nothing before the coordinator decides. Do not commit. A row that crosses an edge between two runs of the same code is the bench's noise (C1's D.3): name it, but decide nothing on one run.
 
 - [ ] **Step 9: BALANCE**
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/bench_report.py /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/tier.log /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/b1.log --append | tail -1 && python -I -c "b=open('docs/bosses2/BALANCE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))" && grep -n "^### Tier bench with the reference build" docs/bosses2/BALANCE.md`
+Run: `python -I <scratch>/c2/t22/bench_report.py <scratch>/c2/t22/tier.log <scratch>/c2/t22/b1.log --append | tail -1 && python -I -c "b=open('docs/bosses2/BALANCE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))" && grep -n "^### Tier bench with the reference build" docs/bosses2/BALANCE.md`
 Expected: `appended the bench section`, two equal numbers, and one heading line (after the C2 section's other subsections). Read the new section once in full: every table has 11 rows, no cell is `-` or `?`, and the times are the runs' own.
 
 - [ ] **Step 10: Datagen and the full suite**
@@ -20158,7 +20158,7 @@ Expected: `appended the bench section`, two equal numbers, and one heading line 
 Run: `./gradlew runData && git status --short`
 Expected: ` M` for `BenchCompat.java`, `AscensionBenchTests.java` and `BALANCE.md`; nothing generated changed.
 
-Run the suite in the background (the Bash tool's `run_in_background`), and wait for its notification: it takes 9 to 10 minutes, and a foreground call stops at 10. The command: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/suite.log 2>&1`. Then: `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/suite.log`
+Run the suite in the background (the Bash tool's `run_in_background`), and wait for its notification: it takes 9 to 10 minutes, and a foreground call stops at 10. The command: `./gradlew runGameTestServer > <scratch>/c2/t22/suite.log 2>&1`. Then: `grep "required tests passed" <scratch>/c2/t22/suite.log`
 Expected: `All 2087 required tests passed :)`.
 
 - [ ] **Step 11: Encodings check** (header), with `t22`.
@@ -20183,7 +20183,7 @@ in BALANCE.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/test/BenchCompat.java src/main/java/com/celestialascent/test/AscensionBenchTests.java docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t22/msg.txt`
+Run: `git add src/main/java/com/celestialascent/test/BenchCompat.java src/main/java/com/celestialascent/test/AscensionBenchTests.java docs/bosses2/BALANCE.md && git commit -F <scratch>/c2/t22/msg.txt`
 
 - [ ] **Step 13: The report**
 
@@ -20232,7 +20232,7 @@ The frames this task adds all go in one method, `c2Rest()`, called once from `c2
 
 - [ ] **Step 1: What earlier tasks left in `c2Shots()`**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23 && grep -n "private static void c2Shots\|c2StationFrames(\|int c2From\|private static .* c2[A-Z][A-Za-z]*(" src/main/java/com/celestialascent/client/Showcase.java; grep -o '"\(hud_\)\?c2_[a-z0-9_]*"' src/main/java/com/celestialascent/client/Showcase.java | sort -u; ls /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/run_showcase.sh; grep -n "public static boolean alwaysStorm\|public static boolean doubleJump" src/main/java/com/celestialascent/evolution/socket/WeaponPowers.java src/main/java/com/celestialascent/evolution/perk/BootsPerks.java; grep -n "static final RecipeType<PowerId> TYPE\|RecipeType.create(.*\"sockets\"" src/main/java/com/celestialascent/compat/jei/SocketsCategory.java; grep -n 'anchor("evolution_perks")\|anchor("evolution_sockets")\|anchor("weapon_evolution")' src/main/java/com/celestialascent/guide/GuideChapters.java`
+Run: `mkdir -p <scratch>/c2/t23 && grep -n "private static void c2Shots\|c2StationFrames(\|int c2From\|private static .* c2[A-Z][A-Za-z]*(" src/main/java/com/celestialascent/client/Showcase.java; grep -o '"\(hud_\)\?c2_[a-z0-9_]*"' src/main/java/com/celestialascent/client/Showcase.java | sort -u; ls <scratch>/c2/t09/run_showcase.sh; grep -n "public static boolean alwaysStorm\|public static boolean doubleJump" src/main/java/com/celestialascent/evolution/socket/WeaponPowers.java src/main/java/com/celestialascent/evolution/perk/BootsPerks.java; grep -n "static final RecipeType<PowerId> TYPE\|RecipeType.create(.*\"sockets\"" src/main/java/com/celestialascent/compat/jei/SocketsCategory.java; grep -n 'anchor("evolution_perks")\|anchor("evolution_sockets")\|anchor("weapon_evolution")' src/main/java/com/celestialascent/guide/GuideChapters.java`
 
 Expected:
 - one `c2Shots`, one `c2From` and Task 9's `c2StationFrames` calls;
@@ -20272,7 +20272,7 @@ In `src/main/java/com/celestialascent/compat/jei/JeiShowcase.java` (Edit tool; C
     }
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/GuideScreen.java && python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/compat/jei/JeiShowcase.java && python -I -c "import sys; [print(f, open(f,'rb').read().count(b'\r\n'), open(f,'rb').read().count(b'\n')) for f in sys.argv[1:]]" src/main/java/com/celestialascent/client/GuideScreen.java src/main/java/com/celestialascent/compat/jei/JeiShowcase.java`
+Run: `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/GuideScreen.java && python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/compat/jei/JeiShowcase.java && python -I -c "import sys; [print(f, open(f,'rb').read().count(b'\r\n'), open(f,'rb').read().count(b'\n')) for f in sys.argv[1:]]" src/main/java/com/celestialascent/client/GuideScreen.java src/main/java/com/celestialascent/compat/jei/JeiShowcase.java`
 Expected: two equal numbers on each line (every line CRLF).
 
 - [ ] **Step 3: The frames**
@@ -20603,7 +20603,7 @@ In `src/main/java/com/celestialascent/client/Showcase.java` (Edit tool; CRLF, sh
     }
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java && python -I -c "b=open('src/main/java/com/celestialascent/client/Showcase.java','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))"`
+Run: `python -I <scratch>/c2/tools/to_crlf.py src/main/java/com/celestialascent/client/Showcase.java && python -I -c "b=open('src/main/java/com/celestialascent/client/Showcase.java','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))"`
 Expected: two equal numbers (every line CRLF).
 
 Notes for the implementer:
@@ -20614,13 +20614,13 @@ Notes for the implementer:
 
 - [ ] **Step 4: Compile and the suite**
 
-Run: `./gradlew compileJava > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23/compile.log 2>&1; grep -E "error:|BUILD" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23/compile.log | head`
+Run: `./gradlew compileJava > <scratch>/c2/t23/compile.log 2>&1; grep -E "error:|BUILD" <scratch>/c2/t23/compile.log | head`
 Expected: `BUILD SUCCESSFUL`.
 
 Run: `./gradlew runData && git status --short`
 Expected: ` M` for `Showcase.java`, `GuideScreen.java` and `JeiShowcase.java` only (nothing generated changed).
 
-Run the suite in the background (the Bash tool's `run_in_background`), and wait for its notification: it takes 9 to 10 minutes, and a foreground call stops at 10. The command: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23/suite.log 2>&1`. Then: `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23/suite.log`
+Run the suite in the background (the Bash tool's `run_in_background`), and wait for its notification: it takes 9 to 10 minutes, and a foreground call stops at 10. The command: `./gradlew runGameTestServer > <scratch>/c2/t23/suite.log 2>&1`. Then: `grep "required tests passed" <scratch>/c2/t23/suite.log`
 Expected: `All 2087 required tests passed :)`.
 
 - [ ] **Step 5: The runner, from Task 9's**
@@ -20628,8 +20628,8 @@ Expected: `All 2087 required tests passed :)`.
 Copy Task 9's runner. The copy keeps its lane `c2` and the lock, and changes only its folder (`t23`). It also takes the `hud_c2_*` shots, which Task 9's runner, made for `c2_station_*`, leaves out:
 
 ```bash
-sed -e 's#scratchpad/c2/t09#scratchpad/c2/t23#' -e 's#run/screenshots/ca_c2_\*\.png#run/screenshots/ca_c2_*.png run/screenshots/ca_hud_c2_*.png#' /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t09/run_showcase.sh > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23/run_showcase.sh
-grep -n "^S=\|ca_hud_c2\|wait c2\|release c2" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23/run_showcase.sh
+sed -e 's#scratchpad/c2/t09#scratchpad/c2/t23#' -e 's#run/screenshots/ca_c2_\*\.png#run/screenshots/ca_c2_*.png run/screenshots/ca_hud_c2_*.png#' <scratch>/c2/t09/run_showcase.sh > <scratch>/c2/t23/run_showcase.sh
+grep -n "^S=\|ca_hud_c2\|wait c2\|release c2" <scratch>/c2/t23/run_showcase.sh
 ```
 
 Expected:
@@ -20641,7 +20641,7 @@ If Task 9's runner has changed since (a review), check that the copy still diffe
 
 - [ ] **Step 6: The whole C2 run, through the lock**
 
-Run in the background (Bash tool `run_in_background`): `bash /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23/run_showcase.sh '(hud_)?c2_.*' full`
+Run in the background (Bash tool `run_in_background`): `bash <scratch>/c2/t23/run_showcase.sh '(hud_)?c2_.*' full`
 Expected when it ends: `client exit 0` in `S2\t23\lock.log`, after about 6 to 9 minutes once the lock is held, and the shots in `S2\t23\shots_full\`. The count:
 - **this task's 35 frames:**
   - `c2_hunters_sight` and `hud_c2_second_skin`;
@@ -20662,7 +20662,7 @@ Check the folder against the frame names of Step 1 and this list, and report the
 
 - [ ] **Step 7: The Codex counts, then every shot**
 
-The Codex counts. Run: `grep "\[Showcase\] c2 c2_codex" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23/client_full.log`
+The Codex counts. Run: `grep "\[Showcase\] c2 c2_codex" <scratch>/c2/t23/client_full.log`
 Each line reads `c2_codex_<section>[_de][_next[_k]]: codex <chapter> <spread>/<spreads> (<language>)`.
 - In each language the perks section's frames run from its anchor's spread to the spread before the sockets anchor's.
 - The sockets section's frames run from its anchor's spread to the evolution chapter's last.
@@ -20677,7 +20677,7 @@ Look at every shot of this task yourself (LANE-GUIDE §7). A frame that misses i
   - two "◆" in the Sentinel Construct's colour with its name and power line, both marked over the cap.
 
   `c2_tooltip_splitter`: C1's two splitter lines, then the Frost Titan's armour and weapon powers.
-- `c2_hunters_sight`: the husk 12 blocks ahead with a white outline (the glow only the wearer sees). Then grep the client log for mixin errors, as Task 13 does: `grep -n -E "Mixin apply failed|InvalidInjectionException|celestialascent.mixins.json" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23/client_full.log | head`. Expected: no `Mixin apply failed` and no `InvalidInjectionException` line (a line that only names the config is its loading). A missing outline or a mixin error is Task 10's (or Task 13's) defect: report it with the log lines.
+- `c2_hunters_sight`: the husk 12 blocks ahead with a white outline (the glow only the wearer sees). Then grep the client log for mixin errors, as Task 13 does: `grep -n -E "Mixin apply failed|InvalidInjectionException|celestialascent.mixins.json" <scratch>/c2/t23/client_full.log | head`. Expected: no `Mixin apply failed` and no `InvalidInjectionException` line (a line that only names the config is its loading). A missing outline or a mixin error is Task 10's (or Task 13's) defect: report it with the log lines.
 - `hud_c2_second_skin`: two yellow hearts (4 absorption) over the health bar.
 - `hud_c2_perk_effects`: the Bleeding and Armor Broken icons with their names beside the inventory.
 - `c2_double_jump`: the player well above a single jump's height (Spring's 2.25 blocks), in the air.
@@ -20729,7 +20729,7 @@ print(f"{len(shots)} shots on {sheets} sheet(s): {prefix}_1.png to {prefix}_{she
 Gather the final frames in one folder: the full run's, replaced by any rerun's. Then make the sheets:
 
 ```bash
-S=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23
+S=<scratch>/c2/t23
 mkdir -p $S/final && cp $S/shots_full/*.png $S/final/ && for d in $S/shots_*; do [ "$d" != "$S/shots_full" ] && cp $d/*.png $S/final/ 2>/dev/null; done
 python -I $S/sheet.py $S/final $S/sheet
 ```
@@ -20818,7 +20818,7 @@ open spread for the log; JeiShowcase opens the Sockets category.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/client/GuideScreen.java src/main/java/com/celestialascent/compat/jei/JeiShowcase.java && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t23/msg.txt`
+Run: `git add src/main/java/com/celestialascent/client/Showcase.java src/main/java/com/celestialascent/client/GuideScreen.java src/main/java/com/celestialascent/compat/jei/JeiShowcase.java && git commit -F <scratch>/c2/t23/msg.txt`
 
 - [ ] **Step 12: The report**
 
@@ -20855,7 +20855,7 @@ Task 25 adds "Runs". Every entry goes in through Task 1's `balance_add.py`. LANE
 
 - [ ] **Step 1: The base**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24 && git status --short && grep -n "^## C2: Builds\|^### " docs/bosses2/BALANCE.md | awk -F: '$1 > 4866' && grep -n "^### 3.17\|^## 4. Hard rules\|^25\. \|(25)$\|Hard rules\](#4-hard-rules)" docs/bosses2/LANE-GUIDE.md`
+Run: `mkdir -p <scratch>/c2/t24 && git status --short && grep -n "^## C2: Builds\|^### " docs/bosses2/BALANCE.md | awk -F: '$1 > 4866' && grep -n "^### 3.17\|^## 4. Hard rules\|^25\. \|(25)$\|Hard rules\](#4-hard-rules)" docs/bosses2/LANE-GUIDE.md`
 Expected:
 - an empty status;
 - in BALANCE, after line 4866, `## C2: Builds (Evolution 2.0, part two)` followed by `### Anchors at the start of C2`, `### Changed for existing gear`, `### Decisions taken where the spec was silent`, `### Checked and left as it is` and `### Tier bench with the reference build (C2 Task 22)`, in that order and nothing after;
@@ -20877,7 +20877,7 @@ import re
 import subprocess
 import sys
 
-S2 = pathlib.Path(r"C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\c2")
+S2 = pathlib.Path(r"<scratch>\c2")
 BALANCE = pathlib.Path(r"C:\modwork\ca_feature\bosses2\docs\bosses2\BALANCE.md")
 HEADING = "### Changed for existing gear"
 PLACEHOLDER = ("The tasks add their lines here as they land (crafting repair, the coin format, the pylon, boss pushes on a Bulwark or "
@@ -20951,7 +20951,7 @@ if __name__ == "__main__":
     main()
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/changed.py`
+Run: `python -I <scratch>/c2/t24/changed.py`
 Expected: a `missing:` line for each change no entry names yet, then `<k> of 10 changes have an entry`. Tasks 2 and 3 wrote some of them: crafting repair with the anvil, the coin amounts, the pylon.
 
 A `stale:` line is an entry that still says the grindstone repairs or merges as before. Task 2's entry says it no longer does, but a review may have changed it. Correct such an entry from `BuildGuards.grindstone` and `anvil` with the Edit tool (CRLF kept), stating exactly when each refuses.
@@ -20960,7 +20960,7 @@ Read the subsection: `sed -n "/^### Changed for existing gear/,/^### Decisions/p
 - A change reported missing may be there in other words: then delete its pair from `CHANGES` and rerun.
 - A pair whose entry says something the code no longer does (a review changed it) gets corrected from the code before it goes in. Read `BuildGuards.grindstone` and `anvil` and state exactly when each refuses.
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/changed.py --add && python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/changed.py`
+Run: `python -I <scratch>/c2/t24/changed.py --add && python -I <scratch>/c2/t24/changed.py`
 Expected: `intro replaced`, one `added 1 lines under ### Changed for existing gear` per missing change, then no `stale:` line and `10 of 10 changes have an entry`.
 
 - [ ] **Step 3: The decisions numbered in order**
@@ -21002,7 +21002,7 @@ BALANCE.write_bytes((text[:head] + "\r\n".join(lines) + text[end:]).encode("utf-
 print(f"{n} decisions, numbered 1 to {n}")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/renumber.py`
+Run: `python -I <scratch>/c2/t24/renumber.py`
 Expected: a line per renumbered entry, then `<n> decisions, numbered 1 to <n>`, with n = 13 plus one per `- **` entry (about 26). Read the subsection once: every `  - *...*` sub-item must still sit under its entry. If an entry quotes another by number ("decision 14 above"), correct that reference by hand to the new number.
 
 - [ ] **Step 4: The tests table**
@@ -21072,7 +21072,7 @@ print()
 print("- **Changed, of other parts:** " + ", ".join(f"`{n}`" for n in names) + ".")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/tests_table.py > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/tests.txt; cat /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/tests.txt`
+Run: `python -I <scratch>/c2/t24/tests_table.py > <scratch>/c2/t24/tests.txt; cat <scratch>/c2/t24/tests.txt`
 Expected: one row per C2 test class, no `?` in a Task cell (a `?` is a batch outside the plan's table: give it its task by hand), then `121 new tests: the suite went from 1966 to 2087.` (more if a review added tests: the number the last full suite passed). Then the changed classes of earlier parts (among them `AscendantTextTests`, `TrialMenuTests`, `AscensionBenchTests`, `BuildTestKit` is new and not listed). The total must equal the last suite's count minus 1966. If it does not, a C2 test sits in a batch the regex missed: find it (`grep -n "@GameTest" FILE`) and add its pattern.
 
 Edit `tests.txt` (the Write or Edit tool): after the "Changed, of other parts" line's last class, add the reason each changed, one short clause each. Read them from the tasks' "Files" lists and `git log --oneline 44ba2ecc..HEAD -- <file>`. Example: `` `AscendantTextTests` (the socket and JEI keys of the First Ascendant, 66 → <n>) ``.
@@ -21215,7 +21215,7 @@ import pathlib
 import subprocess
 import sys
 
-S2 = pathlib.Path(r"C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\c2")
+S2 = pathlib.Path(r"<scratch>\c2")
 BALANCE = pathlib.Path(r"C:\modwork\ca_feature\bosses2\docs\bosses2\BALANCE.md")
 PARTS = [("### The coordinator's answers and decisions", "answers.txt"), ("### What C2 built", "built.txt"), ("### Tests", "tests.txt"),
          ("### Notes for D and E", "notes.txt"), ("### Known limits", "limits.txt")]
@@ -21232,7 +21232,7 @@ for heading, entry in PARTS:
 print("five subsections added")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/sections.py && python -I -c "b=open('docs/bosses2/BALANCE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))" && grep -n "^### " docs/bosses2/BALANCE.md | awk -F: '$1 > 4866'`
+Run: `python -I <scratch>/c2/t24/sections.py && python -I -c "b=open('docs/bosses2/BALANCE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))" && grep -n "^### " docs/bosses2/BALANCE.md | awk -F: '$1 > 4866'`
 Expected:
 - five `added <n> lines under ### ...` lines, then `five subsections added`;
 - two equal numbers;
@@ -21354,7 +21354,7 @@ print("LANE-GUIDE: 3.18, rules 26 to 33, the count")
 
 Check before running: `grep -n "reaches every Ascendant wearer\.\|^## 4\. Hard rules\|^---$" docs/bosses2/LANE-GUIDE.md | head` shows rule 25's last line and the `---` right before `## 4. Hard rules`. If §3.17 or rule 25 changed since `44ba2ecc` (a C2 task's review), adjust the anchors and say so.
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/lane.py && python -I -c "b=open('docs/bosses2/LANE-GUIDE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))" && grep -n "^### 3.18\|^2[6-9]\. \|^3[0-3]\. \|(33)$" docs/bosses2/LANE-GUIDE.md`
+Run: `python -I <scratch>/c2/t24/lane.py && python -I -c "b=open('docs/bosses2/LANE-GUIDE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))" && grep -n "^### 3.18\|^2[6-9]\. \|^3[0-3]\. \|(33)$" docs/bosses2/LANE-GUIDE.md`
 Expected: `LANE-GUIDE: 3.18, rules 26 to 33, the count`, two equal numbers, and the heading, the eight rules in order and the contents line.
 
 Check that every rule's facts hold in the code. Run: `grep -n "public static Vec3 pull\|public static Vec3 knockback" src/main/java/com/celestialascent/boss/SafePush.java; grep -n "public static ResourceLocation playerModifierId\|public static boolean isPlayerModifier" src/main/java/com/celestialascent/evolution/build/Build.java; grep -n "SafePush.pull" src/main/java/com/celestialascent/ascendant/finale/GiantMoves.java src/main/java/com/celestialascent/ascendant/realm/VoidRealm.java src/main/java/com/celestialascent/abyss/VoidSovereign.java; grep -n 'registrar("9")' src/main/java/com/celestialascent/core/Net.java; grep -o '[A-Za-z]*Mixin"' src/main/resources/celestialascent.mixins.json`
@@ -21362,7 +21362,7 @@ Expected: `pull` and `knockback` defined; `playerModifierId` and `isPlayerModifi
 
 - [ ] **Step 8: The suite and the tree; Encodings check** (header), with `t24`.
 
-Run the suite in the background (the Bash tool's `run_in_background`), and wait for its notification: it takes 9 to 10 minutes, and a foreground call stops at 10. The command: `./gradlew runGameTestServer > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/suite.log 2>&1`. Then: `grep "required tests passed" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/suite.log && git status --short`
+Run the suite in the background (the Bash tool's `run_in_background`), and wait for its notification: it takes 9 to 10 minutes, and a foreground call stops at 10. The command: `./gradlew runGameTestServer > <scratch>/c2/t24/suite.log 2>&1`. Then: `grep "required tests passed" <scratch>/c2/t24/suite.log && git status --short`
 Expected: `All 2087 required tests passed :)`; ` M docs/bosses2/BALANCE.md`, ` M docs/bosses2/LANE-GUIDE.md`.
 
 - [ ] **Step 9: Commit**
@@ -21385,7 +21385,7 @@ modifier ids, the bench's four files.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t24/msg.txt`
+Run: `git add docs/bosses2/BALANCE.md docs/bosses2/LANE-GUIDE.md && git commit -F <scratch>/c2/t24/msg.txt`
 
 - [ ] **Step 10: The report**
 
@@ -21408,7 +21408,7 @@ The SHA; which "Changed for existing gear" entries were added and which were the
 
 - [ ] **Step 1: The base**
 
-Run: `mkdir -p /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25 && git status --short && git log --oneline -3 && grep -n "^### " docs/bosses2/BALANCE.md | tail -6`
+Run: `mkdir -p <scratch>/c2/t25 && git status --short && git log --oneline -3 && grep -n "^### " docs/bosses2/BALANCE.md | tail -6`
 Expected: an empty status; HEAD is Task 24's commit (or a review fix after it); the C2 section ends with `### Known limits`, and there is no `### Runs` in it yet.
 
 - [ ] **Step 2: Three full suite runs in a row**
@@ -21416,7 +21416,7 @@ Expected: an empty status; HEAD is Task 24's commit (or a review fix after it); 
 The three runs take about 30 minutes, and a foreground call stops at 10. Start the whole block below as one background command (the Bash tool's `run_in_background`), with its logs to files. Wait for its notification, then read `suite_times.txt`.
 
 ```bash
-S=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25
+S=<scratch>/c2/t25
 : > $S/suite_times.txt
 for n in 1 2 3; do
   start=$(date +%s)
@@ -21441,15 +21441,15 @@ The known flakes (`trackinglaserruns`, `afailedtestcleansupafteritself`) count t
 
 - [ ] **Step 3: runData**
 
-Run: `./gradlew runData > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25/rundata.log 2>&1; grep "BUILD" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25/rundata.log; git status --short`
+Run: `./gradlew runData > <scratch>/c2/t25/rundata.log 2>&1; grep "BUILD" <scratch>/c2/t25/rundata.log; git status --short`
 Expected: `BUILD SUCCESSFUL` and an empty status.
 
 - [ ] **Step 4: Encodings over everything C2 changed**
 
 ```bash
-S=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25
+S=<scratch>/c2/t25
 git diff --name-only 44ba2ecc HEAD > $S/files.txt
-python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/tools/encodings.py $S/files.txt > $S/encodings.log 2>&1; tail -3 $S/encodings.log
+python -I <scratch>/c2/tools/encodings.py $S/files.txt > $S/encodings.log 2>&1; tail -3 $S/encodings.log
 git diff 44ba2ecc HEAD -- gradle.properties | wc -l
 ```
 
@@ -21460,7 +21460,7 @@ Expected: `<n> text files: strict UTF-8, no BOM, no U+FFFD, no mixed line ending
 The byte proof, chained (LANE-GUIDE §3.17's art toolkit). `regen_all.sh` runs C1's 16 generators, Task 9's `gen_station_tabs.py` and Task 14's `gen_effects.py`, which also draws Task 15's icon. Then the two validators C1's closing ran:
 
 ```bash
-S=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25
+S=<scratch>/c2/t25
 python -I tools/art/proof/hashes.py $S/hash_before.sha > $S/hash_before.log 2>&1
 bash tools/art/proof/regen_all.sh > $S/regen.log 2>&1 && ./gradlew runData > $S/rundata_art.log 2>&1 && python -I tools/art/proof/hashes.py $S/hash_after.sha > $S/hash_after.log 2>&1
 diff $S/hash_before.sha $S/hash_after.sha > $S/hash_diff.txt; wc -c < $S/hash_diff.txt
@@ -21482,7 +21482,7 @@ A changed hash is a finding: a generator or runData no longer reproduces a commi
 The stage proof and the plane scan (C2 changes no armour art, so all five sets still match C1's pre-art bases):
 
 ```bash
-S=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25
+S=<scratch>/c2/t25
 python -I tools/art/armor/stage_proof.py titan=e1b91112 imperial=ecc9c807 stellar=242f5be5 void=300d8710 ascendant=84fe8330 > $S/stage_proof.log 2>&1; tail -1 $S/stage_proof.log
 python -I tools/art/armor/plane_scan.py > $S/plane_scan.log 2>&1; echo "rc=$?"; grep "plane faces-pairs checked" $S/plane_scan.log; tail -1 $S/plane_scan.log
 git diff --name-only 44ba2ecc HEAD -- src/main/resources/assets/celestialascent
@@ -21498,7 +21498,7 @@ Any other path is a finding: report it.
 - [ ] **Step 6: The commit list**
 
 ```bash
-S=/c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25
+S=<scratch>/c2/t25
 git log --oneline 44ba2ecc..HEAD > $S/commits.txt; wc -l < $S/commits.txt
 git log --reverse --format=%s 44ba2ecc..HEAD | head -1
 git log --format=%s 44ba2ecc..HEAD | grep -c "^C2 Task [0-9]*: "
@@ -21518,7 +21518,7 @@ A commit without the trailer, or with another one, is a finding. Never amend: re
 - [ ] **Step 7: preview15**
 
 ```bash
-./gradlew jar -Pmod_version=2.0.0-preview15 > /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25/jar.log 2>&1; grep "BUILD" /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25/jar.log
+./gradlew jar -Pmod_version=2.0.0-preview15 > <scratch>/c2/t25/jar.log 2>&1; grep "BUILD" <scratch>/c2/t25/jar.log
 unzip -p build/libs/celestialascent-2.0.0-preview15.jar META-INF/neoforge.mods.toml | grep -n '^version\|celestialascent.mixins.json'
 unzip -l build/libs/celestialascent-2.0.0-preview15.jar | grep -c "celestialascent.mixins.json\|com/celestialascent/mixin/"
 ```
@@ -21581,7 +21581,7 @@ import pathlib
 import re
 import subprocess
 
-S = pathlib.Path(r"C:\Users\thesk\AppData\Local\Temp\claude\60eb67a2ef544695\5ce1c9a8-253e-414c-a81f-e4fc326e3965\scratchpad\c2\t25")
+S = pathlib.Path(r"<scratch>\c2\t25")
 ROOT = pathlib.Path(r"C:\modwork\ca_feature\bosses2")
 BALANCE = ROOT / "docs/bosses2/BALANCE.md"
 JAR = ROOT / "build/libs/celestialascent-2.0.0-preview15.jar"
@@ -21639,7 +21639,7 @@ BALANCE.write_bytes(data + section.replace("\r\n", "\n").replace("\n", "\r\n").e
 print("appended Runs:", count, "tests,", ", ".join(mins), "min;", after, "commits after the plan commit")
 ```
 
-Run: `python -I /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25/runs.py && python -I -c "b=open('docs/bosses2/BALANCE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))" && tail -n 8 docs/bosses2/BALANCE.md`
+Run: `python -I <scratch>/c2/t25/runs.py && python -I -c "b=open('docs/bosses2/BALANCE.md','rb').read(); print(b.count(b'\r\n'), b.count(b'\n'))" && tail -n 8 docs/bosses2/BALANCE.md`
 Expected: `appended Runs: 2087 tests, <a>, <b>, <c> min; <k> commits after the plan commit`, two equal numbers, and the new subsection at the file's end. An assertion error names the step that did not pass: go back to it.
 
 - [ ] **Step 10: The tree; Encodings check** (header), with `t25`.
@@ -21663,7 +21663,7 @@ the preview folder with its German notes.
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ```
 
-Run: `git add docs/bosses2/BALANCE.md && git commit -F /c/Users/thesk/AppData/Local/Temp/claude/60eb67a2ef544695/5ce1c9a8-253e-414c-a81f-e4fc326e3965/scratchpad/c2/t25/msg.txt && git log --format=%B -1 | tail -1`
+Run: `git add docs/bosses2/BALANCE.md && git commit -F <scratch>/c2/t25/msg.txt && git log --format=%B -1 | tail -1`
 Expected: the commit, and its last line the trailer.
 
 - [ ] **Step 12: The report**

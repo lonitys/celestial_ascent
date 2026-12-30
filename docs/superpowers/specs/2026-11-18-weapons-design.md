@@ -103,7 +103,7 @@ The "resonance full" message, tooltip lines and JEI evolution pages work as they
 - "Element" means a titan weapon of that element.
 - Ascendant weapons get ×1.25 against every boss, and nothing resists them.
 - Only the main-hand weapon counts.
-- Arrows and other projectiles don't count.
+- Arrows and other projectiles don't count. (Since 2.0 an arrow of a Celestial bow or crossbow does, for the weapon it was shot from: `2026-12-27-arsenal-d1-ranged-design.md` §2.3.)
 
 **Where the weaknesses are shown:**
 - in each boss's Codex section;
