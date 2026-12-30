@@ -154,6 +154,8 @@ public final class Showcase {
         }
         if (ONLY.startsWith("d2_")) { // the swords, battleaxes and multitools (d2_*) likewise
             MeleeShowcase.build();
+            if (STEPS.stream().noneMatch(s -> s.shot() != null && s.shot().matches(ONLY))) STEPS.clear();
+            MeleeGallery.build();
             return;
         }
         String stage = "fill -24 199 -12 24 199 24 minecraft:smooth_quartz";
@@ -294,10 +296,11 @@ public final class Showcase {
             STEPS.subList(c2From, STEPS.size()).clear();
         }
         ArrowShowcase.build(); // the bows' and crossbows' abilities (d1_ender_*)
-        if (ONLY.isEmpty()) { // the bows and crossbows (d1_*) and their frames for the gallery, and the other weapons (d2_*)
+        if (ONLY.isEmpty()) { // the bows and crossbows (d1_*) and the other weapons (d2_*), each with their frames for the gallery
             RangedShowcase.build(false);
             RangedGallery.build();
             MeleeShowcase.build();
+            MeleeGallery.build();
         }
         FxShowcase.build(); // Fx 2.0: the real effects gallery (fx_gallery_*)
         // Evolution: each boss in its three stages side by side (stage textures, growth)
