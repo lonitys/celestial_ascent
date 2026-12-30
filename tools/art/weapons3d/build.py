@@ -51,6 +51,8 @@ def save(im, *path):
 def weapon(name, kind, spec, stage):
     """Writes one weapon at one stage; returns its sheet and its icons."""
     sheet = K.Sheet({s: spec["make"](stage, s) for s in spec["states"]}, spec["shaders"], up=spec["up"])
+    if spec.get("flush"):
+        sheet.flush()
     counts = K.check(sheet, f"{name}_{kind} {stage}", stage)
     display = spec["display"](stage)
     texture = f"celestialascent:item/weapon3d/{name}_{kind}_{stage}"

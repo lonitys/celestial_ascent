@@ -304,6 +304,42 @@ class Sheet:
         drawn = {self.place(e, f)[0] for parts in self.states.values() for e in parts for f, _ in e.faces()}
         self.master = {k: v for k, v in self.master.items() if k in drawn}
 
+    def flush(self, hair=0.05, deep=4):
+        """For parts that meet at an angle: they differ a hair in thickness, or their broad sides would share a plane, and the end
+        face of the thicker one shows along the joint as a bright thread. Leaves out such faces of the body: whole inside other
+        parts but for a rim of at most ``hair``, under which the neighbour reaches ``deep`` times as far as the rim is high, so that
+        nobody looks through (but for a third of a unit: on the outside of a bend two parts only touch). The texture stays as it
+        is. A weapon asks for it (``flush`` in its KINDS) once it has been looked at from all sides."""
+        for st, parts in self.states.items():
+            solid = [b for b in self.boxes[st] if min(b[4] - b[3]) > 0.05 and not b[0].params.get("open") and not b[0].light]
+            for e in (e for e in parts if not e.light):
+                for f, c in list(e.faces()):
+                    size = np.array([np.linalg.norm(c[3] - c[0]), np.linalg.norm(c[1] - c[0])])
+                    grid = np.meshgrid(*(np.linspace(0.01, 0.99, max(9, int(v / 0.08) + 1)) for v in size))
+                    at = np.stack([g.ravel() for g in grid], 1)
+
+                    def inside(at, depth=0.0):
+                        p = e.world(c[0] + at[:, :1] * (c[3] - c[0]) + at[:, 1:] * (c[1] - c[0]) + np.array(NORMALS[f]) * (0.03 - depth))
+                        hit = np.zeros(len(p), bool)
+                        for o, _, inv, lo, hi, _, _ in solid:
+                            if o is not e:
+                                q = p @ inv[:3, :3].T + inv[:3, 3]
+                                hit |= np.all((q > lo) & (q < hi), axis=1)
+                        return hit
+
+                    left, shallow = np.nonzero(~inside(at))[0], 0
+                    if len(left) == len(at):
+                        continue
+                    for step in (0.6 * hair, hair):
+                        for way in ((1, 0), (0, 1), (1, 1)):          # from the rim toward the middle of the face
+                            near = at[left] + np.clip(0.5 - at[left], -step / size, step / size) * way
+                            hit = inside(near)
+                            thin = at[left[hit]][~inside(near[hit], 0.03 + deep * step)]
+                            shallow = max([shallow] + [len(np.unique(thin[:, 1 - k])) for k in (0, 1) if way[k]])
+                            left = left[~hit]
+                    if not len(left) and shallow * 0.08 < 0.33:
+                        e.drop.add(f)
+
     def _pack(self):
         """Places every face (and its overlay's) on the texture: tallest first, each as high up as it fits."""
         want = []
@@ -900,13 +936,14 @@ def held(quads, display, w=480, h=270, t=0.0, left=False, **kw):
     return render(quads, m, w, h, focal=h / 2 / math.tan(FOV / 2 * RAD), **kw)
 
 
-def point(P, tip, deg, length, w, z, mat, name, fine=None, **kw):
+def point(P, tip, deg, length, w, z, mat, name, fine=None, square=0.6, **kw):
     """The point of a blade in the x-y plane, its ``tip`` toward ``deg`` (a multiple of 90): two slats of the width ``w`` whose
     outer edges run back 22.5 degrees to either side, ``length`` from where they would meet, and a square on its corner before
     them. ``fine``: a narrower pair of slats of that width before the first, for a sharper point. ``z`` = (from, to); the second slat of
     a pair shows the first one's texels, and each part is a hair thinner than the last. The slats grow outward, so their light
-    lies on the edge. The square has two such edges, +X and +Y in its own frame (``corner``). What lies between the slats is for
-    the blade's ridge. Returns half the width at their ends."""
+    lies on the edge. The square has two such edges, +X and +Y in its own frame (``corner``); half its diagonal is ``square`` widths
+    of the slats behind it, at sin 22.5 its corners lie on their edges and stand out nowhere. What lies between the slats is for the
+    blade's ridge. Returns half the width at their ends."""
     way = lambda g: turn("z", g) @ np.array([0.0, 1, 0])
     k = 22.5 * RAD
     last = fine or w
@@ -920,7 +957,7 @@ def point(P, tip, deg, length, w, z, mat, name, fine=None, **kw):
             slat(P, root, deg + 180 + 22.5 * s, (width, end), (0, width) if s > 0 else (-width, 0), (z[0] + t, z[1] - t), mat,
                  grow=(1 - a, out if a else -out), name=name + part + " b" * (s < 0), twin=None if s > 0 else (name + part, (1 - a,)), **kw)
             t += 0.04
-    r = 0.6 * last
+    r = square * last
     c = np.array([tip[0], tip[1], (z[0] + z[1]) / 2]) - way(deg) * r
     P.mid(c, (r * math.sqrt(2), r * math.sqrt(2), z[1] - z[0] - 2 * t), mat, ang=45, name=name + " tip", grow=(1, 1), corner=True,
           **{**kw, "rise": (0.5, 1)})
