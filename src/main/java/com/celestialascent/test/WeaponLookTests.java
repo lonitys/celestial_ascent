@@ -49,61 +49,11 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 
-/**
- * The weapons' look at every stage: the 3D models of every kind, their icons and the bows' and crossbows' draws, and the
- * sprites of the weapons that have no 3D look yet ({@link #FLAT}).
- */
+/** The weapons' look at every stage: the 3D models of every kind, their icons and the bows' and crossbows' draws. */
 @GameTestHolder(CelestialAscent.MODID)
 @PrefixGameTestTemplate(false)
 public final class WeaponLookTests {
     private WeaponLookTests() {}
-
-    /**
-     * The melee weapons and tools that have no 3D look yet and show a flat sprite, all of them: a set that is drawn leaves this
-     * list, and any other weapon without its models fails the test below.
-     */
-    static final Set<String> FLAT = Set.of();
-
-    /**
-     * Every one of the {@link #FLAT} weapons and tools has a 16 by 16 sprite for each of the five stages, and its item model
-     * overrides stage 2, 3, 4 and 5 in that order (the last match wins), each with its stage's model, which draws that stage's
-     * own sprite and nothing else; stage I is the base model's. Stages IV and V each add something: a weapon's look differs from
-     * the stage before.
-     */
-    @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
-    public static void everyFlatWeaponHasItsFiveSprites(GameTestHelper h) {
-        List<String> problems = new ArrayList<>();
-        Set<String> weapons = new TreeSet<>();
-        for (Item item : Weapons.all()) {
-            String id = BuiltInRegistries.ITEM.getKey(item).getPath();
-            if (!FLAT.contains(id)) continue;
-            JsonObject model = json(h, ArmorLookTests.ASSETS + "models/item/" + id + ".json");
-            List<Integer> stages = new ArrayList<>();
-            for (JsonElement o : model.getAsJsonArray("overrides")) {
-                JsonObject ov = o.getAsJsonObject();
-                int st = ov.getAsJsonObject("predicate").get(CelestialAscent.MODID + ":stage").getAsInt();
-                stages.add(st);
-                if (!ov.get("model").getAsString().equals(CelestialAscent.MODID + ":item/" + id + "_stage" + st)) problems.add(id + ": stage " + st + "'s model");
-            }
-            if (!stages.equals(List.of(2, 3, 4, 5))) problems.add(id + ": overrides " + stages);
-            for (int st = 1; st <= 5; st++) {
-                JsonObject textures = (st == 1 ? model : json(h, ArmorLookTests.ASSETS + "models/item/" + id + "_stage" + st + ".json"))
-                        .getAsJsonObject("textures");
-                String layer0 = texture(textures, "layer0"), layer1 = texture(textures, "layer1");
-                if (!SPRITES.concat(id + "_" + st).equals(layer0)) problems.add(id + " at stage " + st + ": layer0 is " + layer0);
-                if (layer1 != null) problems.add(id + " at stage " + st + ": layer1 is " + layer1);
-                BufferedImage im = ArmorLookTests.png(h, ArmorLookTests.ASSETS + "textures/item/weapons/" + id + "_" + st + ".png");
-                if (im.getWidth() != 16 || im.getHeight() != 16) problems.add(id + "_" + st + ": not 16 by 16");
-            }
-            for (int st = 4; st <= 5; st++) {
-                if (Arrays.equals(look(h, id, st - 1, false), look(h, id, st, false))) problems.add(id + ": stage " + st + " looks like stage " + (st - 1));
-            }
-            weapons.add(id);
-        }
-        CoreTests.eq(h, List.of(), problems, "the flat weapons' sprites and models");
-        CoreTests.eq(h, new TreeSet<>(FLAT), weapons, "the flat weapons");
-        h.succeed();
-    }
 
     /** What a weapon is seen doing: its geometry's name for it, and the item properties at that moment. */
     private record Shown(String state, float pulling, float pull, float charged) {}
@@ -130,8 +80,7 @@ public final class WeaponLookTests {
      * look: the last of its model's overrides that fits, as the game picks it. A look is the 3D geometry of its stage and
      * draw, with what glows on it drawn without shade, and in the inventory the stage's 32 by 32 icon (a loaded crossbow's
      * shows its bolt). An icon has a gem layer if the weapon takes an element, and only then. Each stage's icon differs from
-     * the stage before, and a loaded crossbow's from the unloaded one's. Only a melee weapon may have no geometry, and it is one of
-     * the {@link #FLAT} ones then.
+     * the stage before, and a loaded crossbow's from the unloaded one's.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
     public static void everyWeaponShowsItsStageAndDraw(GameTestHelper h) {
@@ -141,9 +90,6 @@ public final class WeaponLookTests {
             WeaponKind kind = ((CelestialWeapon) item).kind();
             weapons++;
             String id = BuiltInRegistries.ITEM.getKey(item).getPath();
-            boolean flat = !Files.exists(assets("models", "item", "weapon3d", id));
-            if (!kind.ranged() && flat != FLAT.contains(id)) problems.add(id + (flat ? " has no 3D look" : " has a 3D look and is still one of the flat weapons"));
-            if (flat && !kind.ranged()) continue;
             JsonObject model = json(h, ArmorLookTests.ASSETS + "models/item/" + id + ".json");
             if (!model.has("overrides")) {
                 problems.add(id + ": one look for all its stages and draws");
@@ -208,11 +154,10 @@ public final class WeaponLookTests {
 
     /**
      * Every geometry file of a 3D weapon (whatever lies in models/item/weapon3d) is one the game can load and keeps to the
-     * budget. Every bow and crossbow has them all: each stage, each draw, and for each what glows on it, none of them empty; so has
-     * any other weapon that has one. A tinted face has the index the game tints (1), and there are some on every weapon that takes
-     * an element, on no other. All files of a stage have the same pose for each view, and draw with that stage's own texture, 128
-     * by 128 with something on it. Each draw's shape (body and glow together) differs from the draw before, and from the same draw
-     * a stage before.
+     * budget. Every weapon has them all: each stage, each draw, and for each what glows on it, none of them empty. A tinted face
+     * has the index the game tints (1), and there are some on every weapon that takes an element, on no other. All files of a
+     * stage have the same pose for each view, and draw with that stage's own texture, 128 by 128 with something on it. Each
+     * draw's shape (body and glow together) differs from the draw before, and from the same draw a stage before.
      */
     @GameTest(template = CoreTests.FLOOR, batch = ArmorLookTests.LOOK)
     public static void everyWeaponGeometryIsWholeAndWithinTheBudget(GameTestHelper h) {
@@ -223,7 +168,7 @@ public final class WeaponLookTests {
             String id = BuiltInRegistries.ITEM.getKey(item).getPath();
             WeaponKind kind = ((CelestialWeapon) item).kind();
             if (!Files.exists(assets("models", "item", "weapon3d", id))) {
-                if (kind.ranged()) problems.add(id + ": no 3D look");
+                problems.add(id + ": no 3D look");
                 continue;
             }
             List<String> states = shown(kind).stream().map(Shown::state).distinct().toList();

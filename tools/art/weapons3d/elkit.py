@@ -901,7 +901,7 @@ def held(quads, display, w=480, h=270, t=0.0, left=False, **kw):
 
 
 def point(P, tip, deg, length, w, z, mat, name, fine=None, **kw):
-    """The point of a blade in the x-y plane, its ``tip`` toward ``deg`` (a multiple of 45): two slats of the width ``w`` whose
+    """The point of a blade in the x-y plane, its ``tip`` toward ``deg`` (a multiple of 90): two slats of the width ``w`` whose
     outer edges run back 22.5 degrees to either side, ``length`` from where they would meet, and a square on its corner before
     them. ``fine``: a narrower pair of slats of that width before the first, for a sharper point. ``z`` = (from, to); the second slat of
     a pair shows the first one's texels, and each part is a hair thinner than the last. The slats grow outward, so their light

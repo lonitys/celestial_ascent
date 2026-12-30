@@ -1,7 +1,7 @@
 #!/bin/bash
 # C1 art proof (bytes): reruns every generator C1's art can reach: the bosses family (every boss and minion script and
 # gen_stages, the stage textures), the titans' build without its previews (build_all.py --no-preview), the armour's
-# build (assets, previews, validate), the weapon sprites (gen_weapons.py), the 3D bows and crossbows (weapons3d/build.py:
+# build (assets, previews, validate), the oil and the Steadfast icon (gen_weapons.py), the 25 weapons (weapons3d/build.py:
 # models, textures, icons, previews), C2's station tabs (gen_station_tabs.py:
 # it reads wave2/gen_guis.py's palettes and writes textures/gui/station_tabs.png alone) and the effect icons
 # (gen_effects.py: textures/mob_effect/ but Steadfast's, and preview/effects.png); one "exit N" line each (19 when all

@@ -41,10 +41,7 @@ public class ItemModelGen extends ItemModelProvider {
         }
     }
 
-    /**
-     * Weapons: a 3D look for each evolution stage ({@link #looks}). Until its set is drawn, a melee weapon has a flat sprite for
-     * each stage and is held like vanilla's tools.
-     */
+    /** Weapons: a 3D look for each evolution stage ({@link #looks}). */
     private void weapons() {
         for (net.minecraft.world.item.Item item : com.celestialascent.weapons.Weapons.all()) {
             String id = BuiltInRegistries.ITEM.getKey(item).getPath();
@@ -54,21 +51,9 @@ public class ItemModelGen extends ItemModelProvider {
                 case CROSSBOW -> CROSSBOW;
                 case SWORD, BATTLEAXE, MULTITOOL -> java.util.List.of();
             };
-            if (in3d(id, draws)) looks(id, draws);
-            else sprites(id);
+            whole(id, draws);
+            looks(id, draws);
         }
-    }
-
-    /** One sprite for each stage (textures/item/weapons/&lt;id&gt;_&lt;stage&gt;.png), picked by the item property celestialascent:stage. */
-    private void sprites(String id) {
-        var base = sprite(id, id, 1);
-        for (int st = 2; st <= com.celestialascent.evolution.Stages.MAX_STAGE; st++) {
-            base.override().predicate(STAGE, st).model(sprite(id + "_stage" + st, id, st)).end();
-        }
-    }
-
-    private net.neoforged.neoforge.client.model.generators.ItemModelBuilder sprite(String name, String id, int st) {
-        return withExistingParent(name, mcLoc("item/handheld")).texture("layer0", modLoc("item/weapons/" + id + "_" + st));
     }
 
     /** A look a bow or crossbow has beside its idle one: the geometry's name and the vanilla item properties that pick it. */
@@ -81,11 +66,10 @@ public class ItemModelGen extends ItemModelProvider {
             new Draw("pull0", "pulling", 0), new Draw("pull1", "pulling", 0.58f), new Draw("pull2", "pulling", 1), new Draw("arrow", "charged", 0));
 
     /**
-     * Whether a weapon has its geometry files (models/item/weapon3d, tools/art/weapons3d/build.py), a body and a glow for each stage
-     * and each of its states: idle and its {@code draws}. Only a melee weapon may have none of them (until its set is drawn); one
-     * that is missing any other way stops the run.
+     * Stops the run if a weapon misses one of its geometry files (models/item/weapon3d, tools/art/weapons3d/build.py): a body and a
+     * glow for each stage and each of its states, idle and its {@code draws}.
      */
-    private boolean in3d(String id, java.util.List<Draw> draws) {
+    private void whole(String id, java.util.List<Draw> draws) {
         java.util.List<String> files = new java.util.ArrayList<>();
         for (int st = 1; st <= com.celestialascent.evolution.Stages.MAX_STAGE; st++) {
             for (String part : new String[]{"", "_glow"}) {
@@ -95,9 +79,7 @@ public class ItemModelGen extends ItemModelProvider {
         }
         java.util.List<String> missing = files.stream().filter(f -> !existingFileHelper.exists(modLoc("item/weapon3d/" + id + "/" + f),
                 net.minecraft.server.packs.PackType.CLIENT_RESOURCES, ".json", "models")).toList();
-        if (draws.isEmpty() && missing.size() == files.size()) return false;
         if (!missing.isEmpty()) throw new IllegalStateException(id + "'s 3D look is not whole. Missing in models/item/weapon3d/" + id + ": " + missing);
-        return true;
     }
 
     /**

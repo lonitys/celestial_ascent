@@ -1,10 +1,8 @@
-"""Writes the 3D weapons at every stage: every set's bow and crossbow, and the sword, battleaxe and multitool of the sets that
-have them in 3D.
+"""Writes the 25 weapons at every stage: every set's bow, crossbow, sword, battleaxe and multitool.
 
     python build.py [set ...]       (all sets without an argument)
 
-A set's bow and crossbow are drawn by the module <set>.py, its melee weapons by <set>_melee.py beside it; a set without that one
-keeps the flat sprites of tools/art/gen_weapons.py.
+A set's bow and crossbow are drawn by the module <set>.py, its melee weapons by <set>_melee.py beside it.
 
 For a set, a kind and a stage:
 - models/item/weapon3d/<set>_<kind>/<stage>_<state>.json and ..._glow.json: the body and the glow of each draw or load state (a
@@ -38,16 +36,10 @@ SWING = {"rest": 0.0, "swing 0.2": 0.2, "swing 0.5": 0.5}         # what a melee
 
 
 def modules(names=()):
-    """(set, module) of the sets named, or of all: each set's own and, if there is one, its melee weapons'."""
+    """(set, module) of the sets named, or of all: each set's bow and crossbow, and its melee weapons."""
     for name in names or SETS:
         for m in (name, name + "_melee"):
-            if os.path.exists(os.path.join(HERE, m + ".py")):
-                yield name, importlib.import_module(m)
-
-
-def drawn():
-    """The weapons that have a 3D look, and with it an icon from here: {<set>_<kind>}."""
-    return {f"{name}_{kind}" for name, m in modules() for kind in m.KINDS}
+            yield name, importlib.import_module(m)
 
 
 def save(im, *path):
