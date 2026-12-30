@@ -285,7 +285,8 @@ def battleaxe(stage, state, icon=False):
     pts = S.chain((X - 4.2 * k, C - h, Z), arc)
     for i, (L, a) in enumerate(arc):
         t = .04 * (i % 2)
-        S.bar(P, pts[i], a, -.1, L + .1, .3, 1.0, .95 - t, "bone", f"gum{i}", base=.56)
+        ends = [f for f, at in (("down", i), ("up", 4 - i)) if at and not t]   # inside the next piece but for a hair, which would shine
+        S.bar(P, pts[i], a, -.1, L + .1, .3, 1.0, .95 - t, "bone", f"gum{i}", base=.56, drop=ends)
         S.bar(P, pts[i], a, 0, L, 1.6, .2, .56 - t, "ivory", f"blade{i}", grow=(0, -1), rise=(0, .8), line=0)
         if stage == 5:
             S.bar(P, pts[i], a, .1, L - .1, 1.76, -1.5, .30 - t, "rim", f"gum light{i}", **LIT)
@@ -426,7 +427,7 @@ def multitool_display(stage):
 STAGES = (1, 2, 3, 4, 5)
 IDLE = ("idle",)
 KINDS = {
-    "sword": dict(states=IDLE, make=sword, display=sword_display, up="y", icons={"": "idle"}, line=LINE, yaw=0, fill=(1, 1, 1, 1, 1)),
+    "sword": dict(states=IDLE, make=sword, display=sword_display, up="y", icons={"": "idle"}, line=LINE, yaw=0, fill=(1, 1, 1, 1, 1), flush=True),
     "battleaxe": dict(states=IDLE, make=battleaxe, display=battleaxe_display, up="y", icons={"": "idle"}, line=LINE, yaw=0, fill=(1, 1, 1, 1, 1)),
     "multitool": dict(states=IDLE, make=multitool, display=multitool_display, up="y", icons={"": "idle"}, line=LINE, yaw=0, fill=(1, 1, 1, 1, 1)),
 }

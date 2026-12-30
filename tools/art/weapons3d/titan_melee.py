@@ -57,18 +57,21 @@ def keen(c):
 
 def whet(c):
     """Ground steel: brighter toward its cutting edge, a bright line along it. It has no bevel, so that the parts of one edge run into
-    each other."""
+    each other. ``inlaid``: a part laid into its neighbours; a side of it that does not cut is as dark as their broad sides look, or
+    the step down to them would shine as a thread."""
     c = c.raw
-    k, _ = c.params["grow"]
+    k, sign = c.params["grow"]
     q, d = outward(c)
     v = c.params.get("base", .44) + .24 * q + (fbm(c.pw * np.array([1, 1, .3]), .8, 2, 47) - .5) * .22 + (M.texel_hash(c, 13) - .5) * .05 - c.ao * .25
     rgb = M.ramp(T.STEEL, v)
-    if int(np.argmax(np.abs(c.n))) == k:
-        rgb[:] = GROUND[0]
-    elif abs(c.n[2]) > .5 and c.params.get("line", 1):
-        line = c.params.get("line", 1)
+    broad = abs(c.n[2]) > .5
+    dark = c.params.get("inlaid") and not broad and max(c.n[k] * sign, c.n[1 - k] if c.params.get("corner") else 0) < .5
+    line = c.params.get("line", 1)
+    if (broad or dark) and line:
         rgb[d < line], rgb[d == line] = GROUND
-    return rgb, 255, T.none(c)
+    elif not (broad or dark) and int(np.argmax(np.abs(c.n))) == k:
+        rgb[:] = GROUND[0]
+    return rgb * (.42 if dark else 1), 255, T.none(c)
 
 
 ICE = M.pal("#3d6a8e", "#5a8bb2", "#7daed1", "#9ccae6", "#b8def3", "#cfecfa", "#e2f5fd", "#f2fbff", "#ffffff")
@@ -119,6 +122,7 @@ SHADERS = dict(T.SHADERS, edge=edge, keen=keen, whet=whet, wedge=wedge, forged=K
 
 # ============================================================================================ parts
 
+FLUSH = np.sin(22.5 * K.RAD)                                   # a point's square whose corners lie on the edges of its slats
 LIT = dict(light=True, tint=1)
 ICY = dict(light=True)
 
@@ -175,6 +179,7 @@ def sword(stage, state, icon=False):
     X = Z = 8.0
     n = stage - 1
     line = dict(line=3 if icon else 1)
+    flush = {} if icon else dict(square=FLUSH, inlaid=True)
     # ---- the pommel: a stone set on its corner, in iron
     P.mid((X, -3.55, Z), (2.0, 2.0, 1.9), "stone", ang=45, name="pommel")
     P.box((X - 1.05, -2.75, Z - 1.1), (X + 1.05, -2.1, Z + 1.1), "steel", name="pommel band", panel=False)
@@ -216,8 +221,8 @@ def sword(stage, state, icon=False):
     tip = top + (4.9, 5.6, 6.2, 6.7, 7.6)[n]
     long = (4.8, 5.5, 6.1, 6.6, 6.0)[n]
     K.point(P, (X, tip), 0, long, 1.5 * k, (Z - .36, Z + .36), "edge" if stage >= 2 else "whet", "tip", fine=.6, rise=(.1, 1),
-            **(dict(over="keen", **line, **LIT) if stage >= 2 else line))
-    K.point(P, (X, top + (3.0, 3.3, 3.6, 3.9, 4.6)[n]), 0, (3.8, 4.1, 4.4, 4.6, 5.0)[n], 1.45 * k, (Z - .6, Z + .6), "whet", "tip bed", line=0, rise=(0, .5))
+            **flush, **(dict(over="keen", **line, **LIT) if stage >= 2 else line))
+    K.point(P, (X, top + (3.0, 3.3, 3.6, 3.9, 4.6)[n]), 0, (3.8, 4.1, 4.4, 4.6, 5.0)[n], 1.45 * k, (Z - .6, Z + .6), "whet", "tip bed", line=0, rise=(0, .5), **flush)
     v = .45 if icon else .25
     for s in (1, -1):
         away = "north" if s > 0 else "south"
@@ -448,7 +453,7 @@ def multitool_display(stage):
 STAGES = (1, 2, 3, 4, 5)
 IDLE = ("idle",)
 KINDS = {
-    "sword": dict(states=IDLE, make=sword, display=sword_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1)),
+    "sword": dict(states=IDLE, make=sword, display=sword_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), flush=True),
     "battleaxe": dict(states=IDLE, make=battleaxe, display=battleaxe_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1)),
-    "multitool": dict(states=IDLE, make=multitool, display=multitool_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1)),
+    "multitool": dict(states=IDLE, make=multitool, display=multitool_display, up="y", icons={"": "idle"}, yaw=0, fill=(1, 1, 1, 1, 1), flush=True),
 }

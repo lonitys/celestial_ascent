@@ -203,7 +203,7 @@ def sword(stage, state, icon=False):
         P.box((X - 1.0, 4.8, Z - .36), (X + 1.0, top - 1.0, Z + .36), "pearl", name="bed", open=True)
         P.box((X - .88, 4.8, Z - .44), (X + .88, top - .7, Z + .44), "beam", name="beam", rise=(0, .85), **LIT)
     else:
-        P.box((X - 1.0, 4.8, Z - .44), (X + 1.0, top - .8, Z + .44), "pearl", name="bed")
+        P.box((X - 1.0, 4.8, Z - .44), (X + 1.0, top - (.8 if icon else .92), Z + .44), "pearl", name="bed")   # its corners end within the rails
         if stage == 2:
             P.box((X - (.6 if icon else .36), 4.8, Z - .50), (X + (.6 if icon else .36), top - .3, Z + .50), "beam", name="beam", rise=(0, .85), **LIT)
     sin, cos = np.sin(22.5 * K.RAD), np.cos(22.5 * K.RAD)
@@ -212,7 +212,7 @@ def sword(stage, state, icon=False):
     P.box((X - .5, top - 1.1, Z - .19), (X + .5, top + 1.0, Z + .19), "gold", name="tip bed", open=stage >= 3)
     K.point(P, (X, tip + up), 0, w / sin + .1, .75, (Z - .31, Z + .31), "honed", "tip")
     if stage < 3:
-        P.box((X - .62, top - .9, Z - .40), (X + .62, top + .4, Z + .40), "gold", name="tip rib")
+        P.box((X - .62, top - (.9 if icon else 1.0), Z - .40), (X + .62, top + .4, Z + .40), "gold", name="tip rib")
     else:
         P.box((X - .62, top - .8, Z - .40), (X + .62, top + .4, Z + .40), "beam", name="tip light", rise=(.85, .95), **LIT)
         P.box((X - .36, top + .3, Z - .36), (X + .36, tip - .9 + up, Z + .36), "beam", name="tip vein", rise=(.95, 1), **LIT)
@@ -398,7 +398,7 @@ def multitool_display(stage):
 STAGES = (1, 2, 3, 4, 5)
 IDLE = ("idle",)
 KINDS = {
-    "sword": dict(states=IDLE, make=sword, display=sword_display, up="y", icons={"": "idle"}, line=LINE, yaw=0, fill=(1, 1, 1, 1, 1)),
-    "battleaxe": dict(states=IDLE, make=battleaxe, display=battleaxe_display, up="y", icons={"": "idle"}, line=LINE, yaw=0, fill=(1, 1, 1, 1, 1)),
+    "sword": dict(states=IDLE, make=sword, display=sword_display, up="y", icons={"": "idle"}, line=LINE, yaw=0, fill=(1, 1, 1, 1, 1), flush=True),
+    "battleaxe": dict(states=IDLE, make=battleaxe, display=battleaxe_display, up="y", icons={"": "idle"}, line=LINE, yaw=0, fill=(1, 1, 1, 1, 1), flush=True),
     "multitool": dict(states=IDLE, make=multitool, display=multitool_display, up="y", icons={"": "idle"}, line=LINE, yaw=0, fill=(1, 1, 1, 1, 1)),
 }

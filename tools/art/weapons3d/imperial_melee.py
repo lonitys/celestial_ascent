@@ -12,7 +12,7 @@ import titan as T
 from imperial import crystal, lamp, wheel
 from armorlib import hash3
 from imperial_armor import EYE, GOLD
-from titan_melee import blade, outward, way, whet
+from titan_melee import FLUSH, blade, outward, way, whet
 
 GILT = M.pal("#7c4a0c", "#aa6c14", "#d28a1c", "#eda628", "#fbb830", "#ffc440", "#ffd054", "#ffdf7a")          # polished gold, for what cuts
 
@@ -60,7 +60,6 @@ def honed(c):
 
 SHADERS = dict(S.SHADERS, eye=eye, gilt=K.recoloured(whet, T.STEEL, GILT), honed=honed)
 LINE = (20, 10, 32)
-FLUSH = np.sin(22.5 * K.RAD)                                   # a point's square whose corners lie on the edges of its slats
 LIT = dict(light=True)
 
 
