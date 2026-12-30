@@ -18,7 +18,7 @@ Spec: `docs/superpowers/specs/2026-11-18-weapons-design.md`. Built on develop (M
 | Client | `client/WeaponsClient.java` (stage item property, element tint, oil tooltip), `client/WeaponShowcase.java` (dev showcase), `client/GuideScreen` (contents rows shrink for 13 chapters) |
 | Datagen | `datagen/DataGen` (DatapackBuiltinEntriesProvider for enchantments; its lookup now feeds loot, recipes and tags), `WeaponTagGen` (entity + enchantment tags), `ItemTagGen`, `BlockTagGen`, `ItemModelGen.weapons()`, `RecipeGen` (oil), `LangGen`/`LangGenDe` |
 | Codex, JEI | `guide/GuideChapters` (chapter `weapons`, `*.weak` tips), `compat/jei/CelestialJeiPlugin` (info pages) |
-| Art | `tools/art/gen_weapons.py` (45 sprites + 6 titan gem layers + oil + effect icon), preview `tools/art/preview/weapons.png` |
+| Art | `tools/art/gen_weapons.py` (45 sprites + 6 titan gem layers + oil + effect icon), preview `tools/art/preview/weapons.png`. Since 2.0 `tools/art/weapons3d` draws the weapons and their icons; `gen_weapons.py` keeps the oil and the effect icon |
 | Tests | `test/WeaponTests.java` (14), `JeiDataTests.bossDropsMatchLootTables` knows the books |
 
 ## Loader-specific code (for the ports)

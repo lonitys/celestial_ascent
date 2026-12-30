@@ -27,14 +27,14 @@ def generate():
         m.main()
 
 
-def check_png(rel, size):
+def check_png(rel, size, modes=('RGBA',)):
     p = os.path.join(ASSETS, rel)
     assert os.path.exists(p), f'missing {rel}'
     im = Image.open(p)
     im.verify()
     im = Image.open(p)
     assert im.size == size, f'{rel} is {im.size}, expected {size}'
-    assert im.mode == 'RGBA', f'{rel} mode {im.mode}'
+    assert im.mode in modes, f'{rel} mode {im.mode}'
     return im
 
 
@@ -97,13 +97,12 @@ def validate():
 
     for n in ITEMS:
         run(check_png, f'textures/item/{n}.png', (16, 16))
-    import gen_weapons
-    for tier in gen_weapons.TIERS:
-        for kind in gen_weapons.KINDS:
-            for st in gen_weapons.STAGES:
-                run(check_png, f'textures/item/weapons/{tier}_{kind}_{st}.png', (16, 16))
-                if tier == 'titan' and kind != 'multitool':
-                    run(check_png, f'textures/item/weapons/{tier}_{kind}_gem_{st}.png', (16, 16))
+    sys.path.append(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'weapons3d'))
+    import build as weapons3d
+    for tier, m in weapons3d.modules():
+        for kind in m.KINDS:
+            for st in m.STAGES:
+                run(check_png, f'textures/item/weapons/{tier}_{kind}_{st}.png', (32, 32), ('RGBA', 'P'))  # weapons3d writes the smaller one
     run(check_png, 'textures/item/celestial_oil.png', (16, 16))
     run(check_png, 'textures/mob_effect/steadfast.png', (18, 18))
     run(check_png, 'textures/mob_effect/grounded.png', (18, 18))

@@ -65,7 +65,7 @@ final class RangedGallery {
     private RangedGallery() {}
 
     /** Where the frames are taken: a ruin of the tour ({@link RuinTour}), or the Zenith. */
-    private enum Place {
+    enum Place {
         FROST("frost"), CAPITAL("capital"), SANCTUM("seraph"), CITADEL("citadel"), ZENITH(null);
 
         final @Nullable String ruin;
@@ -79,7 +79,7 @@ final class RangedGallery {
      * Where a frame stands in its place and which way it looks: its own axes are right, up and forward, so a whole frame can be
      * moved and turned by this line alone. {@code x} and {@code z} from the middle of the place's main arena, {@code y} above the ground there.
      */
-    private record Spot(double x, double y, double z, float yaw) {
+    record Spot(double x, double y, double z, float yaw) {
         Vec3 at(double right, double up, double forward) {
             double a = Math.toRadians(yaw), sin = Math.sin(a), cos = Math.cos(a);
             return new Vec3(middle.x + x - right * cos - forward * sin, ground() + y + up, middle.z + z - right * sin + forward * cos);
@@ -104,9 +104,9 @@ final class RangedGallery {
     /** The unseen blocks put up for the frame that is being taken: light, and a hold in the air (server thread). */
     private static final List<BlockPos> UNSEEN = new ArrayList<>();
     /** While true a frame in the Abyss does without night vision (server thread). */
-    private static boolean dark;
+    static boolean dark;
     /** The window's size before the gallery's. */
-    private static int[] sizeBefore;
+    static int[] sizeBefore;
 
     private static final int DAY = 6000, NIGHT = 18000;
     private static final Element MAGMA = Element.MAGMA, FROST = Element.FROST, STORM = Element.STORM;
@@ -214,7 +214,7 @@ final class RangedGallery {
     private static final String[] NUMERALS = {"I", "III", "V"};
 
     /** The player out of the picture, behind what will be the camera. */
-    private static void away(ServerPlayer p, Spot spot) {
+    static void away(ServerPlayer p, Spot spot) {
         archer(p, spot, v(0, 0, -14), v(0, 1.62, 0), 0, ItemStack.EMPTY);
     }
 
@@ -278,7 +278,7 @@ final class RangedGallery {
     }
 
     /** Targets that stand still, are not thrown back and outlive every shot. */
-    private static void husks(ServerPlayer p, Spot spot, Vec3... at) {
+    static void husks(ServerPlayer p, Spot spot, Vec3... at) {
         for (Vec3 a : at) {
             Vec3 w = spot.at(a);
             cmd(p, String.format(Locale.ROOT, "summon minecraft:husk %.2f %.2f %.2f {PersistenceRequired:1b,Rotation:[%.1ff,0f],Silent:1b}", w.x, w.y, w.z, spot.yaw + 180));
@@ -479,16 +479,16 @@ final class RangedGallery {
 
     // ------------------------------------------------------------------ steps
 
-    private static void setup(int ticks, Consumer<ServerPlayer> action) {
+    static void setup(int ticks, Consumer<ServerPlayer> action) {
         STEPS.add(new Showcase.Step(ticks, action, null, 0, 0, CameraType.FIRST_PERSON));
     }
 
-    private static void frame(String shot, int ticks, Consumer<ServerPlayer> action) {
+    static void frame(String shot, int ticks, Consumer<ServerPlayer> action) {
         STEPS.add(new Showcase.Step(ticks, action, shot, 0, 0, CameraType.FIRST_PERSON));
     }
 
     /** The frames of one place, with the way there; nothing of it if the filter wants none of them. */
-    private static void at(Place place, Runnable frames) {
+    static void at(Place place, Runnable frames) {
         int from = STEPS.size();
         setup(60, p -> go(p, place));
         setup(40, RangedGallery::arrived);
@@ -498,7 +498,7 @@ final class RangedGallery {
     }
 
     /** On the client: the size the game draws at, whatever its window's. */
-    private static void size(int w, int h) {
+    static void size(int w, int h) {
         Minecraft mc = Minecraft.getInstance();
         mc.getWindow().setWidth(w);
         mc.getWindow().setHeight(h);
@@ -512,6 +512,7 @@ final class RangedGallery {
         eye(null);
         key(false);
         UNSEEN.clear();
+        p.getInventory().clearContent(); // Stellar armour takes the night vision with it as it comes off: not in the next place's first frame
         for (String c : new String[]{"tick unfreeze", "gamemode spectator", "weather clear", "time set 6000", "gamerule doDaylightCycle false", "gamerule doMobSpawning false",
                 "gamerule doWeatherCycle false", "gamerule sendCommandFeedback false", "gamerule doEntityDrops false", "gamerule doMobLoot false", "gamerule mobGriefing false",
                 "gamerule randomTickSpeed 0"}) cmd(p, c);
@@ -547,7 +548,7 @@ final class RangedGallery {
     }
 
     /** The gallery's end: the player and the client as the steps after it expect them. */
-    private static void leave(ServerPlayer p) {
+    static void leave(ServerPlayer p) {
         clean(p);
         for (String c : new String[]{"gamerule doEntityDrops true", "gamerule doMobLoot true", "gamerule mobGriefing true", "gamerule randomTickSpeed 3", "time set 6000",
                 "execute in minecraft:overworld run tp @s 0 200 0 0 0"}) cmd(p, c);
@@ -559,7 +560,7 @@ final class RangedGallery {
     }
 
     /** An unseen block of light: none of these places is lit for a portrait. */
-    private static void light(ServerPlayer p, Spot spot, Vec3... at) {
+    static void light(ServerPlayer p, Spot spot, Vec3... at) {
         for (Vec3 v : at) {
             BlockPos b = BlockPos.containing(spot.at(v));
             if (!p.serverLevel().getBlockState(b).isAir()) continue;
@@ -575,11 +576,11 @@ final class RangedGallery {
 
     // ------------------------------------------------------------------ what stands in them
 
-    private static Vec3 v(double x, double y, double z) {
+    static Vec3 v(double x, double y, double z) {
         return new Vec3(x, y, z);
     }
 
-    private static ItemStack weapon(SetId set, WeaponKind kind, int stage, @Nullable Element element, PerkOption... fromTwo) {
+    static ItemStack weapon(SetId set, WeaponKind kind, int stage, @Nullable Element element, PerkOption... fromTwo) {
         ItemStack s = new ItemStack(Weapons.get(set, kind).get());
         s.set(Stages.STAGE.get(), stage);
         if (set == SetId.TITAN) s.set(Titans.ELEMENT.get(), element == null ? Element.FROST : element);
@@ -592,13 +593,13 @@ final class RangedGallery {
         return s;
     }
 
-    private static void wear(ServerPlayer p, SetId set, @Nullable Element element) {
+    static void wear(ServerPlayer p, SetId set, @Nullable Element element) {
         if (set == SetId.TITAN) Showcase.c1Wear(p, set.key, 5, (element == null ? Element.FROST : element).name());
         else Showcase.c1Wear(p, set.key, 5);
     }
 
     /** A weapon in the open: an item display in full light, turned to {@code yaw} and by {@code roll} in its own plane. */
-    private static void show(ServerPlayer p, ItemStack s, Vec3 at, float yaw, float roll, float scale) {
+    static void show(ServerPlayer p, ItemStack s, Vec3 at, float yaw, float roll, float scale) {
         double half = Math.toRadians(roll) / 2;
         cmd(p, String.format(Locale.ROOT, "summon minecraft:item_display %.3f %.3f %.3f {item:%s,item_display:\"fixed\",brightness:{sky:15,block:15},Rotation:[%.1ff,0f],"
                         + "transformation:{translation:[0f,0f,0f],scale:[%.2ff,%.2ff,%.2ff],left_rotation:[0f,0f,%.5ff,%.5ff],right_rotation:[0f,0f,0f,1f]}}",
@@ -606,14 +607,14 @@ final class RangedGallery {
     }
 
     /** A golden word in the open, turned to {@code yaw}. */
-    private static void label(ServerPlayer p, String text, Vec3 at, float yaw, float scale) {
+    static void label(ServerPlayer p, String text, Vec3 at, float yaw, float scale) {
         cmd(p, String.format(Locale.ROOT, "summon minecraft:text_display %.3f %.3f %.3f {text:'{\"text\":\"%s\",\"color\":\"gold\",\"bold\":true}',background:0,shadow:1b,brightness:{sky:15,block:15},"
                 + "Rotation:[%.1ff,0f],transformation:{translation:[0f,0f,0f],scale:[%.2ff,%.2ff,%.2ff],left_rotation:[0f,0f,0f,1f],right_rotation:[0f,0f,0f,1f]}}",
                 at.x, at.y, at.z, text, yaw, scale, scale, scale));
     }
 
     /** The place as it was: everything alive or shown away, no light of ours, the player as they came. */
-    private static void clean(ServerPlayer p) {
+    static void clean(ServerPlayer p) {
         eye(null);
         key(false);
         specks(true);
@@ -631,7 +632,7 @@ final class RangedGallery {
     }
 
     /** The player as the archer: where they stand and aim, the body turned {@code turn} degrees off the aim. */
-    private static void archer(ServerPlayer p, Spot spot, Vec3 feet, Vec3 aim, float turn, ItemStack main) {
+    static void archer(ServerPlayer p, Spot spot, Vec3 feet, Vec3 aim, float turn, ItemStack main) {
         Vec3 at = spot.at(feet), d = spot.at(aim).subtract(at.add(0, 1.62, 0));
         float yaw = yaw(d);
         p.getAbilities().flying = false;
@@ -657,7 +658,7 @@ final class RangedGallery {
     // ------------------------------------------------------------------ the camera
 
     /** The picture is taken from {@code from} toward {@code to}, whatever the player does: from a marker stand's eye, which has no height. */
-    private static void camera(ServerPlayer p, Vec3 from, Vec3 to, int fov) {
+    static void camera(ServerPlayer p, Vec3 from, Vec3 to, int fov) {
         Vec3 d = to.subtract(from);
         ArmorStand stand = EntityType.ARMOR_STAND.create(p.serverLevel());
         CompoundTag tag = new CompoundTag();
@@ -684,8 +685,12 @@ final class RangedGallery {
     }
 
     /** The motes a place has in its air: they pass right before the camera, so the weapons' portraits do without. */
-    private static void specks(boolean on) {
-        client(() -> Minecraft.getInstance().options.particles().set(on ? ParticleStatus.ALL : ParticleStatus.MINIMAL));
+    static void specks(boolean on) {
+        client(() -> {
+            Minecraft mc = Minecraft.getInstance();
+            mc.options.particles().set(on ? ParticleStatus.ALL : ParticleStatus.MINIMAL);
+            if (!on) mc.particleEngine.setLevel(mc.level); // those already in the air go too
+        });
     }
 
     /** The use key held or let go: a held bow is drawn. */
@@ -694,7 +699,7 @@ final class RangedGallery {
     }
 
     /** On the client: the first person's hand, without the HUD. */
-    private static void hand() {
+    static void hand() {
         Minecraft.getInstance().options.hideGui = false;
         Showcase.handOnly = true;
     }

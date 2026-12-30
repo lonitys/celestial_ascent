@@ -24,7 +24,7 @@ import net.neoforged.neoforge.event.entity.player.ItemTooltipEvent;
 
 /**
  * Weapon looks: the item property celestialascent:stage picks the stage's sprite or 3D model (model overrides), titan weapons
- * tint their gems and crystals with the element colour, and oiled weapons show how long the oil lasts. What a bow or crossbow
+ * tint their crystals with the element colour, and oiled weapons show how long the oil lasts. What a bow or crossbow
  * needs beyond that (its draw, the zoom, the other hand) is {@link RangedLook}'s.
  */
 @EventBusSubscriber(modid = CelestialAscent.MODID, value = Dist.CLIENT)
@@ -32,8 +32,8 @@ public final class WeaponsClient {
     private WeaponsClient() {}
 
     public static final ResourceLocation STAGE = ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, "stage");
-    /** Gem colour of a titan weapon that has no element yet (shard blue-white). */
-    public static final int NEUTRAL_GEM = 0xCFE8FF;
+    /** Crystal colour of a titan weapon that has no element yet (shard blue-white). */
+    private static final int NEUTRAL = 0xCFE8FF;
 
     @SubscribeEvent
     public static void setup(FMLClientSetupEvent e) {
@@ -54,27 +54,17 @@ public final class WeaponsClient {
     public static void colors(RegisterColorHandlersEvent.Item e) {
         for (Item item : Weapons.all()) {
             if (!CelestialWeapon.infusable(new ItemStack(item))) continue;
-            boolean ranged = ((CelestialWeapon) item).kind().ranged();
-            e.register((stack, tint) -> {
-                if (tint != 1) return 0xFFFFFFFF;
-                Element el = CelestialWeapon.element(stack);
-                return 0xFF000000 | (ranged ? crystal(el) : gem(el));
-            }, item);
+            e.register((stack, tint) -> tint == 1 ? 0xFF000000 | crystal(CelestialWeapon.element(stack)) : 0xFFFFFFFF, item);
         }
     }
 
-    /** What the gem of a titan sword or battleaxe is tinted with. */
-    static int gem(Element el) {
-        return el == null ? NEUTRAL_GEM : el.color;
-    }
-
     /**
-     * What the crystals of a titan bow or crossbow are tinted with: the titan armour's crystals. A tint only darkens what is
+     * What the crystals of a titan weapon are tinted with: the titan armour's crystals. A tint only darkens what is
      * painted, so {@link Element#color}, which is made for text and particles, would leave these large faces pale.
      */
     static int crystal(Element el) {
         return switch (el) {
-            case null -> NEUTRAL_GEM;
+            case null -> NEUTRAL;
             case FROST -> 0x6AC8FF;
             case TIDE -> 0x2FD0C4;
             case STORM -> 0xF6CF45;

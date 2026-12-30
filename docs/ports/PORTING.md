@@ -212,6 +212,15 @@ The geometry (`models/item/weapon3d/`), the textures and the icons are valid on 
 - **The body alone is a whole weapon** at every stage, so a target that cannot draw the glow loses the glow only.
 - `WeaponLookTests` reads the wrappers and picks a state as the game does. It has to follow the format.
 
+### The melee weapons (D2)
+
+The swords, battleaxes and multitools have the bows' kind of look since D2, by the same route, so a port needs nothing new in kind: what `ItemModelGen` writes for a bow's idle state it writes for them, at five stages, with no draw states and no property but `celestialascent:stage`. D2 changed nothing else in the game's code.
+
+- **The flat sprites are gone,** and with them the `item/handheld` models. `textures/item/weapons/<set>_<kind>_<stage>.png` (and `_gem_` for the Titan sword and battleaxe) kept their names but are 32 by 32 icons drawn from the models now. No file was left over. A port that still has the 16 by 16 ones of 1.1.0 takes all of them from here.
+- **Existing `items/*.json` of a port** (from 1.21.4) name `<id>_stage<n>` for each stage; those names are the same. What they point to has to be the wrapper of the table above.
+- **Without a composite model** a target shows the body alone, which is a whole weapon at every stage. Without a model by perspective the 3D body also stands in the inventory: there is no pose for `gui` in the geometry (the icon stands there), so such a port has to add one, or show the flat icon everywhere as `item/handheld` with its two layers.
+- The look of all fifteen belongs into the port's client check: `d2_sets_*` and the pictures of `d2_*` in the showcase, once at night for the glow.
+
 ### The glow
 
 The model names the render type `celestialascent:weapon_glow` (`client/WeaponGlow`, registered in `RegisterNamedRenderTypesEvent`).

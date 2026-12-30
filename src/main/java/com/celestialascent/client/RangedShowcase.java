@@ -41,7 +41,7 @@ import static com.celestialascent.client.Showcase.cmd;
  * with {@code d1_} runs them alone): each draw and load state in the first person with either main hand and from outside,
  * vanilla's in the same poses, in frames, on the ground, in the inventory, with the enchantments' glint, at night, and the
  * four elements. The frames {@code d1_stage_*} (alone under a filter that starts with it) show the five evolution stages in the
- * same poses, and the last one's elements.
+ * same poses, and the last one's elements. {@link MeleeShowcase} poses its weapons with the same steps.
  */
 final class RangedShowcase {
     private RangedShowcase() {}
@@ -50,14 +50,14 @@ final class RangedShowcase {
     private static final int STAGE = 3;
     /** Whose weapons and armour are shown (the environment variable {@code CA_RANGED_SET}); the ids below name the Titan's. */
     private static final String SET = System.getenv().getOrDefault("CA_RANGED_SET", "titan");
-    private static final String[] ELEMENTS = {"frost", "tide", "storm", "magma"};
+    static final String[] ELEMENTS = {"frost", "tide", "storm", "magma"};
     private static final double Z = 0.5;
 
     /** A step that only prepares the next ones' frames has no name (and runs under any filter). */
-    private static final String SETUP = null;
+    static final String SETUP = null;
 
-    /** {@code stagesOnly}: nothing but the five evolution stages. */
-    static void build(boolean stagesOnly) {
+    /** A lawn high in the air by day, a wall of bricks behind it. */
+    static void ground() {
         add(100, SETUP, CameraType.FIRST_PERSON, p -> {
             cmd(p, "gamemode creative");
             cmd(p, "tp @s 0.5 210 0.5 0 0");
@@ -74,6 +74,11 @@ final class RangedShowcase {
             p.onUpdateAbilities();
         });
         day(true);
+    }
+
+    /** {@code stagesOnly}: nothing but the five evolution stages. */
+    static void build(boolean stagesOnly) {
+        ground();
         stages();
         if (stagesOnly) return;
         for (HumanoidArm arm : new HumanoidArm[]{HumanoidArm.RIGHT, HumanoidArm.LEFT}) {
@@ -95,7 +100,7 @@ final class RangedShowcase {
         thirdPerson("d1_third_titan", "titan_bow", "titan_crossbow");
         thirdPerson("d1_third_vanilla", null, null);
         frames();
-        ground();
+        dropped();
         stands();
         day(false);
         hold("d1_night_first_bow_idle", () -> weapon("titan_bow", "frost"), 0);
@@ -216,11 +221,11 @@ final class RangedShowcase {
 
     // ------------------------------------------------------------------ steps
 
-    private static void add(int ticks, String shot, CameraType camera, Consumer<ServerPlayer> action) {
+    static void add(int ticks, String shot, CameraType camera, Consumer<ServerPlayer> action) {
         STEPS.add(new Showcase.Step(ticks, action, shot, 0, 0, camera));
     }
 
-    private static void day(boolean day) {
+    static void day(boolean day) {
         add(30, SETUP, CameraType.FIRST_PERSON, p -> cmd(p, "time set " + (day ? 6000 : 18000)));
     }
 
@@ -228,7 +233,7 @@ final class RangedShowcase {
         return weapon(id, element, STAGE);
     }
 
-    private static ItemStack weapon(String id, String element, int stage) {
+    static ItemStack weapon(String id, String element, int stage) {
         ItemStack s = new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.fromNamespaceAndPath(CelestialAscent.MODID, id.replace("titan_", SET + "_"))));
         s.set(ArmorStages.STAGE.get(), stage);
         if (element != null && SET.equals("titan")) s.set(Titans.ELEMENT.get(), Element.valueOf(element.toUpperCase(java.util.Locale.ROOT)));
@@ -240,13 +245,13 @@ final class RangedShowcase {
         return s;
     }
 
-    private static ItemStack glint(ItemStack s) {
+    static ItemStack glint(ItemStack s) {
         s.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
         return s;
     }
 
     /** The local player stands at the stage's middle and looks at the wall, the weapon in the main hand; the use key is up. */
-    private static void take(ServerPlayer p, ItemStack main, ItemStack off) {
+    static void take(ServerPlayer p, ItemStack main, ItemStack off) {
         cmd(p, CLEAR);
         cmd(p, "kill @e[type=arrow]");
         cmd(p, "tp @s 0.5 200 " + Z + " 0 4");
@@ -258,7 +263,7 @@ final class RangedShowcase {
         eye(null);
     }
 
-    private static void mainHand(HumanoidArm arm) {
+    static void mainHand(HumanoidArm arm) {
         add(10, SETUP, CameraType.FIRST_PERSON, p -> client(() -> {
             Minecraft.getInstance().options.mainHand().set(arm);
             Minecraft.getInstance().options.broadcastOptions();
@@ -279,12 +284,12 @@ final class RangedShowcase {
     }
 
     /** The first person needs the HUD on: the game draws no hand without it. */
-    private static void hand() {
+    static void hand() {
         client(() -> Minecraft.getInstance().options.hideGui = false);
     }
 
     /** A weapon in the main hand in the first person, the use key held for some ticks (0: only held). */
-    private static void hold(String shot, Supplier<ItemStack> weapon, int use) {
+    static void hold(String shot, Supplier<ItemStack> weapon, int use) {
         add(14, SETUP, CameraType.FIRST_PERSON, p -> take(p, weapon.get(), ItemStack.EMPTY));
         add(use == 0 ? 6 : use, shot, CameraType.FIRST_PERSON, p -> {
             hand();
@@ -328,11 +333,11 @@ final class RangedShowcase {
     // ------------------------------------------------------------------ from outside
 
     /** Where the pictures of the player are taken from: name, x and z from the player, yaw. */
-    private record Eye(String name, double x, double z, float yaw) {}
+    record Eye(String name, double x, double z, float yaw) {}
 
     private static final List<Eye> EYES = List.of(new Eye("front", 0, 2.7, 180), new Eye("right", -2.7, 0.6, -90), new Eye("left", 2.7, 0.6, 90),
             new Eye("back", 0, -2.7, 0), new Eye("front_right", -1.9, 2.2, -140));
-    private static final List<Eye> FRONT_RIGHT = EYES.subList(4, 5);
+    static final List<Eye> FRONT_RIGHT = EYES.subList(4, 5);
 
     /** Every state from every side; {@code bow} null: vanilla's. */
     private static void thirdPerson(String shot, String bow, String crossbow) {
@@ -349,7 +354,7 @@ final class RangedShowcase {
         around(shot, weapon, use, EYES);
     }
 
-    private static void around(String shot, Supplier<ItemStack> weapon, boolean use, List<Eye> eyes) {
+    static void around(String shot, Supplier<ItemStack> weapon, boolean use, List<Eye> eyes) {
         add(14, SETUP, CameraType.FIRST_PERSON, p -> take(p, weapon.get(), ItemStack.EMPTY));
         add(use ? 34 : 4, SETUP, CameraType.FIRST_PERSON, p -> {
             if (use) key(true);
@@ -358,7 +363,7 @@ final class RangedShowcase {
     }
 
     /** Pictures of the player as they are now; the only one's name needs no side. */
-    private static void look(String shot, List<Eye> eyes) {
+    static void look(String shot, List<Eye> eyes) {
         for (Eye eye : eyes) {
             add(8, eyes.size() == 1 ? shot : shot + "_" + eye.name(), CameraType.FIRST_PERSON, p -> {
                 ArmorStand stand = EntityType.ARMOR_STAND.create(p.serverLevel());
@@ -379,7 +384,7 @@ final class RangedShowcase {
         return item(id, element, more, STAGE);
     }
 
-    private static String item(String id, String element, String more, int stage) {
+    static String item(String id, String element, String more, int stage) {
         return "{id:\"" + id.replace("titan_", SET + "_") + "\",count:1,components:{" + (id.startsWith("minecraft") ? "" : "\"celestialascent:armor_stage\":" + stage
                 + (element == null || !SET.equals("titan") ? "" : ",\"celestialascent:element\":\"" + element + "\"")) + more + "}}";
     }
@@ -409,13 +414,13 @@ final class RangedShowcase {
         });
     }
 
-    private static void ground() {
+    private static void dropped() {
         drop("d1_ground", () -> List.of(weapon("titan_bow", "frost"), weapon("titan_crossbow", "frost"), loaded(weapon("titan_crossbow", "magma")),
                 new ItemStack(Items.BOW), new ItemStack(Items.CROSSBOW), weapon("titan_sword", "frost")));
     }
 
     /** Items side by side on the ground, at two moments of their turn. */
-    private static void drop(String shot, Supplier<List<ItemStack>> items) {
+    static void drop(String shot, Supplier<List<ItemStack>> items) {
         add(20, shot + "_a", CameraType.FIRST_PERSON, p -> {
             take(p, ItemStack.EMPTY, ItemStack.EMPTY);
             int i = 0;
@@ -429,7 +434,7 @@ final class RangedShowcase {
         add(16, shot + "_b", CameraType.FIRST_PERSON, p -> {});
     }
 
-    private static List<ItemStack> each(IntFunction<ItemStack> ofStage) {
+    static List<ItemStack> each(IntFunction<ItemStack> ofStage) {
         return IntStream.rangeClosed(1, Stages.MAX_STAGE).mapToObj(ofStage).toList();
     }
 
@@ -448,7 +453,7 @@ final class RangedShowcase {
     }
 
     /** One stand, its right arm raised by {@code arm} degrees; {@code armour}: the element of its armour, or null. */
-    private static void stand(ServerPlayer p, double x, double z, float yaw, float arm, ItemStack weapon, String armour, int stage) {
+    static void stand(ServerPlayer p, double x, double z, float yaw, float arm, ItemStack weapon, String armour, int stage) {
         ArmorStand s = EntityType.ARMOR_STAND.create(p.serverLevel());
         s.setShowArms(true);
         s.setNoBasePlate(true);
@@ -491,7 +496,7 @@ final class RangedShowcase {
     }
 
     /** The open inventory at two sizes. Slot 13 stays empty: the mouse rests there and a tooltip would cover the rest. */
-    private static void openInventory(String shot, Consumer<Inventory> fill) {
+    static void openInventory(String shot, Consumer<Inventory> fill) {
         for (int scale : new int[]{2, 4}) {
             add(16, SETUP, CameraType.FIRST_PERSON, p -> {
                 take(p, weapon("titan_bow", "frost"), ItemStack.EMPTY);
