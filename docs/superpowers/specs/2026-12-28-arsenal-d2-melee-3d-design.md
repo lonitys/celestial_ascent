@@ -5,7 +5,7 @@ Agreed with the user on 2026-12-27: D2 gives the 15 existing weapons 3D models i
 **D2 changes looks only.** No damage, speed, reach, ability, recipe, text or save format changes.
 
 ## 1. Decisions
-1. **The same route as the bows:** element models written by python, a body and a glow file each, one 128 × 128 texture a stage, picked by `celestialascent:stage`, the glow through `celestialascent:weapon_glow`. One state a stage, so 5 sets × 3 kinds × 5 stages = 75 looks.
+1. **The same route as the bows:** element models written by python, a body and a glow file each, one 128 × 128 texture a stage, picked by `celestialascent:stage`, the glow through `celestialascent:weapon_glow` (up to Iris 1.8.8 and with Oculus one pass of it instead of two, as for the bows; under a pack at 35 %). One state a stage, so 5 sets × 3 kinds × 5 stages = 75 looks.
 2. **New icons, drawn from the models, at 32 × 32.** Today's 16 × 16 sprites share one shape per kind and differ between sets in colour only; from I to IV they hardly change. Beside the new bows they would look like another mod's. The file names stay (`textures/item/weapons/<id>_<stage>.png`, `_gem_` for what the element tints), so Codex, JEI and advancements follow by themselves.
 3. **Every set has its own shapes** (§2). The three weapons of a set belong to its armour and its bow; two sets can be told apart by their black silhouettes.
 4. **They stay what they are at a glance:** a sword is a sword at 16 px on the hotbar, a battleaxe has a heavy head on a long haft, a multitool shows pick, axe and spade at one head.
@@ -17,10 +17,10 @@ Agreed with the user on 2026-12-27: D2 gives the 15 existing weapons 3D models i
 | Set | Sword | Battleaxe | Multitool |
 |---|---|---|---|
 | Titan | a broad blade of stone and steel, its edge a row of crystal; the guard two stone blocks bound in iron | a boulder of a head split by a crystal wedge, iron bands round the haft | a stone hammer on one side, a crystal pick on the other, a steel spade edge on top |
-| Imperial | a straight court blade, purpur plates in gold rims, the fuller a rod of end light, an ender eye in the guard | a double blade like a crown, gold rims, an ender eye in its middle | a sentinel's machine tool: a gear at the head carries pick, blade and spade |
-| Stellar | a slim blade, slightly curved, with stars let into it, the guard a crescent | a crescent moon as its blade, a star on its back | a comet: its star lies in the bend of a crescent moon, the axe; its tail is the pick, a half moon the spade |
-| Void | two jagged halves with a violet rift between them, a guard of thorns with the eye | the jaw's bone as its blade, teeth along the edge | hooks and fangs of bone, a rift in the head |
-| Ascendant | a blade of light in a golden frame, the guard two wings, a halo round its root | two wings as its blades, the seal ring in the middle | one wing as the pick, a prism as the hammer, gold spade |
+| Imperial | a straight court blade in three storeys, purpur plates in gold rims, the fuller a rod of end light, a flat purpur inlay in its point, an ender eye in the guard | a double axe with a clear waist, its two blades like a crown, gold rims with a ground edge, an ender eye in its middle; from IV on a second pair of spurs | a sentinel's machine tool: a gear at the head carries pick, blade and spade |
+| Stellar | a slim blade, slightly curved, tapering to its point, with stars let into it, the guard a crescent | a crescent moon as its blade, a star on its back | a comet: its star lies in the bend of a crescent moon, the axe; its tail is the pick, a half moon the spade |
+| Void | two slim, jagged halves with a clear bend and a violet rift between them, a guard of thorns with the eye | the jaw's bone as its blade, teeth along the edge | hooks and fangs of bone, a rift in the head |
+| Ascendant | a blade of light in a golden frame, the guard two wings, a halo round its root | two wings as its blades, the seal ring in the middle | one wing as the pick, longer by a feather from IV on, a prism as the hammer, gold spade with its edge floating close before it at V |
 
 **Stages,** as D1: I is plain but already the set's own shape. II adds the gem and the first light, III a second pair of ornaments, IV glowing edges and lit rims, V parts that float free. III to IV and IV to V are at least as clear as at the bows. A weapon grows little in length (about a quarter from I to V), more in ornament and light.
 
@@ -37,7 +37,7 @@ The bows' (R19): 125 elements / 650 quads a stage from I to IV, 140 / 720 at V. 
 The body alone is a whole weapon at every stage: a target that loses the glow file loses only the glow.
 
 ## 5. Code
-- `ItemModelGen.weapons()` gives the melee kinds the same `look`, with the idle state only. A weapon without any 3D file keeps today's sprite until its set is drawn; an incomplete one stops `runData`.
+- `ItemModelGen.weapons()` gives the melee kinds the same `look`, with the idle state only. A weapon that is not whole stops `runData`. (While the sets were being drawn, a weapon without any 3D file kept its flat sprite. That path went with Task 4.)
 - `WeaponsClient.colors`: crystal tint for every weapon with a 3D look.
 - `gen_weapons.py` stops writing the sprites of every weapon that has a model; in the end it keeps the oil and the Steadfast icon only.
 - `WeaponLookTests` covers all 25 weapons: views, sizes, own texture, no empty glow, every stage's shape differs from the one before, the icon follows the stage, the render type's name.
