@@ -1,0 +1,17 @@
+{
+"textures":{"t":"celestialascent:item/weapon3d/imperial_multitool_3","particle":"celestialascent:item/weapon3d/imperial_multitool_3"},
+"display":{
+  "thirdperson_righthand":{"rotation":[0.0,-90.0,10.0],"translation":[0.0,4.28,0.45],"scale":[0.8,0.8,0.8]},
+  "thirdperson_lefthand":{"rotation":[0.0,90.0,-10.0],"translation":[0.0,4.28,0.45],"scale":[0.8,0.8,0.8]},
+  "firstperson_righthand":{"rotation":[119.76,-78.59,99.17],"translation":[2.15,2.28,0.82],"scale":[0.5,0.5,0.5]},
+  "firstperson_lefthand":{"rotation":[-60.24,78.59,80.83],"translation":[2.15,2.28,0.82],"scale":[0.5,0.5,0.5]},
+  "ground":{"rotation":[0,0,-45],"translation":[-0.49,0.01,0.0],"scale":[0.42,0.42,0.42]},
+  "head":{"rotation":[0,180,-45],"translation":[0,13,7],"scale":[1,1,1]},
+  "fixed":{"rotation":[0,180,-45],"translation":[0.96,-0.96,0.0],"scale":[0.82,0.82,0.82]}
+},
+"elements":[
+  {"name":"eye","from":[7.125,12.925,8.95],"to":[8.875,14.675,9.55],"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[3.875,7,4.75,7.25],"texture":"#t"},"down":{"uv":[9,6.875,9.875,7.125],"texture":"#t"},"south":{"uv":[11.125,4,12,4.875],"texture":"#t"},"west":{"uv":[12.25,4,12.5,4.875],"texture":"#t"},"east":{"uv":[12,4,12.25,4.875],"texture":"#t"}}},
+  {"name":"eye#1","from":[7.125,12.925,6.45],"to":[8.875,14.675,7.05],"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[8.75,7.125,9.625,7.375],"texture":"#t"},"down":{"uv":[7.875,7.125,8.75,7.375],"texture":"#t"},"north":{"uv":[5.125,4.125,6,5],"texture":"#t"},"west":{"uv":[4.5,4.5,4.75,5.375],"texture":"#t"},"east":{"uv":[0.875,4.5,1.125,5.375],"texture":"#t"}}},
+  {"name":"pick light0","from":[-2.5315,11.3923,7.725],"to":[-1.2315,11.9423,8.275],"rotation":{"angle":45,"axis":"z","origin":[-0.8315,11.6673,8]},"light_emission":15,"neoforge_data":{"block_light":15,"sky_light":15},"faces":{"up":{"uv":[10.875,7.125,11.5,7.375],"texture":"#t"},"down":{"uv":[9.625,7.125,10.25,7.375],"texture":"#t"},"north":{"uv":[10.875,7.125,10.25,7.375],"texture":"#t"},"south":{"uv":[10.25,7.125,10.875,7.375],"texture":"#t"},"west":{"uv":[4.75,6.625,5,6.875],"texture":"#t"}}}
+]
+}
